@@ -104,3 +104,5 @@ export function installEventReminders({
 }
 
 export { calendarSettings } from '@/apps/calendar/settings'
+
+export const loadBookingPage = () => import('@/apps/calendar/booking/pages/BookingPage.vue')
