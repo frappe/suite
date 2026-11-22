@@ -149,7 +149,7 @@ import MeetingPreview from "../components/MeetingPreview.vue";
 import MeetingToolbar from "../components/MeetingToolbar.vue";
 import PeoplePanel from "../components/PeoplePanel.vue";
 import {
-	cameraEnabled, micEnabled, selectedCameraId, selectedMicId, selectedSpeakerId,
+	cameraEnabled, loadMediaPreferences, micEnabled, selectedCameraId, selectedMicId, selectedSpeakerId,
 	setCameraEnabled, setMicEnabled,
 } from "../data/mediaPreferences";
 import type { Source } from "../media/platformSdk";
@@ -356,6 +356,7 @@ async function leave() {
 
 onMounted(() => {
 	document.addEventListener("fullscreenchange", syncFullscreen);
+	loadMediaPreferences();
 	if (micEnabled.value) void setPreview("mic", true);
 	if (cameraEnabled.value) void setPreview("camera", true);
 });
