@@ -14,7 +14,7 @@
 			{{ error }}
 		</p>
 
-		<template v-if="state === 'joined'">
+		<template v-if="state === 'joined' || state === 'waiting'">
 			<MeetingStageFrame
 				:panel-width="peopleOpen && !isMobile ? '24rem' : '0px'"
 				:panel-open="peopleOpen"
@@ -76,8 +76,6 @@
 			<Button label="Back to meeting preview" @click="$emit('reload-route')" />
 		</div>
 
-		<LobbyOverlay v-else-if="state === 'waiting'" @leave="leave" />
-
 		<template v-else>
 			<MeetingPreview
 				admission="page"
@@ -112,6 +110,7 @@
 				</template>
 			</Dialog>
 		</template>
+		<LobbyOverlay v-if="state === 'waiting'" @leave="leave" />
 		<JoinRequestNotifications
 			:waiting-users="waitingUsers.map(user => ({ user_id: user.userId, user_name: user.name }))"
 			@approve-user="control('admit', $event)"
@@ -180,10 +179,15 @@ const local = computed(() => {
 		is_guest: !session.isLoggedIn,
 	};
 });
+const previewMic = shallowRef<MediaStreamTrack>();
+const previewCamera = shallowRef<MediaStreamTrack>();
+const waitingTracks = computed(() => state.value === "waiting"
+	? { camera: previewCamera.value, mic: previewMic.value }
+	: {});
 const { participants, peers, localTracks, remoteAudioIds, setRemoteAudio, startSpeakerDetection } =
 	usePlatformStage(snapshot, local, (...args) => sdk.value!.attachTrack(...args), client, () => {
 		toast.error("Could not update video quality.");
-	});
+	}, waitingTracks);
 const hostId = computed(() => peers.value.find(peer => peer.role === "host")?.connection ?? "");
 const cohostIds = computed(() => peers.value.filter(peer => peer.role === "cohost").map(peer => peer.connection));
 const canManage = computed(() => state.value === "joined" &&
@@ -247,8 +251,6 @@ async function endForEveryone() {
 	})) await control("end");
 }
 
-const previewMic = shallowRef<MediaStreamTrack>();
-const previewCamera = shallowRef<MediaStreamTrack>();
 const previewElement = shallowRef<HTMLVideoElement | null>(null);
 const micPermission = ref(false);
 const cameraPermission = ref(false);

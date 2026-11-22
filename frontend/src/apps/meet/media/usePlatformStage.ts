@@ -13,9 +13,11 @@ export function usePlatformStage(
 	createAttachment: PlatformSdk["attachTrack"],
 	client: Ref<PlatformSession | undefined>,
 	reportDemandError: () => void = () => {},
+	waitingTracks?: Ref<Partial<Record<"mic" | "camera", MediaStreamTrack>>>,
 ) {
 	const pinnedTiles = ref<PinnedTile[]>([]);
 	const localTracks = computed(() => snapshot.value?.localTracks ?? {});
+	const previewCamera = computed(() => waitingTracks?.value.camera);
 	const peers = computed(() => snapshot.value?.participants ?? []);
 	const publications = computed(() => snapshot.value?.publications ?? []);
 	const remoteTracks = computed(() => snapshot.value?.remoteTracks ?? []);
@@ -124,7 +126,7 @@ export function usePlatformStage(
 	watchEffect(() => {
 		const wanted = new Map<HTMLMediaElement, MediaStreamTrack>();
 		for (const [id, element] of videoElements) {
-			const track = id === "local-camera" ? localTracks.value.camera
+			const track = id === "local-camera" ? localTracks.value.camera ?? previewCamera.value
 				: id === "screen:local-screen" ? localTracks.value.screen
 				: id.startsWith("screen:") ? trackFor(id.slice(7))
 				: peerTrack(id, "camera");
@@ -215,8 +217,8 @@ export function usePlatformStage(
 
 	provideMeetingStage({
 		local,
-		cameraOn: computed(() => Boolean(localTracks.value.camera)),
-		micOn: computed(() => Boolean(localTracks.value.mic)),
+		cameraOn: computed(() => Boolean(localTracks.value.camera ?? previewCamera.value)),
+		micOn: computed(() => Boolean(localTracks.value.mic ?? waitingTracks?.value.mic)),
 		participants,
 		activeSpeakerIds,
 		grid,
