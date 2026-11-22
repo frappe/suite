@@ -99,6 +99,14 @@ def public_route(room, call):
 
 
 def authority_request(url, credential, payload=None):
+    result = _send_authority_request(url, credential, payload)
+    del credential
+    if result is None:
+        unavailable()
+    return result
+
+
+def _send_authority_request(url, credential, payload):
     try:
         response = requests.request(
             "POST" if payload is not None else "GET",
@@ -112,7 +120,7 @@ def authority_request(url, credential, payload=None):
             return response.json()
     except (requests.RequestException, ValueError):
         pass
-    unavailable()
+    return None
 
 
 def exclusion(room, call, action):
@@ -135,6 +143,7 @@ def read_credential(project):
                     return credential["secret"]
     except (OSError, KeyError, TypeError, ValueError):
         pass
+    credential = None
     unavailable()
 
 
@@ -265,10 +274,11 @@ def close_endpoint(call, user, endpoint_id):
         unavailable()
     if not result.get("connections"):
         return
-    credential = read_credential(call["project"])
     deadline = time.monotonic() + 3
     while time.monotonic() < deadline:
-        receipt = authority_request(f'{call["api_url"]}/v1/operations/{endpoint_id}', credential)
+        receipt = authority_request(
+            f'{call["api_url"]}/v1/operations/{endpoint_id}', read_credential(call["project"])
+        )
         if (receipt.get("enforcement") or {}).get("delivered_at"):
             return
         time.sleep(0.1)
