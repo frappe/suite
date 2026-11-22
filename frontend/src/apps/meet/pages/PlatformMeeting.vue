@@ -87,7 +87,7 @@
 				:camera-permission-granted="cameraPermission"
 				:microphone-permission-granted="micPermission"
 				:media-stream="previewStream"
-				:is-connecting="isInitializingPreview || state === 'connecting'"
+				:is-connecting="state === 'connecting'"
 				:current-user-name="local.full_name"
 				:set-local-video-ref="element => { previewElement = element }"
 				@toggle-microphone="togglePreview('mic')"
@@ -179,7 +179,6 @@ const local = computed(() => {
 		is_guest: !session.isLoggedIn,
 	};
 });
-const isInitializingPreview = ref(true);
 const previewMic = shallowRef<MediaStreamTrack>();
 const previewCamera = shallowRef<MediaStreamTrack>();
 const waitingTracks = computed(() => state.value === "waiting"
@@ -355,14 +354,11 @@ async function leave() {
 	}
 }
 
-onMounted(async () => {
+onMounted(() => {
 	document.addEventListener("fullscreenchange", syncFullscreen);
 	loadMediaPreferences();
-	await Promise.all([
-		micEnabled.value && setPreview("mic", true),
-		cameraEnabled.value && setPreview("camera", true),
-	]);
-	isInitializingPreview.value = false;
+	if (micEnabled.value) void setPreview("mic", true);
+	if (cameraEnabled.value) void setPreview("camera", true);
 });
 onBeforeRouteLeave(() => state.value === "joined"
 	? confirmLeave({ title: "Leave meeting?", message: "You will be disconnected from the meeting.", confirmLabel: "Leave meeting" })
