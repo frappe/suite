@@ -137,13 +137,17 @@ export function usePlatformConnection(
 		client.value = instance;
 		snapshot.value = instance.getSnapshot();
 		unsubscribe = instance.subscribe(() => {
-			const latest = instance.getSnapshot();
-			snapshot.value = latest;
-			if (state.value === "joined" && latest.state === "closed" && latest.recovery !== "recovering") {
+			snapshot.value = instance.getSnapshot();
+			// SDK disposal emits closed before its recovery or terminal error
+			// event. Read the completed transition before changing the page.
+			queueMicrotask(() => {
+				if (disposed || activation !== epoch || state.value !== "joined") return;
+				const latest = instance.getSnapshot();
+				if (latest.state !== "closed" || latest.recovery === "recovering") return;
 				state.value = "closed";
 				error.value = describeError(latest.error);
 				clearTimeout(poll);
-			}
+			});
 		});
 		return async (response: Admission) => {
 			const { signaling_url: signaling, grant } = response;
@@ -283,6 +287,5 @@ export function usePlatformConnection(
 	return {
 		client, sdk, snapshot, state, error, route, callState, guestName, enter, control, leave,
 		isRecovering: computed(() => snapshot.value?.recovery === "recovering"),
-		relayPending: computed(() => snapshot.value?.recovery === "media_pending"),
 	};
 }

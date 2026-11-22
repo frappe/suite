@@ -40,10 +40,7 @@
 			This call is not end-to-end encrypted.
 			<span v-if="route.e2ee_pending">End-to-end encryption is enabled for the next call.</span>
 		</p>
-		<p v-if="relayPending" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
-			The media relay is unavailable. Waiting for it to return…
-		</p>
-		<p v-else-if="isRecovering" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
+		<p v-if="isRecovering" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
 			Reconnecting…
 		</p>
 		<p v-if="error" class="shrink-0 px-4 pb-2 text-sm text-ink-red-4" role="alert">
@@ -169,7 +166,7 @@ const props = defineProps<{ meetingId: string; route: AlternateMediaRoute }>();
 const emit = defineEmits<{ "reload-route": [] }>();
 const {
 	client, sdk, snapshot, state, error, route, callState, guestName, enter, control,
-	leave: disconnect, isRecovering, relayPending,
+	leave: disconnect, isRecovering,
 } = usePlatformConnection(props.meetingId, props.route, () => emit("reload-route"));
 
 const previewDetails = useCall<{ title?: string }, { meeting_id: string }>({
