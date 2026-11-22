@@ -164,7 +164,7 @@ export function usePlatformStage(
 	}
 	let revision = 0;
 	watch(
-		() => [snapshot.value?.state, JSON.stringify(panelDemand())] as const,
+		[() => snapshot.value?.state, () => JSON.stringify(panelDemand())],
 		([state]) => {
 			const instance = client.value;
 			if (state !== "joined" || !instance) return;
