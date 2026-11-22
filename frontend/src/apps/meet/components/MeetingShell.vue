@@ -1,0 +1,50 @@
+<template>
+	<div
+		class="fixed inset-0 h-[100dvh] flex flex-col overflow-hidden bg-surface-base text-ink-gray-9"
+		data-meeting-component
+		data-theme="dark"
+	>
+		<div
+			v-if="!hideHeader"
+			class="shrink-0 overflow-hidden transition-[height] duration-500 ease-in-out"
+			:class="headerVisible ? 'h-11' : 'h-0'"
+		>
+			<MeetingHeader :meeting-id="meetingId" :meeting-title="meetingTitle">
+				<template #right>
+					<slot name="header" />
+					<Button
+						v-if="preview"
+						size="sm"
+						icon-left="lucide-link-2"
+						label="Copy link"
+						@click="copyMeetingLink"
+					/>
+					<Button
+						v-if="preview && !session.isLoggedIn"
+						variant="ghost"
+						size="sm"
+						@click="redirectToLogin"
+					>
+						Sign In
+					</Button>
+				</template>
+			</MeetingHeader>
+		</div>
+		<slot />
+	</div>
+</template>
+
+<script setup lang="ts">
+import { Button } from "frappe-ui";
+import { session } from "@/boot/session";
+import { copyMeetingLink, redirectToLogin } from "../utils/meetingLink";
+import MeetingHeader from "./MeetingHeader.vue";
+
+withDefaults(defineProps<{
+	meetingId: string;
+	meetingTitle: string;
+	preview: boolean;
+	hideHeader?: boolean;
+	headerVisible?: boolean;
+}>(), { headerVisible: true });
+</script>

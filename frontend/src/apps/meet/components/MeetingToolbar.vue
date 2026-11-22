@@ -150,7 +150,7 @@
     v-model:open="showSettingsDialog"
     :meeting-id="meetingId"
     :is-preview="false"
-    :devices-only="mediaOnly"
+    :enable-encryption-for-next-call="mediaOnly"
     @device-changed="$emit('device-changed', $event)"
   />
   <Dialog
@@ -259,7 +259,23 @@ const { isContextReady: isE2EEContextReady } = useE2EEState()
 const moreOptions = computed(() =>
   props.mediaOnly
     ? [
-        { icon: 'lucide-users', label: __('People'), onClick: () => emit('toggle-people') },
+        ...(isMobile.value
+          ? [
+              {
+                icon: 'lucide-info',
+                label: __('Meeting information'),
+                onClick: () => {
+                  showMeetingInfo.value = true
+                },
+              },
+              { icon: 'lucide-users', label: __('People'), onClick: () => emit('toggle-people') },
+            ]
+          : []),
+        {
+          icon: props.isFullscreen ? 'lucide-minimize' : 'lucide-maximize',
+          label: props.isFullscreen ? __('Exit full screen') : __('Enter full screen'),
+          onClick: () => emit('toggle-fullscreen'),
+        },
         { icon: 'lucide-settings', label: __('Settings'), onClick: openSettings },
       ]
     : [

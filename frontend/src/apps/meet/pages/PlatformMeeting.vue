@@ -1,44 +1,11 @@
 <template>
-	<div
-		class="fixed inset-0 flex h-[100dvh] flex-col overflow-hidden bg-surface-base text-ink-gray-9"
-		data-meeting-component
-		data-theme="dark"
+	<MeetingShell
+		:meeting-id="meetingId"
+		:meeting-title="title"
+		:preview="showPreview"
 	>
-		<MeetingHeader :meeting-id="meetingId" :meeting-title="title">
-			<template #right>
-				<Button
-					v-if="state !== 'joined'"
-					size="sm"
-					icon-left="lucide-link-2"
-					label="Copy link"
-					@click="copyLink"
-				/>
-				<Button
-					v-if="state !== 'joined' && !session.isLoggedIn"
-					size="sm"
-					variant="ghost"
-					label="Sign In"
-					@click="signIn"
-				/>
-				<Button
-					v-if="canManage && !route.e2ee_pending"
-					label="Enable E2EE for next call"
-					size="sm"
-					@click="control('encrypt')"
-				/>
-				<Button
-					v-if="canManage"
-					label="End call for everyone"
-					size="sm"
-					theme="red"
-					@click="endForEveryone"
-				/>
-			</template>
-		</MeetingHeader>
-
-		<p class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
-			This call is not end-to-end encrypted.
-			<span v-if="route.e2ee_pending">End-to-end encryption is enabled for the next call.</span>
+		<p v-if="route.e2ee_pending" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
+			This call is not end-to-end encrypted. End-to-end encryption is enabled for the next call.
 		</p>
 		<p v-if="isRecovering" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
 			Reconnecting…
@@ -48,48 +15,54 @@
 		</p>
 
 		<template v-if="state === 'joined'">
-			<div class="relative flex flex-1 min-h-0 overflow-hidden">
-				<div class="flex flex-1 min-w-0 flex-col p-2.5">
-					<MeetingLayout @open-people-panel="peopleOpen = true" />
-				</div>
-				<PeoplePanel
-					v-if="peopleOpen"
-					class="absolute inset-y-0 right-0 z-20 w-full bg-surface-base md:static md:w-96"
-					:open="true"
-					:current-user="local"
-					:participants="participants"
-					:is-mic-on="Boolean(localTracks.mic)"
-					:is-camera-on="Boolean(localTracks.camera)"
-					:creator-user-id="hostId"
-					:co-hosts="cohostIds"
-					:lobby-users="waitingUsers"
-					@close="peopleOpen = false"
-					@mute-participant="targetAction('mute', $event)"
-					@kick-participant="(id, ban) => targetAction(ban ? 'ban' : 'remove', id)"
-					@promote-to-cohost="targetAction('cohost', $event)"
-					@approve-lobby-user="control('admit', $event)"
-					@reject-lobby-user="control('deny', $event)"
-					@approve-all-lobby-users="admitAll"
-				/>
-			</div>
-			<MeetingToolbar
-				media-only
-				:is-chat-open="false"
-				:are-captions-available="false"
-				:meeting-id="meetingId"
-				:meeting-title="title"
-				:is-mic-on="Boolean(localTracks.mic)"
-				:is-camera-on="Boolean(localTracks.camera)"
-				:is-screen-sharing="Boolean(localTracks.screen)"
-				:is-people-open="peopleOpen"
-				:lobby-user-count="waitingUsers.length"
-				@toggle-microphone="toggleSource('mic')"
-				@toggle-camera="toggleSource('camera')"
-				@toggle-screen-share="toggleSource('screen')"
-				@toggle-people="peopleOpen = !peopleOpen"
-				@device-changed="changeDevice"
-				@end-call="leave"
-			/>
+			<MeetingStageFrame
+				:panel-width="peopleOpen && !isMobile ? '24rem' : '0px'"
+				:panel-open="peopleOpen"
+				:is-mobile="isMobile"
+			>
+				<MeetingLayout @open-people-panel="peopleOpen = true" />
+				<template #panel>
+					<PeoplePanel
+						:open="true"
+						:current-user="local"
+						:participants="participants"
+						:is-mic-on="Boolean(localTracks.mic)"
+						:is-camera-on="Boolean(localTracks.camera)"
+						:creator-user-id="hostId"
+						:co-hosts="cohostIds"
+						:lobby-users="waitingUsers"
+						@close="peopleOpen = false"
+						@mute-participant="targetAction('mute', $event)"
+						@kick-participant="(id, ban) => targetAction(ban ? 'ban' : 'remove', id)"
+						@promote-to-cohost="targetAction('cohost', $event)"
+						@approve-lobby-user="control('admit', $event)"
+						@reject-lobby-user="control('deny', $event)"
+						@approve-all-lobby-users="admitAll"
+					/>
+				</template>
+				<template #toolbar>
+					<MeetingToolbar
+						media-only
+						:is-chat-open="false"
+						:are-captions-available="false"
+						:meeting-id="meetingId"
+						:meeting-title="title"
+						:is-mic-on="Boolean(localTracks.mic)"
+						:is-camera-on="Boolean(localTracks.camera)"
+						:is-screen-sharing="Boolean(localTracks.screen)"
+						:is-fullscreen="isFullscreen"
+						@toggle-fullscreen="toggleFullscreen"
+						:is-people-open="peopleOpen"
+						:lobby-user-count="waitingUsers.length"
+						@toggle-microphone="toggleSource('mic')"
+						@toggle-camera="toggleSource('camera')"
+						@toggle-screen-share="toggleSource('screen')"
+						@toggle-people="peopleOpen = !peopleOpen"
+						@device-changed="changeDevice"
+						@end-call="confirmDeparture"
+					/>
+				</template>
+			</MeetingStageFrame>
 			<audio
 				v-for="id in remoteAudioIds"
 				:key="id"
@@ -103,9 +76,12 @@
 			<Button label="Back to meeting preview" @click="$emit('reload-route')" />
 		</div>
 
-		<div v-else class="relative flex min-h-0 flex-1 flex-col">
+		<LobbyOverlay v-else-if="state === 'waiting'" @leave="leave" />
+
+		<template v-else>
 			<MeetingPreview
 				admission="page"
+				:empty-room="!route.call"
 				:meeting-id="meetingId"
 				:meeting-title="title"
 				:is-camera-on="Boolean(previewCamera)"
@@ -122,7 +98,6 @@
 				@request-guest-join="join($event)"
 				@device-changed="changeDevice"
 			/>
-			<LobbyOverlay v-if="state === 'waiting'" @leave="leave" />
 			<Dialog
 				:open="state === 'conflict'"
 				title="Switch to this device?"
@@ -136,19 +111,40 @@
 					<Button label="Cancel" @click="state = 'preview'" />
 				</template>
 			</Dialog>
-		</div>
-	</div>
+		</template>
+		<JoinRequestNotifications
+			:waiting-users="waitingUsers.map(user => ({ user_id: user.userId, user_name: user.name }))"
+			@approve-user="control('admit', $event)"
+			@reject-user="control('deny', $event)"
+		/>
+		<Dialog v-model:open="departureOpen" title="Leave meeting?">
+			<template #body-content>You will be disconnected from the meeting.</template>
+			<template #actions>
+				<Button label="Stay" @click="departureOpen = false" />
+				<Button
+					v-if="canManage"
+					label="End call for everyone"
+					@click="departureOpen = false; endForEveryone()"
+				/>
+				<Button label="Leave meeting" variant="solid" theme="red" @click="departureOpen = false; leave()" />
+			</template>
+		</Dialog>
+	</MeetingShell>
 </template>
 
 <script setup lang="ts">
 import { Button, Dialog, toast, useCall } from "frappe-ui";
-import { computed, onMounted, onScopeDispose, provide, ref, shallowRef, watchEffect } from "vue";
+import { computed, h, onMounted, onScopeDispose, provide, ref, shallowRef, watch, watchEffect } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import { session } from "@/boot/session";
 import { confirmLeave } from "@/utils/confirmLeave";
 import { meetingControls } from "../composables/useKeyboardShortcuts";
 import LobbyOverlay from "../components/LobbyOverlay.vue";
-import MeetingHeader from "../components/MeetingHeader.vue";
+import MeetingShell from "../components/MeetingShell.vue";
+import MeetingStageFrame from "../components/MeetingStageFrame.vue";
+import JoinRequestNotifications from "../components/JoinRequestNotifications.vue";
+import MeetAvatar from "../components/MeetAvatar.vue";
+import { useResponsiveGrid } from "../composables/useResponsiveGrid";
 import MeetingLayout from "../components/MeetingLayout.vue";
 import MeetingPreview from "../components/MeetingPreview.vue";
 import MeetingToolbar from "../components/MeetingToolbar.vue";
@@ -185,25 +181,45 @@ const local = computed(() => {
 	};
 });
 const { participants, peers, localTracks, remoteAudioIds, setRemoteAudio, startSpeakerDetection } =
-	usePlatformStage(snapshot, local, (...args) => sdk.value!.attachTrack(...args), client);
+	usePlatformStage(snapshot, local, (...args) => sdk.value!.attachTrack(...args), client, () => {
+		toast.error("Could not update video quality.");
+	});
 const hostId = computed(() => peers.value.find(peer => peer.role === "host")?.connection ?? "");
 const cohostIds = computed(() => peers.value.filter(peer => peer.role === "cohost").map(peer => peer.connection));
 const canManage = computed(() => state.value === "joined" &&
 	(callState.value?.role === "host" || callState.value?.role === "cohost"));
 const peopleOpen = ref(false);
 
-async function copyLink() {
+const showPreview = computed(() => ["preview", "connecting", "conflict"].includes(state.value));
+const { isMobile } = useResponsiveGrid();
+const isFullscreen = ref(false);
+const syncFullscreen = () => { isFullscreen.value = Boolean(document.fullscreenElement); };
+async function toggleFullscreen() {
 	try {
-		await navigator.clipboard.writeText(window.location.href);
-		toast.success("Meeting link copied");
+		if (document.fullscreenElement) await document.exitFullscreen();
+		else await document.documentElement.requestFullscreen();
 	} catch {
-		toast.error("Could not copy meeting link");
+		toast.error("Could not change full screen mode.");
 	}
 }
 
-function signIn() {
-	window.location.href = `/login?redirect-to=${encodeURIComponent(window.location.pathname)}`;
+const departureOpen = ref(false);
+function confirmDeparture() {
+	departureOpen.value = true;
 }
+
+watch([peers, state], ([current, currentState], [previous, previousState]) => {
+	if (currentState !== "joined" || previousState !== "joined" || isRecovering.value) return;
+	const existing = new Set(previous.map(peer => peer.subject));
+	for (const peer of current) {
+		if (peer.local || !peer.name || existing.has(peer.subject)) continue;
+		toast(`${peer.name} joined the meeting`, {
+			icon: h(MeetAvatar, { label: peer.name, size: "sm" }),
+			duration: 3000,
+		});
+	}
+});
+
 const waitingUsers = computed(() => (callState.value?.waiting ?? []).map(user => ({
 	userId: user.user_id,
 	name: user.full_name,
@@ -337,6 +353,7 @@ async function leave() {
 }
 
 onMounted(() => {
+	document.addEventListener("fullscreenchange", syncFullscreen);
 	if (micEnabled.value) void setPreview("mic", true);
 	if (cameraEnabled.value) void setPreview("camera", true);
 });
@@ -351,6 +368,7 @@ watchEffect(() => {
 	meetingControls.isMicOn = Boolean(state.value === "joined" ? localTracks.value.mic : previewMic.value);
 });
 onScopeDispose(() => {
+	document.removeEventListener("fullscreenchange", syncFullscreen);
 	if (meetingControls.toggleMicrophone === toggleMicrophone) {
 		meetingControls.toggleMicrophone = async () => {};
 		meetingControls.toggleCamera = async () => {};

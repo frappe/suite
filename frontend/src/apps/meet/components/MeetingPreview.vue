@@ -51,11 +51,13 @@
           </p>
           <AvatarGroup
             v-if="
-              !isGuest && useStockAdmission && (!isCurrentUserPresent || otherParticipants.length)
+              !isGuest &&
+              (useStockAdmission || emptyRoom) &&
+              (!isCurrentUserPresent || otherParticipants.length)
             "
             :participants="otherParticipants"
             :error="presenceError"
-            :loading="!hasFetchedParticipants"
+            :loading="useStockAdmission && !hasFetchedParticipants"
             :max-displayed="2"
             :show-text="true"
             alignment="left"
@@ -131,6 +133,7 @@ interface VideoElement {
 const props = defineProps<{
   meetingId: string
   admission?: 'suite' | 'page'
+  emptyRoom?: boolean
   meetingTitle?: string
   isCameraOn?: boolean
   isMicOn?: boolean
