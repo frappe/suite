@@ -27,7 +27,8 @@ import MeetSFUMeeting from './MeetSFUMeeting.vue'
 const PlatformMeeting = defineAsyncComponent(() => import('./PlatformMeeting.vue'))
 const route = useRoute()
 const meetingId = computed(() => String(route.params.meetingId ?? ''))
-const selected = shallowRef<MediaRoute>()
+const routeEnabled = window.meet_media_routing === true
+const selected = shallowRef<MediaRoute | undefined>(routeEnabled ? undefined : { backend: 'meet' })
 const error = ref('')
 let controller: AbortController | undefined
 
@@ -44,6 +45,6 @@ async function load() {
   }
 }
 
-watch(meetingId, load, { immediate: true })
+if (routeEnabled) watch(meetingId, load, { immediate: true })
 onScopeDispose(() => controller?.abort())
 </script>

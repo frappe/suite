@@ -731,6 +731,12 @@ class IntegrationTestMeetingApi(IntegrationTestCase):
         self.assertEqual(refreshed["expires_in"], 120)
         self.assertEqual(decoded["exp"], now + guest_access.LEASE_TTL)
 
+    def test_disallowed_guest_join_keeps_the_stock_validation_error(self):
+        self.meeting.db_set("allow_guest", 0)
+        frappe.set_user("Guest")
+        with self.assertRaisesRegex(frappe.ValidationError, "Guests are not allowed"):
+            join_meeting_as_guest(self.meeting.name, "Policy Guest")
+
     def test_approved_guest_rechecks_current_guest_policy(self):
         frappe.set_user("Guest")
         waiting = join_meeting_as_guest(self.meeting.name, "Policy Guest")

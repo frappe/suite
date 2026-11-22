@@ -123,6 +123,7 @@ def get_boot():
     return frappe._dict(
         {
             "site_name": frappe.local.site,
+            "meet_media_routing": bool(frappe.conf.get("meet_media_platform")),
             "socketio_port": frappe.conf.get("socketio_port") or 9000,
             "sentry_dsn": sentry_dsn,
             "sentry_environment": "development" if frappe.conf.developer_mode else "production",

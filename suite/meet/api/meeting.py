@@ -479,7 +479,7 @@ def guest_join_identity(meeting_id, guest_name, guest_id, guest_session_token):
 
 def complete_guest_join(meeting, guest_name, lease, guest_session_token):
     if not frappe.get_cached_doc("Meet Settings").allow_guest or not meeting.allow_guest:
-        frappe.throw(_("Guests are not allowed in this meeting"), frappe.PermissionError)
+        frappe.throw(_("Guests are not allowed in this meeting"))
 
     if lease is None:
         lease, guest_session_token = guest_access.create_lease(
@@ -528,14 +528,14 @@ def refresh_guest_sfu_token(
     _redact_guest_proof_from_request()
     if not frappe.db.exists("Meet Room", meeting_id):
         frappe.throw(_("Meeting not found"))
-    meeting = frappe.get_doc("Meet Room", meeting_id)
-    media_route.require_meet(meeting)
     lease = guest_access.authorize(
         meeting_id,
         guest_id,
         guest_session_token,
         statuses={"admitted"},
     )
+    meeting = frappe.get_doc("Meet Room", meeting_id)
+    media_route.require_meet(meeting)
     return _build_guest_connection_details(
         meeting,
         lease,
