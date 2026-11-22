@@ -13,7 +13,7 @@ import type {
   PresenceTokenResponse,
 } from '../types'
 
-export function useMeetingPreviewPresence(meetingId: string) {
+export function useMeetingPreviewPresence(meetingId: string, enabled = true) {
   const participants = ref<ParticipantPreview[]>([])
   const isCurrentUserPresent = ref(false)
   const error = ref<string | null>(null)
@@ -62,7 +62,7 @@ export function useMeetingPreviewPresence(meetingId: string) {
     }
   }
 
-  if (session.isLoggedIn) {
+  if (enabled && session.isLoggedIn) {
     fetchPresenceToken()
   }
 

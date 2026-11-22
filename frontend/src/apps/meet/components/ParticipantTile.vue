@@ -186,6 +186,7 @@ import { translate as __ } from '@/platform/translation'
 
 import { useAudioStream } from '../composables/useAudioLevels'
 import { useMeetingContext } from '../composables/useMeetingContext'
+import { useMeetingStage } from '../composables/useMeetingStage'
 import { defaultVideoFit, type VideoFit } from '../data/mediaPreferences'
 import { confirmRemoveParticipant } from '../utils/confirmRemoveParticipant'
 import type { Participant } from '../utils/media/ParticipantManager'
@@ -332,6 +333,8 @@ watch(
 )
 
 const meetingCtx = useMeetingContext()
+const stage = useMeetingStage()
+const grid = stage?.grid ?? meetingCtx?.gridLayout
 const isCurrentUserHost = inject<Ref<boolean> | ComputedRef<boolean>>(
   'isCurrentUserHost',
   ref(false),
@@ -347,7 +350,7 @@ const showBlur = ref(props.participant.isLocalScreenShare)
 const isTileHovered = ref(false)
 
 const showScreenShareCopy = computed(() => {
-  return !meetingCtx?.gridLayout.pinnedTiles.value.length || isPinned.value
+  return !grid?.pinnedTiles.value.length || isPinned.value
 })
 
 const { stream } = useAudioStream(props.participant.user_id, {
@@ -387,20 +390,20 @@ watch(isHandRaised, (newValue, oldValue) => {
 })
 
 const isPinned = computed(() => {
-  const pinnedList = meetingCtx?.gridLayout.pinnedTiles.value || []
+  const pinnedList = grid?.pinnedTiles.value || []
   return pinnedList.some((p) => p.type === props.pinType && p.id === tileId.value)
 })
 
 const canShowPinButton = computed(() => {
-  return !props.isLocal && props.showPinButton && !!meetingCtx?.gridLayout.pinTile && !!tileId.value
+  return !props.isLocal && props.showPinButton && !!grid?.pinTile && !!tileId.value
 })
 
 const togglePin = () => {
-  if (!tileId.value || !meetingCtx) return
+  if (!tileId.value || !grid) return
   if (isPinned.value) {
-    meetingCtx.gridLayout.unpinTile(props.pinType, tileId.value)
+    grid.unpinTile(props.pinType, tileId.value)
   } else {
-    meetingCtx.gridLayout.pinTile(props.pinType, tileId.value)
+    grid.pinTile(props.pinType, tileId.value)
   }
 }
 

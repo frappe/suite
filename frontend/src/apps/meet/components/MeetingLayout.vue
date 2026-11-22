@@ -49,7 +49,10 @@
         :is-audio-enabled="isMicOn"
         :is-active-speaker="activeSpeakerIds.includes(localParticipant.user_id)"
         :video-ref="setLocalVideoRef"
-        :show-reaction="pinnedTiles.length === 0"
+        :show-reaction="!stage && pinnedTiles.length === 0"
+        :show-raised-hand="!stage"
+        :show-network-state="!stage"
+        :audio-stream="stage?.audioStream(localParticipant.user_id)"
         :style="tileStyle"
       />
 
@@ -86,6 +89,7 @@
     </TransitionGroup>
 
     <FloatingReactions
+      v-if="!stage"
       class="!z-[60]"
       :reactions="floatingReactions"
       :container-ref="container || undefined"
@@ -101,6 +105,7 @@ import { translate as __ } from '@/platform/translation'
 
 import { useLayout } from '../composables/useLayout'
 import { useMeetingContext } from '../composables/useMeetingContext'
+import { useMeetingStage } from '../composables/useMeetingStage'
 import { usePinnedTileAnimation } from '../composables/usePinnedTileAnimation'
 import { useResponsiveGrid } from '../composables/useResponsiveGrid'
 import { useScreenShareTiles, type ScreenShareTile } from '../composables/useScreenShareTiles'
@@ -129,18 +134,25 @@ const props = withDefaults(
 const showLocalTile = computed(() => props.showLocalTile)
 const interactive = computed(() => props.interactive)
 
-const meetingCtx = useMeetingContext()!
+const meetingCtx = useMeetingContext()
+const stage = useMeetingStage()
+const grid = stage?.grid ?? meetingCtx!.gridLayout
 const sfuManager = inject<Ref<SFUMeetingManager | null>>('sfuManager')
-const setLocalVideoRef = inject<(el: unknown) => void>('setLocalVideoRef') || (() => {})
-const setRemoteVideoRef =
+const legacyLocalVideoRef = inject<(el: unknown) => void>('setLocalVideoRef') || (() => {})
+const legacyRemoteVideoRef =
   inject<(participantId: string, el: HTMLVideoElement | null) => void>('setRemoteVideoRef') ||
   (() => {})
-const setScreenShareVideoRef =
+const legacyScreenVideoRef =
   inject<(consumerId: string, el: HTMLVideoElement | null) => void>('setScreenShareVideoRef')
-const getParticipantName =
+const legacyParticipantName =
   inject<(participantId: string) => string>('getParticipantName') || (() => 'Unknown')
 
-const { registerTile } = useTileAdaptiveStreaming()
+const setLocalVideoRef = stage?.video.local ?? legacyLocalVideoRef
+const setRemoteVideoRef = stage?.video.remote ?? legacyRemoteVideoRef
+const setScreenShareVideoRef = stage?.video.screen ?? legacyScreenVideoRef
+const getParticipantName = (id: string) =>
+  stage?.participants.value[id]?.user_name ?? legacyParticipantName(id)
+const adaptiveStreaming = stage ? null : useTileAdaptiveStreaming()
 
 const container = ref<HTMLElement | null>(null)
 const pinnedPanelsMap = ref<Record<string, HTMLElement>>({})
@@ -160,21 +172,25 @@ const getRemoteVideoRef = (participantId: string): ((el: unknown) => void) => {
     videoRefHandlers.set(participantId, (el: unknown) => {
       const video = el instanceof HTMLVideoElement ? el : null
       setRemoteVideoRef(participantId, video)
-      registerTile(participantId, video)
+      adaptiveStreaming?.registerTile(participantId, video)
     })
   }
   return videoRefHandlers.get(participantId)!
 }
 
 const participants: ComputedRef<Record<string, Participant>> = computed(
-  () => meetingCtx.participantStore.participants,
+  () => stage?.participants.value ?? meetingCtx!.participantStore.participants,
 )
-const currentUser = computed(() => meetingCtx.currentUser.currentUser.value)
-const isCameraOn = computed(() => meetingCtx.mediaState.isCameraOn)
-const isMicOn = computed(() => meetingCtx.mediaState.isMicOn)
-const activeSpeakerIds = computed(() => meetingCtx.participantStore.activeSpeakerIds)
-const pinnedTiles = computed(() => meetingCtx.gridLayout.pinnedTiles.value)
-const displayScreenShares = computed(() => meetingCtx.gridLayout.displayScreenShares.value)
+const currentUser = computed(() =>
+  stage ? stage.local.value : meetingCtx!.currentUser.currentUser.value,
+)
+const isCameraOn = computed(() => stage?.cameraOn.value ?? meetingCtx!.mediaState.isCameraOn)
+const isMicOn = computed(() => stage?.micOn.value ?? meetingCtx!.mediaState.isMicOn)
+const activeSpeakerIds = computed(
+  () => stage?.activeSpeakerIds.value ?? meetingCtx!.participantStore.activeSpeakerIds,
+)
+const pinnedTiles = computed(() => grid.pinnedTiles.value)
+const displayScreenShares = computed(() => grid.displayScreenShares.value)
 const pausedVideoParticipants = ref(new Set<string>())
 const fullscreenCameraId = ref<string>()
 
@@ -210,7 +226,7 @@ watch(
   () => {
     pinnedTiles.value
       .filter((tile) => tile.type === 'participant' && !participants.value[tile.id])
-      .forEach((tile) => meetingCtx.gridLayout.unpinTile(tile.type, tile.id))
+      .forEach((tile) => grid.unpinTile(tile.type, tile.id))
   },
   { deep: true },
 )
@@ -224,7 +240,7 @@ const isPinnedScreenShare = (pinId: string) =>
 const { screenShareTiles: allScreenShareTiles } = useScreenShareTiles({
   displayScreenShares,
   pinnedTiles,
-  gridLayout: meetingCtx.gridLayout,
+  gridLayout: grid,
   getParticipantName,
 })
 
@@ -251,11 +267,11 @@ const getScreenShareTileBindings = (shareTile: ScreenShareTile) => {
     videoBackgroundClass: isPinned ? 'bg-gray-900' : undefined,
     tileBackgroundClass: isPinned ? 'bg-black' : undefined,
     showAvatar: !isPinned,
-    showReaction: !isPinned,
+    showReaction: !stage && !isPinned,
     showPinButton: interactive.value,
-    showRaisedHand: !isPinned,
+    showRaisedHand: !stage && !isPinned,
     showAudioState: !isPinned,
-    showNetworkState: !isPinned,
+    showNetworkState: !stage && !isPinned,
   }
 }
 
@@ -279,7 +295,10 @@ const getParticipantTileBindings = (
     isAudioEnabled: participant.audio_enabled,
     isActiveSpeaker: activeSpeakerIds.value.includes(participant.user_id),
     videoRef: getRemoteVideoRef(participant.user_id),
-    showReaction: pinnedTiles.value.length === 0,
+    showReaction: !stage && pinnedTiles.value.length === 0,
+    showRaisedHand: !stage,
+    showNetworkState: !stage,
+    audioStream: stage?.audioStream(participant.user_id),
     showPinButton: interactive.value,
     style: isPinned
       ? pinnedTileStyles.value[`participant-${participant.user_id}`]
@@ -324,15 +343,17 @@ const {
   participants,
   pinnedTiles,
   {
-    raisedHands: computed(() => meetingCtx.raiseHandStore.raisedHands),
-    activeSpeakerIds: computed(() => meetingCtx.participantStore.activeSpeakerIds),
+    raisedHands: computed(() => meetingCtx?.raiseHandStore.raisedHands ?? {}),
+    activeSpeakerIds,
     sharedStageParticipantIds: computed(
-      () => meetingCtx.participantStore.sharedStage?.participantIds ?? [],
+      () => meetingCtx?.participantStore.sharedStage?.participantIds ?? [],
     ),
     sharedStagePresentationOrders: computed(
-      () => meetingCtx.participantStore.sharedStage?.presentationOrders ?? {},
+      () => meetingCtx?.participantStore.sharedStage?.presentationOrders ?? {},
     ),
-    stableSpeakerIds: computed(() => meetingCtx.participantStore.stableSpeakerIds),
+    stableSpeakerIds: computed(
+      () => meetingCtx?.participantStore.stableSpeakerIds ?? stage?.activeSpeakerIds.value ?? [],
+    ),
   },
   extraTileCount,
   { localTileCount: props.showLocalTile ? 1 : 0 },
@@ -353,6 +374,7 @@ watch(
     () => [...pausedVideoParticipants.value],
   ],
   ([manager, participantIds, pausedParticipantIds]) => {
+    stage?.setVisibleParticipants(participantIds.filter((id) => !pausedParticipantIds.includes(id)))
     if (!manager) return
     void manager
       .setVisibleRemoteVideoParticipants(participantIds, pausedParticipantIds)
@@ -362,6 +384,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  stage?.setVisibleParticipants([])
   void sfuManager?.value
     ?.setVisibleRemoteVideoParticipants([])
     .catch((error) => console.warn('Failed to release camera subscriptions:', error))
@@ -398,7 +421,7 @@ const { pinnedTileStyles } = usePinnedTileAnimation({
 })
 
 const floatingReactions = computed(() => {
-  const reactions = meetingCtx.reactionStore.reactions
+  const reactions = meetingCtx?.reactionStore.reactions ?? {}
   const currentUserId = currentUser.value?.user_id
 
   let sourceIds: Set<string>

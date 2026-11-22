@@ -66,6 +66,7 @@ const DEVICE_TABS: readonly MeetTabId[] = ['meet.devices', 'meet.audio', 'meet.v
 const props = defineProps<{
   meetingId?: string
   isPreview?: boolean
+  devicesOnly?: boolean
 }>()
 
 type DeviceChange = { type: string; deviceId: string }
@@ -80,11 +81,17 @@ const activeTab = ref<string>('meet.devices')
 const isHost = inject('isCurrentUserHost', ref(false))
 const isCohost = inject('isCurrentUserCohost', ref(false))
 const canManageMeeting = computed(
-  () => !props.isPreview && Boolean(props.meetingId) && (isHost.value || isCohost.value),
+  () =>
+    !props.devicesOnly &&
+    !props.isPreview &&
+    Boolean(props.meetingId) &&
+    (isHost.value || isCohost.value),
 )
 
 const tabs = computed(() =>
-  meetSettings.tabs.filter((tab) => !(props.isPreview && tab.id === 'meet.layout')),
+  meetSettings.tabs.filter((tab) =>
+    props.devicesOnly ? tab.id === 'meet.devices' : !(props.isPreview && tab.id === 'meet.layout'),
+  ),
 )
 
 const Loading = defineComponent({
