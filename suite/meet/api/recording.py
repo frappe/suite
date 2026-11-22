@@ -524,6 +524,7 @@ def start(
     video_enabled, transcription_enabled = _capture_options(video_enabled, transcription_enabled, language)
     _validate_request_id(request_id)
     room = _get_room(meeting_id)
+    media_route.require_meet(room)
     existing = frappe.db.get_value(
         "Meet Recording",
         {"request_id": request_id, "meet_room": meeting_id},
@@ -575,6 +576,7 @@ def start(
 
     room.recording_policy_lock()
     room.reload()
+    media_route.require_meet(room)
     if not room.is_host_or_cohost(frappe.session.user):
         frappe.throw(_("Only the meeting host or co-host can manage recording"), frappe.PermissionError)
     existing = frappe.db.get_value(

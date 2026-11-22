@@ -119,7 +119,7 @@ def enter(
 ):
     _redact_guest_proof_from_request()
     requested = connection(connection_id)
-    room = room_doc(meeting_id, lock=True)
+    room = room_doc(meeting_id)
     if frappe.session.user == "Guest" and (
         not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest
     ):
@@ -135,6 +135,13 @@ def enter(
         elif not guest_id or not guest_session_token:
             media_route.access_denied()
 
+    room.recording_policy_lock()
+    room.lock_for_update()
+    if frappe.session.user == "Guest":
+        if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
+            media_route.access_denied()
+    elif not room.can_join(frappe.session.user):
+        media_route.access_denied()
     call = media_route.open_call(room, call_id)
     if not call:
         return {"status": "route_changed"}
