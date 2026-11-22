@@ -182,20 +182,28 @@ def check_session(call, observed):
         unavailable()
 
 
+def release_retired_call(room, call):
+    if call["state"] == "ending":
+        end_call(call)
+    if call["state"] not in ("active", "ending"):
+        return False
+    observed = platform(call, "sessions/get", retire_idle=True)
+    check_session(call, observed)
+    if observed["status"] != "ended":
+        return False
+    if exclusion(room, call, "release") != "released":
+        unavailable()
+    save(room, None)
+    return True
+
+
 def open_call(room, expected):
     call = load(room)
     if expected and (not call or expected != call["id"]):
         access_denied()
+    if call and release_retired_call(room, call):
+        return None
     if call and call["state"] == "ending":
-        end_call(call)
-        observed = platform(call, "sessions/get")
-        check_session(call, observed)
-        if observed["status"] != "ended":
-            return None
-        if exclusion(room, call, "release") != "released":
-            unavailable()
-        save(room, None)
-        frappe.db.commit()
         return None
     if call and call["state"] == "active":
         return call

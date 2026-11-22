@@ -13,8 +13,15 @@ export async function loadMeetingMediaRoute(
 	meetingId: string,
 	signal: AbortSignal,
 ): Promise<MediaRoute> {
-	const params = new URLSearchParams({ meeting_id: meetingId });
-	const response = await fetch(`/api/v2/method/suite.meet.api.media.route?${params}`, { signal });
+	const response = await fetch("/api/v2/method/suite.meet.api.media.route", {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			"X-Frappe-CSRF-Token": window.csrf_token ?? "",
+		},
+		body: JSON.stringify({ meeting_id: meetingId }),
+		signal,
+	});
 	if (!response.ok) throw new Error("Could not load the meeting media service.");
 	const { data } = await response.json();
 	if (data?.backend === "meet") return { backend: "meet" };

@@ -21,7 +21,7 @@ def room_doc(meeting_id, *, lock=False):
     return frappe.get_doc("Meet Room", meeting_id, for_update=lock)
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @dynamic_rate_limit()
 def route(meeting_id: str):
     # Keep disabled sites' ordinary meeting page and access behavior.
@@ -32,6 +32,10 @@ def route(meeting_id: str):
         not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest
     ):
         return media_route.MEET
+    if media_route.load(room):
+        room.lock_for_update()
+        if call := media_route.load(room):
+            media_route.release_retired_call(room, call)
     return media_route.describe(room)
 
 
