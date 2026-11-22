@@ -283,9 +283,6 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
     if action == "deny":
         room.reject_join_request(target)
         return {"ok": True}
-    if action == "encrypt":
-        room.enable_e2ee()
-        return {"ok": True}
     if target == actor or target == room.owner or not slots.get(target, {}).get("endpoint"):
         media_route.access_denied()
     slot = slots[target]

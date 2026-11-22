@@ -23,7 +23,7 @@ interface CallStatus {
 	participants?: Record<string, string>;
 }
 
-export type HostAction = "admit" | "deny" | "mute" | "remove" | "ban" | "cohost" | "end" | "encrypt";
+export type HostAction = "admit" | "deny" | "mute" | "remove" | "ban" | "cohost" | "end";
 
 const messages: Record<string, string> = {
 	removed: "You were removed from the meeting.",
