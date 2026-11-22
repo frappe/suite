@@ -9,7 +9,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from suite.meet import guest_access
+from suite.meet import guest_access, media_route
 from suite.meet.utils.user import get_user_info
 from suite.utils.rate_limiter import dynamic_rate_limit
 
@@ -17,6 +17,7 @@ from suite.utils.rate_limiter import dynamic_rate_limit
 class MeetRoom(Document):
     CONTROLLED_FIELDS: ClassVar[set[str]] = {
         "owner",
+        "media_call",
         "title",
         "calendar_event",
         "allow_guest",
@@ -43,6 +44,7 @@ class MeetRoom(Document):
         calendar_event: DF.Data | None
         co_hosts: DF.Table[MeetRoomUser]
         e2ee_enabled: DF.Check
+        media_call: DF.LongText | None
         meeting_type: DF.Literal["open", "restricted"]
         members: DF.Table[MeetRoomUser]
         waiting_room: DF.Table[MeetRoomUser]
@@ -77,6 +79,8 @@ class MeetRoom(Document):
 
     def validate_controlled_updates(self):
         if self.is_new():
+            if self.get("media_call"):
+                frappe.throw(_("Media call authority is managed by the server"), frappe.PermissionError)
             return
 
         allowed = set(getattr(self.flags, "meet_controlled_updates", None) or ())
@@ -541,8 +545,14 @@ class MeetRoom(Document):
     @frappe.whitelist(methods=["POST"])
     def ban_guest(self, guest_id: str) -> dict:
         """Permanently revoke a guest's access to this Meet Room."""
+        self.lock_for_update()
         if not self.is_host_or_cohost(frappe.session.user):
             frappe.throw(_("Only hosts and co-hosts can ban guests"), frappe.PermissionError)
+        if media_route.load(self):
+            guest = guest_access.get_guest(guest_id)
+            if not guest or guest.room_id != self.name:
+                frappe.throw(_("Guest is not in this meeting"), frappe.PermissionError)
+            media_route.ban_guest(self, guest_id)
         guest_access.ban(self.name, guest_id)
         return {"meeting_id": self.name, "guest_id": guest_id, "status": "banned"}
 

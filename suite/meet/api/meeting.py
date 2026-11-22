@@ -10,7 +10,7 @@ import frappe
 import jwt
 from frappe import _
 
-from suite.meet import guest_access
+from suite.meet import guest_access, media_route
 from suite.meet.api.recording import get_active_recording_state
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.utils.sfu_config import get_sfu_config
@@ -263,6 +263,7 @@ def get_sfu_connection_details(meeting_id: str) -> dict:
     Get SFU connection details for direct client-to-SFU communication
     """
     meeting: MeetRoom = frappe.get_doc("Meet Room", meeting_id)
+    media_route.require_meet(meeting)
     user = frappe.session.user
 
     if meeting.is_user_banned(user):
@@ -281,6 +282,7 @@ def get_sfu_connection_details(meeting_id: str) -> dict:
 @dynamic_rate_limit()
 def join_meeting(meeting_id: str) -> dict:
     meeting: MeetRoom = frappe.get_doc("Meet Room", meeting_id, for_update=True)
+    media_route.require_meet(meeting)
 
     if meeting.is_user_banned(frappe.session.user):
         frappe.throw(_("You are banned from this meeting"), frappe.PermissionError)
@@ -339,6 +341,7 @@ def refresh_sfu_token(meeting_id: str) -> dict:
     Refresh SFU authentication token for ongoing meetings
     """
     meeting: MeetRoom = frappe.get_doc("Meet Room", meeting_id)
+    media_route.require_meet(meeting)
 
     if meeting.is_user_banned(frappe.session.user):
         frappe.throw(_("You are banned from this meeting"), frappe.PermissionError)
@@ -383,6 +386,7 @@ def get_sfu_presence_preview_token(meeting_id: str) -> dict:
         meeting: MeetRoom = frappe.get_doc("Meet Room", meeting_id)
     except frappe.DoesNotExistError:
         frappe.throw(_("Meeting not found"))
+    media_route.require_meet(meeting)
 
     if meeting.is_user_banned(frappe.session.user):
         frappe.throw(_("You are banned from this meeting"), frappe.PermissionError)
@@ -432,6 +436,27 @@ def join_meeting_as_guest(
     Allow guest users to join a meeting without authentication.
     Generates a guest session and JWT token for SFU access.
     """
+    lease = guest_join_identity(meeting_id, guest_name, guest_id, guest_session_token)
+    if not frappe.db.exists("Meet Room", meeting_id):
+        frappe.throw(_("Meeting not found"))
+    meeting = frappe.get_doc("Meet Room", meeting_id)
+    media_route.require_meet(meeting)
+    lease, guest_session_token = complete_guest_join(meeting, guest_name, lease, guest_session_token)
+    if lease.status == "pending":
+        return {
+            "status": "waiting_for_approval",
+            "meeting_id": meeting_id,
+            "guest_id": lease.guest_id,
+            "guest_name": lease.guest_name,
+            "guest_session_token": guest_session_token,
+            "message": "Waiting for host approval",
+            "host_only_chat": bool(meeting.host_only_chat),
+        }
+
+    return _build_guest_connection_details(meeting, lease, guest_session_token)
+
+
+def guest_join_identity(meeting_id, guest_name, guest_id, guest_session_token):
     _redact_guest_proof_from_request()
     is_valid, error_message = validate_guest_name(guest_name)
     if not is_valid:
@@ -449,37 +474,22 @@ def join_meeting_as_guest(
             str(getattr(frappe.local, "request_ip", None) or "unknown")
         )
 
-    if not frappe.db.exists("Meet Room", meeting_id):
-        frappe.throw(_("Meeting not found"))
+    return lease
 
-    meeting = frappe.get_doc("Meet Room", meeting_id)
 
-    global_settings = frappe.get_cached_doc("Meet Settings")
-    if not global_settings.allow_guest or not meeting.allow_guest:
-        frappe.throw(_("Guests are not allowed in this meeting"))
-    created = lease is None
-    if created:
+def complete_guest_join(meeting, guest_name, lease, guest_session_token):
+    if not frappe.get_cached_doc("Meet Settings").allow_guest or not meeting.allow_guest:
+        frappe.throw(_("Guests are not allowed in this meeting"), frappe.PermissionError)
+
+    if lease is None:
         lease, guest_session_token = guest_access.create_lease(
-            meeting_id,
-            guest_name.strip(),
-            admitted=meeting.meeting_type != "restricted",
+            meeting.name, guest_name.strip(), admitted=meeting.meeting_type != "restricted"
         )
-
-    if lease.status == "pending":
-        if created:
-            waiting_count = len(meeting.get_waiting_room()) + len(guest_access.list_pending(meeting_id))
+        if lease.status == "pending":
+            waiting_count = len(meeting.get_waiting_room()) + len(guest_access.list_pending(meeting.name))
             meeting.publish_waiting_room_request(lease.guest_id, waiting_count)
-        return {
-            "status": "waiting_for_approval",
-            "meeting_id": meeting_id,
-            "guest_id": lease.guest_id,
-            "guest_name": lease.guest_name,
-            "guest_session_token": guest_session_token,
-            "message": "Waiting for host approval",
-            "host_only_chat": bool(meeting.host_only_chat),
-        }
 
-    return _build_guest_connection_details(meeting, lease, guest_session_token)
+    return lease, guest_session_token
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -498,6 +508,7 @@ def get_approved_guest_connection_details(
         frappe.throw(_("Meeting not found"))
 
     meeting = frappe.get_doc("Meet Room", meeting_id)
+    media_route.require_meet(meeting)
     lease = guest_access.authorize(
         meeting_id,
         guest_id,
@@ -517,6 +528,8 @@ def refresh_guest_sfu_token(
     _redact_guest_proof_from_request()
     if not frappe.db.exists("Meet Room", meeting_id):
         frappe.throw(_("Meeting not found"))
+    meeting = frappe.get_doc("Meet Room", meeting_id)
+    media_route.require_meet(meeting)
     lease = guest_access.authorize(
         meeting_id,
         guest_id,
@@ -524,7 +537,7 @@ def refresh_guest_sfu_token(
         statuses={"admitted"},
     )
     return _build_guest_connection_details(
-        frappe.get_doc("Meet Room", meeting_id),
+        meeting,
         lease,
         guest_session_token,
     )

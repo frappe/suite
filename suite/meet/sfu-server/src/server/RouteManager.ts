@@ -8,6 +8,13 @@ import type { HealthStats } from '../types';
 
 import type { RoomMediaExclusion } from './RoomMediaExclusion';
 
+interface MediaExclusionRequest {
+	site?: unknown;
+	room?: unknown;
+	owner?: unknown;
+	action?: unknown;
+}
+
 interface MediaExclusionControl {
 	gate: RoomMediaExclusion;
 	secret: string;
@@ -56,14 +63,14 @@ export class RouteManager {
 
 	setupRoutes(): void {
 		const exclusion = this.mediaExclusion;
-		if (exclusion) this.app.post('/internal/media-exclusion', (req: Request, res: Response) => {
+		if (exclusion) this.app.post('/internal/media-exclusion', (req: Request<object, unknown, MediaExclusionRequest>, res: Response) => {
 			const supplied = Buffer.from(req.headers.authorization ?? '');
 			const expected = Buffer.from(`Bearer ${exclusion.secret}`);
 			if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
 				res.sendStatus(401);
 				return;
 			}
-			const { site, room, owner, action }: Record<string, unknown> = req.body ?? {};
+			const { site, room, owner, action } = req.body ?? {};
 			if (
 				typeof site !== 'string' || !/^[a-z0-9.-]{1,253}$/i.test(site) ||
 				typeof room !== 'string' || !/^[a-z0-9_-]{1,140}$/i.test(room) ||

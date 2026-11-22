@@ -11,6 +11,8 @@ from datetime import UTC, datetime, timedelta
 from re import fullmatch
 from zoneinfo import ZoneInfo
 
+from suite.meet import media_route
+
 import frappe
 import isodate
 from frappe import _
@@ -221,6 +223,7 @@ def get_preflight(
     transcription_available = enabled() and admission()
     return {
         "eligible": global_enabled
+        and not media_route.load(room)
         and not bool(room.e2ee_enabled)
         and storage_available
         and (not video_enabled or budget_bytes >= MINIMUM_BUDGET_BYTES)
@@ -446,7 +449,11 @@ def _accept(room, recording, outcome: RecorderOutcome):
 
 
 def _policy_allows_recording(room) -> bool:
-    return bool(frappe.get_cached_doc("Meet Settings").enable_recording and not room.e2ee_enabled)
+    return bool(
+        frappe.get_cached_doc("Meet Settings").enable_recording
+        and not room.e2ee_enabled
+        and not media_route.load(room)
+    )
 
 
 def _reject_pending(room, recording):
