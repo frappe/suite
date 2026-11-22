@@ -131,7 +131,12 @@ export function usePlatformStage(
 	watch(
 		() => [snapshot.value?.state, JSON.stringify(panelDemand())] as const,
 		([state]) => {
-			if (state === "joined") void client.value?.setReceiverDemand(++revision, panelDemand()).catch(() => {});
+			if (state !== "joined") return;
+			const cameras = publications.value.filter(item => item.source === "camera").length;
+			// The SDK already attaches cameras within its automatic receive budget.
+			// Supply explicit visibility when a room first exceeds that budget.
+			if (revision === 0 && cameras <= (snapshot.value?.visibleCameraLimit ?? 0)) return;
+			void client.value?.setReceiverDemand(++revision, panelDemand()).catch(() => {});
 		},
 		{ flush: "post" },
 	);

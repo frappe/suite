@@ -108,6 +108,7 @@
           v-if="!isMobile"
           v-model:open="showMeetingInfo"
           :meeting-id="meetingId"
+          :allow-encryption="!mediaOnly"
           :show-tooltip="isVisible"
         />
 
@@ -159,7 +160,11 @@
     size="sm"
   >
     <template #default>
-      <MeetingInfoContent :meeting-id="meetingId" :show-heading="false" />
+      <MeetingInfoContent
+        :meeting-id="meetingId"
+        :show-heading="false"
+        :allow-encryption="!mediaOnly"
+      />
     </template>
   </Dialog>
 </template>
@@ -438,7 +443,7 @@ const handleShortcut = (event) => {
 }
 
 const handleHostE2EEEnabled = () => {
-  showMeetingInfoWhenE2EEReady.value = true
+  if (!props.mediaOnly) showMeetingInfoWhenE2EEReady.value = true
 }
 
 const showMeetingInfoForReadyE2EE = () => {
