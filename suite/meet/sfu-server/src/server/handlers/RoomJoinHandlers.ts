@@ -20,6 +20,7 @@ export function registerRoomJoinHandlers(deps: HandlerDeps) {
 			data;
 		const startedAt = performance.now();
 		const scope = socket.scope ?? 'unknown';
+		let finishJoin: (() => void) | undefined;
 		let participantClaimed = false;
 		let firstConnection = false;
 		let participantReconnected = false;
@@ -37,6 +38,7 @@ export function registerRoomJoinHandlers(deps: HandlerDeps) {
 			}
 
 			const scopedRoomId = getRoomId(socket);
+			finishJoin = deps.mediaExclusion?.enter(scopedRoomId);
 			if (socket.scope === 'full') {
 				if (
 					socket.isGuest &&
@@ -211,7 +213,7 @@ export function registerRoomJoinHandlers(deps: HandlerDeps) {
 						peerId,
 						firstConnection,
 					);
-				} else {
+				} else if (finishJoin || !deps.mediaExclusion) {
 					deps.roomLifecycle.scheduleCleanupIfHumanEmpty(getRoomId(socket));
 				}
 			}
@@ -225,11 +227,14 @@ export function registerRoomJoinHandlers(deps: HandlerDeps) {
 				error instanceof Error ? error.message : String(error),
 			);
 			throw error;
+		} finally {
+			finishJoin?.();
 		}
 	}
 
 	return (socket: Socket) => {
 		socket.on('recording:join', async (data, callback) => {
+			let finishJoin: (() => void) | undefined;
 			let roomJoinAttempted = false;
 			let fieldsAssigned = false;
 			let recorderJoinAttempted = false;
@@ -241,6 +246,7 @@ export function registerRoomJoinHandlers(deps: HandlerDeps) {
 				if (data?.roomId !== socket.meetingId)
 					throw new Error('Room ID mismatch');
 				roomId = getRoomId(socket);
+				finishJoin = deps.mediaExclusion?.enter(roomId);
 				peerId = socket.userId;
 				await deps.mediasoup.createRoom(roomId, (roomIdInner, peerIds) => {
 					deps.registry.emitActiveSpeaker(
@@ -317,6 +323,8 @@ export function registerRoomJoinHandlers(deps: HandlerDeps) {
 					success: false,
 					error: error instanceof Error ? error.message : String(error),
 				});
+			} finally {
+				finishJoin?.();
 			}
 		});
 

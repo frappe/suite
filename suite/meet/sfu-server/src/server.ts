@@ -12,6 +12,7 @@ import { FileRosterPersistence } from './server/E2eeRosterPersistenceFile';
 import { E2eeRosterStore } from './server/E2eeRosterStore';
 import { RecordingGrantManager } from './server/RecordingGrantManager';
 import { RecordingGrantPersistenceFile } from './server/RecordingGrantPersistenceFile';
+import { RoomMediaExclusion } from './server/RoomMediaExclusion';
 import { RouteManager } from './server/RouteManager';
 import { SocketHandlerManager } from './server/SocketHandlerManager';
 import { SttManager } from './stt/SttManager';
@@ -97,12 +98,19 @@ export class SFUServer {
 			this.config.jwtSecret,
 			recordingGrantManager,
 		);
+		const exclusionDirectory = config.persistence.mediaExclusionDirectory;
+		const mediaExclusion = exclusionDirectory ? new RoomMediaExclusion(exclusionDirectory) : undefined;
 		this.routeManager = new RouteManager(
 			this.app,
 			this.mediasoup,
 			this.telemetry,
 			() => this.io.sockets.sockets.size,
 			config.metrics.token,
+			mediaExclusion && {
+				gate: mediaExclusion,
+				secret: this.config.jwtSecret,
+				isOccupied: (room) => this.socketHandlerManager.isMediaRoomOccupied(room),
+			},
 		);
 		const e2eeRoster = new E2eeRosterStore(
 			config.persistence.e2eeRosterDirectory
@@ -122,6 +130,7 @@ export class SFUServer {
 			e2eeCoordinatorPersistence,
 			recordingGrantManager,
 			this.sttManager,
+			mediaExclusion,
 		);
 
 		this.setupMiddleware();

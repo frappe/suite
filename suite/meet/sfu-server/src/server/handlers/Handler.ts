@@ -10,12 +10,14 @@ import type { E2EEEpochRelay } from '../E2EEEpochRelay';
 import type { E2eeRosterStore } from '../E2eeRosterStore';
 import type { ParticipantConnectionLifecycle } from '../ParticipantConnectionLifecycle';
 import type { RoomLifecycleCoordinator } from '../RoomLifecycleCoordinator';
+import type { RoomMediaExclusion } from '../RoomMediaExclusion';
 import type { RoomRegistry } from '../RoomRegistry';
 
 export interface HandlerDeps {
 	io: Server<ClientToServerEvents, ServerToClientEvents>;
 	registry: RoomRegistry;
 	roomLifecycle: RoomLifecycleCoordinator;
+	mediaExclusion?: RoomMediaExclusion;
 	mediasoup: MediasoupManager;
 	authManager: AuthManager;
 	rateLimiter: RateLimiter;

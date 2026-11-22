@@ -18,6 +18,10 @@ export class RoomLifecycleCoordinator {
 		private readonly graceMs = HUMAN_EMPTY_GRACE_MS,
 	) {}
 
+	hasReconnectGrace(roomId: string): boolean {
+		return this.cleanupTimers.has(roomId) || this.cleanups.has(roomId);
+	}
+
 	async humanJoined(roomId: string): Promise<void> {
 		this.cancelCleanup(roomId);
 		await this.cleanups.get(roomId);
