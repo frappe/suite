@@ -12,6 +12,7 @@ export function usePlatformStage(
 	local: Ref<User>,
 	createAttachment: PlatformSdk["attachTrack"],
 	client: Ref<PlatformSession | undefined>,
+	reportDemandError: () => void = () => {},
 ) {
 	const pinnedTiles = ref<PinnedTile[]>([]);
 	const localTracks = computed(() => snapshot.value?.localTracks ?? {});
@@ -81,6 +82,34 @@ export function usePlatformStage(
 			map.delete(id);
 		}
 	}
+	const tileLayers = shallowReactive(new Map<string, number>());
+	const cameraTiles = new Map<HTMLVideoElement, string>();
+	function measureTile(id: string, width: number, height: number) {
+		const dimension = Math.max(width, height);
+		tileLayers.set(id, dimension >= 640 ? 2 : dimension >= 320 ? 1 : 0);
+	}
+	const tileObserver = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(entries => {
+		for (const { target, contentRect } of entries) {
+			const id = cameraTiles.get(target as HTMLVideoElement);
+			if (id) measureTile(id, contentRect.width, contentRect.height);
+		}
+	});
+	function setCameraTile(id: string, element: HTMLVideoElement | null) {
+		const previous = videoElements.get(id);
+		if (previous === element) return;
+		if (previous instanceof HTMLVideoElement) {
+			tileObserver?.unobserve(previous);
+			cameraTiles.delete(previous);
+		}
+		setElement(videoElements, id, element);
+		if (element) {
+			cameraTiles.set(element, id);
+			measureTile(id, element.clientWidth, element.clientHeight);
+			tileObserver?.observe(element);
+		} else {
+			tileLayers.delete(id);
+		}
+	}
 	const audioTracks = computed(() => {
 		const tracks = new Map<string, MediaStreamTrack>();
 		for (const peer of peers.value) {
@@ -118,25 +147,35 @@ export function usePlatformStage(
 	}, { flush: "post" });
 
 	function panelDemand() {
-		const pins = pinnedTiles.value.filter(tile => tile.type === "participant").map(tile => tile.id);
-		const choice = (ids: string[]) => publications.value
-			.filter(item => item.source === "camera" && item.connection && ids.includes(item.connection))
-			.map(item => ({ producerId: item.id, spatialLayer: 1, temporalLayer: 2 }));
+		const pins = new Set(pinnedTiles.value.filter(tile => tile.type === "participant").map(tile => tile.id));
+		const cameras = publications.value.filter(item => item.source === "camera");
+		// Screen shares use the gateway's always-selected single-layer stream.
+		// Explicit receiver demand only replaces automatic camera selection.
 		return {
-			visible: choice(visible.value.filter(id => !pins.includes(id))).slice(0, snapshot.value?.visibleCameraLimit),
-			pins: choice(pins),
+			visible: cameras.flatMap(({ id, connection }) =>
+				connection && visible.value.includes(connection) && !pins.has(connection)
+					? [{ producerId: id, spatialLayer: tileLayers.get(connection) ?? 1, temporalLayer: 2 }]
+					: [],
+			).slice(0, snapshot.value?.visibleCameraLimit),
+			pins: cameras.flatMap(({ id, connection }) =>
+				connection && pins.has(connection) ? [{ producerId: id, spatialLayer: 2, temporalLayer: 2 }] : [],
+			),
 		};
 	}
 	let revision = 0;
 	watch(
 		() => [snapshot.value?.state, JSON.stringify(panelDemand())] as const,
 		([state]) => {
-			if (state !== "joined") return;
-			const cameras = publications.value.filter(item => item.source === "camera").length;
-			// The SDK already attaches cameras within its automatic receive budget.
-			// Supply explicit visibility when a room first exceeds that budget.
-			if (revision === 0 && cameras <= (snapshot.value?.visibleCameraLimit ?? 0)) return;
-			void client.value?.setReceiverDemand(++revision, panelDemand()).catch(() => {});
+			const instance = client.value;
+			if (state !== "joined" || !instance) return;
+			const demand = panelDemand();
+			if (!revision && !demand.visible.length && !demand.pins.length) return;
+			const sent = ++revision;
+			void instance.setReceiverDemand(sent, demand).catch(() => {
+				if (revision === sent && client.value === instance && snapshot.value?.state === "joined") {
+					reportDemandError();
+				}
+			});
 		},
 		{ flush: "post" },
 	);
@@ -183,13 +222,14 @@ export function usePlatformStage(
 		grid,
 		video: {
 			local: (element) => setElement(videoElements, "local-camera", element),
-			remote: (id, element) => setElement(videoElements, id, element),
+			remote: setCameraTile,
 			screen: (id, element) => setElement(videoElements, `screen:${id}`, element),
 		},
 		audioStream: id => audioStreams.value.get(id) ?? null,
 		setVisibleParticipants(ids) { visible.value = ids; },
 	});
 	onScopeDispose(() => {
+		tileObserver?.disconnect();
 		for (const { detach } of attachments.values()) detach();
 		clearInterval(speakerTimer);
 		void audioContext?.close();
