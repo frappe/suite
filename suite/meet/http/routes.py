@@ -13,7 +13,7 @@ from frappe.utils import get_system_timezone
 from suite.composition.http import BadRequest, Route
 from suite.mail.doctype.user_account.user_account import get_user_personal_jmap_account
 from suite.meet import links
-from suite.meet.api import meeting, recording, recordings, schedule
+from suite.meet.api import media, meeting, recording, recordings, schedule
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.http import shapes
 
@@ -50,6 +50,17 @@ class ScheduledMeeting(TypedDict):
 
 class RoomRef(TypedDict):
     meeting_id: str
+
+
+class MediaConnection(RoomRef):
+    connection_id: str
+    call_id: NotRequired[str | None]
+    guest_id: NotRequired[str]
+    guest_session_token: NotRequired[str]
+    guest_name: NotRequired[str]
+    switch_from: NotRequired[str]
+    action: NotRequired[str]
+    target: NotRequired[str]
 
 
 class GuestRoomRef(RoomRef):
@@ -434,7 +445,28 @@ def room_document(name: str) -> shapes.RoomDocument:
     return doc.as_dict()
 
 
+media_route = media.route
+media_enter = media.enter
+media_renew = media.renew
+media_status = media.status
+media_leave = media.leave
+media_control = media.control
+
+
 CONTRACT_ROUTES = (
+    *(
+        Route(
+            "POST",
+            f"/api/v2/method/suite.meet.api.media.{action}",
+            f"media_{action}",
+            body=RoomRef if action == "route" else MediaConnection,
+            output=dict,
+            kind="mutation",
+            allow_guest=action != "control",
+            public_name=f"media.{action}",
+        )
+        for action in ("route", "enter", "renew", "status", "leave", "control")
+    ),
     Route(
         "GET",
         "/api/v2/document/Meet Room/{name}",

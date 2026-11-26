@@ -213,8 +213,6 @@ def open_call(room, expected):
         config = configuration(room)
         if not config:
             return None
-        # This function runs only on explicit POST join. Persist the operation
-        # before contacting either media authority; retry the same operation.
         call = {
             **config,
             "id": uuid4().hex,

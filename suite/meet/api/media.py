@@ -24,7 +24,6 @@ def room_doc(meeting_id, *, lock=False):
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @dynamic_rate_limit()
 def route(meeting_id: str):
-    # Keep disabled sites' ordinary meeting page and access behavior.
     if not frappe.db.exists("Meet Room", meeting_id):
         return media_route.MEET
     room = room_doc(meeting_id)
@@ -153,8 +152,6 @@ def enter(
     response = {"route": media_route.public_route(room, call)}
     if lease:
         response.update(guest_id=user, guest_session_token=proof)
-    # Pending users have no platform grant or socket. Their retry observes the
-    # decision instead of creating another knock after a denial.
     if lease and lease.status == "pending":
         return {**response, "status": "waiting"}
     slots = call["connections"]

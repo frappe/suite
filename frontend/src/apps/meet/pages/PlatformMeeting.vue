@@ -1,382 +1,454 @@
 <template>
-	<MeetingShell
-		:meeting-id="meetingId"
-		:meeting-title="title"
-		:preview="showPreview"
-	>
-		<p v-if="route.e2ee_pending" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
-			This call is not end-to-end encrypted. End-to-end encryption is enabled for the next call.
-		</p>
-		<p v-if="isRecovering" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
-			Reconnecting…
-		</p>
-		<p v-if="error" class="shrink-0 px-4 pb-2 text-sm text-ink-red-4" role="alert">
-			{{ error }}
-		</p>
+  <MeetingShell :meeting-id="meetingId" :meeting-title="title" :preview="showPreview">
+    <p v-if="route.e2ee_pending" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
+      This call is not end-to-end encrypted. End-to-end encryption is enabled for the next call.
+    </p>
+    <p v-if="isRecovering" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
+      Reconnecting…
+    </p>
+    <p v-if="error" class="shrink-0 px-4 pb-2 text-sm text-ink-red-4" role="alert">
+      {{ error }}
+    </p>
 
-		<template v-if="state === 'joined' || state === 'waiting'">
-			<MeetingStageFrame
-				:panel-width="peopleOpen && !isMobile ? '24rem' : '0px'"
-				:panel-open="peopleOpen"
-				:is-mobile="isMobile"
-			>
-				<MeetingLayout @open-people-panel="peopleOpen = true" />
-				<template #panel>
-					<PeoplePanel
-						:open="true"
-						:current-user="local"
-						:participants="participants"
-						:is-mic-on="Boolean(localTracks.mic)"
-						:is-camera-on="Boolean(localTracks.camera)"
-						:creator-user-id="hostId"
-						:co-hosts="cohostIds"
-						:lobby-users="waitingUsers"
-						@close="peopleOpen = false"
-						@mute-participant="targetAction('mute', $event)"
-						@kick-participant="(id, ban) => targetAction(ban ? 'ban' : 'remove', id)"
-						@promote-to-cohost="targetAction('cohost', $event)"
-						@approve-lobby-user="control('admit', $event)"
-						@reject-lobby-user="control('deny', $event)"
-						@approve-all-lobby-users="admitAll"
-					/>
-				</template>
-				<template #toolbar>
-					<MeetingToolbar
-						media-only
-						:is-chat-open="false"
-						:are-captions-available="false"
-						:meeting-id="meetingId"
-						:meeting-title="title"
-						:is-mic-on="Boolean(localTracks.mic)"
-						:is-camera-on="Boolean(localTracks.camera)"
-						:is-screen-sharing="Boolean(localTracks.screen)"
-						:is-fullscreen="isFullscreen"
-						@toggle-fullscreen="toggleFullscreen"
-						:is-people-open="peopleOpen"
-						:lobby-user-count="waitingUsers.length"
-						@toggle-microphone="toggleSource('mic')"
-						@toggle-camera="toggleSource('camera')"
-						@toggle-screen-share="toggleSource('screen')"
-						@toggle-people="peopleOpen = !peopleOpen"
-						@device-changed="changeDevice"
-						@end-call="confirmDeparture"
-					/>
-				</template>
-			</MeetingStageFrame>
-			<audio
-				v-for="id in remoteAudioIds"
-				:key="id"
-				:ref="element => setRemoteAudio(id, element)"
-				autoplay
-				:data-participant-id="id"
-			/>
-		</template>
+    <template v-if="state === 'joined' || state === 'waiting'">
+      <MeetingStageFrame
+        :panel-width="peopleOpen && !isMobile ? '24rem' : '0px'"
+        :panel-open="peopleOpen"
+        :is-mobile="isMobile"
+      >
+        <MeetingLayout @open-people-panel="peopleOpen = true" />
+        <template #panel>
+          <PeoplePanel
+            :open="true"
+            :current-user="local"
+            :participants="participants"
+            :is-mic-on="Boolean(localTracks.mic)"
+            :is-camera-on="Boolean(localTracks.camera)"
+            :creator-user-id="hostId"
+            :co-hosts="cohostIds"
+            :lobby-users="waitingUsers"
+            @close="peopleOpen = false"
+            @mute-participant="targetAction('mute', $event)"
+            @kick-participant="(id, ban) => targetAction(ban ? 'ban' : 'remove', id)"
+            @promote-to-cohost="targetAction('cohost', $event)"
+            @approve-lobby-user="control('admit', $event)"
+            @reject-lobby-user="control('deny', $event)"
+            @approve-all-lobby-users="admitAll"
+          />
+        </template>
+        <template #toolbar>
+          <MeetingToolbar
+            media-only
+            :is-chat-open="false"
+            :are-captions-available="false"
+            :meeting-id="meetingId"
+            :meeting-title="title"
+            :is-mic-on="Boolean(localTracks.mic)"
+            :is-camera-on="Boolean(localTracks.camera)"
+            :is-screen-sharing="Boolean(localTracks.screen)"
+            :is-fullscreen="isFullscreen"
+            @toggle-fullscreen="toggleFullscreen"
+            :is-people-open="peopleOpen"
+            :lobby-user-count="waitingUsers.length"
+            @toggle-microphone="toggleSource('mic')"
+            @toggle-camera="toggleSource('camera')"
+            @toggle-screen-share="toggleSource('screen')"
+            @toggle-people="peopleOpen = !peopleOpen"
+            @device-changed="changeDevice"
+            @end-call="confirmDeparture"
+          />
+        </template>
+      </MeetingStageFrame>
+      <audio
+        v-for="id in remoteAudioIds"
+        :key="id"
+        :ref="(element) => setRemoteAudio(id, element)"
+        autoplay
+        :data-participant-id="id"
+      />
+    </template>
 
-		<div v-else-if="state === 'closed'" class="grid flex-1 place-items-center p-5">
-			<Button label="Back to meeting preview" @click="$emit('reload-route')" />
-		</div>
+    <div v-else-if="state === 'closed'" class="grid flex-1 place-items-center p-5">
+      <Button label="Back to meeting preview" @click="$emit('reload-route')" />
+    </div>
 
-		<template v-else>
-			<MeetingPreview
-				admission="page"
-				:empty-room="!route.call"
-				:meeting-id="meetingId"
-				:meeting-title="title"
-				:is-camera-on="Boolean(previewCamera)"
-				:is-mic-on="Boolean(previewMic)"
-				:camera-permission-granted="cameraPermission"
-				:microphone-permission-granted="micPermission"
-				:media-stream="previewStream"
-				:is-connecting="state === 'connecting'"
-				:current-user-name="local.full_name"
-				:set-local-video-ref="element => { previewElement = element }"
-				@toggle-microphone="togglePreview('mic')"
-				@toggle-camera="togglePreview('camera')"
-				@join-from-preview="join()"
-				@request-guest-join="join($event)"
-				@device-changed="changeDevice"
-			/>
-			<Dialog
-				:open="state === 'conflict'"
-				title="Switch to this device?"
-				@update:open="open => { if (!open && state === 'conflict') state = 'preview' }"
-			>
-				<template #body-content>
-					Joining here stops your audio and video on the other device.
-				</template>
-				<template #actions>
-					<Button variant="solid" label="Switch here" @click="enter({ switchHere: true })" />
-					<Button label="Cancel" @click="state = 'preview'" />
-				</template>
-			</Dialog>
-		</template>
-		<LobbyOverlay v-if="state === 'waiting'" @leave="leave" />
-		<JoinRequestNotifications
-			:waiting-users="waitingUsers.map(user => ({ user_id: user.userId, user_name: user.name }))"
-			@approve-user="control('admit', $event)"
-			@reject-user="control('deny', $event)"
-		/>
-		<Dialog v-model:open="departureOpen" title="Leave meeting?">
-			<template #body-content>You will be disconnected from the meeting.</template>
-			<template #actions>
-				<Button label="Stay" @click="departureOpen = false" />
-				<Button
-					v-if="canManage"
-					label="End call for everyone"
-					@click="departureOpen = false; endForEveryone()"
-				/>
-				<Button label="Leave meeting" variant="solid" theme="red" @click="departureOpen = false; leave()" />
-			</template>
-		</Dialog>
-	</MeetingShell>
+    <template v-else>
+      <MeetingPreview
+        admission="page"
+        :empty-room="!route.call"
+        :meeting-id="meetingId"
+        :meeting-title="title"
+        :is-camera-on="Boolean(previewCamera)"
+        :is-mic-on="Boolean(previewMic)"
+        :camera-permission-granted="cameraPermission"
+        :microphone-permission-granted="micPermission"
+        :media-stream="previewStream"
+        :is-connecting="state === 'connecting'"
+        :current-user-name="local.full_name"
+        :set-local-video-ref="
+          (element) => {
+            previewElement = element
+          }
+        "
+        @toggle-microphone="togglePreview('mic')"
+        @toggle-camera="togglePreview('camera')"
+        @join-from-preview="join()"
+        @request-guest-join="join($event)"
+        @device-changed="changeDevice"
+      />
+      <Dialog
+        :open="state === 'conflict'"
+        title="Switch to this device?"
+        @update:open="
+          (open) => {
+            if (!open && state === 'conflict') state = 'preview'
+          }
+        "
+      >
+        <template #body-content>
+          Joining here stops your audio and video on the other device.
+        </template>
+        <template #actions>
+          <Button variant="solid" label="Switch here" @click="enter({ switchHere: true })" />
+          <Button label="Cancel" @click="state = 'preview'" />
+        </template>
+      </Dialog>
+    </template>
+    <LobbyOverlay v-if="state === 'waiting'" @leave="leave" />
+    <JoinRequestNotifications
+      :waiting-users="waitingUsers.map((user) => ({ user_id: user.userId, user_name: user.name }))"
+      @approve-user="control('admit', $event)"
+      @reject-user="control('deny', $event)"
+    />
+    <Dialog v-model:open="departureOpen" title="Leave meeting?">
+      <template #body-content>You will be disconnected from the meeting.</template>
+      <template #actions>
+        <Button label="Stay" @click="departureOpen = false" />
+        <Button v-if="canManage" label="End call for everyone" @click="endForEveryone" />
+        <Button label="Leave meeting" variant="solid" theme="red" @click="leave" />
+      </template>
+    </Dialog>
+  </MeetingShell>
 </template>
 
 <script setup lang="ts">
-import { Button, Dialog, toast, useCall } from "frappe-ui";
-import { computed, h, onMounted, onScopeDispose, provide, ref, shallowRef, watch, watchEffect } from "vue";
-import { onBeforeRouteLeave } from "vue-router";
-import { session } from "@/boot/session";
-import { confirmLeave } from "@/utils/confirmLeave";
-import { meetingControls } from "../composables/useKeyboardShortcuts";
-import LobbyOverlay from "../components/LobbyOverlay.vue";
-import MeetingShell from "../components/MeetingShell.vue";
-import MeetingStageFrame from "../components/MeetingStageFrame.vue";
-import JoinRequestNotifications from "../components/JoinRequestNotifications.vue";
-import MeetAvatar from "../components/MeetAvatar.vue";
-import { useResponsiveGrid } from "../composables/useResponsiveGrid";
-import MeetingLayout from "../components/MeetingLayout.vue";
-import MeetingPreview from "../components/MeetingPreview.vue";
-import MeetingToolbar from "../components/MeetingToolbar.vue";
-import PeoplePanel from "../components/PeoplePanel.vue";
+import { Button, Dialog, toast } from 'frappe-ui'
 import {
-	cameraEnabled, loadMediaPreferences, micEnabled, selectedCameraId, selectedMicId, selectedSpeakerId,
-	setCameraEnabled, setMicEnabled,
-} from "../data/mediaPreferences";
-import type { Source } from "../media/platformSdk";
-import type { AlternateMediaRoute } from "../media/route";
-import { usePlatformConnection, type HostAction } from "../media/usePlatformConnection";
-import { usePlatformStage } from "../media/usePlatformStage";
+  computed,
+  h,
+  onMounted,
+  onScopeDispose,
+  provide,
+  ref,
+  shallowRef,
+  watch,
+  watchEffect,
+} from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 
-const props = defineProps<{ meetingId: string; route: AlternateMediaRoute }>();
-const emit = defineEmits<{ "reload-route": [] }>();
+import { api, useQuery } from '@/api'
+import { confirm } from '@/platform/feedback'
+import { useSession } from '@/platform/session'
+
+import JoinRequestNotifications from '../components/JoinRequestNotifications.vue'
+import LobbyOverlay from '../components/LobbyOverlay.vue'
+import MeetAvatar from '../components/MeetAvatar.vue'
+import MeetingLayout from '../components/MeetingLayout.vue'
+import MeetingPreview from '../components/MeetingPreview.vue'
+import MeetingShell from '../components/MeetingShell.vue'
+import MeetingStageFrame from '../components/MeetingStageFrame.vue'
+import MeetingToolbar from '../components/MeetingToolbar.vue'
+import PeoplePanel from '../components/PeoplePanel.vue'
+import { meetingControls } from '../composables/useKeyboardShortcuts'
+import { useResponsiveGrid } from '../composables/useResponsiveGrid'
+import {
+  cameraEnabled,
+  loadMediaPreferences,
+  micEnabled,
+  selectedCameraId,
+  selectedMicId,
+  selectedSpeakerId,
+  setCameraEnabled,
+  setMicEnabled,
+} from '../data/mediaPreferences'
+import type { Source } from '../media/platformSdk'
+import type { AlternateMediaRoute } from '../media/route'
+import { usePlatformConnection, type HostAction } from '../media/usePlatformConnection'
+import { usePlatformStage } from '../media/usePlatformStage'
+
+const session = useSession()
+
+const props = defineProps<{ meetingId: string; route: AlternateMediaRoute }>()
+const emit = defineEmits<{ 'reload-route': [] }>()
 const {
-	client, sdk, snapshot, state, error, route, callState, guestName, enter, control,
-	leave: disconnect, isRecovering,
-} = usePlatformConnection(props.meetingId, props.route, () => emit("reload-route"));
+  client,
+  sdk,
+  snapshot,
+  state,
+  error,
+  route,
+  callState,
+  guestName,
+  enter,
+  control,
+  leave: disconnect,
+  isRecovering,
+} = usePlatformConnection(props.meetingId, props.route, () => emit('reload-route'))
 
-const previewDetails = useCall<{ title?: string }, { meeting_id: string }>({
-	url: "/api/v2/method/suite.meet.api.meeting.get_public_meeting_preview",
-	method: "GET",
-	immediate: true,
-	params: { meeting_id: props.meetingId },
-});
-const title = computed(() => previewDetails.data?.title || props.meetingId);
+const previewDetails = useQuery(api.meet.rooms.preview, () => ({ meeting_id: props.meetingId }))
+const title = computed(() => previewDetails.data?.title || props.meetingId)
 const local = computed(() => {
-	const participant = snapshot.value?.participants.find(peer => peer.local);
-	return {
-		user_id: participant?.connection ?? "local",
-		full_name: participant?.name || guestName.value || session.user?.full_name || "You",
-		is_guest: !session.isLoggedIn,
-	};
-});
-const previewMic = shallowRef<MediaStreamTrack>();
-const previewCamera = shallowRef<MediaStreamTrack>();
-const waitingTracks = computed(() => state.value === "waiting"
-	? { camera: previewCamera.value, mic: previewMic.value }
-	: {});
+  const participant = snapshot.value?.participants.find((peer) => peer.local)
+  return {
+    user_id: participant?.connection ?? 'local',
+    full_name: participant?.name || guestName.value || session.user.value?.fullName || 'You',
+    is_guest: session.status.value !== 'authenticated',
+  }
+})
+const previewMic = shallowRef<MediaStreamTrack>()
+const previewCamera = shallowRef<MediaStreamTrack>()
+const waitingTracks = computed(() =>
+  state.value === 'waiting' ? { camera: previewCamera.value, mic: previewMic.value } : {},
+)
 const { participants, peers, localTracks, remoteAudioIds, setRemoteAudio, startSpeakerDetection } =
-	usePlatformStage(snapshot, local, (...args) => sdk.value!.attachTrack(...args), client, () => {
-		toast.error("Could not update video quality.");
-	}, waitingTracks);
-const hostId = computed(() => peers.value.find(peer => peer.role === "host")?.connection ?? "");
-const cohostIds = computed(() => peers.value.filter(peer => peer.role === "cohost").map(peer => peer.connection));
-const canManage = computed(() => state.value === "joined" &&
-	(callState.value?.role === "host" || callState.value?.role === "cohost"));
-const peopleOpen = ref(false);
+  usePlatformStage(
+    snapshot,
+    local,
+    (...args) => sdk.value!.attachTrack(...args),
+    client,
+    () => {
+      toast.error('Could not update video quality.')
+    },
+    waitingTracks,
+  )
+const hostId = computed(() => peers.value.find((peer) => peer.role === 'host')?.connection ?? '')
+const cohostIds = computed(() =>
+  peers.value.filter((peer) => peer.role === 'cohost').map((peer) => peer.connection),
+)
+const canManage = computed(
+  () =>
+    state.value === 'joined' &&
+    (callState.value?.role === 'host' || callState.value?.role === 'cohost'),
+)
+const peopleOpen = ref(false)
 
-const showPreview = computed(() => ["preview", "connecting", "conflict"].includes(state.value));
-const { isMobile } = useResponsiveGrid();
-const isFullscreen = ref(false);
-const syncFullscreen = () => { isFullscreen.value = Boolean(document.fullscreenElement); };
+const showPreview = computed(() => ['preview', 'connecting', 'conflict'].includes(state.value))
+const { isMobile } = useResponsiveGrid()
+const isFullscreen = ref(false)
+const syncFullscreen = () => {
+  isFullscreen.value = Boolean(document.fullscreenElement)
+}
 async function toggleFullscreen() {
-	try {
-		if (document.fullscreenElement) await document.exitFullscreen();
-		else await document.documentElement.requestFullscreen();
-	} catch {
-		toast.error("Could not change full screen mode.");
-	}
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    toast.error('Could not change full screen mode.')
+  }
 }
 
-const departureOpen = ref(false);
+const departureOpen = ref(false)
 function confirmDeparture() {
-	departureOpen.value = true;
+  departureOpen.value = true
 }
 
 watch([peers, state], ([current, currentState], [previous, previousState]) => {
-	if (currentState !== "joined" || previousState !== "joined" || isRecovering.value) return;
-	const existing = new Set(previous.map(peer => peer.subject));
-	for (const peer of current) {
-		if (peer.local || !peer.name || existing.has(peer.subject)) continue;
-		toast(`${peer.name} joined the meeting`, {
-			icon: h(MeetAvatar, { label: peer.name, size: "sm" }),
-			duration: 3000,
-		});
-	}
-});
+  if (currentState !== 'joined' || previousState !== 'joined' || isRecovering.value) return
+  const existing = new Set(previous.map((peer) => peer.subject))
+  for (const peer of current) {
+    if (peer.local || !peer.name || existing.has(peer.subject)) continue
+    toast(`${peer.name} joined the meeting`, {
+      icon: h(MeetAvatar, { label: peer.name, size: 'sm' }),
+      duration: 3000,
+    })
+  }
+})
 
-const waitingUsers = computed(() => (callState.value?.waiting ?? []).map(user => ({
-	userId: user.user_id,
-	name: user.full_name,
-	isGuest: user.is_guest,
-})));
+const waitingUsers = computed(() =>
+  (callState.value?.waiting ?? []).map((user) => ({
+    userId: user.user_id,
+    name: user.full_name,
+    isGuest: user.is_guest,
+  })),
+)
 
 function targetAction(action: HostAction, id: string) {
-	const peer = peers.value.find(participant => participant.connection === id);
-	const target = peer && callState.value?.participants?.[peer.subject];
-	if (target) void control(action, target);
+  const peer = peers.value.find((participant) => participant.connection === id)
+  const target = peer && callState.value?.participants?.[peer.subject]
+  if (target) void control(action, target)
 }
-provide("isCurrentUserHost", canManage);
-provide("hostControls", {
-	muteParticipant: (id: string) => targetAction("mute", id),
-	kickParticipant: (id: string, ban: boolean) => targetAction(ban ? "ban" : "remove", id),
-});
+provide('isCurrentUserHost', canManage)
+provide('hostControls', {
+  muteParticipant: (id: string) => targetAction('mute', id),
+  kickParticipant: (id: string, ban: boolean) => targetAction(ban ? 'ban' : 'remove', id),
+})
 async function admitAll(ids: string[]) {
-	for (const id of ids) await control("admit", id);
+  for (const id of ids) await control('admit', id)
 }
 async function endForEveryone() {
-	if (await confirmLeave({
-		title: "End call for everyone?",
-		message: "Everyone will be disconnected from the meeting.",
-		confirmLabel: "End call",
-	})) await control("end");
+  departureOpen.value = false
+  if (
+    await confirm({
+      title: 'End call for everyone?',
+      message: 'Everyone will be disconnected from the meeting.',
+      confirmLabel: 'End call',
+      cancelLabel: 'Stay',
+      destructive: true,
+    })
+  )
+    await control('end')
 }
 
-const previewElement = shallowRef<HTMLVideoElement | null>(null);
-const micPermission = ref(false);
-const cameraPermission = ref(false);
+const previewElement = shallowRef<HTMLVideoElement | null>(null)
+const micPermission = ref(false)
+const cameraPermission = ref(false)
 const previewStream = computed(() => {
-	const tracks = [previewMic.value, previewCamera.value].filter(track => track !== undefined);
-	return tracks.length ? new MediaStream(tracks) : null;
-});
+  const tracks = [previewMic.value, previewCamera.value].filter((track) => track !== undefined)
+  return tracks.length ? new MediaStream(tracks) : null
+})
 watchEffect(() => {
-	if (previewElement.value) previewElement.value.srcObject = previewStream.value;
-});
-const previewGeneration = { mic: 0, camera: 0 };
-const previewTrack = (source: "mic" | "camera") => source === "mic" ? previewMic : previewCamera;
-const deviceId = (source: "mic" | "camera") => source === "mic" ? selectedMicId.value : selectedCameraId.value;
-async function setPreview(source: "mic" | "camera", enabled: boolean) {
-	const generation = ++previewGeneration[source];
-	const target = previewTrack(source);
-	if (!enabled) {
-		target.value?.stop();
-		target.value = undefined;
-		return;
-	}
-	const id = deviceId(source);
-	const constraint = id ? { deviceId: { exact: id } } : true;
-	try {
-		const captured = await navigator.mediaDevices.getUserMedia({
-			audio: source === "mic" && constraint,
-			video: source === "camera" && constraint,
-		});
-		if (previewGeneration[source] !== generation) {
-			for (const track of captured.getTracks()) track.stop();
-			return;
-		}
-		target.value?.stop();
-		target.value = captured.getTracks()[0];
-		(source === "mic" ? micPermission : cameraPermission).value = true;
-	} catch {
-		if (previewGeneration[source] === generation) {
-			error.value = source === "mic" ? "Could not open the microphone." : "Could not open the camera.";
-		}
-	}
+  if (previewElement.value) previewElement.value.srcObject = previewStream.value
+})
+const previewGeneration = { mic: 0, camera: 0 }
+const previewTrack = (source: 'mic' | 'camera') => (source === 'mic' ? previewMic : previewCamera)
+const deviceId = (source: 'mic' | 'camera') =>
+  source === 'mic' ? selectedMicId.value : selectedCameraId.value
+async function setPreview(source: 'mic' | 'camera', enabled: boolean) {
+  const generation = ++previewGeneration[source]
+  const target = previewTrack(source)
+  if (!enabled) {
+    target.value?.stop()
+    target.value = undefined
+    return
+  }
+  const id = deviceId(source)
+  const constraint = id ? { deviceId: { exact: id } } : true
+  try {
+    const captured = await navigator.mediaDevices.getUserMedia({
+      audio: source === 'mic' && constraint,
+      video: source === 'camera' && constraint,
+    })
+    if (previewGeneration[source] !== generation) {
+      for (const track of captured.getTracks()) track.stop()
+      return
+    }
+    target.value?.stop()
+    target.value = captured.getTracks()[0]
+    ;(source === 'mic' ? micPermission : cameraPermission).value = true
+  } catch {
+    if (previewGeneration[source] === generation) {
+      error.value =
+        source === 'mic' ? 'Could not open the microphone.' : 'Could not open the camera.'
+    }
+  }
 }
 
-function togglePreview(source: "mic" | "camera") {
-	const enabled = !previewTrack(source).value;
-	(source === "mic" ? setMicEnabled : setCameraEnabled)(enabled);
-	void setPreview(source, enabled);
+function togglePreview(source: 'mic' | 'camera') {
+  const enabled = !previewTrack(source).value
+  ;(source === 'mic' ? setMicEnabled : setCameraEnabled)(enabled)
+  void setPreview(source, enabled)
 }
 async function toggleSource(source: Source) {
-	const enabled = !localTracks.value[source];
-	try {
-		await client.value?.setSource(source, enabled, source === "screen" ? undefined : deviceId(source));
-		if (source !== "screen") (source === "mic" ? setMicEnabled : setCameraEnabled)(enabled);
-	} catch {
-		error.value = `Could not change ${source === "mic" ? "the microphone" : source === "camera" ? "the camera" : "screen sharing"}.`;
-	}
+  const enabled = !localTracks.value[source]
+  try {
+    await client.value?.setSource(
+      source,
+      enabled,
+      source === 'screen' ? undefined : deviceId(source),
+    )
+    if (source !== 'screen') (source === 'mic' ? setMicEnabled : setCameraEnabled)(enabled)
+  } catch {
+    error.value = `Could not change ${source === 'mic' ? 'the microphone' : source === 'camera' ? 'the camera' : 'screen sharing'}.`
+  }
 }
 
 async function changeDevice(event: unknown) {
-	const change = event as { type?: string; deviceId?: string };
-	const id = change?.deviceId;
-	if (typeof id !== "string") return;
-	if (change.type === "speaker") {
-		if (state.value === "joined" && client.value?.speakerSupported) {
-			await client.value.selectSpeaker(id).catch(() => { error.value = "Could not change the speaker."; });
-		}
-		return;
-	}
-	if (change.type !== "microphone" && change.type !== "camera") return;
-	const source = change.type === "microphone" ? "mic" : "camera";
-	if (state.value === "joined" && localTracks.value[source]) {
-		await client.value?.selectDevice(source, id).catch(() => { error.value = "Could not change the input device."; });
-	} else if (previewTrack(source).value) {
-		await setPreview(source, true);
-	}
+  if (!event || typeof event !== 'object' || !('type' in event) || !('deviceId' in event)) return
+  const change = event
+  const id = change.deviceId
+  if (typeof id !== 'string') return
+  if (change.type === 'speaker') {
+    if (state.value === 'joined' && client.value?.speakerSupported) {
+      await client.value.selectSpeaker(id).catch(() => {
+        error.value = 'Could not change the speaker.'
+      })
+    }
+    return
+  }
+  if (change.type !== 'microphone' && change.type !== 'camera') return
+  const source = change.type === 'microphone' ? 'mic' : 'camera'
+  if (state.value === 'joined' && localTracks.value[source]) {
+    await client.value?.selectDevice(source, id).catch(() => {
+      error.value = 'Could not change the input device.'
+    })
+  } else if (previewTrack(source).value) {
+    await setPreview(source, true)
+  }
 }
 
 function releasePreview() {
-	void setPreview("mic", false);
-	void setPreview("camera", false);
+  void setPreview('mic', false)
+  void setPreview('camera', false)
 }
 function join(name?: string) {
-	startSpeakerDetection();
-	const sources = (["mic", "camera"] as const).filter(source => previewTrack(source).value);
-	void enter({
-		name,
-		async onJoined() {
-			releasePreview();
-			for (const source of sources) await toggleSource(source);
-			if (selectedSpeakerId.value && client.value?.speakerSupported) {
-				await client.value.selectSpeaker(selectedSpeakerId.value).catch(() => {});
-			}
-		},
-	});
+  startSpeakerDetection()
+  const sources = (['mic', 'camera'] as const).filter((source) => previewTrack(source).value)
+  void enter({
+    name,
+    async onJoined() {
+      releasePreview()
+      for (const source of sources) await toggleSource(source)
+      if (selectedSpeakerId.value && client.value?.speakerSupported) {
+        await client.value.selectSpeaker(selectedSpeakerId.value).catch(() => {})
+      }
+    },
+  })
 }
 async function leave() {
-	peopleOpen.value = false;
-	try {
-		await disconnect();
-	} catch {
-		error.value = "Could not confirm your departure with the meeting service.";
-	}
+  departureOpen.value = false
+  peopleOpen.value = false
+  try {
+    await disconnect()
+  } catch {
+    error.value = 'Could not confirm your departure with the meeting service.'
+  }
 }
 
 onMounted(() => {
-	document.addEventListener("fullscreenchange", syncFullscreen);
-	loadMediaPreferences();
-	if (micEnabled.value) void setPreview("mic", true);
-	if (cameraEnabled.value) void setPreview("camera", true);
-});
-onBeforeRouteLeave(() => state.value === "joined"
-	? confirmLeave({ title: "Leave meeting?", message: "You will be disconnected from the meeting.", confirmLabel: "Leave meeting" })
-	: true);
-const toggleMicrophone = async () => state.value === "joined" ? toggleSource("mic") : togglePreview("mic");
-const toggleCamera = async () => state.value === "joined" ? toggleSource("camera") : togglePreview("camera");
-meetingControls.toggleMicrophone = toggleMicrophone;
-meetingControls.toggleCamera = toggleCamera;
+  document.addEventListener('fullscreenchange', syncFullscreen)
+  loadMediaPreferences()
+  if (micEnabled.value) void setPreview('mic', true)
+  if (cameraEnabled.value) void setPreview('camera', true)
+})
+onBeforeRouteLeave(() =>
+  state.value === 'joined'
+    ? confirm({
+        title: 'Leave meeting?',
+        message: 'You will be disconnected from the meeting.',
+        confirmLabel: 'Leave meeting',
+        cancelLabel: 'Stay',
+        destructive: true,
+      })
+    : true,
+)
+const toggleMicrophone = async () =>
+  state.value === 'joined' ? toggleSource('mic') : togglePreview('mic')
+const toggleCamera = async () =>
+  state.value === 'joined' ? toggleSource('camera') : togglePreview('camera')
+meetingControls.toggleMicrophone = toggleMicrophone
+meetingControls.toggleCamera = toggleCamera
 watchEffect(() => {
-	meetingControls.isMicOn = Boolean(state.value === "joined" ? localTracks.value.mic : previewMic.value);
-});
+  meetingControls.isMicOn = Boolean(
+    state.value === 'joined' ? localTracks.value.mic : previewMic.value,
+  )
+})
 onScopeDispose(() => {
-	document.removeEventListener("fullscreenchange", syncFullscreen);
-	if (meetingControls.toggleMicrophone === toggleMicrophone) {
-		meetingControls.toggleMicrophone = async () => {};
-		meetingControls.toggleCamera = async () => {};
-		meetingControls.isMicOn = false;
-	}
-	releasePreview();
-});
+  document.removeEventListener('fullscreenchange', syncFullscreen)
+  if (meetingControls.toggleMicrophone === toggleMicrophone) {
+    meetingControls.toggleMicrophone = async () => {}
+    meetingControls.toggleCamera = async () => {}
+    meetingControls.isMicOn = false
+  }
+  releasePreview()
+})
 </script>

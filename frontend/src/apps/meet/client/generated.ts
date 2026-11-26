@@ -742,6 +742,183 @@ const operationRoomSearch: QueryRef<RoomSearchInput, RoomSearchOutput, RoomSearc
   loadValidators: async () => (await import('./validators')).operationRoomSearch,
 }
 
+export type MediaRouteInput = { meeting_id: string }
+
+export type MediaRouteOutput = { [key: string]: unknown }
+
+export type MediaRouteError = never
+
+const operationMediaRoute: MutationRef<MediaRouteInput, MediaRouteOutput, MediaRouteError> = {
+  id: 'media_route',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'media.route',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.media.route',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationMediaRoute,
+}
+
+export type MediaEnterInput = {
+  meeting_id: string
+  connection_id: string
+  call_id?: string | null
+  guest_id?: string
+  guest_session_token?: string
+  guest_name?: string
+  switch_from?: string
+  action?: string
+  target?: string
+}
+
+export type MediaEnterOutput = { [key: string]: unknown }
+
+export type MediaEnterError = never
+
+const operationMediaEnter: MutationRef<MediaEnterInput, MediaEnterOutput, MediaEnterError> = {
+  id: 'media_enter',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'media.enter',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.media.enter',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationMediaEnter,
+}
+
+export type MediaRenewInput = {
+  meeting_id: string
+  connection_id: string
+  call_id?: string | null
+  guest_id?: string
+  guest_session_token?: string
+  guest_name?: string
+  switch_from?: string
+  action?: string
+  target?: string
+}
+
+export type MediaRenewOutput = { [key: string]: unknown }
+
+export type MediaRenewError = never
+
+const operationMediaRenew: MutationRef<MediaRenewInput, MediaRenewOutput, MediaRenewError> = {
+  id: 'media_renew',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'media.renew',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.media.renew',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationMediaRenew,
+}
+
+export type MediaStatusInput = {
+  meeting_id: string
+  connection_id: string
+  call_id?: string | null
+  guest_id?: string
+  guest_session_token?: string
+  guest_name?: string
+  switch_from?: string
+  action?: string
+  target?: string
+}
+
+export type MediaStatusOutput = { [key: string]: unknown }
+
+export type MediaStatusError = never
+
+const operationMediaStatus: MutationRef<MediaStatusInput, MediaStatusOutput, MediaStatusError> = {
+  id: 'media_status',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'media.status',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.media.status',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationMediaStatus,
+}
+
+export type MediaLeaveInput = {
+  meeting_id: string
+  connection_id: string
+  call_id?: string | null
+  guest_id?: string
+  guest_session_token?: string
+  guest_name?: string
+  switch_from?: string
+  action?: string
+  target?: string
+}
+
+export type MediaLeaveOutput = { [key: string]: unknown }
+
+export type MediaLeaveError = never
+
+const operationMediaLeave: MutationRef<MediaLeaveInput, MediaLeaveOutput, MediaLeaveError> = {
+  id: 'media_leave',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'media.leave',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.media.leave',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationMediaLeave,
+}
+
+export type MediaControlInput = {
+  meeting_id: string
+  connection_id: string
+  call_id?: string | null
+  guest_id?: string
+  guest_session_token?: string
+  guest_name?: string
+  switch_from?: string
+  action?: string
+  target?: string
+}
+
+export type MediaControlOutput = { [key: string]: unknown }
+
+export type MediaControlError = never
+
+const operationMediaControl: MutationRef<MediaControlInput, MediaControlOutput, MediaControlError> =
+  {
+    id: 'media_control',
+    owner: 'meet',
+    kind: 'mutation',
+    publicName: 'media.control',
+    method: 'POST',
+    path: '/api/v2/method/suite.meet.api.media.control',
+    prefix: '/api/suite/meet/',
+    pathParams: [],
+    nodeParams: [],
+    entity: null,
+    errors: [],
+    loadValidators: async () => (await import('./validators')).operationMediaControl,
+  }
+
 export type RoomDocumentOutputRoomUser = { user: string }
 
 export type RoomDocumentInput = { name: string }
@@ -1029,5 +1206,13 @@ export const api = {
     start: operationRecordingStart,
     stop: operationRecordingStop,
     list: operationRecordingList,
+  },
+  media: {
+    route: operationMediaRoute,
+    enter: operationMediaEnter,
+    renew: operationMediaRenew,
+    status: operationMediaStatus,
+    leave: operationMediaLeave,
+    control: operationMediaControl,
   },
 } as const

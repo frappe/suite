@@ -25,6 +25,18 @@ import type {
   GuestRoomJoinOutput,
   GuestRoomTokenInput,
   GuestRoomTokenOutput,
+  MediaControlInput,
+  MediaControlOutput,
+  MediaEnterInput,
+  MediaEnterOutput,
+  MediaLeaveInput,
+  MediaLeaveOutput,
+  MediaRenewInput,
+  MediaRenewOutput,
+  MediaRouteInput,
+  MediaRouteOutput,
+  MediaStatusInput,
+  MediaStatusOutput,
   MyRoomsInput,
   MyRoomsOutput,
   PromoteToCohostInput,
@@ -1010,6 +1022,170 @@ export const operationRoomSearch: Validators<RoomSearchInput, RoomSearchOutput> 
       },
       'room_search output',
     )
+  },
+}
+
+export const operationMediaRoute: Validators<MediaRouteInput, MediaRouteOutput> = {
+  validateInput(value: unknown): asserts value is MediaRouteInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { meeting_id: { title: 'Meeting Id', type: 'string' } },
+        required: ['meeting_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'media_route input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is MediaRouteOutput {
+    assertSchema(value, { additionalProperties: true, type: 'object' }, 'media_route output')
+  },
+}
+
+export const operationMediaEnter: Validators<MediaEnterInput, MediaEnterOutput> = {
+  validateInput(value: unknown): asserts value is MediaEnterInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          call_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Call Id' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          guest_name: { title: 'Guest Name', type: 'string' },
+          switch_from: { title: 'Switch From', type: 'string' },
+          action: { title: 'Action', type: 'string' },
+          target: { title: 'Target', type: 'string' },
+        },
+        required: ['meeting_id', 'connection_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'media_enter input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is MediaEnterOutput {
+    assertSchema(value, { additionalProperties: true, type: 'object' }, 'media_enter output')
+  },
+}
+
+export const operationMediaRenew: Validators<MediaRenewInput, MediaRenewOutput> = {
+  validateInput(value: unknown): asserts value is MediaRenewInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          call_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Call Id' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          guest_name: { title: 'Guest Name', type: 'string' },
+          switch_from: { title: 'Switch From', type: 'string' },
+          action: { title: 'Action', type: 'string' },
+          target: { title: 'Target', type: 'string' },
+        },
+        required: ['meeting_id', 'connection_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'media_renew input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is MediaRenewOutput {
+    assertSchema(value, { additionalProperties: true, type: 'object' }, 'media_renew output')
+  },
+}
+
+export const operationMediaStatus: Validators<MediaStatusInput, MediaStatusOutput> = {
+  validateInput(value: unknown): asserts value is MediaStatusInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          call_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Call Id' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          guest_name: { title: 'Guest Name', type: 'string' },
+          switch_from: { title: 'Switch From', type: 'string' },
+          action: { title: 'Action', type: 'string' },
+          target: { title: 'Target', type: 'string' },
+        },
+        required: ['meeting_id', 'connection_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'media_status input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is MediaStatusOutput {
+    assertSchema(value, { additionalProperties: true, type: 'object' }, 'media_status output')
+  },
+}
+
+export const operationMediaLeave: Validators<MediaLeaveInput, MediaLeaveOutput> = {
+  validateInput(value: unknown): asserts value is MediaLeaveInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          call_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Call Id' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          guest_name: { title: 'Guest Name', type: 'string' },
+          switch_from: { title: 'Switch From', type: 'string' },
+          action: { title: 'Action', type: 'string' },
+          target: { title: 'Target', type: 'string' },
+        },
+        required: ['meeting_id', 'connection_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'media_leave input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is MediaLeaveOutput {
+    assertSchema(value, { additionalProperties: true, type: 'object' }, 'media_leave output')
+  },
+}
+
+export const operationMediaControl: Validators<MediaControlInput, MediaControlOutput> = {
+  validateInput(value: unknown): asserts value is MediaControlInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          call_id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Call Id' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          guest_name: { title: 'Guest Name', type: 'string' },
+          switch_from: { title: 'Switch From', type: 'string' },
+          action: { title: 'Action', type: 'string' },
+          target: { title: 'Target', type: 'string' },
+        },
+        required: ['meeting_id', 'connection_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'media_control input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is MediaControlOutput {
+    assertSchema(value, { additionalProperties: true, type: 'object' }, 'media_control output')
   },
 }
 
