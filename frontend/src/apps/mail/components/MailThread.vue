@@ -2721,9 +2721,16 @@ const printMail = async (mail: Mail) =>
   printMessages(mail.subject, [printed(await withWholeBody(mail))])
 // The whole conversation, drafts aside, as it reads from the top.
 const printableMails = computed(() => thread.value.filter((mail) => !mail.draft))
+// Print all opens the conversation's print page in a window of its own, which reads every message
+// whole, asks which to print past PRINT_LIMIT, and prints itself (decision D3).
 const printThread = () => {
-  const mails = printableMails.value
-  if (mails.length) printMessages(mails[0].subject, mails.map(printed))
+  if (!threadID || !printableMails.value.length) return
+  const page = router.resolve({
+    name: 'mail-print',
+    params: { accountId: scopeAccountId.value, threadID },
+    query: { view: mailbox },
+  })
+  window.open(page.href, '_blank', 'noopener')
 }
 
 const getQuotedContent = (mail: Mail) => `

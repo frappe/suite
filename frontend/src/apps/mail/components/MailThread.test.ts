@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   computed,
   createApp,
@@ -161,6 +161,11 @@ const mount = async (draw: (reader: Component) => VNode, path = '/') => {
     routes: [
       // The list a thread with nothing to show goes back to.
       { path: '/mailbox/:mailbox', name: 'mail-mailbox', component: { render: () => null } },
+      {
+        path: '/account/:accountId/print/:threadID',
+        name: 'mail-print',
+        component: { render: () => null },
+      },
       { path: '/:pathMatch(.*)*', name: 'mail-thread', component: { render: () => null } },
     ],
   })
@@ -392,43 +397,16 @@ describe('printing the conversation', () => {
     window.dispatchEvent(event)
     return event.defaultPrevented
   }
-  const printedMessages = () => printing.printMessages.mock.calls[0]?.[1]
+  // The print page, opened in a window of its own (see PrintConversationView), and where it goes.
+  const opened = () => vi.mocked(window.open).mock.calls.map((call) => String(call[0]))
+  beforeEach(() => vi.spyOn(window, 'open').mockReturnValue(null))
+  afterEach(() => vi.mocked(window.open).mockRestore())
 
-  it('prints every sent and received message, not the draft, when Ctrl+P is pressed', async () => {
+  it('opens the print page of the conversation, as its folder lists it, on Ctrl+P', async () => {
     await open()
 
     expect(press({ ctrlKey: true })).toBe(true)
-    expect(printing.printMessages).toHaveBeenCalledTimes(1)
-    expect(printing.printMessages.mock.calls[0][0]).toBe('Invoice for October')
-    expect(printedMessages()).toEqual([
-      expect.objectContaining({
-        from: 'Bob Lee <bob@example.com>',
-        to: 'Alice <alice@example.com>',
-        bcc: '',
-        receivedAt: '2026-10-30T08:00:00Z',
-      }),
-      expect.objectContaining({
-        from: 'Alice <alice@example.com>',
-        to: 'Bob Lee <bob@example.com>',
-        bcc: 'Cy <cy@example.com>',
-      }),
-    ])
-  })
-
-  it('keeps a reply to yourself as one message when its delivered copy lands', async () => {
-    await open()
-    const sent = conversation[1]
-
-    // Delivered: the server leads with the copy in the Inbox, the Sent one hanging off it.
-    query.current.data = [
-      conversation[0],
-      { ...sent, id: 'delivered', name: 'delivered', seen: 0, duplicates: [fromPartial(sent)] },
-    ]
-    await nextTick()
-    await nextTick()
-
-    press({ ctrlKey: true })
-    expect(printedMessages()).toHaveLength(2)
+    expect(opened()).toEqual(['/account/alice@example.com/print/invoice?view=inbox'])
   })
 
   it('prints on ⌘P on a Mac, where Ctrl+P is left to the browser', async () => {
@@ -436,17 +414,9 @@ describe('printing the conversation', () => {
     await open()
 
     expect(press({ ctrlKey: true })).toBe(false)
-    expect(printing.printMessages).not.toHaveBeenCalled()
+    expect(opened()).toEqual([])
     expect(press({ metaKey: true })).toBe(true)
-    expect(printing.printMessages).toHaveBeenCalledTimes(1)
-  })
-
-  it("holds back remote content in a stranger's message, and not in the reader's own", async () => {
-    own.identities = [{ email: 'alice@example.com' }]
-    await open()
-
-    press({ ctrlKey: true })
-    expect(printedMessages()?.map((message) => message.blockRemote)).toEqual([true, false])
+    expect(opened()).toHaveLength(1)
   })
 
   // Chrome sends a keydown with no key when it autofills a field.
@@ -469,7 +439,7 @@ describe('printing the conversation', () => {
     await open({ readonly: true })
 
     expect(press({ ctrlKey: true })).toBe(false)
-    expect(printing.printMessages).not.toHaveBeenCalled()
+    expect(opened()).toEqual([])
   })
 
   // A dialog or the attachment viewer over the thread is what the reader is looking at.
@@ -480,6 +450,6 @@ describe('printing the conversation', () => {
     document.body.appendChild(dialog)
 
     expect(press({ ctrlKey: true })).toBe(false)
-    expect(printing.printMessages).not.toHaveBeenCalled()
+    expect(opened()).toEqual([])
   })
 })

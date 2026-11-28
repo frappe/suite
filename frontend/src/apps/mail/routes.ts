@@ -182,6 +182,18 @@ export const routes: RouteRecordRaw[] = [
       // Profile as a page rather than a bottom sheet, so the tab behaves like the other
       // three — a route the bar keeps a selected state for. It holds the mobile settings
       // list itself.
+      // Print all: the conversation in a window of its own, which prints itself (decision D3).
+      {
+        path: 'account/:accountId/print/:threadID',
+        name: 'mail-print',
+        component: () => import('@/apps/mail/pages/PrintConversationView.vue'),
+        props: (route) => ({
+          accountId: route.params.accountId,
+          threadID: route.params.threadID,
+          view: typeof route.query.view === 'string' ? route.query.view : undefined,
+        }),
+        meta: { noLayout: true },
+      },
       {
         path: 'account/:accountId/profile',
         name: 'mail-profile',

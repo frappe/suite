@@ -104,3 +104,10 @@ Until stage 4 the list's rows still carry a skeleton per message, so the list an
 - B29: the fold counts a message read in any copy as read (stage 2).
 - P10: an infinite query materializes its pages once per change to them, not on each read of `rows`, `hasNext` or `total`.
 - P9: the mail lists build each row once per materialized row.
+
+## Stage 5: Print all
+
+- Print all and Ctrl+P (⌘P) open `account/:accountId/print/:threadID?view=<folder>` in a new window (`pages/PrintConversationView.vue`). It reads the conversation's index, leaves drafts out, reads every message whole 25 at a time with progress, and prints itself once every body's images are in or 10 s have passed. Printing one message still prints from a frame of its own (`utils/printMail.ts`).
+- Past 500 messages it asks first: the newest 500 (the default), the oldest 500, or a range of dates holding 1 to 500; the printout's header says which, "Messages 2,501–3,000 of 3,000" (`utils/printSelection.ts`).
+- Each body is cleaned as the reader cleans it, quoted trail trimmed, and drawn in a shadow root of its own (`components/PrintedBody.vue`): its styles, scripts and fixed boxes reach no other message or the page. Remote images stay blocked except in the reader's own mail.
+- 500 messages print in 1.6 s in the unit test environment (jsdom); the test holds it under 5 s.
