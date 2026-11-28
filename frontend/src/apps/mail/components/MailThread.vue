@@ -1698,6 +1698,8 @@ const syncWithSource = (source = sourceMessages()) => {
     mail.unscreened = fresh.unscreened
     // A star set or cleared from the list row, or on another device, reaches the open thread.
     mail.flagged = copy.flagged
+    // Read or unread elsewhere: the mark follows, and what is open stays open (B27).
+    mail.seen = copy.seen
     mail.pinned_in = fresh.pinned_in
     // A reaction landing on a message already open. It comes with the copy actions have to reach.
     mail.reactions = fresh.reactions
@@ -1717,6 +1719,17 @@ const syncWithSource = (source = sourceMessages()) => {
     if (draftIds(transformThreadMails(source)) !== draftIds(thread.value)) return loadThread()
   }
 
+  // Mail deleted elsewhere, or moved out of what this view shows, leaves the pane. A draft stays: it may
+  // be the reply being written here, whose own copy the server has not caught up with (B27).
+  const present = new Set(transformThreadMails(source).flatMap(mailCopyIds))
+  const gone = thread.value.filter(
+    (mail) =>
+      !mail.draft &&
+      !mail.name.startsWith('draft') &&
+      !mailCopyIds(mail).some((id) => present.has(id)),
+  )
+  if (gone.length) thread.value = thread.value.filter((mail) => !gone.includes(mail))
+
   // Append any newly-arrived messages, before the drafts at the bottom. Drafts are excluded: the only draft
   // that belongs in an open thread is the one being composed locally (tracked as a `draft:` item whose
   // saved id isn't known here), so a draft returning from a background reload would otherwise be
@@ -1726,14 +1739,19 @@ const syncWithSource = (source = sourceMessages()) => {
     (mail) => !existing.has(mail.id) && !mail.draft,
   )
   if (!additions.length) return
-  // After the last message, not before the first draft: a draft put aside earlier in the
-  // conversation keeps its place, and what came after it goes after it. Placed before it, a reply
-  // just sent landed above the messages it answered.
-  const lastMessage = thread.value.findLastIndex((mail) => !mail.draft)
   // Arrivals leave the reader's place alone: the message being read stays open under them, and
-  // the fold hides what it hid — still open, if it was opened.
+  // the fold hides what it hid — still open, if it was opened. Each goes where its date puts it
+  // among the messages: a message delivered late is not the newest. The newest goes after the last
+  // message, not before the first draft: a draft put aside earlier in the conversation keeps its
+  // place, and placed before it, a reply just sent landed above the messages it answered.
   holdNewestOpen(thread.value)
-  thread.value.splice(lastMessage + 1, 0, ...additions)
+  for (const mail of additions) {
+    const later = thread.value.findIndex(
+      (other: Mail) => !other.draft && !!other.received_at && other.received_at > mail.received_at,
+    )
+    const last = thread.value.findLastIndex((other: Mail) => !other.draft)
+    thread.value.splice(later === -1 ? last + 1 : later, 0, mail)
+  }
   if (landsPending && scrollToLanding(thread.value)) landsPending = false
 }
 // Fresh rows for the open thread without a rebuild: the list's, when it holds the thread, or else

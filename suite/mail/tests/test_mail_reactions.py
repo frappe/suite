@@ -230,10 +230,10 @@ class ListRows(unittest.TestCase):
         with (
             mock.patch.object(
                 mail_api.conversations,
-                "list_page",
-                return_value=Page(
-                    [Conversation(str(i), "", c) for i, c in enumerate(conversations)], 0, None, False
-                ),
+                "list_pages",
+                return_value=[
+                    Page([Conversation(str(i), "", c) for i, c in enumerate(conversations)], 0, None, False)
+                ],
             ),
             mock.patch.object(mail_api.conversations, "get_snippets", return_value={}),
             mock.patch.object(

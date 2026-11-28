@@ -15309,9 +15309,9 @@
       "kind": "query",
       "publicName": "threads.list",
       "page": {
-        "offset": "start",
+        "cursor": "cursor",
         "rows": "rows",
-        "more": "has_more"
+        "next": "next_cursor"
       },
       "envelope": "message",
       "method": "POST",
@@ -15331,6 +15331,10 @@
           "start": {
             "title": "Start",
             "type": "integer"
+          },
+          "cursor": {
+            "title": "Cursor",
+            "type": "string"
           },
           "filter_by": {
             "anyOf": [
@@ -16096,6 +16100,10 @@
                 ],
                 "title": "Trash"
               },
+              "match_id": {
+                "title": "Match Id",
+                "type": "string"
+              },
               "reaction_only": {
                 "enum": [
                   0,
@@ -16264,12 +16272,36 @@
           "has_more": {
             "title": "Has More",
             "type": "boolean"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "query_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query State"
           }
         },
         "required": [
           "rows",
           "mailbox",
-          "has_more"
+          "has_more",
+          "next_cursor",
+          "query_state"
         ],
         "title": "ThreadPage",
         "type": "object"
@@ -16288,9 +16320,9 @@
       "kind": "query",
       "publicName": "unified.threads",
       "page": {
-        "offset": "start",
+        "cursor": "cursor",
         "rows": "rows",
-        "more": "has_more"
+        "next": "next_cursor"
       },
       "envelope": "message",
       "method": "POST",
@@ -16306,6 +16338,10 @@
           "start": {
             "title": "Start",
             "type": "integer"
+          },
+          "cursor": {
+            "title": "Cursor",
+            "type": "string"
           },
           "filter_by": {
             "anyOf": [
@@ -17070,6 +17106,10 @@
                 ],
                 "title": "Trash"
               },
+              "match_id": {
+                "title": "Match Id",
+                "type": "string"
+              },
               "reaction_only": {
                 "enum": [
                   0,
@@ -17234,11 +17274,23 @@
           "has_more": {
             "title": "Has More",
             "type": "boolean"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
           }
         },
         "required": [
           "rows",
-          "has_more"
+          "has_more",
+          "next_cursor"
         ],
         "title": "UnifiedThreadPage",
         "type": "object"
@@ -19552,6 +19604,10 @@
                 ],
                 "title": "Trash"
               },
+              "match_id": {
+                "title": "Match Id",
+                "type": "string"
+              },
               "reaction_only": {
                 "enum": [
                   0,
@@ -19681,10 +19737,6 @@
                   }
                 ],
                 "title": "User Image"
-              },
-              "match_id": {
-                "title": "Match Id",
-                "type": "string"
               }
             },
             "required": [
@@ -19699,12 +19751,12 @@
               "junk",
               "flagged",
               "draft",
+              "match_id",
               "subject",
               "preview",
               "recipients",
               "attachments",
-              "messages",
-              "match_id"
+              "messages"
             ],
             "title": "SearchRow",
             "type": "object"
@@ -20881,6 +20933,169 @@
       },
       "output": {
         "type": "null"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "act_on_conversations",
+      "kind": "mutation",
+      "publicName": "conversations.act",
+      "page": null,
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.mail.act_on_conversations",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "view": {
+            "title": "View",
+            "type": "string"
+          },
+          "thread_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Thread Ids",
+            "type": "array"
+          },
+          "action": {
+            "enum": [
+              "read",
+              "unread",
+              "star",
+              "unstar",
+              "pin",
+              "unpin",
+              "archive",
+              "unarchive",
+              "move",
+              "junk",
+              "not_junk",
+              "trash",
+              "snooze",
+              "unsnooze",
+              "add_to_folder",
+              "remove_from_folder",
+              "delete",
+              "discard"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "mailbox": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mailbox"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "account",
+          "view",
+          "thread_ids",
+          "action"
+        ],
+        "title": "ActInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          },
+          "undo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undo"
+          },
+          "left_inbox": {
+            "title": "Left Inbox",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ids",
+          "undo",
+          "left_inbox"
+        ],
+        "title": "Acted",
+        "type": "object"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "undo_conversation_action",
+      "kind": "mutation",
+      "publicName": "conversations.undo",
+      "page": null,
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.mail.undo_conversation_action",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "UndoInput",
+        "type": "object"
+      },
+      "output": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
       },
       "errors": [
         "PermissionError",

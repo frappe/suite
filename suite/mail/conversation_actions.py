@@ -1,0 +1,213 @@
+"""Acting on conversations: the server expands a conversation into its messages and acts on those.
+
+A list's rows no longer carry every message of their conversation (wayfinder/mail-large-conversations/
+implementation.md §Decisions, D5), so an action names conversations and this module finds what it
+reaches, by the rules the browser used to apply:
+
+- most reach every copy of every message, the server's filing rules deciding what each one does
+  (`suite.mail.filing`): sent mail keeps Sent, a draft stays in Drafts;
+- starring marks the row's own message, and unstarring clears every starred copy;
+- deleting forever reaches the copies in the folder it is done from, removing from a folder the
+  copies in that folder, and discarding the drafts.
+
+A search acts on its matched messages, not on conversations (D4), so it keeps naming message ids.
+
+Every action keeps what it changed as it was, each message's folders and keywords, for ten minutes:
+`undo` puts each back exactly, the conversation's every message included.
+"""
+
+import json
+from typing import Literal, TypedDict
+from uuid import uuid7
+
+import frappe
+from frappe import _
+
+from suite.mail import conversations
+from suite.mail.doctype.mail_message.mail_message import (
+    add_messages_to_mailbox,
+    delete_messages,
+    remove_messages_from_mailbox,
+    restore_messages,
+    set_flagged_status,
+    set_pinned_status,
+    set_seen_status,
+)
+from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
+from suite.mail.filing import file_messages
+from suite.mail.jmap import get_cached_mailboxes
+from suite.mail.reminders import snooze, unsnooze
+
+Action = Literal[
+    "read",
+    "unread",
+    "star",
+    "unstar",
+    "pin",
+    "unpin",
+    "archive",
+    "unarchive",
+    "move",
+    "junk",
+    "not_junk",
+    "trash",
+    "snooze",
+    "unsnooze",
+    "add_to_folder",
+    "remove_from_folder",
+    "delete",
+    "discard",
+]
+ACTIONS: tuple[Action, ...] = Action.__args__  # type: ignore[attr-defined]
+
+# How long an action can be undone.
+UNDO_SECONDS = 10 * 60
+
+
+class Acted(TypedDict):
+    """What an action did: the messages it reached, and the token that undoes it."""
+
+    ids: list[str]
+    undo: str | None
+    # Of a filing: some mail left the Inbox (see suite.mail.filing.Filed).
+    left_inbox: bool
+
+
+def act(
+    account: str,
+    view: str,
+    thread_ids: list[str],
+    action: Action,
+    *,
+    mailbox: str | None = None,
+    until: str | None = None,
+) -> Acted:
+    """Act on the conversations `thread_ids`, as listed in `view` (a folder's id, or "starred").
+
+    `mailbox` names the folder of a move, a pin or a folder change; `until` when a snooze ends.
+    """
+
+    get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
+    if action not in ACTIONS:
+        frappe.throw(_("Unknown action: {0}").format(action), frappe.ValidationError)
+    if not thread_ids:
+        frappe.throw(_("Choose a conversation to act on."), frappe.ValidationError)
+
+    messages = conversations.read_threads(account, list(dict.fromkeys(thread_ids)))
+    reached = reached_by(action, messages, view, mailbox, get_cached_mailboxes(account))
+    if not reached:
+        return Acted(ids=[], undo=None, left_inbox=False)
+    token = keep_for_undo(account, reached)
+    ids = [message["id"] for message in reached]
+    left_inbox = apply(account, action, ids, mailbox, until)
+    return Acted(ids=ids, undo=token, left_inbox=left_inbox)
+
+
+def reached_by(
+    action: Action, messages: list[dict], view: str, mailbox: str | None, mailboxes: list[dict]
+) -> list[dict]:
+    """The messages an action reaches, of the conversations' every copy (see the module docstring)."""
+
+    shown = [shown_in(thread, view, mailboxes) for thread in by_thread(messages).values()]
+    if action == "star":
+        return shown
+    if action == "unstar":
+        return [message for message in messages if message.get("flagged") or message in shown]
+    if action == "delete":
+        return [message for message in messages if in_view(message, view, mailboxes)]
+    if action == "remove_from_folder":
+        return [message for message in messages if in_folder(message, mailbox)]
+    if action == "discard":
+        return [message for message in messages if message.get("draft")]
+    return messages
+
+
+def by_thread(messages: list[dict]) -> dict[str, list[dict]]:
+    threads: dict[str, list[dict]] = {}
+    for message in messages:
+        threads.setdefault(message["thread_id"], []).append(message)
+    return threads
+
+
+def in_folder(message: dict, mailbox: str | None) -> bool:
+    return bool(mailbox) and any(mb["mailbox_id"] == mailbox for mb in message["mailboxes"])
+
+
+def in_view(message: dict, view: str, mailboxes: list[dict]) -> bool:
+    """Whether a message is listed in `view`: Starred holds every folder but Trash."""
+
+    if view == "starred":
+        trash = {m["id"] for m in mailboxes if (m.get("role") or "").lower() == "trash"}
+        return any(mb["mailbox_id"] not in trash for mb in message["mailboxes"])
+    return in_folder(message, view)
+
+
+def shown_in(thread: list[dict], view: str, mailboxes: list[dict]) -> dict:
+    """The message a row of `view` stands for: its newest in the view (see serialize_thread)."""
+
+    listed = [message for message in thread if in_view(message, view, mailboxes)] or thread
+    return max(listed, key=lambda message: (message["received_at"], message["id"]))
+
+
+def apply(account: str, action: Action, ids: list[str], mailbox: str | None, until: str | None) -> bool:
+    """Make the change, through the workflow that owns it. Whether mail left the Inbox."""
+
+    if action in ("read", "unread"):
+        set_seen_status(account, ids, action == "read")
+    elif action in ("star", "unstar"):
+        set_flagged_status(account, ids, action == "star")
+    elif action in ("pin", "unpin"):
+        set_pinned_status(account, ids, action == "pin", mailbox)
+    elif action in ("archive", "unarchive", "move", "junk", "not_junk", "trash"):
+        return file_messages(account, ids, action, mailbox)["left_inbox"]
+    elif action == "snooze":
+        return snooze(account, ids, until or "")["left_inbox"]
+    elif action == "unsnooze":
+        unsnooze(account, ids)
+    elif action == "add_to_folder":
+        add_messages_to_mailbox(account, ids, mailbox or "")
+    elif action == "remove_from_folder":
+        remove_messages_from_mailbox(account, ids, mailbox or "")
+    elif action in ("delete", "discard"):
+        delete_messages(account, ids)
+    return False
+
+
+def _undo_key(token: str) -> str:
+    return f"mail:undo:{token}"
+
+
+def keep_for_undo(account: str, messages: list[dict]) -> str:
+    """Keep each message's folders and keywords as they are now; the token that puts them back."""
+
+    token = str(uuid7())
+    snapshot = [
+        {
+            "id": message["id"],
+            "mailbox_ids": [mb["mailbox_id"] for mb in message["mailboxes"]],
+            "keywords": json.loads(message.get("keywords") or "{}"),
+        }
+        for message in messages
+    ]
+    frappe.cache.set_value(
+        _undo_key(token),
+        {"account": account, "user": frappe.session.user, "snapshot": snapshot},
+        expires_in_sec=UNDO_SECONDS,
+    )
+    return token
+
+
+def undo(token: str) -> list[str]:
+    """Put back every message an action changed, as it was; the ids put back.
+
+    A deleted message can't come back: what an action deleted stays deleted, and what it only
+    changed is restored. Taken once: a second undo of the same action does nothing.
+    """
+
+    kept = frappe.cache.get_value(_undo_key(token))
+    if not kept or kept.get("user") != frappe.session.user:
+        frappe.throw(_("This can no longer be undone."), frappe.ValidationError)
+    frappe.cache.delete_value(_undo_key(token))
+    account = kept["account"]
+    get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
+    return restore_messages(account, kept["snapshot"])

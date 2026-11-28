@@ -163,6 +163,15 @@ export function observe<I, O>(
     async refetch() {
       await query.refetch()
     },
+    async refreshFirst(
+      keyOf: (row: unknown) => string,
+      sortsAfter?: (row: unknown, last: unknown) => boolean,
+    ) {
+      if (disposed || input() === false) return
+      await owner
+      const record = current.value
+      if (record) await reads.refreshFirstPage(record, keyOf, sortsAfter, controller?.signal)
+    },
     get rows() {
       const rows = loadedRows()
       // A row a pending write took out of the listing hides at once. The pages keep it,

@@ -100,7 +100,10 @@ class StalwartConversationReads(StalwartIntegrationTestCase):
         (id,) = self.import_mail(subject="Long body")
         with self.client.batch() as b:
             h = b.mail.email.get(
-                ids=[id], properties=["textBody", "bodyValues"], fetchTextBodyValues=True, maxBodyValueBytes=256
+                ids=[id],
+                properties=["textBody", "bodyValues"],
+                fetchTextBodyValues=True,
+                maxBodyValueBytes=256,
             )
         (value,) = h.result.items[0].to_wire()["bodyValues"].values()
 

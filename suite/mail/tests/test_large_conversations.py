@@ -17,6 +17,7 @@ from suite.mail.tests.fake_mail_server import (
     ACCOUNT,
     WRITERS,
     FakeEmail,
+    FakeMailAccounts,
     FakeMailServer,
     build_large_fixture,
     minutes_after,
@@ -289,3 +290,175 @@ class FoldRule(UnitTestCase):
         self.assertEqual(
             conversations.open_ids(self.entries("s", "s", "s", "s", "s", "s", "d")), ["0", "4", "5", "6"]
         )
+
+
+def small_conversations(
+    server: FakeMailServer, count: int, *, base: str = "2026-05-01T00:00:00Z"
+) -> list[str]:
+    """`count` one-message conversations in the Inbox, `C00` the oldest; their thread ids, newest first."""
+
+    for n in range(count):
+        server.add(
+            FakeEmail(
+                id=f"c{n:02d}",
+                thread_id=f"C{n:02d}",
+                received_at=minutes_after(base, n),
+                mailbox_ids={"inbox": True},
+                keywords={"$seen": True},
+                subject=f"Conversation {n}",
+            ),
+            as_change=False,
+        )
+    return [f"C{n:02d}" for n in reversed(range(count))]
+
+
+class Placement(UnitTestCase):
+    """Pages follow on from the row before them, so the list holds still as mail arrives."""
+
+    def setUp(self) -> None:
+        self.server = FakeMailServer()
+        self.threads = small_conversations(self.server, 12)
+        clear_store()
+        self.addCleanup(clear_store)
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(self.server.patched())
+        stack.enter_context(mock.patch.object(classification, "is_enabled", return_value=False))
+
+    def page(self, cursor: str | None = None, limit: int = 5) -> dict:
+        return mail_api.get_threads(ACCOUNT, "inbox", limit=limit, cursor=cursor)
+
+    def arrive(self, id: str, thread_id: str, minutes: int, **keywords: bool) -> None:
+        self.server.add(
+            FakeEmail(
+                id=id,
+                thread_id=thread_id,
+                received_at=minutes_after("2026-05-01T00:00:00Z", minutes),
+                mailbox_ids={"inbox": True},
+                keywords=keywords,
+                subject="Re: news",
+            )
+        )
+
+    def test_mail_arriving_between_pages_repeats_and_skips_no_row(self):
+        first = self.page()
+        self.arrive("n1", "NEW1", 100)
+        self.arrive("n2", "NEW2", 101)
+        second = self.page(first["next_cursor"])
+        third = self.page(second["next_cursor"])
+
+        listed = [row["thread_id"] for page in (first, second, third) for row in page["rows"]]
+        self.assertEqual(listed, self.threads)
+        self.assertIsNone(third["next_cursor"])
+        self.assertFalse(third["has_more"])
+
+    def test_a_conversation_gaining_a_message_heads_the_list_under_a_pinned_one(self):
+        self.server.emails["c05"].keywords["pinned"] = True
+        self.arrive("c02b", "C02", 200)
+
+        listed = [row["thread_id"] for row in self.page()["rows"]]
+
+        self.assertEqual(listed[:2], ["C05", "C02"])
+
+    def test_a_removed_conversation_leaves_the_first_window(self):
+        self.server.emails.pop("c11")
+
+        self.assertNotIn("C11", [row["thread_id"] for row in self.page()["rows"]])
+
+
+class MergedPlacement(UnitTestCase):
+    """All Inboxes pages each account on from where it stood (B3)."""
+
+    def setUp(self) -> None:
+        self.servers = {"one": FakeMailServer(), "two": FakeMailServer()}
+        # Interleaved in time: one's at even minutes, two's at odd ones.
+        for name, server in self.servers.items():
+            offset = 0 if name == "one" else 1
+            for n in range(6):
+                server.add(
+                    FakeEmail(
+                        id=f"{name}{n}",
+                        thread_id=f"{name.upper()}{n}",
+                        received_at=minutes_after("2026-05-01T00:00:00Z", n * 2 + offset),
+                        mailbox_ids={"inbox": True},
+                        keywords={"$seen": True},
+                        subject=f"{name} {n}",
+                    ),
+                    as_change=False,
+                )
+        # A reaction in one's Inbox to mail of its own in Sent: its row is never shown, and must
+        # not cost the merged list the row after it.
+        one = self.servers["one"]
+        one.add(
+            FakeEmail(
+                id="target",
+                thread_id="R",
+                received_at=minutes_after("2026-05-01T00:00:00Z", 4),
+                mailbox_ids={"sent": True},
+                keywords={"$seen": True},
+            ),
+            as_change=False,
+        )
+        one.add(
+            FakeEmail(
+                id="reaction",
+                thread_id="R",
+                received_at=minutes_after("2026-05-01T00:00:00Z", 7)[:-3] + "30Z",
+                mailbox_ids={"inbox": True},
+                keywords={"$seen": True},
+                in_reply_to="<target@example.test>",
+                text="👍",
+                text_disposition="reaction",
+            ),
+            as_change=False,
+        )
+        clear_store()
+        self.addCleanup(clear_store)
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        from suite.mail.doctype.mail_message import mail_message
+        from suite.mail.jmap import account_view
+
+        # One session holding both accounts, as the reader's own client does.
+        client = FakeMailAccounts(self.servers).client()
+
+        def client_for(account, *args, **kwargs):
+            return account_view(client, account)
+
+        for module in (mail_message, conversations, mail_api):
+            stack.enter_context(mock.patch.object(module, "get_account_client", side_effect=client_for))
+            if hasattr(module, "get_cached_mailboxes"):
+                stack.enter_context(
+                    mock.patch.object(
+                        module, "get_cached_mailboxes", return_value=self.servers["one"].mailboxes
+                    )
+                )
+            if hasattr(module, "get_user_for_jmap_account"):
+                stack.enter_context(mock.patch.object(module, "get_user_for_jmap_account", return_value="u"))
+        stack.enter_context(
+            mock.patch.object(
+                mail_api,
+                "get_user_jmap_accounts",
+                return_value=[{"name": "one", "_name": "One"}, {"name": "two", "_name": "Two"}],
+            )
+        )
+        stack.enter_context(mock.patch.object(mail_api, "get_account_emails", return_value=[]))
+        stack.enter_context(mock.patch.object(mail_message, "get_account_emails", return_value=[]))
+        stack.enter_context(mock.patch.object(classification, "is_enabled", return_value=False))
+
+    def test_pages_of_the_merged_inbox_follow_on_without_repeats_or_gaps(self):
+        listed, cursor = [], None
+        for _ in range(10):
+            page = mail_api.get_unified_threads("inbox", limit=4, cursor=cursor)
+            listed += [row["thread_id"] for row in page["rows"]]
+            cursor = page["next_cursor"]
+            if not page["has_more"]:
+                break
+
+        expected = [f"{name}{n}" for n in reversed(range(6)) for name in ("TWO", "ONE")]
+        self.assertEqual(listed, expected)
+        self.assertIsNone(cursor)
+
+    def test_a_cursor_the_list_did_not_give_out_is_refused(self):
+        with self.assertRaises(mail_api.frappe.ValidationError):
+            mail_api.get_unified_threads("inbox", limit=4, cursor='{"one|inbox": 3}')

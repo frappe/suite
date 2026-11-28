@@ -93,6 +93,21 @@ class Page:
     query_state: str | None
     # Judged by the query's own ids, so a conversation that can't be read doesn't end the list.
     has_more: bool
+    # Where the next window starts: the last message this one's query matched, while there is more.
+    next_anchor: str | None = None
+
+
+@dataclass(frozen=True)
+class Window:
+    """One window of one account's list: what `list_page` and `list_pages` read."""
+
+    account: str
+    filter: dict | None
+    sort: list[dict] | None = None
+    position: int = 0
+    # The matched message of the last row already listed: the window starts after it.
+    anchor: str | None = None
+    limit: int = 50
 
 
 def list_page(
@@ -111,21 +126,43 @@ def list_page(
     round trip, two when a conversation on the page is longer than the server reads at once.
     """
 
-    client = get_account_client(account)
-    window = {"anchor": anchor, "anchor_offset": 1} if anchor else {"position": position}
-    with client.batch() as b:
-        q = b.mail.email.query(
-            filter=filter or {},
-            sort=sort or NEWEST_FIRST,
-            collapseThreads=True,
-            limit=limit,
-            calculate_total=True,
-            **window,
-        )
-        g = b.mail.email.get(ids=q.ref_ids(), properties=["id", "threadId"])
-        t = b.mail.thread.get(ids=g.ref_list("threadId"), properties=["id", "emailIds"])
-        s = _queue_skeletons(b, t.ref_list("emailIds"))
+    return list_pages([Window(account, filter, sort, position, anchor, limit)])[0]
 
+
+def list_pages(windows: list[Window]) -> list[Page]:
+    """Several lists' windows, of one account or several, in the round trip one of them takes.
+
+    Calls to different accounts share a request (each names its account), so All Inboxes reads
+    every account's window at once rather than one after another (P12).
+    """
+
+    if not windows:
+        return []
+    client = get_account_client(windows[0].account)
+    with client.batch() as b:
+        handles = [_queue_window(b, window) for window in windows]
+    return [_read_window(window, *queued) for window, queued in zip(windows, handles, strict=True)]
+
+
+def _queue_window(b: Any, window: Window) -> tuple[Any, Any, Any, Any]:
+    at = {"anchor": window.anchor, "anchor_offset": 1} if window.anchor else {"position": window.position}
+    q = b.mail.email.query(
+        filter=window.filter or {},
+        sort=window.sort or NEWEST_FIRST,
+        collapseThreads=True,
+        limit=window.limit,
+        calculate_total=True,
+        accountId=window.account,
+        **at,
+    )
+    g = b.mail.email.get(ids=q.ref_ids(), properties=["id", "threadId"], accountId=window.account)
+    t = b.mail.thread.get(ids=g.ref_list("threadId"), properties=["id", "emailIds"], accountId=window.account)
+    s = _queue_skeletons(b, t.ref_list("emailIds"), accountId=window.account)
+    return q, g, t, s
+
+
+def _read_window(window: Window, q: Any, g: Any, t: Any, s: Any) -> Page:
+    client = get_account_client(window.account)
     query = q.result
     thread_of = {email["id"]: email["threadId"] for email in (e.to_wire() for e in g.result.items)}
     email_ids = {
@@ -134,10 +171,11 @@ def list_page(
     skeletons = _skeletons_of(client, s, [id for ids in email_ids.values() for id in ids])
     skeletons = _with_short_threads_read_again(client, email_ids, skeletons)
 
-    conversations = _conversations(account, client, query.ids, thread_of, email_ids, skeletons)
+    conversations = _conversations(window.account, client, query.ids, thread_of, email_ids, skeletons)
     total = query.total or 0
-    has_more = query.position + len(query.ids) < total if query.total is not None else len(query.ids) == limit
-    return Page(conversations, total, query.query_state, has_more)
+    has_more = query.position + len(query.ids) < total
+    next_anchor = query.ids[-1] if has_more and query.ids else None
+    return Page(conversations, total, query.query_state, has_more, next_anchor)
 
 
 def read_conversation(account: str, thread_id: str) -> list[dict]:
@@ -156,6 +194,26 @@ def read_conversation(account: str, thread_id: str) -> list[dict]:
     return _formatted(
         account, client, [email for email in skeletons.values() if email["threadId"] == thread_id]
     )
+
+
+def read_threads(account: str, thread_ids: list[str]) -> list[dict]:
+    """Every message of each conversation `thread_ids` names, as skeletons: what acting on them
+    reaches (see suite.mail.conversation_actions). One round trip, two for a long conversation."""
+
+    get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
+    if not thread_ids:
+        return []
+    client = get_account_client(account)
+    with client.batch() as b:
+        t = b.mail.thread.get(ids=thread_ids, properties=["id", "emailIds"])
+        s = _queue_skeletons(b, t.ref_list("emailIds"))
+    email_ids = {
+        thread["id"]: thread.get("emailIds", []) for thread in (th.to_wire() for th in t.result.items)
+    }
+    skeletons = _skeletons_of(client, s, [id for ids in email_ids.values() for id in ids])
+    skeletons = _with_short_threads_read_again(client, email_ids, skeletons)
+    wanted = set(thread_ids)
+    return _formatted(account, client, [email for email in skeletons.values() if email["threadId"] in wanted])
 
 
 def read_skeletons(account: str, ids: list[str]) -> list[dict]:
@@ -225,8 +283,8 @@ def format_skeleton(account: str, mailbox_map: dict, email: dict, reacts_with: l
     }
 
 
-def _queue_skeletons(b: Any, ids: Any) -> Any:
-    return b.mail.email.get(ids=ids, properties=SKELETON_PROPERTIES)
+def _queue_skeletons(b: Any, ids: Any, **extra: Any) -> Any:
+    return b.mail.email.get(ids=ids, properties=SKELETON_PROPERTIES, **extra)
 
 
 def _items(handle: Any) -> list[dict]:

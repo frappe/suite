@@ -44,6 +44,8 @@ class ReadInput(AccountInput):
 class Window(TypedDict):
     limit: int
     start: NotRequired[int]
+    # A page after the first: the `next_cursor` the one before it answered.
+    cursor: NotRequired[str]
     filter_by: NotRequired[str | None]
     category: NotRequired[str | None]
 
@@ -84,6 +86,46 @@ class SearchInput(AccountInput):
 
 class IdInput(AccountInput):
     id: str
+
+
+class ActInput(AccountInput):
+    # The folder the conversations are listed in, or "starred".
+    view: str
+    thread_ids: list[str]
+    action: Literal[
+        "read",
+        "unread",
+        "star",
+        "unstar",
+        "pin",
+        "unpin",
+        "archive",
+        "unarchive",
+        "move",
+        "junk",
+        "not_junk",
+        "trash",
+        "snooze",
+        "unsnooze",
+        "add_to_folder",
+        "remove_from_folder",
+        "delete",
+        "discard",
+    ]
+    # The folder of a move, a pin or a folder change.
+    mailbox: NotRequired[str | None]
+    # When a snooze ends, a UTC `...Z` time.
+    until: NotRequired[str | None]
+
+
+class Acted(TypedDict):
+    ids: list[str]
+    undo: str | None
+    left_inbox: bool
+
+
+class UndoInput(TypedDict):
+    token: str
 
 
 class IdsInput(AccountInput):
@@ -385,7 +427,7 @@ _OPERATIONS: tuple[
         "threads.list",
         ThreadsInput,
         ThreadPage,
-        {"offset": "start", "rows": "rows", "more": "has_more"},
+        {"cursor": "cursor", "rows": "rows", "next": "next_cursor"},
     ),
     (
         mail.get_unified_threads,
@@ -393,7 +435,7 @@ _OPERATIONS: tuple[
         "unified.threads",
         UnifiedThreadsInput,
         UnifiedThreadPage,
-        {"offset": "start", "rows": "rows", "more": "has_more"},
+        {"cursor": "cursor", "rows": "rows", "next": "next_cursor"},
     ),
     (mail.get_tab_counts, "query", "tabs.counts", TabCountsInput, list[TabCount], None),
     (
@@ -437,6 +479,8 @@ _OPERATIONS: tuple[
     (mail.react, "mutation", "messages.react", ReactInput, SendResult, None),
     (mail.update_draft_mail, "mutation", "messages.updateDraft", UpdateInput, DraftResult, None),
     (mail.delete_mail, "mutation", "messages.deleteDraft", IdInput, type(None), None),
+    (mail.act_on_conversations, "mutation", "conversations.act", ActInput, Acted, None),
+    (mail.undo_conversation_action, "mutation", "conversations.undo", UndoInput, list[str], None),
     (mail.set_flagged, "mutation", "messages.flag", FlagInput, FlagResult, None),
     (mail.pin_mails, "mutation", "messages.pin", PinInput, PinResult, None),
     (mail.snooze_mails, "mutation", "messages.snooze", SnoozeInput, FiledResult, None),

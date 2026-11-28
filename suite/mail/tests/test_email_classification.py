@@ -655,14 +655,14 @@ class CategoryFilter(unittest.TestCase):
 
         with (
             mock.patch.object(
-                mail_api.conversations, "list_page", return_value=conversations.Page([], 0, None, False)
-            ) as list_page,
+                mail_api.conversations, "list_pages", return_value=[conversations.Page([], 0, None, False)]
+            ) as list_pages,
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
             mock.patch.object(mail_api, "add_user_images_to_emails"),
         ):
             mail_api.get_threads(ACCOUNT, "inbox", limit=20, filter_by=filter_by)
 
-        return list_page.call_args.args[1]
+        return list_pages.call_args.args[0][0].filter
 
     def test_each_category_filters_by_its_keyword(self):
         for category in Category:
@@ -734,14 +734,14 @@ class InboxTabs(unittest.TestCase):
 
         with (
             mock.patch.object(
-                mail_api.conversations, "list_page", return_value=conversations.Page([], 0, None, False)
-            ) as list_page,
+                mail_api.conversations, "list_pages", return_value=[conversations.Page([], 0, None, False)]
+            ) as list_pages,
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
             mock.patch.object(mail_api, "add_user_images_to_emails"),
         ):
             mail_api.get_threads(ACCOUNT, "inbox", limit=20, category=tab)
 
-        inbox, tab_filter = list_page.call_args.args[1]["conditions"]
+        inbox, tab_filter = list_pages.call_args.args[0][0].filter["conditions"]
         self.assertEqual(inbox, {"inMailbox": "inbox"})
         return tab_filter
 

@@ -57,7 +57,13 @@ vi.hoisted(() => {
     if (server.saved) server.readsAfterSave += 1
     if (server.holding) await new Promise<void>((resolve) => server.waiting.push(resolve))
     server.answered += 1
-    return reply({ rows: server.empty ? [] : [row], mailbox: 'j', has_more: false })
+    return reply({
+      rows: server.empty ? [] : [row],
+      mailbox: 'j',
+      has_more: false,
+      next_cursor: null,
+      query_state: null,
+    })
   }
 })
 

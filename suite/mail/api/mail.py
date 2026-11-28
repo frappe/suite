@@ -1,8 +1,10 @@
 import hashlib
 import io
+import json
 import os
 import re
 import zipfile
+from dataclasses import dataclass
 from datetime import datetime
 from typing import TypedDict
 
@@ -354,22 +356,79 @@ def get_threads(
     start: int = 0,
     filter_by: str | None = None,
     category: str | None = None,
+    cursor: str | None = None,
 ) -> dict:
     """Returns a page of threads from the selected mailbox for the account.
 
-    `category` narrows the list to one of the Inbox's tabs (see `classification.inbox_tabs`).
+    `category` narrows the list to one of the Inbox's tabs (see `classification.inbox_tabs`). A page
+    after the first starts at `cursor`, the `next_cursor` the one before it answered: the message
+    its last row was listed by. Mail arriving between the two can't repeat or skip a row, as an
+    offset (`start`) could.
     """
 
+    page = list_rows(
+        account, mailbox, limit, start=start, cursor=cursor, filter_by=filter_by, category=category
+    )
+    add_user_images_to_emails(account, page["rows"], is_thread=False)
+    return page
+
+
+@dataclass(frozen=True)
+class ListView:
+    """A folder's list as it is read: the window asked of the server, and what its rows go by."""
+
+    account: str
+    mailbox: str
+    window: conversations.Window
+    ids_by_role: dict[str, str]
+    in_inbox: bool
+    # The folder's own pin, where it takes one (see suite.mail.pins).
+    pin: str | None
+
+
+def list_rows(
+    account: str,
+    mailbox: str,
+    limit: int,
+    *,
+    start: int = 0,
+    cursor: str | None = None,
+    filter_by: str | None = None,
+    category: str | None = None,
+    pins: bool = True,
+) -> dict:
+    """`get_threads`' page, without avatars. Without `pins`, a folder that takes pins lists by date
+    alone, as a merged folder other than the Inbox does (see get_unified_threads)."""
+
+    view = list_view(
+        account, mailbox, limit, start=start, cursor=cursor, filter_by=filter_by, category=category, pins=pins
+    )
+    return rows_of(view, conversations.list_pages([view.window])[0])
+
+
+def list_view(
+    account: str,
+    mailbox: str,
+    limit: int,
+    *,
+    start: int = 0,
+    cursor: str | None = None,
+    filter_by: str | None = None,
+    category: str | None = None,
+    pins: bool = True,
+) -> ListView:
+    """How a folder's list window is read: its filter, its order and where it starts."""
+
+    # Four roles are needed below, so they come off one cached mailbox list rather than a lookup each:
+    # every `get_mailbox_id_by_role` resolves the account's user and client again on the way in.
+    cached_mailboxes = get_cached_mailboxes(account)
+    ids_by_role = {(m.get("role") or "").lower(): m["id"] for m in cached_mailboxes}
     if mailbox == "starred":
-        conditions = [
-            {
-                "inMailboxOtherThan": [
-                    get_mailbox_id_by_role(account, "junk", create_if_not_exists=True, raise_exception=True),
-                    get_mailbox_id_by_role(account, "trash", create_if_not_exists=True, raise_exception=True),
-                ]
-            },
-            {"someInThreadHaveKeyword": "$flagged"},
-        ]
+        # Looked up, never made: reading a list creates no folder (B5). Without one, there is no mail
+        # in it to leave out.
+        binned = [ids_by_role[role] for role in ("junk", "trash") if ids_by_role.get(role)]
+        conditions = [{"inMailboxOtherThan": binned}] if binned else []
+        conditions.append({"someInThreadHaveKeyword": "$flagged"})
     else:
         conditions = [{"inMailbox": mailbox}]
 
@@ -378,24 +437,32 @@ def get_threads(
     if category:
         conditions.append(tab_filter(validate_tab(category), classification.inbox_tabs()))
 
-    # Four roles are needed below, so they come off one cached mailbox list rather than a lookup each:
-    # every `get_mailbox_id_by_role` resolves the account's user and client again on the way in.
-    cached_mailboxes = get_cached_mailboxes(account)
-    ids_by_role = {(m.get("role") or "").lower(): m["id"] for m in cached_mailboxes}
     in_inbox = mailbox == ids_by_role.get("inbox")
-    # The folder's own pin, where it takes one (see suite.mail.pins).
     pin = (
         pin_keyword(mailbox, ids_by_role.get("inbox"))
-        if any(m["id"] == mailbox and takes_pins(m) for m in cached_mailboxes)
+        if pins and any(m["id"] == mailbox and takes_pins(m) for m in cached_mailboxes)
         else None
     )
-
-    page = conversations.list_page(
+    window = conversations.Window(
         account,
         all_of(conditions),
-        sort=INBOX_SORT if in_inbox else pinned_sort(pin) if pin else None,
+        sort=INBOX_SORT if in_inbox and pins else pinned_sort(pin) if pin else None,
         position=start,
+        anchor=cursor,
         limit=limit,
+    )
+    return ListView(account, mailbox, window, ids_by_role, in_inbox, pin)
+
+
+def rows_of(view: ListView, page: conversations.Page) -> dict:
+    """The rows of one window of a folder's list, read as `view` says."""
+
+    account, mailbox, ids_by_role, in_inbox, pin = (
+        view.account,
+        view.mailbox,
+        view.ids_by_role,
+        view.in_inbox,
+        view.pin,
     )
 
     trash_mailbox = ids_by_role.get("trash")
@@ -443,13 +510,15 @@ def get_threads(
         # itself: a draft reply must keep its own recipients and its "Draft" badge when the thread it
         # answers receives a newer mail. The row's date is not read off this message.
         latest = in_mailbox[-1] if mailbox in outgoing_mailboxes else written[-1]
-        summaries.append((in_mailbox, visible, latest, written_all[0], reaction_only))
+        summaries.append((conversation.match_id, in_mailbox, visible, latest, written_all[0], reaction_only))
 
-    snippets = conversations.get_snippets(account, [latest["id"] for _, _, latest, _, _ in summaries])
+    snippets = conversations.get_snippets(account, [summary[3]["id"] for summary in summaries])
     in_drafts = mailbox == ids_by_role.get("drafts")
-    drafts = with_draft_content(account, [m for _, v, _, _, _ in summaries for m in v]) if in_drafts else {}
+    drafts = (
+        with_draft_content(account, [m for summary in summaries for m in summary[2]]) if in_drafts else {}
+    )
     threads = []
-    for in_mailbox, visible, latest, first, reaction_only in summaries:
+    for match_id, in_mailbox, visible, latest, first, reaction_only in summaries:
         threads.append(
             {
                 **serialize_thread(
@@ -460,6 +529,8 @@ def get_threads(
                     sent_mailbox=ids_by_role.get("sent"),
                     inbox_mailbox=ids_by_role.get("inbox"),
                 ),
+                # The message the folder's query listed the row by: where the next page starts after it.
+                "match_id": match_id,
                 "reaction_only": cint(reaction_only),
                 # Pinned in this folder: asked of the mail it holds, under its own pin, as its sort does.
                 "pinned": cint(bool(pin) and any(is_pinned(m, pin) for m in in_mailbox)),
@@ -478,11 +549,13 @@ def get_threads(
     if any(thread["returned"] for thread in threads):
         add_return_times(account, threads)
 
-    # Avatars for the rows. Their messages carry no content, so they need neither an avatar nor a
-    # word on reacting: the conversation view's own read gives both (see open_conversation).
-    add_user_images_to_emails(account, threads, is_thread=False)
-
-    return {"rows": threads, "mailbox": mailbox, "has_more": page.has_more}
+    return {
+        "rows": threads,
+        "mailbox": mailbox,
+        "has_more": page.has_more,
+        "next_cursor": page.next_anchor,
+        "query_state": page.query_state,
+    }
 
 
 def with_draft_content(account: str, messages: list[dict]) -> dict[str, dict]:
@@ -772,7 +845,12 @@ def unified_order(thread: dict) -> tuple:
 @frappe.whitelist()
 @logs_read("mail-list-read", summarize_rows)
 def get_unified_threads(
-    folder: str, limit: int, start: int = 0, filter_by: str | None = None, category: str | None = None
+    folder: str,
+    limit: int,
+    start: int = 0,
+    filter_by: str | None = None,
+    category: str | None = None,
+    cursor: str | None = None,
 ) -> dict:
     """Returns a merged, newest-first page of a folder's threads across all of the user's accounts.
 
@@ -780,59 +858,126 @@ def get_unified_threads(
     listed mailbox with that slug; an account without one contributes nothing. Each thread is tagged
     with its owning account (`account`, `account_name`), the mailbox it was listed from
     (`view_mailbox`) and that account's Archive/Trash ids, so the client can open it in — and act on it
-    within — the correct JMAP account. Every account is over-fetched to `start + limit` (the deepest
-    global position this page can reach), the results are merged, sorted newest-first, then sliced to
-    the requested window.
+    within — the correct JMAP account.
+
+    Each account's list is read on from where the page before left it: `cursor`, the `next_cursor`
+    that page answered, holds where each account's list stands (see unified_anchors). The windows are
+    merged by the order every account sorts by, so a row left out of one page leads the next, and no
+    account is read again from its start.
     """
 
     accounts = get_user_jmap_accounts()
     if not accounts or not folder:
-        return {"rows": [], "has_more": False}
+        return {"rows": [], "has_more": False, "next_cursor": None}
 
-    # Clamp user input before it fans out across accounts: limit to a sane page size, and start so the
-    # per-account fetch (start + limit) can never exceed ALL_INBOX_MAX_FETCH — bounding both the JMAP
-    # fetch per account and the in-memory merge, regardless of what the client sends.
     limit = min(max(cint(limit), 1), ALL_INBOX_MAX_LIMIT)
-    start = max(cint(start), 0)
-    if start >= ALL_INBOX_MAX_FETCH:
-        return {"rows": [], "has_more": False}
-    per_account_limit = min(start + limit, ALL_INBOX_MAX_FETCH)
-
-    merged: list[dict] = []
+    anchors = parse_unified_cursor(cursor)
+    sources = []
     for account in accounts:
         account_id = account["name"]
         mailboxes = get_cached_mailboxes(account_id)
         view_mailboxes = [STARRED_FOLDER] if folder == STARRED_FOLDER else folder_mailboxes(mailboxes, folder)
-        ids_by_role = {(m.get("role") or "").lower(): m["id"] for m in mailboxes}
-        # Two folders of one account can share a slug ("Receipts" and "receipts"), and a thread can sit
-        # in both — it is listed once, from the first.
-        seen: set[str] = set()
         for view_mailbox in view_mailboxes:
-            threads = get_threads(account_id, view_mailbox, per_account_limit, 0, filter_by, category)["rows"]
-            for thread in threads:
-                # This list is cut to its window here, so what it leaves out doesn't disturb paging.
-                if thread["thread_id"] in seen or thread["reaction_only"]:
-                    continue
-                seen.add(thread["thread_id"])
-                thread["account"] = account_id
-                thread["account_name"] = account["_name"]
-                # Only the merged Inbox holds pins at its top: any other merged folder, mixing the
-                # accounts' own orders, lists by date alone.
-                if folder != "inbox":
-                    thread["pinned"] = 0
-                thread["view_mailbox"] = view_mailbox
-                # The account's own folders, which the row is filed by (see suite.mail.filing): the
-                # merged list spans accounts, and Sent tells your mail from what you received.
-                thread["inbox"] = ids_by_role.get("inbox")
-                thread["sent"] = ids_by_role.get("sent")
-                thread["archive"] = ids_by_role.get("archive")
-                thread["trash"] = ids_by_role.get("trash")
-                merged.append(thread)
+            key = f"{account_id}|{view_mailbox}"
+            if anchors.get(key) is False:
+                continue
+            # Only the merged Inbox holds pins at its top: any other merged folder lists by date, and
+            # so must each account's list that feeds it, or its pins would lead it out of turn.
+            view = list_view(
+                account_id,
+                view_mailbox,
+                limit,
+                cursor=anchors.get(key) or None,
+                filter_by=filter_by,
+                category=category,
+                pins=folder == "inbox",
+            )
+            sources.append((key, account, view))
+
+    # Every account's window in one round trip (P12), then each one's rows.
+    pages = conversations.list_pages([view.window for _key, _account, view in sources])
+    listings = []
+    for (key, account, view), read in zip(sources, pages, strict=True):
+        page = rows_of(view, read)
+        for thread in page["rows"]:
+            thread["account"] = view.account
+            thread["account_name"] = account["_name"]
+            thread["view_mailbox"] = view.mailbox
+            # The account's own folders, which the row is filed by (see suite.mail.filing): the merged
+            # list spans accounts, and Sent tells your mail from what you received.
+            for role in ("inbox", "sent", "archive", "trash"):
+                thread[role] = view.ids_by_role.get(role)
+        listings.append((key, page))
+
+    # Two folders of one account can share a slug ("Receipts" and "receipts"), and a thread can sit in
+    # both — it is listed once, from the first. A reaction-only row is never shown (see get_threads).
+    listed: set[tuple[str, str]] = set()
+    shown: list[dict] = []
+    for _key, page in listings:
+        for thread in page["rows"]:
+            if thread["reaction_only"] or (thread["account"], thread["thread_id"]) in listed:
+                thread["skipped"] = True
+                continue
+            listed.add((thread["account"], thread["thread_id"]))
+            shown.append(thread)
 
     # Each account pins first (see suite.mail.pins), so the merged list does too.
-    merged.sort(key=unified_order, reverse=True)
-    rows = merged[start : start + limit]
-    return {"rows": rows, "has_more": len(rows) == limit and start + limit < ALL_INBOX_MAX_FETCH}
+    shown.sort(key=unified_order, reverse=True)
+    rows = shown[:limit]
+    taken = {id(thread) for thread in rows}
+    next_anchors = {key: anchor for key, anchor in anchors.items() if anchor is False}
+    for key, page in listings:
+        if (anchor := unified_anchor(page, taken, anchors.get(key))) is not None:
+            next_anchors[key] = anchor
+    for thread in (t for _key, page in listings for t in page["rows"]):
+        thread.pop("skipped", None)
+
+    for account in {thread["account"] for thread in rows}:
+        add_user_images_to_emails(account, [thread for thread in rows if thread["account"] == account])
+    has_more = any(anchor is not False for anchor in next_anchors.values()) or len(listings) > len(
+        [key for key, _page in listings if key in next_anchors]
+    )
+    return {
+        "rows": rows,
+        "has_more": has_more,
+        "next_cursor": json.dumps(next_anchors, separators=(",", ":")) if has_more else None,
+    }
+
+
+def parse_unified_cursor(cursor: str | None) -> dict[str, str | bool]:
+    """Where each account's list stands in a merged folder: an anchor (see list_page) for a list
+    read part way, `False` for one read to its end. Absent, a list starts from its top."""
+
+    if not cursor:
+        return {}
+    try:
+        anchors = json.loads(cursor)
+    except ValueError:
+        anchors = None
+    if not isinstance(anchors, dict) or not all(
+        isinstance(key, str) and (isinstance(value, str) or value is False) for key, value in anchors.items()
+    ):
+        frappe.throw(_("The list's position is not one it gave out."), frappe.ValidationError)
+    return anchors
+
+
+def unified_anchor(page: dict, taken: set[int], before: str | bool | None) -> str | bool | None:
+    """Where one account's list stands once the merged page has taken what it took of it.
+
+    The rows taken are the first of its own order, since the merge keeps every account's order; the
+    rows it never shows (`skipped`) right after them go with them. Taken to its end, the list stands
+    where its page ended, or at its end; with nothing taken, where it stood.
+    """
+
+    rows = page["rows"]
+    through = -1
+    for index, thread in enumerate(rows):
+        if id(thread) not in taken and not thread.get("skipped"):
+            break
+        through = index
+    if through == len(rows) - 1:
+        return page["next_cursor"] if page["has_more"] else False
+    return rows[through]["match_id"] if through >= 0 else before
 
 
 def validate_tab(category: str) -> Category:
@@ -1894,6 +2039,34 @@ def get_mime_message(name: str) -> dict:
         }
 
     return result
+
+
+@frappe.whitelist(methods=["POST"])
+def act_on_conversations(
+    account: str,
+    view: str,
+    thread_ids: list[str],
+    action: str,
+    mailbox: str | None = None,
+    until: str | None = None,
+) -> dict:
+    """Act on whole conversations, as listed in `view`; the server finds the messages each reaches
+    (see suite.mail.conversation_actions). Answers what it reached and the token that undoes it."""
+
+    from suite.mail import conversation_actions
+
+    if view == "search":
+        frappe.throw(_("A search acts on the messages it found."), frappe.ValidationError)
+    return conversation_actions.act(account, view, thread_ids, action, mailbox=mailbox, until=until)
+
+
+@frappe.whitelist(methods=["POST"])
+def undo_conversation_action(token: str) -> list[str]:
+    """Put back what `act_on_conversations` changed, message by message; the ids put back."""
+
+    from suite.mail import conversation_actions
+
+    return conversation_actions.undo(token)
 
 
 @frappe.whitelist()

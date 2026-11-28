@@ -41,10 +41,15 @@ class PinnedList(unittest.TestCase):
         with (
             mock.patch.object(
                 mail_api.conversations,
-                "list_page",
-                return_value=conversations.Page(
-                    [conversations.Conversation("t1", "", list(messages))] if messages else [], 1, None, False
-                ),
+                "list_pages",
+                return_value=[
+                    conversations.Page(
+                        [conversations.Conversation("t1", "", list(messages))] if messages else [],
+                        1,
+                        None,
+                        False,
+                    )
+                ],
             ) as fetch,
             mock.patch.object(mail_api.conversations, "get_snippets", return_value={}),
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
@@ -61,7 +66,7 @@ class PinnedList(unittest.TestCase):
         _rows, fetch = self.listing("inbox")
 
         self.assertEqual(
-            fetch.call_args.kwargs["sort"],
+            fetch.call_args.args[0][0].sort,
             [
                 {"property": "hasKeyword", "keyword": "pinned", "isAscending": False},
                 {"property": "hasKeyword", "keyword": "returned", "isAscending": False},
@@ -72,14 +77,14 @@ class PinnedList(unittest.TestCase):
     def test_a_folder_that_takes_no_pins_lists_by_date(self):
         _rows, fetch = self.listing("archive")
 
-        self.assertIsNone(fetch.call_args.kwargs["sort"])
+        self.assertIsNone(fetch.call_args.args[0][0].sort)
 
     def test_sent_and_a_folder_of_your_own_list_by_their_own_pin_then_by_date(self):
         for folder in ("sent", "receipts"):
             _rows, fetch = self.listing(folder)
 
             self.assertEqual(
-                fetch.call_args.kwargs["sort"],
+                fetch.call_args.args[0][0].sort,
                 [
                     {"property": "hasKeyword", "keyword": f"pinned_{folder}", "isAscending": False},
                     {"property": "receivedAt", "isAscending": False},
@@ -152,7 +157,17 @@ class PinnedList(unittest.TestCase):
                 mail_api, "get_user_jmap_accounts", return_value=[{"name": a, "_name": a} for a in rows]
             ),
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
-            mock.patch.object(mail_api, "get_threads", side_effect=lambda a, *_: {"rows": rows[a]}),
+            mock.patch.object(mail_api.conversations, "list_pages", side_effect=lambda windows: windows),
+            mock.patch.object(
+                mail_api,
+                "rows_of",
+                side_effect=lambda view, _page: {
+                    "rows": [{**row} for row in rows[view.account]],
+                    "has_more": False,
+                    "next_cursor": None,
+                },
+            ),
+            mock.patch.object(mail_api, "add_user_images_to_emails"),
         ):
             merged = mail_api.get_unified_threads("inbox", limit=10)["rows"]
 

@@ -549,6 +549,7 @@ const {
   fillProgress: () => visibleThreadCount.value,
   // Deferred reads too, as in the mailbox list.
   framed: () => !!inboxTab.value || !!filter.value || filterChanged.value,
+  refreshesFirst: () => true,
 })
 // The phone's floating bars step aside while the list scrolls down.
 hidePhoneBarsOnScroll(mailListRef)
@@ -603,7 +604,6 @@ const clearScope = computed(() =>
 const threads = useInfiniteQuery(api.mail.unified.threads, () => ({
   folder,
   limit: PAGE_LENGTH,
-  start: 0,
   filter_by: filter.value,
   category: inboxCategory.value,
 }))
@@ -1830,8 +1830,12 @@ usePageTitle(() =>
 // the list, preserving scroll.
 const reloadInterval = ref<ReturnType<typeof setInterval>>()
 const onNewMail = () => refreshThreads()
+// The poll stands in for push: with the socket up, new mail and changes come through it (P8).
+const pollWithoutPush = () =>
+  // SAFETY: the Mail layout provides its socket.io socket as `$socket` (see socket.ts).
+  !(socket as { connected?: boolean } | undefined)?.connected && onNewMail()
 onMounted(() => {
-  reloadInterval.value = setInterval(onNewMail, 30000)
+  reloadInterval.value = setInterval(pollWithoutPush, 30000)
   socket.on('new_mail_created', onNewMail)
   socket.on('mail_changed', onNewMail)
   window.addEventListener('keydown', handleKeyDown)

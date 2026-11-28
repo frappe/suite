@@ -92,6 +92,7 @@ from suite.mail.api.contacts import (
 )
 from suite.mail.api.mail import (
     SyncedChanges,
+    act_on_conversations,
     add_mails_to_mailbox,
     allow_screening_senders,
     attach_drive_files,
@@ -143,6 +144,7 @@ from suite.mail.api.mail import (
     set_mails_spam_status,
     snooze_mails,
     sync_changes,
+    undo_conversation_action,
     undo_screening_verdict,
     unscreen_email_addresses,
     unsnooze_mails,

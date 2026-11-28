@@ -1085,6 +1085,30 @@ def set_messages_mailboxes(account: str, mails: list[dict]) -> None:
         frappe.throw(_("Failed to restore folders for mail(s)."))
 
 
+def restore_messages(account: str, snapshot: list[dict]) -> list[str]:
+    """Put each message of `snapshot` back as it was: its folders (`mailbox_ids`) and `keywords`,
+    whole. A message gone since is left out. The ids put back."""
+
+    if not snapshot:
+        return []
+    ids = [message["id"] for message in snapshot]
+    _note_written(account, ids)
+    # Whole values, keywords included when there were none: a patch would keep what was added since.
+    result = chunked_set(
+        get_account_client(account),
+        lambda b, chunk: b.mail.email.set(update=chunk),
+        {
+            message["id"]: {
+                "mailboxIds": dict.fromkeys(message["mailbox_ids"], True),
+                "keywords": {keyword: True for keyword, held in message["keywords"].items() if held},
+            }
+            for message in snapshot
+        },
+    )
+    _remove_cached_messages(account, ids)
+    return list(result.updated)
+
+
 def get_messages_mailboxes(account: str, ids: list[str]) -> list[dict]:
     """Each message's mailbox membership and junk status, as `set_messages_mailboxes` restores them."""
 

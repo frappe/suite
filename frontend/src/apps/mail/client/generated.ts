@@ -5486,6 +5486,7 @@ export type GetThreadsOutputThread = {
   sent?: string | null
   archive?: string | null
   trash?: string | null
+  match_id?: string
   reaction_only?: 0 | 1
   unscreened_senders?: Array<string>
   pinned?: 0 | 1
@@ -5507,6 +5508,7 @@ export type GetThreadsInput = {
   account: string
   limit: number
   start?: number
+  cursor?: string
   filter_by?: string | null
   category?: string | null
   mailbox: string
@@ -5516,6 +5518,8 @@ export type GetThreadsOutput = {
   rows: Array<GetThreadsOutputThread>
   mailbox: string
   has_more: boolean
+  next_cursor: string | null
+  query_state: string | null
 }
 
 export type GetThreadsError = 'PermissionError' | 'ValidationError'
@@ -5531,7 +5535,7 @@ const operationGetThreads: PageRef<
   kind: 'query',
   publicName: 'threads.list',
   envelope: 'message',
-  page: { offset: 'start', rows: 'rows', more: 'has_more' },
+  page: { cursor: 'cursor', rows: 'rows', next: 'next_cursor' },
   method: 'POST',
   path: '/api/method/suite.mail.api.mail.get_threads',
   prefix: '/api/suite/mail/',
@@ -5644,6 +5648,7 @@ export type GetUnifiedThreadsOutputThread = {
   sent?: string | null
   archive?: string | null
   trash?: string | null
+  match_id?: string
   reaction_only?: 0 | 1
   unscreened_senders?: Array<string>
   pinned?: 0 | 1
@@ -5664,6 +5669,7 @@ export type GetUnifiedThreadsOutputThread = {
 export type GetUnifiedThreadsInput = {
   limit: number
   start?: number
+  cursor?: string
   filter_by?: string | null
   category?: string | null
   folder: string
@@ -5672,6 +5678,7 @@ export type GetUnifiedThreadsInput = {
 export type GetUnifiedThreadsOutput = {
   rows: Array<GetUnifiedThreadsOutputThread>
   has_more: boolean
+  next_cursor: string | null
 }
 
 export type GetUnifiedThreadsError = 'PermissionError' | 'ValidationError'
@@ -5687,7 +5694,7 @@ const operationGetUnifiedThreads: PageRef<
   kind: 'query',
   publicName: 'unified.threads',
   envelope: 'message',
-  page: { offset: 'start', rows: 'rows', more: 'has_more' },
+  page: { cursor: 'cursor', rows: 'rows', next: 'next_cursor' },
   method: 'POST',
   path: '/api/method/suite.mail.api.mail.get_unified_threads',
   prefix: '/api/suite/mail/',
@@ -6102,6 +6109,7 @@ export type SearchMailsOutputSearchRow = {
   sent?: string | null
   archive?: string | null
   trash?: string | null
+  match_id: string
   reaction_only?: 0 | 1
   unscreened_senders?: Array<string>
   pinned?: 0 | 1
@@ -6117,7 +6125,6 @@ export type SearchMailsOutputSearchRow = {
   attachments: Array<SearchMailsOutputAttachment>
   messages: Array<SearchMailsOutputMessage>
   user_image?: string | null
-  match_id: string
 }
 
 export type SearchMailsInput = {
@@ -6467,6 +6474,87 @@ const operationDeleteMail: MutationRef<DeleteMailInput, DeleteMailOutput, Delete
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
   loadValidators: async () => (await import('./validators')).operationDeleteMail,
+}
+
+export type ActOnConversationsInput = {
+  account: string
+  view: string
+  thread_ids: Array<string>
+  action:
+    | 'read'
+    | 'unread'
+    | 'star'
+    | 'unstar'
+    | 'pin'
+    | 'unpin'
+    | 'archive'
+    | 'unarchive'
+    | 'move'
+    | 'junk'
+    | 'not_junk'
+    | 'trash'
+    | 'snooze'
+    | 'unsnooze'
+    | 'add_to_folder'
+    | 'remove_from_folder'
+    | 'delete'
+    | 'discard'
+  mailbox?: string | null
+  until?: string | null
+}
+
+export type ActOnConversationsOutput = {
+  ids: Array<string>
+  undo: string | null
+  left_inbox: boolean
+}
+
+export type ActOnConversationsError = 'PermissionError' | 'ValidationError'
+
+const operationActOnConversations: MutationRef<
+  ActOnConversationsInput,
+  ActOnConversationsOutput,
+  ActOnConversationsError
+> = {
+  id: 'act_on_conversations',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'conversations.act',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.mail.act_on_conversations',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationActOnConversations,
+}
+
+export type UndoConversationActionInput = { token: string }
+
+export type UndoConversationActionOutput = Array<string>
+
+export type UndoConversationActionError = 'PermissionError' | 'ValidationError'
+
+const operationUndoConversationAction: MutationRef<
+  UndoConversationActionInput,
+  UndoConversationActionOutput,
+  UndoConversationActionError
+> = {
+  id: 'undo_conversation_action',
+  owner: 'mail',
+  kind: 'mutation',
+  publicName: 'conversations.undo',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.mail.undo_conversation_action',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationUndoConversationAction,
 }
 
 export type SetFlaggedInput = { account: string; ids: Array<string>; flagged: boolean }
@@ -7824,6 +7912,10 @@ export const api = {
   },
   tabs: {
     counts: operationGetTabCounts,
+  },
+  conversations: {
+    act: operationActOnConversations,
+    undo: operationUndoConversationAction,
   },
   screener: {
     allow: operationAllowScreeningSenders,

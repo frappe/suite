@@ -159,6 +159,8 @@ class AccountTag(TypedDict, total=False):
 
 
 class Thread(Copy, AccountTag):
+    # The message the folder's query listed the row by.
+    match_id: NotRequired[str]
     # Listed here only by a reaction, so kept on the page for paging and left out of what is shown.
     reaction_only: NotRequired[Flag]
     # The senders of this thread's unscreened mail, in the order they first wrote.
@@ -188,11 +190,16 @@ class ThreadPage(TypedDict):
     rows: list[Thread]
     mailbox: str
     has_more: bool
+    # Where the next page starts (see get_threads), while there is one.
+    next_cursor: str | None
+    # The account's mail as this page saw it; a list read again only when it has moved on.
+    query_state: str | None
 
 
 class UnifiedThreadPage(TypedDict):
     rows: list[Thread]
     has_more: bool
+    next_cursor: str | None
 
 
 class TabCount(TypedDict):

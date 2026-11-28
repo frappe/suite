@@ -5,6 +5,8 @@ import { assertSchema } from '@/platform/transport/schema'
 import type {
   AccountPreferencesInput,
   AccountPreferencesOutput,
+  ActOnConversationsInput,
+  ActOnConversationsOutput,
   AddAddressBookInput,
   AddAddressBookOutput,
   AddContactCardInput,
@@ -365,6 +367,8 @@ import type {
   SubscribeMailboxOutput,
   SyncChangesInput,
   SyncChangesOutput,
+  UndoConversationActionInput,
+  UndoConversationActionOutput,
   UndoScreeningVerdictInput,
   UndoScreeningVerdictOutput,
   UnscreenEmailAddressesInput,
@@ -7250,6 +7254,7 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
           account: { title: 'Account', type: 'string' },
           limit: { title: 'Limit', type: 'integer' },
           start: { title: 'Start', type: 'integer' },
+          cursor: { title: 'Cursor', type: 'string' },
           filter_by: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filter By' },
           category: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Category' },
           mailbox: { title: 'Mailbox', type: 'string' },
@@ -7465,6 +7470,7 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
               sent: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Sent' },
               archive: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Archive' },
               trash: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash' },
+              match_id: { title: 'Match Id', type: 'string' },
               reaction_only: { enum: [0, 1], title: 'Reaction Only', type: 'integer' },
               unscreened_senders: {
                 items: { type: 'string' },
@@ -7522,8 +7528,10 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
           rows: { items: { $ref: '#/$defs/Thread' }, title: 'Rows', type: 'array' },
           mailbox: { title: 'Mailbox', type: 'string' },
           has_more: { title: 'Has More', type: 'boolean' },
+          next_cursor: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Next Cursor' },
+          query_state: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Query State' },
         },
-        required: ['rows', 'mailbox', 'has_more'],
+        required: ['rows', 'mailbox', 'has_more', 'next_cursor', 'query_state'],
         title: 'ThreadPage',
         type: 'object',
       },
@@ -7544,6 +7552,7 @@ export const operationGetUnifiedThreads: Validators<
         properties: {
           limit: { title: 'Limit', type: 'integer' },
           start: { title: 'Start', type: 'integer' },
+          cursor: { title: 'Cursor', type: 'string' },
           filter_by: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filter By' },
           category: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Category' },
           folder: { title: 'Folder', type: 'string' },
@@ -7759,6 +7768,7 @@ export const operationGetUnifiedThreads: Validators<
               sent: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Sent' },
               archive: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Archive' },
               trash: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash' },
+              match_id: { title: 'Match Id', type: 'string' },
               reaction_only: { enum: [0, 1], title: 'Reaction Only', type: 'integer' },
               unscreened_senders: {
                 items: { type: 'string' },
@@ -7815,8 +7825,9 @@ export const operationGetUnifiedThreads: Validators<
         properties: {
           rows: { items: { $ref: '#/$defs/Thread' }, title: 'Rows', type: 'array' },
           has_more: { title: 'Has More', type: 'boolean' },
+          next_cursor: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Next Cursor' },
         },
-        required: ['rows', 'has_more'],
+        required: ['rows', 'has_more', 'next_cursor'],
         title: 'UnifiedThreadPage',
         type: 'object',
       },
@@ -8611,6 +8622,7 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
               sent: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Sent' },
               archive: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Archive' },
               trash: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Trash' },
+              match_id: { title: 'Match Id', type: 'string' },
               reaction_only: { enum: [0, 1], title: 'Reaction Only', type: 'integer' },
               unscreened_senders: {
                 items: { type: 'string' },
@@ -8641,7 +8653,6 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
               },
               messages: { items: { $ref: '#/$defs/Message' }, title: 'Messages', type: 'array' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
-              match_id: { title: 'Match Id', type: 'string' },
             },
             required: [
               'name',
@@ -8655,12 +8666,12 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
               'junk',
               'flagged',
               'draft',
+              'match_id',
               'subject',
               'preview',
               'recipients',
               'attachments',
               'messages',
-              'match_id',
             ],
             title: 'SearchRow',
             type: 'object',
@@ -9135,6 +9146,97 @@ export const operationDeleteMail: Validators<DeleteMailInput, DeleteMailOutput> 
   },
   validateOutput(value: unknown): asserts value is DeleteMailOutput {
     assertSchema(value, { type: 'null' }, 'delete_mail output')
+  },
+}
+
+export const operationActOnConversations: Validators<
+  ActOnConversationsInput,
+  ActOnConversationsOutput
+> = {
+  validateInput(value: unknown): asserts value is ActOnConversationsInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          account: { title: 'Account', type: 'string' },
+          view: { title: 'View', type: 'string' },
+          thread_ids: { items: { type: 'string' }, title: 'Thread Ids', type: 'array' },
+          action: {
+            enum: [
+              'read',
+              'unread',
+              'star',
+              'unstar',
+              'pin',
+              'unpin',
+              'archive',
+              'unarchive',
+              'move',
+              'junk',
+              'not_junk',
+              'trash',
+              'snooze',
+              'unsnooze',
+              'add_to_folder',
+              'remove_from_folder',
+              'delete',
+              'discard',
+            ],
+            title: 'Action',
+            type: 'string',
+          },
+          mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
+          until: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Until' },
+        },
+        required: ['account', 'view', 'thread_ids', 'action'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'act_on_conversations input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ActOnConversationsOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          ids: { items: { type: 'string' }, title: 'Ids', type: 'array' },
+          undo: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Undo' },
+          left_inbox: { title: 'Left Inbox', type: 'boolean' },
+        },
+        required: ['ids', 'undo', 'left_inbox'],
+        title: 'Acted',
+        type: 'object',
+      },
+      'act_on_conversations output',
+    )
+  },
+}
+
+export const operationUndoConversationAction: Validators<
+  UndoConversationActionInput,
+  UndoConversationActionOutput
+> = {
+  validateInput(value: unknown): asserts value is UndoConversationActionInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { token: { title: 'Token', type: 'string' } },
+        required: ['token'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'undo_conversation_action input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is UndoConversationActionOutput {
+    assertSchema(
+      value,
+      { items: { type: 'string' }, type: 'array' },
+      'undo_conversation_action output',
+    )
   },
 }
 

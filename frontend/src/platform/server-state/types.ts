@@ -40,6 +40,14 @@ export interface InfiniteQueryState<Row> {
   readonly status: 'pending' | 'success' | 'error'
   readonly isFetching: boolean
   refetch(): Promise<void>
+  /**
+   * Read the first page again; the pages after it stay, less the rows it now holds (by `keyOf`).
+   * A row it dropped that `sortsAfter` its last row was pushed down rather than removed, and stays.
+   */
+  refreshFirst?(
+    keyOf: (row: Row) => string,
+    sortsAfter?: (row: Row, last: Row) => boolean,
+  ): Promise<void>
   readonly rows: readonly Row[]
   readonly total: number | undefined
   readonly hasNext: boolean

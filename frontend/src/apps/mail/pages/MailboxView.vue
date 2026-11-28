@@ -606,6 +606,7 @@ const {
   framed: () => mailbox === 'search' || !!inboxTab.value || !!filter.value || filterChanged.value,
   busy: () => emptyMailbox.isPending || refillPending.value,
   asked: () => mailbox !== 'search' || hasSearchQuery.value,
+  refreshesFirst: () => mailbox !== 'search',
 })
 // The phone's floating bars step aside while the list scrolls down.
 hidePhoneBarsOnScroll(mailListRef)
@@ -1119,7 +1120,6 @@ const threads = useInfiniteQuery(api.mail.threads.list, () =>
         account: store.accountId,
         mailbox,
         limit: PAGE_LENGTH,
-        start: 0,
         filter_by: filter.value,
         category: inboxCategory.value,
       }

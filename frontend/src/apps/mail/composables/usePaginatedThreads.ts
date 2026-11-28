@@ -40,6 +40,21 @@ interface Options {
   busy?: () => boolean
   /** Whether there is a list to ask for at all; a search waits for its query, and is empty till then. */
   asked?: () => boolean
+  /**
+   * Whether a refresh reads only the first window again (see refreshFirst): a cursor-paged list,
+   * whose changed rows come to its top. An offset-paged one (a search) reads every window again.
+   */
+  refreshesFirst?: () => boolean
+}
+
+// Where a row sorts in a list, as the server sorts it: pinned first, then returned, then newest. A
+// row a refresh no longer finds in the first window but sorts after its end was pushed down, not
+// removed (see refreshFirstPage).
+const sortKey = (row: Thread) =>
+  [row.pinned ? 1 : 0, row.returned ? 1 : 0, row.received_at] as const
+const sortsAfter = (row: Thread, last: Thread) => {
+  const [a, b] = [sortKey(row), sortKey(last)]
+  return a[0] !== b[0] ? a[0] < b[0] : a[1] !== b[1] ? a[1] < b[1] : a[2] <= b[2]
 }
 export function usePaginatedThreads({
   query,
@@ -51,6 +66,7 @@ export function usePaginatedThreads({
   framed = () => false,
   busy = () => false,
   asked = () => true,
+  refreshesFirst = () => false,
 }: Options) {
   const container = useTemplateRef<HTMLElement>('mailList')
   const sentinel = useTemplateRef<HTMLElement>('loadMoreSentinel')
@@ -115,6 +131,26 @@ export function usePaginatedThreads({
         /* Query state holds the refusal. */
       })
   }
+  // A refresh on news of a change (a push, a poll, the Refresh button): the first window, which holds
+  // what changed, merged into what is loaded, rather than every loaded window read again (P8).
+  function refreshList() {
+    const list = query()
+    if (!refreshesFirst() || !list.refreshFirst) return refetch()
+    const settleDrafts = beginListRead()
+    return (
+      list
+        .refreshFirst(
+          // SAFETY: the list's rows are its threads, as `rows` hands them over.
+          (row) => threadKey(row as Thread),
+          // SAFETY: as above, both rows are the list's threads.
+          (row, last) => sortsAfter(row as Thread, last as Thread),
+        )
+        .then(() => settleDrafts(rows()))
+        .catch(() => {
+          /* Query state holds the refusal. */
+        })
+    )
+  }
   // A refresh asked while the list is being read waits for that read rather than being dropped: the
   // change that asked for it may have reached the server after the read went out.
   const refreshOwed = ref(false)
@@ -123,7 +159,7 @@ export function usePaginatedThreads({
   let owed: Promise<void> | undefined
   /** Read the list again, now or once the read under way is in; settles when that read is in. */
   function refresh(): Promise<void> {
-    if (!isFetching.value) return refetch()
+    if (!isFetching.value) return refreshList()
     refreshOwed.value = true
     owed ??= new Promise((resolve) => (settleOwed = resolve))
     return owed
@@ -137,7 +173,7 @@ export function usePaginatedThreads({
       refreshOwed.value = false
       const settle = settleOwed
       owed = settleOwed = undefined
-      void refetch().then(settle)
+      void refreshList().then(settle)
     },
   )
   let fillWindows = 0

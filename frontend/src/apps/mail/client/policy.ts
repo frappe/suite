@@ -283,7 +283,7 @@ export const registration: OwnerRegistration = {
       }
     if (
       (reference.kind === 'mutation' &&
-        ['messages.', 'screener.', 'scheduled.'].some((prefix) =>
+        ['messages.', 'conversations.', 'screener.', 'scheduled.'].some((prefix) =>
           reference.publicName?.startsWith(prefix),
         )) ||
       reference.id === 'empty_user_mailbox'

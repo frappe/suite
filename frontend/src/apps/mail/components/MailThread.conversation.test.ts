@@ -91,14 +91,16 @@ vi.mock('@/apps/mail/components/EmailContent.vue', async () => {
 
 // The server: the conversation it opens, the content it holds of each message, and every read of
 // content the pane asks of it, which a test can hold to watch the pane wait.
-const server = vi.hoisted(() => ({
-  // SAFETY: widens the empty start; each test opens the conversation it reads.
-  opened: undefined as unknown,
-  whole: new Map<string, string>(),
-  reads: new Array<{ ids: string[]; full: boolean }>(),
-  // SAFETY: widens the empty start; a test that holds the reads sets the promise they wait on.
-  holding: undefined as Promise<void> | undefined,
-}))
+const server = await vi.hoisted(async () =>
+  (await import('vue')).reactive({
+    // SAFETY: widens the empty start; each test opens the conversation it reads.
+    opened: undefined as unknown,
+    whole: new Map<string, string>(),
+    reads: new Array<{ ids: string[]; full: boolean }>(),
+    // SAFETY: widens the empty start; a test that holds the reads sets the promise they wait on.
+    holding: undefined as Promise<void> | undefined,
+  }),
+)
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
   const { reactive } = await import('vue')
@@ -311,4 +313,24 @@ it('waits for the whole of a clipped message before quoting it in a reply', asyn
   await settle()
   expect(server.reads.at(-1)).toEqual({ ids: ['m1'], full: true })
   expect([...composers.keys()]).toEqual(['draft:alice@example.com|m1'])
+})
+
+it('puts a message that arrives in its date order, and drops one deleted elsewhere', async () => {
+  await openConversation(
+    [entry('m0', 0, { seen: 1 }), entry('m1', 10, { seen: 1 }), entry('m2', 20)],
+    ['m0', 'm1', 'm2'],
+  )
+  expect(cards()).toEqual(['m0', 'm1', 'm2'])
+
+  // Read again after a push: m1 deleted on another device, m5 delivered late between m0 and m2.
+  server.opened = {
+    thread_id: 'one',
+    subject: 'Release',
+    index: [entry('m0', 0, { seen: 1 }), entry('m5', 5), entry('m2', 20, { seen: 1 })],
+    messages: ['m0', 'm5', 'm2'].map((id) => content(id, `<p>${id}</p>`)),
+  }
+  await settle()
+
+  expect(cards()).toEqual(['m0', 'm5', 'm2'])
+  expect(actedOn.get('alice@example.com|m2')?.seen).toBe(1)
 })

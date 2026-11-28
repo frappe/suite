@@ -43,5 +43,12 @@ Until stage 4 the list's rows still carry a skeleton per message, so the list an
 ## Departures from the plan
 
 - **Skeletons carry no body part.** The plan's skeleton read `textBody` and `attachments` with 256-byte text values, to tell reactions from replies. At 55 ms a message that made a 3,000-message conversation's list read take minutes. Skeletons now read only indexed properties plus `size`, and whether a message is a reaction is worked out once and cached (`Entity.EMAIL_REACTION`): only a reply of at most 16 KB can be one, its preview must open with an emoji, and only then is its structure read. A row's attachments come with its snippet (`Entity.EMAIL_PREVIEW`), read from the latest message's full body.
-- **List changes don't use `Email/queryChanges`.** Its answers are wrong on 0.16.27 (above), so the plan's fallback is the only path: on a change, the list reads its first window again and merges it by thread id and sort key.
+- **List changes don't use `Email/queryChanges`.** Its answers are wrong on 0.16.27 (above), so the plan's fallback is the only path. On a push, a poll or Refresh, the list reads its first window again (`refreshFirst` in `platform/server-state`) and merges it: rows it now holds leave the windows below, and a row of the old first window that it lacks stays if it sorts after the new window's end (pushed down) and goes if not (removed). A conversation removed below the first window stays until the list is read whole, as the plan's fallback allows. Writes still read every loaded window again.
 - **`get_thread` is gone.** Its one caller, the conversation view, reads `open_conversation`.
+
+## Stage 3: placement
+
+- Lists page by cursor (`next_cursor`, the last row's matched message), so mail arriving between two pages repeats and skips no row. Every row carries its `match_id`.
+- All Inboxes keeps an anchor per account and folder in its cursor and merges the windows by the order the accounts sort by (B3). Outside the Inbox, each account's list is read by date, without its pins, so what a page takes of it is always the start of its own order. Every account's window is read in one request (P12), and avatars are added only for the merged window.
+- The open conversation is read again when its list is (B27): messages deleted elsewhere leave it, read state follows, and arrivals take their place by date.
+- The 30-second poll of All Inboxes runs only while the socket is down (P8); refreshes asked while a read is out wait for it (already in place).

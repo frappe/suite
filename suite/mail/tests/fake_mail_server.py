@@ -187,7 +187,7 @@ class FakeMailServer:
         empties with `clear_store`.
         """
 
-        from suite.mail import conversations
+        from suite.mail import conversation_actions, conversations, filing, reminders
         from suite.mail.api import mail as mail_api
         from suite.mail.doctype.mail_message import mail_message
         from suite.mail.jmap import account_view
@@ -195,7 +195,7 @@ class FakeMailServer:
         client = self.client()
         view = account_view(client, ACCOUNT)
         with ExitStack() as stack:
-            for module in (mail_message, conversations, mail_api):
+            for module in (mail_message, conversations, mail_api, conversation_actions, filing, reminders):
                 for name, value in {
                     "get_account_client": mock.Mock(return_value=view),
                     "get_jmap_client": mock.Mock(return_value=client),
@@ -204,11 +204,12 @@ class FakeMailServer:
                 }.items():
                     if hasattr(module, name):
                         stack.enter_context(mock.patch.object(module, name, value))
-            stack.enter_context(
-                mock.patch.object(
-                    mail_api, "get_mailbox_id_by_role", side_effect=lambda account, role, **_: role
+            for module in (mail_api, mail_message, filing):
+                stack.enter_context(
+                    mock.patch.object(
+                        module, "get_mailbox_id_by_role", side_effect=lambda account, role, **_: role
+                    )
                 )
-            )
             stack.enter_context(mock.patch.object(mail_api, "get_cached_identities", return_value=[]))
             stack.enter_context(mock.patch.object(mail_message, "get_account_emails", return_value=[USER]))
             stack.enter_context(mock.patch.object(mail_api, "get_account_emails", return_value=[USER]))
@@ -631,3 +632,53 @@ def build_large_fixture(server: FakeMailServer, size: int = 3000) -> LargeFixtur
         flood=flood,
         small=small,
     )
+
+
+class FakeMailAccounts:
+    """Several accounts' mail behind one session, as Stalwart serves a person's own account and the
+    ones shared with them: each call goes to the account its `accountId` names."""
+
+    def __init__(self, accounts: dict[str, FakeMailServer]) -> None:
+        self.accounts = accounts
+        first = next(iter(accounts))
+        self.server = _Server(
+            capabilities={
+                CORE: {"maxObjectsInGet": 500, "maxObjectsInSet": 500, "maxCallsInRequest": 16},
+                MAIL: {},
+            },
+            accounts={
+                id: {
+                    "name": f"{id}@example.test",
+                    "isPersonal": id == first,
+                    "accountCapabilities": {MAIL: {}},
+                }
+                for id in accounts
+            },
+            primary_accounts={CORE: first, MAIL: first},
+        )
+        for method in accounts[first].server.handlers:
+            self.server.handle(method, self._route(method, first))
+
+    def _route(self, method: str, first: str) -> Callable[[dict, FakeJMAPServer], dict]:
+        def handle(arguments: dict, server: FakeJMAPServer) -> dict:
+            account = self.accounts[arguments.get("accountId") or first]
+            return {
+                **account.server.handlers[method](arguments, server),
+                "accountId": arguments.get("accountId"),
+            }
+
+        return handle
+
+    def client(self):
+        from suite.mail.jmap import SuiteJMAPClient
+
+        http = httpx.Client(
+            auth=BasicAuth(USER, "pw"), transport=self.server.transport(), follow_redirects=True
+        )
+        return SuiteJMAPClient.connect(
+            "https://jmap.example.com/.well-known/jmap",
+            auth=BasicAuth(USER, "pw"),
+            http=http,
+            experimental=True,
+            retry_policy=RetryPolicy(max_attempts=1),
+        )
