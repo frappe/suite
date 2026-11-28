@@ -28,8 +28,8 @@ const MAX_PARTICIPANTS_SHOWN = 3
  * reads "Umair" rather than "noreply@discuss.frappe.io, Umair".
  *
  * `ownEmails` is the account's own addresses, lowercased; the entries it matches are the ones the row
- * says "me" for. Search results are single messages with no conversation behind them, and name their
- * own sender rather than anyone here.
+ * says "me" for. A search's row names its match's sender rather than the conversation's people
+ * (see MailListItem).
  */
 export const threadParticipants = (
   messages: Mail[] | undefined,

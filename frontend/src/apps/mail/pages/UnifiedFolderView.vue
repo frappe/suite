@@ -628,11 +628,19 @@ const restoredRows = useRestoredRows({
   scope: () => [folder, filter.value, inboxTab.value],
   reread: () => refreshList(),
 })
+// Each row the list read gives is built once (P9): the loaded pages are materialized once per change,
+// so a row unchanged since keeps its object, and nothing is built again for it.
+const builtRows = new WeakMap<object, Thread>()
+const builtRow = (row: Parameters<typeof threadRow>[0]): Thread => {
+  const built = builtRows.get(row) ?? threadRow(row, store.accountId)
+  builtRows.set(row, built)
+  return built
+}
 const threadRows = computed(() =>
   restoredRows.withRestored(
     keptRead.withKept(
       threads.rows
-        .map((row) => threadRow(row, store.accountId))
+        .map(builtRow)
         .filter((row) => !isDiscardingDraft(row, { inDrafts: folder === 'drafts' }))
         .map(withoutHeldDrafts),
     ),

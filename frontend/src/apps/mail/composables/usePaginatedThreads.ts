@@ -137,19 +137,17 @@ export function usePaginatedThreads({
     const list = query()
     if (!refreshesFirst() || !list.refreshFirst) return refetch()
     const settleDrafts = beginListRead()
-    return (
-      list
-        .refreshFirst(
-          // SAFETY: the list's rows are its threads, as `rows` hands them over.
-          (row) => threadKey(row as Thread),
-          // SAFETY: as above, both rows are the list's threads.
-          (row, last) => sortsAfter(row as Thread, last as Thread),
-        )
-        .then(() => settleDrafts(rows()))
-        .catch(() => {
-          /* Query state holds the refusal. */
-        })
-    )
+    return list
+      .refreshFirst(
+        // SAFETY: the list's rows are its threads, as `rows` hands them over.
+        (row) => threadKey(row as Thread),
+        // SAFETY: as above, both rows are the list's threads.
+        (row, last) => sortsAfter(row as Thread, last as Thread),
+      )
+      .then(() => settleDrafts(rows()))
+      .catch(() => {
+        /* Query state holds the refusal. */
+      })
   }
   // A refresh asked while the list is being read waits for that read rather than being dropped: the
   // change that asked for it may have reached the server after the read went out.

@@ -137,8 +137,15 @@ export function useThreadActions(deps: {
   // reach both copies all the same, and undo has to put each back where it was. See mailCopies.
   const threadMails = (threadIds: string[]): MailCopy[] => {
     const items = (rows.value ?? []).filter((t: Thread) => threadIds.includes(t.thread_id))
-    // In search, each result is itself a mail with no nested conversation.
-    if (mailbox.value === 'search') return items
+    // A search acts on the message it found, every copy of it, and not on the rest of its
+    // conversation (decision D4): a row's own id is its newest message, which may not be the match.
+    if (mailbox.value === 'search')
+      return items.flatMap((t: Thread) => {
+        const match = (t.messages ?? []).find((mail) =>
+          mailCopyIds(mail).includes(t.match_id ?? ''),
+        )
+        return match ? mailCopies(match) : [t]
+      })
     const listed = new Set(items.map((t: Thread) => t.thread_id))
     // A conversation the list holds no row for is reached through the open pane's own index: it was
     // opened from a link, or its row was paged away. Asked of the list alone, its actions sent no

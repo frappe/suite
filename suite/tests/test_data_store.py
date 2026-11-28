@@ -4,6 +4,7 @@
 hold, decided inside the transaction that writes it, and ``update_many`` changes values inside one;
 large values are kept compressed, and values written before that still read."""
 
+import os
 import shutil
 import tempfile
 import unittest
@@ -131,3 +132,44 @@ class UpdateMany(unittest.TestCase):
     def test_a_key_holding_nothing_is_passed_over(self):
         self.assertEqual(self.store.update_many(Thing.THING, ["gone"], lambda value: {"x": 1}), set())
         self.assertIsNone(self.store.get(Thing.THING, "gone"))
+
+
+class SmallMap(DataStore):
+    # A map a few megabytes big stands in for the 2 GiB one, so outgrowing it is cheap.
+    DEFAULT_MAP_SIZE = 1024 * 1024
+
+
+class MapGrowth(unittest.TestCase):
+    def setUp(self):
+        self.path = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.path, ignore_errors=True)
+        self.addCleanup(DataStore.close_all_envs)
+
+    def fill(self, store: DataStore, prefix: str, megabytes: int) -> None:
+        for n in range(megabytes * 4):
+            store.set(Thing.THING, f"{prefix}{n}", os.urandom(256 * 1024))
+
+    def test_a_store_opened_after_the_map_grew_still_grows_it(self):
+        first = SmallMap(base_path=self.path, namespace=("test", "map"))
+        self.fill(first, "a", 6)
+        # A store made later, as another request makes it, starts from the default size again.
+        second = SmallMap(base_path=self.path, namespace=("test", "map"))
+
+        self.fill(second, "b", 6)
+
+        self.assertEqual(len(second.get_value_sizes(Thing.THING)), 48)
+
+
+class AfterFork(unittest.TestCase):
+    def test_a_forked_worker_starts_without_the_parents_environments(self):
+        path = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, path, ignore_errors=True)
+        store = DataStore(base_path=path, namespace=("test", "fork"))
+        store.set(Thing.THING, "k", 1)
+        self.assertTrue(DataStore._ENVS)
+
+        DataStore.forget_envs_after_fork()
+
+        self.assertFalse(DataStore._ENVS)
+        self.assertEqual(DataStore(base_path=path, namespace=("test", "fork")).get(Thing.THING, "k"), 1)
+        DataStore.close_all_envs()

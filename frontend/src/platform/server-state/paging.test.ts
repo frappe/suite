@@ -418,3 +418,21 @@ describe('reading the first page again', () => {
     expect(ids(mail.rows)).toEqual(['e', 'a', 'c', 'd', 'f'])
   })
 })
+
+describe('reading rows', () => {
+  it('copies the loaded pages once per change, not on every read', async () => {
+    const engine = client(
+      vi.fn(async () => json({ rows: [{ id: 'a', read: false }], more: false })),
+    )
+    const list = observer(() => engine.useInfiniteQuery(page, { filter: 'all' }))
+    await vi.waitFor(() => expect(list.rows).toHaveLength(1))
+
+    const first = list.rows[0]
+    expect(list.rows[0]).toBe(first)
+    expect(list.hasNext).toBe(false)
+    expect(list.rows[0]).toBe(first)
+
+    await list.refetch()
+    expect(list.rows[0]).not.toBe(first)
+  })
+})

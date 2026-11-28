@@ -332,3 +332,50 @@ describe('the confirmation for deleting conversations forever', () => {
     expect(deleteForeverOptions(1, () => {}).title).toBe('Delete this conversation forever?')
   })
 })
+
+it('acts on the message a search found, not on the newer mail of its conversation', async () => {
+  const found = {
+    id: 'match',
+    name: 'match',
+    draft: 0,
+    junk: 0,
+    mailboxes: [{ mailbox_id: 'inbox' }],
+  }
+  const newer = {
+    id: 'newer',
+    name: 'newer',
+    draft: 0,
+    junk: 0,
+    mailboxes: [{ mailbox_id: 'inbox' }],
+  }
+  // The row is the conversation, standing for its newest message; the search matched an older one.
+  const row = fromPartial<Thread>({
+    ...newer,
+    seen: 0,
+    thread_id: 't1',
+    match_id: 'match',
+    messages: [found, newer],
+  })
+  fetcher.mockResolvedValue(answer(['match']))
+  const actions = scope.run(() =>
+    useThreadActions({
+      rows: computed(() => [row]),
+      mailbox: computed(() => 'search'),
+      threadID: computed(() => undefined),
+      selections: ref([]),
+      mailThreadRef: ref(null),
+      resetThreads: vi.fn(),
+      syncAfterAction: vi.fn(),
+      removeThreadsFromList: () => [row],
+      restoreThreadsToList: vi.fn(),
+      refillIfEmpty: vi.fn(),
+      goToMailbox: vi.fn(),
+      goToNextThreadOrMailbox: vi.fn(),
+    }),
+  )!
+
+  actions.handleSetSeen({ 1: ['t1'] }, true)
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalled())
+
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({ ids: ['match'] })
+})

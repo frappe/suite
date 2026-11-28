@@ -899,6 +899,9 @@ def cache_fetched(
     # A message from the server is one the cache does not hold, or holds unclassified: new
     # mail, or old mail seen here for the first time. Either may still be without a category.
     owed = classification.classify_emails(client, account, emails, mailboxes) if classify else set()
+    # A write that keeps failing is given up on after a few reads: tried on every one, each read of
+    # the message was a full one (B23).
+    owed -= _given_up(account, owed)
 
     mailbox_map = {mb["id"]: mb.get("name") for mb in mailboxes}
 
@@ -915,7 +918,11 @@ def cache_fetched(
 
     # A message changed through Suite since this read began may be held here as it was before:
     # it is returned, but left for the next read to cache.
-    messages_to_cache = {id: message for id, message in messages.items() if not message.get("date_unknown")}
+    messages_to_cache = (
+        {id: message for id, message in messages.items() if not message.get("date_unknown")}
+        if _may_cache(account, fetched_at)
+        else {}
+    )
     for id in _written_since(account, list(messages_to_cache), fetched_at):
         messages_to_cache.pop(id)
     if messages_to_cache:
@@ -1630,7 +1637,20 @@ def _cache_messages(account: str, messages: dict[str, dict]) -> None:
 
     store = get_data_store(account)
     # Asked of the write itself, so two fetches racing to cache a message can't both skip indexing.
-    new_ids = store.set_many(Entity.EMAIL, items=messages)
+    try:
+        new_ids = store.set_many(Entity.EMAIL, items=messages)
+    except ValueError:
+        # One message past the store's size kept every read of its batch from caching anything, and
+        # failing, every time (B21): it is left out and served uncached.
+        storable = {}
+        for id, message in messages.items():
+            try:
+                store._serialize(message)
+                storable[id] = message
+            except ValueError:
+                log_mail_error(_("A message too large to cache was left uncached"), f"{account}|{id}")
+        new_ids = store.set_many(Entity.EMAIL, items=storable)
+        messages = storable
 
     new_messages = {id: message for id, message in messages.items() if id in new_ids}
     if not new_messages:
@@ -1650,19 +1670,72 @@ def _cache_messages(account: str, messages: dict[str, dict]) -> None:
         log_mail_error(
             _("Failed to index message addresses for search"), frappe.get_traceback(with_context=True)
         )
-
-        # Unconditional, even over a copy another request re-cached meanwhile: that request found the
-        # id cached and skipped indexing too. Dropping a copy costs a re-fetch; keeping it, the index.
+        # The copies stay cached and the indexing is owed, done again in the background: dropped,
+        # every read under the same contention fetched them again and failed again (B22).
         try:
-            store.delete_many(Entity.EMAIL, keys=list(new_ids))
+            store.set_many(Entity.INDEX_OWED, dict.fromkeys(new_ids, True))
+            enqueue_job(
+                "suite.mail.doctype.mail_message.mail_message.index_owed",
+                job_id=f"mail-index-owed:{account}",
+                deduplicate=True,
+                queue="short",
+                account=account,
+            )
         except Exception:
             log_mail_error(
-                _("Failed to uncache messages that could not be indexed"),
-                frappe.get_traceback(with_context=True),
+                _("Failed to owe the indexing of messages"), frappe.get_traceback(with_context=True)
             )
-
             with suppress(Exception):
                 rebuild_email_address_index(account)
+
+
+def index_owed(account: str) -> None:
+    """Index the addresses of the cached messages whose indexing failed (see _cache_messages)."""
+
+    store = get_data_store(account)
+    owed = list(store.scan(Entity.INDEX_OWED))
+    if not owed:
+        return
+    held = {id: message for id, message in store.get_many(Entity.EMAIL, owed).items() if message}
+    get_email_address_index(account).index_addresses(
+        _message_addresses(list(held.values()), set(get_account_emails(account)))
+    )
+    store.delete_many(Entity.INDEX_OWED, owed)
+
+
+# Reads that give a message's category this many tries before marking it classified regardless.
+CLASSIFY_TRIES = 3
+
+
+def _given_up(account: str, owed: set[str]) -> set[str]:
+    """Of the messages still owed a category, those tried `CLASSIFY_TRIES` times already."""
+
+    given_up = set()
+    for id in owed:
+        key = frappe.cache.make_key(f"mail:classify-tries:{account}:{id}")
+        tries = frappe.cache.incr(key)
+        frappe.cache.expire(key, 24 * 60 * 60)
+        if tries >= CLASSIFY_TRIES:
+            given_up.add(id)
+    return given_up
+
+
+def _epoch_key(account: str) -> str:
+    return f"mail:cache-epoch:{account}"
+
+
+def _may_cache(account: str, fetched_at: float) -> bool:
+    """Whether a read begun at `fetched_at` may cache what it read.
+
+    Not when the cache was emptied since it began (see _start_over), nor when it ran longer than half
+    the time a change through Suite is remembered (`_WRITTEN_KEEP`): a change made at its start may be
+    forgotten by its end, and the copy it read cached over it (B16).
+    """
+
+    if _now() - fetched_at > _WRITTEN_KEEP / 2:
+        return False
+    epoch = frappe.cache.get_value(_epoch_key(account))
+    return not epoch or fetched_at > float(epoch)
 
 
 # When each message was last changed through Suite: a read of the server that began before then may
@@ -1839,9 +1912,13 @@ def merge_list_changes(a: ListChanges, b: ListChanges) -> ListChanges:
 
 
 def _fetch_changes_lock(user: str, account: str) -> str:
-    """The lock that keeps one fetch of the account's changes at a time, push or sync."""
+    """The lock that keeps one fetch of the account's changes at a time, push or sync.
 
-    return f"fetch_changes:{user}:{account}"
+    Per account, whoever asks: the state is the account's, so two users of a shared account each
+    fetching under a lock of their own read and moved the one state at once (B17).
+    """
+
+    return f"fetch_changes:{account}"
 
 
 def _announce(user: str, account: str, event: str, *message) -> None:
@@ -1863,6 +1940,9 @@ def _start_over(user: str, account: str, server_state: str) -> ListChanges:
     list reads again in full.
     """
 
+    # Before the cache empties: a read already on its way holds mail as it was, and caching it after
+    # would bring back the very copies just thrown out, and their old names into the index (B14).
+    frappe.cache.set_value(_epoch_key(account), _now())
     get_data_store(account).delete_all(Entity.EMAIL)
     update_sync_state(account, type="email", state=server_state)
     _announce(user, account, "mail_changed")
@@ -2108,7 +2188,11 @@ def fetch_changes(
 
             ctx["new_state"] = result.new_state
             logger.debug("updating-email-sync-state")
-            update_sync_state(account, type="email", state=result.new_state)
+            # Only from the state this round read from: one that moved meanwhile was moved on past it
+            # by another fetch, and is not taken back (B17).
+            if update_sync_state(account, type="email", state=result.new_state, since=since) is False:
+                logger.info("email-sync-state-moved-on")
+                break
 
             if not result.has_more_changes:
                 break

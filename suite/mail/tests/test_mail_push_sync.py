@@ -103,7 +103,7 @@ class FetchChanges(unittest.TestCase):
         update_sync_state, log_mail_error = self._run(server)
 
         log_mail_error.assert_not_called()
-        update_sync_state.assert_called_once_with(ACCOUNT, type="email", state="s2")
+        update_sync_state.assert_called_once_with(ACCOUNT, type="email", state="s2", since="s1")
 
     def test_a_direct_caller_hears_the_failure_and_the_state_holds(self):
         server = _server()
@@ -329,10 +329,10 @@ class SyncAccountChanges(unittest.TestCase):
             found = mail_message.sync_account_changes(USER, ACCOUNT)
 
         self.assertEqual(found, {"new_mail_in": ["inbox"], "changed": False})
-        acquire.assert_called_once_with(f"fetch_changes:{USER}:{ACCOUNT}", acquire_timeout=0)
+        acquire.assert_called_once_with(f"fetch_changes:{ACCOUNT}", acquire_timeout=0)
         fetch_changes.assert_called_once()
         self.assertEqual(fetch_changes.call_args.args, (USER, ACCOUNT))
-        release.assert_called_once_with(f"fetch_changes:{USER}:{ACCOUNT}", "lock-1")
+        release.assert_called_once_with(f"fetch_changes:{ACCOUNT}", "lock-1")
 
     def test_leaves_it_to_a_fetch_already_under_way(self):
         with (
@@ -353,7 +353,7 @@ class SyncAccountChanges(unittest.TestCase):
         ):
             mail_message.sync_account_changes(USER, ACCOUNT)
 
-        release.assert_called_once_with(f"fetch_changes:{USER}:{ACCOUNT}", "lock-1")
+        release.assert_called_once_with(f"fetch_changes:{ACCOUNT}", "lock-1")
 
 
 class SyncChanges(unittest.TestCase):

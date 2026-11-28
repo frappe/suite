@@ -481,7 +481,8 @@ const isOutgoing = computed(() => {
   return mailbox === user.mailboxIds.sent || mailbox === user.mailboxIds.drafts
 })
 
-// Read off the conversation the row carries. A search result names its match's sender instead.
+// Read off the conversation the row carries. A search's row names its match's sender instead: it is
+// about the message found, as its actions are (decision D4).
 const participants = computed(() =>
   mailbox === 'search' ? [] : threadParticipants(mail.messages, ownEmails.value),
 )

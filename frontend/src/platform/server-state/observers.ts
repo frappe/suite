@@ -141,8 +141,13 @@ export function observe<I, O>(
     },
   })
   const page: QueryRef<I, O> & { page?: PageCapability } = reference
+  // Materialized once per change to the pages or the entities they hold, not on every read of
+  // `rows`, `hasNext` and `total`, each of which copied every loaded page (P10).
+  const materialized = computed(() =>
+    (current.value?.pages ?? []).map((value) => reads.entities.materialize(value)),
+  )
   function materializedPages() {
-    return (current.value?.pages ?? []).map((value) => reads.entities.materialize(value))
+    return materialized.value
   }
   /** Every row the loaded pages hold. Offset paging counts these. */
   function loadedRows(): unknown[] {

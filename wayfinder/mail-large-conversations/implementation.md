@@ -82,3 +82,25 @@ Until stage 4 the list's rows still carry a skeleton per message, so the list an
 | B8, P4 | A part without a content id has none; inline images are pointed at their downloads, and the preview read, in one parse of the HTML. |
 | B11 | Each list read logs `misdated_rows`, the rows dated by another message than the one the query placed them by. The choice between dating by the matched message and keeping reactions and junk out of the sort waits on those numbers. |
 | B12 | A message with no `receivedAt` is dated by `sentAt`; one with neither is dated now and never cached so. |
+
+## Stage 8: cache and sync robustness
+
+| Fix | What changed |
+| --- | --- |
+| B14 | Starting the sync over records a per-account epoch before the cache empties; a read begun before it caches nothing. |
+| B16 | A read that ran longer than half of `_WRITTEN_KEEP` caches nothing: a change made at its start may be forgotten by its end. |
+| B17 | The fetch lock is per account, whoever asks, and the sync state moves on only from the state its round read from (compare and set in one LMDB transaction). |
+| B19 | A full map grows from the environment's own size, not the store's starting one, so it can pass 8 GiB. Reproduced with a 1 MiB map grown by a second store. |
+| B20 | A map is resized only while this process holds no transaction on it, and one resized by another process is taken up on `MapResizedError`. |
+| B21 | A message past the store's size is left out of its batch's write and served uncached. |
+| B22 | Mail whose addresses failed to index stays cached and is owed to a background pass (`index_owed`); only when that can't be recorded is the index rebuilt. |
+| B23 | A category that can't be written is tried on three reads, then given up on. |
+| B24 | `hasMoreChanges` is a loop (stage 6). |
+| B31 | A forked worker drops its parent's LMDB environments without touching them. |
+
+## Stage 9: frontend
+
+- B28: a search's actions reach the message it found, every copy of it, as D4 says; they reached the row's own id, its conversation's newest message. Comments corrected.
+- B29: the fold counts a message read in any copy as read (stage 2).
+- P10: an infinite query materializes its pages once per change to them, not on each read of `rows`, `hasNext` or `total`.
+- P9: the mail lists build each row once per materialized row.

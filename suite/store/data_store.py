@@ -1,3 +1,5 @@
+import os
+import time
 from collections import OrderedDict
 from collections.abc import Iterator
 from compression import zstd
@@ -11,6 +13,10 @@ import lmdb
 import msgpack
 
 from suite.store.base_store import BaseStore, Namespace
+
+# A map is grown only while this process holds no transaction on it: waited for this long at most.
+_RESIZE_WAITS = 50
+_RESIZE_WAIT_SECONDS = 0.02
 
 
 class _EnvEntry:
@@ -138,6 +144,18 @@ class DataStore(BaseStore):
                 entry.refcount -= 1
 
     @classmethod
+    def forget_envs_after_fork(cls) -> None:
+        """In a forked child: let go of the parent's environments without touching them.
+
+        An LMDB environment does not survive a fork: the child opens its own when it next needs one.
+        Closing the inherited handles would act on the parent's (B31), and a guard held by a parent
+        thread at the fork would never be let go, so both are only dropped.
+        """
+
+        cls._ENVS = OrderedDict()
+        cls._ENVS_GUARD = RLock()
+
+    @classmethod
     def close_all_envs(cls) -> None:
         """Close every cached LMDB environment in this process.
 
@@ -173,18 +191,33 @@ class DataStore(BaseStore):
                 entry.env.close()
 
     def _grow_map(self) -> None:
-        """Double the map size of this path's environment after a MapFullError."""
+        """Double the map size of this path's environment after a MapFullError.
 
-        with self._ENVS_GUARD:
-            entry = self._ENVS.get(self.path)
-            if entry is None:
-                return
+        From the size the environment has, not this store's own idea of it: every store starts at
+        `DEFAULT_MAP_SIZE`, so a map grown by another store or process was "doubled" back to 4 GiB,
+        and no write could take it past 8 GiB (B19). Only while this process holds no transaction
+        on it, which LMDB requires of a resize (B20): a busy one is waited for, briefly.
+        """
 
-            self.map_size = max(self.map_size * 2, self.DEFAULT_MAP_SIZE * 2)
-            self.logger.warning(
-                {**self.logger_context, "event": "growing-map", "path": self.path, "map_size": self.map_size}
-            )
-            entry.env.set_mapsize(self.map_size)
+        for _ in range(_RESIZE_WAITS):
+            with self._ENVS_GUARD:
+                entry = self._ENVS.get(self.path)
+                if entry is None:
+                    return
+                if entry.refcount == 0:
+                    self.map_size = max(entry.env.info()["map_size"] * 2, self.DEFAULT_MAP_SIZE * 2)
+                    self.logger.warning(
+                        {
+                            **self.logger_context,
+                            "event": "growing-map",
+                            "path": self.path,
+                            "map_size": self.map_size,
+                        }
+                    )
+                    entry.env.set_mapsize(self.map_size)
+                    return
+            time.sleep(_RESIZE_WAIT_SECONDS)
+        self.logger.warning({**self.logger_context, "event": "map-busy-not-grown", "path": self.path})
 
     @contextmanager
     def _txn(self, write: bool, buffers: bool = False) -> Any:
@@ -198,12 +231,18 @@ class DataStore(BaseStore):
             self._release_env()
 
     def _begin(self, env: lmdb.Environment, write: bool, buffers: bool = False) -> Any:
-        """Begin a transaction, reclaiming stale reader slots and retrying once on MDB_READERS_FULL."""
+        """Begin a transaction, reclaiming stale reader slots and retrying once on MDB_READERS_FULL.
+
+        A map another process grew is taken up and the transaction begun again (B20).
+        """
 
         try:
             return env.begin(write=write, buffers=buffers)
         except lmdb.ReadersFullError:
             self._reader_check(env)
+            return env.begin(write=write, buffers=buffers)
+        except lmdb.MapResizedError:
+            env.set_mapsize(0)
             return env.begin(write=write, buffers=buffers)
 
     def _write(self, fn: Any) -> None:
@@ -557,3 +596,7 @@ class DataStore(BaseStore):
                     total += 1
 
         return total
+
+
+# A worker forked from a process that had environments open starts without them (B31).
+os.register_at_fork(after_in_child=DataStore.forget_envs_after_fork)

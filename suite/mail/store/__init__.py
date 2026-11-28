@@ -39,6 +39,8 @@ class Entity(Enum):
     EMAIL_PREVIEW = "email_preview"
     # What a small reply reacts with, [] for none: worked out once, as content never changes.
     EMAIL_REACTION = "email_reaction"
+    # Cached messages whose addresses are still to be indexed for search (see index_owed).
+    INDEX_OWED = "index_owed"
     EMAIL_ACCESS = "email_access"
     EVICTED_EMAIL = "evicted_email"
 
