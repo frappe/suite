@@ -5390,7 +5390,7 @@ export type GetThreadsOutputAttachment = {
   size: number
   blob_id: string
   disposition: string | null
-  cid: string
+  cid: string | null
   url: string | null
   part_id?: string | null
   charset?: string | null
@@ -5552,7 +5552,7 @@ export type GetUnifiedThreadsOutputAttachment = {
   size: number
   blob_id: string
   disposition: string | null
-  cid: string
+  cid: string | null
   url: string | null
   part_id?: string | null
   charset?: string | null
@@ -5679,6 +5679,7 @@ export type GetUnifiedThreadsOutput = {
   rows: Array<GetUnifiedThreadsOutputThread>
   has_more: boolean
   next_cursor: string | null
+  unavailable_accounts?: Array<string>
 }
 
 export type GetUnifiedThreadsError = 'PermissionError' | 'ValidationError'
@@ -5806,7 +5807,7 @@ export type OpenConversationOutputAttachment = {
   size: number
   blob_id: string
   disposition: string | null
-  cid: string
+  cid: string | null
   url: string | null
   part_id?: string | null
   charset?: string | null
@@ -5919,7 +5920,7 @@ export type ReadMessagesOutputAttachment = {
   size: number
   blob_id: string
   disposition: string | null
-  cid: string
+  cid: string | null
   url: string | null
   part_id?: string | null
   charset?: string | null
@@ -6013,7 +6014,7 @@ export type SearchMailsOutputAttachment = {
   size: number
   blob_id: string
   disposition: string | null
-  cid: string
+  cid: string | null
   url: string | null
   part_id?: string | null
   charset?: string | null

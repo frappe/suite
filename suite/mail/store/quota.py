@@ -111,12 +111,16 @@ class MessageCacheQuota:
             self.store.delete_many(Entity.EMAIL_ACCESS, batch)
 
     def backfill_stamps(self, ids: list[str]) -> dict[str, str]:
-        """Date messages cached before access tracking by when they arrived."""
+        """Date messages cached before access tracking by when they arrived.
+
+        Only the date is read of each, a batch at a time: their bodies are never decoded, nor one
+        read transaction held over the whole cache (P7).
+        """
 
         stamps: dict[str, str] = {}
         for batch in create_batch(ids, _BATCH_SIZE):
-            messages = self.store.get_many(Entity.EMAIL, batch)
-            found = {id: (m.get("received_at") or "")[:10] for id, m in messages.items() if m}
+            dates = self.store.get_field_many(Entity.EMAIL, batch, "received_at")
+            found = {id: (date or "")[:10] for id, date in dates.items()}
             self.store.set_many(Entity.EMAIL_ACCESS, found)
             stamps |= found
 

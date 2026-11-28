@@ -289,7 +289,10 @@ class _Mail:
             get_cached_mailboxes=mock.Mock(return_value=MAILBOXES),
             _get_cached_messages=lambda account, ids: {id: self.cache.get(id) for id in ids},
             _cache_messages=lambda account, messages: self.cache.update(messages),
-            _remove_cached_messages=lambda account, ids: [self.cache.pop(id, None) for id in ids],
+            _remove_cached_messages=lambda account, ids, **_: [self.cache.pop(id, None) for id in ids],
+            _patch_cached=lambda account, ids, patch: {
+                id for id in ids if id in self.cache and patch(self.cache[id]) is None
+            },
             get_sync_state=mock.Mock(return_value="s1"),
             update_sync_state=mock.Mock(),
         )
@@ -593,7 +596,7 @@ class ClassificationEcho(unittest.TestCase):
         self.assertIn("e1", mail.cache)
         self.assertEqual(announced, [])
 
-    def test_a_message_changed_elsewhere_as_well_is_evicted(self):
+    def test_a_message_changed_elsewhere_as_well_is_patched_and_announced(self):
         # Classified here and, before the changes were fetched, read on another device.
         mail = _Mail(_email("e1", sender="hello@shop.example", headers=NEWSLETTER))
         mail.fetch()
@@ -601,17 +604,17 @@ class ClassificationEcho(unittest.TestCase):
 
         announced = mail.sync("e1")
 
-        self.assertNotIn("e1", mail.cache)
+        self.assertEqual(mail.cache["e1"]["seen"], 1)
         self.assertEqual(announced, [mock.call("mail_changed", user=USER)])
 
-    def test_a_message_moved_elsewhere_as_well_is_evicted(self):
+    def test_a_message_moved_elsewhere_as_well_is_patched_into_its_folder(self):
         mail = _Mail(_email("e1", sender="hello@shop.example", headers=NEWSLETTER))
         mail.fetch()
         mail.emails["e1"]["mailboxIds"] = {"projects": True}
 
         mail.sync("e1")
 
-        self.assertNotIn("e1", mail.cache)
+        self.assertEqual([mb["mailbox_id"] for mb in mail.cache["e1"]["mailboxes"]], ["projects"])
 
     def test_only_the_first_change_after_classifying_is_taken_for_the_echo(self):
         mail = _Mail(_email("e1", sender="hello@shop.example", headers=NEWSLETTER))
@@ -621,7 +624,6 @@ class ClassificationEcho(unittest.TestCase):
         # Whatever changed it this time was not this site giving it a category.
         announced = mail.sync("e1")
 
-        self.assertNotIn("e1", mail.cache)
         self.assertEqual(announced, [mock.call("mail_changed", user=USER)])
 
     def test_other_updates_in_the_same_run_are_still_evicted(self):
@@ -634,17 +636,17 @@ class ClassificationEcho(unittest.TestCase):
         announced = mail.sync("e1", "e2")
 
         self.assertIn("e1", mail.cache)
-        self.assertNotIn("e2", mail.cache)
+        self.assertIn("e2", mail.cache)
         self.assertEqual(announced, [mock.call("mail_changed", user=USER)])
 
-    def test_an_update_that_is_no_echo_costs_no_extra_request(self):
+    def test_a_run_of_changes_costs_one_request(self):
         mail = _Mail(_email("e1", sender="alice@example.org", keywords={"category_primary": True}))
         mail.fetch()
         mail.server.requests.clear()
 
         mail.sync("e1")
 
-        self.assertEqual(mail.calls("Email/get"), [])
+        self.assertEqual(len(mail.server.requests), 1)
 
 
 class CategoryFilter(unittest.TestCase):
@@ -659,6 +661,7 @@ class CategoryFilter(unittest.TestCase):
             ) as list_pages,
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
             mock.patch.object(mail_api, "add_user_images_to_emails"),
+            mock.patch.object(mail_api, "get_user_for_jmap_account"),
         ):
             mail_api.get_threads(ACCOUNT, "inbox", limit=20, filter_by=filter_by)
 
@@ -738,6 +741,7 @@ class InboxTabs(unittest.TestCase):
             ) as list_pages,
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
             mock.patch.object(mail_api, "add_user_images_to_emails"),
+            mock.patch.object(mail_api, "get_user_for_jmap_account"),
         ):
             mail_api.get_threads(ACCOUNT, "inbox", limit=20, category=tab)
 

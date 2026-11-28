@@ -100,7 +100,7 @@ def logged_read(event: str, **ctx: Any) -> Iterator[dict]:
         frappe.local.mail_jmap_traffic = outer
         if outer is not None:
             for key, value in traffic.items():
-                outer[key] += value
+                outer[key] = outer.get(key, 0) + value
         try:
             response = record.pop("response", None)
             ReadLogger(ctx).info(
@@ -134,6 +134,15 @@ def logs_read(event: str, summarize: Callable[[Any], dict]) -> Callable:
         return logged
 
     return decorate
+
+
+def count_read(**counts: int) -> None:
+    """Add counts of the read's own to the read being logged, if any (see logged_read)."""
+
+    traffic = getattr(frappe.local, "mail_jmap_traffic", None)
+    if traffic is not None:
+        for key, count in counts.items():
+            traffic[key] = traffic.get(key, 0) + count
 
 
 def count_full_reads(count: int) -> None:

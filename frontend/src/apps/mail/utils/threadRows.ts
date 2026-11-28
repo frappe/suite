@@ -10,6 +10,8 @@ function attachmentRow(value: NonNullable<WireMessage['attachments']>[number]): 
     ...value,
     filename: value.filename ?? '',
     disposition: value.disposition ?? '',
+    // A part with no content id has none (see format_part).
+    cid: value.cid ?? '',
     // A received attachment is named by its blob; `url` is only its download link.
     file_url: null,
   }

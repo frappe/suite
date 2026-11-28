@@ -4,7 +4,7 @@ import json
 import os
 import re
 import zipfile
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import TypedDict
 
@@ -116,7 +116,7 @@ from suite.mail.reminders import (
 )
 from suite.mail.utils import get_config, log_mail_error
 from suite.mail.utils.dt import from_utc_z, normalize_utc_z, to_user_timezone, to_utc_z
-from suite.mail.utils.logger import get_push_logger, logs_read
+from suite.mail.utils.logger import count_read, get_push_logger, logs_read
 from suite.mail.utils.reaction import (
     MAILING_LIST_PROPERTIES,
     emoji_key,
@@ -309,6 +309,18 @@ def add_user_images_to_emails(account: str, mails: list[dict], is_thread: bool =
     return mails
 
 
+def valid_limit(limit: int | str) -> int:
+    """A list's page size, refused outside 1 to ALL_INBOX_MAX_LIMIT rather than quietly taken (B4):
+    none answered an empty page that said there was more, and a negative one failed at the server."""
+
+    size = cint(limit)
+    if not 1 <= size <= ALL_INBOX_MAX_LIMIT:
+        frappe.throw(
+            _("A page holds 1 to {0} conversations.").format(ALL_INBOX_MAX_LIMIT), frappe.ValidationError
+        )
+    return size
+
+
 def all_of(conditions: list[dict]) -> dict | None:
     """A JMAP filter matching every one of `conditions`, or None for none."""
 
@@ -403,7 +415,7 @@ def list_rows(
     view = list_view(
         account, mailbox, limit, start=start, cursor=cursor, filter_by=filter_by, category=category, pins=pins
     )
-    return rows_of(view, conversations.list_pages([view.window])[0])
+    return rows_of(view, conversations.list_page(**asdict(view.window)))
 
 
 def list_view(
@@ -419,6 +431,10 @@ def list_view(
 ) -> ListView:
     """How a folder's list window is read: its filter, its order and where it starts."""
 
+    # Refused here as the conversation and its content are: an account's mail is its own users'
+    # alone, a System Manager's included, so a list never reads half of it before failing (B7).
+    get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
+    limit = valid_limit(limit)
     # Four roles are needed below, so they come off one cached mailbox list rather than a lookup each:
     # every `get_mailbox_id_by_role` resolves the account's user and client again on the way in.
     cached_mailboxes = get_cached_mailboxes(account)
@@ -473,6 +489,7 @@ def rows_of(view: ListView, page: conversations.Page) -> dict:
     outgoing_mailboxes = {ids_by_role[role] for role in ("sent", "drafts") if role in ids_by_role}
 
     summaries = []
+    misdated = 0
     unread_reactions: list[str] = []
     for conversation in page.conversations:
         messages = conversation.messages
@@ -511,6 +528,11 @@ def rows_of(view: ListView, page: conversations.Page) -> dict:
         # answers receives a newer mail. The row's date is not read off this message.
         latest = in_mailbox[-1] if mailbox in outgoing_mailboxes else written[-1]
         summaries.append((conversation.match_id, in_mailbox, visible, latest, written_all[0], reaction_only))
+        # The query placed the row by its matched message; a row dated by another (a reaction, junk)
+        # sits out of its date's order (B11). Counted, to decide which date is right.
+        match = next((m for m in messages if m["id"] == conversation.match_id), None)
+        if match and in_mailbox and match["received_at"] != in_mailbox[-1]["received_at"]:
+            misdated += 1
 
     snippets = conversations.get_snippets(account, [summary[3]["id"] for summary in summaries])
     in_drafts = mailbox == ids_by_role.get("drafts")
@@ -541,6 +563,7 @@ def rows_of(view: ListView, page: conversations.Page) -> dict:
 
     if unread_reactions:
         try_set_seen(account, unread_reactions, True)
+    count_read(misdated_rows=misdated)
 
     if threads and mailbox == ids_by_role.get("snoozed"):
         add_snooze_times(account, threads)
@@ -867,15 +890,23 @@ def get_unified_threads(
     """
 
     accounts = get_user_jmap_accounts()
+    limit = valid_limit(limit)
     if not accounts or not folder:
-        return {"rows": [], "has_more": False, "next_cursor": None}
-
-    limit = min(max(cint(limit), 1), ALL_INBOX_MAX_LIMIT)
+        return {"rows": [], "has_more": False, "next_cursor": None, "unavailable_accounts": []}
     anchors = parse_unified_cursor(cursor)
     sources = []
+    unavailable: list[str] = []
     for account in accounts:
         account_id = account["name"]
-        mailboxes = get_cached_mailboxes(account_id)
+        try:
+            mailboxes = get_cached_mailboxes(account_id)
+        except Exception:
+            # One account the server can't answer for costs the merged list only its rows (B1).
+            log_mail_error(
+                _("Failed to read an account for All Inboxes"), frappe.get_traceback(with_context=True)
+            )
+            unavailable.append(account_id)
+            continue
         view_mailboxes = [STARRED_FOLDER] if folder == STARRED_FOLDER else folder_mailboxes(mailboxes, folder)
         for view_mailbox in view_mailboxes:
             key = f"{account_id}|{view_mailbox}"
@@ -895,9 +926,13 @@ def get_unified_threads(
             sources.append((key, account, view))
 
     # Every account's window in one round trip (P12), then each one's rows.
-    pages = conversations.list_pages([view.window for _key, _account, view in sources])
+    pages = conversations.list_pages([view.window for _key, _account, view in sources], isolate=True)
     listings = []
     for (key, account, view), read in zip(sources, pages, strict=True):
+        if read is None:
+            log_mail_error(_("Failed to read an account for All Inboxes"), view.account)
+            unavailable.append(view.account)
+            continue
         page = rows_of(view, read)
         for thread in page["rows"]:
             thread["account"] = view.account
@@ -941,6 +976,7 @@ def get_unified_threads(
         "rows": rows,
         "has_more": has_more,
         "next_cursor": json.dumps(next_anchors, separators=(",", ":")) if has_more else None,
+        "unavailable_accounts": list(dict.fromkeys(unavailable)),
     }
 
 
@@ -2276,6 +2312,7 @@ def search_mails(
     act on — it in the correct account.
     """
 
+    limit = valid_limit(limit)
     if not filter:
         return {"rows": [], "total": 0}
 
@@ -2303,6 +2340,7 @@ def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[
     and the row is dated when it happened. `match_id` names that message, for opening on it.
     """
 
+    get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
     page = conversations.list_page(account, filter, position=start, limit=limit)
     ids_by_role = {(m.get("role") or "").lower(): m["id"] for m in get_cached_mailboxes(account)}
     trash, junk = ids_by_role.get("trash"), ids_by_role.get("junk")
@@ -2344,7 +2382,9 @@ def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[
         rows.append(row)
 
     add_user_images_to_emails(account, rows, is_thread=False)
-    return rows, page.total
+    # A conversation the query listed but the read could not show (its mail gone or replaced as it
+    # was read) is not counted among the results either (B6).
+    return rows, page.total - (page.listed - len(rows))
 
 
 @frappe.whitelist()
@@ -2421,7 +2461,12 @@ def _search_all_accounts(filter: dict, limit: int, start: int) -> tuple[list[dic
     total = 0
     for account in accounts:
         account_id = account["name"]
-        rows, account_total = search_threads(account_id, normalized_filter, 0, per_account_limit)
+        try:
+            rows, account_total = search_threads(account_id, normalized_filter, 0, per_account_limit)
+        except Exception:
+            # One account the server can't answer for costs the search only its results (B1).
+            log_mail_error(_("Failed to search an account"), frappe.get_traceback(with_context=True))
+            continue
         total += account_total
         _tag_search_results(account_id, rows, account_name=account["_name"])
         merged.extend(rows)

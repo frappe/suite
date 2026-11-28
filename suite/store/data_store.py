@@ -1,5 +1,6 @@
 from collections import OrderedDict
 from collections.abc import Iterator
+from compression import zstd
 from contextlib import contextmanager, suppress
 from enum import Enum
 from threading import RLock
@@ -33,6 +34,12 @@ class DataStore(BaseStore):
     """
 
     MAX_MSGPACK_BYTES = 25 * 1024 * 1024
+    # A value packed larger than this is kept compressed, behind COMPRESSED: a message's body is most
+    # of its size and compresses several times over. Smaller ones aren't worth the time.
+    COMPRESS_OVER = 4 * 1024
+    # The one byte no msgpack value begins with (its spec leaves 0xc1 unused): a value stored before
+    # compression, or too small for it, begins with anything else and is read as it always was.
+    COMPRESSED = b"\xc1"
     MAX_MSGPACK_COLLECTION_LEN = 2_00_000
 
     # Virtual address-space ceiling per environment. It is sparse (not preallocated) on 64-bit
@@ -226,6 +233,19 @@ class DataStore(BaseStore):
         if len(packed) > self.MAX_MSGPACK_BYTES:
             raise ValueError("Serialized value exceeds allowed size limit")
 
+        if len(packed) > self.COMPRESS_OVER:
+            return self.COMPRESSED + zstd.compress(packed)
+        return packed
+
+    def _packed(self, value: bytes) -> bytes:
+        """A stored value as msgpack: decompressed when it was kept compressed, never past the cap."""
+
+        if bytes(value[:1]) != self.COMPRESSED:
+            return value
+        decompressor = zstd.ZstdDecompressor()
+        packed = decompressor.decompress(value[1:], max_length=self.MAX_MSGPACK_BYTES + 1)
+        if len(packed) > self.MAX_MSGPACK_BYTES or not decompressor.eof:
+            raise ValueError("Serialized value exceeds allowed size limit")
         return packed
 
     def _deserialize(self, value: bytes) -> Any:
@@ -235,7 +255,7 @@ class DataStore(BaseStore):
             raise ValueError("Serialized value exceeds allowed size limit")
 
         return msgpack.unpackb(
-            value,
+            self._packed(value),
             raw=False,
             # packb happily writes non-string map keys, so refusing them here would make a value
             # that was accepted on write unreadable for good.
@@ -332,6 +352,61 @@ class DataStore(BaseStore):
 
         self._write(_put_all)
         return new
+
+    def get_field_many(self, entity: Enum, keys: list[str], field: str) -> dict[str, Any]:
+        """One field of each value held under `keys` (a map), by key; a key held by nothing, or a
+        value without the field, is left out.
+
+        The other fields are skipped as they are read, never built: what a scan for a date wants of
+        a cached message is not its body.
+        """
+
+        found: dict[str, Any] = {}
+        with self._txn(write=False) as txn:
+            for key in keys:
+                held = txn.get(self._db_key(entity, key))
+                if held is None:
+                    continue
+                unpacker = msgpack.Unpacker(
+                    raw=False, strict_map_key=False, max_buffer_size=self.MAX_MSGPACK_BYTES + 1
+                )
+                unpacker.feed(self._packed(held))
+                for _ in range(unpacker.read_map_header()):
+                    if unpacker.unpack() == field:
+                        found[key] = unpacker.unpack()
+                        break
+                    unpacker.skip()
+        return found
+
+    def update_many(self, entity: Enum, keys: list[str], change: Any) -> set[str]:
+        """Change the values held under `keys` in one write transaction, each as `change(value)`
+        returns it; the keys changed.
+
+        A value is read and written back under the one writer LMDB lets run at a time, so two
+        changes to the same value can't lose one, nor a delete between the read and the write bring
+        back a stale copy. `change` gets the held value, and returns the new one or None to leave it
+        as it is; a key holding nothing is passed over.
+        """
+
+        if not keys:
+            return set()
+        db_keys = [(key, self._db_key(entity, key)) for key in keys]
+        changed: set[str] = set()
+
+        def _update(txn: Any) -> None:
+            # Rebuilt per attempt: `_write` runs this again if the map has to grow first.
+            changed.clear()
+            for key, db_key in db_keys:
+                held = txn.get(db_key)
+                if held is None:
+                    continue
+                value = change(self._deserialize(held))
+                if value is not None:
+                    txn.put(db_key, self._serialize(value))
+                    changed.add(key)
+
+        self._write(_update)
+        return changed
 
     def delete_many(self, entity: Enum, keys: list[str]) -> None:
         """Delete multiple keys from the storage at once."""

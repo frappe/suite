@@ -236,6 +236,7 @@ class ListRows(unittest.TestCase):
                 ],
             ),
             mock.patch.object(mail_api.conversations, "get_snippets", return_value={}),
+            mock.patch.object(mail_api, "get_user_for_jmap_account"),
             mock.patch.object(
                 mail_api,
                 "get_cached_mailboxes",

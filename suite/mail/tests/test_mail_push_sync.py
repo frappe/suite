@@ -172,7 +172,9 @@ class FetchChangesRealtime(unittest.TestCase):
             {"id": "old", "isSubscribed": False, "role": None},
         ]
         with (
-            mock.patch.object(mail_message, "get_messages", return_value=list(messages)),
+            mock.patch.object(
+                mail_message, "cache_fetched", return_value={m["id"]: m for m in list(messages)}
+            ),
             mock.patch.object(mail_message, "get_cached_mailboxes", return_value=mailboxes),
             mock.patch.object(mail_message.frappe.db, "get_all", return_value=[]),
             mock.patch.object(mail_message, "PushNotification") as push,
@@ -258,7 +260,7 @@ class FetchChangesFound(unittest.TestCase):
             mock.patch.object(mail_message, "get_jmap_client", return_value=_client(server)),
             mock.patch.object(mail_message, "_remove_cached_messages"),
             mock.patch.object(mail_message, "_without_classification_echoes", return_value=["e2"]),
-            mock.patch.object(mail_message, "get_messages", return_value=[received]),
+            mock.patch.object(mail_message, "cache_fetched", return_value={m["id"]: m for m in [received]}),
             mock.patch.object(
                 mail_message,
                 "get_cached_mailboxes",
@@ -289,7 +291,7 @@ class FetchChangesFound(unittest.TestCase):
             mock.patch.object(mail_message, "update_sync_state"),
             mock.patch.object(mail_message, "get_jmap_client", return_value=_client(server)),
             mock.patch.object(mail_message, "_remove_cached_messages"),
-            mock.patch.object(mail_message, "get_messages", return_value=[reaction]),
+            mock.patch.object(mail_message, "cache_fetched", return_value={m["id"]: m for m in [reaction]}),
             mock.patch.object(
                 mail_message,
                 "get_cached_mailboxes",
@@ -443,7 +445,7 @@ class FetchChangesReactions(unittest.TestCase):
             mock.patch.object(mail_message, "get_sync_state", return_value="s1"),
             mock.patch.object(mail_message, "update_sync_state"),
             mock.patch.object(mail_message, "get_jmap_client", return_value=_client(server)),
-            mock.patch.object(mail_message, "get_messages", return_value=[message]),
+            mock.patch.object(mail_message, "cache_fetched", return_value={m["id"]: m for m in [message]}),
             mock.patch.object(
                 mail_message,
                 "get_cached_mailboxes",

@@ -53,6 +53,7 @@ class PinnedList(unittest.TestCase):
             ) as fetch,
             mock.patch.object(mail_api.conversations, "get_snippets", return_value={}),
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
+            mock.patch.object(mail_api, "get_user_for_jmap_account"),
             mock.patch.object(mail_api, "add_user_images_to_emails"),
             mock.patch.object(mail_api, "serialize_thread", return_value={"messages": []}),
             mock.patch.object(mail_api, "add_reaction_refusals"),
@@ -157,7 +158,8 @@ class PinnedList(unittest.TestCase):
                 mail_api, "get_user_jmap_accounts", return_value=[{"name": a, "_name": a} for a in rows]
             ),
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
-            mock.patch.object(mail_api.conversations, "list_pages", side_effect=lambda windows: windows),
+            mock.patch.object(mail_api, "get_user_for_jmap_account"),
+            mock.patch.object(mail_api.conversations, "list_pages", side_effect=lambda windows, **_: windows),
             mock.patch.object(
                 mail_api,
                 "rows_of",

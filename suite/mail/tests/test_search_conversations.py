@@ -54,10 +54,11 @@ def search(conversation: list[dict], match: str) -> dict:
             mail.conversations,
             "list_page",
             return_value=conversations.Page(
-                [conversations.Conversation("t", match, conversation)], 1, None, False
+                [conversations.Conversation("t", match, conversation)], 1, None, False, listed=1
             ),
         ),
         patch.object(mail.conversations, "get_snippets", return_value={}),
+        patch.object(mail, "get_user_for_jmap_account"),
         patch.object(mail, "get_cached_mailboxes", return_value=MAILBOXES),
         patch.object(mail, "add_user_images_to_emails"),
     ):

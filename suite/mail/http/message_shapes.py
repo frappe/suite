@@ -33,7 +33,7 @@ class Attachment(TypedDict):
     size: int
     blob_id: str
     disposition: str | None
-    cid: str
+    cid: str | None
     url: str | None
     part_id: NotRequired[str | None]
     charset: NotRequired[str | None]
@@ -200,6 +200,8 @@ class UnifiedThreadPage(TypedDict):
     rows: list[Thread]
     has_more: bool
     next_cursor: str | None
+    # The accounts the server could not answer for: their mail is missing from the page.
+    unavailable_accounts: NotRequired[list[str]]
 
 
 class TabCount(TypedDict):

@@ -95,6 +95,8 @@ class Page:
     has_more: bool
     # Where the next window starts: the last message this one's query matched, while there is more.
     next_anchor: str | None = None
+    # How many conversations the query listed in this window, read or not.
+    listed: int = 0
 
 
 @dataclass(frozen=True)
@@ -126,22 +128,42 @@ def list_page(
     round trip, two when a conversation on the page is longer than the server reads at once.
     """
 
-    return list_pages([Window(account, filter, sort, position, anchor, limit)])[0]
+    (page,) = list_pages([Window(account, filter, sort, position, anchor, limit)])
+    if page is None:
+        raise RuntimeError("a window read without isolation is never left unread")
+    return page
 
 
-def list_pages(windows: list[Window]) -> list[Page]:
+def list_pages(windows: list[Window], *, isolate: bool = False) -> list[Page | None]:
     """Several lists' windows, of one account or several, in the round trip one of them takes.
 
     Calls to different accounts share a request (each names its account), so All Inboxes reads
-    every account's window at once rather than one after another (P12).
+    every account's window at once rather than one after another (P12). With `isolate`, a window
+    that can't be read is None rather than a failure of them all, and a request that fails is made
+    again a window at a time, so one account the server can't answer for costs only its own rows (B1).
     """
 
     if not windows:
         return []
-    client = get_account_client(windows[0].account)
-    with client.batch() as b:
-        handles = [_queue_window(b, window) for window in windows]
-    return [_read_window(window, *queued) for window, queued in zip(windows, handles, strict=True)]
+    try:
+        client = get_account_client(windows[0].account)
+        with client.batch() as b:
+            handles = [_queue_window(b, window) for window in windows]
+    except Exception:
+        if not isolate:
+            raise
+        if len(windows) == 1:
+            return [None]
+        return [page for window in windows for page in list_pages([window], isolate=True)]
+    pages: list[Page | None] = []
+    for window, queued in zip(windows, handles, strict=True):
+        try:
+            pages.append(_read_window(window, *queued))
+        except Exception:
+            if not isolate:
+                raise
+            pages.append(None)
+    return pages
 
 
 def _queue_window(b: Any, window: Window) -> tuple[Any, Any, Any, Any]:
@@ -175,7 +197,7 @@ def _read_window(window: Window, q: Any, g: Any, t: Any, s: Any) -> Page:
     total = query.total or 0
     has_more = query.position + len(query.ids) < total
     next_anchor = query.ids[-1] if has_more and query.ids else None
-    return Page(conversations, total, query.query_state, has_more, next_anchor)
+    return Page(conversations, total, query.query_state, has_more, next_anchor, len(query.ids))
 
 
 def read_conversation(account: str, thread_id: str) -> list[dict]:

@@ -52,3 +52,33 @@ Until stage 4 the list's rows still carry a skeleton per message, so the list an
 - All Inboxes keeps an anchor per account and folder in its cursor and merges the windows by the order the accounts sort by (B3). Outside the Inbox, each account's list is read by date, without its pins, so what a page takes of it is always the start of its own order. Every account's window is read in one request (P12), and avatars are added only for the merged window.
 - The open conversation is read again when its list is (B27): messages deleted elsewhere leave it, read state follows, and arrivals take their place by date.
 - The 30-second poll of All Inboxes runs only while the socket is down (P8); refreshes asked while a read is out wait for it (already in place).
+
+## Stage 4: conversation actions (server)
+
+- `act_on_conversations` names conversations and the view; `suite/mail/conversation_actions.py` reads their messages (skeletons) and picks what each action reaches by the rules the browser applied: most reach every copy, starring the row's own message, unstarring every starred copy, deleting forever the copies in the folder it is done from, removing from a folder the copies in it, discarding the drafts. The change goes through the workflow that owns it (filing, seen, star, pin, snooze, folders, delete).
+- Every action keeps each reached message's folders and keywords in Redis for 10 minutes; `undo_conversation_action` writes them back whole. Departure: the change itself goes through the existing workflows, which don't carry `ifInState`, rather than one guarded batch of `Email/set` calls.
+
+## Stage 6: cache
+
+- `DataStore.update_many` reads and writes values in one write transaction; the seen, flag and screening patches use it (B13).
+- A change made elsewhere patches the cached copy with the message's new keywords and folders (P1): each round of changes is one request (`Email/changes`, the created mail in full, the updated mail's keywords and folders), in rounds of at most `maxObjectsInGet` (B24). Mail moved back to the Inbox from Junk or Trash without a category is classified again on its next read; mail created and changed in one round stays cached (B18). An update whose state the server didn't return is dropped, as before.
+- Cached messages name their folders as the folders are named now (B15).
+- Values over 4 KB are stored compressed with `compression.zstd`, behind the byte `0xc1`, which no msgpack value begins with; values from before read as they did. 50 cached messages of a real Inbox took 3.95× less room (645,571 B packed, 163,355 B stored). The quota measures stored bytes.
+- The quota's backfill reads each message's date without decoding its body (P7).
+
+| Read | After stage 6 |
+| --- | --- |
+| `get_threads`, an ordinary Inbox of 1,420 conversations, 50 rows, cold / warm | 9.5 s, 7 requests / 0.59 s, 1 request, 28 KB |
+
+## Stage 7: list and message read fixes
+
+| Fix | What changed |
+| --- | --- |
+| B1 | An account the server can't answer for is skipped and logged in All Inboxes and the all-accounts search; the merged page names it in `unavailable_accounts`. `list_pages(isolate=True)` reads the other accounts' windows. |
+| B4 | A page size outside 1 to 100 is refused with a ValidationError. |
+| B5 | The Starred list looks Junk and Trash up without creating them (stage 3). |
+| B6 | A search's total leaves out the conversations its read could not show. |
+| B7 | List reads refuse a System Manager who does not own the account at the door, as message reads do, before any mail is read. |
+| B8, P4 | A part without a content id has none; inline images are pointed at their downloads, and the preview read, in one parse of the HTML. |
+| B11 | Each list read logs `misdated_rows`, the rows dated by another message than the one the query placed them by. The choice between dating by the matched message and keeping reactions and junk out of the sort waits on those numbers. |
+| B12 | A message with no `receivedAt` is dated by `sentAt`; one with neither is dated now and never cached so. |

@@ -15410,8 +15410,15 @@
                 "title": "Disposition"
               },
               "cid": {
-                "title": "Cid",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cid"
               },
               "url": {
                 "anyOf": [
@@ -16416,8 +16423,15 @@
                 "title": "Disposition"
               },
               "cid": {
-                "title": "Cid",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cid"
               },
               "url": {
                 "anyOf": [
@@ -17285,6 +17299,13 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "unavailable_accounts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unavailable Accounts",
+            "type": "array"
           }
         },
         "required": [
@@ -17700,8 +17721,15 @@
                 "title": "Disposition"
               },
               "cid": {
-                "title": "Cid",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cid"
               },
               "url": {
                 "anyOf": [
@@ -18353,8 +18381,15 @@
                 "title": "Disposition"
               },
               "cid": {
-                "title": "Cid",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cid"
               },
               "url": {
                 "anyOf": [
@@ -18914,8 +18949,15 @@
                 "title": "Disposition"
               },
               "cid": {
-                "title": "Cid",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cid"
               },
               "url": {
                 "anyOf": [
