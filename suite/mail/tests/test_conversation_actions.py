@@ -8,6 +8,7 @@ from contextlib import ExitStack
 from unittest import mock
 
 from frappe.tests import UnitTestCase
+from frappe.utils import now_datetime
 
 from suite.mail import classification
 from suite.mail.api import mail as mail_api
@@ -20,6 +21,7 @@ from suite.mail.tests.fake_mail_server import (
     minutes_after,
 )
 from suite.mail.tests.test_large_conversations import clear_store
+from suite.mail.utils.dt import to_utc_z
 
 AT = "2026-06-01T00:00:00Z"
 
@@ -183,6 +185,33 @@ class ConversationActions(ActionTestCase):
             self.assertEqual(screen.call_args.args[1:], (["ana@example.test"],))
             self.assertEqual(screen.call_args.kwargs, {"action": "Spam"})
         self.assertEqual(self.folders("ana2"), {"junk"})
+
+
+    def test_undoing_an_unsnooze_has_the_conversation_wait_again_until_its_time(self):
+        until = minutes_after(now_utc_z(), 24 * 60)
+        self.addCleanup(mail_api.frappe.db.rollback)
+        if not mail_api.frappe.db.exists("JMAP Account", ACCOUNT):
+            mail_api.frappe.get_doc({"doctype": "JMAP Account", "name": ACCOUNT}).db_insert()
+        self.act("snooze", until=until)
+        self.assertIn("snoozed", self.folders("ana2"))
+
+        acted = self.act("unsnooze", view="snoozed")
+        self.assertNotIn("snoozed", self.folders("ana2"))
+        mail_api.undo_conversation_action(acted["undo"])
+
+        self.assertIn("snoozed", self.folders("ana2"))
+        self.assertEqual(snoozed_until(), {"X": until})
+
+
+def now_utc_z() -> str:
+    return to_utc_z(now_datetime())
+
+
+def snoozed_until() -> dict[str, str]:
+    rows = mail_api.frappe.get_all(
+        "Mail Reminder", filters={"account": ACCOUNT, "kind": "Snooze"}, fields=["thread_id", "due_at"]
+    )
+    return {row.thread_id: to_utc_z(row.due_at) for row in rows}
 
 
 class LongConversationActions(ActionTestCase):

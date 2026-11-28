@@ -22,6 +22,7 @@ from uuid import uuid7
 
 import frappe
 from frappe import _
+from frappe.utils import get_datetime, now_datetime
 
 from suite.mail import conversations
 from suite.mail.doctype.mail_message.mail_message import (
@@ -36,8 +37,9 @@ from suite.mail.doctype.mail_message.mail_message import (
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.filing import file_messages
 from suite.mail.jmap import get_cached_mailboxes
-from suite.mail.reminders import snooze, unsnooze
+from suite.mail.reminders import Waited, snooze, unsnooze
 from suite.mail.row_summary import is_received
+from suite.mail.utils.dt import from_utc_z
 
 Action = Literal[
     "read",
@@ -108,10 +110,23 @@ def act(
     if not reached:
         return Acted(ids=[], undo=None, left_inbox=False)
     senders = screened_senders(account, action, reached) if screen_action else []
-    token = keep_for_undo(account, reached, senders, screen_action)
+    kept = {
+        "account": account,
+        "user": frappe.session.user,
+        "snapshot": snapshot_of(reached),
+        "senders": senders,
+        "screen_action": REVERSED_SCREENING.get(screen_action or ""),
+    }
     reached_ids = [message["id"] for message in reached]
-    left_inbox = apply(account, action, reached_ids, mailbox, until)
+    try:
+        left_inbox, waited = apply(account, action, reached_ids, mailbox, until)
+    except Exception:
+        # A write refused part way leaves some messages changed: they are put back as they were,
+        # or they would stay so with no Undo to take them back.
+        restore_messages(account, kept["snapshot"])
+        raise
     screen_senders(account, senders, screen_action)
+    token = keep_for_undo({**kept, "waited": waited})
     return Acted(ids=reached_ids, undo=token, left_inbox=left_inbox)
 
 
@@ -202,8 +217,11 @@ def shown_in(thread: list[dict], view: str, mailboxes: list[dict]) -> dict:
     return max(listed, key=lambda message: (message["received_at"], message["id"]))
 
 
-def apply(account: str, action: Action, ids: list[str], mailbox: str | None, until: str | None) -> bool:
-    """Make the change, through the workflow that owns it. Whether mail left the Inbox."""
+def apply(
+    account: str, action: Action, ids: list[str], mailbox: str | None, until: str | None
+) -> tuple[bool, list[Waited]]:
+    """Make the change, through the workflow that owns it. Whether mail left the Inbox, and of an
+    unsnooze what each conversation was waiting for, which its Undo waits for again."""
 
     if action in ("read", "unread"):
         set_seen_status(account, ids, action == "read")
@@ -212,32 +230,28 @@ def apply(account: str, action: Action, ids: list[str], mailbox: str | None, unt
     elif action in ("pin", "unpin"):
         set_pinned_status(account, ids, action == "pin", mailbox)
     elif action in ("archive", "unarchive", "move", "junk", "not_junk", "trash"):
-        return file_messages(account, ids, action, mailbox)["left_inbox"]
+        return file_messages(account, ids, action, mailbox)["left_inbox"], []
     elif action == "snooze":
-        return snooze(account, ids, until or "")["left_inbox"]
+        return snooze(account, ids, until or "")["left_inbox"], []
     elif action == "unsnooze":
-        unsnooze(account, ids)
+        return False, unsnooze(account, ids)["waited"]
     elif action == "add_to_folder":
         add_messages_to_mailbox(account, ids, mailbox or "")
     elif action == "remove_from_folder":
         remove_messages_from_mailbox(account, ids, mailbox or "")
     elif action in ("delete", "discard"):
         delete_messages(account, ids)
-    return False
+    return False, []
 
 
 def _undo_key(token: str) -> str:
     return f"mail:undo:{token}"
 
 
-def keep_for_undo(
-    account: str, messages: list[dict], senders: list[str] | None = None, screen_action: str | None = None
-) -> str:
-    """Keep each message's folders and keywords as they are now, and the senders' screening to take
-    back; the token that puts them back."""
+def snapshot_of(messages: list[dict]) -> list[dict]:
+    """Each message's folders and keywords as they are now."""
 
-    token = str(uuid7())
-    snapshot = [
+    return [
         {
             "id": message["id"],
             "mailbox_ids": [mb["mailbox_id"] for mb in message["mailboxes"]],
@@ -245,17 +259,13 @@ def keep_for_undo(
         }
         for message in messages
     ]
-    frappe.cache.set_value(
-        _undo_key(token),
-        {
-            "account": account,
-            "user": frappe.session.user,
-            "snapshot": snapshot,
-            "senders": senders or [],
-            "screen_action": REVERSED_SCREENING.get(screen_action or ""),
-        },
-        expires_in_sec=UNDO_SECONDS,
-    )
+
+
+def keep_for_undo(kept: dict) -> str:
+    """Keep what an action changed, for ten minutes; the token that puts it back."""
+
+    token = str(uuid7())
+    frappe.cache.set_value(_undo_key(token), kept, expires_in_sec=UNDO_SECONDS)
     return token
 
 
@@ -274,4 +284,8 @@ def undo(token: str) -> list[str]:
     get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
     restored = restore_messages(account, kept["snapshot"])
     screen_senders(account, kept.get("senders") or [], kept.get("screen_action"))
+    # Back in Snoozed, each conversation waits again for when it was due, if that is still ahead.
+    for waited in kept.get("waited") or []:
+        if get_datetime(from_utc_z(waited["until"])) > now_datetime():
+            snooze(account, waited["ids"], waited["until"])
     return restored
