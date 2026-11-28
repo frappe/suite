@@ -42,7 +42,9 @@ const LAST_TAB_KEY = 'mail-inbox-tab'
  * The open tab is the route's `category`. A route that names none of them opens the tab last opened
  * on this device, so the Inbox reopens where it was left, and Primary when that has no tab now.
  * `undefined` when there are no tabs. `category` is what the list asks for: the open tab's, and none
- * in All mail or where there are no tabs.
+ * in All mail or where there are no tabs. `known` once the person's settings say which tabs there
+ * are: before that an Inbox seems to have none, and a list that asked then would ask again for its
+ * tab.
  *
  * A phone draws the categories other than Primary as cards over it (CategoryCards), not tabs.
  *
@@ -99,6 +101,7 @@ export const useInboxTabs = (
   const category = computed<InboxCategory | undefined>(() =>
     active.value === 'all' ? undefined : active.value,
   )
+  const known = computed(() => !scope() || !!store.userResource.data)
 
   // Every tab is named in its link, Primary too: a bare link opens the last tab (see `active`).
   const routeFor = (id: InboxTabId): RouteLocationNamedRaw => ({
@@ -127,7 +130,7 @@ export const useInboxTabs = (
     return slideRouteChange(router, going === 'primary' ? 'back' : 'forward')
   })
 
-  return { tabs, active, category, routeFor }
+  return { tabs, active, category, known, routeFor }
 }
 
 /** The categories a person can give a tab or not: all but Primary, which is the Inbox's own. */

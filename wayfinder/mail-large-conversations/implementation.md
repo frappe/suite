@@ -34,12 +34,12 @@ The affected account (`long-thread@frappe.io`): Inbox of 2 conversations holding
 | Read | Before | After stages 1–2 | After stage 4 |
 | --- | --- | --- | --- |
 | `get_threads`, Inbox, 50 rows, cold | Did not finish in 15 minutes | 6.2 s, 6 JMAP requests, 1.5 MB from JMAP | 7.9 s, 5 requests |
-| `get_threads`, Inbox, warm | — | 4.9 s, 2 requests, 1.5 MB | 5.2 s, 2 requests |
+| `get_threads`, Inbox, warm | — | 4.9 s, 2 requests, 1.5 MB | 5.2 s, 2 requests; 1.15 s once long conversations are kept |
 | The Inbox list's answer | — | 1.8 MB | 3.5 KB; each row 1.7 KB, the 2,503-message one too |
 | `get_threads`, Trash (5,367 messages), warm | — | 7.3 s, 2 requests, 2.4 MB | — |
-| Open the 2,503-message conversation, cold / warm | — | 3.7 s, 3 requests / 3.5 s, 2 requests; 384 KB answer | — |
+| Open the 2,503-message conversation, cold / warm | — | 3.7 s, 3 requests / 3.5 s, 2 requests; 384 KB answer | 0.86 s / 0.11 s, once kept |
 
-The list read is bounded by its JMAP calls; what is left of its time is the skeletons of the two long conversations, read to work out each row's summary.
+The list read is bounded by its JMAP calls. Once the long conversations are kept, 1 s of the 1.15 s is Stalwart's `Email/query` sorted by `receivedAt` over the Inbox's 3,232 messages (unsorted it answers in 0.01 s); the rest is working out the rows. The two kept conversations take 52 KB in the store.
 
 ## Departures from the plan
 
@@ -61,6 +61,7 @@ The list read is bounded by its JMAP calls; what is left of its time is the skel
 - Every action keeps each reached message's folders and keywords in Redis for 10 minutes; `undo_conversation_action` writes them back whole, takes back the screening, and has an unsnoozed conversation wait again for its time. An action refused part way puts back what it had changed. Departure: the change itself goes through the existing workflows, which don't carry `ifInState`, rather than one guarded batch of `Email/set` calls.
 - Rows carry no messages. `suite/mail/row_summary.py` works out what the browser read off them: `participants` (ten, first-writer order) and `participant_count`, `message_count`, `latest_received_at`, `lone_sender` (what stacks), `filed_in` (what the folder chips are chosen from), `folder_ids` and `sole_folder_ids` (the Folders menu), `holds_received`, `can_archive`, `can_unarchive` and `draft_ids`. A Drafts row carries its newest draft whole (`draft_message`), a search row its match's copies (`match_copies`), and a row led by a draft what it reads as once the draft is discarded (`before_draft`).
 - The browser's actions, in a folder's list, in All Inboxes and from a row, send `conversations.act` and undo by its token (`utils/conversationActs.ts`); a conversation opened from a link goes by its thread id, which fixes B25 for good. `policy.ts` patches rows by thread id: read, starred and pinned on the click, gone from the list the action leaves. B26 and B30 went with the client-side id expansion.
+- Long conversations are kept between reads (`suite/mail/kept_threads.py`, `Entity.KEPT_THREAD`). Stalwart reads a message for about 0.8 ms whatever properties are asked (0.4 s for 490, skeletons or only `keywords` and `mailboxIds`), and `Thread/get` of the 2,503-message conversation alone takes 1 s, so each list read spent 4 s reading the two long conversations again. A conversation of 100 messages or more is kept as its skeletons with the Email state they were read at; a list, opening it, or acting on it asks `Email/changes` since that state and reads the mail created and updated since, in the round trip that would have read it whole. Applying a change twice gives the same messages, so a kept conversation may hold changes past its state and concurrent reads need no lock. One whose changes can't be told (`cannotCalculateChanges`, more than `maxObjectsInGet`) is read again whole. An account that keeps any conversation reads a list in two round trips, the page's conversations first; others keep one. Departure from the module's rule that skeletons are never cached.
 - Departures: a row that stays on its list after a move or an archive (Sent, Starred, a folder of yours) shows its new folder chips when the list is read again, not on the click: the browser can no longer work out each message's folders. A message removed from the open conversation counts out of its row at once; the row's preview and cast follow with the list read again. A star on one message from the open conversation reads the lists again to settle the row's star.
 
 ## Stage 6: cache

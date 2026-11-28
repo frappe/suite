@@ -581,6 +581,7 @@ const {
   tabs: inboxTabs,
   active: inboxTab,
   category: inboxCategory,
+  known: inboxTabsKnown,
   routeFor: routeForTab,
 } = useInboxTabs(
   () => folder === INBOX_FOLDER && 'unified',
@@ -601,12 +602,12 @@ const clearScope = computed(() =>
 )
 
 // The engine owns loaded windows and refreshes their rows together.
-const threads = useInfiniteQuery(api.mail.unified.threads, () => ({
-  folder,
-  limit: PAGE_LENGTH,
-  filter_by: filter.value,
-  category: inboxCategory.value,
-}))
+// The Inbox waits to know its tabs, or it would read itself whole and then its tab.
+const threads = useInfiniteQuery(api.mail.unified.threads, () =>
+  inboxTabsKnown.value
+    ? { folder, limit: PAGE_LENGTH, filter_by: filter.value, category: inboxCategory.value }
+    : false,
+)
 // Drafts discarded but still inside their Undo window are off the list, not yet off the server.
 // Held by message id, so only a row made of those drafts goes: the conversation a reply draft
 // belongs to keeps its row in every other folder.

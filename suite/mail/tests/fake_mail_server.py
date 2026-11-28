@@ -184,13 +184,15 @@ class FakeMailServer:
         """Stand this server in for Stalwart, and the account's owner in for the database.
 
         The message cache stays the real LMDB store, under this server's account, which the caller
-        empties with `clear_store`.
+        empties with `clear_store`. The conversations kept between reads are let go of here, before
+        and after: they name states of another server than this one.
         """
 
         from suite.mail import conversation_actions, conversations, filing, reminders
         from suite.mail.api import mail as mail_api
         from suite.mail.doctype.mail_message import mail_message
         from suite.mail.jmap import account_view
+        from suite.mail.store import Entity, get_data_store
 
         client = self.client()
         view = account_view(client, ACCOUNT)
@@ -213,6 +215,8 @@ class FakeMailServer:
             stack.enter_context(mock.patch.object(mail_api, "get_cached_identities", return_value=[]))
             stack.enter_context(mock.patch.object(mail_message, "get_account_emails", return_value=[USER]))
             stack.enter_context(mock.patch.object(mail_api, "get_account_emails", return_value=[USER]))
+            get_data_store(ACCOUNT).delete_all(Entity.KEPT_THREAD)
+            stack.callback(get_data_store(ACCOUNT).delete_all, Entity.KEPT_THREAD)
             yield
 
     # -- handlers ----------------------------------------------------------------------------- #

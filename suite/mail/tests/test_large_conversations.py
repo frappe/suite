@@ -27,7 +27,13 @@ from suite.mail.tests.fake_mail_server import (
 
 def clear_store() -> None:
     store = get_data_store(ACCOUNT)
-    for entity in (Entity.EMAIL, Entity.EMAIL_PREVIEW, Entity.EMAIL_ACCESS, Entity.EVICTED_EMAIL):
+    for entity in (
+        Entity.EMAIL,
+        Entity.EMAIL_PREVIEW,
+        Entity.EMAIL_ACCESS,
+        Entity.EVICTED_EMAIL,
+        Entity.KEPT_THREAD,
+    ):
         store.delete_all(entity)
 
 
@@ -158,6 +164,81 @@ class ListReads(FixtureTestCase):
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
 
         self.assertIn("hdraft2", row["draft_ids"])
+
+
+class KeptConversations(FixtureTestCase):
+    """A long conversation is kept between reads, and brought up to date by what changed since."""
+
+    def huge_row(self) -> dict:
+        return next(row for row in self.rows(limit=26) if row["thread_id"] == self.fixture.huge)
+
+    def bytes_for(self, read) -> int:
+        self.server.reset_counts()
+        read()
+        return self.server.bytes_sent
+
+    def change(self, email_id: str, **fields) -> None:
+        email = self.server.emails[email_id]
+        for name, value in fields.items():
+            setattr(email, name, value)
+        self.server._bump("updated", email_id)
+
+    def test_a_list_read_again_reads_none_of_the_long_conversations_messages(self):
+        first = self.bytes_for(self.huge_row)
+        again = self.bytes_for(self.huge_row)
+
+        # Its 3,000 skeletons the first time, under 50 bytes a message after.
+        self.assertGreater(first, self.fixture.huge_size * 100)
+        self.assertLess(again, self.fixture.huge_size * 50)
+
+    def test_mail_arriving_in_a_kept_conversation_is_counted(self):
+        before = self.huge_row()["message_count"]
+        newest = self.server.emails[self.fixture.huge_latest]
+        self.server.add(
+            FakeEmail(
+                id="Hnew",
+                thread_id=self.fixture.huge,
+                received_at=minutes_after(newest.received_at, 1),
+                mailbox_ids={"inbox": True},
+                sender=(None, "late@example.test"),
+                text="One more",
+            )
+        )
+
+        row = self.huge_row()
+        self.assertEqual(row["message_count"], before + 1)
+        self.assertEqual(row["from_email"], "late@example.test")
+
+    def test_mail_deleted_from_a_kept_conversation_leaves_it(self):
+        before = self.huge_row()["message_count"]
+        self.server._set({"destroy": [self.fixture.huge_first]}, None)
+
+        self.assertEqual(self.huge_row()["message_count"], before - 1)
+
+    def test_mail_read_elsewhere_is_read_in_a_kept_conversation(self):
+        self.assertEqual(self.huge_row()["seen"], 0)
+        newest = self.server.emails[self.fixture.huge_latest]
+        self.change(newest.id, keywords={**newest.keywords, "$seen": True})
+
+        self.assertEqual(self.huge_row()["seen"], 1)
+
+    def test_a_conversation_that_changed_too_much_to_catch_up_is_read_again_whole(self):
+        self.huge_row()
+        thread = self.server.thread(self.fixture.huge)
+        # More changes than the server tells at once.
+        for email in thread[: self.server.max_objects_in_get + 1]:
+            self.change(email.id, keywords={**email.keywords, "$seen": True})
+        newest = self.server.emails[self.fixture.huge_latest]
+        self.change(newest.id, keywords={**newest.keywords, "$seen": True})
+
+        self.assertEqual(self.huge_row()["seen"], 1)
+
+    def test_opening_a_kept_conversation_shows_what_changed_since(self):
+        self.huge_row()
+        self.server._set({"destroy": [self.fixture.huge_first]}, None)
+
+        opened = mail_api.open_conversation(ACCOUNT, self.fixture.huge, view="inbox")
+        self.assertNotIn(self.fixture.huge_first, [message["id"] for message in opened["index"]])
 
 
 class ListCostScales(UnitTestCase):

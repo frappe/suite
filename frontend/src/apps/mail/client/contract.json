@@ -17723,13 +17723,51 @@
               "unread_threads": {
                 "title": "Unread Threads",
                 "type": "integer"
+              },
+              "newest": {
+                "items": {
+                  "$ref": "#/$defs/TabMail"
+                },
+                "title": "Newest",
+                "type": "array"
               }
             },
             "required": [
               "category",
-              "unread_threads"
+              "unread_threads",
+              "newest"
             ],
             "title": "TabCount",
+            "type": "object"
+          },
+          "TabMail": {
+            "properties": {
+              "received_at": {
+                "title": "Received At",
+                "type": "string"
+              },
+              "from_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From Name"
+              },
+              "from_email": {
+                "title": "From Email",
+                "type": "string"
+              }
+            },
+            "required": [
+              "received_at",
+              "from_name",
+              "from_email"
+            ],
+            "title": "TabMail",
             "type": "object"
           }
         },
@@ -17788,13 +17826,51 @@
               "unread_threads": {
                 "title": "Unread Threads",
                 "type": "integer"
+              },
+              "newest": {
+                "items": {
+                  "$ref": "#/$defs/TabMail"
+                },
+                "title": "Newest",
+                "type": "array"
               }
             },
             "required": [
               "category",
-              "unread_threads"
+              "unread_threads",
+              "newest"
             ],
             "title": "TabCount",
+            "type": "object"
+          },
+          "TabMail": {
+            "properties": {
+              "received_at": {
+                "title": "Received At",
+                "type": "string"
+              },
+              "from_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From Name"
+              },
+              "from_email": {
+                "title": "From Email",
+                "type": "string"
+              }
+            },
+            "required": [
+              "received_at",
+              "from_name",
+              "from_email"
+            ],
+            "title": "TabMail",
             "type": "object"
           }
         },

@@ -1,13 +1,8 @@
 import { computed } from 'vue'
 
-import { api, useQuery } from '@/api'
 import type { InboxCategory, InboxTab } from '@/apps/mail/composables/useInboxTabs'
 import { userStore } from '@/apps/mail/stores/user'
 
-// How many of a category's threads are read for its card. The Inbox lists pinned mail and mail
-// back from snooze first, so it reads past those to its newest; more of them than this, and the
-// card goes by the newest of those it has.
-const READ = 20
 const OTHERS: InboxCategory[] = ['updates', 'forums', 'promotions', 'social']
 
 /** A category other than Primary, as a phone's card names it. */
@@ -39,54 +34,33 @@ export const cardFor = (tab: InboxTab, rows: CardRow[]): CategoryCard => {
  * The categories other than Primary that have a tab, each with its newest mail, the category with
  * the newest mail first: an account's Inbox (`'account'`), or every account's at once
  * (`'unified'`), or none (`false`). A phone draws them as cards over Primary (CategoryCards),
- * naming who wrote; a desktop only orders its tabs by them (`byLatestMail`). `ready` once every
- * category has answered, its mail or a failure, so the cards land at once, in their order, rather
- * than one by one, and a category that fails leaves its card bare rather than the row loading.
+ * naming who wrote; a desktop only orders its tabs by them (`byLatestMail`). Each tab's count
+ * carries its newest conversations (`get_tab_counts`), so this reads nothing of its own. `ready`
+ * once the counts have answered, their mail or a failure, so the cards land at once, in their
+ * order, rather than one by one, and a failure leaves the cards bare rather than the row loading.
  */
 export const useCategoryCards = (
   where: () => 'account' | 'unified' | false,
   tabs: () => InboxTab[],
 ) => {
   const store = userStore()
-  const shown = (category: InboxCategory) => !!where() && tabs().some((tab) => tab.id === category)
+  const counts = computed(() => {
+    const scope = where()
+    if (!scope) return undefined
+    return scope === 'unified' ? store.unifiedTabCounts : store.tabCounts
+  })
 
-  const queries = OTHERS.map((category) => ({
-    category,
-    account: useQuery(api.mail.threads.list, () =>
-      shown(category) && where() === 'account'
-        ? {
-            account: store.accountId,
-            mailbox: store.mailboxIds.inbox,
-            limit: READ,
-            start: 0,
-            category,
-          }
-        : false,
-    ),
-    unified: useQuery(api.mail.unified.threads, () =>
-      shown(category) && where() === 'unified'
-        ? { folder: 'inbox', limit: READ, start: 0, category }
-        : false,
-    ),
-  }))
-
-  const ready = computed(
-    () =>
-      !!where() &&
-      queries.every(({ category, account, unified }) =>
-        shown(category) ? (where() === 'unified' ? unified : account).status !== 'pending' : true,
-      ),
-  )
+  const ready = computed(() => !!counts.value && counts.value.status !== 'pending')
 
   const cards = computed<CategoryCard[]>(() =>
-    queries
-      .flatMap(({ category, account, unified }) => {
-        const tab = tabs().find((t) => t.id === category)
-        if (!tab || !where()) return []
-        return [
-          cardFor(tab, (where() === 'unified' ? unified.data?.rows : account.data?.rows) ?? []),
-        ]
-      })
+    tabs()
+      .filter((tab) => (OTHERS as string[]).includes(tab.id))
+      .map((tab) =>
+        cardFor(
+          tab,
+          counts.value?.data?.find((count) => count.category === tab.id)?.newest ?? [],
+        ),
+      )
       .sort((a, b) => newest(b) - newest(a)),
   )
 

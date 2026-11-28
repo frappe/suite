@@ -1076,6 +1076,7 @@ const {
   tabs: inboxTabs,
   active: inboxTab,
   category: inboxCategory,
+  known: inboxTabsKnown,
   routeFor: routeForTab,
 } = useInboxTabs(
   () => mailbox === store.mailboxIds.inbox && 'account',
@@ -1107,7 +1108,8 @@ const clearScope = computed(() =>
 // loaded rows are gone. Over-fetches one row to detect whether more exist without relying on the
 // (flaky) stored count.
 const threads = useInfiniteQuery(api.mail.threads.list, () =>
-  mailbox !== 'search'
+  // The Inbox waits to know its tabs, or it would read itself whole and then its tab.
+  mailbox !== 'search' && inboxTabsKnown.value
     ? {
         account: store.accountId,
         mailbox,

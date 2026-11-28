@@ -19,7 +19,8 @@ by literal id, which jmaplib splits into calls the server takes. Those chunks ar
 rather than merged, so a mailbox changing during the read can't abort a list that the change sync
 corrects anyway.
 
-Skeletons are never cached: they are cheap, and all but their ids can change.
+Skeletons are not cached, but for long conversations' (see suite.mail.kept_threads): all but their
+ids can change, and a short conversation costs less to read than to keep up to date.
 """
 
 from collections.abc import Iterable
@@ -33,6 +34,7 @@ from suite.mail import classification
 from suite.mail.doctype.mail_message.mail_message import get_messages, mutable_fields
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.jmap import SuiteJMAPClient, get_account_client, get_cached_mailboxes
+from suite.mail.kept_threads import LONG, Kept, brought_up, forget, held, holds_any, keep
 from suite.mail.store import Entity, get_data_store
 from suite.mail.utils.dt import normalize_utc_z
 from suite.mail.utils.reaction import is_emoji, read_reactions
@@ -141,14 +143,25 @@ def list_pages(windows: list[Window], *, isolate: bool = False) -> list[Page | N
     every account's window at once rather than one after another (P12). With `isolate`, a window
     that can't be read is None rather than a failure of them all, and a request that fails is made
     again a window at a time, so one account the server can't answer for costs only its own rows (B1).
+
+    An account that keeps long conversations (see suite.mail.kept_threads) takes a second round
+    trip: what the page's conversations are must be known before asking only for those not kept.
     """
 
     if not windows:
         return []
     try:
         client = get_account_client(windows[0].account)
+        limit = _get_limit(client)
+        whole = not any(holds_any(account) for account in {window.account for window in windows})
         with client.batch() as b:
-            handles = [_queue_window(b, window) for window in windows]
+            handles = [_queue_window(b, window, limit, whole) for window in windows]
+        if not whole:
+            with client.batch() as b:
+                handles = [
+                    _queue_threads_of(b, window, queued, limit)
+                    for window, queued in zip(windows, handles, strict=True)
+                ]
     except Exception:
         if not isolate:
             raise
@@ -166,7 +179,110 @@ def list_pages(windows: list[Window], *, isolate: bool = False) -> list[Page | N
     return pages
 
 
-def _queue_window(b: Any, window: Window) -> tuple[Any, Any, Any, Any]:
+@dataclass(frozen=True)
+class ThreadsRead:
+    """The calls one round trip makes for some conversations' messages (see `_queue_threads`)."""
+
+    account: str
+    # An Email/get whose state the conversations read whole hold every change up to.
+    at: Any
+    # Thread/get and the skeletons of its messages, for the conversations not kept.
+    thread: Any | None
+    skeletons: Any | None
+    kept: dict[str, Kept]
+    # Per state the kept conversations are at: their ids, Email/changes since, and the skeletons of
+    # the mail created and updated since.
+    catch_ups: list[tuple[list[str], Any, Any, Any]]
+
+
+def _queue_threads(b: Any, account: str, thread_ids: Any, limit: int, *, at: Any = None) -> ThreadsRead:
+    """Ask for the messages of the conversations `thread_ids` names: those kept only for what
+    changed since, the rest whole. `thread_ids` may be a back-reference, read whole; `at`, an Email/get
+    queued before, stands for the one asked for the state."""
+
+    listed = isinstance(thread_ids, list)
+    kept = held(account, thread_ids) if listed else {}
+    fresh = [id for id in thread_ids if id not in kept] if listed else thread_ids
+    if at is None:
+        at = b.mail.email.get(ids=[], properties=["id"], accountId=account)
+    thread = skeletons = None
+    if not listed or fresh:
+        thread = b.mail.thread.get(ids=fresh, properties=["id", "emailIds"], accountId=account)
+        skeletons = _queue_skeletons(b, thread.ref_list("emailIds"), accountId=account)
+    catch_ups = []
+    for state in dict.fromkeys(conversation["state"] for conversation in kept.values()):
+        changes = b.mail.email.changes(since_state=state, max_changes=limit, accountId=account)
+        created = _queue_skeletons(b, changes.ref("/created"), accountId=account)
+        updated = _queue_skeletons(b, changes.ref("/updated"), accountId=account)
+        ids = [thread_id for thread_id, conversation in kept.items() if conversation["state"] == state]
+        catch_ups.append((ids, changes, created, updated))
+    return ThreadsRead(account, at, thread, skeletons, kept, catch_ups)
+
+
+def _read_threads(client: SuiteJMAPClient, read: ThreadsRead) -> tuple[dict[str, list[str]], dict[str, dict]]:
+    """Each conversation's message ids and every message's skeleton, of what `read` asked for. The
+    long conversations are kept as they now are; one kept that can't be brought up to date is read
+    again whole, in one more round trip."""
+
+    email_ids: dict[str, list[str]] = {}
+    skeletons: dict[str, dict] = {}
+    if read.thread is not None:
+        email_ids = {
+            thread["id"]: thread.get("emailIds", [])
+            for thread in (th.to_wire() for th in read.thread.result.items)
+        }
+        skeletons = _skeletons_of(client, read.skeletons, [id for ids in email_ids.values() for id in ids])
+        skeletons = _with_short_threads_read_again(client, email_ids, skeletons)
+    state = read.at.result.state
+    # Read whole, only the long ones are kept; a short one was never kept, so has nothing to let go.
+    changed = {
+        thread_id: Kept(state=state, emails=[skeletons[id] for id in ids if id in skeletons])
+        for thread_id, ids in email_ids.items()
+        if len(ids) >= LONG
+    }
+
+    caught, stale = _caught_up(read)
+    for thread_id, conversation in caught.items():
+        email_ids[thread_id] = [email["id"] for email in conversation["emails"]]
+        skeletons.update((email["id"], email) for email in conversation["emails"])
+        if conversation["state"] != read.kept[thread_id]["state"]:
+            changed[thread_id] = conversation
+    keep(read.account, changed)
+
+    if stale:
+        forget(read.account, stale)
+        with client.batch() as b:
+            again = _queue_threads(b, read.account, stale, _get_limit(client))
+        stale_ids, stale_skeletons = _read_threads(client, again)
+        email_ids.update(stale_ids)
+        skeletons.update(stale_skeletons)
+    return {thread_id: ids for thread_id, ids in email_ids.items() if ids}, skeletons
+
+
+def _caught_up(read: ThreadsRead) -> tuple[dict[str, Kept], list[str]]:
+    """The kept conversations brought up to date, and those that couldn't be: the server can't say
+    what changed since their state, or more changed than it tells at once."""
+
+    caught: dict[str, Kept] = {}
+    stale: list[str] = []
+    for thread_ids, changes, created, updated in read.catch_ups:
+        if changes.error or created.error or updated.error or changes.result.has_more_changes:
+            stale += thread_ids
+            continue
+        result = changes.result
+        kept = {thread_id: read.kept[thread_id] for thread_id in thread_ids}
+        caught |= brought_up(kept, result.destroyed, _items(created) + _items(updated), result.new_state)
+    return caught, stale
+
+
+def _get_limit(client: SuiteJMAPClient) -> int:
+    return client.capabilities.limits.max_objects_in_get
+
+
+def _queue_window(b: Any, window: Window, limit: int, whole: bool) -> tuple[Any, Any, ThreadsRead | None]:
+    """Ask for a window's conversations; with `whole`, for their messages too, in the same round
+    trip (see list_pages)."""
+
     at = {"anchor": window.anchor, "anchor_offset": 1} if window.anchor else {"position": window.position}
     q = b.mail.email.query(
         filter=window.filter or {},
@@ -178,20 +294,30 @@ def _queue_window(b: Any, window: Window) -> tuple[Any, Any, Any, Any]:
         **at,
     )
     g = b.mail.email.get(ids=q.ref_ids(), properties=["id", "threadId"], accountId=window.account)
-    t = b.mail.thread.get(ids=g.ref_list("threadId"), properties=["id", "emailIds"], accountId=window.account)
-    s = _queue_skeletons(b, t.ref_list("emailIds"), accountId=window.account)
-    return q, g, t, s
+    read = _queue_threads(b, window.account, g.ref_list("threadId"), limit, at=g) if whole else None
+    return q, g, read
 
 
-def _read_window(window: Window, q: Any, g: Any, t: Any, s: Any) -> Page:
+def _queue_threads_of(
+    b: Any, window: Window, queued: tuple[Any, Any, Any], limit: int
+) -> tuple[Any, Any, Any]:
+    """Ask for the messages of the conversations a window's query found. A window whose query
+    failed is left as it is, for its read to raise what failed."""
+
+    q, g, _read = queued
+    if q.error or g.error:
+        return queued
+    thread_ids = list(dict.fromkeys(email["threadId"] for email in _items(g)))
+    return q, g, _queue_threads(b, window.account, thread_ids, limit)
+
+
+def _read_window(window: Window, q: Any, g: Any, read: ThreadsRead | None) -> Page:
     client = get_account_client(window.account)
     query = q.result
     thread_of = {email["id"]: email["threadId"] for email in (e.to_wire() for e in g.result.items)}
-    email_ids = {
-        thread["id"]: thread.get("emailIds", []) for thread in (th.to_wire() for th in t.result.items)
-    }
-    skeletons = _skeletons_of(client, s, [id for ids in email_ids.values() for id in ids])
-    skeletons = _with_short_threads_read_again(client, email_ids, skeletons)
+    if read is None:
+        raise RuntimeError("a window's conversations are asked for once its query answers")
+    email_ids, skeletons = _read_threads(client, read)
 
     conversations = _conversations(window.account, client, query.ids, thread_of, email_ids, skeletons)
     total = query.total or 0
@@ -205,14 +331,8 @@ def read_conversation(account: str, thread_id: str) -> list[dict]:
 
     client = get_account_client(account)
     with client.batch() as b:
-        t = b.mail.thread.get(ids=[thread_id], properties=["id", "emailIds"])
-        s = _queue_skeletons(b, t.ref_list("emailIds"))
-
-    email_ids = {
-        thread["id"]: thread.get("emailIds", []) for thread in (th.to_wire() for th in t.result.items)
-    }
-    skeletons = _skeletons_of(client, s, email_ids.get(thread_id, []))
-    skeletons = _with_short_threads_read_again(client, email_ids, skeletons)
+        read = _queue_threads(b, account, [thread_id], _get_limit(client))
+    _email_ids, skeletons = _read_threads(client, read)
     return _formatted(
         account, client, [email for email in skeletons.values() if email["threadId"] == thread_id]
     )
@@ -227,13 +347,8 @@ def read_threads(account: str, thread_ids: list[str]) -> list[dict]:
         return []
     client = get_account_client(account)
     with client.batch() as b:
-        t = b.mail.thread.get(ids=thread_ids, properties=["id", "emailIds"])
-        s = _queue_skeletons(b, t.ref_list("emailIds"))
-    email_ids = {
-        thread["id"]: thread.get("emailIds", []) for thread in (th.to_wire() for th in t.result.items)
-    }
-    skeletons = _skeletons_of(client, s, [id for ids in email_ids.values() for id in ids])
-    skeletons = _with_short_threads_read_again(client, email_ids, skeletons)
+        read = _queue_threads(b, account, thread_ids, _get_limit(client))
+    _email_ids, skeletons = _read_threads(client, read)
     wanted = set(thread_ids)
     return _formatted(account, client, [email for email in skeletons.values() if email["threadId"] in wanted])
 

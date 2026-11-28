@@ -39,6 +39,8 @@ class Entity(Enum):
     EMAIL_PREVIEW = "email_preview"
     # What a small reply reacts with, [] for none: worked out once, as content never changes.
     EMAIL_REACTION = "email_reaction"
+    # A long conversation's skeletons and the Email state they are up to (see suite.mail.kept_threads).
+    KEPT_THREAD = "kept_thread"
     # Cached messages whose addresses are still to be indexed for search (see index_owed).
     INDEX_OWED = "index_owed"
     EMAIL_ACCESS = "email_access"

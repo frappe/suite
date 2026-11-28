@@ -26,7 +26,7 @@ type InboxTabsStore = {
       split_inbox: 0 | 1
       inbox_tabs: InboxCategory[]
       all_mail_tab: 0 | 1
-    }
+    } | null
   }
 }
 
@@ -167,6 +167,30 @@ describe('the Inbox tabs', () => {
       // The whole Inbox, as the sidebar counts it.
       ['All mail', 88],
     ])
+  })
+
+  it('are not known until the settings say which there are, so the Inbox does not read itself twice', () => {
+    const [settings, inboxTabs] = [state.store.userResource.data, state.store.inboxTabs]
+    // As the store has them before the settings come: the tabs are read off the settings.
+    state.store.userResource.data = null
+    state.store.inboxTabs = []
+    const { known, tabs, category } = tabsFor('account')
+
+    // Before the settings come the Inbox seems to have no tabs, and its list would ask for all of it.
+    expect(tabs.value).toEqual([])
+    expect(category.value).toBeUndefined()
+    expect(known.value).toBe(false)
+
+    state.store.userResource.data = settings
+    state.store.inboxTabs = inboxTabs
+    expect(known.value).toBe(true)
+    expect(category.value).toBe('primary')
+  })
+
+  it('leave any other list free to read before the settings come', () => {
+    state.store.userResource.data = null
+
+    expect(tabsFor(false).known.value).toBe(true)
   })
 
   it('count every account at once in All accounts', () => {

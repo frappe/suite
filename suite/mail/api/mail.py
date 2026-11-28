@@ -1051,11 +1051,29 @@ def validate_tab(category: str) -> Category:
     return tab
 
 
-def count_unread_by_tab(account: str, mailboxes: list[str]) -> dict[Category, int]:
-    """How many threads in an account's `mailboxes` are unread, per Inbox tab.
+# How many of a tab's newest conversations its card names the senders of (see useCategoryCards).
+TAB_NEWEST = 10
 
-    A thread is unread when a message of it in one of the mailboxes is; one batch asks for every tab.
-    """
+
+class TabMail(TypedDict):
+    """One of a tab's newest conversations, as its card names it: when its newest mail came, and
+    who from."""
+
+    received_at: str
+    from_name: str | None
+    from_email: str
+
+
+class TabState(TypedDict):
+    unread: int
+    # Newest first; none for Primary, which has no card.
+    newest: list[TabMail]
+
+
+def read_tabs(account: str, mailboxes: list[str]) -> dict[Category, TabState]:
+    """Each Inbox tab of an account's `mailboxes`: how many of its threads are unread (a thread is
+    when a message of it in the mailboxes is), and its newest conversations. One batch asks for
+    every tab, so a phone's cards and a desktop's tab order cost no read of their own."""
 
     tabs = classification.inbox_tabs()
     if not tabs or not mailboxes:
@@ -1068,7 +1086,7 @@ def count_unread_by_tab(account: str, mailboxes: list[str]) -> dict[Category, in
     )
     client = get_account_client(account)
     with client.batch() as b:
-        queries = {
+        unread = {
             tab: b.mail.email.query(
                 filter={
                     "operator": "AND",
@@ -1080,25 +1098,57 @@ def count_unread_by_tab(account: str, mailboxes: list[str]) -> dict[Category, in
             )
             for tab in tabs
         }
-    return {tab: query.result.total or 0 for tab, query in queries.items()}
+        newest = {}
+        for tab in tabs:
+            if tab == Category.PRIMARY:
+                continue
+            query = b.mail.email.query(
+                filter={"operator": "AND", "conditions": [in_mailboxes, tab_filter(tab, tabs)]},
+                sort=conversations.NEWEST_FIRST,
+                collapseThreads=True,
+                limit=TAB_NEWEST,
+            )
+            newest[tab] = b.mail.email.get(ids=query.ref_ids(), properties=["id", "from", "receivedAt"])
+    return {
+        tab: TabState(
+            unread=query.result.total or 0,
+            newest=[tab_mail(email.to_wire()) for email in newest[tab].result.items] if tab in newest else [],
+        )
+        for tab, query in unread.items()
+    }
 
 
-def tab_counts(unread: dict[Category, int]) -> list[dict]:
-    """The Inbox's tabs, in order, each with its count in `unread`."""
+def tab_mail(email: dict) -> TabMail:
+    sender = (email.get("from") or [{}])[0]
+    return TabMail(
+        received_at=normalize_utc_z(email["receivedAt"]),
+        from_name=sender.get("name"),
+        from_email=sender.get("email") or "",
+    )
+
+
+def tab_counts(states: dict[Category, TabState]) -> list[dict]:
+    """The Inbox's tabs, in order, each with its unread count and newest conversations in `states`."""
 
     return [
-        {"category": tab.value, "unread_threads": unread.get(tab, 0)} for tab in classification.inbox_tabs()
+        {
+            "category": tab.value,
+            "unread_threads": states[tab]["unread"] if tab in states else 0,
+            "newest": states[tab]["newest"] if tab in states else [],
+        }
+        for tab in classification.inbox_tabs()
     ]
 
 
 @frappe.whitelist()
 def get_tab_counts(account: str, mailbox: str) -> list[dict]:
-    """The Inbox's tabs, in order, each with how many of its threads in `mailbox` are unread.
+    """The Inbox's tabs, in order, each with how many of its threads in `mailbox` are unread and its
+    newest conversations.
 
     Empty when the Inbox isn't split into tabs.
     """
 
-    return tab_counts(count_unread_by_tab(account, [mailbox]))
+    return tab_counts(read_tabs(account, [mailbox]))
 
 
 def folder_mailboxes(mailboxes: list[dict], folder: str) -> list[str]:
@@ -1110,25 +1160,28 @@ def folder_mailboxes(mailboxes: list[dict], folder: str) -> list[str]:
 
 @frappe.whitelist()
 def get_unified_tab_counts(folder: str) -> list[dict]:
-    """The Inbox's tabs, in order, each with how many of its threads are unread across the user's accounts.
+    """The Inbox's tabs, in order, each with how many of its threads are unread across the user's
+    accounts, and its newest conversations of them all.
 
     `folder` is a slug, as for `get_unified_threads`. An account that answers with an error is left out
     rather than failing the rest.
     """
 
-    unread: dict[Category, int] = {}
+    merged: dict[Category, TabState] = {}
     for account in get_user_jmap_accounts():
         account_id = account["name"]
         try:
-            counts = count_unread_by_tab(
-                account_id, folder_mailboxes(get_cached_mailboxes(account_id), folder)
-            )
+            states = read_tabs(account_id, folder_mailboxes(get_cached_mailboxes(account_id), folder))
         except MethodError:
             continue
-        for tab, count in counts.items():
-            unread[tab] = unread.get(tab, 0) + count
+        for tab, state in states.items():
+            held = merged.setdefault(tab, TabState(unread=0, newest=[]))
+            held["unread"] += state["unread"]
+            held["newest"] = sorted(
+                held["newest"] + state["newest"], key=lambda mail: mail["received_at"], reverse=True
+            )[:TAB_NEWEST]
 
-    return tab_counts(unread)
+    return tab_counts(merged)
 
 
 # How many messages a clearing takes at a time. It goes on, a batch at a time, until none are left.

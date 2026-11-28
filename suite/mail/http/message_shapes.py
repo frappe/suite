@@ -232,9 +232,18 @@ class UnifiedThreadPage(TypedDict):
     unavailable_accounts: NotRequired[list[str]]
 
 
+class TabMail(TypedDict):
+    received_at: str
+    from_name: str | None
+    from_email: str
+
+
 class TabCount(TypedDict):
     category: Literal["primary", "updates", "forums", "promotions", "social"]
     unread_threads: int
+    # The tab's newest conversations, newest first: a phone's card names who they are from, and a
+    # desktop orders its tabs by them. None for Primary.
+    newest: list[TabMail]
 
 
 class SearchRow(Thread):

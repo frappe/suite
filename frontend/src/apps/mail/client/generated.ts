@@ -5753,6 +5753,13 @@ const operationGetUnifiedThreads: PageRef<
 export type GetTabCountsOutputTabCount = {
   category: 'primary' | 'updates' | 'forums' | 'promotions' | 'social'
   unread_threads: number
+  newest: Array<GetTabCountsOutputTabMail>
+}
+
+export type GetTabCountsOutputTabMail = {
+  received_at: string
+  from_name: string | null
+  from_email: string
 }
 
 export type GetTabCountsInput = { account: string; mailbox: string }
@@ -5780,6 +5787,13 @@ const operationGetTabCounts: QueryRef<GetTabCountsInput, GetTabCountsOutput, Get
 export type GetUnifiedTabCountsOutputTabCount = {
   category: 'primary' | 'updates' | 'forums' | 'promotions' | 'social'
   unread_threads: number
+  newest: Array<GetUnifiedTabCountsOutputTabMail>
+}
+
+export type GetUnifiedTabCountsOutputTabMail = {
+  received_at: string
+  from_name: string | null
+  from_email: string
 }
 
 export type GetUnifiedTabCountsInput = { folder: string }

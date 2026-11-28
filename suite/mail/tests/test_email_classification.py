@@ -777,9 +777,19 @@ class InboxTabs(unittest.TestCase):
                 self.tab_filter("primary")
 
     def test_all_accounts_add_up_their_tabs_leaving_out_accounts_that_fail(self):
-        counts = {
-            "a": {Category.PRIMARY: 2, Category.UPDATES: 5},
-            "b": {Category.PRIMARY: 1, Category.FORUMS: 3},
+        def mail(at: str, sender: str) -> dict:
+            return {"received_at": at, "from_name": sender, "from_email": f"{sender}@example.test"}
+
+        states = {
+            "a": {
+                Category.PRIMARY: {"unread": 2, "newest": []},
+                Category.UPDATES: {"unread": 5, "newest": [mail("2026-11-03T00:00:00Z", "ann")]},
+            },
+            "b": {
+                Category.PRIMARY: {"unread": 1, "newest": []},
+                Category.UPDATES: {"unread": 0, "newest": [mail("2026-11-04T00:00:00Z", "bob")]},
+                Category.FORUMS: {"unread": 3, "newest": [mail("2026-11-01T00:00:00Z", "cy")]},
+            },
         }
 
         def mailboxes(account):
@@ -787,10 +797,10 @@ class InboxTabs(unittest.TestCase):
                 raise MethodError("accountNotFound", "c0", {})
             return MAILBOXES
 
-        def count(account, _mailboxes):
+        def read(account, _mailboxes):
             if account == "broken":
                 raise MethodError("serverFail", "c0", {})
-            return counts[account]
+            return states[account]
 
         with (
             mock.patch.object(
@@ -799,20 +809,74 @@ class InboxTabs(unittest.TestCase):
                 return_value=[{"name": "a"}, {"name": "broken"}, {"name": "revoked"}, {"name": "b"}],
             ),
             mock.patch.object(mail_api, "get_cached_mailboxes", side_effect=mailboxes),
-            mock.patch.object(mail_api, "count_unread_by_tab", side_effect=count),
+            mock.patch.object(mail_api, "read_tabs", side_effect=read),
         ):
             totals = mail_api.get_unified_tab_counts("inbox")
 
         self.assertEqual(
-            totals,
-            [
-                {"category": "primary", "unread_threads": 3},
-                {"category": "updates", "unread_threads": 5},
-                {"category": "forums", "unread_threads": 3},
-                {"category": "promotions", "unread_threads": 0},
-                {"category": "social", "unread_threads": 0},
-            ],
+            [(tab["category"], tab["unread_threads"]) for tab in totals],
+            [("primary", 3), ("updates", 5), ("forums", 3), ("promotions", 0), ("social", 0)],
         )
+        # Each tab's newest conversations across the accounts, the newest first.
+        newest = {tab["category"]: [mail["from_name"] for mail in tab["newest"]] for tab in totals}
+        self.assertEqual(newest["updates"], ["bob", "ann"])
+        self.assertEqual(newest["forums"], ["cy"])
+        self.assertEqual(newest["social"], [])
+
+
+class TabNewest(unittest.TestCase):
+    """A tab's count carries its newest conversations, for a phone's card and a desktop's tab order."""
+
+    def setUp(self):
+        from contextlib import ExitStack
+
+        from suite.mail.tests.fake_mail_server import ACCOUNT as FAKE_ACCOUNT
+        from suite.mail.tests.fake_mail_server import FakeEmail, FakeMailServer
+
+        self.account = FAKE_ACCOUNT
+        self.server = FakeMailServer()
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(self.server.patched())
+        stack.enter_context(mock.patch.object(classification, "is_enabled", return_value=True))
+        stack.enter_context(
+            mock.patch.object(classification, "chosen_tabs", return_value=(True, classification.INBOX_TABS))
+        )
+        for id, at, sender, category in [
+            ("u1", "2026-11-01T09:00:00Z", "ann", Category.UPDATES),
+            ("u2", "2026-11-03T09:00:00Z", "bob", Category.UPDATES),
+            ("p1", "2026-11-04T09:00:00Z", "cy", None),
+        ]:
+            self.server.add(
+                FakeEmail(
+                    id=id,
+                    thread_id=f"T{id}",
+                    received_at=at,
+                    mailbox_ids={"inbox": True},
+                    keywords={category.keyword: True} if category else {},
+                    sender=(sender.title(), f"{sender}@example.test"),
+                )
+            )
+
+    def tab(self, category: str) -> dict:
+        return next(
+            tab for tab in mail_api.get_tab_counts(self.account, "inbox") if tab["category"] == category
+        )
+
+    def test_a_tab_names_its_newest_conversations_newest_first(self):
+        newest = self.tab("updates")["newest"]
+
+        self.assertEqual([mail["from_email"] for mail in newest], ["bob@example.test", "ann@example.test"])
+        self.assertEqual(
+            newest[0],
+            {"received_at": "2026-11-03T09:00:00Z", "from_name": "Bob", "from_email": "bob@example.test"},
+        )
+
+    def test_primary_has_no_card(self):
+        self.assertEqual(self.tab("primary")["newest"], [])
+
+    def test_a_tab_with_no_mail_names_none(self):
+        self.assertEqual(self.tab("social")["newest"], [])
 
 
 class ChosenInboxTabs(unittest.TestCase):
