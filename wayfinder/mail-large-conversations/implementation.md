@@ -111,3 +111,13 @@ Until stage 4 the list's rows still carry a skeleton per message, so the list an
 - Past 500 messages it asks first: the newest 500 (the default), the oldest 500, or a range of dates holding 1 to 500; the printout's header says which, "Messages 2,501–3,000 of 3,000" (`utils/printSelection.ts`).
 - Each body is cleaned as the reader cleans it, quoted trail trimmed, and drawn in a shadow root of its own (`components/PrintedBody.vue`): its styles, scripts and fixed boxes reach no other message or the page. Remote images stay blocked except in the reader's own mail.
 - 500 messages print in 1.6 s in the unit test environment (jsdom); the test holds it under 5 s.
+
+## Not done yet: stage 4 rows and the browser's actions
+
+Stage 4's server half is in place (`act_on_conversations`, `undo_conversation_action`, tested against every action). Still to do, as one change, after stages 1–3 have run on the affected site:
+
+- Rows: compute `participants` (first 10, first-writer order, as `utils/participants.ts` does), `participant_count`, `message_count`, `latest_received_at`, `lone_sender`, `folders`, `can_archive`, `can_unarchive` and `draft_ids` on the server, keep the draft content in Drafts, and drop `messages` from rows, holding each row under 3 KB.
+- Browser: every action in `useThreadActions.ts`, `UnifiedFolderView.vue` and `MailRowActions` sends `thread_ids` to `conversations.act` and undoes with its token; `policy.ts` patches rows by thread id; the client-side id expansion goes (B26, B30), and the readers of `row.messages` (`threadStacks.ts`, `receivedMail.ts`, `draftsInList.ts`, `useKeptRead.ts`, `threadSummary.ts`, `selectActions.ts`, `MailListItem.vue`, `StackListItem.vue`) read the new fields.
+- Until then a row carries a skeleton per message: the list read is bounded by JMAP calls, but its answer grows with the conversation (1.8 MB for the affected Inbox).
+
+The Playwright checks of stage 2 (open with no request after prefetch; the 200-unread fold) and the e2e mail flows have not been run: they need a built frontend and a running site.
