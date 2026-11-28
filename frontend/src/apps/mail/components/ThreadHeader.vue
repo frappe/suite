@@ -254,7 +254,7 @@ import type { Mail, MailboxData } from '@/apps/mail/types'
 import { getIcon, getMailboxName, isMac } from '@/apps/mail/utils'
 import { injectAccountScope } from '@/apps/mail/utils/accountScope'
 import { useScreenSize } from '@/apps/mail/utils/composables'
-import { folderTicks } from '@/apps/mail/utils/folderTicks'
+import { filedOf, folderTicks } from '@/apps/mail/utils/folderTicks'
 import { canMoveToMailbox, commonMailboxIds } from '@/apps/mail/utils/mailboxTargets'
 import { archivable, holdsReceivedMail, unarchivable } from '@/apps/mail/utils/receivedMail'
 import { GROUP_LINE } from '@/apps/mail/utils/toolbarGroups'
@@ -554,7 +554,7 @@ const fileableFolders = computed(() =>
 const folderOptions = computed(() => {
   const mails = (thread ?? []).filter((mail: Mail) => mail.id)
   const ticks = folderTicks(
-    [mails],
+    [filedOf(mails)],
     fileableFolders.value.map((m) => m.id),
   )
   return fileableFolders.value.map((mailbox, i) => {

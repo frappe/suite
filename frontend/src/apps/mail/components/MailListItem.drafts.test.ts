@@ -63,13 +63,19 @@ const draft = fromPartial<Mail>({
   mailboxes: [],
 })
 const received = fromPartial<Mail>({ name: 'm1', id: 'm1', from_email: 'dana@example.com' })
+// The row of a conversation of these messages, as the server sums it up in Drafts: its newest draft
+// in full.
 const row = (messages: Mail[]) =>
   fromPartial<Thread>({
     ...draft,
     thread_id: 't1',
     seen: 1,
     received_at: '2026-11-06T10:00:00Z',
-    messages,
+    participants: [],
+    filed_in: [],
+    message_count: messages.length,
+    draft_ids: messages.flatMap((m) => (m.draft ? [m.id] : [])),
+    draft_message: messages.findLast((m) => m.draft),
   })
 
 const mounted: ReturnType<typeof createApp>[] = []

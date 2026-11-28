@@ -1,4 +1,4 @@
-import type { Mail, Recipient, ThreadParticipant } from '@/apps/mail/types'
+import type { Recipient, Thread, ThreadParticipant } from '@/apps/mail/types'
 
 // Past this many names the middle of the list is dropped for an ellipsis, keeping the
 // thread's first sender and its two most recent — the ends identify a conversation.
@@ -6,66 +6,22 @@ const MAX_PARTICIPANTS_SHOWN = 3
 
 /**
  * Everyone who has written in a thread, in the order they first wrote, de-duplicated by name and
- * address. This is what the list row names, in place of the latest message's sender alone: a thread
- * you have replied to led with your own name, which read as though you had started it.
+ * address, with the account's own addresses (`ownEmails`, lowercased) marked as the user. This is
+ * what the list row names, in place of the latest message's sender alone: a thread you have replied
+ * to led with your own name, which read as though you had started it.
  *
- * It is derived here rather than served alongside the row because a row already carries its whole
- * conversation (see serialize_thread) — the names are in hand, and a second copy of them could only
- * disagree. Should the list payload ever be trimmed to one message per row, this moves back to the
- * server, which is the only thing that would still know the cast.
- *
- * De-duplicating by address alone hid everyone behind a relay. Discourse, GitHub, Jira and the like
- * send every writer through one envelope address and put the person in the display name, so a forum
- * thread five people had posted in was named after whoever posted first, its cast reachable only by
- * opening it. On such a thread the address is transport and the name is the identity, which is why
- * both make the key. The cost is that one writer whose client varies their display name ("Bob", "Bob
- * Smith") takes two places in the row; correspondence rarely does this, and a name that is wrong is
- * worse than a name repeated.
- *
- * A message carrying no display name is not taken for a second writer: it would be shown as the bare
- * address, sat next to the names from that same address. It falls in with whoever else has written
- * from there — and where it arrives first, the first name to follow adopts its entry, so the row
- * reads "Umair" rather than "noreply@discuss.frappe.io, Umair".
- *
- * `ownEmails` is the account's own addresses, lowercased; the entries it matches are the ones the row
- * says "me" for. A search's row names its match's sender rather than the conversation's people
- * (see MailListItem).
+ * The server works the cast out, as a row no longer carries its conversation (see participants_of in
+ * suite/mail/row_summary.py, which says why the name and address both make the key). A search's row
+ * names its match's sender rather than the conversation's people (see MailListItem).
  */
 export const threadParticipants = (
-  messages: Mail[] | undefined,
+  row: Pick<Thread, 'participants'>,
   ownEmails: Set<string>,
-): ThreadParticipant[] => {
-  const participants: ThreadParticipant[] = []
-  const seen = new Set<string>()
-  const addresses = new Set<string>()
-
-  for (const message of messages ?? []) {
-    const email = (message.from_email ?? '').trim()
-    if (!email) continue
-
-    const address = email.toLowerCase()
-    const name = (message.from_name ?? '').trim()
-    const key = `${address}|${name.toLowerCase()}`
-    if (seen.has(key)) continue
-
-    if (!name) {
-      if (addresses.has(address)) continue
-    } else {
-      const unnamed = participants.find((p) => !p.name && p.email.toLowerCase() === address)
-      if (unnamed) {
-        unnamed.name = name
-        seen.add(key)
-        continue
-      }
-    }
-
-    seen.add(key)
-    addresses.add(address)
-    participants.push({ name, email, is_self: ownEmails.has(address) })
-  }
-
-  return participants
-}
+): ThreadParticipant[] =>
+  row.participants.map((participant) => ({
+    ...participant,
+    is_self: ownEmails.has(participant.email.toLowerCase()),
+  }))
 
 const getFirstAlphabet = (str?: string) => str?.match(/\p{L}/u)?.[0]
 

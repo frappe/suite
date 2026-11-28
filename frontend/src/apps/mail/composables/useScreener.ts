@@ -5,6 +5,7 @@ import { api, client, type InputOf } from '@/api'
 import { userStore } from '@/apps/mail/stores/user'
 import { afterUndoing, raiseToast } from '@/apps/mail/utils'
 import { useUndo } from '@/apps/mail/utils/composables'
+import { undoActed, type Acted } from '@/apps/mail/utils/conversationActs'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
@@ -261,13 +262,17 @@ const createShared = () => {
   }
 
   /**
-   * Marks the senders spam and moves everything of theirs that was waiting to Junk, along with
-   * `mails` — the rest of what is being junked with them, saved as it was so Undo puts it back
-   * exactly. Says whether it landed.
+   * Marks the senders spam and moves everything of theirs that was waiting to Junk, along with the
+   * rest of what is being junked with them: `mails`, saved as they were so Undo puts them back
+   * exactly, or the conversations `junking` sends to Junk, whose Undo does. Says whether it landed.
    */
   const deny = async (
     emails: string[],
-    { account = store.accountId, mails = [] }: { account?: string; mails?: SavedMail[] } = {},
+    {
+      account = store.accountId,
+      mails = [],
+      junking,
+    }: { account?: string; mails?: SavedMail[]; junking?: () => Promise<Acted> } = {},
   ) => {
     decide(account, emails)
     // Puts back all of it once it has landed: the senders' rule and waiting mail, and the rest as it
@@ -278,9 +283,14 @@ const createShared = () => {
         await client.mutation(api.mail.screener.reject, { account, from_emails: emails }),
       ).flat()
       const rest = mails.filter((mail) => !junked.includes(mail.id))
+      let acted: Acted | undefined
       putBack = () =>
         Promise.all([
-          reverseVerdict(account, emails, junked),
+          // The conversations first: what the verdict junked was junk when they were, and goes back
+          // to being so before the verdict lets it go.
+          (acted ? undoActed(acted) : Promise.resolve()).then(() =>
+            reverseVerdict(account, emails, junked),
+          ),
           // Behind any Undo's inverse still to be sent, which would overturn it.
           rest.length &&
             afterUndoing(() =>
@@ -291,6 +301,7 @@ const createShared = () => {
       // counts what else of theirs is in the Inbox — mail from before screening, say. Should it fail,
       // the Junk did only half its work: it is taken back whole, and fails as a whole.
       try {
+        acted = await junking?.()
         const blocked = await client.mutation(api.mail.screening.block, {
           account,
           from_emails: emails,

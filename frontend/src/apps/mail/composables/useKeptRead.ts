@@ -69,7 +69,7 @@ export function useKeptRead({
         held.seen === row.seen &&
         held.flagged === row.flagged &&
         held.received_at === row.received_at &&
-        held.messages?.length === row.messages?.length
+        held.message_count === row.message_count
       if (row.seen === 1 ? same : !held) continue
       next ??= new Map(kept.value)
       if (row.seen === 1) next.set(k, row)

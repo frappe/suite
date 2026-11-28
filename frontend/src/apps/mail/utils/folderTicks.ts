@@ -2,8 +2,10 @@
 // once, so one list of boxes says where it is and changes it, instead of separate Add To and Remove
 // From menus that each showed only half of it.
 
+/** Where a thread's copies are, and where one of them is and nowhere else (see row_summary.py). */
 interface Filed {
-  mailboxes: { mailbox_id: string }[]
+  folder_ids: string[]
+  sole_folder_ids: string[]
 }
 
 export interface FolderTick {
@@ -14,19 +16,27 @@ export interface FolderTick {
   removable: boolean
 }
 
-const isIn = (mail: Filed, id: string) => mail.mailboxes.some((m) => m.mailbox_id === id)
-
 /**
- * The ticks for `threads`, each given as its messages. A thread is in a folder while any of its
- * messages is, as a conversation is read: one you have answered has its replies in Sent, not the
- * Inbox, and asking for all of them left the Inbox half-ticked on every thread you had replied to.
+ * The ticks for `threads`. A thread is in a folder while any of its messages is, as a conversation
+ * is read: one you have answered has its replies in Sent, not the Inbox, and asking for all of them
+ * left the Inbox half-ticked on every thread you had replied to.
  */
-export const folderTicks = (threads: Filed[][], folders: string[]): FolderTick[] =>
+export const folderTicks = (threads: Filed[], folders: string[]): FolderTick[] =>
   folders.map((id) => {
-    const filed = threads.filter((mails) => mails.some((mail) => isIn(mail, id))).length
+    const filed = threads.filter((thread) => thread.folder_ids.includes(id)).length
     return {
       id,
       ticked: !filed ? 'none' : filed === threads.length ? 'all' : 'some',
-      removable: threads.flat().every((mail) => !isIn(mail, id) || mail.mailboxes.length > 1),
+      removable: threads.every((thread) => !thread.sole_folder_ids.includes(id)),
     }
   })
+
+/** A thread's filing read off its messages, for the open thread, which holds them. */
+export const filedOf = (mails: { mailboxes: { mailbox_id: string }[] }[]): Filed => ({
+  folder_ids: [...new Set(mails.flatMap((mail) => mail.mailboxes.map((m) => m.mailbox_id)))],
+  sole_folder_ids: [
+    ...new Set(
+      mails.flatMap((mail) => (mail.mailboxes.length === 1 ? [mail.mailboxes[0].mailbox_id] : [])),
+    ),
+  ],
+})

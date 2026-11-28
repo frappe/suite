@@ -73,7 +73,8 @@ const row = async () => {
     seen: 1,
     mailboxes: [],
     attachments: [],
-    messages: [],
+    participants: [],
+    filed_in: [],
     received_at: '2026-11-06T10:00:00Z',
   })
   const app = createApp(MailListItem, { mail, mailbox: 'in', accountId: 'a1', isSelected: false })

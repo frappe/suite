@@ -5398,6 +5398,13 @@ export type GetThreadsOutputAttachment = {
   location?: string | null
 }
 
+export type GetThreadsOutputBeforeDraft = {
+  from_name: string | null
+  from_email: string | null
+  preview: string
+  recipients: Array<GetThreadsOutputRecipient>
+}
+
 export type GetThreadsOutputCopy = {
   name: string
   id: string
@@ -5502,7 +5509,6 @@ export type GetThreadsOutputThread = {
   preview: string
   recipients: Array<GetThreadsOutputRecipient>
   attachments: Array<GetThreadsOutputAttachment>
-  messages: Array<GetThreadsOutputMessage>
   user_image?: string | null
   participants: Array<GetThreadsOutputParticipant>
   participant_count: number
@@ -5516,6 +5522,7 @@ export type GetThreadsOutputThread = {
   can_archive: 0 | 1
   can_unarchive: 0 | 1
   draft_ids: Array<string>
+  before_draft?: GetThreadsOutputBeforeDraft | null
   draft_message?: GetThreadsOutputMessage | null
 }
 
@@ -5573,6 +5580,13 @@ export type GetUnifiedThreadsOutputAttachment = {
   charset?: string | null
   language?: string | null
   location?: string | null
+}
+
+export type GetUnifiedThreadsOutputBeforeDraft = {
+  from_name: string | null
+  from_email: string | null
+  preview: string
+  recipients: Array<GetUnifiedThreadsOutputRecipient>
 }
 
 export type GetUnifiedThreadsOutputCopy = {
@@ -5679,7 +5693,6 @@ export type GetUnifiedThreadsOutputThread = {
   preview: string
   recipients: Array<GetUnifiedThreadsOutputRecipient>
   attachments: Array<GetUnifiedThreadsOutputAttachment>
-  messages: Array<GetUnifiedThreadsOutputMessage>
   user_image?: string | null
   participants: Array<GetUnifiedThreadsOutputParticipant>
   participant_count: number
@@ -5693,6 +5706,7 @@ export type GetUnifiedThreadsOutputThread = {
   can_archive: 0 | 1
   can_unarchive: 0 | 1
   draft_ids: Array<string>
+  before_draft?: GetUnifiedThreadsOutputBeforeDraft | null
   draft_message?: GetUnifiedThreadsOutputMessage | null
 }
 
@@ -6052,6 +6066,13 @@ export type SearchMailsOutputAttachment = {
   location?: string | null
 }
 
+export type SearchMailsOutputBeforeDraft = {
+  from_name: string | null
+  from_email: string | null
+  preview: string
+  recipients: Array<SearchMailsOutputRecipient>
+}
+
 export type SearchMailsOutputCopy = {
   name: string
   id: string
@@ -6156,7 +6177,6 @@ export type SearchMailsOutputSearchRow = {
   preview: string
   recipients: Array<SearchMailsOutputRecipient>
   attachments: Array<SearchMailsOutputAttachment>
-  messages: Array<SearchMailsOutputMessage>
   user_image?: string | null
   participants: Array<SearchMailsOutputParticipant>
   participant_count: number
@@ -6170,6 +6190,7 @@ export type SearchMailsOutputSearchRow = {
   can_archive: 0 | 1
   can_unarchive: 0 | 1
   draft_ids: Array<string>
+  before_draft?: SearchMailsOutputBeforeDraft | null
   draft_message?: SearchMailsOutputMessage | null
   match_copies: Array<SearchMailsOutputCopy>
 }

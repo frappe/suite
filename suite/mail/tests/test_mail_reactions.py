@@ -259,7 +259,7 @@ class ListRows(unittest.TestCase):
         self.assertEqual(row["preview"], "preview of m1")
         self.assertEqual(row["seen"], 1)
         self.assertEqual(row["subject"], "Re: Plans m1")
-        self.assertEqual([m["id"] for m in row["messages"]], ["m1"])
+        self.assertEqual(row["message_count"], 1)
 
     def reaction_to_sent_mail(self, **reaction) -> list[dict]:
         return [

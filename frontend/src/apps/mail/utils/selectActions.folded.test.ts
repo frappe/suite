@@ -9,7 +9,8 @@ import { foldedToolbar, selectActions, type SelectHandlers } from './selectActio
 // One read, unstarred, unpinned mail ticked in an Inbox, with both filing menus on offer.
 const folded = () => {
   const row = fromPartial<Thread>({
-    messages: [],
+    holds_received: 1,
+    can_archive: 1,
     mailboxes: [],
     seen: 1,
     flagged: 0,

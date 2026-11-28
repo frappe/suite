@@ -129,15 +129,30 @@ class ConversationActions(ActionTestCase):
         self.assertEqual(acted["ids"], ["ana1"])
         self.assertEqual(set(self.server.emails), {"mine", "mine-in", "ana2", "draft"})
 
-    def test_a_folder_is_added_to_every_copy_and_taken_off_those_in_it(self):
+    def test_a_folder_is_added_to_every_copy_but_drafts_and_taken_off_those_in_it(self):
         self.act("add_to_folder", mailbox="receipts")
-        self.assertTrue(all("receipts" in self.folders(id) for id in self.server.emails))
+        self.assertEqual(
+            {id for id in self.server.emails if "receipts" in self.folders(id)},
+            {"ana1", "mine", "mine-in", "ana2"},
+        )
 
         self.server.emails["mine"].mailbox_ids.pop("receipts")
         acted = self.act("remove_from_folder", mailbox="receipts")
 
         self.assertNotIn("mine", acted["ids"])
         self.assertFalse(any("receipts" in self.folders(id) for id in self.server.emails))
+
+    def test_your_own_sent_mail_is_never_added_to_the_archive(self):
+        acted = self.act("add_to_folder", view="receipts", mailbox="archive")
+
+        self.assertNotIn("mine", acted["ids"])
+        self.assertIn("ana1", acted["ids"])
+
+    def test_removing_from_a_folder_never_leaves_a_message_in_none(self):
+        acted = self.act("remove_from_folder", mailbox="inbox")
+
+        self.assertEqual(acted["ids"], [])
+        self.assertEqual(self.folders("ana1"), {"inbox"})
 
     def test_discarding_reaches_only_the_drafts(self):
         acted = self.act("discard", view="drafts")
@@ -185,7 +200,6 @@ class ConversationActions(ActionTestCase):
             self.assertEqual(screen.call_args.args[1:], (["ana@example.test"],))
             self.assertEqual(screen.call_args.kwargs, {"action": "Spam"})
         self.assertEqual(self.folders("ana2"), {"junk"})
-
 
     def test_undoing_an_unsnooze_has_the_conversation_wait_again_until_its_time(self):
         until = minutes_after(now_utc_z(), 24 * 60)

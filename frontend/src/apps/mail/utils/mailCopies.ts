@@ -1,4 +1,4 @@
-import type { Mail, MailCopy, Thread } from '@/apps/mail/types'
+import type { Mail, MailCopy } from '@/apps/mail/types'
 
 /**
  * A message together with the other copies of it the account holds.
@@ -48,39 +48,3 @@ export const mailCopyIds = (mail: Mail): string[] => mailCopies(mail).map((copy)
 
 /** The same, as Mail Message document names — what deletes are addressed by. */
 export const mailCopyNames = (mail: Mail): string[] => mailCopies(mail).map((copy) => copy.name)
-
-/**
- * The mail ids a list row's star, or any action naming no message of its own, should carry.
- *
- * A row stands for one representative message (see serialize_thread) — and in Sent, for a mail you
- * sent yourself, that is the copy the pane does *not* render. Acting on it alone leaves the row and
- * the open thread disagreeing about the same message: starred in the list, hollow in the pane.
- */
-export const rowMailIds = (thread: Thread): string[] => {
-  const shown = (thread.messages ?? []).find((mail) => mailCopyIds(mail).includes(thread.id))
-  return shown ? mailCopyIds(shown) : [thread.id]
-}
-
-/**
- * The mail ids pinning or unpinning a conversation carries: all of them, since the pin is the
- * conversation's. The server keeps to those in the Inbox when pinning (see suite/mail/pins.py).
- */
-export const threadPinIds = (thread: Thread): string[] =>
-  thread.messages?.length ? thread.messages.flatMap(mailCopyIds) : [thread.id]
-
-/**
- * The mail ids starring or unstarring a whole thread carries. A thread is starred while any message
- * in it is (as the Starred folder reads it), so unstarring clears every starred message — clearing
- * only the row's own left the thread in Starred, starred by an older message. Starring marks the
- * row's own message alone: marking them all filled every message's star in the open thread.
- */
-export const threadStarIds = (thread: Thread, flagged: boolean): string[] => {
-  if (flagged) return rowMailIds(thread)
-  // Every copy that is starred, hidden ones too: a message you sent yourself keeps a copy in Sent
-  // the thread does not show, and a star left on it kept the conversation in Starred.
-  const starred = (thread.messages ?? [])
-    .flatMap(mailCopies)
-    .filter((copy) => copy.flagged)
-    .map((copy) => copy.id)
-  return [...new Set([...rowMailIds(thread), ...starred])]
-}

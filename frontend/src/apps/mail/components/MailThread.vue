@@ -1022,6 +1022,7 @@ import type {
   MailCopy,
   Recipient,
   ScreenedAddress,
+  Thread,
 } from '@/apps/mail/types'
 import {
   analyzeRemoteAssets,
@@ -1093,7 +1094,7 @@ const {
   threadID,
   threads,
   threadsLoading,
-  messages,
+  listed,
   canGoNext,
   returned,
   noReply,
@@ -1113,7 +1114,8 @@ const {
   threads: string[]
   // The list those ids come from is still on its way (see ThreadHeader).
   threadsLoading?: boolean
-  messages?: Mail[]
+  // The conversation's row as the list holds it: read again, it has the conversation read again.
+  listed?: Thread
   // The message to open on, for a search: its newest match (see scrollToLanding).
   landOn?: string
   canGoNext?: boolean
@@ -2082,7 +2084,7 @@ watch(
 // The list read again (a push, a poll, a write): the conversation is read again with it, and synced
 // in place when it lands.
 watch(
-  () => messages,
+  () => listed,
   () => threadID && !beside && void conversation.refetch().catch(() => {}),
 )
 watch(foldersIn, (landed) => {

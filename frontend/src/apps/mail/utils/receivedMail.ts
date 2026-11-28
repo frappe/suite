@@ -45,16 +45,22 @@ export const unarchivable = (
     (mail) => !mail.draft && mail.mailboxes.some((mailbox) => mailbox.mailbox_id === boxes.archive),
   )
 
+/** A row's folders: those the mail you received is in, or your own mail's (see described_folders). */
+type Described<F> = { filed_in: F[]; holds_received: 0 | 1 }
+
 /**
  * The folders the mail you received is in, apart from the usual places — the Inbox, Sent and Drafts —
  * and the list being shown: what a Sent or Starred row's tags say, the row standing for the
  * conversation rather than for its own message (in Sent, your reply, which is never filed away).
  */
 export const receivedFolders = <F extends { mailbox_id: string }>(
-  mails: (Filed & { mailboxes: F[] })[],
+  row: Described<F>,
   boxes: { sent?: string; inbox?: string; drafts?: string },
   shown: string,
-): F[] => foldersOf(mails, boxes.sent, [boxes.inbox, boxes.sent, boxes.drafts, shown])
+): F[] =>
+  row.filed_in.filter(
+    (folder) => ![boxes.inbox, boxes.sent, boxes.drafts, shown].includes(folder.mailbox_id),
+  )
 
 /**
  * Where a search result's conversation is: the folders the mail you received is in, the Inbox
@@ -62,29 +68,11 @@ export const receivedFolders = <F extends { mailbox_id: string }>(
  * own mail, where it is the one answer.
  */
 export const searchFolders = <F extends { mailbox_id: string }>(
-  mails: (Filed & { mailboxes: F[] })[],
+  row: Described<F>,
   boxes: { sent?: string; drafts?: string },
 ): F[] =>
-  foldersOf(
-    mails,
-    boxes.sent,
-    holdsReceivedMail(mails, boxes.sent) ? [boxes.sent, boxes.drafts] : [boxes.drafts],
+  row.filed_in.filter(
+    (folder) =>
+      folder.mailbox_id !== boxes.drafts &&
+      (!row.holds_received || folder.mailbox_id !== boxes.sent),
   )
-
-const foldersOf = <F extends { mailbox_id: string }>(
-  mails: (Filed & { mailboxes: F[] })[],
-  sent: string | undefined,
-  skipped: (string | undefined)[],
-): F[] => {
-  // A conversation of nothing but your own mail has no received mail to describe: then it is your
-  // sent mail that says where you filed it.
-  const described = holdsReceivedMail(mails, sent)
-    ? mails.filter((mail) => isReceived(mail, sent))
-    : mails.filter((mail) => !mail.draft)
-  const folders = new Map<string, F>()
-  for (const mail of described)
-    for (const folder of mail.mailboxes)
-      if (!skipped.includes(folder.mailbox_id) && !folders.has(folder.mailbox_id))
-        folders.set(folder.mailbox_id, folder)
-  return [...folders.values()]
-}

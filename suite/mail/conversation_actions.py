@@ -8,7 +8,8 @@ reaches, by the rules the browser used to apply:
   (`suite.mail.filing`): sent mail keeps Sent, a draft stays in Drafts;
 - starring marks the row's own message, and unstarring clears every starred copy;
 - deleting forever reaches the copies in the folder it is done from, removing from a folder the
-  copies in that folder, and discarding the drafts.
+  copies in that folder and another, adding to one every copy but the drafts (your own mail never to
+  the Inbox or Archive), and discarding the drafts.
 
 A search acts on its matched messages, not on conversations (D4): it names them by `ids`.
 
@@ -135,7 +136,7 @@ def reached_in_search(action: Action, messages: list[dict], mailbox: str | None)
     about one folder's mail or about drafts."""
 
     if action == "remove_from_folder":
-        return [message for message in messages if in_folder(message, mailbox)]
+        return [message for message in messages if removable_from(message, mailbox)]
     if action == "discard":
         return [message for message in messages if message.get("draft")]
     return messages
@@ -184,10 +185,30 @@ def reached_by(
     if action == "delete":
         return [message for message in messages if in_view(message, view, mailboxes)]
     if action == "remove_from_folder":
-        return [message for message in messages if in_folder(message, mailbox)]
+        return [message for message in messages if removable_from(message, mailbox)]
+    if action == "add_to_folder":
+        return [message for message in messages if addable_to(message, mailbox, mailboxes)]
     if action == "discard":
         return [message for message in messages if message.get("draft")]
     return messages
+
+
+def removable_from(message: dict, mailbox: str | None) -> bool:
+    """Whether a folder can let go of a message: it is there, and somewhere else too."""
+
+    return in_folder(message, mailbox) and len(message["mailboxes"]) > 1
+
+
+def addable_to(message: dict, mailbox: str | None, mailboxes: list[dict]) -> bool:
+    """Whether a message can be added to a folder: never a draft, and into the Inbox or Archive,
+    which are for mail you received, never your own (suite.mail.filing)."""
+
+    roles = {(m.get("role") or "").lower(): m["id"] for m in mailboxes}
+    if message.get("draft"):
+        return False
+    return mailbox not in (roles.get("inbox"), roles.get("archive")) or is_received(
+        message, roles.get("sent")
+    )
 
 
 def by_thread(messages: list[dict]) -> dict[str, list[dict]]:

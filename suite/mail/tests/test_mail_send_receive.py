@@ -80,7 +80,7 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
     def test_reply_keeps_the_thread(self):
         subject = f"Thread {unique_name('subject')}"
         thread = self.deliver_mail(self.sender, self.receiver, subject=subject)
-        original = thread["messages"][-1]
+        original = self.row_message(self.receiver, thread)
 
         with self.set_user(self.receiver.email):
             reply = create_mail(
@@ -115,7 +115,7 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
                 (
                     t
                     for t in self.get_inbox_threads(self.receiver)
-                    if t["subject"] == subject and len(t["messages"]) > 1
+                    if t["subject"] == subject and t["message_count"] > 1
                 ),
                 None,
             ),
@@ -176,7 +176,7 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
 
             submitted = update_draft_mail(
                 account=self.sender_account,
-                id=edited["messages"][-1]["id"],
+                id=edited["id"],
                 from_email=self.sender.email,
                 to=[{"email": self.receiver.email}],
                 cc=[],
@@ -231,7 +231,7 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
             timeout=60,
             message="Attachment mail did not arrive.",
         )
-        message = thread["messages"][-1]
+        message = self.row_message(self.receiver, thread)
         attachments = message["attachments"]
         self.assertEqual([a["filename"] for a in attachments], ["note.txt"])
 
@@ -302,7 +302,7 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
             timeout=60,
             message="The forwarded attachment did not arrive.",
         )
-        returned = arrived["messages"][-1]["attachments"]
+        returned = self.row_message(self.sender, arrived)["attachments"]
         self.assertEqual([a["filename"] for a in returned], ["note.txt"])
         with self.set_user(self.sender.email):
             self.assertEqual(
@@ -311,7 +311,7 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
 
     def test_reply_factories_and_delete(self):
         thread = self.deliver_mail(self.sender, self.receiver)
-        message = thread["messages"][-1]
+        message = self.row_message(self.receiver, thread)
 
         with self.set_user(self.receiver.email):
             doc = frappe.get_doc("Mail Message", message["name"])

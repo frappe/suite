@@ -7289,6 +7289,21 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
             title: 'Attachment',
             type: 'object',
           },
+          BeforeDraft: {
+            properties: {
+              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
+              from_email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Email' },
+              preview: { title: 'Preview', type: 'string' },
+              recipients: {
+                items: { $ref: '#/$defs/Recipient' },
+                title: 'Recipients',
+                type: 'array',
+              },
+            },
+            required: ['from_name', 'from_email', 'preview', 'recipients'],
+            title: 'BeforeDraft',
+            type: 'object',
+          },
           Copy: {
             properties: {
               name: { title: 'Name', type: 'string' },
@@ -7508,7 +7523,6 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
                 title: 'Attachments',
                 type: 'array',
               },
-              messages: { items: { $ref: '#/$defs/Message' }, title: 'Messages', type: 'array' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
               participants: {
                 items: { $ref: '#/$defs/Participant' },
@@ -7533,6 +7547,7 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
               can_archive: { enum: [0, 1], title: 'Can Archive', type: 'integer' },
               can_unarchive: { enum: [0, 1], title: 'Can Unarchive', type: 'integer' },
               draft_ids: { items: { type: 'string' }, title: 'Draft Ids', type: 'array' },
+              before_draft: { anyOf: [{ $ref: '#/$defs/BeforeDraft' }, { type: 'null' }] },
               draft_message: { anyOf: [{ $ref: '#/$defs/Message' }, { type: 'null' }] },
             },
             required: [
@@ -7551,7 +7566,6 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
               'preview',
               'recipients',
               'attachments',
-              'messages',
               'participants',
               'participant_count',
               'message_count',
@@ -7632,6 +7646,21 @@ export const operationGetUnifiedThreads: Validators<
             title: 'Attachment',
             type: 'object',
           },
+          BeforeDraft: {
+            properties: {
+              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
+              from_email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Email' },
+              preview: { title: 'Preview', type: 'string' },
+              recipients: {
+                items: { $ref: '#/$defs/Recipient' },
+                title: 'Recipients',
+                type: 'array',
+              },
+            },
+            required: ['from_name', 'from_email', 'preview', 'recipients'],
+            title: 'BeforeDraft',
+            type: 'object',
+          },
           Copy: {
             properties: {
               name: { title: 'Name', type: 'string' },
@@ -7851,7 +7880,6 @@ export const operationGetUnifiedThreads: Validators<
                 title: 'Attachments',
                 type: 'array',
               },
-              messages: { items: { $ref: '#/$defs/Message' }, title: 'Messages', type: 'array' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
               participants: {
                 items: { $ref: '#/$defs/Participant' },
@@ -7876,6 +7904,7 @@ export const operationGetUnifiedThreads: Validators<
               can_archive: { enum: [0, 1], title: 'Can Archive', type: 'integer' },
               can_unarchive: { enum: [0, 1], title: 'Can Unarchive', type: 'integer' },
               draft_ids: { items: { type: 'string' }, title: 'Draft Ids', type: 'array' },
+              before_draft: { anyOf: [{ $ref: '#/$defs/BeforeDraft' }, { type: 'null' }] },
               draft_message: { anyOf: [{ $ref: '#/$defs/Message' }, { type: 'null' }] },
             },
             required: [
@@ -7894,7 +7923,6 @@ export const operationGetUnifiedThreads: Validators<
               'preview',
               'recipients',
               'attachments',
-              'messages',
               'participants',
               'participant_count',
               'message_count',
@@ -8536,6 +8564,21 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
             title: 'Attachment',
             type: 'object',
           },
+          BeforeDraft: {
+            properties: {
+              from_name: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Name' },
+              from_email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'From Email' },
+              preview: { title: 'Preview', type: 'string' },
+              recipients: {
+                items: { $ref: '#/$defs/Recipient' },
+                title: 'Recipients',
+                type: 'array',
+              },
+            },
+            required: ['from_name', 'from_email', 'preview', 'recipients'],
+            title: 'BeforeDraft',
+            type: 'object',
+          },
           Copy: {
             properties: {
               name: { title: 'Name', type: 'string' },
@@ -8755,7 +8798,6 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
                 title: 'Attachments',
                 type: 'array',
               },
-              messages: { items: { $ref: '#/$defs/Message' }, title: 'Messages', type: 'array' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
               participants: {
                 items: { $ref: '#/$defs/Participant' },
@@ -8780,6 +8822,7 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
               can_archive: { enum: [0, 1], title: 'Can Archive', type: 'integer' },
               can_unarchive: { enum: [0, 1], title: 'Can Unarchive', type: 'integer' },
               draft_ids: { items: { type: 'string' }, title: 'Draft Ids', type: 'array' },
+              before_draft: { anyOf: [{ $ref: '#/$defs/BeforeDraft' }, { type: 'null' }] },
               draft_message: { anyOf: [{ $ref: '#/$defs/Message' }, { type: 'null' }] },
               match_copies: {
                 items: { $ref: '#/$defs/Copy' },
@@ -8804,7 +8847,6 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
               'preview',
               'recipients',
               'attachments',
-              'messages',
               'participants',
               'participant_count',
               'message_count',

@@ -2,8 +2,8 @@ import { api, type OutputOf } from '@/api'
 import type { Attachment, Mail, Thread } from '@/apps/mail/types'
 
 type WireThread = OutputOf<typeof api.mail.threads.list>['rows'][number]
-// A row's message: its skeleton, with no content but a draft's in Drafts (see serialize_mail).
-type WireMessage = WireThread['messages'][number]
+// A message as a list sends it: a Drafts row's newest draft, in full (see serialize_mail).
+type WireMessage = NonNullable<WireThread['draft_message']>
 type SearchRow = OutputOf<typeof api.mail.messages.search>['rows'][number]
 function attachmentRow(value: NonNullable<WireMessage['attachments']>[number]): Attachment {
   return {
@@ -57,7 +57,32 @@ export function threadRow(row: WireThread | SearchRow, account: string): Thread 
     archive: row.archive ?? undefined,
     trash: row.trash ?? undefined,
     from_name: row.from_name ?? '',
-    messages: 'messages' in row ? row.messages.map(mailRow) : [],
+    participants: row.participants.map((participant) => ({ ...participant })),
+    filed_in: row.filed_in.map((mailbox) => ({
+      ...mailbox,
+      mailbox_name: mailbox.mailbox_name ?? '',
+    })),
+    draft_message: 'draft_message' in row && row.draft_message ? mailRow(row.draft_message) : null,
+    before_draft:
+      'before_draft' in row && row.before_draft
+        ? {
+            ...row.before_draft,
+            from_name: row.before_draft.from_name ?? '',
+            from_email: row.before_draft.from_email ?? '',
+            recipients: row.before_draft.recipients.map((recipient) => ({ ...recipient })),
+          }
+        : null,
+    match_copies:
+      'match_copies' in row
+        ? row.match_copies.map((copy) => ({
+            ...copy,
+            from_name: copy.from_name ?? '',
+            mailboxes: copy.mailboxes.map((mailbox) => ({
+              ...mailbox,
+              mailbox_name: mailbox.mailbox_name ?? '',
+            })),
+          }))
+        : undefined,
     mailboxes: row.mailboxes.map((mailbox) => ({
       ...mailbox,
       mailbox_name: mailbox.mailbox_name ?? '',

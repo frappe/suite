@@ -163,6 +163,13 @@ class Participant(TypedDict):
     email: str
 
 
+class BeforeDraft(TypedDict):
+    from_name: str | None
+    from_email: str | None
+    preview: str
+    recipients: list[Recipient]
+
+
 class Thread(Copy, AccountTag):
     # The message the folder's query listed the row by.
     match_id: NotRequired[str]
@@ -187,7 +194,6 @@ class Thread(Copy, AccountTag):
     preview: str
     recipients: list[Recipient]
     attachments: list[Attachment]
-    messages: list[Message]
     user_image: NotRequired[str | None]
     # What the row says of its messages (see suite.mail.row_summary).
     participants: list[Participant]
@@ -202,6 +208,8 @@ class Thread(Copy, AccountTag):
     can_archive: Flag
     can_unarchive: Flag
     draft_ids: list[str]
+    # Of a row led by a draft: what it says once the draft is discarded, from the message before.
+    before_draft: NotRequired[BeforeDraft | None]
     # In Drafts, the row's newest draft in full: it opens its composer from the list.
     draft_message: NotRequired[Message | None]
 

@@ -222,7 +222,31 @@ export interface Thread {
   remind_at?: string | null
   attachments: Attachment[]
   user_image?: string
-  messages: Mail[]
+  /**
+   * What the row says of its messages, which it doesn't carry (see suite/mail/row_summary.py):
+   * everyone who wrote, in the order they first wrote, the first ten of them.
+   */
+  participants: Omit<ThreadParticipant, 'is_self'>[]
+  participant_count: number
+  message_count: number
+  latest_received_at: string | null
+  /** `name|address`, lowercased, of a conversation one sender wrote alone: what a stack goes by. */
+  lone_sender: string | null
+  /** The folders the mail you received is in, or your own mail's where there is no other. */
+  filed_in: Mailbox[]
+  /** Where any copy is, and where one is and nowhere else: what the Folders menu ticks. */
+  folder_ids: string[]
+  sole_folder_ids: string[]
+  holds_received: 0 | 1
+  can_archive: 0 | 1
+  can_unarchive: 0 | 1
+  draft_ids: string[]
+  /** Of a row led by a draft: what it says once the draft is discarded, from the message before. */
+  before_draft?: Pick<Thread, 'from_name' | 'from_email' | 'preview' | 'recipients'> | null
+  /** In Drafts, the row's newest draft in full: it opens its composer from the list. */
+  draft_message?: Mail | null
+  /** A search's: the copies of the message it found, which the row's actions reach (D4). */
+  match_copies?: MailCopy[]
 }
 export type MailboxData = import('../client/generated').GetMailboxesOutput[number]
 

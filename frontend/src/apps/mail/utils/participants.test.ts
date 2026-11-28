@@ -17,84 +17,19 @@ const participant = (name: string, email: string, is_self = false): ThreadPartic
   is_self,
 })
 
-const message = (from_name: string, from_email: string) =>
-  fromPartial<Mail>({ from_name, from_email })
-
 const own = new Set(['vibhav@frappe.io'])
 
+// Who wrote, in the order they first wrote, is worked out by the server (see test_row_summary.py);
+// the row marks which of them is the user.
 describe('threadParticipants', () => {
-  const names = (messages: Mail[]) => threadParticipants(messages, own).map((p) => p.name)
-
-  it('lists senders in the order they first wrote', () => {
-    const thread = [
-      message('Sarfaraz Shaikh', 'sarfaraz@frappe.io'),
-      message('Vibhav Katre', 'vibhav@frappe.io'),
-      message('Sarfaraz Shaikh', 'sarfaraz@frappe.io'),
-    ]
-    expect(names(thread)).toEqual(['Sarfaraz Shaikh', 'Vibhav Katre'])
-  })
-
-  it("flags the account's own addresses, however they are cased", () => {
-    const thread = [
-      message('Sarfaraz Shaikh', 'sarfaraz@frappe.io'),
-      message('Vibhav Katre', 'Vibhav@Frappe.io'),
-    ]
-    expect(threadParticipants(thread, own).map((p) => p.is_self)).toEqual([false, true])
-  })
-
-  it('keeps everyone writing from one relay address', () => {
-    // Discourse sends every poster through noreply@, carrying the poster in the display name.
-    const thread = [
-      message('Jay1987', 'noreply@discuss.frappe.io'),
-      message('M Umair Sayed', 'noreply@discuss.frappe.io'),
-      message('Jay1987', 'noreply@discuss.frappe.io'),
-    ]
-    expect(names(thread)).toEqual(['Jay1987', 'M Umair Sayed'])
-  })
-
-  it('treats one name written two ways as one writer', () => {
-    const thread = [
-      message('Jay1987', 'noreply@discuss.frappe.io'),
-      message('  jay1987 ', '  NoReply@Discuss.Frappe.io '),
-    ]
-    expect(names(thread)).toEqual(['Jay1987'])
-  })
-
-  it('does not take a nameless message for a second writer', () => {
-    // It would be shown as the bare address, sat next to the names from that same address.
-    const thread = [
-      message('Jay1987', 'noreply@discuss.frappe.io'),
-      message('', 'noreply@discuss.frappe.io'),
-    ]
-    expect(names(thread)).toEqual(['Jay1987'])
-  })
-
-  it('lets the first name adopt a nameless entry', () => {
-    const thread = [
-      message('', 'noreply@discuss.frappe.io'),
-      message('M Umair Sayed', 'noreply@discuss.frappe.io'),
-      message('Jay1987', 'noreply@discuss.frappe.io'),
-    ]
-    expect(names(thread)).toEqual(['M Umair Sayed', 'Jay1987'])
-  })
-
-  it('keeps a nameless sender named after their address', () => {
-    const thread = [message('', 'noreply@frappe.io'), message('', 'alerts@uptimerobot.com')]
-    expect(threadParticipants(thread, own).map((p) => p.email)).toEqual([
-      'noreply@frappe.io',
-      'alerts@uptimerobot.com',
-    ])
-  })
-
-  it('skips messages with no sender', () => {
-    expect(
-      names([message('Nobody', ''), message('Sarfaraz Shaikh', 'sarfaraz@frappe.io')]),
-    ).toEqual(['Sarfaraz Shaikh'])
-  })
-
-  it('has nothing to name for a row with no conversation behind it', () => {
-    // Search results are single messages; their rows fall back to the sender they carry.
-    expect(threadParticipants(undefined, own)).toEqual([])
+  it("marks the account's own addresses, however they are cased", () => {
+    const row = {
+      participants: [
+        { name: 'Sarfaraz Shaikh', email: 'sarfaraz@frappe.io' },
+        { name: 'Vibhav Katre', email: 'Vibhav@Frappe.io' },
+      ],
+    }
+    expect(threadParticipants(row, own).map((p) => p.is_self)).toEqual([false, true])
   })
 })
 
@@ -211,7 +146,12 @@ describe('threadAvatarLabel', () => {
       { type: 'To', email: 'sarfaraz@frappe.io', display_name: 'Sarfaraz Shaikh' },
     ],
   })
-  const label = (row: Mail) => threadAvatarLabel(threadParticipants([row], own), row, own)
+  const label = (row: Mail) =>
+    threadAvatarLabel(
+      threadParticipants({ participants: [{ name: row.from_name, email: row.from_email }] }, own),
+      row,
+      own,
+    )
 
   it('is of who a mail nobody has answered went to, as its picture is, not of the one who sent it', () => {
     expect(label(sent)).toBe('S')

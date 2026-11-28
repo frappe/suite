@@ -46,7 +46,7 @@
   "frontend/src/apps/mail/pages/UnifiedFolderView.vue": 4,
   "frontend/src/apps/mail/utils/index.ts": 1,
   "frontend/src/apps/mail/utils/quotedContentExtension.ts": 1,
-  "frontend/src/apps/mail/utils/useThreadActions.ts": 8,
+  "frontend/src/apps/mail/utils/useThreadActions.ts": 4,
   "frontend/src/apps/meet/components/AudioIndicator.vue": 7,
   "frontend/src/apps/meet/components/FloatingReactions.vue": 3,
   "frontend/src/apps/meet/components/JoinRequestNotifications.vue": 6,

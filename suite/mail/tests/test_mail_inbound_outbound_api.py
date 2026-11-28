@@ -116,7 +116,7 @@ class TestMailInboundOutboundAPI(StalwartIntegrationTestCase):
             timeout=60,
             message="Blob mail did not arrive.",
         )
-        blob_id = thread["messages"][-1]["attachments"][0]["blob_id"]
+        blob_id = self.row_message(self.client, thread)["attachments"][0]["blob_id"]
 
         with self.set_user(self.client.email), fake_request():
             self.assertEqual(bytes(fetch_blob(blob_id, as_bytes=True)), content)

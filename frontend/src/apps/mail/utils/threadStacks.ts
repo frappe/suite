@@ -7,8 +7,7 @@ import dayjs from '@/apps/mail/utils/dayjs'
 const MIN_STACK_SIZE = 3
 
 // The thread's lone sender — display name AND address — or null when more than one of either has
-// written in it. Search results are single messages with no conversation behind them, so their
-// sender is all there is to go on.
+// written in it, as the server works it out (see lone_sender_of in suite/mail/row_summary.py).
 //
 // The name is part of the identity, not decoration. A relay (a mailing list, Discourse, GitHub)
 // gives every writer the same address and rewrites the display name per original sender, so keying
@@ -17,29 +16,6 @@ const MIN_STACK_SIZE = 3
 // Burying distinct writers is worse than a longer list, so they stay apart. The cost is that
 // relays now rarely stack at all, since a run has to be three ADJACENT threads and a busy list
 // interleaves its senders; that is the intended trade.
-//
-// A blank name is not a name: bots that fill it on some messages and not others would otherwise
-// look like two writers.
-const loneSenderOf = (thread: Thread): string | null => {
-  const messages = thread.messages ?? []
-
-  const emails = new Set(
-    messages.map((m) => (m.from_email ?? '').trim().toLowerCase()).filter(Boolean),
-  )
-  if (emails.size > 1) return null
-
-  const names = new Set(
-    messages.map((m) => (m.from_name ?? '').trim().toLowerCase()).filter(Boolean),
-  )
-  if (names.size > 1) return null
-
-  const email = [...emails][0] || (thread.from_email ?? '').trim().toLowerCase()
-  if (!email) return null
-
-  const name = [...names][0] ?? (thread.from_name ?? '').trim().toLowerCase()
-  return `${name}|${email}`
-}
-
 /**
  * The stack identity of a thread, or null when it must never stack.
  *
@@ -69,7 +45,7 @@ export const stackKeyOf = (thread: Thread): string | null => {
   // Pinned or brought back so as to be seen: folding it into a pile would undo that.
   if (thread.pinned || thread.returned) return null
 
-  const sender = loneSenderOf(thread)
+  const sender = thread.lone_sender
   if (!sender) return null
 
   const day = dayjs(thread.received_at).format('YYYY-MM-DD')

@@ -49,7 +49,7 @@ export const forgetDraftInList = (account: string, threadId: string) =>
 interface Row {
   id: string
   thread_id: string
-  messages?: readonly { id: string }[]
+  draft_ids?: readonly string[]
 }
 
 /**
@@ -72,7 +72,6 @@ export const beginListRead = () => {
 /** The draft this row should show, unless the row holds it already. */
 export const draftInList = (account: string, row: Row): DraftInList | undefined => {
   const draft = drafts.get(key(account, row.thread_id))
-  if (!draft || row.id === draft.id || row.messages?.some((m) => m.id === draft.id))
-    return undefined
+  if (!draft || row.id === draft.id || row.draft_ids?.includes(draft.id)) return undefined
   return draft
 }

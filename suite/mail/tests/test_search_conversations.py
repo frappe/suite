@@ -76,15 +76,18 @@ class TestSearchConversations(UnitTestCase):
         self.assertEqual(row["preview"], "preview of r")
         # Dated when the match happened, not by the newer message after it.
         self.assertEqual(row["received_at"], REPLY["received_at"])
-        self.assertEqual([m["id"] for m in row["messages"]], ["q", "r", "l"])
+        self.assertEqual(row["message_count"], 3)
+        # Its actions reach the match alone (D4).
+        self.assertEqual([copy["id"] for copy in row["match_copies"]], ["r"])
 
     def test_a_match_outside_trash_leaves_the_trashed_mail_out(self):
         trashed = message("x", "2026-10-03T09:00:00Z", "trash")
         row = search([QUESTION, trashed, LATER], "q")
-        self.assertEqual([m["id"] for m in row["messages"]], ["q", "l"])
+        self.assertEqual(row["message_count"], 2)
 
     def test_a_match_in_trash_shows_the_conversation_as_trash_does(self):
         trashed = message("x", "2026-10-03T09:00:00Z", "trash")
         row = search([QUESTION, trashed, LATER], "x")
         self.assertEqual(row["match_id"], "x")
-        self.assertEqual([m["id"] for m in row["messages"]], ["x"])
+        self.assertEqual(row["message_count"], 1)
+        self.assertEqual([copy["id"] for copy in row["match_copies"]], ["x"])

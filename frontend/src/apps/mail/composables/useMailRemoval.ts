@@ -4,7 +4,6 @@ import { userStore } from '@/apps/mail/stores/user'
 import type { Mail, Thread } from '@/apps/mail/types'
 import { afterLanding, raiseOptimisticToast } from '@/apps/mail/utils'
 import { useUndo } from '@/apps/mail/utils/composables'
-import { resummariseRow } from '@/apps/mail/utils/threadSummary'
 
 interface MailThreadInstance {
   removeMailFromView: (mailId: string) => { emptied: boolean; rollback: () => void }
@@ -22,10 +21,6 @@ interface MailRemovalOptions {
   onEmptied: (mail: Mail) => void
   /** Drop the thread's row from the list. Returns a closure putting it back where it was. */
   removeRow: (mail: Mail, thread?: Thread) => () => void
-  /** The mailbox a row belongs to in this view, which dates it — see resummariseRow. */
-  viewMailbox?: (thread: Thread) => string | undefined
-  /** Whether that mailbox is Sent or Drafts, whose rows describe the message you wrote. */
-  outgoing?: () => boolean
   /** Runs once the forward request lands, after the sidebar counts are reloaded. */
   afterForward?: () => void
 }
@@ -39,8 +34,8 @@ interface MailRemovalOptions {
  * one commit:
  *
  * 1. the pane drops the message (removeMailFromView),
- * 2. the row drops it from its own `messages`, which is where its message count and its participants
- *    come from, and re-derives the summary fields describing the thread's latest message,
+ * 2. the row counts it out of its message count; the rest of what the row says of the conversation is
+ *    read again with the list once the change lands,
  * 3. if that was the thread's last message, the pane goes elsewhere and the row leaves the list.
  *
  * A failure puts all of it back. Undo, when the caller supplies `undoReq`, restores the server state and
@@ -52,8 +47,6 @@ export const useMailRemoval = ({
   mailThreadRef,
   onEmptied,
   removeRow,
-  viewMailbox,
-  outgoing,
   afterForward,
 }: MailRemovalOptions) => {
   const { mailboxes } = userStore()
@@ -75,22 +68,13 @@ export const useMailRemoval = ({
     }
 
     const thread = row(mail)
-    const mailIndex = thread?.messages?.findIndex((m: Mail) => m.id === mail.id) ?? -1
 
-    // Drop the mail from the row's own conversation and re-summarise it. Returns the inverse.
+    // The row counts one message fewer; what else it says of the conversation (its preview, its
+    // cast) is read again with the list once the change lands. Returns the inverse.
     const dropFromRow = () => {
-      if (!thread || mailIndex === -1) return () => {}
-      const index = thread.messages.findIndex((m: Mail) => m.id === mail.id)
-      if (index === -1) return () => {}
-      thread.messages.splice(index, 1)
-      const restoreSummary = resummariseRow(thread, {
-        mailbox: viewMailbox?.(thread),
-        outgoing: outgoing?.(),
-      })
-      return () => {
-        thread.messages.splice(mailIndex, 0, mail)
-        restoreSummary()
-      }
+      if (!thread || thread.message_count <= 1) return () => {}
+      thread.message_count -= 1
+      return () => void (thread.message_count += 1)
     }
 
     let restoreFromRow = dropFromRow()

@@ -380,7 +380,7 @@
           :thread-i-d="pane.id"
           :threads="threadIDs"
           :threads-loading="listState === 'loading'"
-          :messages="pane.row?.messages"
+          :listed="pane.row"
           :land-on="mailbox === 'search' ? pane.row?.match_id : undefined"
           :can-go-next="canGoNext"
           :returned="!!pane.row?.returned"
@@ -541,7 +541,6 @@ import {
   useGPrefix,
 } from '@/apps/mail/utils/listNavigation'
 import { commonMailboxIds } from '@/apps/mail/utils/mailboxTargets'
-import { archivable, holdsReceivedMail, unarchivable } from '@/apps/mail/utils/receivedMail'
 import { selectActions as buildSelectActions } from '@/apps/mail/utils/selectActions'
 import { snoozeChoices } from '@/apps/mail/utils/snoozeTimes'
 import { threadRow } from '@/apps/mail/utils/threadRows'
@@ -822,24 +821,17 @@ const handleThreadActions = (e: KeyboardEvent, key: string) => {
   // Archive (e): Archive and Unarchive share a place, so E does whichever it shows — and nothing
   // where neither has anything to do.
   const acted = threadRows.value.filter((t) => thread_ids.includes(t.thread_id))
-  const boxes = {
-    sent: store.mailboxIds.sent,
-    archive: store.mailboxIds.archive,
-    inbox: store.mailboxIds.inbox,
-  }
-  const messagesOf = (t: Thread) => (t.messages?.length ? t.messages : [t])
   if (key === 'e') {
     e.preventDefault()
-    if (acted.some((t) => archivable(messagesOf(t), boxes))) return handleArchiveThreads(thread_ids)
-    if (acted.some((t) => unarchivable(messagesOf(t), boxes)))
-      return handleUnarchiveThreads(thread_ids)
+    if (acted.some((t) => t.can_archive)) return handleArchiveThreads(thread_ids)
+    if (acted.some((t) => t.can_unarchive)) return handleUnarchiveThreads(thread_ids)
     return
   }
 
   // Mark as junk (!): only mail you received is junked.
   if (key === '!') {
     e.preventDefault()
-    if (!acted.some((t) => holdsReceivedMail(messagesOf(t), store.mailboxIds.sent))) return
+    if (!acted.some((t) => t.holds_received)) return
     return junkOrDeleteThreads(thread_ids, true)
   }
 }

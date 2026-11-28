@@ -356,7 +356,7 @@ def list_filter(filter_by: str | None, skip: tuple[str, ...] = ()) -> dict | Non
 
 def summarize_rows(page: dict) -> dict:
     rows = page["rows"]
-    return {"conversations": len(rows), "skeletons": sum(len(row.get("messages") or []) for row in rows)}
+    return {"conversations": len(rows), "messages": sum(row.get("message_count") or 0 for row in rows)}
 
 
 @frappe.whitelist()
@@ -534,13 +534,25 @@ def rows_of(view: ListView, page: conversations.Page) -> dict:
         if match and in_mailbox and match["received_at"] != in_mailbox[-1]["received_at"]:
             misdated += 1
 
-    snippets = conversations.get_snippets(account, [summary[3]["id"] for summary in summaries])
+    # A row led by a draft says what it reads as once that draft is discarded: the written message
+    # before it, which the list shows while the discard waits out its Undo.
+    before_drafts = [
+        next((m for m in reversed(written_messages(summary[2])) if not m.get("draft")), None)
+        if summary[3].get("draft")
+        else None
+        for summary in summaries
+    ]
+    snippets = conversations.get_snippets(
+        account, [summary[3]["id"] for summary in summaries] + [m["id"] for m in before_drafts if m]
+    )
     in_drafts = mailbox == ids_by_role.get("drafts")
     drafts = (
         with_draft_content(account, [m for summary in summaries for m in summary[2]]) if in_drafts else {}
     )
     threads = []
-    for match_id, in_mailbox, visible, latest, first, reaction_only in summaries:
+    for (match_id, in_mailbox, visible, latest, first, reaction_only), before in zip(
+        summaries, before_drafts, strict=True
+    ):
         threads.append(
             {
                 **serialize_thread(
@@ -551,6 +563,7 @@ def rows_of(view: ListView, page: conversations.Page) -> dict:
                     sent_mailbox=ids_by_role.get("sent"),
                     inbox_mailbox=ids_by_role.get("inbox"),
                     roles=ids_by_role,
+                    with_draft=in_drafts,
                 ),
                 # The message the folder's query listed the row by: where the next page starts after it.
                 "match_id": match_id,
@@ -559,12 +572,9 @@ def rows_of(view: ListView, page: conversations.Page) -> dict:
                 "pinned": cint(bool(pin) and any(is_pinned(m, pin) for m in in_mailbox)),
                 "returned": cint(in_inbox and any(is_returned(m) for m in in_mailbox)),
                 "no_reply": cint(in_inbox and any(is_no_reply(m) for m in in_mailbox)),
+                "before_draft": before and before_draft_of({**before, **snippets.get(before["id"], {})}),
             }
         )
-
-    if in_drafts:
-        for thread in threads:
-            thread["draft_message"] = next((m for m in reversed(thread["messages"]) if m.get("draft")), None)
 
     if unread_reactions:
         try_set_seen(account, unread_reactions, True)
@@ -583,6 +593,17 @@ def rows_of(view: ListView, page: conversations.Page) -> dict:
         "has_more": page.has_more,
         "next_cursor": page.next_anchor,
         "query_state": page.query_state,
+    }
+
+
+def before_draft_of(message: dict) -> dict:
+    """What a row says of the message before its leading draft."""
+
+    return {
+        "from_name": message.get("from_name"),
+        "from_email": message.get("from_email"),
+        "preview": message.get("preview") or "",
+        "recipients": message.get("recipients") or [],
     }
 
 
@@ -1492,6 +1513,8 @@ def serialize_thread(
     sent_mailbox: str | None = None,
     inbox_mailbox: str | None = None,
     roles: dict[str, str] | None = None,
+    match_id: str | None = None,
+    with_draft: bool = False,
 ) -> dict:
     """Serializes a thread for response.
 
@@ -1502,9 +1525,10 @@ def serialize_thread(
     original subject, without the "Re:" its replies carry — it defaults to the earliest message given,
     which is only the true first when nothing has been filtered out), and the row's date, which comes
     from the latest of `messages` so that a mailbox dates a thread by its own newest message. The
-    conversation is serialized under `messages` so the whole thread can be rendered without a separate
-    fetch. The row's cast, count, folders and what Archive would do are worked out from that list
-    (see suite.mail.row_summary), by the account's folders `roles`.
+    row carries none of the messages, whose number has no bound: its cast, count, folders and what
+    Archive would do are worked out from them (see suite.mail.row_summary), by the account's folders
+    `roles`. `with_draft` (Drafts) adds its newest draft, which opens from the list; `match_id` (a
+    search) the copies of the message it found, which its actions reach.
     """
 
     first = first or thread_messages[0]
@@ -1557,7 +1581,21 @@ def serialize_thread(
         "subject": first["subject"],
         "attachments": serialize_attachments(latest.get("attachments", [])),
         **row_summary.summary_of(shown, latest, {"sent": sent_mailbox, **(roles or {})}),
-        "messages": shown,
+        **(
+            {"draft_message": next((m for m in reversed(shown) if m.get("draft")), None)}
+            if with_draft
+            else {}
+        ),
+        **(
+            {
+                "match_copies": [
+                    {field: copy[field] for field in DUPLICATE_COPY_FIELDS}
+                    for copy in row_summary.match_copies_of(shown, match_id)
+                ]
+            }
+            if match_id
+            else {}
+        ),
     }
 
 
@@ -2399,13 +2437,10 @@ def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[
             sent_mailbox=ids_by_role.get("sent"),
             inbox_mailbox=ids_by_role.get("inbox"),
             roles=ids_by_role,
+            match_id=match["id"],
         )
         row["received_at"] = match["received_at"]
         row["match_id"] = match["id"]
-        row["match_copies"] = [
-            {field: copy[field] for field in DUPLICATE_COPY_FIELDS}
-            for copy in row_summary.match_copies_of(row["messages"], match["id"])
-        ]
         rows.append(row)
 
     add_user_images_to_emails(account, rows, is_thread=False)

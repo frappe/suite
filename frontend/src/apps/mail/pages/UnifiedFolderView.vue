@@ -277,7 +277,7 @@
             :thread-i-d="pane.row?.thread_id ?? threadID"
             :threads="headerThreadIDs"
             :can-go-next="canGoNext"
-            :messages="pane.row?.messages"
+            :listed="pane.row"
             :returned="!!pane.row?.returned"
             :no-reply="!!pane.row?.no_reply"
             :snoozed-at="pane.row?.snoozed_at"
@@ -413,7 +413,7 @@ import { useScreener } from '@/apps/mail/composables/useScreener'
 import { useThreadPin } from '@/apps/mail/composables/useThreadPin'
 import { useThreadSwipe } from '@/apps/mail/composables/useThreadSwipe'
 import { userStore } from '@/apps/mail/stores/user'
-import type { Mail, Mailbox, MailboxData, MailCopy, Thread, UnifiedFolder } from '@/apps/mail/types'
+import type { Mail, MailboxData, MailCopy, Thread, UnifiedFolder } from '@/apps/mail/types'
 import {
   afterLanding,
   afterUndoing,
@@ -434,6 +434,13 @@ import {
   useScreenSize,
   useUndo,
 } from '@/apps/mail/utils/composables'
+import {
+  actingOn,
+  actOnConversations,
+  undoActed,
+  type Acted,
+  type ConversationAction,
+} from '@/apps/mail/utils/conversationActs'
 import { useListFilter } from '@/apps/mail/utils/listFilter'
 import {
   hasCursor,
@@ -443,14 +450,7 @@ import {
   stepFromKey,
   useGPrefix,
 } from '@/apps/mail/utils/listNavigation'
-import { mailCopies, mailCopyIds, threadStarIds } from '@/apps/mail/utils/mailCopies'
-import {
-  archivable,
-  holdsReceivedMail,
-  isReceived,
-  unarchivable,
-} from '@/apps/mail/utils/receivedMail'
-import { resnooze, type Waited } from '@/apps/mail/utils/resnooze'
+import { mailCopies, mailCopyIds } from '@/apps/mail/utils/mailCopies'
 import { selectActions as buildSelectActions } from '@/apps/mail/utils/selectActions'
 import { snoozeChoices, snoozedMessage } from '@/apps/mail/utils/snoozeTimes'
 import { threadRow } from '@/apps/mail/utils/threadRows'
@@ -841,11 +841,10 @@ const handleThreadActions = (e: KeyboardEvent, key: string) => {
   }
   // Archive and Unarchive share a place, so E does whichever it shows, and nothing where neither
   // has anything to do.
-  const messages = thread.messages?.length ? thread.messages : [thread]
   if (key === 'e') {
     e.preventDefault()
-    if (archivable(messages, thread)) handleArchive(thread)
-    else if (unarchivable(messages, thread)) handleUnarchive(thread)
+    if (thread.can_archive) handleArchive(thread)
+    else if (thread.can_unarchive) handleUnarchive(thread)
     return true
   }
 
@@ -853,7 +852,7 @@ const handleThreadActions = (e: KeyboardEvent, key: string) => {
   if (key === '!') {
     e.preventDefault()
     if (isJunkFolder.value) handleSetSpamStatus(false, thread)
-    else if (holdsReceivedMail(messages, thread.sent)) handleSetSpamStatus(true, thread)
+    else if (thread.holds_received) handleSetSpamStatus(true, thread)
     return true
   }
   return false
@@ -866,9 +865,8 @@ const handleSelectionShortcut = (e: KeyboardEvent, key: string) => {
     // As on one thread: whichever of Archive and Unarchive the toolbar shows.
     e: () => {
       const rows = selectedRows.value
-      const messagesOf = (t: Thread) => (t.messages?.length ? t.messages : [t])
-      if (rows.some((t) => archivable(messagesOf(t), t))) archiveSelected()
-      else if (rows.some((t) => unarchivable(messagesOf(t), t))) unarchiveThreads(takeSelected())
+      if (rows.some((t) => t.can_archive)) archiveSelected()
+      else if (rows.some((t) => t.can_unarchive)) unarchiveThreads(takeSelected())
     },
     '!': () => setThreadsSpam(takeSelected(), !isJunkFolder.value),
   }[key]
@@ -995,61 +993,30 @@ watch(groupedRows, topUpIfShort)
 
 // Per-item actions — each row carries its own account + that account's mailbox ids, so actions target
 // the correct JMAP account without touching the active-account state.
-const messageIds = (thread: Thread) => (thread.messages ?? []).map((m) => m.id)
-
-// Each invocation passes its row's account through the shared mutation queue.
-// The pane's remaining actions. Each names the row's own account rather than the active one — the
-// thread route carries accountId so the router has already switched, but passing it explicitly keeps
-// these correct if that ever stops being true. Mailbox ids come from the store, which is the row's
-// account for the same reason.
-// `account` must be captured by the caller BEFORE its optimistic update, not resolved here: the
-// removals take the row out of the list first, and openRow is derived from that list — so by the
-// time the request fires the row it names is already gone. Falling back to openRow only covers the
-// actions that leave the row in place.
-//
-// A deep-linked thread outside the loaded window has no account to act within either; refuse rather
-// than firing `account: undefined` at the server and having it fail silently.
-type PaneCommand =
-  | {
-      kind: 'add'
-      input: {
-        ids: string[]
-        mailbox_id: string
-      }
-    }
-  | {
-      kind: 'remove'
-      input: {
-        ids: string[]
-        mailbox_id: string
-      }
-    }
-
-function runPaneCommand(command: PaneCommand, account?: string) {
-  const acting = account ?? openRow.value?.account
-  if (!acting) return Promise.reject(new Error(__('Conversation is no longer in the list.')))
-  // Behind any Undo's inverse still to be sent (see afterUndoing).
-  const input = { ...command.input, account: acting }
-  return afterUndoing(() =>
-    command.kind === 'add'
-      ? client.mutation(api.mail.messages.addToFolder, input)
-      : client.mutation(api.mail.messages.removeFromFolder, input),
-  )
+// An action on rows of one account, by the server's rules for what it reaches (see actingOn). A row
+// of All accounts' Starred is listed by its star; every other by the folder it was listed from.
+const actIn = (
+  account: string,
+  rows: Thread[],
+  action: ConversationAction,
+  options: {
+    mailbox?: string | null
+    until?: string
+    leaves?: string | null
+    screen_action?: 'Spam' | 'Accepted' | null
+  } = {},
+) => {
+  const view = folder === STARRED_FOLDER ? 'starred' : (rows[0]?.view_mailbox ?? '')
+  return actOnConversations({ account, view, ...actingOn(view, rows), action, ...options })
 }
-const messageIdsOf = (thread: Thread) => thread.messages?.flatMap(mailCopyIds) ?? [thread.id]
+// The drafts of these conversations, which the composer gives up when they go.
+const draftIdsOf = (threads: Thread[]) => threads.flatMap((t) => t.draft_ids)
 
 // Marked unread from a message downwards: MailThread reports the ids, we mirror it in the list.
-const handleSyncUnseen = (ids: string[]) => {
+const handleSyncUnseen = () => {
   const thread = openRow.value
   if (!thread) return
-  let changed = false
-  thread.messages?.forEach((message) => {
-    if (ids.includes(message.id)) {
-      message.seen = 0
-      changed = true
-    }
-  })
-  if (changed) thread.seen = 0
+  thread.seen = 0
   refreshCounts()
 }
 
@@ -1064,109 +1031,51 @@ const syncFolderTag = (mailboxId: string, add: boolean) => {
     mailbox_id: mb.id,
     mailbox_name: mb._name,
   }
-  const apply = (item: { mailboxes: Mailbox[] }) => {
-    if (add) {
-      if (!item.mailboxes.some((m) => m.mailbox_id === mailboxId))
-        item.mailboxes.push({
-          ...entry,
-        })
-    } else if (item.mailboxes.length > 1) {
-      item.mailboxes = item.mailboxes.filter((m) => m.mailbox_id !== mailboxId)
-    }
+  const without = <T extends { mailbox_id: string }>(folders: T[]) =>
+    folders.filter((m) => m.mailbox_id !== mailboxId)
+  if (add) {
+    if (!thread.mailboxes.some((m) => m.mailbox_id === mailboxId))
+      thread.mailboxes.push({ ...entry })
+    if (!thread.filed_in.some((m) => m.mailbox_id === mailboxId)) thread.filed_in.push({ ...entry })
+    if (!thread.folder_ids.includes(mailboxId)) thread.folder_ids.push(mailboxId)
+  } else {
+    if (thread.mailboxes.length > 1) thread.mailboxes = without(thread.mailboxes)
+    thread.filed_in = without(thread.filed_in)
+    thread.folder_ids = thread.folder_ids.filter((id) => id !== mailboxId)
   }
-  apply(thread)
-  thread.messages?.forEach(apply)
   mailThread.value?.syncMailboxMembership(mailboxId, add)
 }
-const handleAddToMailbox = (mailboxId: string) => {
+// The open conversation's folders changed from the pane's menu: the server reaches its messages
+// (never a draft, and your own mail never into the Inbox or Archive), and Undo puts each back as it
+// was, rather than guessing an inverse: a mail already in the folder before an "add" stays in it.
+const changeFolder = (mailboxId: string, add: boolean) => {
   const thread = openRow.value
   if (!thread) return
-  // Not a draft, ever; and your own mail never into the Inbox or Archive (see filing.py).
-  const ids = (thread.messages ?? [])
-    .flatMap(mailCopies)
-    .filter(
-      (m) =>
-        !m.draft &&
-        (![thread.inbox, thread.archive].includes(mailboxId) || isReceived(m, thread.sent)),
-    )
-    .map((m) => m.id)
-  if (!ids.length) return
-  const folder = folderName(mailboxId)
-  const snapshot = threadSnapshot(thread)
-  syncFolderTag(mailboxId, true)
-
-  const forward = runPaneCommand(
-    {
-      kind: 'add',
-      input: {
-        ids,
-        mailbox_id: mailboxId,
-      },
-    },
-    thread.account,
-  ).catch((error) => {
-    syncFolderTag(mailboxId, false)
+  const folderOf = folderName(mailboxId)
+  syncFolderTag(mailboxId, add)
+  const forward = actIn(thread.account, [thread], add ? 'add_to_folder' : 'remove_from_folder', {
+    mailbox: mailboxId,
+  }).catch((error) => {
+    syncFolderTag(mailboxId, !add)
     throw error
   })
-  // Undo replays the exact membership rather than the inverse call: a mail that was already in
-  // the folder before an "add" must stay in it afterwards.
+  const removed = folderOf
+    ? __('Conversation removed from {0}', [folderOf])
+    : __('Conversation removed from folder')
   const undoAction = afterLanding(forward, () => {
-    syncFolderTag(mailboxId, false)
-    raiseOptimisticToast(restoreMails(thread.account, snapshot), {
-      onClick: folder
-        ? __('Conversation removed from {0}', [folder])
-        : __('Conversation removed from folder'),
+    syncFolderTag(mailboxId, !add)
+    raiseOptimisticToast(forward.then(undoActed).then(refreshCounts), {
+      onClick: add ? removed : __('Conversation added back'),
     })
   })
   setUndoAction(undoAction)
-  raiseOptimisticToast(
-    forward,
-    {
-      onClick: folder
-        ? __('Conversation added to {0}', [folder])
-        : __('Conversation added to folder'),
-    },
-    undoAction,
-  )
+  const added = folderOf
+    ? __('Conversation added to {0}', [folderOf])
+    : __('Conversation added to folder')
+  raiseOptimisticToast(forward, { onClick: add ? added : removed }, undoAction)
 }
-const handleRemoveFromMailbox = (mailboxId: string) => {
-  const thread = openRow.value
-  if (!thread) return
-  const folder = folderName(mailboxId)
-  const snapshot = threadSnapshot(thread)
-  syncFolderTag(mailboxId, false)
-
-  const forward = runPaneCommand(
-    {
-      kind: 'remove',
-      input: {
-        ids: messageIdsOf(thread),
-        mailbox_id: mailboxId,
-      },
-    },
-    thread.account,
-  ).catch((error) => {
-    syncFolderTag(mailboxId, true)
-    throw error
-  })
-  // Undo replays the exact membership rather than the inverse call.
-  const undoAction = afterLanding(forward, () => {
-    syncFolderTag(mailboxId, true)
-    raiseOptimisticToast(restoreMails(thread.account, snapshot), {
-      onClick: __('Conversation added back'),
-    })
-  })
-  setUndoAction(undoAction)
-  raiseOptimisticToast(
-    forward,
-    {
-      onClick: folder
-        ? __('Conversation removed from {0}', [folder])
-        : __('Conversation removed from folder'),
-    },
-    undoAction,
-  )
-}
+const handleAddToMailbox = (mailboxId: string) => changeFolder(mailboxId, true)
+const handleRemoveFromMailbox = (mailboxId: string) => changeFolder(mailboxId, false)
 const handleSetSpamStatus = (spam: boolean, target?: Thread) => {
   const thread = target ?? openRow.value
   // Not junk accepts the sender, in the same request, as a single account's list does.
@@ -1191,8 +1100,6 @@ const { runMailRemoval } = useMailRemoval({
       refreshThreads()
     }
   },
-  viewMailbox: (thread) => thread.view_mailbox,
-  outgoing: () => isOutgoingFolder.value,
 })
 
 // The pane's folder menus are scoped to the thread's own account, so its ids have to be resolved
@@ -1259,17 +1166,9 @@ const handleSetSeen = (thread: Thread, seen: boolean, silent = false) => {
   // Marking the open thread unread means "come back to this later", so leave the pane — staying
   // in it would just mark it read again. Same exit as useThreadActions does for the mailbox list.
   if (!seen && openKey.value === threadKey(thread)) closeThread()
-  const applySeen = (value: 0 | 1) => {
-    thread.seen = value
-    thread.messages?.forEach((m) => (m.seen = value))
-  }
+  const applySeen = (value: 0 | 1) => (thread.seen = value)
   applySeen(seen ? 1 : 0)
-  const request = client
-    .mutation(api.mail.messages.seen, {
-      account: thread.account,
-      ids: messageIds(thread),
-      seen,
-    })
+  const request = actIn(thread.account, [thread], seen ? 'read' : 'unread')
     .then(refreshCounts)
     .catch((error) => {
       applySeen(seen ? 0 : 1) // revert the optimistic update
@@ -1288,34 +1187,32 @@ const handleSetSeen = (thread: Thread, seen: boolean, silent = false) => {
 // message, so BOTH have to be told: the pane's star stayed hollow when starring from the list, and
 // the list's star stayed hollow when starring from the pane. Only the ids actually sent to the
 // server are flipped locally, or a refetch would contradict whatever we lit up.
-const handleSetFlagged = (
-  thread: Thread,
-  flagged: boolean,
-  ids: string[] = threadStarIds(thread, flagged),
-) => {
+const handleSetFlagged = (thread: Thread, flagged: boolean, ids?: string[]) => {
   // The row stands for its representative mail (see serialize_thread), so it takes the star only
-  // when that mail is one of the ones being starred.
-  const rowChanged = ids.includes(thread.id)
+  // when that mail is one of the ones being starred: a row's own star always is.
+  const rowChanged = !ids || ids.includes(thread.id)
   const applyRow = (value: 0 | 1) => {
     if (rowChanged) thread.flagged = value
   }
+  // The pane's stars follow the ids the server reached, which a row's star doesn't know beforehand.
+  let reached = ids ?? []
   const applyPane = (value: boolean) => {
-    if (openKey.value === threadKey(thread)) mailThread.value?.syncFlagged(ids, value)
+    if (openKey.value === threadKey(thread)) mailThread.value?.syncFlagged(reached, value)
   }
   applyRow(flagged ? 1 : 0)
   applyPane(flagged)
-  client
-    .mutation(api.mail.messages.flag, {
-      account: thread.account,
-      ids,
-      flagged,
-    })
-    .catch((error) => {
-      // revert the optimistic update
-      applyRow(flagged ? 0 : 1)
-      applyPane(!flagged)
-      raiseError(error)
-    })
+  const sent = ids
+    ? client.mutation(api.mail.messages.flag, { account: thread.account, ids, flagged })
+    : actIn(thread.account, [thread], flagged ? 'star' : 'unstar').then((acted) => {
+        reached = acted.ids
+        applyPane(flagged)
+      })
+  sent.catch((error) => {
+    // revert the optimistic update
+    applyRow(flagged ? 0 : 1)
+    applyPane(!flagged)
+    raiseError(error)
+  })
 }
 
 // The row is already dropped optimistically by the caller, so move on the server directly. On success just
@@ -1345,20 +1242,8 @@ const mailSnapshot = (mail: MailCopy) => ({
   mailbox_ids: mail.mailboxes.map((m) => m.mailbox_id),
   junk: mail.junk,
 })
-const threadSnapshot = (thread: Thread) => (thread.messages ?? []).map(mailSnapshot)
-// `screenAction` takes back the sender verdict the action gave (Not junk's Accepted), with the mail.
-const restoreMails = (
-  account: string,
-  mails: ReturnType<typeof mailSnapshot>[],
-  screenAction: string | null = null,
-) =>
-  client
-    .mutation(api.mail.messages.setFolders, {
-      account,
-      mails,
-      screen_action: screenAction,
-    })
-    .then(refreshCounts)
+const restoreMails = (account: string, mails: ReturnType<typeof mailSnapshot>[]) =>
+  client.mutation(api.mail.messages.setFolders, { account, mails }).then(refreshCounts)
 
 // Archive, Unarchive, Move, Junk, Not junk and Trash, on one thread or several, by the filing rules
 // (suite/mail/filing.py), as in a single account's list: mail you received goes where it is filed,
@@ -1379,14 +1264,14 @@ const leavesFolder = (action: Filing, thread: Thread, target?: string) => {
 const fileThreads = (
   threads: Thread[],
   action: Filing,
-  { target, screenAction }: { target?: string; screenAction?: string | null } = {},
+  { target, screenAction }: { target?: string; screenAction?: 'Spam' | 'Accepted' | null } = {},
 ) => {
   if (!threads.length) return
   const leaves = leavesFolder(action, threads[0], target)
   // The next thread is found on the list as it stands, the conversations still on it. Rows read in
   // the Unread filter go back on that list on Undo, or if the action fails (see useKeptRead).
   const putBack = leaves ? leaveList(threads) : undefined
-  if (action === 'trash' || action === 'junk') closeComposeWindowFor(copyIds(threads))
+  if (action === 'trash' || action === 'junk') closeComposeWindowFor(draftIdsOf(threads))
   const one = threads.length === 1
   const folderOfTarget = target ? folderName(target) : undefined
   const said = () => {
@@ -1410,13 +1295,11 @@ const fileThreads = (
   }
   // Said on the click, but for an archive from a list the rows stay on: only the answer says whether
   // it left the Inbox or was only added to Archive.
-  const done: ToastTiming<unknown[]> =
+  const done: ToastTiming<Acted[]> =
     action === 'archive' && !leaves
       ? {
           onAnswer: (answers) =>
-            answers.some((a) => !!a && typeof a === 'object' && 'left_inbox' in a && a.left_inbox)
-              ? said()
-              : __('Added to Archive'),
+            answers.some((a) => a.left_inbox) ? said() : __('Added to Archive'),
         }
       : { onClick: said() }
   const undone =
@@ -1434,30 +1317,20 @@ const fileThreads = (
   actPerAccount(
     threads,
     (account, rows) =>
-      client
-        .mutation(api.mail.messages.file, {
-          account,
-          ids: copyIds(rows),
-          action,
-          mailbox: target ?? null,
-          screen_action: screenAction ?? null,
-          leaves: leaves ? folder : null,
-        })
-        .then((filed) => {
-          // A list that keeps the rows reads them again for their new folders.
-          if (!leaves) refreshThreads()
-          return filed
-        }),
+      actIn(account, rows, action, {
+        mailbox: target ?? null,
+        screen_action: screenAction ?? null,
+        leaves: leaves ? folder : null,
+      }).then((filed) => {
+        // A list that keeps the rows reads them again for their new folders.
+        if (!leaves) refreshThreads()
+        return filed
+      }),
     done,
-    // Rows that left come back on the Undo's click; a list that kept them reads them again.
+    // Rows that left come back on the Undo's click; a list that kept them reads them again. Not
+    // junk accepted the senders; Undo puts them back as junk senders, as it puts the mail back.
     leaves ? { onClick: undone } : { onAnswer: undone },
-    {
-      // Not junk accepted the senders; Undo puts them back as junk senders, as it puts the mail
-      // back in Junk.
-      undoScreen:
-        screenAction === 'Accepted' ? 'Spam' : screenAction === 'Spam' ? 'Accepted' : null,
-      putBack,
-    },
+    { putBack },
   )
 }
 // Snoozing, per account as filing is. Asked of what is already snoozed it only changes the time, and
@@ -1496,13 +1369,7 @@ const snoozeTo = (threads: Thread[], until: string) => {
   const putBack = leaves ? leaveList(threads) : undefined
   actPerAccount(
     threads,
-    (account, rows) =>
-      client.mutation(api.mail.messages.snooze, {
-        account,
-        ids: copyIds(rows),
-        until,
-        leaves: leaves ? folder : null,
-      }),
+    (account, rows) => actIn(account, rows, 'snooze', { until, leaves: leaves ? folder : null }),
     { onClick: snoozedMessage(threads.length, until) },
     // Rows that left come back on the Undo's click; a list that kept them reads them again.
     leaves
@@ -1520,13 +1387,10 @@ const snoozeTo = (threads: Thread[], until: string) => {
 const unsnoozeThreads = (threads: Thread[]) => {
   if (!threads.length) return
   const putBack = leaveList(threads)
-  const waited = new Map<string, Waited[]>()
+  // Undone, each conversation waits again for its time (see conversation_actions.undo).
   actPerAccount(
     threads,
-    (account, rows) =>
-      client
-        .mutation(api.mail.messages.unsnooze, { account, ids: copyIds(rows), leaves: folder })
-        .then((answer) => waited.set(account, answer.waited)),
+    (account, rows) => actIn(account, rows, 'unsnooze', { leaves: folder }),
     {
       onClick: threads.length === 1 ? __('Conversation unsnoozed') : __('Conversations unsnoozed'),
     },
@@ -1534,7 +1398,7 @@ const unsnoozeThreads = (threads: Thread[]) => {
       onClick:
         threads.length === 1 ? __('Conversation moved back') : __('Conversations moved back'),
     },
-    { putBack, restore: (account) => resnooze(account, waited.get(account) ?? []) },
+    { putBack },
   )
 }
 
@@ -1555,49 +1419,33 @@ const perAccount = (
   request: (account: string, rows: Thread[]) => Promise<unknown>,
 ) => Promise.all(byAccount(threads).map(([account, rows]) => request(account, rows)))
 
-// The ids an action on several threads carries, and the state its Undo puts back: every copy of every
-// message (see mailCopies), so a twin in Sent goes and comes back with the rest.
-const copyIds = (threads: Thread[]) =>
-  threads.flatMap((t) => t.messages?.flatMap(mailCopyIds) ?? [t.id])
-const copySnapshot = (threads: Thread[]) =>
-  threads.flatMap((t) => (t.messages ?? []).flatMap(mailCopies)).map(mailSnapshot)
-
-// Runs `request` once per account, and arms an Undo that puts back exactly the accounts whose request
-// went through, as they were. The Undo waits for every account to answer (a restore that ran first
-// would be overwritten), so when one account fails the others can still be taken back: the error
-// toast offers the Undo too. The toast is timed as a single account's (see raisePerAccountToast).
+// Runs `request` once per account, and arms an Undo that puts back exactly what each account's request
+// changed, by its token (see conversation_actions.undo). The Undo waits for every account to answer
+// (a restore that ran first would be overwritten), so when one account fails the others can still be
+// taken back: the error toast offers the Undo too. A refused account put back what it had changed
+// itself. The toast is timed as a single account's (see raisePerAccountToast).
 const actPerAccount = (
   threads: Thread[],
-  request: (account: string, rows: Thread[]) => Promise<unknown>,
-  done: ToastTiming<unknown[]>,
+  request: (account: string, rows: Thread[]) => Promise<Acted>,
+  done: ToastTiming<Acted[]>,
   undoSuccess: ToastTiming,
   {
-    undoScreen = null,
     putBack,
-    restore,
   }: {
-    /** The sender verdict Undo gives, taking back the action's. */
-    undoScreen?: string | null
     /** Puts back on the list the given rows the action took off it, which the server won't list
      * again: the action's on Undo, held until its inverse lands, or an account's whose action was
      * refused. */
     putBack?: (rows: Thread[], inverted?: Promise<unknown>) => void
-    /** Undoes it in an account, where putting its mail back as it was would not. */
-    restore?: (account: string) => Promise<unknown>
   } = {},
 ) => {
   const groups = byAccount(threads)
-  const snapshots = groups.map(([account, rows]) => [account, copySnapshot(rows)] as const)
-  // Behind any Undo's inverse still to be sent (see afterUndoing).
-  const settled = afterUndoing(() =>
-    Promise.allSettled(groups.map(([account, rows]) => request(account, rows))),
-  )
+  const settled = Promise.allSettled(groups.map(([account, rows]) => request(account, rows)))
   const landed = settled.then((results) =>
-    groups.filter((_, i) => results[i].status === 'fulfilled').map(([account]) => account),
+    results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])),
   )
   let undone = false
   // The rows come back on the click. The mail is put back once every account has answered, and only
-  // where the action went through: a refused account's is already as it was.
+  // where the action went through.
   const undoAction = undoOnClick(
     landed,
     (inverted) => {
@@ -1607,15 +1455,8 @@ const actPerAccount = (
     },
     () =>
       landed
-        .then((accounts) =>
-          Promise.all(
-            snapshots
-              .filter(([account]) => accounts.includes(account))
-              .map(([account, mails]) =>
-                restore ? restore(account) : restoreMails(account, mails, undoScreen),
-              ),
-          ),
-        )
+        .then((acted) => Promise.all(acted.map(undoActed)))
+        .then(refreshCounts)
         // Rows that stayed on the list are read again for their folders; rows put back, by the hold.
         .then(() => {
           if (!putBack) return refreshThreads()
@@ -1624,12 +1465,9 @@ const actPerAccount = (
   setUndoAction(undoAction)
   void settled.then((results) => {
     refreshCounts()
-    // An account whose request was refused may have had some of its mail changed first: that is
-    // put back as it was, since its Undo is gone.
-    const refused = snapshots.filter((_, i) => results[i].status === 'rejected')
-    refused.forEach(([account, mails]) => void restoreMails(account, mails).catch(() => {}))
+    const refused = groups.filter((_, i) => results[i].status === 'rejected')
     if (!refused.length || undone) return
-    putBack?.(groups.filter((_, i) => results[i].status === 'rejected').flatMap(([, rows]) => rows))
+    putBack?.(refused.flatMap(([, rows]) => rows))
     refreshThreads()
   })
   raisePerAccountToast(settled, done, undoAction)
@@ -1638,16 +1476,10 @@ const actPerAccount = (
 const setThreadsSeen = (threads: Thread[], seen: boolean) => {
   const changed = threads.filter((t) => t.seen !== (seen ? 1 : 0))
   if (!changed.length) return
-  const applySeen = (value: 0 | 1) =>
-    changed.forEach((t) => {
-      t.seen = value
-      t.messages?.forEach((m) => (m.seen = value))
-    })
+  const applySeen = (value: 0 | 1) => changed.forEach((t) => (t.seen = value))
   applySeen(seen ? 1 : 0)
   raiseOptimisticToast(
-    perAccount(changed, (account, rows) =>
-      client.mutation(api.mail.messages.seen, { account, ids: copyIds(rows), seen }),
-    )
+    perAccount(changed, (account, rows) => actIn(account, rows, seen ? 'read' : 'unread'))
       .then(refreshCounts)
       .catch((error) => {
         applySeen(seen ? 0 : 1) // revert the optimistic update
@@ -1662,16 +1494,12 @@ const setThreadsFlagged = (threads: Thread[], flagged: boolean) => {
   if (!changed.length) return
   const apply = (value: 0 | 1) => changed.forEach((t) => (t.flagged = value))
   apply(flagged ? 1 : 0)
-  perAccount(changed, (account, rows) =>
-    client.mutation(api.mail.messages.flag, {
-      account,
-      ids: rows.flatMap((row) => threadStarIds(row, flagged)),
-      flagged,
-    }),
-  ).catch((error) => {
-    apply(flagged ? 0 : 1) // revert the optimistic update
-    raiseError(error)
-  })
+  perAccount(changed, (account, rows) => actIn(account, rows, flagged ? 'star' : 'unstar')).catch(
+    (error) => {
+      apply(flagged ? 0 : 1) // revert the optimistic update
+      raiseError(error)
+    },
+  )
 }
 
 const setThreadsSpam = (threads: Thread[], spam: boolean) =>
@@ -1762,25 +1590,15 @@ const deleteOptions = computed(() =>
   }),
 )
 
-// The copies a removal takes from the folder on screen: in Trash the trashed ones, in Drafts the
-// drafts. The rest of the conversation lives on in the folders it was filed in.
-const copiesHere = (rows: Thread[]) =>
-  rows.flatMap((thread) =>
-    (thread.messages ?? [])
-      .flatMap(mailCopies)
-      .filter((copy) => copy.mailboxes.some((m) => m.mailbox_id === thread.view_mailbox))
-      .map((copy) => copy.name),
-  )
-
 // Drafts are discarded with an Undo rather than a confirmation: hidden here at once, deleted once
 // the toast has passed. Nothing is sent before then, so Undo only has to show them again.
 const discardDrafts = (rows: Thread[]) => {
-  const names = copiesHere(rows)
+  // Only the drafts, as in a single account's list (see useThreadActions).
+  const held = draftIdsOf(rows)
+  const names = rows.flatMap((row) => row.draft_ids.map((id) => `${row.account}|${id}`))
   const keys = rows.map(threadKey)
   goToNextThreadOrClose(keys)
-  closeComposeWindowFor(rows.flatMap(messageIds))
-  // Only the drafts, as in a single account's list (see useThreadActions).
-  const held = rows.flatMap((row) => row.messages.filter((m) => m.draft).map((m) => m.id))
+  closeComposeWindowFor(held)
   held.forEach(holdDraft)
   const show = () => held.forEach(releaseDraft)
   commitAfterUndo({
@@ -1795,16 +1613,20 @@ const discardDrafts = (rows: Thread[]) => {
   })
 }
 
+// Deleting forever takes the conversations' mail in the folder on screen, in Trash the trashed: the
+// rest of a conversation lives on in the folders it was filed in.
 const handleDelete = (rows: Thread[]) => {
-  const names = copiesHere(rows)
   goToNextThreadOrClose(rows.map(threadKey))
   keptRead.release(rows.map(threadKey))
-  closeComposeWindowFor(rows.flatMap(messageIds))
+  closeComposeWindowFor(draftIdsOf(rows))
   raiseOptimisticToast(
-    client.mutation(api.mail.messages.delete, { names }).then(refreshCounts, (error) => {
-      refreshThreads()
-      throw error
-    }),
+    perAccount(rows, (account, own) => actIn(account, own, 'delete', { leaves: folder })).then(
+      refreshCounts,
+      (error) => {
+        refreshThreads()
+        throw error
+      },
+    ),
     { onClick: rows.length === 1 ? __('Conversation deleted') : __('Conversations deleted') },
   )
 }

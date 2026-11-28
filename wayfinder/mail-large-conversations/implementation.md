@@ -31,14 +31,15 @@ Read-only checks against the production server on 2026-11-28, plus one keyword t
 
 The affected account (`long-thread@frappe.io`): Inbox of 2 conversations holding 2,503 and 729 messages; Trash of one conversation of 5,367. Bodies are GitHub notifications, median 168 KB.
 
-| Read | Before | After stages 1–2 |
-| --- | --- | --- |
-| `get_threads`, Inbox, 50 rows, cold | Did not finish in 15 minutes | 6.2 s, 6 JMAP requests, 1.5 MB from JMAP |
-| `get_threads`, Inbox, warm | — | 4.9 s, 2 requests, 1.5 MB |
-| `get_threads`, Trash (5,367 messages), warm | — | 7.3 s, 2 requests, 2.4 MB |
-| Open the 2,503-message conversation, cold / warm | — | 3.7 s, 3 requests / 3.5 s, 2 requests; 384 KB answer |
+| Read | Before | After stages 1–2 | After stage 4 |
+| --- | --- | --- | --- |
+| `get_threads`, Inbox, 50 rows, cold | Did not finish in 15 minutes | 6.2 s, 6 JMAP requests, 1.5 MB from JMAP | 7.9 s, 5 requests |
+| `get_threads`, Inbox, warm | — | 4.9 s, 2 requests, 1.5 MB | 5.2 s, 2 requests |
+| The Inbox list's answer | — | 1.8 MB | 3.5 KB; each row 1.7 KB, the 2,503-message one too |
+| `get_threads`, Trash (5,367 messages), warm | — | 7.3 s, 2 requests, 2.4 MB | — |
+| Open the 2,503-message conversation, cold / warm | — | 3.7 s, 3 requests / 3.5 s, 2 requests; 384 KB answer | — |
 
-Until stage 4 the list's rows still carry a skeleton per message, so the list answer for the Inbox above is 1.8 MB.
+The list read is bounded by its JMAP calls; what is left of its time is the skeletons of the two long conversations, read to work out each row's summary.
 
 ## Departures from the plan
 
@@ -53,10 +54,14 @@ Until stage 4 the list's rows still carry a skeleton per message, so the list an
 - The open conversation is read again when its list is (B27): messages deleted elsewhere leave it, read state follows, and arrivals take their place by date.
 - The 30-second poll of All Inboxes runs only while the socket is down (P8); refreshes asked while a read is out wait for it (already in place).
 
-## Stage 4: conversation actions (server)
+## Stage 4: rows and conversation actions
 
-- `act_on_conversations` names conversations and the view; `suite/mail/conversation_actions.py` reads their messages (skeletons) and picks what each action reaches by the rules the browser applied: most reach every copy, starring the row's own message, unstarring every starred copy, deleting forever the copies in the folder it is done from, removing from a folder the copies in it, discarding the drafts. The change goes through the workflow that owns it (filing, seen, star, pin, snooze, folders, delete).
-- Every action keeps each reached message's folders and keywords in Redis for 10 minutes; `undo_conversation_action` writes them back whole. Departure: the change itself goes through the existing workflows, which don't carry `ifInState`, rather than one guarded batch of `Email/set` calls.
+- `act_on_conversations` names conversations and the view; `suite/mail/conversation_actions.py` reads their messages (skeletons) and picks what each action reaches by the rules the browser applied: most reach every copy, starring the row's own message, unstarring every starred copy, deleting forever the copies in the folder it is done from, removing from a folder the copies in it and another, adding to one every copy but the drafts (your own mail never to the Inbox or Archive), discarding the drafts. The change goes through the workflow that owns it (filing, seen, star, pin, snooze, folders, delete).
+- A search names the messages it found by `ids` (D4), and its actions go through the same endpoint. Junk and Not junk screen the senders of the received mail they change (`screen_action`).
+- Every action keeps each reached message's folders and keywords in Redis for 10 minutes; `undo_conversation_action` writes them back whole, takes back the screening, and has an unsnoozed conversation wait again for its time. An action refused part way puts back what it had changed. Departure: the change itself goes through the existing workflows, which don't carry `ifInState`, rather than one guarded batch of `Email/set` calls.
+- Rows carry no messages. `suite/mail/row_summary.py` works out what the browser read off them: `participants` (ten, first-writer order) and `participant_count`, `message_count`, `latest_received_at`, `lone_sender` (what stacks), `filed_in` (what the folder chips are chosen from), `folder_ids` and `sole_folder_ids` (the Folders menu), `holds_received`, `can_archive`, `can_unarchive` and `draft_ids`. A Drafts row carries its newest draft whole (`draft_message`), a search row its match's copies (`match_copies`), and a row led by a draft what it reads as once the draft is discarded (`before_draft`).
+- The browser's actions, in a folder's list, in All Inboxes and from a row, send `conversations.act` and undo by its token (`utils/conversationActs.ts`); a conversation opened from a link goes by its thread id, which fixes B25 for good. `policy.ts` patches rows by thread id: read, starred and pinned on the click, gone from the list the action leaves. B26 and B30 went with the client-side id expansion.
+- Departures: a row that stays on its list after a move or an archive (Sent, Starred, a folder of yours) shows its new folder chips when the list is read again, not on the click: the browser can no longer work out each message's folders. A message removed from the open conversation counts out of its row at once; the row's preview and cast follow with the list read again. A star on one message from the open conversation reads the lists again to settle the row's star.
 
 ## Stage 6: cache
 
@@ -112,12 +117,6 @@ Until stage 4 the list's rows still carry a skeleton per message, so the list an
 - Each body is cleaned as the reader cleans it, quoted trail trimmed, and drawn in a shadow root of its own (`components/PrintedBody.vue`): its styles, scripts and fixed boxes reach no other message or the page. Remote images stay blocked except in the reader's own mail.
 - 500 messages print in 1.6 s in the unit test environment (jsdom); the test holds it under 5 s.
 
-## Not done yet: stage 4 rows and the browser's actions
+## Not done yet
 
-Stage 4's server half is in place (`act_on_conversations`, `undo_conversation_action`, tested against every action). Still to do, as one change, after stages 1–3 have run on the affected site:
-
-- Rows: compute `participants` (first 10, first-writer order, as `utils/participants.ts` does), `participant_count`, `message_count`, `latest_received_at`, `lone_sender`, `folders`, `can_archive`, `can_unarchive` and `draft_ids` on the server, keep the draft content in Drafts, and drop `messages` from rows, holding each row under 3 KB.
-- Browser: every action in `useThreadActions.ts`, `UnifiedFolderView.vue` and `MailRowActions` sends `thread_ids` to `conversations.act` and undoes with its token; `policy.ts` patches rows by thread id; the client-side id expansion goes (B26, B30), and the readers of `row.messages` (`threadStacks.ts`, `receivedMail.ts`, `draftsInList.ts`, `useKeptRead.ts`, `threadSummary.ts`, `selectActions.ts`, `MailListItem.vue`, `StackListItem.vue`) read the new fields.
-- Until then a row carries a skeleton per message: the list read is bounded by JMAP calls, but its answer grows with the conversation (1.8 MB for the affected Inbox).
-
-The Playwright checks of stage 2 (open with no request after prefetch; the 200-unread fold) and the e2e mail flows have not been run: they need a built frontend and a running site.
+The Playwright checks of stage 2 (open with no request after prefetch; the 200-unread fold) and the e2e mail flows have not been run: they need a built frontend and a running site. The Stalwart integration tests skip on a bench without Stalwart; the ones changed for stage 4 (send and receive, bounces, plain text, the inbound and outbound API, calendar invites) have not run.

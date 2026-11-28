@@ -44,38 +44,36 @@ it('offers Unarchive exactly where Archive has nothing left to do', () => {
   expect(unarchivable([{ mailboxes: in_('sent', 'archive') }], boxes)).toBe(true)
 })
 
-it("names where a conversation's received mail is filed, apart from the Inbox", () => {
+// Where the mail is filed the server works out (see described_folders in row_summary.py): the
+// received mail's folders, or your own outreach's where nothing was received.
+const row = (holds_received: 0 | 1, ...folders: string[]) => ({
+  holds_received,
+  filed_in: in_(...folders),
+})
+
+it("names where a conversation's received mail is filed, apart from the usual places", () => {
   const boxes = { sent: 'sent', inbox: 'inbox', drafts: 'drafts' }
-  const conversation = [
-    { mailboxes: in_('inbox', 'projects') },
-    { mailboxes: in_('archive', 'projects') },
-    { mailboxes: in_('sent', 'clients') },
-  ]
-  expect(receivedFolders(conversation, boxes, 'sent').map((f) => f.mailbox_id)).toEqual([
+  const ids = (folders: { mailbox_id: string }[]) => folders.map((f) => f.mailbox_id)
+  expect(ids(receivedFolders(row(1, 'inbox', 'projects', 'archive'), boxes, 'sent'))).toEqual([
     'projects',
     'archive',
   ])
-  expect(receivedFolders([{ mailboxes: in_('inbox') }], boxes, 'sent')).toEqual([])
+  expect(receivedFolders(row(1, 'inbox'), boxes, 'sent')).toEqual([])
+  // Nor the list being shown.
+  expect(ids(receivedFolders(row(1, 'projects', 'archive'), boxes, 'archive'))).toEqual([
+    'projects',
+  ])
 })
 
-it('names where your own outreach is filed, when nothing was received', () => {
-  const boxes = { sent: 'sent', inbox: 'inbox', drafts: 'drafts' }
-  const outreach = [{ mailboxes: in_('sent', 'clients') }]
-  expect(receivedFolders(outreach, boxes, 'sent').map((f) => f.mailbox_id)).toEqual(['clients'])
-})
-
-it('says where a found conversation is, the Inbox included, never your Sent beside received mail', () => {
+it('says where a found conversation is, the Inbox included', () => {
   const boxes = { sent: 'sent', drafts: 'drafts' }
-  const conversation = [
-    { mailboxes: in_('inbox', 'projects') },
-    { mailboxes: in_('sent') },
-    { draft: 1, mailboxes: in_('drafts') },
-  ]
-  expect(searchFolders(conversation, boxes).map((f) => f.mailbox_id)).toEqual(['inbox', 'projects'])
+  expect(searchFolders(row(1, 'inbox', 'projects'), boxes).map((f) => f.mailbox_id)).toEqual([
+    'inbox',
+    'projects',
+  ])
 })
 
 it('answers Sent for a found conversation of only your own mail', () => {
   const boxes = { sent: 'sent', drafts: 'drafts' }
-  const outreach = [{ mailboxes: in_('sent') }, { draft: 1, mailboxes: in_('drafts') }]
-  expect(searchFolders(outreach, boxes).map((f) => f.mailbox_id)).toEqual(['sent'])
+  expect(searchFolders(row(0, 'sent'), boxes).map((f) => f.mailbox_id)).toEqual(['sent'])
 })

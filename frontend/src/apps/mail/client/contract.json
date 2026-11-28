@@ -15488,6 +15488,51 @@
             "title": "Attachment",
             "type": "object"
           },
+          "BeforeDraft": {
+            "properties": {
+              "from_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From Name"
+              },
+              "from_email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From Email"
+              },
+              "preview": {
+                "title": "Preview",
+                "type": "string"
+              },
+              "recipients": {
+                "items": {
+                  "$ref": "#/$defs/Recipient"
+                },
+                "title": "Recipients",
+                "type": "array"
+              }
+            },
+            "required": [
+              "from_name",
+              "from_email",
+              "preview",
+              "recipients"
+            ],
+            "title": "BeforeDraft",
+            "type": "object"
+          },
           "Copy": {
             "properties": {
               "name": {
@@ -16241,13 +16286,6 @@
                 "title": "Attachments",
                 "type": "array"
               },
-              "messages": {
-                "items": {
-                  "$ref": "#/$defs/Message"
-                },
-                "title": "Messages",
-                "type": "array"
-              },
               "user_image": {
                 "anyOf": [
                   {
@@ -16348,6 +16386,16 @@
                 "title": "Draft Ids",
                 "type": "array"
               },
+              "before_draft": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/BeforeDraft"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "draft_message": {
                 "anyOf": [
                   {
@@ -16375,7 +16423,6 @@
               "preview",
               "recipients",
               "attachments",
-              "messages",
               "participants",
               "participant_count",
               "message_count",
@@ -16630,6 +16677,51 @@
             "title": "Attachment",
             "type": "object"
           },
+          "BeforeDraft": {
+            "properties": {
+              "from_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From Name"
+              },
+              "from_email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From Email"
+              },
+              "preview": {
+                "title": "Preview",
+                "type": "string"
+              },
+              "recipients": {
+                "items": {
+                  "$ref": "#/$defs/Recipient"
+                },
+                "title": "Recipients",
+                "type": "array"
+              }
+            },
+            "required": [
+              "from_name",
+              "from_email",
+              "preview",
+              "recipients"
+            ],
+            "title": "BeforeDraft",
+            "type": "object"
+          },
           "Copy": {
             "properties": {
               "name": {
@@ -17383,13 +17475,6 @@
                 "title": "Attachments",
                 "type": "array"
               },
-              "messages": {
-                "items": {
-                  "$ref": "#/$defs/Message"
-                },
-                "title": "Messages",
-                "type": "array"
-              },
               "user_image": {
                 "anyOf": [
                   {
@@ -17490,6 +17575,16 @@
                 "title": "Draft Ids",
                 "type": "array"
               },
+              "before_draft": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/BeforeDraft"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "draft_message": {
                 "anyOf": [
                   {
@@ -17517,7 +17612,6 @@
               "preview",
               "recipients",
               "attachments",
-              "messages",
               "participants",
               "participant_count",
               "message_count",
@@ -19285,6 +19379,51 @@
             "title": "Attachment",
             "type": "object"
           },
+          "BeforeDraft": {
+            "properties": {
+              "from_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From Name"
+              },
+              "from_email": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From Email"
+              },
+              "preview": {
+                "title": "Preview",
+                "type": "string"
+              },
+              "recipients": {
+                "items": {
+                  "$ref": "#/$defs/Recipient"
+                },
+                "title": "Recipients",
+                "type": "array"
+              }
+            },
+            "required": [
+              "from_name",
+              "from_email",
+              "preview",
+              "recipients"
+            ],
+            "title": "BeforeDraft",
+            "type": "object"
+          },
           "Copy": {
             "properties": {
               "name": {
@@ -20038,13 +20177,6 @@
                 "title": "Attachments",
                 "type": "array"
               },
-              "messages": {
-                "items": {
-                  "$ref": "#/$defs/Message"
-                },
-                "title": "Messages",
-                "type": "array"
-              },
               "user_image": {
                 "anyOf": [
                   {
@@ -20145,6 +20277,16 @@
                 "title": "Draft Ids",
                 "type": "array"
               },
+              "before_draft": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/BeforeDraft"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "draft_message": {
                 "anyOf": [
                   {
@@ -20180,7 +20322,6 @@
               "preview",
               "recipients",
               "attachments",
-              "messages",
               "participants",
               "participant_count",
               "message_count",

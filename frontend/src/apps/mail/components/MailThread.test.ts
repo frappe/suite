@@ -9,7 +9,6 @@ import {
   openBlock,
   reactive,
   ref,
-  watchEffect,
   type App,
   type Component,
   type VNode,
@@ -34,9 +33,8 @@ const query = vi.hoisted(() => ({
 // Every conversation the pane opens: a read goes out each time its input turns to a new value, as
 // the real observer's does.
 const threadReads = vi.hoisted(() => new Array<{ thread_id: string }>())
-// The rows the list hands the pane: what the conversation holds while the test sets no answer of
-// its own, as the server's would be the same messages.
-// SAFETY: widens the empty start; the pane sets what its list hands it.
+// What the server holds of the conversation, while the test sets no answer of its own.
+// SAFETY: widens the empty start; each test sets what the server holds.
 const listed = vi.hoisted(() => ({ messages: undefined as unknown }))
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
@@ -173,11 +171,9 @@ const mount = async (draw: (reader: Component) => VNode, path = '/') => {
   const Reader = {
     ...MailThread,
     render: () => null,
-    setup: (props: { messages?: unknown }, context: never) => {
-      watchEffect(() => (listed.messages = props.messages))
+    setup: (props: unknown, context: never) =>
       // SAFETY: the props are MailThread's own, handed on as Vue handed them in.
-      return MailThread.setup?.(props as never, context)
-    },
+      MailThread.setup?.(props as never, context),
   }
   app = createApp({ setup: () => () => draw(Reader) })
   app.use(router)
@@ -230,20 +226,15 @@ it('names a directly fetched conversation after async arrival and when the reuse
 it('opens a thread from Spam whose mail was filed there without the junk mark', async () => {
   folders.ids = { junk: 'spam', trash: 'bin' }
   query.current = reactive({ data: undefined, status: 'pending', refetch: async () => {} })
-  const router = await mount((reader) =>
-    h(reader, {
-      mailbox: 'spam',
-      threadID: 'one',
-      threads: [],
-      marksSeen: false,
-      messages: [
-        mail('one', {
-          subject: 'You have won',
-          junk: 0,
-          mailboxes: [fromPartial({ mailbox_id: 'spam' })],
-        }),
-      ],
+  listed.messages = [
+    mail('one', {
+      subject: 'You have won',
+      junk: 0,
+      mailboxes: [fromPartial({ mailbox_id: 'spam' })],
     }),
+  ]
+  const router = await mount((reader) =>
+    h(reader, { mailbox: 'spam', threadID: 'one', threads: [], marksSeen: false }),
   )
   applyRouteMeta({ ...router.currentRoute.value, meta: { title: 'Mail' } })
   // A bounce to the list is a navigation, which settles after the pane's own updates.
@@ -256,20 +247,15 @@ it('opens a thread from Spam when the folders land after the pane has mounted', 
   folders.ids = { junk: 'spam', trash: 'bin' }
   folders.landed = false
   query.current = reactive({ data: undefined, status: 'pending', refetch: async () => {} })
-  const router = await mount((reader) =>
-    h(reader, {
-      mailbox: 'spam',
-      threadID: 'one',
-      threads: [],
-      marksSeen: false,
-      messages: [
-        mail('one', {
-          subject: 'You have won',
-          junk: 1,
-          mailboxes: [fromPartial({ mailbox_id: 'spam' })],
-        }),
-      ],
+  listed.messages = [
+    mail('one', {
+      subject: 'You have won',
+      junk: 1,
+      mailboxes: [fromPartial({ mailbox_id: 'spam' })],
     }),
+  ]
+  const router = await mount((reader) =>
+    h(reader, { mailbox: 'spam', threadID: 'one', threads: [], marksSeen: false }),
   )
   applyRouteMeta({ ...router.currentRoute.value, meta: { title: 'Mail' } })
   // A bounce to the list is a navigation, which settles after the pane's own updates.
@@ -284,15 +270,19 @@ describe('a thread the list may not hold', () => {
   // Vue's PatchFlags.PROPS: the vnode's props named in its dynamic list may change.
   const PROPS_CHANGED = 8
   // The pane as a list mounts it: the open thread's row, if the list has one, comes with the list.
-  const list = reactive<{ threadID: string; loading: boolean; messages?: Partial<Mail>[] }>({
+  const list = reactive<{ threadID: string; loading: boolean; row?: { thread_id: string } }>({
     threadID: 'one',
     loading: true,
   })
-  const open = async (start: Omit<typeof list, 'threadID'> = { loading: true }) => {
+  // `messages`: what the server holds of the conversation, which the list has a row for.
+  const open = async (
+    start: { loading: boolean; messages?: Partial<Mail>[] } = { loading: true },
+  ) => {
     window.__ = (text: string) => text
     list.threadID = 'one'
     list.loading = start.loading
-    list.messages = start.messages
+    listed.messages = start.messages
+    list.row = start.messages && { thread_id: 'one' }
     query.current = reactive({ data: undefined, status: 'pending', refetch: async () => {} })
     // Rendered as a compiled template renders it (MailboxView's): only its changed props, set one by
     // one in the order they are written there. Plain `h()` would not do: on a full diff Vue sets
@@ -308,12 +298,12 @@ describe('a thread the list may not hold', () => {
             threadID: list.threadID,
             threads: [],
             threadsLoading: list.loading,
-            messages: list.messages,
+            listed: list.row,
             marksSeen: false,
           },
           null,
           PROPS_CHANGED,
-          ['threadID', 'threadsLoading', 'messages'],
+          ['threadID', 'threadsLoading', 'listed'],
         )
       ),
     )
@@ -329,7 +319,8 @@ describe('a thread the list may not hold', () => {
     await open({ loading: false, messages: [mail('one', { subject: 'Friday planning' })] })
 
     list.threadID = 'two'
-    list.messages = [mail('two', { subject: 'Travel confirmation' })]
+    listed.messages = [mail('two', { subject: 'Travel confirmation' })]
+    list.row = { thread_id: 'two' }
     await nextTick()
     await nextTick()
     expect(threadReads.map((read) => read.thread_id)).toEqual(['one', 'two'])
@@ -344,7 +335,8 @@ describe('a thread the list may not hold', () => {
       refetch,
     })
 
-    list.messages = [mail('one', { subject: 'Friday planning', flagged: 1 })]
+    // The list read again hands the pane a new row for the same conversation.
+    list.row = { thread_id: 'one' }
     await nextTick()
     expect(refetch).toHaveBeenCalled()
   })

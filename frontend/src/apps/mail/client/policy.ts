@@ -384,8 +384,13 @@ function messageInvalidates(id: string, publicName: string | undefined, input: u
     ((id === 'create_mail' && !input.save_as_draft) ||
       (id === 'update_draft_mail' && !!input.submit))
   // Read: the rows say so already; only the unread counts move. Starred: nothing counts stars.
-  if (id === 'set_mails_seen') return countReaders
-  if (id === 'set_flagged') return []
+  const acting = id === 'act_on_conversations' && isRecord(input) ? input.action : undefined
+  if (id === 'set_mails_seen' || acting === 'read' || acting === 'unread') return countReaders
+  if (acting === 'star' || acting === 'unstar') return []
+  // A message starred from the open conversation: its row says whether any is starred, which only
+  // the server can now say.
+  if (id === 'set_flagged')
+    return ['mail.get_threads', 'mail.get_unified_threads', 'mail.search_mails']
   // A draft saved: the composer reloads the lists itself, never mid-sentence (see useComposeMail),
   // and only a new one changes a count.
   if ((id === 'create_mail' || id === 'update_draft_mail') && !sends)
@@ -406,6 +411,60 @@ function messageInvalidates(id: string, publicName: string | undefined, input: u
   return readers
 }
 
+// What an action makes of a row's own state: read, or starred.
+const stateAfter = (action: string) => {
+  if (action === 'read' || action === 'unread') return { seen: action === 'read' ? 1 : 0 }
+  if (action === 'star' || action === 'unstar') return { flagged: action === 'star' ? 1 : 0 }
+  return undefined
+}
+
+/**
+ * An action names conversations, not messages (see suite/mail/conversation_actions.py): the rows
+ * they are on show it on the click — read, starred, pinned in the list's folder — and leave the list
+ * the action says they leave, or a starred list once unstarred. What else changes, their folders,
+ * comes with the lists read again.
+ */
+function actedRows(input: Record<string, unknown>, queryInput: unknown, data: unknown) {
+  if (!isRecord(queryInput) || !isRecord(data) || !Array.isArray(data.rows)) return undefined
+  const threads = new Set(Array.isArray(input.thread_ids) ? input.thread_ids : [])
+  // Ids are per account: a merged list's row from another account is someone else's mail.
+  const touched = (row: unknown): row is Record<string, unknown> =>
+    isRecord(row) &&
+    threads.has(row.thread_id) &&
+    (typeof row.account !== 'string' || row.account === input.account)
+  const action = typeof input.action === 'string' ? input.action : ''
+  const listed = (row: Record<string, unknown>) =>
+    typeof queryInput.mailbox === 'string'
+      ? queryInput.mailbox
+      : typeof row.view_mailbox === 'string'
+        ? row.view_mailbox
+        : ''
+  const patch = (row: Record<string, unknown>) => {
+    const state = stateAfter(action)
+    if (state) return { ...row, ...state }
+    // A pin is one folder's (suite/mail/pins.py): a list of another folder keeps its rows as they are.
+    if ((action === 'pin' || action === 'unpin') && listed(row) === input.mailbox)
+      return { ...row, pinned: action === 'pin' ? 1 : 0 }
+    return row
+  }
+  const filters = typeof queryInput.filter_by === 'string' ? queryInput.filter_by.split(',') : []
+  // Unstarred in Starred, or a list filtered to starred mail (unless also to unread: there what is
+  // changed in place stays until the list changes, see useKeptRead), the conversation leaves.
+  const starredList =
+    queryInput.mailbox === 'starred' ||
+    queryInput.folder === 'starred' ||
+    (filters.includes('starred') && !filters.includes('unread'))
+  const leaves =
+    (typeof input.leaves === 'string' &&
+      (input.leaves === queryInput.mailbox || input.leaves === queryInput.folder)) ||
+    (action === 'unstar' && starredList)
+  const rows = data.rows.flatMap((row) => {
+    if (!touched(row)) return [row]
+    return leaves ? [] : [patch(row)]
+  })
+  return { ...data, rows }
+}
+
 function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
   return {
     effects: {
@@ -415,6 +474,7 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
         references: messageReaders,
         update(input, queryInput, data) {
           if (!isRecord(input) || !matchingAccount(input, queryInput)) return undefined
+          if (id === 'act_on_conversations') return actedRows(input, queryInput, data)
           const ids = new Set(Array.isArray(input.ids) ? input.ids : [])
           if (Array.isArray(input.names))
             for (const name of input.names)
@@ -476,82 +536,24 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
               pins.pinned = input.pinned ? 1 : 0
             return pins
           }
+          // A row stands for one of its messages (see serialize_thread): a write to that one shows
+          // on it at once. A write to another of its messages, from the open conversation, shows
+          // once the list is read again (see messageInvalidates).
           const patch = <Row>(row: Row): Row | Record<string, unknown> => {
             if (
+              !field ||
               !isRecord(row) ||
               (typeof row.account === 'string' &&
                 typeof input.account === 'string' &&
                 row.account !== input.account)
             )
               return row
-            const messages = Array.isArray(row.messages) ? row.messages.map(patch) : undefined
-            // A message's other copies take the write too, or a star cleared from one comes back.
-            const duplicates = Array.isArray(row.duplicates) ? row.duplicates.map(patch) : undefined
-            if (!field) return row
-            // A conversation is starred while any of its messages is, whichever one was starred —
-            // a copy the thread shows as one message (`duplicates`) included, as the server counts
-            // it. Worked out only for the conversation the write touched: any other keeps its star.
-            const copies = (m: Record<string, unknown>) => [
-              m,
-              ...(Array.isArray(m.duplicates) ? m.duplicates.filter(isRecord) : []),
-            ]
-            const starred = (copy: Record<string, unknown>) => !!copy.flagged
-            const touched =
-              ids.has(row.id) ||
-              !!messages?.some((m) => isRecord(m) && copies(m).some((c) => ids.has(c.id)))
-            const flagged =
-              field === 'flagged' && touched && messages?.length
-                ? {
-                    flagged: messages.some((m) => isRecord(m) && copies(m).some(starred)) ? 1 : 0,
-                  }
-                : {}
-            const updated = { ...row }
-            if (messages) Object.assign(updated, { messages })
-            if (duplicates) Object.assign(updated, { duplicates })
-            Object.assign(updated, own(row, touched))
-            if ('flagged' in flagged) Object.assign(updated, { flagged: flagged.flagged })
-            return updated
+            return { ...row, ...own(row, ids.has(row.id)) }
           }
           if (field) {
             if (Array.isArray(data)) return data.map(patch)
-            if (isRecord(data) && Array.isArray(data.rows)) {
-              const rows = data.rows.map(patch)
-              // Unstarred in Starred, a conversation with no star left leaves the list on the click:
-              // the star is the list's one rule, and nothing reads the list again after a star.
-              // The Starred folder, or any list filtered to starred mail.
-              // A list filtered to starred mail lets it go too, unless it is also filtered to unread:
-              // there what is changed in place stays until the list changes, read or unstarred
-              // (see useKeptRead).
-              const filters =
-                isRecord(queryInput) && typeof queryInput.filter_by === 'string'
-                  ? queryInput.filter_by.split(',')
-                  : []
-              const starredList =
-                isRecord(queryInput) &&
-                (queryInput.mailbox === 'starred' ||
-                  queryInput.folder === 'starred' ||
-                  (filters.includes('starred') && !filters.includes('unread')))
-              if (field !== 'flagged' || input.flagged || !starredList) return { ...data, rows }
-              const touched = (row: Record<string, unknown>) =>
-                ids.has(row.id) ||
-                (Array.isArray(row.messages) &&
-                  row.messages.some((m) => isRecord(m) && ids.has(m.id)))
-              // Any copy of any message, hidden ones included, as the server counts it.
-              const starred = (row: Record<string, unknown>) =>
-                Array.isArray(row.messages) && row.messages.length
-                  ? row.messages.some(
-                      (m) =>
-                        isRecord(m) &&
-                        (!!m.flagged ||
-                          (Array.isArray(m.duplicates) &&
-                            m.duplicates.some((d: unknown) => isRecord(d) && d.flagged))),
-                    )
-                  : !!row.flagged
-              return {
-                ...data,
-                rows: rows.filter((row) => !isRecord(row) || !touched(row) || starred(row)),
-              }
-            }
+            if (isRecord(data) && Array.isArray(data.rows))
+              return { ...data, rows: data.rows.map(patch) }
           }
           if (!isRecord(queryInput) || !isRecord(data) || !Array.isArray(data.rows))
             return undefined
@@ -575,9 +577,7 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
                 const refiled = refile(row)
                 if (!isRecord(refiled))
                   throw new TypeError('Refiling must preserve the mail record')
-                const updated = { ...refiled }
-                if (Array.isArray(row.messages)) updated.messages = row.messages.map(refile)
-                return updated
+                return refiled
               }),
             }
             if (!input.leaves) return data
@@ -619,13 +619,7 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
               )
                 return true
               if (id === 'empty_user_mailbox') return queryInput.mailbox !== input.mailbox
-              return (
-                !ids.has(row.id) &&
-                (!Array.isArray(row.messages) ||
-                  !row.messages.every(
-                    (message: unknown) => isRecord(message) && ids.has(message.id),
-                  ))
-              )
+              return !ids.has(row.id)
             }),
           }
         },

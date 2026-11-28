@@ -117,7 +117,7 @@ const emit = defineEmits<{
 const latest = computed(() => threads[0])
 
 const ownEmails = useOwnEmails()
-const participants = computed(() => threadParticipants(latest.value.messages, ownEmails.value))
+const participants = computed(() => threadParticipants(latest.value, ownEmails.value))
 
 // Only threads with a lone sending address stack (see stackKeyOf), and every member shares it, so the
 // stack is named exactly the way each of its members is — collapsed or expanded, the name holds.

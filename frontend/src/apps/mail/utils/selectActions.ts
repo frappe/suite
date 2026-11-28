@@ -16,7 +16,7 @@ import {
 import type { Component } from 'vue'
 
 import type { Thread } from '@/apps/mail/types'
-import { archivable, holdsReceivedMail, unarchivable } from '@/apps/mail/utils/receivedMail'
+import { onlyDrafts } from '@/apps/mail/utils/threadSummary'
 import type { timeMenuOptions } from '@/apps/mail/utils/timeMenuOptions'
 
 type TimeMenuOptions = ReturnType<typeof timeMenuOptions>
@@ -113,8 +113,6 @@ export const selectActions = (
     archive: thread.archive ?? folder().archiveId,
     inbox: thread.inbox ?? folder().inboxId,
   })
-  const messagesOf = (thread: Thread) => (thread.messages?.length ? thread.messages : [thread])
-  const received = (thread: Thread) => holdsReceivedMail(messagesOf(thread), boxesOf(thread).sent)
   return [
     {
       group: 'act',
@@ -140,9 +138,7 @@ export const selectActions = (
       icon: Archive,
       condition: () =>
         !folder().archive &&
-        notDrafts((t) =>
-          boxesOf(t).archive ? archivable(messagesOf(t), boxesOf(t)) : received(t),
-        )(),
+        notDrafts((t) => (boxesOf(t).archive ? !!t.can_archive : !!t.holds_received))(),
     },
     {
       group: 'act',
@@ -152,8 +148,7 @@ export const selectActions = (
       icon: ArchiveRestore,
       spare: true,
       condition: () =>
-        !!run.unarchive &&
-        notDrafts((t) => !!boxesOf(t).archive && unarchivable(messagesOf(t), boxesOf(t)))(),
+        !!run.unarchive && notDrafts((t) => !!boxesOf(t).archive && !!t.can_unarchive)(),
     },
     {
       group: 'act',
@@ -161,7 +156,7 @@ export const selectActions = (
       shortLabel: __('Junk'),
       onClick: run.junk,
       icon: CircleAlert,
-      condition: notDrafts((t) => t.junk === 0 && received(t)),
+      condition: notDrafts((t) => t.junk === 0 && !!t.holds_received),
     },
     {
       group: 'act',
@@ -242,7 +237,7 @@ export const selectActions = (
       onClick: run.star,
       icon: Star,
       // Never on a draft: a search result that is one has nothing to star.
-      condition: notDrafts((t) => t.flagged === 0 && !(t.draft && !t.messages?.length)),
+      condition: notDrafts((t) => t.flagged === 0 && !onlyDrafts(t)),
     },
     {
       group: 'selection',

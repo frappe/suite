@@ -68,6 +68,33 @@ class RowSummary(UnitTestCase):
 
         self.assertEqual(row["participants"], [{"name": "Umair", "email": "umair@example.com"}])
 
+    def test_takes_one_name_written_two_ways_for_one_writer(self):
+        row = summary(
+            message("m1", "noreply@discuss.example", "Jay1987"),
+            message("m2", "  NoReply@Discuss.Example ", "  jay1987 "),
+        )
+
+        self.assertEqual([p["name"] for p in row["participants"]], ["Jay1987"])
+
+    def test_does_not_take_a_nameless_message_for_a_second_writer(self):
+        row = summary(
+            message("m1", "noreply@discuss.example", "Jay1987"), message("m2", "noreply@discuss.example", "")
+        )
+
+        self.assertEqual([p["name"] for p in row["participants"]], ["Jay1987"])
+
+    def test_keeps_nameless_senders_by_their_addresses(self):
+        row = summary(message("m1", "noreply@example.com", ""), message("m2", "alerts@example.com", ""))
+
+        self.assertEqual(
+            [p["email"] for p in row["participants"]], ["noreply@example.com", "alerts@example.com"]
+        )
+
+    def test_leaves_out_messages_with_no_sender(self):
+        row = summary(message("m1", "", "Nobody"), message("m2", "ann@example.com", "Ann"))
+
+        self.assertEqual([p["name"] for p in row["participants"]], ["Ann"])
+
     def test_names_ten_people_of_a_crowd_and_counts_them_all(self):
         row = summary(*(message(f"m{n}", f"p{n}@example.com", f"P{n}") for n in range(1, 41)))
 
@@ -79,6 +106,16 @@ class RowSummary(UnitTestCase):
         row = summary(message("m1", "Alerts@Example.com", "Alerts"), message("m2", "alerts@example.com", ""))
 
         self.assertEqual(row["lone_sender"], "alerts|alerts@example.com")
+
+    def test_the_lone_sender_is_known_however_its_address_is_cased_or_spaced(self):
+        row = summary(message("m1", "  Alerts@Example.com ", ""))
+
+        self.assertEqual(row["lone_sender"], "|alerts@example.com")
+
+    def test_a_conversation_you_answered_has_no_lone_sender(self):
+        row = summary(message("m1", "alerts@example.com", "Alerts"), message("m2", "me@example.com", "Me"))
+
+        self.assertIsNone(row["lone_sender"])
 
     def test_received_mail_in_the_inbox_can_be_archived_and_not_unarchived(self):
         row = summary(message("m1"))
@@ -104,6 +141,14 @@ class RowSummary(UnitTestCase):
         )
 
         self.assertEqual([f["mailbox_id"] for f in row["filed_in"]], ["in", "receipts"])
+
+    def test_a_conversation_of_only_your_own_mail_is_filed_where_your_mail_is(self):
+        row = summary(
+            message("m1", "me@example.com", "Me", folders=("sent", "clients")),
+            message("m2", "me@example.com", "Me", folders=("drafts",), draft=1),
+        )
+
+        self.assertEqual([f["mailbox_id"] for f in row["filed_in"]], ["sent", "clients"])
 
     def test_the_folders_menu_learns_where_a_copy_has_no_other_folder(self):
         sent_copy = {**message("m3", folders=("sent",)), "duplicates": []}

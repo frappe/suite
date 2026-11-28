@@ -15,6 +15,7 @@ from suite.mail.api import mail as mail_api
 from suite.mail.store import Entity, get_data_store
 from suite.mail.tests.fake_mail_server import (
     ACCOUNT,
+    USER,
     WRITERS,
     FakeEmail,
     FakeMailAccounts,
@@ -66,7 +67,12 @@ class ListReads(FixtureTestCase):
         page = mail_api.get_threads(ACCOUNT, "inbox", limit=26)
 
         self.assertNotIn("html_body", json.dumps(page))
-        self.assertTrue(all(not m["has_body"] for row in page["rows"] for m in row["messages"]))
+        self.assertFalse(any("messages" in row for row in page["rows"]))
+
+    def test_a_row_stays_small_however_long_its_conversation(self):
+        row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
+
+        self.assertLess(len(json.dumps(row)), 3 * 1024)
 
     def test_a_row_describes_its_conversation(self):
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
@@ -83,22 +89,21 @@ class ListReads(FixtureTestCase):
         self.assertEqual(row["flagged"], 1)
         self.assertEqual(row["seen"], 0)
 
-    def test_reactions_fold_onto_their_message_and_never_become_messages(self):
+    def test_reactions_fold_onto_their_message_and_are_never_counted(self):
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
-        ids = [message["id"] for message in row["messages"]]
 
-        self.assertFalse(set(self.fixture.reactions) & set(ids))
-        target = next(message for message in row["messages"] if message["id"] == self.fixture.reacted_to)
-        self.assertEqual([reaction["emoji"] for reaction in target["reactions"]], ["👍"])
-        # The reactions are copies an action on the conversation still reaches.
-        self.assertTrue(set(self.fixture.reactions) <= {copy["id"] for copy in target["duplicates"]})
+        # Every message written, and the draft; none of the reactions.
+        self.assertEqual(row["message_count"], self.fixture.huge_size + 1)
 
-    def test_a_rows_messages_list_people_in_the_order_they_first_wrote(self):
+    def test_a_row_names_people_in_the_order_they_first_wrote(self):
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
-        senders = list(dict.fromkeys(m["from_email"] for m in row["messages"] if not m["draft"]))
 
-        # The fixture's opener writes first, then each reply goes round the other three in turn.
-        self.assertEqual(senders, [WRITERS[0], WRITERS[2], WRITERS[3], WRITERS[1]])
+        # The fixture's opener writes first, then each reply goes round the other three in turn, and
+        # the reader's draft comes last.
+        self.assertEqual(
+            [p["email"] for p in row["participants"]], [WRITERS[0], WRITERS[2], WRITERS[3], WRITERS[1], USER]
+        )
+        self.assertEqual(row["participant_count"], 5)
 
     def test_rows_keep_the_querys_order_whatever_order_threads_are_read_in(self):
         thread_get = self.server.server.handlers["Thread/get"]
@@ -152,7 +157,7 @@ class ListReads(FixtureTestCase):
         self.server.server.handle("Email/get", save_during_read)
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
 
-        self.assertIn("hdraft2", [message["id"] for message in row["messages"]])
+        self.assertIn("hdraft2", row["draft_ids"])
 
 
 class ListCostScales(UnitTestCase):
@@ -462,3 +467,47 @@ class MergedPlacement(UnitTestCase):
     def test_a_cursor_the_list_did_not_give_out_is_refused(self):
         with self.assertRaises(mail_api.frappe.ValidationError):
             mail_api.get_unified_threads("inbox", limit=4, cursor='{"one|inbox": 3}')
+
+
+class DraftLedRows(UnitTestCase):
+    def setUp(self) -> None:
+        self.server = FakeMailServer()
+        clear_store()
+        self.addCleanup(clear_store)
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(self.server.patched())
+        stack.enter_context(mock.patch.object(classification, "is_enabled", return_value=False))
+
+    def test_a_row_led_by_a_reply_draft_says_what_it_reads_as_once_the_draft_is_discarded(self):
+        at = "2026-06-01T00:00:00Z"
+        self.server.add(
+            FakeEmail(
+                id="q",
+                thread_id="D",
+                received_at=at,
+                mailbox_ids={"inbox": True},
+                keywords={"$seen": True},
+                sender=("Pat", "pat@example.test"),
+                html="<p>The question</p>",
+            ),
+            as_change=False,
+        )
+        self.server.add(
+            FakeEmail(
+                id="d",
+                thread_id="D",
+                received_at=minutes_after(at, 5),
+                mailbox_ids={"drafts": True},
+                keywords={"$draft": True, "$seen": True},
+                sender=("Reader", USER),
+                html="<p>My reply</p>",
+            ),
+            as_change=False,
+        )
+
+        (row,) = mail_api.get_threads(ACCOUNT, "inbox", limit=20)["rows"]
+
+        self.assertEqual((row["draft"], row["draft_ids"]), (1, ["d"]))
+        self.assertEqual(row["before_draft"]["from_email"], "pat@example.test")
+        self.assertIn("The question", row["before_draft"]["preview"])
