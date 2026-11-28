@@ -2,7 +2,7 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, defineComponent, nextTick, reactive } from 'vue'
 
-import { usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
+import { pageLengthFor, usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
 import type { Thread } from '@/apps/mail/types'
 import { draftInList, forgetDraftInList, showDraftInList } from '@/apps/mail/utils/draftsInList'
 
@@ -151,5 +151,22 @@ describe('usePaginatedThreads at the end of what is loaded', () => {
 
     expect(opened).toEqual(['t3'])
     unmount()
+  })
+})
+
+describe('the rows a window holds', () => {
+  it('fill a short view with the fewest a list asks for', () => {
+    expect(pageLengthFor(500)).toBe(25)
+  })
+
+  it('fill a tall view at once, with a quarter to spare for stacked rows', () => {
+    // 1,440 px holds 40 of the shortest rows; with a quarter more, 50.
+    expect(pageLengthFor(1440)).toBe(50)
+    // 2,000 px holds 56; with a quarter more, 70, so three windows' worth.
+    expect(pageLengthFor(2000)).toBe(75)
+  })
+
+  it('never ask for more than the server gives in one window', () => {
+    expect(pageLengthFor(10_000)).toBe(100)
   })
 })

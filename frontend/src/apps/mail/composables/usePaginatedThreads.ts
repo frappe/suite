@@ -5,8 +5,28 @@ import type { InfiniteQueryState } from '@/api'
 import type { Thread } from '@/apps/mail/types'
 import { beginListRead } from '@/apps/mail/utils/draftsInList'
 
-/** Rows per window; the server reports whether another window exists. */
+/** Rows per window, the fewest a list asks for; the server reports whether another window exists. */
 export const PAGE_LENGTH = 25
+// The most a window holds: the server refuses more (ALL_INBOX_MAX_LIMIT).
+const MAX_PAGE_LENGTH = 100
+// The shortest a list row stands, in pixels, so a window sized by it never falls short of the view.
+const SHORTEST_ROW = 36
+
+/**
+ * Rows per window for a list as tall as `height`: enough to fill it with a quarter to spare, for the
+ * conversations a stack folds into one row, in steps of PAGE_LENGTH. A list that fills the view at
+ * once asks for no second window on the way in.
+ */
+export const pageLengthFor = (height: number): number => {
+  const rows = Math.ceil((height / SHORTEST_ROW) * 1.25)
+  return Math.min(Math.max(Math.ceil(rows / PAGE_LENGTH), 1) * PAGE_LENGTH, MAX_PAGE_LENGTH)
+}
+
+/**
+ * Rows per window for a list opened in this window, fixed for the list's life: a window is part of
+ * the list's query, and resizing the browser shouldn't read it again.
+ */
+export const listPageLength = (): number => pageLengthFor(window.innerHeight)
 
 // Windows one fill episode may pull before it gives up (see topUpIfShort). Far more than any viewport
 // needs — the cap only catches the case where the fill can never succeed: every window absorbed into

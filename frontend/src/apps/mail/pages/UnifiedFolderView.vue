@@ -406,7 +406,7 @@ import { useKeptRead } from '@/apps/mail/composables/useKeptRead'
 import { useListRows, type NavRow } from '@/apps/mail/composables/useListRows'
 import { useListSelection } from '@/apps/mail/composables/useListSelection'
 import { useMailRemoval } from '@/apps/mail/composables/useMailRemoval'
-import { PAGE_LENGTH, usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
+import { listPageLength, usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
 import { usePullToRefresh } from '@/apps/mail/composables/usePullToRefresh'
 import { useRestoredRows } from '@/apps/mail/composables/useRestoredRows'
 import { useScreener } from '@/apps/mail/composables/useScreener'
@@ -602,10 +602,12 @@ const clearScope = computed(() =>
 )
 
 // The engine owns loaded windows and refreshes their rows together.
+// Rows per window: as many as fill this view, so the list comes in one read (see listPageLength).
+const pageLength = listPageLength()
 // The Inbox waits to know its tabs, or it would read itself whole and then its tab.
 const threads = useInfiniteQuery(api.mail.unified.threads, () =>
   inboxTabsKnown.value
-    ? { folder, limit: PAGE_LENGTH, filter_by: filter.value, category: inboxCategory.value }
+    ? { folder, limit: pageLength, filter_by: filter.value, category: inboxCategory.value }
     : false,
 )
 // Drafts discarded but still inside their Undo window are off the list, not yet off the server.

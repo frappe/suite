@@ -504,7 +504,7 @@ import { tabName, useInboxTabs } from '@/apps/mail/composables/useInboxTabs'
 import { useKeptRead } from '@/apps/mail/composables/useKeptRead'
 import { useListRows, type NavRow } from '@/apps/mail/composables/useListRows'
 import { useListSelection } from '@/apps/mail/composables/useListSelection'
-import { PAGE_LENGTH, usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
+import { listPageLength, usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
 import { usePullToRefresh } from '@/apps/mail/composables/usePullToRefresh'
 import { useRestoredRows } from '@/apps/mail/composables/useRestoredRows'
 import { useScreener } from '@/apps/mail/composables/useScreener'
@@ -1025,6 +1025,8 @@ const searchFilter = () => {
   return filter
 }
 
+// Rows per window: as many as fill this view, so the list comes in one read (see listPageLength).
+const pageLength = listPageLength()
 // Reset resource for search: the window starts at the top and runs as deep as the composable asks
 // (one page on a reset, the loaded list on a refresh), over-fetching one row to drive `hasMore`.
 const searchResults = useInfiniteQuery(api.mail.messages.search, () =>
@@ -1032,7 +1034,7 @@ const searchResults = useInfiniteQuery(api.mail.messages.search, () =>
     ? {
         account: store.accountId,
         filter: searchFilter(),
-        limit: PAGE_LENGTH,
+        limit: pageLength,
         start: 0,
         all_accounts: isAllAccountsSearch.value,
       }
@@ -1113,7 +1115,7 @@ const threads = useInfiniteQuery(api.mail.threads.list, () =>
     ? {
         account: store.accountId,
         mailbox,
-        limit: PAGE_LENGTH,
+        limit: pageLength,
         filter_by: filter.value,
         category: inboxCategory.value,
       }
