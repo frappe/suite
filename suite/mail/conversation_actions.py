@@ -10,7 +10,7 @@ reaches, by the rules the browser used to apply:
 - deleting forever reaches the copies in the folder it is done from, removing from a folder the
   copies in that folder, and discarding the drafts.
 
-A search acts on its matched messages, not on conversations (D4), so it keeps naming message ids.
+A search acts on its matched messages, not on conversations (D4): it names them by `ids`.
 
 Every action keeps what it changed as it was, each message's folders and keywords, for ten minutes:
 `undo` puts each back exactly, the conversation's every message included.
@@ -37,6 +37,7 @@ from suite.mail.doctype.user_account.user_account import get_user_for_jmap_accou
 from suite.mail.filing import file_messages
 from suite.mail.jmap import get_cached_mailboxes
 from suite.mail.reminders import snooze, unsnooze
+from suite.mail.row_summary import is_received
 
 Action = Literal[
     "read",
@@ -81,26 +82,78 @@ def act(
     *,
     mailbox: str | None = None,
     until: str | None = None,
+    ids: list[str] | None = None,
+    screen_action: str | None = None,
 ) -> Acted:
-    """Act on the conversations `thread_ids`, as listed in `view` (a folder's id, or "starred").
+    """Act on the conversations `thread_ids`, as listed in `view` (a folder's id, or "starred"), or
+    in a search on the messages `ids` it found.
 
     `mailbox` names the folder of a move, a pin or a folder change; `until` when a snooze ends.
+    `screen_action` (Spam, Accepted) screens the senders of what is reached as well, which Undo
+    reverses.
     """
 
     get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
     if action not in ACTIONS:
         frappe.throw(_("Unknown action: {0}").format(action), frappe.ValidationError)
-    if not thread_ids:
+    if not (ids if view == "search" else thread_ids):
         frappe.throw(_("Choose a conversation to act on."), frappe.ValidationError)
 
-    messages = conversations.read_threads(account, list(dict.fromkeys(thread_ids)))
-    reached = reached_by(action, messages, view, mailbox, get_cached_mailboxes(account))
+    if view == "search":
+        messages = conversations.read_skeletons(account, list(dict.fromkeys(ids or [])))
+        reached = reached_in_search(action, messages, mailbox)
+    else:
+        messages = conversations.read_threads(account, list(dict.fromkeys(thread_ids)))
+        reached = reached_by(action, messages, view, mailbox, get_cached_mailboxes(account))
     if not reached:
         return Acted(ids=[], undo=None, left_inbox=False)
-    token = keep_for_undo(account, reached)
-    ids = [message["id"] for message in reached]
-    left_inbox = apply(account, action, ids, mailbox, until)
-    return Acted(ids=ids, undo=token, left_inbox=left_inbox)
+    senders = screened_senders(account, action, reached) if screen_action else []
+    token = keep_for_undo(account, reached, senders, screen_action)
+    reached_ids = [message["id"] for message in reached]
+    left_inbox = apply(account, action, reached_ids, mailbox, until)
+    screen_senders(account, senders, screen_action)
+    return Acted(ids=reached_ids, undo=token, left_inbox=left_inbox)
+
+
+def reached_in_search(action: Action, messages: list[dict], mailbox: str | None) -> list[dict]:
+    """Of a search's matched messages, those an action reaches: all, but for the actions that are
+    about one folder's mail or about drafts."""
+
+    if action == "remove_from_folder":
+        return [message for message in messages if in_folder(message, mailbox)]
+    if action == "discard":
+        return [message for message in messages if message.get("draft")]
+    return messages
+
+
+# A screening and the one that takes it back.
+REVERSED_SCREENING = {"Spam": "Accepted", "Accepted": "Spam"}
+
+
+def screened_senders(account: str, action: Action, messages: list[dict]) -> list[str]:
+    """Who a Junk or Not junk screens: the senders of the received mail it changes. Not junk changes
+    what is junk, Junk what isn't; your own mail is in Sent, and never either."""
+
+    roles = {(m.get("role") or "").lower(): m["id"] for m in get_cached_mailboxes(account)}
+
+    def is_junk(message: dict) -> bool:
+        return bool(message.get("junk")) or in_folder(message, roles.get("junk"))
+
+    changed = [
+        m
+        for m in messages
+        if m.get("from_email") and is_received(m, roles.get("sent")) and is_junk(m) == (action == "not_junk")
+    ]
+    return list(dict.fromkeys(m["from_email"] for m in changed))
+
+
+def screen_senders(account: str, senders: list[str], screen_action: str | None) -> None:
+    """Screen `senders` with `screen_action`, as Junk and Not junk do."""
+
+    from suite.mail.api.mail import _screen_email_addresses
+
+    if screen_action and senders:
+        _screen_email_addresses(account, senders, action=screen_action)
 
 
 def reached_by(
@@ -177,8 +230,11 @@ def _undo_key(token: str) -> str:
     return f"mail:undo:{token}"
 
 
-def keep_for_undo(account: str, messages: list[dict]) -> str:
-    """Keep each message's folders and keywords as they are now; the token that puts them back."""
+def keep_for_undo(
+    account: str, messages: list[dict], senders: list[str] | None = None, screen_action: str | None = None
+) -> str:
+    """Keep each message's folders and keywords as they are now, and the senders' screening to take
+    back; the token that puts them back."""
 
     token = str(uuid7())
     snapshot = [
@@ -191,7 +247,13 @@ def keep_for_undo(account: str, messages: list[dict]) -> str:
     ]
     frappe.cache.set_value(
         _undo_key(token),
-        {"account": account, "user": frappe.session.user, "snapshot": snapshot},
+        {
+            "account": account,
+            "user": frappe.session.user,
+            "snapshot": snapshot,
+            "senders": senders or [],
+            "screen_action": REVERSED_SCREENING.get(screen_action or ""),
+        },
         expires_in_sec=UNDO_SECONDS,
     )
     return token
@@ -210,4 +272,6 @@ def undo(token: str) -> list[str]:
     frappe.cache.delete_value(_undo_key(token))
     account = kept["account"]
     get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
-    return restore_messages(account, kept["snapshot"])
+    restored = restore_messages(account, kept["snapshot"])
+    screen_senders(account, kept.get("senders") or [], kept.get("screen_action"))
+    return restored

@@ -6547,6 +6547,9 @@ export type ActOnConversationsInput = {
     | 'delete'
     | 'discard'
   mailbox?: string | null
+  ids?: Array<string>
+  screen_action?: ('Spam' | 'Accepted') | null
+  leaves?: string | null
   until?: string | null
 }
 

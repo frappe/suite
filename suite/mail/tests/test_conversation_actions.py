@@ -159,9 +159,30 @@ class ConversationActions(ActionTestCase):
         with self.assertRaises(mail_api.frappe.ValidationError):
             mail_api.undo_conversation_action(acted["undo"])
 
-    def test_a_search_acts_on_its_messages_not_on_conversations(self):
+    def test_a_search_acts_on_the_messages_it_found_not_on_their_conversation(self):
+        acted = self.act("trash", view="search", ids=["ana2"])
+
+        self.assertEqual(acted["ids"], ["ana2"])
+        self.assertEqual(self.folders("ana2"), {"trash"})
+        self.assertEqual(self.folders("ana1"), {"inbox"})
+
+    def test_a_search_names_the_messages_it_acts_on(self):
         with self.assertRaises(mail_api.frappe.ValidationError):
             self.act("read", view="search")
+
+    def test_not_junk_accepts_the_senders_of_the_mail_you_received_and_undo_takes_it_back(self):
+        for id in ("ana1", "ana2"):
+            self.server.emails[id].mailbox_ids = {"junk": True}
+            self.server.emails[id].keywords["$junk"] = True
+        with mock.patch.object(mail_api, "_screen_email_addresses") as screen:
+            acted = self.act("not_junk", view="junk", screen_action="Accepted")
+            self.assertEqual(screen.call_args.args[1:], (["ana@example.test"],))
+            self.assertEqual(screen.call_args.kwargs, {"action": "Accepted"})
+
+            mail_api.undo_conversation_action(acted["undo"])
+            self.assertEqual(screen.call_args.args[1:], (["ana@example.test"],))
+            self.assertEqual(screen.call_args.kwargs, {"action": "Spam"})
+        self.assertEqual(self.folders("ana2"), {"junk"})
 
 
 class LongConversationActions(ActionTestCase):

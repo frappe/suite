@@ -2093,15 +2093,29 @@ def act_on_conversations(
     action: str,
     mailbox: str | None = None,
     until: str | None = None,
+    ids: list[str] | None = None,
+    screen_action: str | None = None,
+    leaves: str | None = None,
 ) -> dict:
-    """Act on whole conversations, as listed in `view`; the server finds the messages each reaches
-    (see suite.mail.conversation_actions). Answers what it reached and the token that undoes it."""
+    """Act on whole conversations, as listed in `view`, or in a search on the messages `ids` it found;
+    the server finds the messages each reaches (see suite.mail.conversation_actions). Answers what it
+    reached and the token that undoes it.
+
+    `leaves` names the list the conversations leave, if they do: the client's hint, for taking rows
+    off that list before the answer comes. The server has no use for it."""
 
     from suite.mail import conversation_actions
 
-    if view == "search":
-        frappe.throw(_("A search acts on the messages it found."), frappe.ValidationError)
-    return conversation_actions.act(account, view, thread_ids, action, mailbox=mailbox, until=until)
+    return conversation_actions.act(
+        account,
+        view,
+        thread_ids,
+        action,
+        mailbox=mailbox,
+        until=until,
+        ids=ids,
+        screen_action=screen_action,
+    )
 
 
 @frappe.whitelist(methods=["POST"])

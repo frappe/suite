@@ -21442,6 +21442,39 @@
             ],
             "title": "Mailbox"
           },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          },
+          "screen_action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Spam",
+                  "Accepted"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screen Action"
+          },
+          "leaves": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leaves"
+          },
           "until": {
             "anyOf": [
               {

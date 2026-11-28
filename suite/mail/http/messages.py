@@ -114,6 +114,12 @@ class ActInput(AccountInput):
     ]
     # The folder of a move, a pin or a folder change.
     mailbox: NotRequired[str | None]
+    # In a search, the messages it found, which its actions reach instead (decision D4).
+    ids: NotRequired[list[str]]
+    # Screens the senders too, as Junk and Not junk do; Undo reverses it.
+    screen_action: NotRequired[Literal["Spam", "Accepted"] | None]
+    # The list the conversations leave, for the client to take their rows off at once.
+    leaves: NotRequired[str | None]
     # When a snooze ends, a UTC `...Z` time.
     until: NotRequired[str | None]
 

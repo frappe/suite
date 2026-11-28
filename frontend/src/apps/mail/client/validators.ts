@@ -9333,6 +9333,12 @@ export const operationActOnConversations: Validators<
             type: 'string',
           },
           mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
+          ids: { items: { type: 'string' }, title: 'Ids', type: 'array' },
+          screen_action: {
+            anyOf: [{ enum: ['Spam', 'Accepted'], type: 'string' }, { type: 'null' }],
+            title: 'Screen Action',
+          },
+          leaves: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Leaves' },
           until: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Until' },
         },
         required: ['account', 'view', 'thread_ids', 'action'],
