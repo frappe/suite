@@ -1,0 +1,443 @@
+"""Reading conversations: the one place JMAP queries turn into conversations.
+
+A list reads every message of a page's conversations as a skeleton - ids, folders, keywords, the
+sender, the size - and reads in full only the message a row's snippet comes from, until that snippet
+is kept (`Entity.EMAIL_PREVIEW`). So a list read costs the same however long its conversations are
+(wayfinder/mail-large-conversations/implementation.md §Decisions).
+
+A skeleton names no body part. Stalwart answers what it indexes at delivery (headers, keywords,
+size, preview) at about a millisecond a message, but has to parse the message for any part of its
+body structure, at about 55 ms each (implementation.md §Stage 0: server checks). The one thing a
+list needs a body part for is telling a reaction from a reply, and whether a message is a reaction
+never changes: it is worked out once, for the small replies that could be one, and kept
+(`Entity.EMAIL_REACTION`).
+
+Every round trip to the mail server is one jmaplib batch, later calls back-referencing earlier ones.
+A back-referenced /get is not chunked, and the server fails one that resolves to more than
+`maxObjectsInGet` ids with `requestTooLarge`, that call alone: the skeletons are then asked for again
+by literal id, which jmaplib splits into calls the server takes. Those chunks are read one by one
+rather than merged, so a mailbox changing during the read can't abort a list that the change sync
+corrects anyway.
+
+Skeletons are never cached: they are cheap, and all but their ids can change.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any, TypedDict
+
+from bs4 import BeautifulSoup
+from jmap.chunking import ChunkedHandle
+
+from suite.mail import classification
+from suite.mail.doctype.mail_message.mail_message import get_messages, mutable_fields
+from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
+from suite.mail.jmap import SuiteJMAPClient, get_account_client, get_cached_mailboxes
+from suite.mail.store import Entity, get_data_store
+from suite.mail.utils.dt import normalize_utc_z
+from suite.mail.utils.reaction import is_emoji, read_reactions
+
+NEWEST_FIRST = [{"property": "receivedAt", "isAscending": False}]
+
+SKELETON_PROPERTIES = [
+    "id",
+    "threadId",
+    "mailboxIds",
+    "keywords",
+    "receivedAt",
+    "subject",
+    "from",
+    "messageId",
+    "inReplyTo",
+    "size",
+    "hasAttachment",
+]
+# A reaction is a line of emoji in a small reply. Gmail's, with its JSON part and Google's headers,
+# runs to a few kilobytes; anything past this is a message.
+REACTION_MAX_SIZE = 16 * 1024
+# What telling a reaction from a reply takes of a message, read only for the few that could be one.
+REACTION_PROPERTIES = ["id", "inReplyTo", "textBody", "attachments", "bodyValues"]
+REACTION_BODY_PROPERTIES = ["partId", "type", "disposition", "name"]
+# A reaction is one line of emoji, so a text part cut here that was cut is no reaction.
+REACTION_TEXT_BYTES = 256
+
+# The server's answer to a back-referenced /get that names more ids than it takes in one.
+TOO_LARGE = "requestTooLarge"
+
+
+class Snippet(TypedDict):
+    """What a row says of the message it describes, read once from its full body and kept."""
+
+    preview: str
+    recipients: list[dict]
+    attachments: list[dict]
+
+
+@dataclass(frozen=True)
+class Conversation:
+    """One row's conversation: every message of it, as skeletons, oldest first."""
+
+    thread_id: str
+    # The message the query matched, which placed the conversation where it is in the list.
+    match_id: str
+    messages: list[dict]
+
+
+@dataclass(frozen=True)
+class Page:
+    """A window of a list, in the query's order."""
+
+    conversations: list[Conversation]
+    # How many conversations match.
+    total: int
+    query_state: str | None
+    # Judged by the query's own ids, so a conversation that can't be read doesn't end the list.
+    has_more: bool
+
+
+def list_page(
+    account: str,
+    filter: dict | None,
+    *,
+    sort: list[dict] | None = None,
+    position: int = 0,
+    anchor: str | None = None,
+    limit: int = 50,
+) -> Page:
+    """The conversations of one window of a list, every message of each read as a skeleton.
+
+    `anchor` names the matched message of the last row already listed: the window starts after it,
+    so mail arriving between two windows can't repeat or skip a row the way an offset would. One
+    round trip, two when a conversation on the page is longer than the server reads at once.
+    """
+
+    client = get_account_client(account)
+    window = {"anchor": anchor, "anchor_offset": 1} if anchor else {"position": position}
+    with client.batch() as b:
+        q = b.mail.email.query(
+            filter=filter or {},
+            sort=sort or NEWEST_FIRST,
+            collapseThreads=True,
+            limit=limit,
+            calculate_total=True,
+            **window,
+        )
+        g = b.mail.email.get(ids=q.ref_ids(), properties=["id", "threadId"])
+        t = b.mail.thread.get(ids=g.ref_list("threadId"), properties=["id", "emailIds"])
+        s = _queue_skeletons(b, t.ref_list("emailIds"))
+
+    query = q.result
+    thread_of = {email["id"]: email["threadId"] for email in (e.to_wire() for e in g.result.items)}
+    email_ids = {
+        thread["id"]: thread.get("emailIds", []) for thread in (th.to_wire() for th in t.result.items)
+    }
+    skeletons = _skeletons_of(client, s, [id for ids in email_ids.values() for id in ids])
+    skeletons = _with_short_threads_read_again(client, email_ids, skeletons)
+
+    conversations = _conversations(account, client, query.ids, thread_of, email_ids, skeletons)
+    total = query.total or 0
+    has_more = query.position + len(query.ids) < total if query.total is not None else len(query.ids) == limit
+    return Page(conversations, total, query.query_state, has_more)
+
+
+def read_conversation(account: str, thread_id: str) -> list[dict]:
+    """Every message of one conversation, as skeletons, oldest first. Empty when it is gone."""
+
+    client = get_account_client(account)
+    with client.batch() as b:
+        t = b.mail.thread.get(ids=[thread_id], properties=["id", "emailIds"])
+        s = _queue_skeletons(b, t.ref_list("emailIds"))
+
+    email_ids = {
+        thread["id"]: thread.get("emailIds", []) for thread in (th.to_wire() for th in t.result.items)
+    }
+    skeletons = _skeletons_of(client, s, email_ids.get(thread_id, []))
+    skeletons = _with_short_threads_read_again(client, email_ids, skeletons)
+    return _formatted(
+        account, client, [email for email in skeletons.values() if email["threadId"] == thread_id]
+    )
+
+
+def read_skeletons(account: str, ids: list[str]) -> list[dict]:
+    """The messages `ids` name, as skeletons, in that order; those gone are left out."""
+
+    get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
+    if not ids:
+        return []
+    client = get_account_client(account)
+    skeletons = _read_skeletons(client, ids)
+    return _formatted(account, client, [skeletons[id] for id in ids if id in skeletons])
+
+
+def get_snippets(account: str, ids: list[str]) -> dict[str, Snippet]:
+    """The snippet of each message `ids` name: from the cache, or read from its full body once.
+
+    A message's content never changes in JMAP, so a snippet is kept for good. The full read of a
+    message whose snippet isn't kept warms the content cache too: it is the one a row describes,
+    and so the first the conversation view shows.
+    """
+
+    if not ids:
+        return {}
+    store = get_data_store(account)
+    snippets = {id: snippet for id, snippet in store.get_many(Entity.EMAIL_PREVIEW, ids).items() if snippet}
+    if missing := [id for id in ids if id not in snippets]:
+        read = {message["id"]: snippet_of(message) for message in get_messages(account, missing)}
+        store.set_many(Entity.EMAIL_PREVIEW, read)
+        snippets.update(read)
+    return snippets
+
+
+def snippet_of(message: dict) -> Snippet:
+    """A full message's snippet."""
+
+    return Snippet(
+        preview=message.get("preview") or "",
+        recipients=message.get("recipients") or [],
+        attachments=message.get("attachments") or [],
+    )
+
+
+def format_skeleton(account: str, mailbox_map: dict, email: dict, reacts_with: list[str]) -> dict:
+    """A skeleton in the fields `format_message` gives a full message, as far as it holds them.
+
+    `has_body` is 0: there is no body, recipients, reply-to or attachments here. `reacts_with` is
+    what `read_reactions` found in it (see `_reactions`), and stands in for that reading.
+    """
+
+    sender = (email.get("from") or [{}])[0]
+    return {
+        "account": account,
+        "name": f"{account}|{email['id']}",
+        "id": email["id"],
+        "thread_id": email["threadId"],
+        "subject": email.get("subject"),
+        "from_name": sender.get("name"),
+        "from_email": sender.get("email"),
+        "received_at": normalize_utc_z(email["receivedAt"]),
+        "message_id": (email.get("messageId") or [None])[0],
+        "in_reply_to": (email.get("inReplyTo") or [None])[0],
+        "size": email.get("size"),
+        "has_attachment": int(bool(email.get("hasAttachment"))),
+        "reacts_with": reacts_with,
+        "has_body": 0,
+        **mutable_fields(account, mailbox_map, email.get("keywords") or {}, email.get("mailboxIds") or {}),
+    }
+
+
+def _queue_skeletons(b: Any, ids: Any) -> Any:
+    return b.mail.email.get(ids=ids, properties=SKELETON_PROPERTIES)
+
+
+def _items(handle: Any) -> list[dict]:
+    """The emails of a /get, chunk by chunk when jmaplib split it (see the module docstring)."""
+
+    chunks = handle.chunks if isinstance(handle, ChunkedHandle) else (handle,)
+    return [item.to_wire() for chunk in chunks for item in chunk.result.items]
+
+
+def _read_skeletons(client: SuiteJMAPClient, ids: list[str]) -> dict[str, dict]:
+    if not ids:
+        return {}
+    with client.batch() as b:
+        h = _queue_skeletons(b, list(ids))
+    return {email["id"]: email for email in _items(h)}
+
+
+def _skeletons_of(client: SuiteJMAPClient, handle: Any, ids: list[str]) -> dict[str, dict]:
+    """What a back-referenced skeleton /get read, or the same read again by literal id when the
+    server refused it as too large (expected for a page holding a long conversation)."""
+
+    if handle.error is not None:
+        if handle.error.type != TOO_LARGE:
+            raise handle.error
+        return _read_skeletons(client, ids)
+    return {email["id"]: email for email in _items(handle)}
+
+
+def _with_short_threads_read_again(
+    client: SuiteJMAPClient, email_ids: dict[str, list[str]], skeletons: dict[str, dict]
+) -> dict[str, dict]:
+    """The skeletons, with each conversation read again once when some of its mail went missing.
+
+    A message destroyed between Thread/get and the read is missing from it, and so is a draft saved
+    again meanwhile: the save replaces it under a new id, in the same conversation, which Thread/get
+    came too early to list, and the conversation lost its draft until the next read.
+    """
+
+    short = [thread_id for thread_id, ids in email_ids.items() if not skeletons.keys() >= set(ids)]
+    if not short:
+        return skeletons
+
+    with client.batch() as b:
+        t = b.mail.thread.get(ids=short, properties=["id", "emailIds"])
+        s = _queue_skeletons(b, t.ref_list("emailIds"))
+    latest = {thread["id"]: thread.get("emailIds", []) for thread in (th.to_wire() for th in t.result.items)}
+    again = _skeletons_of(client, s, [id for ids in latest.values() for id in ids])
+    for thread_id in short:
+        email_ids[thread_id] = latest.get(thread_id, [])
+    return {**skeletons, **again}
+
+
+def _formatted(account: str, client: SuiteJMAPClient, emails: Iterable[dict]) -> list[dict]:
+    mailboxes = get_cached_mailboxes(account)
+    mailbox_map = {mailbox["id"]: mailbox["name"] for mailbox in mailboxes}
+    emails = list(emails)
+    classification.classify_later(account, emails, mailboxes)
+    reactions = _reactions(account, client, emails)
+    return sorted(
+        (format_skeleton(account, mailbox_map, email, reactions.get(email["id"], [])) for email in emails),
+        key=lambda message: (message["received_at"], message["id"]),
+    )
+
+
+def could_be_reaction(email: dict) -> bool:
+    """Whether a skeleton is small enough a reply to be a reaction (see REACTION_MAX_SIZE)."""
+
+    return bool(email.get("inReplyTo")) and (email.get("size") or 0) <= REACTION_MAX_SIZE
+
+
+def _reactions(account: str, client: SuiteJMAPClient, emails: list[dict]) -> dict[str, list[str]]:
+    """What each skeleton that is a reaction reacts with, by id.
+
+    Asked once per message and kept: a message's content never changes. Of the small replies not
+    yet asked about, the preview says which open with emoji, and only those have their structure
+    read, the read that costs.
+    """
+
+    ids = [email["id"] for email in emails if could_be_reaction(email)]
+    if not ids:
+        return {}
+    store = get_data_store(account)
+    known = {id: held for id, held in store.get_many(Entity.EMAIL_REACTION, ids).items() if held is not None}
+    if unknown := [id for id in ids if id not in known]:
+        with client.batch() as b:
+            h = b.mail.email.get(ids=unknown, properties=["id", "preview"])
+        maybe = [
+            email["id"]
+            for email in _items(h)
+            if is_emoji(next(iter((email.get("preview") or "").split()), ""))
+        ]
+        found = {id: [] for id in unknown} | _read_reactions(client, maybe)
+        store.set_many(Entity.EMAIL_REACTION, found)
+        known.update(found)
+    return {id: emoji for id, emoji in known.items() if emoji}
+
+
+def _read_reactions(client: SuiteJMAPClient, ids: list[str]) -> dict[str, list[str]]:
+    if not ids:
+        return {}
+    with client.batch() as b:
+        h = b.mail.email.get(
+            ids=ids,
+            properties=REACTION_PROPERTIES,
+            bodyProperties=REACTION_BODY_PROPERTIES,
+            fetchTextBodyValues=True,
+            maxBodyValueBytes=REACTION_TEXT_BYTES,
+        )
+    return {email["id"]: read_reactions(_reaction_fields(email)) for email in _items(h)}
+
+
+def _reaction_fields(email: dict) -> dict:
+    """A message's structure in the fields `read_reactions` reads, a text part cut short left out."""
+
+    parts = email.get("textBody") or []
+    values = email.get("bodyValues") or {}
+    text = next(
+        (
+            value["value"]
+            for part in parts
+            if part.get("type") == "text/plain"
+            and (value := values.get(part["partId"]))
+            and not value.get("isTruncated")
+        ),
+        None,
+    )
+    return {
+        "in_reply_to": (email.get("inReplyTo") or [None])[0],
+        "text_body": text,
+        "_text_body": [{"disposition": part.get("disposition")} for part in parts],
+        "attachments": [
+            {"filename": part.get("name"), "type": part.get("type")}
+            for part in email.get("attachments") or []
+        ],
+    }
+
+
+def _conversations(
+    account: str,
+    client: SuiteJMAPClient,
+    query_ids: list[str],
+    thread_of: dict[str, str],
+    email_ids: dict[str, list[str]],
+    skeletons: dict[str, dict],
+) -> list[Conversation]:
+    """The page's conversations in the query's order: Thread/get's own order is not promised."""
+
+    messages = _formatted(account, client, skeletons.values())
+    by_thread: dict[str, list[dict]] = {}
+    for message in messages:
+        by_thread.setdefault(message["thread_id"], []).append(message)
+
+    conversations = []
+    for match_id in query_ids:
+        thread_id = thread_of.get(match_id)
+        if thread_id in email_ids and by_thread.get(thread_id):
+            conversations.append(Conversation(thread_id, match_id, by_thread[thread_id]))
+    return conversations
+
+
+# The conversation view (implementation.md §Decisions, D2). `utils/threadFolding.ts` runs
+# the same rule in the browser; when the two disagree the cost is one `read_messages` call.
+MAX_OPEN = 30
+NEWEST_OPEN = 20
+# The most messages `read_messages` reads in one call, and how many expanding the fold loads.
+READ_LIMIT = 50
+FOLD_BATCH = 25
+# Gmail clips at about 102 KB; "View entire message" asks for the rest.
+CLIP_BYTES = 100 * 1024
+
+
+def is_seen(entry: dict) -> bool:
+    """Whether a message of the index counts as read: any copy of it is (`isMailSeen`)."""
+
+    return bool(entry.get("seen")) or any(copy.get("seen") for copy in entry.get("duplicates") or [])
+
+
+def open_ids(index: list[dict], match: str | None = None) -> list[str]:
+    """The messages of an index the view leaves open, oldest first; the rest fold to one row.
+
+    Seen mail between the first seen and the newest two folds once there are four or more of it,
+    as it always did. A conversation that leaves more than `MAX_OPEN` open that way (an unread
+    flood) keeps its first message, its newest `NEWEST_OPEN`, its drafts and a search's match.
+    """
+
+    if not index:
+        return []
+    written = [entry for entry in index if not entry.get("draft")]
+    last = written[-1] if written else index[-1]
+    seen = [entry for entry in index if is_seen(entry) and not entry.get("draft") and entry is not last]
+    folded = {entry["id"] for entry in seen[1:-1]} if len(seen) >= 4 else set()
+    shown = [entry for entry in index if entry["id"] not in folded]
+    if len(shown) <= MAX_OPEN:
+        return [entry["id"] for entry in shown]
+
+    def matches(entry: dict) -> bool:
+        return bool(match) and match in {entry["id"], *(copy["id"] for copy in entry.get("duplicates") or [])}
+
+    kept = {index[0]["id"], *(entry["id"] for entry in written[-NEWEST_OPEN:])}
+    return [entry["id"] for entry in index if entry["id"] in kept or entry.get("draft") or matches(entry)]
+
+
+def clip_html(html: str, limit: int = CLIP_BYTES) -> str | None:
+    """`html` cut to about `limit` bytes at an element's end, or None when it is that short already.
+
+    The cut is made at the last tag end before the limit and the rest parsed again, so every element
+    left open is closed. The cache keeps the whole body; only what is sent is cut.
+    """
+
+    if len(html.encode()) <= limit:
+        return None
+    head = html.encode()[:limit].decode(errors="ignore")
+    cut = head.rfind(">")
+    return str(BeautifulSoup(head[: cut + 1] if cut != -1 else head, "html.parser"))

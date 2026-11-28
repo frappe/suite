@@ -1,0 +1,314 @@
+import dayjs from 'dayjs'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick, type App } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import MailThread from '@/apps/mail/components/MailThread.vue'
+import type { Mail } from '@/apps/mail/types'
+import { contents } from '@/apps/mail/utils/conversationContent'
+
+// What the server says of a message: from Bob, about the release, its body cut when `clipped`.
+const content = vi.hoisted(() => (id: string, html: string, clipped = false) => ({
+  name: `alice@example.com|${id}`,
+  id,
+  thread_id: 'one',
+  message_id: `${id}@example.com`,
+  in_reply_to: null,
+  from_name: 'Bob',
+  from_email: 'bob@example.com',
+  subject: 'Release',
+  received_at: '2026-10-30T08:00:00Z',
+  has_body: 1,
+  clipped: clipped ? 1 : 0,
+  reacts_with: [],
+  mailing_list: 0,
+  html_body: clipped ? html.slice(0, 20) : html,
+  text_body: '',
+  preview: id,
+  recipients: [],
+  reply_to: [],
+  attachments: [],
+  dsn_blob_id: null,
+}))
+
+const actedOn = vi.hoisted(() => new Map<string, Mail>())
+const composers = vi.hoisted(() => new Map<string, () => Promise<void>>())
+
+const empty = vi.hoisted(() => async () => {
+  const { defineComponent } = await import('vue')
+  return { default: defineComponent({ render: () => null }) }
+})
+vi.mock('@/apps/mail/components/MailActions.vue', async () => {
+  const { defineComponent, watchEffect } = await import('vue')
+  return {
+    default: defineComponent({
+      props: { mail: { type: Object, required: true } },
+      setup(props) {
+        // SAFETY: MailThread hands every message's actions one of the thread's mails.
+        watchEffect(() => actedOn.set(props.mail.name, props.mail as Mail))
+        return () => null
+      },
+    }),
+  }
+})
+vi.mock('@/apps/mail/components/ThreadHeader.vue', empty)
+vi.mock('@/apps/mail/components/SendMail.vue', empty)
+vi.mock('@/apps/mail/components/ComposeMailEditor.vue', async () => {
+  const { defineComponent, h, watchEffect } = await import('vue')
+  return {
+    default: defineComponent({
+      props: {
+        mailDetails: { type: Object, default: undefined },
+        showSent: { type: Function, default: undefined },
+      },
+      setup(props) {
+        watchEffect(() => {
+          if (props.mailDetails && props.showSent)
+            // SAFETY: MailThread passes showSent as an async function of no arguments.
+            composers.set(props.mailDetails.name, props.showSent as () => Promise<void>)
+        })
+        return () => h('div', { 'data-composer': '' })
+      },
+    }),
+  }
+})
+vi.mock('@/apps/mail/components/MailDetails.vue', empty)
+vi.mock('@/apps/mail/components/MailDetailsPopover.vue', empty)
+vi.mock('@/apps/mail/components/SenderCard.vue', empty)
+vi.mock('@/apps/mail/components/MessageReactions.vue', empty)
+vi.mock('@/apps/mail/components/MailDate.vue', empty)
+vi.mock('@/apps/mail/components/AttachmentViewer.vue', empty)
+// A message's body, drawn as plain text where the reader can see whether it is open.
+vi.mock('@/apps/mail/components/EmailContent.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    default: defineComponent({
+      props: { content: { type: String, default: '' } },
+      setup: (props) => () => h('div', { 'data-body': '' }, props.content),
+    }),
+  }
+})
+
+// The server: the conversation it opens, the content it holds of each message, and every read of
+// content the pane asks of it, which a test can hold to watch the pane wait.
+const server = vi.hoisted(() => ({
+  // SAFETY: widens the empty start; each test opens the conversation it reads.
+  opened: undefined as unknown,
+  whole: new Map<string, string>(),
+  reads: new Array<{ ids: string[]; full: boolean }>(),
+  // SAFETY: widens the empty start; a test that holds the reads sets the promise they wait on.
+  holding: undefined as Promise<void> | undefined,
+}))
+vi.mock('@/api', async (original) => {
+  const actual = await original<typeof import('@/api')>()
+  const { reactive } = await import('vue')
+  const read = async (input: { account: string; ids: string[]; full?: boolean }) => {
+    server.reads.push({ ids: input.ids, full: !!input.full })
+    await server.holding
+    return input.ids.map((id) =>
+      content(id, server.whole.get(id) ?? `<p>${id}</p>`, !input.full && server.whole.has(id)),
+    )
+  }
+  return {
+    ...actual,
+    client: { ...actual.client, query: (_reference: unknown, input: never) => read(input) },
+    useQuery: (reference: unknown) =>
+      reference === actual.api.mail.threads.open
+        ? reactive({
+            get data() {
+              return server.opened
+            },
+            status: 'success',
+            error: null,
+            isFetching: false,
+            refetch: async () => server.opened,
+          })
+        : reactive({ data: undefined, status: 'success', refetch: async () => {} }),
+    useMutation: () => ({ run: vi.fn() }),
+  }
+})
+vi.mock('@/apps/mail/stores/user', () => ({
+  userStore: () => ({ globalScreenedAddresses: { data: [] } }),
+}))
+vi.mock('@/apps/mail/utils/accountScope', async () => {
+  const { ref } = await import('vue')
+  return {
+    provideAccountScope: () => ({
+      accountId: ref('alice@example.com'),
+      account: ref({}),
+      identities: ref({ data: [{ email: 'alice@example.com' }] }),
+      screenedAddresses: ref({ data: [] }),
+      mailboxIds: ref({ sent: 'sent', drafts: 'drafts' }),
+      mailboxes: ref({ data: [] }),
+    }),
+  }
+})
+vi.mock('@/apps/mail/utils/composables', async () => {
+  const { ref } = await import('vue')
+  return {
+    useScreenSize: () => ({ isMobile: ref(false) }),
+    useComposeMail: () => ({ requestCompose: () => {} }),
+    useSettings: () => ({}),
+    useTheme: () => ({ dataTheme: ref('light') }),
+    useListReload: () => ({ requestListReload: () => {} }),
+    useUndo: () => ({ setUndoAction: () => {}, retireUndoAction: () => {} }),
+    useDiscardingDrafts: () => ({
+      isHeld: () => false,
+      heldDrafts: ref(new Set()),
+      takeRestoredDraft: () => undefined,
+    }),
+  }
+})
+vi.mock('@/apps/mail/composables/useScreener', async () => {
+  const { ref } = await import('vue')
+  return {
+    trustableDomains: [],
+    useScreener: () => ({ version: ref(0), isActive: () => false }),
+  }
+})
+vi.mock('@/apps/mail/composables/useUnsubscribe', () => ({
+  useUnsubscribe: () => ({
+    offers: () => false,
+    isUnsubscribed: () => false,
+    unsubscribe: () => {},
+  }),
+}))
+vi.mock('@/apps/mail/composables/useMessageReactions', () => ({
+  useMessageReactions: () => ({ reactionsOn: () => [], react: () => {} }),
+}))
+
+// The shortcuts only act on a Mail page, which the test's router has no names for.
+vi.mock('@/apps/mail/router', () => ({ isMailRoute: () => true }))
+
+let app: App | undefined
+const root = document.createElement('div')
+beforeEach(() => {
+  // jsdom draws nothing, so it has nothing to scroll to.
+  Element.prototype.scrollIntoView = () => {}
+  actedOn.clear()
+  composers.clear()
+  server.reads.length = 0
+  server.whole.clear()
+  server.holding = undefined
+})
+afterEach(() => {
+  contents.clear()
+  app?.unmount()
+  root.remove()
+})
+
+const entry = (id: string, at: number, fields: Record<string, unknown> = {}) => ({
+  id,
+  received_at: `2026-10-30T${String(8 + Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}:00Z`,
+  seen: 0,
+  draft: 0,
+  flagged: 0,
+  junk: 0,
+  unscreened: 0,
+  mailbox_ids: ['inbox'],
+  ...fields,
+})
+
+/** Conversation `one`: `index` its messages, the content of `open` sent with it, as the server does. */
+const openConversation = async (index: ReturnType<typeof entry>[], open: string[]) => {
+  server.opened = {
+    thread_id: 'one',
+    subject: 'Release',
+    index,
+    messages: open.map((id) =>
+      content(id, server.whole.get(id) ?? `<p>${id}</p>`, server.whole.has(id)),
+    ),
+  }
+  window.__ = (text: string) => text
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+  })
+  await router.push('/mail/inbox/one')
+  app = createApp({
+    setup: () => () =>
+      h(MailThread, { mailbox: 'inbox', threadID: 'one', threads: [], marksSeen: false }),
+  })
+  app.config.globalProperties.__ = window.__
+  app.use(router)
+  app.provide('$user', { data: {} })
+  app.provide('$dayjs', dayjs)
+  document.body.appendChild(root)
+  app.mount(root)
+  await settle()
+}
+const settle = async () => {
+  for (let turn = 0; turn < 4; turn++) {
+    await nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+}
+const cards = () =>
+  [...root.querySelectorAll<HTMLElement>('[data-mail-name]')].map((card) =>
+    card.dataset.mailName!.split('|').pop(),
+  )
+const fold = () => root.querySelector<HTMLButtonElement>('[data-fold]')
+
+// An unread flood of 200 messages, opened on its first and newest twenty (decision D2).
+const flood = () => Array.from({ length: 200 }, (_, i) => entry(`m${i}`, i))
+const floodOpen = ['m0', ...Array.from({ length: 20 }, (_, i) => `m${180 + i}`)]
+
+it('opens an unread flood on its first and newest twenty, the rest folded and counted', async () => {
+  await openConversation(flood(), floodOpen)
+
+  expect(cards()).toEqual(floodOpen)
+  expect(fold()?.textContent).toContain('179 more messages · 179 unread')
+  expect(server.reads).toEqual([])
+})
+
+it('reads the folded messages it brings out, twenty-five at a time, oldest first', async () => {
+  await openConversation(flood(), floodOpen)
+
+  fold()!.click()
+  await settle()
+  expect(server.reads).toEqual([
+    { ids: Array.from({ length: 25 }, (_, i) => `m${1 + i}`), full: false },
+  ])
+  expect(cards()).toHaveLength(21 + 25)
+  expect(fold()?.textContent).toContain('154 more messages')
+
+  fold()!.click()
+  await settle()
+  expect(server.reads.at(-1)?.ids).toEqual(Array.from({ length: 25 }, (_, i) => `m${26 + i}`))
+})
+
+it('reads a clipped message whole when asked, and shows it in place', async () => {
+  const whole = `<p>${'release notes '.repeat(50)}</p>`
+  server.whole.set('m1', whole)
+  await openConversation([entry('m0', 0), entry('m1', 1)], ['m0', 'm1'])
+  const shown = actedOn.get('alice@example.com|m1')!
+  expect(shown.clipped).toBe(1)
+
+  const viewAll = [...root.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('View entire message'),
+  )!
+  viewAll.click()
+  await settle()
+
+  expect(server.reads).toEqual([{ ids: ['m1'], full: true }])
+  expect(actedOn.get('alice@example.com|m1')).toBe(shown)
+  expect(shown.html_body).toBe(whole)
+  expect(shown.clipped).toBe(0)
+})
+
+it('waits for the whole of a clipped message before quoting it in a reply', async () => {
+  const whole = `<p>${'the whole of it '.repeat(40)}</p>`
+  server.whole.set('m1', whole)
+  await openConversation([entry('m0', 0, { seen: 1 }), entry('m1', 1)], ['m0', 'm1'])
+  let release = () => {}
+  server.holding = new Promise<void>((resolve) => (release = resolve))
+
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' }))
+  await settle()
+  expect(composers.size).toBe(0)
+
+  release()
+  await settle()
+  expect(server.reads.at(-1)).toEqual({ ids: ['m1'], full: true })
+  expect([...composers.keys()]).toEqual(['draft:alice@example.com|m1'])
+})

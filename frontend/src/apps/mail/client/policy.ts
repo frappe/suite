@@ -342,7 +342,8 @@ function matchingAdminTarget(input: unknown, queryInput: unknown): boolean {
 const messageReaders = [
   'get_threads',
   'get_unified_threads',
-  'get_thread',
+  // A conversation's index; never its content, which no write changes (read_messages).
+  'open_conversation',
   'search_mails',
   'get_recent_threads_from',
   'get_mailboxes',

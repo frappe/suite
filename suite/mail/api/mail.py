@@ -17,7 +17,7 @@ from jmap import MethodError, RequestError, TransportError
 from jmap.core.errors import CapabilityNotSupportedError
 from werkzeug.wrappers import Response
 
-from suite.mail import classification, unsubscribe
+from suite.mail import classification, conversations, unsubscribe
 from suite.mail.api.contacts import (
     create_contacts_if_not_exists,
     enrich_contacts_with_user_images,
@@ -32,8 +32,6 @@ from suite.mail.doctype.mail_message.mail_message import (
     empty_mailbox,
     fetch_blob,
     fetch_blobs,
-    fetch_thread,
-    fetch_threads,
     get_messages,
     get_messages_mailboxes,
     is_unscreened_message,
@@ -41,7 +39,6 @@ from suite.mail.doctype.mail_message.mail_message import (
     move_messages_to_mailbox,
     no_list_changes,
     query_message_ids,
-    query_threads,
     remove_messages_from_mailbox,
     set_flagged_status,
     set_messages_mailboxes,
@@ -117,7 +114,7 @@ from suite.mail.reminders import (
 )
 from suite.mail.utils import get_config, log_mail_error
 from suite.mail.utils.dt import from_utc_z, normalize_utc_z, to_user_timezone, to_utc_z
-from suite.mail.utils.logger import get_push_logger
+from suite.mail.utils.logger import get_push_logger, logs_read
 from suite.mail.utils.reaction import (
     MAILING_LIST_PROPERTIES,
     emoji_key,
@@ -343,7 +340,13 @@ def list_filter(filter_by: str | None, skip: tuple[str, ...] = ()) -> dict | Non
     )
 
 
+def summarize_rows(page: dict) -> dict:
+    rows = page["rows"]
+    return {"conversations": len(rows), "skeletons": sum(len(row.get("messages") or []) for row in rows)}
+
+
 @frappe.whitelist()
+@logs_read("mail-list-read", summarize_rows)
 def get_threads(
     account: str,
     mailbox: str,
@@ -387,12 +390,12 @@ def get_threads(
         else None
     )
 
-    conversations = fetch_threads(
+    page = conversations.list_page(
         account,
         all_of(conditions),
-        start,
-        limit,
         sort=INBOX_SORT if in_inbox else pinned_sort(pin) if pin else None,
+        position=start,
+        limit=limit,
     )
 
     trash_mailbox = ids_by_role.get("trash")
@@ -402,20 +405,19 @@ def get_threads(
     # row is dated by is a separate question, answered per mailbox in serialize_thread.
     outgoing_mailboxes = {ids_by_role[role] for role in ("sent", "drafts") if role in ids_by_role}
 
-    threads = []
+    summaries = []
     unread_reactions: list[str] = []
-    for conversation in conversations.values():
-        if not conversation:
-            continue
-
-        visible = visible_in_mailbox(conversation, mailbox, trash_mailbox, junk_mailbox)
+    for conversation in page.conversations:
+        messages = conversation.messages
+        visible = visible_in_mailbox(messages, mailbox, trash_mailbox, junk_mailbox)
 
         # The row describes what was written: reacting to a thread must not redate it, rename its
         # sender or replace its preview with an emoji the pane then folds away. The reactions stay
         # in `visible`, which is what the pane is built from (see collapse_reactions).
         # Judged against the whole conversation, not what this view shows: a reaction to a message
         # now in Trash or Junk is still a reaction, and must not stand in for the mail thrown away.
-        folded = {m["id"] for m in conversation} - {m["id"] for m in written_messages(conversation)}
+        written_all = written_messages(messages)
+        folded = {m["id"] for m in messages} - {m["id"] for m in written_all}
         written = [m for m in visible if m["id"] not in folded]
 
         # A reaction is delivered to the Inbox like any mail, but it doesn't bring back a thread
@@ -441,13 +443,20 @@ def get_threads(
         # itself: a draft reply must keep its own recipients and its "Draft" badge when the thread it
         # answers receives a newer mail. The row's date is not read off this message.
         latest = in_mailbox[-1] if mailbox in outgoing_mailboxes else written[-1]
+        summaries.append((in_mailbox, visible, latest, written_all[0], reaction_only))
+
+    snippets = conversations.get_snippets(account, [latest["id"] for _, _, latest, _, _ in summaries])
+    in_drafts = mailbox == ids_by_role.get("drafts")
+    drafts = with_draft_content(account, [m for _, v, _, _, _ in summaries for m in v]) if in_drafts else {}
+    threads = []
+    for in_mailbox, visible, latest, first, reaction_only in summaries:
         threads.append(
             {
                 **serialize_thread(
-                    in_mailbox,
-                    visible,
-                    latest,
-                    first=written_messages(conversation)[0],
+                    [drafts.get(m["id"], m) for m in in_mailbox],
+                    [drafts.get(m["id"], m) for m in visible],
+                    {**latest, **snippets.get(latest["id"], {})},
+                    first=first,
                     sent_mailbox=ids_by_role.get("sent"),
                     inbox_mailbox=ids_by_role.get("inbox"),
                 ),
@@ -469,12 +478,22 @@ def get_threads(
     if any(thread["returned"] for thread in threads):
         add_return_times(account, threads)
 
-    # Avatars for the list-view summary rows, and for each message in the nested threads.
+    # Avatars for the rows. Their messages carry no content, so they need neither an avatar nor a
+    # word on reacting: the conversation view's own read gives both (see open_conversation).
     add_user_images_to_emails(account, threads, is_thread=False)
-    add_user_images_to_emails(account, [m for thread in threads for m in thread["messages"]], is_thread=True)
-    add_reaction_refusals(account, [m for thread in threads for m in thread["messages"]])
 
-    return {"rows": threads, "mailbox": mailbox, "has_more": len(threads) == limit}
+    return {"rows": threads, "mailbox": mailbox, "has_more": page.has_more}
+
+
+def with_draft_content(account: str, messages: list[dict]) -> dict[str, dict]:
+    """The drafts among `messages`, read in full, by id.
+
+    The Drafts list carries its drafts' content, the only content a list carries: a row there opens
+    its composer straight from the list. There are few of them.
+    """
+
+    ids = list(dict.fromkeys(m["id"] for m in messages if m.get("draft") and not m.get("has_body", 1)))
+    return {message["id"]: message for message in get_messages(account, ids)} if ids else {}
 
 
 def in_mailbox_view(message: dict, mailbox: str) -> bool:
@@ -751,6 +770,7 @@ def unified_order(thread: dict) -> tuple:
 
 
 @frappe.whitelist()
+@logs_read("mail-list-read", summarize_rows)
 def get_unified_threads(
     folder: str, limit: int, start: int = 0, filter_by: str | None = None, category: str | None = None
 ) -> dict:
@@ -1135,20 +1155,133 @@ def get_all_inbox_unread_count() -> int:
     return sum(account["unread"] for account in get_inbox_unread_by_account())
 
 
-@frappe.whitelist()
-def get_thread(account: str, thread_id: str) -> list[dict]:
-    """Returns the full list of messages in a thread, for threads not present in the mailbox list
-    (e.g. search results or a thread on another page)."""
+# Of a message, what changes: what the view's index carries, and the only part of a message any
+# change to it touches. What a message says (`content_of`) never changes (RFC 8621 §4.1).
+INDEX_FIELDS = ("id", "received_at", "seen", "draft", "flagged", "junk", "unscreened")
 
-    inbox = get_mailbox_id_by_role(account, "inbox")
-    mails = collapse_reactions(
-        collapse_duplicate_copies(
-            [serialize_mail(m, inbox) for m in fetch_thread(account, thread_id)],
-            get_mailbox_id_by_role(account, "sent"),
+
+def relevant_in_view(
+    messages: list[dict], view: str | None, trash: str | None, junk: str | None
+) -> list[dict]:
+    """The messages of a conversation a view shows, as the pane has always chosen them.
+
+    Junk and Trash show their own mail; every other view leaves theirs out, and a search shows the
+    lot. Unlike a list row (`visible_in_mailbox`) nothing stands in when nothing is left: the view
+    has nothing to show, and says so.
+    """
+
+    def is_in(message: dict, mailbox: str | None) -> bool:
+        return bool(mailbox) and any(mb["mailbox_id"] == mailbox for mb in message["mailboxes"])
+
+    if not view or view == "search":
+        return messages
+    if trash and view == trash:
+        return [m for m in messages if is_in(m, trash)]
+    if junk and view == junk:
+        return [m for m in messages if m.get("junk") or is_in(m, junk)]
+    return [m for m in messages if not is_in(m, trash) and not m.get("junk")]
+
+
+def index_entry(message: dict, inbox: str | None = None) -> dict:
+    """A message of a conversation as the view's index lists it, every copy of it beside it."""
+
+    entry = {
+        **{field: message.get(field) for field in INDEX_FIELDS},
+        "unscreened": cint(message.get("unscreened")),
+        "mailbox_ids": [mb["mailbox_id"] for mb in message["mailboxes"]],
+    }
+    if pinned := message.get("pinned_in"):
+        entry["pinned_in"] = pinned
+    if reactions := message.get("reactions"):
+        entry["reactions"] = reactions
+    if copies := message.get("duplicates"):
+        entry["duplicates"] = [
+            {
+                **{field: copy.get(field) for field in INDEX_FIELDS if field != "unscreened"},
+                "mailbox_ids": [mb["mailbox_id"] for mb in copy["mailboxes"]],
+            }
+            for copy in copies
+        ]
+    return entry
+
+
+def content_of(message: dict, *, full: bool = False) -> dict:
+    """What a message read in full says, its body cut to `CLIP_BYTES` unless `full`."""
+
+    serialized = serialize_mail(message)
+    content = {
+        field: value
+        for field, value in serialized.items()
+        if field not in ("seen", "junk", "flagged", "draft", "mailboxes", "unscreened", "pinned_in")
+    }
+    content["clipped"] = 0
+    if not full and (clipped := conversations.clip_html(content.get("html_body") or "")):
+        content["html_body"] = clipped
+        content["clipped"] = 1
+    return content
+
+
+def read_contents(account: str, ids: list[str], *, full: bool = False) -> list[dict]:
+    """The content of each message `ids` name that the account holds, in that order."""
+
+    contents = [content_of(message, full=full) for message in get_messages(account, ids)]
+    add_reaction_refusals(account, contents)
+    return add_user_images_to_emails(account, contents, is_thread=True)
+
+
+@frappe.whitelist()
+@logs_read(
+    "mail-conversation-open",
+    lambda opened: {"messages": len(opened["index"]), "heads": len(opened["messages"])},
+)
+def open_conversation(
+    account: str, thread_id: str, view: str | None = None, match: str | None = None
+) -> dict:
+    """A conversation as a view opens it: an index of every message it shows, oldest first, and the
+    content of those it opens on (`open_ids`).
+
+    The index is what the fold and the view's actions work from, a few dozen bytes a message, so
+    opening costs the same few requests however long the conversation is; the rest of its content
+    comes from `read_messages` as the fold is opened. `view` is the folder it is opened from, or
+    "search" (`match` naming the message it was found by), and decides which mail it shows, as the
+    view's list does.
+    """
+
+    get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
+    ids_by_role = {(m.get("role") or "").lower(): m["id"] for m in get_cached_mailboxes(account)}
+    inbox, sent = ids_by_role.get("inbox"), ids_by_role.get("sent")
+    skeletons = conversations.read_conversation(account, thread_id)
+    shown = relevant_in_view(skeletons, view, ids_by_role.get("trash"), ids_by_role.get("junk"))
+    if not shown:
+        return {"thread_id": thread_id, "subject": None, "index": [], "messages": []}
+
+    collapsed = collapse_reactions(collapse_duplicate_copies([serialize_mail(m, inbox) for m in shown], sent))
+    index = [index_entry(message) for message in collapsed]
+    return {
+        "thread_id": thread_id,
+        "subject": written_messages(skeletons)[0]["subject"],
+        "index": index,
+        "messages": read_contents(account, conversations.open_ids(index, match)),
+    }
+
+
+@frappe.whitelist()
+def read_messages(account: str, ids: list[str], full: bool = False) -> list[dict]:
+    """The content of up to `READ_LIMIT` messages of the account, each body cut to `CLIP_BYTES`
+    unless `full`. An id the account doesn't hold is left out.
+
+    Content never changes, so a message once read is kept by the browser for the session and by the
+    cache for good: reading it again costs no request to the mail server.
+    """
+
+    get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
+    ids = list(dict.fromkeys(ids or []))
+    if len(ids) > conversations.READ_LIMIT:
+        frappe.throw(
+            _("At most {0} messages can be read at once.").format(conversations.READ_LIMIT),
+            frappe.ValidationError,
         )
-    )
-    add_reaction_refusals(account, mails)
-    return add_user_images_to_emails(account, mails, is_thread=True)
+    return read_contents(account, ids, full=cint(full) == 1 or str(full).lower() == "true")
 
 
 @frappe.whitelist()
@@ -1239,41 +1372,54 @@ def serialize_thread(
     }
 
 
-def serialize_mail(mail: dict, inbox_mailbox: str | None = None) -> dict:
-    """Serializes mail for response. `inbox_mailbox`, the account's Inbox, tells its pin apart."""
+# What every message carries, its skeleton included (see suite.mail.conversations).
+MESSAGE_FIELDS = (
+    "name",
+    "message_id",
+    "id",
+    "thread_id",
+    "from_name",
+    "from_email",
+    "subject",
+    "received_at",
+    "draft",
+    "seen",
+    "junk",
+    "flagged",
+    "mailboxes",
+)
+# What only a message read in full carries.
+CONTENT_FIELDS = ("html_body", "preview", "recipients", "reply_to")
 
-    mail_fields = [
-        "name",
-        "message_id",
-        "id",
-        "thread_id",
-        "from_name",
-        "from_email",
-        "subject",
-        "html_body",
-        "preview",
-        "received_at",
-        "draft",
-        "seen",
-        "junk",
-        "flagged",
-        "mailboxes",
-        "recipients",
-        "reply_to",
-    ]
+
+def serialize_mail(mail: dict, inbox_mailbox: str | None = None) -> dict:
+    """Serializes mail for response. `inbox_mailbox`, the account's Inbox, tells its pin apart.
+
+    A skeleton (`has_body` 0) is serialized without content: no body, recipients, reply-to or
+    attachments, which only a full read holds.
+    """
+
+    has_body = cint(mail.get("has_body", 1))
+    serialized = {
+        **{field: mail[field] for field in MESSAGE_FIELDS},
+        "has_body": has_body,
+        "in_reply_to": mail.get("in_reply_to"),
+        "reacts_with": read_reactions(mail),
+        "unscreened": cint(is_unscreened_message(mail)),
+        # The folders it is pinned in, by id (see suite.mail.pins).
+        "pinned_in": pinned_in(mail, inbox_mailbox),
+    }
+    if not has_body:
+        return serialized
 
     # text_body is only rendered as a fallback when html_body is empty (the UI renders
     # `html_body || text_body`), so omit the redundant copy whenever there's HTML.
     html = mail.get("html_body") or ""
     return {
-        **{field: mail[field] for field in mail_fields},
+        **serialized,
+        **{field: mail[field] for field in CONTENT_FIELDS},
         "text_body": "" if html else mail.get("text_body", ""),
-        "in_reply_to": mail.get("in_reply_to"),
-        "reacts_with": read_reactions(mail),
         "mailing_list": cint(mail.get("mailing_list")),
-        "unscreened": cint(is_unscreened_message(mail)),
-        # The folders it is pinned in, by id (see suite.mail.pins).
-        "pinned_in": pinned_in(mail, inbox_mailbox),
         "attachments": serialize_attachments(mail.get("attachments", [])),
         # The part has no filename, so it never survives `serialize_attachments`: the UI asks for
         # the parsed report by the message's id instead (see DeliveryStatusBanner).
@@ -1477,7 +1623,7 @@ def _own_reactions_to(account: str, target: dict, own: set[str]) -> int:
 
     return sum(
         len(read_reactions(message))
-        for message in fetch_thread(account, target["thread_id"])
+        for message in conversations.read_conversation(account, target["thread_id"])
         if message.get("in_reply_to") == target["message_id"]
         and (message.get("from_email") or "").lower() in own
     )
@@ -1764,6 +1910,9 @@ def pin_mails(account: str, ids: list[str], pinned: bool, mailbox: str | None = 
     """Pins or unpins a conversation in the folder it is pinned from, the Inbox unless `mailbox` names
     another, given its messages (see suite.mail.pins)."""
 
+    # An action on a conversation that names none of its mail did nothing, and must not say it did.
+    if not ids:
+        frappe.throw(_("Account and Mail IDs are required."))
     return {"ids": set_pinned_status(account, ids, pinned, mailbox), "pinned": pinned}
 
 
@@ -1772,6 +1921,9 @@ def snooze_mails(account: str, ids: list[str], until: str, leaves: str | None = 
     """Hides a conversation until `until`, given its messages (see suite.mail.reminders). `leaves`
     names the list it leaves: the client's own hint, as in `file_mails`."""
 
+    # An action on a conversation that names none of its mail did nothing, and must not say it did.
+    if not ids:
+        frappe.throw(_("Account and Mail IDs are required."))
     return snooze(account, ids, until)
 
 
@@ -1779,6 +1931,9 @@ def snooze_mails(account: str, ids: list[str], until: str, leaves: str | None = 
 def unsnooze_mails(account: str, ids: list[str], leaves: str | None = None) -> Unsnoozed:
     """Brings a snoozed conversation back to the Inbox now (see suite.mail.reminders)."""
 
+    # An action on a conversation that names none of its mail did nothing, and must not say it did.
+    if not ids:
+        frappe.throw(_("Account and Mail IDs are required."))
     return unsnooze(account, ids)
 
 
@@ -1880,7 +2035,7 @@ def _screen_senders(account: str, ids: list[str], action: str | None) -> None:
     if not action:
         return
 
-    from_emails = [m["from_email"] for m in get_messages(account, ids) if m.get("from_email")]
+    from_emails = [m["from_email"] for m in conversations.read_skeletons(account, ids) if m.get("from_email")]
     if from_emails:
         _screen_email_addresses(account, from_emails, action=action)
 
@@ -1931,6 +2086,7 @@ def unsubscribe_mail(account: str, id: str) -> str:
 
 
 @frappe.whitelist()
+@logs_read("mail-list-read", summarize_rows)
 def search_mails(
     account: str,
     filter: dict | None = None,
@@ -1974,17 +2130,18 @@ def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[
     and the row is dated when it happened. `match_id` names that message, for opening on it.
     """
 
-    conversations, matches, total = query_threads(account, filter, start, limit, calculate_total=True)
+    page = conversations.list_page(account, filter, position=start, limit=limit)
     ids_by_role = {(m.get("role") or "").lower(): m["id"] for m in get_cached_mailboxes(account)}
     trash, junk = ids_by_role.get("trash"), ids_by_role.get("junk")
 
-    rows = []
-    for thread_id, conversation in conversations.items():
-        match = next((m for m in conversation if m["id"] == matches.get(thread_id)), None)
+    found = []
+    for conversation in page.conversations:
+        messages = conversation.messages
+        match = next((m for m in messages if m["id"] == conversation.match_id), None)
         if not match:
             continue
         # A reaction has no words to have matched but its fallback's, and the pane folds it away.
-        written = written_messages(conversation)
+        written = written_messages(messages)
         if match not in written:
             match = written[-1]
         # Found in Trash or Junk, the conversation is shown as those folders show it; anywhere else,
@@ -1995,12 +2152,17 @@ def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[
             where = junk
         else:
             where = None
-        visible = visible_in_mailbox(conversation, where, trash, junk)
+        visible = visible_in_mailbox(messages, where, trash, junk)
+        found.append((match, written[0], visible))
+
+    snippets = conversations.get_snippets(account, [match["id"] for match, _, _ in found])
+    rows = []
+    for match, first, visible in found:
         row = serialize_thread(
             written_messages(visible),
             visible,
-            match,
-            first=written[0],
+            {**match, **snippets.get(match["id"], {})},
+            first=first,
             sent_mailbox=ids_by_role.get("sent"),
             inbox_mailbox=ids_by_role.get("inbox"),
         )
@@ -2009,9 +2171,7 @@ def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[
         rows.append(row)
 
     add_user_images_to_emails(account, rows, is_thread=False)
-    add_user_images_to_emails(account, [m for row in rows for m in row["messages"]], is_thread=True)
-    add_reaction_refusals(account, [m for row in rows for m in row["messages"]])
-    return rows, total
+    return rows, page.total
 
 
 @frappe.whitelist()
@@ -2507,7 +2667,11 @@ def _screening_message_ids(account: str, from_email: str | None = None) -> list[
     def matches(address: str) -> bool:
         return address.endswith(sender) if sender.startswith("@") else address == sender
 
-    return [m["id"] for m in get_messages(account, ids) if matches((m.get("from_email") or "").lower())]
+    return [
+        m["id"]
+        for m in conversations.read_skeletons(account, ids)
+        if matches((m.get("from_email") or "").lower())
+    ]
 
 
 def _set_unscreened(account: str, ids: list[str], unscreened: bool) -> None:
@@ -2656,7 +2820,7 @@ def _inbox_ids_from(account: str, from_emails: list[str], exclude: list[str] | N
             if found:
                 ids += [
                     m["id"]
-                    for m in get_messages(account, found)
+                    for m in conversations.read_skeletons(account, found)
                     if (m.get("from_email") or "").lower() == sender
                 ]
             if len(page) < page_size:

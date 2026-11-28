@@ -11,7 +11,8 @@ from suite.mail.doctype.mail_message.mail_message import bulk_delete as delete_m
 from suite.mail.http.message_shapes import (
     Attachment,
     DraftResult,
-    Message,
+    MessageContent,
+    OpenedConversation,
     RecipientInput,
     SearchFilter,
     SearchPage,
@@ -26,6 +27,18 @@ from suite.mail.http.shapes import AccountInput
 
 class ThreadInput(AccountInput):
     thread_id: str
+
+
+class OpenInput(ThreadInput):
+    # The folder it is opened from, or "search"; and for a search, the message it was found by.
+    view: NotRequired[str | None]
+    match: NotRequired[str | None]
+
+
+class ReadInput(AccountInput):
+    ids: list[str]
+    # The whole of each body, not cut to the size the view first shows.
+    full: NotRequired[bool]
 
 
 class Window(TypedDict):
@@ -392,7 +405,8 @@ _OPERATIONS: tuple[
         None,
     ),
     (mail.clear_list, "mutation", "messages.clearList", ClearListInput, Cleared, None),
-    (mail.get_thread, "query", "threads.get", ThreadInput, list[Message], None),
+    (mail.open_conversation, "query", "threads.open", OpenInput, OpenedConversation, None),
+    (mail.read_messages, "query", "messages.read", ReadInput, list[MessageContent], None),
     (
         mail.search_mails,
         "query",

@@ -400,6 +400,7 @@ import { byLatestMail, useCategoryCards } from '@/apps/mail/composables/useCateg
 import { listScope } from '@/apps/mail/composables/useClearList'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
 import { closeComposeWindowFor } from '@/apps/mail/composables/useComposeWindow'
+import { useConversationPrefetch } from '@/apps/mail/composables/useConversationPrefetch'
 import { tabName, useInboxTabs } from '@/apps/mail/composables/useInboxTabs'
 import { useKeptRead } from '@/apps/mail/composables/useKeptRead'
 import { useListRows, type NavRow } from '@/apps/mail/composables/useListRows'
@@ -722,6 +723,17 @@ const {
   openThreadID: () => openKey.value,
   onOpenThreadHidden: () => closeThread(),
   container: mailListRef,
+})
+// Conversations read ahead of a click, so opening them is instant (see useConversationPrefetch).
+useConversationPrefetch({
+  rows: () => threadRows.value ?? [],
+  openThread: () => threadID || undefined,
+  focusedThreads: () =>
+    focusedRow.value?.type === 'thread' ? [focusedRow.value.thread.thread_id] : [],
+  inputFor: (row) =>
+    row.account
+      ? { account: row.account, thread_id: row.thread_id, view: row.view_mailbox || null }
+      : undefined,
 })
 
 // The ticked threads and the phone's selection mode, as in a single account's list (see

@@ -57,7 +57,7 @@ from suite.mail.utils import (
 )
 from suite.mail.utils.dt import normalize_utc_z, to_user_timezone
 from suite.mail.utils.email_parser import EmailParser
-from suite.mail.utils.logger import get_push_logger
+from suite.mail.utils.logger import count_full_reads, get_push_logger
 from suite.mail.utils.quoted_content import strip_quote_trail
 from suite.mail.utils.reaction import MAILING_LIST_PROPERTIES, from_mailing_list, read_reactions
 from suite.mail.utils.user import get_account_emails, get_sync_state, update_sync_state
@@ -820,90 +820,6 @@ def fetch_messages(
     return messages[:limit], total
 
 
-def fetch_threads(
-    account: str,
-    filter: dict | None = None,
-    position: int = 0,
-    limit: int = 50,
-    sort: list[dict] | None = None,
-) -> dict[str, list[dict]]:
-    """Returns a page of threads matching the filter, newest first unless `sort` says otherwise.
-
-    Each thread ID is mapped to the full list of messages in that thread (the entire conversation
-    across all mailboxes), ordered oldest to newest.
-    """
-
-    return query_threads(account, filter, position, limit, sort=sort)[0]
-
-
-def query_threads(
-    account: str,
-    filter: dict | None = None,
-    position: int = 0,
-    limit: int = 50,
-    calculate_total: bool = False,
-    sort: list[dict] | None = None,
-) -> tuple[dict[str, list[dict]], dict[str, str], int]:
-    """A page of threads matching the filter, as `fetch_threads` returns them, with each thread's
-    newest message that matched (by id, keyed by thread) and, if asked, how many threads match."""
-
-    client = get_account_client(account)
-    with client.batch() as b:
-        q = b.mail.email.query(
-            filter=filter or {},
-            sort=sort or [{"property": "receivedAt", "isAscending": False}],
-            collapseThreads=True,
-            position=position,
-            limit=limit,
-            calculate_total=calculate_total,
-        )
-        g = b.mail.email.get(ids=q.ref_ids(), properties=["id", "threadId"])
-        t = b.mail.thread.get(ids=g.ref_list("threadId"), properties=["id", "emailIds"])
-
-    # One match per thread: the query collapses each to its newest matching message.
-    matches = {email["threadId"]: email["id"] for email in (e.to_wire() for e in g.result.items)}
-    total = q.result.total or 0
-    thread_email_ids = {
-        thread["id"]: thread.get("emailIds", []) for thread in (th.to_wire() for th in t.result.items)
-    }
-    if not thread_email_ids:
-        return {}, matches, total
-
-    # Fetch every message in the page's threads once, then group them back by thread.
-    threads: dict[str, list[dict]] = {thread_id: [] for thread_id in thread_email_ids}
-    email_ids = [email_id for ids in thread_email_ids.values() for email_id in ids]
-    messages = get_messages(account, email_ids)
-    # A message destroyed between the query and that read is missing from it. A draft saved again
-    # meanwhile is: the save replaces it under a new id, in the same thread, which the query came
-    # too early to list, and the row dropped out of the list until the next read. A thread left
-    # short is asked again, the once.
-    held = {message["id"] for message in messages}
-    short = [thread_id for thread_id, ids in thread_email_ids.items() if not held.issuperset(ids)]
-    if short:
-        latest = get_thread_email_ids(account, short)
-        if missed := [email_id for ids in latest.values() for email_id in ids if email_id not in held]:
-            messages += get_messages(account, missed)
-    for message in messages:
-        if message["thread_id"] in threads:
-            threads[message["thread_id"]].append(message)
-
-    # Order each conversation oldest to newest so callers don't have to re-sort.
-    conversations = {
-        thread_id: sorted(messages, key=lambda message: message["received_at"])
-        for thread_id, messages in threads.items()
-    }
-    return conversations, matches, total
-
-
-def fetch_thread(account: str, thread_id: str, sort: Literal["asc", "desc"] = "asc") -> list[dict]:
-    """Returns a list of messages in a thread based on the provided thread ID."""
-
-    ids = get_thread_email_ids(account, [thread_id]).get(thread_id, [])
-    messages = get_messages(account, ids=ids)
-
-    return sorted(messages, key=lambda m: m["received_at"], reverse=(sort == "desc"))
-
-
 def get_thread_email_ids(account: str, thread_ids: list[str]) -> dict[str, list[str]]:
     """Returns a mapping of thread ID to the email IDs in that thread."""
 
@@ -936,6 +852,7 @@ def get_messages(account: str, ids: list[str]) -> list[dict]:
             ids_to_fetch.append(id)
 
     if ids_to_fetch:
+        count_full_reads(len(ids_to_fetch))
         fetched_at = _now()
         client = get_account_client(account)
         properties = EMAIL_PROPERTIES + classification.EMAIL_PROPERTIES if classify else EMAIL_PROPERTIES
@@ -1482,6 +1399,68 @@ def preview_from_html(html_body: str) -> str:
     return convert_html_to_text(str(soup)) or convert_html_to_text(html_body)
 
 
+# The keywords a message's flags are read from, each `$<flag>`.
+FLAG_KEYWORDS = ("draft", "junk", "seen", "flagged", "answered", "forwarded")
+
+
+def mutable_fields(account: str, mailbox_map: dict, keywords: dict, mailbox_ids: dict) -> dict:
+    """The fields of a formatted message that change: what its keywords and folders say.
+
+    The rest of a message never changes in JMAP, so these are all a change to it touches, in a full
+    message (`format_message`) and in a skeleton (`suite.mail.conversations`) alike.
+    """
+
+    return {
+        "keywords": json.dumps(keywords, indent=4),
+        "mailboxes": format_mailboxes(account, mailbox_map, mailbox_ids),
+        **{key: cint(keywords.get(f"${key}", False)) for key in FLAG_KEYWORDS},
+    }
+
+
+def format_mailboxes(account: str, mailbox_map: dict, mailbox_ids: dict) -> list[dict]:
+    """A message's JMAP `mailboxIds` as the folders it is in."""
+
+    return [
+        {
+            "mailbox": f"{account}|{mailbox_id}",
+            "mailbox_id": mailbox_id,
+            "mailbox_name": mailbox_map.get(mailbox_id),
+        }
+        for mailbox_id, held in mailbox_ids.items()
+        if held
+    ]
+
+
+def format_part(part: dict) -> dict:
+    """A JMAP EmailBodyPart, as far as it was read, in a formatted message's fields."""
+
+    return {
+        "part_id": part.get("partId"),
+        "blob_id": part.get("blobId"),
+        "size": part.get("size"),
+        "filename": part.get("name"),
+        "type": part.get("type"),
+        "charset": part.get("charset"),
+        "disposition": part.get("disposition"),
+        "cid": part.get("cid") or random_string(10),
+        "language": str(part.get("language")),
+        "location": part.get("location"),
+    }
+
+
+def format_attachment_parts(account: str, parts: list[dict]) -> list[dict]:
+    """A message's attachment parts, each with the URL it downloads from."""
+
+    attachments = [format_part(part) for part in parts]
+    for attachment in attachments:
+        if blob_id := attachment["blob_id"]:
+            params = f"account={account}&blob_id={blob_id}"
+            if filename := attachment["filename"]:
+                params += f"&filename={quote(filename)}"
+            attachment["url"] = f"/api/method/suite.mail.api.mail.get_attachment?{params}"
+    return attachments
+
+
 def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
     """Returns a formatted message dictionary for the provided message data."""
 
@@ -1522,7 +1501,7 @@ def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
         "thread_id": message["threadId"],
         "name": f"{account}|{message['id']}",
         "has_attachment": cint(message["hasAttachment"]),
-        "keywords": json.dumps(message["keywords"], indent=4),
+        "has_body": 1,
         "received_after": time_diff_in_seconds(received_at, sent_at),
         "mailing_list": cint(from_mailing_list(message)),
     }
@@ -1564,52 +1543,17 @@ def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
         preview = message.get("preview") or ""
     formatted_message["preview"] = preview[:PREVIEW_MAX_LENGTH]
 
-    formatted_message["mailboxes"] = []
-    for mailbox_id, value in message["mailboxIds"].items():
-        if value:
-            formatted_message["mailboxes"].append(
-                {
-                    "mailbox": f"{account}|{mailbox_id}",
-                    "mailbox_id": mailbox_id,
-                    "mailbox_name": mailbox_map.get(mailbox_id),
-                }
-            )
-
-    for key in ["draft", "junk", "seen", "flagged", "answered", "forwarded"]:
-        formatted_message[key] = cint(message["keywords"].get(f"${key}", False))
+    formatted_message.update(mutable_fields(account, mailbox_map, message["keywords"], message["mailboxIds"]))
 
     for key, field in {"messageId": "message_id", "inReplyTo": "in_reply_to"}.items():
         formatted_message[field] = message[key][0] if message[key] else None
 
-    for key, field in {
-        "attachments": "attachments",
-        "htmlBody": "_html_body",
-        "textBody": "_text_body",
-    }.items():
-        formatted_message[field] = []
-        for p in message[key]:
-            formatted_message[field].append(
-                {
-                    "part_id": p["partId"],
-                    "blob_id": p["blobId"],
-                    "size": p["size"],
-                    "filename": p["name"],
-                    "type": p["type"],
-                    "charset": p["charset"],
-                    "disposition": p["disposition"],
-                    "cid": p["cid"] or random_string(10),
-                    "language": str(p["language"]),
-                    "location": p["location"],
-                }
-            )
+    formatted_message["_html_body"] = [format_part(p) for p in message["htmlBody"]]
+    formatted_message["_text_body"] = [format_part(p) for p in message["textBody"]]
+    formatted_message["attachments"] = format_attachment_parts(account, message["attachments"])
 
     for attachment in formatted_message["attachments"]:
-        if blob_id := attachment["blob_id"]:
-            params = f"account={account}&blob_id={blob_id}"
-            if filename := attachment["filename"]:
-                params += f"&filename={quote(filename)}"
-            attachment["url"] = f"/api/method/suite.mail.api.mail.get_attachment?{params}"
-
+        if attachment.get("url"):
             if attachment["cid"] and formatted_message["html_body"]:
                 formatted_message["html_body"] = convert_img_src_from_cid_to_url(
                     formatted_message["html_body"],
@@ -1718,6 +1662,8 @@ def _remove_cached_messages(account: str, ids: list[str], is_destroyed: bool = F
     store.delete_many(Entity.EMAIL, keys=ids)
     if is_destroyed:
         store.delete_many(Entity.EVICTED_EMAIL, keys=ids)
+        store.delete_many(Entity.EMAIL_PREVIEW, keys=ids)
+        store.delete_many(Entity.EMAIL_REACTION, keys=ids)
     _note_written(account, ids)
 
 

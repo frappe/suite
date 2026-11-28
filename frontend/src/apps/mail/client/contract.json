@@ -15727,6 +15727,25 @@
                 "title": "Reactions",
                 "type": "array"
               },
+              "subject": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Subject"
+              },
+              "has_body": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Has Body",
+                "type": "integer"
+              },
               "mailing_list": {
                 "enum": [
                   0,
@@ -15745,17 +15764,6 @@
                   }
                 ],
                 "title": "Cannot React"
-              },
-              "subject": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Subject"
               },
               "html_body": {
                 "anyOf": [
@@ -15849,15 +15857,8 @@
               "message_id",
               "in_reply_to",
               "reacts_with",
-              "mailing_list",
               "subject",
-              "html_body",
-              "text_body",
-              "preview",
-              "recipients",
-              "reply_to",
-              "attachments",
-              "dsn_blob_id"
+              "has_body"
             ],
             "title": "Message",
             "type": "object"
@@ -16700,6 +16701,25 @@
                 "title": "Reactions",
                 "type": "array"
               },
+              "subject": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Subject"
+              },
+              "has_body": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Has Body",
+                "type": "integer"
+              },
               "mailing_list": {
                 "enum": [
                   0,
@@ -16718,17 +16738,6 @@
                   }
                 ],
                 "title": "Cannot React"
-              },
-              "subject": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Subject"
               },
               "html_body": {
                 "anyOf": [
@@ -16822,15 +16831,8 @@
               "message_id",
               "in_reply_to",
               "reacts_with",
-              "mailing_list",
               "subject",
-              "html_body",
-              "text_body",
-              "preview",
-              "recipients",
-              "reply_to",
-              "attachments",
-              "dsn_blob_id"
+              "has_body"
             ],
             "title": "Message",
             "type": "object"
@@ -17558,13 +17560,13 @@
       "bytes": false
     },
     {
-      "id": "get_thread",
+      "id": "open_conversation",
       "kind": "query",
-      "publicName": "threads.get",
+      "publicName": "threads.open",
       "page": null,
       "envelope": "message",
       "method": "POST",
-      "path": "/api/method/suite.mail.api.mail.get_thread",
+      "path": "/api/method/suite.mail.api.mail.open_conversation",
       "pathParams": [],
       "query": null,
       "body": {
@@ -17576,13 +17578,35 @@
           "thread_id": {
             "title": "Thread Id",
             "type": "string"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "View"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match"
           }
         },
         "required": [
           "account",
           "thread_id"
         ],
-        "title": "ThreadInput",
+        "title": "OpenInput",
         "type": "object"
       },
       "output": {
@@ -17695,45 +17719,16 @@
             "title": "Attachment",
             "type": "object"
           },
-          "Copy": {
+          "CopyEntry": {
+            "description": "A copy of a message in a conversation's index: what changes on it, and where it is filed.",
             "properties": {
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
               "id": {
                 "title": "Id",
-                "type": "string"
-              },
-              "thread_id": {
-                "title": "Thread Id",
-                "type": "string"
-              },
-              "from_name": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "From Name"
-              },
-              "from_email": {
-                "title": "From Email",
                 "type": "string"
               },
               "received_at": {
                 "title": "Received At",
                 "type": "string"
-              },
-              "mailboxes": {
-                "items": {
-                  "$ref": "#/$defs/MailboxRef"
-                },
-                "title": "Mailboxes",
-                "type": "array"
               },
               "seen": {
                 "enum": [
@@ -17741,22 +17736,6 @@
                   1
                 ],
                 "title": "Seen",
-                "type": "integer"
-              },
-              "junk": {
-                "enum": [
-                  0,
-                  1
-                ],
-                "title": "Junk",
-                "type": "integer"
-              },
-              "flagged": {
-                "enum": [
-                  0,
-                  1
-                ],
-                "title": "Flagged",
                 "type": "integer"
               },
               "draft": {
@@ -17767,62 +17746,137 @@
                 "title": "Draft",
                 "type": "integer"
               },
-              "unscreened": {
+              "flagged": {
                 "enum": [
                   0,
                   1
                 ],
-                "title": "Unscreened",
+                "title": "Flagged",
                 "type": "integer"
+              },
+              "junk": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Junk",
+                "type": "integer"
+              },
+              "mailbox_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Mailbox Ids",
+                "type": "array"
               }
             },
             "required": [
-              "name",
               "id",
-              "thread_id",
-              "from_name",
-              "from_email",
               "received_at",
-              "mailboxes",
               "seen",
-              "junk",
+              "draft",
               "flagged",
-              "draft"
+              "junk",
+              "mailbox_ids"
             ],
-            "title": "Copy",
+            "title": "CopyEntry",
             "type": "object"
           },
-          "MailboxRef": {
+          "IndexEntry": {
+            "description": "A message of a conversation as its view lists it, oldest first, with every copy of it.",
             "properties": {
-              "mailbox": {
-                "title": "Mailbox",
+              "id": {
+                "title": "Id",
                 "type": "string"
               },
-              "mailbox_id": {
-                "title": "Mailbox Id",
+              "received_at": {
+                "title": "Received At",
                 "type": "string"
               },
-              "mailbox_name": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
+              "seen": {
+                "enum": [
+                  0,
+                  1
                 ],
-                "title": "Mailbox Name"
+                "title": "Seen",
+                "type": "integer"
+              },
+              "draft": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Draft",
+                "type": "integer"
+              },
+              "flagged": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Flagged",
+                "type": "integer"
+              },
+              "junk": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Junk",
+                "type": "integer"
+              },
+              "mailbox_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Mailbox Ids",
+                "type": "array"
+              },
+              "unscreened": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Unscreened",
+                "type": "integer"
+              },
+              "pinned_in": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Pinned In",
+                "type": "array"
+              },
+              "reactions": {
+                "items": {
+                  "$ref": "#/$defs/Reaction"
+                },
+                "title": "Reactions",
+                "type": "array"
+              },
+              "duplicates": {
+                "items": {
+                  "$ref": "#/$defs/CopyEntry"
+                },
+                "title": "Duplicates",
+                "type": "array"
               }
             },
             "required": [
-              "mailbox",
-              "mailbox_id",
-              "mailbox_name"
+              "id",
+              "received_at",
+              "seen",
+              "draft",
+              "flagged",
+              "junk",
+              "mailbox_ids",
+              "unscreened"
             ],
-            "title": "MailboxRef",
+            "title": "IndexEntry",
             "type": "object"
           },
-          "Message": {
+          "MessageContent": {
+            "description": "What a message says, which never changes: read once, kept by the browser for the session.",
             "properties": {
               "name": {
                 "title": "Name",
@@ -17835,72 +17889,6 @@
               "thread_id": {
                 "title": "Thread Id",
                 "type": "string"
-              },
-              "from_name": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "From Name"
-              },
-              "from_email": {
-                "title": "From Email",
-                "type": "string"
-              },
-              "received_at": {
-                "title": "Received At",
-                "type": "string"
-              },
-              "mailboxes": {
-                "items": {
-                  "$ref": "#/$defs/MailboxRef"
-                },
-                "title": "Mailboxes",
-                "type": "array"
-              },
-              "seen": {
-                "enum": [
-                  0,
-                  1
-                ],
-                "title": "Seen",
-                "type": "integer"
-              },
-              "junk": {
-                "enum": [
-                  0,
-                  1
-                ],
-                "title": "Junk",
-                "type": "integer"
-              },
-              "flagged": {
-                "enum": [
-                  0,
-                  1
-                ],
-                "title": "Flagged",
-                "type": "integer"
-              },
-              "draft": {
-                "enum": [
-                  0,
-                  1
-                ],
-                "title": "Draft",
-                "type": "integer"
-              },
-              "unscreened": {
-                "enum": [
-                  0,
-                  1
-                ],
-                "title": "Unscreened",
-                "type": "integer"
               },
               "message_id": {
                 "anyOf": [
@@ -17924,25 +17912,57 @@
                 ],
                 "title": "In Reply To"
               },
-              "pinned_in": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Pinned In",
-                "type": "array"
+              "from_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From Name"
+              },
+              "from_email": {
+                "title": "From Email",
+                "type": "string"
+              },
+              "subject": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Subject"
+              },
+              "received_at": {
+                "title": "Received At",
+                "type": "string"
+              },
+              "has_body": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Has Body",
+                "type": "integer"
+              },
+              "clipped": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Clipped",
+                "type": "integer"
               },
               "reacts_with": {
                 "items": {
                   "type": "string"
                 },
                 "title": "Reacts With",
-                "type": "array"
-              },
-              "reactions": {
-                "items": {
-                  "$ref": "#/$defs/Reaction"
-                },
-                "title": "Reactions",
                 "type": "array"
               },
               "mailing_list": {
@@ -17963,17 +17983,6 @@
                   }
                 ],
                 "title": "Cannot React"
-              },
-              "subject": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Subject"
               },
               "html_body": {
                 "anyOf": [
@@ -18033,13 +18042,6 @@
                 ],
                 "title": "Dsn Blob Id"
               },
-              "duplicates": {
-                "items": {
-                  "$ref": "#/$defs/Copy"
-                },
-                "title": "Duplicates",
-                "type": "array"
-              },
               "user_image": {
                 "anyOf": [
                   {
@@ -18056,19 +18058,16 @@
               "name",
               "id",
               "thread_id",
-              "from_name",
-              "from_email",
-              "received_at",
-              "mailboxes",
-              "seen",
-              "junk",
-              "flagged",
-              "draft",
               "message_id",
               "in_reply_to",
+              "from_name",
+              "from_email",
+              "subject",
+              "received_at",
+              "has_body",
+              "clipped",
               "reacts_with",
               "mailing_list",
-              "subject",
               "html_body",
               "text_body",
               "preview",
@@ -18077,7 +18076,7 @@
               "attachments",
               "dsn_blob_id"
             ],
-            "title": "Message",
+            "title": "MessageContent",
             "type": "object"
           },
           "Reaction": {
@@ -18178,8 +18177,468 @@
             "type": "object"
           }
         },
+        "description": "A conversation as a view opens it: the index of what it shows, and the open messages' content.",
+        "properties": {
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "index": {
+            "items": {
+              "$ref": "#/$defs/IndexEntry"
+            },
+            "title": "Index",
+            "type": "array"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/$defs/MessageContent"
+            },
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "thread_id",
+          "subject",
+          "index",
+          "messages"
+        ],
+        "title": "OpenedConversation",
+        "type": "object"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "read_messages",
+      "kind": "query",
+      "publicName": "messages.read",
+      "page": null,
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.mail.read_messages",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          },
+          "full": {
+            "title": "Full",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "account",
+          "ids"
+        ],
+        "title": "ReadInput",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "Attachment": {
+            "properties": {
+              "filename": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Filename"
+              },
+              "type": {
+                "title": "Type",
+                "type": "string"
+              },
+              "size": {
+                "title": "Size",
+                "type": "integer"
+              },
+              "blob_id": {
+                "title": "Blob Id",
+                "type": "string"
+              },
+              "disposition": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Disposition"
+              },
+              "cid": {
+                "title": "Cid",
+                "type": "string"
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Url"
+              },
+              "part_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Part Id"
+              },
+              "charset": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Charset"
+              },
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language"
+              },
+              "location": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Location"
+              }
+            },
+            "required": [
+              "filename",
+              "type",
+              "size",
+              "blob_id",
+              "disposition",
+              "cid",
+              "url"
+            ],
+            "title": "Attachment",
+            "type": "object"
+          },
+          "MessageContent": {
+            "description": "What a message says, which never changes: read once, kept by the browser for the session.",
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "thread_id": {
+                "title": "Thread Id",
+                "type": "string"
+              },
+              "message_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Message Id"
+              },
+              "in_reply_to": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "In Reply To"
+              },
+              "from_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From Name"
+              },
+              "from_email": {
+                "title": "From Email",
+                "type": "string"
+              },
+              "subject": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Subject"
+              },
+              "received_at": {
+                "title": "Received At",
+                "type": "string"
+              },
+              "has_body": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Has Body",
+                "type": "integer"
+              },
+              "clipped": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Clipped",
+                "type": "integer"
+              },
+              "reacts_with": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Reacts With",
+                "type": "array"
+              },
+              "mailing_list": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Mailing List",
+                "type": "integer"
+              },
+              "cannot_react": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Cannot React"
+              },
+              "html_body": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Html Body"
+              },
+              "text_body": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Text Body"
+              },
+              "preview": {
+                "title": "Preview",
+                "type": "string"
+              },
+              "recipients": {
+                "items": {
+                  "$ref": "#/$defs/Recipient"
+                },
+                "title": "Recipients",
+                "type": "array"
+              },
+              "reply_to": {
+                "items": {
+                  "$ref": "#/$defs/ReplyAddress"
+                },
+                "title": "Reply To",
+                "type": "array"
+              },
+              "attachments": {
+                "items": {
+                  "$ref": "#/$defs/Attachment"
+                },
+                "title": "Attachments",
+                "type": "array"
+              },
+              "dsn_blob_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Dsn Blob Id"
+              },
+              "user_image": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "User Image"
+              }
+            },
+            "required": [
+              "name",
+              "id",
+              "thread_id",
+              "message_id",
+              "in_reply_to",
+              "from_name",
+              "from_email",
+              "subject",
+              "received_at",
+              "has_body",
+              "clipped",
+              "reacts_with",
+              "mailing_list",
+              "html_body",
+              "text_body",
+              "preview",
+              "recipients",
+              "reply_to",
+              "attachments",
+              "dsn_blob_id"
+            ],
+            "title": "MessageContent",
+            "type": "object"
+          },
+          "Recipient": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "To",
+                  "Cc",
+                  "Bcc"
+                ],
+                "title": "Type",
+                "type": "string"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Display Name"
+              }
+            },
+            "required": [
+              "type",
+              "email",
+              "display_name"
+            ],
+            "title": "Recipient",
+            "type": "object"
+          },
+          "ReplyAddress": {
+            "properties": {
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
+              "display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Display Name"
+              }
+            },
+            "required": [
+              "email",
+              "display_name"
+            ],
+            "title": "ReplyAddress",
+            "type": "object"
+          }
+        },
         "items": {
-          "$ref": "#/$defs/Message"
+          "$ref": "#/$defs/MessageContent"
         },
         "type": "array"
       },
@@ -18724,6 +19183,25 @@
                 "title": "Reactions",
                 "type": "array"
               },
+              "subject": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Subject"
+              },
+              "has_body": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Has Body",
+                "type": "integer"
+              },
               "mailing_list": {
                 "enum": [
                   0,
@@ -18742,17 +19220,6 @@
                   }
                 ],
                 "title": "Cannot React"
-              },
-              "subject": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Subject"
               },
               "html_body": {
                 "anyOf": [
@@ -18846,15 +19313,8 @@
               "message_id",
               "in_reply_to",
               "reacts_with",
-              "mailing_list",
               "subject",
-              "html_body",
-              "text_body",
-              "preview",
-              "recipients",
-              "reply_to",
-              "attachments",
-              "dsn_blob_id"
+              "has_body"
             ],
             "title": "Message",
             "type": "object"

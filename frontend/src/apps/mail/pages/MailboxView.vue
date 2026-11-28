@@ -499,6 +499,7 @@ import { hidePhoneBarsOnScroll } from '@/apps/mail/composables/phoneBarsAway'
 import { byLatestMail, useCategoryCards } from '@/apps/mail/composables/useCategoryCards'
 import { listScope } from '@/apps/mail/composables/useClearList'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
+import { useConversationPrefetch } from '@/apps/mail/composables/useConversationPrefetch'
 import { tabName, useInboxTabs } from '@/apps/mail/composables/useInboxTabs'
 import { useKeptRead } from '@/apps/mail/composables/useKeptRead'
 import { useListRows, type NavRow } from '@/apps/mail/composables/useListRows'
@@ -1150,6 +1151,17 @@ const threadRows = computed(() =>
     ),
   ),
 )
+// Conversations read ahead of a click, so opening them is instant (see useConversationPrefetch).
+useConversationPrefetch({
+  rows: () => threadRows.value,
+  openThread: () => threadID || undefined,
+  focusedThreads: () => (focusedRow.value ? rowThreadIDs(focusedRow.value) : []),
+  inputFor: (row) => ({
+    account: row.account || store.accountId,
+    thread_id: row.thread_id,
+    view: mailbox || null,
+  }),
+})
 watch(threadRows, keptRead.keep)
 
 // The Trash/Junk "auto-deleted after 30 days" banner is about the whole mailbox, so it goes by the

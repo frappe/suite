@@ -14,7 +14,7 @@ from jmap.auth import BasicAuth
 from jmap.core.retry import RetryPolicy
 from jmap.testing.fake import FakeJMAPServer
 
-from suite.mail import classification
+from suite.mail import classification, conversations
 from suite.mail.api import mail as mail_api
 from suite.mail.classification import Category, classify
 from suite.mail.doctype.mail_message import mail_message
@@ -654,13 +654,15 @@ class CategoryFilter(unittest.TestCase):
         """The JMAP filter `get_threads` queries the inbox with when asked for `filter_by`."""
 
         with (
-            mock.patch.object(mail_api, "fetch_threads", return_value={}) as fetch_threads,
+            mock.patch.object(
+                mail_api.conversations, "list_page", return_value=conversations.Page([], 0, None, False)
+            ) as list_page,
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
             mock.patch.object(mail_api, "add_user_images_to_emails"),
         ):
             mail_api.get_threads(ACCOUNT, "inbox", limit=20, filter_by=filter_by)
 
-        return fetch_threads.call_args.args[1]
+        return list_page.call_args.args[1]
 
     def test_each_category_filters_by_its_keyword(self):
         for category in Category:
@@ -731,13 +733,15 @@ class InboxTabs(unittest.TestCase):
         """What `get_threads` adds to its inbox filter for `tab`."""
 
         with (
-            mock.patch.object(mail_api, "fetch_threads", return_value={}) as fetch_threads,
+            mock.patch.object(
+                mail_api.conversations, "list_page", return_value=conversations.Page([], 0, None, False)
+            ) as list_page,
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
             mock.patch.object(mail_api, "add_user_images_to_emails"),
         ):
             mail_api.get_threads(ACCOUNT, "inbox", limit=20, category=tab)
 
-        inbox, tab_filter = fetch_threads.call_args.args[1]["conditions"]
+        inbox, tab_filter = list_page.call_args.args[1]["conditions"]
         self.assertEqual(inbox, {"inMailbox": "inbox"})
         return tab_filter
 

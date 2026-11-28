@@ -4,10 +4,12 @@ import { describe, expect, it } from 'vitest'
 import type { Mail } from '@/apps/mail/types'
 
 import {
+  FOLD_BATCH,
   foldedNames,
   holdNewestOpen,
   isCollapsed,
   lastMessageOf,
+  nextFoldBatch,
   stillFolded,
 } from './threadFolding'
 
@@ -113,5 +115,53 @@ describe('mail arriving in an open thread', () => {
     const fold = foldedNames([a, b, c, d, e, f])
     c.seen = 0
     expect(hidden(fold, [a, b, c, e, f])).toEqual(['b'])
+  })
+})
+
+describe('a message read in another copy', () => {
+  it('folds as read mail, as it is drawn collapsed as read mail', () => {
+    const [a, b, c, d, e, f] = 'abcdef'.split('').map((name) => mail(name))
+    // Unread as delivered, read as the copy kept in Sent.
+    b.seen = 0
+    b.duplicates = [fromPartial({ id: 'b-sent', seen: 1 })]
+    expect(foldedNames([a, b, c, d, e, f])).toEqual(['b', 'c', 'd'])
+  })
+})
+
+describe('an unread flood', () => {
+  const unread = (count: number) =>
+    Array.from({ length: count }, (_, i) => mail(`m${i}`, { id: `m${i}`, seen: 0 }))
+
+  it('keeps its first message and its newest twenty open, and folds the rest', () => {
+    const thread = unread(200)
+    const folded = foldedNames(thread)
+    expect(folded).toHaveLength(179)
+    expect(folded[0]).toBe('m1')
+    expect(folded.at(-1)).toBe('m179')
+  })
+
+  it('is not a flood at thirty messages left open', () => {
+    expect(foldedNames(unread(30))).toEqual([])
+  })
+
+  it('keeps a search match open in the middle of it', () => {
+    expect(foldedNames(unread(200), 'm50')).not.toContain('m50')
+  })
+
+  it('keeps its fold as the conversation changes on screen', () => {
+    const thread = unread(200)
+    const folded = foldedNames(thread)
+    expect(stillFolded(folded, thread).size).toBe(179)
+  })
+})
+
+describe('nextFoldBatch', () => {
+  it('brings out the oldest of the folded mail, a batch at a time', () => {
+    const thread = Array.from({ length: 200 }, (_, i) => mail(`m${i}`, { seen: 0 }))
+    const folded = new Set(foldedNames(thread))
+    const batch = nextFoldBatch(thread, folded)
+    expect(batch).toHaveLength(FOLD_BATCH)
+    expect(batch[0]).toBe('m1')
+    expect(batch.at(-1)).toBe(`m${FOLD_BATCH}`)
   })
 })

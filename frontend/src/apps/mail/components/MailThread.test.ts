@@ -9,6 +9,7 @@ import {
   openBlock,
   reactive,
   ref,
+  watchEffect,
   type App,
   type Component,
   type VNode,
@@ -17,6 +18,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import MailThread from '@/apps/mail/components/MailThread.vue'
 import type { Mail } from '@/apps/mail/types'
+import { contents } from '@/apps/mail/utils/conversationContent'
 import type { PrintedMessage } from '@/apps/mail/utils/printMail'
 import { applyRouteMeta } from '@/platform/page-meta'
 
@@ -29,24 +31,35 @@ const query = vi.hoisted(() => ({
     refetch: async () => {},
   },
 }))
-// Every get_thread the pane sends: a read goes out each time its input turns to a new value, as the
-// real observer's does.
-const threadReads = vi.hoisted(() => new Array<unknown>())
+// Every conversation the pane opens: a read goes out each time its input turns to a new value, as
+// the real observer's does.
+const threadReads = vi.hoisted(() => new Array<{ thread_id: string }>())
+// The rows the list hands the pane: what the conversation holds while the test sets no answer of
+// its own, as the server's would be the same messages.
+// SAFETY: widens the empty start; the pane sets what its list hands it.
+const listed = vi.hoisted(() => ({ messages: undefined as unknown }))
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
   const { watch } = await import('vue')
+  const { conversationQuery } = await import('@/apps/mail/utils/conversation.test-support')
   return {
     ...actual,
-    useQuery: (reference: unknown, input: () => unknown) => {
-      if (reference === actual.api.mail.threads.get)
-        watch(
-          () => JSON.stringify(input()),
-          (asked) => {
-            if (asked !== 'false') threadReads.push(JSON.parse(asked))
-          },
-          { immediate: true, flush: 'sync' },
-        )
-      return query.current
+    useQuery: (reference: unknown, input: () => { thread_id?: string } | false) => {
+      if (reference !== actual.api.mail.threads.open) return query.current
+      watch(
+        () => JSON.stringify(input()),
+        (asked) => {
+          if (asked !== 'false') threadReads.push(JSON.parse(asked))
+        },
+        { immediate: true, flush: 'sync' },
+      )
+      return conversationQuery(
+        () =>
+          query.current.data !== undefined || !Array.isArray(listed.messages)
+            ? query.current
+            : { data: listed.messages, status: 'success', refetch: async () => {} },
+        input,
+      )
     },
     useMutation: () => ({ run: vi.fn() }),
   }
@@ -109,6 +122,8 @@ vi.mock('@/apps/mail/composables/useMessageReactions', () => ({
 let app: App | undefined
 const root = document.createElement('div')
 afterEach(() => {
+  contents.clear()
+  listed.messages = undefined
   app?.unmount()
   root.remove()
   document.querySelectorAll('[role="dialog"]').forEach((dialog) => dialog.remove())
@@ -120,7 +135,7 @@ afterEach(() => {
   folders.landed = true
 })
 
-// A message as the list and get_thread hand it over: on its own thread, from Bob, unless told.
+// A message as the conversation hands it over: on its own thread, from Bob, unless told.
 const mail = (name: string, fields: Partial<Mail> = {}) => ({
   id: name,
   name,
@@ -150,7 +165,15 @@ const mount = async (draw: (reader: Component) => VNode, path = '/') => {
     ],
   })
   await router.push(path)
-  const Reader = { ...MailThread, render: () => null }
+  const Reader = {
+    ...MailThread,
+    render: () => null,
+    setup: (props: { messages?: unknown }, context: never) => {
+      watchEffect(() => (listed.messages = props.messages))
+      // SAFETY: the props are MailThread's own, handed on as Vue handed them in.
+      return MailThread.setup?.(props as never, context)
+    },
+  }
   app = createApp({ setup: () => () => draw(Reader) })
   app.use(router)
   app.provide('$user', { data: {} })
@@ -292,44 +315,33 @@ describe('a thread the list may not hold', () => {
     await nextTick()
   }
 
-  it('waits for the list, then asks for the thread when the list came without it', async () => {
+  it('opens the conversation at once, from the folder it is opened in, list or no list', async () => {
     await open()
-    expect(threadReads).toEqual([])
-
-    list.loading = false
-    await nextTick()
-    expect(threadReads).toEqual([expect.objectContaining({ thread_id: 'one' })])
+    expect(threadReads).toEqual([{ account: 'alice@example.com', thread_id: 'one', view: 'inbox' }])
   })
 
-  it('never asks for the thread when the list lands holding it', async () => {
-    await open()
-    list.loading = false
-    list.messages = [mail('one', { subject: 'Friday planning' })]
-    await nextTick()
-    await nextTick()
-    expect(threadReads).toEqual([])
-  })
-
-  it('never asks for the thread when the list it came from starts loading again', async () => {
-    await open({
-      loading: false,
-      messages: [mail('one', { subject: 'Friday planning' })],
-    })
-    list.loading = true
-    list.messages = undefined
-    await nextTick()
-    await nextTick()
-    expect(threadReads).toEqual([])
-  })
-  it('asks for no thread but the one it opens on when stepping to one the list holds', async () => {
-    await open({ loading: false })
-    expect(threadReads).toEqual([expect.objectContaining({ thread_id: 'one' })])
+  it('opens no conversation but the one it steps to', async () => {
+    await open({ loading: false, messages: [mail('one', { subject: 'Friday planning' })] })
 
     list.threadID = 'two'
     list.messages = [mail('two', { subject: 'Travel confirmation' })]
     await nextTick()
     await nextTick()
-    expect(threadReads).toEqual([expect.objectContaining({ thread_id: 'one' })])
+    expect(threadReads.map((read) => read.thread_id)).toEqual(['one', 'two'])
+  })
+
+  it('reads the conversation again when the list reads its rows again', async () => {
+    const refetch = vi.fn(async () => {})
+    await open({ loading: false, messages: [mail('one', { subject: 'Friday planning' })] })
+    query.current = reactive({
+      data: [mail('one', { subject: 'Friday planning' })],
+      status: 'success',
+      refetch,
+    })
+
+    list.messages = [mail('one', { subject: 'Friday planning', flagged: 1 })]
+    await nextTick()
+    expect(refetch).toHaveBeenCalled()
   })
 })
 

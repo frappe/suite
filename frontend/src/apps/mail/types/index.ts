@@ -102,6 +102,13 @@ export interface Mail {
   // Why this message can't be reacted to, in words for the reader (see reaction_refusal).
   cannot_react?: string | null
   user_image?: string
+  /** The message it answers, by Message-ID. */
+  in_reply_to?: string | null
+  mailing_list?: 0 | 1
+  /** 0 while only its header is held: its content comes with the fold or the open (see conversationContent). */
+  has_body?: 0 | 1
+  /** Its HTML was cut to keep the read small; "View entire message" reads the rest. */
+  clipped?: 0 | 1
   collapsed?: boolean
   show?: boolean
 }

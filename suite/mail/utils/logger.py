@@ -1,3 +1,8 @@
+import functools
+import json
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import frappe
@@ -68,6 +73,84 @@ class EventLogger:
 
     def exception(self, event: str, **fields: Any) -> None:
         self.logger.exception(self._record(event, fields))
+
+
+class ReadLogger(EventLogger):
+    """Structured event logger for list and conversation reads ("suite.mail.reads")."""
+
+    logger_name = "suite.mail.reads"
+
+
+@contextmanager
+def logged_read(event: str, **ctx: Any) -> Iterator[dict]:
+    """Log one read as `event`: how long it took, the JMAP requests it made and the bytes they
+    brought, and whatever the block puts in the dict it is given (`response` is measured as JSON).
+
+    Never breaks the read it measures.
+    """
+
+    record: dict = {}
+    traffic = {"jmap_requests": 0, "jmap_bytes": 0, "full_reads": 0}
+    outer = getattr(frappe.local, "mail_jmap_traffic", None)
+    frappe.local.mail_jmap_traffic = traffic
+    started = time.monotonic()
+    try:
+        yield record
+    finally:
+        frappe.local.mail_jmap_traffic = outer
+        if outer is not None:
+            for key, value in traffic.items():
+                outer[key] += value
+        try:
+            response = record.pop("response", None)
+            ReadLogger(ctx).info(
+                event,
+                **record,
+                **traffic,
+                response_bytes=len(json.dumps(response, default=str)) if response is not None else None,
+                seconds=round(time.monotonic() - started, 3),
+            )
+        except Exception:
+            log_mail_error("Failed to log a mail read", frappe.get_traceback(with_context=True))
+
+
+# The arguments of a read worth logging with it.
+LOGGED_ARGUMENTS = ("account", "mailbox", "folder", "thread_id", "view", "limit", "start")
+
+
+def logs_read(event: str, summarize: Callable[[Any], dict]) -> Callable:
+    """Log every call of a read handler as `event` (see logged_read), with what `summarize` says of
+    its answer."""
+
+    def decorate(handler: Callable) -> Callable:
+        @functools.wraps(handler)
+        def logged(*args: Any, **kwargs: Any) -> Any:
+            ctx = {key: value for key, value in kwargs.items() if key in LOGGED_ARGUMENTS}
+            with logged_read(event, handler=handler.__name__, **ctx) as record:
+                answer = handler(*args, **kwargs)
+                record.update(summarize(answer), response=answer)
+                return answer
+
+        return logged
+
+    return decorate
+
+
+def count_full_reads(count: int) -> None:
+    """Add messages read in full from the server to the read being logged, if any."""
+
+    traffic = getattr(frappe.local, "mail_jmap_traffic", None)
+    if traffic is not None:
+        traffic["full_reads"] += count
+
+
+def count_jmap_response(response: Any) -> None:
+    """Add a JMAP response to the read being logged, if any (see logged_read)."""
+
+    traffic = getattr(frappe.local, "mail_jmap_traffic", None)
+    if traffic is not None:
+        traffic["jmap_requests"] += 1
+        traffic["jmap_bytes"] += int(response.headers.get("content-length") or 0)
 
 
 class PushLogger(EventLogger):

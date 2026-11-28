@@ -48,8 +48,8 @@
           <LoadError
             v-if="loadFailed"
             :title="__('Couldn’t open this conversation')"
-            :error="threadFallback.error"
-            :retrying="threadFallback.isFetching"
+            :error="conversation.error"
+            :retrying="conversation.isFetching"
             @retry="retryThread"
           >
             <Button variant="ghost" :label="__('Back')" @click="goToMailbox" />
@@ -99,11 +99,11 @@
                 <!-- On a phone a long press copies it instead of the button (see subjectText):
                        the browser's own selection and callout would fight the press. -->
                 <span
-                  v-if="thread[0].subject"
+                  v-if="threadSubject"
                   ref="subjectText"
                   class="min-w-0 flex-1 break-words max-sm:select-none max-sm:[-webkit-touch-callout:none]"
                 >
-                  {{ thread[0].subject }}
+                  {{ threadSubject }}
                   <!-- A subject is what gets pasted into a ticket or a chat: a button for it after
                        its last word, shown on hover and always on a touch screen wider than a phone,
                        its kept room where nothing follows. align-top: as tall as the 28px line it
@@ -115,7 +115,7 @@
                     class="ml-1 align-top opacity-0 focus-visible:opacity-100 group-hover/subject:opacity-100 [@media(hover:none)]:opacity-100"
                     :tooltip="__('Copy subject')"
                     :aria-label="__('Copy subject')"
-                    @click="copyToClipBoard(thread[0].subject)"
+                    @click="copyToClipBoard(threadSubject)"
                   >
                     <template #icon>
                       <Copy class="icon" />
@@ -191,12 +191,13 @@
                 <button
                   v-if="mail.name === firstMailOfCollapsedGroup"
                   class="text-ink-gray-5 hover:text-ink-gray-8 active:text-ink-gray-8 flex w-full cursor-pointer items-center transition-colors max-sm:px-3 max-sm:py-1.5"
-                  @click="resetCollapsedGroup"
+                  data-fold
+                  @click="expandFold"
                 >
                   <span class="flex-1 border-t" />
                   <span class="flex items-center gap-1.5 px-2 py-1 text-xs">
                     <span class="lucide-chevrons-up-down size-3.5" aria-hidden="true" />
-                    {{ __('{0} more messages', [String(collapsedMailNames.size)]) }}
+                    {{ foldLabel }}
                   </span>
                   <span class="flex-1 border-t" />
                 </button>
@@ -652,7 +653,9 @@
                       @allow-domain="(domain: string) => allowDomain(domain)"
                       @deny="denySenders()"
                     />
-                    <div v-show="!isCollapsed(mail)">
+                    <!-- Drawn the first time the message opens, and kept: a folded row's frame
+                         was mounted, and laid out, for a body nobody looked at. -->
+                    <div v-if="openedNames.has(mail.name)" v-show="!isCollapsed(mail)">
                       <!-- Styled as the new-sender bar is: a blocked sender's mail is the
 										     other side of the same decision. -->
                       <div
@@ -709,7 +712,15 @@
                         :sent-mailbox="mailboxIds.sent"
                         @loaded="dsnCardRendered[mail.name] = $event"
                       />
-                      <template v-if="!dsnReplacesBody(mail)">
+                      <div
+                        v-if="mail.has_body === 0"
+                        class="text-ink-gray-5 flex items-center gap-2 py-2 text-sm"
+                        role="status"
+                      >
+                        <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />
+                        {{ __('Loading message') }}
+                      </div>
+                      <template v-else-if="!dsnReplacesBody(mail)">
                         <EmailContent
                           v-if="hasHtmlContent(mail.html_body)"
                           :content="mail.html_body"
@@ -735,6 +746,16 @@
                           class="font-sans !font-normal text-base !leading-5 sm:text-sm"
                           @pick-date="createEventAt(mail, $event)"
                         />
+                        <!-- Cut to keep the conversation quick to open; the rest is a click away,
+                             and a reply or a print reads it whole on its own. -->
+                        <button
+                          v-if="mail.clipped"
+                          type="button"
+                          class="text-ink-gray-6 hover:text-ink-gray-8 mt-3 text-sm underline underline-offset-2"
+                          @click.stop="viewEntireMessage(mail)"
+                        >
+                          {{ __('View entire message') }}
+                        </button>
                       </template>
 
                       <div v-if="filteredAttachments(mail).length" class="mt-8 max-sm:mt-6">
@@ -938,13 +959,13 @@ import {
   onUnmounted,
   reactive,
   ref,
-  shallowRef,
   useTemplateRef,
   watch,
+  watchEffect,
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { api, client, useMutation, useQuery, type InputOf } from '@/api'
+import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { useNewEventDialog } from '@/apps/calendar'
 import AttachmentCapsule from '@/apps/mail/components/AttachmentCapsule.vue'
 import AttachmentViewer from '@/apps/mail/components/AttachmentViewer.vue'
@@ -1032,6 +1053,13 @@ import {
   useUndo,
 } from '@/apps/mail/utils/composables'
 import { containEmailHtml } from '@/apps/mail/utils/containEmailHtml'
+import {
+  fillContent,
+  keepContents,
+  mailOf,
+  readContents,
+  type OpenInput,
+} from '@/apps/mail/utils/conversationContent'
 import { useMinuteClock } from '@/apps/mail/utils/datetime'
 import { eventFromMail } from '@/apps/mail/utils/eventFromMail'
 import {
@@ -1053,9 +1081,9 @@ import {
   holdNewestOpen,
   isCollapsed as isCollapsedIn,
   lastMessageOf,
+  nextFoldBatch,
   stillFolded,
 } from '@/apps/mail/utils/threadFolding'
-import { mailRow } from '@/apps/mail/utils/threadRows'
 import { UNIFIED_ROUTE, UNIFIED_THREAD_ROUTE } from '@/apps/mail/utils/unifiedFolders'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { translate as __ } from '@/platform/translation'
@@ -1304,9 +1332,8 @@ const goToMailbox = () =>
       : { name: 'mail-mailbox', params: { mailbox }, query: route.query },
   )
 
-// The thread's messages normally arrive from the parent (loaded via `get_threads`). When the open
-// thread isn't in that list (e.g. a search result, or one on another page), fall back to fetching it
-// directly via `get_thread`.
+// The messages on screen, built from the conversation (see `conversation` below) and synced in place
+// as it is read again.
 const thread = ref<Mail[]>([])
 
 // A reminder if nobody replies to what you sent here: set from the toolbar, shown under the subject.
@@ -1330,33 +1357,72 @@ usePageTitle(() =>
     ? appDocumentTitle(thread.value[0].subject || __('[No subject]'), 'Mail')
     : '',
 )
-// Asked only once the list is in and holds no row for the thread: while it loads, the row may be on
-// its way, and a thread fetched and marked read beside it leaves that row unread when it lands. The
-// query reacts to its input at once (a sync watch), so its input is copied once all props of an
-// update are set: a landing list hands over `threadsLoading` and the thread's `messages` in one
-// update, as does a list that starts loading again, and read straight off the props, the input
-// would see one set and not the other, and the pane would fetch the thread anyway.
-const fallbackInput = (): InputOf<typeof api.mail.threads.get> | false =>
-  !messages?.length && !threadsLoading && threadID
-    ? { account: scopeAccountId.value, thread_id: threadID }
-    : false
-const settledFallbackInput = shallowRef(fallbackInput())
-watch(fallbackInput, (input) => (settledFallbackInput.value = input))
-const threadFallback = useQuery(api.mail.threads.get, () => settledFallbackInput.value)
+// The conversation as this view opens it (see utils/conversationContent): the index of every message
+// it shows and the content of the open ones. It is the pane's one source, opened or not from the
+// list: a row's messages only summarise it. Read ahead of a click for the rows a reader is likely
+// to open next, so opening those is instant.
+const openInput = (): OpenInput | false =>
+  threadID ? { account: scopeAccountId.value, thread_id: threadID, view: mailbox || null } : false
+const conversation = useQuery(api.mail.threads.open, openInput)
+const folderNames = computed(
+  () =>
+    new Map<string, string>(
+      (scope.mailboxes.value.data ?? []).map((folder: MailboxData) => [folder.id, folder._name]),
+    ),
+)
 watch(
-  () => [threadFallback.data, threadFallback.error],
+  () => [conversation.data, conversation.error],
   () => {
+    const opened = conversation.data
+    if (opened) keepContents(scopeAccountId.value, opened.messages)
     // A thread that is gone, its mail deleted or moved out of reach, has nothing to show: back to
     // the list, which drops its row. One that could not be fetched stays, to say so (loadFailed).
-    if (threadFallback.status === 'success' && !threadFallback.data?.length) {
+    if (
+      conversation.status === 'success' &&
+      opened &&
+      opened.thread_id === threadID &&
+      !opened.index.length
+    ) {
       if (beside) return
       goToMailbox()
       emit('reloadMails')
-    } else if (threadFallback.data?.length) rederive()
+    } else if (opened?.index.length) rederive()
   },
 )
-const loadFailed = computed(() => !!threadFallback.error && !thread.value.length)
-const retryThread = () => void threadFallback.refetch().catch(() => {})
+const loadFailed = computed(() => !!conversation.error && !thread.value.length)
+const retryThread = () => void conversation.refetch().catch(() => {})
+const threadSubject = computed(() => {
+  const opened = conversation.data
+  return opened && opened.thread_id === threadID
+    ? (opened.subject ?? '')
+    : (thread.value[0]?.subject ?? '')
+})
+
+// Content lands after the header it belongs to: in place, so a message being read stays as it is.
+watchEffect(() => thread.value.forEach((mail) => fillContent(scopeAccountId.value, mail)))
+// A message on screen with no content yet, as one brought out of the fold is, is read.
+watch(
+  () =>
+    thread.value.filter((mail) => mail.has_body === 0 && !collapsedMailNames.value.has(mail.name)),
+  (bare) => {
+    if (bare.length)
+      void readContents(
+        scopeAccountId.value,
+        bare.map((mail) => mail.id),
+      ).catch(() => {})
+  },
+)
+// The messages whose body has been drawn once: kept drawn, folded or not.
+const openedNames = reactive(new Set<string>())
+watchEffect(() => thread.value.forEach((mail) => !isCollapsed(mail) && openedNames.add(mail.name)))
+// What a reply, a forward or a print quotes is the whole message, not the part the view cut.
+const withWholeBody = async (mail: Mail) => {
+  if (mail.clipped || mail.has_body === 0)
+    await readContents(scopeAccountId.value, [mail.id], { full: true })
+  fillContent(scopeAccountId.value, mail)
+  return mail
+}
+const viewEntireMessage = (mail: Mail) => void withWholeBody(mail).catch(raiseError)
 
 // Where else the conversation is filed, under its subject on a phone: every folder its mail sits in
 // but the one it was opened from, which the Back button names, and Sent and Drafts, which only say
@@ -1438,12 +1504,16 @@ const transformThreadMails = (mails: Mail[]) =>
         : [],
     )
 
-// Messages from the list when present, otherwise the directly-fetched fallback (matched to the
-// current thread so a stale fetch from a previously opened thread is ignored).
+// The conversation's messages, built from its index and what content is held (matched to the
+// current thread so a stale read from a previously opened thread is ignored).
 const sourceMessages = (): Mail[] | undefined => {
-  if (messages?.length) return messages
-  const fetched = threadFallback.data?.map(mailRow)
-  return fetched?.[0]?.thread_id === threadID ? fetched : undefined
+  const opened = conversation.data
+  if (!opened || opened.thread_id !== threadID) return undefined
+  // Its open messages' content first, so they are built whole rather than filled in after.
+  keepContents(scopeAccountId.value, opened.messages)
+  return opened.index.map((entry) =>
+    mailOf(scopeAccountId.value, opened.thread_id, entry, folderNames.value),
+  )
 }
 // A thread opened from Drafts is opened for its draft, and one opened from a search for its newest
 // match (`landOn`): it is shown where that message is, not at the top of the conversation, which
@@ -1525,12 +1595,8 @@ const foldersIn = computed(() => {
 const loadThread = () => {
   if (!threadID) return
   const source = sourceMessages()
-  if (!source?.length) {
-    // Not in the list — fetch the thread directly.
-    if (!messages?.length && !threadFallback.isFetching)
-      void threadFallback.refetch().catch(() => {})
-    return
-  }
+  // Its conversation is on its way: built when it lands (see the watch on it).
+  if (!source?.length) return
   // Which of the conversation's mail a view shows goes by the account's folders (see
   // filterRelevantMails), and a pane reads them a moment after it mounts. Decided before they were
   // in, a thread opened from Spam on a phone, where every opening mounts its pane, was not known to
@@ -1588,7 +1654,8 @@ watch(
 // Mark the whole conversation seen/unseen — every message across all mailboxes, not just the ones
 // shown in this view — so the seen state stays consistent (opening reads all; Mark as Unread unreads
 // all). Persisted via the parent (list + server) WITHOUT mutating the displayed messages, so the
-// "unread from here" marker survives reopening. Works for list and get_thread-fallback threads alike.
+// "unread from here" marker survives reopening. The ids are the conversation's own, whether or not
+// the list holds its row.
 const setThreadSeen = (seen: boolean) => {
   const ids = (sourceMessages() ?? thread.value).flatMap(mailCopyIds)
   emit('setSeen', seen, ids)
@@ -1673,8 +1740,8 @@ const syncWithSource = (source = sourceMessages()) => {
 // the thread's own fetch. They are synced in place when they land (see rederive), so a message the
 // reader opened stays open. With no thread open, there is only the list to ask.
 const refreshInPlace = () => {
-  if (messages?.length || !threadID) emit('reloadMails')
-  else void threadFallback.refetch().catch(() => {})
+  emit('reloadMails')
+  if (threadID) void conversation.refetch().catch(() => {})
 }
 // A reply sent from the pane, shown as sent while the composer is still up (see `showSent` in
 // useComposeMail): the thread is asked for on its own, which is one short call where the list's
@@ -1684,18 +1751,14 @@ const refreshInPlace = () => {
 // it was written in has the sent mail.
 const showSent = async (draft?: string) => {
   const opened = threadID
-  const rows = opened
-    ? await client
-        .query(api.mail.threads.get, { account: scopeAccountId.value, thread_id: opened })
-        .catch(() => undefined)
-    : undefined
+  const reread = opened ? await conversation.refetch().catch(() => undefined) : undefined
   // The list catches up behind.
-  refreshInPlace()
+  emit('reloadMails')
   // The reader has moved on, while the send was out or since: the pane is another thread's now,
   // and the reply's card went with the thread it was written in.
   if (draft ? !thread.value.some((mail: Mail) => mail.name === draft) : threadID !== opened) return
   if (draft) dropDraftCard(draft)
-  if (rows?.length) syncWithSource(rows.map(mailRow))
+  if (reread?.index.length) syncWithSource()
   // A forward leaves for a thread of its own: sent from a draft that was the whole pane, it leaves
   // nothing here to show.
   if (!thread.value.length) goToMailbox()
@@ -1705,7 +1768,33 @@ const showSent = async (draft?: string) => {
 const foldedAway = ref<string[]>([])
 const isFolding = computed(() => collapsedMailNames.value.size > 0)
 const resetCollapsedGroup = () => (foldedAway.value = [])
-const setCollapsedGroup = (data: Mail[]) => (foldedAway.value = foldedNames(data))
+const setCollapsedGroup = (data: Mail[]) => (foldedAway.value = foldedNames(data, landOn))
+// "N more messages", and how many of them are unread: a flood folds unread mail too.
+const foldLabel = computed(() => {
+  const folded = thread.value.filter((mail) => collapsedMailNames.value.has(mail.name))
+  const unread = folded.filter((mail) => !isMailSeen(mail)).length
+  return unread
+    ? __('{0} more messages · {1} unread', [String(folded.length), String(unread)])
+    : __('{0} more messages', [String(folded.length)])
+})
+// The fold gives up its oldest messages a batch at a time (see nextFoldBatch), and the reader's place
+// holds: the fold, and the newest messages under it, stay where they were on screen.
+const expandFold = () => {
+  const batch = new Set(nextFoldBatch(thread.value, collapsedMailNames.value))
+  const container = threadContainerRef.value
+  const fold = container?.querySelector<HTMLElement>('[data-fold]')
+  const before = fold?.getBoundingClientRect().top
+  foldedAway.value = foldedAway.value.filter((name) => !batch.has(name))
+  void readContents(
+    scopeAccountId.value,
+    thread.value.filter((mail) => batch.has(mail.name)).map((mail) => mail.id),
+  ).catch(() => {})
+  if (!container || before === undefined || !collapsedMailNames.value.size) return
+  void nextTick(() => {
+    const after = container.querySelector<HTMLElement>('[data-fold]')?.getBoundingClientRect().top
+    if (after !== undefined) container.scrollTop += after - before
+  })
+}
 const firstMailOfCollapsedGroup = computed(
   () => thread.value?.find((m) => collapsedMailNames.value.has(m.name))?.name ?? null,
 )
@@ -1923,8 +2012,7 @@ const reload = () => {
     return emit('reloadMails')
   }
   forceReload = true
-  // A directly-fetched thread isn't in the list, so refresh it in place.
-  if (!messages?.length) return void threadFallback.refetch().catch(() => {})
+  void conversation.refetch().catch(() => {})
   emit('reloadMails')
 }
 // Asked for by a hand other than this pane's (see useThreadReload), and taken once: held while the
@@ -1973,7 +2061,12 @@ watch(
     loadThread()
   },
 )
-watch(() => messages, rederive)
+// The list read again (a push, a poll, a write): the conversation is read again with it, and synced
+// in place when it lands.
+watch(
+  () => messages,
+  () => threadID && !beside && void conversation.refetch().catch(() => {}),
+)
 watch(foldersIn, (landed) => {
   if (landed && !thread.value.length) loadThread()
 })
@@ -2142,8 +2235,11 @@ const populateDraftMails = (mail: Mail) => {
   draftMails[mail.name] = composeOfDraft(mail)
 }
 
-const reply = (mail: Mail) => {
+// A reply or forward quotes the whole message: one the view clipped, or holds only the header of, is
+// read whole first, and the composer opens with it.
+const reply = async (mail: Mail) => {
   allowOnReply()
+  await withWholeBody(mail)
   return createLocalDraft(mail, {
     ...getReplyDetails(mail),
     ...getReplyRecipients(mail),
@@ -2151,8 +2247,9 @@ const reply = (mail: Mail) => {
   })
 }
 
-const replyAll = (mail: Mail) => {
+const replyAll = async (mail: Mail) => {
   allowOnReply()
+  await withWholeBody(mail)
   return createLocalDraft(mail, {
     ...getReplyDetails(mail),
     ...getReplyAllRecipients(mail),
@@ -2160,8 +2257,8 @@ const replyAll = (mail: Mail) => {
   })
 }
 
-const forward = (mail: Mail) =>
-  createLocalDraft(mail, {
+const forward = async (mail: Mail) =>
+  createLocalDraft(await withWholeBody(mail), {
     subject: `Fwd: ${mail.subject || ''}`,
     html_body: getForwardHeader(mail),
     // quoted_content, NOT html_body: content placed in the editor is re-serialized
@@ -2346,10 +2443,15 @@ const dropMail = (mailId: string) => {
   if (emptied) goToMailbox()
   return rollback
 }
+// The open conversation's messages, every copy of each beside it: what an action on the
+// conversation reaches when the list holds no row for it, as when it was opened from a link (B25).
+const conversationMessages = (id: string): Mail[] =>
+  id === threadID ? (sourceMessages() ?? []) : []
 defineExpose({
   syncFlagged,
   syncMailboxMembership,
   removeMailFromView,
+  conversationMessages,
 })
 const focusedDraft = ref<string>()
 const showSendModal = ref(false)
@@ -2597,7 +2699,8 @@ const printed = (mail: Mail): PrintedMessage => {
     attachments: filteredAttachments(mail).map((attachment) => attachment.filename),
   }
 }
-const printMail = (mail: Mail) => printMessages(mail.subject, [printed(mail)])
+const printMail = async (mail: Mail) =>
+  printMessages(mail.subject, [printed(await withWholeBody(mail))])
 // The whole conversation, drafts aside, as it reads from the top.
 const printableMails = computed(() => thread.value.filter((mail) => !mail.draft))
 const printThread = () => {

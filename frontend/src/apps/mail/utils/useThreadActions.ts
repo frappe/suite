@@ -39,6 +39,7 @@ interface MailThreadInstance {
     emptied: boolean
     rollback: () => void
   }
+  conversationMessages: (threadId: string) => Mail[]
 }
 
 /**
@@ -138,7 +139,17 @@ export function useThreadActions(deps: {
     const items = (rows.value ?? []).filter((t: Thread) => threadIds.includes(t.thread_id))
     // In search, each result is itself a mail with no nested conversation.
     if (mailbox.value === 'search') return items
-    return items.flatMap((t: Thread) => (t.messages ?? []).flatMap(mailCopies))
+    const listed = new Set(items.map((t: Thread) => t.thread_id))
+    // A conversation the list holds no row for is reached through the open pane's own index: it was
+    // opened from a link, or its row was paged away. Asked of the list alone, its actions sent no
+    // ids and still said they had worked.
+    const opened = threadIds
+      .filter((id) => !listed.has(id))
+      .flatMap((id) => mailThreadRef.value?.conversationMessages(id) ?? [])
+    return [
+      ...items.flatMap((t: Thread) => (t.messages ?? []).flatMap(mailCopies)),
+      ...opened.flatMap(mailCopies),
+    ]
   }
   const allMailIds = (threadIds: string[]): string[] => threadMails(threadIds).map((m) => m.id)
 
@@ -542,7 +553,7 @@ export function useThreadActions(deps: {
 
     // Apply optimistically so a quick reopen sees the new seen state immediately — waiting for the
     // server round-trip would leave the thread's messages stale (no auto mark-as-read / unseen marker).
-    // (No-op for threads not in the list, e.g. ones opened via the get_thread fallback.) Snapshot the
+    // (No-op for threads not in the list, e.g. one opened from a link.) Snapshot the
     // prior state first so a failure can roll it back.
     const seenSnapshot = (rows.value ?? [])
       .filter((t: Thread) => selectedThreads.includes(t.thread_id))

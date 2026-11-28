@@ -1,0 +1,291 @@
+# Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
+# For license information, please see license.txt
+"""Lists and conversations hold to the same cost however long a conversation is
+(wayfinder/mail-large-conversations, stages 1 and 2), against a fake server holding one conversation
+of thousands of messages, one unread flood and two dozen small ones."""
+
+import json
+from contextlib import ExitStack
+from unittest import mock
+
+from frappe.tests import UnitTestCase
+
+from suite.mail import classification, conversations
+from suite.mail.api import mail as mail_api
+from suite.mail.store import Entity, get_data_store
+from suite.mail.tests.fake_mail_server import (
+    ACCOUNT,
+    WRITERS,
+    FakeEmail,
+    FakeMailServer,
+    build_large_fixture,
+    minutes_after,
+)
+
+
+def clear_store() -> None:
+    store = get_data_store(ACCOUNT)
+    for entity in (Entity.EMAIL, Entity.EMAIL_PREVIEW, Entity.EMAIL_ACCESS, Entity.EVICTED_EMAIL):
+        store.delete_all(entity)
+
+
+class FixtureTestCase(UnitTestCase):
+    size = 3000
+
+    def setUp(self) -> None:
+        self.server = FakeMailServer()
+        self.fixture = build_large_fixture(self.server, size=self.size)
+        clear_store()
+        self.addCleanup(clear_store)
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(self.server.patched())
+        stack.enter_context(mock.patch.object(classification, "is_enabled", return_value=False))
+        self.enqueued = stack.enter_context(mock.patch.object(classification, "enqueue_job"))
+
+    def rows(self, limit: int = 50, mailbox: str = "inbox", **kwargs) -> list[dict]:
+        return mail_api.get_threads(ACCOUNT, mailbox, limit=limit, **kwargs)["rows"]
+
+    def requests_for(self, read) -> int:
+        self.server.reset_counts()
+        read()
+        return self.server.request_count
+
+
+class ListReads(FixtureTestCase):
+    def test_a_page_of_ordinary_conversations_is_two_requests_cold_and_one_warm(self):
+        self.assertEqual(self.requests_for(lambda: self.rows(limit=20)), 2)
+        self.assertEqual(self.requests_for(lambda: self.rows(limit=20)), 1)
+
+    def test_a_page_holding_the_long_conversation_takes_at_most_three_requests(self):
+        self.assertLessEqual(self.requests_for(lambda: self.rows(limit=26)), 3)
+        self.assertLessEqual(self.requests_for(lambda: self.rows(limit=26)), 2)
+
+    def test_a_list_carries_no_message_body(self):
+        page = mail_api.get_threads(ACCOUNT, "inbox", limit=26)
+
+        self.assertNotIn("html_body", json.dumps(page))
+        self.assertTrue(all(not m["has_body"] for row in page["rows"] for m in row["messages"]))
+
+    def test_a_row_describes_its_conversation(self):
+        row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
+
+        # Subject from the opening message, sender and snippet from the newest written one.
+        self.assertEqual(row["subject"], "Release planning")
+        newest = self.server.emails[self.fixture.huge_latest]
+        self.assertEqual(row["from_email"], newest.sender[1])
+        self.assertIn(f"Message {self.fixture.huge_size - 1} of", newest.text)
+        self.assertTrue(row["preview"])
+        # Dated by the newest message in the folder, starred by its starred middle message, unread by
+        # its newest.
+        self.assertEqual(row["received_at"], newest.received_at)
+        self.assertEqual(row["flagged"], 1)
+        self.assertEqual(row["seen"], 0)
+
+    def test_reactions_fold_onto_their_message_and_never_become_messages(self):
+        row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
+        ids = [message["id"] for message in row["messages"]]
+
+        self.assertFalse(set(self.fixture.reactions) & set(ids))
+        target = next(message for message in row["messages"] if message["id"] == self.fixture.reacted_to)
+        self.assertEqual([reaction["emoji"] for reaction in target["reactions"]], ["👍"])
+        # The reactions are copies an action on the conversation still reaches.
+        self.assertTrue(set(self.fixture.reactions) <= {copy["id"] for copy in target["duplicates"]})
+
+    def test_a_rows_messages_list_people_in_the_order_they_first_wrote(self):
+        row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
+        senders = list(dict.fromkeys(m["from_email"] for m in row["messages"] if not m["draft"]))
+
+        # The fixture's opener writes first, then each reply goes round the other three in turn.
+        self.assertEqual(senders, [WRITERS[0], WRITERS[2], WRITERS[3], WRITERS[1]])
+
+    def test_rows_keep_the_querys_order_whatever_order_threads_are_read_in(self):
+        thread_get = self.server.server.handlers["Thread/get"]
+
+        def reversed_threads(arguments, server):
+            answer = thread_get(arguments, server)
+            return {**answer, "list": list(reversed(answer["list"]))}
+
+        self.server.server.handle("Thread/get", reversed_threads)
+        listed = [row["thread_id"] for row in self.rows(limit=5)]
+
+        self.assertEqual(listed, [f"S{n:02d}" for n in (23, 22, 21, 20, 19)])
+
+    def test_has_more_goes_by_the_query_not_the_rows_read(self):
+        page = mail_api.get_threads(ACCOUNT, "inbox", limit=26)
+        self.assertFalse(page["has_more"])
+        self.assertTrue(mail_api.get_threads(ACCOUNT, "inbox", limit=25)["has_more"])
+
+    def test_a_warm_list_read_writes_nothing_to_the_server(self):
+        with mock.patch.object(classification, "is_enabled", return_value=True):
+            self.rows(limit=26)
+            self.server.reset_counts()
+            self.rows(limit=26)
+
+        self.assertEqual(self.server.calls("Email/set"), [])
+
+    def test_inbox_mail_without_a_category_waits_for_the_background_pass(self):
+        with mock.patch.object(classification, "is_enabled", return_value=True):
+            self.rows(limit=20)
+
+        self.enqueued.assert_called()
+        owed = {
+            id.decode() if isinstance(id, bytes) else id
+            for id in classification.frappe.cache.smembers(classification._owed_key(ACCOUNT))
+        }
+        self.assertTrue({"s000", "s231"} <= owed)
+
+    def test_a_draft_saved_again_during_the_read_is_listed_as_saved(self):
+        skeletons = self.server.server.handlers["Email/get"]
+        replaced = []
+
+        def save_during_read(arguments, server):
+            # The first skeleton read finds the draft gone: saved again, under a new id.
+            if arguments.get("properties") == conversations.SKELETON_PROPERTIES and not replaced:
+                replaced.append(True)
+                old = self.server.emails.pop(self.fixture.draft)
+                old.id = "hdraft2"
+                self.server.add(old)
+            return skeletons(arguments, server)
+
+        self.server.server.handle("Email/get", save_during_read)
+        row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
+
+        self.assertIn("hdraft2", [message["id"] for message in row["messages"]])
+
+
+class ListCostScales(UnitTestCase):
+    def bytes_for(self, size: int) -> int:
+        server = FakeMailServer()
+        build_large_fixture(server, size=size)
+        clear_store()
+        with server.patched(), mock.patch.object(classification, "is_enabled", return_value=False):
+            mail_api.get_threads(ACCOUNT, "inbox", limit=26)
+            server.reset_counts()
+            mail_api.get_threads(ACCOUNT, "inbox", limit=26)
+        clear_store()
+        return server.bytes_sent
+
+    def test_only_skeletons_grow_the_bytes_read_as_a_conversation_doubles(self):
+        smaller, larger = self.bytes_for(3000), self.bytes_for(6000)
+
+        # Stalwart's skeletons run to about 440 B (implementation.md); the fake's JSON is looser.
+        self.assertLess((larger - smaller) / 3000, 500)
+        # Not one 25 KB body among them.
+        self.assertLess(larger, 6000 * 500)
+
+
+class OpeningConversations(FixtureTestCase):
+    def open(self, thread_id: str, **kwargs) -> dict:
+        return mail_api.open_conversation(ACCOUNT, thread_id, view=kwargs.pop("view", "inbox"), **kwargs)
+
+    def test_opening_an_ordinary_conversation_takes_two_requests_then_one(self):
+        self.assertLessEqual(self.requests_for(lambda: self.open("S03")), 2)
+        self.assertEqual(self.requests_for(lambda: self.open("S03")), 1)
+
+    def test_opening_the_long_conversation_takes_three_requests_and_less_than_a_megabyte(self):
+        self.assertLessEqual(self.requests_for(lambda: self.open(self.fixture.huge)), 3)
+        self.assertLess(len(json.dumps(self.open(self.fixture.huge))), 1024 * 1024)
+
+    def test_the_long_conversation_opens_on_its_ends_and_folds_its_middle(self):
+        opened = self.open(self.fixture.huge)
+        shown = [message["id"] for message in opened["messages"]]
+
+        self.assertEqual(shown[0], self.fixture.huge_first)
+        self.assertIn(self.fixture.huge_latest, shown)
+        self.assertIn(self.fixture.draft, shown)
+        self.assertLess(len(shown), 10)
+        # The index has every message the view shows, reactions folded onto theirs.
+        self.assertEqual(len(opened["index"]), self.fixture.huge_size + 1)
+        self.assertEqual(opened["subject"], "Release planning")
+
+    def test_an_unread_flood_opens_on_its_first_and_newest_twenty(self):
+        opened = self.open(self.fixture.flood)
+        shown = [message["id"] for message in opened["messages"]]
+
+        self.assertEqual(shown, ["f000", *(f"f{i:03d}" for i in range(180, 200))])
+        self.assertEqual(len(opened["index"]) - len(shown), 179)
+
+    def test_up_to_thirty_unread_messages_all_stay_open(self):
+        for i in range(30):
+            self.server.add(
+                FakeEmail(
+                    id=f"t{i:02d}",
+                    thread_id="T",
+                    received_at=minutes_after("2026-04-01T00:00:00Z", i),
+                    mailbox_ids={"inbox": True},
+                    html=f"<p>{i}</p>",
+                )
+            )
+
+        self.assertEqual(len(self.open("T")["messages"]), 30)
+
+    def test_a_search_keeps_its_match_open_in_a_flood(self):
+        opened = self.open(self.fixture.flood, view="search", match="f050")
+
+        self.assertIn("f050", [message["id"] for message in opened["messages"]])
+
+    def test_a_conversation_shows_nothing_from_a_view_that_holds_none_of_it(self):
+        self.assertEqual(self.open("S03", view="trash")["index"], [])
+
+    def test_the_index_carries_what_changes_and_the_content_what_never_does(self):
+        opened = self.open("S03")
+
+        self.assertEqual(
+            opened["index"][0]["mailbox_ids"], ["inbox"], "an entry names its folders, for actions"
+        )
+        self.assertNotIn("html_body", opened["index"][0])
+        self.assertNotIn("seen", opened["messages"][0])
+        self.assertIn("Small message 3.0", opened["messages"][0]["html_body"])
+
+
+class ReadingMessages(FixtureTestCase):
+    def test_a_second_read_of_the_same_messages_asks_the_server_nothing(self):
+        mail_api.read_messages(ACCOUNT, ["s030", "s031"])
+
+        self.assertEqual(self.requests_for(lambda: mail_api.read_messages(ACCOUNT, ["s030", "s031"])), 0)
+
+    def test_ids_the_account_does_not_hold_come_back_as_nothing(self):
+        read = mail_api.read_messages(ACCOUNT, ["s030", "someone-elses-message"])
+
+        self.assertEqual([message["id"] for message in read], ["s030"])
+
+    def test_a_long_body_is_clipped_unless_the_whole_is_asked_for(self):
+        (clipped,) = mail_api.read_messages(ACCOUNT, [self.fixture.big])
+        (whole,) = mail_api.read_messages(ACCOUNT, [self.fixture.big], full=True)
+
+        self.assertEqual(clipped["clipped"], 1)
+        self.assertLess(len(clipped["html_body"].encode()), conversations.CLIP_BYTES + 100)
+        self.assertTrue(clipped["html_body"].endswith("</div>"), "every element left open is closed")
+        self.assertEqual(whole["clipped"], 0)
+        self.assertGreater(len(whole["html_body"].encode()), 300 * 1024 - 100)
+
+    def test_more_than_fifty_messages_at_once_are_refused(self):
+        with self.assertRaises(mail_api.frappe.ValidationError):
+            mail_api.read_messages(ACCOUNT, [f"f{i:03d}" for i in range(51)])
+
+
+class FoldRule(UnitTestCase):
+    """`open_ids` is the rule `utils/threadFolding.ts` runs in the browser."""
+
+    @staticmethod
+    def entries(*flags: str) -> list[dict]:
+        return [
+            {"id": str(i), "seen": int("s" in flag), "draft": int("d" in flag)}
+            for i, flag in enumerate(flags)
+        ]
+
+    def test_seen_mail_folds_between_the_first_and_the_newest_two_once_there_are_four(self):
+        self.assertEqual(conversations.open_ids(self.entries("s", "s", "s", "u")), ["0", "1", "2", "3"])
+        self.assertEqual(conversations.open_ids(self.entries("s", "s", "s", "s", "s", "u")), ["0", "4", "5"])
+
+    def test_a_copy_read_elsewhere_counts_its_message_read(self):
+        entries = self.entries("s", "u", "s", "s", "s", "u")
+        entries[1]["duplicates"] = [{"id": "1b", "seen": 1}]
+
+        self.assertEqual(conversations.open_ids(entries), ["0", "4", "5"])
+
+    def test_drafts_never_fold_and_are_not_the_newest_message(self):
+        self.assertEqual(
+            conversations.open_ids(self.entries("s", "s", "s", "s", "s", "s", "d")), ["0", "4", "5", "6"]
+        )

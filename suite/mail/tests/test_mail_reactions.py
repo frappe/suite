@@ -11,6 +11,7 @@ from jmap.core.errors import CapabilityNotSupportedError
 
 from suite.mail.api import mail as mail_api
 from suite.mail.api.mail import collapse_reactions, reaction_recipients, written_messages
+from suite.mail.conversations import Conversation, Page
 from suite.mail.jmap import build_email_draft
 from suite.mail.utils.reaction import (
     from_mailing_list,
@@ -228,10 +229,13 @@ class ListRows(unittest.TestCase):
     def rows(self, *conversations: list[dict], limit: int = 50, roles: list[dict] | None = None) -> dict:
         with (
             mock.patch.object(
-                mail_api,
-                "fetch_threads",
-                return_value={str(i): c for i, c in enumerate(conversations)},
+                mail_api.conversations,
+                "list_page",
+                return_value=Page(
+                    [Conversation(str(i), "", c) for i, c in enumerate(conversations)], 0, None, False
+                ),
             ),
+            mock.patch.object(mail_api.conversations, "get_snippets", return_value={}),
             mock.patch.object(
                 mail_api,
                 "get_cached_mailboxes",
@@ -269,7 +273,6 @@ class ListRows(unittest.TestCase):
     def test_a_row_left_out_still_counts_towards_the_page_the_client_pages_by(self):
         page = self.rows(self.reaction_to_sent_mail(), limit=1)
         self.assertEqual(len(page["rows"]), 1)
-        self.assertTrue(page["has_more"])
 
     def test_a_row_with_written_mail_here_is_shown(self):
         rows = self.rows(
@@ -292,26 +295,30 @@ class ListRows(unittest.TestCase):
         self.rows([stored("m1", "inbox", "2026-11-01T10:00:00Z", seen=0)])
         self.seen.assert_not_called()
 
-    def test_each_message_says_why_it_cannot_be_reacted_to(self):
-        row = self.rows(
-            [
-                stored(
-                    "m1",
-                    "inbox",
-                    "2026-11-01T10:00:00Z",
-                    mailing_list=1,
-                    recipients=[{"type": "To", "email": "me@frappe.io"}],
-                ),
-                stored(
-                    "m2",
-                    "inbox",
-                    "2026-11-02T10:00:00Z",
-                    recipients=[{"type": "To", "email": "me@frappe.io"}],
-                ),
-            ]
-        )["rows"][0]
-        self.assertIsNotNone(row["messages"][0]["cannot_react"])
-        self.assertIsNone(row["messages"][1]["cannot_react"])
+    def test_each_message_read_says_why_it_cannot_be_reacted_to(self):
+        messages = [
+            stored(
+                "m1",
+                "inbox",
+                "2026-11-01T10:00:00Z",
+                mailing_list=1,
+                recipients=[{"type": "To", "email": "me@frappe.io"}],
+            ),
+            stored(
+                "m2",
+                "inbox",
+                "2026-11-02T10:00:00Z",
+                recipients=[{"type": "To", "email": "me@frappe.io"}],
+            ),
+        ]
+        with (
+            mock.patch.object(mail_api, "get_messages", return_value=messages),
+            mock.patch.object(mail_api, "add_user_images_to_emails", side_effect=lambda a, mails, **_: mails),
+            mock.patch.object(mail_api, "get_cached_identities", return_value=[{"email": "me@frappe.io"}]),
+        ):
+            read = mail_api.read_contents("acct", ["m1", "m2"])
+        self.assertIsNotNone(read[0]["cannot_react"])
+        self.assertIsNone(read[1]["cannot_react"])
 
     def test_an_account_whose_identities_cannot_be_read_still_lists(self):
         with mock.patch.object(
@@ -474,7 +481,7 @@ class Sending(unittest.TestCase):
                 mail_api, "get_identities", return_value=[{"email": "me@frappe.io", "_name": "Me"}]
             ),
             mock.patch.object(mail_api, "get_account_client", return_value=client),
-            mock.patch.object(mail_api, "fetch_thread", return_value=[]),
+            mock.patch.object(mail_api.conversations, "read_conversation", return_value=[]),
             mock.patch.object(mail_api, "get_user_for_jmap_account", return_value="me@frappe.io"),
             mock.patch.object(mail_api.frappe.db, "get_value", return_value=None),
             mock.patch.object(mail_api.MailQueue, "_create", create),

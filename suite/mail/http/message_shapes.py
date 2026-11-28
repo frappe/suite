@@ -72,10 +72,42 @@ class Message(Copy):
     # isn't here. A reaction whose target is here shows under the target's `reactions` instead.
     reacts_with: list[str]
     reactions: NotRequired[list[Reaction]]
-    mailing_list: Flag
+    subject: str | None
+    # 0 for a skeleton: read without content, as a list reads every message but the ones it shows
+    # (see suite.mail.conversations), so none of the fields below it are there.
+    has_body: Flag
+    mailing_list: NotRequired[Flag]
     # Why this message can't be reacted to, in words for the reader.
     cannot_react: NotRequired[str | None]
+    html_body: NotRequired[str | None]
+    text_body: NotRequired[str | None]
+    preview: NotRequired[str]
+    recipients: NotRequired[list[Recipient]]
+    reply_to: NotRequired[list[ReplyAddress]]
+    attachments: NotRequired[list[Attachment]]
+    dsn_blob_id: NotRequired[str | None]
+    duplicates: NotRequired[list[Copy]]
+    user_image: NotRequired[str | None]
+
+
+class MessageContent(TypedDict):
+    """What a message says, which never changes: read once, kept by the browser for the session."""
+
+    name: str
+    id: str
+    thread_id: str
+    message_id: str | None
+    in_reply_to: str | None
+    from_name: str | None
+    from_email: str
     subject: str | None
+    received_at: str
+    has_body: Flag
+    # Its HTML was cut at an element's end to keep the answer small; `full` reads the rest.
+    clipped: Flag
+    reacts_with: list[str]
+    mailing_list: Flag
+    cannot_react: NotRequired[str | None]
     html_body: str | None
     text_body: str | None
     preview: str
@@ -83,8 +115,37 @@ class Message(Copy):
     reply_to: list[ReplyAddress]
     attachments: list[Attachment]
     dsn_blob_id: str | None
-    duplicates: NotRequired[list[Copy]]
     user_image: NotRequired[str | None]
+
+
+class CopyEntry(TypedDict):
+    """A copy of a message in a conversation's index: what changes on it, and where it is filed."""
+
+    id: str
+    received_at: str
+    seen: Flag
+    draft: Flag
+    flagged: Flag
+    junk: Flag
+    mailbox_ids: list[str]
+
+
+class IndexEntry(CopyEntry):
+    """A message of a conversation as its view lists it, oldest first, with every copy of it."""
+
+    unscreened: Flag
+    pinned_in: NotRequired[list[str]]
+    reactions: NotRequired[list[Reaction]]
+    duplicates: NotRequired[list[CopyEntry]]
+
+
+class OpenedConversation(TypedDict):
+    """A conversation as a view opens it: the index of what it shows, and the open messages' content."""
+
+    thread_id: str
+    subject: str | None
+    index: list[IndexEntry]
+    messages: list[MessageContent]
 
 
 class AccountTag(TypedDict, total=False):

@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from frappe.tests import UnitTestCase
 
+from suite.mail import conversations
 from suite.mail.api import mail
 
 MAILBOXES = [
@@ -49,7 +50,14 @@ LATER = message("l", "2026-10-05T09:00:00Z", "inbox", sender="bo@example.com")
 
 def search(conversation: list[dict], match: str) -> dict:
     with (
-        patch.object(mail, "query_threads", return_value=({"t": conversation}, {"t": match}, 1)),
+        patch.object(
+            mail.conversations,
+            "list_page",
+            return_value=conversations.Page(
+                [conversations.Conversation("t", match, conversation)], 1, None, False
+            ),
+        ),
+        patch.object(mail.conversations, "get_snippets", return_value={}),
         patch.object(mail, "get_cached_mailboxes", return_value=MAILBOXES),
         patch.object(mail, "add_user_images_to_emails"),
     ):

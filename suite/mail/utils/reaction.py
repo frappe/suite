@@ -124,6 +124,10 @@ def read_reactions(message: dict) -> list[str]:
     plain reply that happens to be a lone emoji, which carries no marker at all and stays a message.
     """
 
+    # A skeleton carries what its structure was read to say (see suite.mail.conversations).
+    if "reacts_with" in message:
+        return list(message["reacts_with"])
+
     if not message.get("in_reply_to"):
         return []
 

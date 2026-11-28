@@ -14,10 +14,10 @@ from suite.mail.api.mail import (
     fetch_mail_as_eml,
     get_mailboxes,
     get_mime_message,
-    get_thread,
     get_threads,
     get_unified_folders,
     get_unified_threads,
+    open_conversation,
     update_draft_mail,
 )
 from suite.mail.tests.base import StalwartIntegrationTestCase, unique_name
@@ -103,7 +103,7 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
             message="Reply did not arrive in the sender's inbox.",
         )
         with self.set_user(self.sender.email):
-            messages = get_thread(self.sender_account, sender_thread["thread_id"])
+            messages = open_conversation(self.sender_account, sender_thread["thread_id"])["messages"]
         self.assertGreaterEqual(len(messages), 2)
         self.assertEqual({m["thread_id"] for m in messages}, {sender_thread["thread_id"]})
 
@@ -276,7 +276,9 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
             # Reopened, the draft shows its own copy of the attachment. Each save replaces the
             # draft, so the composer's copy names bytes an earlier version held.
             [reopened] = [
-                m for m in get_thread(self.receiver_account, draft["thread_id"]) if m["id"] == draft["id"]
+                m
+                for m in open_conversation(self.receiver_account, draft["thread_id"])["messages"]
+                if m["id"] == draft["id"]
             ]
             [own] = reopened["attachments"]
             compose = {

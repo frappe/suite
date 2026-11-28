@@ -7,6 +7,7 @@ import MailThread from '@/apps/mail/components/MailThread.vue'
 import { useThreadReload } from '@/apps/mail/composables/useThreadReload'
 import type { Mail } from '@/apps/mail/types'
 import { useDiscardingDrafts, useListReload } from '@/apps/mail/utils/composables'
+import { contents } from '@/apps/mail/utils/conversationContent'
 
 // The thread pane on a phone, with its real template: every message's chrome left out, and the quick
 // reply over the thread's foot reduced to what it was handed.
@@ -87,12 +88,28 @@ const query = vi.hoisted(() => ({
     refetch: async () => {},
   },
 }))
+// The rows the list hands the pane, when a test opens it from one: they are what the list read
+// again brings, and so what the conversation, read again with it, holds.
+const listed = vi.hoisted(() => ({
+  // SAFETY: widens the empty start; a test opened from a list sets its rows.
+  rows: undefined as { value: unknown[] | undefined } | undefined,
+}))
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
+  const { conversationQuery } = await import('@/apps/mail/utils/conversation.test-support')
   return {
     ...actual,
     client: { ...actual.client, query: async () => [] },
-    useQuery: () => query.current,
+    useQuery: (reference: unknown, input: () => { thread_id?: string } | false) =>
+      reference === actual.api.mail.threads.open
+        ? conversationQuery(
+            () =>
+              listed.rows?.value?.length
+                ? { data: listed.rows.value, status: 'success', refetch: async () => {} }
+                : query.current,
+            input,
+          )
+        : query.current,
     useMutation: () => ({ run: vi.fn() }),
   }
 })
@@ -150,11 +167,13 @@ beforeEach(() => {
   quickReply.holds = []
 })
 afterEach(() => {
+  contents.clear()
+  listed.rows = undefined
   app?.unmount()
   root.remove()
 })
 
-// A message in thread `one` as get_thread hands it over: read, from Bob, in the Inbox, unless told.
+// A message in thread `one` as the conversation hands it over: read, from Bob, in the Inbox, unless told.
 const message = (name: string, fields: Partial<Mail> = {}) => ({
   id: name,
   name,
@@ -173,6 +192,7 @@ const message = (name: string, fields: Partial<Mail> = {}) => ({
 })
 /** Thread `one` open in the Inbox, its messages the list's `rows` when given, else what `query` holds. */
 const openThread = async (rows?: Ref<Mail[]>, onReloadMails?: () => void) => {
+  listed.rows = rows
   window.__ = (text: string) => text
   const router = createRouter({
     history: createMemoryHistory(),

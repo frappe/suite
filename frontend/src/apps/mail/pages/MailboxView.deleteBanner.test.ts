@@ -40,6 +40,7 @@ vi.hoisted(() => {
         message_id: null,
         in_reply_to: null,
         reacts_with: [],
+        has_body: 1,
         mailing_list: 0,
         html_body: null,
         text_body: 'Offer',

@@ -7,6 +7,7 @@ from unittest import mock
 
 import frappe
 
+from suite.mail import conversations
 from suite.mail.api import mail as mail_api
 from suite.mail.classification import Category
 from suite.mail.classification.category import tab_filter
@@ -38,7 +39,14 @@ class PinnedList(unittest.TestCase):
         """The rows of `mailbox`, holding one conversation of `messages`, and the query behind them."""
 
         with (
-            mock.patch.object(mail_api, "fetch_threads", return_value={"t1": list(messages)}) as fetch,
+            mock.patch.object(
+                mail_api.conversations,
+                "list_page",
+                return_value=conversations.Page(
+                    [conversations.Conversation("t1", "", list(messages))] if messages else [], 1, None, False
+                ),
+            ) as fetch,
+            mock.patch.object(mail_api.conversations, "get_snippets", return_value={}),
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
             mock.patch.object(mail_api, "add_user_images_to_emails"),
             mock.patch.object(mail_api, "serialize_thread", return_value={"messages": []}),

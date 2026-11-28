@@ -18,6 +18,7 @@
     :has-extra="hasExtra(true)"
     :swipes
     @swipe="onSwipe"
+    @hover-intent="prefetch(mail)"
     @set-selected="(selected: boolean) => emit('setSelected', selected)"
     @drag-start="(e: DragEvent) => emit('dragStart', e)"
     @drag-end="emit('dragEnd')"
@@ -249,6 +250,7 @@ import MailRow from '@/apps/mail/components/MailRow.vue'
 import MailRowActions from '@/apps/mail/components/MailRowActions.vue'
 import { openComposePage } from '@/apps/mail/composables/composeHandoff'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
+import { useRowPrefetch } from '@/apps/mail/composables/useConversationPrefetch'
 import { useRowActions, type RowActionKey } from '@/apps/mail/composables/useRowActions'
 import type { RowSwipeAction, SwipeSide } from '@/apps/mail/composables/useRowSwipe'
 import { useScreener } from '@/apps/mail/composables/useScreener'
@@ -393,6 +395,7 @@ const openDraft = (event: MouseEvent) => {
 // (Archive, or in Archive back to the Inbox; in Trash and Junk the Archive the row offers takes it
 // out). Where the row's bin lets go for good, left does that instead: in Drafts it discards the
 // draft, which Undo takes back, and in Trash it deletes forever once you confirm.
+const prefetch = useRowPrefetch()
 const rowActions = useRowActions(() => ({ threads: [mail], unarchive, drafts }))
 const offers = (key: RowActionKey) => rowActions.value.find((action) => action.key === key)
 const filing = computed(() => offers('archive') ?? offers('unarchive'))

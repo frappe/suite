@@ -34,6 +34,11 @@ class Entity(Enum):
     IDENTITY = "identity"
     MAILBOX = "mailbox"
     EMAIL = "email"
+    # What a list row says of a message, read once from its full body: a message's content never
+    # changes, so it is kept until the message is destroyed (see suite.mail.conversations).
+    EMAIL_PREVIEW = "email_preview"
+    # What a small reply reacts with, [] for none: worked out once, as content never changes.
+    EMAIL_REACTION = "email_reaction"
     EMAIL_ACCESS = "email_access"
     EVICTED_EMAIL = "evicted_email"
 

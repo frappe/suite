@@ -5437,16 +5437,17 @@ export type GetThreadsOutputMessage = {
   pinned_in?: Array<string>
   reacts_with: Array<string>
   reactions?: Array<GetThreadsOutputReaction>
-  mailing_list: 0 | 1
-  cannot_react?: string | null
   subject: string | null
-  html_body: string | null
-  text_body: string | null
-  preview: string
-  recipients: Array<GetThreadsOutputRecipient>
-  reply_to: Array<GetThreadsOutputReplyAddress>
-  attachments: Array<GetThreadsOutputAttachment>
-  dsn_blob_id: string | null
+  has_body: 0 | 1
+  mailing_list?: 0 | 1
+  cannot_react?: string | null
+  html_body?: string | null
+  text_body?: string | null
+  preview?: string
+  recipients?: Array<GetThreadsOutputRecipient>
+  reply_to?: Array<GetThreadsOutputReplyAddress>
+  attachments?: Array<GetThreadsOutputAttachment>
+  dsn_blob_id?: string | null
   duplicates?: Array<GetThreadsOutputCopy>
   user_image?: string | null
 }
@@ -5594,16 +5595,17 @@ export type GetUnifiedThreadsOutputMessage = {
   pinned_in?: Array<string>
   reacts_with: Array<string>
   reactions?: Array<GetUnifiedThreadsOutputReaction>
-  mailing_list: 0 | 1
-  cannot_react?: string | null
   subject: string | null
-  html_body: string | null
-  text_body: string | null
-  preview: string
-  recipients: Array<GetUnifiedThreadsOutputRecipient>
-  reply_to: Array<GetUnifiedThreadsOutputReplyAddress>
-  attachments: Array<GetUnifiedThreadsOutputAttachment>
-  dsn_blob_id: string | null
+  has_body: 0 | 1
+  mailing_list?: 0 | 1
+  cannot_react?: string | null
+  html_body?: string | null
+  text_body?: string | null
+  preview?: string
+  recipients?: Array<GetUnifiedThreadsOutputRecipient>
+  reply_to?: Array<GetUnifiedThreadsOutputReplyAddress>
+  attachments?: Array<GetUnifiedThreadsOutputAttachment>
+  dsn_blob_id?: string | null
   duplicates?: Array<GetUnifiedThreadsOutputCopy>
   user_image?: string | null
 }
@@ -5791,7 +5793,7 @@ const operationClearList: MutationRef<ClearListInput, ClearListOutput, ClearList
   loadValidators: async () => (await import('./validators')).operationClearList,
 }
 
-export type GetThreadOutputAttachment = {
+export type OpenConversationOutputAttachment = {
   filename: string | null
   type: string
   size: number
@@ -5805,93 +5807,172 @@ export type GetThreadOutputAttachment = {
   location?: string | null
 }
 
-export type GetThreadOutputCopy = {
+export type OpenConversationOutputCopyEntry = {
+  id: string
+  received_at: string
+  seen: 0 | 1
+  draft: 0 | 1
+  flagged: 0 | 1
+  junk: 0 | 1
+  mailbox_ids: Array<string>
+}
+
+export type OpenConversationOutputIndexEntry = {
+  id: string
+  received_at: string
+  seen: 0 | 1
+  draft: 0 | 1
+  flagged: 0 | 1
+  junk: 0 | 1
+  mailbox_ids: Array<string>
+  unscreened: 0 | 1
+  pinned_in?: Array<string>
+  reactions?: Array<OpenConversationOutputReaction>
+  duplicates?: Array<OpenConversationOutputCopyEntry>
+}
+
+export type OpenConversationOutputMessageContent = {
   name: string
   id: string
   thread_id: string
-  from_name: string | null
-  from_email: string
-  received_at: string
-  mailboxes: Array<GetThreadOutputMailboxRef>
-  seen: 0 | 1
-  junk: 0 | 1
-  flagged: 0 | 1
-  draft: 0 | 1
-  unscreened?: 0 | 1
-}
-
-export type GetThreadOutputMailboxRef = {
-  mailbox: string
-  mailbox_id: string
-  mailbox_name: string | null
-}
-
-export type GetThreadOutputMessage = {
-  name: string
-  id: string
-  thread_id: string
-  from_name: string | null
-  from_email: string
-  received_at: string
-  mailboxes: Array<GetThreadOutputMailboxRef>
-  seen: 0 | 1
-  junk: 0 | 1
-  flagged: 0 | 1
-  draft: 0 | 1
-  unscreened?: 0 | 1
   message_id: string | null
   in_reply_to: string | null
-  pinned_in?: Array<string>
+  from_name: string | null
+  from_email: string
+  subject: string | null
+  received_at: string
+  has_body: 0 | 1
+  clipped: 0 | 1
   reacts_with: Array<string>
-  reactions?: Array<GetThreadOutputReaction>
   mailing_list: 0 | 1
   cannot_react?: string | null
-  subject: string | null
   html_body: string | null
   text_body: string | null
   preview: string
-  recipients: Array<GetThreadOutputRecipient>
-  reply_to: Array<GetThreadOutputReplyAddress>
-  attachments: Array<GetThreadOutputAttachment>
+  recipients: Array<OpenConversationOutputRecipient>
+  reply_to: Array<OpenConversationOutputReplyAddress>
+  attachments: Array<OpenConversationOutputAttachment>
   dsn_blob_id: string | null
-  duplicates?: Array<GetThreadOutputCopy>
   user_image?: string | null
 }
 
-export type GetThreadOutputReaction = {
+export type OpenConversationOutputReaction = {
   emoji: string
   from_name: string | null
   from_email: string | null
 }
 
-export type GetThreadOutputRecipient = {
+export type OpenConversationOutputRecipient = {
   type: 'To' | 'Cc' | 'Bcc'
   email: string
   display_name: string | null
 }
 
-export type GetThreadOutputReplyAddress = { email: string; display_name: string | null }
+export type OpenConversationOutputReplyAddress = { email: string; display_name: string | null }
 
-export type GetThreadInput = { account: string; thread_id: string }
+export type OpenConversationInput = {
+  account: string
+  thread_id: string
+  view?: string | null
+  match?: string | null
+}
 
-export type GetThreadOutput = Array<GetThreadOutputMessage>
+export type OpenConversationOutput = {
+  thread_id: string
+  subject: string | null
+  index: Array<OpenConversationOutputIndexEntry>
+  messages: Array<OpenConversationOutputMessageContent>
+}
 
-export type GetThreadError = 'PermissionError' | 'ValidationError'
+export type OpenConversationError = 'PermissionError' | 'ValidationError'
 
-const operationGetThread: QueryRef<GetThreadInput, GetThreadOutput, GetThreadError> = {
-  id: 'get_thread',
+const operationOpenConversation: QueryRef<
+  OpenConversationInput,
+  OpenConversationOutput,
+  OpenConversationError
+> = {
+  id: 'open_conversation',
   owner: 'mail',
   kind: 'query',
-  publicName: 'threads.get',
+  publicName: 'threads.open',
   envelope: 'message',
   method: 'POST',
-  path: '/api/method/suite.mail.api.mail.get_thread',
+  path: '/api/method/suite.mail.api.mail.open_conversation',
   prefix: '/api/suite/mail/',
   pathParams: [],
   nodeParams: [],
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
-  loadValidators: async () => (await import('./validators')).operationGetThread,
+  loadValidators: async () => (await import('./validators')).operationOpenConversation,
+}
+
+export type ReadMessagesOutputAttachment = {
+  filename: string | null
+  type: string
+  size: number
+  blob_id: string
+  disposition: string | null
+  cid: string
+  url: string | null
+  part_id?: string | null
+  charset?: string | null
+  language?: string | null
+  location?: string | null
+}
+
+export type ReadMessagesOutputMessageContent = {
+  name: string
+  id: string
+  thread_id: string
+  message_id: string | null
+  in_reply_to: string | null
+  from_name: string | null
+  from_email: string
+  subject: string | null
+  received_at: string
+  has_body: 0 | 1
+  clipped: 0 | 1
+  reacts_with: Array<string>
+  mailing_list: 0 | 1
+  cannot_react?: string | null
+  html_body: string | null
+  text_body: string | null
+  preview: string
+  recipients: Array<ReadMessagesOutputRecipient>
+  reply_to: Array<ReadMessagesOutputReplyAddress>
+  attachments: Array<ReadMessagesOutputAttachment>
+  dsn_blob_id: string | null
+  user_image?: string | null
+}
+
+export type ReadMessagesOutputRecipient = {
+  type: 'To' | 'Cc' | 'Bcc'
+  email: string
+  display_name: string | null
+}
+
+export type ReadMessagesOutputReplyAddress = { email: string; display_name: string | null }
+
+export type ReadMessagesInput = { account: string; ids: Array<string>; full?: boolean }
+
+export type ReadMessagesOutput = Array<ReadMessagesOutputMessageContent>
+
+export type ReadMessagesError = 'PermissionError' | 'ValidationError'
+
+const operationReadMessages: QueryRef<ReadMessagesInput, ReadMessagesOutput, ReadMessagesError> = {
+  id: 'read_messages',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'messages.read',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.mail.read_messages',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationReadMessages,
 }
 
 export type SearchMailsInputSearchFilter = {
@@ -5972,16 +6053,17 @@ export type SearchMailsOutputMessage = {
   pinned_in?: Array<string>
   reacts_with: Array<string>
   reactions?: Array<SearchMailsOutputReaction>
-  mailing_list: 0 | 1
-  cannot_react?: string | null
   subject: string | null
-  html_body: string | null
-  text_body: string | null
-  preview: string
-  recipients: Array<SearchMailsOutputRecipient>
-  reply_to: Array<SearchMailsOutputReplyAddress>
-  attachments: Array<SearchMailsOutputAttachment>
-  dsn_blob_id: string | null
+  has_body: 0 | 1
+  mailing_list?: 0 | 1
+  cannot_react?: string | null
+  html_body?: string | null
+  text_body?: string | null
+  preview?: string
+  recipients?: Array<SearchMailsOutputRecipient>
+  reply_to?: Array<SearchMailsOutputReplyAddress>
+  attachments?: Array<SearchMailsOutputAttachment>
+  dsn_blob_id?: string | null
   duplicates?: Array<SearchMailsOutputCopy>
   user_image?: string | null
 }
@@ -7703,6 +7785,7 @@ export const api = {
   messages: {
     recentFrom: operationGetRecentThreadsFrom,
     clearList: operationClearList,
+    read: operationReadMessages,
     search: operationSearchMails,
     mime: operationGetMimeMessage,
     unsubscribeOptions: operationGetUnsubscribeOptions,
@@ -7737,7 +7820,7 @@ export const api = {
   },
   threads: {
     list: operationGetThreads,
-    get: operationGetThread,
+    open: operationOpenConversation,
   },
   tabs: {
     counts: operationGetTabCounts,

@@ -29,8 +29,9 @@ from jmap.batch import ReadOnlyAccountError
 from suite.mail.classification.category import INBOX_TABS, Category, get_category, tab_filter
 from suite.mail.classification.headers import classify_by_headers
 from suite.mail.classification.sieve import build_classification_block
-from suite.mail.jmap import SetResult, SuiteJMAPClient, chunked_set
+from suite.mail.jmap import SetResult, SuiteJMAPClient, chunked_set, get_account_client, get_cached_mailboxes
 from suite.mail.utils import get_config, log_mail_error
+from suite.utils import enqueue_job
 
 __all__ = [
     "EMAIL_PROPERTIES",
@@ -39,6 +40,8 @@ __all__ = [
     "build_classification_block",
     "classify",
     "classify_emails",
+    "classify_later",
+    "classify_owed",
     "get_category",
     "inbox_tabs",
     "is_enabled",
@@ -60,6 +63,12 @@ UNCLASSIFIED_ROLES = frozenset({"sent", "drafts", "junk", "trash"})
 # outlasts this is treated like any other update, at the cost of fetching the message again.
 ECHO_TTL = 60 * 60
 
+
+# What the background pass reads of the mail a list found without a category: no body.
+OWED_PROPERTIES = ["id", "keywords", "mailboxIds", "from", *EMAIL_PROPERTIES]
+
+# How long mail a list found without a category waits for the pass that gives it one.
+OWED_TTL = 60 * 60
 
 # The method errors that say the server could not make a change just now, where every other says
 # it will not (RFC 8620 §3.6.2). Only the first kind is worth asking again.
@@ -219,3 +228,54 @@ def take_echoes(account: str, ids: list[str]) -> set[str]:
         frappe.cache.srem(_echo_key(account), *echoes)
 
     return echoes
+
+
+def _owed_key(account: str) -> str:
+    return f"mail:classification:owed:{account}"
+
+
+def classify_later(account: str, emails: list[dict], mailboxes: list[dict]) -> None:
+    """Give a category, in the background, to each of `emails` in the Inbox that has none.
+
+    `emails` are skeletons in wire form, read for a list (see suite.mail.conversations): a list
+    read never writes to the server, and old Inbox mail seen there first is categorized a moment
+    after, its tab changing then. The ids wait in a set, so one pass per account takes them all
+    however many lists asked meanwhile.
+    """
+
+    if not is_enabled():
+        return
+    inbox = next((m["id"] for m in mailboxes if (m.get("role") or "").lower() == "inbox"), None)
+    skipped = {m["id"] for m in mailboxes if (m.get("role") or "").lower() in UNCLASSIFIED_ROLES}
+    ids = [
+        email["id"]
+        for email in emails
+        if (email.get("mailboxIds") or {}).get(inbox) and _awaits_category(email, skipped)
+    ]
+    if not ids:
+        return
+    frappe.cache.sadd(_owed_key(account), *ids)
+    frappe.cache.expire_key(_owed_key(account), OWED_TTL)
+    enqueue_job(
+        "suite.mail.classification.classify_owed",
+        job_id=f"mail-classify-owed:{account}",
+        deduplicate=True,
+        queue="short",
+        account=account,
+    )
+
+
+def classify_owed(account: str) -> None:
+    """The background pass `classify_later` queues: read the mail it waits on and categorize it."""
+
+    key = _owed_key(account)
+    ids = [frappe.safe_decode(id) for id in frappe.cache.smembers(key)]
+    if not ids:
+        return
+    frappe.cache.srem(key, *ids)
+    client = get_account_client(account)
+    with client.batch() as b:
+        h = b.mail.email.get(ids=ids, properties=OWED_PROPERTIES)
+    chunks = getattr(h, "chunks", (h,))
+    emails = [item.to_wire() for chunk in chunks for item in chunk.result.items]
+    classify_emails(client, account, emails, get_cached_mailboxes(account))
