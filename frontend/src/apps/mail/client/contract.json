@@ -15874,6 +15874,24 @@
             "title": "Message",
             "type": "object"
           },
+          "Participant": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "email"
+            ],
+            "title": "Participant",
+            "type": "object"
+          },
           "Reaction": {
             "properties": {
               "emoji": {
@@ -16240,6 +16258,105 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "participants": {
+                "items": {
+                  "$ref": "#/$defs/Participant"
+                },
+                "title": "Participants",
+                "type": "array"
+              },
+              "participant_count": {
+                "title": "Participant Count",
+                "type": "integer"
+              },
+              "message_count": {
+                "title": "Message Count",
+                "type": "integer"
+              },
+              "latest_received_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Latest Received At"
+              },
+              "lone_sender": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Lone Sender"
+              },
+              "filed_in": {
+                "items": {
+                  "$ref": "#/$defs/MailboxRef"
+                },
+                "title": "Filed In",
+                "type": "array"
+              },
+              "folder_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Folder Ids",
+                "type": "array"
+              },
+              "sole_folder_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Sole Folder Ids",
+                "type": "array"
+              },
+              "holds_received": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Holds Received",
+                "type": "integer"
+              },
+              "can_archive": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Can Archive",
+                "type": "integer"
+              },
+              "can_unarchive": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Can Unarchive",
+                "type": "integer"
+              },
+              "draft_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Draft Ids",
+                "type": "array"
+              },
+              "draft_message": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Message"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -16258,7 +16375,19 @@
               "preview",
               "recipients",
               "attachments",
-              "messages"
+              "messages",
+              "participants",
+              "participant_count",
+              "message_count",
+              "latest_received_at",
+              "lone_sender",
+              "filed_in",
+              "folder_ids",
+              "sole_folder_ids",
+              "holds_received",
+              "can_archive",
+              "can_unarchive",
+              "draft_ids"
             ],
             "title": "Thread",
             "type": "object"
@@ -16887,6 +17016,24 @@
             "title": "Message",
             "type": "object"
           },
+          "Participant": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "email"
+            ],
+            "title": "Participant",
+            "type": "object"
+          },
           "Reaction": {
             "properties": {
               "emoji": {
@@ -17253,6 +17400,105 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "participants": {
+                "items": {
+                  "$ref": "#/$defs/Participant"
+                },
+                "title": "Participants",
+                "type": "array"
+              },
+              "participant_count": {
+                "title": "Participant Count",
+                "type": "integer"
+              },
+              "message_count": {
+                "title": "Message Count",
+                "type": "integer"
+              },
+              "latest_received_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Latest Received At"
+              },
+              "lone_sender": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Lone Sender"
+              },
+              "filed_in": {
+                "items": {
+                  "$ref": "#/$defs/MailboxRef"
+                },
+                "title": "Filed In",
+                "type": "array"
+              },
+              "folder_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Folder Ids",
+                "type": "array"
+              },
+              "sole_folder_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Sole Folder Ids",
+                "type": "array"
+              },
+              "holds_received": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Holds Received",
+                "type": "integer"
+              },
+              "can_archive": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Can Archive",
+                "type": "integer"
+              },
+              "can_unarchive": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Can Unarchive",
+                "type": "integer"
+              },
+              "draft_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Draft Ids",
+                "type": "array"
+              },
+              "draft_message": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Message"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -17271,7 +17517,19 @@
               "preview",
               "recipients",
               "attachments",
-              "messages"
+              "messages",
+              "participants",
+              "participant_count",
+              "message_count",
+              "latest_received_at",
+              "lone_sender",
+              "filed_in",
+              "folder_ids",
+              "sole_folder_ids",
+              "holds_received",
+              "can_archive",
+              "can_unarchive",
+              "draft_ids"
             ],
             "title": "Thread",
             "type": "object"
@@ -19413,6 +19671,24 @@
             "title": "Message",
             "type": "object"
           },
+          "Participant": {
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "email"
+            ],
+            "title": "Participant",
+            "type": "object"
+          },
           "Reaction": {
             "properties": {
               "emoji": {
@@ -19779,6 +20055,112 @@
                   }
                 ],
                 "title": "User Image"
+              },
+              "participants": {
+                "items": {
+                  "$ref": "#/$defs/Participant"
+                },
+                "title": "Participants",
+                "type": "array"
+              },
+              "participant_count": {
+                "title": "Participant Count",
+                "type": "integer"
+              },
+              "message_count": {
+                "title": "Message Count",
+                "type": "integer"
+              },
+              "latest_received_at": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Latest Received At"
+              },
+              "lone_sender": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Lone Sender"
+              },
+              "filed_in": {
+                "items": {
+                  "$ref": "#/$defs/MailboxRef"
+                },
+                "title": "Filed In",
+                "type": "array"
+              },
+              "folder_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Folder Ids",
+                "type": "array"
+              },
+              "sole_folder_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Sole Folder Ids",
+                "type": "array"
+              },
+              "holds_received": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Holds Received",
+                "type": "integer"
+              },
+              "can_archive": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Can Archive",
+                "type": "integer"
+              },
+              "can_unarchive": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Can Unarchive",
+                "type": "integer"
+              },
+              "draft_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Draft Ids",
+                "type": "array"
+              },
+              "draft_message": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Message"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "match_copies": {
+                "items": {
+                  "$ref": "#/$defs/Copy"
+                },
+                "title": "Match Copies",
+                "type": "array"
               }
             },
             "required": [
@@ -19798,7 +20180,20 @@
               "preview",
               "recipients",
               "attachments",
-              "messages"
+              "messages",
+              "participants",
+              "participant_count",
+              "message_count",
+              "latest_received_at",
+              "lone_sender",
+              "filed_in",
+              "folder_ids",
+              "sole_folder_ids",
+              "holds_received",
+              "can_archive",
+              "can_unarchive",
+              "draft_ids",
+              "match_copies"
             ],
             "title": "SearchRow",
             "type": "object"

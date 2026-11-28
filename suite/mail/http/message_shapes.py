@@ -158,6 +158,11 @@ class AccountTag(TypedDict, total=False):
     trash: str | None
 
 
+class Participant(TypedDict):
+    name: str
+    email: str
+
+
 class Thread(Copy, AccountTag):
     # The message the folder's query listed the row by.
     match_id: NotRequired[str]
@@ -184,6 +189,21 @@ class Thread(Copy, AccountTag):
     attachments: list[Attachment]
     messages: list[Message]
     user_image: NotRequired[str | None]
+    # What the row says of its messages (see suite.mail.row_summary).
+    participants: list[Participant]
+    participant_count: int
+    message_count: int
+    latest_received_at: str | None
+    lone_sender: str | None
+    filed_in: list[MailboxRef]
+    folder_ids: list[str]
+    sole_folder_ids: list[str]
+    holds_received: Flag
+    can_archive: Flag
+    can_unarchive: Flag
+    draft_ids: list[str]
+    # In Drafts, the row's newest draft in full: it opens its composer from the list.
+    draft_message: NotRequired[Message | None]
 
 
 class ThreadPage(TypedDict):
@@ -212,6 +232,8 @@ class TabCount(TypedDict):
 class SearchRow(Thread):
     # The conversation's newest message that matched, which the row describes and opens on.
     match_id: str
+    # Its copies: what the row's actions reach (decision D4).
+    match_copies: list[Copy]
 
 
 class SearchPage(TypedDict):

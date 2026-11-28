@@ -5452,6 +5452,8 @@ export type GetThreadsOutputMessage = {
   user_image?: string | null
 }
 
+export type GetThreadsOutputParticipant = { name: string; email: string }
+
 export type GetThreadsOutputReaction = {
   emoji: string
   from_name: string | null
@@ -5502,6 +5504,19 @@ export type GetThreadsOutputThread = {
   attachments: Array<GetThreadsOutputAttachment>
   messages: Array<GetThreadsOutputMessage>
   user_image?: string | null
+  participants: Array<GetThreadsOutputParticipant>
+  participant_count: number
+  message_count: number
+  latest_received_at: string | null
+  lone_sender: string | null
+  filed_in: Array<GetThreadsOutputMailboxRef>
+  folder_ids: Array<string>
+  sole_folder_ids: Array<string>
+  holds_received: 0 | 1
+  can_archive: 0 | 1
+  can_unarchive: 0 | 1
+  draft_ids: Array<string>
+  draft_message?: GetThreadsOutputMessage | null
 }
 
 export type GetThreadsInput = {
@@ -5614,6 +5629,8 @@ export type GetUnifiedThreadsOutputMessage = {
   user_image?: string | null
 }
 
+export type GetUnifiedThreadsOutputParticipant = { name: string; email: string }
+
 export type GetUnifiedThreadsOutputReaction = {
   emoji: string
   from_name: string | null
@@ -5664,6 +5681,19 @@ export type GetUnifiedThreadsOutputThread = {
   attachments: Array<GetUnifiedThreadsOutputAttachment>
   messages: Array<GetUnifiedThreadsOutputMessage>
   user_image?: string | null
+  participants: Array<GetUnifiedThreadsOutputParticipant>
+  participant_count: number
+  message_count: number
+  latest_received_at: string | null
+  lone_sender: string | null
+  filed_in: Array<GetUnifiedThreadsOutputMailboxRef>
+  folder_ids: Array<string>
+  sole_folder_ids: Array<string>
+  holds_received: 0 | 1
+  can_archive: 0 | 1
+  can_unarchive: 0 | 1
+  draft_ids: Array<string>
+  draft_message?: GetUnifiedThreadsOutputMessage | null
 }
 
 export type GetUnifiedThreadsInput = {
@@ -6076,6 +6106,8 @@ export type SearchMailsOutputMessage = {
   user_image?: string | null
 }
 
+export type SearchMailsOutputParticipant = { name: string; email: string }
+
 export type SearchMailsOutputReaction = {
   emoji: string
   from_name: string | null
@@ -6126,6 +6158,20 @@ export type SearchMailsOutputSearchRow = {
   attachments: Array<SearchMailsOutputAttachment>
   messages: Array<SearchMailsOutputMessage>
   user_image?: string | null
+  participants: Array<SearchMailsOutputParticipant>
+  participant_count: number
+  message_count: number
+  latest_received_at: string | null
+  lone_sender: string | null
+  filed_in: Array<SearchMailsOutputMailboxRef>
+  folder_ids: Array<string>
+  sole_folder_ids: Array<string>
+  holds_received: 0 | 1
+  can_archive: 0 | 1
+  can_unarchive: 0 | 1
+  draft_ids: Array<string>
+  draft_message?: SearchMailsOutputMessage | null
+  match_copies: Array<SearchMailsOutputCopy>
 }
 
 export type SearchMailsInput = {

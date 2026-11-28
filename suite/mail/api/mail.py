@@ -19,7 +19,7 @@ from jmap import MethodError, RequestError, TransportError
 from jmap.core.errors import CapabilityNotSupportedError
 from werkzeug.wrappers import Response
 
-from suite.mail import classification, conversations, unsubscribe
+from suite.mail import classification, conversations, row_summary, unsubscribe
 from suite.mail.api.contacts import (
     create_contacts_if_not_exists,
     enrich_contacts_with_user_images,
@@ -550,6 +550,7 @@ def rows_of(view: ListView, page: conversations.Page) -> dict:
                     first=first,
                     sent_mailbox=ids_by_role.get("sent"),
                     inbox_mailbox=ids_by_role.get("inbox"),
+                    roles=ids_by_role,
                 ),
                 # The message the folder's query listed the row by: where the next page starts after it.
                 "match_id": match_id,
@@ -560,6 +561,10 @@ def rows_of(view: ListView, page: conversations.Page) -> dict:
                 "no_reply": cint(in_inbox and any(is_no_reply(m) for m in in_mailbox)),
             }
         )
+
+    if in_drafts:
+        for thread in threads:
+            thread["draft_message"] = next((m for m in reversed(thread["messages"]) if m.get("draft")), None)
 
     if unread_reactions:
         try_set_seen(account, unread_reactions, True)
@@ -1486,6 +1491,7 @@ def serialize_thread(
     first: dict | None = None,
     sent_mailbox: str | None = None,
     inbox_mailbox: str | None = None,
+    roles: dict[str, str] | None = None,
 ) -> dict:
     """Serializes a thread for response.
 
@@ -1497,8 +1503,8 @@ def serialize_thread(
     which is only the true first when nothing has been filtered out), and the row's date, which comes
     from the latest of `messages` so that a mailbox dates a thread by its own newest message. The
     conversation is serialized under `messages` so the whole thread can be rendered without a separate
-    fetch. The row's cast is read off that same list in the frontend (see utils/participants), which
-    is why nothing here names the thread's senders.
+    fetch. The row's cast, count, folders and what Archive would do are worked out from that list
+    (see suite.mail.row_summary), by the account's folders `roles`.
     """
 
     first = first or thread_messages[0]
@@ -1517,6 +1523,11 @@ def serialize_thread(
     # pages them mailbox-scoped and the client re-sorts by the same field — so it has to be the newest
     # message the mailbox itself holds.
     current_fields = ["name", "id", "mailboxes", "seen", "junk", "flagged", "received_at"]
+    shown = collapse_reactions(
+        collapse_duplicate_copies(
+            [serialize_mail(message, inbox_mailbox) for message in thread_messages], sent_mailbox
+        )
+    )
     # From the most recent activity: what the row says the conversation is about.
     activity_fields = [
         "thread_id",
@@ -1545,11 +1556,8 @@ def serialize_thread(
         ),
         "subject": first["subject"],
         "attachments": serialize_attachments(latest.get("attachments", [])),
-        "messages": collapse_reactions(
-            collapse_duplicate_copies(
-                [serialize_mail(message, inbox_mailbox) for message in thread_messages], sent_mailbox
-            )
-        ),
+        **row_summary.summary_of(shown, latest, {"sent": sent_mailbox, **(roles or {})}),
+        "messages": shown,
     }
 
 
@@ -2376,9 +2384,14 @@ def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[
             first=first,
             sent_mailbox=ids_by_role.get("sent"),
             inbox_mailbox=ids_by_role.get("inbox"),
+            roles=ids_by_role,
         )
         row["received_at"] = match["received_at"]
         row["match_id"] = match["id"]
+        row["match_copies"] = [
+            {field: copy[field] for field in DUPLICATE_COPY_FIELDS}
+            for copy in row_summary.match_copies_of(row["messages"], match["id"])
+        ]
         rows.append(row)
 
     add_user_images_to_emails(account, rows, is_thread=False)
