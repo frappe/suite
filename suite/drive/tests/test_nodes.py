@@ -429,7 +429,12 @@ class TestNodeLifecycle(IntegrationTestCase):
                 if frappe.db.db_type == "sqlite":
                     set_request(method="POST")
                     frappe.db.commit()
-                child = create_folder(self.admin, descendant, "Concurrent child")
+                try:
+                    child = create_folder(self.admin, descendant, "Concurrent child")
+                except DriveConflict as error:
+                    self.assertEqual(str(error), frappe._("The Drive tree changed; retry the operation"))
+                    frappe.db.rollback()
+                    child = create_folder(self.admin, descendant, "Concurrent child")
                 frappe.local.request = None
                 frappe.db.commit()
                 return child
