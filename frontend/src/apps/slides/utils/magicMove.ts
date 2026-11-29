@@ -84,18 +84,18 @@ function distance(from: MovingElement, to: MovingElement) {
   return Math.hypot(start.x - end.x, start.y - end.y)
 }
 
+// a mark is worked out once per element: a text's words take a parse
 function candidatesFor(
   from: MovingElement,
-  to: readonly MovingElement[],
-  signature: Signature,
+  marks: ReadonlyMap<MovingElement, unknown>,
+  mark: unknown,
 ): Candidate[] {
-  const mark = signature(from)
   if (mark == null) {
     return []
   }
 
-  return to.flatMap((other) => {
-    if (other.type != from.type || signature(other) !== mark) {
+  return Array.from(marks).flatMap(([other, otherMark]) => {
+    if (other.type != from.type || otherMark !== mark) {
       return []
     }
 
@@ -112,9 +112,10 @@ function pairBy(
 ) {
   const taken = new Set(pairs.values())
   const open = to.filter((element) => !taken.has(element.id))
+  const marks = new Map(open.map((element) => [element, signature(element)]))
   const candidates = from
     .filter((element) => !pairs.has(element.id))
-    .flatMap((element) => candidatesFor(element, open, signature))
+    .flatMap((element) => candidatesFor(element, marks, signature(element)))
     .sort((first, second) => first.gap - second.gap)
 
   for (const candidate of candidates) {

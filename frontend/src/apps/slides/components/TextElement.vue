@@ -8,13 +8,6 @@
     @mousedown="handleMouseDown"
     @dblclick="handleDoubleClick"
   />
-  <SlideshowText
-    v-else-if="showMagicMoveText"
-    :content="element.content"
-    class="textElement select-none"
-    :class="isAutoWidth ? 'text-auto-width' : 'text-fixed-width'"
-    :style="elementLineHeightStyle"
-  />
   <div
     v-else
     class="textElement select-none"
@@ -29,7 +22,6 @@
 import { EditorContent } from '@tiptap/vue-3'
 import { computed, inject, onBeforeMount, ref } from 'vue'
 
-import SlideshowText from '@/apps/slides/components/SlideshowText.vue'
 import { useTextEditor } from '@/apps/slides/composables/useTextEditor'
 import {
   activeElement,
@@ -37,9 +29,7 @@ import {
   focusElementId,
   setEditableState,
 } from '@/apps/slides/stores/element'
-import { slideIndex } from '@/apps/slides/stores/slide'
 import { oldBodyHTML } from '@/apps/slides/stores/tiptapSetup'
-import { isAffectedByMagicMove } from '@/apps/slides/stores/transition'
 import { sanitizeSlideHTML } from '@/apps/slides/utils/helpers'
 
 const { activeEditor } = useTextEditor()
@@ -121,13 +111,6 @@ const sanitizedContent = computed(() => sanitizeSlideHTML(element.value.content 
 const isAutoWidth = computed(() => {
   return !element.value.width || element.value.width == 'auto'
 })
-
-const showMagicMoveText = computed(
-  () =>
-    inSlideShowMode.value &&
-    isAffectedByMagicMove(slideIndex.value) &&
-    ![null, undefined, ''].includes(element.value.refId),
-)
 
 onBeforeMount(() => normalizeContent())
 </script>

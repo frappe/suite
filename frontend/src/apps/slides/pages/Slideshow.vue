@@ -1,6 +1,7 @@
 <template>
   <div
     ref="root"
+    data-slideshow
     tabindex="-1"
     class="fixed inset-0 z-50 overflow-clip bg-black outline-none"
     :class="{ 'slideshow-hide-cursor': cursorHidden }"
@@ -12,28 +13,6 @@
         @click="endSlideShow()"
       >
         <SlideshowEndScreen @restart-slide-show="changeSlideInSlideshow(0)" />
-      </div>
-
-      <div
-        v-else-if="isMagicMoveApplied"
-        :style="slideStyles"
-        @click="changeSlideInSlideshow(slideIndex + 1)"
-      >
-        <FadeElementTransition
-          :duration="parseFloat(prevSlide?.transitionDuration)"
-          :skip="!prevSlide?.fadeUnmatchedElements"
-        >
-          <SlideElement
-            v-for="element in shownSlide?.elements"
-            :key="`slideshow-${getElementKey(element)}`"
-            mode="slideshow"
-            :element="element"
-            :data-index="element.id"
-            :transition-styles="transitionStyles"
-            :style="getElementTransitionStyles(element)"
-            class="forward-transition"
-          />
-        </FadeElementTransition>
       </div>
 
       <div v-else>
@@ -54,6 +33,7 @@
               mode="slideshow"
               :element="element"
               :data-index="element.id"
+              :style="morphStyle(element)"
             />
           </div>
         </Transition>
@@ -64,9 +44,8 @@
 
 <script setup>
 import { useKeyboardShortcut, usePageMeta } from 'frappe-ui'
-import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch, watchEffect } from 'vue'
 
-import FadeElementTransition from '@/apps/slides/components/FadeElementTransition.vue'
 import SlideElement from '@/apps/slides/components/SlideElement.vue'
 import SlideshowEndScreen from '@/apps/slides/components/SlideshowEndScreen.vue'
 import { useBrowserZoomGuard } from '@/apps/slides/composables/useBrowserZoomGuard'
@@ -83,11 +62,11 @@ import {
   endSlideShow,
   exitFullscreen,
   inSlideShowMode,
-  isMagicMoveApplied,
+  isMagicMoveStep,
   performNextStep,
   performPreviousStep,
+  playStep,
   prefetchNextSlide,
-  prevSlide,
   releaseVideoWarmers,
   releaseWakeLock,
   requestFullscreen,
@@ -96,6 +75,7 @@ import {
   scheduleAdvance,
   shownSlide,
   showSlideshowEndScreen,
+  transitionNames,
 } from '@/apps/slides/stores/slideshow'
 import { getTransitionKey } from '@/apps/slides/stores/transition'
 import { appPageMeta, usePageTitle } from '@/platform/page-meta'
@@ -123,6 +103,14 @@ const clipPath = computed(() => {
 
 const getElementKey = (element) => getTransitionKey(element)
 
+// a pair shares a name across the two slides, so the browser morphs one into the other
+function morphStyle(element) {
+  return {
+    viewTransitionName: transitionNames.value.get(element.id),
+    viewTransitionClass: element.type,
+  }
+}
+
 const cursorHidden = ref(true)
 
 const slideStyles = computed(() => {
@@ -136,46 +124,11 @@ const slideStyles = computed(() => {
     backgroundColor: shownSlide.value?.background || '#ffffff',
   }
 
-  if (prevSlide.value?.transition == 'Magic Move') {
-    return {
-      ...baseStyles,
-      transform: `scale(${widthScale})`,
-      opacity: 1,
-      ...transitionStyles.value,
-    }
-  }
-
   return {
     ...baseStyles,
     transform: `${transform.value} scale(${widthScale})`,
     opacity: opacity.value,
     transition: transition.value,
-  }
-})
-
-const getElementTransitionStyles = (element) => {
-  const styles = transitionStyles.value
-
-  // limit transition property in element container to dimensions and position only
-  const transitionProperty = styles.transitionProperty == 'all' ? 'left, top, width, height' : ''
-
-  return {
-    ...styles,
-    transitionProperty: transitionProperty,
-    '--transition-duration': styles.transitionDuration,
-  }
-}
-
-const transitionStyles = computed(() => {
-  if (applyReverseTransition.value) return {}
-
-  const transitionProperty = prevSlide.value?.transition == 'Magic Move' ? 'all' : ''
-  const transitionDuration = prevSlide.value?.transitionDuration
-
-  return {
-    transitionProperty: transitionProperty,
-    transitionDuration: transitionDuration ? `${transitionDuration}s` : '0s',
-    transitionTimingFunction: 'ease-in-out',
   }
 })
 
@@ -230,24 +183,38 @@ const applyTransitionStyles = (hook) => {
 }
 
 const beforeSlideEnter = (el) => {
-  if (!currentSlide.value.transition) return
+  if (!currentSlide.value.transition || isMagicMoveStep.value) {
+    return
+  }
+
   applyTransitionStyles('beforeEnter')
 }
 
 const slideEnter = (el, done) => {
-  if (!currentSlide.value.transition) return done()
+  if (!currentSlide.value.transition || isMagicMoveStep.value) {
+    done()
+    return
+  }
+
   el.offsetWidth
   applyTransitionStyles('enter')
   done()
 }
 
 const beforeSlideLeave = (el) => {
-  if (!currentSlide.value.transition) return
+  if (!currentSlide.value.transition || isMagicMoveStep.value) {
+    return
+  }
+
   applyTransitionStyles('beforeLeave')
 }
 
 const slideLeave = (el, done) => {
-  if (!currentSlide.value.transition) return done()
+  if (!currentSlide.value.transition || isMagicMoveStep.value) {
+    done()
+    return
+  }
+
   applyTransitionStyles('leave')
   done()
 }
@@ -288,6 +255,8 @@ const slideContainerStyles = computed(() => {
   return {
     clipPath: clipPath.value,
     backgroundColor: shownSlide.value?.background || '#ffffff',
+    // the slide's background fades as its own part of the morph
+    viewTransitionName: 'slideshow-slide',
   }
 })
 
@@ -307,6 +276,18 @@ const initFullscreenMode = async () => {
 
   handleFullScreenChange()
 }
+
+// a morph takes the page's clicks, which land on the root
+function clickThroughMorph(event) {
+  if (event.target == document.documentElement) {
+    changeSlideInSlideshow(slideIndex.value + 1)
+  }
+}
+
+// the morph draws above the page, so it takes the show's clip
+watchEffect(() => document.documentElement.style.setProperty('--slideshow-clip', clipPath.value))
+// the page stays live under the morph, so the bars outside the clip keep their black
+document.documentElement.style.viewTransitionName = 'none'
 
 const takeFocus = () => root.value?.focus({ preventScroll: true })
 
@@ -334,6 +315,7 @@ onMounted(() => {
   // keys go to the show, not to whatever started it underneath
   takeFocus()
   document.addEventListener('focusout', takeFocusBack)
+  document.documentElement.addEventListener('click', clickThroughMorph)
   initFullscreenMode()
   document.addEventListener('fullscreenchange', handleFullScreenChange)
   document.addEventListener('visibilitychange', handleVisibilityChange)
@@ -350,6 +332,9 @@ onUnmounted(() => {
   active = false
   document.body.classList.remove('slides-presenting')
   document.removeEventListener('focusout', takeFocusBack)
+  document.documentElement.removeEventListener('click', clickThroughMorph)
+  document.documentElement.style.removeProperty('--slideshow-clip')
+  document.documentElement.style.removeProperty('view-transition-name')
   document.removeEventListener('fullscreenchange', handleFullScreenChange)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('resize', updateWindowSize)
@@ -365,8 +350,9 @@ onUnmounted(() => {
 
 watch(
   () => props.activeSlideId,
-  (index) => {
-    setSlideIndex(index)
+  (index, previous) => {
+    const from = previous && previous - 1
+    playStep(from, index - 1, () => setSlideIndex(index))
     // Prefetch next slide when current slide changes
     setTimeout(() => {
       prefetchNextSlide()
@@ -445,23 +431,29 @@ body.slides-presenting [data-sonner-toaster] {
   display: none;
 }
 
+/* the show covers the page, and a page still drawn under it slows the morph */
+body.slides-presenting #app {
+  visibility: hidden;
+}
+
 /* has to beat the cursor elements set on themselves */
 .slideshow-hide-cursor,
 .slideshow-hide-cursor * {
   cursor: none !important;
 }
 
-.forward-transition .textElement span,
-.forward-transition .textElement li {
-  transition-property: all;
-  transition-duration: var(--transition-duration);
-  transition-timing-function: ease-in-out;
+/* the morph stays inside the slide, as the show clips it */
+::view-transition {
+  clip-path: var(--slideshow-clip, none);
 }
 
-/* the marker inherits the rest from its item, only its fade is its own */
-.forward-transition .textElement li > p:first-child::before {
-  transition-property: opacity;
-  transition-duration: var(--transition-duration);
-  transition-timing-function: ease-in-out;
+/* a frame that changes shape stretches its picture with it; text keeps its proportions */
+::view-transition-old(*.shape),
+::view-transition-new(*.shape),
+::view-transition-old(*.image),
+::view-transition-new(*.image),
+::view-transition-old(*.video),
+::view-transition-new(*.video) {
+  height: 100%;
 }
 </style>

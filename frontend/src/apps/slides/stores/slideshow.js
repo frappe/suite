@@ -10,6 +10,8 @@ import {
   slides,
 } from '@/apps/slides/stores/slide'
 import { advanceSeconds } from '@/apps/slides/utils/advanceAfter'
+import { matchElements } from '@/apps/slides/utils/magicMove'
+import { canMorphHere, playMagicMove } from '@/apps/slides/utils/magicMovePlayback'
 import { getAttachmentUrl } from '@/apps/slides/utils/mediaUploads'
 
 const inSlideShowMode = ref(false)
@@ -88,6 +90,7 @@ const startSlideShow = ({ loop = false, fromStart = false } = {}) => {
 
 const resetSlideShowState = () => {
   heldSlide.value = null
+  step.value = { from: null, to: null }
   inSlideShowMode.value = false
   onLoop.value = false
 }
@@ -117,6 +120,14 @@ const prefetchedAssets = ref(new Set())
 // fire after it ended
 const prefetchNextSlide = () => {
   if (!inSlideShowMode.value) return
+
+  // the pairs both ways from here are worked out before the click that plays them
+  for (const earlier of [slideIndex.value, slideIndex.value - 1]) {
+    if (magicMoveOwnerOf({ from: earlier, to: earlier + 1 })) {
+      magicMovePairs(earlier)
+    }
+  }
+
   const nextSlideIndex = slideIndex.value + 1
   if (nextSlideIndex >= slides.value.length) return
   // a warm-up must not compete with a video the audience is watching
@@ -209,25 +220,167 @@ const prevSlide = computed(() => {
   return slides.value[slideIndex.value - 1]
 })
 
-const isMagicMoveApplied = computed(() => {
-  if (applyReverseTransition.value) return false
+// the step that brought the shown slide in, as slide indexes
+const step = shallowRef({ from: null, to: null })
 
-  return (
-    currentSlide.value?.transition == 'Magic Move' || prevSlide.value?.transition == 'Magic Move'
-  )
-})
+// a Magic Move between neighbours is the earlier slide's, whichever way the show goes
+function magicMoveOwnerOf({ from, to }) {
+  if (from == null || Math.abs(from - to) != 1) {
+    return null
+  }
 
-// the delay starts once the slide has come in: a Magic Move is the previous
+  const owner = slides.value[Math.min(from, to)]
+  const hasLater = Boolean(slides.value[Math.max(from, to)])
+  return owner?.transition == 'Magic Move' && hasLater ? owner : null
+}
+
+const isMagicMoveStep = computed(() => Boolean(magicMoveOwnerOf(step.value)))
+
+const FADE_SHARE = 0.5
+const MAX_FADE_SECONDS = 1
+
+function moveSecondsOf(owner) {
+  return parseFloat(owner.transitionDuration) || 0
+}
+
+// unmatched elements fade over half the move, a second at most
+function fadeSecondsOf(owner) {
+  if (!owner.fadeUnmatchedElements) {
+    return 0
+  }
+
+  return Math.min(moveSecondsOf(owner) * FADE_SHARE, MAX_FADE_SECONDS)
+}
+
+// one cached pairing per neighbouring two: an edit redoes only the pairs it touches
+const pairsByIndex = computed(() =>
+  slides.value.map((_, index) =>
+    computed(() =>
+      matchElements(slides.value[index]?.elements || [], slides.value[index + 1]?.elements || []),
+    ),
+  ),
+)
+
+function magicMovePairs(index) {
+  return pairsByIndex.value[index]?.value ?? new Map()
+}
+
+// each shown element's view transition name, by id
+const transitionNames = shallowRef(new Map())
+
+// the editor's canvas shows the same element under the same id, so only the show's own counts
+function videoOf(id) {
+  const escaped = CSS.escape(id)
+  const selector = `[data-slideshow] [data-index="${escaped}"] video`
+  return document.querySelector(selector)
+}
+
+function srcsOf(...shown) {
+  const elements = shown.flatMap((slide) => slide.elements)
+  return new Map(elements.map((element) => [element.id, element.src]))
+}
+
+// a video that moves into the same file plays on from where it was
+function resumeVideos(pairs, srcs) {
+  const playing = []
+  for (const [fromId, toId] of pairs) {
+    const video = videoOf(fromId)
+    if (video?.currentTime && srcs.get(fromId) == srcs.get(toId)) {
+      playing.push({ toId, time: video.currentTime, isPaused: video.paused })
+    }
+  }
+
+  return () => {
+    for (const { toId, time, isPaused } of playing) {
+      const video = videoOf(toId)
+      if (!video) {
+        continue
+      }
+
+      video.currentTime = time
+      if (!isPaused) {
+        video.play().catch(() => {})
+      }
+    }
+  }
+}
+
+// the pairs run earlier to later; a step back moves the other way
+function directed(pairs, isReverse) {
+  if (!isReverse) {
+    return pairs
+  }
+
+  return new Map(Array.from(pairs, ([earlier, later]) => [later, earlier]))
+}
+
+// each element's place in the slide's stack: by z-index, then by order on the slide
+function layersOf(slide) {
+  const stacked = slide.elements
+    .map((element, order) => ({ id: element.id, zIndex: element.zIndex || 0, order }))
+    .sort((below, above) => below.zIndex - above.zIndex || below.order - above.order)
+  // from 1, so every element stays above the slide's background
+  return new Map(stacked.map(({ id }, index) => [id, index + 1]))
+}
+
+function magicMoveStepOf(owner, from, to, update) {
+  const earlier = Math.min(from, to)
+  const earlierSlide = slides.value[earlier]
+  const laterSlide = slides.value[earlier + 1]
+  const pairs = magicMovePairs(earlier)
+  const isReverse = to < from
+  const resume = resumeVideos(directed(pairs, isReverse), srcsOf(earlierSlide, laterSlide))
+  const started = step.value
+  return {
+    pairs,
+    earlier: layersOf(earlierSlide),
+    later: layersOf(laterSlide),
+    isReverse,
+    moveSeconds: moveSecondsOf(owner),
+    fadeSeconds: fadeSecondsOf(owner),
+    setNames: (names) => {
+      transitionNames.value = names
+    },
+    update: async () => {
+      // a newer step or the end of the show has taken over
+      if (step.value != started) {
+        return
+      }
+
+      update()
+      await nextTick()
+      resume()
+    },
+  }
+}
+
+// shows slide `to` with `update`, morphing into it when the step is a Magic Move
+async function playStep(from, to, update) {
+  // a loop starting over cuts back to the first slide
+  const isLoop = to < from && !applyReverseTransition.value
+  step.value = { from: isLoop ? null : from, to }
+  const owner = magicMoveOwnerOf(step.value)
+  if (!owner) {
+    update()
+    return
+  }
+
+  await playMagicMove(magicMoveStepOf(owner, from, to, update))
+}
+
+// the delay starts once the slide has come in: a Magic Move is the earlier
 // slide's, the other transitions are the slide's own
 const entranceSeconds = () => {
-  if (isMagicMoveApplied.value) {
-    const previous = prevSlide.value
-    if (previous?.transition != 'Magic Move') return 0
-    // unmatched elements fade in for 1s after the move and a 0.1s pause
-    return (
-      (parseFloat(previous.transitionDuration) || 0) + (previous.fadeUnmatchedElements ? 1.1 : 0)
-    )
+  const owner = magicMoveOwnerOf(step.value)
+  // a Magic Move the browser cuts takes no time
+  if (owner && !canMorphHere()) {
+    return 0
   }
+
+  if (owner) {
+    return moveSecondsOf(owner) + fadeSecondsOf(owner)
+  }
+
   const { transition, transitionDuration } = currentSlide.value || {}
   if (!transition || transition == 'Magic Move') return 0
   return parseFloat(transitionDuration) || 0
@@ -351,7 +504,9 @@ export {
   scheduleAdvance,
   cancelAdvance,
   prevSlide,
-  isMagicMoveApplied,
+  isMagicMoveStep,
+  playStep,
+  transitionNames,
   shownSlide,
   holdShownSlide,
 }
