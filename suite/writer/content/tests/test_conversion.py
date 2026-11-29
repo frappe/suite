@@ -1446,6 +1446,18 @@ class TestConversion(DriveCallbackCase):
         self.assertEqual(self.records(node), ((None, None, None),))
         self.assertEqual(self.failures(node), [1])
 
+    @skipIf(frappe.conf.db_type != "sqlite", "SQLite can lose its write snapshot")
+    def test_sqlite_write_contention_does_not_count_as_a_converter_crash(self):
+        node = self.old_document("<p>Retry text</p>")
+        self.addCleanup(self.delete_document, node)
+
+        with patch.object(conversions, "write_conversion", side_effect=frappe.QueryDeadlockError):
+            for _ in range(3):
+                self.assertIsNone(conversions.convert_document(writer_content.APP, node))
+
+        self.assertEqual(self.failures(node), [])
+        self.assertEqual(conversions.convert_document(writer_content.APP, node), "converted")
+
     def test_tries_a_failing_body_again_and_records_it_crashed_at_its_third_failure_under_a_converter(self):
         node = self.old_document("<p>Crash text</p>")
         self.addCleanup(self.delete_document, node)

@@ -112,6 +112,10 @@ def refresh() -> None:
     if frappe.db.db_type == "sqlite" and not frappe.db.transaction_writes:
         # SQLite cannot upgrade a snapshot after another transaction committed during the provider calls.
         frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.sql(
+            "UPDATE `tabSuite Storage State` SET `modified` = `modified` WHERE `name` = %s",
+            "site",
+        )
     doc, _policy, _latest = state(lock=True)
     if doc.modified != seen.get("modified"):
         queue_refresh()

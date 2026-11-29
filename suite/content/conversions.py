@@ -268,8 +268,13 @@ def install_conversion(
         frappe.db.commit()  # nosemgrep: frappe-manual-commit
         live.publish_conversion(app, node, "refused")
         return refused.outcome
-    except Exception:
+    except Exception as error:
         frappe.db.rollback()
+        if frappe.db.db_type == "sqlite" and isinstance(
+            error, (frappe.QueryDeadlockError, frappe.QueryTimeoutError)
+        ):
+            drop_attempt(app, node, old.fingerprint)
+            return None
         count_failure(app, node, old.fingerprint, "crashed")
         raise
 

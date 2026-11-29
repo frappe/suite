@@ -166,6 +166,11 @@ class TestNodeLifecycle(IntegrationTestCase):
         self.assertEqual(renamed.title, "One")
         self.assertEqual(frappe.db.count("Drive Activity", {"node": second, "action": "rename"}), 1)
 
+    def test_unicode_case_variants_collide_as_sibling_titles(self):
+        create_folder(self.admin, self.root.name, "Résumé")
+        with self.assertRaises(DriveConflict):
+            create_folder(self.admin, self.root.name, "RÉSUMÉ")
+
     def test_titles_are_stored_as_typed_and_collide_as_typed(self):
         title = "X & y <draft>"
         folder = create_folder(self.admin, self.root.name, title)

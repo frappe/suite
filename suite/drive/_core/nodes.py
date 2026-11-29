@@ -58,6 +58,7 @@ from suite.drive._core.roots import (
     validate_root_pair,
 )
 from suite.drive._core.times import to_site_naive
+from suite.drive._core.title_collation import title_collation
 from suite.utils.db import affected_rows
 
 DEFAULT_PAGE_SIZE = 60
@@ -2370,13 +2371,13 @@ def _free_title(parent: str, title: str, *, exclude: str | None = None, for_upda
 
 def _title_exists(parent: str, title: str, *, exclude: str | None = None, for_update: bool = True) -> bool:
     lock = "FOR UPDATE" if for_update else ""
-    collation = "COLLATE NOCASE" if frappe.db.db_type == "sqlite" else ""
+    collation = title_collation()
     return bool(
         frappe.db.sql(
             f"""
             SELECT name
             FROM `tabDrive Node`
-            WHERE parent_node = %(parent_node)s AND state = 'Active' AND title {collation} = %(title)s
+            WHERE parent_node = %(parent_node)s AND state = 'Active' AND title{collation} = %(title)s
               AND (%(exclude)s IS NULL OR name <> %(exclude)s)
             LIMIT 1
             {lock}

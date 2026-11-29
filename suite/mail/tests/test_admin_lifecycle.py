@@ -1,6 +1,8 @@
 """Business account outcomes against an independent provider/JMAP boundary."""
 
 import json
+import sqlite3
+from contextlib import closing
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -365,6 +367,23 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assert_additions_admitted()
         self.assertEqual(state()[1]["users"][capped], {"cap": 5})
         self.assertEqual(self.queued, [])  # a refresh nothing raced with queues no other
+
+    def test_sqlite_refresh_holds_the_writer_lock_when_rechecking_storage(self):
+        if frappe.db.db_type != "sqlite":
+            self.skipTest("SQLite uses a database-wide writer lock")
+        self.use_committed_storage_row()
+        self.commit_unknown_usage()
+
+        def check_writer_lock(*, lock=False):
+            with closing(sqlite3.connect(frappe.db.get_db_path(), timeout=0)) as other:
+                with self.assertRaisesRegex(sqlite3.OperationalError, "database is locked"):
+                    other.execute("BEGIN IMMEDIATE")
+            return state(lock=lock)
+
+        with patch("suite.mail.storage.state", side_effect=check_writer_lock) as recheck:
+            mail.refresh_storage()
+
+        recheck.assert_called_once_with(lock=True)
 
     def test_a_refresh_nothing_raced_with_saves_its_measurements_and_ends_the_pause(self):
         self.use_committed_storage_row()
