@@ -3,7 +3,7 @@
 
 from frappe.tests import UnitTestCase
 
-from suite.mail.kept_threads import LONG, Kept, brought_up, held, keep
+from suite.mail.kept_threads import LONG, SHORT_CATCH_UP, Kept, brought_up, catch_up_limit, held, keep
 from suite.mail.store import Entity, get_data_store
 
 ACCOUNT = "kept-threads-test"
@@ -21,16 +21,24 @@ class Keeping(UnitTestCase):
     def setUp(self) -> None:
         self.addCleanup(get_data_store(ACCOUNT).delete_all, Entity.KEPT_THREAD)
 
-    def test_only_a_long_conversation_is_kept(self):
-        keep(ACCOUNT, {"T": conversation(LONG), "S": conversation(LONG - 1)})
+    def test_a_conversation_of_one_message_is_kept(self):
+        keep(ACCOUNT, {"T": conversation(1)})
 
-        self.assertEqual(list(held(ACCOUNT, ["T", "S"])), ["T"])
+        self.assertEqual(held(ACCOUNT, ["T"])["T"]["state"], "s1")
 
-    def test_a_kept_conversation_that_grew_short_is_let_go(self):
-        keep(ACCOUNT, {"T": conversation(LONG)})
-        keep(ACCOUNT, {"T": conversation(LONG - 1, state="s2")})
+    def test_a_kept_conversation_left_without_mail_is_let_go(self):
+        keep(ACCOUNT, {"T": conversation(1)})
+        keep(ACCOUNT, {"T": conversation(0, state="s2")})
 
         self.assertEqual(held(ACCOUNT, ["T"]), {})
+
+
+class CatchingUp(UnitTestCase):
+    def test_short_conversations_catch_up_on_fewer_changes(self):
+        self.assertEqual(catch_up_limit([conversation(3), conversation(1)], 500), SHORT_CATCH_UP)
+
+    def test_a_long_conversation_among_them_catches_up_on_all_the_server_tells(self):
+        self.assertEqual(catch_up_limit([conversation(3), conversation(LONG)], 500), 500)
 
 
 class BringingUp(UnitTestCase):

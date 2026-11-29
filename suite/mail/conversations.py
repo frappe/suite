@@ -19,8 +19,9 @@ by literal id, which jmaplib splits into calls the server takes. Those chunks ar
 rather than merged, so a mailbox changing during the read can't abort a list that the change sync
 corrects anyway.
 
-Skeletons are not cached, but for long conversations' (see suite.mail.kept_threads): all but their
-ids can change, and a short conversation costs less to read than to keep up to date.
+Skeletons are kept with the Email state they were read at, and brought up to date by what changed
+since (see suite.mail.kept_threads): Thread/get costs with the size of the account, not of the
+conversation.
 """
 
 from collections.abc import Iterable
@@ -34,7 +35,7 @@ from suite.mail import classification
 from suite.mail.doctype.mail_message.mail_message import get_messages, mutable_fields
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.jmap import SuiteJMAPClient, get_account_client, get_cached_mailboxes
-from suite.mail.kept_threads import LONG, Kept, brought_up, forget, held, holds_any, keep
+from suite.mail.kept_threads import Kept, brought_up, catch_up_limit, forget, held, holds_any, keep
 from suite.mail.store import Entity, get_data_store
 from suite.mail.utils.dt import normalize_utc_z
 from suite.mail.utils.reaction import is_emoji, read_reactions
@@ -144,7 +145,7 @@ def list_pages(windows: list[Window], *, isolate: bool = False) -> list[Page | N
     that can't be read is None rather than a failure of them all, and a request that fails is made
     again a window at a time, so one account the server can't answer for costs only its own rows (B1).
 
-    An account that keeps long conversations (see suite.mail.kept_threads) takes a second round
+    An account that keeps conversations (see suite.mail.kept_threads) takes a second round
     trip: what the page's conversations are must be known before asking only for those not kept.
     """
 
@@ -211,18 +212,19 @@ def _queue_threads(b: Any, account: str, thread_ids: Any, limit: int, *, at: Any
         skeletons = _queue_skeletons(b, thread.ref_list("emailIds"), accountId=account)
     catch_ups = []
     for state in dict.fromkeys(conversation["state"] for conversation in kept.values()):
-        changes = b.mail.email.changes(since_state=state, max_changes=limit, accountId=account)
+        ids = [thread_id for thread_id, conversation in kept.items() if conversation["state"] == state]
+        max_changes = catch_up_limit([kept[thread_id] for thread_id in ids], limit)
+        changes = b.mail.email.changes(since_state=state, max_changes=max_changes, accountId=account)
         created = _queue_skeletons(b, changes.ref("/created"), accountId=account)
         updated = _queue_skeletons(b, changes.ref("/updated"), accountId=account)
-        ids = [thread_id for thread_id, conversation in kept.items() if conversation["state"] == state]
         catch_ups.append((ids, changes, created, updated))
     return ThreadsRead(account, at, thread, skeletons, kept, catch_ups)
 
 
 def _read_threads(client: SuiteJMAPClient, read: ThreadsRead) -> tuple[dict[str, list[str]], dict[str, dict]]:
     """Each conversation's message ids and every message's skeleton, of what `read` asked for. The
-    long conversations are kept as they now are; one kept that can't be brought up to date is read
-    again whole, in one more round trip."""
+    conversations are kept as they now are; one kept that can't be brought up to date is read again
+    whole, in one more round trip."""
 
     email_ids: dict[str, list[str]] = {}
     skeletons: dict[str, dict] = {}
@@ -234,11 +236,9 @@ def _read_threads(client: SuiteJMAPClient, read: ThreadsRead) -> tuple[dict[str,
         skeletons = _skeletons_of(client, read.skeletons, [id for ids in email_ids.values() for id in ids])
         skeletons = _with_short_threads_read_again(client, email_ids, skeletons)
     state = read.at.result.state
-    # Read whole, only the long ones are kept; a short one was never kept, so has nothing to let go.
     changed = {
         thread_id: Kept(state=state, emails=[skeletons[id] for id in ids if id in skeletons])
         for thread_id, ids in email_ids.items()
-        if len(ids) >= LONG
     }
 
     caught, stale = _caught_up(read)
@@ -340,7 +340,7 @@ def read_conversation(account: str, thread_id: str) -> list[dict]:
 
 def read_threads(account: str, thread_ids: list[str]) -> list[dict]:
     """Every message of each conversation `thread_ids` names, as skeletons: what acting on them
-    reaches (see suite.mail.conversation_actions). One round trip, two for a long conversation."""
+    reaches (see suite.mail.conversation_actions). One round trip, two for one kept too far behind."""
 
     get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
     if not thread_ids:

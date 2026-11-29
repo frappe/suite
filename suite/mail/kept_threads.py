@@ -1,23 +1,28 @@
-"""Long conversations kept between reads, as their messages' skeletons.
+"""Conversations kept between reads, as their messages' skeletons.
 
-Stalwart reads a message for about 0.8 ms whatever is asked of it, and Thread/get costs as much, so
-a list showing a conversation of thousands of messages spent seconds on every read reading them all
-again (implementation.md §Stage 4: long conversations). A conversation of `LONG` messages or more is
-kept here with the Email state it was read at, and brought up to date by Email/changes since that
-state, in the round trip that would have read it (see suite.mail.conversations).
+Stalwart reads a message for about 0.8 ms whatever is asked of it, and Thread/get costs about 10 µs
+for every message of the account, whatever it is asked for: 0.16 s in an account of 16,000. So a
+list showing a conversation of thousands of messages spent seconds on every read reading them all
+again, and opening a conversation of one message cost a Thread/get (implementation.md §Stage 4:
+kept conversations). Every conversation read is kept here with the Email state it was read at, and
+brought up to date by Email/changes since that state, in the round trip that would have read it
+(see suite.mail.conversations).
 
 A kept conversation holds every change up to its state, and maybe some after it: applying a change
 again gives the same messages, so two reads that write one conversation at once leave it right
 either way. One that can't be brought up to date, its state too old or its changes too many, is
-read again whole.
+read again whole: a short one sooner, at `SHORT_CATCH_UP` changes, past which reading what changed
+costs more than reading it whole.
 """
 
 from typing import TypedDict
 
 from suite.mail.store import Entity, get_data_store
 
-# The fewest messages a conversation is kept for: below it, reading it costs less than keeping it.
+# The fewest messages a conversation is brought up to date for over as many changes as the server
+# tells at once; a shorter one is read again whole past `SHORT_CATCH_UP`.
 LONG = 100
+SHORT_CATCH_UP = 50
 
 
 class Kept(TypedDict):
@@ -44,15 +49,21 @@ def holds_any(account: str) -> bool:
 
 
 def keep(account: str, threads: dict[str, Kept]) -> None:
-    """Keep the long ones of `threads`, and let go of the rest: a kept conversation that lost
-    messages may be short now, or gone."""
+    """Keep `threads`, and let go of those left without mail."""
 
-    long = {thread_id: kept for thread_id, kept in threads.items() if len(kept["emails"]) >= LONG}
+    with_mail = {thread_id: kept for thread_id, kept in threads.items() if kept["emails"]}
     store = get_data_store(account)
-    if long:
-        store.set_many(Entity.KEPT_THREAD, long)
-    if short := [thread_id for thread_id in threads if thread_id not in long]:
-        store.delete_many(Entity.KEPT_THREAD, short)
+    if with_mail:
+        store.set_many(Entity.KEPT_THREAD, with_mail)
+    if gone := [thread_id for thread_id in threads if thread_id not in with_mail]:
+        store.delete_many(Entity.KEPT_THREAD, gone)
+
+
+def catch_up_limit(conversations: list[Kept], limit: int) -> int:
+    """The most changes `conversations` are brought up to date over, at most `limit`: past it, they
+    are read again whole."""
+
+    return limit if any(len(kept["emails"]) >= LONG for kept in conversations) else min(limit, SHORT_CATCH_UP)
 
 
 def forget(account: str, thread_ids: list[str]) -> None:

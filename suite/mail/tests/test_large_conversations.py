@@ -12,6 +12,7 @@ from frappe.tests import UnitTestCase
 
 from suite.mail import classification, conversations
 from suite.mail.api import mail as mail_api
+from suite.mail.kept_threads import SHORT_CATCH_UP
 from suite.mail.store import Entity, get_data_store
 from suite.mail.tests.fake_mail_server import (
     ACCOUNT,
@@ -61,9 +62,12 @@ class FixtureTestCase(UnitTestCase):
 
 
 class ListReads(FixtureTestCase):
-    def test_a_page_of_ordinary_conversations_is_two_requests_cold_and_one_warm(self):
+    def test_a_page_of_ordinary_conversations_is_two_requests_cold_and_no_thread_read_warm(self):
         self.assertEqual(self.requests_for(lambda: self.rows(limit=20)), 2)
-        self.assertEqual(self.requests_for(lambda: self.rows(limit=20)), 1)
+
+        self.assertEqual(self.requests_for(lambda: self.rows(limit=20)), 2)
+        # Thread/get costs with the size of the account (implementation.md §Stage 4).
+        self.assertEqual(self.server.calls("Thread/get"), [])
 
     def test_a_page_holding_the_long_conversation_takes_at_most_three_requests(self):
         self.assertLessEqual(self.requests_for(lambda: self.rows(limit=26)), 3)
@@ -167,7 +171,7 @@ class ListReads(FixtureTestCase):
 
 
 class KeptConversations(FixtureTestCase):
-    """A long conversation is kept between reads, and brought up to date by what changed since."""
+    """A conversation is kept between reads, and brought up to date by what changed since."""
 
     def huge_row(self) -> dict:
         return next(row for row in self.rows(limit=26) if row["thread_id"] == self.fixture.huge)
@@ -233,6 +237,20 @@ class KeptConversations(FixtureTestCase):
 
         self.assertEqual(self.huge_row()["seen"], 1)
 
+    def test_a_short_conversation_too_far_behind_is_read_again_whole(self):
+        mail_api.open_conversation(ACCOUNT, "S03", view="inbox")
+        for email in self.server.thread(self.fixture.huge)[: SHORT_CATCH_UP + 1]:
+            self.change(email.id, keywords={**email.keywords, "$flagged": True})
+        self.change("s030", keywords={})
+        self.server.reset_counts()
+
+        opened = mail_api.open_conversation(ACCOUNT, "S03", view="inbox")
+
+        self.assertEqual(next(entry for entry in opened["index"] if entry["id"] == "s030")["seen"], 0)
+        self.assertEqual(len(self.server.calls("Thread/get")), 1)
+        # Not the changes to the long conversation, which a short one costs more to catch up on.
+        self.assertLess(self.server.bytes_sent, SHORT_CATCH_UP * 500)
+
     def test_opening_a_kept_conversation_shows_what_changed_since(self):
         self.huge_row()
         self.server._set({"destroy": [self.fixture.huge_first]}, None)
@@ -266,9 +284,10 @@ class OpeningConversations(FixtureTestCase):
     def open(self, thread_id: str, **kwargs) -> dict:
         return mail_api.open_conversation(ACCOUNT, thread_id, view=kwargs.pop("view", "inbox"), **kwargs)
 
-    def test_opening_an_ordinary_conversation_takes_two_requests_then_one(self):
+    def test_opening_an_ordinary_conversation_takes_two_requests_then_one_reading_no_thread(self):
         self.assertLessEqual(self.requests_for(lambda: self.open("S03")), 2)
         self.assertEqual(self.requests_for(lambda: self.open("S03")), 1)
+        self.assertEqual(self.server.calls("Thread/get"), [])
 
     def test_opening_the_long_conversation_takes_three_requests_and_less_than_a_megabyte(self):
         self.assertLessEqual(self.requests_for(lambda: self.open(self.fixture.huge)), 3)
