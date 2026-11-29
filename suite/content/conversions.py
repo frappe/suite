@@ -271,7 +271,7 @@ def install_conversion(
     except Exception as error:
         frappe.db.rollback()
         if frappe.db.db_type == "sqlite" and isinstance(
-            error, (frappe.QueryDeadlockError, frappe.QueryTimeoutError)
+            error, frappe.QueryDeadlockError | frappe.QueryTimeoutError
         ):
             drop_attempt(app, node, old.fingerprint)
             return None
