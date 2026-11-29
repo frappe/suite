@@ -433,11 +433,6 @@ jobs:
       - name: Install Suite and Framework test dependencies
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
-          # Remove this patch once Framework holds the SQLite writer lock during blob GC.
-          patch="$GITHUB_WORKSPACE/.github/scripts/frappe-sqlite-gc.patch"
-          if ! git -C apps/frappe apply --reverse --check "$patch" 2>/dev/null; then
-            git -C apps/frappe apply "$patch"
-          fi
           uv pip install --python env/bin/python -e "apps/frappe[test]"
           pilot get-app "$GITHUB_WORKSPACE" --branch "$GITHUB_SHA" --skip-assets
 
