@@ -12,6 +12,7 @@ from collections.abc import Callable
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 from werkzeug.wrappers import Response
 
 from suite import content, drive
@@ -175,7 +176,8 @@ def sessions_post(node: str) -> Response:
     return respond_or_refuse(lambda: content.start_session(authorized(node, drive.EDIT), node, json_body()))
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=60, seconds=60, user_based=True)
 def suspect_post(node: str) -> Response:
     """Report a row the tab couldn't apply."""
     return respond_or_refuse(lambda: content.report_suspect(authorized(node, drive.READ), node, json_body()))

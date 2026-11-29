@@ -50,6 +50,7 @@ from uuid import uuid4
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 from frappe.utils import escape_html
 from frappe.utils.response import as_page, respond_as_web_page
 from werkzeug.wrappers import Response
@@ -172,7 +173,8 @@ def _mark_favourites(principals, answers: list[shapes.NodeShape]) -> None:
 # --------------------------------------------------------------------------
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def node_create(
     parent_node: Given = None,
@@ -237,7 +239,8 @@ def node_get(node: Given = None, expand: Given = None) -> shapes.NodeShape:
     return answer
 
 
-@frappe.whitelist(allow_guest=True, methods=["PATCH"])
+@frappe.whitelist(allow_guest=True, methods=["PATCH"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def node_patch(
     node: Given = None,
@@ -372,7 +375,8 @@ def _add_contents_sizes(asked: frozenset, answers: list[shapes.NodeShape], rows:
             answer["contents_size"] = found[answer["name"]]
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=30, seconds=60, user_based=True)
 @_route
 def node_copy(node: Given = None, parent_node: Given = None, title: Given = None) -> shapes.NodeShape:
     """Copy one readable tree into `parent_node`, sharing blobs but no authority."""
@@ -386,7 +390,8 @@ def node_copy(node: Given = None, parent_node: Given = None, title: Given = None
     return shapes.node_shape(node_core.stored(copied))
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=30, seconds=60, user_based=True)
 @_route
 def download_start(nodes: Given = None) -> shapes.DownloadShape:
     """Queue one zip of the selected nodes, or answer the one already asked for."""
@@ -400,7 +405,8 @@ def download_get(download: Given = None) -> shapes.DownloadShape:
     return shapes.download_shape(downloads.get(_principals(), shapes.required_text(download, "download")))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def download_content(download: Given = None) -> Response:
     """Send the caller's ready zip, redirecting to the driver's signed URL when it has one.
@@ -425,7 +431,8 @@ def download_content(download: Given = None) -> Response:
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_batch(nodes: Given = None, patch: Given = None) -> shapes.BatchResult:
     """Apply one patch to many nodes, isolating each failure (§11.5).
@@ -505,7 +512,8 @@ def _each(asked: tuple[str, ...], act) -> shapes.BatchResult:
     return {"ok": ok, "failed": failed}
 
 
-@frappe.whitelist(allow_guest=True, methods=["PUT"])
+@frappe.whitelist(allow_guest=True, methods=["PUT"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def node_put_content(
     node: Given = None,
@@ -525,7 +533,8 @@ def node_put_content(
     return shapes.node_shape(node_core.stored(replaced))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def node_get_content(node: Given = None, format: Given = None, download: Given = None) -> Response:
     """Send one readable node's bytes: a signed redirect, or a streamed export.
@@ -608,7 +617,8 @@ def node_media(node: Given = None) -> dict:
     return {"media": content.list_media(_principals(), shapes.required_text(node, "node"))}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_preview(node: Given = None, image: Given = None, mime: Given = None) -> dict:
     """Replace one document's preview with an image its app rendered (§9.2)."""
@@ -627,7 +637,8 @@ def node_preview(node: Given = None, image: Given = None, mime: Given = None) ->
 # --------------------------------------------------------------------------
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def upload_create(
     parent_node: Given = None,
@@ -654,7 +665,8 @@ def upload_create(
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["PUT"])
+@frappe.whitelist(allow_guest=True, methods=["PUT"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def upload_chunk(upload_id: Given = None, offset: Given = None) -> dict:
     """Write one bounded chunk of a bound session at `?offset=`.
@@ -670,7 +682,8 @@ def upload_chunk(upload_id: Given = None, offset: Given = None) -> dict:
     return upload_core.upload_chunk(principals, wanted, where, _chunk_bytes(), binding=binding)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def upload_finish(
     upload_id: Given = None,
@@ -959,7 +972,8 @@ def grant_rotate(grant: Given = None) -> shapes.GrantShape:
     return shapes.grant_shape(access.rotate_link(shapes.required_text(grant, "grant"), _principals()))
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=30, seconds=60)
 @_route
 def link_unlock(token: Given = None, password: Given = None) -> shapes.UnlockTicket:
     """Trade one link password for the stateless 30-day ticket of §4.8.
@@ -1110,7 +1124,8 @@ def node_versions(node: Given = None, limit: Given = None, cursor: Given = None)
     return shapes.page(result, shapes.version_shapes(result["rows"]))
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_version_create(node: Given = None, kind: Given = None, label: Given = None) -> shapes.VersionShape:
     """Store the node's current bytes as a version and answer that version.
@@ -1130,7 +1145,8 @@ def node_version_create(node: Given = None, kind: Given = None, label: Given = N
     return shapes.version_shape(versions.get_version(principals, wanted, seq))
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_version_patch(
     node: Given = None,
@@ -1195,7 +1211,8 @@ def node_version_content(node: Given = None, seq: Given = None) -> Response:
     return answer
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_version_restore(node: Given = None, seq: Given = None) -> shapes.VersionShape | None:
     """Restore one version, answering the version taken first (§9.1).
@@ -1235,7 +1252,8 @@ def node_threads(node: Given = None, resolved: Given = None) -> dict:
     }
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=60, seconds=60, user_based=True)
 @_route
 def node_thread_create(
     node: Given = None,
@@ -1263,7 +1281,8 @@ def node_thread_create(
     )
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_threads_reanchor(node: Given = None, anchors: Given = None) -> dict:
     """Move threads of one document to new anchors. EDIT, all or none (§9.3).
@@ -1279,7 +1298,8 @@ def node_threads_reanchor(node: Given = None, anchors: Given = None) -> dict:
     return {"threads": shapes.thread_shapes(moved)}
 
 
-@frappe.whitelist(allow_guest=True, methods=["PATCH"])
+@frappe.whitelist(allow_guest=True, methods=["PATCH"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def thread_patch(thread: Given = None, resolved: Given = None) -> shapes.ThreadShape:
     """Resolve or reopen one thread. COMMENT, and idempotent (§9.3)."""
@@ -1291,7 +1311,8 @@ def thread_patch(thread: Given = None, resolved: Given = None) -> shapes.ThreadS
     )
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=60, seconds=60, user_based=True)
 @_route
 def thread_comment_create(
     thread: Given = None,
@@ -1311,7 +1332,8 @@ def thread_comment_create(
     )
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def comment_patch(comment: Given = None, text: Given = None) -> shapes.CommentShape:
     """Rewrite one comment's body. EDIT on the node, or being its author."""
@@ -1324,7 +1346,8 @@ def comment_patch(comment: Given = None, text: Given = None) -> shapes.CommentSh
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["DELETE"])
+@frappe.whitelist(allow_guest=True, methods=["DELETE"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def comment_delete(comment: Given = None) -> shapes.Count:
     """Delete one comment. EDIT on the node, or being its author."""

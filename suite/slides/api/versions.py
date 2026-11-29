@@ -11,6 +11,7 @@ from typing import NotRequired, TypedDict
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 from frappe.utils.background_jobs import is_job_enqueued
 
 from suite import content, drive
@@ -38,7 +39,8 @@ class VersionConversion(TypedDict):
     pending: NotRequired[bool]
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@rate_limit(limit=120, seconds=60, user_based=True)
 def convert_version(node: str, seq: int) -> VersionConversion:
     """Convert an old `presentation/1` version of a converted deck for a restore, in a job; EDIT only."""
     drive.check(node, drive.EDIT)
