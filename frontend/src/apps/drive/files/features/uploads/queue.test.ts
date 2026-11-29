@@ -720,15 +720,28 @@ describe('Drive upload queue', () => {
     expect(drive.state.chunkOffsets).toEqual([0, 2, 6, 14].map((mib) => mib * drive.MiB))
   })
 
-  it('starts again, and says so, when the server lost the session', async () => {
+  it('shows the restart note while uploading again after the server lost the session', async () => {
     const records = memoryRecords()
     const picked = file('draft.bin', 50, 4242)
     await records.save(stored('u-gone', picked.size, { bytesSent: 20 }))
     const queue = createUploadQueue({ records })
     queue.setPrompts(prompts({ pickFile: async () => picked }))
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    drive.state.before = (method, path) =>
+      method === 'POST' && path === 'uploads' ? gate : undefined
     await queue.restore()
 
-    await queue.resume(queue.entries.value[0]!.id)
+    const resumed = queue.resume(queue.entries.value[0]!.id)
+    try {
+      await until(() => queue.entries.value[0]!.note !== null, 'the note')
+      expect(queue.entries.value[0]!.note).toBe(
+        'The earlier upload expired. This file starts again.',
+      )
+    } finally {
+      release()
+    }
+    await resumed
     await settled(queue)
 
     const [entry] = queue.entries.value
@@ -740,24 +753,6 @@ describe('Drive upload queue', () => {
     ])
     expect(records.all.has('u-gone')).toBe(false)
     expect(records.all.size).toBe(0)
-  })
-
-  it('shows the restart note while a lost session uploads again', async () => {
-    const records = memoryRecords()
-    await records.save(stored('u-gone', 5, { bytesSent: 2 }))
-    const queue = createUploadQueue({ records })
-    let release!: () => void
-    queue.setPrompts(prompts({ pickFile: async () => file('draft.bin', 5, 4242) }))
-    drive.state.createLimit = Infinity
-    const gate = new Promise<void>((resolve) => (release = resolve))
-    drive.state.before = (method, path) =>
-      method === 'POST' && path === 'uploads' ? gate : undefined
-    await queue.restore()
-    void queue.resume(queue.entries.value[0]!.id)
-    await until(() => queue.entries.value[0]!.note !== null, 'the note')
-    expect(queue.entries.value[0]!.note).toBe('The earlier upload expired. This file starts again.')
-    release()
-    await settled(queue)
   })
 
   it('a row Retry after a 413 starts the queue again', async () => {

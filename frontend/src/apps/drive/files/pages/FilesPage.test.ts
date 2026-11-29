@@ -817,31 +817,15 @@ describe('The type filter and view settings', () => {
 const expansions = (id: string) =>
   server.calls.filter((call) => call.id === id).map((call) => call.input.expand)
 
-describe('Access column', () => {
-  it('asks for each row’s audience in a folder', async () => {
+describe('Listing expansions', () => {
+  it('asks for each row’s audience and each folder’s total in a folder', async () => {
     await mount('/drive/f/folder-1/talks')
     await vi.waitFor(() => expect(titles()).toHaveLength(3))
 
     expect(expansions('node_children')).toEqual(['access,audience,contents_size'])
   })
 
-  it('asks for none in Trash', async () => {
-    await mount('/drive/trash')
-    await vi.waitFor(() => expect(expansions('view_list')).toHaveLength(1))
-
-    expect(expansions('view_list')).toEqual(['access'])
-  })
-})
-
-describe('Folder size', () => {
-  it('asks for each folder’s total in a listed folder', async () => {
-    await mount('/drive/f/folder-1/talks')
-    await vi.waitFor(() => expect(titles()).toHaveLength(3))
-
-    expect(expansions('node_children')).toEqual(['access,audience,contents_size'])
-  })
-
-  it('asks for none in Trash', async () => {
+  it('asks for access without audiences or totals in Trash', async () => {
     await mount('/drive/trash')
     await vi.waitFor(() => expect(expansions('view_list')).toHaveLength(1))
 

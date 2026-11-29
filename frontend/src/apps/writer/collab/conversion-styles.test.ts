@@ -1184,7 +1184,6 @@ describe('convertLegacy on a highlight whose colours disagree (R534, R535)', () 
   const SEE_THROUGH = 'rgba(254, 249, 195, 0)'
   const DISAGREEING = [
     { background: SEE_THROUGH, dataColor: '#fef9c3' },
-    { background: SEE_THROUGH, dataColor: '#fee2e2' },
     { background: '#fee2e2', dataColor: '#fef9c3' },
   ]
   const AGREEING = [

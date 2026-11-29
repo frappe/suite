@@ -417,17 +417,10 @@ describe('closing the compose page', () => {
 })
 
 describe("the compose page's reminder", () => {
-  it('asks when to be reminded', async () => {
-    await openComposePage()
-
-    await openSheet('Remind me if no reply')
-
-    expect(sheetRows()).toContain('Pick a date and time…')
-  })
-
   it('says when it is set for, opened again, and offers to change or remove it', async () => {
     await openComposePage()
     await openSheet('Remind me if no reply')
+    expect(sheetRows()).toContain('Pick a date and time…')
     document.querySelector<HTMLElement>('[role="dialog"] button')!.click()
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
 
