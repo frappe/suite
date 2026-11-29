@@ -298,17 +298,6 @@ describe('leaving the compose page', () => {
     expect(server.asked).not.toContain('create_mail')
   })
 
-  it('keeps what was written as a draft', async () => {
-    await openSigned()
-    const subject = document.querySelector<HTMLInputElement>('input[aria-label="Subject"]')!
-    subject.value = 'Brief'
-    subject.dispatchEvent(new Event('input'))
-
-    await close()
-
-    await vi.waitFor(() => expect(server.asked).toContain('create_mail'))
-  })
-
   it('has the list it goes back to show the draft it kept, once it is saved', async () => {
     const { listReloadRequest } = useListReload()
     const before = listReloadRequest.value
@@ -335,6 +324,7 @@ describe('leaving the compose page', () => {
     await close()
 
     await vi.waitFor(() => expect(listReloadRequest.value).toBeGreaterThan(before))
+    expect(server.asked).toContain('create_mail')
   })
 })
 

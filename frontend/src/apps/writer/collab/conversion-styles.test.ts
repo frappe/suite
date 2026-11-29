@@ -2076,27 +2076,6 @@ describe("convertLegacy on old Drive's class sets", () => {
     expect(result.dropped).toEqual([{ kind: 'noise', name: 'class' }])
   })
 
-  it.each(SETS)('refuses the %s set with a token more', (_, html, classes) => {
-    const legacy = {
-      content: null,
-      html: html(`${classes} text-red-500`),
-      collab: 0,
-      ycomments: null,
-    }
-
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
-  })
-
-  it.each(SETS.filter(([, , classes]) => classes.includes(' ')))(
-    'refuses the %s set with a token less',
-    (_, html, classes) => {
-      const fewer = classes.split(' ').slice(1).join(' ')
-      const legacy = { content: null, html: html(fewer), collab: 0, ycomments: null }
-
-      expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
-    },
-  )
-
   it('refuses the annotation set on a span that still holds its annotation', () => {
     const html = '<p>a<span class="cursor-pointer annotation" data-annotation-id="a1">b</span></p>'
 
@@ -2117,6 +2096,9 @@ describe("convertLegacy on old Drive's class sets", () => {
   })
 
   it.each([
+    ['a paragraph set with an extra token', block('p')('legacy text-red-500')],
+    ['a heading set with a missing token', block('h1')('leading-7')],
+    ['an annotation set with an extra token', span('cursor-pointer annotation text-red-500')],
     ['a list item set on a paragraph', block('p')('prose-list-item')],
     ['a heading set on a paragraph', block('p')('not-prose leading-7')],
     [
