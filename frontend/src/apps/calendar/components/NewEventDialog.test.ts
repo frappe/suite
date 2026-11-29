@@ -332,7 +332,7 @@ const defaultInvite = (
 })
 
 describe("Calendar's new-event form opened over another area's page", () => {
-  it('opens filled in from the draft, and the page stays where it was', async () => {
+  it('opens a prefilled event in place, then asks before emailing guests', async () => {
     void open(draft)
     await opened()
 
@@ -341,11 +341,6 @@ describe("Calendar's new-event form opened over another area's page", () => {
     expect(router.currentRoute.value.fullPath).toBe('/mail/inbox/thread-1')
     expect(router.push).not.toHaveBeenCalled()
     expect(router.replace).not.toHaveBeenCalled()
-  })
-
-  it('asks whether to email the guests before it sends anything, then creates the event', async () => {
-    void open(draft)
-    await opened()
 
     await click(button('Save'))
     expect(document.body.textContent).toContain(
@@ -375,10 +370,12 @@ describe("Calendar's new-event form opened over another area's page", () => {
   })
 
   it('offers the saved event in Calendar, on its own day, from the toast', async () => {
-    void open(draft)
+    const closing = open(draft)
     await opened()
     await click(button('Save'))
     await click(button('Skip'))
+
+    await expect(closing).resolves.toEqual({ id: 'evt-1', account: 'acc', date: '2026-11-19' })
 
     expect(created()[0].input).toMatchObject({ send_scheduling_messages: false })
     const [toast] = toasts
@@ -545,15 +542,6 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await click(button('Save'))
     await click(button('Send Email'))
     expect(created()[0].input).toMatchObject({ account: 'acc', calendar_ids: ['cal-1'] })
-  })
-
-  it('resolves with the event Save made', async () => {
-    const closing = open(draft)
-    await opened()
-    await click(button('Save'))
-    await click(button('Skip'))
-
-    await expect(closing).resolves.toEqual({ id: 'evt-1', account: 'acc', date: '2026-11-19' })
   })
 
   it('closes on Back and leaves the reader on the mail, sending nothing', async () => {

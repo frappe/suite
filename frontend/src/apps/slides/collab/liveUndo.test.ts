@@ -643,22 +643,6 @@ describe('what makes one step', () => {
     expect(saved(one, 'a')!.get('opacity')).toBe(100)
   })
 
-  it('holds the last 200 steps', () => {
-    const { one } = twoTabs()
-    presentation(one)
-    const mine = tabOn(one)
-    for (let left = 1000; left < 1205; left++) {
-      change(mine, () => (mine.element('a').left = left))
-    }
-
-    for (let press = 0; press < 205; press++) {
-      mine.deck.undo()
-    }
-
-    expect(leftOf(one, 'a')).toBe(1004)
-    expect(mine.steps).toHaveLength(200)
-  })
-
   it('retains only what its 200 steps can undo, however many separate moves were made', () => {
     const { one } = twoTabs()
     presentation(one)
@@ -678,7 +662,9 @@ describe('what makes one step', () => {
       mine.deck.undo()
     }
 
+    expect(leftOf(one, 'a')).toBe(2799)
     expect(mine.element('a').left).toBe(2799)
+    expect(mine.steps).toHaveLength(200)
   })
 
   it('lets go of what the oldest step held once it falls off the limit', () => {

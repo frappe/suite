@@ -99,14 +99,16 @@ it('brings the rail back when the drawing fails to load', async () => {
   expect(railHidden.value).toBe(false)
 })
 
-it('brings the rail back when read access goes', async () => {
+it('brings the rail back and hides the header when read access goes', async () => {
   const opened = openDrawing()
   expect(railHidden.value).toBe(true)
+  expect(drawing.header).not.toBeNull()
 
   opened.readable.value = false
   await nextTick()
 
   expect(railHidden.value).toBe(false)
+  expect(drawing.header).toBeNull()
 })
 
 it('shows the shared header, with the drawing’s title in it', () => {
@@ -124,13 +126,4 @@ it('says view only for a reader, and editing paused once the saved drawing chang
   opened.conflict.value = true
   await nextTick()
   expect(drawing.header).toMatchObject({ 'state-badge': 'Editing paused' })
-})
-
-it('shows no header once read access goes', async () => {
-  const opened = openDrawing()
-
-  opened.readable.value = false
-  await nextTick()
-
-  expect(drawing.header).toBeNull()
 })

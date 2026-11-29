@@ -610,8 +610,13 @@ describe('the @ menu', () => {
     const { root } = await mountComments({
       startOn: cellAnchor({ sheet: 'Sheet1', cell: 'B2' }),
     })
-    type(root, CELL_BOX, 'Over to @arj')
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      type(root, CELL_BOX, 'Over to @arj')
+      await vi.advanceTimersByTimeAsync(300)
+    } finally {
+      vi.useRealTimers()
+    }
     await settle()
     return root
   }

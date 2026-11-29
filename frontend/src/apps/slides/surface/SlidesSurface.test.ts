@@ -183,14 +183,6 @@ describe('Slides slideshow route', () => {
     expect(shown()).toBe(false)
   })
 
-  it('opens a converted deck whose room does not open in its view, not a show from its rows', async () => {
-    mounted = await openedSurface({ path: '/present?slide=1', deck: { is_converted: true } })
-
-    await vi.waitFor(() => expect(mounted?.router.currentRoute.value.name).toBe('document-host'))
-    expect(mounted.router.currentRoute.value.query).toEqual({ slide: '1' })
-    expect(shown()).toBe(false)
-  })
-
   it('never mounts a show from rows on a converted deck whose room does not open', async () => {
     const mountedShows: boolean[] = []
     const seen = new MutationObserver(() => mountedShows.push(shown()))
@@ -200,6 +192,8 @@ describe('Slides slideshow route', () => {
     await vi.waitFor(() => expect(mounted?.router.currentRoute.value.name).toBe('document-host'))
     seen.disconnect()
 
+    expect(mounted.router.currentRoute.value.query).toEqual({ slide: '1' })
+    expect(shown()).toBe(false)
     expect(mountedShows).not.toContain(true)
   })
 })
