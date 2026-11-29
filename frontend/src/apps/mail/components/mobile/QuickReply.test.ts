@@ -103,6 +103,7 @@ beforeEach(() => {
   server.answer = () => reply({ message: [] })
 })
 afterEach(() => {
+  vi.useRealTimers()
   for (const app of apps.splice(0)) app.unmount()
   document.body.innerHTML = ''
 })
@@ -238,6 +239,7 @@ describe('the quick reply', () => {
   })
 
   it('keeps no draft of a forward, neither as it is addressed nor when it is left', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { app } = await openQuickReply({
       name: 'draft:mail-1',
       type: 'forward',
@@ -252,9 +254,9 @@ describe('the quick reply', () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain('priya@brightwave.example'))
 
     // Past the two seconds an edit waits before it saves.
-    await new Promise((resolve) => setTimeout(resolve, 2500))
+    await vi.advanceTimersByTimeAsync(2_500)
     app.unmount()
-    await new Promise((resolve) => setTimeout(resolve))
+    await vi.advanceTimersByTimeAsync(1)
 
     expect(server.asked).not.toContain('create_mail')
   })

@@ -124,6 +124,7 @@ beforeEach(() => {
   identity.arrive?.(undefined)
 })
 afterEach(() => {
+  vi.useRealTimers()
   for (const app of apps.splice(0)) app.unmount()
   document.body.innerHTML = ''
 })
@@ -288,10 +289,11 @@ describe('leaving the compose page', () => {
   })
 
   it('saves nothing while it stays open with nothing written, so a reload leaves no blank draft', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await openSigned()
 
     // Past the two seconds an edit waits before it saves: the signature arriving was one.
-    await new Promise((resolve) => setTimeout(resolve, 2500))
+    await vi.advanceTimersByTimeAsync(2_500)
 
     expect(server.asked).not.toContain('create_mail')
   })
