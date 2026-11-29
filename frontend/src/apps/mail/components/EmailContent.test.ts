@@ -250,8 +250,6 @@ describe('EmailContent', () => {
 })
 
 describe('EmailContent makes its frame as tall as its message', () => {
-  // The frame is made as tall as the document inside it says it is, so it has to be laid out
-  // the whole time: taken out of the layout, its document has no height to say.
   it('lays out the frame while it waits, then shows it at the measured height', async () => {
     const root = mount()
     await nextTick()
@@ -259,7 +257,6 @@ describe('EmailContent makes its frame as tall as its message', () => {
     expect(frame(root)).not.toBeNull()
     expect(frame(root)!.style.display).not.toBe('none')
     expect(waiting(root)).toBe(true)
-    // Hidden, it takes no room: what follows the message does not wait below an empty gap.
     expect(frame(root)!.style.height).toBe('0px')
 
     framed(root, { width: 600, content: 600, height: 420 }).settle()
