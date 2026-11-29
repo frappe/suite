@@ -38,11 +38,7 @@ import {
   slides,
   updateSelectionBounds,
 } from './slide'
-import {
-  getCommandsToInitElementRefId,
-  getCommandsToUpdateElementRefId,
-  getTransitionKey,
-} from './transition'
+import { getTransitionKey } from './transition'
 
 const findSlideElement = (id) => currentSlide.value?.elements.find((el) => el.id === id)
 
@@ -387,14 +383,11 @@ const addShapeElement = async (shapeType, bounds = null, overrides = {}) => {
     ...overrides,
   }
 
-  const refCommands = getCommandsToUpdateElementRefId(element) || []
-
   const commands = [
     addElementCommand({
       slideId: currentSlide.value.clientId,
       element: element,
     }),
-    ...refCommands,
   ]
 
   commandHistory.execute(
@@ -470,14 +463,11 @@ const addTextElement = async (text, position, contentHTML = null) => {
     lineHeight: elementPresets.lineHeight,
   }
 
-  const refCommands = getCommandsToUpdateElementRefId(element) || []
-
   const commands = [
     addElementCommand({
       slideId: currentSlide.value.clientId,
       element: element,
     }),
-    ...refCommands,
   ]
 
   commandHistory.execute(
@@ -526,14 +516,11 @@ const addTableElement = async (cells, columnRatios) => {
     content: getInitialTableContent(cells, columnWidths, cellStyles),
   }
 
-  const refCommands = getCommandsToUpdateElementRefId(element) || []
-
   const commands = [
     addElementCommand({
       slideId: currentSlide.value.clientId,
       element: element,
     }),
-    ...refCommands,
   ]
 
   // tables open selected, not focused: editing starts on double-click
@@ -790,14 +777,11 @@ const addMediaElement = async (file, type, targetSlide, localFile) => {
     }
   }
 
-  const refCommands = getCommandsToUpdateElementRefId(element, slideIdx) || []
-
   const commands = [
     addElementCommand({
       slideId: targetSlide.clientId,
       element: element,
     }),
-    ...refCommands,
   ]
 
   commandHistory.execute(
@@ -896,9 +880,6 @@ const replaceMediaElement = async (element, fileDoc, localFile) => {
     pushEdit('attachmentName', element.attachmentName, fileDoc.name)
   }
 
-  // include any ref-id update commands produced by transition logic
-  commands = commands.concat(getCommandsToUpdateElementRefId(element, slideIdx) || [])
-
   if (commands.length) {
     commandHistory.execute(
       batchCommand({
@@ -951,8 +932,6 @@ const duplicateElements = async (e, elements, srcSlide, toDisplace = true) => {
         element: newElement,
       }),
     )
-
-    commands = commands.concat(getCommandsToInitElementRefId(newElement, element, srcSlide))
 
     newSelection.push(newElement.id)
   })
@@ -1267,22 +1246,8 @@ const updateElementContent = (element) => {
   const currentText = activeEditor.value.getText()
 
   // legacy content keeps needing the patch, so idempotence has to come from
-  // comparing against what is stored, or a second blur-save runs the refId
-  // pairing again after the slide index has already moved on
+  // comparing against what is stored
   if (editorOldText == currentText && element.content == updatedHTML) return
-
-  const refCommands = getCommandsToUpdateElementRefId(element) || []
-  if (refCommands.length) {
-    commandHistory.execute(
-      batchCommand({
-        slideId: currentSlide.value.clientId,
-        elementIds: [element.id],
-        commands: refCommands,
-        // runs while blurring away from the element, must not steal selection
-        skipJumpOnExecute: true,
-      }),
-    )
-  }
 
   element.content = updatedHTML
   editorOldText = currentText

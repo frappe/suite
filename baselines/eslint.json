@@ -167,7 +167,6 @@
   "frontend/src/apps/slides/stores/tableEditor.test.ts|@typescript-eslint/no-explicit-any": 2,
   "frontend/src/apps/slides/stores/tableInsert.test.ts|@typescript-eslint/no-explicit-any": 1,
   "frontend/src/apps/slides/stores/tableResizeCommit.test.ts|@typescript-eslint/no-explicit-any": 1,
-  "frontend/src/apps/slides/stores/tableTransition.test.ts|@typescript-eslint/no-explicit-any": 1,
   "frontend/src/apps/slides/stores/tiptapSetup.js|@typescript-eslint/no-unused-vars": 2,
   "frontend/src/apps/slides/surface/ExportView.vue|@typescript-eslint/no-unused-vars": 1,
   "frontend/src/apps/slides/surface/ExportView.vue|vue/block-lang": 1,
