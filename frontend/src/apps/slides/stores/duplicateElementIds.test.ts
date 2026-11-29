@@ -86,6 +86,16 @@ describe('a duplicated slide', () => {
     expect(copy.transitionDuration).toBe(2)
     expect(copy.fadeUnmatchedElements).toBe(0)
   })
+
+  it('moves each element from its source, but never a table', () => {
+    const grid = { ...image('grid', ''), type: 'table' }
+    const source = { clientId: 'c1', elements: [image('picture', '/files/a.webp'), grid] }
+
+    const [picture, table] = getNewSlide(true, null, source).elements
+
+    expect(getTransitionKey(picture)).toBe('picture')
+    expect(table.refId).toBeUndefined()
+  })
 })
 
 describe('replacing an image whose id repeats on an earlier slide', () => {
@@ -150,6 +160,14 @@ describe('a copy of an element that pairs with the next slide', () => {
     await duplicateElements(null, [source()], null)
 
     expect(keys(2)).toEqual(keys(1))
+  })
+
+  it('moves from its source when pasted on another slide', async () => {
+    slideIndex.value = 2
+
+    await duplicateElements(null, [image('plain', '/files/plain.webp')], null)
+
+    expect(keys(2)).toEqual(['plain'])
   })
 
   it('never shares a key with an element whose own id is that key', async () => {

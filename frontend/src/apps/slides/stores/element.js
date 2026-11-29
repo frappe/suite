@@ -22,6 +22,7 @@ import { guessShapeColorsFromBackground, guessTextColorFromBackground } from '..
 import { getBoundTargetIds, getLineBox, remapElementIds } from '../utils/connectors'
 import { getBorderInset, getCoverCrop, isFullRect } from '../utils/cropGeometry'
 import { cloneObj, generateUniqueId } from '../utils/helpers'
+import { keepOrigins } from '../utils/magicMove'
 import { fileUploadHandler, getAttachmentUrl, MEDIA_UPLOAD_ENDPOINT } from '../utils/mediaUploads'
 import { getMinSizeForElement } from '../utils/resize'
 import { shareTableWidth } from '../utils/tableWidths'
@@ -928,7 +929,7 @@ const duplicateElements = async (e, elements, srcSlide, toDisplace = true) => {
   const slideKeys = new Set(currentSlide.value.elements.map(getTransitionKey))
   const sortedElements = [...elements].sort((a, b) => (a.zIndex || 1) - (b.zIndex || 1))
   const copies = remapElementIds(
-    sortedElements.map((element) => JSON.parse(JSON.stringify(element))),
+    keepOrigins(sortedElements.map((element) => JSON.parse(JSON.stringify(element)))),
   )
 
   sortedElements.forEach((element, index) => {

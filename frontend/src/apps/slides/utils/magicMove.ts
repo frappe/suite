@@ -131,6 +131,19 @@ function isMovable(element: MovingElement) {
   return element.type != 'table'
 }
 
+/** Run before a copy takes fresh ids, so each copy moves from its source. A table never pairs. */
+export function keepOrigins<T extends { id: string; type?: unknown; refId?: unknown }>(
+  elements: T[],
+) {
+  for (const element of elements) {
+    if (isMovable(element)) {
+      element.refId = transitionKey(element)
+    }
+  }
+
+  return elements
+}
+
 /**
  * Which element on `to` each element on `from` moves into, as from id → to id. A shared
  * origin (a copy, or a `refId` set by hand) pairs first, whatever the content became; then

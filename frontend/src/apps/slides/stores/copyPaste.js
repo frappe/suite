@@ -27,6 +27,7 @@ import { oldBodyHTML } from '@/apps/slides/stores/tiptapSetup'
 import { getClipboardTable } from '@/apps/slides/utils/clipboardTable'
 import { remapElementIds } from '@/apps/slides/utils/connectors'
 import { getDocFromHTML, hasListMarkup, sanitizeSlideHTML } from '@/apps/slides/utils/helpers'
+import { keepOrigins } from '@/apps/slides/utils/magicMove'
 import { handleUploadedMedia } from '@/apps/slides/utils/mediaUploads'
 import { randomId } from '@/platform/random-id'
 import { translate as __ } from '@/platform/translation'
@@ -216,9 +217,8 @@ const handlePastedSlideJSON = async (slideJSON) => {
   }
 
   // Give each paste a fresh identity so repeated pastes don't share ids.
-  // refId (cross-slide transition key) is intentionally kept.
   slideJSON.clientId = randomId()
-  slideJSON.elements = remapElementIds(slideJSON.elements || [])
+  slideJSON.elements = remapElementIds(keepOrigins(slideJSON.elements || []))
 
   insertSlide(slideJSON, index)
 }
