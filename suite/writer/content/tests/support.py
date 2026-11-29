@@ -55,7 +55,6 @@ def call_route(
     finally:
         frappe.local.request = None
         if frappe.db.db_type == "sqlite" and not frappe.db.transaction_writes:
-            # Frappe closes the request's connection, releasing its idle writer transaction.
             frappe.db.rollback()
 
 

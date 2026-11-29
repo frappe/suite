@@ -450,7 +450,6 @@ jobs:
       - name: Start Redis and create SQLite test site
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
-          # Tests enqueue jobs, but live workers can invalidate SQLite read snapshots.
           for service in cache queue; do
             redis-server "config/redis_$service.conf" > "$RUNNER_TEMP/redis-$service.log" 2>&1 &
             url=$(jq -r ".redis_$service" sites/common_site_config.json)

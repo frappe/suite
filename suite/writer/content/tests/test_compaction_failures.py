@@ -63,7 +63,6 @@ class TestCompactionFailures(CompactionCase):
                 self.assertEqual((self.checkpoints_of(node), self.body_of(node)), ([], b"\x00\x00"))
                 self.assertEqual((doc.body_rev, self.row_count(node)), (0, 2))
                 self.assertEqual(doc.compaction_failures, 1)
-                # Reaping the crashed child can take longer than the retry delay.
                 self.assertGreater(doc.next_compaction_at, attempt_started_at)
                 self.release_places()
 

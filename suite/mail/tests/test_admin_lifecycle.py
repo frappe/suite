@@ -422,7 +422,7 @@ class TestAdminLifecycle(IntegrationTestCase):
                 self.addCleanup(frappe.db.set_execution_timeout, frappe.db.get_execution_timeout())
                 frappe.db.set_execution_timeout(1)
             else:
-                frappe.db.sql("SET SESSION innodb_lock_wait_timeout = 1")  # a blocked write fails fast
+                frappe.db.sql("SET SESSION innodb_lock_wait_timeout = 1")
         frappe.local.db = self._primary_connection
         self.errors_from_another_connection = []
         self.ran_from_another_connection = False

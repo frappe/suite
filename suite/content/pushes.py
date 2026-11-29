@@ -173,14 +173,13 @@ def locked_doc(app: str, doc_id: str, is_final: bool) -> frappe._dict:
     doc_table = table(app, "doc")
     sqlite = frappe.db.db_type == "sqlite"
     if not sqlite:
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
     with lock_clause(app, doc_id, is_final) as lock:
         previous_timeout = frappe.db.get_execution_timeout() if sqlite else None
         try:
             if sqlite:
-                # A write request takes SQLite's writer lock when commit opens its next transaction.
                 frappe.db.set_execution_timeout(FINAL_PUSH_WAIT_S if lock.startswith("WAIT") else 0)
-                frappe.db.commit()  # nosemgrep: frappe-manual-commit
+                frappe.db.commit()
             # Raw SQL: qb has no FOR UPDATE WAIT
             locked_rows = frappe.db.sql(
                 f"""SELECT `lineage`, `head_rev`, `head_chain`, `mode`, `start_clocks`, `schema_steps`, `suspect_held`,

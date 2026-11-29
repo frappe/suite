@@ -133,8 +133,7 @@ def convert_page(app: str, page: list[frappe._dict], deadline: float) -> bool:
         if time.monotonic() > deadline:
             return False
         if frappe.db.db_type == "sqlite":
-            # The background job owns this transaction. Refresh the pause flag's snapshot before each document.
-            frappe.db.commit()  # nosemgrep: frappe-manual-commit
+            frappe.db.commit()
         if not convert_node(app, row.node):
             return False
 

@@ -1712,7 +1712,6 @@ class SiteContentSource:
         creation, name = after
         cursor = "%(creation)s"
         if name and frappe.db.db_type == "sqlite":
-            # SQLite compares timestamp spellings as text, including any trailing fractional zeroes.
             cursor = (
                 "COALESCE((SELECT creation FROM `tabWriter Version` WHERE name = %(name)s), %(creation)s)"
             )
