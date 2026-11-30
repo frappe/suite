@@ -1,8 +1,8 @@
+import { resolve } from "node:path";
 import { request, type APIRequestContext } from "@playwright/test";
 
-import { loginViaApi } from "../../shared/auth";
-
 export const DRIVE = "/api/suite/drive";
+export const adminStatePath = resolve(__dirname, "../.state/admin.json");
 
 export interface DriveNode {
 	name: string;
@@ -18,11 +18,8 @@ export interface DriveRoots {
 	organization?: { node: string; title: string } | null;
 }
 
-/** An admin API context that shares the browser login. */
 export async function adminApi(baseURL: string): Promise<APIRequestContext> {
-	const api = await request.newContext({ baseURL });
-	await loginViaApi(api);
-	return api;
+	return request.newContext({ baseURL, storageState: adminStatePath });
 }
 
 /** Retry a write once per 400 ms: parallel workers can deadlock the same root. */
