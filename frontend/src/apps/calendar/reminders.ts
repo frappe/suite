@@ -1,15 +1,14 @@
-import { showReminderToast, showSystemReminder, type Reminder } from '@/platform/reminders'
+import { showReminder, type Reminder } from '@/platform/reminders'
 
 /** A triggered event alert, as the server publishes it over the socket (`calendar_alert`). */
 export type EventReminder = Reminder
 
-/** Shows a reminder in the open tab. `open` takes the reader to the event. */
-export function showEventReminder(reminder: EventReminder, open: (path: string) => void): void {
-  // Both surfaces, deliberately: the toast is the in-app affordance, the system notification the one
-  // the OS manages.
-  showReminderToast(reminder, open)
-  showSystemReminder(reminder, open, '/assets/suite/calendar/images/logo.png')
-}
+/**
+ * Shows a reminder in the open tab, and on the OS where push will not: the toast is the in-app
+ * affordance, the system notification the one the OS manages. `open` takes the reader to the event.
+ */
+export const showEventReminder = (reminder: EventReminder, open: (path: string) => void) =>
+  showReminder(reminder, open, '/assets/suite/calendar/images/logo.png')
 
 /**
  * Asks once for system notifications, the first time the user sets a
