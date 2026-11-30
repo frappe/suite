@@ -42,7 +42,6 @@ from suite.meet.api.recording import (
 from suite.meet.doctype.meet_recording.meet_recording import recording_storage_reservation_key
 from suite.meet.recording.callback_auth import CALLBACK_AUDIENCE, CALLBACK_TYPE, authenticate_callback
 from suite.meet.recording.ingest import (
-    InfrastructureFinalizationError,
     _upload_path,
     append_chunk,
     begin_upload,
@@ -476,7 +475,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         try:
             frappe.set_user("Guest")
             with (
-                patch("suite.meet.recording.ingest._validate_media", return_value={"duration_ms": 1000}),
                 patch("suite.meet.recording.ingest.frappe.enqueue") as enqueue,
                 patch("suite.meet.api.recording._publish_state") as publish_state,
             ):
@@ -594,15 +592,15 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
             self.assertEqual(finalization_status(recording.name), {"action": "wait"})
 
             with patch(
-                "suite.meet.recording.ingest._validate_media",
-                side_effect=InfrastructureFinalizationError("media_tool_unavailable", "ffprobe unavailable"),
+                "suite.meet.recording.ingest.drive.store_file",
+                side_effect=OSError("storage unavailable"),
             ):
                 self.assertEqual(process_upload(recording.name), {"status": "Processing"})
             recording.reload()
             self.assertEqual(recording.finalization_attempts, 1)
             self.assertEqual(recording.finalization_stage, "Pending")
             self.assertEqual(recording.finalization_failure_type, "infrastructure")
-            self.assertEqual(recording.finalization_failure_code, "media_tool_unavailable")
+            self.assertEqual(recording.finalization_failure_code, "publication_failed")
             self.assertIsNotNone(recording.finalization_next_retry_at)
 
             recording.db_set("finalization_next_retry_at", add_to_date(now_datetime(), seconds=-1))
@@ -642,8 +640,8 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
             with patch("suite.meet.recording.ingest.frappe.enqueue"):
                 complete_upload(recording.name, event_sequence=7)
             with patch(
-                "suite.meet.recording.ingest._validate_media",
-                side_effect=frappe.ValidationError("invalid media"),
+                "suite.meet.recording.ingest.drive.store_file",
+                side_effect=OSError("storage unavailable"),
             ):
                 process_upload(recording.name)
             recording.reload()
@@ -711,8 +709,7 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         append_chunk(recording.name, offset=0, chunk=content, chunk_sha256=digest)
         complete_upload(recording.name, event_sequence=7)
         try:
-            with patch("suite.meet.recording.ingest._validate_media", return_value={"duration_ms": 1000}):
-                result = process_upload(recording.name)
+            result = process_upload(recording.name)
             completed = frappe.get_doc("Meet Recording", recording.name)
             self.assertEqual(result["status"], "Partial")
             self.assertEqual(frappe.parse_json(completed.capture_gaps), [gap])
