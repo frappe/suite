@@ -1,6 +1,7 @@
 import type { Route } from "@playwright/test";
 import { expect, test } from "../../fixtures/test";
 import {
+	ageSuspectReport,
 	expectConverged,
 	expectSaved,
 	holdDocument,
@@ -74,7 +75,6 @@ test.describe("Writer collaboration", () => {
 		collaborator,
 		testApi,
 	}) => {
-		test.setTimeout(300_000);
 		// Only this browser fails to read one character, as an older browser might
 		function failOnSectionSign() {
 			const originalDecode = TextDecoder.prototype.decode;
@@ -91,6 +91,12 @@ test.describe("Writer collaboration", () => {
 			};
 		}
 
+		let reports = 0;
+		await owner.page.route(`**/api/suite/content/${node}/suspect`, async (route) => {
+			if (reports++ > 0) await ageSuspectReport(testApi, node);
+			await route.continue();
+		});
+
 		await owner.page.addInitScript(failOnSectionSign);
 		await openWriterDocument(owner.page, node);
 		await openWriterDocument(collaborator.page, node);
@@ -98,10 +104,10 @@ test.describe("Writer collaboration", () => {
 		await typeParagraph(collaborator.page, "Marked \u00a7 here");
 		await expectSaved(collaborator.page);
 
-		// Each failed open asks again, a minute apart, until three clean verdicts stop this tab
 		await expect(
 			owner.page.getByText("This document can't be edited in this browser version."),
-		).toBeVisible({ timeout: 240_000 });
+		).toBeVisible({ timeout: 20_000 });
+		expect(reports).toBe(3);
 		await expect(writerEditor(owner.page)).toHaveAttribute("contenteditable", "false");
 		await typeParagraph(collaborator.page, "Still saving");
 		await expectConverged(

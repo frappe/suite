@@ -1,6 +1,7 @@
 """Collab hooks for the Playwright suites: turn collaboration on, compact now, and read a log back."""
 
 import json
+from datetime import timedelta
 from typing import cast
 
 import frappe
@@ -8,7 +9,7 @@ import pycrdt
 from frappe.query_builder import Table
 from frappe.query_builder.functions import Coalesce, Count, Interval, Max
 from frappe.tests.utils import whitelist_for_tests
-from frappe.utils import CallbackManager
+from frappe.utils import CallbackManager, now_datetime
 
 from suite import content
 from suite.content import (
@@ -105,6 +106,15 @@ def age_copy(node: str) -> int:
 def trimmed_rev(node: str) -> int:
     """Answer the rev through which `node`'s edit rows may be gone."""
     return int(find_log(node)["trimmed_rev"])
+
+
+@whitelist_for_tests(methods=["POST"])
+def age_suspect_report(node: str) -> None:
+    """Move this document's report timestamp past the production throttle."""
+    doc_id = find_log(node)["id"]
+    doc = Table(table(writer_content.APP, "doc"))
+    cutoff = now_datetime() - timedelta(seconds=suspect.REPORT_EVERY_S + 1)
+    frappe.qb.update(doc).set(doc.suspect_reported_at, cutoff).where(doc.id == doc_id).run()
 
 
 @whitelist_for_tests(methods=["POST"])

@@ -80,6 +80,13 @@ export function compactNow(testApi: APIRequestContext, node: string) {
 	return callTestHook<CollabState>(testApi, "compact_now", node);
 }
 
+export async function ageSuspectReport(testApi: APIRequestContext, node: string): Promise<void> {
+	const response = await testApi.post("/api/method/suite.writer.content.e2e_api.age_suspect_report", {
+		form: { node },
+	});
+	await expect(response).toBeOK();
+}
+
 export function collabState(testApi: APIRequestContext, node: string) {
 	return callTestHook<CollabState>(testApi, "state", node);
 }
