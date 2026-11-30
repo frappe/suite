@@ -36,6 +36,15 @@ vi.mock('@/api', () => ({
 
 type Listener = (...args: unknown[]) => void
 
+const taps = vi.hoisted(() => new Set<(path: string) => void>())
+vi.mock('@/platform/pwa', () => ({
+  onNotificationOpened: (listener: (path: string) => void) => {
+    taps.add(listener)
+    return () => taps.delete(listener)
+  },
+}))
+const tap = (path: string) => taps.forEach((listener) => listener(path))
+
 const fakeSocket = () => {
   const manager: Record<string, Listener[]> = {}
   const events: Record<string, Listener[]> = {}
@@ -199,6 +208,20 @@ describe('useChangeSync keeps the lists up with the mail server', () => {
     await vi.advanceTimersByTimeAsync(15_000)
 
     expect(newMail).not.toHaveBeenCalled()
+  })
+
+  it('has every list read again when a tapped notification opens the app', async () => {
+    const socket = start()
+    await vi.advanceTimersByTimeAsync(0)
+    const changed = vi.fn()
+    socket.on('mail_changed', changed)
+
+    tap('/mail/account/ih/mailbox/a/t1')
+
+    expect(changed).toHaveBeenCalledOnce()
+    scope.stop()
+    tap('/mail/account/ih/mailbox/a/t2')
+    expect(changed).toHaveBeenCalledOnce()
   })
 
   it('asks less and less often while the server keeps failing, but keeps asking', async () => {

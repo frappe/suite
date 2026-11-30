@@ -3,6 +3,7 @@ import type { Socket } from 'socket.io-client'
 import { inject, onScopeDispose, provide, type InjectionKey } from 'vue'
 
 import { api, client } from '@/api'
+import { onNotificationOpened } from '@/platform/pwa'
 
 const SYNC_INTERVAL = 15_000
 const MAX_SYNC_INTERVAL = 5 * 60_000
@@ -14,6 +15,8 @@ export function useChangeSync(socket: Socket, serverUnavailable: () => boolean) 
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const stopped = () => disposed || serverUnavailable()
+  const hear = (event: string, ...args: unknown[]) =>
+    socket.listeners(event).forEach((listener) => listener(...args))
   const scheduleNext = () => {
     clearTimeout(timer)
     if (stopped()) return
@@ -35,8 +38,6 @@ export function useChangeSync(socket: Socket, serverUnavailable: () => boolean) 
       .then((found) => {
         failures = found.failed ? failures + 1 : 0
         if (heardLive && socket.connected) return
-        const hear = (event: string, ...args: unknown[]) =>
-          socket.listeners(event).forEach((listener) => listener(...args))
         if (found.new_mail_in.length) hear('new_mail_created', found.new_mail_in)
         if (found.changed) hear('mail_changed')
       })
@@ -58,10 +59,12 @@ export function useChangeSync(socket: Socket, serverUnavailable: () => boolean) 
   useEventListener(document, 'visibilitychange', syncUnlessFailing)
   useEventListener(window, 'online', syncUnlessFailing)
   socket.io.on('reconnect', syncUnlessFailing)
+  const stopFollowingTaps = onNotificationOpened(() => hear('mail_changed'))
   onScopeDispose(() => {
     disposed = true
     clearTimeout(timer)
     socket.io.off('reconnect', syncUnlessFailing)
+    stopFollowingTaps()
   })
   return sync
 }

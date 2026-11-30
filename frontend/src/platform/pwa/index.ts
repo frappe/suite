@@ -3,6 +3,7 @@ import { computed, readonly, ref, shallowRef, watch } from 'vue'
 import type { Session } from '@/platform/session'
 import { translate } from '@/platform/translation'
 
+import { notificationPathIn, notificationTargetIn } from './notification'
 import SPLASH_DEVICES from './splash-devices.json'
 
 declare global {
@@ -34,6 +35,7 @@ export function installPwa(
     },
     { immediate: true },
   )
+  followNotificationTaps(routes.open)
   session.onLogout(
     async () => {
       const push = await pushClient
@@ -43,6 +45,40 @@ export function installPwa(
     },
     { whileSignedIn: true },
   )
+}
+
+function followNotificationTaps(open: (path: string) => void): void {
+  if (!('serviceWorker' in navigator)) return
+  let followed: string | null = null
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const target = notificationTargetIn(event.data, window.location.origin)
+    if (!target) return
+    event.ports[0]?.postMessage('moving')
+    if (target.id === followed) return
+    followed = target.id
+    open(target.path)
+    notificationOpenedListeners.forEach((listener) => listener(target.path))
+  })
+}
+
+const notificationOpenedListeners = new Set<(path: string) => void>()
+
+export function onNotificationOpened(listener: (path: string) => void): () => void {
+  notificationOpenedListeners.add(listener)
+  return () => notificationOpenedListeners.delete(listener)
+}
+
+export async function closeNotifications(seen: (path: string) => boolean): Promise<void> {
+  if (!('serviceWorker' in navigator)) return
+  try {
+    const registration = await navigator.serviceWorker.getRegistration(PUSH_SERVICE_SCOPE)
+    for (const shown of (await registration?.getNotifications()) ?? []) {
+      const path = notificationPathIn(shown.data, window.location.origin)
+      if (path !== null && seen(path)) shown.close()
+    }
+  } catch (error) {
+    console.error('Failed to close notifications', error)
+  }
 }
 
 let pushClient: Promise<PushClient | null> | null = null
@@ -96,6 +132,7 @@ export interface InstallableApp {
 
 export interface PwaRoutes {
   path: () => string
+  open: (path: string) => void
   apps: readonly InstallableApp[]
 }
 
@@ -126,6 +163,7 @@ function onIos(): boolean {
 }
 
 export const PUSH_SERVICE_WORKER_URL = '/assets/suite/frontend/sw.js'
+const PUSH_SERVICE_SCOPE = '/assets/suite/frontend/'
 
 const PUSH_PROJECT = 'mail'
 
