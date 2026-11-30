@@ -223,6 +223,8 @@ import type {
   GetParticipantIdentitiesOutput,
   GetQuotaInput,
   GetQuotaOutput,
+  GetReadThreadsInput,
+  GetReadThreadsOutput,
   GetRecentThreadsFromInput,
   GetRecentThreadsFromOutput,
   GetReplyReminderInput,
@@ -9787,6 +9789,55 @@ export const operationSetMailsSeen: Validators<SetMailsSeenInput, SetMailsSeenOu
   },
   validateOutput(value: unknown): asserts value is SetMailsSeenOutput {
     assertSchema(value, { items: { type: 'string' }, type: 'array' }, 'set_mails_seen output')
+  },
+}
+
+export const operationGetReadThreads: Validators<GetReadThreadsInput, GetReadThreadsOutput> = {
+  validateInput(value: unknown): asserts value is GetReadThreadsInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          threads: { items: { $ref: '#/$defs/ThreadRef' }, title: 'Threads', type: 'array' },
+        },
+        required: ['threads'],
+        additionalProperties: false,
+        $defs: {
+          ThreadRef: {
+            properties: {
+              account: { title: 'Account', type: 'string' },
+              thread_id: { title: 'Thread Id', type: 'string' },
+            },
+            required: ['account', 'thread_id'],
+            title: 'ThreadRef',
+            type: 'object',
+          },
+        },
+      },
+      'get_read_threads input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetReadThreadsOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          ThreadRef: {
+            properties: {
+              account: { title: 'Account', type: 'string' },
+              thread_id: { title: 'Thread Id', type: 'string' },
+            },
+            required: ['account', 'thread_id'],
+            title: 'ThreadRef',
+            type: 'object',
+          },
+        },
+        items: { $ref: '#/$defs/ThreadRef' },
+        type: 'array',
+      },
+      'get_read_threads output',
+    )
   },
 }
 

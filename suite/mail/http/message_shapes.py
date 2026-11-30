@@ -322,3 +322,8 @@ class SubmissionDetail(Submission):
 class SubmissionPage(TypedDict):
     rows: list[Submission]
     total: int
+
+
+class ThreadRef(TypedDict):
+    account: str
+    thread_id: str

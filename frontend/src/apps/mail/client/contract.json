@@ -22449,6 +22449,87 @@
       "bytes": false
     },
     {
+      "id": "get_read_threads",
+      "kind": "query",
+      "publicName": "threads.read",
+      "page": null,
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.mail.get_read_threads",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "$defs": {
+          "ThreadRef": {
+            "properties": {
+              "account": {
+                "title": "Account",
+                "type": "string"
+              },
+              "thread_id": {
+                "title": "Thread Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "account",
+              "thread_id"
+            ],
+            "title": "ThreadRef",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "threads": {
+            "items": {
+              "$ref": "#/$defs/ThreadRef"
+            },
+            "title": "Threads",
+            "type": "array"
+          }
+        },
+        "required": [
+          "threads"
+        ],
+        "title": "ReadThreadsInput",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "ThreadRef": {
+            "properties": {
+              "account": {
+                "title": "Account",
+                "type": "string"
+              },
+              "thread_id": {
+                "title": "Thread Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "account",
+              "thread_id"
+            ],
+            "title": "ThreadRef",
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/ThreadRef"
+        },
+        "type": "array"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "move_mails",
       "kind": "mutation",
       "publicName": "messages.move",

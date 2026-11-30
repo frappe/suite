@@ -20,6 +20,7 @@ from suite.mail.http.message_shapes import (
     SubmissionPage,
     TabCount,
     ThreadPage,
+    ThreadRef,
     UnifiedThreadPage,
 )
 from suite.mail.http.shapes import AccountInput
@@ -138,6 +139,10 @@ class NamesInput(TypedDict):
 
 class SeenInput(IdsInput):
     seen: bool
+
+
+class ReadThreadsInput(TypedDict):
+    threads: list[ThreadRef]
 
 
 class FlagInput(IdsInput):
@@ -499,6 +504,7 @@ _OPERATIONS: tuple[
         None,
     ),
     (mail.set_mails_seen, "mutation", "messages.seen", SeenInput, list[str], None),
+    (mail.get_read_threads, "query", "threads.read", ReadThreadsInput, list[ThreadRef], None),
     (mail.move_mails, "mutation", "messages.move", MoveInput, type(None), None),
     (mail.file_mails, "mutation", "messages.file", FileInput, FiledResult, None),
     (mail.add_mails_to_mailbox, "mutation", "messages.addToFolder", FolderInput, type(None), None),

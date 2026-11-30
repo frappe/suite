@@ -1233,6 +1233,14 @@ const actPerAccount = (
 }
 
 const setThreadsSeen = (threads: Thread[], seen: boolean) => {
+  if (seen)
+    byAccount(threads).forEach(([account, rows]) =>
+      closeThreadNotifications(
+        router,
+        account,
+        rows.map((t) => t.thread_id),
+      ),
+    )
   const changed = threads.filter((t) => t.seen !== (seen ? 1 : 0))
   if (!changed.length) return
   const applySeen = (value: 0 | 1) => changed.forEach((t) => (t.seen = value))
