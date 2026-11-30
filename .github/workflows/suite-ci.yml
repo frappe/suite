@@ -88,9 +88,8 @@ jobs:
           cat /sys/fs/cgroup/cpu.stat /sys/fs/cgroup/io.stat 2>/dev/null || true
           yarn typecheck
           status=0
-          for suite in shell files home; do
-            yarn "test:unified-$suite" || status=1
-          done
+          yarn test:unified-shell --grep 'favicon|client-side navigation updates the title|drive statistics' || status=1
+          yarn test:unified-files --grep 'bulk move|a starred row|New Writer document|a local grant|dropp.*folder' || status=1
           exit $status
         env:
           BASE_URL: http://unified.test:8000

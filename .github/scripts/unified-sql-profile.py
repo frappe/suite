@@ -5,6 +5,7 @@ import functools as _ft
 import json as _json
 import time as _time
 from frappe.database.database import Database as _BaseDB
+from frappe.database.sqlite import database as _sqlite
 from frappe.database.sqlite.database import SQLiteDatabase as _SQLiteDB
 
 _probe = _cv.ContextVar("ci_probe", default=None)
@@ -23,13 +24,26 @@ def _timed_db(fn, name):
             sample[name] = sample.get(name, 0) + elapsed
             if name == "sql":
                 sample["queries"] = sample.get("queries", 0) + 1
-                if args and args[0] == "BEGIN IMMEDIATE":
+                if args and str(args[0]).startswith("BEGIN IMMEDIATE"):
                     sample["writer"] = sample.get("writer", 0) + elapsed
     return wrapped
 
 for _cls in [_BaseDB, _SQLiteDB]:
     _cls.execute_query = _timed_db(_cls.execute_query, "sql")
 _BaseDB.connect = _timed_db(_BaseDB.connect, "connect")
+_SQLiteDB.commit = _timed_db(_SQLiteDB.commit, "commit")
+
+_rewrite_query = _sqlite._modify_query
+def _profile_rewrite(query):
+    sample = _probe.get()
+    if sample is None:
+        return _rewrite_query(query)
+    started = _time.perf_counter_ns()
+    try:
+        return _rewrite_query(query)
+    finally:
+        sample["rewrite"] = sample.get("rewrite", 0) + _time.perf_counter_ns() - started
+_sqlite._modify_query = _profile_rewrite
 
 _wsgi = application
 def application(environ, start_response):
