@@ -1,4 +1,4 @@
-import { useIntersectionObserver } from '@vueuse/core'
+import { useEventListener, useIntersectionObserver } from '@vueuse/core'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import type { InfiniteQueryState } from '@/api'
@@ -11,14 +11,17 @@ export const PAGE_LENGTH = 25
 const MAX_PAGE_LENGTH = 100
 // The shortest a list row stands, in pixels, so a window sized by it never falls short of the view.
 const SHORTEST_ROW = 36
+// Conversations a row stands for, taken high: a stack folds three or more into one, and a busy
+// Inbox's 25 newest filled 622 px of rows, its 50 newest 657. Reading more costs the server little
+// (0.25 s for 25 rows, 0.26 s for 75, 0.31 s for 100); reading again costs a round trip.
+const CONVERSATIONS_PER_ROW = 3
 
 /**
- * Rows per window for a list as tall as `height`: enough to fill it with a quarter to spare, for the
- * conversations a stack folds into one row, in steps of PAGE_LENGTH. A list that fills the view at
- * once asks for no second window on the way in.
+ * Rows per window for a list as tall as `height`: enough to fill it though stacks fold them, in steps
+ * of PAGE_LENGTH. A list that fills the view at once asks for no second window on the way in.
  */
 export const pageLengthFor = (height: number): number => {
-  const rows = Math.ceil((height / SHORTEST_ROW) * 1.25)
+  const rows = Math.ceil((height / SHORTEST_ROW) * CONVERSATIONS_PER_ROW)
   return Math.min(Math.max(Math.ceil(rows / PAGE_LENGTH), 1) * PAGE_LENGTH, MAX_PAGE_LENGTH)
 }
 
@@ -27,6 +30,11 @@ export const pageLengthFor = (height: number): number => {
  * the list's query, and resizing the browser shouldn't read it again.
  */
 export const listPageLength = (): number => pageLengthFor(window.innerHeight)
+
+// Views of rows still below the reader when the next window is asked for, so it is in before they
+// reach the end: a window takes about 0.4 s, and a hard fling covers 4,000 px a second. Only on a
+// scroll: a list as it opens fills its view and asks for nothing more (see pageLengthFor).
+const READ_AHEAD_VIEWS = 4
 
 // Windows one fill episode may pull before it gives up (see topUpIfShort). Far more than any viewport
 // needs — the cap only catches the case where the fill can never succeed: every window absorbed into
@@ -210,6 +218,17 @@ export function usePaginatedThreads({
     {
       root: container,
     },
+  )
+  useEventListener(
+    container,
+    'scroll',
+    () => {
+      const el = container.value
+      if (!el || !hasMore.value || nextWindow || isFetching.value) return
+      const below = el.scrollHeight - el.scrollTop - el.clientHeight
+      if (below < el.clientHeight * READ_AHEAD_VIEWS) void loadMore()
+    },
+    { passive: true },
   )
   function topUpIfShort() {
     if (!visible.value || !hasMore.value || fillWindows >= MAX_FILL_WINDOWS) return

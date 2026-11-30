@@ -1,6 +1,6 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createApp, defineComponent, nextTick, reactive } from 'vue'
+import { createApp, defineComponent, h, nextTick, reactive } from 'vue'
 
 import { pageLengthFor, usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
 import type { Thread } from '@/apps/mail/types'
@@ -21,7 +21,10 @@ const listOnServer = () => {
       query.isFetching = true
       return new Promise<void>((resolve) => pending.push(resolve))
     },
-    fetchNext: async () => {},
+    nextReads: 0,
+    fetchNext: async () => {
+      query.nextReads += 1
+    },
   })
   const answer = async (rows: Thread[] = query.rows) => {
     query.rows = rows
@@ -50,12 +53,13 @@ const mountList = (
           openThreadID: () => open,
           onEdgeThread,
         })
-        return () => null
+        return () => h('div', { ref: 'mailList' })
       },
     }),
   )
-  app.mount(document.createElement('div'))
-  return { list, unmount: () => app.unmount() }
+  const root = document.createElement('div')
+  app.mount(root)
+  return { list, element: root.firstElementChild as HTMLElement, unmount: () => app.unmount() }
 }
 
 const row = (messages: string[]) =>
@@ -156,17 +160,55 @@ describe('usePaginatedThreads at the end of what is loaded', () => {
 
 describe('the rows a window holds', () => {
   it('fill a short view with the fewest a list asks for', () => {
-    expect(pageLengthFor(500)).toBe(25)
+    // 300 px holds 8 of the shortest rows; three conversations each, 25.
+    expect(pageLengthFor(300)).toBe(25)
   })
 
-  it('fill a tall view at once, with a quarter to spare for stacked rows', () => {
-    // 1,440 px holds 40 of the shortest rows; with a quarter more, 50.
-    expect(pageLengthFor(1440)).toBe(50)
-    // 2,000 px holds 56; with a quarter more, 70, so three windows' worth.
-    expect(pageLengthFor(2000)).toBe(75)
+  it('fill a view though stacks fold three conversations into a row', () => {
+    // 720 px holds 20 rows: 60 conversations, so three windows' worth.
+    expect(pageLengthFor(720)).toBe(75)
   })
 
   it('never ask for more than the server gives in one window', () => {
-    expect(pageLengthFor(10_000)).toBe(100)
+    expect(pageLengthFor(1440)).toBe(100)
+  })
+})
+
+describe('usePaginatedThreads as the reader scrolls', () => {
+  // A list 600 px tall over 6,000 px of rows, scrolled to `top`.
+  const scrollTo = (element: HTMLElement, top: number) => {
+    Object.defineProperties(element, {
+      clientHeight: { value: 600, configurable: true },
+      scrollHeight: { value: 6000, configurable: true },
+      scrollTop: { value: top, configurable: true },
+    })
+    element.dispatchEvent(new Event('scroll'))
+  }
+
+  it('asks for the next window while four views of rows are still below', async () => {
+    const server = listOnServer()
+    server.query.hasNext = true
+    const { element, unmount } = mountList(server)
+    await nextTick()
+
+    scrollTo(element, 3100)
+
+    expect(server.query.nextReads).toBe(1)
+    unmount()
+  })
+
+  it('asks for nothing while more is below, nor past the last window', async () => {
+    const server = listOnServer()
+    server.query.hasNext = true
+    const { element, unmount } = mountList(server)
+    await nextTick()
+
+    scrollTo(element, 2900)
+    expect(server.query.nextReads).toBe(0)
+
+    server.query.hasNext = false
+    scrollTo(element, 5400)
+    expect(server.query.nextReads).toBe(0)
+    unmount()
   })
 })
