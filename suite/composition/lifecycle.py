@@ -74,7 +74,6 @@ def after_install():
 
 
 def after_sync() -> None:
-    """Allow the Suite roles to use MCP on new installs, once fixtures exist."""
     from frappe.core.doctype.system_settings.system_settings import clear_system_settings_cache
 
     if not frappe.get_meta("System Settings").has_field("additional_mcp_roles"):
@@ -87,8 +86,6 @@ def after_sync() -> None:
         return
 
     settings.check_permission("write")
-    # The site can still be awaiting setup. Save the role rows without saving
-    # unrelated System Settings fields such as the site's language and time zone.
     for role in missing:
         settings.append("additional_mcp_roles", {"role": role}).db_insert()
     clear_system_settings_cache()
