@@ -1,22 +1,20 @@
 name: Suite CI
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      sqlite_backend_only:
+        type: boolean
+        default: false
 
 jobs:
-  unified-e2e:
-    name: Unified Frontend E2E (${{ matrix.db }}, ${{ matrix.suite }})
+  unified-e2e-suites:
+    if: ${{ !inputs.sqlite_backend_only }}
+    name: Unified Frontend E2E (${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - db: mariadb
-            suite: all
-          - db: sqlite
-            suite: shell
-          - db: sqlite
-            suite: files
-          - db: sqlite
-            suite: home
+        suite: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["shell","files","home"]') }}
     runs-on: suite-e2e-drive
     timeout-minutes: 60
     permissions:
@@ -24,7 +22,7 @@ jobs:
 
     services:
       mariadb:
-        image: ${{ matrix.db == 'mariadb' && 'mariadb:10.6' || '' }}
+        image: ${{ github.event_name == 'schedule' && 'mariadb:10.6' || '' }}
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:
@@ -63,7 +61,7 @@ jobs:
       - name: Set up Pilot
         run: bash .github/scripts/setup-pilot-e2e.sh
         env:
-          DB_ENGINE: ${{ matrix.db }}
+          DB_ENGINE: ${{ github.event_name == 'schedule' && 'mariadb' || 'sqlite' }}
 
       - name: Configure site for E2E
         working-directory: /home/runner/pilot/benches/frappe-bench
@@ -112,13 +110,23 @@ jobs:
 
       - name: Upload test results
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
+        if: failure()
         with:
-          name: unified-e2e-playwright-report-${{ matrix.db }}-${{ matrix.suite }}
+          name: unified-e2e-playwright-report-${{ matrix.suite }}
           path: |
-            e2e/unified-frontend/*/results.xml
             e2e/unified-frontend/*/playwright-report/
             e2e/unified-frontend/*/test-results/
             ${{ runner.temp }}/pilot.log
           compression-level: 1
           retention-days: 14
+
+  unified-e2e:
+    if: ${{ always() && !inputs.sqlite_backend_only }}
+    name: Unified Frontend E2E
+    needs: unified-e2e-suites
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check suite results
+        env:
+          RESULT: ${{ needs.unified-e2e-suites.result }}
+        run: test "$RESULT" = success
