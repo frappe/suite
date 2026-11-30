@@ -301,3 +301,5 @@ function main(): void {
 }
 
 main();
+
+// Source-only Docker cache benchmark.
