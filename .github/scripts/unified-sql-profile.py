@@ -63,6 +63,7 @@ def application(environ, start_response):
         print("CI_SQL_PROFILE " + _json.dumps(sample), flush=True)
         _probe.reset(token)
 
+import os as _os
 import sqlite3 as _sqlite3
 from frappe.database import database as _db_module
 _SQLiteDB.create_connection = _timed_db(_SQLiteDB.create_connection, "open")
@@ -85,6 +86,8 @@ class _ProfileCursor(_sqlite3.Cursor):
         sample = _probe.get()
         if sample is None or not sql.startswith("PRAGMA "):
             return super().execute(sql, *args, **kwargs)
+        if sql == "PRAGMA journal_mode=WAL" and _os.environ.get("CI_SKIP_REPEAT_WAL") == "1":
+            return self
         key = sql.split(' ', 1)[1].split('=', 1)[0].strip()
         started = _time.perf_counter_ns()
         try:
