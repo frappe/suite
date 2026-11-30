@@ -74,10 +74,12 @@
         @click="page(1)"
       />
     </div>
-    <!-- The page that moves with the finger: the weekday letters and the dates, the month as one. -->
+    <!-- The page that moves with the finger: the weekday letters and the dates, the month as one.
+         On a phone the months either side are drawn beside it, a gutter's width off, so the next
+         one comes in with the finger; out of reach of a tap and a screen reader until it lands. -->
     <div
       ref="dates"
-      class="grid grid-cols-7 gap-0.5"
+      class="relative"
       :class="touch && 'touch-pan-y'"
       :style="slideStyle"
       @touchstart="onTouchStart"
@@ -85,27 +87,41 @@
       @touchend="onTouchEnd"
       @touchcancel="onTouchCancel"
     >
-      <span
-        v-for="(letter, index) in weekdays"
-        :key="index"
-        class="pb-1 pt-1 text-center text-xs leading-tighter text-ink-gray-4"
+      <div
+        v-for="pane in panes"
+        :key="pane.offset"
+        class="grid grid-cols-7 gap-0.5"
+        :class="pane.offset ? 'absolute inset-x-0 top-0' : undefined"
+        :style="
+          pane.offset
+            ? { transform: `translateX(calc(${pane.offset} * (100% + ${GUTTER}px)))` }
+            : undefined
+        "
+        :inert="pane.offset !== 0 || undefined"
+        :aria-hidden="pane.offset !== 0 || undefined"
       >
-        {{ letter }}
-      </span>
-      <MonthDayCell
-        v-for="day in days"
-        :key="day.key"
-        :day="day"
-        :touch
-        @select="(picked) => emit('select', picked.date.toDate())"
-      />
+        <span
+          v-for="(letter, index) in weekdays"
+          :key="index"
+          class="pb-1 pt-1 text-center text-xs leading-tighter text-ink-gray-4"
+        >
+          {{ letter }}
+        </span>
+        <MonthDayCell
+          v-for="day in pane.days"
+          :key="day.key"
+          :day="day"
+          :touch
+          @select="(picked) => emit('select', picked.date.toDate())"
+        />
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
-import { computed, inject, nextTick, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, inject, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import MonthDayCell from '@/apps/calendar/components/MonthDayCell.vue'
 import { useEventDensity } from '@/apps/calendar/composables/useEventDensity'
@@ -161,12 +177,13 @@ const toToday = () => {
 }
 
 /**
- * The swipe: the month follows the finger, and let go far or fast enough it slides out that way
- * and the next month slides in from the other side. Only the month on the card is drawn, so the
- * one coming in is drawn once the one going is gone. Mostly sideways only (`createSwipeGesture`),
- * so the sheet still drags down.
+ * The swipe: the month follows the finger with its neighbour beside it, and let go far or fast
+ * enough the neighbour slides the rest of the way in and becomes the month on the card. Short of
+ * that it settles back. Mostly sideways only (`createSwipeGesture`), so the sheet still drags down.
  */
 const SLIDE_MS = 180
+/** The room between two months side by side: the card's own padding either side. */
+const GUTTER = 32
 const gesture = createSwipeGesture()
 const dates = useTemplateRef<HTMLElement>('dates')
 const slide = reactive({ dx: 0, moving: false })
@@ -191,6 +208,8 @@ const slideTo = (dx: number, then?: () => void) => {
   }, SLIDE_MS)
 }
 const width = () => dates.value?.clientWidth || window.innerWidth
+/** How far one month stands from the next. */
+const pageWidth = () => width() + GUTTER
 
 const onTouchStart = (e: TouchEvent) => {
   const touch = e.touches[0]
@@ -211,15 +230,12 @@ const onTouchEnd = (e: TouchEvent) => {
   const offset = touch ? gesture.end(touch.screenX, performance.now(), width()) : null
   heading.value = offset ?? 0
   if (offset === null) return slide.dx && slideTo(0)
-  slideTo(-offset * width(), () => {
+  slideTo(-offset * pageWidth(), () => {
+    // The neighbour is where the card's month was: it becomes that month, and the track goes home
+    // under it in the same frame, unseen.
     heading.value = 0
     page(offset)
-    // In from the far side: drawn there first, unseen, then home.
-    slide.dx = offset * width()
-    void nextTick(() => {
-      void dates.value?.offsetWidth
-      slideTo(0)
-    })
+    slide.dx = 0
   })
 }
 const onTouchCancel = () => {
@@ -238,16 +254,24 @@ const selectedKey = computed(() =>
 // the view is anchored on, the one paging moves and a tap here replaces, and a
 // card that showed it in some views and not others left the reader to work out
 // which kind of view they were in before reading the card.
-const { events } = useEventDensity(
-  () => viewed.value.month,
-  () => viewed.value.year,
-  (calendar) => props.calendarColor(calendar),
-)
-
-const days = monthDays(
-  () => viewed.value.month,
-  () => viewed.value.year,
-  () => events.value,
-  () => selectedKey.value,
-)
+const monthAt = (offset: number) => {
+  const date = new Date(viewed.value.year, viewed.value.month + offset, 1)
+  return { month: date.getMonth(), year: date.getFullYear() }
+}
+// The month on the card, and on a phone the ones either side of it, which a swipe brings in.
+const panes = [0, -1, 1].flatMap((offset) => {
+  if (offset && !props.touch) return []
+  const { events } = useEventDensity(
+    () => monthAt(offset).month,
+    () => monthAt(offset).year,
+    (calendar) => props.calendarColor(calendar),
+  )
+  const days = monthDays(
+    () => monthAt(offset).month,
+    () => monthAt(offset).year,
+    () => events.value,
+    () => selectedKey.value,
+  )
+  return [reactive({ offset, days })]
+})
 </script>

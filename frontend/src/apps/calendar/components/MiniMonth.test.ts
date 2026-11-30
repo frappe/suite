@@ -31,7 +31,7 @@ function mountPicker() {
     app.unmount()
     root.remove()
   }
-  const dates = root.querySelector<HTMLElement>('.grid.touch-pan-y')!
+  const dates = root.querySelector<HTMLElement>('div.relative.touch-pan-y')!
   Object.defineProperty(dates, 'clientWidth', { value: 350 })
   const touch = (type: string, x: number) =>
     dates.dispatchEvent(
