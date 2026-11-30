@@ -17,9 +17,6 @@ from suite.utils.dt import parse_iso_datetime, utcnow
 if TYPE_CHECKING:
     from suite.calendar.api import EventSearchFilters
 
-# How many of a yearly event's occurrences a search answers with, nearest today first, and how
-# far ahead it looks for them: what the mail server's series get (the API's RECURRENCE_INSTANCES
-# and RECURRENCE_HORIZON_YEARS), so a birthday reads in a search the way a standup does.
 SEARCH_INSTANCES = 3
 SEARCH_HORIZON_YEARS = 3
 

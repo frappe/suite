@@ -6,7 +6,6 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { followRouteAccount } from '@/apps/calendar/router'
 import { userStore } from '@/apps/calendar/stores/user'
 
-// Two calendar accounts the reader works in. Nothing else is asked of the server here.
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
   return {
@@ -34,8 +33,6 @@ beforeEach(() => {
 })
 afterEach(() => app?.unmount())
 
-// The calendar's month route under a layout that follows the route's account, as
-// CalendarLayout does.
 const calendarAt = async (path: string) => {
   const page = { render: () => null }
   const layout = defineComponent({

@@ -62,7 +62,6 @@ class UnitTestOccurrences(UnitTestCase):
         )
 
     def test_nothing_before_the_series_began(self):
-        # a work anniversary has no year nought: the first one is where it starts
         days = occurrences(self.event(datetime(2027, 3, 1)), datetime(2025, 1, 1), datetime(2027, 12, 31))
         self.assertEqual(days, [date(2027, 3, 1)])
 
@@ -71,7 +70,6 @@ class UnitTestOccurrences(UnitTestCase):
         self.assertEqual(yearly_occurrence("02-29", 2028), date(2028, 2, 29))
 
     def test_a_leap_day_anchored_on_the_28th_comes_back_on_the_29th(self):
-        # anchored in 2027, which has no 29 February; 2028 has one, and it belongs there
         leap_day = self.event(datetime(2027, 2, 28), month_day="02-29")
         self.assertEqual(
             occurrences(leap_day, datetime(2027, 1, 1), datetime(2028, 12, 31)),
@@ -79,8 +77,6 @@ class UnitTestOccurrences(UnitTestCase):
         )
 
     def test_a_window_holding_the_28th_asks_for_the_29th_too(self):
-        # 2027 has no 29 February, so a window over it never names that day — but the events
-        # that fall back onto the 28th are stored against it
         days = external._days_between(datetime(2027, 2, 27), datetime(2027, 3, 1))
         self.assertEqual(days, ["02-27", "02-28", "02-29", "03-01"])
 
@@ -95,8 +91,6 @@ class UnitTestOccurrences(UnitTestCase):
         self.assertEqual(days, ["01-01", "01-02", "12-30", "12-31"])
 
     def test_a_window_of_any_length_is_every_day_there_is_at_most(self):
-        # the calendar app asks for five months at a time; a year, or ten, is still one query
-        # for the days the window holds, and there are only so many of those
         self.assertEqual(len(external._days_between(datetime(2026, 3, 1), datetime(2026, 7, 31))), 153)
         a_year = external._days_between(datetime(2025, 3, 1), datetime(2026, 3, 1))
         ten_years = external._days_between(datetime(2020, 1, 1), datetime(2029, 12, 31))
@@ -133,7 +127,6 @@ class IntegrationTestExternalCalendars(IntegrationTestCase):
         [row] = external.calendar_rows(self.user)
         self.assertEqual(row["_name"], "India 2026")
         self.assertEqual(row["color"], "#123456")
-        # nobody writes to these here: what they say is the source's to change
         self.assertEqual((row["may_write_all"], row["may_delete"]), (0, 0))
         self.assertEqual(row["account"], external.EXTERNAL_ACCOUNT)
         self.assertEqual(external.calendar_rows(self.stranger), [])
@@ -168,7 +161,6 @@ class IntegrationTestExternalCalendars(IntegrationTestCase):
         external_store.replace_events(self.calendar, [BIRTHDAY])
         external_store.replace_assignments(self.calendar, [self.user])
 
-        # stored once, anchored in 2026
         self.assertEqual(frappe.db.count("External Calendar Event", {"calendar": self.calendar}), 1)
         self.assertEqual(
             frappe.db.get_value("External Calendar Event", {"calendar": self.calendar}, "month_day"),
@@ -196,7 +188,6 @@ class IntegrationTestExternalCalendars(IntegrationTestCase):
         [in_2029] = external.events_in_window(self.user, "2029-05-01", "2029-05-31")
         self.assertEqual(in_2029["start"], "2029-05-01T00:00:00")
 
-        # moved by hand, it moves in every year, and leaves the day it was on
         founders_day.update({"starts_on": "2026-06-15 00:00:00", "ends_on": "2026-06-16 00:00:00"})
         founders_day.save()
         self.assertEqual(external.events_in_window(self.user, "2029-05-01", "2029-05-31"), [])
@@ -204,7 +195,6 @@ class IntegrationTestExternalCalendars(IntegrationTestCase):
         self.assertEqual(moved["start"], "2029-06-15T00:00:00")
 
     def test_a_leap_day_anchored_on_the_28th_stays_a_leap_day_when_edited(self):
-        # born on 29 February, and the source's first year with them has no such day
         leap_day = {
             "uid": "birthday-EMP-29",
             "title": "Leap day birthday",
@@ -299,7 +289,6 @@ class IntegrationTestExternalCalendars(IntegrationTestCase):
     def test_one_calendar_per_thing_the_source_has(self):
         again = external_store.upsert_calendar("Test Source", "holidays:India 2026", "India 2026 (renamed)")
         self.assertEqual(again, self.calendar)
-        # the name and colour follow the source on every run, not only the day it was made
         self.assertEqual(
             frappe.db.get_value("External Calendar", self.calendar, "calendar_name"),
             "India 2026 (renamed)",
@@ -314,7 +303,7 @@ class IntegrationTestExternalCalendars(IntegrationTestCase):
 
         twin = frappe.new_doc("External Calendar")
         twin.update({"source": "Test Source", "source_key": "holidays:India 2026", "calendar_name": "Twin"})
-        twin.flags.ignore_validate = True  # as the loser of a race arrives: past the check
+        twin.flags.ignore_validate = True
         self.assertRaises(frappe.UniqueValidationError, twin.insert, ignore_permissions=True)
 
     def test_the_loser_of_a_race_reads_back_the_calendar_it_lost_to(self):
@@ -323,13 +312,9 @@ class IntegrationTestExternalCalendars(IntegrationTestCase):
 
         key = "holidays:Kerala 2026"
         winner = self.second_connection()
-        # what set-up wrote holds locks the other run would queue behind; this race is between
-        # two runs that have each written nothing yet
         frappe.db.rollback()
 
         def the_other_run_wins(_calendar: ExternalCalendar) -> None:
-            # the other run commits its calendar after this one looked and found none, and
-            # while this transaction still reads from the snapshot it took before
             winner.sql(
                 """insert into `tabExternal Calendar`
                 (name, source, source_key, calendar_name, site_wide, creation, modified, owner,
@@ -343,15 +328,10 @@ class IntegrationTestExternalCalendars(IntegrationTestCase):
             try:
                 again = external_store.upsert_calendar("Test Source", key, "Kerala 2026")
             except frappe.QueryDeadlockError:
-                # a server keeping snapshot isolation (MariaDB 11.6 on) refuses to read a row
-                # committed after the snapshot, as a deadlock; a background job is retried on
-                # one, in a fresh transaction, as here
                 frappe.db.rollback()
                 again = external_store.upsert_calendar("Test Source", key, "Kerala 2026")
 
         self.assertEqual(again, "race-winner")
-        # and the one that lost was not stored. Read locking, as the store does: a plain read
-        # still answers from the snapshot taken before the winner committed, and finds none
         stored = frappe.db.get_values(
             "External Calendar",
             {"source": "Test Source", "source_key": key},
@@ -404,7 +384,6 @@ class IntegrationTestExternalCalendars(IntegrationTestCase):
         external_store.upsert_calendar("Test Source", "holidays:India 2026", "India 2026", site_wide=True)
         external_store.replace_assignments(self.calendar, [self.user])
 
-        # the source states it on every run, and one that stops saying so is believed
         external_store.upsert_calendar("Test Source", "holidays:India 2026", "India 2026")
 
         self.assertEqual(external.calendar_rows(self.stranger), [])
@@ -437,7 +416,6 @@ class IntegrationTestExternalCalendarsInTheApp(IntegrationTestCase):
         external_store.replace_events(self.calendar, [HOLIDAY])
         external_store.replace_assignments(self.calendar, [self.user])
 
-        # no mail server here: the account has no calendars, events or addresses of its own
         for name, answer in (("_with_shared", []), ("ensure_default_alerts", None), ("_own_emails", set())):
             patcher = patch.object(api, name, return_value=answer)
             patcher.start()

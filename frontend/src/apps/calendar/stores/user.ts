@@ -13,7 +13,6 @@ import { useSession } from '@/platform/session'
 type UserAccount = NonNullable<OutputOf<typeof api.mail.account.get>>['accounts'][number]
 type ParticipantIdentity = OutputOf<typeof api.mail.participantIdentities.list>[number]
 const ACCOUNT_STORAGE_KEY = 'mail-account-id'
-// How long a form opened outside Calendar waits for what it reads before it opens on what has come.
 const FORM_LOAD_WAIT_MS = 10_000
 export const userStore = defineStore('calendar-user', () => {
   const accountId = ref('')
@@ -21,20 +20,17 @@ export const userStore = defineStore('calendar-user', () => {
   const resolveAccount = (accounts?: readonly UserAccount[], routeAccountId?: string) => {
     if (!accounts?.length) return
 
-    // 1. Route param
     if (routeAccountId && accounts.some((a) => a.id === routeAccountId)) {
       if (routeAccountId !== accountId.value) setAccount(routeAccountId)
       return
     }
 
-    // 2. localStorage
     const localId = preferredAccountId()
     if (localId && accounts.some((a) => a.id === localId)) {
       if (localId !== accountId.value) setAccount(localId)
       return
     }
 
-    // 3. Personal account fallback
     if (accountId.value) return
     const personalId = accounts.find((a) => a.is_personal)?.id
     if (personalId) setAccount(personalId)
@@ -90,7 +86,6 @@ export const userStore = defineStore('calendar-user', () => {
         ? cal
         : {
             ...cal,
-            // Drawn once the reader ticks it: a shared calendar starts unticked.
             visible: sharedVisibility.value[cal.name] ?? 0,
           },
     ),
@@ -108,13 +103,8 @@ export const userStore = defineStore('calendar-user', () => {
     },
   })
 
-  // Showing or hiding a calendar is its own `isVisible`, which the mail server only lets
-  // someone who can write to it change — so a calendar shared read-only is shown or hidden in
-  // this browser instead. Kept only where the reader made a choice; the rest stay unticked.
   const sharedVisibility = useStorage<SharedVisibility>('calendar-shared-visibility', {})
 
-  // An earlier build kept the hidden ones as a list. It is folded in with the first calendar
-  // list that arrives, before anything is drawn, so nobody's shared calendars vanish.
   const LEGACY_HIDDEN_KEY = 'calendar-hidden-shared'
   watch(
     () => calendarQuery.data,
@@ -123,16 +113,12 @@ export const userStore = defineStore('calendar-user', () => {
       if (!rows || legacy === null) return
       try {
         sharedVisibility.value = carriedVisibility(rows, JSON.parse(legacy), sharedVisibility.value)
-      } catch {
-        // nothing readable under the old key, so nothing to carry
-      }
+      } catch {}
       localStorage.removeItem(LEGACY_HIDDEN_KEY)
     },
     { flush: 'sync', immediate: true },
   )
 
-  // The calendars as select options, keyed by `account|id`, each in the colour it is drawn in.
-  // A calendar shared from another account names that account beneath.
   const calendarOptions = computed(() => {
     const accounts: UserAccount[] = userResource.data?.all_accounts ?? []
     return (calendars.data ?? []).map((cal) => ({
@@ -148,8 +134,6 @@ export const userStore = defineStore('calendar-user', () => {
     }))
   })
 
-  // One account's calendars, keyed by their bare id, for what works on a single account:
-  // import and export.
   const accountCalendarOptions = (account: string) =>
     calendarOptions.value
       .filter((option) => option.account === account)
@@ -158,10 +142,6 @@ export const userStore = defineStore('calendar-user', () => {
         value: option.value.split('|')[1],
       }))
 
-  // The organizer of a new event. Invites go out as mail from the organizer's address,
-  // so only a participant identity that is also a mail identity qualifies. Among those
-  // the one flagged default wins, else the first. Undefined until both lists have
-  // loaded, or when no address is on both.
   const organizerIdentity = computed<ParticipantIdentity | undefined>(() => {
     const sendable = new Set<string>((identities.data ?? []).map((i: { email: string }) => i.email))
     const candidates: ParticipantIdentity[] = (participantIdentities.data ?? []).filter((i) =>
@@ -170,9 +150,6 @@ export const userStore = defineStore('calendar-user', () => {
     return candidates.find((i) => i.default) ?? candidates[0]
   })
 
-  // What the event form reads, loaded for a form opened outside Calendar, where no route guard has
-  // asked for any of it: the account, then its identities and calendars. Resolves once each has
-  // answered, loaded or not, or has taken too long to wait for.
   const loadForEventForm = async () => {
     if (userQuery.data === undefined) await loadUser().catch(() => undefined)
     resolveAccount(userData.value?.accounts)

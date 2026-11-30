@@ -134,6 +134,7 @@ test('strict apps reject pre-existing ordinary comments while preserving directi
     'frontend/src/apps/slides/types.js':
       '/** @type {number} */\nexport const count = 1\n// Existing Slides prose\n',
     'frontend/src/apps/slides/example.test.ts': '// @vitest-environment node\nexport {}\n',
+    'suite/calendar/example.py': '# Existing Calendar prose\nx = 1\n',
     'suite/other/example.py': '# Existing prose\nx = 1\n',
   })
 
@@ -142,11 +143,13 @@ test('strict apps reject pre-existing ordinary comments while preserving directi
   assert.equal(
     result.stderr.trim(),
     'frontend/src/apps/slides/types.js:3: code comments are prohibited in Slides\n' +
+      'suite/calendar/example.py:1: code comments are prohibited in Calendar\n' +
       'suite/meet/example.py:2: code comments are prohibited in Meet',
   )
 
   repo.write('suite/meet/example.py', '# Copyright (c) 2026, Frappe and contributors\nx = 1\n')
   repo.write('frontend/src/apps/slides/types.js', '/** @type {number} */\nexport const count = 1\n')
+  repo.write('suite/calendar/example.py', 'x = 1\n')
   const clean = repo.run('check')
   assert.equal(clean.status, 0, clean.stderr)
 })

@@ -1,10 +1,5 @@
 <template>
-  <!-- The phone's search: a page of its own where the calendar would be, not the palette
-	     raised over it. The view owns the results and the sheet; this owns the asking — the
-	     field, the filters, and the list — and hands a tap on a row back up, so a result
-	     opens where it was found rather than by leaving for a view. -->
   <div class="flex min-h-0 flex-1 flex-col">
-    <!-- The same 56px row the calendar's own header keeps, so the two pages sit level. -->
     <div class="flex h-14 shrink-0 items-center gap-2 border-b border-outline-gray-1 px-3">
       <span class="lucide-search size-4 shrink-0 text-ink-gray-6" aria-hidden="true" />
       <input
@@ -28,7 +23,6 @@
       />
     </div>
 
-    <!-- What is narrowed, as the palette draws it, since it is the same filter. -->
     <CalendarFilterBadges
       v-if="!showFilters"
       :badges="badges"
@@ -38,8 +32,6 @@
       @clear="emit('clearFilters')"
     />
 
-    <!-- The panel takes the list's place while it is open: a form and the results it has
-		     not run yet are two answers to the same question. -->
     <CalendarFilterPanel
       v-if="showFilters"
       :filter="filter"
@@ -49,18 +41,11 @@
     />
 
     <div v-else class="min-h-0 flex-1 overflow-y-auto">
-      <!-- The palette's own empty state, to the class and the words — frappe-ui's
-			     CommandPaletteEmpty draws it, but only inside a palette, which this page is
-			     not. The region is mounted whether or not it holds a message, for the reason
-			     the library gives: a status region that appears with its first message is
-			     announced by some readers and not by others. -->
       <div role="status">
         <div v-if="emptyMessage" class="px-4.5 py-8 text-center text-base text-ink-gray-6">
           {{ emptyMessage }}
         </div>
       </div>
-      <!-- The same row the palette lists a result as, with the row of the open sheet held on
-			     its ground so the reader can see which one they are reading about. -->
       <button
         v-for="row in rows"
         :key="row.id + (row.recurrence_id ?? '')"
@@ -94,11 +79,9 @@ import type {
 import { sameEvent, type EventIdentity } from '@/apps/calendar/utils/eventIdentity'
 
 const props = defineProps<{
-  /** The words asked, as the URL carries them — the view owns them, so Back restores them. */
   query: string
   rows: any[]
   searching: boolean
-  /** Whether anything has been asked at all, words or a filter, so an empty list can say why. */
   asked: boolean
   filter: CalendarSearchFilter
   badges: CalendarFilterBadge[]
@@ -117,8 +100,6 @@ const emit = defineEmits<{
 const field = ref<HTMLInputElement | null>(null)
 onMounted(() => field.value?.focus())
 
-// The field's text is the URL's; typing writes it up, and the URL writes it back — a Back
-// that restores the search restores the field with it.
 const text = ref(props.query)
 watch(
   () => props.query,
@@ -140,9 +121,6 @@ const editFilter = (key: string) => {
   fieldToFocus.value = key
   showFilters.value = true
 }
-// Returning to the field is the way back to the results from the panel — a tap on it closes
-// the panel above, and typing does the same here, which also covers the words arriving from
-// the URL rather than the keyboard (Back restoring a search while the panel is up).
 watch(text, async () => {
   if (!showFilters.value) return
   showFilters.value = false
@@ -150,11 +128,8 @@ watch(text, async () => {
   field.value?.focus()
 })
 
-/** Whether a row is the event the sheet is showing — see `sameEvent` for why not by row id. */
 const isOpen = (row: any) => sameEvent(props.openEvent, row)
 
-// What the list says when it has no rows, in the palette's own words: what is being searched
-// for is quoted back, so "nothing" is plainly about that and not about the calendar.
 const emptyMessage = computed(() => {
   if (props.rows.length) return ''
   if (!props.asked) return __('Search events by name, organizer, or attendees.')

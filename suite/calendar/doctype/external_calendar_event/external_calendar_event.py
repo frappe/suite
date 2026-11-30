@@ -9,7 +9,6 @@ import frappe
 from frappe.model.document import Document
 from frappe.utils import get_datetime
 
-# A 29 February repeat anchored in a year without one is stored against the 28th, and says so.
 LEAP_DAY = "02-29"
 
 
@@ -44,8 +43,6 @@ class ExternalCalendarEvent(Document):
         self.name = str(uuid7())
 
     def validate(self) -> None:
-        # Written here as well as by the store, which writes past this: an event entered or
-        # moved in Desk is drawn on the day it now says.
         self.repeats = self.repeats or ""
         self.month_day = month_day_of(get_datetime(self.starts_on), self.repeats, self.month_day)
 

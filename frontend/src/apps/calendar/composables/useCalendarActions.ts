@@ -7,12 +7,6 @@ import { raiseToast } from '@/apps/calendar/utils'
 import { isDeletableCalendar, type CalendarRow } from '@/apps/calendar/utils/calendars'
 import { translate as __ } from '@/platform/translation'
 
-/**
- * What can be done to a calendar, for the two places that list them: the sidebar
- * and the Calendars settings tab (the phone's only way in). The caller renders
- * CalendarModal on `showEdit` and DeleteCalendarModal on `showDelete`, both for
- * `selected`.
- */
 export const useCalendarActions = () => {
   const store = userStore()
 
@@ -29,8 +23,6 @@ export const useCalendarActions = () => {
     raiseToast(__('Default calendar changed'))
   }
 
-  // Shown at once and saved behind: a toggle that waited on the server would feel broken,
-  // and one that failed puts the calendar back as it was.
   const toggleVisible = (calendar: CalendarRow) => {
     const visible = calendar.visible ? 0 : 1
     calendar.visible = visible
@@ -56,8 +48,6 @@ export const useCalendarActions = () => {
     showEdit.value = true
   }
 
-  // A calendar shared read-only can't be renamed or recoloured, and is no place for new
-  // events and invitations to land.
   const canEdit = (calendar: CalendarRow) => !!calendar.may_write_all
 
   const menuOptions = (calendar: CalendarRow) => [
@@ -85,13 +75,11 @@ export const useCalendarActions = () => {
     },
   ]
 
-  // Delete pressed in the edit dialog, which gives way to the question
   function deleteSelected() {
     showEdit.value = false
     showDelete.value = true
   }
 
-  // With nothing to offer, the options button is left out rather than opening an empty menu.
   const hasMenuOptions = (calendar: CalendarRow) =>
     menuOptions(calendar).some((option) => !option.condition || option.condition())
 

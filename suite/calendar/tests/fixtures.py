@@ -3,7 +3,6 @@
 
 """What the calendar tests hand a store or a sync, stated once."""
 
-# A day off, as a source states one to the external store.
 HOLIDAY = {
     "uid": "holiday-India 2026-2026-10-02",
     "title": "Gandhi Jayanti",
@@ -12,7 +11,6 @@ HOLIDAY = {
     "all_day": True,
 }
 
-# A birthday, which a source states once and the calendar draws in every year from its first.
 BIRTHDAY = {
     "uid": "birthday-EMP-1",
     "title": "Akash Tom's birthday",

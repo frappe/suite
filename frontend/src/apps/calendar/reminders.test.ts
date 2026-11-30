@@ -25,7 +25,6 @@ vi.mock('frappe-ui', async (importOriginal) => ({
   },
 }))
 
-/** The site's socket.io server, as the browser's one shell connection sees it. */
 class ServerSocket implements SocketLike {
   private handlers = new Map<string, Set<(...args: unknown[]) => void>>()
   on(event: string, handler: (...args: unknown[]) => void) {
@@ -50,7 +49,6 @@ const reminder = {
   path: '/calendar/event/ev-1',
 }
 
-/** A signed-in reader, with or without Calendar (the `jmap` capability). */
 async function signIn(hasCalendar: boolean) {
   const account = { id: 'ann@example.com', capabilities: { jmap: hasCalendar } }
   const session = createSession(fromPartial<Transport>({ request: async () => account }))

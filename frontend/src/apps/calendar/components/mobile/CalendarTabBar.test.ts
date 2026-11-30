@@ -8,8 +8,6 @@ const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehor
 
 const calls = vi.hoisted(() => ({ sheets: fromPartial<string[]>([]) }))
 
-// Unit tests alias frappe-ui to a stub. The bar and its items are the real
-// components here, so a wrong prop name fails the test.
 vi.mock('frappe-ui', async (original) => {
   const { defineComponent, h } = await import('vue')
   return {

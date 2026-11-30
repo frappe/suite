@@ -119,8 +119,6 @@ function makeInput(): InputOf<typeof api.mail.calendar.export> {
       .map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])
       .filter(([, v]) => Boolean(v)),
   )
-  // The date pickers give local days; the API listens UTC, so send the day's bounds
-  // in the user's zone or the first/last hours of the range get cut off.
   if (typeof cleanedFilter.after === 'string' && cleanedFilter.after)
     cleanedFilter.after = utcDayStart(cleanedFilter.after)
   if (typeof cleanedFilter.before === 'string' && cleanedFilter.before)

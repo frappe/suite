@@ -1,13 +1,4 @@
 <template>
-  <!-- What is narrowed, as badges, under the query line of the palette and the phone's page
-	     alike. The whole badge is the way back to the field that set it: the panel opens with
-	     that field already open. The pill itself takes the press, so the hover ground is the
-	     shape the reader is pointing at rather than the words inside it — the ✕ stops the press
-	     from reaching here and removes instead.
-
-	     A <span> rather than a <button>, for the reason mail's badge gives: a button brings its
-	     own box and centres what is in it, which laid the label out unlike the plain text beside
-	     it and clipped its first letter. -->
   <div
     v-if="badges.length"
     class="relative flex shrink-0 flex-wrap items-center gap-1.5 py-2"
@@ -36,9 +27,6 @@
         <span class="lucide-x size-3" aria-hidden="true" />
       </button>
     </span>
-    <!-- Clear-all: a word on the phone, in the row after the last chip, where there is no
-		     tooltip to say what an × does and chips wrap, so a corner is on one of their lines
-		     or none. In the palette, the × pinned to the corner that mail's own row pins it to. -->
     <Button
       variant="ghost"
       size="sm"
@@ -63,7 +51,6 @@ import type {
 
 defineProps<{
   badges: CalendarFilterBadge[]
-  /** The phone's page: clear-all as a word after the chips rather than an × in the corner. */
   clearAsWord?: boolean
 }>()
 

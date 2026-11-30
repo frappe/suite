@@ -28,8 +28,6 @@ describe('serverEventId', () => {
 })
 
 describe('sameEvent', () => {
-  // What the search returns for a one-off, and what the grid's window holds for the same
-  // event — the pair that made a search row never read as the open one.
   const searched = { account: 'ih', event_id: 'lw', recurrence_id: null }
   const onTheGrid = { account: 'ih', event_id: 'eaaaalw', master_id: 'lw', recurrence_id: null }
 

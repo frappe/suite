@@ -11,7 +11,6 @@ interface MenuOption {
   onClick: () => void
 }
 
-/** What the page's fakes share with the tests. */
 interface Fakes {
   save: Mock
   failureToast: Mock
@@ -59,7 +58,6 @@ vi.mock('@/apps/calendar/utils', async (original) => ({
   raiseToast: vi.fn(),
 }))
 vi.mock('@/apps/calendar/utils/color', () => ({ eventColor: () => 'green' }))
-// Stands in for the edit dialog: says which calendar it is open on, and has its Delete button
 vi.mock('@/apps/calendar/components/Modals/CalendarModal.vue', () => ({
   default: defineComponent({
     props: { modelValue: Boolean, calendar: { type: Object, default: undefined } },
@@ -78,7 +76,6 @@ vi.mock('@/apps/calendar/components/Modals/CalendarModal.vue', () => ({
     },
   }),
 }))
-// Lists what the menu offers beside its button, as the real one does once opened
 vi.mock('@/platform/feedback', () => ({
   Dropdown: defineComponent(
     (props: { options: MenuOption[] }, { slots }) =>
@@ -93,7 +90,6 @@ vi.mock('@/platform/feedback', () => ({
   ),
   failureLine: (error: Error | null) => error?.message,
 }))
-// Stands in for the question asked before a calendar is deleted: says which calendar it asks about
 vi.mock('@/apps/calendar/components/Modals/DeleteCalendarModal.vue', () => ({
   default: defineComponent({
     props: { modelValue: Boolean, calendar: { type: Object, default: undefined } },
@@ -145,7 +141,6 @@ vi.mock('frappe-ui', () => ({
       return () => h('button', props.label)
     },
   }),
-  // A dialog's own buttons, such as a small form's Save, follow what is in it
   Dialog: defineComponent({
     props: {
       open: Boolean,
@@ -192,9 +187,7 @@ vi.mock('frappe-ui', () => ({
   }),
 }))
 
-/** The words as they are shown, with what they name filled in. */
 function shown(message: string, named?: unknown) {
-  // What is named comes as a list, or as nothing
   const values = [named].flat()
 
   return message.replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)]))
@@ -210,7 +203,6 @@ function mount() {
   return root
 }
 
-/** Presses the button called `label` in `within`. */
 async function press(within: HTMLElement, label: string) {
   const button = Array.from(within.querySelectorAll('button')).find(
     (candidate) => candidate.textContent === label,
@@ -219,7 +211,6 @@ async function press(within: HTMLElement, label: string) {
   await nextTick()
 }
 
-/** Opens Invite addresses: the dialog that lists them. */
 async function openAddresses(root: HTMLElement) {
   const row = Array.from(root.querySelectorAll('section')).find((section) =>
     section.textContent.startsWith('Invite addresses'),
@@ -229,12 +220,10 @@ async function openAddresses(root: HTMLElement) {
   return requireTestElement(root.querySelector('dialog'), HTMLElement)
 }
 
-/** The fields of the page that is open in Invite addresses. */
 function fields(dialog: HTMLElement) {
   return Array.from(dialog.querySelectorAll('input')).map((input) => input.ariaLabel)
 }
 
-/** Types `value` into the field called `label`. */
 async function type(dialog: HTMLElement, label: string, value: string) {
   const field = requireTestElement(
     dialog.querySelector(`input[aria-label="${label}"]`),
@@ -246,13 +235,11 @@ async function type(dialog: HTMLElement, label: string, value: string) {
   return field
 }
 
-/** Presses Save on the page that is open, and waits for the answer. */
 async function save(dialog: HTMLElement) {
   await press(dialog, 'Save')
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** Opens Maya's address from the list, types a new name, then presses Save. */
 async function saveNewName(root: HTMLElement) {
   const dialog = await openAddresses(root)
   const maya = Array.from(dialog.querySelectorAll('button')).find((button) =>
@@ -265,27 +252,23 @@ async function saveNewName(root: HTMLElement) {
   return dialog
 }
 
-/** Opens Invite addresses, then its page for a new address. */
 async function openNewAddress(root: HTMLElement) {
   const dialog = await openAddresses(root)
   await press(dialog, 'New address')
   return dialog
 }
 
-/** The lines of the “…” menu of the address `email`, as the list shows them. */
 function menuOf(dialog: HTMLElement, email: string) {
   const more = dialog.querySelector(`button[aria-label="More for ${email}"]`)
   return Array.from(requireTestElement(more?.closest('menu'), HTMLElement).querySelectorAll('li'))
 }
 
-/** Picks `label` from the “…” menu of the address `email`. */
 async function pick(dialog: HTMLElement, email: string, label: string) {
   const line = menuOf(dialog, email).find((each) => each.textContent === label)
   requireTestElement(line, HTMLElement).click()
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** The row of the calendar called `name` in Your calendars. */
 function calendarRow(root: HTMLElement, name: string) {
   const title = Array.from(root.querySelectorAll('span')).find((span) => span.textContent === name)
   return requireTestElement(title?.parentElement?.parentElement, HTMLElement)
@@ -299,7 +282,6 @@ function buttons(row: HTMLElement) {
 
 function listCalendars() {
   const own = { account: 'personal', color: null, visible: 1 }
-  // Reactive, as the store's list is: a calendar shown or hidden is drawn again
   state.calendars = reactive([
     {
       ...own,

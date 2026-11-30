@@ -223,9 +223,10 @@ function inventory(files) {
 }
 
 function strictApp(path) {
-  const match = /^(?:frontend\/src\/apps|suite|e2e)\/(meet|slides)\//.exec(path)
+  const match = /^(?:frontend\/src\/apps|suite|e2e)\/(meet|slides|calendar)\//.exec(path)
   if (!match) return null
-  return match[1] === 'meet' ? 'Meet' : 'Slides'
+  const app = match[1]
+  return app[0].toUpperCase() + app.slice(1)
 }
 
 function strictDirective(path, start, text) {

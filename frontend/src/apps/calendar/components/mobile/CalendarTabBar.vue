@@ -1,9 +1,5 @@
 <template>
-  <!-- Calendar's own bottom bar on a phone, where Calendar is an app of its own, as Mail's is:
-       the view you are on, Search, and your profile. No other apps here: each is its own. -->
   <MobileNav>
-    <!-- The tab takes the view's icon and name, as Mail's takes the folder's. Tapped again it
-         opens the sheet with the views and the calendars, as Mail's opens its folders. -->
     <MobileNavItem :label="viewLabel(currentView)" :active="onCalendar" @click="openCalendar">
       <component
         :is="viewIcon(currentView)"
@@ -47,7 +43,6 @@ const searching = computed(() => route.name === 'calendar-search')
 const onProfile = computed(() => route.name === 'calendar-profile')
 const onCalendar = computed(() => !searching.value && !onProfile.value)
 
-// Off the calendar the tab names the view a tap goes back to: the one it was left in.
 const returnRoute = () => lastCalendarView() ?? routeForView('agenda')
 const currentView = computed(() => viewForRoute(onCalendar.value ? route.name : returnRoute()))
 

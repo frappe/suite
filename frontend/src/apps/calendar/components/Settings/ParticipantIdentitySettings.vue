@@ -1,5 +1,4 @@
 <template>
-  <!-- One address, edited in place of the list: the arrow goes back to it -->
   <div v-if="draft" class="flex flex-col gap-4">
     <SettingsDialogBack
       :title="draft.identity.email"
@@ -15,7 +14,6 @@
     />
     <ErrorMessage :message="saveError" />
     <SettingsDialogActions>
-      <!-- At the dialog's other end from Save, so neither is pressed for the other -->
       <Button
         :label="__('Delete')"
         theme="red"
@@ -105,7 +103,6 @@
       "
     />
   </div>
-  <!-- Outside the pages above: the list and an open address both ask it -->
   <AdaptiveDialog
     v-model:open="showDeleteDialog"
     v-bind="{
@@ -145,14 +142,12 @@ const { participantIdentities } = store
 
 type InviteAddress = OutputOf<typeof api.mail.participantIdentities.list>[number]
 
-/** The address that is open, and what its form holds. */
 interface Draft {
   identity: InviteAddress
   name: string
   email: string
 }
 
-// Unset, the list shows
 const draft = ref<Draft>()
 function editAddress(identity: InviteAddress) {
   draft.value = { identity, name: identity._name, email: identity.email }
@@ -175,7 +170,6 @@ function showList() {
   newAddress.value = undefined
 }
 
-// Nothing to save until the form differs from the address as it was read
 const isSaveBlocked = computed(() => {
   const form = draft.value
   if (!form) {
@@ -185,7 +179,6 @@ const isSaveBlocked = computed(() => {
   return form.name === form.identity._name && form.email === form.identity.email
 })
 
-// A refused save is said on the page that was saved, where the eyes are, so no toast says it too
 const updateIdentity = useMutation(api.mail.participantIdentities.update, { silent: true })
 const saveError = computed(() => failureLine(updateIdentity.error))
 async function save() {
@@ -197,7 +190,6 @@ async function save() {
   const { account, id } = form.identity
   await updateIdentity.run({ account, id, name: form.name, email: form.email })
   raiseToast(__('Invite address updated'))
-  // A slow save can end after another page was opened, and that page stays
   if (draft.value === form) {
     showList()
   }
@@ -205,8 +197,6 @@ async function save() {
 
 const addIdentity = useMutation(api.mail.participantIdentities.create, { silent: true })
 const isCreateBlocked = computed(() => !newAddress.value?.email)
-// The email Save was last pressed on. What is wrong with it is said under its field until it is
-// changed: that it is no email address, or the reason the server refused it
 const triedEmail = ref<string>()
 const emailError = computed(() => {
   const email = newAddress.value?.email
@@ -238,7 +228,6 @@ async function createAddress() {
   }
 }
 
-// Asked from the list, which has no line of its own for a refusal, so a toast says it
 const makeDefault = useMutation(api.mail.participantIdentities.update)
 function setAsDefault(identity: InviteAddress) {
   const { account, id, _name: name, email } = identity
@@ -246,7 +235,6 @@ function setAsDefault(identity: InviteAddress) {
   return makeDefault.run({ account, id, name, email, default: true })
 }
 
-// The address the question "Delete this invite address?" is about
 const deleting = ref<InviteAddress>()
 const showDeleteDialog = ref(false)
 function askToDelete(identity: InviteAddress) {
@@ -263,7 +251,6 @@ async function removeIdentity() {
   await deleteIdentity.run({ names: [deleting.value.name] })
   raiseToast(__('Invite address deleted'))
   showDeleteDialog.value = false
-  // Deleted from its own page, the address has no page left to show
   showList()
 }
 

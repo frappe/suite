@@ -8,7 +8,6 @@ vi.mock('@/platform/session', () => ({
   useSession: () => ({ user: { value: { timeZone: 'Europe/Berlin' } } }),
 }))
 
-/** Sends `input` through the generated contract check every request passes before it leaves. */
 async function send(reference: { loadValidators?: () => Promise<unknown> }, input: unknown) {
   const validators = await reference.loadValidators!()
   if (
@@ -34,7 +33,6 @@ const sofia = {
   participation_status: 'NEEDS-ACTION',
 }
 
-// A new event as the form holds it once the reader has added Sofia and a reminder.
 const newEvent: EventForm = {
   title: 'Launch review',
   organizer: maya.email,
@@ -64,7 +62,6 @@ const newEvent: EventForm = {
   followsDefaults: false,
 }
 const weekly = { frequency: 'weekly' as const, interval: 1, byDay: [{ day: 'mo' }] }
-// One occurrence of a weekly series, as the grid hands it to the form.
 const occurrence = {
   start: '2026-10-26T10:00:00',
   time_zone: 'Europe/Berlin',

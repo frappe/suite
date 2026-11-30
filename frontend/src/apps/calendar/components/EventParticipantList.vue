@@ -37,8 +37,6 @@ const showRemoveParticipant = (participant: any) =>
             <span class="text-ink-gray-8 text-sm-medium">
               {{ extractNameFromEmail(p._name || p.email) }}
             </span>
-            <!-- Same ink as the email below it: both are secondary to the name, and
-						     size + position already tell them apart. -->
             <span v-if="p.email === organizer" class="text-ink-gray-5 text-xs">
               ({{ __('Organizer') }})
             </span>
@@ -54,8 +52,6 @@ const showRemoveParticipant = (participant: any) =>
               />
             </div>
           </div>
-          <!-- The paragraph variant, not `text-sm`: its taller line box keeps the
-					     descender of a g or a y well inside the participants list's scroll edge. -->
           <span class="text-ink-gray-5 text-p-sm">{{ p.email }}</span>
         </div>
       </div>

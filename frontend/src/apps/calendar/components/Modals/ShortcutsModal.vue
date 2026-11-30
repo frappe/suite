@@ -1,9 +1,6 @@
 <template>
-  <!-- `size` falls through to the Dialog inside: the default 5xl is sized for three columns. -->
   <KeyboardShortcutsDialog v-model:open="open" :title="__('Keyboard Shortcuts')" size="3xl">
     <template #default="{ groups }">
-      <!-- Two columns, Calendar then Other: the default grid runs to three and orders
-			     groups by who registered first. -->
       <div class="grid max-h-[70vh] grid-cols-1 gap-8 gap-x-6 overflow-y-auto pr-1 md:grid-cols-2">
         <div v-for="group in ordered(groups)" :key="group.name" class="space-y-1">
           <h3 class="mb-3 text-base-medium tracking-wide text-ink-gray-8">{{ group.name }}</h3>
@@ -28,8 +25,6 @@ type Group = { name: string; shortcuts: any[] }
 
 const open = defineModel<boolean>('open', { default: false })
 
-// frappe-ui's settings dialog files its shortcut under General, a name the app can't change,
-// so that group is folded into the app's own Other.
 const ordered = (groups: Group[]) => {
   const other = __('Other')
   const merged = new Map<string, Group>()

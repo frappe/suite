@@ -22,7 +22,6 @@ from suite.mail.jmap import (
 from suite.utils import log_error
 from suite.utils.rate_limiter import dynamic_rate_limit
 
-# How long a refused event is given to show up in the server's search index (seconds).
 SETTLE_TIMEOUT = 3.0
 
 
@@ -51,8 +50,6 @@ def get_invite_details(account: str, blob_id: str) -> dict | None:
     if not uid:
         return None
 
-    # The iTIP METHOD (request/cancel/reply/...) travels through the parse; only a request or
-    # publish is something the reader can add.
     method = (invite.get("method") or "").lower()
 
     exists = False
@@ -63,8 +60,6 @@ def get_invite_details(account: str, blob_id: str) -> dict | None:
                 exists = True
                 event = existing[0]
     except MethodError:
-        # A lookup the server refuses says nothing about the calendar: the invite is still
-        # shown, as one not added yet.
         pass
 
     if event is None:
@@ -136,9 +131,6 @@ def ensure_on_calendar(client: SuiteJMAPClient, account: str, events: list[dict]
         event = {k: v for k, v in event.items() if k not in SERVER_MANAGED_KEYS}
         event["@type"] = "Event"
         event["calendarIds"] = {default_calendar_id: True}
-        # Invitations arrive without alarms (organizers' are stripped in transit), so
-        # the attendee's copy leans on the calendar's defaults — the invitee gets a
-        # reminder without ever opening the event.
         if not event.get("alerts"):
             event["useDefaultAlerts"] = True
         payload[str(uuid7())] = event
@@ -151,13 +143,7 @@ def ensure_on_calendar(client: SuiteJMAPClient, account: str, events: list[dict]
             ids_by_uid[payload[creation_id]["uid"]] = str(created.id)
 
         refused = {payload[creation_id]["uid"]: error for creation_id, error in result.not_created.items()}
-        # A file can carry the invite's uid twice: the server creates one and refuses the other
-        # as its duplicate, which is no refusal of the invite.
         if (error := refused.pop(invite_uid, None)) and invite_uid not in ids_by_uid:
-            # The uid lookup runs on the server's async search index and can miss an event
-            # created moments ago; the server then refuses the duplicate uid. A refused invite
-            # that turns out to be on the calendar is that case, and keeps a repeated add
-            # idempotent; one that does not is a failure.
             if settled_id := _settled_master_id(client, invite_uid):
                 ids_by_uid[invite_uid] = settled_id
             else:
@@ -165,7 +151,6 @@ def ensure_on_calendar(client: SuiteJMAPClient, account: str, events: list[dict]
                     _("Could not add the event to the calendar: {0}").format(format_set_error(error))
                 )
         if refused:
-            # Not the event the reader is adding or answering: no reason to keep them from it.
             log_error(
                 "Calendar",
                 title=_("Events of an invite could not be added"),
@@ -173,7 +158,6 @@ def ensure_on_calendar(client: SuiteJMAPClient, account: str, events: list[dict]
             )
 
     if invite_uid not in ids_by_uid:
-        # The server's answer names the invite neither as created nor as refused.
         frappe.throw(_("Could not add the event to the calendar."))
 
     return ids_by_uid[invite_uid]
@@ -211,8 +195,6 @@ def _parse_events(client: SuiteJMAPClient, blob_id: str) -> list[dict]:
     try:
         response = jmap_events.parse_event_blobs(client, [blob_id])
     except MethodError:
-        # The old dict-parsing path yielded no events for a failed parse; keep the same
-        # user-facing outcome (the callers' "not a valid calendar event" flow).
         return []
 
     events = []
@@ -245,8 +227,6 @@ def _format_preview(account: str, event: dict) -> dict:
     through, so the frontend renders one shape either way."""
 
     preview = dict(event)
-    # A parsed invite has no server id or calendar membership yet, and the formatter indexes into
-    # these (and iterates the sub-object maps) unconditionally.
     preview["id"] = preview.get("id") or ""
     for key in ("calendarIds", "locations", "links", "alerts", "participants"):
         preview[key] = preview.get(key) or {}

@@ -283,10 +283,6 @@ def delete_calendars(account: str, ids: list[str], remove_events: bool = True) -
         frappe.throw(_("Calendar Deletion Error(s):<br>{0}").format("<br>".join(error_messages)), title=title)
 
 
-# What a calendar reminds about when an event carries no alerts of its own
-# (`useDefaultAlerts`): ten minutes before a timed event, nine in the morning on
-# the day of an all-day one. Per-user, per-calendar state on the JMAP server —
-# every client honouring JSCalendar sees the same defaults.
 DEFAULT_ALERTS_WITH_TIME = {
     "default-10m": {
         "@type": "Alert",
@@ -303,7 +299,6 @@ DEFAULT_ALERTS_WITHOUT_TIME = {
 }
 
 
-# How long a seeding stays marked as done, and how long one that failed is left alone.
 DEFAULT_ALERTS_SEEDED_FOR = 24 * 60 * 60
 DEFAULT_ALERTS_BACK_OFF = 60 * 60
 
@@ -322,8 +317,6 @@ def ensure_default_alerts(account: str) -> None:
     if frappe.cache.get_value(cache_key) or frappe.cache.get_value(back_off_key):
         return
 
-    # Not part of the best-effort below: a caller the account does not belong to is refused
-    # here, as the listing refuses them, rather than leaving a mark on someone else's account.
     client = get_account_client(account)
 
     try:
@@ -348,7 +341,6 @@ def ensure_default_alerts(account: str) -> None:
         if update:
             with client.batch() as b:
                 h = b.calendars.calendar.set(update=update)
-            # a refused write is a failure to log, not a seeding to mark
             if not_updated := h.result.not_updated:
                 log_mail_error(
                     "Calendar Default Alerts Seeding",
@@ -357,8 +349,6 @@ def ensure_default_alerts(account: str) -> None:
                 frappe.cache.set_value(back_off_key, True, expires_in_sec=DEFAULT_ALERTS_BACK_OFF)
                 return
     except Exception:
-        # Best-effort: a seeding failure must never break calendar listing. The seeded mark
-        # stays unset, so it is retried once the back-off is over.
         log_mail_error("Calendar Default Alerts Seeding")
         frappe.cache.set_value(back_off_key, True, expires_in_sec=DEFAULT_ALERTS_BACK_OFF)
         return
@@ -391,8 +381,6 @@ def fetch_calendars(account: str, page: int = 1, limit: int = 10) -> list:
         h = b.calendars.calendar.get(properties=CALENDAR_PROPERTIES)
 
     if h.error:
-        # A listing the server refuses is an empty one, not a failed page. It says nothing of how
-        # many calendars there are, so the cached total is left as the last listing set it.
         return []
 
     calendars = [c.to_wire() for c in h.result.items]
@@ -433,7 +421,6 @@ def format_calendar(account: str, calendar: dict) -> dict:
     """Formats calendar data for display."""
 
     share_with = []
-    # Null, not empty, on a calendar shared with the account: only its owner sees who it is shared with.
     for pid, r in (calendar.get("shareWith") or {}).items():
         share_with.append(
             {

@@ -4,8 +4,6 @@ import { createMemoryHistory, createRouter, RouterView, useRoute, useRouter } fr
 
 import { useEmailParticipants } from './useEmailParticipants'
 
-// Mail's composer window, as far as the calendar can see it: whether it was asked for (which loads
-// its code), and where the calendar stood when it was. And the server: what was asked of it.
 const mail = vi.hoisted<{ asked: number; openedAt: string[]; read: () => string }>(() => ({
   asked: 0,
   openedAt: [],
@@ -34,7 +32,6 @@ afterEach(() => {
   mail.openedAt = []
 })
 
-/** The calendar, an event open on it (its card on a desktop, its sheet on a phone). */
 async function openEvent(phone: boolean) {
   let email!: ReturnType<typeof useEmailParticipants>
   const Calendar = defineComponent({
@@ -42,7 +39,6 @@ async function openEvent(phone: boolean) {
       const route = useRoute()
       const router = useRouter()
       mail.read = () => route.fullPath
-      // As the calendar closes its event: off the URL.
       const closeCard = () => {
         const { event: _event, ...query } = route.query
         return router.replace({ query })
@@ -67,7 +63,6 @@ async function openEvent(phone: boolean) {
   return { email, router }
 }
 
-// Calendar's list: everyone on the event but the reader.
 const people = [
   { email: 'dana@brightwave.example', display_name: 'Dana Whitfield' },
   { email: 'lee@northwind.example' },
@@ -86,9 +81,7 @@ describe('emailing an event’s participants', () => {
       to: 'dana@brightwave.example,lee@northwind.example',
     })
     expect(mail.asked).toBe(0)
-    // Nor anything asked of Mail's server: no user, no identities.
     expect(asked).toEqual([])
-    // The event's sheet is still open behind it, for Back.
     router.back()
     await vi.waitFor(() =>
       expect(router.currentRoute.value.fullPath).toBe('/calendar/week?event=standup'),

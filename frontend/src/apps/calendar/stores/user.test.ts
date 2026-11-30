@@ -5,13 +5,11 @@ import { reactive } from 'vue'
 import { userStore } from '@/apps/calendar/stores/user'
 import type { CalendarRow } from '@/apps/calendar/utils/calendars'
 
-// What the server answers the calendar list with. Nothing else is asked of it here.
 const server = vi.hoisted(() => {
   const calendars: CalendarRow[] = []
   return { calendars }
 })
 
-// The store only needs `data` and `fetch` from a resource; nothing fires on its own.
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
   return {
