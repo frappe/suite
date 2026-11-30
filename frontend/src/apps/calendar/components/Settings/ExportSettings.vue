@@ -37,7 +37,7 @@
         :label="__('Max number of events')"
         type="number"
         variant="outline"
-        placeholder="1000"
+        :placeholder="__('1000')"
       />
       <FormControl
         v-if="hasLimit"
@@ -76,6 +76,7 @@ import { useCalendarSocket } from '@/apps/calendar/socket'
 import { userStore } from '@/apps/calendar/stores/user'
 import { utcDayEnd, utcDayStart } from '@/apps/calendar/utils/datetime'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
+import { translate as __ } from '@/platform/translation'
 
 const store = userStore()
 const { accountId } = store

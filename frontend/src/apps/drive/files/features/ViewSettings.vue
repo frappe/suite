@@ -1,18 +1,18 @@
 <template>
   <Popover align="end">
     <template #trigger>
-      <Button icon="lucide-settings-2" aria-label="View settings" />
+      <Button icon="lucide-settings-2" :aria-label="__('View settings')" />
     </template>
     <div
       role="group"
-      aria-label="View settings"
+      :aria-label="__('View settings')"
       class="w-80 max-w-[calc(100vw-20px)] text-ink-gray-8"
     >
       <div class="p-3">
         <TabButtons
           fluid
           size="sm"
-          aria-label="View"
+          :aria-label="__('View')"
           :model-value="presentation.view"
           :options="VIEW_OPTIONS"
           @update:model-value="pickView"
@@ -34,7 +34,7 @@
         v-if="presentation.view === 'list' && columns.length"
         class="border-t border-outline-elevation-2 p-3"
       >
-        <h3 :id="columnsHeading" class="text-sm text-ink-gray-5">Columns</h3>
+        <h3 :id="columnsHeading" class="text-sm text-ink-gray-5">{{ __('Columns') }}</h3>
         <div role="group" :aria-labelledby="columnsHeading" class="mt-2 flex flex-wrap gap-1.5">
           <button
             v-for="column in columns"
@@ -50,7 +50,9 @@
             @click="emit('toggle-column', column, !shown(column))"
           >
             {{
-              column === 'modified' && dateColumn === 'opened' ? 'Opened' : COLUMN_LABELS[column]
+              column === 'modified' && dateColumn === 'opened'
+                ? __('Opened')
+                : COLUMN_LABELS[column]
             }}
           </button>
         </div>
@@ -62,6 +64,8 @@
 <script setup lang="ts">
 import { Button, Popover, Select, TabButtons, type SelectOption } from 'frappe-ui'
 import { computed, useId } from 'vue'
+
+import { translate as __ } from '@/platform/translation'
 
 import {
   nextSort,

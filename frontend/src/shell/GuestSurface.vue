@@ -8,7 +8,7 @@
     >
       <div class="flex min-w-0 items-center gap-2">
         <img :src="suiteLogo" alt="" class="size-6 shrink-0" />
-        <span class="truncate text-base-semibold text-ink-gray-9">Frappe Suite</span>
+        <span class="truncate text-base-semibold text-ink-gray-9">{{ __('Frappe Suite') }}</span>
       </div>
       <div class="flex shrink-0 items-center gap-2">
         <div v-if="$slots.uploads" class="grid size-7 place-items-center">

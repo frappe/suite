@@ -4,28 +4,28 @@
       variant="ghost"
       size="sm"
       icon-left="lucide-edit-2"
-      label="Rename"
+      :label="__('Rename')"
       @click="emit('rename')"
     />
     <Button
       variant="ghost"
       size="sm"
       icon-left="lucide-copy"
-      label="Duplicate"
+      :label="__('Duplicate')"
       @click="emit('duplicate')"
     />
     <Button
       variant="ghost"
       size="sm"
       :icon-left="locked ? 'lucide-unlock' : 'lucide-lock'"
-      :label="locked ? 'Unprotect sheet' : 'Protect sheet'"
+      :label="locked ? __('Unprotect sheet') : __('Protect sheet')"
       @click="emit('toggle-protect')"
     />
     <Button
       variant="ghost"
       size="sm"
       icon-left="lucide-trash-2"
-      label="Delete"
+      :label="__('Delete')"
       :disabled="!canDelete"
       @click="emit('delete')"
     />
@@ -34,6 +34,8 @@
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
+
+import { translate as __ } from '@/platform/translation'
 
 defineProps<{
   menu: { x: number; bottom: number }

@@ -13,7 +13,7 @@
           name="pivot-field-search"
           v-model="query"
           class="pfp-search"
-          placeholder="Search fields…"
+          :placeholder="__('Search fields…')"
           spellcheck="false"
           autocomplete="off"
           @keydown.enter.prevent="selectFirst"
@@ -32,7 +32,7 @@
         >
           {{ f }}
         </button>
-        <div v-if="!filtered.length" class="pfp-empty">No matching fields</div>
+        <div v-if="!filtered.length" class="pfp-empty">{{ __('No matching fields') }}</div>
       </div>
     </div>
   </Popover>
@@ -42,6 +42,8 @@
 import { Popover } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+
+import { translate as __ } from '@/platform/translation'
 
 const props = defineProps({
   fields: { type: Array, required: true },

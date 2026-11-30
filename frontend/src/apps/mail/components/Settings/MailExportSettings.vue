@@ -49,7 +49,7 @@
       :label="__('Max number of messages')"
       type="number"
       variant="outline"
-      placeholder="1000"
+      :placeholder="__('1000')"
     />
     <FormControl
       v-if="mailExport.limit && mailExport.limit > 0"
@@ -88,6 +88,7 @@ import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
 import { utcDayEnd, utcDayStart } from '@/apps/mail/utils/datetime'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
+import { translate as __ } from '@/platform/translation'
 
 const { isActive } = defineProps<{
   isActive: boolean

@@ -1,38 +1,38 @@
 <template>
   <div class="sn-filter-panel">
-    <div class="sn-fp-title">Column {{ colLabel(col) }}</div>
+    <div class="sn-fp-title">{{ __('Column {0}', [colLabel(col)]) }}</div>
     <div class="sn-fp-row">
       <Button
         class="sn-fp-grow"
         size="sm"
         icon-left="lucide-arrow-up"
-        label="A → Z"
-        tooltip="Sort ascending"
+        :label="__('A → Z')"
+        :tooltip="__('Sort ascending')"
         @click="emit('sort', 'asc')"
       />
       <Button
         class="sn-fp-grow"
         size="sm"
         icon-left="lucide-arrow-down"
-        label="Z → A"
-        tooltip="Sort descending"
+        :label="__('Z → A')"
+        :tooltip="__('Sort descending')"
         @click="emit('sort', 'desc')"
       />
     </div>
 
-    <div class="sn-fp-mode" role="tablist" aria-label="Filter mode">
+    <div class="sn-fp-mode" role="tablist" :aria-label="__('Filter mode')">
       <Button
         class="sn-fp-grow"
         size="sm"
         :variant="panel.mode === 'values' ? 'subtle' : 'ghost'"
-        label="Values"
+        :label="__('Values')"
         @click="panel.mode = 'values'"
       />
       <Button
         class="sn-fp-grow"
         size="sm"
         :variant="panel.mode === 'condition' ? 'subtle' : 'ghost'"
-        label="Condition"
+        :label="__('Condition')"
         @click="panel.mode = 'condition'"
       />
     </div>
@@ -42,18 +42,18 @@
         <Button
           variant="ghost"
           size="sm"
-          :label="valueSearchActive ? 'Select shown' : 'Select all'"
+          :label="valueSearchActive ? __('Select shown') : __('Select all')"
           @click="selectAllFilterValues"
         />
         <Button
           variant="ghost"
           size="sm"
-          :label="valueSearchActive ? 'Clear shown' : 'Clear'"
+          :label="valueSearchActive ? __('Clear shown') : __('Clear')"
           @click="clearAllFilterValues"
         />
-        <span class="sn-fp-count">Displaying {{ panel.valueSet.size }}</span>
+        <span class="sn-fp-count">{{ __('Displaying {0}', [panel.valueSet.size]) }}</span>
       </div>
-      <FormControl v-model="panel.valueSearch" type="text" size="sm" placeholder="Search…">
+      <FormControl v-model="panel.valueSearch" type="text" size="sm" :placeholder="__('Search…')">
         <template #prefix>
           <FeatherIcon name="search" class="sn-fp-search-icon" />
         </template>
@@ -67,13 +67,15 @@
         >
           <Checkbox
             :model-value="panel.valueSet.has(v)"
-            :aria-label="v === '' ? '(Blanks)' : v"
+            :aria-label="v === '' ? __('(Blanks)') : v"
             @update:model-value="toggleFilterValue(v)"
             @click.stop
           />
-          <span class="sn-fp-value-text">{{ v === '' ? '(Blanks)' : v }}</span>
+          <span class="sn-fp-value-text">{{ v === '' ? __('(Blanks)') : v }}</span>
         </div>
-        <div v-if="!filteredFilterValues.length" class="sn-fp-empty">No matching values</div>
+        <div v-if="!filteredFilterValues.length" class="sn-fp-empty">
+          {{ __('No matching values') }}
+        </div>
       </div>
     </template>
 
@@ -83,22 +85,28 @@
         type="select"
         size="sm"
         :options="FILTER_OPERATOR_OPTIONS"
-        aria-label="Condition"
+        :aria-label="__('Condition')"
       />
       <FormControl
         v-if="!['empty', 'notempty'].includes(panel.operator)"
         v-model="panel.value"
         type="text"
         size="sm"
-        placeholder="Value"
+        :placeholder="__('Value')"
         @keydown.enter="applyFilter"
       />
     </template>
 
     <div class="sn-fp-actions">
-      <Button class="sn-fp-grow" variant="solid" size="sm" label="Apply" @click="applyFilter" />
-      <Button class="sn-fp-grow" size="sm" label="Clear" @click="emit('clear')" />
-      <Button class="sn-fp-grow" size="sm" label="Close" @click="emit('close')" />
+      <Button
+        class="sn-fp-grow"
+        variant="solid"
+        size="sm"
+        :label="__('Apply')"
+        @click="applyFilter"
+      />
+      <Button class="sn-fp-grow" size="sm" :label="__('Clear')" @click="emit('clear')" />
+      <Button class="sn-fp-grow" size="sm" :label="__('Close')" @click="emit('close')" />
     </div>
   </div>
 </template>
@@ -107,6 +115,8 @@
 import { Button, Checkbox, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, onBeforeUnmount, onMounted, reactive } from 'vue'
+
+import { translate as __ } from '@/platform/translation'
 
 import { colLabel } from '../../utils/cells.js'
 

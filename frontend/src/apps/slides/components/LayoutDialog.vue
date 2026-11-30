@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:open="showLayoutDialog" size="4xl" title="Select a layout">
+  <Dialog v-model:open="showLayoutDialog" size="4xl" :title="__('Select a layout')">
     <div class="no-scrollbar grid max-h-[32rem] grid-cols-3 gap-6 overflow-y-auto">
       <div
         v-for="layout in layouts"
@@ -22,6 +22,7 @@ import SlidePreview from '@/apps/slides/components/SlidePreview.vue'
 import { presentationTheme, templateList } from '@/apps/slides/stores/presentation'
 import { templateMediaUrl } from '@/apps/slides/stores/templateLayouts'
 import { getThumbnailCardStyles } from '@/apps/slides/utils/helpers'
+import { translate as __ } from '@/platform/translation'
 
 const LAYOUT_PREVIEW_SCALE = 800 / 3 / 960
 

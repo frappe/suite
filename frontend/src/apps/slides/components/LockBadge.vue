@@ -3,7 +3,7 @@
     <div
       :style="[styles.handle, { pointerEvents: 'auto' }]"
       class="flex cursor-pointer items-center justify-center"
-      aria-label="Unlock"
+      :aria-label="__('Unlock')"
       @mousedown.stop
       @click="toggleLock()"
     >
@@ -22,6 +22,7 @@ import { computed } from 'vue'
 import { toggleLock } from '@/apps/slides/stores/element'
 import { slideBounds } from '@/apps/slides/stores/slide'
 import { getStemHandleStyles, lockColor } from '@/apps/slides/utils/constants'
+import { translate as __ } from '@/platform/translation'
 
 defineProps({
   rotation: {

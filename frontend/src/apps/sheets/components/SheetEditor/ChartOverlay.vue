@@ -22,15 +22,15 @@
       />
 
       <div v-if="selectedId === chart.id" class="co-actions" @mousedown.stop>
-        <button class="co-action" title="Edit chart" @click="$emit('edit', chart.id)">
+        <button class="co-action" :title="__('Edit chart')" @click="$emit('edit', chart.id)">
           <FeatherIcon name="pencil" class="co-action-icon" />
         </button>
-        <button class="co-action" title="Refresh data" @click="$emit('refresh', chart.id)">
+        <button class="co-action" :title="__('Refresh data')" @click="$emit('refresh', chart.id)">
           <FeatherIcon name="refresh-cw" class="co-action-icon" />
         </button>
         <button
           class="co-action co-action--danger"
-          title="Delete chart"
+          :title="__('Delete chart')"
           @click="$emit('delete', chart.id)"
         >
           <FeatherIcon name="trash-2" class="co-action-icon" />
@@ -49,6 +49,8 @@
 <script setup>
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, defineAsyncComponent, ref } from 'vue'
+
+import { translate as __ } from '@/platform/translation'
 
 const ChartView = defineAsyncComponent(() => import('./ChartView.vue'))
 

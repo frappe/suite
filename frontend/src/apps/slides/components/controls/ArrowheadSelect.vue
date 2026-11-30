@@ -7,12 +7,14 @@
     @update:modelValue="(value) => emit('update:modelValue', value)"
   >
     <template #trigger="{ selectedOption }">
-      <span v-if="selectedOption?.value === 'none'" :class="noneLabelClasses">None</span>
+      <span v-if="selectedOption?.value === 'none'" :class="noneLabelClasses">{{
+        __('None')
+      }}</span>
       <ArrowheadPreview v-else :head="selectedOption?.value" :mirrored="mirrored" />
       <span :class="chevronClasses" />
     </template>
     <template #item-label="{ item }">
-      <span v-if="item.value === 'none'" :class="noneLabelClasses">None</span>
+      <span v-if="item.value === 'none'" :class="noneLabelClasses">{{ __('None') }}</span>
       <ArrowheadPreview v-else :head="item.value" :mirrored="mirrored" />
     </template>
   </Select>
@@ -24,6 +26,7 @@ import { h } from 'vue'
 
 import { chevronClasses } from '@/apps/slides/utils/constants'
 import { getMarkerShape, MARKER_STYLES } from '@/apps/slides/utils/lineMarkers'
+import { translate as __ } from '@/platform/translation'
 
 defineProps({
   modelValue: { type: String, default: 'none' },

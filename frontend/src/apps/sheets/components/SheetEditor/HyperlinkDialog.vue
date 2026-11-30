@@ -1,21 +1,21 @@
 <template>
-  <Dialog v-model:open="show" title="Insert hyperlink" size="sm">
+  <Dialog v-model:open="show" :title="__('Insert hyperlink')" size="sm">
     <template #default>
       <div class="sn-form-stack">
-        <FormControl v-model="text" label="Display text" placeholder="Click here" />
+        <FormControl v-model="text" :label="__('Display text')" :placeholder="__('Click here')" />
         <FormControl
           v-model="url"
-          label="Link URL"
-          placeholder="https://example.com"
+          :label="__('Link URL')"
+          :placeholder="__('https://example.com')"
           @keydown.enter="apply"
         />
       </div>
     </template>
     <template #actions>
       <div class="flex flex-row-reverse gap-2">
-        <Button variant="solid" @click="apply">Apply</Button>
-        <Button v-if="hasLink" theme="red" @click="remove">Remove</Button>
-        <Button @click="show = false">Cancel</Button>
+        <Button variant="solid" @click="apply">{{ __('Apply') }}</Button>
+        <Button v-if="hasLink" theme="red" @click="remove">{{ __('Remove') }}</Button>
+        <Button @click="show = false">{{ __('Cancel') }}</Button>
       </div>
     </template>
   </Dialog>
@@ -24,6 +24,8 @@
 <script setup lang="ts">
 import { Button, Dialog, FormControl } from 'frappe-ui'
 import { ref } from 'vue'
+
+import { translate as __ } from '@/platform/translation'
 
 defineProps<{ hasLink: boolean }>()
 const emit = defineEmits<{ apply: [link: { text: string; url: string }]; remove: [] }>()

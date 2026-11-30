@@ -1,6 +1,6 @@
 <template>
-  <Section label="Transition">
-    <PropertyRow label="Effect">
+  <Section :label="__('Transition')">
+    <PropertyRow :label="__('Effect')">
       <Select
         :model-value="currentSlide.transition || 'None'"
         variant="ghost"
@@ -18,7 +18,7 @@
     <template v-if="hasTransition">
       <NumberControl
         :model-value="parseFloat(currentSlide.transitionDuration) || 0"
-        label="Duration"
+        :label="__('Duration')"
         suffix="s"
         :min="0"
         :max="4"
@@ -29,7 +29,10 @@
         @change-end="duration.commit"
       />
 
-      <PropertyRow v-if="currentSlide.transition == 'Magic Move'" label="Fade unmatched elements">
+      <PropertyRow
+        v-if="currentSlide.transition == 'Magic Move'"
+        :label="__('Fade unmatched elements')"
+      >
         <Checkbox
           size="sm"
           class="cursor-pointer"
@@ -41,7 +44,7 @@
 
     <Button
       class="w-full"
-      label="Apply transition to all slides"
+      :label="__('Apply transition to all slides')"
       @click="applyTransitionToAllSlides"
     >
       <template #prefix>

@@ -1,6 +1,6 @@
 <template>
-  <Section label="Background">
-    <PropertyRow label="Fill">
+  <Section :label="__('Background')">
+    <PropertyRow :label="__('Fill')">
       <ColorPicker
         :modelValue="currentSlide.background"
         @update:modelValue="background.set"
@@ -17,6 +17,7 @@ import PropertyRow from '@/apps/slides/components/controls/PropertyRow.vue'
 import Section from '@/apps/slides/components/controls/Section.vue'
 import { useSlideProperty } from '@/apps/slides/composables/editProperty'
 import { currentSlide } from '@/apps/slides/stores/slide'
+import { translate as __ } from '@/platform/translation'
 
 const background = useSlideProperty('background')
 </script>

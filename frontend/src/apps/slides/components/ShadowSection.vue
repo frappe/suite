@@ -1,6 +1,6 @@
 <template>
-  <Section label="Shadow" :initialState="hasShadow">
-    <PropertyRow label="Color">
+  <Section :label="__('Shadow')" :initialState="hasShadow">
+    <PropertyRow :label="__('Color')">
       <ColorPicker
         :modelValue="firstEditableElement.shadowColor ?? defaultShadowColor"
         @update:modelValue="shadowColor.set"
@@ -10,7 +10,7 @@
     </PropertyRow>
     <NumberControl
       :modelValue="firstEditableElement.shadowBlur ?? 0"
-      label="Blur"
+      :label="__('Blur')"
       suffix="%"
       :min="0"
       :max="100"
@@ -22,7 +22,7 @@
     />
     <NumberControl
       :modelValue="firstEditableElement.shadowOpacity ?? 100"
-      label="Opacity"
+      :label="__('Opacity')"
       suffix="%"
       :min="0"
       :max="100"
@@ -34,7 +34,7 @@
     />
     <NumberControl
       :modelValue="firstEditableElement.shadowOffset ?? 0"
-      label="Offset"
+      :label="__('Offset')"
       suffix="%"
       :min="0"
       :max="100"
@@ -46,7 +46,7 @@
     />
     <NumberControl
       :modelValue="firstEditableElement.shadowAngle ?? 45"
-      label="Angle"
+      :label="__('Angle')"
       suffix="°"
       :min="0"
       :max="360"
@@ -69,6 +69,7 @@ import Section from '@/apps/slides/components/controls/Section.vue'
 import { useElementProperty } from '@/apps/slides/composables/editProperty'
 import { firstEditableElement } from '@/apps/slides/stores/element'
 import { defaultShadowColor } from '@/apps/slides/utils/constants'
+import { translate as __ } from '@/platform/translation'
 
 const defaultShadowBlur = 10
 

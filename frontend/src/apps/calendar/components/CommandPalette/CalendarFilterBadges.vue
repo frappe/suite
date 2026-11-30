@@ -9,7 +9,7 @@
       class="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-4 bg-surface-gray-2 pl-2 pr-1 text-xs hover:bg-surface-gray-3"
       role="button"
       tabindex="0"
-      :aria-label="`Edit ${badge.label}`"
+      :aria-label="__('Edit {0}', [String(badge.label)])"
       @mousedown.prevent
       @click="emit('edit', badge.key)"
       @keydown.enter.space.prevent="emit('edit', badge.key)"
@@ -46,6 +46,7 @@ import type {
   CalendarFilterBadge,
   CalendarSearchFilter,
 } from '@/apps/calendar/composables/useCalendarSearchFilters'
+import { translate as __ } from '@/platform/translation'
 
 defineProps<{
   badges: CalendarFilterBadge[]

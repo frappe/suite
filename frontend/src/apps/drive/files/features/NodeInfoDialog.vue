@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:open="open" title="Details" size="md">
+  <Dialog v-model:open="open" :title="__('Details')" size="md">
     <div v-if="detail.status === 'pending' && !detail.data" class="space-y-3">
       <Skeleton v-for="index in 5" :key="index" class="h-5 w-full" />
     </div>
@@ -39,6 +39,7 @@ import { computed } from 'vue'
 import { api, useQuery } from '@/api'
 import { grantListOf } from '@/apps/drive/client/grants'
 import { canManage } from '@/apps/drive/client/types'
+import { translate as __ } from '@/platform/translation'
 import { useWorkspace } from '@/platform/workspace'
 
 import { formatBytes, formatDate } from '../internal/format'

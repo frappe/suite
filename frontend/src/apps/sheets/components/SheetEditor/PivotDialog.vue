@@ -1,13 +1,13 @@
 <template>
   <Dialog
     v-model:open="show"
-    :title="pivotId ? 'Edit pivot table' : 'Create pivot table'"
+    :title="pivotId ? __('Edit pivot table') : __('Create pivot table')"
     size="lg"
     :dismissible="pickerOpenCount === 0"
   >
     <template #default>
       <div class="pv-section">
-        <p class="pv-label">Source</p>
+        <p class="pv-label">{{ __('Source') }}</p>
         <div class="pv-range-row">
           <FormControl
             type="select"
@@ -19,12 +19,12 @@
           <FormControl
             v-model="rangeInput"
             type="text"
-            placeholder="e.g. A1:F100"
+            :placeholder="__('e.g. A1:F100')"
             class="pv-range-input"
             @blur="detectFields"
             @keydown.enter.prevent="detectFields"
           />
-          <Button size="sm" variant="outline" label="Detect fields" @click="detectFields" />
+          <Button size="sm" variant="outline" :label="__('Detect fields')" @click="detectFields" />
         </div>
         <FormControl
           type="checkbox"
@@ -39,7 +39,7 @@
       <div v-if="availableFields.length" class="pv-buckets">
         <div class="pv-bucket">
           <p class="pv-bucket-label">
-            <FeatherIcon name="text-align-start" class="pv-bucket-icon" /> Rows
+            <FeatherIcon name="text-align-start" class="pv-bucket-icon" /> {{ __('Rows') }}
           </p>
           <div class="pv-bucket-body">
             <div v-for="f in rowFields" :key="f" class="pv-chip">
@@ -59,7 +59,7 @@
                   size="sm"
                   :variant="isOpen ? 'subtle' : 'ghost'"
                   icon="lucide-plus"
-                  label="Add field"
+                  :label="__('Add field')"
                   class="pv-add-btn"
                 />
               </template>
@@ -69,7 +69,7 @@
 
         <div class="pv-bucket">
           <p class="pv-bucket-label">
-            <FeatherIcon name="columns-2" class="pv-bucket-icon" /> Columns
+            <FeatherIcon name="columns-2" class="pv-bucket-icon" /> {{ __('Columns') }}
           </p>
           <div class="pv-bucket-body">
             <div v-for="f in colFields" :key="f" class="pv-chip">
@@ -89,7 +89,7 @@
                   size="sm"
                   :variant="isOpen ? 'subtle' : 'ghost'"
                   icon="lucide-plus"
-                  label="Add field"
+                  :label="__('Add field')"
                   class="pv-add-btn"
                 />
               </template>
@@ -98,7 +98,9 @@
         </div>
 
         <div class="pv-bucket">
-          <p class="pv-bucket-label"><FeatherIcon name="hash" class="pv-bucket-icon" /> Values</p>
+          <p class="pv-bucket-label">
+            <FeatherIcon name="hash" class="pv-bucket-icon" /> {{ __('Values') }}
+          </p>
           <div class="pv-bucket-body">
             <div v-for="v in valueFields" :key="v.field" class="pv-chip pv-chip--value">
               <Dropdown :options="aggOpts(v)" @update:open="onAggDropdownToggle">
@@ -125,7 +127,7 @@
                   size="sm"
                   :variant="isOpen ? 'subtle' : 'ghost'"
                   icon="lucide-plus"
-                  label="Add field"
+                  :label="__('Add field')"
                   class="pv-add-btn"
                 />
               </template>
@@ -135,7 +137,9 @@
       </div>
 
       <div v-if="previewTable.length" class="pv-section">
-        <p class="pv-label">Preview <span class="pv-preview-hint">(first 6 rows)</span></p>
+        <p class="pv-label">
+          {{ __('Preview') }} <span class="pv-preview-hint">{{ __('(first 6 rows)') }}</span>
+        </p>
         <div class="pv-preview-wrap">
           <table class="pv-preview-table">
             <thead>
@@ -169,10 +173,10 @@
         <Button
           variant="solid"
           :disabled="!canCreate"
-          :label="pivotId ? 'Update pivot' : 'Create pivot'"
+          :label="pivotId ? __('Update pivot') : __('Create pivot')"
           @click="onConfirm"
         />
-        <Button @click="show = false">Cancel</Button>
+        <Button @click="show = false">{{ __('Cancel') }}</Button>
       </div>
     </template>
   </Dialog>
@@ -182,6 +186,8 @@
 import { Button, Dialog, Dropdown, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, ref, watch } from 'vue'
+
+import { translate as __ } from '@/platform/translation'
 
 import { guessHasHeader } from '../../engine/data-shape.js'
 import {

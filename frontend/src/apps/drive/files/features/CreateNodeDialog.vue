@@ -3,7 +3,7 @@
     <form ref="form" class="space-y-4" novalidate @submit.prevent="submit">
       <FormControl
         v-model="title"
-        label="Name"
+        :label="__('Name')"
         required
         :error="titleError"
         autofocus
@@ -12,17 +12,23 @@
       <FormControl
         v-if="request?.kind === 'link'"
         v-model="url"
-        label="URL"
+        :label="__('URL')"
         type="url"
-        placeholder="https://"
+        :placeholder="__('https://')"
         required
         :error="urlError"
         @update:model-value="urlError = undefined"
       />
       <ErrorMessage v-if="error" :message="error" />
       <div class="flex justify-end gap-2">
-        <Button label="Cancel" @click="open = false" />
-        <Button type="submit" variant="solid" theme="gray" label="Create" :loading="creating" />
+        <Button :label="__('Cancel')" @click="open = false" />
+        <Button
+          type="submit"
+          variant="solid"
+          theme="gray"
+          :label="__('Create')"
+          :loading="creating"
+        />
       </div>
     </form>
   </Dialog>
@@ -34,6 +40,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 import { createNode, type CreateNodeInput } from '@/apps/drive/client/nodes'
 import type { DriveNode } from '@/apps/drive/client/types'
+import { translate as __ } from '@/platform/translation'
 
 export interface CreateRequest {
   parent: string

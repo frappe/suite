@@ -2,7 +2,9 @@
   <div :style="styles" :class="indicatorClasses">
     <div v-if="['text', 'table', 'line'].includes(type)">{{ Math.round(dimensions.width) }}</div>
     <template v-else>
-      <div>{{ Math.round(dimensions.width) }} × {{ Math.round(dimensions.height) }}</div>
+      <div>
+        {{ Math.round(dimensions.width) }} {{ __('×') }} {{ Math.round(dimensions.height) }}
+      </div>
     </template>
   </div>
 </template>
@@ -12,6 +14,7 @@ import { computed } from 'vue'
 
 import { currentSlide } from '@/apps/slides/stores/slide'
 import { isBackgroundColorDark } from '@/apps/slides/utils/color'
+import { translate as __ } from '@/platform/translation'
 
 const props = defineProps({
   type: {

@@ -1,10 +1,10 @@
-import path from 'node:path'
 import process from 'node:process'
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
 import { ESLint } from 'eslint'
 import pluginVue from 'eslint-plugin-vue'
 
-import { appRoot, compareBaseline } from './baseline.mjs'
+import { appRoot } from './baseline.mjs'
+import { translationRule } from './translation-rule.mjs'
 
 const RULE = 'vue/no-bare-strings-in-template'
 
@@ -27,30 +27,30 @@ const eslint = new ESLint({
   cwd: appRoot,
   overrideConfigFile: true,
   overrideConfig: defineConfigWithVueTs(
-    { ignores: ['frontend/src/apps/drive/legacy/**'] },
+    { ignores: ['**/*.test.*', '**/*.spec.*', '**/__tests__/**'] },
     pluginVue.configs['flat/base'],
     vueTsConfigs.base,
     {
+      files: ['**/*.{vue,js,ts,tsx}'],
+      plugins: { suite: { rules: { 'translated-text': translationRule(ATTRIBUTES['/.+/']) } } },
+      rules: { 'suite/translated-text': 'error' },
+      linterOptions: { noInlineConfig: true },
+    },
+    {
       files: ['**/*.vue'],
-      rules: { [RULE]: ['error', { attributes: ATTRIBUTES }] },
+      rules: {
+        [RULE]: ['error', { attributes: ATTRIBUTES, directives: [] }],
+        'vue/block-lang': 'off',
+        'vue/comment-directive': 'off',
+      },
     },
   ),
 })
 
-const results = await eslint.lintFiles(['frontend/src/**/*.vue'])
-const findings = new Map()
-for (const result of results) {
-  const file = path.relative(appRoot, result.filePath).replaceAll('\\', '/')
-  for (const message of result.messages) {
-    if (message.ruleId !== RULE) {
-      if (message.fatal) throw new Error(`${file}:${message.line} ${message.message}`)
-      continue
-    }
-    if (!findings.has(file)) findings.set(file, [])
-    findings.get(file).push(`${file}:${message.line}:${message.column} ${message.message}`)
-  }
-}
-
-if (compareBaseline('untranslated text', findings, 'untranslated.json')) {
+const results = await eslint.lintFiles(['frontend/src/**/*.{vue,js,ts,tsx}'])
+const report = await eslint.loadFormatter('stylish')
+const failures = results.filter(({ errorCount }) => errorCount > 0)
+if (failures.length) {
+  console.error(report.format(failures))
   process.exitCode = 1
 }

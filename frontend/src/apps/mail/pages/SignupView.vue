@@ -4,7 +4,7 @@
       <FormControl
         v-model="user.username"
         :label="__('Username')"
-        placeholder="johndoe"
+        :placeholder="__('johndoe')"
         autocomplete="username"
         class="w-full"
         required
@@ -29,7 +29,7 @@
       v-model="user.email"
       type="email"
       :label="__('Backup Email')"
-      placeholder="johndoe@personal.com"
+      :placeholder="__('johndoe@personal.com')"
       autocomplete="email"
       class="w-full"
       required
@@ -51,7 +51,7 @@
         v-model="otp"
         :label="__('Verification Code')"
         :description="__('Enter the code sent to {0}.', [user.email])"
-        placeholder="123456"
+        :placeholder="__('123456')"
         autocomplete="one-time-code"
         class="w-full"
         required
@@ -70,7 +70,7 @@
       <FormControl
         v-model="user.first_name"
         :label="__('First Name')"
-        placeholder="John"
+        :placeholder="__('John')"
         autocomplete="given-name"
         class="w-full"
         required
@@ -78,7 +78,7 @@
       <FormControl
         v-model="user.last_name"
         :label="__('Last Name')"
-        placeholder="Doe"
+        :placeholder="__('Doe')"
         autocomplete="family-name"
         class="w-full"
       />
@@ -124,6 +124,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { sessionStore } from '@/apps/mail/stores/session'
+import { translate as __ } from '@/platform/translation'
 
 const router = useRouter()
 const route = useRoute()

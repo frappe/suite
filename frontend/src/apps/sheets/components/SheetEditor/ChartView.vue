@@ -8,7 +8,7 @@
       :update-options="UPDATE_OPTS"
       autoresize
     />
-    <div v-else class="cv-empty">No data</div>
+    <div v-else class="cv-empty">{{ __('No data') }}</div>
   </div>
 </template>
 
@@ -32,6 +32,8 @@ import {
   shallowRef,
   watch,
 } from 'vue'
+
+import { translate as __ } from '@/platform/translation'
 
 import { buildOption } from '../../engine/chart-data.js'
 

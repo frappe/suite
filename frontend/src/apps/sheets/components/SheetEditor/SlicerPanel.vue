@@ -8,25 +8,25 @@
             size="sm"
             icon-right="lucide-chevron-down"
             :label="slicer.label"
-            tooltip="Filter column"
+            :tooltip="__('Filter column')"
             @mousedown.stop
             @click.stop
           />
         </template>
       </Dropdown>
       <Button
-        aria-label="Remove slicer"
+        :aria-label="__('Remove slicer')"
         variant="ghost"
         size="sm"
         icon="lucide-x"
-        tooltip="Remove slicer"
+        :tooltip="__('Remove slicer')"
         @mousedown.stop
         @click="emit('remove')"
       />
     </div>
     <div class="sn-fp-vlinks sn-slicer-actions" @mousedown.stop>
-      <Button variant="ghost" size="sm" label="Select all" @click="emit('select-all')" />
-      <Button variant="ghost" size="sm" label="Clear" @click="emit('clear')" />
+      <Button variant="ghost" size="sm" :label="__('Select all')" @click="emit('select-all')" />
+      <Button variant="ghost" size="sm" :label="__('Clear')" @click="emit('clear')" />
     </div>
     <div class="sn-slicer-values">
       <div
@@ -37,11 +37,11 @@
       >
         <Checkbox
           :model-value="row.checked"
-          :aria-label="row.v === '' ? '(Blanks)' : row.v"
+          :aria-label="row.v === '' ? __('(Blanks)') : row.v"
           @update:model-value="emit('toggle', row.v)"
           @click.stop
         />
-        <span class="sn-fp-value-text">{{ row.v === '' ? '(Blanks)' : row.v }}</span>
+        <span class="sn-fp-value-text">{{ row.v === '' ? __('(Blanks)') : row.v }}</span>
       </div>
     </div>
   </div>
@@ -50,6 +50,8 @@
 <script setup lang="ts">
 import { Button, Checkbox, Dropdown } from 'frappe-ui'
 import { computed } from 'vue'
+
+import { translate as __ } from '@/platform/translation'
 
 type Slicer = {
   id: number

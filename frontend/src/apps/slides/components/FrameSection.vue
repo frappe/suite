@@ -1,5 +1,5 @@
 <template>
-  <Section label="Frame">
+  <Section :label="__('Frame')">
     <NumberControl
       v-for="field in positionFields"
       :key="field.axis"
@@ -28,7 +28,7 @@
         @change-start="sizeScrub.begin"
         @change-end="sizeScrub.commit"
       />
-      <PropertyRow v-if="canSetWidthMode" label="Width mode">
+      <PropertyRow v-if="canSetWidthMode" :label="__('Width mode')">
         <TabButtons
           :modelValue="widthMode"
           :options="widthModes"
@@ -39,7 +39,7 @@
     <NumberControl
       v-if="canRotate"
       :modelValue="rotationValue"
-      label="Rotate"
+      :label="__('Rotate')"
       suffix="°"
       :max-digits="3"
       :step="1"
@@ -70,6 +70,7 @@ import { commitInteraction, rotationDelta } from '@/apps/slides/stores/interacti
 import { selectionBounds } from '@/apps/slides/stores/slide'
 import { normalizeRotation } from '@/apps/slides/utils/helpers'
 import { isAspectLocked } from '@/apps/slides/utils/resize'
+import { translate as __ } from '@/platform/translation'
 
 const isMultiSelect = computed(() => activeElementIds.value?.length > 1)
 

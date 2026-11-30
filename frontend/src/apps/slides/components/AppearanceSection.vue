@@ -1,9 +1,9 @@
 <template>
-  <Section label="Appearance">
+  <Section :label="__('Appearance')">
     <NumberControl
       v-if="isMultiSelection || firstEditableElement.type == 'text'"
       :modelValue="selectionOpacity"
-      label="Opacity"
+      :label="__('Opacity')"
       suffix="%"
       :min="0"
       :max="100"
@@ -14,7 +14,7 @@
     <NumberControl
       v-else
       :modelValue="firstEditableElement.opacity"
-      label="Opacity"
+      :label="__('Opacity')"
       suffix="%"
       :min="0"
       :max="100"
@@ -35,6 +35,7 @@ import Section from '@/apps/slides/components/controls/Section.vue'
 import { useElementProperty } from '@/apps/slides/composables/editProperty'
 import { useTextEditor } from '@/apps/slides/composables/useTextEditor'
 import { firstEditableElement, isMultiSelection } from '@/apps/slides/stores/element'
+import { translate as __ } from '@/platform/translation'
 
 const { editorStyles, updateProperty } = useTextEditor()
 

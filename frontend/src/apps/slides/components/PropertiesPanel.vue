@@ -8,7 +8,7 @@
         <span :class="labelClasses">{{ selectionLabel }}</span>
         <button
           type="button"
-          :title="isSelectionLocked ? 'Unlock' : 'Lock'"
+          :title="isSelectionLocked ? __('Unlock') : __('Lock')"
           :class="lockClasses"
           @click="toggleLock()"
         >
@@ -85,6 +85,7 @@ import {
 } from '@/apps/slides/stores/element'
 import { currentSlide } from '@/apps/slides/stores/slide'
 import { labelClasses } from '@/apps/slides/utils/constants'
+import { translate as __ } from '@/platform/translation'
 
 import AppearanceSection from './AppearanceSection.vue'
 import ArrangeSection from './ArrangeSection.vue'

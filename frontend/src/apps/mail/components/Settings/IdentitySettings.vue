@@ -15,7 +15,7 @@
         v-if="!draft.identity"
         v-model="draft.email"
         :label="__('Email address')"
-        placeholder="johndoe@example.com"
+        :placeholder="__('johndoe@example.com')"
         type="email"
         variant="outline"
         :required="true"
@@ -24,7 +24,7 @@
       <FormControl
         v-model="draft.name"
         :label="__('Display name')"
-        :placeholder="draft.identity ? undefined : 'John Doe'"
+        :placeholder="draft.identity ? undefined : __('John Doe')"
         variant="outline"
       />
 

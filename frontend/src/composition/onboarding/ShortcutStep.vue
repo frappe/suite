@@ -2,6 +2,8 @@
 import { useKeyboardShortcut } from 'frappe-ui'
 import { ref } from 'vue'
 
+import { translate as __ } from '@/platform/translation'
+
 import { MOD_KEY } from './onboarding'
 import PracticePalette from './PracticePalette.vue'
 
@@ -37,7 +39,7 @@ function onPick(label: string) {
       @click="open = true"
     >
       <kbd class="keycap" :class="{ pressed: open }">{{ MOD_KEY }}</kbd>
-      <kbd class="keycap" :class="{ pressed: open }">{{ 'K' }}</kbd>
+      <kbd class="keycap" :class="{ pressed: open }">{{ __('K') }}</kbd>
     </button>
     <p v-if="learned" class="flex items-center gap-1.5 text-center text-base text-ink-gray-8">
       <span class="lucide-circle-check size-4 shrink-0 text-ink-green-5" aria-hidden="true" />

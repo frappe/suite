@@ -1,13 +1,13 @@
 <template>
-  <Section label="Border" :initialState="hasBorder">
-    <PropertyRow label="Style">
+  <Section :label="__('Border')" :initialState="hasBorder">
+    <PropertyRow :label="__('Style')">
       <LineStyleSelect
         :modelValue="displayStyle"
         :options="borderStyleOptions"
         @update:modelValue="setBorderStyle"
       />
     </PropertyRow>
-    <PropertyRow label="Color">
+    <PropertyRow :label="__('Color')">
       <ColorPicker
         :modelValue="firstEditableElement.borderColor || defaultBorderColor"
         @update:modelValue="borderColor.set"
@@ -17,7 +17,7 @@
     </PropertyRow>
     <NumberControl
       :modelValue="firstEditableElement.borderWidth ?? 0"
-      label="Weight"
+      :label="__('Weight')"
       suffix="px"
       :min="0"
       :max="50"
@@ -29,7 +29,7 @@
     />
     <NumberControl
       :modelValue="firstEditableElement.borderRadius ?? 0"
-      label="Radius"
+      :label="__('Radius')"
       suffix="px"
       :min="0"
       :max="MAX_BORDER_RADIUS"
@@ -53,6 +53,7 @@ import Section from '@/apps/slides/components/controls/Section.vue'
 import { useElementProperty } from '@/apps/slides/composables/editProperty'
 import { firstEditableElement } from '@/apps/slides/stores/element'
 import { defaultBorderColor, MAX_BORDER_RADIUS } from '@/apps/slides/utils/constants'
+import { translate as __ } from '@/platform/translation'
 
 const defaultBorderWidth = 1
 

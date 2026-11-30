@@ -17,9 +17,9 @@
       </div>
     </Tooltip>
 
-    <ToolDropdown tooltip="Shapes" :icon="Shapes" :options="shapeTools" />
+    <ToolDropdown :tooltip="__('Shapes')" :icon="Shapes" :options="shapeTools" />
 
-    <ToolDropdown tooltip="Lines" :icon="Polyline" :options="lineTools" />
+    <ToolDropdown :tooltip="__('Lines')" :icon="Polyline" :options="lineTools" />
 
     <TableDropdown />
 
@@ -45,6 +45,7 @@ import { addTextElement } from '@/apps/slides/stores/element'
 import { allowedImageFileTypes } from '@/apps/slides/utils/constants'
 import { handleUploadedMedia } from '@/apps/slides/utils/mediaUploads'
 import { lineTools, shapeTools } from '@/apps/slides/utils/toolbarTools'
+import { translate as __ } from '@/platform/translation'
 
 const filePicker = useTemplateRef('filePicker')
 

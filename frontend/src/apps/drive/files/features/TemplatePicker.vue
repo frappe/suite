@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:open="open" title="New from template" size="2xl">
+  <Dialog v-model:open="open" :title="__('New from template')" size="2xl">
     <form ref="form" class="space-y-4" @submit.prevent="create">
       <TabButtons
         v-if="typeOptions.length > 1"
@@ -26,11 +26,13 @@
           <div class="rounded-full bg-surface-gray-2 p-3 text-ink-gray-5">
             <span class="lucide-layout-template size-6" aria-hidden="true" />
           </div>
-          <p class="text-base text-ink-gray-7">No templates yet</p>
-          <p class="text-sm text-ink-gray-5">Templates for this type will appear here.</p>
+          <p class="text-base text-ink-gray-7">{{ __('No templates yet') }}</p>
+          <p class="text-sm text-ink-gray-5">
+            {{ __('Templates for this type will appear here.') }}
+          </p>
         </div>
         <template v-else>
-          <div class="grid grid-cols-3 gap-3" role="listbox" aria-label="Templates">
+          <div class="grid grid-cols-3 gap-3" role="listbox" :aria-label="__('Templates')">
             <button
               v-for="row in templateRows"
               :key="row.name"
@@ -68,21 +70,21 @@
           </div>
           <div v-if="templates.hasNext" class="flex justify-center pt-3">
             <Button
-              label="Load more"
+              :label="__('Load more')"
               :loading="templates.isFetchingNext"
               @click="templates.fetchNext()"
             />
           </div>
         </template>
       </div>
-      <FormControl v-model="title" label="Name" required />
+      <FormControl v-model="title" :label="__('Name')" required />
       <div class="flex justify-end gap-2">
-        <Button label="Cancel" @click="open = false" />
+        <Button :label="__('Cancel')" @click="open = false" />
         <Button
           type="submit"
           variant="solid"
           theme="gray"
-          label="Create"
+          :label="__('Create')"
           :disabled="!selected || !title.trim()"
           :loading="copy.isPending"
         />
@@ -100,6 +102,7 @@ import { defaultDocumentTitle } from '@/apps/drive/client/nodes'
 import type { DriveNode } from '@/apps/drive/client/types'
 import { DOCUMENT_TYPES_KEY } from '@/platform/contracts'
 import { LoadFailed } from '@/platform/load-failed'
+import { translate as __ } from '@/platform/translation'
 
 import { nodeIcon, nodeIconTint } from '../internal/icons'
 import { useOpenedKey } from '../internal/openedKey'

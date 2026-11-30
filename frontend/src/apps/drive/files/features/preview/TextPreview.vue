@@ -3,6 +3,8 @@ import { refDebounced, useEventListener } from '@vueuse/core'
 import { Spinner } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
+import { translate as __ } from '@/platform/translation'
+
 import type { TextLanguage } from '../../internal/previewKind'
 import type { CodeView } from './codeView'
 import PreviewFailed from './PreviewFailed.vue'
@@ -114,13 +116,13 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   <Spinner v-else-if="content === null && slow" size="lg" theme="gray" class="m-auto" />
   <PreviewFallback
     v-else-if="content?.status === 'too-large'"
-    title="Too large to preview"
+    :title="__('Too large to preview')"
     :message="`This file is over ${LIMIT_MB} MB. Download it to open it.`"
     :download="download"
   />
   <PreviewFallback
     v-else-if="content?.status === 'unreadable'"
-    title="No preview"
+    :title="__('No preview')"
     message="This file is not plain text. Download it to open it."
     :download="download"
   />

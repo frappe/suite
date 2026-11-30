@@ -3,7 +3,7 @@
     <FormControl
       v-model="usr"
       :label="__('Email')"
-      placeholder="johndoe@example.com"
+      :placeholder="__('johndoe@example.com')"
       autocomplete="email"
       required
     />
@@ -37,6 +37,7 @@ import { ref } from 'vue'
 
 import { api, useQuery } from '@/api'
 import { sessionStore } from '@/apps/mail/stores/session'
+import { translate as __ } from '@/platform/translation'
 
 const session = sessionStore()
 const { login } = session

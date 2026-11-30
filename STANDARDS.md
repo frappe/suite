@@ -345,14 +345,14 @@ frontend/src/
   `frappe-ui/experimental` or `frappe-ui/src/` imports (checked, with a
   baseline). Load the `frappe-ui` skill before styling.
 - Icons are Lucide, as `lucide-<name>` classes or `~icons/lucide/<name>`.
-- Interactive elements carry an accessible name (`aria-label="Select all"`);
+- Interactive elements carry an accessible name (`:aria-label="__('Select all')"`);
   tests select by it.
-- **Target:** every string a user reads goes through `__()` from
-  `@/platform/translation`. `pnpm check:untranslated` counts bare template
-  text and user-facing attributes (`label`, `placeholder`, `title`,
-  `aria-label`, ...) per file in `baselines/untranslated.json`, which only
-  shrinks. It cannot see strings built in `<script>` (toast titles, confirm
-  messages); review those by hand.
+- Wrap user-facing strings in `__()`. In scripts, import
+  `translate as __` from `@/platform/translation`. Use placeholders for
+  dynamic values so translators can reorder the message.
+- `pnpm check:untranslated` rejects bare Vue template text and literal strings
+  in interpolations, text attributes, and supported toast and dialog calls.
+  Review strings supplied indirectly, such as labels defined in a data array.
 
 ### Tests
 
@@ -422,7 +422,7 @@ run from the app directory inside a bench. A count baseline lives under
 | HTTP contract, JSON to TypeScript | `pnpm check:contract` | enforced |
 | Frontend format | `pnpm format:check` | enforced once the first reformat lands; `continue-on-error` until then |
 | Frontend lint | `pnpm lint` | oxlint errors enforced; ESLint errors: count baseline; warnings advisory |
-| Untranslated text | `pnpm check:untranslated` | count baseline; CI only, no pre-commit hook |
+| Untranslated text | `pnpm check:untranslated` | fails on each reported string; CI only, no pre-commit hook |
 | Frontend types | `pnpm typecheck` | folders in `tsconfig.typecheck.json` enforced; elsewhere count baseline |
 | Import boundaries, unstable frappe-ui, legacy calls | `pnpm check:import-boundaries` | exact baseline |
 | Bundle budget | `pnpm check:bundle-budget` | 200 KiB gzip |
