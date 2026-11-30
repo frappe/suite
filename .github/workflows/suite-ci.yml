@@ -4,17 +4,19 @@ on: workflow_dispatch
 
 jobs:
   unified-e2e:
-    name: Unified Frontend E2E (${{ matrix.db }}, ${{ matrix.workers }} workers)
+    name: Unified Frontend E2E (${{ matrix.db }}, ${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - db: mariadb
-            workers: 2
+            suite: all
           - db: sqlite
-            workers: 3
+            suite: shell
           - db: sqlite
-            workers: 4
+            suite: files
+          - db: sqlite
+            suite: home
     runs-on: suite-e2e-drive
     timeout-minutes: 60
     permissions:
@@ -92,11 +94,16 @@ jobs:
         run: |
           yarn typecheck
           status=0
-          for suite in shell files home; do
-            yarn "test:unified-$suite" --workers=${{ matrix.workers }} || status=1
+          suites=(shell files home)
+          if [[ "$TEST_SUITE" != all ]]; then
+            suites=("$TEST_SUITE")
+          fi
+          for suite in "${suites[@]}"; do
+            yarn "test:unified-$suite" || status=1
           done
           exit $status
         env:
+          TEST_SUITE: ${{ matrix.suite }}
           BASE_URL: http://unified.test:8000
           BENCH_WEB_URL: http://unified.test:8000
           BENCH_PATH: /home/runner/pilot/benches/frappe-bench
@@ -107,7 +114,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: unified-e2e-playwright-report-${{ matrix.db }}-${{ matrix.workers }}
+          name: unified-e2e-playwright-report-${{ matrix.db }}-${{ matrix.suite }}
           path: |
             e2e/unified-frontend/*/results.xml
             e2e/unified-frontend/*/playwright-report/
