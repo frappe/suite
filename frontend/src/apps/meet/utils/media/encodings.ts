@@ -30,7 +30,7 @@ export const svcEncodingTemplate = (scalabilityMode = 'L3T1'): SVCEncodingLayer[
 export const screenEncodings: VideoEncodingLayer[] = [{ maxBitrate: 4000000 }]
 
 export const videoCodecOptions: ProducerCodecOptions = {
-  videoGoogleStartBitrate: 2500,
+  videoGoogleStartBitrate: 600,
 }
 
 export const audioCodecOptions: ProducerCodecOptions = {
@@ -39,4 +39,9 @@ export const audioCodecOptions: ProducerCodecOptions = {
   opusFec: true,
   opusMaxAverageBitrate: 128000,
   opusMaxPlaybackRate: 48000,
+}
+
+export const microphoneCodecOptions: ProducerCodecOptions = {
+  ...audioCodecOptions,
+  opusMaxAverageBitrate: 64000,
 }

@@ -182,7 +182,7 @@ function meetDirective(path, start, text) {
         body,
       )) ||
     (path.endsWith('.py') &&
-      /^(?:type: |(?:begin|end): auto-generated types$|This code is auto-generated\. Do not modify anything in this block\.$)/.test(
+      /^(?:type: |noqa(?:: [A-Z0-9, ]+)?$|(?:begin|end): auto-generated types$|This code is auto-generated\. Do not modify anything in this block\.$)/.test(
         body,
       )) ||
     (/\.(?:[cm]?ts|tsx|vue)$/.test(path) && /^@ts-(?:expect-error|ignore)\b/.test(body)) ||

@@ -130,6 +130,7 @@ test('Meet rejects pre-existing ordinary comments while preserving directives', 
       '// SAFETY: The runtime check validates this union.\nexport const x = 1 as 1 | 2\n',
     'e2e/meet/example.ts':
       '// @ts-expect-error External fixture has no types.\nimport "./fixture.mjs"\n',
+    'suite/meet/links.py': 'sample = "а"  # noqa: RUF001\n',
     'suite/other/example.py': '# Existing prose\nx = 1\n',
   })
 

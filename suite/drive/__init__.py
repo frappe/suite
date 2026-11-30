@@ -102,7 +102,9 @@ Ordering, which callers must respect to stay deadlock-free:
    `Drive Storage Reservation` row.
 
 A caller that takes its own locks in the same transaction takes them in that
-order: `User`, then its own tables, then Drive.
+order: `User`, then its own tables, then Drive. A content app editing a linked
+body calls `lock_content_for_edit` before locking that body's row; Drive
+version restores take the node lock before calling back into the app.
 
 Conversion locks its row, then the node, then the tree, against rule 2 and
 against Drive→app callbacks; a Drive write that takes the tree lock and then
@@ -408,6 +410,13 @@ def resolve_share_link(token: str) -> dict:
     return resolve_link(token)
 
 
+def notify_user(user: str, subject: str, *, detail: str | None = None, node: str | None = None) -> None:
+    """Add a private inbox message in the caller's transaction. Linking a node grants no access."""
+    from suite.drive._core.activity import notify_user as _notify_user
+
+    _notify_user(user, subject, detail=detail, node=node)
+
+
 def node_url(node: str) -> str:
     """Answer the browser address of one node, for a link the server sends.
 
@@ -524,6 +533,17 @@ def touch(doctype: str, docname: str) -> None:
     from suite.drive._core.content import touch as _touch
 
     _touch(_principals(), doctype, docname)
+
+
+def lock_content_for_edit(node: str) -> None:
+    """Lock a content document's Drive node and require EDIT before its app locks its body.
+
+    The node lock precedes the content document lock, matching Drive version
+    restore callbacks. The caller keeps this transaction open through its save.
+    """
+    from suite.drive._core.content import lock_for_edit as _lock_for_edit
+
+    _lock_for_edit(_principals(), node)
 
 
 def comment_threads(node: str) -> list[dict]:
@@ -729,6 +749,7 @@ __all__ = (
     "node_owner",
     "node_title",
     "node_url",
+    "notify_user",
     "people_on",
     "personal_root_for",
     "preview_user_transfer",

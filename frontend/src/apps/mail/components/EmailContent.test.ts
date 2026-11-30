@@ -106,8 +106,13 @@ const framed = (root: HTMLElement, pane: Pane) => {
       Object.defineProperty(
         window.Element.prototype,
         'scrollWidth',
+        // Not laid out, nothing in the message overflows its root.
         measure(() =>
-          typeof pane.content === 'number' ? pane.content : pane.content(bodyWidth()),
+          pane.laidOut === false
+            ? 0
+            : typeof pane.content === 'number'
+              ? pane.content
+              : pane.content(bodyWidth()),
         ),
       )
       Object.defineProperty(window.HTMLBodyElement.prototype, 'getBoundingClientRect', {
@@ -161,19 +166,6 @@ afterEach(() => {
 })
 
 describe('EmailContent', () => {
-  // The frame is made as tall as the document inside it says it is, so it has to be laid out
-  // the whole time: taken out of the layout, its document has no height to say.
-  it('lays the frame out while it is still waiting to be measured', async () => {
-    const root = mount()
-    await nextTick()
-
-    expect(frame(root)).not.toBeNull()
-    expect(frame(root)!.style.display).not.toBe('none')
-    expect(waiting(root)).toBe(true)
-    // Hidden, it takes no room: what follows the message does not wait below an empty gap.
-    expect(frame(root)!.style.height).toBe('0px')
-  })
-
   it("folds away an Apple Mail reply's quoted trail", async () => {
     const root = mount(REPLY)
     await nextTick()
@@ -258,9 +250,14 @@ describe('EmailContent', () => {
 })
 
 describe('EmailContent makes its frame as tall as its message', () => {
-  it('shows the frame once, at the height of the message', async () => {
+  it('lays out the frame while it waits, then shows it at the measured height', async () => {
     const root = mount()
     await nextTick()
+
+    expect(frame(root)).not.toBeNull()
+    expect(frame(root)!.style.display).not.toBe('none')
+    expect(waiting(root)).toBe(true)
+    expect(frame(root)!.style.height).toBe('0px')
 
     framed(root, { width: 600, content: 600, height: 420 }).settle()
     await nextTick()
@@ -671,6 +668,22 @@ describe('EmailContent renders mail as it was sent', () => {
     expect(body.style.maxWidth).toBe('600px')
     expect(body.style.width).toBe('')
     expect(body.style.zoom).toBe('')
+  })
+
+  // An earlier message of a thread mounts collapsed, with nothing laid out to fit; opened, its
+  // frame grows to the message and the window resizes, at the width it always had.
+  it('scales a collapsed message down to the pane once it is opened', async () => {
+    const root = mount(fixture('bordered-table-in-quote'))
+    await nextTick()
+
+    const pane: Pane = { width: 360, content: 540, laidOut: false }
+    const { window } = framed(root, pane)
+    const { body } = window.document
+    expect(body.style.zoom).toBe('')
+
+    Object.assign(pane, { laidOut: true })
+    window.dispatchEvent(new window.Event('resize'))
+    expect(Number(body.style.zoom)).toBeCloseTo(360 / 540)
   })
 
   it('leaves a message that fits the pane at full size', async () => {
