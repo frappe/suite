@@ -122,8 +122,7 @@ export function usePaginatedThreads({
         (row, last) => sortsAfter(row as Thread, last as Thread),
       )
       .then(() => settleDrafts(rows()))
-      .catch(() => {
-      })
+      .catch(() => {})
   }
   const refreshOwed = ref(false)
   let settleOwed: (() => void) | undefined

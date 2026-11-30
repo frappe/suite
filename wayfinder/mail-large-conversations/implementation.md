@@ -123,6 +123,8 @@ The list read is bounded by its JMAP calls. Once the long conversations are kept
 - B29: the fold counts a message read in any copy as read (stage 2).
 - P10: an infinite query materializes its pages once per change to them, not on each read of `rows`, `hasNext` or `total`.
 - P9: the mail lists build each row once per materialized row.
+- Unsubscribe is offered only on an expanded message, so only messages drawn open are asked about: each once, at most `READ_LIMIT` at a time. The server refuses more. It asked about every message of the conversation, 5,367 in the long-thread account's Trash, and `List-Unsubscribe` isn't indexed.
+- `useQuery` works out its input again on every change to what the input reads, at once (`flush: 'sync'`). A re-read gives every message its folders again, so an input that reads all of the messages' folders is worked out once per message, over all of them. Two did: unsubscribe's, and that of the undelivered mail (`sentSubmissions`). Both now go through a `watch` that runs once per update. A re-read in the unit test environment (jsdom, with the synchronous watch stood in for): 36.8 s before and 0.28 s now at 2,000 messages, 0.69 s at 5,367.
 
 ## Stage 5: Print all
 

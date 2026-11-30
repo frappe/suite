@@ -384,8 +384,7 @@ const allMailboxesToShow = computed(() => {
     })
   return mailbox === user.mailboxIds.sent || mailbox === 'starred'
     ? receivedFolders(mail, user.mailboxIds, mailbox)
-    :
-      mail.mailboxes.filter(
+    : mail.mailboxes.filter(
         (m) => ![mailbox, user.mailboxIds.sent, user.mailboxIds.drafts].includes(m.mailbox_id),
       )
 })

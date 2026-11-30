@@ -100,9 +100,21 @@ const server = await vi.hoisted(async () =>
     rereads: new Array<{ contents?: boolean }>(),
   }),
 )
+const inputs = vi.hoisted(() => ({ worked: 0 }))
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
-  const { reactive } = await import('vue')
+  const { reactive, watch } = await import('vue')
+  const observe = (input: () => unknown) => {
+    watch(
+      () => {
+        inputs.worked += 1
+        return JSON.stringify(input())
+      },
+      () => {},
+      { immediate: true, flush: 'sync' },
+    )
+    return reactive({ data: undefined, status: 'success', refetch: async () => {} })
+  }
   const read = async (input: { account: string; ids: string[]; full?: boolean }) => {
     server.reads.push({ ids: input.ids, full: !!input.full })
     await server.holding
@@ -123,7 +135,7 @@ vi.mock('@/api', async (original) => {
         return Promise.resolve({ ...(server.opened as object), messages: [] })
       },
     },
-    useQuery: (reference: unknown) =>
+    useQuery: (reference: unknown, input: () => unknown) =>
       reference === actual.api.mail.threads.open
         ? reactive({
             get data() {
@@ -134,7 +146,7 @@ vi.mock('@/api', async (original) => {
             isFetching: false,
             refetch: async () => server.opened,
           })
-        : reactive({ data: undefined, status: 'success', refetch: async () => {} }),
+        : observe(input),
     useMutation: () => ({ run: vi.fn() }),
   }
 })
@@ -177,12 +189,16 @@ vi.mock('@/apps/mail/composables/useScreener', async () => {
     useScreener: () => ({ version: ref(0), isActive: () => false }),
   }
 })
+const unsubscribing = vi.hoisted(() => ({ asksAbout: (): Mail[] => [] }))
 vi.mock('@/apps/mail/composables/useUnsubscribe', () => ({
-  useUnsubscribe: () => ({
-    offers: () => false,
-    isUnsubscribed: () => false,
-    unsubscribe: () => {},
-  }),
+  useUnsubscribe: (_account: () => string, messages: () => Mail[]) => {
+    unsubscribing.asksAbout = messages
+    return {
+      offers: () => false,
+      isUnsubscribed: () => false,
+      unsubscribe: () => {},
+    }
+  },
 }))
 vi.mock('@/apps/mail/composables/useMessageReactions', () => ({
   useMessageReactions: () => ({ reactionsOn: () => [], react: () => {} }),
@@ -295,6 +311,27 @@ it('reads the folded messages it brings out, twenty-five at a time, oldest first
   fold()!.click()
   await settle()
   expect(server.reads.at(-1)?.ids).toEqual(Array.from({ length: 25 }, (_, i) => `m${26 + i}`))
+})
+
+it('asks how to unsubscribe only from the messages drawn open, never the folded ones', async () => {
+  const asksAbout = () => unsubscribing.asksAbout().map((mail) => mail.id)
+  await openConversation(flood(), floodOpen)
+  expect(asksAbout()).toEqual(floodOpen)
+
+  fold()!.click()
+  await settle()
+  expect(asksAbout()).toHaveLength(21 + 25)
+})
+
+it('asks how to unsubscribe from a read message only once it is expanded', async () => {
+  const seen = (id: string, at: number) => entry(id, at, { seen: 1 })
+  await openConversation([seen('m0', 0), seen('m1', 1), seen('m2', 2)], ['m0', 'm1', 'm2'])
+  const asksAbout = () => unsubscribing.asksAbout().map((mail) => mail.id)
+  expect(asksAbout()).toEqual(['m2'])
+
+  actedOn.get('alice@example.com|m0')!.collapsed = false
+  await settle()
+  expect(asksAbout()).toEqual(['m0', 'm2'])
 })
 
 it('reads a clipped message whole when asked, and shows it in place', async () => {
@@ -422,4 +459,15 @@ it('reads again without the content it holds, and reads the content of what arri
   expect(server.rereads).toEqual([expect.objectContaining({ thread_id: 'one', contents: false })])
   expect(cards()).toEqual(['m0', 'm1', 'm2'])
   expect(server.reads).toEqual([{ ids: ['m2'], full: false }])
+})
+
+it('reads a long conversation again without working out a request for each of its messages', async () => {
+  const seen = Array.from({ length: 200 }, (_, i) => entry(`m${i}`, i, { seen: 1 }))
+  await openConversation(seen, ['m0', 'm199'])
+  inputs.worked = 0
+
+  listed.value = { thread_id: 'one' }
+  await settle()
+  expect(server.rereads).toHaveLength(1)
+  expect(inputs.worked).toBeLessThan(10)
 })

@@ -1490,7 +1490,12 @@ const {
   unsubscribe,
 } = useUnsubscribe(
   () => scopeAccountId.value,
-  () => (readonly ? [] : thread.value),
+  () =>
+    readonly
+      ? []
+      : thread.value.filter(
+          (mail) => !collapsedMailNames.value.has(mail.name) && !isCollapsed(mail),
+        ),
   (mail) =>
     isReceived(mail, mailboxIds.value.sent) &&
     !mail.junk &&
@@ -1752,12 +1757,17 @@ const filteredAttachments = (mail: Mail) =>
     (a: Attachment) => a.disposition === 'attachment' || !a.type.startsWith('image/'),
   )
 
+const holdsSent = ref(false)
+watch(
+  () =>
+    thread.value.some(
+      (m) => !m.draft && m.mailboxes.some((b) => b.mailbox_id === mailboxIds.value.sent),
+    ),
+  (holds) => (holdsSent.value = holds),
+  { immediate: true },
+)
 const sentSubmissions = useQuery(api.mail.scheduled.list, () =>
-  !readonly &&
-  threadID &&
-  thread.value.some(
-    (m) => !m.draft && m.mailboxes.some((b) => b.mailbox_id === mailboxIds.value.sent),
-  )
+  !readonly && threadID && holdsSent.value
     ? { account: scopeAccountId.value, thread_id: threadID, undo_status: 'final' }
     : false,
 )
