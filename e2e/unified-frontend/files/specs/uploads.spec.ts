@@ -30,7 +30,8 @@ test.beforeEach(async ({ baseURL }) => {
 	home = await createFolder(api, (await roots(api)).personal.node, runTag("uf10"));
 });
 
-test.afterEach(async () => {
+test.afterEach(async ({ page }) => {
+	await page.unrouteAll({ behavior: "wait" });
 	await purge(api, home.name);
 	await api.dispose();
 });

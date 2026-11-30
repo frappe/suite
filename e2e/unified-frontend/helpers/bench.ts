@@ -17,8 +17,13 @@ import json, sys
 import frappe
 
 frappe.init(site=${JSON.stringify(SITE)})
-frappe.connect()
 action, payload = sys.argv[1], sys.argv[2]
+sqlite_write = frappe.conf.db_type == "sqlite" and action in {"seed", "restore", "drop"}
+if sqlite_write:
+    frappe.utils.set_request(method="POST")
+frappe.connect()
+if sqlite_write:
+    frappe.local.request = None
 
 if action == "seed":
     made = []

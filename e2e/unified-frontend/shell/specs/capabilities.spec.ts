@@ -10,6 +10,10 @@ import { patchAccount } from "../../helpers/shell";
  * not depend on site data.
  */
 
+test.afterEach(async ({ page }) => {
+	await page.unrouteAll({ behavior: "wait" });
+});
+
 test("an account without jmap sees no Mail or Calendar rail item", async ({ page }) => {
 	await patchAccount(page, { is_jmap_configured: false, capabilities: { jmap: false } });
 	await page.goto("/home");
