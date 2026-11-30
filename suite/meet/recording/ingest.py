@@ -272,9 +272,6 @@ def process_upload(recording_name: str) -> dict:
             return result
         path = _upload_path(recording.upload_id)
         if not recording.validated_at:
-            # The recorder decoded and profiled these exact bytes before it
-            # committed to their hash, so a matching hash is the whole check
-            # and the bench never needs FFmpeg.
             digest = _file_digest(path)
             if digest != (cint(recording.upload_size), recording.upload_sha256):
                 raise DeterministicFinalizationError(
