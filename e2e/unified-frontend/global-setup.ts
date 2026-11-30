@@ -1,10 +1,9 @@
 import { mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
 import { request, type FullConfig } from "@playwright/test";
 
 import { loginViaApi } from "../shared/auth";
-
-const authStatePath = resolve(__dirname, ".state/admin.json");
+import { adminStatePath } from "./helpers/drive";
 
 export default async function globalSetup(config: FullConfig): Promise<void> {
 	const baseURL = config.projects[0]?.use.baseURL;
@@ -12,7 +11,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
 
 	const api = await request.newContext({ baseURL });
 	await loginViaApi(api);
-	mkdirSync(dirname(authStatePath), { recursive: true });
-	await api.storageState({ path: authStatePath });
+	mkdirSync(dirname(adminStatePath), { recursive: true });
+	await api.storageState({ path: adminStatePath });
 	await api.dispose();
 }
