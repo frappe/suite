@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import Any, TypedDict
 
 from bs4 import BeautifulSoup
+from frappe.utils import create_batch
 from jmap.chunking import ChunkedHandle
 
 from suite.mail import classification, kept_queries
@@ -214,9 +215,9 @@ class ThreadsRead:
     account: str
     # An Email/get whose state the conversations read whole hold every change up to.
     at: Any
-    # Thread/get and the skeletons of its messages, for the conversations not kept.
-    thread: Any | None
-    skeletons: Any | None
+    # Thread/get and the skeletons of its messages, for the conversations not kept: a pair for each
+    # `maxObjectsInGet` of them, as a back-reference can't follow a /get split into several calls.
+    threads: list[tuple[Any, Any]]
     kept: dict[str, Kept]
     # Per state the kept conversations are at: their ids, Email/changes since, and the skeletons of
     # the mail created and updated since.
@@ -230,10 +231,10 @@ def _queue_threads(b: Any, account: str, thread_ids: list[str], limit: int) -> T
     kept = held(account, thread_ids)
     fresh = [id for id in thread_ids if id not in kept]
     at = b.mail.email.get(ids=[], properties=["id"], accountId=account)
-    thread = skeletons = None
-    if fresh:
-        thread = b.mail.thread.get(ids=fresh, properties=["id", "emailIds"], accountId=account)
-        skeletons = _queue_skeletons(b, thread.ref_list("emailIds"), accountId=account)
+    threads = []
+    for chunk in create_batch(fresh, limit):
+        thread = b.mail.thread.get(ids=chunk, properties=["id", "emailIds"], accountId=account)
+        threads.append((thread, _queue_skeletons(b, thread.ref_list("emailIds"), accountId=account)))
     catch_ups = []
     for state in dict.fromkeys(conversation["state"] for conversation in kept.values()):
         ids = [thread_id for thread_id, conversation in kept.items() if conversation["state"] == state]
@@ -242,7 +243,7 @@ def _queue_threads(b: Any, account: str, thread_ids: list[str], limit: int) -> T
         created = _queue_skeletons(b, changes.ref("/created"), accountId=account)
         updated = _queue_skeletons(b, changes.ref("/updated"), accountId=account)
         catch_ups.append((ids, changes, created, updated))
-    return ThreadsRead(account, at, thread, skeletons, kept, catch_ups)
+    return ThreadsRead(account, at, threads, kept, catch_ups)
 
 
 def _read_threads(client: SuiteJMAPClient, read: ThreadsRead) -> tuple[dict[str, list[str]], dict[str, dict]]:
@@ -252,12 +253,11 @@ def _read_threads(client: SuiteJMAPClient, read: ThreadsRead) -> tuple[dict[str,
 
     email_ids: dict[str, list[str]] = {}
     skeletons: dict[str, dict] = {}
-    if read.thread is not None:
-        email_ids = {
-            thread["id"]: thread.get("emailIds", [])
-            for thread in (th.to_wire() for th in read.thread.result.items)
-        }
-        skeletons = _skeletons_of(client, read.skeletons, [id for ids in email_ids.values() for id in ids])
+    for thread, handle in read.threads:
+        ids_of = {th["id"]: th.get("emailIds", []) for th in (t.to_wire() for t in thread.result.items)}
+        email_ids |= ids_of
+        skeletons |= _skeletons_of(client, handle, [id for ids in ids_of.values() for id in ids])
+    if read.threads:
         skeletons = _with_short_threads_read_again(client, email_ids, skeletons)
     state = read.at.result.state
     changed = {
@@ -517,10 +517,19 @@ def _with_short_threads_read_again(
         return skeletons
 
     with client.batch() as b:
-        t = b.mail.thread.get(ids=short, properties=["id", "emailIds"])
-        s = _queue_skeletons(b, t.ref_list("emailIds"))
-    latest = {thread["id"]: thread.get("emailIds", []) for thread in (th.to_wire() for th in t.result.items)}
-    again = _skeletons_of(client, s, [id for ids in latest.values() for id in ids])
+        # A Thread/get each, as `_queue_threads` asks them.
+        reads = []
+        for chunk in create_batch(short, _get_limit(client)):
+            t = b.mail.thread.get(ids=chunk, properties=["id", "emailIds"])
+            reads.append((t, _queue_skeletons(b, t.ref_list("emailIds"))))
+    latest: dict[str, list[str]] = {}
+    again: dict[str, dict] = {}
+    for t, s in reads:
+        ids_of = {
+            thread["id"]: thread.get("emailIds", []) for thread in (th.to_wire() for th in t.result.items)
+        }
+        latest |= ids_of
+        again |= _skeletons_of(client, s, [id for ids in ids_of.values() for id in ids])
     for thread_id in short:
         email_ids[thread_id] = latest.get(thread_id, [])
     return {**skeletons, **again}

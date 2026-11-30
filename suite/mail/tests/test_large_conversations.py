@@ -306,6 +306,56 @@ class KeptConversations(FixtureTestCase):
         self.assertNotIn(self.fixture.huge_first, [message["id"] for message in opened["index"]])
 
 
+class ActingOnManyConversations(UnitTestCase):
+    """More conversations than the server reads in one call: 25, ten at a time."""
+
+    def setUp(self) -> None:
+        self.server = FakeMailServer(max_objects_in_get=10)
+        for n in range(25):
+            for i in range(2):
+                self.server.add(
+                    FakeEmail(
+                        id=f"m{n:02d}{i}",
+                        thread_id=f"T{n:02d}",
+                        received_at=minutes_after("2026-03-01T00:00:00Z", n * 10 + i),
+                        mailbox_ids={"inbox": True},
+                        text="Hello",
+                    ),
+                    as_change=False,
+                )
+        clear_store()
+        self.addCleanup(clear_store)
+
+    def read(self) -> list[dict]:
+        with self.server.patched():
+            return conversations.read_threads(ACCOUNT, [f"T{n:02d}" for n in range(25)])
+
+    def test_every_one_is_reached(self):
+        self.assertEqual(len(self.read()), 50)
+
+    def test_every_one_missing_mail_on_its_first_read_is_read_again(self):
+        skeletons = self.server.server.handlers["Email/get"]
+        threads = self.server.server.handlers["Thread/get"]
+        thread_reads = []
+
+        def count_thread_reads(arguments, server):
+            thread_reads.append(arguments["ids"])
+            return threads(arguments, server)
+
+        def lose_replies(arguments, server):
+            # Every conversation's reply is gone from the first read, three Thread/gets of ten, and
+            # back by the read again.
+            answer = skeletons(arguments, server)
+            if len(thread_reads) <= 3 and "list" in answer:
+                answer["list"] = [email for email in answer["list"] if not email["id"].endswith("1")]
+            return answer
+
+        self.server.server.handle("Thread/get", count_thread_reads)
+        self.server.server.handle("Email/get", lose_replies)
+
+        self.assertEqual(len(self.read()), 50)
+
+
 class ListCostScales(UnitTestCase):
     def bytes_for(self, size: int) -> int:
         server = FakeMailServer()
