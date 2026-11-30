@@ -273,6 +273,8 @@ import type {
   JunkSendersInboxMailOutput,
   MoveMailsInput,
   MoveMailsOutput,
+  NotificationPictureInput,
+  NotificationPictureOutput,
   OngoingCalendarExchangeInput,
   OngoingCalendarExchangeOutput,
   OngoingExchangeInput,
@@ -1668,6 +1670,28 @@ export const operationUpdateBook: Validators<UpdateBookInput, UpdateBookOutput> 
   },
   validateOutput(value: unknown): asserts value is UpdateBookOutput {
     assertSchema(value, { type: 'null' }, 'update_book output')
+  },
+}
+
+export const operationNotificationPicture: Validators<
+  NotificationPictureInput,
+  NotificationPictureOutput
+> = {
+  validateInput(value: unknown): asserts value is NotificationPictureInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { token: { type: 'string' } },
+        required: ['token'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'notification_picture input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is NotificationPictureOutput {
+    if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
   },
 }
 

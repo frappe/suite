@@ -942,6 +942,32 @@ const operationUpdateBook: MutationRef<UpdateBookInput, UpdateBookOutput, Update
   loadValidators: async () => (await import('./validators')).operationUpdateBook,
 }
 
+export type NotificationPictureInput = { token: string }
+
+export type NotificationPictureOutput = Blob
+
+export type NotificationPictureError = 'DoesNotExistError' | 'RateLimitExceededError'
+
+const operationNotificationPicture: QueryRef<
+  NotificationPictureInput,
+  NotificationPictureOutput,
+  NotificationPictureError
+> = {
+  id: 'notification_picture',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'push.picture',
+  bytes: true,
+  method: 'GET',
+  path: 'notification-pictures/{token}',
+  prefix: '/api/suite/mail/',
+  pathParams: ['token'],
+  nodeParams: [],
+  entity: null,
+  errors: ['DoesNotExistError', 'RateLimitExceededError'],
+  loadValidators: async () => (await import('./validators')).operationNotificationPicture,
+}
+
 export type GetUserInfoOutputUserAccount = {
   account: string
   id: string
@@ -7689,6 +7715,13 @@ export const api = {
     create: operationAddAddressBook,
     delete: operationDeleteAddressBooks,
   },
+  push: {
+    picture: operationNotificationPicture,
+    list: operationFetchPushSubscriptions,
+    create: operationAddPushSubscription,
+    renew: operationRenewPushSubscription,
+    delete: operationDeletePushSubscriptions,
+  },
   account: {
     get: operationGetUserInfo,
   },
@@ -7790,11 +7823,5 @@ export const api = {
     cancel: operationCancelScheduledMail,
     retry: operationRetryFailedMail,
     dismiss: operationDismissFailedMail,
-  },
-  push: {
-    list: operationFetchPushSubscriptions,
-    create: operationAddPushSubscription,
-    renew: operationRenewPushSubscription,
-    delete: operationDeletePushSubscriptions,
   },
 } as const

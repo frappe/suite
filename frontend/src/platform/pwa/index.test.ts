@@ -471,6 +471,21 @@ describe('push notification click', () => {
     expect(options.data).toEqual({ url: '/mail/inbox' })
   })
 
+  it('marks a push with its own app’s badge, from a file the build ships', () => {
+    const badge = (link: string) =>
+      pushNotification({ data: { title: 'Ana', click_action: link } })[1].badge
+    const served = '/assets/suite/frontend'
+    const mail = `${served}/pwa/mail/badge-96.png`
+    const calendar = `${served}/pwa/calendar/badge-96.png`
+
+    expect(badge(`${origin}/mail/account/ih/mailbox/inbox/t1`)).toBe(mail)
+    expect(badge(`${origin}/calendar/account/ih/day/2026/11/30`)).toBe(calendar)
+    for (const href of [mail, calendar]) {
+      const shipped = resolve(__dirname, `../../../public${href.slice(served.length)}`)
+      expect(existsSync(shipped), href).toBe(true)
+    }
+  })
+
   it('brings forward a window that already shows the target', async () => {
     const clients = browser([page(`${origin}/home`), page(target)])
     await openNotificationTarget(clients, origin, { url: target })

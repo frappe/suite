@@ -2895,6 +2895,29 @@
       "bytes": false
     },
     {
+      "id": "notification_picture",
+      "kind": "query",
+      "publicName": "push.picture",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "notification-pictures/{token}",
+      "pathParams": [
+        "token"
+      ],
+      "query": null,
+      "body": null,
+      "output": null,
+      "errors": [
+        "DoesNotExistError",
+        "RateLimitExceededError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": true,
+      "bytes": true
+    },
+    {
       "id": "get_user_info",
       "kind": "query",
       "publicName": "account.get",
