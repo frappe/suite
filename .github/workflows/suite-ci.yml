@@ -4,11 +4,17 @@ on: workflow_dispatch
 
 jobs:
   unified-e2e:
-    name: Unified Frontend E2E (${{ matrix.db }})
+    name: Unified Frontend E2E (${{ matrix.db }}, ${{ matrix.workers }} workers)
     strategy:
       fail-fast: false
       matrix:
-        db: [mariadb, sqlite]
+        include:
+          - db: mariadb
+            workers: 2
+          - db: sqlite
+            workers: 2
+          - db: sqlite
+            workers: 4
     runs-on: suite-e2e-drive
     timeout-minutes: 60
     permissions:
@@ -87,7 +93,7 @@ jobs:
           yarn typecheck
           status=0
           for suite in shell files home; do
-            yarn "test:unified-$suite" || status=1
+            yarn "test:unified-$suite" --workers=${{ matrix.workers }} || status=1
           done
           exit $status
         env:
@@ -101,7 +107,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: unified-e2e-playwright-report-${{ matrix.db }}
+          name: unified-e2e-playwright-report-${{ matrix.db }}-${{ matrix.workers }}
           path: |
             e2e/unified-frontend/*/results.xml
             e2e/unified-frontend/*/playwright-report/
