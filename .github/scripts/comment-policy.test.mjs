@@ -66,6 +66,8 @@ test('check rejects existing prose anywhere while preserving tooling and vendore
     'suite/shared.py': '#!/usr/bin/env python3\nsample = "а"  # noqa: RUF001\n',
     'frontend/src/env.d.ts': '/// <reference types="vite/client" />\n',
     'frontend/src/shared.js': '/** @type {number} */\nexport const count = 1\n// Ordinary prose\n',
+    'frontend/src/Attribute.vue': '<template><div :title="&quot;/* literal */&quot;" /></template>',
+    'tools/oxlint/anti-slop/rules/example.ts': '// Upstream prose\nexport {}\n',
     'suite/shared.html': '<!--[if mso]><table></table><![endif]-->',
     'frontend/packages/collab-prosemirror/dist/y-tiptap.js': '// Upstream prose\nexport {}\n',
   })
@@ -84,7 +86,8 @@ test('check rejects existing prose anywhere while preserving tooling and vendore
 test('inventory catches Vue expression comments and scans conditional Jinja scripts', (t) => {
   const repo = repository(t, {
     'example.vue':
-      '<template><div :title="/* binding */ name">{{ /* interpolation */ name }}</div></template>',
+      '<template><div :title="&quot;sample&quot; + /* binding */ name">' +
+      '{{ &quot;sample&quot; + /* interpolation */ name }}</div></template>',
     'suite/example.html':
       '<script>const opts = [{% if enabled %}"enabled" /* enabled */{% else %}"disabled" /* disabled */{% endif %}];</script>',
   })

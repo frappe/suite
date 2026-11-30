@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { parse as parseJavaScript } from '@babel/parser'
+import { DecodingMode, EntityDecoder, htmlDecodeTree } from 'entities/decode'
 import { parse as parseHtml } from 'parse5'
 import { Input } from 'postcss'
 import tokenizeCss from 'postcss/lib/tokenize'
@@ -10,7 +11,7 @@ import { parse as parseVue } from 'vue/compiler-sfc'
 
 const scriptExtensions = new Set(['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'])
 const generatedOrVendored =
-  /^(?:frontend\/packages\/collab-prosemirror\/dist\/|tools\/oxlint\/anti-slop\/vendor\/|suite\/public\/mail\/css\/email\.css$)/
+  /^(?:frontend\/packages\/collab-prosemirror\/dist\/|tools\/oxlint\/anti-slop\/|suite\/public\/mail\/css\/email\.css$)/
 const supported = (path) =>
   !generatedOrVendored.test(path) &&
   (scriptExtensions.has(extname(path)) || /\.(py|vue|html|css)$/.test(path))
@@ -56,6 +57,30 @@ json.dump(result, sys.stdout)
   )
 }
 
+function decodeExpression(source, mode) {
+  const positions = []
+  let content = ''
+  let decoded = ''
+  const decoder = new EntityDecoder(htmlDecodeTree, (codePoint) => {
+    decoded += String.fromCodePoint(codePoint)
+  })
+  for (let index = 0; index < source.length;) {
+    let length = 0
+    decoded = ''
+    if (source[index] === '&') {
+      decoder.startEntity(mode)
+      length = decoder.write(source, index + 1)
+      if (length < 0) length = decoder.end()
+    }
+    if (!length) decoded = source[index]
+    content += decoded
+    for (let unit = 0; unit < decoded.length; unit++) positions.push(index)
+    index += length || 1
+  }
+  positions.push(source.length)
+  return { content, positions }
+}
+
 function scan(path, source) {
   const comments = []
   const lineStarts = [0, ...Array.from(source.matchAll(/\n/g), ({ index }) => index + 1)]
@@ -77,7 +102,7 @@ function scan(path, source) {
       !source.slice(end, lineStarts[last] ?? source.length).trim()
     comments.push([first, last, source.slice(start, end), standalone])
   }
-  const fragment = (content, offset) => {
+  const fragment = (content, offset, positions) => {
     const file = ts.createSourceFile('fragment.ts', content, ts.ScriptTarget.Latest)
     const scanner = ts.createScanner(
       ts.ScriptTarget.Latest,
@@ -100,7 +125,10 @@ function scan(path, source) {
             !seen.has(start)
           ) {
             seen.add(start)
-            add(offset + start, offset + scanner.getTextPos())
+            add(
+              offset + (positions?.[start] ?? start),
+              offset + (positions?.[scanner.getTextPos()] ?? scanner.getTextPos()),
+            )
           }
         }
         return
@@ -167,13 +195,20 @@ function scan(path, source) {
     }
     const template = (node) => {
       if (node.type === 3) add(node.loc.start.offset, node.loc.end.offset)
-      const expression = (part) => {
-        if (part) fragment(part.loc.source, part.loc.start.offset)
+      const expression = (part, mode) => {
+        if (!part) return
+        const { source: raw, start } = part.loc
+        if (mode !== undefined && raw.includes('&')) {
+          const { content, positions } = decodeExpression(raw, mode)
+          fragment(content, start.offset, positions)
+        } else {
+          fragment(raw, start.offset)
+        }
       }
-      if (node.type === 5) expression(node.content)
+      if (node.type === 5) expression(node.content, DecodingMode.Legacy)
       for (const prop of node.props ?? []) {
         if (prop.type !== 7) continue
-        expression(prop.exp)
+        expression(prop.exp, DecodingMode.Attribute)
         if (prop.arg?.isStatic === false) expression(prop.arg)
       }
       for (const child of node.children ?? []) {

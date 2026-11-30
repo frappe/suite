@@ -162,6 +162,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "@vue/eslint-config-typescript": "^14.9.0",
     "autoprefixer": "^10.4.20",
+    "entities": "8.0.0",
     "eslint": "^10.12.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-oxlint": "^1.87.0",
