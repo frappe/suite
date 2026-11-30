@@ -102,6 +102,47 @@ class ConversationActions(ActionTestCase):
         starred = {id for id in self.server.emails if "$flagged" in self.keywords(id)}
         self.assertEqual(starred, {"ana1", "ana2"}, "ana1 was starred already; the row is ana2")
 
+    def test_starring_skips_a_reaction_for_the_message_written(self):
+        self.server.add(
+            FakeEmail(
+                id="react",
+                thread_id="X",
+                received_at=minutes_after(AT, 4),
+                mailbox_ids={"inbox": True},
+                sender=("Ana", "ana@example.test"),
+                text="👍",
+                text_disposition="reaction",
+                in_reply_to="<mine@example.test>",
+            ),
+            as_change=False,
+        )
+
+        self.act("star")
+
+        self.assertIn("$flagged", self.keywords("ana2"))
+        self.assertNotIn("$flagged", self.keywords("react"))
+
+    def test_acting_in_the_inbox_leaves_the_mail_thrown_away_where_it_is(self):
+        self.server.emails["ana1"].mailbox_ids = {"trash": True}
+        self.server.emails["ana2"].keywords = {"$junk": True}
+
+        self.act("archive")
+        self.act("unread")
+
+        self.assertEqual(self.folders("ana1"), {"trash"}, "a deleted reply stays deleted")
+        self.assertIn("$seen", self.keywords("ana1"))
+        self.assertIn("$junk", self.keywords("ana2"), "a junked reply stays junk")
+        self.assertIn("archive", self.folders("mine-in"))
+
+    def test_acting_in_junk_reaches_only_its_own_mail(self):
+        self.server.emails["ana2"].mailbox_ids = {"junk": True}
+        self.server.emails["ana2"].keywords = {"$junk": True}
+
+        acted = self.act("trash", view="junk")
+
+        self.assertEqual(acted["ids"], ["ana2"])
+        self.assertEqual(self.folders("ana1"), {"inbox"})
+
     def test_unstarring_clears_every_star_in_the_conversation(self):
         self.act("unstar")
         self.assertFalse(any("$flagged" in self.keywords(id) for id in self.server.emails))

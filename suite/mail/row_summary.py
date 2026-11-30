@@ -12,6 +12,8 @@ under `duplicates` (see collapse_duplicate_copies) and its reactions folded onto
 
 from typing import TypedDict
 
+from suite.mail.utils.reaction import read_reactions
+
 # The names a row can show: three, the first and the two newest, out of these.
 MAX_PARTICIPANTS = 10
 
@@ -122,6 +124,15 @@ def described_folders(messages: list[dict], sent: str | None) -> list[dict]:
     return list(folders.values())
 
 
+def named_on_row(participants: list[Participant]) -> list[Participant]:
+    """The participants a row can name: the first to write and the latest, as it names them ("Ana …
+    Raj, me"), at most `MAX_PARTICIPANTS`. The first ten left out who wrote last, you among them."""
+
+    if len(participants) <= MAX_PARTICIPANTS:
+        return participants
+    return [participants[0], *participants[-(MAX_PARTICIPANTS - 1) :]]
+
+
 def summary_of(messages: list[dict], row: dict, roles: dict[str, str]) -> dict:
     """The row's fields that stand for its messages."""
 
@@ -129,7 +140,7 @@ def summary_of(messages: list[dict], row: dict, roles: dict[str, str]) -> dict:
     participants = participants_of(messages)
     sent = roles.get("sent")
     return {
-        "participants": participants[:MAX_PARTICIPANTS],
+        "participants": named_on_row(participants),
         "participant_count": len(participants),
         "message_count": len(messages),
         "latest_received_at": max((m["received_at"] for m in messages if m.get("received_at")), default=None),
@@ -155,3 +166,50 @@ def match_copies_of(messages: list[dict], match_id: str | None) -> list[dict]:
         if any(copy["id"] == match_id for copy in copies):
             return copies
     return []
+
+
+def in_mailbox_view(message: dict, mailbox: str) -> bool:
+    return any(mb["mailbox_id"] == mailbox for mb in message["mailboxes"])
+
+
+def visible_in_mailbox(
+    messages: list[dict], mailbox: str | None, trash: str | None, junk: str | None
+) -> list[dict]:
+    """The thread's messages a mailbox view is allowed to show, oldest to newest.
+
+    Mirrors the thread pane's `filterRelevantMails`: junked and trashed messages appear only in their
+    own folders. The summary row is derived from this rather than from the whole conversation so that
+    it describes the thread the way opening it would — a spam reply was adding a stranger to a row's
+    participants, raising its message count, and lending it its preview and date, all for a message
+    the pane then refused to render.
+
+    Junk shows the mail in the Junk folder as well as the mail marked junk: another mail client, or
+    a filter, files mail there without marking it, and Junk listed such a thread by its folder while
+    the pane, which went by the mark, had nothing to open.
+
+    Falls back to the whole conversation rather than to nothing, so a thread is never a blank row.
+    The pane has no such fallback, so the two differ where it applies: outside Trash and Junk, for
+    a thread whose mail is all marked junk or in Trash.
+    """
+
+    def is_trashed(message: dict) -> bool:
+        return any(mb["mailbox_id"] == trash for mb in message["mailboxes"])
+
+    if trash and mailbox == trash:
+        return [m for m in messages if is_trashed(m)] or messages
+
+    if junk and mailbox == junk:
+        return [m for m in messages if m.get("junk") or in_mailbox_view(m, junk)] or messages
+
+    return [m for m in messages if not is_trashed(m) and not m.get("junk")] or messages
+
+
+def written_messages(messages: list[dict]) -> list[dict]:
+    """The conversation without the reactions that fold onto a message in it (see collapse_reactions).
+
+    A reaction whose target isn't in the list is left in, to be read as the message it then is. So
+    the result is never empty for a conversation that isn't.
+    """
+
+    targets = {m.get("message_id") for m in messages if not read_reactions(m)}
+    return [m for m in messages if not (read_reactions(m) and m.get("in_reply_to") in targets)]

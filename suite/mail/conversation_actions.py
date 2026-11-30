@@ -39,7 +39,7 @@ from suite.mail.doctype.user_account.user_account import get_user_for_jmap_accou
 from suite.mail.filing import file_messages
 from suite.mail.jmap import get_cached_mailboxes
 from suite.mail.reminders import Waited, snooze, unsnooze
-from suite.mail.row_summary import is_received
+from suite.mail.row_summary import is_received, visible_in_mailbox, written_messages
 from suite.mail.utils.dt import from_utc_z
 
 Action = Literal[
@@ -175,22 +175,48 @@ def screen_senders(account: str, senders: list[str], screen_action: str | None) 
 def reached_by(
     action: Action, messages: list[dict], view: str, mailbox: str | None, mailboxes: list[dict]
 ) -> list[dict]:
-    """The messages an action reaches, of the conversations' every copy (see the module docstring)."""
+    """The messages an action reaches, of the conversations' every copy (see the module docstring).
 
-    shown = [shown_in(thread, view, mailboxes) for thread in by_thread(messages).values()]
+    What the view shows of each conversation, as its row and pane do (`visible_in_mailbox`): outside
+    Trash and Junk, never their mail, or archiving a conversation took a deleted reply back out of
+    Trash; inside them, only their own. A star goes on the row's own message, every copy of it; an
+    unstar takes every star off, hidden copies too, or the conversation stayed in Starred.
+    """
+
+    roles = {(m.get("role") or "").lower(): m["id"] for m in mailboxes}
+    threads = by_thread(messages)
+    shown = [
+        message
+        for thread in threads.values()
+        for message in visible_in_mailbox(thread, view, roles.get("trash"), roles.get("junk"))
+    ]
     if action == "star":
-        return shown
+        return [
+            message for thread in threads.values() for message in own_copies(thread, view, roles, mailboxes)
+        ]
     if action == "unstar":
-        return [message for message in messages if message.get("flagged") or message in shown]
+        return [message for message in messages if message.get("flagged")]
     if action == "delete":
-        return [message for message in messages if in_view(message, view, mailboxes)]
+        return [message for message in shown if in_view(message, view, mailboxes)]
     if action == "remove_from_folder":
-        return [message for message in messages if removable_from(message, mailbox)]
+        return [message for message in shown if removable_from(message, mailbox)]
     if action == "add_to_folder":
-        return [message for message in messages if addable_to(message, mailbox, mailboxes)]
+        return [message for message in shown if addable_to(message, mailbox, mailboxes)]
     if action == "discard":
-        return [message for message in messages if message.get("draft")]
-    return messages
+        return [message for message in shown if message.get("draft")]
+    return shown
+
+
+def own_copies(thread: list[dict], view: str, roles: dict[str, str], mailboxes: list[dict]) -> list[dict]:
+    """The row's own message and every copy of it: the newest written one the view lists, as
+    `list_rows` picks it, never a reaction the pane folds away."""
+
+    visible = visible_in_mailbox(thread, view, roles.get("trash"), roles.get("junk"))
+    written_ids = {message["id"] for message in written_messages(thread)}
+    written = [message for message in visible if message["id"] in written_ids] or visible
+    own = ([message for message in written if in_view(message, view, mailboxes)] or written)[-1]
+    copies = [m for m in thread if own.get("message_id") and m.get("message_id") == own["message_id"]]
+    return copies or [own]
 
 
 def removable_from(message: dict, mailbox: str | None) -> bool:
@@ -229,13 +255,6 @@ def in_view(message: dict, view: str, mailboxes: list[dict]) -> bool:
         trash = {m["id"] for m in mailboxes if (m.get("role") or "").lower() == "trash"}
         return any(mb["mailbox_id"] not in trash for mb in message["mailboxes"])
     return in_folder(message, view)
-
-
-def shown_in(thread: list[dict], view: str, mailboxes: list[dict]) -> dict:
-    """The message a row of `view` stands for: its newest in the view (see serialize_thread)."""
-
-    listed = [message for message in thread if in_view(message, view, mailboxes)] or thread
-    return max(listed, key=lambda message: (message["received_at"], message["id"]))
 
 
 def apply(

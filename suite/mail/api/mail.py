@@ -1,4 +1,5 @@
 import hashlib
+import heapq
 import io
 import json
 import os
@@ -6,6 +7,7 @@ import re
 import zipfile
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from itertools import islice
 from typing import TypedDict
 
 import frappe
@@ -114,6 +116,7 @@ from suite.mail.reminders import (
     snooze,
     unsnooze,
 )
+from suite.mail.row_summary import in_mailbox_view, visible_in_mailbox, written_messages
 from suite.mail.utils import get_config, log_mail_error
 from suite.mail.utils.dt import from_utc_z, normalize_utc_z, to_user_timezone, to_utc_z
 from suite.mail.utils.logger import count_read, get_push_logger, logs_read
@@ -618,42 +621,6 @@ def with_draft_content(account: str, messages: list[dict]) -> dict[str, dict]:
     return {message["id"]: message for message in get_messages(account, ids)} if ids else {}
 
 
-def in_mailbox_view(message: dict, mailbox: str) -> bool:
-    return any(mb["mailbox_id"] == mailbox for mb in message["mailboxes"])
-
-
-def visible_in_mailbox(
-    messages: list[dict], mailbox: str | None, trash: str | None, junk: str | None
-) -> list[dict]:
-    """The thread's messages a mailbox view is allowed to show, oldest to newest.
-
-    Mirrors the thread pane's `filterRelevantMails`: junked and trashed messages appear only in their
-    own folders. The summary row is derived from this rather than from the whole conversation so that
-    it describes the thread the way opening it would — a spam reply was adding a stranger to a row's
-    participants, raising its message count, and lending it its preview and date, all for a message
-    the pane then refused to render.
-
-    Junk shows the mail in the Junk folder as well as the mail marked junk: another mail client, or
-    a filter, files mail there without marking it, and Junk listed such a thread by its folder while
-    the pane, which went by the mark, had nothing to open.
-
-    Falls back to the whole conversation rather than to nothing, so a thread is never a blank row.
-    The pane has no such fallback, so the two differ where it applies: outside Trash and Junk, for
-    a thread whose mail is all marked junk or in Trash.
-    """
-
-    def is_trashed(message: dict) -> bool:
-        return any(mb["mailbox_id"] == trash for mb in message["mailboxes"])
-
-    if trash and mailbox == trash:
-        return [m for m in messages if is_trashed(m)] or messages
-
-    if junk and mailbox == junk:
-        return [m for m in messages if m.get("junk") or in_mailbox_view(m, junk)] or messages
-
-    return [m for m in messages if not is_trashed(m) and not m.get("junk")] or messages
-
-
 # Of a message's copies, the one kept carries these fields of the ones it stands in for — what an
 # action needs to reach them, and what an undo needs to put them back exactly as they were. Never a
 # body: the copies are the same message, and a second copy of it is only weight on the wire.
@@ -721,17 +688,6 @@ def collapse_duplicate_copies(mails: list[dict], sent_mailbox: str | None) -> li
         absorbed.update(mail["id"] for mail in copies)
 
     return [merged.get(mail["id"], mail) for mail in mails if mail["id"] not in absorbed]
-
-
-def written_messages(messages: list[dict]) -> list[dict]:
-    """The conversation without the reactions that fold onto a message in it (see collapse_reactions).
-
-    A reaction whose target isn't in the list is left in, to be read as the message it then is. So
-    the result is never empty for a conversation that isn't.
-    """
-
-    targets = {m.get("message_id") for m in messages if not read_reactions(m)}
-    return [m for m in messages if not (read_reactions(m) and m.get("in_reply_to") in targets)]
 
 
 def collapse_reactions(mails: list[dict]) -> list[dict]:
@@ -886,9 +842,10 @@ def is_listed_mailbox(mailbox: dict) -> bool:
 
 
 def unified_order(thread: dict) -> tuple:
-    """Where a row sorts in a merged Inbox, as each account's own Inbox sorts it (see INBOX_SORT)."""
+    """Where a row sorts in a merged Inbox, as each account's own Inbox sorts it (see INBOX_SORT): by
+    the date of the message its query placed it by, which a row dated by another (B11) differs from."""
 
-    return (thread["pinned"], thread["returned"], thread["received_at"])
+    return (thread["pinned"], thread["returned"], thread.get("placed_at") or thread["received_at"])
 
 
 @frappe.whitelist()
@@ -954,13 +911,22 @@ def get_unified_threads(
     # Every account's window in one round trip (P12), then each one's rows.
     pages = conversations.list_pages([view.window for _key, _account, view in sources], isolate=True)
     listings = []
+    failed = []
     for (key, account, view), read in zip(sources, pages, strict=True):
         if read is None:
             log_mail_error(_("Failed to read an account for All Inboxes"), view.account)
             unavailable.append(view.account)
+            failed.append(key)
             continue
         page = rows_of(view, read)
+        placed_at = {
+            conversation.thread_id: next(
+                (m["received_at"] for m in conversation.messages if m["id"] == conversation.match_id), None
+            )
+            for conversation in read.conversations
+        }
         for thread in page["rows"]:
+            thread["placed_at"] = placed_at.get(thread["thread_id"])
             thread["account"] = view.account
             thread["account_name"] = account["_name"]
             thread["view_mailbox"] = view.mailbox
@@ -973,25 +939,32 @@ def get_unified_threads(
     # Two folders of one account can share a slug ("Receipts" and "receipts"), and a thread can sit in
     # both — it is listed once, from the first. A reaction-only row is never shown (see get_threads).
     listed: set[tuple[str, str]] = set()
-    shown: list[dict] = []
+    listed_by_account: list[list[dict]] = []
     for _key, page in listings:
+        kept = []
         for thread in page["rows"]:
             if thread["reaction_only"] or (thread["account"], thread["thread_id"]) in listed:
                 thread["skipped"] = True
                 continue
             listed.add((thread["account"], thread["thread_id"]))
-            shown.append(thread)
+            kept.append(thread)
+        listed_by_account.append(kept)
 
-    # Each account pins first (see suite.mail.pins), so the merged list does too.
-    shown.sort(key=unified_order, reverse=True)
-    rows = shown[:limit]
+    # Each account pins first (see suite.mail.pins), so the merged list does too. The merge only
+    # interleaves the accounts' lists, each in the order its query placed it, by the date it placed
+    # each row by: sorted all together by the rows' own dates, a row placed by one message and dated
+    # by another (B11) went out of its turn, the rows taken of its list were no longer its first, and
+    # the next page showed some again.
+    rows = list(islice(heapq.merge(*listed_by_account, key=unified_order, reverse=True), limit))
     taken = {id(thread) for thread in rows}
-    next_anchors = {key: anchor for key, anchor in anchors.items() if anchor is False}
+    # A list that could not be read stays where it stood, or the next page started it over.
+    next_anchors = {key: anchor for key, anchor in anchors.items() if anchor is False or (key in failed)}
     for key, page in listings:
         if (anchor := unified_anchor(page, taken, anchors.get(key))) is not None:
             next_anchors[key] = anchor
     for thread in (t for _key, page in listings for t in page["rows"]):
         thread.pop("skipped", None)
+        thread.pop("placed_at", None)
 
     for account in {thread["account"] for thread in rows}:
         add_user_images_to_emails(account, [thread for thread in rows if thread["account"] == account])
@@ -1145,9 +1118,11 @@ def get_tab_counts(account: str, mailbox: str) -> list[dict]:
     """The Inbox's tabs, in order, each with how many of its threads in `mailbox` are unread and its
     newest conversations.
 
-    Empty when the Inbox isn't split into tabs.
+    Empty when the Inbox isn't split into tabs. Only for the account's own users: the newest
+    conversations name who wrote, which a System Manager outside the account may not read (B7).
     """
 
+    get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
     return tab_counts(read_tabs(account, [mailbox]))
 
 
@@ -1466,7 +1441,9 @@ def index_entry(message: dict, inbox: str | None = None) -> dict:
 
 
 def content_of(message: dict, *, full: bool = False) -> dict:
-    """What a message read in full says, its body cut to `CLIP_BYTES` unless `full`."""
+    """What a message read in full says, its body cut to `CLIP_BYTES` unless `full` or a draft: a
+    draft opens in the composer, which saves and sends what it was given, so a draft cut short would
+    lose its end for good."""
 
     serialized = serialize_mail(message)
     content = {
@@ -1475,7 +1452,9 @@ def content_of(message: dict, *, full: bool = False) -> dict:
         if field not in ("seen", "junk", "flagged", "draft", "mailboxes", "unscreened", "pinned_in")
     }
     content["clipped"] = 0
-    if not full and (clipped := conversations.clip_html(content.get("html_body") or "")):
+    if not (full or message.get("draft")) and (
+        clipped := conversations.clip_html(content.get("html_body") or "")
+    ):
         content["html_body"] = clipped
         content["clipped"] = 1
     return content
@@ -2482,8 +2461,13 @@ def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[
     snippets = conversations.get_snippets(account, [match["id"] for match, _, _ in found])
     rows = []
     for match, first, visible in found:
+        # A search row stands for the message it found, which its actions reach (D4): its read and
+        # star state are that message's, any copy of it counting, not the conversation's newest.
+        copies = [
+            m for m in visible if match.get("message_id") and m.get("message_id") == match["message_id"]
+        ]
         row = serialize_thread(
-            written_messages(visible),
+            [match],
             visible,
             {**match, **snippets.get(match["id"], {})},
             first=first,
@@ -2494,6 +2478,8 @@ def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[
         )
         row["received_at"] = match["received_at"]
         row["match_id"] = match["id"]
+        row["seen"] = cint(any(m.get("seen") for m in copies or [match]))
+        row["flagged"] = cint(any(m.get("flagged") for m in copies or [match]))
         rows.append(row)
 
     add_user_images_to_emails(account, rows, is_thread=False)

@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from frappe.tests import UnitTestCase
 
+from suite.mail.kept_queries import is_keepable
 from suite.mail.kept_threads import (
     KEPT_FOR_DAYS,
     LONG,
@@ -105,3 +106,17 @@ class BringingUp(UnitTestCase):
         once = brought_up(kept, ["a"], [skeleton("c")], "s3")
 
         self.assertEqual(brought_up(once, ["a"], [skeleton("c")], "s3"), once)
+
+
+class KeptQueries(UnitTestCase):
+    def test_a_folders_list_is_kept_by_the_email_state(self):
+        self.assertTrue(
+            is_keepable({"operator": "AND", "conditions": [{"inMailbox": "a"}, {"notKeyword": "$seen"}]})
+        )
+
+    def test_a_search_of_the_mails_words_never_is(self):
+        # Stalwart indexes words after the mail arrives, leaving the Email state as it was.
+        self.assertFalse(
+            is_keepable({"operator": "AND", "conditions": [{"inMailbox": "a"}, {"text": "invoice"}]})
+        )
+        self.assertFalse(is_keepable({"from": "ana@example.test"}))

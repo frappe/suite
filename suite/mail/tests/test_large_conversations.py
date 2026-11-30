@@ -10,7 +10,7 @@ from unittest import mock
 
 from frappe.tests import UnitTestCase
 
-from suite.mail import classification, conversations
+from suite.mail import classification, conversations, kept_queries
 from suite.mail.api import mail as mail_api
 from suite.mail.kept_threads import SHORT_CATCH_UP
 from suite.mail.store import Entity, get_data_store
@@ -31,6 +31,7 @@ def clear_store() -> None:
     for entity in (
         Entity.EMAIL,
         Entity.EMAIL_PREVIEW,
+        Entity.EMAIL_REACTION,
         Entity.EMAIL_ACCESS,
         Entity.EVICTED_EMAIL,
         Entity.KEPT_THREAD,
@@ -89,8 +90,10 @@ class ListReads(FixtureTestCase):
 
         self.assertEqual(after, ["N", *before[:19]])
 
-    def test_a_page_holding_the_long_conversation_takes_at_most_four_requests(self):
-        self.assertLessEqual(self.requests_for(lambda: self.rows(limit=26)), 4)
+    def test_a_page_holding_the_long_conversation_takes_at_most_six_requests(self):
+        # Its conversations, their messages, whether its three small replies are reactions (their
+        # previews, then the structure of those opening with emoji), and the rows' snippets.
+        self.assertLessEqual(self.requests_for(lambda: self.rows(limit=26)), 6)
         self.assertLessEqual(self.requests_for(lambda: self.rows(limit=26)), 2)
 
     def test_a_list_carries_no_message_body(self):
@@ -111,9 +114,26 @@ class ListReads(FixtureTestCase):
         self.assertEqual([attachment["filename"] for attachment in row["attachments"]], ["plan.pdf"])
         gets = self.server.calls("Email/get")
         self.assertFalse(any(get.get("fetchAllBodyValues") for get in gets), "a body read in full")
-        # A message's structure costs Stalwart 24 ms to read: only the one with attachments is read so.
-        read_whole = [get["ids"] for get in gets if "attachments" in (get.get("properties") or [])]
+        # A message's structure costs Stalwart 24 ms to read: of the snippets, only the one with
+        # attachments is read so.
+        read_whole = [get["ids"] for get in gets if get.get("properties") == ["id", "attachments"]]
         self.assertEqual(read_whole, [["s232"]])
+
+    def test_a_row_takes_the_snippet_read_from_its_body_once_it_is_kept(self):
+        latest = self.server.emails["s232"]
+        latest.html = "<h1>Product update</h1><p>We shipped three things</p>"
+        # Stalwart's own preview runs an HTML message's blocks together.
+        latest.preview = "Product updateWe shipped three things"
+
+        first = next(row for row in self.rows(limit=26) if row["thread_id"] == "S23")
+        (job,) = [
+            c for c in conversations.enqueue_job.call_args_list if c.args[0] is conversations.keep_snippets
+        ]
+        conversations.keep_snippets(ACCOUNT, job.kwargs["ids"])
+        kept = next(row for row in self.rows(limit=26) if row["thread_id"] == "S23")
+
+        self.assertEqual(first["preview"], "Product updateWe shipped three things")
+        self.assertEqual(kept["preview"], "Product update We shipped three things")
 
     def test_a_row_stays_small_however_long_its_conversation(self):
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
@@ -356,6 +376,23 @@ class ActingOnManyConversations(UnitTestCase):
         self.assertEqual(len(self.read()), 50)
 
 
+class SearchRows(FixtureTestCase):
+    def test_a_search_row_reads_as_the_message_it_found(self):
+        # Found in the first of S03's messages; its newest is unread.
+        self.server.emails["s032"].keywords = {}
+        self.server.emails["s030"].keywords = {"$seen": True, "$flagged": True}
+        self.server.emails["s030"].text = "The quarterly numbers"
+
+        (row,) = [
+            row
+            for row in mail_api.search_threads(ACCOUNT, {"text": "quarterly"}, 0, 20)[0]
+            if row["thread_id"] == "S03"
+        ]
+
+        self.assertEqual(row["match_id"], "s030")
+        self.assertEqual((row["seen"], row["flagged"]), (1, 1))
+
+
 class ListCostScales(UnitTestCase):
     def bytes_for(self, size: int) -> int:
         server = FakeMailServer()
@@ -386,8 +423,10 @@ class OpeningConversations(FixtureTestCase):
         self.assertEqual(self.requests_for(lambda: self.open("S03")), 1)
         self.assertEqual(self.server.calls("Thread/get"), [])
 
-    def test_opening_the_long_conversation_takes_three_requests_and_less_than_a_megabyte(self):
-        self.assertLessEqual(self.requests_for(lambda: self.open(self.fixture.huge)), 3)
+    def test_opening_the_long_conversation_takes_five_requests_and_less_than_a_megabyte(self):
+        # Its messages, whether its three small replies are reactions (their previews, then the
+        # structure of those opening with emoji), and the content it opens on.
+        self.assertLessEqual(self.requests_for(lambda: self.open(self.fixture.huge)), 5)
         self.assertLess(len(json.dumps(self.open(self.fixture.huge))), 1024 * 1024)
 
     def test_the_long_conversation_opens_on_its_ends_and_folds_its_middle(self):
@@ -462,6 +501,15 @@ class ReadingMessages(FixtureTestCase):
         self.assertTrue(clipped["html_body"].endswith("</div>"), "every element left open is closed")
         self.assertEqual(whole["clipped"], 0)
         self.assertGreater(len(whole["html_body"].encode()), 300 * 1024 - 100)
+
+    def test_a_long_draft_is_never_clipped(self):
+        # It opens in the composer, which saves and sends what it is given.
+        self.server.emails[self.fixture.big].keywords["$draft"] = True
+
+        (draft,) = mail_api.read_messages(ACCOUNT, [self.fixture.big])
+
+        self.assertEqual(draft["clipped"], 0)
+        self.assertGreater(len(draft["html_body"].encode()), 300 * 1024 - 100)
 
     def test_more_than_fifty_messages_at_once_are_refused(self):
         with self.assertRaises(mail_api.frappe.ValidationError):
@@ -562,6 +610,16 @@ class Placement(UnitTestCase):
 
         self.assertEqual(listed[:2], ["C05", "C02"])
 
+    def test_a_page_asked_from_a_message_no_longer_leading_its_conversation_says_the_list_moved(self):
+        first = self.page()
+        last = first["rows"][-1]["thread_id"]
+        # A reply puts the conversation at the top, led by the reply: the page's cursor, its old
+        # leading message, no longer stands for it in the list.
+        self.arrive("reply", last, 300)
+
+        with self.assertRaises(conversations.ListMoved):
+            self.page(first["next_cursor"])
+
     def test_a_removed_conversation_leaves_the_first_window(self):
         self.server.emails.pop("c11")
 
@@ -616,6 +674,9 @@ class MergedPlacement(UnitTestCase):
         )
         clear_store()
         self.addCleanup(clear_store)
+        for name in self.servers:
+            kept_queries.forget(name)
+            self.addCleanup(kept_queries.forget, name)
         stack = ExitStack()
         self.addCleanup(stack.close)
         from suite.mail.doctype.mail_message import mail_message
@@ -660,6 +721,42 @@ class MergedPlacement(UnitTestCase):
         expected = [f"{name}{n}" for n in reversed(range(6)) for name in ("TWO", "ONE")]
         self.assertEqual(listed, expected)
         self.assertIsNone(cursor)
+
+    def test_a_row_placed_by_one_date_and_dated_by_another_is_listed_once(self):
+        # One's Inbox lists LATE first, by a reaction at 11:30, but the row is dated by the mail it
+        # reacts to, at 00:30 (B11).
+        one = self.servers["one"]
+        for id, minutes, extra in (
+            ("late", 0, {}),
+            (
+                "late-react",
+                11,
+                {"in_reply_to": "<late@example.test>", "text": "👍", "text_disposition": "reaction"},
+            ),
+        ):
+            one.add(
+                FakeEmail(
+                    id=id,
+                    thread_id="LATE",
+                    received_at=minutes_after("2026-05-01T00:00:00Z", minutes)[:-3] + "30Z",
+                    mailbox_ids={"inbox": True},
+                    keywords={"$seen": True},
+                    **extra,
+                ),
+                as_change=False,
+            )
+
+        listed, cursor = [], None
+        for _ in range(10):
+            page = mail_api.get_unified_threads("inbox", limit=4, cursor=cursor)
+            listed += [row["thread_id"] for row in page["rows"]]
+            cursor = page["next_cursor"]
+            if not page["has_more"]:
+                break
+
+        # Where one's Inbox placed it, at 11:30, every row once, neither account's rows held back.
+        expected = ["LATE", *(f"{name}{n}" for n in reversed(range(6)) for name in ("TWO", "ONE"))]
+        self.assertEqual(listed, expected)
 
     def test_a_cursor_the_list_did_not_give_out_is_refused(self):
         with self.assertRaises(mail_api.frappe.ValidationError):

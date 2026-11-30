@@ -771,7 +771,10 @@ class InboxTabs(unittest.TestCase):
                 self.tab_filter(category)
 
     def test_an_inbox_whose_mail_is_not_classified_has_no_tabs(self):
-        with mock.patch.object(classification, "is_enabled", return_value=False):
+        with (
+            mock.patch.object(classification, "is_enabled", return_value=False),
+            mock.patch.object(mail_api, "get_user_for_jmap_account"),
+        ):
             self.assertEqual(mail_api.get_tab_counts(ACCOUNT, "inbox"), [])
             with self.assertRaises(frappe.ValidationError):
                 self.tab_filter("primary")
@@ -877,6 +880,17 @@ class TabNewest(unittest.TestCase):
 
     def test_a_tab_with_no_mail_names_none(self):
         self.assertEqual(self.tab("social")["newest"], [])
+
+    def test_a_system_manager_outside_the_account_is_refused_who_wrote(self):
+        def user_for(account, allow_system_manager=True, raise_exception=False):
+            # As for a System Manager who isn't one of the account's users (B7).
+            if not allow_system_manager:
+                raise frappe.PermissionError
+            return "admin@example.test"
+
+        with mock.patch.object(mail_api, "get_user_for_jmap_account", side_effect=user_for):
+            with self.assertRaises(frappe.PermissionError):
+                mail_api.get_tab_counts(self.account, "inbox")
 
 
 class ChosenInboxTabs(unittest.TestCase):

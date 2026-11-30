@@ -52,6 +52,8 @@ class FakeEmail:
     text_disposition: str | None = None
     attachments: list[dict] = field(default_factory=list)
     headers: dict[str, str] = field(default_factory=dict)
+    # What the server indexed as its preview, where a test says it read the body otherwise.
+    preview: str | None = None
 
     def body(self, kind: str) -> str | None:
         value = self.html if kind == "html" else self.text
@@ -205,6 +207,9 @@ class FakeMailServer:
                     "get_jmap_client": mock.Mock(return_value=client),
                     "get_cached_mailboxes": mock.Mock(return_value=self.mailboxes),
                     "get_user_for_jmap_account": mock.Mock(return_value=USER),
+                    # Background jobs would run against the site, not this server: a test runs one
+                    # itself (see conversations.keep_snippets).
+                    "enqueue_job": mock.Mock(),
                 }.items():
                     if hasattr(module, name):
                         stack.enter_context(mock.patch.object(module, name, value))
@@ -392,7 +397,9 @@ class FakeMailServer:
             "hasAttachment": bool(email.attachments),
             "subject": email.subject,
             # Stalwart's: the text part's start, or the HTML part's text.
-            "preview": (email.body("text") or convert_html_to_text(email.body("html") or ""))[:256],
+            "preview": email.preview
+            if email.preview is not None
+            else (email.body("text") or convert_html_to_text(email.body("html") or ""))[:256],
             "from": _addresses([email.sender]),
             "to": _addresses(email.to),
             "cc": None,

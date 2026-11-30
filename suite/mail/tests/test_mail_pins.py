@@ -159,7 +159,11 @@ class PinnedList(unittest.TestCase):
             ),
             mock.patch.object(mail_api, "get_cached_mailboxes", return_value=MAILBOXES),
             mock.patch.object(mail_api, "get_user_for_jmap_account"),
-            mock.patch.object(mail_api.conversations, "list_pages", side_effect=lambda windows, **_: windows),
+            mock.patch.object(
+                mail_api.conversations,
+                "list_pages",
+                side_effect=lambda windows, **_: [conversations.Page([], 0, None, False) for _ in windows],
+            ),
             mock.patch.object(
                 mail_api,
                 "rows_of",
