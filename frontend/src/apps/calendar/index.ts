@@ -89,8 +89,9 @@ export function installEventReminders({
     (hasCalendar) => {
       stopListening?.()
       stopListening = hasCalendar
-        ? connection.subscribe<EventReminder>('calendar_alert', (reminder) =>
-            showEventReminder(reminder, open),
+        ? connection.subscribe<EventReminder>(
+            'calendar_alert',
+            (reminder) => void showEventReminder(reminder, open),
           )
         : undefined
     },

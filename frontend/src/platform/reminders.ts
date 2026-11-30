@@ -18,6 +18,20 @@ export function showReminderToast(reminder: Reminder, open: (path: string) => vo
   })
 }
 
+const pushReaches = async () => {
+  const registration = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
+  return !!(await registration?.pushManager?.getSubscription().catch(() => null))
+}
+
+export async function showReminder(
+  reminder: Reminder,
+  open: (path: string) => void,
+  icon: string,
+): Promise<void> {
+  showReminderToast(reminder, open)
+  if (!(await pushReaches())) showSystemReminder(reminder, open, icon)
+}
+
 export function showSystemReminder(
   reminder: Reminder,
   open: (path: string) => void,

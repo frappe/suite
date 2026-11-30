@@ -54,6 +54,7 @@ export function usePaginatedThreads({
     nextWindow = pending
     void pending.then(() => {
       if (nextWindow === pending) nextWindow = undefined
+      topUpIfShort()
     })
     return pending
   }
@@ -122,6 +123,7 @@ export function usePaginatedThreads({
   function topUpIfShort() {
     if (!visible.value || !hasMore.value || fillWindows >= MAX_FILL_WINDOWS) return
     void nextTick(() => {
+      if (nextWindow || isFetching.value) return
       const el = container.value,
         marker = sentinel.value
       if (!el || !marker) return
@@ -135,6 +137,7 @@ export function usePaginatedThreads({
       void loadMore()
     })
   }
+  onMounted(() => watch(isFetching, (fetching) => !fetching && topUpIfShort()))
   const listState = computed<ThreadListState>(() => {
     const state = query()
     if (busy()) return 'loading'
