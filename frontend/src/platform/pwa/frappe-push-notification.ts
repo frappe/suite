@@ -21,10 +21,11 @@ type WebConfigType = {
 
 type OnMessageCallback = (payload: MessagePayload) => void
 
+export type PushApp = 'mail' | 'calendar'
+
 class FrappePushNotification {
-  projectName: string
+  projectName: PushApp
   relayURL: string
-  apps: string[]
   webConfig: WebConfigType | null
   vapidPublicKey: string
   token: string | null
@@ -35,10 +36,9 @@ class FrappePushNotification {
 
   onMessageHandler: OnMessageCallback | null
 
-  constructor(projectName: string, relayURL: string, apps: string[] = ['mail']) {
+  constructor(projectName: PushApp, relayURL: string) {
     this.projectName = projectName
     this.relayURL = relayURL
-    this.apps = apps
     this.webConfig = null
     this.vapidPublicKey = ''
     this.token = null
@@ -56,7 +56,7 @@ class FrappePushNotification {
     this.serviceWorkerRegistration = serviceWorkerRegistration
     if (!(await isSupported())) return
     const config = await this.fetchWebConfig()
-    this.messaging = getMessaging(initializeApp(config))
+    this.messaging = getMessaging(initializeApp(config, this.projectName))
     this.onMessage(this.onMessageHandler)
     this.initialized = true
   }
@@ -109,7 +109,6 @@ class FrappePushNotification {
     if (permission !== 'granted') return { permission_granted: false, token: '' }
 
     const token = await this.currentToken()
-    await this.syncApps()
     return { permission_granted: true, token }
   }
 
@@ -127,13 +126,12 @@ class FrappePushNotification {
       serviceWorkerRegistration: this.serviceWorkerRegistration!,
     })
     if (oldToken !== newToken) {
-      if (oldToken) await this.unregisterTokenHandler(oldToken, this.registeredApps())
+      if (oldToken) await this.unregisterTokenHandler(oldToken)
 
-      if (!(await this.registerTokenHandler(newToken, this.apps)))
+      if (!(await this.registerTokenHandler(newToken)))
         throw new Error('Failed to subscribe to push notification')
 
       localStorage.setItem(`firebase_token_${this.projectName}`, newToken)
-      this.saveRegisteredApps(this.apps)
     }
     this.token = newToken
     return newToken
@@ -150,13 +148,12 @@ class FrappePushNotification {
       console.error(e)
     }
     try {
-      await this.unregisterTokenHandler(this.token, this.registeredApps())
+      await this.unregisterTokenHandler(this.token)
     } catch (e) {
       console.error('Failed to unsubscribe from push notification')
       console.error(e)
     }
     localStorage.removeItem(`firebase_token_${this.projectName}`)
-    localStorage.removeItem(this.appsKey)
     this.token = null
   }
 
@@ -168,53 +165,14 @@ class FrappePushNotification {
       console.error(e)
     }
     localStorage.removeItem(`firebase_token_${this.projectName}`)
-    localStorage.removeItem(this.appsKey)
     this.token = null
   }
 
-  async syncApps(): Promise<void> {
-    const token = this.token ?? localStorage.getItem(`firebase_token_${this.projectName}`)
-    if (!token) return
-    let registered = this.registeredApps()
-    const stray =
-      localStorage.getItem(this.appsKey) === null
-        ? registered.filter((app) => !this.apps.includes(app))
-        : []
-    if (stray.length && (await this.unregisterTokenHandler(token, stray))) {
-      registered = registered.filter((app) => !stray.includes(app))
-      this.saveRegisteredApps(registered)
-    }
-    const missing = this.apps.filter((app) => !registered.includes(app))
-    if (!missing.length) return
-    if (await this.registerTokenHandler(token, missing))
-      this.saveRegisteredApps([...registered, ...missing])
-  }
-
-  get appsKey(): string {
-    return `firebase_token_apps_${this.projectName}`
-  }
-  registeredApps(): string[] {
-    try {
-      const apps: unknown = JSON.parse(localStorage.getItem(this.appsKey) ?? '["mail"]')
-      return Array.isArray(apps) ? apps.filter((app) => typeof app === 'string') : ['mail']
-    } catch {
-      return ['mail']
-    }
-  }
-  saveRegisteredApps(apps: string[]): void {
-    localStorage.setItem(this.appsKey, JSON.stringify([...new Set(apps)]))
-  }
-
-  async registerTokenHandler(token: string, apps: string[] = this.apps): Promise<boolean> {
+  async registerTokenHandler(token: string): Promise<boolean> {
     try {
       const result = await client.mutation(
         api.suite.push.subscribe,
-        {
-          fcm_token: token,
-          apps: apps.filter(
-            (app): app is 'mail' | 'calendar' => app === 'mail' || app === 'calendar',
-          ),
-        },
+        { fcm_token: token, apps: [this.projectName] },
         { silent: true },
       )
       return result.success
@@ -224,16 +182,11 @@ class FrappePushNotification {
     }
   }
 
-  async unregisterTokenHandler(token: string, apps: string[] = this.apps): Promise<boolean> {
+  async unregisterTokenHandler(token: string): Promise<boolean> {
     try {
       const result = await client.mutation(
         api.suite.push.unsubscribe,
-        {
-          fcm_token: token,
-          apps: apps.filter(
-            (app): app is 'mail' | 'calendar' => app === 'mail' || app === 'calendar',
-          ),
-        },
+        { fcm_token: token, apps: [this.projectName] },
         { silent: true },
       )
       return result.success

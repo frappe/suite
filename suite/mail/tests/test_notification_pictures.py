@@ -7,6 +7,7 @@ site sealed for a sender, not yet expired, shows that sender's picture; anything
 """
 
 import base64
+import io
 import time
 from unittest import mock
 from urllib.parse import urlsplit
@@ -16,6 +17,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.tests.test_api import make_request
 from frappe.utils import get_test_client
 from frappe.utils.password import encrypt
+from PIL import Image
 
 from suite.mail import notification_pictures
 from suite.mail.notification_pictures import notification_icon, read_picture
@@ -111,17 +113,38 @@ class TestNotificationPictures(IntegrationTestCase):
             with self.assertRaises(frappe.DoesNotExistError):
                 read_picture(token)
 
-    def test_a_sender_without_a_picture_keeps_the_mail_icon(self):
+    def test_a_sender_without_a_picture_shows_their_initial_in_a_grey_circle(self):
         senders = {
             "a site user with no picture": PLAIN,
             "a site user whose picture is a private file": PRIVATE,
             "an outside address": OUTSIDER,
-            "no address": None,
         }
         with _gravatar(False):
             for case, sender in senders.items():
                 with self.subTest(case):
-                    self.assertEqual(urlsplit(notification_icon(sender)).path, MAIL_ICON)
+                    link = notification_icon(sender, "Quinn Example")
+                    self.assertNotEqual(urlsplit(link).path, MAIL_ICON)
+                    self.assertNotIn("quinn", link.lower())
+
+                    answer = self._fetch(link)
+                    self.assertEqual(answer.status_code, 200)
+                    self.assertEqual(answer.mimetype, "image/png")
+                    avatar = Image.open(io.BytesIO(answer.data)).convert("RGBA")
+                    self.assertEqual(avatar.size, (192, 192))
+                    self.assertEqual(avatar.getpixel((0, 0))[3], 0)
+                    self.assertEqual(avatar.getpixel((8, 96)), (0xF3, 0xF3, 0xF3, 0xFF))
+
+            self.assertEqual(urlsplit(notification_icon(None, "Quinn Example")).path, MAIL_ICON)
+
+    def test_the_tile_shows_the_first_letter_of_the_name_or_else_of_the_address(self):
+        def tile(name: str | None) -> bytes:
+            return read_picture(urlsplit(notification_icon(OUTSIDER, name)).path.rsplit("/", 1)[1]).content
+
+        with _gravatar(False):
+            self.assertEqual(tile("Zed"), tile("zara"))
+            self.assertNotEqual(tile("Zed"), tile("Ada"))
+            self.assertEqual(tile("山田"), tile("Nina"))
+            self.assertEqual(tile(None), tile("Nina"))
 
     def test_with_gravatar_on_an_outside_sender_shows_their_gravatar(self):
         outsider = f"notification-picture-{frappe.generate_hash(length=10)}@example.org"
