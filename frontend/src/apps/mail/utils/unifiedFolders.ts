@@ -107,6 +107,14 @@ const VIRTUAL_MAILBOXES = [STARRED_FOLDER, 'search']
 let opened: { accountId: string; param: string; id: string } | null = null
 
 /**
+ * Whether `id` names a list to read: one of the account's mailboxes, or Starred or a search. Not
+ * while the URL's slug stands in for an id, the account's mailboxes still on their way (an account
+ * switch): a read then would ask for a folder named "inbox", and come back empty.
+ */
+export const namesList = (id: string, mailboxes?: MailboxData[] | null): boolean =>
+  isMailbox(id, mailboxes) || VIRTUAL_MAILBOXES.includes(id)
+
+/**
  * The mailbox id the open URL names — as mailboxIdForParam, except that the folder it named a moment
  * ago is still the answer after a rename has taken its slug away.
  */

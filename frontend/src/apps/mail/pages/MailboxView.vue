@@ -545,7 +545,7 @@ import { selectActions as buildSelectActions } from '@/apps/mail/utils/selectAct
 import { snoozeChoices } from '@/apps/mail/utils/snoozeTimes'
 import { threadRow } from '@/apps/mail/utils/threadRows'
 import { timeMenuOptions } from '@/apps/mail/utils/timeMenuOptions'
-import { mailboxParam } from '@/apps/mail/utils/unifiedFolders'
+import { mailboxParam, namesList } from '@/apps/mail/utils/unifiedFolders'
 import { useThreadActions } from '@/apps/mail/utils/useThreadActions'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
@@ -1110,8 +1110,9 @@ const clearScope = computed(() =>
 // loaded rows are gone. Over-fetches one row to detect whether more exist without relying on the
 // (flaky) stored count.
 const threads = useInfiniteQuery(api.mail.threads.list, () =>
-  // The Inbox waits to know its tabs, or it would read itself whole and then its tab.
-  mailbox !== 'search' && inboxTabsKnown.value
+  // The Inbox waits to know its tabs, or it would read itself whole and then its tab; a folder, for
+  // the account's mailboxes to name it (see namesList).
+  mailbox !== 'search' && inboxTabsKnown.value && namesList(mailbox, mailboxes.data)
     ? {
         account: store.accountId,
         mailbox,
