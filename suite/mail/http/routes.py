@@ -115,6 +115,7 @@ from suite.mail.api.mail import (
     get_inbox_unread_by_account,
     get_mailboxes,
     get_mime_message,
+    get_read_threads,
     get_recent_threads_from,
     get_reply_reminder,
     get_screened_addresses,
