@@ -1,4 +1,3 @@
-<!-- A KPI strip and focused area summaries; exceptions stay beside the area that owns their remediation. -->
 <script setup lang="ts">
 import { Alert, Button, Skeleton } from 'frappe-ui'
 import { computed, watchEffect } from 'vue'
@@ -15,7 +14,6 @@ import SiteStorageSummarySkeleton from './SiteStorageSummarySkeleton.vue'
 type DomainRow = OutputOf<typeof api.mail.admin.domains.list>['items'][number]
 const storage = useQuery(api.suite.storage.get)
 const users = useQuery(api.suite.users.list)
-// Only a Suite Cloud site has a service to check.
 const health = useQuery(api.suite.admin.health, () => (storage.data?.cloud ? {} : false))
 const domains = useInfiniteQuery(api.mail.admin.domains.list, () =>
   storage.data?.cloud ? { page_length: 500 } : false,
@@ -31,10 +29,7 @@ const domainsComplete = computed(
 const domainCount = computed(() => domains.total ?? domains.rows.length)
 watchEffect(() => {
   if (domains.hasNext && !domains.isFetching && !domains.isFetchingNext && !domains.error)
-    void domains.fetchNext().catch(() => {
-      // The observer exposes the failure in the domain card, without calling
-      // the partially loaded directory a complete readiness count.
-    })
+    void domains.fetchNext().catch(() => {})
 })
 
 function isReady(domain: DomainRow) {
@@ -144,7 +139,15 @@ const kpis = computed(() => {
             class="flex items-center justify-between gap-3 border-b border-outline-gray-2 px-4 py-3 sm:px-5 last:border-b-0 sm:block sm:space-y-1.5 sm:py-4 hover:bg-surface-gray-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline-gray-3 sm:border-b-0 sm:border-r sm:last:border-r-0"
           >
             <p class="text-sm text-ink-gray-5">{{ kpi.label }}</p>
-            <p class="text-3xl font-semibold tabular-nums text-ink-gray-9">
+            <DashboardSkeletonText
+              v-if="
+                (kpi.route === '/admin/users' && users.status === 'pending') ||
+                (kpi.route === '/admin/mail/domains' && !domainsComplete && !domains.error)
+              "
+              class="text-3xl"
+              width="3rem"
+            />
+            <p v-else class="text-3xl font-semibold tabular-nums text-ink-gray-9">
               {{ kpi.value }}
             </p>
           </RouterLink>

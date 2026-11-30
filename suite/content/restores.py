@@ -21,7 +21,6 @@ from suite.content.tables import table
 from suite.content.wire import busy_refusal
 
 FENCE_SECONDS = 120
-# One restore per document per minute (Q127)
 RESTORE_EVERY_SECONDS = 60
 RESTORING_RETRY_MS = 1_000
 
@@ -33,8 +32,7 @@ def fenced(doc: frappe._dict, now: datetime) -> bool:
 
 def locked(app: str, doc_id: str) -> frappe._dict:
     """Lock the document row; refuse `busy` when another request holds it."""
-    # The lock must be the first statement of a fresh transaction
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     doc = Table(table(app, "doc"))
     rows = (
         frappe.qb.from_(doc)
@@ -80,7 +78,7 @@ def begin(app: str, doc_id: str, seen_rev: int) -> dict:
         check_can_begin(doc, seen_rev, now)
         token = secrets.token_hex(16)
         fence(app, doc_id, token, now + timedelta(seconds=FENCE_SECONDS))
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
     except BaseException:
         frappe.db.rollback()
         raise
@@ -112,7 +110,6 @@ def check_can_begin(doc: frappe._dict, seen_rev: int, now: datetime) -> None:
     if doc.suspect_held:
         raise Refusal(423, "paused", reason="suspect")
 
-    # The restore is computed from the tab's copy, which must hold every row
     if seen_rev != int(doc.head_rev):
         raise Refusal(409, "behind", head=int(doc.head_rev))
 
@@ -142,7 +139,6 @@ def landed(app: str, doc_id: str, rev: int, now: datetime) -> None:
 def header_fields(app: str, doc_id: str) -> dict:
     """Answer the last restore's rev and how long a standing fence lasts."""
     doc_table = Table(table(app, "doc"))
-    # Read after the rows a tab gets, so the rev covers every restore among them
     (doc,) = (
         frappe.qb.from_(doc_table)
         .select(doc_table.mode, doc_table.restore_deadline, doc_table.restore_rev)
@@ -157,6 +153,19 @@ def header_fields(app: str, doc_id: str) -> dict:
     return fields
 
 
+def has_milestone(app: str, doc_id: str, head_chain: bytes) -> bool:
+    """Whether a version was recorded as holding this head."""
+    doc = Table(table(app, "doc"))
+    found = (
+        frappe.qb.from_(doc)
+        .select(doc.id)
+        .where(doc.id == doc_id)
+        .where(doc.milestone_chain == Unhex(head_chain.hex()))
+        .run()
+    )
+    return bool(found)
+
+
 def milestone_taken(app: str, doc_id: str, head_chain: bytes) -> None:
     """Record that a version holds this head, so a restore begun again with no edits takes none."""
     doc = Table(table(app, "doc"))
@@ -165,7 +174,7 @@ def milestone_taken(app: str, doc_id: str, head_chain: bytes) -> None:
 
 def cancel(app: str, doc_id: str, token: str) -> None:
     """Lift the fence `token` set, if it still stands; tabs go back to editing."""
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     doc = Table(table(app, "doc"))
     lineage = (
         frappe.qb.from_(doc)
@@ -181,7 +190,7 @@ def cancel(app: str, doc_id: str, token: str) -> None:
         return
 
     lift(app, doc_id)
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     live.publish_control(app, doc_id, lineage[0][0], kind="restore_ended")
 
 

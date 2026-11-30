@@ -12,7 +12,6 @@ interface ListingState extends Omit<InfiniteQueryState<string>, 'status' | 'rows
   rows: string[]
 }
 
-/** A listing as the page sees it: a read that starts empty and pending each time its input changes. */
 function listing() {
   const state = reactive<ListingState>({
     status: 'pending',

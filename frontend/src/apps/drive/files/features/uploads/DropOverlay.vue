@@ -1,5 +1,4 @@
 <template>
-  <!-- Absolute over the pane, so nothing below moves while a drag passes. -->
   <div
     v-if="zone"
     data-slot="upload-drop-overlay"

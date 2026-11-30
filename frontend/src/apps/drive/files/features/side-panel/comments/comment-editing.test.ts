@@ -64,7 +64,6 @@ describe('editing and deleting a comment', () => {
     return host.querySelectorAll('button[aria-label="More comment actions"]').length
   }
 
-  // The ⋯ buttons shown without being pointed at
   function alwaysShown(host: Element) {
     return [...host.querySelectorAll('button[aria-label="More comment actions"]')].filter(
       (button) => !button.closest('.invisible'),
@@ -81,12 +80,10 @@ describe('editing and deleting a comment', () => {
     await nextTick()
   }
 
-  // Opens the ⋯ menu of the comment with the text and picks an item from it
   async function pick(host: Element, text: string, item: string) {
     const block = [...host.querySelectorAll('li div')].find(
       (element) => element.querySelector(':scope > p:not(.flex)')?.textContent?.trim() === text,
     )
-    // A reply holds its own ⋯; the first comment's sits in the thread's header
     const owner = labelled(block!, 'More comment actions') ? block! : block!.closest('li')!
     await click(labelled(owner, 'More comment actions'))
     const option = [...owner.querySelectorAll('[role="menuitem"]')].find(

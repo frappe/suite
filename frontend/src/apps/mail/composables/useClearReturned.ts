@@ -3,13 +3,7 @@ import type { Thread } from '@/apps/mail/types'
 import { raiseOptimisticToast } from '@/apps/mail/utils'
 import { translate as __ } from '@/platform/translation'
 
-/**
- * Clearing a returned conversation's mark (see suite/mail/reminders.py): nothing takes it off but the
- * reader. The rows fall back to their dates on the click (see the client policy), each in its own
- * account, and Undo puts back the marks the server says it took off.
- */
 export const useClearReturned = () => {
-  // `account` for rows that don't name their own: one account's list.
   const clearReturned = (threads: Thread[], account?: string) => {
     const byAccount = new Map<string, string[]>()
     for (const thread of threads) {
@@ -31,7 +25,9 @@ export const useClearReturned = () => {
     raiseOptimisticToast(
       cleared,
       {
-        onClick: many ? __('Threads removed from Reminders') : __('Thread removed from Reminders'),
+        onClick: many
+          ? __('Conversations removed from Reminders')
+          : __('Conversation removed from Reminders'),
       },
       () =>
         raiseOptimisticToast(
@@ -46,8 +42,7 @@ export const useClearReturned = () => {
               ),
             ),
           ),
-          // Said once it lands: the rows come back only then.
-          { onAnswer: many ? __('Threads moved back') : __('Thread moved back') },
+          { onAnswer: many ? __('Conversations moved back') : __('Conversation moved back') },
         ),
     )
   }

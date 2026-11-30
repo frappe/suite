@@ -1,8 +1,3 @@
-// What the input modules (mouse, keyboard, editor, picker) share: selection
-// moves with their side effects (scroll into view, repaint, tell the host),
-// and the lookups they all need (merges, hidden rows, data edges, protection,
-// the cross-sheet pick name).
-
 import type { ViewModel } from '../core/view-model.js'
 import { cellId, parseCellId } from '../utils/cells.js'
 import type { Geometry } from './geometry.js'
@@ -23,32 +18,20 @@ export interface GridActionsOptions {
 }
 
 export interface GridActions {
-  /** The active cell's id, e.g. 'B3'. */
   activeId(): string
-  /** Collapse the selection to (r, c), scroll to it, repaint, tell the host. */
   moveSel(r: number, c: number): void
-  /** Move the selection's far corner to (r, c). */
   extendSel(r: number, c: number): void
-  /** Restore a whole range (the context menu, Ctrl+A). */
   setSelRange(range?: Partial<SelRange>): void
-  /** Run `cb` on every moveSel (the picker drops its highlight). */
   onMove(cb: () => void): void
 
   hasValue(r: number, c: number): boolean
-  /** What the editor opens with: a formula's text, not its result. */
   editValue(r: number, c: number): string
-  /** The sheet being picked from during a cross-sheet pick, else null. */
   crossSheetName(): string | null
-  /** A cell inside a merge resolves to the merge's top-left cell. */
   resolveMaster(r: number, c: number): Cell
-  /** Step past hidden rows/columns in direction d (±1), staying on the sheet. */
   skipHiddenRow(r: number, d: number): number
   skipHiddenCol(c: number, d: number): number
-  /** Ctrl/Cmd+arrow target: the edge of the current data block. */
   jumpEdge(r: number, c: number, dr: number, dc: number): Cell
-  /** Bottom-right of the used area. */
   lastUsedCell(): Cell
-  /** False if any cell in the block is protected. */
   rangeEditable(r0: number, c0: number, r1: number, c1: number): boolean
 }
 
@@ -73,13 +56,10 @@ export function createGridActions(o: GridActionsOptions): GridActions {
 
     extendSel(r, c) {
       S.extendTo(r, c)
-      // A whole-column selection's head sits on the last row; scrolling to
-      // it on Shift+Right would jump to the bottom. Same for rows.
       if (S.mode === 'col') vp.ensureVisible(0, S.head.c)
       else if (S.mode === 'row') vp.ensureVisible(S.head.r, 0)
       else vp.ensureVisible(S.head.r, S.head.c)
       o.render()
-      // Re-sent so collaborators' cursors see the extended range.
       host.onSelect?.(activeId())
     },
 
@@ -101,7 +81,6 @@ export function createGridActions(o: GridActionsOptions): GridActions {
       return v == null ? '' : String(v)
     },
 
-    // A formula on one sheet picking cells on another writes `Sheet2!A1`.
     crossSheetName() {
       const cur = host.getCurrentSheet?.()
       const home = host.getEditingHomeSheet?.()
@@ -123,8 +102,6 @@ export function createGridActions(o: GridActionsOptions): GridActions {
       return Math.max(0, Math.min(vm.totalCols - 1, c))
     },
 
-    // Every filled cell, not just the ones read for the screen: a lazy grid
-    // reads only the cells near the viewport.
     jumpEdge(r, c, dr, dc) {
       const filled = new Set(o.cellIds())
       const isFilled = (row: number, col: number) => filled.has(cellId(row, col))

@@ -18,7 +18,6 @@ const ports = computed(() => {
   if (!box) return []
 
   const size = PORT_SIZE / slideBounds.scale
-  // a dragged endpoint handle fills on the snapped port itself, so the ring steps aside
   const sides = pendingConnector.value
     ? SIDES.filter((side) => side !== bindPreview.value.anchor)
     : SIDES
@@ -29,7 +28,6 @@ const ports = computed(() => {
       key: `${bindPreview.value.elementId}-${side}`,
       style: {
         ...getHandleBaseStyles(slideBounds.scale),
-        // above the draw preview line, which would otherwise cross the snapped port
         zIndex: 10002,
         left: `${point.x - size / 2}px`,
         top: `${point.y - size / 2}px`,

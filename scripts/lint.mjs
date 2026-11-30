@@ -1,12 +1,3 @@
-// Runs ESLint (`eslint.config.js`) over the frontend. Errors are compared to
-// the shrinking baseline in `baselines/eslint.json`, keyed `file|rule`, so
-// legacy code can be brought in line one file at a time while new errors fail.
-// Warnings never fail the check; the editor shows them and `--fix` clears the
-// fixable ones. `--fix` applies autofixes before comparing.
-//
-// File arguments (relative to the current directory, as pre-commit passes
-// them) lint only those files and compare only their baseline entries.
-
 import path from 'node:path'
 import process from 'node:process'
 import { ESLint } from 'eslint'

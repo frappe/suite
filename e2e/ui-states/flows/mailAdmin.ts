@@ -76,14 +76,6 @@ type Event =
 	| { type: "DELETE_LIST" }
 	| { type: "CONFIRM_DELETE_LIST" };
 
-/**
- * Mail's admin pages under /admin/mail: Domains, Groups and Mailing lists.
- * They need Suite Cloud, so the flow turns the demo site's stand-in
- * (`suite_cloud_fake`) on before its first path and off after its last. The
- * stand-in seeds one live domain, example.com; each path adds its own pending
- * and disabled domains, and its own groups and lists on example.com, and
- * removes them when it ends.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "mailAdmin",
 	initial: "domainsList",
@@ -283,18 +275,13 @@ const machine = setupFlow<Event>().createMachine({
 	},
 });
 
-// — the path's own data —
-
-/** The stand-in's seeded live domain. Groups and lists need an active domain, so they go here. */
 const LIVE = "example.com";
 const ADMIN_API = "suite.mail.api.admin";
 
 interface Names {
 	stamp: string;
-	/** Pending Verification; edited, disabled, verified and deleted by the paths that need it. */
 	pending: string;
 	disabled: string;
-	/** Added through the dialog. */
 	added: string;
 	group: string;
 	list: string;
@@ -305,12 +292,10 @@ function call<T = unknown>(scene: BaseScene, method: string, data: Record<string
 	return callMethod<T>(scene.api, `${ADMIN_API}.${method}`, data);
 }
 
-/** Cleanup. The item may never have been made, or a path may have deleted it already, so a refusal is fine. */
 async function quietly(scene: BaseScene, method: string, data: Record<string, unknown>): Promise<void> {
 	await call(scene, method, data).catch(unlessRefused);
 }
 
-/** Removes what an earlier run of this flow left behind, so the empty Groups and Mailing lists states hold. */
 async function sweep(scene: BaseScene): Promise<void> {
 	const domains = await call<{ items: { name: string }[] }>(scene, "get_domains", { page_length: 100 });
 	const groups = await call<{ items: { id: string }[] }>(scene, "get_groups", { page_length: 100 });
@@ -357,11 +342,6 @@ async function reloadWaitingFor(scene: BaseScene, pattern: RegExp): Promise<void
 	await sent;
 }
 
-/**
- * Picks `option` from the first select in `within`. A select opened while its
- * dialog is still coming in can open off screen, never placed by its
- * popover; Escape closes it and the next try opens it again.
- */
 async function pickOption(scene: BaseScene, within: Locator, option: string): Promise<void> {
 	const choice = scene.page.getByRole("option", { name: option, exact: true });
 	await expect(async () => {
@@ -377,7 +357,6 @@ async function menuItem(scene: BaseScene, name: string): Promise<void> {
 }
 
 async function openMore(scene: BaseScene): Promise<void> {
-	// The header's last button, an icon-only “more” dropdown, is the one without a name.
 	await scene.page.locator("main, body").getByRole("button", { name: "", exact: true }).last().click();
 	await expect(scene.page.getByRole("menuitem").first()).toBeVisible();
 }
@@ -413,7 +392,6 @@ export const mailAdmin = defineFlow<Event, BaseScene>({
 	},
 	events: {
 		async SUITE_CLOUD_OFF(scene) {
-			// The answers a site without Suite Cloud gives: the account says so, and the storage report has no cloud.
 			await scene.page.route("**/api/method/suite.mail.api.account.get_user_info*", async (route) => {
 				const response = await acrossRestarts(scene.baseURL, () => route.fetch());
 				// SAFETY: get_user_info answers `{ message: { ...user, is_suite_cloud_configured } }`.
@@ -775,7 +753,6 @@ export const mailAdmin = defineFlow<Event, BaseScene>({
 		},
 		async ADD_RECIPIENT(scene) {
 			const dialog = scene.dialog("Add recipients");
-			// Left as typed, not a chip yet: leaving the field for Add turns it into one.
 			await dialog.getByLabel("Recipients").fill("theo@northwind.test");
 			await dialog.getByRole("button", { name: "Add", exact: true }).click();
 			await expect(scene.toast("Recipients added")).toBeVisible();

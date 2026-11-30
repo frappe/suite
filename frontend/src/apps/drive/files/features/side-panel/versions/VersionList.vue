@@ -8,19 +8,12 @@ import { versionDays, versionTime } from '@/platform/collab/versionDates'
 import { waitForFocusBack } from '../../focusBack'
 import { versionAuthor } from './versionAuthor'
 
-/**
- * The document's versions under the day each was taken, newest first, with
- * "Current version" at the top. An old version being viewed is filled; it and a
- * hovered row show Restore and the row's menu.
- */
 const props = defineProps<{
   versions: DocumentVersion[]
   canRestore: boolean
   isRestoring: boolean
   canSaveVersion: boolean
-  /** Leaves out the Current version row, as the panel's name box stands in for it. */
   isCurrentHidden?: boolean
-  /** Names the version, answering whether Drive took the name; absent for someone who can't. */
   rename?: (version: DocumentVersion, label: string) => Promise<boolean>
 }>()
 
@@ -37,13 +30,11 @@ const isCurrentViewed = computed(() => !previewed.value)
 const currentActionsClass = computed(() =>
   isCurrentViewed.value ? '' : 'invisible group-hover:visible group-focus-within:visible',
 )
-/** The row whose menu is open keeps its actions while the pointer is in the menu. */
 const menuRow = ref<number | null>(null)
 const renamingRow = ref<number | null>(null)
 const newName = ref('')
 const isSavingName = ref(false)
 const renameInputs = ref<{ focus(): void }[]>([])
-// The closing menu hands focus back to its button, which passes it on to the name box once
 const focusBack = waitForFocusBack()
 
 function isViewed(version: DocumentVersion) {
@@ -58,7 +49,6 @@ function view(version: DocumentVersion | null) {
   previewed.value = version
 }
 
-// Already on the current version, a click on it saves a version as the bookmark does
 function viewCurrent() {
   if (isCurrentViewed.value && props.canSaveVersion) {
     emit('saveVersion')
@@ -76,7 +66,6 @@ function actionsClass(version: DocumentVersion) {
   return 'invisible group-hover:visible group-focus-within:visible'
 }
 
-// An automatic version goes by its time, and names only who took it below
 function title(version: DocumentVersion) {
   return version.label || versionTime(version)
 }
@@ -124,7 +113,6 @@ function passFocusToNameBox() {
   focusBack.focused()
 }
 
-// An empty or unchanged name sends nothing
 async function saveName(version: DocumentVersion) {
   const label = newName.value.trim()
   if (!label || label === version.label || !props.rename) {
@@ -145,7 +133,6 @@ async function saveName(version: DocumentVersion) {
     return
   }
 
-  // The box was disabled while saving, which drops its focus
   await focusNameBox()
 }
 

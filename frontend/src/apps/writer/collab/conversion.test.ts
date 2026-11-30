@@ -32,14 +32,10 @@ import {
 } from '@/apps/writer/collab/legacy-fixtures'
 import { convertOldMedia } from '@/apps/writer/collab/old-media'
 
-// The binding never writes a null attribute; this covers hand-written or foreign data, which the
-// inventory reads as unset
 const UNSET = fromAny<string, unknown>(null)
-// Old Drive's page break as its editor wrote it, its data attribute aside
 const DRIVE_PAGE_BREAK =
   'id="page-break-div" style="page-break-after: always; border: 2px dashed lightgray; margin: 25px 0px;"'
 
-// An old frame as Drive's editor stored it, its sandbox from before allow-presentation
 function oldFrame(attributes: Record<string, unknown>) {
   const frame = {
     width: 640,
@@ -948,7 +944,6 @@ describe('convertLegacy', () => {
 
     const result = convert(legacy)
 
-    // The image rule reads a missing alignment as left, as the old editor showed it
     const image = { type: 'image', attrs: { src: SRC, align: 'left' } }
     expect(bodyOf(result.state)).toEqual(page(words('one'), paragraph(image)))
   })

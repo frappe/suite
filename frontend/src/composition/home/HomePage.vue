@@ -2,7 +2,7 @@
   <div class="flex h-full min-h-0 flex-col">
     <PageHeader v-if="!isMobile">
       <div class="flex w-full items-center justify-between gap-3">
-        <PageHeaderTitle :title="__('Home')" />
+        <PageHeaderTitle class="md:-ms-1" :title="__('Home')" />
         <Dropdown :options="newMenuItems" align="end">
           <Button
             :loading="createDocumentMutation.isPending"
@@ -244,15 +244,12 @@ useRestoredScroll(() => scrollArea.value?.viewportElement)
 const homeNow = new Date()
 const upcomingNow = useNow({ interval: 30_000 })
 const eventWindow = computed(() => homeEventWindow(upcomingNow.value))
-// Recent shows documents and files, not folders. Recents has no kind filter,
-// so ask for more than the grid holds and keep the first non-folders.
 const RECENT_CARDS = 12
 const recentQuery = useQuery(api.drive.views.list, {
   view: 'recents',
   limit: RECENT_CARDS * 4,
   expand: 'preview',
 })
-// Thumbnail URLs are signed and expire, so Recent refetches them as Drive's grid does.
 useDrivePreviewRefresh(
   () => recentQuery.refetch(),
   () => recentRows.value,
@@ -321,7 +318,6 @@ const scheduleMenuItems = [
   },
 ]
 async function createDocument(contentDoctype: string) {
-  // Loaded alongside the request, so the new document takes typing as soon as it opens.
   void documentTypes.find((type) => type.contentDoctype === contentDoctype)?.loadOpeningEditor?.()
   const node = await createDocumentMutation.run({
     content_doctype: contentDoctype,
@@ -331,7 +327,6 @@ async function createDocument(contentDoctype: string) {
   }
 }
 const creatingType = ref<string | null>(null)
-/** A card creates as the New menu does; a second click while one is created does nothing. */
 async function createFromCard(contentDoctype: string) {
   if (creatingType.value || createDocumentMutation.isPending) return
   creatingType.value = contentDoctype

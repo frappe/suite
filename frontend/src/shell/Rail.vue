@@ -1,8 +1,5 @@
 <template>
   <FrappeRail class="suite-rail !w-14 !border-r !border-outline-gray-1 !p-0">
-    <!-- The workspace's mark: its logo, else its initial. A site that has not
-         named its workspace yet shows the Suite logo. The row matches the page
-         header's height, and its divider spans only the items' column. -->
     <div
       class="mx-[11px] flex h-12 shrink-0 items-center justify-center self-stretch border-b border-outline-gray-1"
     >
@@ -15,8 +12,6 @@
         viewport-class="px-[11px] pb-2.5 pt-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <nav class="flex flex-col items-center gap-1" :aria-label="__('Areas')">
-          <!-- Search reaches every area at once, so it opens the rail's list of
-               areas rather than sitting in each area's sidebar. -->
           <RailItem
             :label="__('Search')"
             :description="searchShortcut"
@@ -30,7 +25,9 @@
             :label="area.label()"
             :icon="area.icon"
             :to="area.to"
-            :badge="badges[area.id] ?? 0"
+            :badge="badges[area.id]?.count ?? 0"
+            :badge-quiet="badges[area.id]?.quiet"
+            :badge-parts="badges[area.id]?.parts"
             badge-style="dot"
             :badge-noun="area.badgeNoun?.()"
             :progress="areaProgress?.progress(area.id) ?? null"
@@ -49,10 +46,6 @@
     </div>
 
     <div class="flex shrink-0 flex-col items-center gap-1 px-[11px] pb-3 pt-2">
-      <!-- The bell is a plain Button (it triggers a popover), so this wrapper
-           lets the styles below size and ink it like the items around it. It
-           also holds the bell's 34 px while the async component loads, so the
-           group below does not move once the bell arrives. -->
       <div class="rail-bell flex min-h-[34px]">
         <slot name="bell" />
       </div>
@@ -76,7 +69,7 @@ import {
   type ComponentPublicInstance,
 } from 'vue'
 
-import type { AreaDefinition } from '@/platform/contracts'
+import type { AreaBadge, AreaDefinition } from '@/platform/contracts'
 import { useWorkspace } from '@/platform/workspace'
 import { accountAreas } from '@/shell/accountMenu'
 import AccountMenu from '@/shell/AccountMenu.vue'
@@ -89,7 +82,7 @@ import { useRootStore } from '@/stores/root'
 
 const props = defineProps<{
   areas: readonly AreaDefinition[]
-  badges: Readonly<Record<string, number>>
+  badges: Readonly<Record<string, AreaBadge | undefined>>
 }>()
 
 const railAreas = computed(() =>
@@ -107,7 +100,6 @@ const areaProgress = useAreaProgress()
 const root = useRootStore()
 const searchShortcut = /Mac|iPod|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
 
-// The item still navigates to its area. The source opens its own view there.
 function openProgress(area: string) {
   if (areaProgress?.progress(area)) areaProgress.open(area)
 }
@@ -151,11 +143,6 @@ onBeforeUnmount(() => bindViewport(null))
 </script>
 
 <style scoped>
-/* The rail is 56 px and its items 34 px, so each 22 px area icon sits with
-   room around it. Idle items step back to gray-5 and hover to gray-7, so the
-   active item is the only full-strength mark. SidebarRailItem fixes its size
-   and ink and takes no class, so both are set here by its data attributes,
-   and the bell gets the same treatment. */
 .suite-rail :deep([data-slot='sidebar-rail-item']),
 .rail-bell > :deep(button) {
   width: 34px;

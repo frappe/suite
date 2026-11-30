@@ -6,7 +6,6 @@ import * as Y from 'yjs'
 import { sheetsFault } from './fault'
 import { addSheet, axis, cellKey, initDoc, roots } from './schema'
 
-// A doc the glue would write: a sheet with a typed cell, a format, a row format and a chart.
 function goodDoc(): Y.Doc {
   const doc = new Y.Doc()
   initDoc(doc)
@@ -22,7 +21,6 @@ function goodDoc(): Y.Doc {
   return doc
 }
 
-// The doc as the server's checker sees it: rebuilt from its update alone.
 function rebuilt(doc: Y.Doc): Y.Doc {
   const copy = new Y.Doc()
   Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc))

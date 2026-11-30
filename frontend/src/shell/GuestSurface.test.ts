@@ -32,7 +32,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** A page that cannot be read without the link, as a refused node route behaves. */
 const RefusedPage = defineComponent({
   setup() {
     inject(GUEST_FRAME_KEY)?.requireSignIn()
@@ -88,7 +87,6 @@ describe('the guest frame', () => {
 
     expect(refused).toContain('Sign in to open this')
     expect(refused).toContain('If someone sent you a share link, open that link.')
-    // One Sign in: the screen's own button, none in the header.
     expect(header).toBe('Frappe Suite')
     expect(refused).not.toContain('Quarterly plan')
     expect(assign).toHaveBeenCalledWith('/login?redirect-to=%2Fd%2Fdoc-1%3Fview%3Dcomments')

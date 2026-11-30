@@ -21,8 +21,6 @@ const message = (mailbox: string, received_at: string, overrides: Partial<Mail> 
     ...overrides,
   })
 
-// The mail that started it, four days old, and the reply sent today — which the account keeps in Sent
-// and nowhere else, since a mail you send is never delivered to your own Inbox.
 const received = message(INBOX, '2026-09-17 11:37:00')
 const replied = message(SENT, '2026-09-21 11:43:00', {
   from_name: 'Vibhav Katre',

@@ -1,26 +1,28 @@
 ARG NODE_VERSION=24-trixie-slim
 
-# --- Build stage (installs build deps & compiles native modules) ---
-FROM node:${NODE_VERSION} AS build
+# --- Build dependencies (including native modules) ---
+FROM node:${NODE_VERSION} AS dependencies
 WORKDIR /app
 # Install build dependencies for mediasoup (glibc base so prebuilt usually works; still keep toolchain)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 build-essential python3-pip pkg-config libssl-dev git ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
-# Copy the shared types directory
-COPY types /app/types
-
-# Copy sfu-server source code
 WORKDIR /app/sfu-server
-COPY sfu-server/package.json sfu-server/yarn.lock sfu-server/tsconfig.json ./
 RUN corepack enable
 RUN corepack prepare yarn@1.22.22 --activate
+COPY sfu-server/package.json sfu-server/yarn.lock ./
 RUN ONNXRUNTIME_NODE_INSTALL=skip yarn install --frozen-lockfile
+
+FROM dependencies AS build
+COPY types /app/types
+COPY sfu-server/tsconfig.json ./
 COPY sfu-server/src ./src
-COPY sfu-server/assets ./assets
-RUN yarn build \
-  && ONNXRUNTIME_NODE_INSTALL=skip yarn install --production --frozen-lockfile
+COPY speech-vocabulary.json /app/speech-vocabulary.json
+RUN yarn build
+
+FROM dependencies AS production-dependencies
+RUN ONNXRUNTIME_NODE_INSTALL=skip yarn install --production --frozen-lockfile
 
 # ONNX bundles binaries for every platform; retain only this image's target.
 RUN node -e "\
@@ -41,10 +43,16 @@ ENV NODE_ENV=production \
 RUN apt-get update && apt-get install -y --no-install-recommends tini ca-certificates curl ffmpeg \
   && rm -rf /var/lib/apt/lists/*
 
-COPY --from=build --chown=node:node /app /app
-
 # Persistent volumes mount over /data, so initialize its ownership in the image.
 RUN mkdir -p /app/sfu-server/logs /data && chown node:node /app/sfu-server/logs /data
+
+COPY --from=production-dependencies --chown=node:node /app/sfu-server/node_modules ./node_modules
+COPY --chown=node:node sfu-server/package.json sfu-server/yarn.lock sfu-server/tsconfig.json ./
+COPY --chown=node:node sfu-server/assets ./assets
+COPY --chown=node:node types /app/types
+COPY --chown=node:node speech-vocabulary.json /app/speech-vocabulary.json
+COPY --chown=node:node sfu-server/src ./src
+COPY --from=build --chown=node:node /app/sfu-server/dist ./dist
 
 USER node
 

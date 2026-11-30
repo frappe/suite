@@ -33,7 +33,6 @@ class Compacted:
     state: bytes
     integrated: bool
     report: dict = field(default_factory=dict)
-    # How long the job took, set by whoever ran it
     ms: int = 0
 
 
@@ -80,7 +79,6 @@ def checked_compaction(parts: list[bytes], row_count: int, part_map: Mapping[str
     """Compact `parts` and check the result, keeping their merge for opening when pycrdt falls short."""
     merged = pycrdt.merge_updates(*parts)
     merged_state = pycrdt.get_state(merged)
-    # Structs past the state vector wait on a change no row holds yet
     past_state = pycrdt.get_update(merged, merged_state)
     if Reader(past_state).uint():
         raise CompactionFailed("missing_dependency")
@@ -120,7 +118,6 @@ def compact(checkpoint: bytes | None, rows: list[bytes], part_map: Mapping[str, 
         return checked_compaction(parts, len(rows), part_map)
     except CompactionFailed:
         raise
-    # pycrdt panics derive from BaseException
     except BaseException as error:
         if isinstance(error, KeyboardInterrupt | SystemExit):
             raise

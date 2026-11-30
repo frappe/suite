@@ -146,12 +146,9 @@ vi.mock('@/platform/session', async (importOriginal) => {
   }
 })
 
-// The Get started list has its own test, with the queries it reads.
 vi.mock('@/composition/home/GetStarted.vue', () => ({ default: { render: () => null } }))
-// the slides package root installs a guard on the app router at import (boundary debt)
 vi.mock('@/apps/slides/router', () => ({ router: { beforeEach: () => {} } }))
 vi.mock('@/apps/drive', async (importOriginal) => ({
-  // Drive's own listing date, so the Recent meta is checked against Drive's format.
   formatDriveListingDate: (await importOriginal<typeof import('@/apps/drive')>())
     .formatDriveListingDate,
   DriveFileCard: defineComponent({
@@ -254,7 +251,6 @@ vi.mock('@/api', async () => ({
   }),
 }))
 const cleanups: Array<() => void> = []
-// Creating a document starts loading its editor; the file must not end with that still loading.
 afterAll(() => findDocumentType('Writer Document')?.loadOpeningEditor?.())
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup())
@@ -337,7 +333,7 @@ describe('Home page', () => {
     const root = mount()
     const people = root.querySelector('[aria-label="Open Crowd"] [aria-label="Invited people"]')
     expect(people?.querySelectorAll('[aria-label^="Guest "]')).toHaveLength(5)
-    expect(people?.textContent).toContain('2+')
+    expect(people?.textContent).toContain('+2')
     expect(people?.querySelector('[title="Guest 4"]')).not.toBeNull()
     expect(people?.querySelector('[title="Guest 5"]')).toBeNull()
   })
@@ -415,7 +411,6 @@ describe('Home page', () => {
     expect(root.querySelector('[data-testid="upcoming-error"]')).not.toBeNull()
   })
   it('shows recent documents without folders, dated the way Drive dates them', () => {
-    // Midday, so six minutes ago is still today.
     vi.useFakeTimers({
       toFake: ['Date'],
     })

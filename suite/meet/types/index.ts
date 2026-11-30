@@ -1,13 +1,10 @@
-/** Full room order, before local self exclusion, pins, and capacity projection. */
 export interface SharedStageState {
 	epoch: string;
 	protocolVersion: 1;
 	version: number;
 	participantIds: string[];
 	activeSpeakerIds: string[];
-	/** Server-owned stable slots for each ranked prefix capacity. */
 	presentationOrders?: Record<string, string[]>;
-	/** Human endpoints receive slots after canonical self exclusion. */
 	excludedParticipantId?: string;
 }
 
@@ -200,6 +197,8 @@ export interface ScreenShareData {
 	stoppedAt?: number;
 }
 
+export type ChatQuote = Pick<ChatMessage, 'messageId' | 'message' | 'fromName'>;
+
 export interface ChatMessage {
 	roomId: string;
 	messageId: string;
@@ -208,9 +207,11 @@ export interface ChatMessage {
 	fromName: string;
 	timestamp: string;
 	clientId?: string;
+	replyTo?: ChatQuote;
 }
 
 export interface PinnedChatMessage {
+	replyTo?: ChatQuote;
 	messageId: string;
 	message: string;
 	fromUser: string;
@@ -465,6 +466,7 @@ export interface ScreenShareRequest {
 
 export interface ChatSendRequest {
 	message: string;
+	replyToId?: string;
 	clientId?: string;
 }
 

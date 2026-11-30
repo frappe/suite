@@ -43,12 +43,6 @@ type Event =
 	| { type: "OPEN_CONTACTS_EXCHANGES" }
 	| { type: "OPEN_CONTACTS_DONE" };
 
-/**
- * Mail's signed-out pages under `LoginLayout`, the profile page, and the
- * import and export history. The signed-out pages each keep their phase in
- * the request they wait on (`isLoggingIn`, `sendResetLink.isPending`, a
- * `?step=` query on signup); the exchange pages are three near copies.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "mailAccount",
 	initial: "login",
@@ -278,7 +272,6 @@ function job(doctype: Doctype, name: string, operation: "Import" | "Export", sta
 	};
 }
 
-/** One job of each state per operation, as the list endpoint would answer for `doctype`. */
 function jobs(doctype: Doctype, operation: "Import" | "Export"): Job[] {
 	const prefix = operation === "Import" ? "7f3k9" : "2b8q4";
 	return [
@@ -289,7 +282,6 @@ function jobs(doctype: Doctype, operation: "Import" | "Export"): Job[] {
 	];
 }
 
-/** Answers the exchange list with one job of each state, for whichever doctype and tab asks. */
 async function shapeExchangeList(page: Page): Promise<void> {
 	await page.route(EXCHANGE_LIST, async (route) => {
 		const query = new URL(route.request().url()).searchParams;
@@ -302,7 +294,6 @@ async function shapeExchangeList(page: Page): Promise<void> {
 	});
 }
 
-/** Answers one exchange's page with `found`, and its archive when it has one. */
 async function shapeExchange(page: Page, found: Job): Promise<void> {
 	await page.route(EXCHANGE, (route) => route.fulfill({ json: { data: found } }));
 	const archive =
@@ -312,10 +303,8 @@ async function shapeExchange(page: Page, found: Job): Promise<void> {
 	await page.route(ATTACHMENT, (route) => route.fulfill({ json: { data: archive } }));
 }
 
-/** Opens an exchange's page and waits for its render to throw, which leaves it blank. */
 async function openCrashingExchange(scene: BaseScene, found: Job, path: string): Promise<void> {
 	await shapeExchange(scene.page, found);
-	// Vue catches the render error and logs it, so it arrives as a console message, not a page error.
 	const crashed = scene.page.waitForEvent("console", { predicate: (message) => message.text().includes("reading 'data'") });
 	await scene.goto(`/mail/${path}/${found.name}`);
 	await crashed;
@@ -359,7 +348,6 @@ export const mailAccount = defineFlow<Event, BaseScene>({
 	open: (browser) => openDemoScene(browser),
 	machine,
 	async enter(scene) {
-		// The scene signs in through the API; these pages are for someone signed out.
 		await scene.context.clearCookies();
 		await scene.goto("/mail/login");
 		await expect(scene.page.getByText("Sign in to your account")).toBeVisible();
@@ -474,7 +462,7 @@ export const mailAccount = defineFlow<Event, BaseScene>({
 		async OPEN_PROFILE(scene) {
 			await scene.goto(`/mail/account/${await personalAccount(scene.api)}/profile`);
 			await expect(scene.page.getByText(identityOf("maya").name, { exact: true }).first()).toBeVisible();
-			await expect(scene.page.getByText("Push Subscriptions")).toBeVisible();
+			await expect(scene.page.getByText("Sending", { exact: true })).toBeVisible();
 			await expect(button(scene.page, "Log Out")).toBeVisible();
 		},
 		async LOG_OUT(scene) {
@@ -519,7 +507,6 @@ export const mailAccount = defineFlow<Event, BaseScene>({
 		async OPEN_RUNNING(scene) {
 			await openCrashingExchange(scene, job("Mail Exchange", "7f3k9a01c", "Import", "In Progress", 4), "mail-exchanges");
 		},
-		// Unreachable while the exchange pages crash on render.
 		async OPEN_DONE() {},
 		async OPEN_FAILED() {},
 		async OPEN_EXCHANGE_SLOW(scene) {

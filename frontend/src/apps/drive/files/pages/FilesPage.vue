@@ -8,12 +8,9 @@
     >
       <FilesPanel :drag="dragOn" />
     </AreaSidebar>
-    <!-- A locked folder shows only the unlock screen, as the other dead ends do, with no empty
-         bar above it. A signed-in phone keeps its header, which opens the Drive panel. -->
     <PageHeader v-if="!locked" class="hidden md:flex">
       <div class="flex w-full items-center justify-between gap-3">
         <div class="flex min-w-0 items-center gap-2">
-          <!-- While dragging items, each crumb's link carries a marker of its folder; the link lights up while it takes the drop. -->
           <Breadcrumbs
             :items="breadcrumbs"
             :data-drop-crumbs="dragOn ? '' : undefined"
@@ -30,7 +27,6 @@
               />
             </template>
           </Breadcrumbs>
-          <!-- No sidebar place holds a folder opened only from a link, so the header says how it was reached. -->
           <span v-if="fromLink" class="shrink-0 text-sm text-ink-gray-5">{{
             __('Opened from a link')
           }}</span>
@@ -73,13 +69,6 @@
     </PageHeaderMobile>
 
     <UnlockScreen v-if="locked" :node="parentId" @unlocked="reload" />
-    <!-- The wrapper is the menu's trigger, so a right-click anywhere in the
-         pane below the header opens it. The pane picks the options on each
-         right-click, or stops the event to leave the browser's own menu.
-         The trigger sets an inline `pointer-events: auto` so a right-click
-         can move the open menu. While its menu is closed, the class gives
-         that back to the page, so another overlay that blocks the page,
-         such as a select open in View settings, blocks the pane too. -->
     <ContextMenu v-else v-model:open="contextOpen" :options="contextOptions">
       <div class="flex flex-1 flex-col data-[state=closed]:![pointer-events:inherit]">
         <div
@@ -99,8 +88,6 @@
               @done="clearSelected"
             />
             <template v-else>
-              <!-- Keys only. The field's change also fires as it leaves the page, with the
-                   term of the place the user left. -->
               <TextInput
                 v-if="signedIn"
                 :model-value="searchText"
@@ -125,9 +112,7 @@
                   </button>
                 </template>
               </TextInput>
-              <!-- A set filter stays, so an empty result can still change or clear it.
-                   The wrapper keeps the filter its width, since MultiSelect's own root takes no class. -->
-              <div v-if="listingTypes.length || !settledEmpty" class="shrink-0">
+              <div v-if="offersTypeFilter" class="shrink-0">
                 <MultiSelect
                   :model-value="listingTypes.map((option) => option.value)"
                   :options="typeOptions"
@@ -139,9 +124,6 @@
                   <template #item-prefix="{ item }">
                     <span :class="['size-4 shrink-0', typeIcon(item.value)]" aria-hidden="true" />
                   </template>
-                  <!-- A phone shows one type by its icon only, so the search field keeps its room.
-                       The hidden words tell this trigger apart from the Type column's header,
-                       and keep the visible text in its name. -->
                   <template #summary="{ summary }">
                     <span class="sr-only">{{
                       listingTypes.length ? 'Filter by type: ' : 'Filter by '
@@ -150,7 +132,6 @@
                       typeSummary(listingTypes) ?? summary
                     }}</span>
                   </template>
-                  <!-- Clear only. Every type at once would still hide links and other files, so there is no Select all. -->
                   <template #footer="{ clear }">
                     <div
                       v-if="listingTypes.length"
@@ -170,10 +151,8 @@
                   :disabled="!listing.rows.length || trash.pending.value"
                   @click="trash.emptyTrash()"
                 />
-                <!-- An empty view has nothing to arrange or select. The control stays
-                     while rows load, so it does not pop in after them. -->
                 <ViewSettings
-                  v-if="!settledEmpty"
+                  v-if="offersRowControls"
                   :presentation="settingsPresentation"
                   :arrangeable="arrangeable"
                   :columns="offeredColumns"
@@ -432,23 +411,17 @@ const documentTypes = inject(DOCUMENT_TYPES_KEY, [])
 const guestFrame = inject(GUEST_FRAME_KEY, null)
 const session = useSession()
 const { workspaceName } = useWorkspace()
-// A visitor without a session gets no sidebar, search or Star (spec §10.3).
 const signedIn = computed(() => session.status.value === 'authenticated')
-// Roots need a session (spec §10.13). A guest only ever opens a shared folder.
 const discovered = useQuery(api.drive.roots.list, () => (signedIn.value ? {} : false))
 const presentationVersion = ref(0)
 const picked = useListingSelection(() => listing.rows.map((row) => row.name))
 const searchText = ref(String(route.query.q ?? ''))
-/** Where the field's own search is going, until that navigation ends. */
 let searchingTo: string | null = null
 const activeNode = ref<DriveNode | null>(null)
 const contextOptions = ref<DropdownItem[]>([])
 const contextOpen = ref(false)
-/** The item the open menu is for, or `null` for the pane's own menu. */
 const contextRow = ref<string | null>(null)
-/** The last right-click the listing handled, so the pane does not handle it again. */
 let listingMenuEvent: MouseEvent | null = null
-/** Whether the last press in the pane was touch, where a long press selects instead. */
 let paneTouch = false
 const renameOpen = ref(false)
 const createOpen = ref(false)
@@ -464,7 +437,6 @@ let stopRealtime: (() => void) | null = null
 let stopPreviews: (() => void) | null = null
 let visitedFolder = ''
 
-/** The user's choice, from the URL or their saved preference. Menus and folder links carry it. */
 const userPresentation = computed(() => {
   void presentationVersion.value
   return resolvePresentation(
@@ -473,14 +445,8 @@ const userPresentation = computed(() => {
     narrow.value ? 'grid' : null,
   )
 })
-/**
- * What the listing shows. Search and the saved views come in the server's own
- * order, so they show it without overwriting the user's choice.
- */
 const presentation = computed<PresentationState>(() => {
   const chosen = settingsPresentation.value
-  // Decided from the place, not the rows, so the loading skeleton and the
-  // loaded list have the same columns.
   const shown = { ...chosen, columns: chosen.columns.filter(isOfferedColumn) }
   if (isSearching.value || !concreteDestination.value) {
     return { ...shown, sort: 'modified', dir: 'desc' }
@@ -488,11 +454,6 @@ const presentation = computed<PresentationState>(() => {
   return shown
 })
 const isMyFiles = computed(() => props.destination === 'personal')
-/**
- * My files and its folders, where every row names the user as owner, so the
- * Owner column says nothing. A folder whose trail has not loaded counts as the
- * user's own; a folder shared from elsewhere has another root.
- */
 const inOwnSpace = computed(() => {
   if (isSearching.value) return false
   if (props.destination === 'personal') return true
@@ -500,15 +461,10 @@ const inOwnSpace = computed(() => {
   const root = trail.value?.[0]?.name
   return !root || root === discovered.data?.personal.node
 })
-/**
- * The sort the folder is read in. Owner orders nothing in the user's own space,
- * so Name stands in there, and the saved Owner stays for a shared folder.
- */
 const listedSort = computed<FilesSort>(() => {
   const { sort } = userPresentation.value
   return inOwnSpace.value && sort === 'owner' ? 'title' : sort
 })
-/** What View settings shows: the user's choice, with the sort the folder is read in. */
 const settingsPresentation = computed(() => ({ ...userPresentation.value, sort: listedSort.value }))
 const selection = picked.selected
 const selectionMode = picked.selectionMode
@@ -517,7 +473,6 @@ const isSearching = computed(() => !!searchTerm.value)
 const concreteDestination = computed(() =>
   ['personal', 'organization', 'folder'].includes(props.destination),
 )
-// The locations the page loaded with stand in until roots load, so My files reads at once.
 const bootLocations = bootRoots()
 const knownRoots = computed(() => discovered.data ?? bootLocations)
 const rootLocation = computed(() => {
@@ -534,7 +489,6 @@ const detail = useQuery(api.drive.nodes.get, () =>
     ? { node: parentId.value, expand: 'access,breadcrumbs' }
     : false,
 )
-/** A signed-in member's folder that only a share link opens. A guest reaches everything that way. */
 const fromLink = computed(
   () =>
     signedIn.value &&
@@ -542,15 +496,9 @@ const fromLink = computed(
     !!detail.data &&
     openedFromLink(detail.data, discovered.data),
 )
-// A password link shows the unlock screen in place of the folder (spec §10.2),
-// also when its ticket expires and the next listing refresh is refused.
 const locked = computed(
   () => isDriveLocked(detail.error) || (concreteDestination.value && isDriveLocked(listing.error)),
 )
-/**
- * The open folder, when it is in Trash. It opens read-only, listing what was
- * trashed with it, and only its trash root can be restored (spec §5.6, §8.8).
- */
 const trashedFolder = computed(() => {
   const folder = detail.data
   return props.destination === 'folder' &&
@@ -559,20 +507,13 @@ const trashedFolder = computed(() => {
     ? folder
     : null
 })
-/** The node the user trashed: the open folder itself, or the ancestor whose trashing took it to Trash. */
 const trashedRoot = computed(() => {
   const folder = trashedFolder.value
   if (!folder?.trash_root) return null
   if (folder.trash_root === folder.name) return { name: folder.name, title: folder.title }
   return folder.breadcrumbs?.find((crumb) => crumb.name === folder.trash_root) ?? null
 })
-/** Set when a folder row opens, so the header can name it before its details load. */
 const openedTrail = ref<FolderTrail | null>(null)
-/**
- * The folder shown and its ancestors. It holds across route changes: the new
- * folder's details load after the route changes, and the header keeps what it
- * already knows instead of going blank (see `folderTrail`).
- */
 const trail = computed<FolderTrail | null>((shown) => {
   const id = parentId.value
   if (!id || !concreteDestination.value) return shown ?? null
@@ -580,9 +521,6 @@ const trail = computed<FolderTrail | null>((shown) => {
     const root = rootLocation.value
     return root ? [{ name: root.node, title: root.title }] : (shown ?? null)
   }
-  // A node the listing already holds can show before its details arrive, and
-  // then has no `breadcrumbs`. Only the details give the trail, but the cached
-  // node, like a link that names its folder, gives the title.
   const folder = detail.data?.name === id ? detail.data : undefined
   return folderTrail(id, {
     loaded: folder?.breadcrumbs
@@ -593,7 +531,6 @@ const trail = computed<FolderTrail | null>((shown) => {
     title: folder?.title || openingTitle(router.options.history.state),
   })
 })
-/** The folder's title, while its trail is known. */
 const folderTitle = computed(() => {
   const last = trail.value?.at(-1)
   return last?.name === parentId.value ? last.title : null
@@ -612,19 +549,14 @@ const placeLabel = computed(() => {
     } satisfies Record<Destination, string>
   )[props.destination]
 })
-// Search covers the whole Drive, so while it shows, the header names the
-// search and not the folder it started from.
 const destinationLabel = computed(() => (isSearching.value ? 'Search results' : placeLabel.value))
 const breadcrumbs = computed(() => {
   if (isSearching.value)
     return [{ label: `Search results for “${searchTerm.value}”`, route: route.fullPath }]
-  // `node` names each crumb's folder, for drag to move.
   if (props.destination !== 'folder')
     return [{ label: placeLabel.value, route: route.path, node: parentId.value }]
   const whole = folderTitle.value === null ? null : trail.value
-  // Unknown until the details load. The header keeps its height meanwhile.
   if (!whole) return []
-  // A trashed folder is reached from Trash, so its trail starts there, at the node the user trashed.
   const from = trashedRoot.value
     ? whole.findIndex((crumb) => crumb.name === trashedRoot.value?.name)
     : -1
@@ -663,7 +595,6 @@ const presentationQuery = computed(() => ({
   sort: userPresentation.value.sort,
   dir: userPresentation.value.dir,
 }))
-// A search result, a shared item and a starred item each show where they live.
 const showsLocation = computed(
   () =>
     isSearching.value ||
@@ -679,33 +610,23 @@ const expansion = computed(() => {
   if (showsFolderSize.value) parts.push('contents_size')
   return parts.join(',')
 })
-/** A folder's total size shows in the list's Size column, except in Trash. */
 const showsFolderSize = computed(
   () =>
     props.destination !== 'trash' &&
     presentation.value.view === 'list' &&
     presentation.value.columns.includes('size'),
 )
-// Recent shows the files the user opened, without the folders they passed through.
 const hidesFolders = computed(() => props.destination === 'recent' && !isSearching.value)
 const typeChoices = computed(() => offeredTypes({ folders: !hidesFolders.value }))
-// `?type=` keeps items of any of the chosen types. It is filter state, not a
-// preference, so folder links and breadcrumbs leave it behind, as they leave the search.
 const listingTypes = computed(() => typesFromQuery(route.query.type, typeChoices.value))
 const typeOptions = computed(() =>
   typeChoices.value.map((option) => ({ label: option.label, value: option.value })),
 )
-/**
- * Trash has a tab per root. The tabs show from the first frame, before the
- * roots load, so the list below them never moves down. They go only when the
- * roots arrive without an Organization root, which a site rarely lacks.
- */
 const trashTabs = computed(() => {
   if (props.destination !== 'trash') return false
   const known = discovered.data
   return known ? !!known.organization : !discovered.error
 })
-// The root whose Trash shows, from its tab.
 const trashRoot = computed(() => {
   if (props.destination !== 'trash') return null
   return (
@@ -778,7 +699,6 @@ const listingQuery: InfiniteQueryState<DriveNode> = {
     activeListing.value.cancel()
   },
 }
-// Folders and links this tab created show at once, where the server will list them.
 const createdRows = withCreatedRows(
   recentFiles(listingQuery, () => hidesFolders.value),
   () =>
@@ -790,7 +710,6 @@ const createdRows = withCreatedRows(
         }
       : null,
 )
-// A new sort, view or search term keeps the old rows up until the new ones come.
 const listing = heldWhileRearranging(createdRows.listing, () =>
   [
     props.destination,
@@ -801,20 +720,23 @@ const listing = heldWhileRearranging(createdRows.listing, () =>
   ].join('|'),
 )
 const hasRows = computed(() => listing.rows.length > 0)
-const settledEmpty = computed(() => !hasRows.value && listing.status !== 'pending')
-// A trashed folder's own Restore needs its root too, for a restore into a folder the user picks.
+const offersRowControls = computed<boolean>((isShown = false) => {
+  if (listing.status === 'pending') {
+    return isShown
+  }
+
+  return hasRows.value
+})
+const offersTypeFilter = computed(() => listingTypes.value.length > 0 || offersRowControls.value)
 const trash = useTrashActions(() => trashRoot.value ?? trashedFolder.value?.root ?? null)
 
 function dismissOutcome() {
   trash.dismissOutcome()
   batchOutcome.value = null
 }
-// Search replaces the Trash listing, so its rows get no Trash actions.
 const trashActions = computed(() => props.destination === 'trash' && !isSearching.value)
-// The same holds for Recent: a search result can only leave Recent from Recent.
 const recentActions = computed(() => props.destination === 'recent' && !isSearching.value)
 const uploads = ref<InstanceType<typeof DriveUploads> | null>(null)
-// Uploads follow the server's UPLOAD role on the open folder (spec §6.7, §10.13). Saved views and search take none.
 const uploadTarget = computed(() =>
   concreteDestination.value && !isSearching.value ? uploadTargetOf(detail.data) : null,
 )
@@ -827,10 +749,7 @@ const paneDrop = drop.zone(
       target: uploadTarget.value,
     },
 )
-// New stays while a search shows. It adds to the folder the search started from.
-// A trashed folder takes no new items, so it offers no New.
 const canCreate = computed(() => concreteDestination.value && !!uploadTargetOf(detail.data))
-/** Until the folder's details load, New keeps its room unseen, so it does not pop into the header. */
 const newPending = computed(
   () => concreteDestination.value && !detail.data && detail.status === 'pending',
 )
@@ -841,15 +760,12 @@ const canCreateDocuments = computed(() => linkAccess(detail.data, signedIn.value
 const selectedRows = computed(() =>
   listing.rows.filter((row) => selection.value.includes(row.name)),
 )
-/** The selection bar's words when "N selected" would mislead. */
 const selectionLabel = computed(() => {
   const count = selection.value.length
   if (!count) return __('Select items')
-  // Select all takes only the loaded pages (spec §5.8), so the count says so.
   const allLoaded = listing.hasNext && selectedRows.value.length === listing.rows.length
   return allLoaded ? __('{0} loaded items selected', [count]) : undefined
 })
-/** The selected item, when it is the only one. */
 const onlySelected = computed(() =>
   selectedRows.value.length === 1 ? (selectedRows.value[0] ?? null) : null,
 )
@@ -899,8 +815,6 @@ watch(
     }
   },
 )
-// A type this listing does not offer is dropped without a history entry, and so
-// is `group`, which an older listing put in the URL.
 watch(
   () => [route.query.type, typeQuery(listingTypes.value), route.query.group] as const,
   ([raw, kept, group]) => {
@@ -914,7 +828,6 @@ watch(
 watch(
   () => route.fullPath,
   (fullPath) => {
-    // The field's own search lands with a term older than the field by now
     if (fullPath !== searchingTo) {
       searchLater.stop()
       searchText.value = String(route.query.q ?? '')
@@ -922,7 +835,6 @@ watch(
     clearSelected()
   },
 )
-// A root never shows as a folder route. Its own route replaces it [T001, T015].
 watch(
   () => [props.destination, String(route.params.node ?? ''), discovered.data] as const,
   ([destination, id]) => {
@@ -935,7 +847,6 @@ watch(
   () => detail.data,
   (folder) => {
     if (!folder || props.destination !== 'folder' || rootPath(folder.name, discovered.data)) return
-    // The old Drive pages used `/drive/f/<id>` for a file. A non-folder id opens as a document [T020].
     if (folder.kind !== 'folder' && folder.kind !== 'root') {
       void router.replace({
         path: `/d/${encodeURIComponent(folder.name)}`,
@@ -958,7 +869,6 @@ watch(
   },
 )
 
-// Failed items stay selected after each Trash outcome, also one a Retry settles (spec §6.11).
 watch(
   () => trash.outcome.value,
   (outcome) => {
@@ -966,7 +876,6 @@ watch(
   },
 )
 
-// A guest is never told whether the folder exists (spec §10.8).
 watch(
   () => [detail.error, listing.error] as const,
   (errors) => {
@@ -980,10 +889,7 @@ watch(
   },
 )
 
-// Sort reorders a folder on the server. Search and the saved views come in
-// their own order, so they offer no sort.
 const arrangeable = computed(() => concreteDestination.value && !isSearching.value)
-/** The listing hides Owner in the user's own space, so View settings does not offer it there. */
 const dateColumn = computed<FilesDateColumn>(() => {
   if (isSearching.value) return 'modified'
   if (props.destination === 'recent') return 'opened'
@@ -991,10 +897,6 @@ const dateColumn = computed<FilesDateColumn>(() => {
   return 'modified'
 })
 const offeredColumns = computed(() => FILES_COLUMNS.filter(isOfferedColumn))
-/**
- * Owner says nothing in the user's own space, and Access nothing in Trash.
- * The listing query reads this early, so it reads no later `const`.
- */
 function isOfferedColumn(column: string) {
   if (column === 'owner') return !inOwnSpace.value
   if (column === 'access') {
@@ -1003,14 +905,12 @@ function isOfferedColumn(column: string) {
   }
   return true
 }
-/** The open folder, when the page shows it. A root is named by the sidebar and offers no actions. */
 const openFolder = computed(() => {
   const folder = detail.data
   return props.destination === 'folder' && !isSearching.value && folder?.kind === 'folder'
     ? folder
     : null
 })
-/** The trashed folder's notice. Its trash root offers Restore and Delete forever; a folder inside one points to it. */
 const trashedNotice = computed<{
   description: string
   primary?: AlertAction
@@ -1055,14 +955,11 @@ const trashedNotice = computed<{
     secondary: restore && remove,
   }
 })
-/** The open folder's part of the "…" menu: the actions of its own row menu. */
 const folderGroups = computed<DropdownItem[]>(() => {
   const folder = openFolder.value
   return folder ? folderMenu(rowMenuOptions(folder), () => trashOpenFolder(folder)) : []
 })
-/** A mouse: it can drag files in, and has the checkbox on hover. Phones and tablets have neither. */
 const finePointer = useMediaQuery('(hover: hover) and (pointer: fine)')
-/** How a touch device starts selecting. A mouse has the checkbox on hover instead. */
 const selectEntry = computed<DropdownActionOption[]>(() =>
   finePointer.value
     ? []
@@ -1087,7 +984,6 @@ const moreOptions = computed<DropdownItem[]>(() => [
         },
       ]
     : []),
-  // A phone has no keyboard to list.
   ...(narrow.value
     ? []
     : [
@@ -1100,8 +996,6 @@ const moreOptions = computed<DropdownItem[]>(() => [
         },
       ]),
 ])
-/** What a selection of several items offers, in the toolbar and on right-click. */
-// An action is enabled only when every selected row allows it (spec §5.8).
 const bulkActions = computed(() => {
   const allow = (action: keyof NodeActions) => allAllow(selectedRows.value, action, signedIn.value)
   return trashActions.value
@@ -1134,7 +1028,6 @@ const bulkActions = computed(() => {
           disabled: !allow('download'),
           onClick: () => downloadItems(selectedRows.value),
         },
-        // A star is personal, so it needs a session.
         ...(signedIn.value
           ? [
               {
@@ -1167,7 +1060,6 @@ const bulkActions = computed(() => {
           : []),
       ]
 })
-/** A menu row led by the type icon the listing shows for what it creates. */
 function typedOption(
   label: string,
   kind: Pick<DriveNode, 'kind' | 'title' | 'mime' | 'content_doctype'>,
@@ -1232,7 +1124,6 @@ const newOptions = computed<DropdownItem[]>(() => {
       ? [
           {
             group: 'Upload',
-            // The items name the verb themselves, so the heading would repeat it.
             hideLabel: true,
             options: [
               {
@@ -1241,7 +1132,6 @@ const newOptions = computed<DropdownItem[]>(() => {
                 icon: 'lucide-upload',
                 onClick: () => pickUpload('files'),
               },
-              // Phone pickers offer no folders (spec §5.12).
               ...(narrow.value
                 ? []
                 : [
@@ -1260,12 +1150,10 @@ const newOptions = computed<DropdownItem[]>(() => {
 })
 
 const listingView = useTemplateRef<InstanceType<typeof FilesListing>>('listingView')
-/** The row a key acts on when nothing is selected: the one that shows keyboard focus. */
 function focusedTarget(): DriveNode | null {
   if (selectionMode.value) return null
   return listingView.value?.focusedRow() ?? null
 }
-// A shortcut runs the option a menu shows for it, so it is refused where the menu is.
 useListingShortcuts(
   () => {
     const focused = focusedTarget()
@@ -1291,15 +1179,12 @@ useListingShortcuts(
   { enabled: () => signedIn.value, open: openView },
   { inTrash: () => trashActions.value },
 )
-/** Opens the folder above, with the folder the user came from focused. */
 function openParent() {
   const parent = folderParent.value
   if (!parent) return
   const state = { reveal: parentId.value }
   void router.push(typeof parent === 'string' ? { path: parent, state } : { ...parent, state })
 }
-// A navigation that should land on an item names it in the history entry.
-// Back from a file preview lands on the last file it showed.
 const revealing = ref<{ id: string; highlight: boolean } | null>(null)
 watch(
   () => route.fullPath,
@@ -1326,12 +1211,10 @@ watch([revealing, () => listing.status, listingView], async ([target, status, vi
       : __('Opened {0}. The item is no longer in it.', [placeLabel.value]),
   )
 })
-/** The folder a listed item is in, when its trail shows it. Trash rows have none. */
 function shownParent(row: DriveNode) {
   const parent = row.breadcrumbs?.at(-1)
   return parent && parent.name === row.parent_node && row.state === 'Active' ? parent : null
 }
-/** Opens the item's folder with the item focused and highlighted. */
 function showRowInFolder(row: DriveNode) {
   const parent = shownParent(row)
   if (!parent) return
@@ -1363,7 +1246,6 @@ function changeSort(column: FilesSort) {
   if (!arrangeable.value) return
   setPresentation(nextSort(settingsPresentation.value, column))
 }
-/** Searches for the field's term now. */
 function routeSearch() {
   searchLater.stop()
   const to = { query: { ...route.query, q: searchText.value.trim() || undefined } }
@@ -1373,11 +1255,7 @@ function routeSearch() {
     if (searchingTo === target) searchingTo = null
   })
 }
-// The field shows each key at once. The URL, and so the search, follows after a
-// pause. The page leaving, a clear or another URL drops a search still waiting
 const searchLater = useTimeoutFn(routeSearch, 250, { immediate: false })
-// Dropped once another move starts. A move away drops it before any app's guard can hold
-// that move, which its own move would cancel
 function stopSearchFor(to: RouteLocationNormalized) {
   if (to.fullPath !== searchingTo) {
     searchLater.stop()
@@ -1395,7 +1273,6 @@ function clearSearch() {
   searchText.value = ''
   routeSearch()
 }
-/** The clear button leaves with the term, so focus stays in the field. */
 function clearSearchAndFocus(event: MouseEvent) {
   const checkedEventTarget = event.currentTarget
   if (!(checkedEventTarget instanceof HTMLElement)) return
@@ -1413,7 +1290,6 @@ function selectAll() {
 function clearSelected() {
   picked.clear()
 }
-/** A pasted image, such as a screenshot, uploads into the open folder as a picked file would. */
 function onPaste(event: ClipboardEvent) {
   const target = uploadTarget.value
   if (!target || isTextField(event.target)) return
@@ -1432,13 +1308,6 @@ function typeIcon(value: string | number) {
   const option = typeChoices.value.find((choice) => choice.value === value)
   return option ? [nodeIcon(option.sample), nodeIconTint(option.sample)] : []
 }
-/**
- * With no search field, frappe-ui's MultiSelect focuses the first button in
- * its popover when it opens, which is Clear here, so Enter would clear the
- * filter. Focus that arrives from outside the popover goes to the first chosen
- * type instead, as it does in a listbox. Clear shows only when a type is
- * chosen. Remove this once MultiSelect does it itself.
- */
 function enterTypeOptions(event: FocusEvent) {
   const checkedEventTarget = event.currentTarget
   if (!(checkedEventTarget instanceof HTMLElement)) return
@@ -1502,12 +1371,6 @@ async function openNode(row: DriveNode, newTab = false) {
   if (row.kind === 'folder') openedTrail.value = trailOf(row)
   await router.push(target)
 }
-/**
- * Where opening an item goes. A folder keeps the user's view settings. A
- * document's history entry carries its title, so its tab is named before it
- * loads. A file keeps the type filter, so its preview steps through the files
- * this listing shows.
- */
 function openTarget(row: DriveNode): RouteLocationRaw {
   if (row.kind === 'folder') return { path: nodePath(row), query: presentationQuery.value }
   const target = driveNodeRoute(row)
@@ -1515,39 +1378,27 @@ function openTarget(row: DriveNode): RouteLocationRaw {
   if (row.kind !== 'file') return { ...target, state }
   return { ...target, state, query: { type: typeQuery(listingTypes.value) } }
 }
-/** The folder an item's header names, when this listing knows it, so its opening header names it too. */
 function previewLocation(row: DriveNode): string | null {
   const parent = detail.data?.name === row.parent_node ? detail.data : null
   const folder = row.breadcrumbs ? folderOf(row) : parent
   return folder ? locationTitle(folder, discovered.data) : null
 }
-/** The address an item's name links to. An external link asks before it opens, so it has none. */
 function nodeHref(row: DriveNode): string | undefined {
   if (row.kind === 'link') return undefined
   if (!nodeActions(row, signedIn.value).openInNewTab) return undefined
   return router.resolve(openTarget(row)).href
 }
 
-/** Importing beside a file takes UPLOAD on its folder. Outside that folder's listing the role is not known here, and Drive refuses when asked. */
 function mayUploadBeside(row: DriveNode) {
   return row.parent_node !== detail.data?.name || !!uploadTargetOf(detail.data)
 }
 
-/** Imports an uploaded .xlsx or .csv into a new spreadsheet beside it, then opens that. */
 async function openRowAsSpreadsheet(row: DriveNode) {
   if (!row.parent_node) return
-  // A refusal is reported where the spreadsheet is created.
   const sheet = await openAsSpreadsheet({ ...row, parent_node: row.parent_node }).catch(() => null)
   if (sheet) await router.push(driveNodeRoute(sheet))
 }
 
-/**
- * Sets the menu a right-click opens. An item in a selection of several gets the
- * selection's actions. Any other item gets its own menu, and the selection
- * clears unless it is that item alone. Empty space gets the New button's
- * options. Where none apply, the event stops before the menu's trigger, so the
- * browser's own menu shows.
- */
 function openContextMenu(row: DriveNode | null, event: MouseEvent) {
   const options = row
     ? itemContextOptions(row)
@@ -1567,19 +1418,14 @@ function isTextField(target: EventTarget | null) {
 }
 function onPanePointerdown(event: PointerEvent) {
   paneTouch = event.pointerType !== 'mouse'
-  // A touch press would start the menu's own long-press timer. Marking it
-  // handled stops that, as the listing does for its items. Text fields keep
-  // their press, so tapping the search field still focuses it.
   if (paneTouch && !isTextField(event.target)) event.preventDefault()
 }
-/** A right-click in the pane outside the listing: the toolbar, the padding, the space below. */
 function onPaneContextMenu(event: MouseEvent) {
   if (event === listingMenuEvent) return
   if (paneTouch) {
     event.preventDefault()
     return
   }
-  // A text field keeps the browser's menu, for paste and spelling.
   if (isTextField(event.target)) {
     event.stopPropagation()
     return
@@ -1594,11 +1440,9 @@ function itemContextOptions(row: DriveNode): DropdownItem[] {
   if (selected.length && !(selected.length === 1 && selected[0] === row.name)) clearSelected()
   return rowMenuOptions(row)
 }
-/** A row's own menu. `nodeActions` decides what it offers, so a trashed row offers only what Trash allows. */
 function rowMenuOptions(row: DriveNode): DropdownItem[] {
   const can = nodeActions(row, signedIn.value)
   const groups: { group: string; hideLabel: true; options: DropdownActionOption[] }[] = [
-    // In Trash, Restore is the main action, so it comes first; Delete forever stays last.
     {
       group: 'Restore',
       hideLabel: true,
@@ -1749,17 +1593,12 @@ function rowMenuOptions(row: DriveNode): DropdownItem[] {
   ]
   return groups.filter((group) => group.options.length)
 }
-/**
- * A row's trail, as far as the page knows it. Search rows carry their path. A
- * row of the folder shown sits under its trail. A saved view knows the row only.
- */
 function trailOf(row: DriveNode): FolderTrail {
   const self = { name: row.name, title: row.title }
   if (row.breadcrumbs) return [...row.breadcrumbs, self]
   if (concreteDestination.value && !isSearching.value && trail.value) return [...trail.value, self]
   return [self]
 }
-/** The node's own page, as an absolute URL. A link node copies where it points. */
 function copyNodeLink(row: DriveNode) {
   void copyLink(row.kind === 'link' && row.url ? row.url : router.resolve(nodePath(row)).href)
 }
@@ -1778,11 +1617,9 @@ function pickUpload(source: 'files' | 'folder') {
   if (source === 'files') uploads.value?.pickFiles(target)
   else uploads.value?.pickFolder(target)
 }
-/** Folder rows decide drops by their own access. Saved views and search take none (spec §6.7). */
 function rowDrop(row: DriveNode) {
   return concreteDestination.value && !isSearching.value ? rowDropHandlers(drop, row) : null
 }
-/** Drag to move, in a folder the user can rearrange. Saved views, search and a trashed folder have none. */
 const dragMove = useDragMove({
   enabled: () =>
     signedIn.value && concreteDestination.value && !isSearching.value && !trashedFolder.value,
@@ -1794,7 +1631,6 @@ const dragMove = useDragMove({
   trash: trashDragged,
 })
 const dragOn = computed(() => (dragMove.isOn() ? dragMove : undefined))
-/** A drop moves as the Move dialog does: the selection in a batch, one row on its own. */
 async function moveDragged(
   { items, fromSelection }: DraggedItems,
   folder: { node: string; title: string },
@@ -1820,19 +1656,16 @@ async function trashRow(row: DriveNode) {
   deselect(row)
   announceTrash([item])
 }
-/** A row that has left the listing leaves the selection too, as a batch's rows do. */
 function deselect(row: DriveNode) {
   if (selection.value.includes(row.name))
     picked.keepOnly(selection.value.filter((name) => name !== row.name))
 }
-/** A trashed folder opens read-only, so the page goes up to its parent first. */
 async function trashOpenFolder(folder: DriveNode) {
   const parent = folderParent.value
   if (!(await trashMutation.run({ node: folder.name, state: 'Trashed' }))) return
   if (parent) await router.replace(parent)
   announceTrash([itemOf(folder)])
 }
-/** A folder deleted forever is gone, so the page goes back to the Trash it was in. */
 async function purgeOpenFolder(item: { node: string; title: string }, folder: DriveNode) {
   const result = await trash.purge([item])
   if (result?.ok.includes(item.node)) await router.replace(trashPath(folder))
@@ -1861,19 +1694,16 @@ async function applyPicker(parent: string, destination: string) {
     pickerOpen.value = false
     return
   }
-  // The moved rows leave the list at once, so the picker closes with them.
   pickerOpen.value = false
   const rows = pickerBulk.value ? selectedRows.value : row ? [row] : []
   await moveItems(rows, parent, destination, { bulk: pickerBulk.value })
 }
-/** Moves `rows` to `parent`: together as a batch, or one row on its own. */
 async function moveItems(
   rows: readonly DriveNode[],
   parent: string,
   destination: string,
   { bulk }: { bulk: boolean },
 ) {
-  // Read before the move: a move changes each node's parent in place.
   const moving: MovedItem[] = rows.flatMap((row) =>
     row.parent_node
       ? [{ node: row.name, title: row.title, from: row.parent_node, to: parent }]
@@ -1890,7 +1720,6 @@ async function moveItems(
       moving.filter((item) => result.ok.includes(item.node)),
       destination,
     )
-    // The toast reports what moved. The alert stays only to list failures.
     if (!result.failed.length) batchOutcome.value = null
     return
   }
@@ -1919,13 +1748,11 @@ async function runBulkTrash() {
   if (!result) return
   announceTrash(trashing.filter((item) => result.ok.includes(item.node)))
 }
-/** Sends the nodes the caller also announces, so the toast's Undo covers exactly what changed. */
 async function runBatch(
   nodes: string[],
   patch: { parent_node?: string; state?: 'Trashed' },
   verb: BatchVerb,
 ): Promise<DriveBatchResult | null> {
-  // The rows leave at once, and the selection with them. A refusal brings both back.
   picked.keepOnly([])
   try {
     const result = await inBatches(nodes, (chunk) => batchMutation.run({ nodes: chunk, patch }))
@@ -1939,7 +1766,6 @@ async function runBatch(
     return null
   }
 }
-/** Forgets that the user opened the items. Recent is read again, so their rows leave it. */
 async function removeFromRecent(rows: readonly DriveNode[]) {
   await clearRecentMutation.run({ nodes: rows.map((row) => row.name) })
   clearSelected()
@@ -1947,7 +1773,6 @@ async function removeFromRecent(rows: readonly DriveNode[]) {
 async function toggleStar(row: DriveNode) {
   await setStar(row, !row.favourite)
 }
-/** Stars every selected item, or unstars them all when every one is already starred. */
 async function starRows(rows: readonly DriveNode[]) {
   const starred = !rows.every((row) => row.favourite)
   const changing = rows.filter((row) => !!row.favourite !== starred)
@@ -1959,7 +1784,6 @@ async function setStar(row: DriveNode, starred: boolean) {
     : await unstarMutation.run({ node: row.name })
   if (result) row.favourite = starred
 }
-/** A share write can change the caller's own access, so the listing is read again. */
 async function shareRow(row: DriveNode) {
   if (await dialogs.share(row.name, row)) void listing.refetch()
 }
@@ -1969,25 +1793,21 @@ function create(kind: CreateRequest['kind']) {
   createRequest.value = { parent: parentId.value, kind }
   createOpen.value = true
 }
-/** Creates a document with its default title and opens it; a second click meanwhile does nothing. */
 async function createAndOpen(contentDoctype: string) {
   const parent = parentId.value
   if (!parent || creatingDocument) return
   creatingDocument = true
   try {
-    // createDocument reports its own errors.
     const created = await createDocument({
       parent_node: parent,
       content_doctype: contentDoctype,
     }).catch(() => null)
-    // The document's surface may ask what a new one should start as.
     if (created) await router.push(newDocumentRoute(created))
   } finally {
     creatingDocument = false
   }
 }
 function onCreated(created: DriveNode) {
-  // A search hides what was just added, so the folder shows again.
   if (isSearching.value) clearSearch()
   else if (created.parent_node === parentId.value) createdRows.add(created)
 }
@@ -2008,11 +1828,6 @@ function syncSavedViewQuery() {
 </script>
 
 <style>
-/*
- * The field draws its own clear button, so the browser's is hidden. Not
- * scoped: TextInput passes its attributes to the input, so its root carries
- * no scope id.
- */
 .files-search input[type='search']::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;

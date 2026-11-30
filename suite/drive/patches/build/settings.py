@@ -25,7 +25,6 @@ from suite.drive.patches.build.ports import ACTIVE, PERSONAL
 from suite.drive.patches.build.root_pairs import ARCHIVED
 from suite.drive.patches.build.state import SettingsConversion, SkippedRow
 
-# §14.8: "(bytes, value x 1024^2)".
 MEGABYTE = 1024**2
 
 
@@ -77,9 +76,6 @@ def _convert_user_quotas(env, source, target, result, batch_size) -> None:
             result.user_quota_rows_seen += 1
             quota = max(int(row.quota or 0), 0)
             if not row.user or quota <= 0:
-                # §14.8 maps a quota above zero. Zero already means "inherit
-                # the site default" on both sides, so there is nothing to
-                # write and nothing lost.
                 continue
             root = _existing_personal_root(env, row.user)
             if root is None:

@@ -1,22 +1,11 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-// Regression harness for "colour formatting removes the grid lines".
-//
-// The canvas paints grid lines first and cell backgrounds on top, so a cell
-// fill that covers its own top/left edge wipes the line that was already
-// there. The result is lopsided: a filled cell keeps the lines its unfilled
-// neighbours draw (bottom, right) and loses the two it owns.
-//
-// The checks below rasterise the renderer's real draw calls into a pixel
-// buffer and read the colour back at each edge, so they state the expectation
-// the way a reader of the screen would: which pixel is grid grey, which is
-// fill.
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { cellId } from '../utils/cells.js'
 import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
 import { createRenderer } from './renderer.js'
 
-const GRID_LINE = '#E2E2E2' // COLORS.gridLine's fallback, with no theme set
+const GRID_LINE = '#E2E2E2'
 const FILL = '#92b9c6'
 const OTHER_FILL = '#f6c343'
 
@@ -28,10 +17,6 @@ const CANVAS_H = 200
 type Rect = { x: number; y: number; w: number; h: number }
 type Segment = [number, number, number, number]
 
-// A 2D context that keeps a pixel buffer instead of a bitmap. It understands
-// the shapes this paint path actually emits — axis-aligned rectangles and
-// 1px-ish grid/border strokes — and ignores glyphs and round joins, which
-// carry no colour at the cell edges under test.
 function createRasterCtx(width: number, height: number) {
   const pixels: string[] = new Array(width * height).fill('')
   let clip: Rect = { x: 0, y: 0, w: width, h: height }
@@ -46,7 +31,6 @@ function createRasterCtx(width: number, height: number) {
     py + 0.5 >= clip.y &&
     py + 0.5 < clip.y + clip.h
 
-  // Pixel centres inside the span, the usual rule for an unantialiased fill.
   const span = (from: number, extent: number): [number, number] => [
     Math.ceil(from - 0.5),
     Math.ceil(from + extent - 0.5),
@@ -162,9 +146,6 @@ function createGeometry() {
   }
 }
 
-// Paints a grid where `fills` maps "row,col" to a background colour, and hands
-// back a pixel reader. The selection sits off to the side so its own fill and
-// border never touch the cells under test.
 function paint(fills: Record<string, string>) {
   const ctx = createRasterCtx(CANVAS_W, CANVAS_H)
   const geo = createGeometry()
@@ -194,8 +175,6 @@ function paint(fills: Record<string, string>) {
   return ctx
 }
 
-// Pixel coordinates of the four grid lines that frame cell (r, c), plus a
-// point well inside it.
 function edgesOf(r: number, c: number) {
   const x = ROW_HEADER_W + c * COL_W
   const y = COL_HEADER_H + r * ROW_H

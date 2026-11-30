@@ -36,11 +36,9 @@ class UnitTestPickAccountUser(UnitTestCase):
         logins = {"colleague@frappe.io": "colleague@frappe.io", "akash@frappe.io": "akash@frappe.io"}
         owners = {"akash@frappe.io"}
         self.assertEqual(pick_account_user(users, logins, "akash@frappe.io", True, owners), "akash@frappe.io")
-        # Whether or not the account is named after the owner's login.
         self.assertEqual(pick_account_user(users, logins, "Akash Mehta", True, owners), "akash@frappe.io")
 
     def test_never_a_user_a_personal_account_is_only_shared_with(self):
-        # The owner is disabled, or gone; a colleague it is shared with would reach only the share.
         users = ["akash@frappe.io", "colleague@frappe.io"]
         logins = {"colleague@frappe.io": "colleague@frappe.io"}
         self.assertIsNone(pick_account_user(users, logins, "akash@frappe.io", True, set()))
@@ -52,7 +50,6 @@ class UnitTestPickAccountUser(UnitTestCase):
         self.assertEqual(pick_account_user(users, logins, "akash@frappe.io", False, set()), "akash@frappe.io")
 
     def test_the_first_member_of_a_team_account_that_can_connect(self):
-        # The first member is disabled and the second has no login, so neither is in `logins`.
         users = ["left@frappe.io", "nologin@frappe.io", "akash@frappe.io", "colleague@frappe.io"]
         logins = {"akash@frappe.io": "akash@frappe.io", "colleague@frappe.io": "colleague@frappe.io"}
         self.assertEqual(

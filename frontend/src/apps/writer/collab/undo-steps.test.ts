@@ -52,12 +52,10 @@ function lines(editor: Editor) {
   return texts
 }
 
-// Any later editor update, such as a caret move or a comment redraw
 function touch(editor: Editor) {
   editor.view.dispatch(editor.state.tr.setMeta('touched', true))
 }
 
-// Runs `command` until it has nothing left to do, touching the editor after each run
 function exhaust(editor: Editor, command: () => boolean) {
   for (let run = 0; run < 10 && command(); run++) {
     touch(editor)

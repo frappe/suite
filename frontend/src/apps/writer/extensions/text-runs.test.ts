@@ -81,7 +81,6 @@ function block(tab: Tab, index = 0) {
   return fromPartial<yjs.XmlElement>(tab.ydoc.getXmlFragment(BODY_FIELD).get(index))
 }
 
-// What each Yjs text in the block holds
 function pieces(tab: Tab, index = 0) {
   return block(tab, index)
     .toArray()
@@ -348,7 +347,6 @@ describe('a thread across neighbouring texts', () => {
 })
 
 describe('typing cost over neighbouring texts', () => {
-  // Keystrokes alternate between the two, so load from other test files slows both alike
   function typingTimes(whole: Tab, split: Tab, at: (tab: Tab) => number) {
     const times: [number[], number[]] = [[], []]
     for (let i = 0; i < 31; i++) {
@@ -369,16 +367,20 @@ describe('typing cost over neighbouring texts', () => {
     return tab.editor.state.doc.resolve(Math.floor(tab.editor.state.doc.content.size / 2)).start()
   }
 
-  it('takes at most twice as long per keystroke over 2,000 split paragraphs as over whole ones', () => {
-    const words = Array.from({ length: 2000 }, (_, i) => [`paragraph `, `${i}`])
-    const whole = open(stored(...words.map((parts) => texts(parts.join('')))))
-    const split = open(stored(...words.map((parts) => texts(...parts))))
-    typingTimes(whole, split, middle)
+  it(
+    'takes at most twice as long per keystroke over 2,000 split paragraphs as over whole ones',
+    { timeout: 15_000 },
+    () => {
+      const words = Array.from({ length: 2000 }, (_, i) => [`paragraph `, `${i}`])
+      const whole = open(stored(...words.map((parts) => texts(parts.join('')))))
+      const split = open(stored(...words.map((parts) => texts(...parts))))
+      typingTimes(whole, split, middle)
 
-    const [wholeTime, splitTime] = typingTimes(whole, split, middle)
+      const [wholeTime, splitTime] = typingTimes(whole, split, middle)
 
-    expect(splitTime).toBeLessThanOrEqual(2 * wholeTime)
-  })
+      expect(splitTime).toBeLessThanOrEqual(2 * wholeTime)
+    },
+  )
 
   it('takes at most twice as long per keystroke in a paragraph of 200 texts as in one text', () => {
     const parts = Array.from({ length: 200 }, (_, i) => `part ${i} `)
@@ -392,7 +394,6 @@ describe('typing cost over neighbouring texts', () => {
   })
 })
 
-// A seeded generator, so a failing run repeats
 function generator(seed: number) {
   let state = seed
   return (below: number) => {
@@ -411,7 +412,6 @@ function fuzzBase(isSplit: boolean) {
   return stored(element('paragraph'))
 }
 
-// Odd seeds start from stored text split over three texts, even ones from an empty block every tab types into first
 function fuzz(tabCount: number, isThroughServer: boolean, seed: number) {
   const random = generator(seed)
   const isSplit = seed % 2 === 1

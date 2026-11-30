@@ -1,11 +1,10 @@
 <template>
-  <!-- An action of the list below, as a button; and the time menus, which a phone opens from its More
-       sheet instead. Defined once, for each place they stand. -->
   <DefineAction v-slot="{ action }">
     <Button
       variant="ghost"
-      class="max-sm:!h-8 max-sm:!w-8"
+      class="max-sm:!h-8 max-sm:!w-8 touch-target"
       :tooltip="action.label"
+      :aria-label="action.label"
       @click="action.onClick"
     >
       <template #icon>
@@ -34,7 +33,7 @@
       @pick="(until: string) => emit('snooze', until)"
     >
       <template v-if="!isMobile" #default>
-        <Button variant="ghost" :tooltip="laterLabel">
+        <Button variant="ghost" :tooltip="laterLabel" :aria-label="laterLabel">
           <template #icon>
             <Clock class="icon" />
           </template>
@@ -45,6 +44,7 @@
       v-if="inSnoozed && !isMobile"
       variant="ghost"
       :tooltip="__('Unsnooze')"
+      :aria-label="__('Unsnooze')"
       @click="emit('unsnooze')"
     >
       <template #icon>
@@ -52,49 +52,50 @@
       </template>
     </Button>
   </DefineLater>
-  <!-- px-3.5 matches the body/subject axis; the max-sm negative margins cancel the
-	     ghost buttons' own padding so the edge glyphs land on that axis too. -->
   <div
     class="bg-surface-base sticky top-0 flex items-center px-3.5 py-2.5 max-sm:min-h-14 max-sm:py-0 sm:border-b"
   >
     <Button
       variant="ghost"
-      class="mr-2 shrink-0 max-sm:-ml-2 max-sm:!h-8 max-sm:!w-8"
+      class="mr-2 shrink-0 max-sm:-ml-2 max-sm:!h-8 max-sm:!w-8 touch-target"
+      :aria-label="__('Back')"
       @click="$router.push(backRoute)"
     >
       <template #icon>
         <ChevronLeft class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
       </template>
     </Button>
-    <!-- Only actions up here, on a phone as on a desktop: the subject heads the thread below,
-	     where it can wrap. -->
-    <template v-if="thread?.length">
-      <div class="flex min-w-0 flex-1 items-center gap-4 max-sm:gap-3">
-        <!-- Three groups, apart a step more than their buttons, with a line halfway: what is done to
-             it, read or taken away; where it is filed; what holds it for later, the order of a row's
-             hover actions. A group with nothing to offer here takes no room, and no line stands at
-             either end. -->
+    <div class="flex min-w-0 flex-1 items-center gap-4 max-sm:justify-end max-sm:gap-2">
+      <template v-if="thread?.length">
         <div class="flex min-w-0 items-center gap-2 max-sm:gap-1.5">
           <div v-if="visibleActions.length" class="flex items-center space-x-2">
             <ReuseAction v-for="action in visibleActions" :key="action.label" :action />
           </div>
-          <Divider v-if="visibleActions.length && !inDrafts" v-bind="GROUP_LINE" />
-          <div v-if="!inDrafts" class="flex items-center space-x-2">
+          <Divider v-if="visibleActions.length && !inDrafts && !isMobile" v-bind="GROUP_LINE" />
+          <div v-if="!inDrafts && !isMobile" class="flex items-center space-x-2">
             <AdaptiveDropdown :options="moveToOptions" :title="__('Move To')">
-              <Button variant="ghost" class="max-sm:!h-8 max-sm:!w-8" :tooltip="__('Move To')">
+              <Button
+                variant="ghost"
+                class="max-sm:!h-8 max-sm:!w-8 touch-target"
+                :tooltip="__('Move To')"
+                :aria-label="__('Move To')"
+              >
                 <template #icon>
                   <FolderInput class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
                 </template>
               </Button>
             </AdaptiveDropdown>
-            <!-- Where the thread is filed, as ticks: one box per folder it can be in, so the same
-                 menu says where it is and changes it. Stays open, to file it in several at once. -->
             <AdaptiveDropdown
               v-if="folderOptions.length"
               :options="folderOptions"
               :title="__('Folders')"
             >
-              <Button variant="ghost" class="max-sm:!h-8 max-sm:!w-8" :tooltip="__('Folders')">
+              <Button
+                variant="ghost"
+                class="max-sm:!h-8 max-sm:!w-8 touch-target"
+                :tooltip="__('Folders')"
+                :aria-label="__('Folders')"
+              >
                 <template #icon>
                   <Folders class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
                 </template>
@@ -111,59 +112,80 @@
               v-if="pinnable"
               variant="ghost"
               :tooltip="pinned ? __('Unpin') : __('Pin to Top')"
+              :aria-label="pinned ? __('Unpin') : __('Pin to Top')"
               @click="emit('setPinned', !pinned, pinFolder)"
             >
-              <!-- Pinned, the filled blue pin a pinned row shows, hovered or not. -->
               <template #icon>
                 <Pin v-if="pinned" class="icon" :style="PINNED_PIN_STYLE" />
                 <Pin v-else class="icon" />
               </template>
             </Button>
           </div>
-          <!-- On a phone they open from the More sheet, with no button of their own, so out of the
-               row's flow. -->
           <div v-if="isMobile" class="absolute">
             <ReuseLater />
+            <AdaptiveDropdown
+              v-if="!inDrafts"
+              v-model:open="moveToOpen"
+              :options="moveToOptions"
+              :title="__('Move To')"
+            />
+            <AdaptiveDropdown
+              v-if="!inDrafts && folderOptions.length"
+              v-model:open="foldersOpen"
+              :options="folderOptions"
+              :title="__('Folders')"
+            />
           </div>
         </div>
-        <!-- A phone's toolbar is full: what is left goes in a sheet. -->
-        <AdaptiveDropdown
-          v-if="isMobile && laterOptions.length"
-          :options="laterOptions"
-          :title="__('More')"
-        >
-          <Button variant="ghost" class="max-sm:!h-8 max-sm:!w-8" :aria-label="__('More')">
+        <AdaptiveDropdown v-if="isMobile && moreSheetOptions.length" :options="moreSheetOptions">
+          <Button
+            variant="ghost"
+            class="max-sm:!h-8 max-sm:!w-8 touch-target"
+            :aria-label="__('More')"
+          >
             <template #icon>
               <Ellipsis class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
             </template>
           </Button>
         </AdaptiveDropdown>
-        <!-- Prev/next thread arrows are a desktop affordance (↑/K, ↓/J). -->
-        <div v-if="threads.includes(threadID) && !isMobile" class="!ml-auto flex space-x-2">
-          <Button
-            variant="ghost"
-            :tooltip="__('Previous Thread (↑/K)')"
-            :disabled="threadID === threads[0]"
-            @click="emit('prevThread')"
-          >
-            <template #icon>
-              <ArrowLeft class="icon" />
-            </template>
-          </Button>
+      </template>
+      <ThreadActionsOutline v-else-if="!failed" class="animate-pulse" :drafts="inDrafts" />
+      <div v-if="threads.includes(threadID) && !isMobile" class="!ml-auto flex space-x-2">
+        <Button
+          variant="ghost"
+          :tooltip="__('Previous Conversation (↑/K)')"
+          :aria-label="__('Previous Conversation')"
+          aria-keyshortcuts="ArrowUp K"
+          :disabled="threadID === threads[0]"
+          @click="emit('prevThread')"
+        >
+          <template #icon>
+            <ChevronUp class="icon" />
+          </template>
+        </Button>
 
-          <Button
-            variant="ghost"
-            :tooltip="__('Next Thread (↓/J)')"
-            :disabled="threadID === threads.at(-1) && !canGoNext"
-            @click="emit('nextThread')"
-          >
-            <template #icon>
-              <ArrowRight class="icon" />
-            </template>
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          :tooltip="__('Next Conversation (↓/J)')"
+          :aria-label="__('Next Conversation')"
+          aria-keyshortcuts="ArrowDown J"
+          :disabled="threadID === threads.at(-1) && !canGoNext"
+          @click="emit('nextThread')"
+        >
+          <template #icon>
+            <ChevronDown class="icon" />
+          </template>
+        </Button>
       </div>
-    </template>
+      <div
+        v-else-if="threadsLoading && !isMobile"
+        class="!ml-auto flex animate-pulse space-x-2"
+        aria-hidden="true"
+        data-outline="thread-steps"
+      >
+        <ThreadButtonOutline v-for="n in 2" :key="n" />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -175,10 +197,10 @@ import {
   AlarmClockOff,
   Archive,
   ArchiveRestore,
-  ArrowLeft,
-  ArrowRight,
   BellPlus,
+  ChevronDown,
   ChevronLeft,
+  ChevronUp,
   CircleAlert,
   CircleCheck,
   Clock,
@@ -188,6 +210,7 @@ import {
   Mail as MailIcon,
   Pin,
   PinOff,
+  Printer,
   Trash2,
 } from 'lucide-vue-next'
 import { computed, h, ref, type Component } from 'vue'
@@ -195,10 +218,12 @@ import { useRoute } from 'vue-router'
 
 import ReminderMenu from '@/apps/mail/components/ReminderMenu.vue'
 import SnoozeMenu from '@/apps/mail/components/SnoozeMenu.vue'
+import ThreadActionsOutline from '@/apps/mail/components/ThreadActionsOutline.vue'
+import ThreadButtonOutline from '@/apps/mail/components/ThreadButtonOutline.vue'
 import { FOLDER_ICON_COLOR_MAP, PINNED_PIN_STYLE } from '@/apps/mail/constants'
 import { takesPins } from '@/apps/mail/stores/user'
 import type { Mail, MailboxData } from '@/apps/mail/types'
-import { getIcon, getMailboxName } from '@/apps/mail/utils'
+import { getIcon, getMailboxName, isMac } from '@/apps/mail/utils'
 import { injectAccountScope } from '@/apps/mail/utils/accountScope'
 import { useScreenSize } from '@/apps/mail/utils/composables'
 import { folderTicks } from '@/apps/mail/utils/folderTicks'
@@ -212,14 +237,15 @@ import {
   UNIFIED_ROUTE,
   UNIFIED_THREAD_ROUTE,
 } from '@/apps/mail/utils/unifiedFolders'
-import AdaptiveDropdown from '@/components/AdaptiveDropdown.vue'
+import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 
-const { thread, threads, canGoNext, remindable } = defineProps<{
+const { thread, threads, threadsLoading, canGoNext, remindable } = defineProps<{
   thread: Mail[]
   threads: string[]
+  threadsLoading?: boolean
   canGoNext?: boolean
-  // The last word is yours and nothing is set to chase it (see useReplyReminder).
   remindable?: boolean
+  failed?: boolean
 }>()
 const emit = defineEmits([
   'setSeen',
@@ -236,17 +262,13 @@ const emit = defineEmits([
   'deleteThread',
   'prevThread',
   'nextThread',
+  'print',
 ])
 
 const { isMobile } = useScreenSize()
 const route = useRoute()
-// Folder menus come from the pane's account scope — the thread's owning account
-// when All Inboxes opened it, the active account otherwise.
 const { mailboxes, mailboxIds } = injectAccountScope()
 
-// The mailbox the thread was opened from, as an id. The URL names it by slug: the merged folder's
-// slug on its thread route, which in the thread's own account is that folder, and the account
-// folder's own param otherwise (see utils/unifiedFolders).
 const mailbox = computed(() =>
   route.name === UNIFIED_THREAD_ROUTE
     ? (mailboxForUnifiedFolder(route.params.folder, mailboxes.value.data ?? []) ?? '')
@@ -256,23 +278,21 @@ const threadID = computed(() =>
   Array.isArray(route.params.threadID) ? (route.params.threadID[0] ?? '') : route.params.threadID,
 )
 
-// Back returns to the list the thread was opened from: the merged folder
-// list on its thread route, the mailbox list otherwise.
 const backRoute = computed(() =>
   route.name === UNIFIED_THREAD_ROUTE
     ? { name: UNIFIED_ROUTE, params: { folder: route.params.folder }, query: route.query }
     : { name: 'mail-mailbox', params: { mailbox: route.params.mailbox }, query: route.query },
 )
 
-// The mailboxes the whole thread sits in — the same intersection the list takes across a selection,
-// here across the thread's mails (a mail still being sent has no id yet and doesn't count).
 const threadMailboxes = computed(() =>
   commonMailboxIds((thread ?? []).filter((mail: Mail) => mail.id)),
 )
 
-// Drafts offers only Discard: a draft isn't archived, junked, filed, starred or read. And Archive and
-// Junk act only on mail you received, so a conversation of nothing but your own has neither.
-const inDrafts = computed(() => mailbox.value === mailboxIds.value.drafts)
+const inDrafts = computed(() =>
+  route.name === UNIFIED_THREAD_ROUTE
+    ? route.params.folder === 'drafts'
+    : !!mailboxIds.value.drafts && mailbox.value === mailboxIds.value.drafts,
+)
 const holdsReceived = computed(() =>
   holdsReceivedMail(
     (thread ?? []).filter((mail: Mail) => mail.id),
@@ -280,8 +300,6 @@ const holdsReceived = computed(() =>
   ),
 )
 
-// A pin is the folder's the thread was opened from, where it takes pins, on the mail the conversation
-// holds there (see suite/mail/pins.py). Of the merged folders only the Inbox holds pins.
 const pinFolder = computed(() =>
   (route.name !== UNIFIED_THREAD_ROUTE || route.params.folder === INBOX_FOLDER) &&
   takesPins(mailboxes.value.data?.find((box: MailboxData) => box.id === mailbox.value))
@@ -299,9 +317,6 @@ const pinned = computed(() =>
   inFolder.value.some((mail: Mail) => mail.pinned_in?.includes(pinFolder.value)),
 )
 
-// What can be held for later goes by the folder it is viewed from: in Sent, your own mail, only a
-// reminder if nobody has replied; anywhere else, only a snooze. Snoozing takes what it finds in the
-// Inbox or Archive (see suite/mail/filing.py).
 const viewingSent = computed(() => mailbox.value === mailboxIds.value.sent)
 const received = computed(() => (thread ?? []).filter((mail: Mail) => mail.id && !mail.draft))
 const isIn = (mail: Mail, box: string) => mail.mailboxes.some((m) => m.mailbox_id === box)
@@ -326,6 +341,34 @@ const laterLabel = computed(() => {
   return remindOnly.value ? __('Remind me if no reply') : __('Snooze')
 })
 
+const moveToOpen = ref(false)
+const foldersOpen = ref(false)
+
+const moreSheetOptions = computed(() => {
+  const filing = inDrafts.value
+    ? []
+    : [
+        {
+          label: __('Move To'),
+          icon: FolderInput,
+          onClick: () => (moveToOpen.value = true),
+          drillsIn: true,
+        },
+        ...(folderOptions.value.length
+          ? [
+              {
+                label: __('Folders'),
+                icon: Folders,
+                onClick: () => (foldersOpen.value = true),
+                drillsIn: true,
+              },
+            ]
+          : []),
+      ]
+  const later = laterOptions.value
+  return [...filing, ...(later.length ? [{ group: '', options: later }] : [])]
+})
+
 const laterOptions = computed(() => [
   ...(snoozable.value || inSnoozed.value || remindOnly.value
     ? [
@@ -333,6 +376,7 @@ const laterOptions = computed(() => [
           label: laterLabel.value,
           icon: remindOnly.value ? BellPlus : Clock,
           onClick: () => (laterOpen.value = true),
+          drillsIn: true,
         },
       ]
     : []),
@@ -348,6 +392,7 @@ const laterOptions = computed(() => [
         },
       ]
     : []),
+  ...(!inDrafts.value ? [{ label: __('Print'), icon: Printer, onClick: () => emit('print') }] : []),
 ])
 
 const moreActions = computed((): Action[] => [
@@ -368,7 +413,6 @@ const moreActions = computed((): Action[] => [
         mailboxIds.value,
       ),
   },
-  // Archive reversed, in Archive's place once the received mail is archived.
   {
     label: __('Unarchive'),
     onClick: () => emit('unarchiveThread'),
@@ -399,29 +443,34 @@ const moreActions = computed((): Action[] => [
   },
   {
     label: __('Move to Trash (Delete)'),
-    onClick: () => emit('moveThread', mailboxIds.value.trash),
+    onClick: () =>
+      route.name === UNIFIED_THREAD_ROUTE
+        ? emit('deleteThread')
+        : emit('moveThread', mailboxIds.value.trash),
     icon: Trash2,
-    condition: () =>
-      mailbox.value !== mailboxIds.value.drafts &&
-      !threadMailboxes.value.includes(mailboxIds.value.trash),
+    condition: () => !inDrafts.value && !threadMailboxes.value.includes(mailboxIds.value.trash),
   },
-  // Read from Drafts, a draft is discarded for good, as the list and the composer do.
   {
     label: __('Discard (Delete)'),
     onClick: () => emit('deleteThread'),
     icon: Trash2,
-    condition: () => mailbox.value === mailboxIds.value.drafts,
+    condition: () => inDrafts.value,
   },
   {
-    label: __('Delete Thread (Shift+Delete)'),
+    label: __('Delete Conversation (Shift+Delete)'),
     onClick: () => emit('deleteThread'),
     icon: Trash2,
     condition: () => threadMailboxes.value.includes(mailboxIds.value.trash),
   },
+  {
+    label: isMac ? __('Print (⌘+P)') : __('Print (Ctrl+P)'),
+    onClick: () => emit('print'),
+    icon: Printer,
+    condition: () => !inDrafts.value && !isMobile.value,
+  },
 ])
 
 const visibleActions = computed(() => moreActions.value.filter((action) => action.condition()))
-// A desktop's alone: a phone offers these from its More sheet.
 const hasLaterGroup = computed(
   () =>
     !isMobile.value && (pinnable.value || snoozable.value || inSnoozed.value || remindOnly.value),
@@ -434,11 +483,6 @@ const showFiling = computed(() =>
   threadMailboxes.value.every((m) => ![mailboxIds.value.junk, mailboxIds.value.trash].includes(m)),
 )
 
-// The folders a thread can be filed in by hand: the Inbox, Archive and your own. Sent and Drafts
-// are filed by sending and writing, Junk and Trash by what is done with the mail, so they are not
-// ticked here. None at all while the thread is in Junk or Trash: it comes out of those by a move.
-// Default to [] rather than undefined: in All Inboxes the pane's mailbox resource belongs to the
-// row's account and is still loading on first paint, and AdaptiveDropdown requires an array.
 const fileableFolders = computed(() =>
   showFiling.value
     ? (mailboxes.value.data ?? []).filter((m) => !m.role || ['inbox', 'archive'].includes(m.role))
@@ -465,13 +509,11 @@ const folderOptions = computed(() => {
             class: 'pointer-events-none',
           }),
       },
-      // Unticking the folder some message's only one would leave it nowhere: it stays, greyed.
       disabled: blocked,
       keepOpen: true,
       onClick: (event?: Event) => {
         event?.preventDefault()
         if (blocked) return
-        // A half-ticked folder takes the whole thread; a ticked one lets it go.
         if (ticked === 'all') emit('removeThreadFromMailbox', mailbox.id)
         else emit('addThreadToMailbox', mailbox.id)
       },
@@ -494,7 +536,7 @@ const getMailboxOption = (mailbox: MailboxData, emitName: 'moveThread') => ({
 interface Action {
   label: string
   onClick: () => void
-  icon: typeof ArrowLeft | Component
+  icon: typeof ChevronUp | Component
   condition: () => boolean
 }
 </script>

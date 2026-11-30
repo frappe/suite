@@ -1,8 +1,3 @@
-<!--
-  How much of the personal Drive's quota is used, as a thin bar and one line.
-  Near or over the quota the line says so, and the figures move to a tooltip. Pressing it opens the Storage tab (`drive.statistics`) in Settings. It keeps its space with a
-  skeleton while it loads, and shows a retry action when the read fails.
--->
 <template>
   <LoadFailed
     v-if="failed"
@@ -19,9 +14,8 @@
           ? __('Storage: {0}. Open storage settings.', [meter.label])
           : __('Storage: {0}, {1}. Open storage settings.', [meter.label, meter.usage])
       "
-      @click="openSettings('drive.statistics')"
+      @click="openSettings('account.storage')"
     >
-      <!-- The track darkens with the hover background, so it stays visible on it. -->
       <span
         v-if="meter.percent !== null"
         class="h-1 w-full overflow-hidden rounded-full bg-surface-gray-3 transition-colors group-hover:bg-surface-gray-4"

@@ -86,16 +86,15 @@ def isolation_level() -> str | None:
 def repeatable_read() -> Iterator[None]:
     """Run the reads in one REPEATABLE READ snapshot. The level applies from the next transaction."""
     previous_level = isolation_level()
-    # Raw SQL: qb can't set a session variable
-    frappe.db.sql("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    if frappe.db.db_type != "sqlite":
+        frappe.db.sql("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+    frappe.db.commit()
     try:
         yield
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
     finally:
         if previous_level and previous_level != "REPEATABLE-READ":
             previous_clause = previous_level.replace("-", " ")
-            # Raw SQL: qb can't set a session variable
             frappe.db.sql(f"SET SESSION TRANSACTION ISOLATION LEVEL {previous_clause}")
 
 
@@ -161,7 +160,6 @@ def pick_base(app: str, doc_id: str, doc: frappe._dict, body: bytes, integrated:
     if fallback_rows:
         through, compressed_state, stored_chain, stored_sha = fallback_rows[0]
         state = gzip.decompress(bytes(compressed_state))
-        # A fallback that fails its sha is passed over; every edit after the body is still there
         if hashlib.sha256(state).digest() == bytes(stored_sha):
             return Base(int(through), state, bytes(stored_chain), True)
 

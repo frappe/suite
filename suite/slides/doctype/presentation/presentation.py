@@ -58,8 +58,6 @@ class Presentation(drive.DriveContent, Document):
             return
         if not self.reference_presentations:
             frappe.throw("Please add at least one reference presentation to create a composite presentation.")
-        # §6.6: you may reference what you can read. Nothing is copied and
-        # nothing is forced public.
         slides_drive.refuse_unreadable_references(self)
 
     def body_changed(self) -> bool:
@@ -104,19 +102,8 @@ class Presentation(drive.DriveContent, Document):
 
     def on_update(self):
         if self.flags.in_insert:
-            # `create_document` stamps the new node itself. Touching here
-            # would only add the row to the mixin's per-request debounce
-            # set, and the first real save of the same request would then
-            # be swallowed.
             return
-        # The body changed, so the node's `content_modified` moves with it
-        # (§8.11). It is the deck's only stamp and the daily media sweep's
-        # cursor. Debounced to one write per request by the mixin.
         self.drive_touch()
-
-
-def slug(text: str) -> str:
-    return text.lower().replace(" ", "-")
 
 
 @frappe.whitelist()
@@ -163,7 +150,6 @@ def _published_decks(rows: list[dict]) -> list[dict]:
     for row in rows:
         listed = published.get(row.pop(NODE_FIELD))
         if not listed:
-            # Trashed, or a template. Either way Drive hides it here.
             continue
         row["title"] = listed["title"]
         kept.append(row)
@@ -274,7 +260,6 @@ def create_presentation(
         source_node = slides_drive.node_of(duplicate_from)
         title = f"Copy of {slides_drive.node_title_of(source_node)}"
     else:
-        # A template carries `is_template` on its node (§8.10).
         template_node = template and frappe.db.get_value("Presentation", template, NODE_FIELD)
         if not template_node or not slides_drive.node_is_template(template_node):
             frappe.throw(f"Template {template!r} does not exist", frappe.DoesNotExistError)
@@ -283,14 +268,8 @@ def create_presentation(
         source_node = template_node
         title = "Untitled"
 
-    # Resolved after the source, so a deck named by a caller who has no Drive
-    # root yet is still refused by name ("that template does not exist")
-    # rather than by the root the request would have provisioned for it.
     parent_node = parent or _home_folder()
 
-    # `create_document` closes its own savepoint before returning, so the
-    # `theme` write below is outside it. This one holds both: a new deck must
-    # never exist without the theme its layouts are resolved through.
     savepoint = f"slides_create_presentation_{frappe.generate_hash(12)}"
     frappe.db.savepoint(savepoint)
     try:
@@ -301,24 +280,14 @@ def create_presentation(
         if not docname:
             frappe.throw(_("The new presentation could not be found"), frappe.ValidationError)
         if not duplicate_from:
-            # `theme` names the template the editor resolves layouts through
-            # (`LayoutDialog.vue`, `slide.js:addEmptySlide`). Drive's copy
-            # carries the source's own `theme`, and a template's is empty, so
-            # new-from-template has to name the template it started from. It
-            # is Slides' own body column, not a Drive mirror.
             frappe.db.set_value(slides_drive.DOCTYPE, docname, "theme", template, update_modified=False)
     except Exception as failure:
-        # `create_document` takes row locks, so this request can be an InnoDB
-        # deadlock victim, and a victim's savepoints are gone before this arm
-        # runs. Drive's shared helper reports the deadlock the caller has to
-        # retry on instead of the savepoint that went with it.
         drive.rollback_savepoint(savepoint, failure)
         raise
     else:
         frappe.db.release_savepoint(savepoint)
 
     presentation = frappe.get_doc("Presentation", docname)
-    # Drive owns the title (§10.2); it rides along for the response only.
     answer = deck_answer(presentation)
     answer["title"] = presentation.node_title
     return answer
@@ -426,14 +395,11 @@ def get_public_presentation(name: str):
 
     deck = frappe.get_doc("Presentation", name)
     answer = deck_answer(deck)
-    # A combined deck never converts, and with collaboration off every deck stays on its rows
     if deck.node and not deck.is_composite and log.enabled(APP):
         if log.find(APP, deck.node):
             answer["is_converted"] = True
-            # every tab opens through here, so the rows must not read as the deck's slides (Q20')
             answer.pop("slides")
         else:
-            # An opened deck converts, paused or not, as an opened Writer document does
             jobs.request_conversion(APP, deck.node)
             answer["conversion"] = conversion_status(APP, deck.node)
 
@@ -447,8 +413,7 @@ def get_templates():
     A template is a deck whose node carries `is_template` (§8.10), and who
     may use it is the grant on that node, so the list is scoped by READ.
     """
-    templates = _readable_templates()
-    # a converted template's rows stopped at its conversion: the tab reads its saved slides
+    templates = slides_drive.readable_templates()
     is_on = log.enabled(APP)
     for template in templates:
         template["is_converted"] = bool(is_on and log.find(APP, template["node"]))
@@ -487,38 +452,6 @@ def attach_row_layouts(templates: list[dict]) -> None:
             )
 
 
-def _readable_templates() -> list[dict]:
-    """The readable template nodes, oldest first, under the keys the picker reads."""
-    nodes = frappe.get_all(
-        "Drive Node",
-        filters={"content_doctype": slides_drive.DOCTYPE, "is_template": 1, "state": "Active"},
-        fields=["name", "title", "content_docname", "creation"],
-        order_by="creation asc",
-        ignore_permissions=True,
-    )
-    if not nodes:
-        return []
-    readable = set(
-        frappe.get_list(
-            "Presentation",
-            filters={NODE_FIELD: ["in", [node["name"] for node in nodes]]},
-            pluck="name",
-        )
-    )
-    return [
-        {
-            "name": node["content_docname"],
-            "node": node["name"],
-            "title": node["title"],
-            "slug": slug(node["title"] or ""),
-            "creation": node["creation"],
-            "is_template": 1,
-        }
-        for node in nodes
-        if node["content_docname"] in readable
-    ]
-
-
 @frappe.whitelist(allow_guest=True)
 def get_composite_presentation(name: str):
     """Render one composite deck for this caller.
@@ -530,9 +463,6 @@ def get_composite_presentation(name: str):
     client decides whether to draw a placeholder.
     """
     if not is_composite_presentation(name) or not slides_drive.deck_is_readable(name):
-        # One answer for "not a composite", "no such deck", and "a composite
-        # you cannot read". This route is guest-reachable, so two different
-        # errors would tell a stranger which names are composites.
         frappe.throw("Presentation is not public", frappe.PermissionError)
     doc = frappe.get_doc("Presentation", name)
     references = slides_drive.composite_references(name)

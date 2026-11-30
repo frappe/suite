@@ -33,6 +33,7 @@ from suite.drive.webdav.tests.utils import (
     personal_dav_root,
     raw_document_node,
     reset_dav_request,
+    restrict_owner,
 )
 
 OWNER = "webdav-movecopy-owner@example.com"
@@ -62,19 +63,13 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         super().setUpClass()
         ensure_user_with_password(OWNER, PASSWORD)
         ensure_user_with_password(NEIGHBOUR, PASSWORD)
-        # a root of this suite's own, so the quota case has a stated limit
-        # rather than whichever site default `Drive Disk Settings` carries
         drop_dav_root(OWNER)
         cls.root = personal_dav_root(OWNER, quota_bytes=QUOTA)
-        # the neighbour's root is never mounted; it is here to be a second
-        # `root` id, which is the only way §12's cross-root check is reachable
         cls.other_root = personal_dav_root(NEIGHBOUR)
 
     def setUp(self):
         super().setUp()
         frappe.set_user(OWNER)
-        # writes are not rolled back between tests, so every case gets a tree
-        # of its own rather than inheriting the last one's
         self.base_name = f"MC-{frappe.generate_hash(length=6)}"
         self.base = folder_node(OWNER, self.root, self.base_name)
         self.sub = folder_node(OWNER, self.base, "sub")
@@ -84,8 +79,6 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         frappe.set_user("Administrator")
         reset_dav_request()
         super().tearDown()
-
-    # -- harness ---------------------------------------------------------
 
     def _path(self, *segments: str) -> str:
         return "/".join(["/dav", self.base_name, *segments])
@@ -127,8 +120,6 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
             return refusal
         raise AssertionError(f"expected a {status} refusal")
 
-    # -- MOVE ------------------------------------------------------------
-
     def test_move_renames_in_place(self):
         """RFC 4918 §9.9: a MOVE inside one collection is a rename."""
         response = self._move(self._path("b.txt"), self._path("renamed.txt"))
@@ -137,7 +128,6 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         moved = node_core.stored(self.file.name)
         self.assertEqual(moved.title, "renamed.txt")
         self.assertEqual(moved.parent_node, self.base)
-        # the same blob: no byte of a moved file is rewritten
         self.assertEqual(moved.blob, self.file.blob)
         self.assertFalse(self._resolve(f"{self.base_name}/b.txt").exists)
         self.assertTrue(self._resolve(f"{self.base_name}/renamed.txt").exists)
@@ -174,7 +164,6 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         moved = node_core.stored(self.file.name)
         self.assertEqual(moved.parent_node, self.sub)
         self.assertEqual(moved.title, "c.txt")
-        # the sibling that forced the retry is untouched
         blocked = node_core.stored(blocker.name)
         self.assertEqual(blocked.title, "b.txt")
         self.assertEqual(blocked.parent_node, self.sub)
@@ -217,7 +206,6 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         self.assertEqual(node_core.stored(target.name).state, "Trashed")
 
         moved = node_core.stored(self.file.name)
-        # the mover took the exact title the client named, with no §8.6 suffix
         self.assertEqual(moved.title, "existing.txt")
         self.assertEqual(moved.blob, self.file.blob)
 
@@ -246,7 +234,6 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         self.assert_refused(400, self._move, self._path("sub"), self._path("moved"), Depth="1")
         self.assertEqual(node_core.stored(self.sub).parent_node, self.base)
 
-        # the header is optional, and the explicit value is accepted
         response = self._move(self._path("sub"), self._path("moved"), Depth="infinity")
         self.assertEqual(response.status_code, 201)
 
@@ -271,14 +258,12 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         them, one Destination header at a time.
         """
         sealed = folder_node(OWNER, self.base, "Sealed")
-        grant(sealed, "$GENERAL", NONE, node_principals(OWNER))
+        restrict_owner(sealed, NONE)
 
         for verb in (self._move, self._copy):
             unreadable = self.assert_refused(409, verb, self._path("b.txt"), self._path("Sealed", "x.txt"))
             absent = self.assert_refused(409, verb, self._path("b.txt"), self._path("NeverThere", "x.txt"))
             self.assertEqual(unreadable.message, absent.message)
-
-    # -- §12.1's method-role table ---------------------------------------
 
     def test_move_needs_edit_on_the_source(self):
         """§12.1: MOVE is EDIT on the resource it unmaps.
@@ -287,32 +272,32 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         refuses a row naming the Personal Root's own user inside it, and
         §5.1's nearest-wins makes the deeper row the answer.
         """
-        grant(self.file.name, "$GENERAL", READ, node_principals(OWNER))
+        restrict_owner(self.file.name, READ)
         self.assert_refused(403, self._move, self._path("b.txt"), self._path("sub", "b.txt"))
         self.assertEqual(node_core.stored(self.file.name).parent_node, self.base)
 
     def test_move_needs_upload_on_the_destination_parent(self):
         """§12.1: the destination's parent gains a member, which is UPLOAD."""
-        grant(self.sub, "$GENERAL", READ, node_principals(OWNER))
+        restrict_owner(self.sub, READ)
         self.assert_refused(403, self._move, self._path("b.txt"), self._path("sub", "b.txt"))
         self.assertEqual(node_core.stored(self.file.name).parent_node, self.base)
 
     def test_copy_needs_read_on_the_source(self):
         """§12.1: COPY reads the source, and below READ is 404, never 403."""
-        grant(self.file.name, "$GENERAL", NONE, node_principals(OWNER))
+        restrict_owner(self.file.name, NONE)
         self.assert_refused(404, self._copy, self._path("b.txt"), self._path("sub", "copy.txt"))
         self.assertFalse(self._resolve(f"{self.base_name}/sub/copy.txt").exists)
 
     def test_copy_needs_upload_on_the_destination_parent(self):
         """§12.1: COPY asks nothing of the destination beyond UPLOAD on its
         parent, and asks that much."""
-        grant(self.sub, "$GENERAL", READ, node_principals(OWNER))
+        restrict_owner(self.sub, READ)
         self.assert_refused(403, self._copy, self._path("b.txt"), self._path("sub", "copy.txt"))
 
     def test_an_unreadable_destination_is_404_not_403(self):
         """§12.1: an overwrite must not confirm a name the caller cannot see."""
         target = file_node(OWNER, self.base, "spot.txt", b"old")
-        grant(target.name, "$GENERAL", NONE, node_principals(OWNER))
+        restrict_owner(target.name, NONE)
 
         self.assert_refused(404, self._move, self._path("b.txt"), self._path("spot.txt"))
         self.assertEqual(node_core.stored(target.name).state, "Active")
@@ -325,7 +310,7 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         Below READ both verbs have to answer 404 instead.
         """
         target = file_node(OWNER, self.base, "spot.txt", b"old")
-        grant(target.name, "$GENERAL", NONE, node_principals(OWNER))
+        restrict_owner(target.name, NONE)
 
         self.assert_refused(404, self._move, self._path("b.txt"), self._path("spot.txt"), overwrite=False)
         self.assert_refused(404, self._copy, self._path("b.txt"), self._path("spot.txt"), Overwrite="F")
@@ -359,13 +344,9 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         try:
             for verb in (self._move, self._copy):
                 self.assert_refused(404, verb, self._path("Deck"), self._path("Deck-copy"))
-                # the walk stops at the segment it cannot see, so a write below
-                # it is a missing intermediate collection
                 self.assert_refused(409, verb, self._path("b.txt"), self._path("Deck", "b.txt"))
         finally:
             drop_nodes([document])
-
-    # -- conditional headers and locks -----------------------------------
 
     def test_move_honours_the_rfc_7232_preconditions(self):
         """The preconditions run against the source's strong validator, which
@@ -418,7 +399,6 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
 
         response = self._move(self._path("b.txt"), self._path("sub", "b.txt"), If=f"(<{lock.token}>)")
         self.assertEqual(response.status_code, 201)
-        # RFC 4918 §7.5: a lock does not travel with the resource
         self.assertIsNone(locks.find_lock(lock.token))
 
     def test_a_lock_inside_the_moved_collection_refuses_the_move(self):
@@ -445,8 +425,6 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
 
         response = self._copy(self._path("b.txt"), self._path("sub", "copy.txt"))
         self.assertEqual(response.status_code, 201)
-
-    # -- COPY ------------------------------------------------------------
 
     def test_copy_shares_the_blob_and_leaves_the_source(self):
         """§8.9: a copy shares the source's blob, so no byte is copied."""
@@ -507,7 +485,6 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         copied_deep = self._resolve(f"{self.base_name}-copy/sub/deep.txt").node
         self.assertEqual(dead_prop(copied_root.name).text, "indigo")
         self.assertEqual(dead_prop(copied_deep.name).text, "indigo")
-        # the source keeps its own
         self.assertEqual(dead_prop(self.base).text, "indigo")
 
     def test_copy_overwrite_replaces_the_destination(self):
@@ -534,7 +511,6 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         document = raw_document_node(self.base, "taken.txt")
         try:
             self.assert_refused(409, self._copy, self._path("b.txt"), self._path("taken.txt"))
-            # nothing was published at the URL the client named
             self.assertFalse(self._resolve(f"{self.base_name}/taken.txt").exists)
         finally:
             drop_nodes([document])
@@ -543,7 +519,7 @@ class TestWebDAVMoveCopy(IntegrationTestCase):
         """§8.9 drops an unreadable child rather than refusing the copy,
         exactly as PROPFIND drops it from a listing (§12.1)."""
         hidden = file_node(OWNER, self.base, "hidden.txt", b"no")
-        grant(hidden.name, "$GENERAL", NONE, node_principals(OWNER))
+        restrict_owner(hidden.name, NONE)
 
         response = self._copy(f"/dav/{self.base_name}", f"/dav/{self.base_name}-copy")
         self.assertEqual(response.status_code, 201)

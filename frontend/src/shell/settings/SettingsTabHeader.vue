@@ -1,10 +1,5 @@
 <template>
-  <!-- On a phone settings page the page bar already shows the tab title and
-       hosts the actions, which teleport into its actions slot. Only an
-       optional description renders in the flow. -->
   <template v-if="phonePage">
-    <!-- defer: the page slides in as one new layer, so the bar's target is
-         not in the document yet while this header mounts. -->
     <Teleport defer :to="`#${SETTINGS_PAGE_ACTIONS_ID}`">
       <slot name="actions" />
     </Teleport>

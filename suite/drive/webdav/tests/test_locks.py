@@ -45,6 +45,7 @@ from suite.drive.webdav.tests.utils import (
     personal_dav_root,
     raw_document_node,
     reset_dav_request,
+    restrict_owner,
 )
 from suite.drive.webdav.xmlutil import dav, parse_xml
 from suite.tests.utils import ensure_user
@@ -67,12 +68,8 @@ class TestWebDAVLocks(IntegrationTestCase):
     def setUpClass(cls):
         super().setUpClass()
         ensure_user(OWNER)
-        # STRANGER never addresses a URL here; the user exists because
-        # `Drive DAV Lock.owner_user` is a `User` link
         ensure_user(STRANGER)
         cls.root = personal_dav_root(OWNER)
-        # the dispatcher commits mid-request, so the fixtures have to be
-        # durable and are dropped explicitly rather than rolled back
         frappe.db.commit()
 
     @classmethod
@@ -80,9 +77,6 @@ class TestWebDAVLocks(IntegrationTestCase):
         frappe.set_user("Administrator")
         cls._drop_locks()
         drop_dav_root(OWNER)
-        # `ensure_user(STRANGER)` provisioned a root through `after_user_insert`
-        # and `setUpClass` committed it. Nothing else here addresses it, so it
-        # would otherwise stay on the site after the class is gone.
         drop_dav_root(STRANGER)
         frappe.db.commit()
         super().tearDownClass()
@@ -90,11 +84,8 @@ class TestWebDAVLocks(IntegrationTestCase):
     def setUp(self):
         super().setUp()
         frappe.set_user(OWNER)
-        # one folder per case: the class shares a transaction, so a fixed
-        # title would collide with the case that ran before it
         self.folder_name = f"Lk-{frappe.generate_hash(length=6)}"
         self.folder = folder_node(OWNER, self.root, self.folder_name)
-        # the fixtures hold node ids: every call below names a node, never a row
         self.doc = file_node(OWNER, self.folder, "doc.docx", b"office file").name
         self.other = file_node(OWNER, self.folder, "other.txt", b"other bytes").name
         self.base = f"/dav/{self.folder_name}"
@@ -118,8 +109,6 @@ class TestWebDAVLocks(IntegrationTestCase):
         mine = frappe.get_all("Drive Node", filters={"root": cls.root}, pluck="name")
         if mine:
             frappe.db.delete("Drive DAV Lock", {"entity": ["in", mine]})
-
-    # --- helpers ---
 
     def _lock(self, path: str, user: str = OWNER, body: bytes = LOCKINFO_EXCLUSIVE, **headers):
         return lock_module.handle_lock(make_ctx("LOCK", path, user, data=body, headers=headers))
@@ -159,7 +148,7 @@ class TestWebDAVLocks(IntegrationTestCase):
         Nearest depth beats identity tier (§5.1), so the node answers NONE
         while the folder above it stays readable.
         """
-        grant(node, "$GENERAL", NONE, node_principals(OWNER))
+        restrict_owner(node, NONE)
 
     def _node_at(self, path: str):
         pathmap.reset_memo()
@@ -175,8 +164,6 @@ class TestWebDAVLocks(IntegrationTestCase):
         parsed = etree.fromstring(response.get_data())
         return parsed.find(f"{dav('lockdiscovery')}/{dav('activelock')}")
 
-    # --- granting a lock ---
-
     def test_lock_and_discovery(self):
         """§12.1: LOCK answers 200 with the granted lock, token and all."""
         response = self._lock(self.doc_path, Timeout="Second-3600")
@@ -188,10 +175,8 @@ class TestWebDAVLocks(IntegrationTestCase):
         self.assertIsNotNone(active.find(f"{dav('lockscope')}/{dav('exclusive')}"))
         self.assertEqual(active.find(f"{dav('locktoken')}/{dav('href')}").text, token)
         self.assertIn("doc.docx", active.find(f"{dav('lockroot')}/{dav('href')}").text)
-        # Office's habitual hour is granted verbatim; remaining is live-computed
         remaining = int(active.find(dav("timeout")).text.removeprefix("Second-"))
         self.assertTrue(3590 < remaining <= 3600, remaining)
-        # the client's own DAV:owner element round-trips (RFC 4918 §14.17)
         self.assertIn(OWNER_HREF, etree.tostring(active, encoding="unicode"))
 
     def test_the_lock_row_names_a_drive_node(self):
@@ -246,7 +231,6 @@ class TestWebDAVLocks(IntegrationTestCase):
         with self.assertRaises(Locked):
             self._lock(self.doc_path, body=LOCKINFO_SHARED, **{"If": f"(<{token}>)"})
 
-        # exactly one lock, and the token the client holds still writes
         self.assertEqual(len(locks.covering_locks(self._node_at(self.doc_path).name)), 1)
         response = put.handle(
             make_ctx("PUT", self.doc_path, OWNER, data=b"still mine", headers={"If": f"(<{token}>)"})
@@ -264,7 +248,7 @@ class TestWebDAVLocks(IntegrationTestCase):
         """
         collection = self._node_at(self.base).name
         member = folder_node(OWNER, collection, "ReadOnly")
-        grant(member, "$GENERAL", READ, node_principals(OWNER))
+        restrict_owner(member, READ)
 
         response = self._lock(self.base, Depth="infinity")
         self.assertEqual(response.status_code, 207)
@@ -278,7 +262,6 @@ class TestWebDAVLocks(IntegrationTestCase):
         self.assertEqual(answers[f"{self.base}/ReadOnly/"], "HTTP/1.1 403 Forbidden")
         self.assertEqual(answers[f"{self.base}/"], "HTTP/1.1 424 Failed Dependency")
 
-        # no resource is locked, so the collection still takes an ordinary write
         self.assertEqual(locks.covering_locks(collection), [])
         self.assertEqual(
             structure.handle_mkcol(make_ctx("MKCOL", f"{self.base}/After", OWNER)).status_code, 201
@@ -313,7 +296,7 @@ class TestWebDAVLocks(IntegrationTestCase):
         because a caller who is no longer MANAGE on a node cannot grant on it
         a second time.
         """
-        grant(self.other, "$GENERAL", READ, node_principals(OWNER))
+        restrict_owner(self.other, READ)
         with self.assertRaises(DriveForbidden):
             self._lock(self.other_path)
 
@@ -338,10 +321,7 @@ class TestWebDAVLocks(IntegrationTestCase):
 
         self.assertFalse(frappe.db.exists("Drive DAV Lock", {"entity": document}))
         self.assertEqual(node_core.stored(document).kind, "document")
-        # no shadow file was left at the URL either
         self.assertIsNone(self._node_at(f"{self.base}/Notes"))
-
-    # --- LOCK on an unmapped URL (§12.3) ---
 
     def test_lock_unmapped_url_creates_an_empty_node(self):
         """§12.3: LOCK at an unmapped URL creates §8.5's empty head and 201s.
@@ -365,7 +345,7 @@ class TestWebDAVLocks(IntegrationTestCase):
 
     def test_lock_unmapped_url_requires_upload_on_the_parent(self):
         """§12.1: the role for a create is UPLOAD on the collection."""
-        grant(self.folder, "$GENERAL", READ, node_principals(OWNER))
+        restrict_owner(self.folder, READ)
         with self.assertRaises(DriveForbidden):
             self._lock(f"{self.base}/fresh.docx")
         self.assertIsNone(self._node_at(f"{self.base}/fresh.docx"))
@@ -433,8 +413,6 @@ class TestWebDAVLocks(IntegrationTestCase):
             with self.assertRaises(InsufficientStorage):
                 self._lock(path)
         self.assertIsNone(self._node_at(path))
-
-    # --- enforcement ---
 
     def test_lock_blocks_writes_without_the_token(self):
         """RFC 4918 §7: a write needs the token, from the lock's own owner.
@@ -522,7 +500,6 @@ class TestWebDAVLocks(IntegrationTestCase):
                     headers={"Destination": f"/dav/{self.folder_name}-moved", "Depth": "infinity"},
                 )
             )
-        # the collection is still there, with its member
         self.assertIsNotNone(self._node_at(self.doc_path))
 
     def test_a_lock_request_evaluates_the_if_header_conditions(self):
@@ -533,8 +510,6 @@ class TestWebDAVLocks(IntegrationTestCase):
         token or ETag the client asserted and the server cannot match is 412,
         and a true one leaves the lock granted.
         """
-        # `compute_etag` returns the entity-tag already quoted, and that is the
-        # form the client reads off `getetag` and writes back between brackets
         etag = compute_etag(node_core.stored(self.doc))
 
         with self.assertRaises(PreconditionFailed):
@@ -585,9 +560,6 @@ class TestWebDAVLocks(IntegrationTestCase):
         """
         token = self._token(self._lock(self.doc_path))
         etag = compute_etag(node_core.stored(self.doc))
-        # litmus corrupts the tag the way `fail_complex_cond_put` does:
-        # `pnt = etag + strlen(etag) - 3; (*pnt)++`. One byte, inside the
-        # quotes. An all-zero tag would be a far easier thing to tell apart.
         stale = etag[:-3] + chr(ord(etag[-3]) + 1) + etag[-2:]
         complex_if = "(<%s> [%s]) (Not <DAV:no-lock> [%s])"
 
@@ -621,10 +593,6 @@ class TestWebDAVLocks(IntegrationTestCase):
         token = self._token(self._lock(self.doc_path))
         etag = compute_etag(node_core.stored(self.doc))
         header = f"(<{token}> [{etag}]) (Not <DAV:no-lock> [{etag}])"
-        # the header litmus wants to send, against the buffer it has: 30
-        # literal characters, a 45-character `urn:uuid` token and §12.4's
-        # 66-character quoted SHA-256 tag twice. A shorter tag would end the
-        # ledger line, so pin the arithmetic here rather than let it drift.
         self.assertEqual(len(header), 207)
         before = node_core.stored(self.doc).blob
 
@@ -641,12 +609,10 @@ class TestWebDAVLocks(IntegrationTestCase):
         hidden = file_node(OWNER, self.folder, "secret.txt", b"secret")
         condition = {"If": f"<{self.base}/secret.txt> ([{compute_etag(node_core.stored(hidden.name))}])"}
 
-        # while it is readable the condition is evaluated for real
         response = put.handle(make_ctx("PUT", self.doc_path, OWNER, data=b"x", headers=condition))
         self.assertEqual(response.status_code, 204)
 
         self._make_unreadable(hidden.name)
-        # a correct ETag guess must not turn the 412 off
         with self.assertRaises(PreconditionFailed):
             put.handle(make_ctx("PUT", self.doc_path, OWNER, data=b"x", headers=condition))
 
@@ -699,8 +665,6 @@ class TestWebDAVLocks(IntegrationTestCase):
         self.assertEqual(response.status_code, 204)
         self.assertIsNone(locks.find_lock(token))
 
-    # --- refresh (§12.3) ---
-
     def test_refresh_extends_the_timeout(self):
         """RFC 4918 §9.10.2: an empty-body LOCK with the token refreshes it.
 
@@ -723,7 +687,7 @@ class TestWebDAVLocks(IntegrationTestCase):
         out of their own file by a role that cannot write it.
         """
         token = self._token(self._lock(self.doc_path))
-        grant(self._node_at(self.doc_path).name, "$GENERAL", READ, node_principals(OWNER))
+        restrict_owner(self._node_at(self.doc_path).name, READ)
 
         with self.assertRaises(DriveForbidden):
             self._refresh(self.doc_path, token)
@@ -747,7 +711,6 @@ class TestWebDAVLocks(IntegrationTestCase):
 
         with self.assertRaises(PreconditionFailed):
             self._refresh(self.doc_path, token, **{"If": f"(<{token}> [{stale}])"})
-        # the lock the refresh was asking about is still there and unextended
         self.assertIsNotNone(locks.find_lock(token))
 
     def test_a_refresh_ignores_the_depth_header(self):
@@ -783,8 +746,6 @@ class TestWebDAVLocks(IntegrationTestCase):
             lock_module.handle_lock(make_ctx("LOCK", self.doc_path, OWNER))
         with self.assertRaises(PreconditionFailed):
             self._refresh(self.other_path, token)
-
-    # --- UNLOCK (§12.1) ---
 
     def test_unlock_statuses(self):
         """RFC 4918 §9.11: a Lock-Token that does not name a lock on this URL
@@ -833,8 +794,6 @@ class TestWebDAVLocks(IntegrationTestCase):
         """RFC 4918 §9.11: there is no lock at a URL that names nothing."""
         with self.assertRaises(NotFoundError):
             self._unlock(f"{self.base}/absent.txt", "urn:uuid:00000000-0000-0000-0000-000000000000")
-
-    # --- discovery (§12.4) ---
 
     def test_propfind_reports_lockdiscovery(self):
         """RFC 4918 §15.8: the lock is discoverable on the node it names, and
@@ -893,14 +852,12 @@ class TestLockRequestParsing(UnitTestCase):
         for header, expected in (
             (None, locks.DEFAULT_LOCK_TIMEOUT),
             ("", locks.DEFAULT_LOCK_TIMEOUT),
-            ("Second-3600", 3600),  # Office sends this on every open
+            ("Second-3600", 3600),
             ("Infinite", locks.MAX_LOCK_TIMEOUT),
             ("infinite, Second-30", locks.MAX_LOCK_TIMEOUT),
-            # the first *supported* entry wins, not the first entry
             ("Bogus-9, Second-30", 30),
             ("Second-0", 1),
             ("Second-99999999", locks.MAX_LOCK_TIMEOUT),
-            # unparseable is the default, never a crash out of every LOCK
             ("Second-", locks.DEFAULT_LOCK_TIMEOUT),
             ("Second-2.5", locks.DEFAULT_LOCK_TIMEOUT),
             ("Second--5", locks.DEFAULT_LOCK_TIMEOUT),
@@ -913,7 +870,6 @@ class TestLockRequestParsing(UnitTestCase):
         self.assertEqual(self._scope(LOCKINFO_EXCLUSIVE)[0], "Exclusive")
         self.assertEqual(self._scope(LOCKINFO_SHARED)[0], "Shared")
         self.assertIn(OWNER_HREF, self._scope(LOCKINFO_EXCLUSIVE)[1])
-        # no DAV:owner at all is legal; the column simply stays empty
         bare = (
             b'<D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope>'
             b"<D:locktype><D:write/></D:locktype></D:lockinfo>"
@@ -928,8 +884,6 @@ class TestLockRequestParsing(UnitTestCase):
             with self.subTest(body=body), self.assertRaises(BadRequest):
                 self._scope(body)
 
-        # RFC 4918 §9.10.6 names DAV:lockinfo\'s own preconditions: a locktype
-        # the server does not support is 412, not 400
         no_locktype = LOCKINFO_EXCLUSIVE.replace(
             b"<D:locktype><D:write/></D:locktype>", b"<D:locktype><D:read/></D:locktype>"
         )

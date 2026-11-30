@@ -1,4 +1,5 @@
 from collections import OrderedDict
+from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from enum import Enum
 from threading import RLock
@@ -34,22 +35,10 @@ class DataStore(BaseStore):
     MAX_MSGPACK_BYTES = 25 * 1024 * 1024
     MAX_MSGPACK_COLLECTION_LEN = 2_00_000
 
-    # Virtual address-space ceiling per environment. It is sparse (not preallocated) on 64-bit
-    # systems, and grows automatically on MapFullError. Migration uses this same value.
     DEFAULT_MAP_SIZE = 2 * 1024 * 1024 * 1024
 
-    # Best-effort per-process soft cap on simultaneously open environments. Before opening a
-    # new environment, idle ones (no in-flight transactions) are closed least-recently-used
-    # first. The cap may be temporarily exceeded under load when every cached environment is
-    # busy, since an in-use environment is never force-closed.
     MAX_CACHED_ENVS = 128
 
-    # Size of each environment's reader lock table. A reader slot is held per live process/thread
-    # that has the environment open, and is shared across every process via lock.mdb, so the
-    # default (126) is easily exhausted by many web + background workers on a hot key
-    # (MDB_READERS_FULL). The table is a sparse file (~one page on disk until slots are used), so
-    # a generous value is effectively free. Stale slots left by crashed/recycled workers are
-    # reclaimed via reader_check().
     MAX_READERS = 2048
 
     _ENVS: ClassVar[OrderedDict[str, _EnvEntry]] = OrderedDict()
@@ -85,8 +74,6 @@ class DataStore(BaseStore):
             writemap=False,
         )
 
-        # Reclaim reader slots left behind by crashed or recycled workers. This runs whenever a
-        # worker opens the environment, keeping the shared reader table from filling up over time.
         self._reader_check(env)
         return env
 
@@ -156,7 +143,6 @@ class DataStore(BaseStore):
                     break
 
             if victim_path is None:
-                # Every cached environment is currently in use; nothing safe to evict.
                 return
 
             entry = self._ENVS.pop(victim_path)
@@ -179,24 +165,24 @@ class DataStore(BaseStore):
             entry.env.set_mapsize(self.map_size)
 
     @contextmanager
-    def _txn(self, write: bool) -> Any:
+    def _txn(self, write: bool, buffers: bool = False) -> Any:
         """Yield an LMDB transaction on this store's environment."""
 
         entry = self._acquire_env()
         try:
-            with self._begin(entry.env, write) as txn:
+            with self._begin(entry.env, write, buffers) as txn:
                 yield txn
         finally:
             self._release_env()
 
-    def _begin(self, env: lmdb.Environment, write: bool) -> Any:
+    def _begin(self, env: lmdb.Environment, write: bool, buffers: bool = False) -> Any:
         """Begin a transaction, reclaiming stale reader slots and retrying once on MDB_READERS_FULL."""
 
         try:
-            return env.begin(write=write, buffers=False)
+            return env.begin(write=write, buffers=buffers)
         except lmdb.ReadersFullError:
             self._reader_check(env)
-            return env.begin(write=write, buffers=False)
+            return env.begin(write=write, buffers=buffers)
 
     def _write(self, fn: Any) -> None:
         """Run a write callback in a transaction, growing the map and retrying on MapFullError."""
@@ -236,8 +222,6 @@ class DataStore(BaseStore):
         return msgpack.unpackb(
             value,
             raw=False,
-            # packb happily writes non-string map keys, so refusing them here would make a value
-            # that was accepted on write unreadable for good.
             strict_map_key=False,
             max_bin_len=self.MAX_MSGPACK_BYTES,
             max_str_len=self.MAX_MSGPACK_BYTES,
@@ -319,11 +303,9 @@ class DataStore(BaseStore):
         new: set[str] = set()
 
         def _put_all(txn: Any) -> None:
-            # Rebuilt per attempt: `_write` runs this again if the map has to grow first.
             new.clear()
             cursor = txn.cursor()
             for key, db_key, data in encoded:
-                # Positions on the key without reading its value: a lookup, not a copy of the value.
                 if not cursor.set_key(db_key):
                     new.add(key)
 
@@ -385,6 +367,29 @@ class DataStore(BaseStore):
 
         return count
 
+    def get_value_sizes(self, entity: Enum) -> dict[str, int]:
+        """Return each key's stored size in bytes, without copying or deserializing values."""
+
+        return dict(self._iter_value_sizes(entity))
+
+    def get_total_value_size(self, entity: Enum) -> int:
+        """Return the stored size in bytes of all of an entity's values."""
+
+        return sum(size for _key, size in self._iter_value_sizes(entity))
+
+    def _iter_value_sizes(self, entity: Enum) -> Iterator[tuple[str, int]]:
+        entity_prefix = self._entity_prefix(entity).encode()
+
+        with self._txn(write=False, buffers=True) as txn:
+            cursor = txn.cursor()
+            if cursor.set_range(entity_prefix):
+                for db_key, value in cursor:
+                    key = bytes(db_key)
+                    if not key.startswith(entity_prefix):
+                        return
+
+                    yield key.removeprefix(entity_prefix).decode(), len(value)
+
     def delete_all(self, entity: Enum) -> None:
         """Delete all keys for a given entity type."""
 
@@ -400,8 +405,6 @@ class DataStore(BaseStore):
         db_prefix = self._db_key(entity, "")
 
         def _delete_prefix(txn: Any) -> None:
-            # Delete in place via the cursor (O(1) memory) instead of materializing every key.
-            # cursor.delete() removes the current entry and advances to the next one.
             cursor = txn.cursor()
             if cursor.set_range(db_prefix):
                 while cursor.key().startswith(db_prefix):

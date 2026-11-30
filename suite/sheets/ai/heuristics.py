@@ -20,9 +20,6 @@ import re
 
 from suite.sheets.ai.context import col_to_letters
 
-# A match here means the ask has nuance a template can't capture — hand it off.
-# Deliberately excludes positional words like "below"/"above" (which appear in
-# plain asks such as "total the column below").
 _QUALIFIER_RE = re.compile(
     r"\b(where|only|unless|except|exclud\w*|filter|"
     r"greater than|less than|more than|at least|at most|between|"
@@ -32,7 +29,6 @@ _QUALIFIER_RE = re.compile(
     re.I,
 )
 
-# Aggregations: keyword → engine function. Order matters (specific first).
 _AGG = [
     (("average", "avg", "mean"), "AVERAGE"),
     (("median",), "MEDIAN"),
@@ -44,7 +40,6 @@ _AGG = [
     (("sum", "total", "add up", "add them", "add these"), "SUM"),
 ]
 
-# Row-wise transforms: keyword → builder(srcCellRef) → formula string.
 _TRANSFORM = [
     (("uppercase", "upper case", "all caps"), lambda c: f"=UPPER({c})"),
     (("lowercase", "lower case"), lambda c: f"=LOWER({c})"),
@@ -69,29 +64,23 @@ def resolve(prompt: str, context: dict, sel: dict):
     lo_r, hi_r, lo_c, hi_c = rect
     qualified = bool(_QUALIFIER_RE.search(p))
 
-    # 1) Running total / percent-of-total — single column, multi-row.
     if not qualified and hi_r > lo_r and lo_c == hi_c:
         if "running total" in p or "cumulative" in p:
             return _running_total(rect)
         if any(x in p for x in ("percent of total", "% of total", "percentage of total", "share of total")):
             return _pct_of_total(rect)
 
-    # 2) Aggregation — one or more columns.
     if not qualified:
         fn = _detect(p, _AGG)
         if fn:
             return _aggregate(fn, rect, context)
 
-    # 3) Row-wise transform — single column.
     if lo_c == hi_c:
         builder = _detect(p, _TRANSFORM)
         if builder:
             return _transform(builder, rect)
 
     return None
-
-
-# ── helpers ──────────────────────────────────────────────────────────────────
 
 
 def _rect(sel):
@@ -117,7 +106,6 @@ def _aggregate(fn, rect, context):
     col_types = (context or {}).get("column_types") or {}
     actions = []
     if hi_r > lo_r:
-        # Multi-row: result under each column (skip text columns unless counting).
         for c in range(lo_c, hi_c + 1):
             letter = col_to_letters(c)
             if fn != "COUNTA" and col_types.get(letter) == "text":
@@ -125,7 +113,6 @@ def _aggregate(fn, rect, context):
             rng = f"{letter}{lo_r + 1}:{letter}{hi_r + 1}"
             actions.append({"type": "setCell", "cell": f"{letter}{hi_r + 2}", "formula": f"={fn}({rng})"})
     else:
-        # Single row: result in the next cell to the right.
         rng = f"{col_to_letters(lo_c)}{lo_r + 1}:{col_to_letters(hi_c)}{lo_r + 1}"
         actions.append(
             {"type": "setCell", "cell": f"{col_to_letters(hi_c + 1)}{lo_r + 1}", "formula": f"={fn}({rng})"}

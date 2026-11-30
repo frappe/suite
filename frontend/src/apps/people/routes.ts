@@ -2,15 +2,6 @@ import type { RouteRecordRaw } from 'vue-router'
 
 import { peopleGuard } from '@/apps/people/router'
 
-/**
- * People route module — mounted by the suite router under the '/people'
- * prefix. Paths are RELATIVE to '/people'. Route names are namespaced
- * `people-*` to avoid collisions in the single suite router.
- *
- * The shortcut routes resolve to their account-scoped equivalents in the
- * guard once the active accountId is known (see ./router.ts).
- */
-
 const ShortcutRedirect = { render: () => null }
 
 export const routes: RouteRecordRaw[] = [
@@ -42,8 +33,6 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/apps/people/pages/AddressBookView.vue'),
         props: true,
       },
-      // Shortcut routes: short paths that resolve to their full account-scoped
-      // equivalents once the active accountId is known (resolved in the guard).
       {
         path: '',
         name: 'people-root-shortcut',

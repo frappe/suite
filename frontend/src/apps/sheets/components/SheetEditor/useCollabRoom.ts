@@ -1,18 +1,3 @@
-// The editor's side of collaboration (collab v1): the sheet's live room, and
-// everything the editor shows from it. Used only when the site's Sheets mode
-// is on; otherwise open() answers 'disabled' and the old save path runs.
-//
-// What the editor gets:
-// - dispatch/commit/localOnly: every IronCalc command goes through the glue,
-//   and each user action ends in one commit (one undo step, one push);
-// - undo/redo: this tab's own steps only (collab/undo.ts), with the selection
-//   each step was made with and a toast when someone else's edit is in the way;
-// - status, saveState, editingState, banner: saving, offline, full, lost access
-//   (collab/messages.ts);
-// - users and cursors: who else is here and what they have selected
-//   (collab/presence.ts);
-// - restore: a version, through the room (collab/restore.ts).
-
 import { toast } from 'frappe-ui'
 import { computed, shallowRef } from 'vue'
 import * as Y from 'yjs'
@@ -50,28 +35,17 @@ export type SheetConversion = OutputOf<typeof api.sheets.documents.conversion>
 
 export interface CollabRoomOptions {
   session: CollabSession
-  /** The editor's side stores, read when the room opens. */
   getStores: () => GlueStores
-  /** The editor's selection, for undo steps and presence. */
   getSelection: () => Selection | null
-  /** Another tab's change (or an undo) reached IronCalc and the stores: repaint what it touched. */
   onRemote: (change: RemoteChange) => void
-  /** The room asks to be opened again (a quarantine, a restore elsewhere): remount the editor. */
   onReopen: () => void
-  /** Asks the server how the conversion of a sheet the room could not open stands. */
   readConversion: () => Promise<SheetConversion>
-  /** Tests pass fakes. */
   open?: typeof openSheetRoom
   retryMs?: number
   commitSoonMs?: number
 }
 
-// While a sheet waits for its conversion, ask again this often.
 const CONVERSION_RETRY_MS = 5000
-// A command whose action never said it ended is committed this long after the
-// action's first command: the glue holds others' changes until then. An
-// action that takes longer between its first command and its end (a slow
-// pivot create) becomes two undo steps; that is the cost of the bound.
 const COMMIT_SOON_MS = 2000
 
 export function useCollabRoom({
@@ -87,7 +61,6 @@ export function useCollabRoom({
 }: CollabRoomOptions) {
   const sheet = shallowRef<SheetRoom | null>(null)
   const status = shallowRef<RoomStatus | null>(null)
-  // Set while the sheet opens from its old body: its conversion waits, or was refused.
   const conversion = shallowRef<SheetConversion | null>(null)
   const canUndo = shallowRef(false)
   const canRedo = shallowRef(false)
@@ -100,11 +73,8 @@ export function useCollabRoom({
   let commitSoon: ReturnType<typeof setTimeout> | null = null
   let commitThisTask: Promise<void> | null = null
   let localDepth = 0
-  // The open in flight, up to closing a room that opened after the editor had
-  // gone: close() waits for all of it, so the engine stops only after.
   let opening: Promise<unknown> | null = null
 
-  /** 'live': the workbook in `client` is the room's. */
   function openRoom(client: WorkbookClient): Promise<'live' | 'disabled' | 'unconverted'> {
     const run = openNow(client)
     opening = run.catch(() => {})
@@ -128,8 +98,6 @@ export function useCollabRoom({
     return 'live'
   }
 
-  // The editor shows the old body read-only meanwhile. A converted sheet is
-  // opened again live; a refused one stays read-only and is not asked again.
   async function waitForConversion() {
     const answer = await readConversion().catch(() => null)
     if (closed) return
@@ -152,7 +120,7 @@ export function useCollabRoom({
     offs.push(
       glue.onRemote((change) => {
         onRemote(change)
-        presenceTick.value++ // rows moved under someone's box
+        presenceTick.value++
       }),
     )
     if (room.presence) offs.push(room.presence.onChange(() => presenceTick.value++))
@@ -169,13 +137,9 @@ export function useCollabRoom({
 
   function dispatch(cmd: unknown) {
     const s = sheet.value
-    if (!s) return // the editor has gone; nothing reaches the doc any more
+    if (!s) return
     s.glue.dispatch(cmd)
-    // Pivot output never reaches the doc, so it never needs a commit.
     if (localDepth) return
-    // A command whose action never says it ended still reaches the doc, at
-    // most this long after the action's first command: the glue holds others'
-    // changes while it is open.
     commitSoon ??= setTimeout(() => void commit(), commitSoonMs)
   }
 
@@ -184,11 +148,6 @@ export function useCollabRoom({
     commitSoon = null
   }
 
-  /**
-   * End of a user action: everything since the last commit becomes one step.
-   * The editor marks an action's end in several places (history.push,
-   * isDirty); every call in one task makes one commit, just after the task.
-   */
   function commit(): Promise<void> {
     if (!sheet.value) return Promise.resolve()
     cancelCommitSoon()
@@ -211,7 +170,6 @@ export function useCollabRoom({
     }
   }
 
-  // Undo/redo, and what the person is told when someone else's edit is in the way.
   async function step(which: 'undo' | 'redo') {
     if (!undo) return null
     const result = await (which === 'undo' ? undo.undo() : undo.redo())
@@ -222,7 +180,6 @@ export function useCollabRoom({
   }
 
   const saveState = computed(() => (status.value ? saveStateOf(status.value) : null))
-  // This tab's own edits the server has not taken; other tabs' are theirs.
   const hasUnsent = () => !!status.value && hasUnsentWork(status.value)
   const editingState = computed(() => {
     if (conversion.value) return 'closed'
@@ -244,7 +201,6 @@ export function useCollabRoom({
   const users = computed(() => presence.value.users)
   const cursors = computed(() => presence.value.cursors)
 
-  // This tab's selection by row/col id, so it can follow rows another tab moves.
   let selIds: SavedSelection | null = null
 
   function shareSelection(sel: Selection | null) {
@@ -254,10 +210,6 @@ export function useCollabRoom({
     if (s.room.presence) sendSelection(s.room.presence, s.doc, sel)
   }
 
-  /**
-   * Where this tab's selection is now, after another tab inserted, deleted or
-   * moved rows or columns; null when it hasn't moved (or its cells are gone).
-   */
   function followSelection(): Selection | null {
     const s = sheet.value
     const was = getSelection()
@@ -275,13 +227,11 @@ export function useCollabRoom({
     return restoreVersion(s.room, seq, bytes)
   }
 
-  /** The room's doc as one update, to compare a version with; null outside a room. */
   function docState(): Uint8Array | null {
     const s = sheet.value
     return s ? Y.encodeStateAsUpdate(s.doc) : null
   }
 
-  /** Every action so far committed and sent (or kept on the device). */
   async function flush() {
     const s = sheet.value
     if (!s) return
@@ -290,8 +240,6 @@ export function useCollabRoom({
     await s.room.flush()
   }
 
-  // Edit access went (lost_edit) or reading too (lost_read): the room sends
-  // what it can, then keeps the rest on the device. Back: it takes edits again.
   async function loseAccess(lost: LostAccess) {
     await commit()
     await sheet.value?.room.loseAccess(lost)
@@ -305,7 +253,7 @@ export function useCollabRoom({
     clearTimeout(retry)
     if (sheet.value) await commit()
     cancelCommitSoon()
-    await opening // a room still opening closes itself (openRoom: `closed`)
+    await opening
     for (const off of offs) off()
     offs = []
     undo?.stop()

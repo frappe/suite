@@ -1,6 +1,3 @@
-// The name box left of the formula bar: what it shows for a selection, and
-// the cell or range typed into it (Excel and Google both jump there).
-
 import { cellId, colLabel, parseCellId } from './cells.js'
 
 export interface NameBoxRange {
@@ -11,7 +8,6 @@ export interface NameBoxRange {
   mode: 'cell' | 'row' | 'col' | 'all'
 }
 
-/** `A1`, `A1:B2`, `3:5` or `B:D` for a selection. */
 export function nameBoxLabel(sel: NameBoxRange): string {
   const { r0, c0, r1, c1, mode } = sel
   if (mode === 'row') return `${r0 + 1}:${r1 + 1}`
@@ -27,10 +23,6 @@ function _col(letters: string): number {
   return parseCellId(letters + '1')?.col ?? -1
 }
 
-/**
- * A typed `k40`, `A1:B5`, `$A$1`, `3:5` or `B:D` as a range, or null when
- * it isn't one (or lies outside `rows` × `cols`).
- */
 export function parseNameBox(text: string, rows: number, cols: number): NameBoxRange | null {
   const parts = text.trim().toUpperCase().replace(/\$/g, '').split(':')
   if (parts.length > 2 || parts.some((p) => !p)) return null

@@ -5,7 +5,6 @@ import type { Operation } from '@/platform/transport'
 
 import { registration } from './policy'
 
-// The effects a mail mutation has on cached reads, as the shared client applies them.
 const effectsOf = (publicName: string) => {
   const policy = registration.policy(
     fromPartial<Operation>({
@@ -31,6 +30,27 @@ describe('mail cache policy', () => {
     const { matches } = effectsOf('messages.delete')
     const byNames = { names: ['a|m1'] }
     expect(matches(byNames, { account: 'b', mailbox: 'inbox' })).toBe(false)
+  })
+
+  it("takes a conversation deleted by names off its own account's list at once", () => {
+    const policy = registration.policy(
+      fromPartial<Operation>({
+        id: 'delete_messages',
+        kind: 'mutation',
+        publicName: 'messages.delete',
+      }),
+    )
+    if (!policy.effects || policy.effects === 'none' || !policy.effects.optimisticReads)
+      throw new Error('Expected mutation cache effects')
+    const { matches, optimisticReads } = policy.effects
+    const trash = { account: 'a', mailbox: 'trash' }
+    const byNames = { names: ['a|q'] }
+    expect(typeof matches === 'function' && matches(byNames, trash)).toBe(true)
+    expect(
+      optimisticReads.update(byNames, trash, {
+        rows: [{ id: 'q', messages: [{ id: 'q' }] }, { id: 'other' }],
+      }),
+    ).toEqual({ rows: [{ id: 'other' }] })
   })
 
   it('keeps a one-account clear to that account', () => {

@@ -1,5 +1,4 @@
 <template>
-  <!-- todo: mobile responsive -->
   <DashboardLayout
     area="people"
     :breadcrumbs="[{ label: __('Address Books') }]"

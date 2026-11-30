@@ -1,28 +1,49 @@
-import { loadCalendarSettings } from '@/apps/calendar'
-import { loadDriveSettings } from '@/apps/drive'
-import { loadMailSettings } from '@/apps/mail'
-import { loadAccountSettings } from '@/shell/settings/accountSettings'
-import type { SettingsGroupLoader, SettingsTabIdOf } from '@/shell/settings/settings'
+import { calendarSettings } from '@/apps/calendar'
+import { driveSettings } from '@/apps/drive'
+import { mailSettings } from '@/apps/mail'
+import { translate as __ } from '@/platform/translation'
+import { accountSettings } from '@/shell/settings/accountSettings'
+import type { SettingsGroup, SettingsSectionIdsOf } from '@/shell/settings/settings'
 
-/**
- * The one Settings list, in heading order. Each loader imports its group
- * module when Settings opens [T016].
- *
- * Meet is absent: its settings only mean anything inside a call, so the
- * in-call dialog owns them (`apps/meet/settings`).
- */
+const [profile, preferences] = accountSettings.tabs
+preferences.id satisfies 'account.preferences'
+const account = {
+  ...accountSettings,
+  tabs: [
+    profile,
+    {
+      ...preferences,
+      body: () => import('@/composition/PreferencesSettings.vue'),
+      sections: [
+        ...preferences.sections,
+        { id: 'mail-locale', label: () => __('Mail locale') },
+        { id: 'mail-time-zone', label: () => __('Mail time zone') },
+      ],
+    },
+    {
+      id: 'account.storage',
+      label: () => __('Storage'),
+      icon: 'lucide-chart-pie',
+      keywords: () => __('quota, space, disk'),
+      body: () => import('@/composition/StorageSettings.vue'),
+      sections: [
+        { id: 'drive', label: () => __('Drive storage') },
+        { id: 'mail', label: () => __('Mail storage') },
+      ],
+    },
+  ],
+} as const
+
 export const settingsGroups = [
-  loadAccountSettings,
-  loadDriveSettings,
-  loadMailSettings,
-  loadCalendarSettings,
-] as const satisfies readonly SettingsGroupLoader[]
+  account,
+  driveSettings,
+  mailSettings,
+  calendarSettings,
+] as const satisfies readonly SettingsGroup[]
 
-type CompositionTabId = SettingsTabIdOf<(typeof settingsGroups)[number]>
+type CompositionSectionIds = SettingsSectionIdsOf<(typeof settingsGroups)[number]>
 
-// Fills the shell's tab id interface, so `openSettings(tab)` takes exactly
-// these ids and a misspelled id fails the type check.
 declare module '@/platform/settings' {
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-  interface SettingsTabIds extends Record<CompositionTabId, true> {}
+  interface SettingsTabIds extends CompositionSectionIds {}
 }

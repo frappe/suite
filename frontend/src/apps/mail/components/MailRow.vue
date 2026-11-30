@@ -1,179 +1,216 @@
 <template>
-  <!-- No browser focus ring, whose top and bottom showed as stray lines once the list clipped its
-       sides. Tab focus moves the keyboard's cursor instead (see onListFocusIn), whose bar marks it. -->
-  <component
-    :is="to ? RouterLink : 'div'"
-    :to="to"
-    class="sm:hover:bg-surface-gray-1 group relative flex cursor-default select-none space-x-2.5 border-b outline-none focus-visible:outline-none px-3.5 py-2.5 sm:py-2 [-webkit-touch-callout:none] sm:space-x-5 sm:px-5"
-    :class="{
-      '!bg-surface-gray-1': isSelected || isTouching,
-      '!py-1': isFullWidth,
-      // Under the pills, the room the eye sees above the first line's letters: the row's pt-1, half
-      // of what its 19px line (text-base, 14px at 1.35) leaves of the h-8 it is centred in, and the
-      // font's room above its capitals in that line, about 15px in all.
-      '!pb-3.5': pillsBelow,
-    }"
-    :draggable="draggable || undefined"
-    @mouseenter="isHovered = true"
-    @mouseleave="isHovered = false"
-    @touchstart="onTouchStart"
-    @touchend="clearTouchTimer"
-    @touchcancel="clearTouchTimer"
-    @contextmenu="onContextMenu"
-    @click.capture="onRowClick"
-    @dragstart="onDragStart"
-    @dragend="emit('dragEnd')"
-  >
-    <!-- Selection column: checkbox on desktop, sender avatar on mobile or where the list has no
-		     bulk selection. Long-pressing the row anywhere selects it on touch. -->
-    <!-- max-sm:justify-start pins the avatar/checkbox to the row's 14px padding
-		     axis; centered, the 40px column left them 2-4px "inside" it. -->
+  <div ref="box" :class="{ 'relative overflow-x-clip': swipeEnabled }" :style="swiping.boxStyle">
     <div
-      v-if="showLeading"
-      class="flex shrink-0 items-center justify-center max-sm:w-10 max-sm:justify-start"
-      :class="isFullWidth ? 'h-8' : 'h-10 sm:-mt-1.5'"
-    >
-      <!-- Wide: a flex box, as the day headers' is, so the checkbox (an inline-flex) centres on the
-           row's line rather than sitting on a text line's baseline, a few pixels above it. -->
-      <div
-        v-if="!isMobile && selectable"
-        class="checkbox-hitbox -m-3 cursor-pointer p-3"
-        :class="{ flex: isFullWidth }"
-        @click.stop.prevent="emit('setSelected', !isSelected)"
-      >
-        <Checkbox :model-value="isSelected" size="md" class="pointer-events-none" />
-      </div>
-      <div
-        v-else-if="isSelected"
-        class="bg-surface-gray-10 hitbox flex h-8 w-8 shrink-0 rounded-full max-sm:h-10 max-sm:w-10"
-        @click.stop.prevent="emit('setSelected', false)"
-      >
-        <Check class="text-ink-base m-auto h-5 w-5 stroke-[4px]" />
-      </div>
-      <Avatar
-        v-show="showAvatar"
-        :label="avatarLabel"
-        :image="avatarImage"
-        size="xl"
-        class="hitbox max-sm:!h-10 max-sm:!w-10"
-        @click.stop.prevent="emit('setSelected', true)"
-      />
-    </div>
-
-    <!-- The leading column set the row's height in the wide layout; without it (hideAvatar)
-		     rows shrank to their text and no longer lined up with the day headers. Hold that
-		     height here so the rhythm survives the column going away. -->
-    <div
-      class="grow truncate"
-      :class="[
-        pillsBelow
-          ? // The first line exactly as a plain row's: sender, subject, preview, held to the leading
-            // column's height so the checkbox and date line up with it. The pills go under the subject
-            // and preview, a small gap below.
-            'grid grid-cols-[theme(width.48)_auto_minmax(0,1fr)] grid-rows-[theme(height.8)_auto] items-center gap-x-3 gap-y-1'
-          : isFullWidth
-            ? 'flex items-center space-x-3'
-            : 'space-y-1 sm:space-y-0.5',
-        { 'min-h-8': isFullWidth && !showLeading },
-      ]"
+      v-if="swiping.side && swiping.shown"
+      :key="swiping.side"
+      class="absolute inset-0"
+      :class="TONES[swiping.shown.tone][swiping.armed ? 'armed' : 'idle']"
+      aria-hidden="true"
     >
       <div
-        v-if="showSender"
-        class="flex items-center"
-        :class="isFullWidth ? 'w-48 shrink-0' : 'justify-between'"
+        class="absolute inset-y-0 flex items-center"
+        :class="swiping.side === 'left' ? 'justify-start' : 'justify-end'"
+        :style="gapStyle"
       >
         <div
-          class="mr-2 flex items-center space-x-1.5 truncate"
-          :class="{ 'mt-0.5': !isFullWidth }"
+          ref="swipeContent"
+          class="flex items-center gap-1.5 whitespace-nowrap transition-transform duration-200 ease-out"
+          :class="{
+            'flex-row-reverse': swiping.side === 'right',
+            'scale-110': swiping.armed,
+          }"
         >
-          <span v-if="unread" class="min-h-2 min-w-2 rounded-full bg-blue-500" />
-          <h3
-            class="truncate text-[15px] !font-medium sm:text-base"
-            :class="{ '!font-semibold': unread }"
-          >
-            <slot name="sender" />
-          </h3>
-          <slot name="badges" :is-hovered="isHovered" />
-          <!-- The account keeps the sender company in both layouts. It stays affordable
-					     in the sender column because only the odd accounts out are labelled, and
-					     by their short names. -->
-          <div v-if="accountLabel" class="text-ink-blue-6 flex shrink-0 items-center gap-1 text-xs">
-            <span aria-hidden="true">·</span>
-            <span>{{ __('in {0}', [accountLabel]) }}</span>
-          </div>
+          <component :is="swiping.shown.icon" class="size-5" />
+          <span class="text-sm font-medium">{{ swiping.shown.label }}</span>
         </div>
-        <MailDate v-if="!isFullWidth" :datetime format="list" />
       </div>
-
-      <h4
-        class="truncate text-sm !leading-[1.5]"
-        :class="{ italic: subjectItalic, '!text-base': isFullWidth, '!font-semibold': unread }"
+    </div>
+    <component
+      :is="to ? RouterLink : 'div'"
+      :to="to"
+      v-bind="$attrs"
+      class="sm:hover:bg-surface-gray-1 group relative cursor-default select-none overflow-x-clip outline-none focus-visible:outline-none [-webkit-touch-callout:none]"
+      :class="[
+        ROW_BOX_CLASS,
+        {
+          '!bg-surface-gray-1': isSelected || (isTouching && !pressPicks),
+          'max-sm:active:bg-surface-gray-2': !pressPicks && !swiping.side,
+          'bg-surface-base': swiping.side,
+          '!py-1': isFullWidth,
+          '!pb-3.5': pillsBelow,
+        },
+      ]"
+      :style="rowStyle"
+      :draggable="draggable || undefined"
+      @mouseenter="isHovered = true"
+      @mouseleave="isHovered = false"
+      @touchstart="onTouchStart"
+      @touchmove="rowSwipe.onTouchMove"
+      @touchend="onTouchEnd"
+      @touchcancel="onTouchCancel"
+      @contextmenu="onContextMenu"
+      @click.capture="onRowClick"
+      @dragstart="onDragStart"
+      @dragend="emit('dragEnd')"
+    >
+      <div
+        v-if="showLeading"
+        class="flex shrink-0 items-center justify-center max-sm:w-10 max-sm:justify-start"
+        :class="isFullWidth ? 'h-8' : 'h-10 sm:-mt-1.5'"
       >
-        <!-- Wherever the sender line is dropped, the dot it normally sits on comes down here. -->
-        <span
-          v-if="unread && !showSender"
-          class="bg-blue-500 mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full align-middle"
-        />
-        <slot name="subject" />
-      </h4>
+        <div
+          v-if="showCheckbox"
+          class="checkbox-hitbox -m-3 cursor-pointer p-3"
+          :class="{ flex: isFullWidth }"
+          @click.stop.prevent="emit('setSelected', !isSelected)"
+        >
+          <Checkbox
+            :model-value="isSelected"
+            size="md"
+            class="pointer-events-none"
+            :aria-label="selectLabel"
+          />
+        </div>
+        <div
+          v-else-if="isSelected && !isMobile"
+          class="bg-surface-gray-10 hitbox flex h-8 w-8 shrink-0 rounded-full"
+          @click.stop.prevent="emit('setSelected', false)"
+        >
+          <Check class="text-ink-base m-auto h-5 w-5 stroke-[4px]" />
+        </div>
+        <div v-show="showAvatar" ref="avatarBox" class="relative">
+          <Avatar
+            :label="avatarLabel"
+            :image="avatarImage"
+            size="xl"
+            class="hitbox max-sm:!h-10 max-sm:!w-10"
+            @click.stop.prevent="emit('setSelected', !isSelected)"
+          />
+          <span
+            v-if="isSelected"
+            class="bg-surface-gray-10 absolute -bottom-px -right-px flex size-[18px] items-center justify-center rounded-full ring-[1.5px] ring-[color:var(--surface-gray-1)]"
+          >
+            <Check class="text-ink-base size-3 stroke-[3.5px]" />
+          </span>
+        </div>
+      </div>
 
       <div
-        class="flex items-center justify-between truncate"
-        :class="{ 'min-w-0 flex-1 !text-base': isFullWidth }"
+        class="min-w-0 grow"
+        :class="[
+          pillsBelow
+            ? 'grid grid-cols-[theme(width.48)_auto_minmax(0,1fr)] grid-rows-[theme(height.8)_auto] items-center gap-x-3 gap-y-1'
+            : isFullWidth
+              ? 'flex items-center space-x-3'
+              : 'space-y-1 sm:space-y-0.5',
+          { 'min-h-8': isFullWidth && !showLeading },
+        ]"
       >
-        <h5
-          class="text-ink-gray-5 truncate text-sm !leading-[1.5]"
-          :class="{ italic: previewItalic, '!text-base': isFullWidth }"
+        <div
+          v-if="showSender"
+          class="flex items-center"
+          :class="isFullWidth ? 'w-48 shrink-0' : 'justify-between'"
         >
-          <slot name="preview" />
-        </h5>
+          <div
+            class="mr-2 flex items-center space-x-1.5 truncate"
+            :class="{ 'mt-0.5': !isFullWidth }"
+          >
+            <span v-if="unread" class="min-h-2 min-w-2 rounded-full bg-blue-500" />
+            <h3
+              class="truncate text-[15px] !font-medium sm:text-base"
+              :class="{ '!font-semibold': unread }"
+            >
+              <slot name="sender" />
+            </h3>
+            <slot name="badges" :is-hovered="isHovered" />
+            <div
+              v-if="accountLabel"
+              class="text-ink-blue-6 flex shrink-0 items-center gap-1 text-xs"
+            >
+              <span aria-hidden="true">·</span>
+              <span>{{ __('in {0}', [accountLabel]) }}</span>
+            </div>
+          </div>
+          <MailDate v-if="!isFullWidth" :datetime format="list" />
+        </div>
 
-        <div v-if="!isFullWidth" class="ml-3.5 flex items-center gap-3.5">
-          <slot name="trailing" :is-hovered="isHovered" />
+        <h4
+          class="truncate text-sm !leading-[1.5]"
+          :class="{
+            'text-ink-gray-5': subjectPlaceholder,
+            '!text-base': isFullWidth,
+            '!font-semibold': unread,
+          }"
+        >
+          <span
+            v-if="unread && !showSender"
+            class="bg-blue-500 mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full align-middle"
+          />
+          <slot name="subject" />
+        </h4>
+
+        <div
+          class="flex min-w-0 items-center justify-between"
+          :class="{ 'flex-1 !text-base': isFullWidth }"
+        >
+          <h5
+            class="truncate text-sm !leading-[1.5]"
+            :class="[
+              previewPlaceholder ? 'text-ink-gray-4' : 'text-ink-gray-5',
+              { '!text-base': isFullWidth },
+            ]"
+          >
+            <slot name="preview" />
+          </h5>
+
+          <div v-if="!isFullWidth" class="ml-3.5 flex items-center gap-3.5">
+            <slot name="trailing" :is-hovered="isHovered" />
+          </div>
+        </div>
+
+        <div v-if="pillsBelow" class="col-span-2 col-start-2 -mt-1 flex min-w-0 overflow-x-clip">
+          <slot name="extra" :is-full-width="isFullWidth" />
+        </div>
+        <div
+          v-else-if="!isFullWidth"
+          class="min-w-0 space-y-1 overflow-x-clip empty:hidden sm:space-y-0.5"
+        >
+          <slot name="extra" :is-full-width="isFullWidth" />
         </div>
       </div>
 
-      <!-- Its own line under the subject, so the first line stays a plain row's. -->
-      <div v-if="pillsBelow" class="col-span-2 col-start-2 -mt-1 flex">
-        <slot name="extra" :is-full-width="isFullWidth" />
+      <div
+        v-if="isFullWidth"
+        class="flex shrink-0 items-center justify-end gap-4"
+        :class="{ 'h-8 self-start': pillsBelow }"
+      >
+        <MailDate v-if="!isHovered" :datetime format="list" />
+        <slot name="trailing" :is-hovered="isHovered" />
       </div>
-      <slot v-else name="extra" :is-full-width="isFullWidth" />
-    </div>
 
-    <div
-      v-if="isFullWidth"
-      class="flex shrink-0 items-center justify-end gap-4"
-      :class="{ 'h-8 self-start': pillsBelow }"
-    >
-      <!-- As wide as what it shows: at rest the date and the star (and a pinned row's pin), so the
-           preview runs up to it; hovered, the actions, and the preview, the row's one flexible part,
-           ends its ellipsis sooner to make the room. The pills have a line of their own and the
-           subject's column is fixed, so nothing else moves, and the right edge stays put. -->
-      <MailDate v-if="!isHovered" :datetime format="list" />
-      <slot name="trailing" :is-hovered="isHovered" />
-    </div>
-
-    <slot />
-  </component>
+      <slot />
+    </component>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { Avatar, Checkbox } from 'frappe-ui'
 import { Check } from 'lucide-vue-next'
-import { computed, inject, ref } from 'vue'
+import { computed, reactive, ref, useTemplateRef } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import MailDate from '@/apps/mail/components/MailDate.vue'
-import type { UserResource } from '@/apps/mail/types'
-import { useScreenSize } from '@/apps/mail/utils/composables'
+import { useRowLayout } from '@/apps/mail/composables/useRowLayout'
+import {
+  ROW_SWIPE_MS,
+  useRowSwipe,
+  type RowSwipeAction,
+  type SwipeSide,
+} from '@/apps/mail/composables/useRowSwipe'
+import { ROW_BOX_CLASS } from '@/apps/mail/constants'
 
-// The shared skeleton of a row in the mail list: selection column, sender line with its date, subject,
-// preview, and the trailing slot the star or chevron sits in. It owns the layout and nothing else —
-// what goes in each slot is the caller's business.
-//
-// It exists because MailListItem and StackListItem must line up pixel-for-pixel while being different
-// things (one is a link to a thread, the other a collapsed run of them). Holding the class strings in
-// one place is what keeps them from drifting apart, which is exactly what happened when they didn't.
+defineOptions({ inheritAttrs: false })
+
 const {
   to,
   isSelected,
@@ -181,85 +218,118 @@ const {
   unread = false,
   hideSender = false,
   avatarLabel,
+  selectLabel,
   avatarImage,
   datetime,
-  subjectItalic = false,
-  previewItalic = false,
+  subjectPlaceholder = false,
+  previewPlaceholder = false,
   selectionMode = false,
   hideAvatar = false,
   accountLabel,
   hasExtra = false,
+  swipes,
 } = defineProps<{
-  // Renders the row as a link when set, and as a plain div when not — a thread opens, a stack expands.
   to?: RouteLocationRaw
   isSelected: boolean
-  // When false the desktop checkbox gives way to the sender avatar (lists without bulk selection).
   selectable?: boolean
-  // Drives the blue dot and the bolding of the sender and subject.
   unread?: boolean
-  // Set on the members of an expanded stack: the stack row above them already names the sender, so
-  // repeating it on every row is noise.
   hideSender?: boolean
   avatarLabel: string
+  selectLabel: string
   avatarImage?: string
   datetime: string
-  subjectItalic?: boolean
-  previewItalic?: boolean
-  // Drops the sender avatar, and with it the whole leading column — the merged list is narrow
-  // beside the pane, and the reclaimed width goes to sender and subject. Mobile keeps it.
+  subjectPlaceholder?: boolean
+  previewPlaceholder?: boolean
   hideAvatar?: boolean
-  // Mobile selection mode (a selection exists): rows swap avatars for checkboxes,
-  // hide trailing actions, and a tap toggles selection instead of navigating.
   selectionMode?: boolean
-  // Which account received the mail (merged lists), shown beside the sender.
   accountLabel?: string
-  // The extra slot has something to show in the wide layout (attachments, folders, a draft's mark).
   hasExtra?: boolean
-  // Whether the row can be dragged onto a folder. Off on touch, where the browser
-  // gives HTML5 drag no events at all and a long press already means selection.
   draggable?: boolean
+  swipes?: Partial<Record<SwipeSide, RowSwipeAction>>
 }>()
 
 const emit = defineEmits<{
   setSelected: [selected: boolean]
   dragStart: [event: DragEvent]
   dragEnd: []
+  swipe: [side: SwipeSide]
 }>()
 
-const user = inject<UserResource>('$user')
-if (!user) throw new Error('Missing required user provider')
-const { isMobile } = useScreenSize()
+const { isMobile, isFullWidth, showCheckbox, showAvatar, showLeading } = useRowLayout(() => ({
+  selectable,
+  hideAvatar,
+  isSelected,
+}))
 
-// Only a row with pills to move takes a second line; any other keeps the single wide line.
-const pillsBelow = computed(() => isFullWidth.value && hasExtra)
-
-const showAvatar = computed(() => !isSelected && (isMobile.value || !selectable) && !hideAvatar)
-// With no checkbox, no check circle and no avatar there is nothing left to reserve space for.
-const showLeading = computed(
-  () => (!isMobile.value && selectable) || isSelected || showAvatar.value,
+const swipeEnabled = computed(
+  () => isMobile.value && !selectionMode && !!(swipes?.left || swipes?.right),
 )
+const rowSwipe = useRowSwipe({
+  el: useTemplateRef<HTMLElement>('box'),
+  enabled: () => swipeEnabled.value,
+  action: (side) => swipes?.[side],
+  commit: (side) => emit('swipe', side),
+})
+const swiping = reactive({
+  side: rowSwipe.side,
+  shown: rowSwipe.shown,
+  armed: rowSwipe.armed,
+  boxStyle: rowSwipe.boxStyle,
+})
+const TONES = {
+  red: { idle: 'bg-surface-red-2 text-ink-gray-7', armed: 'bg-surface-red-4 text-ink-gray-9' },
+  gray: { idle: 'bg-surface-gray-2 text-ink-gray-7', armed: 'bg-surface-gray-4 text-ink-gray-9' },
+}
+const EDGE_GAP = 16
+const swipeContent = useTemplateRef<HTMLElement>('swipeContent')
+const gapStyle = computed(() => {
+  const { dx, settling } = rowSwipe.swipe
+  const middle = (Math.abs(dx) - (swipeContent.value?.offsetWidth ?? 0)) / 2
+  const left = swiping.side === 'left'
+  return {
+    [left ? 'right' : 'left']: 0,
+    width: `${String(Math.abs(dx))}px`,
+    [left ? 'paddingLeft' : 'paddingRight']: `${String(Math.max(EDGE_GAP, middle))}px`,
+    transition: settling
+      ? `width ${String(ROW_SWIPE_MS)}ms ease-out, padding ${String(ROW_SWIPE_MS)}ms ease-out`
+      : 'none',
+  }
+})
+
+const rowStyle = computed(() => {
+  const { dx, settling } = rowSwipe.swipe
+  if (!dx && !settling) return undefined
+  return {
+    transform: `translateX(${String(dx)}px)`,
+    transition: settling ? `transform ${String(ROW_SWIPE_MS)}ms ease-out` : 'none',
+  }
+})
+
+const pillsBelow = computed(() => isFullWidth.value && hasExtra)
 
 const isHovered = ref(false)
 
-/**
- * A row is a RouterLink, and dragging one of those hands the browser the URL as
- * text — a link dropped into the composer, or onto the desktop, rather than a
- * thread moved. Naming the payload ourselves replaces that; the id is set as
- * plain text so a drop anywhere else is harmless rather than a stray link.
- */
 const onDragStart = (e: DragEvent) => {
   e.dataTransfer?.setData('text/plain', '')
   if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
   emit('dragStart', e)
 }
 
-// In selection mode a row tap toggles membership; capture-phase so the
-// RouterLink navigation never fires. Real buttons inside the row (the trailing
-// star) are exempt and keep their own action.
 const onRowClick = (e: MouseEvent) => {
   const checkedEventTarget = e.target
   if (!(checkedEventTarget instanceof Element)) return
 
+  if (rowSwipe.wasDragged()) {
+    e.preventDefault()
+    e.stopPropagation()
+    return
+  }
+  if (longPressed) {
+    longPressed = false
+    e.preventDefault()
+    e.stopPropagation()
+    return
+  }
   if (!selectionMode) return
   if (checkedEventTarget.closest('button')) return
   e.preventDefault()
@@ -267,35 +337,33 @@ const onRowClick = (e: MouseEvent) => {
   emit('setSelected', !isSelected)
 }
 
-// With the reading pane hidden the list has the window to itself, so a row lays out as one wide line
-// instead of a stacked block.
-const isFullWidth = computed(() => !(user.data.show_reading_pane || isMobile.value))
-
-// A stack member's sender is worth dropping only in the stacked layout, where the sender owns a whole
-// line and repeating the same name down a run costs a third of every row's height. Full-width keeps it:
-// there the sender is a column, where a repeated value is cheap to skip past, and dropping it would
-// leave each member's subject a different width — sending the preview column ragged and pulling the
-// members out of line with the stack row above them.
 const showSender = computed(() => !hideSender || isFullWidth.value)
 
-// Touch selection: a long press anywhere on the row selects it, as long as the finger stays put (a
-// drag is a scroll, not a press).
 let touchStartX = 0
 let touchStartY = 0
 let touchMoved = false
 let touchTimer: ReturnType<typeof setTimeout> | null = null
+let longPressed = false
 
 const isTouching = ref(false)
+const pressPicks = ref(false)
+const avatarBox = useTemplateRef<HTMLElement>('avatarBox')
 
 const onTouchStart = (e: TouchEvent) => {
+  rowSwipe.onTouchStart(e)
   touchMoved = false
+  longPressed = false
+  pressPicks.value =
+    selectionMode || (e.target instanceof Node && !!avatarBox.value?.contains(e.target))
   touchStartX = e.touches[0].clientX
   touchStartY = e.touches[0].clientY
   isTouching.value = true
   document.addEventListener('touchmove', onTouchMove, { passive: true })
 
   touchTimer = setTimeout(() => {
-    if (!touchMoved) emit('setSelected', !isSelected)
+    if (touchMoved) return
+    longPressed = true
+    emit('setSelected', !isSelected)
   }, 450)
 }
 
@@ -309,10 +377,16 @@ const clearTouchTimer = () => {
   }
 }
 
-// The row is an anchor, so a long press also summons the browser's link menu on top of the
-// selection the row already handles. Suppress it for touch presses only — a desktop right-click
-// keeps its menu. (iOS shows a callout instead of firing contextmenu; -webkit-touch-callout on
-// the row covers that.)
+const onTouchEnd = (e: TouchEvent) => {
+  clearTouchTimer()
+  rowSwipe.onTouchEnd(e)
+}
+
+const onTouchCancel = () => {
+  clearTouchTimer()
+  rowSwipe.onTouchCancel()
+}
+
 const onContextMenu = (e: Event) => {
   if (isTouching.value) e.preventDefault()
 }

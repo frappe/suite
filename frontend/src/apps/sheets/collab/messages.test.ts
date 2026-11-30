@@ -28,7 +28,6 @@ describe('save state', () => {
 
 describe('editing state', () => {
   it('keeps editing offline while the browser keeps the edits', () => {
-    // The client blocks with `offline` only when it has no device store.
     const offlineKept = status({ liveState: 'polling', saveState: 'unsaved', unsentCount: 3 })
     expect(editingStateOf(offlineKept)).toBe('editing')
   })

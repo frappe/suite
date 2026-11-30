@@ -8,15 +8,11 @@ import {
   hasHtmlContent,
 } from '@/apps/mail/utils/html'
 
-// A real MAILER-DAEMON bounce: no markup, addresses in angle brackets.
 const BOUNCE = `Your message could not be delivered to the following recipients:
 
 <arushi@frappe.io> (host 'localhost' rejected command 'RCPT TO:<arushi@frappe.io>' with code 550 (5.5.0) 'This account is not authorized to receive email.')`
 
 describe('addresses in angle brackets', () => {
-  // The failure this all guards against: the parser reads <arushi@frappe.io> as a tag and
-  // the sanitizer drops it, deleting the address the notice is about — while the text
-  // around it survives, so nothing looks obviously broken.
   it('are destroyed by sanitization when passed through raw', () => {
     const sanitized = DOMPurify.sanitize(`<pre>${BOUNCE}</pre>`)
 
@@ -38,14 +34,10 @@ describe('addresses in angle brackets', () => {
     expect(sanitized).toContain('RCPT TO:<b>&lt;arushi@frappe.io&gt;</b>')
   })
 
-  // Which is the path a bounce actually takes: its own bracketed addresses look enough
-  // like an <a> tag to pass the markup sniff, so the body is handed over as HTML.
   it('make a plain-text body look like markup', () => {
     expect(hasHtmlContent(BOUNCE)).toBe(true)
   })
 
-  // Recipients a stricter address grammar would have kept deleting: a local MTA's
-  // dotless host, an address literal, a domain that is not ASCII.
   it.each([
     ['user@localhost', 'a dotless host'],
     ['user@[192.168.1.1]', 'an address literal'],
@@ -64,9 +56,6 @@ describe('addresses in angle brackets', () => {
   })
 })
 
-// The same bounce as the server hands it over when it has already escaped the body: no
-// real tags left, so it takes the plain-text path — where a second escape would show the
-// reader the entity instead of the address.
 const ESCAPED_BOUNCE = escapeHtml(BOUNCE)
 
 describe('a body the server already escaped', () => {
@@ -92,8 +81,6 @@ describe('a body the server already escaped', () => {
 })
 
 describe('normalising entities', () => {
-  // One pass, so text a sender wrote *about* markup stays text: `&amp;lt;` means the
-  // literal "&lt;", and decoding it twice would hand a real tag to the sanitizer.
   it('decodes once, not repeatedly', () => {
     expect(decodeHtmlEntities('&amp;lt;b&amp;gt;')).toBe('&lt;b&gt;')
   })
@@ -106,8 +93,6 @@ describe('normalising entities', () => {
     expect(decodeHtmlEntities(input)).toBe(expected)
   })
 
-  // Prose that merely looks like an entity is left exactly as written — decoding it
-  // would silently rewrite what the sender typed.
   it.each(['AT&T; the company', 'Ben & Jerry', 'a & b &notanentity; c', '&#x110000;'])(
     'leaves %s untouched',
     (text) => {

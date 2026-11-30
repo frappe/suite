@@ -4,7 +4,6 @@ import { getRequestType, isCacheable, shellKey } from '@/apps/slides/utils/slide
 
 const ORIGIN = 'https://suite.localhost'
 
-// a real Request refuses mode 'navigate'; the module reads only these fields
 const request = (
   path: string,
   { mode = 'cors', referrer = `${ORIGIN}/slides/p1`, headers = {} } = {},

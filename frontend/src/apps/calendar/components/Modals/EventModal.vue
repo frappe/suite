@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { Button, Dialog, Dropdown, FormControl, Switch, toast, Tooltip } from 'frappe-ui'
+import {
+  Button,
+  Dialog,
+  Dropdown,
+  FormControl,
+  LoadingIndicator,
+  Switch,
+  toast,
+  Tooltip,
+  type DialogAction,
+} from 'frappe-ui'
 import {
   AlignLeft,
   Bell,
@@ -17,64 +27,92 @@ import {
 import { DialogDescription, DialogTitle } from 'reka-ui'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 
-import { api, useMutation } from '@/api'
+import { api, useMutation, useQuery } from '@/api'
+import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import EventAlertList from '@/apps/calendar/components/EventAlertList.vue'
+import MeetRoomPicker from '@/apps/calendar/components/MeetRoomPicker.vue'
 import MobileEventForm from '@/apps/calendar/components/mobile/MobileEventForm.vue'
+import MobileScreenHeader from '@/apps/calendar/components/mobile/MobileScreenHeader.vue'
 import EventRepeatSettingsModal from '@/apps/calendar/components/Modals/EventRepeatSettingsModal.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
+import { reportPhoneEventForm } from '@/apps/calendar/composables/phoneEventForm'
+import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { useEventDelete } from '@/apps/calendar/composables/useEventDelete'
 import { userStore } from '@/apps/calendar/stores/user'
 import type { ParticipantIdentity } from '@/apps/calendar/types/doctypes'
 import { getMeetUrl, getReorderedParticipants } from '@/apps/calendar/utils'
+import { defaultFreeBusy } from '@/apps/calendar/utils/availability'
 import { defaultCalendar, destinationOptions } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import { inUserTimeZone } from '@/apps/calendar/utils/datetime'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import { VISIBILITY_OPTIONS } from '@/apps/calendar/utils/eventOptions'
-import { formEventFields, formStart, occurrenceStart } from '@/apps/calendar/utils/eventWrite'
+import {
+  formEventFields,
+  formStart,
+  occurrenceStart,
+  type EventForm,
+} from '@/apps/calendar/utils/eventWrite'
 import { getRepeatMessage, type EventAlert } from '@/apps/calendar/utils/format'
+import {
+  draftGuests,
+  newEventTimes,
+  seatOrganizer,
+  withoutReader,
+  type CreatedEvent,
+  type NewEventDraft,
+} from '@/apps/calendar/utils/newEventDraft'
+import { notifyActions } from '@/apps/calendar/utils/notifyActions'
 import {
   isFirstOccurrence,
   scopeOptions,
   type RecurringScope,
 } from '@/apps/calendar/utils/recurringScope'
+import { MeetIcon } from '@/apps/meet'
 import { useScreenSize } from '@/composables/useScreenSize'
-import { meetLogo } from '@/platform/brand'
+import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
 const show = defineModel<boolean>()
-const { selectedEvent } = defineProps<{
+const {
+  selectedEvent,
+  createdAction,
+  askBeforeLeaving,
+  loading: loadingContext,
+} = defineProps<{
   selectedEvent: any
+  createdAction?: (created: CreatedEvent) => { label: string; onClick: () => void }
+  askBeforeLeaving?: boolean
+  loading?: boolean
 }>()
-const emit = defineEmits(['reloadEvents'])
+const emit = defineEmits<{
+  reloadEvents: []
+  created: [event: CreatedEvent]
+  afterLeave: []
+}>()
 const store = userStore()
 const user = store.userResource
 const { participantIdentities, calendars } = store
 const { isMobile } = useScreenSize()
+reportPhoneEventForm(computed(() => isMobile.value && !!show.value))
 const isNew = computed(() => !selectedEvent?.calendarEvent)
-// A saved draft: the server holds it but has sent nothing. Only a new event can become
-// one (the server refuses to turn a published event back into a draft), and saving it
-// as a draft again or publishing it are the two ways out of the modal.
+const defaultInvite = useQuery(api.meet.rooms.defaultInvite, () =>
+  show.value && isNew.value ? {} : false,
+)
+const rememberInviteRoom = useMutation(api.meet.rooms.setDefaultInvite)
+const loading = computed(
+  () =>
+    loadingContext || (show.value && isNew.value && !defaultInvite.data && !defaultInvite.error),
+)
 const isDraft = computed(() => !!selectedEvent?.calendarEvent?.isDraft)
-// Set for the length of one save: the resources read it into `draft`.
 const savingDraft = ref(false)
 
-// The lead title reads as plain bold text until you click it, so a pencil sits beside
-// it as the affordance; clicking it puts the caret in the field. Once the field has the
-// caret the hint has done its job and would only sit there restating it, so it goes.
-// Hovering the row dotted-underlines the title instead of tinting the pencil: the cue
-// belongs on the thing you are about to edit, and it stays out of the way while typing.
-// The underline colour goes through the raw token var — ink-gray-* are frappe-ui CSS
-// classes, not Tailwind palette colours, so `decoration-ink-gray-4` generates nothing
-// and the rule would silently fall back to the title's own near-black.
 const titleInput = ref<HTMLInputElement | null>(null)
 const isTitleFocused = ref(false)
-
-// --- Event initialization ---
 
 const getEventData = () => {
   if (isNew.value) return getDefaultEventData()
@@ -86,7 +124,6 @@ const getEventData = () => {
     title: ev.title || '',
     organizer: ev.organizer,
     account: ev.account,
-    // Every calendar it is on: an event on two stays on both unless the picker moves it.
     calendar_ids: ev.calendars?.map((c) => c.calendar_id) ?? [],
     isAllDay: ev.isAllDay,
     repeat: !!ev.recurrence_rule?.frequency,
@@ -99,8 +136,6 @@ const getEventData = () => {
     locations: ev.locations.map((l) => l._name),
     links: ev.links ? [...ev.links] : [],
     alerts: ev.alerts?.map(parseAlert) ?? [],
-    // True only while the server follows its defaults without spelling them out
-    // as alert rows — an empty list then means "no rows shown", not "cleared".
     followsDefaults: !!ev.use_default_alerts && !ev.alerts?.length,
     description: ev.description || '',
     participants: [...ev.participants],
@@ -109,13 +144,8 @@ const getEventData = () => {
   }
 }
 
-// How long an event runs when the end hasn't been set by hand.
 const DEFAULT_DURATION_MINUTES = 60
 
-// The calendar's default reminder, pre-filled as an ordinary row the user can
-// edit or remove (removing it means no reminder at all): ten minutes before a
-// timed event, at nine in the morning on the day of an all-day one — spelled
-// as a concrete date and time, which reads better than '9 hours after start'.
 const defaultAlert = (isAllDay: boolean, startDate: string) =>
   isAllDay
     ? {
@@ -133,72 +163,71 @@ const defaultAlert = (isAllDay: boolean, startDate: string) =>
         relative_to: 'Start',
       }
 
-// When an event on this day starts, absent a slot to put it in: the next full hour today,
-// ten in the morning on any other day.
 const defaultStartTime = (date: string) =>
   dayjs(date).isToday() ? dayjs().add(1, 'hour').startOf('hour').format('HH:mm') : '10:00'
 
-// The formats a tapped slot arrives in. The grid hands back the hour it was read
-// in — "7 am" or "07:00" — and the half hour where the tap landed in the lower
-// half of the row, which the whole-hour formats cannot parse: 'h a' against
-// "7:30 am" reads the 7 and stops.
 const SLOT_TIME_FORMATS = ['h:mm a', 'h a', 'HH:mm']
 const getDefaultEventData = () => {
-  const startTime = selectedEvent?.time
-    ? dayjs(selectedEvent.time, SLOT_TIME_FORMATS).format('HH:mm')
-    : defaultStartTime(selectedEvent.date)
+  const prefill: NewEventDraft | undefined = selectedEvent?.prefill
+  const slotDate = dayjs(selectedEvent.date).format('YYYY-MM-DD')
+  const { isAllDay, startDate, startTime, endDate, endTime } = newEventTimes(
+    prefill,
+    {
+      date: slotDate,
+      time: selectedEvent?.time
+        ? dayjs(selectedEvent.time, SLOT_TIME_FORMATS).format('HH:mm')
+        : defaultStartTime(selectedEvent.date),
+      isAllDay: selectedEvent?.isFullDay === true,
+    },
+    DEFAULT_DURATION_MINUTES,
+  )
 
-  // A new event is a timed one. Only a click in the all-day lane says otherwise — that is
-  // the reader pointing at the all-day row, not the absence of a time: a month cell and the
-  // New Event button carry no time either, and neither is a statement that the event runs
-  // all day. Off by default, and a switch away when it isn't.
-  const isAllDay = selectedEvent?.isFullDay === true
-
-  // Shared calendars are never writable, so the default is always the account's own.
   const calendar = defaultCalendar(calendars.data)
   const identity = store.organizerIdentity
+  const guests = withoutReader(draftGuests(prefill), ownAddresses())
   return {
-    title: '',
+    title: prefill?.title ?? '',
     organizer: identity?.email,
     account: store.accountId,
-    // Empty until the list has loaded, and then the server puts it in the default.
     calendar_ids: [calendar?.id].filter(Boolean),
     isAllDay,
     repeat: false,
-    startDate: dayjs(selectedEvent.date).format('YYYY-MM-DD'),
+    startDate,
     startTime,
-    endDate: dayjs(selectedEvent.date).format('YYYY-MM-DD'),
-    endTime: dayjs(startTime, 'HH:mm').add(DEFAULT_DURATION_MINUTES, 'minute').format('HH:mm'),
+    endDate,
+    endTime,
     locations: [],
-    links: [],
-    alerts: [defaultAlert(isAllDay, dayjs(selectedEvent.date).format('YYYY-MM-DD'))],
+    links: defaultInvite.data?.meeting_url
+      ? [{ href: defaultInvite.data.meeting_url, content_type: 'text/html' }]
+      : [],
+    alerts: [defaultAlert(isAllDay, startDate)],
     followsDefaults: false,
     description: '',
-    free_busy_status: 'Busy',
+    free_busy_status: defaultFreeBusy(isAllDay),
     privacy: 'Public',
-    participants: identity ? [organizerParticipant(identity)] : [],
+    participants: identity ? seatOrganizer(guests, organizerParticipant(identity)) : guests,
     recurrence_rule: {},
     addMeetLink: false,
   }
 }
 
-// The organizer row of a new event: the participant identity the store picked, which
-// can differ from the login user. Without one the event has no organizer at all.
+const ownAddresses = () =>
+  [...(store.identities.data ?? []), ...(store.participantIdentities.data ?? [])].map(
+    (identity) => identity.email,
+  )
+
 const organizerParticipant = (identity: ParticipantIdentity) => ({
   email: identity.email,
   user_image: user.data.user_image,
   _name: identity._name || user.data.full_name,
   participation_status: 'ACCEPTED',
 })
-const event = reactive({})
+const event = reactive<EventForm & { account?: string; repeat?: boolean; addMeetLink?: boolean }>(
+  {},
+)
 let originalParams: Record<string, unknown> = {}
 
-// A new event cannot be saved, or kept as a draft, without an organizer, and only an
-// identity the account can both send from and attend as provides one (see the store).
-// Editing keeps the organizer the event already has.
 const missingOrganizer = computed(() => isNew.value && !event.organizer)
-
-// --- Computed params ---
 
 const startsAt = computed(() => formStart(event))
 const endsAt = computed(() => dayjs(`${event.endDate}T${event.isAllDay ? '00:00' : event.endTime}`))
@@ -208,6 +237,13 @@ const isDateTimeValid = computed(() => {
   if (!startsAt.value.isValid() || !endsAt.value.isValid()) return false
   if (event.isAllDay) return !endsAt.value.isBefore(startsAt.value, 'day')
   return endsAt.value.isAfter(startsAt.value)
+})
+const { conflicts } = useAvailability({
+  form: () => event,
+  account: () => event.account,
+  uid: () => selectedEvent?.calendarEvent?.uid,
+  calendars: () => calendars.data,
+  ownEmails: ownAddresses,
 })
 const participants = computed(() =>
   getReorderedParticipants(
@@ -226,17 +262,11 @@ const patch = computed(() => {
       JSON.stringify(current[k]) !== JSON.stringify(originalParams[k]) ? [[k, current[k]]] : [],
     ),
   )
-  // A changed start is a wall clock in the viewer's zone; without the zone alongside it the
-  // server would reinterpret those numbers in the event's stored zone.
   if ('start' in changed && !('time_zone' in changed))
     changed.time_zone = eventParams.value.time_zone
-  // Alert edits must also switch a defaults-following event off useDefaultAlerts,
-  // or the server would keep overriding them with the calendar's defaults.
   if ('alerts' in changed) changed.use_default_alerts = false
   return changed
 })
-
-// --- Helpers ---
 
 const parseAlert = (a: any) => {
   if (a.type === 'AbsoluteTrigger')
@@ -265,10 +295,6 @@ const hasMeetLink = (ev: any) =>
   (ev?.links || []).some((link: any) => link?.href?.includes('/meet/')) ||
   !!ev?.description?.includes('/meet/')
 
-// Prefer the sanitized same-origin path, but fall back to the raw URL so events
-// whose Meet link lives on another origin (e.g. created against a different site
-// URL) still get a Join affordance — the same link is already clickable in the
-// detail card's description.
 const meetUrl = computed(() => {
   const href =
     event.links?.find((item: any) => item?.href?.includes('/meet/'))?.href ||
@@ -276,12 +302,50 @@ const meetUrl = computed(() => {
   if (!href) return ''
   return getMeetUrl(href) || href.replace(/\W+$/, '')
 })
+const removeMeetLink = () => {
+  event.links = event.links?.filter(
+    (link) => typeof link.href !== 'string' || !link.href.includes('/meet/'),
+  )
+}
+const inviteRooms = computed<NonNullable<typeof defaultInvite.data>['rooms']>((previous) =>
+  show.value ? (isNew.value ? (defaultInvite.data?.rooms ?? []) : []) : (previous ?? []),
+)
+const meetAddress = (url: string) => url.match(/\/meet\/[^/?#]+/)?.[0].slice(1)
+const useRoom = (url: string) => {
+  removeMeetLink()
+  event.addMeetLink = false
+  event.links = [...(event.links || []), { href: url, content_type: 'text/html' }]
+}
+const useNewRoom = () => {
+  removeMeetLink()
+  event.addMeetLink = true
+}
+const setMeet = (on: boolean) => {
+  if (!on) {
+    if (isNew.value) removeMeetLink()
+    event.addMeetLink = false
+    return
+  }
+  const url = defaultInvite.data?.meeting_url
+  if (isNew.value && url) useRoom(url)
+  else event.addMeetLink = true
+}
+const pickInviteRoom = (url: string | null) => {
+  if (url === null) {
+    useNewRoom()
+    void rememberInviteRoom.run({ room: null }).catch(() => {})
+    return
+  }
+  const room = inviteRooms.value.find((option) => option.meeting_url === url)
+  if (!room) return
+  useRoom(url)
+  void rememberInviteRoom.run({ room: room.room }).catch(() => {})
+}
+const roomChoiceLabel = computed(() => meetAddress(meetUrl.value) || __('New link'))
 const joinMeet = () => {
   if (meetUrl.value) window.open(meetUrl.value, '_blank', 'noopener')
 }
 
-// Toggling Meet on an existing event isn't part of eventParams/patch, so it
-// must count as a pending change on its own (both for Save and for submit).
 const pendingMeetAttach = computed(
   () => !isNew.value && event.addMeetLink && !hasMeetLink(selectedEvent?.calendarEvent),
 )
@@ -295,31 +359,45 @@ const meetLinkDisplay = computed(() =>
     : '',
 )
 
-// --- Watchers ---
-
-// Moving the start drags the end along, keeping the gap the user set. A gap that
-// hasn't been set — or one the start has overtaken — falls back to the default.
-let previousStart = null
+let previousStart: { date?: string; time?: string } | null = null
+const formOpen = computed(() => !!show.value && !loading.value)
+watch(
+  formOpen,
+  (val) => {
+    if (!val) return
+    Object.assign(event, getEventData())
+    previousStart = {
+      date: event.startDate,
+      time: event.startTime,
+    }
+    originalParams = JSON.parse(JSON.stringify(eventParams.value))
+  },
+  { immediate: true },
+)
+watch(loading, (now, before) => {
+  if (before && !now && show.value && isNew.value && !isMobile.value)
+    void nextTick(() => {
+      titleInput.value?.focus()
+      titleInput.value?.select()
+    })
+})
 watch(show, (val) => {
-  if (!val) return
-  Object.assign(event, getEventData())
-  // Reopening the same event leaves the start untouched, so the watcher below
-  // won't fire — seed the baseline here or the first edit has nothing to move from.
-  previousStart = {
-    date: event.startDate,
-    time: event.startTime,
-  }
-  originalParams = JSON.parse(JSON.stringify(eventParams.value))
+  if (!val && isMobile.value) void nextTick(() => emit('afterLeave'))
 })
 
-// Identities can land after the modal opened; give the new event its organizer then,
-// ahead of any attendee already added.
 watch(
   () => store.organizerIdentity,
   (identity) => {
     if (!show.value || !identity || !isNew.value || event.organizer) return
     event.organizer = identity.email
-    event.participants = [organizerParticipant(identity), ...(event.participants ?? [])]
+    event.participants = seatOrganizer(event.participants ?? [], organizerParticipant(identity))
+  },
+)
+watch(
+  () => ownAddresses().join(),
+  () => {
+    if (!show.value || !isNew.value) return
+    event.participants = withoutReader(event.participants ?? [], ownAddresses(), event.organizer)
   },
 )
 watch(
@@ -333,7 +411,6 @@ watch(
     if (!previous?.date || !startDate) return
     if (previous.date === startDate && previous.time === startTime) return
 
-    // An untouched default reminder follows the event to its new day.
     if (
       event.isAllDay &&
       event.alerts?.length === 1 &&
@@ -379,8 +456,6 @@ const addLocation = async () => {
   inputs?.[inputs.length - 1]?.focus()
 }
 
-// With a rule applied the row is an entry point to the settings — unchecking
-// only happens through Remove Repeat in the modal.
 const toggleRepeat = () => {
   if (event.recurrence_rule?.frequency) {
     showRepeatSettings.value = true
@@ -391,19 +466,13 @@ const toggleRepeat = () => {
   else event.recurrence_rule = {}
 }
 
-// One size for every glyph in the field column, so a row is found by its label
-// rather than by how big its icon happens to draw. 16 rather than the 18 the
-// column carried: at 18 the boxy glyphs — the calendar, the briefcase — filled
-// their frame corner to corner and read a size above the round ones beside them.
 const FIELD_ICON_SIZE = 16
 
-// The picker names a calendar as `account|id`; the event holds the two apart.
 const eventCalendar = computed({
   get: () => event.calendar_ids?.[0] && `${event.account}|${event.calendar_ids[0]}`,
   set: (name: string) => (event.calendar_ids = [name.split('|')[1]]),
 })
 
-// Only the calendars it can go on — its own account's writable ones — and the one it is on.
 const eventCalendarOptions = computed(() =>
   destinationOptions(store.calendarOptions, eventCalendar.value).filter(
     (option) => option.account === event.account,
@@ -415,8 +484,15 @@ const repeatLabel = computed(() => {
   return __('Repeats {0}', [message.charAt(0).toLowerCase() + message.slice(1)])
 })
 
-// --- Save logic ---
-
+const announceCreated = (result: unknown) => {
+  if (savingDraft.value) return
+  emit('created', createdEvent(result))
+}
+const createdEvent = (result: unknown): CreatedEvent => ({
+  id: createdId(result),
+  account: event.account ?? '',
+  date: event.startDate ?? '',
+})
 const handleSuccess = () => {
   show.value = false
   emit('reloadEvents')
@@ -436,6 +512,7 @@ async function createEventSubmit({ sendEmail }: { sendEmail: boolean }) {
       sendEmail,
     }),
   )
+  announceCreated(result)
   handleSuccess()
   return result
 }
@@ -448,21 +525,14 @@ async function createMeetEventSubmit({ sendEmail }: { sendEmail: boolean }) {
     ...eventParams.value,
     send_scheduling_messages: sendEmail,
   })
+  announceCreated(result)
   handleSuccess()
   return result
 }
 
-// One occurrence's override keeps the series' zone. An occurrence is keyed by the start it was
-// expanded at, and a zone in the patch makes the server re-key it into that zone while the
-// override stays under the old key — the two stop matching, and the occurrence is left with
-// nothing the series says about it. So the edited wall clock is converted into the event's own
-// zone and the zone itself is not sent.
 const instancePatch = computed(() => {
-  // Nor its calendars: an override can't move one occurrence to another calendar.
   const { time_zone: zone, calendar_ids: _, ...rest } = patch.value
   const eventZone = selectedEvent.calendarEvent?.time_zone
-  // An all-day start is a date, held and shown in the event's own terms — there is no viewer
-  // clock to translate, and translating anyway moves the occurrence off its day.
   if (!('start' in rest) || !eventZone || !dayjs?.tz || event.isAllDay) return rest
   return {
     ...rest,
@@ -492,9 +562,6 @@ async function editEventInstanceSubmit({ sendEmail }: { sendEmail: boolean }) {
   return result
 }
 
-// "This and following" is neither of the other two writes: JSCalendar can say "this date" or
-// "the series" and nothing in between, so the server cuts the series in two and this edit
-// starts the second half.
 const splitSeries = useMutation(api.calendar.events.splitSeries, {
   silent: true,
 })
@@ -538,8 +605,6 @@ const createMeetLink = useMutation(api.meet.rooms.createLink, {
   silent: true,
 })
 
-// How far the save reaches. A one-off event is its own series, so nothing asks and nothing
-// else reads this.
 const editScope = ref<RecurringScope>('series')
 const submitEvent = (sendEmail: boolean) => {
   const recurring = !!selectedEvent.calendarEvent?.recurrence_id
@@ -567,12 +632,8 @@ const submitEvent = (sendEmail: boolean) => {
           success: __('Event updated'),
         }
 
-  // Attaching a Meet link to an existing event: mint the room first, then send the
-  // regular update with the link included (creation bundles this server-side).
   const attachMeetLink = pendingMeetAttach.value
   const submit = async () => {
-    // A failed update leaves the minted room in event.links only — reuse it on
-    // retry rather than creating an orphaned duplicate.
     const alreadyMinted = (event.links || []).some((l: any) => l?.href?.includes('/meet/'))
     if (attachMeetLink && !alreadyMinted) {
       const { meeting_url } = await createMeetLink.run({
@@ -591,9 +652,17 @@ const submitEvent = (sendEmail: boolean) => {
       sendEmail,
     })
   }
+  const offer = isNew.value && createdAction
+  const account = event.account ?? ''
+  const date = event.startDate ?? ''
   toast.promise(submit(), {
     ...messages,
-    // The refusal's own message, as the request layer shows it for a non-silent call.
+    ...(offer && {
+      success: (result: unknown) => ({
+        message: messages.success,
+        action: offer({ account, date, id: createdId(result) }),
+      }),
+    }),
     error: (error: unknown) =>
       (error instanceof TransportError && error.type !== 'NetworkError'
         ? __(error.message)
@@ -602,31 +671,23 @@ const submitEvent = (sendEmail: boolean) => {
   showNotifyParticipantsModal.value = false
 }
 
-// --- Leaving the modal ---
-//
-// Draft is not a button; it is what happens when you leave without sending,
-// the way mail's compose keeps what you typed. Cancel means "throw this away"
-// and asks first only if there is something to throw away — and the question it
-// asks carries the draft as an answer, which on a phone is the only place the
-// offer is made at all: there is no ✕ there, and no Save split. ✕, Escape and a
-// click outside mean "keep": a new event or a draft is saved as a draft with
-// a toast that can undo it. A published event cannot go back to being a
-// draft, so unsent edits there get the same question Cancel asks.
+const createdId = (result: unknown) =>
+  typeof result === 'string'
+    ? result
+    : result && typeof result === 'object' && 'event_id' in result
+      ? String(result.event_id)
+      : ''
 
 const isDirty = computed(() => Object.keys(patch.value).length > 0 || pendingMeetAttach.value)
 const showDiscardModal = ref(false)
 const cancel = () => {
-  if (isDirty.value) showDiscardModal.value = true
+  if (!loading.value && isDirty.value) showDiscardModal.value = true
   else show.value = false
 }
 
-// The draft is only ever offered where it can actually be written: a published event
-// cannot go back to being one, and without an organizer there is nothing to save it as.
 const canKeepAsDraft = computed(() => canSaveDraft.value && !missingOrganizer.value)
 const saveDraftFromDiscard = () => {
   showDiscardModal.value = false
-  // Puts the question back up itself when the dates don't hold, so this closing it first
-  // is not the last word.
   saveDraftAndLeave()
 }
 const discardChanges = () => {
@@ -634,11 +695,11 @@ const discardChanges = () => {
   show.value = false
 }
 const leave = () => {
-  if (!isDirty.value) {
+  if (loading.value || !isDirty.value) {
     show.value = false
     return
   }
-  if (canSaveDraft.value && !missingOrganizer.value) saveDraftAndLeave()
+  if (canKeepAsDraft.value && !askBeforeLeaving) saveDraftAndLeave()
   else showDiscardModal.value = true
 }
 const discardDraft = useMutation(api.calendar.events.delete, {
@@ -657,15 +718,12 @@ async function discardDraftSubmit(input: { id: string; account: string }) {
 }
 const saveDraftAndLeave = async () => {
   if (!isDateTimeValid.value) {
-    // Nothing the server would keep; the form's own validation says why.
     showDiscardModal.value = true
     return
   }
   savingDraft.value = true
-  // Read before the save closes the form: the undo outlives it.
   const account = event.account
   try {
-    // The plain create/update: a draft has no Meet room and no per-instance edit.
     const result = await (isNew.value ? createEventSubmit : editEventSubmit)({
       sendEmail: false,
     })
@@ -710,24 +768,18 @@ const shouldShowRecurringEventModal = computed(
     !Object.keys(patch.value).includes('recurrence_rule'),
 )
 
-// --- Alerts ---
-
-// Touching the alert UI is a choice about reminders: from here on an empty
-// list means cleared, not "still following the calendar's defaults".
 const addAlert = (alert: EventAlert) => {
   event.followsDefaults = false
   event.alerts.push(alert)
 }
 
-// The phone's alert picker replaces a row outright, or drops it: same statement as
-// addAlert's, about a list it rewrites rather than appends to.
 const setAlerts = (alerts: EventAlert[]) => {
   event.followsDefaults = false
   event.alerts = alerts
 }
 const addAlertOptions = computed(() => [
   {
-    label: __('Relative to Event'),
+    label: __('Relative to event'),
     onClick: () =>
       addAlert({
         type: 'OffsetTrigger',
@@ -739,7 +791,7 @@ const addAlertOptions = computed(() => [
       }),
   },
   {
-    label: __('On Specific Date'),
+    label: __('On specific date'),
     onClick: () =>
       addAlert({
         type: 'AbsoluteTrigger',
@@ -750,32 +802,19 @@ const addAlertOptions = computed(() => [
   },
 ])
 
-// Flipping All Day swaps an untouched default reminder for the other mode's;
-// a reminder the user has edited is theirs and stays put.
 const setAllDay = (isAllDay: boolean) => {
   const untouched =
     event.alerts?.length === 1 &&
     JSON.stringify(event.alerts[0]) ===
       JSON.stringify(defaultAlert(event.isAllDay, event.startDate))
+  if (isNew.value && event.free_busy_status === defaultFreeBusy(event.isAllDay))
+    event.free_busy_status = defaultFreeBusy(isAllDay)
   event.isAllDay = isAllDay
   if (untouched) event.alerts = [defaultAlert(isAllDay, event.startDate)]
 
-  // A saved all-day event carries midnight at both ends of the same day: its duration counts
-  // whole days, so taking the exclusive last day off the end lands it back on the start. As a
-  // timed event that is a zero-length range, which the form won't save — and the reader is left
-  // with a disabled Save and nothing saying why. Give it the slot a new event on that day would
-  // get; the end follows an hour later, dragged along by the start watcher (the gap it reads is
-  // zero, so it falls back to the default duration). A range that already spans days is a real
-  // one and keeps its own hours.
   if (!isAllDay && !endsAt.value.isAfter(startsAt.value))
     event.startTime = defaultStartTime(event.startDate)
 }
-
-// --- Delete ---
-//
-// Only a saved event has something to delete; a new one is thrown away by
-// Cancel. Deleting leaves straight away — there is nothing left to keep, so
-// the unsaved-changes question would be noise.
 
 const {
   deleteOption,
@@ -795,8 +834,6 @@ const {
 )
 const eventOptions = computed(() => [deleteOption.value])
 
-// --- Dialog options ---
-
 const isSaving = computed(
   () =>
     createEvent.isPending ||
@@ -808,19 +845,11 @@ const isSaving = computed(
 const disableSave = computed(() => {
   if (isSaving.value || missingOrganizer.value) return true
   if (!isDateTimeValid.value) return true
-  // Publishing a draft is a change in itself, even with nothing else edited.
   if (isDraft.value) return false
   if (!isNew.value && !Object.keys(patch.value).length && !pendingMeetAttach.value) return true
   return false
 })
 
-// The primary always reads "Save": whether anything is sent is the next
-// question, asked by the Notify Participants prompt behind it, and a button
-// that already said "Send" made that prompt look like a second one.
-//
-// A new event or a draft can also be kept as a draft — the split beside the
-// primary, as mail's compose has it; a published event cannot go back to
-// being one, so it gets a plain button.
 const canSaveDraft = computed(() => isNew.value || isDraft.value)
 const draftOptions = computed(() => [
   {
@@ -831,13 +860,11 @@ const draftOptions = computed(() => [
 ])
 const handleSaveClick = () => {
   if (shouldShowRecurringEventModal.value) return (showRecurringEventModal.value = true)
-  // Nothing to ask, so nothing may be left over from the last time it was asked: an answer
-  // standing from an earlier event would send this one's edit somewhere it never chose.
   editScope.value = 'series'
   handleSave()
 }
 const dialogTitle = computed(() =>
-  isNew.value ? __('New Event') : isDraft.value ? __('Edit Draft') : __('Edit Event'),
+  isNew.value ? __('New event') : isDraft.value ? __('Edit draft') : __('Edit event'),
 )
 const AVAILABILITY_OPTIONS = [
   {
@@ -850,7 +877,7 @@ const AVAILABILITY_OPTIONS = [
   },
 ]
 const showNotifyParticipantsOptions = computed(() => ({
-  title: __('Notify Participants'),
+  title: __('Notify participants'),
   icon: 'lucide-bell',
   message:
     isNew.value || isDraft.value
@@ -864,13 +891,23 @@ const DISCARD_MODAL_OPTIONS = computed(() => ({
     ? __('This event has not been saved and will be lost')
     : __('Your unsaved edits to this event will be lost.'),
 }))
+const discardActions = computed((): DialogAction[] => [
+  ...(canKeepAsDraft.value
+    ? [{ label: __('Save as draft'), variant: 'solid' as const, onClick: saveDraftFromDiscard }]
+    : isMobile.value
+      ? []
+      : [{ label: __('Keep editing'), onClick: () => void (showDiscardModal.value = false) }]),
+  {
+    label: __('Discard'),
+    variant: 'subtle' as const,
+    theme: 'red' as const,
+    onClick: discardChanges,
+  },
+])
 const recurringScopeModalProps = computed(() => ({
   title: __('Update repeating event'),
-  // At the head of a series "this and following" reaches exactly what "all events"
-  // reaches, so the list does not ask the same question twice.
   options: scopeOptions({
     isFirst: isFirstOccurrence(selectedEvent?.calendarEvent),
-    // An occurrence can't sit on a calendar its series is not on, so a move takes more than one.
     unavailable: 'calendar_ids' in patch.value ? ['instance'] : [],
   }),
   confirmLabel: __('Update'),
@@ -879,25 +916,34 @@ const recurringScopeModalProps = computed(() => ({
 </script>
 
 <template>
-  <!-- Two trees rather than one restyled, as useScreenSize has it: the phone's form is a
-	     screen with its own header and its own pickers, not this dialog at 390px. Everything
-	     behind both — the form state, the save path, the modals below — is this component's,
-	     so the two presentations cannot drift apart on what saving an event means. -->
   <Dialog
     v-if="!isMobile"
     :open="show"
     size="4xl"
     bare
     @update:open="(open) => (open ? (show = true) : leave())"
+    @after-leave="emit('afterLeave')"
   >
     <template #default>
       <DialogDescription class="sr-only">
         {{ isNew ? __('Create a calendar event.') : __('Edit this calendar event.') }}
       </DialogDescription>
-      <!-- On a phone the dialog is the screen: 85vh of a 4xl box left the form in
-			     a letterbox with its own scrollbar inside the page's. -->
-      <div class="flex max-h-[85vh] flex-col text-ink-gray-8 max-sm:h-dvh max-sm:max-h-none">
-        <!-- header -->
+      <div v-if="loading" class="flex h-96 flex-col text-ink-gray-8">
+        <div class="flex items-center border-b px-6 py-4">
+          <DialogTitle class="text-md font-semibold">{{ dialogTitle }}</DialogTitle>
+          <Button variant="ghost" class="ml-auto" :aria-label="__('Close')" @click="leave">
+            <template #icon><X :size="18" class="icon text-ink-gray-5" /></template>
+          </Button>
+        </div>
+        <div
+          class="flex flex-1 items-center justify-center"
+          role="status"
+          :aria-label="__('Loading')"
+        >
+          <LoadingIndicator class="size-5 text-ink-gray-5" />
+        </div>
+      </div>
+      <div v-else class="flex max-h-[85vh] flex-col text-ink-gray-8 max-sm:h-dvh max-sm:max-h-none">
         <div class="flex items-center border-b px-6 py-4">
           <DialogTitle class="text-md font-semibold">{{ dialogTitle }}</DialogTitle>
           <div class="ml-auto flex items-center gap-1">
@@ -914,28 +960,8 @@ const recurringScopeModalProps = computed(() => ({
           </div>
         </div>
 
-        <!-- Two columns become one below sm: at 390px the participants column left
-				     the details column too narrow to put a label and its field on the same
-				     line, and every row wrapped to one word deep. Stacked, the form keeps
-				     its order — details, then who is coming — and the whole thing scrolls
-				     as one surface rather than two side by side. -->
         <div class="flex min-h-0 flex-1 max-sm:flex-col max-sm:overflow-y-auto">
-          <!-- left: event details -->
           <div class="min-w-0 flex-1 overflow-y-auto px-6 py-5">
-            <!-- lead title. The field sizes to its own text — a mirror span shares
-						     the grid cell and sets the width — so the pencil sits against the
-						     title instead of adrift at the column's edge. The mirror falls back
-						     to the placeholder so an empty title still leaves something to read,
-						     and max-w-full keeps a long one inside the column, where the input
-						     scrolls internally as it did at full width. The click is on the row
-						     rather than its two children, which is what makes the gap between
-						     title and pencil live rather than dead space — and the row runs the
-						     width of the column, so the whole line answers, not just the words:
-						     an empty title is a short word to aim at, and the line beside it read
-						     as dead. The underline still only spans the title, since it is the
-						     input that carries it and the input is only as wide as its text. The
-						     pb sits on a wrapper so the band below the title stays outside the
-						     target. -->
             <div class="pb-4">
               <div
                 class="group flex w-full items-center gap-2"
@@ -945,7 +971,7 @@ const recurringScopeModalProps = computed(() => ({
                 <div class="grid min-w-0 max-w-full">
                   <span
                     aria-hidden="true"
-                    class="invisible col-start-1 row-start-1 whitespace-pre text-xl font-semibold tracking-tight"
+                    class="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre text-xl font-semibold tracking-tight"
                     >{{ event.title || __('Add title') }}</span
                   >
                   <input
@@ -970,16 +996,15 @@ const recurringScopeModalProps = computed(() => ({
               </div>
             </div>
 
-            <!-- date & time — one grouped card -->
             <div class="rounded-7 border border-outline-gray-2">
               <div class="flex items-center gap-3 border-b px-3.5 py-3">
                 <Clock :size="FIELD_ICON_SIZE" class="icon shrink-0 text-ink-gray-5" />
                 <span class="flex-1 text-base font-medium">
-                  {{ __('Date & Time') }}
+                  {{ __('Date & time') }}
                 </span>
                 <FormControl
                   :model-value="event.isAllDay"
-                  :label="__('All Day')"
+                  :label="__('All day')"
                   type="checkbox"
                   class="dark:[&_input:not(:checked)]:bg-surface-gray-2"
                   @update:model-value="setAllDay"
@@ -990,9 +1015,6 @@ const recurringScopeModalProps = computed(() => ({
                   <label class="block text-xs text-ink-gray-5">
                     {{ __('Starts') }}
                   </label>
-                  <!-- 7:6, the ratio of what the two actually need: "2026-09-08" and
-									     "12:45 AM" against the same chevron and padding either side. An even
-									     split clipped the date; 3:2 clipped the time to "12:45 AN". -->
                   <div class="flex gap-2">
                     <FormControl
                       v-model="event.startDate"
@@ -1036,6 +1058,7 @@ const recurringScopeModalProps = computed(() => ({
                   </div>
                 </div>
               </div>
+              <ConflictNote v-if="conflicts.length" :conflicts="conflicts" class="px-3.5 pb-2" />
               <div class="px-3.5 pb-3.5">
                 <div
                   class="group -mx-1.5 flex cursor-pointer items-center gap-2 rounded-6 px-1.5 py-1.5 hover:bg-surface-gray-2"
@@ -1053,12 +1076,39 @@ const recurringScopeModalProps = computed(() => ({
               </div>
             </div>
 
-            <!-- meet link -->
             <div
               class="mt-4 flex items-center gap-3 rounded-6 border border-outline-gray-2 px-3.5 py-3"
             >
-              <template v-if="meetUrl">
-                <img :src="meetLogo" :alt="__('Frappe Meet')" class="size-7 shrink-0" />
+              <template v-if="isNew && inviteRooms.length && (meetUrl || event.addMeetLink)">
+                <MeetIcon class="size-6 shrink-0 text-[#E54E17]" />
+                <div class="flex min-w-0 flex-1 items-center gap-1">
+                  <span class="sr-only">{{ __('Frappe Meet') }}</span>
+                  <div class="-ms-2 min-w-0">
+                    <MeetRoomPicker
+                      :label="roomChoiceLabel"
+                      :url="meetUrl"
+                      :rooms="inviteRooms"
+                      @pick="pickInviteRoom"
+                    />
+                  </div>
+                  <Button
+                    v-if="meetUrl"
+                    variant="ghost"
+                    class="shrink-0"
+                    :tooltip="__('Copy Frappe Meet link')"
+                    @click="copyMeetLink"
+                  >
+                    <template #icon><Copy :size="14" class="icon text-ink-gray-5" /></template>
+                  </Button>
+                </div>
+                <Switch
+                  :model-value="true"
+                  :aria-label="__('Frappe Meet video call')"
+                  @update:model-value="setMeet"
+                />
+              </template>
+              <template v-else-if="meetUrl">
+                <MeetIcon class="size-6 shrink-0 text-[#E54E17]" />
                 <div class="min-w-0 flex-1">
                   <div class="text-sm font-medium text-ink-gray-8 mb-0.5">
                     {{ __('Frappe Meet') }}
@@ -1073,16 +1123,27 @@ const recurringScopeModalProps = computed(() => ({
                   <template #icon><Copy :size="14" class="icon text-ink-gray-5" /></template>
                 </Button>
                 <Button :label="__('Join')" @click="joinMeet" />
+                <Switch
+                  v-if="isNew"
+                  :model-value="true"
+                  :aria-label="__('Frappe Meet video call')"
+                  @update:model-value="setMeet"
+                />
               </template>
               <template v-else>
-                <img :src="meetLogo" :alt="__('Frappe Meet')" class="size-[18px] shrink-0" />
-                <span class="flex-1 text-base">{{ __('Add Frappe Meet video call') }}</span>
-                <Switch v-model="event.addMeetLink" />
+                <MeetIcon class="size-6 shrink-0 text-[#E54E17]" />
+                <span class="flex-1 text-base leading-7">{{
+                  __('Add Frappe Meet video call')
+                }}</span>
+                <Switch
+                  :model-value="event.addMeetLink"
+                  :aria-label="__('Frappe Meet video call')"
+                  @update:model-value="setMeet"
+                />
               </template>
             </div>
 
             <div class="mt-4 flex flex-col gap-4">
-              <!-- locations -->
               <div class="flex gap-3">
                 <MapPin
                   :size="FIELD_ICON_SIZE"
@@ -1107,13 +1168,12 @@ const recurringScopeModalProps = computed(() => ({
                   </div>
                   <Button
                     v-if="(event.locations?.length ?? 0) < 3"
-                    :label="__('Add Location')"
+                    :label="__('Add location')"
                     @click="addLocation"
                   />
                 </div>
               </div>
 
-              <!-- alerts -->
               <div class="flex gap-3">
                 <Bell
                   :size="FIELD_ICON_SIZE"
@@ -1124,14 +1184,12 @@ const recurringScopeModalProps = computed(() => ({
                   <EventAlertList v-model:alerts="event.alerts" />
                   <Dropdown
                     v-if="event.alerts?.length < 3"
-                    :button="{ label: __('Add Alert') }"
+                    :button="{ label: __('Add alert') }"
                     :options="addAlertOptions"
                   />
                 </div>
               </div>
 
-              <!-- calendar -->
-              <!-- Only where there is a choice: with one calendar the row would name it and do nothing. -->
               <div v-if="eventCalendarOptions.length > 1" class="flex gap-3">
                 <CalendarDays :size="FIELD_ICON_SIZE" class="icon mt-7 shrink-0 text-ink-gray-5" />
                 <FormControl
@@ -1150,7 +1208,6 @@ const recurringScopeModalProps = computed(() => ({
                 </FormControl>
               </div>
 
-              <!-- availability & visibility -->
               <div class="flex gap-3">
                 <Briefcase :size="FIELD_ICON_SIZE" class="icon mt-7 shrink-0 text-ink-gray-5" />
                 <div class="flex min-w-0 flex-1 gap-3">
@@ -1171,7 +1228,6 @@ const recurringScopeModalProps = computed(() => ({
                 </div>
               </div>
 
-              <!-- description -->
               <div class="flex gap-3">
                 <AlignLeft :size="FIELD_ICON_SIZE" class="icon mt-7 shrink-0 text-ink-gray-5" />
                 <FormControl
@@ -1185,7 +1241,6 @@ const recurringScopeModalProps = computed(() => ({
             </div>
           </div>
 
-          <!-- right: guests rail -->
           <div
             class="w-[300px] shrink-0 overflow-y-auto border-l px-5 py-5 max-sm:w-full max-sm:overflow-visible max-sm:border-l-0 max-sm:border-t"
           >
@@ -1203,12 +1258,8 @@ const recurringScopeModalProps = computed(() => ({
           </div>
         </div>
 
-        <!-- footer -->
         <div class="flex justify-end gap-2 border-t px-6 py-3.5">
           <Button :label="__('Cancel')" variant="outline" @click="cancel" />
-          <!-- Split button, as mail's compose: one pill, the 1px gap shows the
-					     footer background as the divider. The tooltip sits on the wrapper:
-					     a disabled button doesn't get the hover events it would need. -->
           <Tooltip
             :text="
               __(
@@ -1217,7 +1268,6 @@ const recurringScopeModalProps = computed(() => ({
             "
             :disabled="!missingOrganizer"
           >
-            <!-- One pill, Save and its menu parted by a faint line inside it. -->
             <div class="flex items-center">
               <Button
                 :label="__('Save')"
@@ -1243,6 +1293,12 @@ const recurringScopeModalProps = computed(() => ({
       </div>
     </template>
   </Dialog>
+  <div v-else-if="show && loading" class="fixed inset-0 z-30 flex flex-col bg-surface-base">
+    <MobileScreenHeader :title="dialogTitle" @leave="cancel" />
+    <div class="flex flex-1 items-center justify-center" role="status" :aria-label="__('Loading')">
+      <LoadingIndicator class="size-5 text-ink-gray-5" />
+    </div>
+  </div>
   <MobileEventForm
     v-else-if="show"
     v-model:calendar="eventCalendar"
@@ -1251,15 +1307,20 @@ const recurringScopeModalProps = computed(() => ({
     :is-new="isNew"
     :disable-save="disableSave"
     :participants="participants"
+    :conflicts="conflicts"
     :calendar-choices="eventCalendarOptions"
     :meet-url="meetUrl"
     :meet-link-display="meetLinkDisplay"
+    :invite-rooms="inviteRooms"
+    :room-choice-label="roomChoiceLabel"
+    @pick-invite-room="pickInviteRoom"
     @cancel="cancel"
     @save="handleSaveClick"
     @toggle-repeat="toggleRepeat"
     @set-all-day="setAllDay"
     @set-alerts="setAlerts"
     @join-meet="joinMeet"
+    @set-meet="setMeet"
   />
   <EventRepeatSettingsModal
     v-if="event?.startDate"
@@ -1268,25 +1329,11 @@ const recurringScopeModalProps = computed(() => ({
     :r-rule="event?.recurrence_rule"
     @update-recurrence-rule="(val) => (event.recurrence_rule = val)"
   />
-  <Dialog v-model:open="showDiscardModal" v-bind="DISCARD_MODAL_OPTIONS">
-    <template #actions>
-      <!-- Two answers: keep what was typed, or throw it away. Keeping it means the
-			     draft where there can be one, and only otherwise means staying in the form —
-			     "Keep editing" beside "Save as draft" offered the same thing twice, and the
-			     dialog's ✕ is already the way back. Stacked on a phone, where two buttons in
-			     a row leave each too narrow to read; least destructive first either way. -->
-      <div class="flex justify-end gap-2 max-sm:flex-col">
-        <Button
-          v-if="canKeepAsDraft"
-          :label="__('Save as draft')"
-          variant="solid"
-          @click="saveDraftFromDiscard"
-        />
-        <Button v-else :label="__('Keep editing')" @click="showDiscardModal = false" />
-        <Button :label="__('Discard')" variant="subtle" theme="red" @click="discardChanges" />
-      </div>
-    </template>
-  </Dialog>
+  <AdaptiveDialog
+    v-model:open="showDiscardModal"
+    v-bind="DISCARD_MODAL_OPTIONS"
+    :actions="discardActions"
+  />
   <RecurringScopeModal
     v-model="showRecurringEventModal"
     v-bind="recurringScopeModalProps"
@@ -1297,28 +1344,14 @@ const recurringScopeModalProps = computed(() => ({
     v-bind="deleteScopeModalProps"
     @confirm="deleteScope"
   />
-  <Dialog v-model:open="showNotifyDeleteModal" v-bind="NOTIFY_DELETE_OPTIONS">
-    <template #actions>
-      <div class="flex justify-end space-x-2">
-        <Button variant="outline" @click="pendingDelete?.(false)">
-          {{ __('Skip') }}
-        </Button>
-        <Button variant="solid" @click="pendingDelete?.(true)">
-          {{ __('Send Email') }}
-        </Button>
-      </div>
-    </template>
-  </Dialog>
-  <Dialog v-model:open="showNotifyParticipantsModal" v-bind="showNotifyParticipantsOptions">
-    <template #actions>
-      <div class="flex justify-end space-x-2">
-        <Button variant="outline" @click="submitEvent(false)">
-          {{ __('Skip') }}
-        </Button>
-        <Button variant="solid" @click="submitEvent(true)">
-          {{ __('Send Email') }}
-        </Button>
-      </div>
-    </template>
-  </Dialog>
+  <AdaptiveDialog
+    v-model:open="showNotifyDeleteModal"
+    v-bind="NOTIFY_DELETE_OPTIONS"
+    :actions="notifyActions((notify) => pendingDelete?.(notify), isMobile)"
+  />
+  <AdaptiveDialog
+    v-model:open="showNotifyParticipantsModal"
+    v-bind="showNotifyParticipantsOptions"
+    :actions="notifyActions(submitEvent, isMobile)"
+  />
 </template>

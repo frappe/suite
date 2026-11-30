@@ -1,28 +1,28 @@
 <script setup lang="ts">
+import { Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 
 import HighlightedText from '@/components/HighlightedText.vue'
 
-// Matches URLs (http/https/www) and email addresses in plain text.
 const URL_OR_EMAIL_REGEX =
   /(https?:\/\/[^\s<]+|www\.[^\s<]+|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/gi
-// Anchored form of the email branch above, to tell which kind of link a matched token is. Kept local so
-// this stays app-agnostic — mail's isEmail() validates user input, which is a separate concern.
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
-// Trailing punctuation unlikely to be part of the link.
 const TRAILING_PUNCTUATION = /[.,;:!?)\]}'"]+$/
 
 interface Segment {
   text: string
   href?: string
+  mark?: number
 }
 
-// `term`: the words a search found this by, marked where they appear.
-const props = defineProps<{ text?: string | null; term?: string }>()
+const props = defineProps<{
+  text?: string | null
+  term?: string
+  marks?: readonly { index: number; length: number }[]
+  markLabel?: string
+}>()
+const emit = defineEmits<{ pick: [mark: number] }>()
 
-// Splits the text into plain runs and link runs. Rendered as <span>/<a> elements with the text in
-// {{ }} (auto-escaped), so the body can never be interpreted as markup — for rich HTML bodies use
-// <EmailContent> (DOMPurify) instead.
 const segments = computed<Segment[]>(() => {
   const text = props.text ?? ''
   const result: Segment[] = []
@@ -52,13 +52,62 @@ const segments = computed<Segment[]>(() => {
   const rest = text.slice(lastIndex)
   if (rest) result.push({ text: rest })
 
-  return result
+  return props.marks?.length ? withMarks(result, props.marks) : result
 })
+
+const withMarks = (runs: Segment[], marks: readonly { index: number; length: number }[]) => {
+  const result: Segment[] = []
+  let offset = 0
+  for (const run of runs) {
+    const start = offset
+    offset += run.text.length
+    if (run.href) {
+      result.push(run)
+      continue
+    }
+    let last = 0
+    marks.forEach((mark, index) => {
+      if (mark.index < start || mark.index + mark.length > offset) return
+      const from = mark.index - start
+      const to = from + mark.length
+      if (from > last) result.push({ text: run.text.slice(last, from) })
+      result.push({ text: run.text.slice(from, to), mark: index })
+      last = to
+    })
+    if (last < run.text.length) result.push({ text: run.text.slice(last) })
+  }
+  return result
+}
+
+let pressed: { x: number; y: number; mark: number } | undefined
+const ENDS_A_PRESS = ['pointerup', 'pointercancel', 'lostpointercapture', 'keydown'] as const
+const press = (event: PointerEvent, mark: number) => {
+  pressed = { x: event.clientX, y: event.clientY, mark }
+  const element = event.currentTarget
+  if (!(element instanceof HTMLElement)) return
+  element.removeAttribute('tabindex')
+  const refocusable = (end: Event) => {
+    if (end.type === 'pointermove' && end instanceof MouseEvent && end.buttons) return
+    if (end.type === 'pointercancel') pressed = undefined
+    element.setAttribute('tabindex', '0')
+    for (const type of [...ENDS_A_PRESS, 'pointermove'])
+      window.removeEventListener(type, refocusable, true)
+  }
+  for (const type of [...ENDS_A_PRESS, 'pointermove'])
+    window.addEventListener(type, refocusable, true)
+}
+
+const pick = (mark: number, event?: MouseEvent) => {
+  const from = pressed
+  pressed = undefined
+  const moved =
+    event && from?.mark === mark && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 4
+  if (moved || window.getSelection()?.isCollapsed === false) return
+  emit('pick', mark)
+}
 </script>
 
 <template>
-  <!-- Only whitespace/wrapping is baked in — it's what makes plain text render faithfully. Typography,
-	     spacing and clamping are the caller's, via class fallthrough. -->
   <div class="whitespace-pre-wrap break-words">
     <template v-for="(segment, index) in segments" :key="index">
       <a
@@ -69,6 +118,18 @@ const segments = computed<Segment[]>(() => {
         class="text-ink-blue-6 hover:underline"
         ><HighlightedText :text="segment.text" :term="term"
       /></a>
+      <Tooltip v-else-if="segment.mark !== undefined" :text="markLabel" :disabled="!markLabel">
+        <span
+          role="button"
+          tabindex="0"
+          class="cursor-pointer underline decoration-[color:color-mix(in_srgb,currentColor_50%,transparent)] underline-offset-2 hover:decoration-current"
+          @pointerdown="press($event, segment.mark)"
+          @click="pick(segment.mark, $event)"
+          @keydown.enter.prevent="pick(segment.mark)"
+          @keydown.space.prevent="pick(segment.mark)"
+          ><HighlightedText :text="segment.text" :term="term"
+        /></span>
+      </Tooltip>
       <span v-else><HighlightedText :text="segment.text" :term="term" /></span>
     </template>
   </div>

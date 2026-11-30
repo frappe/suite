@@ -4,20 +4,15 @@ import { raiseOptimisticToast } from '@/apps/mail/utils'
 import { threadPinIds } from '@/apps/mail/utils/mailCopies'
 import { translate as __ } from '@/platform/translation'
 
-/**
- * Pinning a conversation in a folder, the same from any list: rows of a merged list go to their own
- * account, and its Inbox. A pin is the folder's it is made in (see suite/mail/pins.py).
- */
 export const useThreadPin = () => {
-  // No Undo: Unpin is one click away, on the row that just moved.
   const said = (pinned: boolean, many = false) =>
     many
       ? pinned
-        ? __('Threads pinned')
-        : __('Threads unpinned')
+        ? __('Conversations pinned')
+        : __('Conversations unpinned')
       : pinned
-        ? __('Thread pinned')
-        : __('Thread unpinned')
+        ? __('Conversation pinned')
+        : __('Conversation unpinned')
 
   const pinMails = (account: string, ids: string[], pinned: boolean, mailbox: string) =>
     raiseOptimisticToast(
@@ -25,7 +20,6 @@ export const useThreadPin = () => {
       { onClick: said(pinned) },
     )
 
-  // `mailbox` is the list's folder; a merged list's rows are pinned in their account's Inbox.
   const pinThreads = (threads: Thread[], pinned: boolean, mailbox?: string) => {
     const byFolder = new Map<string, { account: string; mailbox: string; ids: string[] }>()
     for (const thread of threads) {

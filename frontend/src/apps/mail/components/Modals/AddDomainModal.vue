@@ -30,7 +30,6 @@
           autocomplete="off"
           @blur="checkDomainSubmit().catch(() => {})"
         />
-        <!-- Present from the start, so the dialog keeps its size and place when the record arrives. -->
         <div
           class="bg-surface-gray-1 space-y-2 rounded-4 border p-3"
           data-testid="ownership-record"
@@ -94,7 +93,6 @@ watch(show, () => {
   }
 })
 
-// The record is the same for every domain the site adds, so it can be shown before the add.
 const checkedName = ref('')
 const checkDomain = useQuery(api.mail.admin.domains.ownershipRecord, () =>
   checkedName.value

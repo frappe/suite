@@ -4,7 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint
+from frappe.utils import cint, flt
 
 from suite.mail.doctype.sieve_script.sieve_script import build_automation_sieve, maybe_build_automation_sieve
 from suite.mail.doctype.user_account.user_account import account_apps_cache_key, get_user_jmap_accounts
@@ -27,6 +27,7 @@ from suite.mail.store import (
     get_data_store,
     rebuild_email_address_index,
 )
+from suite.mail.store.quota import BYTES_PER_MB
 from suite.mail.utils.user import get_account_emails
 from suite.store import destroy_namespace, get_search_base_path
 from suite.utils import execute_with_logging, user_context
@@ -64,6 +65,7 @@ class JMAPAccount(Document):
         is_readonly: DF.Check
         keep_forwarded_email_in_thread: DF.Check
         last_active_sieve_script_id: DF.Data | None
+        message_cache_quota_mb: DF.Int
     # end: auto-generated types
 
     """Per-account settings shared across every user that has JMAP access to the account.
@@ -112,6 +114,12 @@ class JMAPAccount(Document):
         """Get the total number of cached mail messages for the account."""
 
         return get_data_store(self.name).count(Entity.EMAIL)
+
+    @property
+    def message_cache_size_mb(self) -> float:
+        """Get the size of the account's cached mail messages in MB."""
+
+        return flt(get_data_store(self.name).get_total_value_size(Entity.EMAIL) / BYTES_PER_MB, 1)
 
     @property
     def total_cached_contact_cards(self) -> int:
@@ -281,9 +289,6 @@ def sync_jmap_accounts(user: str, accounts: dict[str, dict]) -> bool:
     if not identifier:
         return False
 
-    # The skip flags only pause hook-triggered builds during the bulk sync below and must not
-    # leak: flags survive the request in long-lived processes (workers, tests), where a leaked
-    # flag would silently no-op every later automation sieve rebuild.
     previous_sieve_flag = frappe.flags.get("skip_automation_sieve_build")
     previous_archive_flag = frappe.flags.get("skip_archive_mailbox_creation")
 
@@ -294,16 +299,10 @@ def sync_jmap_accounts(user: str, accounts: dict[str, dict]) -> bool:
         new_accounts = _ensure_jmap_account_docs(user, accounts)
         _sync_user_accounts(user, set(accounts.keys()))
 
-        # Reached over JMAP as ``user``, not as whoever triggered the save: these accounts are only
-        # ever linked to ``user``, so an admin setting up a member's account (or any other user
-        # saving someone else's settings) would otherwise resolve the account to nobody and fail
-        # with "JMAP account <id> does not belong to the user <admin>".
         with user_context(user):
             for account in _accounts_to_set_up(user, accounts, new_accounts):
                 create_archive_mailbox(account)
                 rename_default_mailboxes(account)
-                # During setup a missing script on the user's own account fails the setup, so that a
-                # retry finishes it. A shared account's script doesn't decide whether the setup worked.
                 build_automation_sieve(
                     account,
                     activate=True,
@@ -351,11 +350,8 @@ def _ensure_jmap_account_docs(user: str, accounts: dict[str, dict]) -> list[str]
         doc.is_personal = details["isPersonal"]
         doc.is_readonly = details["isReadOnly"]
 
-        # Screening is opt-in for shared/team accounts, but on by default for personal
-        # ones. Account owners can still toggle it manually afterwards.
         doc.enable_screening = doc.is_personal
 
-        # Carry the user so after_insert / validate can reach JMAP for this account.
         doc.flags.user = user
 
         doc.flags.ignore_links = True
@@ -408,7 +404,6 @@ def _sync_user_accounts(user: str, account_ids: set[str]) -> None:
         frappe.db.delete("User Account", {"name": ["in", names_to_remove]})
 
     if accounts_to_add or accounts_to_remove:
-        # What each app lists is worked out from the accounts; a new or lost one changes it.
         frappe.cache.delete_value(account_apps_cache_key(user))
         frappe.cache.delete_value(f"calendar|shared_calendars|{user}")
 

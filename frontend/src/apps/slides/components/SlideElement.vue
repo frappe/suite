@@ -66,7 +66,6 @@ const elementStyle = computed(() => {
   const offsetHeight = isActiveInEditor ? interactionOffset.height : 0
   const box = follower.value ?? element.value
 
-  // a straight elbow route has a zero extent, which is a size, not a missing one
   let elementWidth = box.width
   if (elementWidth != null) {
     elementWidth = `${elementWidth + offsetWidth}px`
@@ -85,14 +84,9 @@ const elementStyle = computed(() => {
 
   const elementRotation = box.rotation || 0
 
-  // only the active editor element tracks the live rotation delta —
-  // inactive elements never read it, so they don't re-render per frame
   const rotation =
     isActiveInEditor && isRotatable.value ? elementRotation + rotationDelta.value : elementRotation
 
-  // the transient gesture offset rides on the transform (compositor-only,
-  // no layout) while left/top hold the committed position; it must come
-  // first so it shifts the element in slide axes, before rotation/centering
   const offsetTransform =
     offsetLeft || offsetTop ? `translate(${offsetLeft}px, ${offsetTop}px)` : ''
 
@@ -100,7 +94,6 @@ const elementStyle = computed(() => {
 
   return {
     position: 'absolute',
-    // Text with no saved colour draws black, as old Slides did, whatever the app's theme
     color: '#000000',
     width: elementWidth,
     height: elementHeight,
@@ -115,7 +108,6 @@ const elementStyle = computed(() => {
     transform: transform,
     transformOrigin: getTransformOrigin(),
     minWidth: element.value.type == 'text' ? '2px' : '',
-    // an elbow's box is mostly empty, so only its path takes the pointer
     pointerEvents: element.value.points ? 'none' : '',
   }
 })

@@ -15,10 +15,6 @@ import { translate as __ } from '@/platform/translation'
 
 import FolderPicker from '../FolderPicker.vue'
 
-/**
- * Picks where restored items go when their folder is in Trash. It stays in their root.
- * `titles` names the items that need a folder.
- */
 const props = defineProps<{ root: string; titles: readonly string[] }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ choose: [parent: string] }>()

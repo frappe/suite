@@ -7,7 +7,6 @@ import { translate } from '@/platform/translation'
 
 import ExchangeView from './ExchangeView.vue'
 
-// A small server: one finished mail import, one that never answers, and nothing else.
 const server = vi.hoisted(() => ({
   exchanges: new Map([
     [
@@ -99,7 +98,6 @@ async function open(path: string, { systemManager = true } = {}) {
   const app = createApp({ render: () => h(RouterView) })
   app.config.globalProperties.__ = translate
   app.config.errorHandler = (error) => errors.push(error)
-  // What MailLayout provides to every page under it.
   app.provide('$user', { data: { is_system_manager: systemManager } })
   app.use(createPinia())
   app.use(router)

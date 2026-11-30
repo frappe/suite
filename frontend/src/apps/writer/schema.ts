@@ -20,9 +20,6 @@ import OldComment from '@/apps/writer/extensions/old-comment'
 import { PageBreakExtension } from '@/apps/writer/extensions/page-break'
 import { isReceived } from '@/apps/writer/extensions/received-content-guard'
 
-// Every node and mark a Writer document can hold, without node views or editor
-// behaviour, so code that only reads or checks documents can build the schema
-
 function renderTabId(attrs: Record<string, unknown>) {
   if (!attrs.id) {
     return {}
@@ -86,7 +83,6 @@ export const TabNode = Node.create({
 
 export const EmbedNode = Node.create({ name: 'embed' })
 
-// Kinds a merge can leave holding nothing; the collab binding hides such a leftover instead of freezing
 const HIDDEN_WHEN_EMPTY = new Set([
   'bulletList',
   'orderedList',
@@ -114,7 +110,6 @@ export const WRITER_STARTER_KIT = { paragraph: false } as const
 
 const KEPT_FORMATTING = 'keptFormatting'
 
-// Every Writer mark but kept formatting, which code text may carry
 const CODE_EXCLUDES = 'link textStyle bold italic strike underline code namedHighlight comment'
 
 const WriterCode = Code.extend({ excludes: CODE_EXCLUDES })
@@ -133,14 +128,12 @@ function writerVersion(extension: AnyExtension) {
   return WRITER_VERSIONS.get(extension.name) ?? extension
 }
 
-// RichTextKit with code that may carry kept formatting, and cells that keep their style
 export const WriterKit = RichTextKit.extend({
   addExtensions() {
     return (this.parent?.() ?? []).map(writerVersion)
   },
 })
 
-// A kept mark this transaction brought in that the document didn't hold before
 function isNewKept(mark: PMMark, before: PMMark[]) {
   return isKept(mark) && !before.some((old) => mark.eq(old))
 }
@@ -178,7 +171,6 @@ function isOwnKeptWrite(tr: Transaction) {
   return !isReceived(tr) && tr.steps.some(bringsKept)
 }
 
-// Remove kept formatting a local change brought in, so only the collab binding makes it
 function stripNewKept(tr: Transaction, before: EditorState) {
   const old = keptMarks(before)
   tr.doc.descendants((node, position) => {
@@ -190,7 +182,6 @@ function stripNewKept(tr: Transaction, before: EditorState) {
   })
 }
 
-// The part of `after` that differs from `before`
 function changedRange(before: PMNode, after: PMNode) {
   const from = before.content.findDiffStart(after.content)
   const end = before.content.findDiffEnd(after.content)
@@ -201,7 +192,6 @@ function changedRange(before: PMNode, after: PMNode) {
   return { from, to: Math.max(from, end.b) }
 }
 
-// Give changed text the marks a build from Yjs would, so kept formatting that can now show does
 function showKept(tr: Transaction, before: EditorState) {
   const range = changedRange(before.doc, tr.doc)
   if (!range) {
@@ -231,7 +221,6 @@ function isOwnChange(tr: Transaction) {
 
 const keptKey = new PluginKey('keptFormatting')
 
-// Strip kept formatting a local change brought in, and show what a local change made showable
 function settleKept(transactions: readonly Transaction[], before: EditorState, after: EditorState) {
   const tr = after.tr
   if (transactions.some(isOwnKeptWrite)) {
@@ -245,11 +234,8 @@ function settleKept(transactions: readonly Transaction[], before: EditorState, a
   return tr.docChanged ? tr : null
 }
 
-// Exclusive marks a build from Yjs shows ahead of the rest: a link, then code
 const KEPT_SPEC = { shownFirst: ['link', 'code'] }
 
-// Formatting a collaborator's text holds that Writer can't show where it sits; the collab binding
-// builds it from Yjs and writes its keys back as they were
 export const KeptFormatting = Mark.create({
   name: KEPT_FORMATTING,
   inclusive: false,
@@ -278,7 +264,6 @@ export const KeptFormatting = Mark.create({
 export function writerSchema() {
   return [
     WriterKit.configure({
-      // A preview shows the stored content as is, with no paragraph appended
       starterKit: { ...WRITER_STARTER_KIT, trailingNode: false },
       heading: false,
       image: false,

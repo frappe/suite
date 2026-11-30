@@ -1,12 +1,6 @@
 import type { APIRequestContext } from "@playwright/test";
 import { callMethod } from "../../shared/frappe";
 
-/**
- * Seeds People's contacts and address books on the demo site through the same
- * whitelisted methods the app calls, for the `people` flow. Each seeding call
- * returns the id the cleanup needs.
- */
-
 export interface AddressBook {
 	id: string;
 	_name: string;
@@ -43,7 +37,6 @@ export function deleteContacts(api: APIRequestContext, account: string, ids: str
 	return callMethod(api, "suite.mail.doctype.contact_card.contact_card.delete_contact_cards", { account, ids });
 }
 
-/** Deletes those of `ids` that still exist: a path may have deleted some through the UI. */
 export async function removeContacts(api: APIRequestContext, account: string, ids: string[]): Promise<void> {
 	const existing = new Set((await findContacts(api, account, "")).map((row) => row.id));
 	const left = ids.filter((id) => existing.has(id));
@@ -73,7 +66,6 @@ export function deleteAddressBooks(api: APIRequestContext, account: string, ids:
 	return callMethod(api, "suite.mail.doctype.address_book.address_book.delete_address_books", { account, ids });
 }
 
-/** Deletes those of `ids` that still exist. */
 export async function removeAddressBooks(api: APIRequestContext, account: string, ids: string[]): Promise<void> {
 	const existing = new Set((await addressBooks(api, account)).map((book) => book.id));
 	const left = ids.filter((id) => existing.has(id));

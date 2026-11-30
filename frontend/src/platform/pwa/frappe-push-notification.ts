@@ -11,7 +11,6 @@ import {
 
 import { api, client } from '@/api'
 
-// FCM web config to initialize firebase app
 type WebConfigType = {
   projectId: string
   appId: string
@@ -23,26 +22,20 @@ type WebConfigType = {
 type OnMessageCallback = (payload: MessagePayload) => void
 
 class FrappePushNotification {
-  // client info
   projectName: string
   relayURL: string
-  // The apps this device is notified for (see suite.suite_core.push).
   apps: string[]
   webConfig: WebConfigType | null
   vapidPublicKey: string
   token: string | null
 
-  // state
   initialized: boolean
   messaging: Messaging | null
   serviceWorkerRegistration: ServiceWorkerRegistration | null
 
-  // event handlers
   onMessageHandler: OnMessageCallback | null
 
-  // `relayURL` is the notification relay's base URL. The caller checks that the site has one.
   constructor(projectName: string, relayURL: string, apps: string[] = ['mail']) {
-    // client info
     this.projectName = projectName
     this.relayURL = relayURL
     this.apps = apps
@@ -50,34 +43,30 @@ class FrappePushNotification {
     this.vapidPublicKey = ''
     this.token = null
 
-    // state
     this.initialized = false
     this.messaging = null
     this.serviceWorkerRegistration = null
 
-    // event handlers
     this.onMessageHandler = null
   }
 
-  // Initialize notification service client
   async initialize(serviceWorkerRegistration: ServiceWorkerRegistration): Promise<void> {
     if (this.initialized) return
 
     this.serviceWorkerRegistration = serviceWorkerRegistration
+    if (!(await isSupported())) return
     const config = await this.fetchWebConfig()
     this.messaging = getMessaging(initializeApp(config))
     this.onMessage(this.onMessageHandler)
     this.initialized = true
   }
 
-  // Append config to service worker URL
   async appendConfigToServiceWorkerURL(url: string, parameter_name = 'config'): Promise<string> {
     const config = await this.fetchWebConfig()
     const encode_config = encodeURIComponent(JSON.stringify(config))
     return `${url}?${parameter_name}=${encode_config}`
   }
 
-  // Fetch web config of the project
   async fetchWebConfig(): Promise<WebConfigType> {
     if (this.webConfig !== null && this.webConfig !== undefined) return this.webConfig
 
@@ -88,7 +77,6 @@ class FrappePushNotification {
     return this.webConfig!
   }
 
-  // Fetch VAPID public key
   async fetchVapidPublicKey(): Promise<string> {
     if (this.vapidPublicKey !== '') return this.vapidPublicKey
 
@@ -99,7 +87,6 @@ class FrappePushNotification {
     return this.vapidPublicKey
   }
 
-  // Register on message handler
   onMessage(callback: OnMessageCallback | null): void {
     if (callback == null) return
     this.onMessageHandler = callback
@@ -107,57 +94,55 @@ class FrappePushNotification {
     onFCMMessage(this.messaging, this.onMessageHandler)
   }
 
-  // Check if notification is enabled
   isNotificationEnabled() {
     return localStorage.getItem(`firebase_token_${this.projectName}`) !== null
   }
 
-  // This will return notification permission status and token
   async enableNotification(): Promise<{ permission_granted: boolean; token: string }> {
     if (!(await isSupported()))
       throw new Error('Push notifications are not supported on your device')
 
-    // Return if token already presence in the instance
     if (this.token != null) return { permission_granted: true, token: this.token }
 
-    // ask for permission
-    const permission = await Notification.requestPermission()
+    const permission =
+      Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
     if (permission !== 'granted') return { permission_granted: false, token: '' }
 
-    // check in local storage for old token
+    const token = await this.currentToken()
+    await this.syncApps()
+    return { permission_granted: true, token }
+  }
+
+  async refreshToken(): Promise<void> {
+    if (!this.messaging || !this.isNotificationEnabled()) return
+    if (Notification.permission !== 'granted') return
+    await this.currentToken()
+  }
+
+  async currentToken(): Promise<string> {
     const oldToken = localStorage.getItem(`firebase_token_${this.projectName}`)
     const vapidKey = await this.fetchVapidPublicKey()
     const newToken = await getToken(this.messaging!, {
       vapidKey: vapidKey,
       serviceWorkerRegistration: this.serviceWorkerRegistration!,
     })
-    // register new token if token is changed
     if (oldToken !== newToken) {
-      // unsubscribe old token
       if (oldToken) await this.unregisterTokenHandler(oldToken, this.registeredApps())
 
-      // subscribe push notification and register token
-      const isSubscriptionSuccessful = await this.registerTokenHandler(newToken, this.apps)
-      if (isSubscriptionSuccessful === false)
+      if (!(await this.registerTokenHandler(newToken, this.apps)))
         throw new Error('Failed to subscribe to push notification')
 
-      // save token to local storage
       localStorage.setItem(`firebase_token_${this.projectName}`, newToken)
       this.saveRegisteredApps(this.apps)
     }
     this.token = newToken
-    await this.syncApps()
-    return { permission_granted: true, token: newToken }
+    return newToken
   }
 
-  // This will delete token from firebase and unsubscribe from push notification
   async disableNotification(): Promise<void> {
-    if (this.token == null)
-      // try to fetch token from local storage
-      this.token = localStorage.getItem(`firebase_token_${this.projectName}`)
+    if (this.token == null) this.token = localStorage.getItem(`firebase_token_${this.projectName}`)
     if (this.token == null || this.token === '') return
 
-    // delete old token from firebase
     try {
       await deleteToken(this.messaging!)
     } catch (e) {
@@ -170,14 +155,11 @@ class FrappePushNotification {
       console.error('Failed to unsubscribe from push notification')
       console.error(e)
     }
-    // remove token
     localStorage.removeItem(`firebase_token_${this.projectName}`)
     localStorage.removeItem(this.appsKey)
     this.token = null
   }
 
-  // Delete this browser's token at Firebase and forget it here, without a server call.
-  // For a token another user left behind: this user's session cannot unsubscribe it.
   async forgetToken(): Promise<void> {
     try {
       await deleteToken(this.messaging!)
@@ -190,12 +172,6 @@ class FrappePushNotification {
     this.token = null
   }
 
-  /**
-   * Subscribes this device's token for any of `apps` it is not subscribed for yet: an app
-   * installed after notifications were turned on, or a token from before subscriptions were per
-   * app, which the relay knew as Mail's. That older token, found inside another app installed on
-   * its own, lets Mail go: there it would bring Mail's notifications into Calendar.
-   */
   async syncApps(): Promise<void> {
     const token = this.token ?? localStorage.getItem(`firebase_token_${this.projectName}`)
     if (!token) return
@@ -214,8 +190,6 @@ class FrappePushNotification {
       this.saveRegisteredApps([...registered, ...missing])
   }
 
-  // The apps this browser's token is subscribed for. A token from before subscriptions were per
-  // app was Mail's.
   get appsKey(): string {
     return `firebase_token_apps_${this.projectName}`
   }
@@ -231,7 +205,6 @@ class FrappePushNotification {
     localStorage.setItem(this.appsKey, JSON.stringify([...new Set(apps)]))
   }
 
-  // Register Token Handler
   async registerTokenHandler(token: string, apps: string[] = this.apps): Promise<boolean> {
     try {
       const result = await client.mutation(
@@ -251,7 +224,6 @@ class FrappePushNotification {
     }
   }
 
-  // Unregister Token Handler
   async unregisterTokenHandler(token: string, apps: string[] = this.apps): Promise<boolean> {
     try {
       const result = await client.mutation(

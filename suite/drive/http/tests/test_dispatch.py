@@ -74,10 +74,8 @@ GRANT_SHAPE_FIELDS = {
     "sent_to",
 }
 
-# Every user the API names is published this way (B2).
 PERSON_FIELDS = {"id", "full_name", "user_image"}
 
-# A comment by a signed-in author. A Guest's comment has no `person`.
 COMMENT_SHAPE_FIELDS = {
     "name",
     "thread",
@@ -150,8 +148,6 @@ NOTIFICATION_SHAPE_FIELDS = {
     "actor",
 }
 
-# The seven names 11.2 freezes, in table order. A view outside this tuple is a
-# name the route table does not answer.
 VIEW_NAMES = (
     "shared",
     "recents",
@@ -284,8 +280,6 @@ class DriveHTTPCase(IntegrationTestCase):
         frappe.db.delete("File Blob", {"name": ["in", cls.created_blobs]})
         frappe.db.commit()
 
-    # -- sending -----------------------------------------------------------
-
     session_for = staticmethod(session_for)
 
     @classmethod
@@ -341,8 +335,6 @@ class DriveHTTPCase(IntegrationTestCase):
     def reread(self):
         """Drop this connection's snapshot so a reply's writes become visible."""
         frappe.db.rollback()
-
-    # -- reading -----------------------------------------------------------
 
     def data(self, response):
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
@@ -430,7 +422,6 @@ class TestAddressing(DriveHTTPCase):
         self.refusal(response, 404, "DriveNotFound")
 
     def test_an_unclaimed_path_answers_json_not_html(self):
-        # `/history` is not a route row. `/activity` is the one that is.
         response = self.as_owner("GET", f"{PREFIX}/nodes/{self.file}/history")
         self.refusal(response, 404, "DriveNotFound")
         self.assertEqual(response.mimetype, "application/json")
@@ -450,7 +441,6 @@ class TestAddressing(DriveHTTPCase):
             f"{PREFIX}/uploads/addressed/finish",
             body={"upload_id": "smuggled", "parent_node": self.folder, "title": "x"},
         )
-        # Neither session exists. The message must be about the addressed one.
         self.refusal(response, 404, "DriveNotFound")
 
     def test_cmd_cannot_replace_the_addressed_route(self):
@@ -471,8 +461,6 @@ class TestAddressing(DriveHTTPCase):
         self.refusal(response, 404, "DriveNotFound")
 
     def test_the_v2_method_url_still_refuses_a_verb_the_handler_denies(self):
-        # The whitelist is the second gate: it stops the same call made
-        # straight at the target the translator writes.
         response = self.as_owner("POST", f"{V2}.node_get", body={"node": self.file})
         self.assertEqual(response.status_code, 403)
 
@@ -627,12 +615,7 @@ class TestNodeWorkflows(DriveHTTPCase):
         self.refusal(response, 400, "DriveError")
 
     def test_a_content_time_is_a_whole_patch_body_of_its_own(self):
-        # §11.2's PATCH row declares `{content_modified}` as one of five whole
-        # bodies. It is `content.touch` with the time supplied (§8.11), so it
-        # writes no version and, per §9.4, no activity row.
         before = frappe.db.count("Drive Activity", {"node": self.file})
-        # §11.3: the wire carries UTC `Z`; the column stores the site's zone
-        # (pinned to IST, +05:30, so the conversion is visible).
         with patch("suite.drive._core.times.site_zone", return_value=ZoneInfo("Asia/Kolkata")):
             answer = self.data(
                 self.as_owner(
@@ -649,8 +632,6 @@ class TestNodeWorkflows(DriveHTTPCase):
         self.assertEqual(frappe.db.count("Drive Node Version", {"node": self.file}), 0)
 
     def test_a_content_time_without_an_offset_is_a_400(self):
-        # The sender does not know the site's zone, so a naive time is refused
-        # rather than read in it (§11.3).
         response = self.as_owner(
             "PATCH", f"{PREFIX}/nodes/{self.file}", body={"content_modified": "2024-03-04 05:06:07"}
         )
@@ -669,9 +650,6 @@ class TestNodeWorkflows(DriveHTTPCase):
         self.refusal(response, 400, "DriveError")
 
     def test_a_patch_cannot_name_a_blob_at_all(self):
-        # §11.2 routes a head replacement through PUT /nodes/<id>/content,
-        # which names a finished upload session. `blob` is not an argument of
-        # this handler, so `frappe.call` drops it and the body mutates nothing.
         blob = frappe.db.get_value("Drive Node", self.file, "blob")
         row = frappe.db.get_value("File Blob", blob, ["file_size", "mime_type"], as_dict=True)
         response = self.as_owner(
@@ -693,8 +671,6 @@ class TestNodeWorkflows(DriveHTTPCase):
         self.assertNotEqual(answer["name"], self.file)
 
     def test_a_taken_title_is_refused_with_the_free_title_in_the_envelope(self):
-        # D12: Keep both for a folder upload needs the server's free title.
-        # `Folder` is the fixture folder below the root.
         response = self.as_owner(
             "POST",
             f"{PREFIX}/nodes",
@@ -704,7 +680,6 @@ class TestNodeWorkflows(DriveHTTPCase):
         self.assertEqual(error["free_title"], "Folder (2)")
 
     def test_only_a_document_may_ask_for_a_numbered_title(self):
-        # A folder's title is typed, so a taken one is the user's to change
         response = self.as_owner(
             "POST",
             f"{PREFIX}/nodes",
@@ -765,8 +740,6 @@ class TestRestore(DriveHTTPCase):
         self.refusal(response, 409, "DriveConflict")
 
     def test_a_restore_without_a_destination_names_the_choice_it_needs(self):
-        # D14: the subclass is the envelope type, on the single route and in a
-        # batch, so a client can tell "pick a folder" from any other conflict.
         self.trash(self.inner)
         self.trash(self.outer)
         response = self.as_owner("PATCH", f"{PREFIX}/nodes/{self.inner}", body={"state": "Active"})
@@ -811,10 +784,6 @@ class TestBatch(DriveHTTPCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        # A node the caller cannot see has to sit outside the caller's own
-        # root. §5.1 gives the owner a root anchor grant, which every
-        # descendant inherits, so nothing under `cls.root` can be hidden from
-        # them by dropping a grant or rewriting an `owner` column.
         drop_personal_root(STRANGER)
         cls.outsider = create_root(kind="Personal", title="HTTP outsider", user=STRANGER)
         frappe.db.commit()
@@ -913,8 +882,6 @@ class TestBatch(DriveHTTPCase):
         self.refusal(response, 400, "DriveError")
 
     def test_a_move_naming_the_folder_it_expects_is_refused_once_the_node_moved_on(self):
-        # Safe Undo: an undo says where it last saw the item. If a later move
-        # took it elsewhere, the undo answers 409 and writes nothing.
         first, second = self.mine
         moved = self.data(
             self.as_owner(
@@ -980,8 +947,6 @@ class TestPurgeRoutes(DriveHTTPCase):
     def setUp(self):
         super().setUp()
         self.mine = [create_folder(self.owner, self.root.name, f"Purge {i}") for i in range(2)]
-        # Visible to the owner through an EDIT grant, so a purge is refused
-        # as forbidden rather than hidden as not found.
         self.shared = create_folder(self.stranger, self.outsider.name, "Shared with owner")
         grant(self.shared, OWNER, EDIT, self.stranger)
         frappe.db.commit()
@@ -1010,9 +975,6 @@ class TestPurgeRoutes(DriveHTTPCase):
         self.assertEqual(frappe.db.get_value("Drive Node", self.shared, "state"), "Active")
 
     def test_a_batch_purge_of_a_folder_and_its_descendant_purges_both(self):
-        # The ancestor's purge takes the descendant with it. That is the
-        # outcome the caller asked for, so the descendant is reported purged,
-        # not missing. Both are trash roots: the inner one was trashed first.
         inner = create_folder(self.owner, self.mine[0], "Inner")
         frappe.db.commit()
         self.addCleanup(self.drop_rows, [inner])
@@ -1178,12 +1140,6 @@ class TestUploads(DriveHTTPCase):
         frappe.db.commit()
 
     def test_a_head_replacement_swaps_the_bytes_and_keeps_no_version(self):
-        # §11.2 routes a head replacement through PUT /nodes/<id>/content, and
-        # §8.4 makes a finished session the only proof the caller produced the
-        # bytes. The node id survives and the blob, the size, and the MIME move
-        # to the new head. A browser replace keeps no auto version (§8.5, ask
-        # D13), so the old head's charge is released and the root moves by
-        # new - old.
         first = self.upload(b"first bytes", "replaceable.bin")
         self.addCleanup(self.drop_node, first["name"])
         self.reread()
@@ -1218,8 +1174,6 @@ class TestUploads(DriveHTTPCase):
         self.assertEqual(frappe.db.count("Drive Node Version", {"node": first["name"]}), 0)
 
     def test_a_taken_filename_is_refused_with_the_free_title_in_the_envelope(self):
-        # D11: `report.bin` is the fixture file in this folder. The refusal is
-        # a 409 whose envelope names the title Keep both would save under.
         response = self.as_owner(
             "POST",
             f"{PREFIX}/uploads",
@@ -1230,8 +1184,6 @@ class TestUploads(DriveHTTPCase):
         self.assertTrue(error.get("message"), error)
 
     def test_a_replace_session_opens_under_the_title_of_the_file_it_replaces(self):
-        # Replace after a collision: naming `replaces` lets the session keep
-        # the taken title, and the finish replaces that file in place.
         first = self.upload(b"first draft", "draft.bin")
         self.addCleanup(self.drop_node, first["name"])
         payload = b"a replacement draft"
@@ -1268,8 +1220,6 @@ class TestUploads(DriveHTTPCase):
         )
 
     def test_a_replacement_target_that_is_not_a_file_is_refused(self):
-        # §11.2 declares 403 on this row. A folder holds no head, so EDIT on it
-        # is not enough to make it a replacement target (§8.4).
         opened = self.open_session(4)
         self.data(
             self.as_owner(
@@ -1285,8 +1235,6 @@ class TestUploads(DriveHTTPCase):
         self.refusal(response, 403, "DriveForbidden")
 
     def test_a_replacement_outside_the_sessions_destination_is_refused(self):
-        # The binding names one parent, and §8.4 reauthorizes against it. A
-        # file in another folder is not reachable from this session.
         elsewhere = create_folder(self.owner, self.root.name, "Elsewhere")
         target = self.make_file(elsewhere, "other.bin", b"other bytes")
         frappe.db.commit()
@@ -1311,8 +1259,6 @@ class TestUploads(DriveHTTPCase):
         self.refusal(response, 400, "DriveError")
 
     def test_a_stranger_cannot_replace_a_head_they_cannot_edit(self):
-        # The session is the caller's own, so the refusal has to come from the
-        # target's own EDIT check, not from the binding.
         opened = self.open_session(4)
         self.data(
             self.as_owner(
@@ -1352,9 +1298,6 @@ class TestUploads(DriveHTTPCase):
 
     def drop_node(self, node):
         frappe.db.rollback()
-        # A replaced head lives on as a version blob. `drop_node_rows` removes
-        # the version row, so the blob behind it has to go here or it outlives
-        # the fixture.
         blobs = frappe.get_all("Drive Node Version", filters={"node": node}, pluck="blob")
         blobs.append(frappe.db.get_value("Drive Node", node, "blob"))
         drop_node_rows([node])
@@ -1407,16 +1350,12 @@ class TestByteEgress(DriveHTTPCase):
         self.assertNotIn("Location", response.headers)
 
     def test_a_guest_holding_a_read_link_is_sent_to_content_url(self):
-        # A redirect would carry `X-Drive-Links` to the storage host, and
-        # streaming would hold a worker for the whole file.
         token = self.read_link()
         response = self.drive("GET", f"{PREFIX}/nodes/{self.file}/content", links=token)
         self.refusal(response, 409, "DriveConflict")
         self.assertNotIn("Location", response.headers)
 
     def test_a_link_holder_is_given_the_storage_hosts_signed_url_as_json(self):
-        # The S3 case: the storage driver signs a URL on another host. The page
-        # gives it to a frame or a download, which send no link code.
         token = self.read_link()
         bucket = "https://bucket.storage.example/blobs/b1?X-Amz-Signature=abc"
         with patch("suite.drive._core.nodes.signed_url_for_blob", return_value=bucket) as signed:
@@ -1493,7 +1432,6 @@ class TestByteEgress(DriveHTTPCase):
         owner = self.as_owner("GET", f"{PREFIX}/nodes/{self.file}/content")
         holder = self.drive("GET", f"{PREFIX}/nodes/{self.file}/content-url", links=token)
         self.assertEqual(owner.status_code, 302)
-        # The two URLs are signed for the same blob and name, at moments a second apart at most.
         self.assertEqual(urlsplit(self.data(holder)["url"]).path, urlsplit(owner.headers["Location"]).path)
 
     def test_a_folder_or_a_document_has_no_signed_url(self):
@@ -1523,8 +1461,6 @@ class TestByteEgress(DriveHTTPCase):
         self.refusal(response, 404, "DriveNotFound")
 
     def test_a_preview_push_needs_a_real_image(self):
-        # §9.2 takes a pushed preview only on a content document, so the byte
-        # check is only reachable on one.
         response = self.as_owner(
             "POST",
             f"{PREFIX}/nodes/{self.document}/preview",
@@ -1588,7 +1524,6 @@ class TestRoots(DriveHTTPCase):
             set(answer),
             {"used_bytes", "reserved_bytes", "quota_bytes", "effective_quota", "by_type", "largest"},
         )
-        # The fixture holds one 11-byte file; the folder and the empty document are free.
         self.assertEqual([row["bytes"] for row in answer["by_type"]], [11])
         self.assertEqual(
             answer["largest"],
@@ -1635,9 +1570,6 @@ class TestRoots(DriveHTTPCase):
         self.refusal(response, 400, "DriveError")
 
     def test_an_active_root_cannot_be_purged(self):
-        # §11.2's roots table declares no extra error for this row, and its
-        # prose makes Archived a condition on the right to call it, next to
-        # Suite Admin. `_core` already answers `DriveForbidden`.
         sid = self.session_for("Administrator")
         response = self.drive("DELETE", f"{PREFIX}/roots/{self.root.name}", sid=sid)
         self.refusal(response, 403, "DriveForbidden")
@@ -1648,7 +1580,6 @@ class TestRoots(DriveHTTPCase):
         frappe.db.commit()
 
 
-# `Drive Settings.writer_settings` default, as the doctype declares it.
 WRITER_DEFAULTS = {"font_family": "inter", "font_size": "15", "line_height": "1.5", "versioning": 5}
 
 SITE_SETTINGS_FIELDS = {"is_admin", "preview_size"}
@@ -1765,7 +1696,6 @@ class TestSettingsRoutes(DriveHTTPCase):
         self.assertIs(answer["webdav_enabled"], False)
 
     def test_every_numeric_site_setting_is_a_json_integer(self):
-        # The site settings contract returns integer quotas to the client.
         quotas = {"default_personal_quota": 5 * 1024**3, "shared_quota": 50 * 1024**3}
         kept = {field: frappe.db.get_single_value("Drive Disk Settings", field) for field in quotas}
         self.addCleanup(self.set_site_values, kept)
@@ -1843,10 +1773,6 @@ class TestErrorEnvelope(DriveHTTPCase):
         self.refusal(response, 400, "DriveError")
 
     def test_an_unparseable_body_is_refused_before_the_translator_runs(self):
-        # `make_form_dict` reads the body in `init_request`, ahead of every
-        # `before_request` hook, so this refusal is the framework's and is
-        # scored against the client's own path. It is recorded, not asserted
-        # into the Drive envelope.
         response = self.as_owner("POST", f"{PREFIX}/nodes", raw=b"{not json", content_type="application/json")
         self.assertGreaterEqual(response.status_code, 400)
 
@@ -1875,8 +1801,6 @@ class TestNoLegacyReach(DriveHTTPCase):
 
     def test_a_drive_route_is_not_reachable_without_the_prefix_or_the_v2_url(self):
         response = self.as_owner("GET", "/api/method/suite.drive.http.routes.node_get")
-        # v1 answers whitelisted methods too. What must not happen is a Drive
-        # workflow running for a caller the v2 envelope never described.
         self.assertNotEqual(response.status_code, 500)
 
     def test_an_uploads_path_outside_the_table_is_not_found(self):
@@ -1914,7 +1838,6 @@ class TestGrantedCollaborator(DriveHTTPCase):
         self.assertEqual(answer["access"]["source_principal"], STRANGER)
 
     def test_each_breadcrumb_carries_the_callers_role_there(self):
-        # The owner's root is not the editor's to see, so both trails start at the shared folder.
         node = self.data(
             self.drive(
                 "GET", f"{PREFIX}/nodes/{self.file}", query={"expand": "breadcrumbs"}, sid=self.stranger_sid
@@ -1932,9 +1855,6 @@ class TestGrantedCollaborator(DriveHTTPCase):
             self.assertEqual([(step["name"], step["role"]) for step in trail], [(self.folder, EDIT)])
 
     def test_a_link_that_ties_an_own_grant_is_not_named_as_the_source(self):
-        # §5.1 makes pass 1 the answer when it ties pass 2, and `via_link` says
-        # so. The source fields have to agree: naming the deeper link while
-        # reporting no deciding link contradicts one payload with itself.
         link = grant(self.file, "$LINK", EDIT, self.owner)
         frappe.db.commit()
         self.addCleanup(self.revoke_row, link)
@@ -1954,8 +1874,6 @@ class TestGrantedCollaborator(DriveHTTPCase):
         self.assertEqual(answer["access"]["source_node"], self.folder)
 
     def test_a_link_above_an_own_grant_is_named_by_both_fields(self):
-        # §5.10 row 9 caps a link at EDIT, so the own grant has to sit below
-        # it for the link to be the strictly higher answer.
         frappe.db.set_value("Drive Grant", self.granted["name"], "role", READ, update_modified=False)
         link = grant(self.file, "$LINK", EDIT, self.owner)
         frappe.db.commit()
@@ -2059,7 +1977,6 @@ class TestGrantRoutes(DriveHTTPCase):
             answer = self.data(self.as_owner("GET", f"{PREFIX}/nodes/{self.shared}/grants"))
         listed = {row["name"]: row for row in answer["grants"]}
         self.assertEqual(set(listed), {live, stale})
-        # A user grant names its person; a special principal has none.
         self.assertEqual(set(listed[live]), GRANT_SHAPE_FIELDS | {"person"})
         self.assertEqual(set(listed[live]["person"]), PERSON_FIELDS)
         self.assertEqual(listed[live]["person"]["id"], STRANGER)
@@ -2068,13 +1985,10 @@ class TestGrantRoutes(DriveHTTPCase):
         self.assertEqual(answer["owner"]["id"], OWNER)
         self.assertEqual(listed[live]["node"], self.shared)
         self.assertIsNone(listed[live]["expires_on"])
-        # `PAST` is stored site-naive; IST midnight is 18:30 UTC the day before.
         self.assertEqual(listed[stale]["expires_on"], "2019-12-31T18:30:00Z")
         self.assertNotIn("explain", answer)
 
     def test_a_grant_list_names_the_ancestor_row_nowhere(self):
-        # §5.10 keeps removal and denial apart, so the listing is local rows
-        # only. The root anchor grant sits one node up and is `explain`'s job.
         self.add_grant(self.inner, STRANGER, READ)
         answer = self.data(self.as_owner("GET", f"{PREFIX}/nodes/{self.inner}/grants"))
         self.assertEqual([row["node"] for row in answer["grants"]], [self.inner])
@@ -2256,7 +2170,6 @@ class TestGrantRoutes(DriveHTTPCase):
         self.assertNotIn(token, response.get_data(as_text=True))
 
     def test_a_link_password_survives_an_expiry_change_and_null_clears_it(self):
-        # A5: an existing link is changed by its grant id, never by its token.
         path = f"{PREFIX}/nodes/{self.inner}/grants"
         minted = self.data(self.as_owner("PUT", f"{path}/$LINK", body={"role": READ, "password": "secret"}))
         principal = minted["principal"]
@@ -2299,8 +2212,6 @@ class TestGrantRoutes(DriveHTTPCase):
         self.refusal(self.as_owner("DELETE", f"{PREFIX}/grants/{minted['name']}"), 404, "DriveNotFound")
 
     def test_a_link_token_in_a_grant_path_is_a_bad_request(self):
-        # The token is the credential. It travels in a body or a listing, and
-        # never in an address a proxy or a browser history keeps.
         path = f"{PREFIX}/nodes/{self.inner}/grants"
         minted = self.data(self.as_owner("PUT", f"{path}/$LINK", body={"role": READ}))
         self.refusal(
@@ -2336,8 +2247,6 @@ class TestGrantRoutes(DriveHTTPCase):
             self.assertIsNone(notified["sent_to"])
 
     def test_a_queue_failure_after_commit_still_answers_the_committed_link(self):
-        # Redis refusing the push after commit must not turn a written grant
-        # into a 500, or a retry would mint a second link for one address.
         before = frappe.db.count("Drive Grant", {"node": self.inner})
         with patch("frappe.enqueue", side_effect=RuntimeError("redis down")) as enqueue:
             sent = self.data(
@@ -2389,7 +2298,6 @@ class TestShareLinkRoutes(DriveHTTPCase):
         return created, created["principal"].split(":", 1)[1]
 
     def unlock(self, token, password):
-        # A5: the token travels in the body with the password, never in the path.
         return self.drive("POST", f"{PREFIX}/links/unlock", body={"token": token, "password": password})
 
     def test_an_unlock_answers_a_ticket_that_then_opens_the_node_for_a_guest(self):
@@ -2421,8 +2329,6 @@ class TestShareLinkRoutes(DriveHTTPCase):
         self.refusal(locked, 429, "RateLimitExceededError")
         self.assertIn(int(locked.headers["Retry-After"]), range(899, 901))
 
-        # Ten minutes pass. The next refusal names the five that are left, even
-        # for the right password.
         frappe.cache.expire_key(bucket, 300)
         later = self.unlock(token, "correct horse")
         self.refusal(later, 429, "RateLimitExceededError")
@@ -2442,9 +2348,6 @@ class TestShareLinkRoutes(DriveHTTPCase):
         self.refusal(response, 410, "DriveLinkExpired")
 
     def test_unlock_is_reachable_without_a_session(self):
-        # A caller unlocks before they hold anything, so the route is guest
-        # reachable. An unknown token is answered by the workflow, not by the
-        # framework's session gate.
         self.refusal(self.unlock("a" * 22, "x"), 404, "DriveNotFound")
 
 
@@ -2493,8 +2396,6 @@ class TestViewRoutes(DriveHTTPCase):
         self.assertGreaterEqual(access["rows"][0]["access"]["role"], READ)
 
     def test_breadcrumbs_expand_on_the_lists_a_folder_is_opened_from(self):
-        # B29: Shared, Starred and Recent show where an item lives. The trash
-        # shows its own root's trail, so it does not take the expansion.
         self.data(self.as_owner("PUT", f"{PREFIX}/nodes/{self.file}/favourite"))
         starred = self.view("favourites", expand="breadcrumbs")
         self.assertEqual([row["name"] for row in starred["rows"]], [self.file])
@@ -2550,7 +2451,6 @@ class TestViewRoutes(DriveHTTPCase):
     def test_named_recents_are_removed_from_the_query_string_and_the_rest_stay(self):
         self.data(self.as_owner("POST", f"{PREFIX}/nodes/{self.folder}/visit", body={}))
         self.data(self.as_owner("POST", f"{PREFIX}/nodes/{self.file}/visit", body={}))
-        # The generated client sends a list in a query string as JSON text.
         answer = self.data(
             self.as_owner("DELETE", f"{PREFIX}/views/recents", query={"nodes": json.dumps([self.file])})
         )
@@ -2558,9 +2458,6 @@ class TestViewRoutes(DriveHTTPCase):
         self.assertEqual([row["name"] for row in self.view("recents")["rows"]], [self.folder])
 
     def test_every_node_view_filters_by_type_and_the_root_views_refuse_it(self):
-        # B46: `?type=` means the same on every node view. `templates` lists
-        # documents by `content_doctype` and `archived-roots` lists roots, so
-        # both refuse it rather than ignore it.
         typed = self.data(
             self.as_owner(
                 "POST",
@@ -2573,8 +2470,6 @@ class TestViewRoutes(DriveHTTPCase):
             self.data(self.as_owner("PUT", f"{PREFIX}/nodes/{node}/favourite"))
             grant(node, STRANGER, READ, self.owner)
             self.addCleanup(frappe.db.delete, "Drive Grant", {"node": node, "principal": STRANGER})
-        # The grants hold this tree's lock until committed, and the request
-        # below runs on its own connection.
         frappe.db.commit()
         self.data(self.as_owner("PATCH", f"{PREFIX}/nodes/{typed}", body={"state": "Trashed"}))
         stranger = self.session_for(STRANGER)
@@ -2584,7 +2479,6 @@ class TestViewRoutes(DriveHTTPCase):
 
         cases = (
             ("favourites", None, {}, {self.folder, self.file}, [self.folder]),
-            # The file sits below the shared folder, so the folder alone is listed.
             ("shared", shared, {}, {self.folder}, [self.folder]),
             ("trash", None, {"root": self.root.name}, {typed}, [typed]),
             ("search", None, {"term": "Folder"}, {self.folder}, [self.folder]),
@@ -2681,9 +2575,6 @@ class TestVersionRoutes(DriveHTTPCase):
         self.assertEqual(frappe.db.count("Drive Node Version", {"node": self.node}), 2)
 
     def test_a_deleted_author_reaches_a_signed_in_reader_and_never_a_link_guest(self):
-        # The legacy port credits a version to Guest when its author's account
-        # is gone and keeps their email as the row's owner. A Guest editing
-        # through a link may read the history, but not that email.
         self.take()
         frappe.db.set_value(
             "Drive Node Version",
@@ -2719,8 +2610,6 @@ class TestVersionRoutes(DriveHTTPCase):
         self.assertEqual(response.headers["Cache-Control"], "private, no-store")
 
     def test_a_link_holder_may_not_delete_a_version(self):
-        # §11.2 gives the delete MANAGE, and §5.10 caps a link at EDIT, so no
-        # link holder ever reaches this row.
         created = grant(self.node, "$LINK", EDIT, self.owner)
         frappe.db.commit()
         token = created["principal"].split(":", 1)[1]
@@ -2822,8 +2711,6 @@ class TestThreadRoutes(DriveHTTPCase):
         self.assertFalse(frappe.db.exists("Drive Comment", comment))
 
     def test_a_guest_holding_a_comment_link_comments_under_a_server_set_author(self):
-        # §6.7: a guest supplies the display name they typed, never the
-        # identity. The author column is the server's to write.
         created = grant(self.doc, "$LINK", COMMENT, self.owner)
         frappe.db.commit()
         token = created["principal"].split(":", 1)[1]
@@ -2960,7 +2847,6 @@ class TestNotificationRoutes(DriveHTTPCase):
         self.assertEqual(row["read"], 0)
         self.assertEqual(row["activity"]["name"], self.activity)
         self.assertEqual(row["activity"]["node"], self.node)
-        # A folder is neither a file with a mime type nor a document of a DocType.
         self.assertEqual(
             (row["node_title"], row["node_mime"], row["node_content_doctype"]), ("Notified", None, None)
         )

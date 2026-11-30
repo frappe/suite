@@ -10,10 +10,6 @@ import CommentText from './CommentText.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import type { ShownDraft } from './useCommentDrafts'
 
-/**
- * A comment sent but not yet taken by Drive, in the list like any other comment
- * while it posts, then "Not posted · Retry" with its words kept as they were sent.
- */
 const props = defineProps<{ draft: ShownDraft; quote: string }>()
 const emit = defineEmits<{ retry: []; discard: [] }>()
 

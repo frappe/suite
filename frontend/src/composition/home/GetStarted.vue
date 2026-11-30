@@ -1,9 +1,3 @@
-<!--
-  What setup leaves for later, kept at the top of Home until the person hides it.
-  Admins get workspace tasks; everyone else gets only their own. Each task reads
-  its real state, so a domain connected in Settings or a photo added from the
-  profile ticks here too. Hiding is saved per person.
--->
 <script setup lang="ts">
 import { Button, Dialog } from 'frappe-ui'
 import { computed, ref, useTemplateRef, watch } from 'vue'
@@ -17,6 +11,7 @@ import { useSession } from '@/platform/session'
 import { openSettings } from '@/platform/settings'
 import { translate as __ } from '@/platform/translation'
 import { useWorkspace } from '@/platform/workspace'
+import { isMobile } from '@/shell/useIsMobile'
 import WorkspaceBrandingForm from '@/shell/WorkspaceBrandingForm.vue'
 
 type TaskId = 'domain' | 'team' | 'import' | 'logo' | 'photo'
@@ -40,8 +35,6 @@ const domains = useQuery(api.mail.admin.domains.list, () =>
 const invites = useQuery(api.mail.admin.invites.list, () =>
   admin.value && cloud.value ? { status: 'All', page_length: 20 } : false,
 )
-// A self-hosted site invites through Frappe, which keeps no invitation list:
-// the team counts once someone else has an account.
 const people = useQuery(api.suite.people.list, () => (admin.value && !cloud.value ? {} : false))
 const imports = useQuery(api.mail.exchanges.list, () =>
   hasMail.value
@@ -49,7 +42,6 @@ const imports = useQuery(api.mail.exchanges.list, () =>
     : false,
 )
 
-// The provider supplies one domain; any other is the business's own.
 const suppliedDomain = computed(() => onboarding.data?.supplied_domain ?? '')
 const ownDomain = computed(() => {
   const own = (domains.data?.items ?? []).filter((row) => row.name !== suppliedDomain.value)
@@ -62,7 +54,7 @@ const teamDone = computed(() =>
 )
 
 const importTask = computed<Task[]>(() =>
-  hasMail.value
+  hasMail.value && !isMobile.value
     ? [
         {
           id: 'import',
@@ -102,7 +94,7 @@ const adminTasks = computed<Task[]>(() => [
   {
     id: 'logo',
     title: __('Add your logo'),
-    description: __('Shows in the rail, invitations and shared links'),
+    description: __('Shows in the navigation, invitations and shared links'),
     done: !!workspaceLogo.value,
   },
 ])
@@ -119,12 +111,9 @@ const memberTasks = computed<Task[]>(() => [
 const tasks = computed(() => (admin.value ? adminTasks.value : memberTasks.value))
 const doneCount = computed(() => tasks.value.filter((task) => task.done).length)
 const allDone = computed(() => doneCount.value === tasks.value.length)
-// Three tasks fit one row; any other count pairs up, so no card sits alone on a wide row.
 const columns = computed(() =>
   tasks.value.length === 3 ? 'sm:grid-cols-3' : tasks.value.length > 1 ? 'sm:grid-cols-2' : '',
 )
-// Shown once every task knows its state, so no tick appears a moment late.
-// A query that is turned off also reads as pending, so only the ones in use count.
 const loaded = computed(() => {
   const inUse = [
     [onboarding, admin.value],
@@ -158,13 +147,14 @@ const dialogOpen = computed({
 })
 
 function openTask(task: Task): void {
-  // These live in Settings already; the list only points there.
-  if (task.id === 'import') return openSettings('mail.import')
+  if (task.id === 'import') {
+    return openSettings('mail.import-export', 'import')
+  }
+
   if (task.id === 'photo') return openSettings('account.profile')
   active.value = task.id
 }
 
-// The domain dialog starts from the domain added before, if any.
 const domainName = ref('')
 const domainId = ref('')
 const domainState = ref<DomainState>('idle')

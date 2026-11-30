@@ -29,7 +29,6 @@ interface ServerState {
   settings: ReturnType<typeof vi.fn>
 }
 
-// What the server says, per query, for the person viewing Home.
 const server = vi.hoisted<ServerState>(() => ({
   admin: true,
   cloud: true,
@@ -75,7 +74,6 @@ vi.mock('@/api', async () => {
     useQuery: (reference: { id: string }, params?: () => unknown) => {
       const enabled = typeof params !== 'function' || params() !== false
       return reactive({
-        // A query that is turned off reads as pending, as the real one does.
         status: enabled ? 'success' : 'pending',
         data: enabled ? data.get(reference.id)?.() : undefined,
         refetch: vi.fn(),
@@ -99,6 +97,8 @@ vi.mock('@/platform/workspace', () => ({
   useWorkspace: () => ({ workspaceName: ref('Acme'), workspaceLogo: ref(server.logo) }),
 }))
 vi.mock('@/platform/settings', () => ({ openSettings: server.settings }))
+const phone = vi.hoisted(() => ({ isMobile: { value: false } }))
+vi.mock('@/shell/useIsMobile', () => phone)
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -117,6 +117,7 @@ afterEach(() => {
   })
   server.update.mockReset()
   server.settings.mockReset()
+  phone.isMobile.value = false
 })
 
 describe('Get started on Home', () => {
@@ -165,6 +166,20 @@ describe('Get started on Home', () => {
     const root = mount()
     task(root, 'Add a profile photo').click()
     expect(server.settings).toHaveBeenCalledWith('account.profile')
+  })
+
+  it('opens the mail import itself in Settings for the old mail task', async () => {
+    server.admin = false
+    const root = mount()
+    task(root, 'Bring your old mail').click()
+    expect(server.settings).toHaveBeenCalledWith('mail.import-export', 'import')
+  })
+
+  it('leaves the old mail task out on a phone', () => {
+    server.admin = false
+    phone.isMobile.value = true
+    const root = mount()
+    expect(titles(root)).toEqual(['Add a profile photo'])
   })
 
   it('stays hidden for the person once they hide it', async () => {

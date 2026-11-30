@@ -84,56 +84,27 @@ COLLAB_STATE_DOCTYPE = "Sheet Collab State"
 SEQ_DOCTYPE = "Sheet Seq"
 CELL_DOCTYPE = "Sheet Cell"
 
-# `Sheet.sheets_data`'s own empty value. The editor's loader falls back to a
-# fresh `Sheet1` when the packed payload is absent, so `{}` is a valid workbook.
 EMPTY_WORKBOOK = "{}"
 
 VERSION_SCHEMA = "sheet/1"
 VERSION_MIME = "application/json"
 
-# The compact row-major wire shape the client reads and writes
-# (`frontend/src/apps/sheets/utils/sheet-codec.js`). An importer that wrote any
-# other shape would load as an empty workbook.
 PACK_VERSION = 2
 DEFAULT_SUB_SHEET = "Sheet1"
 
-# A media reference, if a body ever holds one, is a whole node id. The pattern
-# matches a token no colour, formula, or URL can be: each of those carries a
-# character an id cannot.
 MEDIA_ID = re.compile(r"[A-Za-z0-9_-]{1,140}")
 
-# Import bounds. The output is capped by `MAX_SHEETS_DATA_BYTES` anyway, but a
-# workbook that would exceed it must be refused before it is materialised, not
-# after. `MAX_IMPORT_BYTES` bounds the compressed source, and the cell and sheet
-# counts bound the parse itself.
 MAX_IMPORT_BYTES = 40 * 1024 * 1024
 MAX_IMPORT_CELLS = 2_000_000
 CSV_SAMPLE_ROWS = 20
 CSV_SEPARATORS = (";", "\t", "|", ",")
 MAX_IMPORT_SHEETS = 200
 
-# The xlsx package is a zip of XML, and every one of those three layers expands.
-# `MAX_IMPORT_BYTES` bounds the compressed source and nothing else, so each
-# layer states its own bound:
-#
-#   MAX_IMPORT_UNZIPPED   the sum of the members' uncompressed sizes, refused
-#                         before a single byte is inflated. A zip bomb is a
-#                         small file that claims a large one.
-#   MAX_IMPORT_SLOTS      the cells this actually materialises. A row is a
-#                         dense list, so one cell at column XFD costs 16384
-#                         slots, and `MAX_IMPORT_CELLS` counts none of them.
-#   MAX_IMPORT_MERGED     the cells every merge range covers. One
-#                         `<mergeCell ref="A1:XFD1048576"/>` is 17 billion of
-#                         them in a 4 KB file.
 MAX_IMPORT_UNZIPPED = 400 * 1024 * 1024
 MAX_IMPORT_SLOTS = 4_000_000
 MAX_IMPORT_MERGED = 500_000
 MAX_IMPORT_MERGE_RANGES = 50_000
 
-# One version envelope is one workbook plus its JSON framing, so the body cap
-# plus a margin is the whole bound. Drive wrote every blob this reads, but a
-# version Build migrated from a legacy snapshot did not go through
-# `Sheet.validate`.
 MAX_VERSION_BYTES = MAX_SHEETS_DATA_BYTES + 1024 * 1024
 
 
@@ -153,9 +124,6 @@ def _read_bounded(stream, limit: int, what: str) -> bytes:
             frappe.ValidationError,
         )
     return raw
-
-
-# ── The ContentTypeSpec callbacks ────────────────────────────────────────────
 
 
 def create_empty(node: str) -> str:
@@ -198,8 +166,6 @@ def import_from_file(file_node: str, node: str) -> str:
         raw = _read_bounded(stream, MAX_IMPORT_BYTES, _("spreadsheet"))
     finally:
         stream.close()
-    # An xlsx is a zip. The stored mime cannot tell a CSV apart: the upload
-    # sniffs the bytes, and a CSV has no signature to sniff.
     is_xlsx = zipfile.is_zipfile(io.BytesIO(raw))
     source_title = drive.node_title(file_node)
     workbook = _workbook_from_xlsx(raw, source_title) if is_xlsx else _workbook_from_csv(raw, source_title)
@@ -297,15 +263,11 @@ _ROW_SPEC = drive.ContentTypeSpec(
     mime=MIME,
     node_field=NODE_FIELD,
     listing_type="spreadsheet",
-    # §10.7, accepted 2026-09-05: Sheets stays hidden over WebDAV for this
-    # release, so there is no default export and no export at all. Enabling one
-    # is later work, not a requirement of the rewrite.
     default_export=None,
     export_formats=(),
     create_empty=create_empty,
     duplicate=duplicate,
     import_from_file=import_from_file,
-    # Never called: `export_formats` is empty, and SPEC sets it back to None
     export=_never_called,
     version_bytes=version_bytes,
     restore_version=restore_version,
@@ -316,18 +278,11 @@ _ROW_SPEC = drive.ContentTypeSpec(
         drive.Satellite(doctype=COLLAB_STATE_DOCTYPE, link_field="sheet"),
     ),
     used_nodes=used_nodes,
-    # Never called: SPEC sets it back to None, so Drive copies no pictures with a sheet
     remap_media=_never_called,
     legacy_fields=(),
 )
 
-# The content layer's branch for a sheet in a log (suite.content.with_content) around the row-only
-# callbacks above. Sheets has no export and its collab docs name no pictures (its editor's `media` is
-# None), so Drive keeps offering no export and copying no pictures, as before collab
 SPEC = dataclasses.replace(with_content(_ROW_SPEC), export=None, remap_media=None)
-
-
-# ── The Drive calls Sheets makes ─────────────────────────────────────────────
 
 
 def node_of(docname: str) -> str | None:
@@ -382,9 +337,6 @@ def _cell_formats(number_formats: dict[str, str]) -> dict:
     return {"cells": cells, "cols": {}, "rows": {}}
 
 
-# ── Sheet rows ───────────────────────────────────────────────────────────────
-
-
 def _insert_sheet(node: str, plain: str) -> str:
     """Insert one sheet bound to `node`."""
     document = frappe.new_doc(DOCTYPE)
@@ -430,10 +382,6 @@ def _workbook_strings(stored: str | None):
         plain = decode_sheets_data(stored)
         parsed = json.loads(plain)
     except Exception:
-        # `plain` is the decoded workbook whenever the envelope opened, and the
-        # stored text only when it did not. Scanning the base64 envelope instead
-        # would report nothing but base64, which is the under-reporting §10.6
-        # trashes live media for.
         yield from MEDIA_ID.findall(plain)
         return
     stack = [parsed]
@@ -446,9 +394,6 @@ def _workbook_strings(stored: str | None):
             stack.extend(value.values())
         elif isinstance(value, list | tuple):
             stack.extend(value)
-
-
-# ── xlsx import ──────────────────────────────────────────────────────────────
 
 
 def _validate_package(raw: bytes) -> None:
@@ -479,8 +424,6 @@ def _validate_package(raw: bytes) -> None:
             for item in package.infolist():
                 if not item.filename.endswith(".xml") and not item.filename.endswith(".rels"):
                     continue
-                # The prologue is all a DTD can live in, so this reads the head
-                # of each part rather than the part.
                 with package.open(item) as handle:
                     if b"<!DOCTYPE" in handle.read(_DTD_PROBE_BYTES):
                         raise UnreadableWorkbook(_("That file is not a spreadsheet Sheets can read"))
@@ -488,8 +431,6 @@ def _validate_package(raw: bytes) -> None:
         raise UnreadableWorkbook(_("That file is not a spreadsheet Sheets can read")) from unreadable
 
 
-# A document type declaration must precede the root element, so the first few
-# kilobytes of a part are the whole search space.
 _DTD_PROBE_BYTES = 8192
 
 
@@ -602,8 +543,6 @@ def _workbook_json(
         },
         "formats": formats,
         "merge": merged or None,
-        # The file this body was made from. The content layer converts it
-        # like a develop sheet's body.
         "imported_from": source_title,
     }
     plain = json.dumps(workbook)
@@ -681,16 +620,10 @@ def _cell_value(value) -> str:
     if isinstance(value, datetime.time):
         return value.strftime("%H:%M:%S")
     if isinstance(value, float):
-        # `String(42.0)` is "42" in the browser, so a whole float must not
-        # arrive as "42.0" and read as text under a numeric format.
         return str(int(value)) if value.is_integer() else repr(value)
     return str(value)
 
 
-# `zToNumFmt`'s tables (`frontend/src/apps/sheets/engine/xlsx-io.js`), in the
-# direction this module needs. A code that is not here is preserved verbatim as
-# `custom:<code>`, which is the client's own escape hatch and round-trips
-# through an export untouched.
 _DATE_FORMATS = {
     "dd/mm/yyyy": "dmy",
     "mm/dd/yyyy": "mdy",
@@ -857,7 +790,6 @@ def _merge_ranges(raw: bytes, parts: dict[str, str]) -> dict[str, tuple]:
                 if ranges:
                     found[name] = tuple(ranges)
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
-        # A package this cannot walk still imports; it imports without merges.
         return {}
     return found
 

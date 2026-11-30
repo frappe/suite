@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createRenderLoop } from './render-loop.js'
 
-// Frames run only when the test calls flush(), so timing is explicit.
 function manualFrames() {
   let next = 1
   const queued = new Map<number, () => void>()

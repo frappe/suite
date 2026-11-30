@@ -20,26 +20,17 @@ from frappe.utils import validate_email_address
 
 from suite.drive._core.roles import COMMENT, EDIT, MANAGE, NONE, READ, UPLOAD
 
-# The principals Build may write. `$LINK:<token>` is minted, never read from
-# a legacy row, so it is not in this map.
 GENERAL = "$GENERAL"
 PUBLIC = "$PUBLIC"
 GROUP_PREFIX = "$GROUP:"
 LINK_PREFIX = "$LINK:"
 
-# `Drive Permission.user` for "anyone with the link, including guests"
-# (`suite/drive/utils/__init__.py:29-34`). An empty string, not NULL: the
-# column is `not_nullable`.
 ANONYMOUS = ""
 
-# §6.5: `$PUBLIC` caps at READ, whatever the row mapped to.
 PUBLIC_CEILING = READ
 
-# §5.9 refusal 9 and [002]: a link may hold READ, COMMENT, UPLOAD, or EDIT.
-# Never MANAGE.
 LINK_CEILING = EDIT
 
-# §3.3: `Drive Grant.principal` is `varchar(200)`.
 PRINCIPAL_LENGTH = 200
 
 CONTENT_FLAGS = ("read", "comment", "upload", "write")
@@ -54,9 +45,6 @@ def role_for_flags(flags: dict) -> int | None:
     """
     if flags.get("deny"):
         return NONE
-    # `share` is deliberately absent from every branch below except the
-    # first. §14.5: "share without write | share ignored; the highest
-    # content flag wins".
     if flags.get("share") and flags.get("write"):
         return MANAGE
     if flags.get("write"):
@@ -130,22 +118,9 @@ def principal_kind(user: str) -> str:
     if user == GENERAL:
         return "general"
     if user.startswith(GROUP_PREFIX):
-        # A bare `$GROUP:` with no name is still a group here. The engine's
-        # `_principal_kind` answers None for it, and `grants._principal_for`
-        # drops it on the empty name, so both reach the same place.
         return "group"
     if user.startswith("$"):
-        # A sentinel Drive never wrote. Treating it as an email would put a
-        # `$`-prefixed string in `principal`, where the engine's own
-        # `_principal_kind` would refuse to classify it and the row would
-        # decide nothing for anyone. Dropping it says so in the report.
         return "unknown"
-    # The engine takes a user principal only when it is a valid address
-    # (`access._principal_kind`). `Drive Permission.user` is a plain Link to
-    # `User`, so it can hold `Administrator` or `Guest`, and a grant written
-    # with either would be a row nothing ever reads. Neither loses access:
-    # `is_drive_admin` gives Administrator everything without a grant, and a
-    # guest reads through `$PUBLIC`, never through a named principal.
     return "user" if validate_email_address(user) == user else "unknown"
 
 

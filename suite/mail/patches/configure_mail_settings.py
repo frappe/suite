@@ -1,16 +1,12 @@
 import frappe
 
 CONFIG_KEY_FIELD_MAP = {
-    # JMAP
     "server_url": None,
-    # SpamAssassin
     "spamd_host": None,
     "spamd_port": None,
     "spamd_scanning_mode": None,
     "spamd_hybrid_scanning_threshold": None,
-    # Defaults
     "gravatar_default_avatar": "default_gravatar",
-    # Limits
     "exchange_max_export": None,
     "exchange_max_import": None,
     "exchange_export_batch_size": None,
@@ -19,7 +15,6 @@ CONFIG_KEY_FIELD_MAP = {
     "max_push_notifications": None,
     "process_pending_emails_batch_size": None,
     "process_pending_emails_max_batch_size": None,
-    # Timeouts
     "scan_message_timeout": None,
     "process_pending_emails_timeout": None,
     "exchange_export_timeout": None,

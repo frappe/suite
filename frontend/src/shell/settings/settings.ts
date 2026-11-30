@@ -1,69 +1,67 @@
 import type { AsyncComponentLoader, InjectionKey } from 'vue'
 
-/**
- * One row in the Settings dialog sidebar and in the phone list.
- *
- * The body is a pure component. It renders its own header and body, and it
- * does not read the dialog's state.
- */
-export interface SettingsTab {
-  /** Namespaced as `<group>.<tab>`, for example `'mail.screener'`. */
+export interface SettingsSection {
   readonly id: string
   readonly label: () => string
-  /** A lucide class, for example `'lucide-key-round'`. */
-  readonly icon: string
-  /** Cheap and synchronous. It must not load a product store. */
-  readonly condition?: () => boolean
-  /** Loads the body when its tab first opens. */
-  readonly body: AsyncComponentLoader
+  readonly description?: () => string
+  readonly keywords?: () => string
 }
 
-/** One product's heading, named after the product, with its tabs. */
+export interface SettingsTab {
+  readonly id: string
+  readonly label: () => string
+  readonly icon: string
+  readonly description?: () => string
+  readonly keywords?: () => string
+  readonly condition?: () => boolean
+  readonly onPhone?: boolean
+  readonly body: AsyncComponentLoader
+  readonly sections?: readonly SettingsSection[]
+}
+
 export interface SettingsGroup {
   readonly label: () => string
+  readonly area?: string
   readonly condition?: () => boolean
   readonly tabs: readonly SettingsTab[]
+  readonly refresh?: () => Promise<unknown>
 }
 
-/**
- * Resolves one group each time Settings opens. A loader may wait for the data
- * its conditions read, so no row appears after the list shows.
- */
-export type SettingsGroupLoader = () => Promise<SettingsGroup>
-
-/**
- * The tab ids a group loader resolves to. A group module declares its object
- * `as const`, so the ids stay literal and need no shell import.
- */
-export type SettingsTabIdOf<Loader> = Loader extends () => Promise<infer Group>
-  ? Group extends { readonly tabs: readonly (infer Tab)[] }
-    ? Tab extends { readonly id: infer Id extends string }
-      ? Id
-      : never
-    : never
+type TabOf<Group> = Group extends { readonly tabs: readonly (infer Tab)[] } ? Tab : never
+type IdOf<Named> = Named extends { readonly id: infer Id extends string } ? Id : never
+type SectionOf<Tab> = Tab extends { readonly sections: readonly (infer Section)[] }
+  ? Section
   : never
 
-// The tab ids live in the platform, so a product can name a tab too.
+export type SettingsSectionIdsOf<Group> = {
+  [Id in IdOf<TabOf<Group>>]: IdOf<SectionOf<Extract<TabOf<Group>, { readonly id: Id }>>>
+}
+
 export type { SettingsTabId, SettingsTabIds } from '@/platform/settings'
 
-/** The composition settings list, provided once at the app root. */
-export const SETTINGS_GROUPS_KEY: InjectionKey<readonly SettingsGroupLoader[]> =
+export const SETTINGS_GROUPS_KEY: InjectionKey<readonly SettingsGroup[]> =
   Symbol('suite-settings-groups')
 
 export interface VisibleSettingsGroup {
   readonly label: string
+  readonly area?: string
   readonly tabs: readonly SettingsTab[]
 }
 
-/** Drops hidden groups, hidden tabs, and groups left with no tab. Keeps order. */
-export function visibleSettingsGroups(groups: readonly SettingsGroup[]): VisibleSettingsGroup[] {
+export function visibleSettingsGroups(
+  groups: readonly SettingsGroup[],
+  { phone = false }: { phone?: boolean } = {},
+): VisibleSettingsGroup[] {
   return groups
     .flatMap((group) =>
       (group.condition?.() ?? true)
         ? [
             {
               label: group.label(),
-              tabs: group.tabs.filter((tab) => tab.condition?.() ?? true),
+              area: group.area,
+              tabs: group.tabs.filter(
+                (tab) => (tab.condition?.() ?? true) && !(phone && tab.onPhone === false),
+              ),
             },
           ]
         : [],
@@ -71,25 +69,17 @@ export function visibleSettingsGroups(groups: readonly SettingsGroup[]): Visible
     .filter((group) => group.tabs.length > 0)
 }
 
-/**
- * The tab to show: the requested one when it is visible, else the first
- * visible tab, else nothing.
- */
 export function resolveSettingsTab(
   groups: readonly VisibleSettingsGroup[],
   requested: string | undefined,
+  area?: string,
 ): string | undefined {
   const tabs = groups.flatMap((group) => group.tabs)
-  return tabs.find((tab) => tab.id === requested)?.id ?? tabs[0]?.id
+  const asked = tabs.find((tab) => tab.id === requested)
+  const here = groups.find((group) => !!area && group.area === area)?.tabs[0]
+  return (asked ?? here ?? tabs[0])?.id
 }
 
-/**
- * Provided as `true` by a phone settings page. Tab bodies then drop the
- * dialog header and padding, because the page bar shows the title.
- *
- * A string, not a symbol: product bodies read it without importing the shell.
- */
 export const SETTINGS_PHONE_PAGE = 'app-settings-mobile-page'
 
-/** The id of the phone page bar's slot for a tab's header actions. */
 export const SETTINGS_PAGE_ACTIONS_ID = 'app-settings-page-actions'

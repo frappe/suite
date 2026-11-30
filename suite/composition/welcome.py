@@ -32,7 +32,6 @@ from suite import drive
 NEEDS_WELCOME = "suite_needs_welcome"
 HAS_STARTER_FILES = "suite_has_starter_files"
 GET_STARTED_HIDDEN = "suite_get_started_hidden"
-# A site default: the first Admin's stand-up, as {"organizer": user, "event": JMAP id}.
 TEAM_STANDUP = "suite_team_standup"
 
 
@@ -41,7 +40,6 @@ def mark_new_person(user: str) -> None:
     if user in ("Guest", "Administrator"):
         return
     if not frappe.db.get_single_value("Suite Settings", "is_onboarded"):
-        # The site wizard is the first Admin's welcome.
         return
     frappe.defaults.set_user_default(NEEDS_WELCOME, 1, user)
 
@@ -81,13 +79,11 @@ def give_starter_files(user: str, *, admin: bool) -> None:
         return
     root = drive.personal_root_for(user)
     if root is None:
-        # Administrator and an offboarded user have no Personal root.
         return
     makers = (_welcome_document, _budget, _kickoff, _board) if admin else (_welcome_document,)
     previous = frappe.session.user
     frappe.set_user(user)
     try:
-        # Recent lists the newest first, so the welcome document is visited last.
         for make in reversed(makers):
             _make_quietly(make, root)
         if admin:
@@ -213,7 +209,6 @@ def _board(root: str) -> str:
     return node
 
 
-# Draw's own Blue, Green and Red object colors, as its toolbar offers them.
 _COLUMNS = (
     ("ideas", "#0070cc", "#e6f4ff"),
     ("questions", "#278f5e", "#e4faeb"),

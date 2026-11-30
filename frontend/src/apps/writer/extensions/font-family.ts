@@ -3,11 +3,6 @@ import '@tiptap/extension-text-style'
 import { Extension } from '@tiptap/core'
 
 type FontFamilyOptions = {
-  /**
-   * A list of node names where the font family can be applied.
-   * @default ['textStyle']
-   * @example ['heading', 'paragraph']
-   */
   types: string[]
 }
 
@@ -20,19 +15,11 @@ declare module '@tiptap/core' {
        * @example editor.commands.setFontFamily('Arial')
        */
       setFontFamily: (fontFamily: string) => ReturnType
-      /**
-       * Unset the font family
-       * @example editor.commands.unsetFontFamily()
-       */
       unsetFontFamily: () => ReturnType
     }
   }
 }
 
-/**
- * This extension allows you to set a font family for text.
- * @see https://www.tiptap.dev/api/extensions/font-family
- */
 const FontFamily = Extension.create<FontFamilyOptions>({
   name: 'fontFamily',
 

@@ -13,6 +13,7 @@ from suite.mail.doctype.sieve_script.sieve_script import (
     build_automation_sieve,
     is_screening_enabled,
 )
+from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.jmap import (
     get_account_client,
     get_mailbox_id_by_name,
@@ -21,11 +22,8 @@ from suite.mail.jmap import (
 )
 from suite.mail.utils import log_mail_error
 
-# How many of a folder's messages are moved per round. Each round asks the server again from the top,
-# since the ones before it have left the folder.
 BATCH_SIZE = 500
 
-# Seconds to wait before each retry of the accounts that could not be moved.
 RETRY_DELAYS = (30, 120, 300)
 
 
@@ -43,6 +41,9 @@ def execute() -> None:
     Every account is looked at, not only those screening now: one that turned screening off without
     letting its waiting mail in still has the folder. Its mail is marked too, so turning screening on
     again offers the same decisions it left behind.
+
+    An account whose user is disabled or gone is left alone: the mail server lets nobody in as that
+    user, so no retry could move it.
 
     Deferred to a background job: it needs a live JMAP session per account, which is not reliably
     reachable during ``bench migrate``. A re-run rebuilds the screening accounts again, which is
@@ -85,10 +86,10 @@ def move_screeners(accounts: list[str] | None = None, attempt: int = 0, not_befo
 
 
 def move_screener(account: str) -> None:
-    # Every screening account gets the new gate, folder or not: one whose Screener had gone, or had
-    # never been made, still carries the old gate, whose `fileinto :create` would make it again for
-    # the next new sender. The rebuild comes first, so a folder that does exist stops filling up
-    # before it is emptied.
+    user = get_user_for_jmap_account(account)
+    if not user or not frappe.get_cached_value("User", user, "enabled"):
+        return
+
     if is_screening_enabled(account):
         build_automation_sieve(account, raise_exception=True)
 
@@ -106,14 +107,10 @@ def move_screener(account: str) -> None:
         ids = list(h.result.ids)
         if not ids:
             break
-        # The keyword before the move, so the mail is never in the Inbox looking decided.
         set_unscreened_status(account, ids, True)
         move_messages_to_mailbox(account, ids, inbox_id)
         moved += ids
 
-    # Once more at the end: a list read while a round was moving can cache a message as it was the
-    # moment before — still in the Screener — after that round cleared it. A copy that says Screener
-    # outlives the folder, and nothing on a site without push notifications corrects it.
     _remove_cached_messages(account, moved)
     delete_mailboxes(account, [screener_id], remove_emails=False)
     invalidate_jmap_mailboxes_cache(account)

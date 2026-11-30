@@ -1,4 +1,10 @@
 import type { CameraLayerDemand as CameraLayerInstruction } from '../../../types/cameraLayers';
+import {
+	LEGACY_VOCABULARY_VERSION,
+	parseSpeechScope,
+	participantHintNames,
+	type SpeechScope,
+} from '../speechHints';
 import type { SttManager } from '../stt/SttManager';
 import type {
 	CloseProducerResult,
@@ -118,7 +124,6 @@ export class MediasoupManager {
 				scores: Array<{ score: number }>,
 			) => {
 				if (!scores || scores.length === 0) return;
-				// take avg of scores
 				const total = scores.reduce((sum, s) => sum + s.score, 0);
 				const avg = total / scores.length;
 				for (const listener of this.mediaScoreListeners) {
@@ -158,23 +163,35 @@ export class MediasoupManager {
 		);
 	}
 
+	pinRoomSpeechHints(roomId: string, context?: SpeechScope): void {
+		const room = this.roomManager.getRoom(roomId);
+		if (room && !room.speechContext)
+			room.speechContext = parseSpeechScope(
+				context ?? { vocabulary_version: LEGACY_VOCABULARY_VERSION, title: '' },
+			);
+	}
+
 	setSttManager(sttManager: SttManager): void {
 		this.sttManager = sttManager;
+		sttManager.setGetSpeechContext(
+			(roomId) => this.roomManager.getRoom(roomId)?.speechContext,
+		);
 		this.sttManager.setGetRouter((roomId) =>
 			this.roomManager.getRouter(roomId),
 		);
 		this.sttManager.setGetRoomNames((roomId) =>
-			this.getRoomParticipants(roomId)
-				.filter((participant) => !participant.id.startsWith('recorder:'))
-				.map((participant) => participant.info.name?.normalize('NFKC').trim())
-				.filter(
-					(name): name is string =>
-						typeof name === 'string' &&
-						name.length > 0 &&
-						name.length <= 80 &&
-						!/[\p{C}]/u.test(name),
-				)
-				.slice(0, 20),
+			participantHintNames(
+				this.getRoomParticipants(roomId)
+					.filter((participant) => !participant.id.startsWith('recorder:'))
+					.map((participant) => participant.info.name?.normalize('NFKC').trim())
+					.filter(
+						(name): name is string =>
+							typeof name === 'string' &&
+							name.length > 0 &&
+							name.length <= 80 &&
+							!/[\p{C}]/u.test(name),
+					),
+			).slice(0, 20),
 		);
 		this.sttManager.setRestartRoomTranscription((roomId) =>
 			this.startSttForExistingProducers(roomId),
@@ -196,8 +213,6 @@ export class MediasoupManager {
 			if (encodings.length === 0) continue;
 			scores.push(Math.max(...encodings.map(({ score }) => score)));
 		}
-		// A muted/idle peer has no current measurement. Let subscribers expire its
-		// previous value instead of fabricating a healthy score from absent media.
 		if (scores.length === 0) {
 			this.peerQuality.get(roomId)?.delete(peerId);
 			return;
@@ -296,7 +311,6 @@ export class MediasoupManager {
 			return {
 				worker: String(id),
 				...counts,
-				// mediasoup reports CPU time in milliseconds and max RSS in KiB.
 				userCpuSeconds: result.value.ru_utime / 1_000,
 				systemCpuSeconds: result.value.ru_stime / 1_000,
 				maxResidentMemoryBytes: result.value.ru_maxrss * 1024,
@@ -578,7 +592,6 @@ export class MediasoupManager {
 		peer.producers.set(result.id, producer);
 		this.cameraLayers.addProducer(producer, roomId, peerId);
 
-		// Add audio producers to the audio level observer for active speaker detection
 		if (kind === 'audio') {
 			room.audioLevelObserver.addProducer({ producerId: result.id });
 		}
@@ -655,7 +668,6 @@ export class MediasoupManager {
 			throw new Error(`Room ${roomId} not found`);
 		}
 
-		// Validate router can consume
 		if (!room.router.canConsume({ producerId, rtpCapabilities })) {
 			throw new Error(
 				`Router cannot consume producer ${producerId} - RTP capabilities mismatch`,
@@ -739,7 +751,6 @@ export class MediasoupManager {
 			}
 		}
 
-		// Close related consumers
 		const removedConsumers: CloseProducerResult['removedConsumers'] = [];
 		const consumersToClose =
 			this.consumerManager.getConsumersByProducer(producerId);
@@ -950,7 +961,6 @@ export class MediasoupManager {
 				options.height,
 			);
 
-			// Only update layers if spatialLayer is valid and different
 			if (spatialLayer !== null && spatialLayer !== currentlyPreferred) {
 				const layerResult =
 					await this.consumerManager.setConsumerPreferredLayers(
@@ -969,8 +979,6 @@ export class MediasoupManager {
 					previousSpatial = currentLayers?.spatialLayer ?? null;
 				}
 			} else {
-				// Even if we didn't change layers, return the current state
-				// This happens when spatialLayer is null (single layer) or matches current
 				if (spatialLayer !== null || currentlyPreferred !== null) {
 					appliedLayers = {
 						spatialLayer: spatialLayer ?? currentlyPreferred,
@@ -1036,16 +1044,12 @@ export class MediasoupManager {
 		const safeWidth = Math.max(width, 0);
 		const safeHeight = Math.max(height, 0);
 
-		// Use the maximum dimension to better handle portrait or square aspects alongside landscape
 		const primaryDimension = Math.max(safeWidth, safeHeight);
 
 		if (primaryDimension <= 0) {
 			return 0;
 		}
 
-		// Layer 2 (high): typical 1280x720, switch if container > 640px
-		// Layer 1 (mid): typical 640x360, switch if container > 320px
-		// Layer 0 (low): typical 320x180
 		let desiredLayer = 0;
 		if (primaryDimension >= 640) {
 			desiredLayer = 2;
@@ -1130,7 +1134,6 @@ export class MediasoupManager {
 		}
 
 		for (const peer of room.peers.values()) {
-			// Exclude requester
 			if (peer.info.userId === userId) continue;
 
 			for (const producer of peer.producers.values()) {
@@ -1182,7 +1185,6 @@ export class MediasoupManager {
 				const isScreen =
 					(producer.appData && producer.appData.type === 'screen') || false;
 				if (producer.kind === 'audio' && !producer.paused) audioEnabled = true;
-				// Count video as enabled only if it's NOT a screen share producer
 				if (producer.kind === 'video' && !producer.paused && !isScreen)
 					videoEnabled = true;
 			}
@@ -1219,6 +1221,10 @@ export class MediasoupManager {
 					break;
 			}
 		}
+	}
+
+	getTranscriptionRoom(roomId: string): Room | undefined {
+		return this.roomManager.getRoom(roomId);
 	}
 
 	getRoomPeers(roomId: string): Map<string, Peer> | undefined {
@@ -1324,15 +1330,12 @@ export class MediasoupManager {
 			);
 		}
 
-		// Close all rooms (this will also close peers, transports, producers, consumers)
 		await this.roomManager.cleanup();
 
-		// Close all remaining managers
 		this.consumerManager.cleanup();
 		this.producerManager.cleanup();
 		this.transportManager.cleanup();
 
-		// Close all workers
 		await this.workerManager.cleanup();
 
 		const finalStats = {
@@ -1378,8 +1381,6 @@ export class MediasoupManager {
 		if (consumer.closed || consumer.priority === desired)
 			return Promise.resolve();
 		const state = update;
-		// Reconcile after each worker response. A silence event can arrive before
-		// an earlier boost commits, so the getter alone cannot identify a no-op.
 		state.pending = Promise.resolve()
 			.then(async () => {
 				let applied = consumer.priority;

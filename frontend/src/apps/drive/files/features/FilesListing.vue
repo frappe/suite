@@ -1,11 +1,4 @@
 <template>
-  <!-- Presses here can draw a selection rectangle, and right-clicks open the
-       page's context menu. The listing fills the pane, so its empty space below
-       the last item takes both.
-       A new sort reorders the rows in place. The browser's scroll anchoring
-       would follow the top row to its new place and move the page, so no row
-       is an anchor. -->
-  <!-- With one Tab stop, the listing itself takes focus when its last item leaves. -->
   <div
     ref="listing"
     class="relative pt-3 [overflow-anchor:none]"
@@ -15,9 +8,6 @@
     @pointerdown="onPointerdown"
     @contextmenu="onContextMenu"
   >
-    <!-- The root holds the gap above every state, so the listing does not move
-         when the skeleton gives way to rows, an empty state or an error. -->
-    <!-- A fast load shows nothing rather than a skeleton that flashes. -->
     <div v-if="isBlank" aria-busy="true" />
     <LoadFailed
       v-else-if="!loading && query.status === 'error' && !query.rows.length"
@@ -39,11 +29,6 @@
     </div>
 
     <template v-else-if="presentation.view === 'list'">
-      <!-- Selection is drawn here, not by the List's own checkbox column: that
-           column pushes every name 32px right, and its checkboxes carry no name.
-           In selection mode the checkbox takes the type icon's place instead. -->
-      <!-- `-mx-3` pulls the rows out by their own padding, so names and dividers line up
-           with the toolbar and the hover background reaches into the pane's padding. -->
       <List
         :columns="columnTracks"
         :row-height="40"
@@ -76,7 +61,6 @@
             </span>
             <component :is="headerCell" v-bind="headerProps('title')">Name</component>
           </div>
-          <!-- Access orders nothing, so its header only labels. -->
           <ListHeaderCell
             v-if="shows('access')"
             class="text-sm-medium text-ink-gray-5"
@@ -111,7 +95,6 @@
             v-bind="headerProps('modified', 'end')"
             :aria-sort="byTrashed ? 'descending' : undefined"
           >
-            <!-- Trash comes newest trashed first and offers no sort, so its arrow only shows the order. -->
             <template v-if="byTrashed" #prefix
               ><span class="lucide-arrow-down block size-3.5" aria-hidden="true"
             /></template>
@@ -146,9 +129,7 @@
             @pointercancel="cancelLongPress"
           >
             <ListCell>
-              <!-- Hovering the icon or the name, not the whole row, shows the checkbox. -->
               <span class="group/name flex min-w-0 items-center">
-                <!-- The checkbox takes the icon's place while the row is hovered or focused. -->
                 <span
                   v-if="selectionMode || checkboxOnHover"
                   role="checkbox"
@@ -179,7 +160,6 @@
                   :data-drag-handle="drag ? '' : undefined"
                   aria-hidden="true"
                 />
-                <!-- With drag to move, the icon and name are the row's drag handle; the rest of the row draws the marquee. -->
                 <component
                   :is="nameLink(row) ? 'a' : 'span'"
                   class="min-w-0 truncate text-base text-ink-gray-8"
@@ -195,7 +175,6 @@
               }}</span>
             </ListCell>
             <ListCell v-if="shows('access')" :class="columnClass('access')">
-              <!-- A click opens the share dialog where the user may share; elsewhere it is the row's. -->
               <span
                 v-if="row.audience"
                 class="flex min-w-0 items-center gap-1.5 text-base text-ink-gray-7"
@@ -254,7 +233,6 @@
           class="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] sm:gap-3"
           aria-hidden="true"
         >
-          <!-- The plain card's box: icon, then the name and meta lines, with the bar on the name line. -->
           <div
             v-for="(width, index) in SKELETON_CARD_NAMES"
             :key="index"
@@ -281,7 +259,6 @@
             :data-drop-target="drag && row.kind === 'folder' ? row.name : undefined"
             v-bind="rowDrop?.(row) ?? {}"
           >
-            <!-- With drag to move, the whole card is its drag handle. -->
             <FileCard
               :node="row"
               :meta="cardMeta(row)"
@@ -305,8 +282,6 @@
               </template>
               <span v-if="isSelected(row)" class="sr-only">{{ __('Selected') }}</span>
               <template #actions="{ onImage }">
-                <!-- A control of its own, in the type icon's place, with a wider hit area.
-                     A soft shadow keeps it readable on a thumbnail. -->
                 <span
                   v-if="selectionMode || checkboxOnHover"
                   role="checkbox"
@@ -329,7 +304,6 @@
                   />
                 </span>
                 <Dropdown v-if="!selectionMode" :options="menuOptions(row)" align="end">
-                  <!-- Over a thumbnail the button gets a dark backdrop, so it reads on any image. -->
                   <Button
                     class="absolute end-2 top-2 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100 [@media(hover:hover)]:group-focus-within/card:opacity-100 [@media(hover:hover)]:data-[state=open]:opacity-100"
                     :class="[
@@ -351,11 +325,12 @@
     </template>
 
     <LoadFailed
-      v-if="query.status === 'error' && query.rows.length"
+      v-if="query.rows.length && (query.status === 'error' || (query.hasNext && query.error))"
       variant="section"
       class="mt-3"
       :title="__('Could not load files')"
       :retry="loadMore"
+      :retry-disabled="query.isFetching"
     />
     <div ref="sentinel" class="flex min-h-12 items-center justify-center py-3">
       <LoadingIndicator v-if="query.isFetchingNext" />
@@ -371,7 +346,6 @@
       }"
       aria-hidden="true"
     />
-    <!-- The measured columns' labels, unseen, so each column sizes to its widest even while it is hidden. -->
     <div
       ref="ruler"
       class="pointer-events-none invisible absolute left-0 top-0 text-base"
@@ -440,22 +414,15 @@ const props = defineProps<{
   selectionMode: boolean
   emptyTitle: string
   emptyDescription: string
-  /** The empty state's icon class; an open folder when not given. */
   emptyIcon?: string
   showBreadcrumbs?: boolean
-  /** False where the server fixes the order (search, Recent, Starred…): headers then only label. */
   sortable?: boolean
   menuOptions: (node: DriveNode) => DropdownItem[]
-  /** Drop handlers for a row that takes dropped files. `null` leaves the drop to the pane. */
   rowDrop?: (node: DriveNode) => DropHandlers | null
-  /** The item whose right-click menu is open. It looks selected while the menu shows. */
   menuTarget?: string | null
   dateColumn?: FilesDateColumn
-  /** Drag to move, where the page allows it. Without it a press on an item draws the marquee. */
   drag?: DragMove
-  /** Whether a click on an item's Access cell opens its share dialog. */
   canShare?: (node: DriveNode) => boolean
-  /** The address an item's name links to, for Cmd/Ctrl-click and middle-click. None keeps plain text. */
   nodeHref?: (node: DriveNode) => string | undefined
 }>()
 const emit = defineEmits<{
@@ -463,13 +430,8 @@ const emit = defineEmits<{
   sort: [column: FilesSort]
   open: [node: DriveNode]
   select: [node: DriveNode, range: boolean]
-  /**
-   * A right-click: on an item, or on empty space (`null`). The menu opens unless
-   * a listener stops the event, which leaves the browser's own menu.
-   */
   menu: [node: DriveNode | null, event: MouseEvent]
   'preview-error': [node: DriveNode]
-  /** Shift and an arrow key moved focus from one item to another, which grows or shrinks the range. */
   extend: [from: DriveNode, to: DriveNode]
   share: [node: DriveNode]
 }>()
@@ -479,7 +441,6 @@ const sentinelVisible = ref(false)
 let observer: IntersectionObserver | null = null
 let longPress: ReturnType<typeof setTimeout> | null = null
 let longPressFired = false
-/** The last press came from touch or a pen, not a mouse. */
 let touchPress = false
 const session = useSession()
 const { workspaceName } = useWorkspace()
@@ -490,7 +451,6 @@ const { box: marqueeBox, onPointerdown: startMarquee } = useMarquee({
   selection: () => props.selection,
   select: (ids) => emit('update:selection', ids),
   onStart() {
-    // A drag is not a long press, and the click it ends with is swallowed.
     cancelLongPress()
     longPressFired = false
   },
@@ -505,10 +465,6 @@ const focus = useListingFocus({
   grid: () => props.presentation.view === 'grid',
   extend: (from, to) => emit('extend', from, to),
 })
-/**
- * Loads windows until the item is in the listing, ten at most, then focuses it.
- * With `highlight`, its background flashes. Answers whether it could.
- */
 async function reveal(id: string, { highlight = false } = {}): Promise<boolean> {
   const has = () => props.query.rows.some((row) => row.name === id)
   for (let windows = 0; !has() && props.query.hasNext && windows < 10; windows++) {
@@ -522,7 +478,6 @@ async function reveal(id: string, { highlight = false } = {}): Promise<boolean> 
 }
 const FLASH_MS = 1500
 const FLASH_FADE_MS = 700
-/** The item a reveal highlights, and whether its highlight is fading out. */
 const flash = ref<{ id: string; fading: boolean } | null>(null)
 let flashTimer: ReturnType<typeof setTimeout> | undefined
 function startFlash(id: string) {
@@ -542,34 +497,24 @@ function flashClasses(row: DriveNode) {
   ]
 }
 defineExpose({ focusRow: focus.focusRow, focusedRow: focus.focusedRow, reveal })
-/** Where a mouse can hover, an item's checkbox shows on hover and the header's always. */
 const checkboxOnHover = useMediaQuery('(hover: hover) and (pointer: fine)')
-/**
- * Where a checkbox shows outside selection mode: while the pointer is over the
- * icon and name (a card's corner and title), or keyboard focus is on the item.
- * The icon hides with the same rule, so the two never show together.
- */
 const rowCheckboxShows = 'group-hover/name:flex group-focus-visible/row:flex'
 const rowIconHides = 'group-hover/name:hidden group-focus-visible/row:hidden'
 const cardCheckboxShows =
   'opacity-0 hover:opacity-100 group-has-[[data-card-title]:hover]/card:opacity-100 group-has-[:focus-visible]/card:opacity-100'
-/** A card's type icon steps aside while its checkbox shows in the icon's place. */
 const cardIconClass = computed(() => {
   if (props.selectionMode) return 'invisible'
   if (!checkboxOnHover.value) return undefined
   return 'group-has-[[data-card-checkbox]:hover]/card:invisible group-has-[[data-card-title]:hover]/card:invisible group-has-[:focus-visible]/card:invisible'
 })
-/** A click on the checkbox selects without opening. */
 function onCheckboxClick(event: MouseEvent, row: DriveNode) {
   event.stopPropagation()
   emit('select', row, event.shiftKey)
 }
-/** Only the item that holds the Tab stop is tabbable, with its menu button. */
 function stopIndex(row: DriveNode) {
   return row.name === focus.tabStop.value ? 0 : -1
 }
 
-/** Cards are narrow on a phone, so their bars are a share of the card. */
 const SKELETON_CARD_NAMES = [
   'w-3/4',
   'w-1/2',
@@ -585,12 +530,7 @@ const SKELETON_CARD_NAMES = [
 
 const loading = computed(() => props.query.status === 'pending' && !props.query.rows.length)
 const isBlank = useSkeletonDelay(loading, 200)
-/** A 150 ms fade as an element appears, none under reduced motion. Placeholders a load soon replaces barely show. */
 const FADE_IN = 'motion-safe:animate-[files-listing-fade-in_150ms_ease-out]'
-/**
- * The empty state fades in when a load ends in it, so it does not snap in after
- * the blank or the placeholders. One the cache already knew shows at once.
- */
 const emptyFades = shallowRef(false)
 let emptyFadeTimer: ReturnType<typeof setTimeout> | undefined
 watch(
@@ -616,7 +556,6 @@ const {
   rows: () => rows.value,
   labelOf: rulerLabel,
 })
-/** What a row's measured column says. */
 function rulerLabel(column: MeasuredColumn, row: DriveNode) {
   if (column === 'kind') return typeLabel(row)
   if (column === 'owner') return row.owner.full_name
@@ -642,8 +581,6 @@ onMounted(() => {
   )
   if (sentinel.value) observer.observe(sentinel.value)
 })
-// A refresh can finish while the sentinel stays visible. Resume then without
-// requiring another intersection, but leave a failed window for explicit Retry.
 watch(
   [sentinelVisible, () => props.query.isFetching, () => props.query.hasNext],
   () => {
@@ -673,22 +610,12 @@ function isSelected(row: DriveNode) {
 function isHighlighted(row: DriveNode) {
   return isSelected(row) || row.name === props.menuTarget
 }
-/** Hides the divider a list row draws along its top edge. */
 const NO_DIVIDER = '[&_[data-slot=list-divider]]:!opacity-0'
-/**
- * Draws the focus ring inside the row, like a tree row's, so it stays within the
- * pane's gutter. Like hover, it hides the dividers on both edges.
- */
 const FOCUS_RING_INSIDE_ROW = [
   'focus-visible:[outline-offset:-2px]',
   'focus-visible:[&_[data-slot=list-divider]]:!opacity-0',
   '[&:focus-visible+*_[data-slot=list-divider]]:!opacity-0',
 ]
-/**
- * Consecutive highlighted rows read as one block: only the block's outer
- * corners are rounded, and no divider shows inside it or along its edges. A
- * focused row takes back all four corners, so its focus ring stays rounded.
- */
 function runClasses(index: number) {
   const highlighted = (at: number) => {
     const row = rows.value[at]
@@ -714,7 +641,6 @@ function toggleAll() {
   )
 }
 function headerProps(column: FilesSort, align?: 'end') {
-  // The sort cell's label type lives on its button, so a plain cell repeats it.
   if (props.sortable === false)
     return { class: ['text-sm-medium text-ink-gray-5', align === 'end' && 'justify-end'] }
   return {
@@ -734,7 +660,6 @@ function audienceIcon(audience: DriveAudience) {
     ? 'lucide-lock'
     : AUDIENCE_ICONS[audience.kind]
 }
-/** How widely an item is shared, in a few words. */
 function audienceLabel(audience: DriveAudience) {
   if (audience.kind === 'public') return __('Public')
   if (audience.kind === 'organization') return workspaceName.value || __('Your organization')
@@ -745,13 +670,6 @@ type NameLink = AnchorHTMLAttributes & {
   onClick: (event: MouseEvent) => void
   onPointerenter: (event: PointerEvent) => void
 }
-/**
- * An item's name as a link: no Tab stop of its own and no native drag. It
- * looks like a link, underlined in its own colour, only while the pointer is
- * on it and Cmd/Ctrl is held. Cmd/Ctrl-click opens it in a new tab and leaves
- * the selection alone; middle-click opens one natively. Any other click is the
- * item's, as before, and does not follow the link.
- */
 function nameLink(row: DriveNode): NameLink | undefined {
   const href = props.nodeHref?.(row)
   if (!href) return undefined
@@ -768,7 +686,6 @@ function onNameClick(event: MouseEvent) {
   if (isNewTabKey(event)) event.stopPropagation()
   else event.preventDefault()
 }
-/** Whether a click on an item's Access cell is the share dialog's rather than the row's. */
 function sharesOnClick(event: MouseEvent, row: DriveNode) {
   if (props.selectionMode || event.metaKey || event.ctrlKey || event.shiftKey) return false
   return !!props.canShare?.(row)
@@ -778,7 +695,6 @@ function onAccessClick(event: MouseEvent, row: DriveNode) {
   event.stopPropagation()
   emit('share', row)
 }
-/** A double click there opens Share once, not the item as well. */
 function onAccessDblclick(event: MouseEvent, row: DriveNode) {
   if (sharesOnClick(event, row)) event.stopPropagation()
 }
@@ -786,7 +702,6 @@ function rowDate(row: DriveNode) {
   if (props.dateColumn === 'trashed') return formatModified(row.trashed_at)
   return formatModified(byOpened.value ? (row.opened_at ?? null) : row.modified)
 }
-/** A folder shows the total of its files when the listing read it, and nothing when it holds none. */
 function rowSize(row: DriveNode) {
   const bytes = row.kind === 'folder' ? row.contents_size : row.size
   return bytes ? formatBytes(bytes) : ''
@@ -798,7 +713,6 @@ function folderOf(row: DriveNode) {
 function breadcrumbText(row: DriveNode) {
   return row.breadcrumbs?.map(locationTitle).join(' / ') ?? ''
 }
-/** Who owns a card's file, when it is not the user, and its listing date. */
 function cardMeta(row: DriveNode) {
   const date = rowDate(row)
   return row.owner.id === session.user.value?.id ? date : `${row.owner.full_name} · ${date}`
@@ -812,17 +726,13 @@ function itemAt(target: EventTarget | null) {
 }
 function onPointerdown(event: PointerEvent) {
   touchPress = event.pointerType !== 'mouse'
-  // On touch a long press selects (see `startLongPress`). Marking the press
-  // handled keeps the page's context menu from opening on its own long press.
   if (touchPress) event.preventDefault()
   else if (!startDrag(event)) startMarquee(event)
 }
-/** A press on an item's drag handle that the drag takes. */
 function startDrag(event: PointerEvent) {
   const row = props.drag && itemAt(event.target)
   return !!row && !!props.drag?.press(event, row)
 }
-/** A dragged item fades; a folder under the pointer that takes the drop lights up. */
 const DROP_ROW = '!bg-surface-blue-2 ring-1 ring-inset ring-outline-blue-3'
 const DROP_CARD = '!border-outline-blue-3 !bg-surface-blue-2'
 function dragClasses(row: DriveNode, accepting: string) {
@@ -830,7 +740,6 @@ function dragClasses(row: DriveNode, accepting: string) {
   return props.drag?.accepts(row.name) ? accepting : undefined
 }
 function onContextMenu(event: MouseEvent) {
-  // A phone sends `contextmenu` after a long press, which already selected.
   if (touchPress) {
     event.preventDefault()
     return
@@ -845,9 +754,6 @@ function onRowClick(event: MouseEvent, row: DriveNode) {
 }
 async function loadMore() {
   if (!props.query.hasNext || props.query.isFetching || props.query.isFetchingNext) return
-  // A failed window ends the walk. Without the flag the loop retries the same
-  // cursor forever and the inline retry control never appears. The flag is
-  // local, so pressing Retry starts a fresh walk.
   let failed = false
   try {
     await loadUntilVisible({
@@ -864,7 +770,6 @@ async function loadMore() {
       },
     })
   } catch (error) {
-    // A new search or place cancels the window being loaded, which ends the walk.
     if (!(error instanceof DOMException && error.name === 'AbortError')) throw error
   }
 }
@@ -873,15 +778,9 @@ function startLongPress(event: PointerEvent, row: DriveNode) {
   if (!(checkedEventTarget instanceof Element)) return
 
   cancelLongPress()
-  // A mouse selects with a drag or a modifier click. A press on a control inside
-  // the item, such as the menu button, belongs to that control: its menu opens
-  // on the press, so the release lands on the menu and never cancels the timer.
-  // A card is itself a button, so its own element does not count.
   const control = checkedEventTarget.closest('button, [role="checkbox"]')
   if (event.pointerType === 'mouse' || (control && control !== event.currentTarget)) return
   longPress = setTimeout(() => {
-    // The press already answered. Swallow the click that follows the release,
-    // or it toggles the row straight back off.
     longPressFired = true
     emit('select', row, false)
   }, 500)
@@ -902,14 +801,11 @@ function onKeydown(event: KeyboardEvent) {
   const checkedEventTarget = event.target
   if (!(checkedEventTarget instanceof HTMLElement)) return
 
-  // Only keys pressed on the row itself. Enter and Space on its menu button or
-  // checkbox belong to that control.
   const target = checkedEventTarget
   const node = rows.value.find((row) => row.name === target.dataset.node)
   if (!node) return
   if (event.key === 'Enter') {
     event.preventDefault()
-    // Mod+Enter is the shortcut that opens the item in a new tab.
     if (!isNewTabKey(event)) emit('open', node)
   }
   if (event.key === ' ') {
@@ -920,7 +816,6 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <style>
-/* Not scoped: a scoped name would not match the Tailwind class that uses it. */
 @keyframes files-listing-fade-in {
   from {
     opacity: 0;

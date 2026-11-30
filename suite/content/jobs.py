@@ -21,10 +21,10 @@ JUDGE = "suite.content.jobs.judge"
 DELETE_PURGED = "suite.content.jobs.delete_purged"
 TRIM = "suite.content.jobs.trim"
 CHECK_RENDER = "suite.content.jobs.check_render"
+RENDER_OWED = "suite.content.jobs.render_owed"
 CONVERT = "suite.content.jobs.convert_pending"
 CONVERT_ONE = "suite.content.jobs.convert_one"
 CONVERT_OPENED = "suite.content.jobs.convert_opened"
-# How long before another open asks again for a document still waiting, as many people may open it at once
 REQUEST_EVERY_S = 60
 
 
@@ -83,8 +83,6 @@ def convert_pending(app: str) -> None:
 
 def convert_one(app: str, node: str) -> None:
     """Convert one imported document, as the job its import queues."""
-    # As the scheduled run: the importer may hold no Edit on the new node (an upload through a share link),
-    # and the conversion takes a version of it
     frappe.set_user("Administrator")
     conversion = spec_of(app).conversion
     if conversion is not None and convert.may_convert(app):
@@ -105,7 +103,6 @@ def request_conversion(app: str, node: str) -> None:
     try:
         scheduling.enqueue(CONVERT_OPENED, key, timeout=convert.TIMEOUT, app=app, node=node)
     except Exception:
-        # A request is only a hint: the open still answers, and an open a minute later asks again
         frappe.log_error(title=f"Collab conversion: {app} request failed", message=node)
 
 
@@ -139,8 +136,19 @@ def request_render_check(app: str, doc_id: str) -> None:
     scheduling.enqueue(CHECK_RENDER, f"suite-collab-render-{app}-{doc_id}", app=app, doc_id=doc_id)
 
 
+def render_owed(app: str, doc_id: str) -> None:
+    """Render the copy a write on the server owed, as its queued job."""
+    copies.render_owed(app, doc_id)
+
+
+def request_owed_copy(app: str, doc_id: str) -> None:
+    """Enqueue the render of the copy a write on the server owed, once."""
+    job_id = f"suite-collab-copy-{app}-{doc_id}"
+    scheduling.request_job(RENDER_OWED, job_id, "Collab readable copy: render request failed", app, doc_id)
+
+
 def sweep() -> None:
-    """Sweep every app's logs for due compactions, touches and staged renders to check."""
+    """Sweep every app's logs for due compactions, touches, staged renders to check and owed copies to render."""
     for app, spec in editors().items():
         scheduling.sweep(app, COMPACT, purge_method=DELETE_PURGED, judge_method=JUDGE)
         touches.sweep(app)
@@ -149,3 +157,6 @@ def sweep() -> None:
 
         for doc_id in stage.rendered_docs(app):
             request_render_check(app, doc_id)
+
+        for doc_id in copies.owed_docs(app):
+            request_owed_copy(app, doc_id)

@@ -1,9 +1,5 @@
 import * as yjs from 'yjs'
 
-/**
- * Whether `body` already holds every change in `rows`: applying them adds no struct and no
- * delete, and leaves nothing waiting on a change the body lacks. A row that throws is not held.
- */
 export function covers(body: Uint8Array, rows: Uint8Array[]): boolean {
   const doc = new yjs.Doc()
   try {

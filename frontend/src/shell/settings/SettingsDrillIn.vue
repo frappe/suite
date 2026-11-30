@@ -1,15 +1,3 @@
-<!--
-  Settings on a phone: a full-screen list of headings and rows. A row opens
-  its tab as a full-screen page over the list.
-
-  It is a modal dialog: focus stays inside it, and the page behind it is
-  hidden from assistive technology.
-
-  Each level owns one browser history entry, so the back gesture goes tab,
-  then list, then closed; opened at a tab, it goes tab, then closed. The on-screen back arrows and Escape call
-  history.back() and take the same path. Every entry carries the id of the
-  open it belongs to, so an entry from an earlier open closes Settings.
--->
 <template>
   <DialogRoot :open="open" @update:open="(value) => !value && back()">
     <DialogPortal>
@@ -20,69 +8,43 @@
         @pointer-down-outside.prevent
         @focus-outside.prevent
       >
-        <div class="flex h-14 shrink-0 items-center border-b px-3">
-          <Button
-            variant="ghost"
-            icon="lucide-chevron-left"
-            class="-ml-2 mr-2 shrink-0"
-            :aria-label="__('Close settings')"
-            @click="back"
-          />
-          <DialogTitle class="min-w-0 flex-1 truncate text-xl font-semibold text-ink-gray-9">
-            {{ __('Settings') }}
-          </DialogTitle>
+        <div :class="BAR">
+          <button type="button" :class="BACK" :aria-label="__('Close settings')" @click="back">
+            <ChevronLeft class="size-5" />
+          </button>
+          <DialogTitle :class="TITLE">{{ __('Settings') }}</DialogTitle>
         </div>
 
         <div
           class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3"
           :inert="page ? true : undefined"
         >
-          <SettingsList :groups="groups" :failed="failed" :retry="retry" @open="openTab" />
+          <SettingsList
+            :groups="groups"
+            @open="(tab) => slideChange('forward', () => openTab(tab))"
+          />
         </div>
 
-        <Transition
-          enter-active-class="transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
-          enter-from-class="translate-x-full"
-          leave-active-class="transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
-          leave-to-class="translate-x-full"
-        >
-          <div
-            v-if="page"
-            class="absolute inset-0 z-10 flex flex-col bg-surface-base pt-[env(safe-area-inset-top)]"
-            role="region"
-            :aria-label="page.label()"
-          >
-            <div class="flex h-14 shrink-0 items-center border-b px-3">
-              <Button
-                variant="ghost"
-                icon="lucide-chevron-left"
-                class="-ml-2 mr-2 shrink-0"
-                :aria-label="__('Back')"
-                @click="back"
-              />
-              <h2 class="min-w-0 flex-1 truncate text-xl font-semibold text-ink-gray-9">
-                {{ page.label() }}
-              </h2>
-              <!-- Tab header actions teleport here, so they leave with the page. -->
-              <div :id="SETTINGS_PAGE_ACTIONS_ID" class="flex shrink-0 items-center gap-2" />
-            </div>
-            <div
-              class="flex min-h-0 flex-1 flex-col overflow-y-auto pb-[env(safe-area-inset-bottom)]"
-            >
-              <SettingsTabBody :tab="page" />
-            </div>
-          </div>
-        </Transition>
+        <SettingsPhonePage :open="!!page" :title="page?.label() ?? ''" @back="back">
+          <template #actions>
+            <div :id="SETTINGS_PAGE_ACTIONS_ID" class="flex items-center gap-2" />
+          </template>
+          <SettingsTabBody v-if="page" :tab="page" />
+        </SettingsPhonePage>
       </DialogContent>
     </DialogPortal>
   </DialogRoot>
 </template>
 
 <script setup lang="ts">
-import { Button } from 'frappe-ui'
+import { ChevronLeft } from 'lucide-vue-next'
 import { DialogContent, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import { onBeforeUnmount, onMounted, provide, shallowRef, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, provide, shallowRef, watch } from 'vue'
 
+import { slideChange } from '@/platform/page-slide'
+import { settingsPageShown } from '@/platform/settings'
+import { settingsPartEntries } from '@/platform/settings/partPage'
+import SettingsPhonePage from '@/platform/settings/SettingsPhonePage.vue'
 import { translate as __ } from '@/platform/translation'
 import {
   SETTINGS_PAGE_ACTIONS_ID,
@@ -94,42 +56,36 @@ import SettingsList from '@/shell/settings/SettingsList.vue'
 import SettingsTabBody from '@/shell/settings/SettingsTabBody.vue'
 
 const props = defineProps<{
-  groups: readonly VisibleSettingsGroup[] | null
-  failed: number
-  retry: () => Promise<void>
-  /** The tab to open over the list once the groups resolve. */
+  groups: readonly VisibleSettingsGroup[]
   tab?: string
 }>()
 const open = defineModel<boolean>('open', { default: false })
 
 provide(SETTINGS_PHONE_PAGE, true)
 
+const BAR = 'flex h-14 shrink-0 items-center gap-1 px-1'
+const BACK =
+  'touch-target text-ink-gray-6 active:bg-surface-gray-2 flex size-10 shrink-0 items-center justify-center rounded-full'
+const TITLE = 'text-ink-gray-8 min-w-0 flex-1 truncate text-3xl !font-semibold tracking-[-0.01em]'
+
 type Level = 'list' | 'tab'
 interface EntryState {
   suiteSettings?: Level
   suiteSettingsTab?: string
-  /** The open this entry belongs to. */
   suiteSettingsOpen?: string
 }
 
 const page = shallowRef<SettingsTab | null>(null)
-// The history entries this open pushed and has not yet left.
 let depth = 0
-// A new id each time Settings opens.
 let openId = ''
-// A tab asked for before the groups resolved.
 let pendingTab: string | undefined
-// Opened at a tab (from a page that lists the settings itself, such as an app's Profile): back from
-// the tab closes Settings rather than showing a list the page already showed.
 let openedAtTab = false
 
 function findTab(id: string | undefined): SettingsTab | undefined {
-  return props.groups?.flatMap((group) => group.tabs).find((tab) => tab.id === id)
+  return props.groups.flatMap((group) => group.tabs).find((tab) => tab.id === id)
 }
 
 function push(state: EntryState) {
-  // Keep the router's own state, so vue-router sees the same position and
-  // treats a pop between these entries as a no-op.
   history.pushState(
     {
       ...(history.state && typeof history.state === 'object' ? history.state : null),
@@ -147,10 +103,10 @@ function openTab(tab: SettingsTab) {
 }
 
 function openPending() {
-  if (!props.groups) return
   const tab = findTab(pendingTab)
+  if (!tab) return
   pendingTab = undefined
-  if (tab) openTab(tab)
+  openTab(tab)
 }
 
 function back() {
@@ -178,11 +134,16 @@ function onPopState(event: PopStateEvent) {
     page.value = findTab(suiteSettingsTab) ?? null
   } else if (suiteSettingsOpen === openId && suiteSettings === 'list') {
     depth = 1
-    page.value = null
-    // Closing drops the list's own entry, as a close from outside does.
-    if (openedAtTab) open.value = false
+    if (openedAtTab)
+      void slideChange('back', () => {
+        page.value = null
+        open.value = false
+      })
+    else
+      void slideChange('back', () => {
+        page.value = null
+      })
   } else {
-    // Below the list, or an entry an earlier open left behind.
     depth = 0
     page.value = null
     open.value = false
@@ -203,9 +164,8 @@ watch(
       page.value = null
       pendingTab = undefined
       openedAtTab = false
-      // Closed from outside the drill-in: drop the entries it pushed. The
-      // pops arrive while closed, so onPopState ignores them.
-      if (depth > 0) history.go(-depth)
+      const steps = depth + settingsPartEntries()
+      if (steps > 0) history.go(-steps)
       depth = 0
     }
   },
@@ -219,6 +179,11 @@ watch(
   },
 )
 
-onMounted(() => window.addEventListener('popstate', onPopState))
+watch(page, (shown) => shown && void nextTick(settingsPageShown), { flush: 'post' })
+
+onMounted(() => {
+  window.addEventListener('popstate', onPopState)
+  if (page.value) settingsPageShown()
+})
 onBeforeUnmount(() => window.removeEventListener('popstate', onPopState))
 </script>

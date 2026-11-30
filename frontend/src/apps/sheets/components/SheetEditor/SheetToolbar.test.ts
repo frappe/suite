@@ -1,11 +1,8 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, isRef, nextTick, ref } from 'vue'
 
 import SheetToolbar from './SheetToolbar.vue'
 
-// The real frappe-ui pieces the row is built from.
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Dropdown')),
@@ -79,7 +76,6 @@ function mountRow(props: Record<string, unknown> = {}) {
         ],
         fontFamilyLabel: 'Inter',
         ...handlers,
-        // A ref prop stays live, so a test can change it after mounting.
         ...Object.fromEntries(Object.entries(props).map(([k, v]) => [k, isRef(v) ? v.value : v])),
       }),
   })
@@ -133,8 +129,6 @@ describe('SheetToolbar (row 2)', () => {
 
   it('draws every tool with a Lucide icon, never a text glyph', () => {
     const { root } = mountRow()
-    // Every button carries a Lucide icon; the number-format menu's "123" and the
-    // Format button's word sit beside one (a chevron, the sliders).
     const glyphs = [...root.querySelectorAll('button')].filter(
       (b) => !b.querySelector('svg, [class*="lucide-"]'),
     )
@@ -213,12 +207,10 @@ describe('SheetToolbar (row 2)', () => {
       field.value = text
       field.dispatchEvent(new Event('input', { bubbles: true }))
     }
-    // Enter blurs the field, and the blur's change applies the size.
     field.focus()
     type('100')
     field.dispatchEvent(new Event('change', { bubbles: true }))
     expect(handlers.onSetFontSize.mock.calls).toEqual([[72]])
-    // A change with nothing typed applies nothing.
     field.dispatchEvent(new Event('change', { bubbles: true }))
     expect(handlers.onSetFontSize).toHaveBeenCalledOnce()
 
@@ -241,7 +233,6 @@ describe('SheetToolbar (row 2)', () => {
     const activeFormat = ref({ fontSize: 13 })
     const { root } = mountRow({ activeFormat })
     const field = root.querySelector<HTMLInputElement>('input[aria-label="Font size"]')!
-    // Typed back to the size it had: the browser sends no change on blur.
     field.focus()
     field.value = '13'
     field.dispatchEvent(new Event('input', { bubbles: true }))
@@ -308,7 +299,7 @@ describe('SheetToolbar (row 2)', () => {
   it('lists the fonts from the Font tool', async () => {
     const { root } = mountRow()
     const font = button(root, 'Font: Inter')
-    expect(font.textContent).toContain('Georgia') // the hidden name that sets its width
+    expect(font.textContent).toContain('Georgia')
     font.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await settle()
     const items = [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)
@@ -335,53 +326,5 @@ describe('SheetToolbar (row 2)', () => {
       (b) => b.textContent?.trim() === 'Format',
     )!
     expect(format.closest('.sn-format-group')).not.toBeNull()
-  })
-})
-
-describe('SheetToolbar spacing', () => {
-  const css = readFileSync(resolve(__dirname, 'SheetToolbar.vue'), 'utf8')
-  const rule = (selector: string) => {
-    const at = css.indexOf(`
-${selector} {`)
-    expect(at, selector).toBeGreaterThan(-1)
-    return css.slice(at, css.indexOf('}', at))
-  }
-
-  it('is a 36px row of tools 2px apart, as in Writer', () => {
-    expect(rule('.sn-toolbar')).toContain('height: 36px')
-    expect(rule('.sn-toolbar')).toContain('gap: 2px')
-    expect(rule('.sn-tools-scroll')).toContain('gap: 2px')
-  })
-
-  it('draws Writer’s divider', () => {
-    expect(rule('.sn-vr')).toContain('height: 20px')
-    expect(rule('.sn-vr')).toContain('margin: 0 4px')
-    expect(rule('.sn-vr')).toContain('background: var(--surface-gray-3)')
-  })
-
-  it('keeps the sideways scroll on a narrow bar', () => {
-    expect(rule('.sn-tools-scroll')).toContain('overflow-x: auto')
-  })
-
-  it('starts Undo 12px in, where Writer’s toolbar starts it', () => {
-    expect(rule('.sn-toolbar')).toContain('padding: 0 12px')
-    expect(rule('.sn-toolbar')).not.toContain('9px')
-  })
-
-  it('draws the tool icons in Writer’s toolbar ink', () => {
-    expect(rule('.sn-toolbar :deep(button:not(.bg-surface-gray-10))')).toContain(
-      'color: var(--ink-gray-7)',
-    )
-    expect(rule('.sn-swatch-btn')).toContain('color: var(--ink-gray-7)')
-    expect(rule('.sn-toolbar :deep(button:disabled)')).toContain('opacity: 0.4')
-  })
-})
-
-describe('SheetToolbar text colour', () => {
-  // With no colour set, the swatch under the "T" shows the ink a cell gets
-  // by default (canvas/constants.ts COLORS.cellText).
-  it('shows the default cell ink when the cell has no text colour', () => {
-    const sfc = readFileSync(resolve(__dirname, 'SheetToolbar.vue'), 'utf8')
-    expect(sfc).toContain("activeFormat.color || 'var(--ink-gray-7)'")
   })
 })

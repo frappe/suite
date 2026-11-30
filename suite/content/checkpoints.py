@@ -222,8 +222,7 @@ class Compaction:
         """Install the body in one transaction under the control and app rows' locks; pushes answer busy."""
         through_rev = snapshot.head_rev
         node = node_of(self.app, self.doc_id)
-        # The locks must be the first statements of a fresh transaction
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         if node is None:
             raise compaction.CompactionFailed("purged")
 
@@ -242,7 +241,7 @@ class Compaction:
         self.write_checked_body(snapshot, result, app_row.name)
         tail_base = max(through_rev, fallback_rev(self.app, self.doc_id))
         self.record_compaction(tail_base, result)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         forget_cached(self.app, app_row.name)
         self.announce_room(control_row)
         return True
@@ -267,7 +266,7 @@ class Compaction:
     def keep_fallback(self, snapshot: Snapshot, result: compaction.Compacted) -> bool:
         """Keep an unchecked result as the one fallback if newer than the body and any fallback."""
         through_rev = snapshot.head_rev
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         control_row = self.lock_control_row()
         if control_row is None or control_row.mode == "purged":
             raise compaction.CompactionFailed("purged")
@@ -286,7 +285,7 @@ class Compaction:
 
         self.replace_fallback(snapshot, result)
         self.record_compaction(through_rev, result)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         self.announce_room(control_row)
         return True
 
@@ -349,13 +348,13 @@ class Compaction:
             .where(doc.id == self.doc_id)
             .run()
         )
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
 
     def record_failure(self, reason: str, error: Exception) -> None:
         """Record why the attempt, already counted, failed, and alert when it repeats or can't wait."""
         doc = Table(self.table("doc"))
         frappe.qb.update(doc).set(doc.last_compaction_error, reason[:140]).where(doc.id == self.doc_id).run()
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         failures = self.failure_count()
         repeated = failures >= ALERT_AT
         alert_at_once = reason in ALERT_AT_ONCE
@@ -373,7 +372,7 @@ class Compaction:
             .where(doc.body_rev == doc.head_rev)
             .run()
         )
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
 
     def failure_count(self) -> int:
         """Load how many attempts in a row have failed, 0 when the control row is gone."""
@@ -396,7 +395,7 @@ class Compaction:
             .where(doc.next_compaction_at.isnull() | (doc.next_compaction_at < retry_at))
             .run()
         )
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
 
     def alert(self, reason: str, message: str, error: Exception | None = None) -> None:
         """Log an alert for admins about this document's compaction."""
@@ -410,22 +409,26 @@ class Compaction:
 
 def write_compressed(checkpoint_table: str, doc_id: str, through: int, sha: bytes, state: bytes) -> None:
     """Write `state` gzipped into the checkpoint row's blob, refused as too large when the server drops it."""
-    # In parts of a quarter packet, since hex doubles each one; every part rewrites the whole blob
     compressed = gzip.compress(state)
     checkpoint = Table(checkpoint_table)
-    chunk_size = int(cast("str | int", db.load_system_variable("max_allowed_packet"))) // 4
-    for start in range(0, len(compressed), chunk_size):
-        chunk = compressed[start : start + chunk_size]
-        (
-            frappe.qb.update(checkpoint)
-            .set(checkpoint.gz, Concat(checkpoint.gz, Unhex(chunk.hex())))
-            .where(checkpoint.doc_id == doc_id)
-            .where(checkpoint.through_rev == through)
-            .where(checkpoint.sha256 == Unhex(sha.hex()))
-            .run()
+    if frappe.db.db_type == "sqlite":
+        frappe.db.sql(
+            f"UPDATE `{checkpoint_table}` SET `gz` = %s WHERE `doc_id` = %s AND `through_rev` = %s AND `sha256` = %s",
+            (compressed, doc_id, through, sha),
         )
+    else:
+        chunk_size = int(cast("str | int", db.load_system_variable("max_allowed_packet"))) // 4
+        for start in range(0, len(compressed), chunk_size):
+            chunk = compressed[start : start + chunk_size]
+            (
+                frappe.qb.update(checkpoint)
+                .set(checkpoint.gz, Concat(checkpoint.gz, Unhex(chunk.hex())))
+                .where(checkpoint.doc_id == doc_id)
+                .where(checkpoint.through_rev == through)
+                .where(checkpoint.sha256 == Unhex(sha.hex()))
+                .run()
+            )
 
-    # A server not in strict mode empties a CONCAT past max_allowed_packet with only a warning
     [[stored_length]] = (
         frappe.qb.from_(checkpoint)
         .select(Length(checkpoint.gz))

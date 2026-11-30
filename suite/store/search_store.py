@@ -17,12 +17,8 @@ from suite.utils.lock import write_lock
 
 SCHEMA_VERSION_FILE = "schema.version"
 
-# How many documents an unbounded fetch (`limit=None`) asks for before it knows how many match.
-# Sized so one pass almost always holds the whole match set; see `_run_search` for what a miss costs.
 UNBOUNDED_FETCH_PAGE = 5000
 
-# How many IDs one `merge_document` lookup asks about at a time, bounding the size of the boolean
-# query it builds when a caller upserts a large batch.
 UPSERT_LOOKUP_CHUNK = 1000
 
 
@@ -46,18 +42,12 @@ class SearchStore:
     under `get_search_base_path()`, so its indexes stay isolated from other namespaces.
     """
 
-    # Entity name; forms part of the on-disk path and lock name. Required in subclasses.
     ENTITY: ClassVar[str] = ""
-    # Field used as the unique document identifier for upserts and deletes.
     ID_FIELD: ClassVar[str] = "id"
-    # Schema definition; changing it bumps the schema version and triggers a rebuild.
     FIELDS: ClassVar[tuple[FieldSpec, ...]] = ()
-    # Fields queried when a search call doesn't specify its own field list.
     DEFAULT_SEARCH_FIELDS: ClassVar[tuple[str, ...]] = ()
-    # Whether an upsert reads the document it replaces and hands it to `merge_document`.
     MERGE_ON_UPSERT: ClassVar[bool] = False
 
-    # Per-writer memory budget for indexing, in bytes.
     HEAP_SIZE: ClassVar[int] = 50 * 1024 * 1024
 
     def __init__(self, namespace: Namespace) -> None:
@@ -67,8 +57,6 @@ class SearchStore:
             frappe.throw("SearchStore subclasses must define ENTITY")
 
         self.namespace = normalize_namespace(namespace)
-        # Layout is <base>/<namespace>/<entity>, so every index for a namespace (e.g. an account)
-        # lives under one directory — easy to browse and to clear all of a namespace's indexes at once.
         namespace_path = resolve_namespace_path(get_search_base_path(), self.namespace)
         self.path = os.path.join(namespace_path, self.ENTITY)
         os.makedirs(self.path, exist_ok=True)
@@ -99,14 +87,9 @@ class SearchStore:
             index = self._open()
 
             if self.MERGE_ON_UPSERT:
-                # Pick up commits made by other workers since this index was opened, so the merge
-                # builds on their documents rather than on a stale view of them.
                 index.reload()
                 indexed = self._existing_documents(index, [str(d[self.ID_FIELD]) for d in documents])
 
-                # Collected by ID, so a batch carrying the same document twice accumulates into one
-                # write: the second merges onto what the first produced instead of replacing it
-                # unread, which would drop whatever the first had carried forward.
                 merged = {}
                 for document in documents:
                     doc_id = str(document[self.ID_FIELD])
@@ -119,14 +102,12 @@ class SearchStore:
 
             try:
                 for document in documents:
-                    # Delete any existing doc with this ID first so re-indexing is an upsert.
                     writer.delete_documents(self.ID_FIELD, str(document[self.ID_FIELD]))
                     writer.add_document(self._to_tantivy_document(document))
 
                 writer.commit()
                 writer.wait_merging_threads()
             finally:
-                # Release the writer's lock even if commit raised.
                 del writer
 
         return len(sources)
@@ -177,7 +158,6 @@ class SearchStore:
                 writer.commit()
                 writer.wait_merging_threads()
             finally:
-                # Release the writer's lock even if commit raised.
                 del writer
 
         return len(ids)
@@ -234,6 +214,22 @@ class SearchStore:
             lambda _index: self._build_prefix_query(terms, fields), limit, offset, order_by
         )
 
+    def search_range(self, field: str, low: int, high: int) -> list[dict]:
+        """Every document whose integer `field` lies between `low` and `high`, both in, unranked.
+
+        For reads by a value rather than by words, such as the addresses written to since a date.
+        """
+
+        hits, _count = self._run_search(
+            lambda _index: tantivy.Query.range_query(
+                self._schema, field, tantivy.FieldType.Integer, low, high
+            ),
+            None,
+            0,
+            None,
+        )
+        return hits
+
     def search_phrase_prefix(
         self,
         terms: list[str],
@@ -287,14 +283,12 @@ class SearchStore:
         short of its own count — the very truncation `limit=None` exists to avoid.
         """
 
-        # Nothing has been indexed yet for this key.
         if not tantivy.Index.exists(self.path):
             return ([], 0)
 
         try:
             index = self._open()
 
-            # Pick up commits made by other workers since this index was opened.
             index.reload()
 
             searcher = index.searcher()
@@ -303,7 +297,6 @@ class SearchStore:
             page = UNBOUNDED_FETCH_PAGE if limit is None else limit
             result = searcher.search(query, limit=page, offset=offset, count=True, order_by_field=order_by)
 
-            # Guessed short: ask this same searcher again, now knowing how many there are.
             if limit is None and result.count - offset > page:
                 result = searcher.search(
                     query, limit=result.count, offset=offset, count=True, order_by_field=order_by
@@ -323,7 +316,6 @@ class SearchStore:
         if len(fields) == 1:
             return self._build_field_prefix_query(terms, fields[0])
 
-        # Match all the terms in any one of the fields.
         clauses = [(tantivy.Occur.Should, self._build_field_prefix_query(terms, field)) for field in fields]
         return tantivy.Query.boolean_query(clauses)
 
@@ -337,7 +329,6 @@ class SearchStore:
         if len(fields) == 1:
             return tantivy.Query.phrase_prefix_query(self._schema, fields[0], terms)
 
-        # Match the phrase in any of the fields.
         clauses = [
             (tantivy.Occur.Should, tantivy.Query.phrase_prefix_query(self._schema, field, terms))
             for field in fields
@@ -461,7 +452,6 @@ class SearchStore:
             return
 
         with write_lock(self._lockname, acquire_timeout=30, lock_timeout=300):
-            # Re-check inside the lock: another worker may have rebuilt it already.
             if self._read_version(version_file) == current:
                 return
 
@@ -537,14 +527,9 @@ class SearchIndexBrowser:
     generically by the Store Entry browser. Stored fields are the only ones a document exposes.
     """
 
-    # Field preferred as the human-facing document key when a document stores it.
     KEY_FIELD: ClassVar[str] = "id"
 
     def __init__(self, namespace: Namespace, entity: str) -> None:
-        # Unlike SearchStore, which joins its own ENTITY constant, the entity here comes from a
-        # Store Entry record name and can be anything. resolve_namespace_path already keeps the
-        # namespace inside the base path; the entity has to be held to one component too, or a
-        # value like "../../.." would walk out of the site's own index directory.
         if not entity or entity in (".", "..") or "/" in entity or os.sep in entity:
             raise ValueError(f"invalid index entity: {entity!r}")
 
@@ -585,7 +570,6 @@ class SearchIndexBrowser:
             return None
 
         index = tantivy.Index.open(self.path)
-        # Pick up commits made since the index files were opened.
         index.reload()
         return index.searcher()
 
@@ -600,7 +584,6 @@ class SearchIndexBrowser:
         if not total:
             return
 
-        # Tantivy needs a positive limit; cap it at the document count so a single page covers all.
         page = total if limit is None else min(limit, total)
         result = searcher.search(tantivy.Query.all_query(), limit=page)
         for _score, address in result.hits:

@@ -8,16 +8,11 @@ from collections import Counter
 from types import SimpleNamespace
 from unittest.mock import patch
 
-# import frappe
 from frappe.tests import IntegrationTestCase
 
-# On IntegrationTestCase, the doctype test records and all
-# link-field test record dependencies are recursively loaded
-# Use these module variables to add/remove to/from that list
-EXTRA_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
-IGNORE_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
+EXTRA_TEST_RECORD_DEPENDENCIES = []
+IGNORE_TEST_RECORD_DEPENDENCIES = []
 
-# RFC 5231 relational match types.
 RELATIONS = {
     "gt": operator.gt,
     "ge": operator.ge,
@@ -28,16 +23,13 @@ RELATIONS = {
 }
 
 
-# One branch of the gate: `if|elsif <test> { fileinto [tags] "<mailbox>"; stop; }`, the mailbox an
-# RFC 5228 quoted string — or `keep [tags];`, delivery where the server would put it anyway. A tag
-# may carry a quoted argument (`:flags "unscreened"`).
 GATE_BRANCH = re.compile(
-    r'\s*(?:if|elsif) (.+?) \{\s*(?:fileinto ((?::\w+(?: "[^"]*")? )*)"((?:[^"\\]|\\.)*)"'
+    r'\s*(?:if|elsif) (.+?) \{\s*((?:addflag "[^"]*";\s*)*)'
+    r'(?:fileinto ((?::\w+(?: "[^"]*")? )*)"((?:[^"\\]|\\.)*)"'
     r'|keep((?: :\w+(?: "[^"]*")?)*));\s*stop;\s*\}',
     re.DOTALL,
 )
 
-# What `route_through_gate` calls a `keep`: the server's own choice of mailbox, the Inbox for ham.
 KEEP = "<keep>"
 
 
@@ -56,8 +48,10 @@ def render_screening_gate(
         return sieve_script.build_screening_gate("account", accepted_emails)
 
 
-def parse_gate(gate: str) -> list[tuple[str, list[str], str]]:
-    """Split the rendered gate into its (test, fileinto tags, mailbox) branches, in order.
+def parse_gate(gate: str) -> list[tuple[str, set[str], str]]:
+    """Split the rendered gate into its (test, flags, mailbox) branches, in order. The flags are
+    those the branch leaves on the message, of the ones it sets itself: what it adds with `addflag`,
+    unless `:flags` on its `keep` or `fileinto` replaces them (RFC 5232 §5).
 
     Fails on anything else in the gate — an `else` branch, a trailing statement — rather than skip it.
     """
@@ -67,11 +61,11 @@ def parse_gate(gate: str) -> list[tuple[str, list[str], str]]:
 
     branches, pos = [], 0
     while match := GATE_BRANCH.match(body, pos):
-        test, tags, mailbox, keep_tags = match.groups()
-        if mailbox is None:
-            branches.append((test, (keep_tags or "").split(), KEEP))
-        else:
-            branches.append((test, tags.split(), re.sub(r"\\(.)", r"\1", mailbox)))
+        test, added, tags, mailbox, keep_tags = match.groups()
+        tags = tags if mailbox is not None else keep_tags or ""
+        given = re.search(r':flags "([^"]*)"', tags)
+        flags = {given[1]} if given else set(re.findall(r'addflag "([^"]*)"', added))
+        branches.append((test, flags, KEEP if mailbox is None else re.sub(r"\\(.)", r"\1", mailbox)))
         pos = match.end()
 
     assert branches and not body[pos:].strip(), f"Unparsed Sieve in the gate:\n{body[pos:]}"
@@ -91,7 +85,6 @@ def route_through_gate(
     def evaluate(test: str) -> bool:
         test = test.strip()
         if test.startswith("anyof"):
-            # Every member is evaluated, so one this helper can't read fails even after a match.
             results = [evaluate(t) for t in test[test.index("(") + 1 : test.rindex(")")].split(",")]
             return any(results)
         if test.startswith("allof"):
@@ -110,11 +103,7 @@ def route_through_gate(
         raise AssertionError(f"Unrecognised Sieve test: {test}")
 
     return next(
-        (
-            (mailbox, ":flags" in tags and '"unscreened"' in tags)
-            for test, tags, mailbox in parse_gate(gate)
-            if evaluate(test)
-        ),
+        ((mailbox, "unscreened" in flags) for test, flags, mailbox in parse_gate(gate) if evaluate(test)),
         None,
     )
 
@@ -142,7 +131,6 @@ def run_rebuild_jobs(accounts: list[str], build, refuse=lambda job: False, queue
         nonlocal most_queued
         if refuse(kwargs):
             raise frappe.QueueOverloaded("Too many queued background jobs")
-        # Frappe skips a deduplicated job while one with its id is queued or running.
         job_id = kwargs.get("job_id")
         if kwargs.get("deduplicate") and job_id in {running_job_id, *(job.get("job_id") for job in queue)}:
             return
@@ -218,32 +206,30 @@ class IntegrationTestSieveScript(IntegrationTestCase):
                     routed = route_through_gate(gate, "MAILER-DAEMON@mx.example", spamtest, report)
                     self.assertEqual(routed, expected)
 
-            # Any other report from a stranger, a read receipt, is screened as usual.
             receipt = 'multipart/report; report-type="disposition-notification"; boundary="b2"'
             self.assertEqual(route_through_gate(gate, "stranger@else.example", 1, receipt), (KEEP, True))
 
     def test_screening_gate_delivers_trusted_senders_to_the_inbox(self):
         gate = render_screening_gate(["boss@work.example", "@partner.example"])
 
-        # Accepted addresses and domains, and the account's own identities, reach the Inbox unmarked
-        # at every spam score.
         for sender in ("boss@work.example", "anyone@partner.example", "me@own.example"):
             for spamtest in range(11):
                 with self.subTest(sender=sender, spamtest=spamtest):
                     self.assertEqual(route_through_gate(gate, sender, spamtest), ("INBOX", False))
 
-        # A subdomain of an accepted domain is a different domain.
         self.assertEqual(route_through_gate(gate, "someone@info.partner.example", 1), (KEEP, True))
 
     def test_screening_gate_requires_what_it_uses(self):
         """RFC 5228: a script using an extension it does not require fails to compile, and the account
-        keeps its previous script. `:flags` needs "imap4flags", `:value` "relational"."""
+        keeps its previous script. `addflag` needs "imap4flags", `:value` "relational", and the
+        Category block's `:regex` "regex"."""
 
         from suite.mail.doctype.sieve_script.sieve_script import AUTOMATION_SCRIPT_REQUIRE
 
         required = set(re.findall(r'"([^"]+)"', AUTOMATION_SCRIPT_REQUIRE))
         self.assertLessEqual(
-            {"fileinto", "imap4flags", "spamtest", "relational", "comparator-i;ascii-numeric"}, required
+            {"fileinto", "imap4flags", "spamtest", "relational", "comparator-i;ascii-numeric", "regex"},
+            required,
         )
 
     def test_rebuild_retries_accounts_that_fail(self):
@@ -253,7 +239,6 @@ class IntegrationTestSieveScript(IntegrationTestCase):
         attempts = Counter()
 
         def build(account, raise_exception=False, **kwargs):
-            # A failed build is only logged unless the caller asks for the exception.
             attempts[account] += 1
             if raise_exception and (account == "down" or (account == "flaky" and attempts[account] == 1)):
                 raise ConnectionError("Mail server unreachable")
@@ -263,7 +248,6 @@ class IntegrationTestSieveScript(IntegrationTestCase):
         self.assertEqual(attempts["ok"], 1)
         self.assertEqual(attempts["flaky"], 2)
         self.assertGreater(attempts["down"], 2)
-        # Each retry waits first, once, and the first pass never does.
         waits = [job for job in jobs if job["slept"] > 0]
         self.assertEqual(len(waits), attempts["down"] - 1)
         self.assertTrue(all(job["attempt"] for job in waits))
@@ -302,8 +286,6 @@ class IntegrationTestSieveScript(IntegrationTestCase):
 
         self.assertEqual(rebuilt, Counter(accounts))
         self.assertEqual({len(job["rebuilt"]) for job in jobs}, {1})
-        # The accounts still to come wait in each batch's chain, not in the queue, which refuses new
-        # jobs past a limit.
         self.assertLessEqual(most_queued, -(-len(accounts) // _ACCOUNTS_PER_REBUILD_BATCH))
         log_mail_error.assert_not_called()
 
@@ -333,7 +315,6 @@ class IntegrationTestSieveScript(IntegrationTestCase):
         self.addCleanup(jmap._lookup_cache.pop, ("mailboxes", "account"), None)
 
         cached_at_build = []
-        # Invalidation also clears the account's LMDB store, which must not be opened for a made-up account.
         with patch.object(jmap, "get_data_store"):
             run_rebuild_jobs(
                 ["account"],
@@ -367,7 +348,6 @@ class IntegrationTestSieveScript(IntegrationTestCase):
 
                 logs = logged(log_mail_error)
                 self.assertEqual(set(logs), expected[case])
-                # A failed rebuild is logged with its own traceback, not the queue's.
                 self.assertIn("Mail server unreachable", logs["down"])
                 if "c" in logs:
                     self.assertIn("QueueOverloaded", logs["c"])
@@ -388,17 +368,14 @@ class IntegrationTestSieveScript(IntegrationTestCase):
     def test_sender_match_condition(self):
         from suite.mail.doctype.sieve_script.sieve_script import _sender_match_condition
 
-        # A plain email matches the full From address.
         self.assertEqual(
             _sender_match_condition("john@example.com"),
             'address :is "from" "john@example.com"',
         )
-        # A '@domain' entry matches every sender from that domain via the :domain address part.
         self.assertEqual(
             _sender_match_condition("@example.com"),
             'address :domain :is "from" "example.com"',
         )
-        # Blank / bare '@' values produce no condition.
         self.assertIsNone(_sender_match_condition(""))
         self.assertIsNone(_sender_match_condition("   "))
         self.assertIsNone(_sender_match_condition("@"))
@@ -406,7 +383,6 @@ class IntegrationTestSieveScript(IntegrationTestCase):
     def test_build_screening_block_with_domain(self):
         from suite.mail.doctype.sieve_script.sieve_script import _build_screening_block
 
-        # A mix of an address and a domain OR-es both address tests inside a single anyof block.
         block = _build_screening_block(
             "Rejected Emails", ["spammer@bad.com", "@bad-domain.io"], ["  discard;", "  stop;"]
         )
@@ -418,8 +394,6 @@ class IntegrationTestSieveScript(IntegrationTestCase):
     def test_remove_sieve_block_removes_multi_stop_block(self):
         from suite.mail.doctype.sieve_script.sieve_script import remove_sieve_block
 
-        # The Screening gate is an if/elsif block with two `stop;` statements; removal must strip the
-        # whole thing, not just up to the first `stop;`.
         script = (
             'require ["fileinto"];\n\n'
             "# Screening\n"

@@ -25,7 +25,6 @@ from suite.drive.patches.build.skips import SKIPPED_FILENAME
 from suite.drive.patches.cleanup.environment import BACKUP_CONFIG_KEY, CLEANUP_BATCH_SIZE
 from suite.drive.patches.cleanup.ports import DRIVE_ROOT_ROW, REMOVED, USERS_ROW
 
-# §3.17: the four Link columns naming `File Blob`, all `search_index: 1`.
 DRIVE_BLOB_COLUMNS = frozenset(
     {
         ("Drive Node", "blob"),

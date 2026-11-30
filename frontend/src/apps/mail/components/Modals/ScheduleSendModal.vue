@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:open="show" v-bind="dialogOptions">
+  <AdaptiveDialog v-model:open="show" v-bind="dialogOptions">
     <template #default>
       <div class="space-y-4">
         <div class="flex flex-col gap-1">
@@ -23,34 +23,29 @@
         <ErrorMessage :message="error" />
       </div>
     </template>
-  </Dialog>
+  </AdaptiveDialog>
 </template>
 
 <script setup lang="ts">
-import { Dialog, ErrorMessage, FormControl } from 'frappe-ui'
+import { ErrorMessage, FormControl } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
 import { fromLocalInput, inUserTimeZone, userTimeZone } from '@/apps/mail/utils/datetime'
 import dayjs from '@/apps/mail/utils/dayjs'
+import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 
 const show = defineModel<boolean>()
 
 const { title, initialValue, save } = defineProps<{
-  // Dialog title; defaults to "Schedule send" (the reschedule flow overrides it).
   save: (sendAt: string) => Promise<unknown>
   title?: string
-  // UTC `...Z` timestamp that seeds the custom input (the current send_at when rescheduling).
   initialValue?: string
 }>()
 
 const saving = ref(false)
 
-// Mirrors the server-side FUTURERELEASE fallback window; the server revalidates
-// against the account's real maxDelayedSend either way.
 const MAX_DELAY_DAYS = 30
 
-// The DateTimePicker (FormControl type="datetime") speaks local wall-clock
-// 'YYYY-MM-DD HH:mm:ss' strings; fromLocalInput turns them back into UTC Z.
 const LOCAL_FORMAT = 'YYYY-MM-DD HH:mm:ss'
 
 const customValue = ref('')

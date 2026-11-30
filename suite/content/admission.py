@@ -15,7 +15,6 @@ LEASE_SECONDS = TIMEOUT + 90
 CGROUP = "/sys/fs/cgroup"
 KEY_PREFIX = "suite:collab:"
 
-# Bench-wide places, held in RQ's Redis; a lease outlives the job timeout, so a killed horse frees its place
 RELEASE_SCRIPT = (
     "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end return 0"
 )
@@ -69,7 +68,6 @@ def enough_memory() -> bool:
 
 def forked_for_job() -> bool:
     """Whether this process is a horse RQ forked for the job it runs."""
-    # RQ sets RQ_JOB_ID only after forking a horse; a no-fork worker, threaded or not, runs in the site process
     job = get_current_job()
     return job is not None and os.environ.get("RQ_JOB_ID") == job.id
 

@@ -1,7 +1,5 @@
 <template>
   <div class="group/card relative flex w-full min-w-0 select-none">
-    <!-- `as` is the card's own control, a button or a link. Listeners and
-         attributes land on it, not on this wrapper. -->
     <component
       :is="tag"
       :type="tag === 'button' ? 'button' : undefined"
@@ -13,9 +11,6 @@
           : 'border-outline-gray-1 bg-surface-elevation-1 group-hover/card:border-outline-gray-2 group-hover/card:bg-surface-gray-1 dark:group-hover/card:bg-surface-elevation-2'
       "
     >
-      <!-- The preview fills the space above the name, edge to edge, where the
-           icon would be. It shows only once it has loaded, so a slow or failed
-           preview leaves the plain card. -->
       <span class="relative -mx-3 -mt-3 min-h-0 w-[calc(100%+1.5rem)] flex-1 px-3 pt-3">
         <img
           v-if="previewUrl"
@@ -52,11 +47,8 @@
           >
         </span>
       </span>
-      <!-- Overlays that belong to the control, such as a selection checkbox. -->
       <slot />
     </component>
-    <!-- Controls of their own, such as a menu button, sit beside the card's control.
-         `onImage` is true when the control sits over the preview. -->
     <slot name="actions" :on-image="onImage" />
   </div>
 </template>
@@ -73,25 +65,20 @@ import { useNodePreview } from './nodePreview'
 defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{
-  /** The card's control. Defaults to a button. */
   as?: string | Component
-  /** The file the card shows. Pass rows fetched with `expand=preview` for thumbnails. */
   node: Pick<
     DriveNode,
     'name' | 'title' | 'kind' | 'mime' | 'content_doctype' | 'preview' | 'favourite'
   >
   meta?: string
   selected?: boolean
-  /** Classes for the type icon, such as hiding it while a checkbox takes its place. */
   iconClass?: HTMLAttributes['class']
-  /** Makes the title a link with these attributes and listeners. */
   titleLink?: AnchorHTMLAttributes & {
     onClick?: (event: MouseEvent) => void
     onPointerenter?: (event: PointerEvent) => void
   }
 }>()
 const emit = defineEmits<{
-  /** A thumbnail failed to load. Refetch the node for a fresh signed URL. Emitted once per file. */
   'preview-error': []
 }>()
 
@@ -102,7 +89,6 @@ const {
   loaded: previewLoaded,
   failed: previewFailed,
 } = useNodePreview(() => props.node)
-// A page reads from its top, where its title is; a photo reads best from its middle.
 const isDocument = computed(() => props.node.mime === 'application/pdf')
 
 function onPreviewError() {

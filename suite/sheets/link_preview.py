@@ -1,14 +1,3 @@
-# Link preview metadata for hyperlinked cells — the hover card's title /
-# description / favicon (Google Sheets' link chip UX).
-#
-# The browser can't fetch a foreign page's HTML (CORS), so the server does it.
-# That makes this endpoint an SSRF vector by construction, so every fetch goes
-# through suite_core.public_http (public addresses only, pinned to the IP it
-# checked), follows at most MAX_REDIRECTS redirects, and reads at most MAX_BYTES,
-# HTML content types only.
-# Results (including failures) are cached in Redis so hover traffic doesn't
-# hammer external sites.
-
 from urllib.parse import urljoin, urlparse
 
 import frappe
@@ -37,9 +26,6 @@ def get_link_preview(url: str) -> dict:
         result = _fetch_preview(url)
         ttl = CACHE_OK_SEC
     except Exception:
-        # Unreachable host, non-HTML target, blocked address, parse error —
-        # the card just degrades to the bare URL. Cache briefly so a dead
-        # link hovered repeatedly doesn't retry every time.
         frappe.logger("sheets").error(f"link preview failed for {url}", exc_info=True)
         result = {"error": True}
         ttl = CACHE_ERR_SEC
@@ -50,7 +36,6 @@ def get_link_preview(url: str) -> dict:
 
 def _fetch_preview(url: str) -> dict:
     final_url, html = _fetch_html(url)
-    # Hand raw bytes to BeautifulSoup so it detects the page's charset itself.
     soup = BeautifulSoup(html, "html.parser")
 
     title = _first(
@@ -101,8 +86,6 @@ def _favicon(soup, base_url: str) -> str:
     link = soup.find("link", rel=lambda r: r and "icon" in str(r).lower())
     href = link.get("href") if link else None
     icon = urljoin(base_url, href or "/favicon.ico")
-    # Only expose http(s) icons — data: URIs are fine to render but can be
-    # megabytes; skip anything else the page might declare.
     return icon if icon.startswith(("http://", "https://")) else ""
 
 

@@ -20,11 +20,6 @@ from suite.slides import drive as slides_drive
 from suite.slides.content import APP
 from suite.tests.utils import ensure_user
 
-# Ticket 29 registered `Presentation` in `drive_content_types`, so a deck with
-# no node cannot be inserted any more (`content.require_node`). Every fixture
-# here is a Drive-native deck, and a deck lives under a Personal root, which
-# §7 gives only to an ordinary Suite user. A fixture run as Administrator
-# borrows this one rather than inventing a root Drive would refuse.
 FIXTURE_OWNER = "slides-fixture-owner@example.com"
 
 PNG_1PX = (
@@ -35,8 +30,6 @@ WEBP_1PX = "UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v02aAA="
 
 
 def unique_bytes(base64_data):
-    # unique trailing bytes per call: frappe dedupes Files by content hash, which
-    # would otherwise share one file_url across unrelated test fixtures
     return base64.b64decode(base64_data.split(",", 1)[-1]) + uuid.uuid4().bytes
 
 
@@ -109,7 +102,6 @@ def make_presentation(title, parent=None, **fields):
 LOG_KINDS = ("update", "session", "stage", "checkpoint", "copy", "recovery", "projection")
 
 
-# Removes `node`'s log and body in the caller's transaction, leaving the deck as it was before it converted
 def drop_log(node: str) -> None:
     doc = log.find(APP, node)
     if doc:
@@ -203,6 +195,11 @@ def trash(presentation_name):
     A trashed node is still a row, and its `Presentation` row is untouched, so
     a case can tell "Drive hides it" apart from "it is gone".
     """
+    trash_node(node_of(presentation_name))
+
+
+def trash_node(node: str) -> None:
+    """Put one Drive node, a deck or a folder, in the trash as Administrator."""
     frappe.set_user("Administrator")
     admin = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
-    update(admin, node_of(presentation_name), state="Trashed")
+    update(admin, node, state="Trashed")

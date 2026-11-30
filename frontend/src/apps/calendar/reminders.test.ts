@@ -25,7 +25,6 @@ vi.mock('frappe-ui', async (importOriginal) => ({
   },
 }))
 
-/** The site's socket.io server, as the browser's one shell connection sees it. */
 class ServerSocket implements SocketLike {
   private handlers = new Map<string, Set<(...args: unknown[]) => void>>()
   on(event: string, handler: (...args: unknown[]) => void) {
@@ -50,7 +49,6 @@ const reminder = {
   path: '/calendar/event/ev-1',
 }
 
-/** A signed-in reader, with or without Calendar (the `jmap` capability). */
 async function signIn(hasCalendar: boolean) {
   const account = { id: 'ann@example.com', capabilities: { jmap: hasCalendar } }
   const session = createSession(fromPartial<Transport>({ request: async () => account }))
@@ -76,6 +74,7 @@ let stop: (() => void) | undefined
 afterEach(() => {
   stop?.()
   shown.length = 0
+  vi.unstubAllGlobals()
 })
 
 describe('event reminders', () => {
@@ -100,6 +99,42 @@ describe('event reminders', () => {
     ])
     shown[0]?.options.action?.onClick()
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/calendar/event/ev-1'))
+  })
+
+  it('leave the OS notification to push on a device that has it, so the alert comes once', async () => {
+    const notified = vi.fn()
+    vi.stubGlobal(
+      'Notification',
+      Object.assign(
+        function Notification(title: string) {
+          notified(title)
+        },
+        { permission: 'granted' },
+      ),
+    )
+    const withPush = (subscribed: boolean) =>
+      vi.stubGlobal('navigator', {
+        serviceWorker: {
+          getRegistration: async () => ({
+            pushManager: { getSubscription: async () => (subscribed ? {} : null) },
+          }),
+        },
+      })
+    const server = new ServerSocket()
+    stop = installEventReminders({
+      open: () => {},
+      session: await signIn(true),
+      connection: createRealtime({ io: () => server, siteName: 'suite.test', window }),
+    })
+
+    withPush(true)
+    server.publish('calendar_alert', reminder)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(notified).not.toHaveBeenCalled()
+
+    withPush(false)
+    server.publish('calendar_alert', reminder)
+    await vi.waitFor(() => expect(notified).toHaveBeenCalledWith('Design review'))
   })
 
   it('stay quiet for a reader without Calendar', async () => {

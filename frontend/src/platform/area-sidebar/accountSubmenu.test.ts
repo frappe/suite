@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
+import { h, render } from 'vue'
 
 import { accountSubmenu } from './accountSubmenu'
+
+const endOf = (row: { slots: { suffix: () => unknown } }) => {
+  const el = document.createElement('div')
+  render(
+    h(() => row.slots.suffix()),
+    el,
+  )
+  return { text: el.textContent?.trim() ?? '', ticked: !!el.querySelector('svg') }
+}
 
 const accounts = [
   { id: 'one', _name: 'one@example.com' },
@@ -15,8 +25,6 @@ describe('accountSubmenu', () => {
     ])
   })
 
-  // The tick is the whole point: it answers "which account am I in" without
-  // filling the row, which on a list this short reads as a stuck hover.
   it('ticks the account in use, and only that one', () => {
     const ticked = accountSubmenu(accounts, 'two', () => {}).map((r) => !!r.slots.suffix())
     expect(ticked).toEqual([false, true])
@@ -81,6 +89,46 @@ describe('accountSubmenu with an all-accounts row', () => {
 
   it('is left out when there is only one account to merge', () => {
     expect(accountSubmenu(accounts.slice(0, 1), 'one', () => {}, all(false))).toHaveLength(1)
+  })
+})
+
+describe('accountSubmenu unread counts', () => {
+  const all = (active: boolean, unread?: number) => ({
+    label: 'All accounts',
+    active,
+    onSelect: () => {},
+    unread,
+  })
+
+  const three = [...accounts, { id: 'three', _name: 'three@example.com' }]
+
+  it('says what is unread in the accounts not in use', () => {
+    const rows = accountSubmenu(three, 'one', () => {}, undefined, { one: 5, two: 3, three: 0 })
+    expect(rows.map(endOf)).toEqual([
+      { text: '', ticked: true },
+      { text: '3 unread', ticked: false },
+      { text: '', ticked: false },
+    ])
+  })
+
+  it('stops a count at 99+', () => {
+    const rows = accountSubmenu(accounts, 'one', () => {}, undefined, { two: 5106 })
+    expect(endOf(rows[1]!).text).toBe('99+ unread')
+  })
+
+  it('counts every account on the all-accounts row, and each account while it is picked', () => {
+    const unread = { one: 5, two: 3 }
+    expect(endOf(accountSubmenu(accounts, 'one', () => {}, all(false, 8), unread).at(-1)!)).toEqual(
+      {
+        text: '8 unread',
+        ticked: false,
+      },
+    )
+    expect(accountSubmenu(accounts, 'one', () => {}, all(true, 8), unread).map(endOf)).toEqual([
+      { text: '5 unread', ticked: false },
+      { text: '3 unread', ticked: false },
+      { text: '', ticked: true },
+    ])
   })
 })
 

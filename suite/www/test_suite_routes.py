@@ -7,7 +7,6 @@ from werkzeug.wrappers import Request
 
 class SuiteRoutes(IntegrationTestCase):
     def test_every_area_loads_the_suite_page_on_a_cold_load(self):
-        # A bookmark, a reload or a link from mail lands on the server first.
         for path in (
             "home",
             "drive",

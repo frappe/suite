@@ -1,19 +1,11 @@
 <script setup lang="ts">
 import { Button, Dialog, Radio, RadioGroup } from 'frappe-ui'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import type { RecurringScope, RecurringScopeOption } from '@/apps/calendar/utils/recurringScope'
+import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import { useScreenSize } from '@/platform/phone-width'
 
-/**
- * The question a recurring event asks before it is changed: which of its
- * occurrences did you mean?
- *
- * It used to be asked with a button per answer, which put the far-reaching
- * choice — the whole series — in the primary style and left no room for the
- * third answer. Here the answers are a list, the safe one is pre-selected so
- * Enter does the least far-reaching thing, and the single primary button
- * carries the verb of whatever asked: Update, Delete, Send.
- */
 const show = defineModel<boolean>()
 
 const {
@@ -25,10 +17,8 @@ const {
   loading = false,
 } = defineProps<{
   title: string
-  /** A `lucide-*` name, and the tone its badge is drawn in. */
   icon?: string
   iconTheme?: 'amber' | 'blue' | 'red' | 'green'
-  /** Safest first: the first one that can be picked is the one pre-selected. */
   options: RecurringScopeOption[]
   confirmLabel: string
   theme?: 'gray' | 'red'
@@ -39,8 +29,6 @@ const emit = defineEmits<{ confirm: [scope: RecurringScope] }>()
 
 const scope = ref<RecurringScope>()
 
-// Picked afresh every time it opens. An answer left standing from the last
-// time would quietly decide this one — and the two are rarely the same event.
 watch(
   () => show.value,
   (open) => {
@@ -52,10 +40,25 @@ watch(
 const confirm = () => {
   if (scope.value) emit('confirm', scope.value)
 }
+
+const { isMobile } = useScreenSize()
+const sheetActions = computed(() =>
+  options.map((option) => ({
+    label: option.label,
+    disabled: option.disabled,
+    theme,
+    loading: loading && scope.value === option.value,
+    onClick: () => {
+      scope.value = option.value
+      confirm()
+    },
+  })),
+)
 </script>
 
 <template>
-  <Dialog v-model:open="show" size="sm" :title="title" :icon="icon" :theme="iconTheme">
+  <AdaptiveDialog v-if="isMobile" v-model:open="show" :title :actions="sheetActions" />
+  <Dialog v-else v-model:open="show" size="sm" :title="title" :icon="icon" :theme="iconTheme">
     <template #default>
       <RadioGroup v-model="scope" padded>
         <Radio
@@ -68,8 +71,6 @@ const confirm = () => {
       </RadioGroup>
     </template>
     <template #actions>
-      <!-- Cancel sits away from the verb: the two are opposite answers, and side by
-			     side the destructive one is a slip away from the safe one. -->
       <div class="flex items-center justify-between">
         <Button :label="__('Cancel')" variant="ghost" @click="show = false" />
         <Button

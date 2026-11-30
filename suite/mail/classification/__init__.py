@@ -2,9 +2,12 @@
 # For license information, please see license.txt
 """Sorting incoming mail into categories: Primary, Promotions, Social, Updates and Forums.
 
-A message is classified when it is first pulled from the JMAP server, and its category is kept
-there as a keyword (see `Category.keyword`). The keyword is the record of the work: a message that
-carries one is not classified again, whichever site or device fetches it next.
+A message's category is kept on the JMAP server as a keyword (see `Category.keyword`). The server
+adds it as it delivers the message, where the account's automation Sieve script is the active one
+and a header rule claims the message (see `sieve`). Any other message is classified when it is
+first pulled from the server: mail no header rule claims, mail delivered while another script was
+active, imported mail and mail moved back from Junk or Trash. The keyword is the record of the
+work: a message that carries one is not classified again, whichever site or device fetches it next.
 
 Classification is layered, cheapest first. Each layer names a category or passes the message on:
 
@@ -25,6 +28,7 @@ from jmap.batch import ReadOnlyAccountError
 
 from suite.mail.classification.category import INBOX_TABS, Category, get_category, tab_filter
 from suite.mail.classification.headers import classify_by_headers
+from suite.mail.classification.sieve import build_classification_block
 from suite.mail.jmap import SetResult, SuiteJMAPClient, chunked_set
 from suite.mail.utils import get_config, log_mail_error
 
@@ -32,6 +36,7 @@ __all__ = [
     "EMAIL_PROPERTIES",
     "INBOX_TABS",
     "Category",
+    "build_classification_block",
     "classify",
     "classify_emails",
     "get_category",
@@ -42,22 +47,15 @@ __all__ = [
     "take_echoes",
 ]
 
-# What the layers read of an Email beyond what a message is fetched with anyway.
 EMAIL_PROPERTIES = ["headers"]
 
 LAYERS: tuple[Callable[[dict], Category | None], ...] = (classify_by_headers,)
 
-# Mail the user wrote has no category, and mail thrown out or held as spam is not worth giving
-# one: moved back to the inbox it is fetched afresh, and classified then.
 UNCLASSIFIED_ROLES = frozenset({"sent", "drafts", "junk", "trash"})
 
-# How long a category written to the server is waited for to come back as a change. One that
-# outlasts this is treated like any other update, at the cost of fetching the message again.
 ECHO_TTL = 60 * 60
 
 
-# The method errors that say the server could not make a change just now, where every other says
-# it will not (RFC 8620 §3.6.2). Only the first kind is worth asking again.
 PASSING_ERRORS = frozenset({"serverFail", "serverUnavailable", "serverPartialFail"})
 
 
@@ -148,7 +146,6 @@ def classify_emails(
         if not categories:
             return set()
 
-        # Before the write, not after: its echo can reach a worker before this request resumes.
         _expect_echoes(account, list(categories))
 
         owed: set[str] = set()
@@ -161,8 +158,6 @@ def classify_emails(
         except ReadOnlyAccountError:
             return set()
         except Exception as error:
-            # A write goes out in chunks, and the ones before the chunk that failed stay written:
-            # chunked_set hands their outcome over with the error.
             applied: SetResult = getattr(error, "applied", None) or SetResult()
             written = applied.updated
             if not _is_refusal(error):

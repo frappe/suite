@@ -2,7 +2,7 @@ import { inject } from 'vue'
 
 import { createSiteSocket } from '@/realtime'
 
-export const initSocket = () => createSiteSocket()
+export const initSocket = () => createSiteSocket({ reconnectionAttempts: Infinity })
 
 export function useMailSocket(): ReturnType<typeof initSocket> {
   const socket = inject<ReturnType<typeof initSocket>>('$socket')

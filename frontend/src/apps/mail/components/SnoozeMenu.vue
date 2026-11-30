@@ -10,7 +10,6 @@
     :menu
     @pick="(until: string) => emit('pick', until)"
   >
-    <!-- Only a trigger that is there: without one, it opens by v-model:open alone. -->
     <template v-if="$slots.default" #default><slot /></template>
   </TimeMenu>
 </template>
@@ -20,11 +19,8 @@ import TimeMenu from '@/apps/mail/components/TimeMenu.vue'
 import { snoozeChoices } from '@/apps/mail/utils/snoozeTimes'
 
 const { menu = true } = defineProps<{
-  // The time it is snoozed until now, when it is being changed.
   current?: string | null
-  // It is being changed, the time it is snoozed until not being at hand.
   changing?: boolean
-  // Off where another menu offers the choices (see TimeMenu).
   menu?: boolean
 }>()
 

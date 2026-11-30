@@ -138,8 +138,6 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "Room Owner already has"):
             start(other.name, str(uuid.uuid4()))
 
-        # A refused start keeps nothing: no recording row for the second room,
-        # no reservation for it, and no bytes charged to the owner root.
         self.assertEqual(frappe.db.count("Meet Recording", {"meet_room": other.name}), 0)
         self.assertEqual(frappe.db.count("Drive Storage Reservation", {"root": root}), reservations)
         self.assertEqual(drive.get_storage_usage(root)["used_bytes"], charged_bytes)
@@ -172,7 +170,7 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
         self.assertEqual(recording.room_owner, self.owner)
         self.assertEqual(recording.drive_home_folder, drive.personal_root_for(self.owner))
         self.assertEqual(stop(self.room.name)["status"], "Processing")
-        content = b"cohost-recording"
+        content = f"cohost-recording-{recording.name}".encode()
         digest = hashlib.sha256(content).hexdigest()
         begin_upload(
             recording.name,
@@ -186,9 +184,15 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
         append_chunk(recording.name, offset=0, chunk=content, chunk_sha256=digest)
         complete_upload(recording.name, event_sequence=7)
         try:
-            with patch("suite.meet.recording.ingest._validate_media", return_value={"duration_ms": 1000}):
-                result = process_upload(recording.name)
+            result = process_upload(recording.name)
             self.assertEqual(frappe.db.get_value("Drive Node", result["artifact"], "owner"), self.owner)
+            rows = frappe.get_all(
+                "Drive Notification",
+                filters={"inbox_message": ["like", f"%{result['artifact']}%"]},
+                fields=["name", "to_user"],
+            )
+            self.assertEqual([row.to_user for row in rows], [self.cohost])
+            self.addCleanup(frappe.db.delete, "Drive Notification", {"name": rows[0].name})
         finally:
             path.unlink(missing_ok=True)
 
@@ -398,7 +402,6 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
         self.assertEqual(recording.state_revision, 6)
         self.assertEqual(recording.recorder_event_sequence, 10)
         self.assertIsNotNone(recording.ended_at)
-        self.assertTrue(recording.notification_pending)
 
     def test_callback_timestamps_and_gaps_stay_within_recording(self):
         started = start(self.room.name, str(uuid.uuid4()))
@@ -523,7 +526,6 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
         self.assertEqual(recording.finalization_stage, "Terminal")
         self.assertEqual(recording.finalization_failure_type, "deterministic")
         self.assertEqual(recording.finalization_failure_code, "invalid_terminal_metadata")
-        self.assertTrue(recording.notification_pending)
         self.assertEqual(
             finalization_status(recording.name),
             {"action": "delete_local", "terminal_result": "Failed"},
@@ -643,8 +645,6 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
                 "room_owner": self.owner,
                 "initiated_by": self.owner,
                 "status": "Pending",
-                "estimated_seconds": 60,
-                "estimated_bytes": MINIMUM_BUDGET_BYTES,
                 "budget_bytes": MINIMUM_BUDGET_BYTES,
                 "max_ends_at": add_to_date(now_datetime(), days=-1),
                 "recorder_job_id": frappe.generate_hash(length=32),
@@ -676,7 +676,7 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
     def _publish_recording(self) -> tuple[str, str]:
         started = start(self.room.name, str(uuid.uuid4()))
         stop(self.room.name)
-        content = b"real-recording-artifact"
+        content = f"real-recording-artifact-{started['name']}".encode()
         digest = hashlib.sha256(content).hexdigest()
         begin_upload(
             started["name"],
@@ -688,8 +688,7 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
         recording = frappe.get_doc("Meet Recording", started["name"])
         append_chunk(recording.name, offset=0, chunk=content, chunk_sha256=digest)
         complete_upload(recording.name, event_sequence=7)
-        with patch("suite.meet.recording.ingest._validate_media", return_value={"duration_ms": 1000}):
-            result = process_upload(recording.name)
+        result = process_upload(recording.name)
         artifact = result["artifact"]
         self.artifacts.append((self.owner, artifact))
         stream, _mime = drive.read_file(artifact)
@@ -774,13 +773,26 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
         self.assertEqual(sum(call.args[0] == "Meet Room" for call in get_all.call_args_list), 1)
 
     def test_recordings_list_is_limited_to_the_latest_one_hundred(self):
-        names = []
-        for index in range(101):
-            name, _ = self._publish_recording()
-            frappe.db.set_value(
-                "Meet Recording", name, "started_at", datetime(2026, 1, 1) + timedelta(minutes=index)
+        first_name, artifact = self._publish_recording()
+        start_time = datetime(2026, 1, 1)
+        frappe.db.set_value("Meet Recording", first_name, "started_at", start_time)
+        names = [first_name]
+        for index in range(1, 101):
+            recording = frappe.get_doc(
+                {
+                    "doctype": "Meet Recording",
+                    "name": str(uuid.uuid4()),
+                    "meet_room": self.room.name,
+                    "room_owner": self.owner,
+                    "status": "Ready",
+                    "started_at": start_time + timedelta(minutes=index),
+                    "artifact": artifact,
+                    "recorder_job_id": str(uuid.uuid4()),
+                    "request_id": str(uuid.uuid4()),
+                }
             )
-            names.append(name)
+            recording.db_insert()
+            names.append(recording.name)
 
         rows = get_recordings()
         self.assertEqual([row.name for row in rows], list(reversed(names[1:])))

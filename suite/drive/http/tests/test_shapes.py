@@ -12,9 +12,6 @@ from suite.drive._core.people import person
 from suite.drive.http import shapes
 from suite.drive.http.tests import ensure_local_context
 
-# The fixtures below are stored site-naive. Published, they are UTC `Z`
-# strings, so the site's zone decides the answer: pin one that is not UTC so a
-# format-only `strftime` cannot pass.
 SITE_ZONE = patch("suite.drive._core.times.site_zone", return_value=ZoneInfo("Asia/Kolkata"))
 
 
@@ -23,8 +20,6 @@ def fake_people(ids):
     return {user: person(user, None, None) for user in ids if user}
 
 
-# A shape names the people a row refers to. The lookup is the one query these
-# tests do not make.
 PEOPLE = patch("suite.drive.http.shapes.people", side_effect=fake_people)
 
 ADA = person("a@example.com", "Ada Lovelace", "/files/ada.png")
@@ -178,7 +173,6 @@ class TestNodeShape(UnitTestCase):
         self.assertEqual(shapes.node_shape(STORED)["root"], "r1")
 
     def test_times_are_published_in_utc_to_the_second(self):
-        # §11.3: stored site-naive (here IST, +05:30), published RFC 3339 `Z`.
         answer = shapes.node_shape(STORED)
         self.assertEqual(answer["creation"], "2026-01-01T21:34:05Z")
         self.assertEqual(answer["modified"], "2026-01-01T21:34:06Z")
@@ -193,7 +187,6 @@ class TestNodeShape(UnitTestCase):
         self.assertEqual(answer["size"], 0)
 
     def test_a_list_row_and_a_detail_row_are_the_same_shape(self):
-        # One serialiser answers both, so this is the guarantee, not a sample.
         detail = shapes.node_shape(STORED)
         listed = shapes.node_shapes([STORED])[0]
         self.assertEqual(detail, listed)
@@ -260,7 +253,6 @@ class TestVersionShape(UnitTestCase):
         self.assertEqual([answer["person"]["id"] for answer in answers], ["a@x", "b@x"])
 
     def test_the_shape_withholds_the_storage_id(self):
-        # The bytes are reached through the version content route, never by name.
         self.assertNotIn("blob", shapes.version_shape(VERSION))
 
     def test_a_missing_sequence_or_size_reads_as_zero(self):
@@ -287,8 +279,6 @@ class TestActivityShape(UnitTestCase):
         self.assertEqual(shapes.activity_shape(ACTIVITY)["at"], "2026-01-01T21:34:05Z")
 
     def test_the_link_that_decided_a_row_is_named_without_its_token(self):
-        # §11.2 answers this history to READ and hears a Guest, while the token
-        # is a bearer secret that reaches EDIT (§6.1).
         self.assertEqual(shapes.activity_shape(ACTIVITY)["via_link"], "$LINK")
 
     def test_no_share_row_detail_carries_a_token(self):
@@ -333,7 +323,6 @@ class TestNotificationShape(UnitTestCase):
         self.assertEqual(answer["actor"], ADA)
         self.assertEqual(answer["activity"], shapes.activity_shape(ACTIVITY))
         self.assertEqual(answer["creation"], "2026-01-01T21:34:05Z")
-        # The route is scoped to the caller, so `to_user` can only be the caller.
         self.assertNotIn("to_user", answer)
 
 
@@ -359,8 +348,6 @@ class TestGrantShape(UnitTestCase):
                 self.assertNotIn("person", shapes.grant_shape(frappe._dict({**GRANT, "principal": special})))
 
     def test_a_listing_names_its_people_in_one_lookup(self):
-        # The owner, each local user grant, and each inherited user grant the
-        # caller may see. A redacted ancestor link names nobody.
         answer = {
             "grants": [GRANT, frappe._dict({**GRANT, "name": "g2", "principal": "$GROUP:readers"})],
             "owner": "o@example.com",
@@ -480,7 +467,6 @@ class TestThreadShape(UnitTestCase):
             listed = shapes.thread_shapes(
                 [THREAD, frappe._dict({**THREAD, "name": "t2", "comments": [signed, COMMENT]})]
             )
-        # One lookup for the whole listing, naming only the signed-in authors.
         self.assertEqual(lookup.call_count, 1)
         self.assertEqual(set(lookup.call_args.args[0]), {"a@example.com"})
         guest, (person, guest_again) = listed[0]["comments"][0], listed[1]["comments"]
@@ -572,7 +558,6 @@ class TestRecordCoercion(UnitTestCase):
             self.refused(shapes.sequence, bad, "seq")
 
     def test_a_name_list_accepts_an_empty_list(self):
-        # Clearing an already-empty badge is an answer of zero, not a 400.
         self.assertEqual(shapes.name_list([], "notifications"), ())
 
     def test_a_name_list_is_distinct_and_keeps_its_order(self):

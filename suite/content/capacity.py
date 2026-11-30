@@ -15,11 +15,9 @@ from frappe.utils.caching import site_cache
 from suite.content import ingest, updates
 from suite.content.db import load_system_variable
 
-# The most a compacted document may hold and one change may, in bytes, for every app
 STATE_MAX = 4 * 2**20
 CHANGE_MAX = 4 * 2**20
 SPLIT_COST = 32
-# Deleting content shrinks the next compaction, so a full document still takes deletes up to this far past the cap
 DELETE_ROOM = 512 * 2**10
 TAIL_ROWS_MAX = 20_000
 COMPACTION_MS = 2000
@@ -28,6 +26,8 @@ FULL_RETRY_MS = 300_000
 
 def edit_max() -> int:
     """Return the most one push may commit: `CHANGE_MAX` at most, halved as escaping can double it."""
+    if frappe.db.db_type == "sqlite":
+        return CHANGE_MAX
     return min(CHANGE_MAX, (max_packet() - 2**20) // 2)
 
 

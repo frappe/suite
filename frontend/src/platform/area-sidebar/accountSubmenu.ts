@@ -1,49 +1,45 @@
-import { Avatar } from 'frappe-ui'
-import { Check, Mails } from 'lucide-vue-next'
+import { Check } from 'lucide-vue-next'
 import { h } from 'vue'
 
-interface Account {
+import { translate as __ } from '@/platform/translation'
+
+import AccountMark from './AccountMark.vue'
+
+export interface Account {
   id: string
   _name: string | null
   is_personal?: boolean | 0 | 1
 }
 
-/**
- * An "every account at once" row below the accounts, for an app that can merge them. While it is
- * the one picked, no single account is ticked.
- */
-interface AllAccountsOption {
+export interface AllAccountsOption {
   label: string
   active: boolean
   onSelect: () => void
+  unread?: number
 }
 
-/**
- * The rows of the sidebar's account list.
- *
- * Mail, Calendar and People show the same accounts, so they should say the same
- * things about them — which is exactly what stopped being true once each app
- * built its own rows: one grew an avatar and a tick, another marked the current
- * account by filling its row instead. Written once here so they cannot drift again.
- *
- * What legitimately differs between them is only where picking an account
- * takes you, so that is the one thing passed in.
- *
- * The row itself is the menu's own — avatar where an icon goes, name as the
- * label, tick as a suffix. Standing in for the whole row with a custom `item`
- * slot means re-declaring the padding, hover and truncation it already has, and
- * costs the row its element on every render.
- */
+export type AccountUnread = Readonly<Record<string, number>>
+
+export const accountUnreadLabel = (count: number) => (count > 99 ? '99+' : String(count))
+
 export const accountSubmenu = (
   accounts: Account[] | undefined,
   activeId: string | undefined,
   onSelect: (id: string) => void,
   all?: AllAccountsOption,
+  unread: AccountUnread = {},
 ) => {
-  const tick = (active: boolean) => () =>
-    active ? h(Check, { class: 'icon size-4 shrink-0 text-ink-gray-7' }) : null
+  const end =
+    (active: boolean, count = 0) =>
+    () => {
+      if (active) return h(Check, { class: 'icon size-4 shrink-0 text-ink-gray-7' })
+      if (count <= 0) return null
+      return h('span', { class: 'text-sm tabular-nums text-ink-gray-5' }, [
+        accountUnreadLabel(count),
+        h('span', { class: 'sr-only' }, ` ${__('unread')}`),
+      ])
+    }
 
-  // The reader's own account leads; the rest keep the order they came in.
   const ordered = [...(accounts ?? [])].sort(
     (a, b) => Number(!!b.is_personal) - Number(!!a.is_personal),
   )
@@ -52,10 +48,8 @@ export const accountSubmenu = (
     label: account._name ?? account.id,
     onClick: () => onSelect(account.id),
     slots: {
-      // Close to icon size: the menu's rows are built around a 16 px icon, and a larger avatar
-      // stretches them.
-      prefix: () => h(Avatar, { label: account._name ?? account.id, size: 'sm' }),
-      suffix: tick(!all?.active && account.id === activeId),
+      prefix: () => h(AccountMark, { name: account._name ?? account.id }),
+      suffix: end(!all?.active && account.id === activeId, unread[account.id]),
     },
   }))
 
@@ -67,8 +61,8 @@ export const accountSubmenu = (
       label: all.label,
       onClick: all.onSelect,
       slots: {
-        prefix: () => h(Mails, { class: 'icon size-4 shrink-0 text-ink-gray-6' }),
-        suffix: tick(all.active),
+        prefix: () => h(AccountMark, { name: null }),
+        suffix: end(all.active, all.unread),
       },
     },
   ]

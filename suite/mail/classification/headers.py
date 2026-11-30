@@ -11,7 +11,6 @@ from collections.abc import Callable
 
 from suite.mail.classification.category import Category
 
-# Social networks notify from their own domains, or a subdomain of them.
 SOCIAL_DOMAINS = frozenset(
     {
         "bsky.app",
@@ -43,16 +42,10 @@ SOCIAL_DOMAINS = frozenset(
     }
 )
 
-# The reports (RFC 6522) a server mails back about mail the user sent: a bounce or delay notice
-# (RFC 3464) and a read receipt (RFC 8098).
 REPORTS_ON_SENT_MAIL = ("delivery-status", "disposition-notification")
 
-# Headers only a mailing list manager adds: Mailman, ezmlm and Google Groups.
 DISCUSSION_LIST_HEADERS = ("mailing-list", "x-mailman-version", "x-google-group-id")
 
-# Headers only a campaign tool adds: Mailchimp, Salesforce Marketing Cloud, Klaviyo, Brevo,
-# Constant Contact and Marketo. Providers that also carry receipts and password resets
-# (SendGrid, SES, Mailgun, Postmark) say nothing about which of the two a message is.
 MARKETING_HEADERS = (
     "x-mc-user",
     "x-campaign",
@@ -65,7 +58,6 @@ MARKETING_HEADERS = (
     "x-marketoid",
 )
 
-# Sender names, as `_Headers.sender` spells them: lowercased, without separators or a +tag.
 MARKETING_SENDERS = frozenset(
     {"newsletter", "newsletters", "news", "marketing", "promo", "promos", "promotions", "offers", "deals"}
 )
@@ -100,14 +92,12 @@ class _Headers:
     def __init__(self, email: dict) -> None:
         self._values: dict[str, str] = {}
         for header in email.get("headers") or []:
-            # The last occurrence wins, as it does for a JMAP `header:` property.
             self._values[(header.get("name") or "").lower()] = " ".join(
                 (header.get("value") or "").lower().split()
             )
 
         address = ((email.get("from") or [{}])[0].get("email") or "").lower()
         local, _, self.sender_domain = address.rpartition("@")
-        # "No-Reply+abc" and "no_reply" are the same sender as "noreply".
         self.sender = local.partition("+")[0].translate(str.maketrans("", "", "-_."))
 
     def has(self, *names: str) -> bool:
@@ -129,7 +119,6 @@ class _Headers:
 
 
 def _reports_on_sent_mail(headers: _Headers) -> bool:
-    # A bounce answers something the user sent, and belongs with it, however automated it is.
     return headers.value("content-type") == "multipart/report" and (
         headers.parameter("content-type", "report-type") in REPORTS_ON_SENT_MAIL
     )
@@ -141,14 +130,11 @@ def _from_social_network(headers: _Headers) -> bool:
 
 
 def _from_discussion_list(headers: _Headers) -> bool:
-    # RFC 2369 §3.4: "List-Post: NO" is a list nobody may post to - announcements, not discussion.
     if headers.value("list-post").startswith("no"):
         return False
 
-    return (
-        headers.has("list-post", *DISCUSSION_LIST_HEADERS)
-        # A campaign has a List-Id too, but goes out as "bulk".
-        or (headers.has("list-id") and headers.value("precedence") == "list")
+    return headers.has("list-post", *DISCUSSION_LIST_HEADERS) or (
+        headers.has("list-id") and headers.value("precedence") == "list"
     )
 
 
@@ -157,8 +143,6 @@ def _sent_by_campaign_tool(headers: _Headers) -> bool:
 
 
 def _generated_by_a_system(headers: _Headers) -> bool:
-    # RFC 3834. "auto-replied" is left out on purpose: a vacation reply answers something the
-    # user sent, and belongs with the conversation it is part of.
     return headers.value("auto-submitted") in ("auto-generated", "auto-notified")
 
 
@@ -167,7 +151,6 @@ def _from_transactional_sender(headers: _Headers) -> bool:
 
 
 def _subscribed_to(headers: _Headers) -> bool:
-    # A message that can be unsubscribed from is one of many sent to a list of subscribers.
     return headers.has("list-unsubscribe", "list-id") or headers.sender in MARKETING_SENDERS
 
 
@@ -178,14 +161,6 @@ def _from_automated_sender(headers: _Headers) -> bool:
     )
 
 
-# First match wins, so the order is the argument:
-# - a report on mail the user sent is Primary, though it comes "auto-generated" from a no-reply
-#   address like any system notice;
-# - a social network's mail carries list and bulk headers too, so who sent it is asked first;
-# - a discussion list can be unsubscribed from like a campaign, so it is told apart before one;
-# - a campaign tool marks a promotion however automated the rest of the message looks;
-# - a system notice or a billing address is an update even when it offers an unsubscribe link,
-#   while a bare "noreply" is an update only when nothing says the mail was subscribed to.
 _RULES: tuple[tuple[Category, Callable[[_Headers], bool]], ...] = (
     (Category.PRIMARY, _reports_on_sent_mail),
     (Category.SOCIAL, _from_social_network),

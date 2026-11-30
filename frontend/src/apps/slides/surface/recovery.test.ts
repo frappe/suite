@@ -13,7 +13,6 @@ import {
 
 const PREFIX = 'suite:slides-recovery:me@example.com:'
 
-// Another tab of this browser: the same storage, its own page load
 async function otherTab() {
   vi.resetModules()
   return import('./recovery')
@@ -33,7 +32,6 @@ function recordKey(node: string, clientId: string) {
   return `${PREFIX}${node}:${record.id.split('@')[0]}`
 }
 
-// What an action writes or removes, by key
 function touchedKeys(run: () => void) {
   const touched: string[] = []
   const { setItem, removeItem } = Storage.prototype
@@ -450,7 +448,6 @@ describe('Slides recovery copies across tabs', () => {
     tabB.keepRecovery('node-1', [{ clientId: 'shown' }], at(1))
     const key = recordKey('node-1', 'shown')
     const [shown] = recoveryEntries('node-1')
-    // the discard's read sees the copy as shown; tab B writes newer work straight after it
     const { getItem } = Storage.prototype
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, read) {
       const value = getItem.call(this, read)

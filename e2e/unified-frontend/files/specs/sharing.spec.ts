@@ -14,10 +14,7 @@ import {
 import { ensurePerson, PERSON, PERSON_NAME, personContext } from "../../helpers/person";
 import { MOBILE_VIEWPORT } from "../../helpers/shell";
 
-/** Stage 9: the Drive share dialog (unified spec §7), opened from a /d/ surface. */
-
 test.describe.configure({ mode: "serial" });
-// Exercise end-of-day conversion in a timezone with a non-hour UTC offset.
 test.use({ timezoneId: "Asia/Kolkata" });
 
 interface Grant {
@@ -77,24 +74,21 @@ const whoHasAccess = (dialog: Locator) => dialog.getByRole("region", { name: "Wh
 const rowFor = (dialog: Locator, text: string | RegExp) =>
 	whoHasAccess(dialog).getByRole("listitem").filter({ hasText: text });
 const accessButton = (row: Locator) => row.getByRole("button", { name: /^Access for / });
+const moreButton = (row: Locator) => row.getByRole("button", { name: /^More for / });
 const peopleField = (dialog: Locator) => dialog.getByRole("combobox", { name: "Add people, groups or emails" });
 
-/** Picks PERSON in the people field. The pick waits in "People to add" until Share is pressed. */
 async function pickPerson(page: Page, dialog: Locator) {
 	await peopleField(dialog).fill(PERSON.split("@")[0]);
 	await page.getByRole("option", { name: new RegExp(PERSON_NAME) }).click();
-	// The options close on a pick, so the person picked shows.
 	await expect(dialog.getByRole("list", { name: "People to add" }).getByRole("listitem")).toContainText([PERSON_NAME]);
 }
 
-/** Adds everyone picked, without the notification email. */
 async function sharePicked(dialog: Locator) {
 	await dialog.getByRole("checkbox", { name: "Notify by email" }).uncheck();
 	await dialog.getByRole("button", { name: "Share", exact: true }).click();
 	await expect(dialog.getByRole("list", { name: "People to add" })).toBeHidden();
 }
 
-/** Opens a row's access menu and sets an expiry day through the inline editor. */
 async function setExpiry(page: Page, row: Locator, day: string) {
 	await accessButton(row).click();
 	await page.getByRole("menuitem", { name: "Set expiry" }).click();
@@ -110,12 +104,10 @@ test("a local grant: pick a person, give Edit, and the server holds it", async (
 	await pickPerson(page, dialog);
 	await dialog.getByRole("button", { name: "Access for people you add: View" }).click();
 	await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-	// A pick is not a grant until Share is pressed.
 	expect((await grants(file.name)).some((grant) => grant.principal === PERSON)).toBe(false);
 	await sharePicked(dialog);
 
 	const rows = whoHasAccess(dialog).getByRole("listitem");
-	// The owner comes first, with nothing to change.
 	await expect(rows.first()).toContainText("Owner");
 	await expect(rows.first().getByRole("button")).toHaveCount(0);
 	await expect(accessButton(rowFor(dialog, PERSON))).toHaveAccessibleName(/: Edit$/);
@@ -157,15 +149,15 @@ test("an inherited grant shows its source; Deny access here, then Allow again", 
 	const dialog = await openShare(page, file.name);
 
 	const inherited = rowFor(dialog, PERSON).filter({ hasText: `via ${home.title}` });
-	await expect(accessButton(inherited)).toHaveAccessibleName(/: Comment$/);
-	await accessButton(inherited).click();
+	await expect(inherited.getByText("Comment", { exact: true })).toBeVisible();
+	await moreButton(inherited).click();
 	await page.getByRole("menuitem", { name: "Deny access here" }).click();
 
 	const denied = rowFor(dialog, PERSON_NAME).filter({ hasText: "Denied here" });
 	await expect(denied).toBeVisible();
 	expect((await grants(file.name)).find((grant) => grant.principal === PERSON)?.role).toBe(0);
 
-	await accessButton(denied).click();
+	await moreButton(denied).click();
 	await page.getByRole("menuitem", { name: "Allow again" }).click();
 	await expect(rowFor(dialog, "Denied here")).toHaveCount(0);
 	expect((await grants(file.name)).some((grant) => grant.principal === PERSON)).toBe(false);
@@ -192,7 +184,9 @@ test("an outsider gets a link of their own", async ({ page }) => {
 	const dialog = await openShare(page, file.name);
 
 	await peopleField(dialog).fill(outsider);
-	await page.getByRole("option", { name: `Send a link to ${outsider}` }).click();
+	await page.getByRole("option", { name: outsider }).click();
+	await expect(dialog.getByRole("list", { name: "People to add" }).getByRole("listitem")).toContainText([outsider]);
+	await dialog.getByRole("button", { name: "Share", exact: true }).click();
 
 	await expect(rowFor(dialog, `Sent to ${outsider}`)).toBeVisible();
 	const sent = (await grants(file.name)).filter((grant) => grant.sent_to === outsider);
@@ -215,7 +209,6 @@ test("Public on the web lets a guest read the item, and off removes the grant", 
 	expect(read.status()).toBe(200);
 	await guest.dispose();
 
-	// Off removes the grant here; it never leaves a deny (§5.10).
 	await toggle.click();
 	await expect(rowFor(dialog, "Not public")).toBeVisible();
 	expect((await grants(file.name)).some((grant) => grant.principal === "$PUBLIC")).toBe(false);
@@ -225,8 +218,7 @@ test("a document surface places Share; a new share link is created from the dial
 	const deck = await createDocument(api, home.name, runTag("uf9-deck"), "Presentation");
 	const dialog = await openShare(page, deck.name);
 
-	await dialog.getByRole("button", { name: "Sharing options" }).click();
-	await page.getByRole("menuitem", { name: "Create share link" }).click();
+	await whoHasAccess(dialog).getByRole("button", { name: "Create link" }).click();
 	const create = page.getByRole("dialog", { name: "Create share link" });
 	await create.getByRole("button", { name: "Create link" }).click();
 	const created = page.getByRole("dialog", { name: "Link created" });
@@ -238,9 +230,8 @@ test("a document surface places Share; a new share link is created from the dial
 	await expect(created).toBeHidden();
 
 	await expect(accessButton(rowFor(dialog, "Anyone with this link"))).toHaveAccessibleName(/: View$/);
-	// The footer copies the item's own address, and Done closes the dialog.
-	await expect(dialog.getByRole("button", { name: "Copy link" })).toBeVisible();
-	await expect(dialog.getByText("For people with access")).toBeVisible();
+	await expect(dialog.getByRole("button", { name: "Copy link", exact: true })).toBeVisible();
+	await expect(dialog.getByText("Opens for people with access")).toBeVisible();
 	await dialog.getByRole("button", { name: "Done" }).click();
 	await expect(dialog).toBeHidden();
 });
@@ -283,14 +274,12 @@ test("a manager who lowers their own access is asked first, and the row loses Sh
 	await expect(ask.getByText("You will only be able to view this folder and the items inside it.")).toBeVisible();
 	await ask.getByRole("button", { name: "Change" }).click();
 
-	// A non-manager sees no list, only why.
 	await expect(dialog.getByText(/You can no longer share this item/)).toBeVisible();
 	await expect(whoHasAccess(dialog)).toHaveCount(0);
 	expect((await grants(folder.name)).find((grant) => grant.principal === PERSON)?.role).toBe(10);
 	await page.keyboard.press("Escape");
 	await expect(dialog).toBeHidden();
 
-	// The listing is read again, so the row offers only what View allows.
 	await page.getByRole("button", { name: `Actions for ${folder.title}` }).click();
 	await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible();
 	await expect(page.getByRole("menuitem", { name: "Share" })).toHaveCount(0);

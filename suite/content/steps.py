@@ -1,11 +1,14 @@
 """What each content route does once the caller has checked access to the node: a frame answers as bytes,
 anything else as a status and a JSON body, and a refusal raises `Refusal`."""
 
+import hashlib
 import json
+import uuid
 from collections.abc import Callable
 from http import HTTPStatus
 
 import frappe
+import pycrdt
 from frappe import _
 from frappe.query_builder import Table
 from frappe.query_builder.functions import Coalesce
@@ -23,11 +26,13 @@ from suite.content import (
     suspect,
     touches,
 )
+from suite.content.editors import spec_of
 from suite.content.pushes import push, put_piece
-from suite.content.snapshot import read, rows_after, with_tombstones
+from suite.content.snapshot import Snapshot, read, rows_after, with_tombstones
 from suite.content.tables import table
 from suite.content.wire import (
     PROTOCOL_VERSION,
+    PushHeader,
     encode_frame,
     limits,
     open_header,
@@ -88,7 +93,6 @@ def pull_header(app: str, doc: frappe._dict, epoch: int) -> dict:
         header["verdict"] = doc.verdict
 
     if doc.suspect_held:
-        # Readers learn only whether one change or the document is in question; the cause is for admins
         header["held"] = "bad_checkpoint" if doc.suspect_held == "bad_checkpoint" else "change"
 
     return header
@@ -96,16 +100,13 @@ def pull_header(app: str, doc: frappe._dict, epoch: int) -> dict:
 
 def pull_rows(app: str, node: str, since_rev: str | None, q_epoch: str | None) -> bytes:
     """Answer the rows after `since_rev`, or a rebuild frame when the tab's copy can't continue."""
-    # The epoch is read before the rows, so a quarantine between them shows on the next pull
     doc = logged_doc(app, node)
     after_rev, seen_epoch = parsed_cursor(since_rev, q_epoch)
     epoch = int(doc.q_epoch)
     if seen_epoch is not None and seen_epoch < epoch:
-        # The tab may hold a row now quarantined
         return state_frame("rebuild", q_epoch=epoch)
 
     if after_rev < int(doc.trimmed_rev):
-        # Rows the tab still needs are gone; the body holds them
         return state_frame("rebuild", q_epoch=epoch)
 
     rows = rows_after(app, doc.id, max(after_rev, 0))
@@ -118,7 +119,61 @@ def push_rows(node: str, body: bytes, authorize: Callable[[object], str]) -> tup
     """`authorize` checks the user the push names may edit `node`, and answers its app."""
     header, payload = parse_push(body)
     app = authorize(header.expected_user)
+    return 200, push_and_follow(app, logged_doc(app, node), header, payload)
+
+
+def write(app: str, node: str, change: Callable[[pycrdt.Doc], None]) -> int:
+    """Push what `change` does to the document as the request's user, as a tab would, and answer its rev."""
     doc = logged_doc(app, node)
+    log_read = read(app, doc.id)
+    if log_read is None:
+        raise log.Refusal(404, "not_found")
+
+    sid = uuid.uuid4().hex
+    client_id = sessions.issue_session(app, doc.id, sid, frappe.session.user)
+    payload = own_update(log_read, client_id, change)
+    header = PushHeader(
+        lineage=log_read.lineage,
+        sid=sid,
+        seq_from=1,
+        seq_to=1,
+        client_id=client_id,
+        seen_rev=log_read.head_rev,
+        schema=spec_of(app).schema.version,
+        shas=[hashlib.sha256(payload).digest()],
+        stage_id=None,
+        is_final=True,
+        restore=None,
+        expected_user=None,
+    )
+    answer = push_and_follow(app, doc, header, payload)
+    rev = int(answer["rev"])
+    copies.follow_write(app, doc.id, rev, log_read.lineage, log_read.q_epoch, is_wanted=answer["copy"])
+    return rev
+
+
+def own_update(log_read: Snapshot, client_id: int, change: Callable[[pycrdt.Doc], None]) -> bytes:
+    """Answer the one update `change` makes to the read's document, as the writer `client_id`."""
+    state: pycrdt.Doc = pycrdt.Doc(client_id=client_id)
+    if log_read.checkpoint:
+        state.apply_update(log_read.checkpoint)
+
+    for payload in log_read.payloads():
+        state.apply_update(payload)
+
+    updates: list[bytes] = []
+    state.observe(lambda event: updates.append(event.update))
+    with state.transaction():
+        change(state)
+
+    if len(updates) != 1:
+        raise log.Refusal(400, "malformed")
+
+    return updates[0]
+
+
+def push_and_follow(app: str, doc: frappe._dict, header: PushHeader, payload: bytes) -> dict:
+    """Push the rows, then do what is due after them: followers and compaction."""
     try:
         answer = push(app, doc.id, doc.head_rev, header, payload, frappe.session.user)
     except log.Refusal as refusal:
@@ -130,7 +185,7 @@ def push_rows(node: str, body: bytes, authorize: Callable[[object], str]) -> tup
     pushed = due_after_push(app, doc.id)
     answer["copy"] = bool(pushed) and copies.wanted_on(app, pushed)
     if not pushed:
-        return 200, answer
+        return answer
 
     for follower in (touches.TOUCH, touches.VERSION):
         if touches.due(pushed, follower):
@@ -141,7 +196,7 @@ def push_rows(node: str, body: bytes, authorize: Callable[[object], str]) -> tup
         final_from = header.sid
 
     scheduling.request_on(app, doc.id, pushed, jobs.COMPACT, final_from=final_from)
-    return 200, answer
+    return answer
 
 
 def due_after_push(app: str, doc_id: str) -> frappe._dict | None:
@@ -222,7 +277,7 @@ def take_milestone(app: str, doc_id: str, node: str, label: str, fence: dict) ->
     try:
         touches.version_body(node, "milestone", label)
         restores.milestone_taken(app, doc_id, fence["head_chain"])
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
     except Exception:
         frappe.db.rollback()
         restores.cancel(app, doc_id, fence["token"])

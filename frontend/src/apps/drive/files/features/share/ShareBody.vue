@@ -10,7 +10,6 @@
         __('You can no longer share this item. Only people who can manage it see who has access.')
       }}
     </p>
-    <!-- The loaded layout shows at once, with placeholders for what is still to come. -->
     <template v-else>
       <SharePicker
         v-if="node"
@@ -20,7 +19,6 @@
         :disabled="state.isPending(PICKER)"
         :autofocus="autofocusPicker"
         :share="share"
-        @send-link="(email, role) => state.sendLink(email, role)"
       />
       <Skeleton v-else class="h-7 w-full" aria-hidden="true" />
       <ErrorMessage v-if="state.errors.get(PICKER)" :message="state.errors.get(PICKER)" />
@@ -47,30 +45,18 @@
       </p>
       <ErrorMessage v-if="state.errors.get(UNDO_ROW)" :message="state.errors.get(UNDO_ROW)" />
 
-      <section v-if="!picked" :aria-label="__('Who has access')">
+      <section :aria-label="__('Who has access')">
         <div class="mb-1 flex h-7 items-center justify-between gap-3">
           <h3 class="text-base-medium">{{ __('Who has access') }}</h3>
-          <Dropdown
+          <Button
             v-if="sections?.links"
-            :options="[
-              {
-                label: __('Create share link'),
-                icon: 'lucide-link',
-                onClick: () => (creatingLink = true),
-              },
-            ]"
-            align="end"
-          >
-            <Button
-              icon="lucide-ellipsis"
-              variant="ghost"
-              size="sm"
-              :aria-label="__('Sharing options')"
-            />
-          </Dropdown>
+            icon-left="lucide-link"
+            variant="ghost"
+            :label="__('Create link')"
+            @click="creatingLink = true"
+          />
         </div>
         <ul v-if="!sections" :aria-label="__('Loading who has access')">
-          <!-- Most items list at least the owner, the workspace and the public. -->
           <li v-for="index in 3" :key="index" :class="ROW_CLASS">
             <div class="flex h-[60px] items-center gap-3">
               <Skeleton class="size-8 shrink-0 rounded-full" />
@@ -127,18 +113,39 @@
                 :disabled="state.isPending(PUBLIC)"
                 @update:model-value="(enabled) => state.setPublic(enabled)"
               />
-              <Dropdown v-else-if="hasMenu(row)" :options="rowOptions(row)" align="end">
+              <template v-else-if="changesRole(row)">
                 <Button
+                  v-if="linkUrl(row)"
+                  icon="lucide-copy"
                   variant="ghost"
-                  icon-right="lucide-chevron-down"
-                  class="shrink-0 justify-end"
-                  :aria-label="__('Access for {0}: {1}', [rowName(row), rowValue(row)])"
-                  :loading="state.isPending(rowPrincipal(row))"
-                >
-                  {{ rowValue(row) }}
-                </Button>
-              </Dropdown>
-              <span v-else class="shrink-0 px-2 text-sm text-ink-gray-5">{{ rowValue(row) }}</span>
+                  class="shrink-0"
+                  :aria-label="__('Copy link: {0}', [rowDescription(row)])"
+                  @click="copyLink(linkUrl(row))"
+                />
+                <Dropdown :options="rowOptions(row)" align="end">
+                  <Button
+                    variant="ghost"
+                    icon-right="lucide-chevron-down"
+                    class="shrink-0 justify-end"
+                    :aria-label="__('Access for {0}: {1}', [rowName(row), rowValue(row)])"
+                    :loading="state.isPending(rowPrincipal(row))"
+                  >
+                    {{ rowValue(row) }}
+                  </Button>
+                </Dropdown>
+              </template>
+              <template v-else>
+                <span class="shrink-0 px-2 text-base text-ink-gray-6">{{ rowValue(row) }}</span>
+                <Dropdown v-if="hasMenu(row)" :options="rowOptions(row)" align="end">
+                  <Button
+                    icon="lucide-ellipsis"
+                    variant="ghost"
+                    class="shrink-0"
+                    :aria-label="__('More for {0}', [rowName(row)])"
+                    :loading="state.isPending(rowPrincipal(row))"
+                  />
+                </Dropdown>
+              </template>
             </div>
             <form
               v-if="editing?.key === row.key"
@@ -226,19 +233,15 @@ import {
 import SharePicker from './SharePicker.vue'
 import { PICKER, UNDO_ROW, type ShareState } from './useShare'
 
-/** One ordered list of principals, with inherited grants in place by reach. */
 const props = defineProps<{ state: ShareState; autofocusPicker?: boolean }>()
 const picked = defineModel<number>('picked', { default: 0 })
 const node = computed(() => props.state.node.value)
 const sections = computed(() => props.state.sections.value)
 const creatingLink = ref(false)
-/** A row of the access list, with the divider that starts after its avatar. */
 const ROW_CLASS =
   'relative before:absolute before:left-11 before:right-0 before:top-0 before:border-t before:border-outline-gray-1 first:before:border-0'
 const publicFromAncestor = computed(() => !!sections.value && isPublicFromAncestor(sections.value))
 
-// Who put the node here (`node.owner`), when the Owner row does not already
-// name them: always in the Shared root, where no one is Owner.
 const addedBy = computed(() => {
   const owner = node.value?.owner
   return owner && sections.value && owner.id !== sections.value.owner?.id ? owner : null
@@ -375,12 +378,10 @@ function rowDescription(row: UnifiedRow): string {
   return details.join(' · ')
 }
 
-/** The role an open org or public row gives. */
 function generalRole(access: Extract<GeneralAccess, { state: 'local' | 'inherited' }>): number {
   return access.state === 'local' ? access.row.grant.role : access.entry.grant.role
 }
 
-/** The subtitle of the org and public rows: what the access lets people do. */
 function generalDescription(row: Extract<UnifiedRow, { type: 'general' }>): string {
   const access = row.access
   if (access.state === 'off') return row.kind === 'public' ? __('Not public') : __('Not shared')
@@ -390,7 +391,6 @@ function generalDescription(row: Extract<UnifiedRow, { type: 'general' }>): stri
   return abilityLabel(generalRole(access))
 }
 
-/** What public access reaches. Publishing a folder publishes everything in it. */
 function publicReach(): string {
   return node.value?.kind === 'folder'
     ? __('Anyone can view everything in it')
@@ -403,11 +403,6 @@ function expiredDescription(access: Extract<GeneralAccess, { state: 'expired' }>
   return __('{0} · {1} inherited', [expired, __(roleLabel(access.entry.grant.role))])
 }
 
-/**
- * The public row's control is its switch. The switch only publishes here or
- * removes that grant, so an item public through a parent folder, or blocked
- * here, gets a menu instead.
- */
 function showsPublicSwitch(access: GeneralAccess): boolean {
   return !publicFromAncestor.value && access.state !== 'denied'
 }
@@ -416,7 +411,7 @@ function rowValue(row: UnifiedRow): string {
   if (row.type === 'owner') return __('Owner')
   if (row.type === 'general') {
     if (row.access.state === 'off') return __('No access')
-    if (row.access.state === 'denied') return __('Denied')
+    if (row.access.state === 'denied') return row.kind === 'public' ? __('Blocked') : __('Denied')
     if (row.access.state === 'expired') return __('Expired')
     return row.kind === 'public' ? __('On') : __(roleLabel(generalRole(row.access)))
   }
@@ -428,11 +423,22 @@ function rowValue(row: UnifiedRow): string {
 
 function isMuted(row: UnifiedRow): boolean {
   return (
-    row.type === 'inherited' ||
-    (row.type === 'general' &&
-      (row.access.state === 'inherited' || row.access.state === 'expired')) ||
+    (row.type === 'general' && row.access.state === 'expired') ||
     (row.type === 'local' && row.grantRow.expired)
   )
+}
+
+function changesRole(row: UnifiedRow): boolean {
+  if (row.type === 'local') return !row.grantRow.denied && !row.grantRow.expired
+  return (
+    row.type === 'general' &&
+    row.kind === 'general' &&
+    (row.access.state === 'off' || row.access.state === 'local')
+  )
+}
+
+function linkUrl(row: UnifiedRow): string {
+  return (row.type === 'local' && row.kind === 'link' && row.grantRow.grant.url) || ''
 }
 
 function hasMenu(row: UnifiedRow): boolean {
@@ -459,7 +465,6 @@ function rowOptions(row: UnifiedRow): DropdownItem[] {
 
 function generalOptions(row: Extract<UnifiedRow, { type: 'general' }>): DropdownItem[] {
   const access = row.access
-  // A parent folder publishes the item: only an explicit deny unpublishes it here (§5.10).
   if (row.kind === 'public' && (access.state === 'inherited' || access.state === 'local'))
     return [
       {
@@ -540,18 +545,10 @@ function expiryOptions(row: Extract<UnifiedRow, { type: 'local' }>): DropdownOpt
   return options
 }
 
-/** A link row's own items, before Delete link. */
 function linkOptions(row: Extract<UnifiedRow, { type: 'local' }>): DropdownOption[] {
   const grantRow = row.grantRow
   const grant = grantRow.grant
   const options: DropdownOption[] = []
-  const url = grant.url
-  if (url)
-    options.push({
-      label: __('Copy link'),
-      icon: 'lucide-copy',
-      onClick: () => void copyLink(url),
-    })
   options.push({
     label: grant.has_password ? __('Change password') : __('Set password'),
     icon: 'lucide-lock',
@@ -600,10 +597,6 @@ function removalOptions(row: Extract<UnifiedRow, { type: 'local' }>): DropdownOp
   return options
 }
 
-/**
- * A live link's URL cannot come back, so deleting it asks first, as Get new
- * URL does (§7.4). An expired link deletes at once.
- */
 async function deleteLink(row: LocalRow) {
   if (
     !(await confirm({
@@ -617,7 +610,6 @@ async function deleteLink(row: LocalRow) {
   await props.state.remove(row)
 }
 
-/** Removing a person from everything inside has no Undo, so it asks first. */
 async function removeInside(row: Extract<UnifiedRow, { type: 'local' }>) {
   const name = rowName(row)
   if (
@@ -677,13 +669,11 @@ async function share(
   notify: boolean,
 ): Promise<PickedPerson[]> {
   for (const person of people) props.state.rememberName(person.principal, person.name)
-  const left = new Set(
-    await props.state.add(
-      people.map((person) => person.principal),
-      role,
-      notify,
-    ),
-  )
+  const principals: string[] = []
+  const invites: string[] = []
+  for (const person of people)
+    (person.kind === 'email' ? invites : principals).push(person.principal)
+  const left = new Set(await props.state.add(principals, role, notify, invites))
   return people.filter((person) => left.has(person.principal))
 }
 </script>

@@ -22,7 +22,6 @@ const composerExtensions = () => [
   Mention,
 ]
 
-// What the send path keys on: an image with a `data-cid` goes out as an inline attachment.
 const imageCid = (html: string) => {
   const host = document.createElement('div')
   host.innerHTML = html
@@ -69,6 +68,28 @@ describe('mailEditorKit', () => {
     try {
       editor.commands.toggleHeading({ level: 3 })
       expect(editor.getHTML()).toContain('<h3>Agenda</h3>')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each([
+    ['the composer', composerExtensions],
+    ['a signature', () => mailEditorKit()],
+    ['the vacation message', () => mailEditorKit({ divParagraphs: false })],
+  ])('keeps a pasted Drive link as a link in %s', (_, extensions) => {
+    const url = 'https://drive.google.com/file/d/1AbC/view?usp=sharing'
+    const editor = new Editor({ element: document.createElement('div'), extensions: extensions() })
+    try {
+      const paste = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(paste, 'clipboardData', {
+        value: { getData: (type: string) => (type === 'text/plain' ? url : '') },
+      })
+      editor.view.dom.dispatchEvent(paste)
+      const host = document.createElement('div')
+      host.innerHTML = editor.getHTML()
+      expect(host.querySelector('iframe')).toBeNull()
+      expect(host.querySelector('a')?.getAttribute('href')).toBe(url)
     } finally {
       editor.destroy()
     }

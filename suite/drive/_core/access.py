@@ -44,8 +44,6 @@ WHERE node IN %(chain)s
   AND (expires_on IS NULL OR expires_on > %(now)s)
 """
 
-# §5.8's `EXPLAIN_SQL` over the ancestors only, with each row's node title:
-# the share dialog's "From <folder>" parts (issue 44, D19).
 INHERITED_SQL = """
 SELECT g.name, g.node, g.principal, g.role, g.expires_on, g.password_hash, g.sent_to,
        n.title AS source_title
@@ -65,8 +63,6 @@ WHERE node IN %(chain)s
 """
 
 BASE62 = string.ascii_letters + string.digits
-# The share-link entry route (§6.2). A website route, outside the Drive area,
-# so the URL a grant returns names no node and survives a route change.
 LINK_ROUTE = "/l/"
 UNLOCK_FAILURE_LIMIT = 5
 UNLOCK_WINDOW_SECONDS = 15 * 60
@@ -515,10 +511,6 @@ def _describe_rows(
         acc.offer(row.principal, row.role, depth[row.node], principals)
     role = acc.answer()
 
-    # Own before open, then deepest. When pass 1 ties pass 2, §5.1 makes pass 1
-    # the answer, and `_authorizing_link` reports no link for exactly that tie.
-    # Sorting on depth alone would name a link as the source of a role the
-    # caller already held, contradicting `via_link` in the same payload.
     winners = sorted(
         (row for row in unlocked if _is_winner(row, acc, depth, principals)),
         key=lambda row: (row.principal not in principals.own, -depth[row.node], row.principal),
@@ -527,8 +519,6 @@ def _describe_rows(
     return {
         "role": role,
         "via_link": _authorizing_link(rows, depth, principals, role, ticket_results) if role else None,
-        # The role the caller holds without any link, so a page can tell a link that only
-        # raises their access from one that is their only way in.
         "own_role": acc.own or NONE,
         "source_node": winner.node if winner else None,
         "source_principal": winner.principal if winner else None,
@@ -930,8 +920,6 @@ def grant(
             as_dict=True,
             for_update=True,
         )
-        # A trashed node is read-only (§4.2, §8.8), so it gains no new access.
-        # A write that only takes access away stays open, as revoke does.
         if node.state != "Active" and not _only_takes_access_away(
             existing, principal, role, normalized_expiry, password, notify
         ):
@@ -974,6 +962,7 @@ def grant(
             },
             tell_target=tell_target,
         )
+        _keep_owner_manage(node, principal_kind)
     except Exception as exc:
         rollback_savepoint(savepoint, exc)
         raise
@@ -996,7 +985,6 @@ def grant(
         from suite.drive._core.activity import queue_share_email
         from suite.drive._core.nodes import node_url
 
-        # A link share mails the link; a user share mails the node's address.
         recipient, path = (send_to, written["url"]) if send_to is not None else (principal, node_url(node_id))
         queue_share_email(node_id, recipient, role, path, principals.user)
     return written
@@ -1111,12 +1099,13 @@ def revoke_below(node_id: str, principal: str, principals: Principals) -> int:
         _lock_node_tree(node_id)
         frappe.db.sql(
             """
-            DELETE g FROM `tabDrive Grant` g
-            JOIN `tabDrive Node` n ON n.name = g.node
-            WHERE g.principal = %(principal)s
-              AND (
-                n.name = %(node)s
-                OR (n.root = %(root)s AND (%(is_root)s OR n.path LIKE %(prefix)s))
+            DELETE FROM `tabDrive Grant`
+            WHERE principal = %(principal)s
+              AND node IN (
+                SELECT n.name
+                FROM `tabDrive Node` n
+                WHERE n.name = %(node)s
+                   OR (n.root = %(root)s AND (%(is_root)s OR n.path LIKE %(prefix)s))
               )
             """,
             {"principal": principal, **subtree_values(node)},
@@ -1214,9 +1203,6 @@ def unlock_link(token: str, password: str) -> dict:
     if protected:
         row = protected[0]
     elif not capabilities:
-        # Deny rows only. §6.1 lets a link principal name a deny on a child,
-        # and a row that confers nothing is not a link: §5.11 answers a token
-        # that names no grant with `DriveNotFound`, and so does `resolve_link`.
         raise DriveNotFound(_("Drive link was not found"))
     elif not current:
         raise DriveLinkExpired(_("This Drive link has expired"))
@@ -1235,8 +1221,6 @@ def unlock_link(token: str, password: str) -> dict:
         row.password_hash,
     )
     if outcome.kind == "locked":
-        # 429, never the wrong-password 401: the fifth failure is a lockout
-        # too, and `retry_after` tells the HTTP boundary how long it has left.
         lockout = frappe.RateLimitExceededError()
         lockout.retry_after = outcome.retry_after
         frappe.throw(_("Too many failed Drive link unlock attempts; try again later"), lockout)
@@ -1256,7 +1240,6 @@ class UnlockOutcome:
     """What one password attempt decided, under the per-token lock."""
 
     kind: Literal["success", "failed", "locked", "busy"]
-    # Whole seconds left in the lockout, for `locked` only.
     retry_after: int = 0
 
 
@@ -1295,8 +1278,6 @@ def _verify_link_password(
             cache.delete(raw_cache_key)
             return UnlockOutcome("success")
         failures = _record_unlock_failure(cache, raw_cache_key)
-        # -1 is a bucket that was already locked; the limit is the failure
-        # that just locked it. Both answer as a lockout (§6.3).
         if failures < 0 or failures >= UNLOCK_FAILURE_LIMIT:
             return _locked_out(cache, raw_cache_key)
         return UnlockOutcome("failed")
@@ -1446,6 +1427,41 @@ def _refuse_owner_loss(
         raise DriveForbidden(_("The owner of a Personal Drive root keeps Manage on their own files"))
 
 
+def _keep_owner_manage(node: Mapping, principal_kind: str) -> None:
+    """Keep a Personal root's user at Manage on a node inside it after a grant write.
+
+    A grant to `$GENERAL` or to a group the user is in, written on a node
+    inside their root, is nearer than the anchor grant on the root and
+    outranks it (§5.1). Without this, sharing a document with everyone at the
+    organization would lower its owner to the role they shared. The user's own
+    grant on the node is beside the new one and outranks it, so it keeps
+    their Manage there and on everything below. When the user already has a
+    row on the node below Manage, or one that has expired, that row is raised
+    to Manage with no expiry; otherwise a new row is written. Neither writes
+    an activity entry: the owner's own access is not news.
+
+    Administrator's root, which holds the shipped templates (§8.10), needs
+    nothing: Administrator holds every right without a grant row, and no row
+    can name it.
+    """
+    if node.get("kind") == "root" or principal_kind not in ("general", "group"):
+        return
+    owner = _personal_root_owner(node)
+    if not owner or owner == "Administrator":
+        return
+    from suite.drive.framework import principals_for_principal
+
+    if effective_role(node, principals_for_principal(owner)) >= MANAGE:
+        return
+    own = frappe.db.get_value("Drive Grant", {"node": node.get("name"), "principal": owner}, "name")
+    if own:
+        frappe.db.set_value("Drive Grant", own, {"role": MANAGE, "expires_on": None})
+        return
+    frappe.get_doc(
+        {"doctype": "Drive Grant", "node": node.get("name"), "principal": owner, "role": MANAGE}
+    ).insert(ignore_permissions=True)
+
+
 def _is_personal_root_owner(node: Mapping, principal: str) -> bool:
     owner = _personal_root_owner(node)
     return owner is not None and owner == principal
@@ -1535,7 +1551,6 @@ def _single_address(value) -> bool:
 
 
 def _json_datetime(value) -> str | None:
-    # Activity detail is published as it is stored, so it takes the wire form.
     return publish(value) if value else None
 
 
@@ -1548,9 +1563,6 @@ def _grant_result(row: Mapping) -> dict:
         "principal": principal,
         "role": row["role"],
         "expires_on": row["expires_on"],
-        # Truthiness, not `is not None`: the authorization path reads the
-        # column the same way, so an empty string cannot mean "locked" here
-        # and "open" there.
         "has_password": bool(row["password_hash"]),
         "sent_to": row.get("sent_to"),
     }

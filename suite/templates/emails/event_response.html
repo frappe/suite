@@ -5,9 +5,6 @@
 						{{ m.eyebrow('New response to your invitation') }}
 						{{ m.heading(title) }}
 						{% call m.panel(padding='16px 18px') %}
-							{#- Name and address on one line, separated the way the Organizer row below does
-							    it; weight and color already tell them apart, so a second line only adds
-							    height. `word-break` lets a long address wrap instead of widening the card. -#}
 							<div style="font-size: 15px; color: #171717; font-weight: 600; line-height: 1.5; word-break: break-word;">{{ responder_name }}{% if responder_name != responder_email %} <span style="color: #b5b5b5; font-weight: 400;">&middot;</span> <a href="mailto:{{ responder_email }}" style="color: #007be0; text-decoration: none; font-weight: 400;">{{ responder_email }}</a>{% endif %}</div>
 							<div style="margin-top: 12px;"><span style="display: inline-block; padding: 5px 12px; background-color: {{ pill[0] }}; color: {{ pill[1] }}; border-radius: 8px; font-size: 13px; font-weight: 600;">Responded &ldquo;{{ response_label }}&rdquo;</span></div>
 						{% endcall %}

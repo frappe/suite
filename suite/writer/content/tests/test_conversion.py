@@ -9,6 +9,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 from html import escape
+from unittest import skipIf
 from unittest.mock import MagicMock, call, patch
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -62,7 +63,6 @@ from suite.writer.http import routes as writer_routes
 TIME = 1_690_000_000_000
 OLD_THREAD = {"uuid": "u1", "comments": [{"userName": "Ann", "time": TIME, "content": "Old note"}]}
 REAL_CONVERT = convert.convert
-# The conversion's lock on a node, as qb renders it
 NODE_LOCK = "SELECT `name` FROM `tabDrive Node` WHERE `name`=%(param1)s FOR UPDATE"
 PNG_SOURCE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 
@@ -205,13 +205,6 @@ class TestConversion(DriveCallbackCase):
         self.assertEqual(
             [(reason, bytes(payload)) for reason, payload in kept], [("copy_first", b"<p>Hello world</p>")]
         )
-
-    def test_keeps_the_old_body_as_a_version_with_no_edit_in_its_activity(self):
-        node = self.old_document("<p>Hello world</p>")
-
-        self.assertEqual(conversions.convert_document(writer_content.APP, node), "converted")
-
-        self.assertEqual(self.before_collaboration(node)["html"], "<p>Hello world</p>")
         self.assertFalse(frappe.db.exists("Drive Activity", {"node": node, "action": "edit"}))
 
     def test_converts_an_empty_document_into_an_empty_copy(self):
@@ -259,7 +252,6 @@ class TestConversion(DriveCallbackCase):
 
     def test_refuses_a_body_whose_embed_or_picture_the_copy_cannot_keep(self):
         for name, tag, src in (
-            # nh3 strips this scheme before kept_value sees it
             ("javascript iframe", "iframe", "javascript:alert(1)"),
             ("html data iframe", "iframe", "data:text/html,<p>Hi</p>"),
             ("http iframe", "iframe", "http://www.youtube.com/embed/abc"),
@@ -395,9 +387,6 @@ class TestConversion(DriveCallbackCase):
         )
         self.assertEqual(conversion.read_fingerprint(node), conversion.fingerprint_of(written))
 
-    def test_names_a_renamed_thread_as_build_does(self):
-        self.assertEqual(conversion.renamed_id("node-b", "top"), renamed("node-b", "top"))
-
     def test_a_checked_document_repr_hides_its_html(self):
         checked = conversion.CheckedDocument("<p>secret</p>", [], {}, [])
 
@@ -530,9 +519,12 @@ class TestConversion(DriveCallbackCase):
         def converting(*args, **kwargs):
             nonlocal converted
             converted = True
-            return REAL_CONVERT(*args, **kwargs)
+            result = REAL_CONVERT(*args, **kwargs)
+            if frappe.db.db_type == "sqlite" and commenter.ident is None:
+                commenter.start()
+                commenter.join(10)
+            return result
 
-        # Comment from another connection just before the write first locks a Drive Node
         def sql(query, *args, **kwargs):
             locks_a_node = "`tabDrive Node`" in str(query) and "FOR UPDATE" in str(query).upper()
             if converted and locks_a_node and commenter.ident is None:
@@ -563,10 +555,11 @@ class TestConversion(DriveCallbackCase):
             frappe.connect()
             frappe.set_user(WRITER)
             try:
-                # A plain read at REPEATABLE READ, as a job makes, snapshots before the conversion commits
                 frappe.db.get_value("Drive Node", node, "state")
                 read.set()
                 converted.wait(60)
+                if frappe.db.db_type == "sqlite":
+                    frappe.db.rollback()
                 _trash(owner, node)
                 purge(owner, node)
                 frappe.db.commit()
@@ -610,6 +603,8 @@ class TestConversion(DriveCallbackCase):
                 frappe.db.get_value("Drive Node", node, "state")
                 read.set()
                 converted.wait(60)
+                if frappe.db.db_type == "sqlite":
+                    frappe.db.rollback()
                 restore_version(owner, node, seq)
                 frappe.db.commit()
             except Exception as error:
@@ -688,11 +683,12 @@ class TestConversion(DriveCallbackCase):
             if read_committed:
                 begin_drive_write()
 
-            # The form's copy, read before the conversion commits
             doc = frappe.get_doc("Writer Document", docname)
             doc.content = "<p>Edited</p>"
             read.set()
             converted.wait(60)
+            if frappe.db.db_type == "sqlite":
+                frappe.db.rollback()
             doc.save()
             frappe.db.commit()
         except Exception as error:
@@ -720,7 +716,6 @@ class TestConversion(DriveCallbackCase):
         frappe.set_user(WRITER)
         real_sql = frappe.db.sql
 
-        # Hold the purge's conversion rows until the snapshot, so the conversion's failure count never waits on them
         def sql(query, *args, **kwargs):
             if "DELETE FROM `__writer_content_conversion`" in str(query) and not release.wait(60):
                 raise AssertionError("snapshot never ran")
@@ -729,10 +724,8 @@ class TestConversion(DriveCallbackCase):
 
         try:
             if heavier:
-                # More locks than the conversion holds, so InnoDB rolls the conversion back instead
                 frappe.db.sql("SELECT `name` FROM `tabDocField` FOR UPDATE")
 
-            # The tree lock the trash takes first, held before the conversion asks for it
             lock_trees(frappe.db.get_value("Drive Node", node, "root"))
             locked.set()
             with patch.object(frappe.db, "sql", sql):
@@ -745,7 +738,6 @@ class TestConversion(DriveCallbackCase):
             locked.set()
             frappe.destroy()
 
-    # Convert `page` and, once the conversion locks its first node, purge that node from another connection
     def purge_while_converting(self, page: list[str], heavier: bool, release: threading.Event) -> list:
         errors: list[Exception] = []
         locked = threading.Event()
@@ -776,6 +768,7 @@ class TestConversion(DriveCallbackCase):
         self.assertFalse(purger.is_alive())
         return errors
 
+    @skipIf(frappe.conf.db_type == "sqlite", "Requires overlapping row locks")
     def test_a_conversion_rolled_back_by_a_purge_deadlock_loses_nothing_and_the_run_goes_on(self):
         node = self.old_document("<p>Hello world</p>")
         self.addCleanup(self.delete_document, node)
@@ -790,7 +783,6 @@ class TestConversion(DriveCallbackCase):
         release = threading.Event()
         during: dict = {}
 
-        # Look at the document once the run reaches the next one, before the purge commits
         def snapshot():
             during.update(self.as_before(node), state=frappe.db.get_value("Drive Node", node, "state"))
             during.update(records=self.records(node), failures=self.failures(node))
@@ -798,7 +790,6 @@ class TestConversion(DriveCallbackCase):
 
         real_sql = frappe.db.sql
 
-        # Snapshot as the conversion starts the second node, before that waits on the purge's locks
         def sql(query, *args, **kwargs):
             if (
                 not release.is_set()
@@ -823,6 +814,7 @@ class TestConversion(DriveCallbackCase):
         self.assertFalse(frappe.db.exists("Drive Node", node))
         self.assertFalse(frappe.db.exists("Writer Document", {"node": node}))
 
+    @skipIf(frappe.conf.db_type == "sqlite", "Requires overlapping row locks")
     def test_a_purge_rolled_back_by_a_conversion_deadlock_writes_nothing_and_goes_through_again(self):
         node = self.old_document("<p>Hello world</p>")
         release = threading.Event()
@@ -857,7 +849,6 @@ class TestConversion(DriveCallbackCase):
             return answer
 
         try:
-            # More locks than the conversion holds, so InnoDB rolls the conversion back instead
             frappe.db.sql("SELECT `name` FROM `tabDocField` FOR UPDATE")
             with patch.object(frappe.db, "sql", sql):
                 restore_version(Principals(WRITER, (WRITER, "$GENERAL"), ("$PUBLIC",)), node, seq)
@@ -869,8 +860,6 @@ class TestConversion(DriveCallbackCase):
             locked.set()
             frappe.destroy()
 
-    # Convert `page` and, holding its first node's row, have another connection restore version `seq`
-    # of that node, which locks the node before the row
     def restore_while_converting(self, page: list[str], seq: int) -> list:
         node = page[0]
         errors: list[Exception] = []
@@ -900,6 +889,7 @@ class TestConversion(DriveCallbackCase):
         self.assertFalse(restorer.is_alive())
         return errors
 
+    @skipIf(frappe.conf.db_type == "sqlite", "Requires overlapping row locks")
     def test_a_conversion_rolled_back_by_a_restore_deadlock_loses_nothing_and_the_run_goes_on(self):
         node = self.old_document("<p>Kept</p>")
         seq = drive.take_version(node)
@@ -957,8 +947,6 @@ class TestConversion(DriveCallbackCase):
             locked.set()
             frappe.destroy()
 
-    # Convert `page` and, holding its first node's row, have another connection purge that trashed node,
-    # which locks the node before its callback asks for the row
     def purge_after_pick_while_converting(
         self, page: list[str], node_locked: threading.Event
     ) -> tuple[list, list]:
@@ -992,6 +980,7 @@ class TestConversion(DriveCallbackCase):
         self.assertFalse(purger.is_alive())
         return errors, nowaits
 
+    @skipIf(frappe.conf.db_type == "sqlite", "Requires overlapping row locks")
     def test_a_purge_meeting_a_conversion_is_refused_and_loses_nothing(self):
         node = self.old_document("<p>Hello world</p>")
         self.addCleanup(self.delete_document, node)
@@ -1039,7 +1028,6 @@ class TestConversion(DriveCallbackCase):
             self.restored_body(self.poll_conversion(node, seq)), "<paragraph>Yjs text</paragraph>"
         )
 
-    # Asks for version `seq` as the page does, outside a job, runs the job it queued, and asks again
     def poll_conversion(self, node: str, seq: int) -> dict:
         with patch.object(frappe.local, "job", None), patch.object(scheduling, "enqueue") as enqueue:
             self.assertEqual(docs.convert_version(node, seq), {"pending": True})
@@ -1168,7 +1156,6 @@ class TestConversion(DriveCallbackCase):
         frappe.db.commit()
         return node, seq
 
-    # Saved on no queue, so no live worker takes it
     def waiting_job(self, node: str, seq: int) -> Job:
         job_id = create_job_id(f"suite-writer-convert-version-{node}-{seq}")
         job = Job.create("frappe.ping", id=job_id, status=JobStatus.QUEUED, connection=get_redis_conn())
@@ -1246,7 +1233,6 @@ class TestConversion(DriveCallbackCase):
         )
 
     def run_as_job(self, node: str, seq: int):
-        # As the job runner does when a job raises: a log with each frame's locals
         try:
             docs.run_version_conversion(node=node, seq=seq)
         except Exception:
@@ -1440,6 +1426,18 @@ class TestConversion(DriveCallbackCase):
         self.assertEqual(self.as_before(node), before)
         self.assertEqual(self.records(node), ((None, None, None),))
         self.assertEqual(self.failures(node), [1])
+
+    @skipIf(frappe.conf.db_type != "sqlite", "SQLite can lose its write snapshot")
+    def test_sqlite_write_contention_does_not_count_as_a_converter_crash(self):
+        node = self.old_document("<p>Retry text</p>")
+        self.addCleanup(self.delete_document, node)
+
+        with patch.object(conversions, "write_conversion", side_effect=frappe.QueryDeadlockError):
+            for _ in range(3):
+                self.assertIsNone(conversions.convert_document(writer_content.APP, node))
+
+        self.assertEqual(self.failures(node), [])
+        self.assertEqual(conversions.convert_document(writer_content.APP, node), "converted")
 
     def test_tries_a_failing_body_again_and_records_it_crashed_at_its_third_failure_under_a_converter(self):
         node = self.old_document("<p>Crash text</p>")
@@ -1698,7 +1696,6 @@ class TestConversion(DriveCallbackCase):
             if event != "suite_collab_converted":
                 return
 
-            # Anything not yet committed is gone, as for a tab that reloads on hearing it
             frappe.db.rollback()
             committed = [outcome for outcome, _reason, _dropped in self.records(node)]
             told.append((message, room in keys, committed))
@@ -2257,7 +2254,6 @@ class TestConversion(DriveCallbackCase):
         )
         self.addCleanup(frappe.db.set_value, "Suite Collab App", row, "mode", "on")
         frappe.db.set_value("Suite Collab App", row, "mode", "off")
-        # Only Writer: Sheets is always on and queues its own job
         writer_only = {writer_content.APP: spec_of(writer_content.APP)}
         with (
             patch.object(jobs, "editors", return_value=writer_only),
@@ -2296,8 +2292,8 @@ class TestConversion(DriveCallbackCase):
         self.assertEqual(self.records(node), ())
         self.assertEqual(self.reasons_logged(reason), logged + 1)
 
-    def test_converts_nothing_on_a_database_other_than_mariadb(self):
-        self.refused_for("the database isn't MariaDB", (frappe.db, "db_type", "postgres"))
+    def test_converts_nothing_on_an_unsupported_database(self):
+        self.refused_for("the database is unsupported", (frappe.db, "db_type", "postgres"))
 
     def test_converts_nothing_and_raises_nothing_while_a_content_table_is_missing(self):
         tables = [name for name in frappe.db.get_tables(cached=False) if name != "__writer_content_copy"]

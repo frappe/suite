@@ -31,6 +31,7 @@ from suite.drive._core.nodes import (
     decode_cursor,
     page_limit,
     page_of,
+    require_replaceable,
 )
 from suite.drive._core.principals import Principals
 from suite.drive._core.quota import admit, release
@@ -52,14 +53,8 @@ VERSION_FIELDS = (
 )
 VERSION_KINDS = ("auto", "named", "milestone")
 
-# "Leave this column as it is". A PATCH that names one of the two mutable
-# fields must not clear the other (§9.1), and `None` cannot say so: it is the
-# value that clears a label.
 KEEP = object()
 
-# Tier transitions are lower-bound inclusive, matching "under 24 h" then
-# "24 h to 7 d" in the accepted ladder. Exactly 90 days remains weekly;
-# only versions older than that final bound are removed.
 DEFAULT_LADDER = {
     "keep_all_hours": 24,
     "hourly_until_hours": 24 * 7,
@@ -107,9 +102,6 @@ def take_version(
                 via_link=via_link,
             )
     except Exception as exc:
-        # Content bytes are stored before this savepoint. On a refused write
-        # their unreferenced File Blob row is deliberately left for framework
-        # GC, just like a finalized upload whose Drive admission fails.
         rollback_savepoint(savepoint, exc)
         raise
     else:
@@ -261,9 +253,6 @@ def label_version(
     try:
         current = _lock_node(node)
         require(current, EDIT, principals)
-        # Trashed is allowed. §8.8 opens a trashed document read-only, which
-        # covers its body; a label and a pin are retention metadata on the
-        # history table and §9.1 gives this call EDIT as its one condition.
         _require_version_node(current)
         version = _version(current.name, seq, for_update=True)
         changes = {}
@@ -326,9 +315,6 @@ def delete_version(principals: Principals, node: str, seq: int) -> None:
     try:
         current = _lock_node(node)
         require(current, MANAGE, principals)
-        # Trashed is allowed. §7.1 makes deleting a version the way to free
-        # its bytes, and the daily thinner already removes a trashed node's
-        # auto history, so MANAGE must be able to do the same by hand.
         _require_version_node(current)
         version = _version(current.name, seq, for_update=True)
         frappe.db.delete("Drive Node Version", {"name": version.name})
@@ -352,6 +338,7 @@ def restore_version(principals: Principals, node: str, seq: int) -> int:
     _validate_seq(seq)
     current = _lock_node(node)
     via_link = require(current, EDIT, principals)
+    require_replaceable(current)
     _require_content_version_node(current)
     target = _version(current.name, seq, for_update=True)
     target_blob = _validated_version_blob(target)
@@ -372,9 +359,6 @@ def restore_version(principals: Principals, node: str, seq: int) -> int:
     try:
         captured_seq = 0
         if current_blob:
-            # A file head was already charged. Its charge moves to this row;
-            # content document bodies were free, so their captured bytes are
-            # a new logical reference and must be admitted.
             if current.kind == "document":
                 admit(current.root, current_size)
             captured_seq = _insert_version(
@@ -387,16 +371,8 @@ def restore_version(principals: Principals, node: str, seq: int) -> int:
             )
 
         if current.kind == "file":
-            # The target version remains charged. Repointing the head creates
-            # one additional logical reference of exactly the target's size.
             admit(current.root, int(target.size or 0))
             if target_blob.name != current.blob:
-                # A repoint changes the head bytes, so it invalidates the
-                # preview exactly as replace does (§8.5 step 5, §9.2). A
-                # restore that lands on the same blob keeps a preview that is
-                # still correct. Lock order stays Drive Node, Drive Node
-                # Version, Drive Root, then Drive Node Preview; the render is
-                # queued, never run inline, so it takes no lock here.
                 frappe.db.delete("Drive Node Preview", {"node": current.name})
                 previews.enqueue_render(current.name)
             frappe.db.set_value(
@@ -504,8 +480,6 @@ def _thin_node(node: str, now: datetime, policy: Mapping[str, int]) -> dict:
             frappe.db.delete("Drive Node Version", {"name": ["in", tuple(row.name for row in removals)]})
             release(current.root, released)
     except DriveNotFound as exc:
-        # The node was purged between the candidate query and this lock. Its
-        # versions and their charge went with it (§9.1), so there is no work.
         rollback_savepoint(savepoint, exc)
         return {"scanned": 0, "deleted": 0, "released_bytes": 0}
     except Exception as exc:
@@ -541,10 +515,6 @@ def _version_bytes(node: frappe._dict, *, spec=None) -> tuple[str, int]:
         _validate_existing_head(node)
         if not node.blob:
             raise DriveConflict(_("This Drive file has no bytes to version"))
-        # A size-0 head is versioned here on purpose. §9.1's exception is
-        # "a replaced head of size 0 is never kept", so it binds the two
-        # old-head captures (`preserve_file_head` and restore), not a person
-        # or an app asking for a version of the file as it stands.
         return node.blob, int(node.size or 0)
     if node.kind != "document":
         raise DriveConflict(_("Only Drive files and content documents have versions"))
@@ -553,22 +523,7 @@ def _version_bytes(node: frappe._dict, *, spec=None) -> tuple[str, int]:
     callback = getattr(spec, "version_bytes", None)
     if not callable(callback):
         raise DriveConflict(_("This Drive content type does not provide version bytes"))
-    # `call_app_stream` runs the callback guarded and hands back a stream that
-    # stays guarded, because `put_blob` below reads it after the call returned
-    # and a lazily produced stream runs app code on every read (§10.1).
     stream, _mime = content.call_app_stream(callback, node.content_docname)
-    # The declared MIME is checked as a contract shape (§10.1) and then
-    # dropped. Drive cannot keep it: `Drive Node Version` has no MIME column
-    # (§3.4) and `put_blob` sniffs the bytes with no caller override, so a
-    # JSON or plain text body lands as `application/octet-stream`. §10.1
-    # states the return type only and names no consumer, and §11.2 requires
-    # only a 302 to a signed URL, so dropping it conforms.
-    # LIMITATION: the served type then comes from the download filename, on
-    # the local driver and on S3 alike (`frappe.storage.blob.served_type`). A
-    # Writer version whose title has no extension downloads as octet-stream.
-    # HANDOFF, ticket 16 (§10.1) and ticket 22 (§11.2 version content
-    # route). Fixing it needs a §3.4 MIME column or a framework
-    # `put_blob(content_type=)`, so neither belongs to this ticket.
     with closing(stream):
         blob = put_blob(stream, is_private=True)
     return blob.name, int(blob.file_size)
@@ -594,11 +549,6 @@ def _insert_version(
     label: str | None,
     actor: str | None = None,
 ) -> int:
-    # Every compliant writer holds the node row lock before allocating. That
-    # one stable lock serializes MAX(seq)+1 without a separate counter field.
-    # The read locks so that it sees versions committed while this writer
-    # waited for that lock: at REPEATABLE READ a plain read would answer from
-    # a snapshot that can predate the wait.
     seq = int(
         frappe.db.sql(
             "SELECT COALESCE(MAX(seq), 0) + 1 FROM `tabDrive Node Version` WHERE node = %s FOR UPDATE",
@@ -654,14 +604,10 @@ def _require_content_version_node(node: frappe._dict) -> None:
     """Guard the two calls that capture or rewrite the node's own bytes."""
     _require_version_node(node)
     if node.state != "Active":
-        # §8.8: a trashed document opens read-only. Replacing a trashed
-        # file's head is refused the same way (`nodes._replace_file`).
         raise DriveForbidden(_("Trashed Drive nodes are read-only"))
 
 
 def _require_version_node(node: frappe._dict) -> None:
-    # Every version entry point runs this, so take, list, label, delete, and
-    # restore all refuse a root with the one shared message from §8.
     reject_illegal_root_operation(node, "version")
     if node.kind not in ("file", "document"):
         raise DriveConflict(_("Only Drive files and content documents have versions"))

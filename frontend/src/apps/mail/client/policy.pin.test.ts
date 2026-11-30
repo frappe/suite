@@ -5,8 +5,6 @@ import type { Operation } from '@/platform/transport'
 
 import { registration } from './policy'
 
-// How pinning changes a cached list before the server answers: the row reads pinned straight away,
-// whichever of the conversation's messages it stands for, in the folder it was pinned in alone.
 type Listed = { rows: { pinned: number; messages: { id: string; pinned_in?: string[] }[] }[] }
 
 const updateOf = () => {

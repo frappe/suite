@@ -1,34 +1,3 @@
-// The side stores (engine/*.ts) in the collab doc, both ways.
-//
-// Each store keeps its state keyed by sheet name and A1 position. The doc
-// keys the same things by sheet id and row/col id (schema.ts), so an insert
-// above a comment doesn't move its key. In between sits a flat list of
-// entries, one per thing the doc keeps a key for, still by name and position:
-//
-//   store snapshots ──storeEntries──▶ entries ──writeStores──▶ doc
-//   stores ◀──restoreStores── entries ◀──readEntries── doc
-//
-// Where each store lands (COLLAB-DESIGN §3):
-//   formats       formats / rowFormats / colFormats, by cell / row / col id
-//   comments      comments, by cell id
-//   validation    validations, by cell id
-//   merge, protection, sortFilter, view
-//                 sheetState, one JSON per sheet (`sheetId:merge`, …)
-//   condFormat, slicers
-//                 condFormats / slicers, one key per item: { sheet: sheetId, at, item }
-//   charts, pivot, namedRanges
-//                 charts / pivots / names, one key per item
-// Ranges inside a value stay A1 text, and the sheet names inside charts,
-// pivots and named ranges stay names, like formulas (Q10): the tab that
-// renames a sheet or inserts a row rewrites them and writes the result.
-//
-// writeStores writes only keys whose value differs from the doc's, so writing
-// back what a remote change just restored writes nothing.
-//
-// A pivot's output is derived: each tab writes it locally on rebuild, inputs
-// and header/total banding alike. Neither goes into the doc, and restoring the
-// doc's formats keeps the banding this tab wrote.
-
 import * as Y from 'yjs'
 
 import type { ChartSnapshot } from '../engine/charts'
@@ -59,16 +28,13 @@ interface Store<S> {
   restore(snap: S): void
 }
 
-/** The editor's side stores. Any of them may be left out (tests pass a few). */
 export interface GlueStores {
   formats?: Store<FormatsSnapshot>
   comments?: Store<CommentsSnapshot>
   validation?: Store<ValidationSnapshot>
   merge?: Store<MergeSnapshot>
   protection?: Store<ProtectionSnapshot>
-  /** Filter snapshots are opaque here; the converter also holds old filter state verbatim. */
   sortFilter?: Store<Record<string, unknown>>
-  /** Per-sheet view: widths, heights, hidden rows/cols, frozen panes (useSheetTabs). */
   view?: Store<Record<string, unknown>>
   condFormat?: Store<CfSnapshot>
   slicers?: Store<SlicersSnapshot>
@@ -94,19 +60,11 @@ export const STORE_NAMES: readonly StoreName[] = [
   'namedRanges',
 ]
 
-/** A sheet as the doc lists it, with the name its tab shows. */
 export interface SheetRef {
   id: string
   name: string
 }
 
-/**
- * The doc's sheets in tab order. A sheet id listed twice (two tabs moving it at
- * once) counts at its first place; one without a name was deleted. Two sheets
- * given the same name at the same moment (two tabs adding "Sheet2") would
- * clash in IronCalc, so the later one in tab order shows "Sheet2 (2)". Every
- * tab works this out the same way.
- */
 export function docSheets(doc: Y.Doc): SheetRef[] {
   const r = roots(doc)
   const out: SheetRef[] = []
@@ -124,10 +82,8 @@ export function docSheets(doc: Y.Doc): SheetRef[] {
   return out
 }
 
-/** Whether a cell (0-based) is inside the output a pivot last wrote. */
 export type PivotOutput = (sheet: string, row: number, col: number) => boolean
 
-/** The cells the pivots last wrote; null while none has written any. */
 export function pivotOutput(stores: GlueStores): PivotOutput | null {
   const out = (stores.pivot?.list() ?? []).flatMap((p) =>
     p._extent && p.outputSheet ? [{ sheet: p.outputSheet, ...p._extent }] : [],
@@ -136,8 +92,6 @@ export function pivotOutput(stores: GlueStores): PivotOutput | null {
   return (sheet, row, col) =>
     out.some((e) => e.sheet === sheet && row >= e.r0 && row <= e.r1 && col >= e.c0 && col <= e.c1)
 }
-
-// ---- entries ----
 
 type EntryRoot =
   | 'formats'
@@ -152,20 +106,12 @@ type EntryRoot =
   | 'pivots'
   | 'names'
 
-/**
- * One thing the doc keeps a key for, by sheet name and position. Fields a kind
- * doesn't use are '' / -1 / 0, so entries compare as plain JSON.
- */
 export interface Entry {
   root: EntryRoot
-  /** Sheet name; '' for workbook items (charts, pivots, names). */
   sheet: string
-  /** 0-based; -1 when the entry has no row (col). */
   row: number
   col: number
-  /** Item id, or the store name in sheetState; '' for keyed-by-position entries. */
   key: string
-  /** Order among the sheet's items (CF rules apply in order); else 0. */
   at: number
   value: unknown
 }
@@ -185,7 +131,6 @@ const ROOTS_OF: Record<StoreName, EntryRoot[]> = {
   namedRanges: ['names'],
 }
 
-// The key part of a sheetState key for each per-sheet store.
 const STATE_KEY = { merge: 'merge', protection: 'protection', sortFilter: 'filter', view: 'view' }
 type StateStore = keyof typeof STATE_KEY
 const STATE_STORES = ['merge', 'protection', 'sortFilter', 'view'] satisfies StateStore[]
@@ -199,8 +144,6 @@ const ITEM_STORE: Record<'charts' | 'pivots' | 'names', 'charts' | 'pivot' | 'na
   names: 'namedRanges',
 }
 
-// A sheet's view minus what is each user's own (Q9): zoom. Widths, heights,
-// hidden rows/cols and frozen panes are shared.
 const PRIVATE_VIEW_FIELDS = ['zoom']
 function sharedView(view: unknown): unknown {
   if (!view || typeof view !== 'object') return view
@@ -226,10 +169,6 @@ function byCell(
   }
 }
 
-/**
- * Every entry the given stores hold now, minus format cells inside `derived`.
- * A caller passing only some stores passes the pivot output of all of them.
- */
 export function storeEntries(
   stores: GlueStores,
   derived: PivotOutput | null = pivotOutput(stores),
@@ -272,14 +211,10 @@ export function storeEntries(
   return out
 }
 
-// ---- writing ----
-
-/** A JSON-clean copy: what the doc stores, and what two values are compared by. */
 function plain(value: unknown): unknown {
   return value === undefined ? null : JSON.parse(JSON.stringify(value))
 }
 
-/** JSON with sorted keys, so equal values compare equal whatever their key order. */
 function canon(value: unknown): string {
   return JSON.stringify(value, (_k, v: unknown) =>
     v && typeof v === 'object' && !Array.isArray(v)
@@ -300,7 +235,6 @@ function axisCache(doc: Y.Doc): AxisCache {
   }
 }
 
-// The doc key and value for an entry, growing the id lists to reach it.
 function docKeyValue(e: Entry, idOf: Map<string, string>, ax: AxisCache): [string, unknown] | null {
   if (e.root === 'charts' || e.root === 'pivots' || e.root === 'names')
     return [e.key, plain(e.value)]
@@ -326,18 +260,12 @@ function docKeyValue(e: Entry, idOf: Map<string, string>, ax: AxisCache): [strin
   }
 }
 
-// Whether a key in `root` belongs to one of the given stores (sheetState is shared).
 function owns(root: EntryRoot, key: string, present: Set<StoreName>): boolean {
   if (root !== 'sheetState') return true
   const store = STATE_STORE_OF[parseStateKey(key)?.store ?? '']
   return store !== undefined && present.has(store)
 }
 
-/**
- * Make the doc hold exactly what the given stores hold: set the keys whose
- * value differs, delete the keys a store no longer has. Stores left out of
- * `stores` are not touched. Runs in one transaction (the caller's, if any).
- */
 export function writeStores(
   doc: Y.Doc,
   stores: GlueStores,
@@ -351,8 +279,6 @@ export function writeStores(
   roots(doc)
   doc.transact(() => {
     const ax = axisCache(doc)
-    // A doc format key inside the pivot output is not this tab's to delete:
-    // another tab may have put it there before it saw the pivot.
     const inOutput = (root: EntryRoot, key: string) => {
       const k = root === 'formats' && derived ? parseCellKey(key) : null
       const sheet = k ? nameOf.get(k.sheetId) : undefined
@@ -380,9 +306,6 @@ export function writeStores(
   })
 }
 
-// ---- reading ----
-
-/** Every entry the doc holds, by the names and positions they have now. Orphans are skipped. */
 export function readEntries(doc: Y.Doc, sheets: SheetRef[]): Entry[] {
   const r = roots(doc)
   const nameOf = new Map(sheets.map((s) => [s.id, s.name]))
@@ -462,8 +385,6 @@ export function readEntries(doc: Y.Doc, sheets: SheetRef[]): Entry[] {
   return out
 }
 
-// ---- restoring ----
-
 function bySheet<T>(list: Entry[], value: (e: Entry) => [string, T]) {
   const out: Record<string, Record<string, T>> = {}
   for (const e of list) {
@@ -479,19 +400,13 @@ function itemsBySheet<T>(list: Entry[]) {
     (a, b) => a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
   )
   for (const e of order) {
-    // SAFETY: callers pair this list's root with its receiving item store; Entry
-    // erases the snapshot type, while sorting leaves the payload itself unchanged.
+    // SAFETY: callers pair this list's root with its receiving item store; Entry erases the snapshot type, while sorting leaves the payload itself unchanged.
     const item = e.value as T
     ;(out[e.sheet] ??= []).push(item)
   }
   return out
 }
 
-/**
- * Restore the stores from entries (readEntries). `only` limits it to some
- * stores; a pivot keeps the output extent it last wrote, which is render state
- * the doc doesn't hold.
- */
 export function restoreStores(stores: GlueStores, entries: Entry[], only?: Set<StoreName>): void {
   const of = (root: EntryRoot) => entries.filter((e) => e.root === root)
   const want = (s: StoreName) => (only ? only.has(s) : true)
@@ -500,8 +415,7 @@ export function restoreStores(stores: GlueStores, entries: Entry[], only?: Set<S
     const snap: Record<string, FormatSheet> = {}
     const sheet = (name: string) => (snap[name] ??= { cells: {}, cols: {}, rows: {} })
     for (const e of of('formats')) {
-      // SAFETY: formats is the FormatsSnapshot cell map; readEntries remaps its
-      // positions without changing the format object written by storeEntries.
+      // SAFETY: formats is the FormatsSnapshot cell map; readEntries remaps its positions without changing the format object written by storeEntries.
       sheet(e.sheet).cells[cellId(e.row, e.col)] = e.value as Format
     }
     for (const e of of('rowFormats')) {
@@ -523,14 +437,12 @@ export function restoreStores(stores: GlueStores, entries: Entry[], only?: Set<S
   }
   if (stores.comments && want('comments'))
     stores.comments.restore(
-      // SAFETY: the comments root contains this owner's stored comments; bySheet
-      // changes only the stable cell keys back into the owner's A1 keys.
+      // SAFETY: the comments root contains this owner's stored comments; bySheet changes only the stable cell keys back into the owner's A1 keys.
       bySheet(of('comments'), (e) => [cellId(e.row, e.col), e.value]) as CommentsSnapshot,
     )
   if (stores.validation && want('validation'))
     stores.validation.restore(
-      // SAFETY: the validations root carries ValidationSnapshot cell values;
-      // restoring A1 keys leaves each owner's saved rule unchanged.
+      // SAFETY: the validations root carries ValidationSnapshot cell values; restoring A1 keys leaves each owner's saved rule unchanged.
       bySheet(of('validations'), (e) => [cellId(e.row, e.col), e.value]) as ValidationSnapshot,
     )
   for (const store of STATE_STORES) {
@@ -550,8 +462,7 @@ export function restoreStores(stores: GlueStores, entries: Entry[], only?: Set<S
     const store = ITEM_STORE[root]
     if (!stores[store] || !want(store)) continue
     if (root === 'charts') {
-      // SAFETY: charts contains ChartSnapshot.charts, written by that owner; items
-      // restores the key-to-item envelope after Entry erased its snapshot type.
+      // SAFETY: charts contains ChartSnapshot.charts, written by that owner; items restores the key-to-item envelope after Entry erased its snapshot type.
       stores.charts?.restore({ charts: items(root) } as ChartSnapshot)
     }
     if (root === 'names') {
@@ -560,15 +471,13 @@ export function restoreStores(stores: GlueStores, entries: Entry[], only?: Set<S
     }
     if (root === 'pivots' && stores.pivot) {
       const extents = stores.pivot.list().map((p) => [p.id, p._extent ?? null] as const)
-      // SAFETY: pivots holds PivotSnapshot.pivots; derived output extents are restored
-      // separately below because the shared document intentionally omits those extents.
+      // SAFETY: pivots holds PivotSnapshot.pivots; derived output extents are restored separately below because the shared document intentionally omits those extents.
       stores.pivot.restore({ pivots: items(root) } as PivotSnapshot)
       for (const [id, extent] of extents) stores.pivot.setExtent(id, extent)
     }
   }
 }
 
-/** Which stores read from a given doc root (for restoring only what a change touched). */
 export function storesOfRoot(root: string): StoreName[] {
   return STORE_NAMES.filter((s) => ROOTS_OF[s].some((entryRoot) => entryRoot === root))
 }

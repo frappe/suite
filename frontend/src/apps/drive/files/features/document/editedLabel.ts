@@ -13,7 +13,6 @@ function exactTime(date: Date) {
   })
 }
 
-/** The exact moments behind the label, one line each, with who created the document. */
 export function editedDetails(edited: Date, created: Date | null, creator: string | null) {
   const lines = [__('Edited {0}', [exactTime(edited)])]
   if (created) {
@@ -27,7 +26,6 @@ export function editedDetails(edited: Date, created: Date | null, creator: strin
   return lines
 }
 
-/** "Edited 1h ago", or the date once that is over a month back. */
 export function editedLabel(edited: Date, now: Date): string {
   const elapsed = now.getTime() - edited.getTime()
   if (elapsed < MINUTE) return __('Edited just now')

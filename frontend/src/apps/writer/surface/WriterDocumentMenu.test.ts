@@ -4,6 +4,7 @@ import { createApp, defineComponent, h, ref, type PropType } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import type { DocumentSession } from '@/apps/drive'
+import emitter from '@/apps/writer/emitter'
 
 import WriterDocumentMenu from './WriterDocumentMenu.vue'
 
@@ -14,8 +15,6 @@ interface MenuEntry {
   submenu?: MenuEntry[]
 }
 
-// The menu's own rendering is frappe-ui's. This stand-in lists every item a
-// person could reach, submenus included.
 vi.mock('frappe-ui', () => {
   function items(entries: MenuEntry[]): MenuEntry[] {
     const reachable = entries.flatMap((entry) => [
@@ -58,7 +57,6 @@ vi.mock('@/platform/feedback', () => ({
 
 const canStar = ref(true)
 const setStarred = vi.fn(async () => {})
-// A document shared with someone who views it, in a folder they cannot see
 const session = fromPartial<DocumentSession>({
   nodeId: 'doc-1',
   title: ref('Plan'),
@@ -113,7 +111,6 @@ function mountMenu(
   return [...host.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)
 }
 
-// The menu's button, here disabled for want of an editor, takes focus as reka gives it back
 function focusMenuButton() {
   host!.querySelector('button')!.dispatchEvent(new FocusEvent('focus'))
 }
@@ -123,7 +120,6 @@ function pick(label: string) {
   items.find((item) => item.textContent === label)!.click()
 }
 
-// Picks Save version, and the menu closes, handing focus back to its button
 function pickSaveVersion() {
   pick('Save version')
   focusMenuButton()
@@ -161,15 +157,33 @@ describe('Writer document menu', () => {
   })
 
   it('offers a reader Copy link, the exports and Star, but not Import DOCX', () => {
-    expect(mountMenu(false)).toEqual(['Copy link', 'Export as DOCX', 'Export as Markdown', 'Star'])
+    expect(mountMenu(false)).toEqual([
+      'Copy link',
+      'Export as DOCX',
+      'Export as Markdown',
+      'Export as PDF',
+      'Star',
+    ])
   })
 
   it('offers an editor Import DOCX as well', () => {
-    expect(mountMenu(true).slice(1, 4)).toEqual([
+    expect(mountMenu(true).slice(1, 5)).toEqual([
       'Export as DOCX',
       'Export as Markdown',
+      'Export as PDF',
       'Import DOCX',
     ])
+  })
+
+  it('prints the document from the menu', () => {
+    const print = vi.fn()
+    emitter.on('print-file', print)
+    mountMenu(false)
+
+    pick('Export as PDF')
+
+    emitter.off('print-file', print)
+    expect(print).toHaveBeenCalledOnce()
   })
 
   it('stars the document from the menu', () => {
@@ -188,7 +202,12 @@ describe('Writer document menu', () => {
 
   it('offers no Star to someone who cannot keep one, and still the link', () => {
     canStar.value = false
-    expect(mountMenu(false)).toEqual(['Copy link', 'Export as DOCX', 'Export as Markdown'])
+    expect(mountMenu(false)).toEqual([
+      'Copy link',
+      'Export as DOCX',
+      'Export as Markdown',
+      'Export as PDF',
+    ])
   })
 
   it('offers Save version first to someone who can save one, and picking it asks for a name', () => {
@@ -198,7 +217,15 @@ describe('Writer document menu', () => {
     pickSaveVersion()
 
     expect([items, onSaveVersion.mock.calls.length]).toEqual([
-      ['Save version', 'Copy link', 'Export as DOCX', 'Export as Markdown', 'Import DOCX', 'Star'],
+      [
+        'Save version',
+        'Copy link',
+        'Export as DOCX',
+        'Export as Markdown',
+        'Export as PDF',
+        'Import DOCX',
+        'Star',
+      ],
       1,
     ])
   })

@@ -36,8 +36,6 @@ import { useRouter } from 'vue-router'
 
 import type { Submission } from '@/apps/mail/utils/submission'
 
-// A sent message whose submission failed. Stalwart never updates a submission's delivery status,
-// so this is mostly the bounce the server mailed back, read by the Outbox (see suite.mail.bounces).
 const { submission, account } = defineProps<{ submission: Submission; account: string }>()
 
 const router = useRouter()

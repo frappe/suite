@@ -49,7 +49,6 @@ const boundaryDebtGroups = [
   },
 ]
 
-// Exact entries only. Each group names its owner and removal condition.
 const moduleGraphDebtGroups = [
   {
     owner: 'Calendar frontend owner',
@@ -64,19 +63,8 @@ const moduleGraphDebtGroups = [
       'calendar/components/Settings/AdvancedSettings.vue|@/components/CopyControl.vue',
       'calendar/components/Settings/AdvancedSettings.vue|@/components/settings/AppSettingsBody.vue',
       'calendar/components/Settings/AdvancedSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'calendar/components/Settings/CalendarsSettings.vue|@/components/AdaptiveDropdown.vue',
-      'calendar/components/Settings/CalendarsSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'calendar/components/Settings/CalendarsSettings.vue|@/components/settings/AppSettingsHeader.vue',
       'calendar/components/Settings/CalendarsSettings.vue|@/composables/useScreenSize',
-      'calendar/components/Settings/ExportSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'calendar/components/Settings/ExportSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'calendar/components/Settings/ImportSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'calendar/components/Settings/ImportSettings.vue|@/components/settings/AppSettingsHeader.vue',
       'calendar/components/Settings/ImportSettings.vue|@/utils/useChunkedUpload',
-      'calendar/components/Settings/ParticipantIdentitySettings.vue|@/components/settings/AppSettingsBody.vue',
-      'calendar/components/Settings/ParticipantIdentitySettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'calendar/components/mobile/MobileEventForm.vue|@/components/AdaptiveDropdown.vue',
-      'calendar/components/mobile/MobileEventForm.vue|@/composables/useKeyboardInsets',
       'calendar/pages/CalendarLayout.vue|@/composables/useScreenSize',
       'calendar/pages/CalendarView.vue|@/composables/useScreenSize',
       'calendar/pages/CalendarView.vue|@/stores/root',
@@ -96,56 +84,25 @@ const moduleGraphDebtGroups = [
       'mail/components/CommandPalette/MailSearchResult.vue|@/components/HighlightedText.vue',
       'mail/components/DefaultLayout.vue|@/apps/calendar/components/EventDetail.vue',
       'mail/components/DefaultLayout.vue|@/apps/calendar/components/EventPopover.vue',
-      'mail/components/ListSelection/MobileSelectionBar.vue|@/components/AdaptiveDropdown.vue',
-      'mail/components/MailActions.vue|@/components/AdaptiveDropdown.vue',
       'mail/components/MailListItem.vue|@/components/HighlightedText.vue',
-      'mail/components/MailListToolbar.vue|@/components/AdaptiveDropdown.vue',
       'mail/components/PlainTextBody.vue|@/components/LinkifiedText.vue',
       'mail/components/QuotaBar.vue|@/components/SidebarStorage.vue',
       'mail/components/SearchResultsHeader.vue|@/stores/root',
-      'mail/components/Settings/Account.vue|@/components/StorageMeter.vue',
-      'mail/components/Settings/Account.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/Account.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/AdvancedSettings.vue|@/components/CopyControl.vue',
-      'mail/components/Settings/AdvancedSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/AdvancedSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/AutomationSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/AutomationSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/ComposeSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/ComposeSettings.vue|@/components/settings/AppSettingsHeader.vue',
       'mail/components/Settings/ContactsImportSettings.vue|@/utils/useChunkedUpload',
-      'mail/components/Settings/CredentialsSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/CredentialsSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/ExportSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/ExportSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/FolderSettings.vue|@/components/AdaptiveDropdown.vue',
-      'mail/components/Settings/FolderSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/FolderSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/IdentitySettings.test.ts|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/IdentitySettings.test.ts|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/IdentitySettings.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/IdentitySettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/ImportSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/ImportSettings.vue|@/components/settings/AppSettingsHeader.vue',
+      'mail/components/Settings/MailAdvancedSettings.vue|@/components/settings/AppSettingsBody.vue',
+      'mail/components/Settings/MailAdvancedSettings.vue|@/components/settings/AppSettingsHeader.vue',
+      'mail/components/Settings/MailClientSettings.vue|@/components/CopyControl.vue',
+      'mail/components/Settings/MailGeneralSettings.vue|@/components/settings/AppSettingsBody.vue',
+      'mail/components/Settings/MailGeneralSettings.vue|@/components/settings/AppSettingsHeader.vue',
+      'mail/components/Settings/MailImportExportSettings.vue|@/components/settings/AppSettingsBody.vue',
+      'mail/components/Settings/MailImportExportSettings.vue|@/components/settings/AppSettingsHeader.vue',
       'mail/components/Settings/MailImportSettings.vue|@/utils/useChunkedUpload',
-      'mail/components/Settings/MailLayoutSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/MailLayoutSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/PushSubscriptionSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/ScreenedEmailAddressSettings.vue|@/components/AdaptiveDropdown.vue',
-      'mail/components/Settings/ScreenedEmailAddressSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/SignatureSettings.vue|@/components/AdaptiveDropdown.vue',
-      'mail/components/Settings/SignatureSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/SignatureSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/Settings/VacationResponseSettings.vue|@/components/settings/AppSettingsBody.vue',
-      'mail/components/Settings/VacationResponseSettings.vue|@/components/settings/AppSettingsHeader.vue',
-      'mail/components/ThreadHeader.vue|@/components/AdaptiveDropdown.vue',
-      'mail/components/TimeMenu.vue|@/components/AdaptiveDropdown.vue',
-      'mail/composables/useMailCommandPaletteSearch.ts|@/utils/session',
-      'mail/pages/ComposeView.vue|@/components/AdaptiveDropdown.vue',
-      'mail/pages/ComposeView.vue|@/composables/useKeyboardInsets',
+      'mail/components/Settings/MailInboxSettings.vue|@/components/settings/AppSettingsBody.vue',
+      'mail/components/Settings/MailInboxSettings.vue|@/components/settings/AppSettingsHeader.vue',
+      'mail/components/Settings/MailSendingSettings.vue|@/components/settings/AppSettingsBody.vue',
+      'mail/components/Settings/MailSendingSettings.vue|@/components/settings/AppSettingsHeader.vue',
       'mail/pages/MailLayout.vue|@/boot/config',
       'mail/pages/MailLayout.vue|@/stores/root',
-      'mail/pages/OutboxView.vue|@/components/AdaptiveDropdown.vue',
       'mail/pages/ProfileView.vue|@/components/MobileProfilePage.vue',
       'mail/router.test.ts|@/boot/session',
       'mail/router.test.ts|@/router',
@@ -262,7 +219,6 @@ const unstableFrappeUIDebtGroups = [
       'mail/components/AppSidebar.vue|frappe-ui/experimental',
       'mail/components/CommandPalette/MailSearchSuggestions.vue|frappe-ui/experimental',
       'mail/components/CustomTimeForm.vue|frappe-ui/experimental',
-      'mail/components/IdentitySettingsListView.vue|frappe-ui/experimental',
       'mail/components/Modals/AddAccountModal.vue|frappe-ui/experimental',
       'mail/components/Modals/ContactsModal.vue|frappe-ui/experimental',
       'mail/components/Modals/FolderModal.vue|frappe-ui/experimental',
@@ -281,8 +237,6 @@ const unstableFrappeUIDebtGroups = [
   },
   {
     owner: 'People frontend owner',
-    // Moved from Mail with the contact pages. frappe-ui's ListView family stays
-    // experimental until `frappe-ui/list` reaches parity.
     removal: 'Remove each entry when the owner migrates it to a stable frappe-ui export.',
     entries: [
       'people/components/Modals/AddAddressBookContactsModal.vue|frappe-ui/experimental',
@@ -296,7 +250,7 @@ const unstableFrappeUIDebtGroups = [
     owner: 'Suite architecture owner',
     removal: 'Remove each entry when the owner migrates it to a stable frappe-ui export.',
     entries: [
-      'components/AdaptiveDropdown.vue|frappe-ui/experimental',
+      'platform/feedback/AdaptiveDropdown.vue|frappe-ui/experimental',
       'main.ts|frappe-ui/experimental',
       'shell/SuiteCommandPalette.vue|frappe-ui/experimental',
     ],
@@ -318,15 +272,7 @@ const unstableFrappeUIDebtGroups = [
   },
 ]
 
-// Legacy Drive calls (ticket 017, Drive §11.7). The legacy Drive UI and its
-// `suite.drive.api` methods are deleted; this scan keeps any call from coming
-// back. The baseline is empty and only ever shrinks: an entry would be
-// `<file>|<dotted name>`. Test files send no request and are not scanned.
 const legacyCallDebtGroups = []
-// A plain substring scan over the whole source text, comments included, so a
-// template string such as `suite.drive.api.${name}` is caught too. The dotted
-// name that follows, when there is one, makes the baseline key readable. A name
-// split across a concatenation ('suite.drive.' + 'api') is out of scope.
 const LEGACY_CALL = /suite\.drive\.api(?:\.[A-Za-z_]\w*)*/g
 
 function buildBaseline(groups, label) {
@@ -536,7 +482,6 @@ function scan() {
 
 const isTestFile = (relative) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(relative)
 
-/** Legacy calls in one file. `relative` is under `src`, or `suite/public/js/...` for Desk code. */
 function legacyCallsInSource(relative, source) {
   if (isTestFile(relative)) return []
   const found = []

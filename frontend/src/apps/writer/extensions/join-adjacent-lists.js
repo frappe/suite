@@ -4,9 +4,6 @@ import { canJoin } from '@tiptap/pm/transform'
 
 import { changedRanges, touches } from './ranges'
 
-// Deleting a block between two lists, or lifting an item out, leaves adjacent
-// same-type list nodes that ProseMirror never merges, so the second list
-// restarts its numbering. Join them back into one node where an edit made them meet
 const JOINABLE = new Set(['orderedList', 'bulletList'])
 
 export const JoinAdjacentLists = Extension.create({
@@ -21,9 +18,6 @@ export const JoinAdjacentLists = Extension.create({
 
           const editedRanges = changedRanges(transactions)
 
-          // Boundary position (start of `child`) for every pair of adjacent
-          // same-type list siblings. `descendants` skips the doc node itself,
-          // so collect its direct children explicitly (content starts at 0).
           const boundaries = []
           const collect = (node, pos) => {
             node.forEach((child, offset, index) => {
@@ -44,8 +38,6 @@ export const JoinAdjacentLists = Extension.create({
           const tr = newState.tr
           let joined = false
           for (const pos of boundaries) {
-            // Map through earlier joins in this transaction so the position
-            // stays valid; canJoin then confirms the mapped boundary is real.
             const mapped = tr.mapping.map(pos)
             if (canJoin(tr.doc, mapped)) {
               tr.join(mapped)

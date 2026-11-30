@@ -27,14 +27,12 @@ from suite.content.tables import table
 class TailRow:
     rev: int
     client: int
-    # None when the payload can't be read
     update: updates.Update | None
 
 
 def locked_control_row(app: str, doc_id: str) -> frappe._dict | None:
     """Lock and load the control row, or None when the log is gone."""
-    # The lock must be the first statement of a fresh transaction
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     doc = Table(table(app, "doc"))
     locked = (
         frappe.qb.from_(doc)
@@ -71,7 +69,6 @@ def insert_recovery_copy(app: str, recovery_row: dict) -> None:
     try:
         insert_into(table(app, "recovery"), recovery_row).run()  # type: ignore[operator]  # frappe adds run() at runtime
     except Exception as error:
-        # The owner already has a copy of these exact bytes
         if not frappe.db.is_duplicate_entry(error):
             raise
 
@@ -111,7 +108,7 @@ def take_out_rows(app: str, doc_id: str, picked: set[int], cut_clocks: dict[int,
     (
         frappe.qb.update(update)
         .set(update.state, "quarantined")
-        .set(update.payload, "")
+        .set(update.payload, Unhex(""))
         .set(update.bound, 0)
         .where(update.doc_id == doc_id)
         .where(update.rev.isin(list(picked)))
@@ -131,7 +128,6 @@ def close_sessions_past(app: str, doc_id: str, cut_clocks: dict[int, int]) -> No
     """Close each client's sessions at its cut clock."""
     session = Table(table(app, "session"))
     for client, clock in cut_clocks.items():
-        # Other writers' rows that need a clock at or past `clock` are refused from now on
         (
             frappe.qb.update(session)
             .set(session.closed, 1)
@@ -236,7 +232,7 @@ def quarantine(app: str, doc_id: str, revs: set[int], reason: str) -> list[int]:
             frappe.db.rollback()
             return []
 
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
     except BaseException:
         frappe.db.rollback()
         raise

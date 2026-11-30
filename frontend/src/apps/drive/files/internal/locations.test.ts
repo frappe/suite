@@ -27,7 +27,6 @@ describe('locations', () => {
       access: { role: 10, via_link: '$LINK:abc', own_role: 0 },
     }
     const shared = { root: 'other-root', access: { role: 10, via_link: null, own_role: 10 } }
-    // Shared with them as Viewer, and opened through an edit link: it is in Shared with me.
     const sharedAndLinked = {
       root: 'other-root',
       access: { role: 30, via_link: '$LINK:abc', own_role: 10 },

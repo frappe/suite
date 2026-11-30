@@ -175,8 +175,6 @@ class LoadTest(unittest.TestCase):
                             json.dumps({"type": "input_audio_buffer.committed", "item_id": str(index)})
                         )
                         if index == 3:
-                            # No final is sent until all commits arrive. A sender that
-                            # waits for transcription will time out instead of completing.
                             for item in range(1, 4):
                                 await ws.send(
                                     json.dumps(
@@ -190,7 +188,6 @@ class LoadTest(unittest.TestCase):
 
             async with serve(server, "127.0.0.1", 0) as listener:
                 port = listener.sockets[0].getsockname()[1]
-                # A 20 ms clip repeated with a 20 ms gap.
                 rows = await run_stream(
                     f"ws://127.0.0.1:{port}/v1/realtime", "key", b"\0" * 960, 0, 3, 0.02, 3, time.monotonic()
                 )
@@ -303,7 +300,6 @@ class LoadTest(unittest.TestCase):
                 await ws.send(json.dumps({"type": "session.updated"}))
                 async for raw in ws:
                     if json.loads(raw)["type"] == "input_audio_buffer.commit":
-                        # An interim response can still be queued when the sender commits.
                         await ws.send(
                             json.dumps(
                                 {

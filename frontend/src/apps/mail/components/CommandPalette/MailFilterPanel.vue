@@ -1,8 +1,4 @@
 <template>
-  <!-- The advanced filters, in the palette rather than beside it: the query line above stays
-	     where it was, and every field here writes the same filters the chips show. It takes the
-	     result list's place while it is open — a form and the results it has not run yet are two
-	     answers to the same question. -->
   <div class="min-h-0 flex-1 overflow-y-auto">
     <div class="space-y-4 p-4">
       <Switch
@@ -75,7 +71,6 @@ const filters = defineModel<Record<string, string>>('filters', {
   required: true,
 })
 const allAccounts = defineModel<boolean>('allAccounts', { required: true })
-// Told, not re-derived: the search composable already knows, and hands it to whoever mounts this.
 defineProps<{ hasMultipleAccounts: boolean }>()
 
 const { mailboxes } = userStore()
@@ -83,9 +78,6 @@ const { mailboxes } = userStore()
 const attachmentOptions = getAttachmentOptions()
 const readStatusOptions = getReadStatusOptions()
 
-// A field per filter, because a form wants somewhere to put an empty string and the filters the
-// palette holds only name the ones that are set. The fields are seeded once, on open — writing the
-// trimmed filters back into them would take the space out from under a word being typed.
 const filter = reactive<Record<string, string>>({
   ...Object.fromEntries(FILTER_KEYS.map((key) => [key, ''])),
   ...filters.value,
@@ -98,7 +90,6 @@ watch(filter, (value) => {
       .filter(([, entry]) => Boolean(entry)),
   )
 })
-// A folder belongs to one account, so it cannot survive the widening.
 watch(allAccounts, (value) => {
   if (value) filter.inMailbox = ''
 })

@@ -3,10 +3,8 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 
 import { listTabs } from '@/apps/writer/extensions/tabs'
 
-/** A document's tabs and the one on screen. A single tab is just the document, so it lists none. */
 export function useDocumentTabs(editor: Editor) {
   const tabs = shallowRef<ReturnType<typeof listTabs>>([])
-  // The tab row unmounts under a version preview, and no event says which tab it comes back to
   const activeTabId = ref(editor.storage.tab?.activeTabId ?? undefined)
 
   function updateTabs() {
@@ -27,7 +25,6 @@ export function useDocumentTabs(editor: Editor) {
     activeTabId.value = detail.tabId
   }
 
-  // A caller can unmount after the editor is destroyed, when its view is gone
   let dom: HTMLElement | undefined
   onMounted(() => {
     updateTabs()

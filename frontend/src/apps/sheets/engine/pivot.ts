@@ -14,32 +14,19 @@ export const AGG_OPTIONS = [
   { value: 'counta', label: 'COUNTA' },
 ]
 
-/** A value field: the source column (by header name) and how to aggregate it. */
 export interface PivotValue {
   field: string
-  /** An AGG_OPTIONS value; absent or unknown sums. */
   agg?: string
 }
 
-/**
- * What a pivot is built from and where it is written. Fields are named by
- * header text, so they survive a column reorder. Everything is optional:
- * the computations bail out (null) when a part is missing.
- */
 export interface PivotSpec {
   sourceSheet?: string
   sourceRange?: string
   rows?: string[]
   cols?: string[]
   values?: PivotValue[]
-  /**
-   * Whether the source's first row names the fields. Absent means it does
-   * (every pivot made before the toggle). Without one, the fields are
-   * `Column A`, `Column B`… by position in the range, and the first row is data.
-   */
   hasHeader?: boolean
   outputSheet?: string
-  /** Output origin, 0-based. */
   anchorRow?: number
   anchorCol?: number
 }
@@ -48,20 +35,16 @@ export interface PivotConfig extends PivotSpec {
   id: string
   anchorRow: number
   anchorCol: number
-  /** Last written output rectangle. Render state only, never persisted. */
   _extent?: Rect | null
 }
 
 export interface PivotSnapshot {
   pivots: Record<string, Omit<PivotConfig, '_extent'>>
-  /** From when ids were counted; ignored. */
   nextId?: number
 }
 
-/** A pivot output cell: a label or an aggregate ('' when there is nothing to aggregate). */
 export type PivotCell = string | number
 
-/** Reads a range by its corner cell ids, row by row (cells as values). */
 export type RangeGetter = (
   startId: string,
   endId: string,
@@ -100,8 +83,6 @@ export interface PivotModel extends Omit<PivotPlan, 'rows'> {
 
 export type PivotEngine = ReturnType<typeof createPivotEngine>
 
-// ── Pure helpers ────────────────────────────────────────────────────────────
-
 function _agg(vals: unknown[], fn: string): number | '' {
   if (!vals.length) return ''
   const nums = vals.filter((v): v is number => typeof v === 'number' && !isNaN(v))
@@ -109,7 +90,7 @@ function _agg(vals: unknown[], fn: string): number | '' {
     case 'sum':
       return nums.reduce((a, b) => a + b, 0)
     case 'count':
-      return vals.length // count all non-empty values (text + numbers)
+      return vals.length
     case 'counta':
       return vals.length
     case 'avg':
@@ -123,22 +104,16 @@ function _agg(vals: unknown[], fn: string): number | '' {
   }
 }
 
-// Build a Map key string from row values at given column indices.
 function _makeKey(row: unknown[], idxs: number[]) {
   return idxs.map((i) => String(row[i] ?? '')).join('\x00')
 }
 
-// Split a composite key back into its parts.
 function _keyParts(key: string) {
   return key.split('\x00')
 }
 
-// ── Source reading ───────────────────────────────────────────────────────────
-
-// "A1:C10" (or one cell) → 0-based { r0, c0, r1, c1 }, or null.
 export function parseRangeRect(range: unknown): Rect | null {
   const text = String(range || '')
-  // split(':') on a string containing ':' always yields at least two parts.
   const [start = '', end = ''] = text.includes(':') ? text.split(':') : [text, text]
   const s = parseCellId(start.trim()),
     e = parseCellId(end.trim())
@@ -151,9 +126,6 @@ export function parseRangeRect(range: unknown): Rect | null {
   }
 }
 
-// A getRangeValues over values already read from the workbook: `data` holds
-// `rect`'s rows; cells outside it read as ''. Lets the pure pivot code stay
-// synchronous while the read itself is async.
 export function rangeReader(rect: Rect, data: unknown[][]) {
   return (startId: string, endId: string) => {
     const s = parseCellId(startId),
@@ -170,17 +142,10 @@ export function rangeReader(rect: Rect, data: unknown[][]) {
   }
 }
 
-// ── Pivot computation (pure) ─────────────────────────────────────────────────
-
 export function computePivot(config: PivotSpec, getRangeValues: RangeGetter) {
   return computePivotModel(config, getRangeValues)?.table ?? []
 }
 
-// Like computePivot but returns the full intermediate model alongside the
-// rendered table: { table, headers, dataRows, rowIdxs, colIdxs, valCols,
-// rowKeyList, colKeyList, hasColFields }. Drill-down needs the keys + source
-// rows to map an output cell back to the rows that fed it. Returns null when
-// there's nothing to pivot. computePivot() is a thin wrapper over this.
 export function computePivotModel(
   config: PivotSpec,
   getRangeValues: RangeGetter,
@@ -201,19 +166,11 @@ export function computePivotModel(
     .filter((r) => r.some((v) => v !== null && v !== undefined && v !== ''))
   if (!dataRows.length) return null
 
-  // Single pass: collect ordered keys AND fill aggregation buckets together,
-  // computing each row's keys once instead of once per loop (this was two full
-  // walks of every source row — doubled the work on a 100k-row sheet).
   const acc = _newAccumulator()
   for (const row of dataRows) _accumulate(acc, row, plan)
   return _finishModel(acc, dataRows, plan)
 }
 
-// Async variant: reads the source range in row blocks and aggregates each
-// block single-pass, yielding to the event loop between blocks so building a
-// pivot over a 100k-row sheet doesn't freeze the UI. Same getRangeValues
-// contract as the sync version. `onYield` is awaited between blocks and may
-// return false to cancel (e.g. a newer recompute superseded this one).
 export async function computePivotModelAsync(
   config: PivotSpec,
   getRangeValues: RangeGetter,
@@ -256,17 +213,10 @@ export async function computePivotModelAsync(
   return _finishModel(acc, dataRows, plan)
 }
 
-/**
- * The field name of each column of a pivot source, given its first row: the
- * header text, or `Column A`, `Column B`… by position in the range when the
- * source has no header row.
- */
 export function pivotFieldNames(firstRow: unknown[], hasHeader: boolean): string[] {
   return firstRow.map((h, i) => (hasHeader ? String(h ?? '') : `Column ${colLabel(i)}`))
 }
 
-// Resolve field names → column indices from the header row, validating that
-// there's something to pivot. Returns null when the config can't produce a table.
 function _planPivot(config: PivotSpec, headerRowRaw: unknown[] | undefined): PivotPlan | null {
   const { rows, cols, values } = config
   if (!rows?.length || !values?.length || !headerRowRaw) return null
@@ -282,7 +232,7 @@ function _planPivot(config: PivotSpec, headerRowRaw: unknown[] | undefined): Piv
 
 function _newAccumulator(): Accumulator {
   return {
-    buckets: new Map(), // rk\x01ck\x01vi → [values]
+    buckets: new Map(),
     rowKeyList: [],
     colKeyList: [],
     rowKeySet: new Set(),
@@ -322,7 +272,6 @@ function _accumulate(acc: Accumulator, row: unknown[], plan: PivotPlan) {
 function _finishModel(acc: Accumulator, dataRows: unknown[][], plan: PivotPlan): PivotModel {
   const { headers, rows, rowIdxs, colIdxs, valCols, hasColFields } = plan
   const { buckets, rowKeyList, colKeyList } = acc
-  // vi always indexes valCols.
   const aggOf = (vi: number) => {
     const column = valCols[vi]
     if (!column) throw new Error('Pivot aggregate column is missing')
@@ -342,7 +291,6 @@ function _finishModel(acc: Accumulator, dataRows: unknown[][], plan: PivotPlan):
   const get = (rk: string, ck: string, vi: number) => buckets.get(`${rk}\x01${ck}\x01${vi}`) || []
   const table: PivotCell[][] = []
 
-  // ── Header row ────────────────────────────────────────────────────────────
   const hdr: PivotCell[] = [...rows.slice(0, rowIdxs.length)]
   if (hasColFields) {
     for (const ck of colKeyList) {
@@ -362,7 +310,6 @@ function _finishModel(acc: Accumulator, dataRows: unknown[][], plan: PivotPlan):
   }
   table.push(hdr)
 
-  // ── Data rows ─────────────────────────────────────────────────────────────
   for (const rk of rowKeyList) {
     const row: PivotCell[] = _keyParts(rk).map((p) => p || '(blank)')
     if (hasColFields) {
@@ -383,7 +330,6 @@ function _finishModel(acc: Accumulator, dataRows: unknown[][], plan: PivotPlan):
     table.push(row)
   }
 
-  // ── Grand total row ────────────────────────────────────────────────────────
   const totalRow: PivotCell[] = rows
     .slice(0, rowIdxs.length)
     .map((_, i) => (i === 0 ? 'Grand Total' : ''))
@@ -420,11 +366,6 @@ function _finishModel(acc: Accumulator, dataRows: unknown[][], plan: PivotPlan):
   }
 }
 
-// Map a clicked pivot output cell (r, c) back to the source rows that feed it.
-// Returns { headers, rows } (rows = matching source data rows) or null if the
-// cell isn't a drillable value/total/row-label cell. Which rows belong to a
-// group depends only on the row-key ∩ col-key — not on which value field is
-// aggregated — so we match on those two and ignore the value index.
 export function pivotDrillDown(model: PivotModel | null | undefined, r: number, c: number) {
   if (!model) return null
   const { headers, dataRows, rowIdxs, colIdxs, valCols, rowKeyList, colKeyList, hasColFields } =
@@ -432,25 +373,23 @@ export function pivotDrillDown(model: PivotModel | null | undefined, r: number, 
   const nRowFields = rowIdxs.length
   const nData = rowKeyList.length
 
-  // Row 0 is the header; rows 1..nData are groups; the last row is the grand
-  // total (rk = null → every row group).
   if (r < 1 || r > nData + 1) return null
   const rk = r === nData + 1 ? null : rowKeyList[r - 1]
 
-  let ck: string | null | undefined = null // null → every column group
+  let ck: string | null | undefined = null
   let drillable = false
   if (c < nRowFields) {
-    drillable = true // row-label cell → whole row group
+    drillable = true
   } else if (hasColFields) {
     const cp = c - nRowFields
     const groupCount = colKeyList.length * valCols.length
     if (cp < groupCount) {
       ck = colKeyList[Math.floor(cp / valCols.length)]
       drillable = true
-    } else if (cp < groupCount + valCols.length) drillable = true // totals block → all columns
+    } else if (cp < groupCount + valCols.length) drillable = true
   } else {
     const cp = c - nRowFields
-    const width = valCols.length + (valCols.length > 1 ? 1 : 0) // +1 for the multi-value grand total
+    const width = valCols.length + (valCols.length > 1 ? 1 : 0)
     if (cp >= 0 && cp < width) drillable = true
   }
   if (!drillable) return null
@@ -463,9 +402,6 @@ export function pivotDrillDown(model: PivotModel | null | undefined, r: number, 
   return { headers, rows }
 }
 
-// ── Write pivot output to sheet ──────────────────────────────────────────────
-
-/** The rectangle a computed table fills at its anchor; null for an empty table. */
 export function pivotExtent(table: unknown[][], anchorRow = 0, anchorCol = 0): Rect | null {
   if (!table.length) return null
   return {
@@ -476,11 +412,6 @@ export function pivotExtent(table: unknown[][], anchorRow = 0, anchorCol = 0): R
   }
 }
 
-// Write a computed pivot table into the sheet, offset by `anchor` (so several
-// pivots can coexist on one sheet at different origins). `clearRect` wipes only
-// the pivot's *previous* output rectangle (`prevExtent`, or nothing on the
-// first render) instead of the whole sheet, so a rebuild never erases a
-// neighbouring pivot or user data.
 export function writePivotToSheet(
   table: unknown[][],
   outputSheet: string,
@@ -496,7 +427,6 @@ export function writePivotToSheet(
     for (let c = 0; c < row.length; c++) {
       const v = row[c]
       if (v === null || v === undefined || v === '') continue
-      // Preserve numeric type so values sort/formula-reference correctly.
       setCell(
         cellId(anchor.row + r, anchor.col + c),
         typeof v === 'number' ? v : String(v),
@@ -506,13 +436,10 @@ export function writePivotToSheet(
   }
 }
 
-// ── Engine (stateful) ─────────────────────────────────────────────────────────
-
 export function createPivotEngine() {
-  let _pivots: Record<string, PivotConfig> = {} // id → PivotConfig
+  let _pivots: Record<string, PivotConfig> = {}
   let _onChange: (() => void) | null = null
 
-  // Random, so two tabs adding a pivot at once never share an id (item-id.ts).
   function _newId() {
     return `pivot_${newItemId()}`
   }
@@ -520,27 +447,17 @@ export function createPivotEngine() {
     _onChange?.()
   }
 
-  // Register a callback fired after every mutation (add/update/remove/restore).
-  // Consumers wire this to a Vue ref so list-driven computeds re-evaluate —
-  // crucial for `restore`, which used to silently rehydrate state without
-  // triggering reactivity, hiding the pivot edit FAB on page reload.
   function setOnChange(cb: (() => void) | null) {
     _onChange = cb
   }
 
   function add(config: PivotSpec & { id?: string }) {
     const id = config.id || _newId()
-    // anchor defaults go before the spread so an explicit anchor in `config`
-    // wins, while callers that pass none (and old configs) default to A1.
     _pivots[id] = { anchorRow: 0, anchorCol: 0, ...config, id }
     _notify()
     return id
   }
 
-  // Record the last-written output rectangle for a pivot. This is transient
-  // render state (recomputed on every render) — it is NOT persisted by
-  // snapshot(), so it never goes stale across reload/undo. Mutates without
-  // notifying since overlays read it via renderVersion, not pivotVersion.
   function setExtent(id: string, extent: Rect | null) {
     const p = _pivots[id]
     if (p) p._extent = extent
@@ -569,9 +486,6 @@ export function createPivotEngine() {
     return _pivots[id]
   }
 
-  // Structural permutation. Remap the source range (when the op is on the source
-  // sheet) and the output anchor column (when the op is on the output sheet).
-  // Field references are by header name, so they survive a column reorder.
   function _remap(sheet: string, mapCol: IndexMap | null, mapRow: IndexMap | null) {
     const lc = String(sheet || '').toLowerCase()
     let changed = false
@@ -597,9 +511,6 @@ export function createPivotEngine() {
     _remap(sheet, null, mapRow)
   }
 
-  // Sheet operations, run alongside the other stores' (useSheetTabs extras).
-  // A pivot names the sheet it reads (sourceSheet) and the sheet it writes
-  // its table to (outputSheet).
   function renameSheet(oldName: string, newName: string) {
     let changed = false
     for (const p of Object.values(_pivots)) {
@@ -615,20 +526,16 @@ export function createPivotEngine() {
     if (changed) _notify()
   }
 
-  // A pivot whose output sheet is deleted goes with it.
   function deleteSheet(name: string) {
     const gone = Object.values(_pivots).filter((p) => p.outputSheet === name)
     for (const p of gone) delete _pivots[p.id]
     if (gone.length) _notify()
   }
 
-  // Returns true if the given sheet+cellId falls within any pivot's source range.
   function affectsPivot(sheetName: string) {
     return Object.values(_pivots).some((p) => p.sourceSheet === sheetName)
   }
 
-  // Strip the transient `_extent` render cache from each config so it's never
-  // persisted — a stale rectangle surviving reload/undo would mis-clear cells.
   function snapshot(): PivotSnapshot {
     const pivots: PivotSnapshot['pivots'] = {}
     for (const [id, p] of Object.entries(_pivots)) {
@@ -641,9 +548,6 @@ export function createPivotEngine() {
   function restore(data: PivotSnapshot | null | undefined) {
     if (!data) return
     _pivots = deepClone(data.pivots || {})
-    // Configs saved before anchors existed lack anchorRow/anchorCol; default
-    // them to A1. restore() bypasses add(), so it must default them itself.
-    // Use == null so a legitimately-stored 0 isn't re-defaulted.
     for (const p of Object.values(_pivots)) {
       if (p.anchorRow == null) p.anchorRow = 0
       if (p.anchorCol == null) p.anchorCol = 0

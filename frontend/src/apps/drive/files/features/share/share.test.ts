@@ -19,7 +19,6 @@ import { shareSections } from './shareModel'
 import { useShare } from './useShare'
 
 const NOW = new Date('2026-09-30T12:00:00')
-/** The server's RFC 3339 UTC form of the end of a day in this zone (Drive spec §11.3). */
 const endOfDay = (year: number, month: number, day: number) =>
   new Date(year, month - 1, day, 23, 59, 59).toISOString().replace('.000Z', 'Z')
 
@@ -61,7 +60,6 @@ interface Call {
   input: Record<string, unknown>
 }
 
-/** A fake server: answers by operation id and records every call. */
 function fakeServer(answer: (call: Call) => unknown) {
   const calls: Call[] = []
   const transport: Transport = {
@@ -226,7 +224,6 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
 
     expect(inFolder.owner).toEqual(owner)
     expect(inFolder.people.map((row) => row.grant.principal)).toEqual(['asha@example.com'])
-    // The root held only the owner's grant, so it folds away.
     expect(inFolder.inherited.map((part) => part.title)).toEqual(['Launch'])
 
     const onRoot = shareSections({ grants: [ownGrant('root')], inherited: [], owner }, 'root', NOW)
@@ -443,7 +440,6 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
 
     expect(share.errors.get('asha@example.com')).toBe('That user does not exist')
     expect(reads).toBe(2)
-    // Nothing changed, so the opener has nothing to refresh.
     expect(share.changed.value).toBe(false)
   })
 
@@ -499,7 +495,7 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
     })
   })
 
-  it('sends a link to an outsider and notifies only users', async () => {
+  it('sends an outsider a link with the same access, and notifies only users', async () => {
     const server = fakeServer((call) =>
       call.id === 'node_get'
         ? node('folder')
@@ -510,15 +506,14 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
     const share = useShare('doc', { client: testClient(server.transport) })
     await share.load()
 
-    await share.sendLink('guest@example.com', 20)
-    await share.add(['asha@example.com', '$GROUP:Design team'], 40, true)
+    await share.add(['asha@example.com', '$GROUP:Design team'], 20, true, ['guest@example.com'])
 
     expect(
       server.calls.filter((call) => call.id === 'node_put_grant').map((call) => call.input),
     ).toEqual([
+      { node: 'doc', principal: 'asha@example.com', role: 20, notify: true },
+      { node: 'doc', principal: '$GROUP:Design team', role: 20 },
       { node: 'doc', principal: '$LINK', role: 20, send_to: 'guest@example.com' },
-      { node: 'doc', principal: 'asha@example.com', role: 40, notify: true },
-      { node: 'doc', principal: '$GROUP:Design team', role: 40 },
     ])
   })
 
@@ -616,15 +611,20 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
     winner: false,
   })
 
-  /**
-   * A node `doc` under `folder` under `root`, and a caller whose explanation is
-   * `rows`. `asked` records the role each confirm says the caller would keep.
-   */
-  function setup(local: DriveGrant[], rows: ExplainRow[], role = 50, source = 'grant') {
+  interface SetupOptions {
+    source?: string
+    personalRoot?: string
+  }
+
+  function setup(
+    local: DriveGrant[],
+    rows: ExplainRow[],
+    { source = 'grant', personalRoot }: SetupOptions = {},
+  ) {
     const server = fakeServer((call) => {
       if (call.id === 'node_get') return node('document')
       if (call.id === 'node_grants' && call.input.principal)
-        return { explain: { role, source, rows } }
+        return { explain: { role: 50, source, rows } }
       if (call.id === 'node_grants') return { grants: local, inherited: [] }
       if (call.id === 'node_delete_grant') return { count: 3 }
       return { grant: local[0] }
@@ -634,6 +634,9 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
     const share = useShare('doc', {
       client: testClient(server.transport),
       me: ME,
+      roots: personalRoot
+        ? { personal: { node: personalRoot, title: 'My files' }, organization: null }
+        : null,
       confirmLoss: async (after) => {
         asked.push(after)
         return answer
@@ -698,7 +701,7 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
   })
 
   it("does not ask Drive's own account, which holds every right", async () => {
-    const { share, asked } = setup([grant('$GENERAL', 10)], [], 50, 'system')
+    const { share, asked } = setup([grant('$GENERAL', 10)], [], { source: 'system' })
     await share.load()
 
     await share.setGeneral('$GENERAL', 20)
@@ -715,6 +718,41 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
     await share.setRole(share.sections.value!.people[1]!, 10)
     expect(asked).toHaveLength(0)
     expect(writes()).toHaveLength(1)
+  })
+
+  it('does not ask when the caller shares a file in their own Drive with everyone or a group', async () => {
+    const { share, asked, writes } = setup(
+      [],
+      [row('root', 0, ME, 50), row('root', 0, '$GROUP:Leads', 10)],
+      { personalRoot: 'root' },
+    )
+    await share.load()
+
+    await share.setGeneral('$GENERAL', 10)
+    await share.add(['$GROUP:Leads'], 20, false)
+    expect(asked).toEqual([])
+    expect(writes()).toHaveLength(2)
+  })
+
+  it('still asks before removing the group that gives the caller Manage in their own Drive', async () => {
+    const { share, asked, writes } = setup(
+      [grant('$GROUP:Leads', 50), grant('$GENERAL', 10)],
+      [row('doc', 2, '$GROUP:Leads', 50), row('doc', 2, '$GENERAL', 10)],
+      { personalRoot: 'root' },
+    )
+    await share.load()
+
+    await share.remove(share.sections.value!.people[0]!)
+    expect(asked).toEqual([10])
+    expect(writes()).toEqual([])
+  })
+
+  it('still asks when everyone at the org would lower the caller outside their own Drive', async () => {
+    const { share, asked } = setup([], [row('root', 0, ME, 50)], { personalRoot: 'elsewhere' })
+    await share.load()
+
+    await share.setGeneral('$GENERAL', 10)
+    expect(asked).toEqual([10])
   })
 
   it('keeps the org-wide expiry on a role change, and counts only the items inside', async () => {
@@ -737,7 +775,6 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
 
   it('drops what the page behind read only when a write takes away the caller’s own access', async () => {
     const invalidate = vi.spyOn(driveLinks, 'invalidateAccess')
-    /** Removes the caller's row; `loses` says whether the item is then gone for them. */
     const removeMine = async (loses: boolean) => {
       invalidate.mockClear()
       let removed = false
@@ -790,7 +827,6 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
 })
 
 describe('opening the share dialog fast', () => {
-  /** A server whose answers wait until the test releases them, to see what is asked in parallel. */
   function heldServer() {
     const asked: string[] = []
     const release = new Map<string, () => void>()

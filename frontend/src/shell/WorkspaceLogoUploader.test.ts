@@ -5,14 +5,12 @@ import { translationPlugin } from '@/platform/translation'
 
 import WorkspaceLogoUploader from './WorkspaceLogoUploader.vue'
 
-// Tests swap frappe-ui for a stub; this one needs its real uploader and upload request.
 vi.mock('frappe-ui', async () => ({
   FileUploader: (
     await import('../../../node_modules/frappe-ui/src/components/FileUploader/FileUploader.vue')
   ).default,
 }))
 
-/** Stands in for the browser's upload request, so a test can move it along by hand. */
 class FakeUpload {
   static last: FakeUpload | undefined
   upload = new EventTarget()

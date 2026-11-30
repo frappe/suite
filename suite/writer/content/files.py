@@ -14,9 +14,6 @@ import pycrdt
 BODY_FRAGMENT = "default"
 NODE_ATTRIBUTE = "data-node"
 MEDIA_ID = r"[A-Za-z0-9_-]{1,140}"
-# The embed URL Writer writes, the old Drive embed URL (`embed_name=`, relative or absolute), both with and
-# without the `suite.` prefix the standalone apps used, and the plain node attribute the Drive media route
-# uses. `suite.drive.patches.build.writer_bodies` keeps a copy, and the two must change together
 MEDIA_PATTERNS = (
     re.compile(rf"(?:suite\.)?writer\.api\.embed\.get\?id=({MEDIA_ID})"),
     re.compile(rf"(?:suite\.)?drive\.api\.embed\.get_file_content\?[^\"'<>\s]*?\bembed_name=({MEDIA_ID})"),
@@ -28,7 +25,6 @@ BARE_MEDIA_ID = re.compile(MEDIA_ID)
 def element_ids(element: pycrdt.XmlElement) -> set[str]:
     """Find the node ids the attributes of one element name."""
     found: set[str] = set()
-    # pycrdt types the view's `__iter__` as an Iterable, which mypy will not loop over
     for key, value in element.attributes.__iter__():
         if isinstance(value, str):
             found |= attribute_ids(key, value)

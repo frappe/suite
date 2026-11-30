@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { createSelection, jumpEdge } from './selection.js'
 
-// A 10 × 5 sheet (rows 0–9, cols 0–4).
 const setup = () =>
   createSelection({
     clamp: (r, c) => ({ r: Math.max(0, Math.min(9, r)), c: Math.max(0, Math.min(4, c)) }),
@@ -20,7 +19,7 @@ describe('selection', () => {
     s.moveTo(5, 3)
     s.extendTo(2, 1)
     expect(s.range()).toEqual({ r0: 2, c0: 1, r1: 5, c1: 3, mode: 'cell' })
-    expect(s.anchor).toEqual({ r: 5, c: 3 }) // the active cell stays put
+    expect(s.anchor).toEqual({ r: 5, c: 3 })
   })
 
   it('moveTo collapses to one cell and resets the mode', () => {
@@ -56,7 +55,6 @@ describe('selection', () => {
 })
 
 describe('jumpEdge (Ctrl/Cmd+Arrow)', () => {
-  // Column 0 has values in rows 2–5 and 8.
   const filled = new Set([2, 3, 4, 5, 8])
   const has = (r: number, c: number) => c === 0 && filled.has(r)
   const jump = (r: number, dr: number) => jumpEdge({ r, c: 0 }, dr, 0, has, 9, 4)

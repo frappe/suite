@@ -37,7 +37,6 @@ def audiences(rows: Iterable[Mapping]) -> dict[str, dict]:
 
 
 def _audience(chain: list[str], by_node: Mapping[str, list], members: Mapping[str, set[str]]) -> dict:
-    # Root first, so a grant nearer the node comes after one further up.
     grants = [grant for node in chain for grant in by_node.get(node, ())]
     depth = {node: index for index, node in enumerate(chain)}
     return {"kind": _kind(grants), "people": _people(grants, depth, members)}

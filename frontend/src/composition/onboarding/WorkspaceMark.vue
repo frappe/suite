@@ -1,4 +1,3 @@
-<!-- The workspace's logo, or its first letter on a dark tile when it has none. -->
 <script setup lang="ts">
 import { computed } from 'vue'
 

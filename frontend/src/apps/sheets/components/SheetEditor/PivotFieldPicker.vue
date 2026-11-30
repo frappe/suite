@@ -1,11 +1,7 @@
 <template>
-  <!-- frappe-ui Popover nests its layer inside the host Dialog's, so focus,
-       clicks and Escape stay with the picker while it is open. -->
   <Popover v-model:open="open" bare>
     <template #trigger>
       <div class="pfp-wrap">
-        <!-- Slot prop is `isOpen` (not `open`) to avoid colliding with the global
-             `window.open` function name in some Vue template-compiler edge cases. -->
         <slot :is-open="open" />
       </div>
     </template>
@@ -99,7 +95,6 @@ function moveHighlight(delta) {
   })
 }
 
-// The dialog counts open pickers; a picker removed while open still closes.
 onBeforeUnmount(() => {
   if (open.value) emit('closed')
 })
@@ -150,9 +145,6 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--ink-gray-9, #171717);
   padding: 0;
-  /* !important + multi-state selectors are necessary because Frappe UI's
-     global stylesheet adds a focus ring to every <input> by default; without
-     this we get a harsh blue outline inside our pale popover. */
   outline: none !important;
   box-shadow: none !important;
 }
@@ -170,11 +162,6 @@ onBeforeUnmount(() => {
 .pfp-list {
   overflow-y: auto;
   padding: 4px;
-  /* flex: 1 + min-height: 0 lets the list shrink when the popover container
-     is shorter than the natural content (e.g. opened near the dialog edge).
-     max-height caps the *expanded* state to 5 items so we never produce a
-     250-row mega-popover for sheets with 100+ columns. Each item is
-     ~28px (5+18+5) + 4px top padding ≈ 148px = 5 cleanly-visible rows. */
   flex: 1;
   min-height: 0;
   max-height: 148px;
@@ -211,8 +198,6 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-/* Thin, themed scrollbar — the system default is jarring against the
-   popover's tight padding. */
 .pfp-list::-webkit-scrollbar {
   width: 6px;
 }

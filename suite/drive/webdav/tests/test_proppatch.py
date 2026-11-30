@@ -34,6 +34,7 @@ from suite.drive.webdav.tests.utils import (
     personal_dav_root,
     raw_document_node,
     reset_dav_request,
+    restrict_owner,
 )
 from suite.drive.webdav.xmlutil import dav
 
@@ -64,8 +65,6 @@ SET_WIN32_MTIME = (
     b"</D:prop></D:set></D:propertyupdate>"
 )
 
-# A zone that is neither UTC nor a whole hour from it, so a stamp written in
-# the site's zone cannot be mistaken for one written in the process's.
 SITE_ZONE = ZoneInfo("Asia/Kolkata")
 
 
@@ -99,8 +98,6 @@ class TestWebDAVProppatch(IntegrationTestCase):
     def setUp(self):
         super().setUp()
         frappe.set_user("Administrator")
-        # One fresh folder per test. Nothing rolls back between tests in this
-        # class, and every case here counts the rows on one node.
         self.folder_title = f"PP-{frappe.generate_hash(length=6)}"
         self.folder = folder_node(OWNER, self.root, self.folder_title)
         self.file = file_node(OWNER, self.folder, "target.txt", b"props")
@@ -110,8 +107,6 @@ class TestWebDAVProppatch(IntegrationTestCase):
     def tearDown(self):
         frappe.set_user("Administrator")
         reset_dav_request()
-        # `drop_nodes` does not know about the DAV property table, so the rows
-        # this suite writes are removed by id first.
         frappe.db.delete("Drive DAV Property", {"entity": ["in", self.created]})
         drop_nodes(self.created)
         super().tearDown()
@@ -129,10 +124,6 @@ class TestWebDAVProppatch(IntegrationTestCase):
     def _resolve(self, *segments: str):
         pathmap.reset_memo()
         return pathmap.resolve(list(segments), OWNER).node
-
-    # ----------------------------------------------------------------------
-    # Storing, reading back, and removing
-    # ----------------------------------------------------------------------
 
     def test_set_read_back_and_remove_a_dead_property(self):
         """§4.4: what a client PROPPATCHes is what the next PROPFIND reports.
@@ -152,7 +143,6 @@ class TestWebDAVProppatch(IntegrationTestCase):
 
         self._proppatch(REMOVE_CUSTOM)
         self.assertEqual(deadprops.count(self.file.name), 0)
-        # a property that is gone is reported as 404 for that property alone
         propstat = self._propfind(ASK_COLOR).find(f"{dav('response')}/{dav('propstat')}")
         self.assertIn("404", propstat.find(dav("status")).text)
 
@@ -192,10 +182,6 @@ class TestWebDAVProppatch(IntegrationTestCase):
         self.assertTrue(frappe.db.exists("Drive Node", entity))
         self.assertEqual(deadprops.get_dead_props([entity])[entity][COLOR].text, "indigo")
 
-    # ----------------------------------------------------------------------
-    # §12.1 authorization
-    # ----------------------------------------------------------------------
-
     def test_a_reader_cannot_proppatch(self):
         """§12.1: PROPPATCH takes EDIT, so READ alone is refused with 403.
 
@@ -205,7 +191,7 @@ class TestWebDAVProppatch(IntegrationTestCase):
         identity tier (§5.1), so the node answers READ while the folder above
         it stays MANAGE.
         """
-        grant(self.file.name, "$GENERAL", READ, node_principals(OWNER))
+        restrict_owner(self.file.name, READ)
         with self.assertRaises(DriveForbidden) as caught:
             self._proppatch(SET_CUSTOM)
         self.assertEqual(map_exception(caught.exception).status, 403)
@@ -218,7 +204,7 @@ class TestWebDAVProppatch(IntegrationTestCase):
         answer covers a path that is not in the caller's mount at all, which is
         every path in another user's root.
         """
-        grant(self.file.name, "$GENERAL", NONE, node_principals(OWNER))
+        restrict_owner(self.file.name, NONE)
         with self.assertRaises(DriveNotFound) as caught:
             self._proppatch(SET_CUSTOM)
         self.assertEqual(map_exception(caught.exception).status, 404)
@@ -240,10 +226,6 @@ class TestWebDAVProppatch(IntegrationTestCase):
     def test_a_missing_resource_is_404(self):
         with self.assertRaises(NotFoundError):
             self._proppatch(SET_CUSTOM, path=f"/dav/{self.folder_title}/ghost.txt")
-
-    # ----------------------------------------------------------------------
-    # The per-entity property cap
-    # ----------------------------------------------------------------------
 
     def _fill_to_cap(self) -> None:
         """Store exactly MAX_PROPS_PER_ENTITY dead properties on the file."""
@@ -298,10 +280,6 @@ class TestWebDAVProppatch(IntegrationTestCase):
         parsed = multistatus(self._proppatch(SET_CUSTOM))
         self.assertEqual(prop_statuses(parsed)[COLOR], "HTTP/1.1 507 Insufficient Storage")
 
-    # ----------------------------------------------------------------------
-    # §9.2 atomicity
-    # ----------------------------------------------------------------------
-
     def test_a_protected_property_is_refused_and_the_request_applies_nothing(self):
         """RFC 4918 §9.2: the failing property reports its own status, every
         other instruction reports 424, and none of them is applied.
@@ -325,15 +303,10 @@ class TestWebDAVProppatch(IntegrationTestCase):
         self.assertEqual(statuses["{urn:z}ok"], "HTTP/1.1 424 Failed Dependency")
         self.assertEqual(statuses[COLOR], "HTTP/1.1 424 Failed Dependency")
 
-        # the set did not land and the remove did not run
         props = deadprops.get_dead_props([self.file.name])[self.file.name]
         self.assertEqual(deadprops.count(self.file.name), 1)
         self.assertEqual(props[COLOR].text, "indigo")
         self.assertNotIn("{urn:z}ok", props)
-
-    # ----------------------------------------------------------------------
-    # §8.11 the Windows mtime
-    # ----------------------------------------------------------------------
 
     def test_win32_mtime_is_stamped_in_the_site_zone(self):
         """§8.11: the client's mtime lands in `Drive Node.content_modified`.
@@ -356,8 +329,6 @@ class TestWebDAVProppatch(IntegrationTestCase):
             )
             sent = parse_date(WIN32_DATE)
             self.assertEqual(stored, sent.astimezone(SITE_ZONE).replace(tzinfo=None))
-            # the site zone is offset from UTC, so the naive UTC clock time is
-            # a different value and this pins which of the two was written
             self.assertNotEqual(stored, sent.replace(tzinfo=None))
             self.assertEqual(rfc1123(stored), WIN32_DATE)
 
@@ -365,10 +336,6 @@ class TestWebDAVProppatch(IntegrationTestCase):
             self.assertEqual(prop.find(dav("getlastmodified")).text, WIN32_DATE)
 
         self.assertEqual(deadprops.count(self.file.name), 1)
-
-    # ----------------------------------------------------------------------
-    # What MOVE, COPY, and purge do to the rows
-    # ----------------------------------------------------------------------
 
     def test_dead_properties_follow_a_move(self):
         """The rows are keyed by node id, and MOVE keeps the id."""
@@ -423,7 +390,6 @@ class TestWebDAVProppatch(IntegrationTestCase):
         cloned = deadprops.get_dead_props([copied_folder.name, copied_inner.name])
         self.assertEqual(cloned[copied_folder.name][COLOR].text, "indigo")
         self.assertEqual(cloned[copied_inner.name][COLOR].text, "crimson")
-        # the source keeps its own rows
         self.assertEqual(deadprops.count(sub), 1)
 
     def test_purge_cascades_dead_properties(self):

@@ -34,7 +34,6 @@ from suite.utils.dt import get_utc_now, parse_iso_datetime
 from suite.utils.user import is_system_manager
 from suite.utils.validation import JSONList
 
-# Renew push subscriptions that expire within this many days of the scheduled run.
 RENEW_THRESHOLD_DAYS = 3
 
 
@@ -262,8 +261,6 @@ def _heal_push_subscription(user: str, subscriptions: list[dict]) -> list[str]:
         else:
             expired_ids.append(subscription["id"])
 
-    # Converge on one live subscription: a duplicate (say a manual creation landing next
-    # to a healing run's) would otherwise ride the daily renewal forever.
     surplus_ids = []
     if len(live) > 1:
         live.sort(key=_subscription_longevity, reverse=True)
@@ -354,13 +351,7 @@ def _add_push_subscription(
     )
 
     try:
-        # A healing run holds the lock for a couple of JMAP round trips; 10 seconds is
-        # generous. On timeout, surface a retryable message instead of the raw lock error
-        # (which advises deleting the lock file) after a 30 second modal hang.
         with filelock(f"ensure_push_subscription_{user}", timeout=10):
-            # Healing may have created the site's subscription while this request waited
-            # on the lock, or one may simply already exist: the default creation is
-            # idempotent and returns the live subscription instead of adding a duplicate.
             if is_site_default and (existing_id := _live_site_subscription_id(user, ignore_permissions)):
                 return existing_id
 
@@ -386,8 +377,6 @@ def _create_push_subscription(
 
     site_device_client_id = get_site_device_client_id(user)
     if not device_client_id:
-        # The deterministic site id marks the site's own subscription for healing; a custom
-        # creation must not wear it, or healing would prune one of the two as a duplicate.
         device_client_id = site_device_client_id if not url and not types else str(uuid7())
     elif device_client_id == site_device_client_id and (url or types):
         frappe.throw(
@@ -417,7 +406,6 @@ def _create_push_subscription(
     creation = {
         "deviceClientId": device_client_id,
         "url": url,
-        # None values go out as null: null keys means no encryption, null types means all types.
         "keys": get_push_subscription_keys(),
         "types": types,
     }
@@ -502,8 +490,6 @@ def renew_push_subscription(user: str, id: str) -> None:
 
     title = _("Push Subscription Renewal Error")
     try:
-        # A bare {"expires": null} renewal makes the server bump the subscription to its
-        # maximum lifetime.
         result = _set_subscriptions(user, update={id: {"expires": None}})
     except MethodError as e:
         frappe.throw(format_method_error(e), title=title)
@@ -561,8 +547,6 @@ def renew_expiring_push_subscriptions() -> None:
                     _("Failed to renew push subscriptions for user {0}:<br>{1}").format(user, errors),
                 )
         except LockTimeoutError:
-            # Another process is healing this user right now; today's renewal scan can
-            # wait for tomorrow's run, the threshold leaves days of headroom.
             continue
         except Exception as e:
             log_mail_error(
@@ -580,7 +564,6 @@ def delete_push_subscriptions(user: str, ids: list[str]) -> None:
     try:
         result = _set_subscriptions(user, destroy=ids)
     except MethodError as e:
-        # The chunks before the refused one are applied: say what was deleted, not only what failed.
         applied = getattr(e, "applied", None) or SetResult()
         messages = [format_method_error(e), *_not_destroyed_messages(applied)]
         if applied.destroyed:
@@ -592,9 +575,6 @@ def delete_push_subscriptions(user: str, ids: list[str]) -> None:
             )
         frappe.throw("<br>".join(messages), title=_("Push Subscription Deletion Error"))
     except MailServerUnavailableError as e:
-        # An outage is the frontend's to report, which it does by this exception's type - unless
-        # chunks before it were applied: only a message of ours can say that, and whether the
-        # chunk the outage met may have been applied too.
         applied = getattr(e, "applied", None) or SetResult()
         if not (applied.destroyed or applied.not_destroyed):
             raise
@@ -682,8 +662,6 @@ def format_push_subscription(user: str, push_subscription: dict) -> dict:
         "id": push_subscription["id"],
         "name": f"{user}|{push_subscription['id']}",
         "device_client_id": push_subscription["deviceClientId"],
-        # The mail server knows a subscription only by ids; this site's own is the one wearing the id
-        # it derives for the user, which is what lets the list name it rather than show a bare id.
         "this_site": push_subscription["deviceClientId"] == get_site_device_client_id(user),
         "expires": expires,
         "types": json.dumps(types, indent=4),

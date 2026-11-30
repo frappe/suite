@@ -1,26 +1,4 @@
-// Diff-and-record helper for cell-edit paths. Extracted from
-// SheetEditor/index.vue so the contract is testable in isolation:
-// the editor used to bury it as a closure inside a 4000-line file
-// where the only way to verify behaviour was to mount the whole
-// component.
-//
-// Usage:
-//   const { pushEditOp } = useEditOps({ currentSheet, history,
-//                                       syncFlags, isDirty, refitRowsFor })
-//
-// Caller pattern (per edit path — fill, dropdown pick, checkbox):
-//   1) read `beforeMap = { id: oldInput, … }` BEFORE the writes
-//   2) write `afterMap = { id: newInput, … }` (one command)
-//   3) `pushEditOp(sheetName, beforeMap, afterMap, 'Edit cell')`
-//
-// pushEditOp keeps only the cells whose input changed, refits the rows
-// they wrap in (heights ride the op as beforeRowH / afterRowH, so undo
-// restores them; same as paste and fill), ends the action with
-// history.pushOp, and flips the dirty flag. Returns the op (or null when no cells
-// actually changed) so callers can chain logic off the diff.
-
 export function useEditOps({ currentSheet, history, syncFlags, isDirty, refitRowsFor }) {
-  // `extra` adds fields to the op (sort adds beforeFormats / afterFormats).
   function pushEditOp(sheetName, beforeMap, afterMap, summary = '', extra = {}) {
     if (!beforeMap || !afterMap) return null
     const sn = sheetName || currentSheet.value

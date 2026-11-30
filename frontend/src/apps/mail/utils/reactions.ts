@@ -3,21 +3,12 @@ import type { MailReaction } from '@/apps/mail/types'
 export interface ReactionGroup {
   emoji: string
   count: number
-  /** Whether the reader is one of the people in this group. */
   mine: boolean
-  /** Everyone who reacted with this emoji, reader first, for the chip's tooltip. */
   who: string
 }
 
-/** ❤ and ❤️ differ only in how they ask to be drawn, so they are one chip. */
-const emojiKey = (emoji: string) => emoji.replaceAll('️', '')
+export const emojiKey = (emoji: string) => emoji.replaceAll('️', '')
 
-/**
- * The reactions on one message, as the chips a reader counts.
- *
- * What arrives from the server is one entry per person and emoji; what a reader wants is one chip
- * per emoji with a count. The reader's own reaction is named "You" and put first in the tooltip.
- */
 export function groupReactions(
   reactions: MailReaction[] | undefined,
   ownEmails: Set<string>,
@@ -33,7 +24,6 @@ export function groupReactions(
       group.mine = true
       group.names.unshift(t('You'))
     } else {
-      // Named by address when there is no display name, so a chip never reads as nobody.
       group.names.push(reaction.from_name || reaction.from_email || t('Someone'))
     }
 
@@ -48,7 +38,6 @@ export function groupReactions(
   }))
 }
 
-/** Whether the reader has already reacted to a message with this emoji. */
 export function hasReacted(
   reactions: MailReaction[] | undefined,
   emoji: string,

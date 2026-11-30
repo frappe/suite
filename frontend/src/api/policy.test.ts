@@ -1,4 +1,3 @@
-/** A catalog cannot ship a mutation without an owner decision about its readers. */
 import { describe, expect, it } from 'vitest'
 
 import { api } from '@/api'
@@ -34,8 +33,7 @@ function operations(value: unknown): Operation[] {
     if ((value.kind !== 'query' && value.kind !== 'mutation') || typeof value.id !== 'string') {
       throw new Error('Invalid generated operation reference')
     }
-    // SAFETY: The only caller walks the generated api registry, whose remaining
-    // descriptor fields are checked by contract generation; kind/id identify its leaves.
+    // SAFETY: The only caller walks the generated api registry, whose remaining descriptor fields are checked by contract generation; kind/id identify its leaves.
     return [value as Operation]
   }
   return Object.values(value).flatMap(operations)

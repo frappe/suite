@@ -81,9 +81,6 @@ def _templates_folder() -> str:
 
 
 def _administrator_root() -> str:
-    # Below the facade: `drive.ensure_personal_root` answers None for
-    # Administrator, and §8.10 places shipped templates in Administrator's
-    # Personal root. Build (`patches/build/templates.py`) makes the same root.
     from suite.drive._core.roots import PERSONAL, create_root
 
     return create_root(kind=PERSONAL, title="My Drive", user=ADMINISTRATOR).name
@@ -102,9 +99,6 @@ def _seed(folder: str, title: str) -> str:
 
 
 def _grant_general_read(node: str) -> None:
-    # Below the facade: `suite.drive` exposes no grant workflow. The grant sits
-    # on the deck, not the folder, as §8.10 and Build both place it, so the
-    # folder itself is nobody's shared item.
     from suite.drive._core.access import grant
     from suite.drive.framework import principals_for_request
 

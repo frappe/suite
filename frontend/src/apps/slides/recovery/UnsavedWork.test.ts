@@ -16,7 +16,6 @@ vi.mock('@/apps/drive', async (original) => ({
 }))
 vi.mock('@/apps/slides', () => ({ slidesDocument: { contentDoctype: 'Presentation' } }))
 vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' }))
-// the menu's choices as plain buttons, and every confirm agreed to
 const toastError = vi.hoisted(() => vi.fn())
 vi.mock('@/platform/feedback', async (original) => ({
   ...(await original<typeof import('@/platform/feedback')>()),
@@ -104,7 +103,6 @@ describe("Slides' recovery copies on Drive's page", () => {
   it("says a copy couldn't be discarded when the device is too full to mark it, and lists it still", async () => {
     query.mockResolvedValue([])
     document.cookie = 'user_id=me%40example.com'
-    // a copy in the older single list, which only a mark can hide
     localStorage.setItem(
       'suite:slides-recovery:me@example.com:node-plan',
       JSON.stringify([{ savedAt: '2026-09-30T10:00:00.000Z', slides: [{ name: 'row-1' }] }]),

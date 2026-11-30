@@ -2,11 +2,9 @@ import { DRIVE_ROLES, formatDriveBytes, type DriveNotification } from '@/apps/dr
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 
-/** A notification about somebody's action on an item, as opposed to one about the reader's own download. */
 type ActivityNotification = Extract<DriveNotification, { activity: unknown }>
 type Action = ActivityNotification['activity']['action']
 
-/** A run of a notification's sentence; the person and the item are `strong`. */
 export type SentencePart = { text: string; strong: boolean }
 
 type Sentence = (
@@ -16,9 +14,6 @@ type Sentence = (
   reader: string | undefined,
 ) => SentencePart[]
 
-// Every action has a sentence. A new server action fails the typecheck here, and
-// the response validator refuses an action it does not know, so the bell never
-// shows a raw action word. `{0}` is the person and `{1}` the item.
 const SENTENCES: Record<Action, Sentence> = {
   create: (actor, title) => parts(__('{0} created {1}'), [actor, title]),
   rename: (actor, title) => parts(__('{0} renamed {1}'), [actor, title]),
@@ -44,7 +39,6 @@ const SENTENCES: Record<Action, Sentence> = {
   share_remove: (actor, title) => removed(actor, title),
 }
 
-// Whole sentences per role, so a translation can order them as its language needs.
 const SHARED = new Map<string, () => string>(
   Object.entries({
     [DRIVE_ROLES.read]: () => __('{0} shared {1} with you to view'),
@@ -64,11 +58,11 @@ const ACCESS_GIVEN = new Map<string, () => string>(
   }),
 )
 
-/** Who did what to which item, or what became of the reader's download, with the names marked. */
 export function notificationParts(
   notification: DriveNotification,
   reader?: string,
 ): SentencePart[] {
+  if ('message' in notification) return [{ text: notification.message.subject, strong: false }]
   if ('download' in notification) {
     const { title, status } = notification.download
     if (status === 'Failed') return parts(__('Could not prepare {0}'), [title])
@@ -80,25 +74,23 @@ export function notificationParts(
   return sentence(notification.actor.full_name, notification.node_title, notification, reader)
 }
 
-/** One plain sentence for the reader: who did what to which item, or what became of their download. */
 export function notificationSentence(notification: DriveNotification, reader?: string): string {
   return notificationParts(notification, reader)
     .map((part) => part.text)
     .join('')
 }
 
-/** The comment a mention quotes, why a download failed, a ready zip's size and expiry, or null. */
 export function notificationExcerpt(
   notification: DriveNotification,
   now = new Date(),
 ): string | null {
+  if ('message' in notification) return notification.message.detail
   if ('download' in notification) return downloadDetails(notification.download, now)
   if (notification.activity.action !== 'comment') return null
   const excerpt = notification.activity.detail.excerpt
   return typeof excerpt === 'string' && excerpt.trim() ? excerpt : null
 }
 
-/** When the notification arrived, or when its activity happened if the row has no stamp. */
 export function notificationAt(notification: DriveNotification): string | null {
   return notification.creation || ('activity' in notification ? notification.activity.at : null)
 }
@@ -122,7 +114,6 @@ export function notificationTime(value: string | null | undefined, now = new Dat
 
 type DownloadNotice = Extract<DriveNotification, { download: unknown }>['download']
 
-/** The list may be older than the expiry, so a Ready row past it counts as expired here. */
 export function isDownloadExpired(download: DownloadNotice, now = new Date()): boolean {
   return !!download.expires_at && new Date(download.expires_at).getTime() <= now.getTime()
 }
@@ -145,7 +136,6 @@ function removed(actor: string, title: string): SentencePart[] {
   return parts(__('{0} removed your access to {1}'), [actor, title])
 }
 
-/** Splits a translated sentence at its `{n}` slots, marking the names that fill them. */
 function parts(sentence: string, names: string[]): SentencePart[] {
   return sentence
     .split(/(\{\d+\})/)

@@ -33,7 +33,6 @@ from suite.utils import user_context
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.user import is_suite_admin, is_system_manager
 
-# SRV service label -> (protocol, connection security). See RFC 6186.
 _SRV_SERVICE_MAP = {
     "_submissions": ("SMTP", "SSL/TLS"),
     "_submission": ("SMTP", "STARTTLS"),
@@ -74,8 +73,6 @@ def signup(username: str, domain: str, email: str) -> str:
         account_request.account = f"{username}@{domain}"
         account_request.backup_email = email
         account_request.send_invite = 0
-        # The insert runs elevated, so mark the request as self-serve: an empty
-        # invited_by is what distinguishes a self-signup from an admin invite.
         account_request.flags.self_signup = True
         account_request.insert(ignore_permissions=True)
 
@@ -184,9 +181,6 @@ def create_account(
     account_request.save(ignore_permissions=True)
 
     if account_request.account:
-        # Account setup (JMAP account sync, archive mailbox, sieve) resolves ownership
-        # against the session user, which is Guest on this endpoint — run it elevated,
-        # same as signup().
         from suite.mail.directory import get_account_metadata
 
         options = get_account_metadata()
@@ -251,6 +245,7 @@ def get_user_info() -> dict | None:
             USER_SETTINGS.group_by_date,
             USER_SETTINGS.show_reading_pane,
             USER_SETTINGS.undo_send_period,
+            USER_SETTINGS.all_mail_tab,
             USER_SETTINGS.name.as_("user_settings"),
         )
         .where(USER.name == user)
@@ -261,34 +256,21 @@ def get_user_info() -> dict | None:
 
     data = result[0]
 
-    # The APIs speak UTC, so the interface needs a zone to render those timestamps in. The User's own
-    # choice wins; sites that never set one fall back to the system zone. The system zone is sent
-    # separately: plain DB datetime fields (e.g. the exchange doctypes) arrive as naive strings in
-    # that zone, and the interface needs it to read them correctly.
     data.time_zone = data.time_zone or get_system_timezone()
     data.system_time_zone = get_system_timezone()
 
     data.is_suite_admin = is_suite_admin(user)
     data.is_system_manager = is_system_manager(user)
     data.is_jmap_configured = can_use_mail(user)
-    # The compose UI refuses a larger attachment before it uploads it.
     data.max_attachment_size = MAX_ATTACHMENT_SIZE
-    # Whether mail is being sorted into categories, and so whether the lists offer them as filters.
     data.email_classification = classification.is_enabled()
-    # Whether the Inbox is split, and its tabs for when it is: kept apart, so the choice of tabs
-    # survives the split being turned off.
     split, chosen = classification.chosen_tabs(user)
     data.split_inbox = int(split)
     data.inbox_tabs = [tab.value for tab in chosen]
-    # The Admin Dashboard is offered only on a site connected to a Suite Cloud, and only admins
-    # are told whether it is.
     data.is_suite_cloud_configured = (
         data.is_suite_admin or data.is_system_manager
     ) and is_suite_cloud_configured()
     data.accounts = frappe.db.get_all("User Account", {"user": user}, ["account"])
-    # An account shared with the user is personal to its owner, not to them; see
-    # pick_personal_account. And each app lists only the accounts with something for the user
-    # in it (get_account_apps) — the rest stay linked, for what is shared from them.
     personal = get_user_personal_jmap_account(user) if data.is_jmap_configured else None
     apps = get_account_apps(user) if data.is_jmap_configured else {}
 
@@ -351,7 +333,7 @@ def get_mail_client_config() -> list[dict]:
             for row in settings.mail_client_configurations
         ]
 
-    if is_suite_cloud_configured():  # the DNS records are Suite Cloud's to tell
+    if is_suite_cloud_configured():
         return _get_client_config_from_dns()
 
     return []
@@ -399,8 +381,6 @@ def _get_client_config_from_dns() -> list[dict]:
 
         config = []
 
-        # Every domain of the site points at the same cluster, so their SRV records resolve to
-        # identical client endpoints. Any one domain's records are enough.
         records = get_client().call("mail.domains.get_dns_records", domain=domains[0]["domain"])["records"]
 
         for record in records:
@@ -464,8 +444,6 @@ def send_reset_password_link(user: str) -> None:
     addresses have accounts.
     """
 
-    # Only an admin resetting somebody else's password is an administrative act; this same endpoint
-    # backs the public "forgot password" form, and a user asking for their own link is not audited.
     if frappe.session.user != user:
         log_admin_action("send reset password link", user)
 
@@ -604,7 +582,6 @@ def normalize_calendar_filter(filter: dict) -> dict:
         normalized["title"] = title
     if in_calendar := filter.get("inCalendar"):
         normalized["inCalendar"] = in_calendar
-    # The API listens UTC: a naive filter value is read as UTC, not system time.
     for key in ("after", "before"):
         if value := filter.get(key):
             normalized[key] = normalize_utc_z(value)
@@ -685,10 +662,6 @@ def is_push_notification_relay_enabled() -> bool:
 def get_quota(account: str) -> dict:
     """Return quota usage for the user"""
 
-    # The Quota rows are read straight out of the local table, which bypasses permissions,
-    # and this endpoint never reaches a JMAP service that would resolve ownership on the
-    # way — so the account has to be established as the caller's here. Same omission as
-    # get_mailboxes had.
     is_jmap_account_belongs_to_user(account, raise_exception=True)
 
     result = {

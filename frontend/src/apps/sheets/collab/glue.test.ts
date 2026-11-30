@@ -19,11 +19,8 @@ import {
   type Tab,
 } from './test-tabs'
 
-// Each test drives real IronCalc workbooks through several round trips: ~2 s
-// locally, more on CI runners (vitest's 5 s default timed out there).
 const GLUE_TIMEOUT = 30_000
 
-// Both tabs hold the same cells and the same side stores.
 async function expectConverged(a: Tab, b: Tab) {
   expect(await inputs(b)).toEqual(await inputs(a))
   expect(await displays(b)).toEqual(await displays(a))
@@ -32,20 +29,16 @@ async function expectConverged(a: Tab, b: Tab) {
 }
 
 describe('glue: cells', { timeout: GLUE_TIMEOUT }, () => {
-  it("a tab's typing reaches the other tab, which recalculates", async () => {
+  it('writes inputs to the doc and sends them to the other tab, which recalculates', async () => {
     const [a, b] = await twoTabs()
     await type(a, 'Sheet1', 'B4', '500')
     await type(a, 'Sheet1', 'C1', '=B4*2')
+    expect([...roots(a.doc).inputs.values()]).toEqual(['500', '=B4*2'])
+
     await sync(a, b)
+
     expect(await inputs(b)).toEqual({ 'Sheet1!B4': '500', 'Sheet1!C1': '=B4*2' })
     expect((await displays(b))['Sheet1!C1']).toBe('1000')
-  })
-
-  it('writes typed inputs to the doc by row and column id, never results', async () => {
-    const [a] = await twoTabs()
-    await type(a, 'Sheet1', 'A2', '=1+1')
-    const values = [...roots(a.doc).inputs.values()]
-    expect(values).toEqual(['=1+1'])
   })
 
   it('one user action is one doc update', async () => {
@@ -135,7 +128,6 @@ describe('glue: cells', { timeout: GLUE_TIMEOUT }, () => {
     })
     await a.glue.commit()
     await sync(a, b)
-    // A rebuild: the extent is render state, so the pivot store reads unchanged.
     a.stores.pivot.setExtent(id, { r0: 0, c0: 4, r1: 2, c1: 5 })
     a.stores.formats.applyToRange(['E1', 'F1', 'E3', 'F3'], { bold: true }, 'Sheet1')
     await type(a, 'Sheet1', 'A1', 'next action')
@@ -151,13 +143,10 @@ describe('glue: cells', { timeout: GLUE_TIMEOUT }, () => {
     await sync(a, b)
     a.glue.dispatch(cmd('insertRows', { sheet: 'Sheet1', row: 1, count: 1 }))
     await a.glue.commit()
-    // B types into A2 by position while A's insert is on its way: B's own
-    // command is not committed when the insert arrives, so the insert waits.
     b.glue.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 1, col: 2, input: 'next to top' }))
     for (const m of a.outbox.splice(0)) b.glue.receive(m)
     await b.glue.commit()
     await sync(a, b)
-    // B typed next to "top" (row 1 on B's screen) before it saw the insert.
     expect(await inputs(a)).toEqual({ 'Sheet1!A2': 'top', 'Sheet1!B2': 'next to top' })
     await expectConverged(a, b)
   })
@@ -185,7 +174,6 @@ describe('glue: rows, columns and sheets', { timeout: GLUE_TIMEOUT }, () => {
   })
 
   it('an insert rewrites every formula in the doc, however many the sheet holds', async () => {
-    // More formulas than Find & Replace lists (MAX_FIND_RESULTS, 10,000).
     const rows = 12_000
     const a = await openTab('A')
     const formulas = []
@@ -255,13 +243,11 @@ describe('glue: rows, columns and sheets', { timeout: GLUE_TIMEOUT }, () => {
     const c = await openTab('C', a.doc)
     await type(a, 'Sheet1', 'A2', 'x')
     await sync(a, b, c)
-    await type(c, 'Sheet1', 'A5', 'from C') // C grows the row list to 5
+    await type(c, 'Sheet1', 'A5', 'from C')
     for (const m of c.outbox.splice(0)) b.glue.receive(m)
     await b.glue.settled()
-    // B moves row 2 below C's new rows: its update depends on C's.
     b.glue.dispatch(cmd('moveRows', { sheet: 'Sheet1', row: 2, count: 1, delta: 4 }))
     await b.glue.commit()
-    // A gets B's update first: the row's delete applies, its re-insert waits for C's.
     for (const m of b.outbox.splice(0)) a.glue.receive(m)
     await a.glue.settled()
     a.glue.receive(Y.encodeStateAsUpdate(c.doc))
@@ -387,7 +373,6 @@ describe('glue: side stores', { timeout: GLUE_TIMEOUT }, () => {
     await a.glue.commit()
     await sync(a, b)
     b.glue.dispatch(cmd('insertRows', { sheet: 'Sheet1', row: 1, count: 2 }))
-    // The editor remaps its stores on an insert (engine/ref-remap.ts); here by hand.
     b.stores.formats.restore({ Sheet1: { cells: { A5: { fill: '#ff0' } }, rows: {}, cols: {} } })
     await b.glue.commit()
     await sync(a, b)
@@ -433,8 +418,8 @@ describe('glue: load', { timeout: GLUE_TIMEOUT }, () => {
     const c = { client: await newClient(), stores: makeStores() }
     const glue = createGlue({ doc, ...c })
     await type(a, 'Sheet1', 'A2', 'during')
-    const loading = glue.load() // builds IronCalc from the doc as it is now…
-    for (const m of a.outbox.splice(0)) glue.receive(m) // …while A's next edit arrives
+    const loading = glue.load()
+    for (const m of a.outbox.splice(0)) glue.receive(m)
     await loading
     await glue.settled()
     expect(await inputs({ ...c, doc, glue, name: 'C', outbox: [] })).toEqual({

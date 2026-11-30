@@ -2,8 +2,6 @@ import { type APIRequestContext, type Page, expect, test } from "@playwright/tes
 
 import { adminApi, createFolder, purge, roots, runTag, type DriveNode } from "../../helpers/drive";
 
-/** Ticket 006: 60-row windows, opaque cursors and infinite loading. */
-
 test.describe.configure({ mode: "serial" });
 
 const TOTAL = 65;
@@ -30,7 +28,6 @@ test.afterAll(async () => {
 	await api.dispose();
 });
 
-/** Hold the first cursor response so the 60-row window is observable even on a fast load. */
 async function openFirstWindow(page: Page): Promise<() => void> {
 	let release!: () => void;
 	const held = new Promise<void>((resolve) => { release = resolve; });
@@ -72,8 +69,6 @@ test("changing the sort restarts the listing without a cursor", async ({ page })
 	await expect(rows.first()).toContainText("row-065");
 });
 
-// The walk stops at the first failed window (fixed here). Before the fix it
-// retried the same cursor at 46 requests per 5 seconds.
 test("a failed next window keeps the loaded rows and offers a retry", async ({ page }) => {
 	const rows = page.locator("[data-node]");
 	let failed = 0;
@@ -96,13 +91,14 @@ test("a failed next window keeps the loaded rows and offers a retry", async ({ p
 	await expect(failure, `failed next-window requests so far: ${failed}`).toBeVisible();
 	await expect(rows).toHaveCount(60);
 
-	// Bring the explicit retry into view while requests still fail.
 	const retry = failure.getByRole("button", { name: "Retry" });
-	await retry.scrollIntoViewIfNeeded();
-	await expect(retry).toBeInViewport();
+	await expect(retry).toBeVisible();
 	failing = false;
-	const nextWindow = page.waitForResponse((response) => /\/children\?.*cursor=/.test(response.url()) && response.ok());
-	await retry.click();
-	await nextWindow;
+	await Promise.all([
+		page.waitForResponse((response) => /\/children\?.*cursor=/.test(response.url()) && response.ok()),
+		retry.click(),
+	]);
 	await expect(rows).toHaveCount(TOTAL, { timeout: 20_000 });
+	await expect(page.getByText("row-065", { exact: true })).toBeVisible();
+	await expect(failure).toBeHidden();
 });

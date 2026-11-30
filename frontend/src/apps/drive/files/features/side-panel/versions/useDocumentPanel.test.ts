@@ -9,7 +9,6 @@ import { useDocumentPanel } from './useDocumentPanel'
 
 vi.mock('frappe-ui', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-// A Drive session that records the versions taken
 function versionsSession() {
   const taken: [string | undefined, string | undefined][] = []
   const session = fromPartial<Pick<DocumentSession, 'comments' | 'versions'>>({
@@ -61,7 +60,6 @@ describe('saving a named version', () => {
   })
 })
 
-// A Drive session listing an automatic and a named version, whose renames go in or are refused
 function renamingSession(refusal?: string) {
   const sent: [string, Parameters<DocumentSession['versions']['update']>[1]][] = []
   const rows = [

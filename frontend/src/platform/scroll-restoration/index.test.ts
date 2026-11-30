@@ -14,7 +14,6 @@ vi.mock('frappe-ui', async () => {
   return { shellScrollContainer: (shell.scroller = ref<HTMLElement | null>(null)) }
 })
 
-/** A scroll box that clamps like a browser: it cannot scroll past its content. */
 function scrollBox(contentHeight: number) {
   const el = document.createElement('div')
   const box = { el, contentHeight, clientHeight: 500 }
@@ -85,7 +84,6 @@ describe('scroll restoration', () => {
     await frame()
     expect(box.el.scrollTop).toBe(600)
 
-    // The same folder, reached by a new click, is a new entry with its own position.
     await back()
     await router.push('/drive/f/reports')
     await frame()
@@ -109,7 +107,7 @@ describe('scroll restoration', () => {
 
     box.el.scrollTop = 900
     await router.push('/drive/f/reports')
-    box.contentHeight = 200 // the listing shows a loading state
+    box.contentHeight = 200
     await back()
 
     const seen: number[] = []
@@ -117,7 +115,7 @@ describe('scroll restoration', () => {
       await frame()
       seen.push(box.el.scrollTop)
     }
-    box.contentHeight = 3000 // the rows arrive
+    box.contentHeight = 3000
     await frame()
     await frame()
     seen.push(box.el.scrollTop)
@@ -154,11 +152,10 @@ describe('scroll restoration', () => {
     pageBox.el.scrollTop = 700
 
     await router.push('/drive')
-    page.stop() // Home unmounts
+    page.stop()
     await frame()
     expect(shellBox.el.scrollTop).toBe(0)
 
-    // Home mounts again with a fresh scroller.
     const remounted = scrollBox(3000)
     await back()
     const again = effectScope()

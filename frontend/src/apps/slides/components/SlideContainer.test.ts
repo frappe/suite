@@ -6,7 +6,6 @@ import { slideIndex, slides } from '@/apps/slides/stores/slide'
 
 vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' }))
 
-// DOMMatrix isn't in the test DOM, and where the slide sits is not what this checks
 vi.mock('@/apps/slides/composables/usePanAndZoom', async () => {
   const { ref } = await import('vue')
   return {

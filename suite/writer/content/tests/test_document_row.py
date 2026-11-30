@@ -32,7 +32,6 @@ class TestWriterDocumentRow(DriveCallbackCase):
         fields = ("content", "html", "ycomments", "collab")
         before = frappe.db.get_value("Writer Document", name, fields)
 
-        # frappe.client.set_value, and a REST PUT, which updates the row and saves it
         for write in (
             lambda: frappe.client.set_value("Writer Document", name, "content", "AAA="),
             lambda: frappe.client.set_value("Writer Document", name, "html", "<p>older</p>"),
@@ -87,13 +86,38 @@ class TestWriterDocumentRow(DriveCallbackCase):
             1,
             doc.lineage,
             doc.q_epoch,
-            "<p>one</p>",
+            lambda _state: "<p>one</p>",
             writer_content.EDITOR.readable_copy,
         )
         exported, _mime = writer_drive.SPEC.export(self.docname_of(node), "html")
         self.assertEqual(exported.read(), b"<p>one</p>")
 
         self.type_into(node, [" two"])
+        with self.assertRaisesRegex(drive.DriveConflict, refresh):
+            writer_drive.SPEC.export(self.docname_of(node), "html")
+
+    def test_drive_answers_a_refresh_for_a_document_nobody_edited(self):
+        node = self.new_document()
+        doc = self.doc_row(node)
+        refresh = "Open the document to refresh its export"
+
+        with self.assertRaisesRegex(drive.DriveConflict, refresh):
+            writer_drive.SPEC.export(self.docname_of(node), "html")
+
+        installed = copies.install(
+            writer_content.APP,
+            doc.id,
+            0,
+            doc.lineage,
+            doc.q_epoch,
+            lambda _state: "<p></p>",
+            writer_content.EDITOR.readable_copy,
+        )
+        self.assertEqual(installed, "stale")
+        with self.assertRaisesRegex(drive.DriveConflict, refresh):
+            writer_drive.SPEC.export(self.docname_of(node), "html")
+
+        frappe.db.sql("INSERT INTO `__writer_content_projection` (`doc_id`) VALUES (%s)", doc.id)
         with self.assertRaisesRegex(drive.DriveConflict, refresh):
             writer_drive.SPEC.export(self.docname_of(node), "html")
 
@@ -107,7 +131,7 @@ class TestWriterDocumentRow(DriveCallbackCase):
             1,
             doc.lineage,
             doc.q_epoch,
-            "<p>one</p>",
+            lambda _state: "<p>one</p>",
             writer_content.EDITOR.readable_copy,
         )
         frappe.db.set_value(

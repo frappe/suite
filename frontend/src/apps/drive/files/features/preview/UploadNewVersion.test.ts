@@ -35,7 +35,6 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/** A replace that has started, with the file the user picked. */
 async function replacing() {
   const entry = reactive({ state: 'uploading', offline: false })
   fake.entry = entry

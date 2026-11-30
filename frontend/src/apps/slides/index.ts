@@ -7,19 +7,16 @@ import type { DocumentTypeDefinition } from '@/platform/contracts'
 import { getCookieSessionUser } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
-// before any page reads slides data, so another user arriving never sees the last one's
 router.beforeEach(async () => {
   const user = getCookieSessionUser()
 
   if (user) {
     await claimSlidesCachesFor(user).catch(() => {})
   } else if (navigator.onLine) {
-    // a Desk logout or a lapsed session; the copies refill on the next visit
     await clearVisitedCopies().catch(() => {})
   }
 })
 
-// from app start, so an offline copy can list every chunk the page loaded
 trackLoadedAssets()
 
 const SlidesIcon = defineComponent({

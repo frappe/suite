@@ -49,14 +49,12 @@ async function loadMoreVersions(session: PanelSession, lists: PanelLists) {
     lists.versions = [...lists.versions, ...page.rows]
     lists.versionsCursor = page.next_cursor
   } catch (error) {
-    // A failed next page keeps the rows already shown
     showError(error, __('Could not load more versions'))
   } finally {
     lists.isLoadingMore = false
   }
 }
 
-// Whether the version was taken; `saveFirst` saves the tab's edits and throws why it couldn't
 async function saveVersion(
   session: PanelSession,
   lists: PanelLists,
@@ -66,7 +64,6 @@ async function saveVersion(
   try {
     await saveFirst()
   } catch (error) {
-    // Its reason is written for the person, not a server or browser failure
     toast.error(error instanceof Error ? error.message : __('Could not save a version'))
     return false
   }
@@ -83,7 +80,6 @@ async function saveVersion(
   return true
 }
 
-// Naming an automatic version also keeps it, as the daily thinner deletes only unpinned automatic ones
 function renameChanges(version: DocumentVersion, label: string): VersionChanges {
   if (version.kind === 'auto') {
     return { label, pinned: true }
@@ -92,7 +88,6 @@ function renameChanges(version: DocumentVersion, label: string): VersionChanges 
   return { label }
 }
 
-// The renamed version, or null when Drive refused the name
 async function renameVersion(
   session: PanelSession,
   lists: PanelLists,
@@ -103,7 +98,6 @@ async function renameVersion(
   try {
     await session.versions.update(String(version.seq), changes)
   } catch (error) {
-    // The daily thinner can remove an automatic version while its name box is open
     if (error && typeof error === 'object' && 'type' in error && error.type === 'DriveNotFound') {
       toast.error(__('This version no longer exists'))
       await loadVersions(session, lists)
@@ -119,7 +113,6 @@ async function renameVersion(
   return renamed
 }
 
-// The side panel's versions; its comments read through the document's comment threads
 export function useDocumentPanel(session: PanelSession) {
   const lists = reactive<PanelLists>({
     versions: [],

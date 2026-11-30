@@ -12,7 +12,6 @@ export function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-// a failure stops the taking, and answers only once the lanes at work have finished
 export async function runPool(items, worker) {
   let next = 0
   const failures = []
@@ -32,7 +31,6 @@ export async function runPool(items, worker) {
   }
 }
 
-// an uncontrolled page's fetches bypass the worker
 export async function waitForController() {
   if (!navigator.serviceWorker) {
     return false
@@ -49,12 +47,9 @@ export async function waitForController() {
   return !!navigator.serviceWorker.controller
 }
 
-// a first-ever open isn't controlled, so the worker can't store these for it
 async function warmTemplates() {
   const url = api.templates.list.path
-  // held across the fetch, so a wipe during it isn't undone by opening the name again
   const cache = await caches.open(API_CACHE_NAME)
-  // this is awaited inside a pin run, and nothing else aborts a run no later action claims
   const controller = new AbortController()
   const limit = setTimeout(() => controller.abort(), TEMPLATES_LIMIT)
   try {
@@ -67,7 +62,6 @@ async function warmTemplates() {
   }
 }
 
-// the slideshow chunk loads lazily
 export function warmAssets() {
   return Promise.all([
     import('@/apps/slides/pages/Slideshow.vue').catch(() => {}),
@@ -75,7 +69,6 @@ export function warmAssets() {
   ])
 }
 
-// a shell from another build would pair its code with this page's chunks
 export async function fetchShell(node, signal) {
   const response = await fetchPinned(`/d/${node}`, signal)
   const build = Number(response.headers.get('X-Suite-Build'))
@@ -103,7 +96,6 @@ export async function fetchCacheable(url, type, signal) {
   return null
 }
 
-// every [url, type] that came back storable, and the urls that didn't
 export async function fetchAllCacheable(requests, signal) {
   const responses = new Map()
   const missing = []

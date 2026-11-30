@@ -8,7 +8,6 @@ vi.mock('@/apps/mail/stores/user', () => ({
   }),
 }))
 
-// The tests below assert against the Settings zone.
 vi.mock('@/platform/session', () => ({
   useSession: () => ({ user: { value: { timeZone: 'Asia/Kolkata' } } }),
 }))
@@ -53,7 +52,6 @@ describe('mail datetime helpers', () => {
 
   it('renders a naive system-zone DB timestamp in the user zone', async () => {
     const { formatSystemDateTime } = await load()
-    // 09:02:30 EDT (system) = 13:02:30Z = 18:32:30 in Asia/Kolkata (browser).
     expect(formatSystemDateTime('2026-07-28 09:02:30')).toBe('Jul 28 2026, 6:32 PM')
   })
 
@@ -65,11 +63,9 @@ describe('mail datetime helpers', () => {
 })
 
 describe('formatMessageTime', () => {
-  // The translation helper is a global installed at boot; this one fills placeholders only.
   vi.stubGlobal('__', (text: string, args?: string[]) =>
     args ? text.replace(/\{(\d+)\}/g, (_, i) => args[Number(i)]) : text,
   )
-  // 14 Oct 2026, 3 PM in Kolkata.
   const now = new Date('2026-10-14T09:30:00Z')
 
   it('gives only the clock for a message from today', async () => {
@@ -84,7 +80,6 @@ describe('formatMessageTime', () => {
 
   it('dates an older message by day and month, in the user zone', async () => {
     const { formatMessageTime } = await load()
-    // 20:00 UTC on the 8th is already the 9th in Kolkata.
     expect(formatMessageTime('2026-10-08T20:00:00Z', now)).toBe('9 Oct, 1:30 AM')
   })
 
@@ -98,7 +93,6 @@ describe('formatListTime', () => {
   vi.stubGlobal('__', (text: string, args?: string[]) =>
     args ? text.replace(/\{(\d+)\}/g, (_, i) => args[Number(i)]) : text,
   )
-  // 14 Oct 2026, 3 PM in Kolkata.
   const now = new Date('2026-10-14T09:30:00Z')
 
   it('gives the clock for today, in the user zone', async () => {
@@ -125,23 +119,25 @@ describe('formatListTime', () => {
 })
 
 describe('describeReminderTime', () => {
-  // 09:30 on 9 November in Kolkata.
   const now = new Date('2026-11-09T04:00:00Z')
 
   it('says the clock for later today, in the user zone', async () => {
     const { describeReminderTime } = await load()
-    expect(describeReminderTime('2026-11-09T09:30:00Z', now)).toBe('Reminder at 3:00 PM')
+    expect(describeReminderTime('2026-11-09T09:30:00Z', now)).toBe('Reminder set for 3:00 PM')
   })
 
   it('says the date and clock for any other day', async () => {
     const { describeReminderTime } = await load()
-    expect(describeReminderTime('2026-11-16T03:30:00Z', now)).toBe('Reminder on Nov 16, 9:00 AM')
+    expect(describeReminderTime('2026-11-16T03:30:00Z', now)).toBe(
+      'Reminder set for Nov 16, 9:00 AM',
+    )
   })
 
   it('goes by the user zone where the day differs from UTC', async () => {
     const { describeReminderTime } = await load()
-    // Still the 9th in UTC, past midnight in Kolkata.
-    expect(describeReminderTime('2026-11-09T19:00:00Z', now)).toBe('Reminder on Nov 10, 12:30 AM')
+    expect(describeReminderTime('2026-11-09T19:00:00Z', now)).toBe(
+      'Reminder set for Nov 10, 12:30 AM',
+    )
   })
 })
 

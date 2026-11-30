@@ -272,8 +272,6 @@ class TestPointAccess(UnitTestCase):
 
     @patch("suite.drive._core.access._point_state", return_value=(COMMENT, [], {}, {}))
     def test_suite_admin_holds_manage_but_edits_through_grants(self, _point_state):
-        # ADR 0001. Was `test_suite_admin_precedes_grant_lookup`: the admin
-        # override answered every role; it now answers Manage alone.
         admin = Principals("admin@example.com", ("admin@example.com",), ("$PUBLIC",), is_admin=True)
         self.assertEqual(effective_role(self.node, admin), COMMENT)
         self.assertIsNone(require(self.node, MANAGE, admin))

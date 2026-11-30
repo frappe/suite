@@ -90,7 +90,6 @@ test.describe("Writer collaboration", () => {
 		await typeParagraph(page, "Kept in the version");
 		await expectSaved(page);
 		await saveNamedVersion(owner.context.request, node, "Draft one");
-		// Undoing this cut after the restore would type " version" in a second time
 		for (let i = 0; i < " version".length; i++) {
 			await page.keyboard.press("Backspace");
 		}
@@ -205,7 +204,6 @@ test.describe("Writer collaboration", () => {
 		owner,
 	}) => {
 		await openWriterDocument(owner.page, node);
-		// Typed into the empty first paragraph: a new paragraph first could be saved, and versioned, on its own
 		await writerEditor(owner.page).click();
 		await owner.page.keyboard.type("First words");
 		await expectSaved(owner.page);
@@ -396,7 +394,6 @@ test.describe("Writer collaboration", () => {
 		const commentsHeading = (await comments
 			.getByRole("heading", { name: "Comments" })
 			.boundingBox())!;
-		// The comment field's edge, not its placeholder, sits on the title's inset.
 		expect((await comments.getByRole("button", { name: "Add a comment" }).boundingBox())!.x).toBe(
 			commentsHeading.x,
 		);
@@ -475,7 +472,6 @@ test.describe("Writer collaboration", () => {
 			).toBe("rgba(0, 0, 0, 0)");
 		}
 
-		// frappe-ui gives an empty read-only line a fixed height, so lines below one may sit a few px off
 		expect(await linePlacement(previewText)).toMatchObject({
 			x: editorPlacement.x,
 			width: editorPlacement.width,
@@ -498,13 +494,11 @@ test.describe("Writer collaboration", () => {
 
 const PUSHES = "**/api/suite/content/*/updates";
 
-// Pushes reach the server two seconds late, so the typing is still unsaved when the version is asked for
 async function slowPushes(route: Route) {
 	await new Promise((resolve) => setTimeout(resolve, 2_000));
 	await route.continue();
 }
 
-// An automatic version's row goes by the time it was taken
 const AUTOMATIC_VERSION = /^\d{1,2}:\d{2}/;
 
 async function openVersions(page: Page) {
@@ -519,7 +513,6 @@ async function nameVersion(page: Page, label: string) {
 	await page.keyboard.press("Enter");
 }
 
-// A version holding one picture, then more text so the restore changes something
 async function pictureInVersion(page: Page, node: string): Promise<string> {
 	await openWriterDocument(page, node);
 	await typeParagraph(page, "Words above the picture");

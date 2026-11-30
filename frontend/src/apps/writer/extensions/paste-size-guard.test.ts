@@ -21,7 +21,6 @@ const emptyDocLimits: Limits = {
 }
 
 let editor: Editor | undefined
-// jsdom has no ClipboardEvent, which ProseMirror makes when it is given none
 function paste(view: Editor['view'], text: string) {
   return view.pasteText(text, fromPartial<ClipboardEvent>(new Event('paste')))
 }
@@ -93,7 +92,6 @@ describe('paste size guard', () => {
   })
 })
 
-// A document at its limit, in an editor bound to Yjs, and whether any update it wrote adds content
 function editorAtLimit() {
   const ydoc = new yjs.Doc()
   const full = { now: false }

@@ -32,7 +32,6 @@ class TestAttachmentAccess(IntegrationTestCase):
             self.file = upload_file()
         self.addCleanup(frappe.delete_doc, "File", self.file.name, force=True, ignore_permissions=True)
 
-        # Downloading streams the bytes against the current request, as `/private/files/` does.
         self.addCleanup(restore_local, "request", getattr(frappe.local, "request", ABSENT))
         set_request(method="GET", path=self.file.file_url)
 

@@ -18,7 +18,6 @@ def state(*, lock: bool = False):
         frappe.get_doc(
             {"doctype": "Suite Storage State", "site_key": "site", "policy": "{}", "measurements": "{}"}
         ).insert(ignore_permissions=True)
-    # A locking read sees the latest row, which a plain read in an older snapshot may not.
     doc = frappe.get_doc("Suite Storage State", "site", for_update=lock)
     return doc, json.loads(doc.policy or "{}"), json.loads(doc.measurements or "{}")
 
@@ -124,7 +123,6 @@ def check_addition(
             _("Mail usage or the site allowance is unavailable; refresh storage before adding Drive files"),
             StorageUnmeasured,
         )
-    # Provider zero preserves its existing unlimited-site semantics, not a zero-byte denial.
     site_limit = effective_limit(allowance) if allowance else None
     if growth > 0 and site_limit is not None and site_drive + site_mail + growth > site_limit:
         frappe.throw(_("Combined Mail and Drive usage exceeds the site allowance"))

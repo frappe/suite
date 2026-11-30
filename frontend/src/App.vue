@@ -14,28 +14,32 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, provide } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, provide } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { drivePaletteSearch, DriveUploadTracker } from '@/apps/drive'
 import { findArea, useAppRegistry, useAreaWork } from '@/composition/appRegistry'
 import { settingsGroups } from '@/composition/settings'
 import { PALETTE_SEARCH_KEY } from '@/platform/contracts'
+import { defineAsyncWrapper, openLoadError } from '@/platform/load-failure'
 import { AREA_PROGRESS_KEY } from '@/shell/areaProgress'
 import { SETTINGS_GROUPS_KEY } from '@/shell/settings/settings'
 
-const FeedbackProvider = defineAsyncComponent(() =>
-  import('@/platform/feedback').then(({ FeedbackProvider }) => FeedbackProvider),
+const route = useRoute()
+const router = useRouter()
+
+const FeedbackProvider = defineAsyncWrapper(
+  () => import('@/platform/feedback').then(({ FeedbackProvider }) => FeedbackProvider),
+  () => openLoadError(router, { errorRoute: 'app-load-error' }),
 )
-const ShellLayout = defineAsyncComponent(() => import('@/shell/ShellLayout.vue'))
-const NotificationsBell = defineAsyncComponent(
+const ShellLayout = defineAsyncWrapper(() => import('@/shell/ShellLayout.vue'))
+const NotificationsBell = defineAsyncWrapper(
   () => import('@/composition/notifications/NotificationsBell.vue'),
 )
-const NotificationsTab = defineAsyncComponent(
+const NotificationsTab = defineAsyncWrapper(
   () => import('@/composition/notifications/NotificationsTab.vue'),
 )
 const registry = useAppRegistry()
-const route = useRoute()
 const activeArea = computed(() => findArea(String(route.meta.area ?? '')))
 provide(SETTINGS_GROUPS_KEY, settingsGroups)
 provide(PALETTE_SEARCH_KEY, drivePaletteSearch)

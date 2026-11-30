@@ -1,5 +1,4 @@
 import json
-from contextlib import contextmanager
 from datetime import datetime, timedelta
 from itertools import product
 from unittest.mock import patch
@@ -11,7 +10,6 @@ from suite import drive
 from suite.content import jobs, scheduling, touches
 from suite.content.http import routes
 from suite.content.tables import table
-from suite.drive._core import content as drive_content
 from suite.drive._core.principals import Principals
 from suite.drive._core.versions import read_version
 from suite.tests.utils import ensure_user
@@ -22,14 +20,6 @@ from suite.writer.content.tests.support import OUTSIDER, WRITER
 class TestWriterTouches(DriveCallbackCase):
     def content_modified(self, node: str):
         return frappe.db.get_value("Drive Node", node, "content_modified")
-
-    @contextmanager
-    def frozen_clock(self, at: datetime):
-        with (
-            patch.object(touches, "now_datetime", return_value=at),
-            patch.object(drive_content, "now_datetime", return_value=at),
-        ):
-            yield
 
     def test_pushes_move_the_documents_last_change_at_most_every_ten_minutes(self):
         node = self.new_document()
@@ -102,7 +92,6 @@ class TestWriterTouches(DriveCallbackCase):
             "SELECT `node`, `id` FROM `__writer_content_doc` WHERE `node` IN %s", (tuple(nodes),)
         )
         doc_id_by_node = dict(node_id_pairs)
-        # The one a plain id scan reaches last
         waiting = max(nodes, key=doc_id_by_node.get)
         frappe.db.sql(
             "UPDATE `__writer_content_doc` SET `touched_at` = '2000-01-01' WHERE `node` = %s", waiting
@@ -204,7 +193,6 @@ class TestWriterTouches(DriveCallbackCase):
         with self.frozen_clock(start + timedelta(minutes=2)):
             self.type_into(node, [" four"])
 
-        # The sweep runs as the system user
         frappe.set_user("Administrator")
         with self.frozen_clock(start + timedelta(minutes=10)), patch.object(scheduling, "enqueue"):
             jobs.sweep()
@@ -218,7 +206,6 @@ class TestWriterTouches(DriveCallbackCase):
         frappe.db.commit()
         start = now_datetime().replace(microsecond=0) + timedelta(hours=1)
         frappe.set_user(OUTSIDER)
-        # The first push takes its own version, so the second is the one the sweep follows
         with self.frozen_clock(start):
             self.type_into(node, ["one", " two"])
         frappe.db.sql(f"DELETE FROM `{table('writer', 'session')}` WHERE doc_id = %s", self.doc_row(node).id)

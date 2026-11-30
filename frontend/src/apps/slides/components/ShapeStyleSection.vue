@@ -117,7 +117,6 @@ const lineTypes = [
   { value: 'elbow', tooltip: 'Elbow', icon: LineElbow },
 ]
 
-// bound ends re-route for the new type, free ends stay put
 const setLineType = (route) => {
   const line = activeElement.value
   const connector = { ...line.connector, route }

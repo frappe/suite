@@ -16,7 +16,6 @@ vi.mock('frappe-ui', async () => {
     Button: define({ setup: () => () => render('button') }),
     BottomSheet: define({ setup: () => () => null }),
     Skeleton: define({ setup: () => () => null }),
-    // Esc, the close button and a click outside all reach the dialog's owner as this event
     Dialog: define({
       props: { open: Boolean },
       emits: ['update:open'],
@@ -50,7 +49,10 @@ vi.mock('@/platform/feedback', () => ({
   },
 }))
 vi.mock('../../internal/icons', () => ({ nodeIcon: () => '', nodeIconTint: () => '' }))
-vi.mock('../../internal/locations', () => ({ useLocationTitle: () => () => '' }))
+vi.mock('../../internal/locations', () => ({
+  useLocationTitle: () => () => '',
+  useRoots: () => () => null,
+}))
 vi.mock('./useShare', () => ({
   useShare: () => ({
     node: { value: null },
@@ -59,7 +61,6 @@ vi.mock('./useShare', () => ({
     changed: { value: false },
   }),
 }))
-// The people picked, as SharePicker reports them
 const picks = ref(0)
 vi.mock('./ShareBody.vue', async () => {
   const { defineComponent: define, watchEffect } = await import('vue')

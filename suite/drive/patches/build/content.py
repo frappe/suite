@@ -23,8 +23,6 @@ MIMES = {
     "Sheet": "frappe/sheet",
 }
 
-# The counters this phase owns. Every other value in `ContentConversion`
-# belongs to the history or slides phase and must survive a link rerun.
 LINK_FIELDS = (
     "links_completed",
     "documents_seen",
@@ -38,9 +36,6 @@ LINK_FIELDS = (
     "removed_file_documents_purged",
 )
 
-# Plan §6's whole orphan mapping row. §13 forbids blessing a target "because
-# only its primary key exists", so a rerun compares every mapped field: a node
-# in the wrong root, with the wrong mime, or flagged `is_template` is refused.
 ORPHAN_FIELDS = (
     "name",
     "title",
@@ -106,22 +101,12 @@ def link_content_documents(env, *, batch_size: int = BUILD_BATCH_SIZE):
                 try:
                     adopted, renamed, disagreement = _link_one(env, row, reserve)
                 except RemovedLegacyFile as skipped:
-                    # §14.4 skipped the File rows, so this document has no
-                    # node and no step can mint one: its bytes are gone. It
-                    # is not an orphan, so adopting it would resurrect a
-                    # deleted document. It cannot stay either: §5.13 has no
-                    # "document without a node" state, so
-                    # `refuse_unlinked_documents` would stop the migration
-                    # and no request could read the row. It is counted,
-                    # listed, and purged.
                     result.record_removed_file(
                         RemovedFileDocument(skipped.doctype, skipped.docname, skipped.file)
                     )
                     _purge_removed(env, result, skipped, reserve)
                     continue
                 except (InvalidLegacyContent, SlideJournalError) as error:
-                    # `_fail` raises today. The `continue` keeps the three
-                    # names below from depending on that for their binding.
                     _fail(env, result, f"{doctype}:{row.name}", str(error))
                     continue
                 result.orphan_content_docs_adopted += int(adopted)
@@ -141,12 +126,6 @@ def link_content_documents(env, *, batch_size: int = BUILD_BATCH_SIZE):
     result.title_renames = result.template_title_renames + result.link_title_renames
     env.state.put_content(result)
 
-    # Plan §7: the share mapper runs once templates and orphan links exist, so
-    # an absent target means an unmigrated entity rather than phase ordering.
-    #
-    # `links_completed` stays False until the mapper returns. Set before it, a
-    # kill inside the mapper leaves a record that claims step 10 finished with
-    # no content share mapped, and §14.2 lets a rerun skip a complete record.
     _convert_content_shares(env, result, batch_size)
 
     from suite.drive.patches.build.templates import hold_template_decks_read_only
@@ -171,10 +150,6 @@ def _link_one(env, row, reserve) -> tuple[bool, bool, bool]:
 
     if files:
         if all(file.status == REMOVED for file in files):
-            # Every row is Removed, so §14.4 skipped all of them and there is
-            # no live File to argue about. The count is not a defect here,
-            # which is why this is decided before the "more than one File"
-            # refusal below: two Removed rows are two skipped rows.
             raise RemovedLegacyFile(row.doctype, row.name, min(file.name for file in files))
         if len(files) != 1:
             raise InvalidLegacyContent("more than one File claims this content document")
@@ -198,8 +173,6 @@ def _link_one(env, row, reserve) -> tuple[bool, bool, bool]:
         return False, False, disagreement
 
     if row.doctype == "Presentation" and row.is_template:
-        # Plan §6: a template took the separate template path in step 8. Step 10
-        # only validates the link it left behind.
         if not row.node:
             raise InvalidLegacyContent("a Presentation template has no template node")
         if len(nodes) != 1 or nodes[0]["name"] != row.node:
@@ -214,20 +187,11 @@ def _link_one(env, row, reserve) -> tuple[bool, bool, bool]:
     if row.node and row.node != stored["name"]:
         raise InvalidLegacyContent("the orphan points at another Drive Node")
     if stored is not None and stored.get("is_template"):
-        # §14.7: step 8 mints a `Writer Document` for every `Writer Template`
-        # and puts its node under `Templates` in Administrator's Personal Root.
-        # That document has no `File` row, so it reaches this loop, but it is
-        # not an orphan: re-deriving it here would refuse the template node
-        # step 8 wrote and adopting it would move it to its owner's root.
         _validate_template_link(env, row, stored)
         return False, False, False
     if not row.owner:
         raise InvalidLegacyContent("the orphan has no owner for a Personal Root")
     if not stored and target.nodes((row.name,)):
-        # Plan §6: refuse an unrelated target collision. Left to the insert it
-        # is an `IntegrityError` from `bulk_insert`, raised inside the savepoint
-        # and outside `except InvalidLegacyContent`, so the run dies with no
-        # bounded evidence.
         raise InvalidLegacyContent("an unrelated Drive Node already holds this content id")
 
     root = _ensure_personal_root(env, row.owner, reserve)
@@ -287,10 +251,6 @@ def _validate_template_link(env, row, stored) -> None:
     if row.doctype != "Writer Document" or not env.content.writer_document_is_template(row.name):
         raise InvalidLegacyContent(f"a template node claims {row.doctype} {row.name}, which is not one")
     if not row.node:
-        # §14.6 gives every content document a link. Step 8 writes this one with
-        # the document (`templates.write_writer_template`) and repairs a blank
-        # one on a rerun, so a blank link here means step 8 did not finish this
-        # template. The Presentation branch above refuses the same shape.
         raise InvalidLegacyContent(f"Writer template {row.name} has no reciprocal link")
 
 
@@ -300,10 +260,6 @@ def _orphan_node(env, row, root) -> tuple[dict, bool]:
     source_title = row.title or ("Untitled Document" if row.doctype == "Writer Document" else row.name)
     title = source_title
     if state == ACTIVE:
-        # A Trashed sibling holds no title reservation and restore re-dedupes
-        # (titles.py, §14.4), which is why ticket 27's tree skips the deduper
-        # for a Trashed row. This node is excluded from its own sibling group,
-        # so a rerun derives the same title and reports the same rename.
         siblings = env.content_target.child_nodes(root)
         titles = SiblingTitles(
             {
@@ -331,10 +287,6 @@ def _orphan_node(env, row, root) -> tuple[dict, bool]:
 
 def _ensure_personal_root(env, user: str, reserve=lambda _rows: None) -> str:
     target = env.content_target
-    # Lock the identity before the read, the way `_core/roots.py` and ticket
-    # 27 both do. Read first and a root committed between the read and the
-    # write leaves the user with two Active Personal Roots, which §3.2 bars
-    # and no later run can repair.
     target.lock_root_identity(user)
     found = target.active_roots(user)
     if len(found) > 1:
@@ -362,10 +314,6 @@ def _ensure_personal_root(env, user: str, reserve=lambda _rows: None) -> str:
         metadata = target.root_metadata(existing[0])
         if not node or not metadata or node.get("kind") != "root":
             raise InvalidLegacyContent(f"user {user} has an incomplete Personal Root")
-        # Ticket 27 archives a Personal root whose legacy `Users/<email>` folder
-        # was Trashed, whatever the User row says (`root_pairs.py:220-226`), so
-        # the stored state is accepted here. The enabled rule below applies only
-        # to the root Build creates itself.
         expected = {
             "name": existing[0],
             "node": existing[0],
@@ -439,7 +387,6 @@ def _convert_content_shares(env, result, batch_size):
     empty page read.
     """
     target = env.content_target
-    # The state file can lag the last commit. These counts can't: they land in it
     landed = target.docshare_counts()
     if landed:
         result.docshare_rows_dropped, result.docshare_rows_deleted = landed
@@ -453,17 +400,12 @@ def _convert_content_shares(env, result, batch_size):
             break
         for row in rows:
             removals.append(row.preimage())
-            # A Presentation's DocShare never opened anything: its old check
-            # read the File's Drive rights
             if row.share_doctype != "Writer Document":
                 result.docshare_rows_dropped += 1
             elif (nodes := target.content_nodes(row.share_doctype, row.share_name)) and len(nodes) == 1:
                 _stage_content_share(env, result, pending, row, nodes[0]["name"])
             else:
                 result.docshare_rows_dropped += 1
-            # At the row boundary: the grant and the removal of the row it
-            # came from land in one commit, or a kill between them loses
-            # both the grant and the source it was derived from.
             if len(pending) >= batch_size or len(removals) >= batch_size:
                 _flush_grants(env, result, pending, removals)
                 pending, removals = {}, []
@@ -492,9 +434,6 @@ def _flush_grants(env, result, pending, removals):
     target = env.content_target
     if not pending and not removals:
         return
-    # One read for the whole batch, not one per `(node, principal)` pair and
-    # not one per node: a site with 200k content shares would otherwise pay a
-    # round trip for every document it shares.
     stored = target.grant_pairs(tuple(pending))
     fresh = []
     for key, role in pending.items():

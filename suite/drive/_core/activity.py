@@ -34,15 +34,8 @@ ActivityAction = Literal[
 ]
 ACTIVITY_ACTIONS: tuple[ActivityAction, ...] = get_args(ActivityAction)
 SHARE_ACTIONS: tuple[ActivityAction, ...] = ("share_add", "share_edit", "share_remove")
-# §11.4 fixes one page size for the whole HTTP surface. A record listing is
-# paged by the same helper as a folder page, so it keeps the same default and
-# the same cap rather than a second pair that could drift.
 DEFAULT_RECORD_LIMIT = 60
 
-# §9.4: `client` holds the User-Agent on WebDAV requests only. The engine may
-# not read the transport request, so the adapter names its client once per
-# request and every write below that point picks it up. Longer than the column
-# is truncated, not refused: the row is the record of a write that succeeded.
 MAX_CLIENT_LENGTH = 255
 
 
@@ -114,7 +107,6 @@ def history(
     from suite.drive._core.access import check
     from suite.drive._core.nodes import decode_cursor, page_limit, page_of
 
-    # It quotes comments and names people and whom a node is shared with; a signed-out caller gets none of it
     if principals.user == "Guest":
         raise DriveForbidden(_("Sign in to see this item's history"))
 
@@ -145,9 +137,6 @@ def visit(principals: Principals, node: str) -> str:
     stamp = now_datetime()
     existing = _recent_row(principals.user, node)
     if not existing:
-        # `recent_user_node` is a database unique index, and a row that does
-        # not exist yet cannot be locked. Two concurrent opens therefore both
-        # reach the insert; the loser adopts the winner's row.
         existing, _inserted = _insert_unique(
             {
                 "doctype": "Drive Recent",
@@ -194,19 +183,10 @@ def _insert_unique(doc: dict, reread) -> tuple[str | None, bool]:
     return name, True
 
 
-# `recents` reads further SQL windows while unreadable rows leave its page
-# short, and gives up after this many. A page can still come back short or
-# empty; its cursor then points past the last row read (§11.4).
 MAX_RECENT_WINDOWS = 5
 
-# STRAIGHT_JOIN keeps the plan on the caller's own rows: `recent_user_opened`
-# walks `user = ?` in `opened_at` order, and each node is one primary-key
-# lookup. Left to itself the planner can start from `node_content` and read
-# every document of the type on the site first. `r.name` breaks ties between
-# visits stamped the same second, so offset pages never repeat or skip a row;
-# the secondary index carries the primary key, so it adds no sort.
 RECENTS_SQL = """
-SELECT STRAIGHT_JOIN r.name, r.node, r.opened_at
+SELECT {join_hint}r.name, r.node, r.opened_at
 FROM `tabDrive Recent` r
 JOIN `tabDrive Node` n ON n.name = r.node
 WHERE r.user = %(user)s
@@ -216,11 +196,8 @@ ORDER BY r.opened_at DESC, r.name DESC
 LIMIT %(limit)s OFFSET %(offset)s
 """
 
-# The caller's marks, newest first. The join is there for the `?type=` filter,
-# and STRAIGHT_JOIN reads the caller's own rows first, as in `RECENTS_SQL`.
-# `f.name` breaks ties between marks made the same second.
 FAVOURITES_SQL = """
-SELECT STRAIGHT_JOIN f.name, f.node, f.creation
+SELECT {join_hint}f.name, f.node, f.creation
 FROM `tabDrive Favourite` f
 JOIN `tabDrive Node` n ON n.name = f.node
 WHERE f.user = %(user)s
@@ -252,7 +229,10 @@ def recents(
     _require_person(principals)
     window = page_limit(limit)
     offset = decode_cursor(cursor)
-    query = RECENTS_SQL.format(type_filter=type_filter(listing_types, "n."))
+    query = RECENTS_SQL.format(
+        join_hint="STRAIGHT_JOIN " if frappe.db.db_type == "mariadb" else "",
+        type_filter=type_filter(listing_types, "n."),
+    )
     values = {"user": principals.user, "limit": window}
     page: list = []
     read = 0
@@ -267,7 +247,6 @@ def recents(
                 page.append(row)
                 if len(page) == window:
                     break
-        # A short window is the end of the history, once every row in it is read.
         exhausted = len(rows) < window and values["offset"] + len(rows) == offset + read
         if len(page) == window or exhausted:
             break
@@ -297,10 +276,6 @@ def set_favourite(principals: Principals, node: str, value: bool = True) -> bool
     _require_person(principals)
     if type(value) is not bool:
         frappe.throw(_("Drive favourite value must be a boolean"), frappe.ValidationError)
-    # Adding a mark needs Read on the node. Removing the caller's own private
-    # mark does not, or a node that stopped being readable would leave a
-    # favourite its owner can neither see nor clear. A trashed node takes no
-    # new mark, as it takes no other write (§4.2).
     if value and _authorized_node(principals, node).state != "Active":
         raise DriveForbidden(_("A trashed Drive node cannot be starred"))
     existing = frappe.db.get_value(
@@ -341,7 +316,10 @@ def favourites(
     window = page_limit(limit)
     offset = decode_cursor(cursor)
     rows = frappe.db.sql(
-        FAVOURITES_SQL.format(type_filter=type_filter(listing_types, "n.")),
+        FAVOURITES_SQL.format(
+            join_hint="STRAIGHT_JOIN " if frappe.db.db_type == "mariadb" else "",
+            type_filter=type_filter(listing_types, "n."),
+        ),
         {"user": principals.user, "limit": window, "offset": offset},
         as_dict=True,
     )
@@ -400,8 +378,6 @@ def notify_users(
             continue
         if frappe.db.exists("Drive Notification", {"activity": activity, "to_user": user}):
             continue
-        # `notif_activity_user` keeps one row per person per activity even when
-        # a concurrent writer inserts the same pair between the check and here.
         _, inserted = _insert_unique(
             {
                 "doctype": "Drive Notification",
@@ -422,7 +398,6 @@ def notify_users(
     return created
 
 
-# A run of access changes from one person on one item reads as one notice.
 SHARE_NOTICE_WINDOW_MINUTES = 10
 
 
@@ -471,10 +446,7 @@ def has_told_without_access(node: str, author: str, user: str) -> bool:
     )
 
 
-# What a share email tells the recipient they may do. A deny shares nothing,
-# so role 0 has no entry and sends no email.
 SHARE_VERBS = {READ: "view", COMMENT: "comment on", UPLOAD: "upload to", EDIT: "edit", MANAGE: "manage"}
-# What a share email calls the shared node. Any other kind is a file.
 SHARE_ITEM_TYPES = {"folder": "folder", "document": "document"}
 
 
@@ -497,8 +469,6 @@ def _push_share_email(job: dict) -> None:
     try:
         frappe.enqueue("suite.drive._core.activity.send_share_email", queue="short", **job)
     except Exception:
-        # A file log, not an Error Log row: this runs after the request's only
-        # commit, so a row written here would never be committed.
         frappe.logger("suite.drive").exception("Drive: could not queue a share email for %s", job["node"])
 
 
@@ -506,7 +476,6 @@ def send_share_email(node: str, recipient: str, role: int, path: str, sharer: st
     """Background job: mail one share with the sharer, the title, the role, and the link."""
     row = frappe.db.get_value("Drive Node", node, ["title", "kind"], as_dict=True)
     if row is None:
-        # Purged between the grant and the job: there is nothing to open.
         return
     name, link = get_fullname(sharer), get_url(path)
     message = _('<p>{0} shared <b>{1}</b> with you. You can {2} it.</p><p><a href="{3}">Open {1}</a></p>')
@@ -524,6 +493,19 @@ def send_share_email(node: str, recipient: str, role: int, path: str, sharer: st
             "message": message.format(escape_html(name), escape_html(row.title), SHARE_VERBS[role], link),
         },
     )
+
+
+def notify_user(user: str, subject: str, *, detail: str | None, node: str | None) -> None:
+    from suite.drive._core.changes import emit_for_users
+
+    frappe.get_doc(
+        {
+            "doctype": "Drive Notification",
+            "to_user": user,
+            "inbox_message": frappe.as_json({"subject": subject, "detail": detail, "node": node}),
+        }
+    ).insert(ignore_permissions=True)
+    emit_for_users((user,))
 
 
 def notifications(
@@ -573,21 +555,28 @@ def _visible_notifications(
 ) -> tuple[list[dict], int]:
     """Return the visible pointers, and how many rows the SQL window held.
 
-    A pointer names an activity on a node, or one of the caller's own downloads.
+    An entry contains an activity, a download, or a private message.
     """
     from suite.drive._core import downloads
+    from suite.drive._core.nodes import node_url
 
     _require_person(principals)
-    # §14.6 drops the legacy inbox: those rows point at nothing, so the inbox
-    # starts empty after Build. Saying so in SQL is what keeps `unread_count`
-    # from reading every one of them to reach the same answer.
     filters: dict[str, Any] = {"to_user": principals.user}
     if only_unread:
         filters["read"] = 0
     options = {
         "filters": filters,
-        "or_filters": {"activity": ["is", "set"], "download": ["is", "set"]},
-        "fields": ["name", "activity", "download", "to_user", "read", "creation", "title_without_access"],
+        "or_filters": {"activity": ["is", "set"], "download": ["is", "set"], "inbox_message": ["is", "set"]},
+        "fields": [
+            "name",
+            "activity",
+            "download",
+            "to_user",
+            "read",
+            "creation",
+            "title_without_access",
+            "inbox_message",
+        ],
         "order_by": "creation desc",
     }
     if limit is not None:
@@ -597,6 +586,13 @@ def _visible_notifications(
     visible = []
     for row in rows:
         saved_title = row.pop("title_without_access")
+        if payload := row.pop("inbox_message"):
+            message = _json_value(payload, {})
+            node = _readable_node(principals, message["node"]) if message.get("node") else None
+            url = node_url(node.name, kind=node.kind) if node is not None else None
+            row.message = {"subject": message["subject"], "detail": message.get("detail"), "url": url}
+            visible.append(row)
+            continue
         if row.download:
             try:
                 row.download = downloads.get(principals, row.download)
@@ -616,7 +612,6 @@ def _visible_notifications(
         if not _can_read(principals, activity.node):
             if not saved_title or not _is_mentioned_without_access(principals, activity):
                 continue
-            # They may hear who mentioned them and where, not what was said
             activity.update(detail={"mentions": [principals.user]}, client=None, via_link=None)
             row.node_title = saved_title
         row.activity = activity
@@ -764,9 +759,6 @@ def _authorized_node(principals: Principals, node: str) -> frappe._dict:
     from suite.drive._core.access import require
     from suite.drive._core.nodes import NODE_FIELD_NAMES
 
-    # The whole stored row, because a personal-list row carries its node into
-    # §11.3's shape and a partial read would publish a node whose size, mime,
-    # and owner are silently null.
     row = frappe.db.get_value("Drive Node", node, NODE_FIELD_NAMES, as_dict=True)
     if not row:
         raise DriveNotFound(_("Drive node {0} was not found").format(node))

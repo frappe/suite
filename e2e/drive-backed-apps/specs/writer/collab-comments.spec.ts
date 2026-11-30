@@ -24,17 +24,14 @@ async function commentOnDocument(page: Page, text: string) {
 	return panel;
 }
 
-// A thread's row in the list, by any of its words
 function threadRow(panel: Locator, text: string) {
 	return panel.getByRole("listitem").filter({ hasText: text });
 }
 
-// The button that opens and closes a thread; an open one's name drops the comment's words
 function threadHeader(row: Locator) {
 	return row.locator(":scope > button");
 }
 
-// Types a line, selects its last word and starts a comment on it from the bubble menu, in the panel it returns
 async function startCommentOnLastWord(page: Page, line: string) {
 	await typeParagraph(page, line);
 	await expectSaved(page);
@@ -50,7 +47,6 @@ async function startCommentOnLastWord(page: Page, line: string) {
 	return panel;
 }
 
-// Fails each new thread as a dropped connection would, and lets the list through
 function refuseNewThreads(route: Route) {
 	if (route.request().method() === "POST") {
 		return route.abort();
@@ -59,7 +55,6 @@ function refuseNewThreads(route: Route) {
 	return route.fallback();
 }
 
-// Lets Drive take each new comment, then drops its answer as a lost connection would
 async function loseAnswer(route: Route) {
 	if (route.request().method() !== "POST") {
 		return route.fallback();
@@ -98,18 +93,15 @@ test.describe("Writer collaboration comments", () => {
 		await expect(row.getByRole("button", { name: "Send reply" })).toHaveCount(0);
 		await expect(threadHeader(row)).toHaveAttribute("aria-expanded", "true");
 		await row.getByText("A reply", { exact: true }).hover();
-		// The thread's own actions come first, then the reply's, which shows once Drive has the reply
 		await expect(row.getByRole("button", { name: "More comment actions" })).toHaveCount(2);
 		await row.getByRole("button", { name: "More comment actions" }).last().click();
 		await page.getByRole("menuitem", { name: "Edit" }).click();
 		await row.getByLabel("Edit comment").fill("A reply, edited");
 		await row.getByRole("button", { name: "Save" }).click();
 		await expect(row.getByText("A reply, edited", { exact: true })).toBeVisible();
-		// The thread's actions show while the pointer is on its row
 		await row.hover();
 		await row.getByRole("button", { name: "Resolve" }).click();
 		await expect(row).toHaveCount(0);
-		// The toast's Undo; the toolbar has one of its own
 		await page.getByRole("region", { name: /^Notifications/ }).getByRole("button", { name: "Undo" }).click();
 		await expect(row).toHaveCount(1);
 		await row.hover();
@@ -341,7 +333,6 @@ test.describe("Writer collaboration comments", () => {
 		await row.getByLabel("Reply", { exact: true }).fill("Sent twice");
 		await page.keyboard.press("Enter");
 		await answerLost;
-		// The reply shows at once; a lost answer leaves it in the thread as not sent
 		await expect(row.getByLabel("Reply", { exact: true })).toHaveValue("");
 		await expect(row.getByText("Not sent")).toBeVisible();
 

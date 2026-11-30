@@ -1,12 +1,9 @@
 <template>
-  <!-- Who sent a message, and what the reader can do about them: write to them, keep their
-	     address, or go back over the mail between them. Opened from the sender in an open message. -->
   <div class="w-72" @click.stop>
     <div class="flex items-center gap-2.5 p-3 pb-2.5">
       <Avatar :label="initial" :image="image" size="2xl" />
       <div class="min-w-0">
         <p class="text-ink-gray-8 truncate text-base font-semibold">{{ name }}</p>
-        <!-- Copying belongs to the address, so it sits on it rather than among the actions. -->
         <div class="flex min-w-0 items-center gap-0.5">
           <p class="text-ink-gray-5 truncate text-sm">{{ email }}</p>
           <Tooltip :text="__('Copy address')">
@@ -22,15 +19,10 @@
         </div>
       </div>
     </div>
-    <!-- Writing to them is what the card is mostly opened for: the one action at full width. -->
     <div class="px-3 pb-3">
       <Button variant="subtle" :label="__('Email')" class="w-full" @click="emit('email')" />
     </div>
-    <!-- The last few other conversations they have written in: what they sent before is usually
-	     the context for what they are saying now. It comes in under the card a moment after
-	     it opens — too quickly to read as loading — and an address with none gets no section. -->
     <div v-if="recent.length" class="border-outline-gray-1 border-t p-1.5">
-      <!-- View all ends the list it heads: everything they have sent, on the search page. -->
       <div class="flex items-center justify-between px-1.5 pb-1 pt-0.5">
         <p class="text-ink-gray-5 text-xs">{{ __('Recent') }}</p>
         <button
@@ -75,7 +67,6 @@ const { email, threadId } = defineProps<{
   email: string
   image?: string
   initial?: string
-  // The conversation the card was opened from, left out of Recent.
   threadId?: string
 }>()
 const emit = defineEmits<{ email: []; copy: []; viewAll: []; open: [] }>()
@@ -83,8 +74,6 @@ const emit = defineEmits<{ email: []; copy: []; viewAll: []; open: [] }>()
 const router = useRouter()
 const { accountId, mailboxes, mailboxIds } = injectAccountScope()
 
-// Their recent mail, one more than shown, so the conversation the card was opened from can drop out
-// and leave three.
 const recentFrom = useQuery(api.mail.messages.recentFrom, () =>
   accountId.value && email ? { account: accountId.value, email, limit: 4 } : false,
 )

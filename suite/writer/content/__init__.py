@@ -15,21 +15,14 @@ from suite.writer.content.conversion import (
     read_fingerprint,
     read_old,
 )
+from suite.writer.content.converter import CONVERTER_BUILD, CONVERTER_VERSION
 from suite.writer.content.files import node_ids, value_rewriter
-from suite.writer.content.readable_copy import is_html_complete
+from suite.writer.content.readable_copy import is_html_complete, render
 
 APP = "writer"
-# The editor's fragment, and tab labels
 PART_MAP = {"default": pycrdt.XmlFragment, "meta": pycrdt.Map}
-# The Node checker `bench build` makes, which judges suspect documents with the browsers' Yjs and this schema
 CHECKER_BUILD = Path(__file__).with_name("dist") / "checker.cjs"
-# The Node converter `bench build` makes, which turns an old document into a collaborative one
-CONVERTER_BUILD = Path(__file__).with_name("dist") / "converter.cjs"
-CONVERTER_VERSION = json.loads(Path(__file__).with_name("converter-version.json").read_text())["version"]
 DECLARED = json.loads(Path(__file__).with_name("schema.json").read_text())
-# y-prosemirror writes only GC, deleted, string, format, type and any content, and only XmlElement and
-# XmlText shared types. `meta` holds only plain values; if it ever nests a Map, Array or Text,
-# `shared_types` must change in the same commit
 SCHEMA = content.EditorSchema(
     DECLARED["schema"],
     DECLARED["features"],
@@ -39,7 +32,6 @@ SCHEMA = content.EditorSchema(
     marks=frozenset(DECLARED["marks"]),
 )
 
-# Built apart from EDITOR, whose bare `Conversion` would hide the body bounds from mypy
 CONVERSION: content.Conversion[OldDocument, CheckedDocument] = content.Conversion(
     build=CONVERTER_BUILD,
     version=CONVERTER_VERSION,
@@ -57,7 +49,7 @@ EDITOR = content.EditorSpec(
     part_map=PART_MAP,
     schema=SCHEMA,
     checker_build=CHECKER_BUILD,
-    readable_copy=content.HtmlCopy(field="html", is_html_complete=is_html_complete),
+    readable_copy=content.HtmlCopy(field="html", is_html_complete=is_html_complete, render=render),
     media=content.MediaReferences(node_ids=node_ids, value_rewriter=value_rewriter),
     always_on=True,
     conversion=CONVERSION,

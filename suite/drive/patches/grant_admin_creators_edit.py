@@ -4,8 +4,6 @@ from suite.drive._core.access import add_creator_grant
 from suite.drive._core.nodes import _node
 from suite.drive.framework import principals_for
 
-# Nodes a Suite Admin created without a link and holds no grant on. The old
-# override skipped the creator grant for them (ADR 0001).
 UNGRANTED_SQL = """
 SELECT n.name, n.owner, n.parent_node
 FROM `tabDrive Node` n

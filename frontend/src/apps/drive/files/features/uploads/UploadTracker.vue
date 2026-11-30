@@ -38,7 +38,6 @@
         :label="__('Cancel all')"
         @click="queue.cancelAll()"
       />
-      <!-- Offered once uploads are over: closing hides the list and clears the finished rows. -->
       <Button
         v-if="!busy"
         variant="ghost"
@@ -47,7 +46,7 @@
         @click="queue.closeTracker()"
       />
       <Progress
-        v-if="active"
+        v-if="active && !single"
         :value="overallPercent"
         size="sm"
         class="mt-2 basis-full"
@@ -63,21 +62,18 @@
       :primary-action="{ label: __('Retry all'), onClick: () => queue.retryAll() }"
       :secondary-action="{
         label: __('Manage storage'),
-        onClick: () => openSettings('drive.statistics'),
+        onClick: () => openSettings('account.storage'),
       }"
     />
     <ul class="min-h-0 flex-1 divide-y divide-outline-gray-1 overflow-y-auto">
-      <!-- On a 4 px grid: rows inset to the header's edges, so names, bars and dividers line up.
-           A row is 52 px with its divider, so the divided rows give up 1 px of top padding. -->
       <li
         v-for="entry in entries"
         :key="entry.id"
         data-slot="upload-entry"
         :data-state="entry.state"
-        class="relative mx-4 flex min-h-[52px] items-center gap-3 pb-2 pt-[7px] first:pt-2"
+        class="mx-4 flex min-h-16 gap-3 pb-2 pt-[7px] first:pt-2"
       >
-        <!-- The icon sits on the name's line, and a finished upload gets a filled check. -->
-        <span class="flex h-5 shrink-0 items-center self-start" aria-hidden="true">
+        <span class="flex h-5 shrink-0 items-center" aria-hidden="true">
           <span
             v-if="entry.state === 'done'"
             data-slot="upload-done"
@@ -88,55 +84,60 @@
           <span v-else :class="iconClass(entry)" class="size-4" />
         </span>
         <div class="min-w-0 flex-1">
-          <RouterLink
-            v-if="entry.state === 'done' && entry.node"
-            :to="driveNodeRoute({ name: entry.node, title: entry.title, kind: 'file' })"
-            class="block truncate text-base leading-5 text-ink-gray-8 hover:underline focus-visible:underline focus-visible:outline-none"
-            :title="entry.title"
-          >
-            {{ entry.title }}
-          </RouterLink>
-          <p v-else class="truncate text-base leading-5 text-ink-gray-8" :title="entry.title">
-            {{ entry.title }}
-          </p>
-          <p
-            class="text-sm leading-4"
-            :class="[
-              entry.state === 'failed' || entry.note ? 'line-clamp-2' : 'truncate',
-              entry.state === 'failed' ? 'text-ink-red-7' : 'text-ink-gray-5',
-            ]"
-            :title="entry.state === 'failed' ? status(entry) : undefined"
-          >
-            {{ status(entry) }}
-          </p>
+          <div class="flex items-center gap-3">
+            <div class="min-w-0 flex-1">
+              <RouterLink
+                v-if="entry.state === 'done' && entry.node"
+                :to="driveNodeRoute({ name: entry.node, title: entry.title, kind: 'file' })"
+                class="block truncate text-base leading-5 text-ink-gray-8 hover:underline focus-visible:underline focus-visible:outline-none"
+                :title="entry.title"
+              >
+                {{ entry.title }}
+              </RouterLink>
+              <p v-else class="truncate text-base leading-5 text-ink-gray-8" :title="entry.title">
+                {{ entry.title }}
+              </p>
+              <p
+                data-slot="upload-status"
+                class="text-sm leading-4"
+                :class="[
+                  entry.state === 'failed' || entry.note ? 'line-clamp-2' : 'truncate',
+                  entry.state === 'failed' ? 'text-ink-red-7' : 'text-ink-gray-5',
+                ]"
+                :title="entry.state === 'failed' ? status(entry) : undefined"
+              >
+                {{ status(entry) }}
+              </p>
+            </div>
+            <Button
+              v-if="entry.state === 'interrupted'"
+              :label="__('Resume')"
+              @click="queue.resume(entry.id)"
+            />
+            <Button
+              v-else-if="canRetry(entry)"
+              :label="__('Retry')"
+              @click="queue.retry(entry.id)"
+            />
+            <Button
+              v-if="canCancel(entry)"
+              variant="ghost"
+              icon="lucide-x"
+              :aria-label="__('Cancel upload of {0}', [entry.title])"
+              @click="queue.cancel(entry.id)"
+            />
+            <Button
+              v-else-if="dismissible(entry)"
+              variant="ghost"
+              icon="lucide-x"
+              :aria-label="__('Remove {0}', [entry.title])"
+              @click="queue.dismiss(entry.id)"
+            />
+          </div>
+          <div v-if="showsProgress(entry)" class="mt-2 flex h-1 items-center">
+            <Progress :value="percent(entry)" size="sm" />
+          </div>
         </div>
-        <!-- The bar runs along the row's bottom edge, as wide as the dividers. -->
-        <Progress
-          v-if="showsProgress(entry)"
-          :value="percent(entry)"
-          size="sm"
-          class="absolute inset-x-0 bottom-0"
-        />
-        <Button
-          v-if="entry.state === 'interrupted'"
-          :label="__('Resume')"
-          @click="queue.resume(entry.id)"
-        />
-        <Button v-else-if="canRetry(entry)" :label="__('Retry')" @click="queue.retry(entry.id)" />
-        <Button
-          v-if="canCancel(entry)"
-          variant="ghost"
-          icon="lucide-x"
-          :aria-label="__('Cancel upload of {0}', [entry.title])"
-          @click="queue.cancel(entry.id)"
-        />
-        <Button
-          v-else-if="dismissible(entry)"
-          variant="ghost"
-          icon="lucide-x"
-          :aria-label="__('Remove {0}', [entry.title])"
-          @click="queue.dismiss(entry.id)"
-        />
       </li>
     </ul>
   </section>
@@ -165,23 +166,20 @@ import {
   type UploadQueue,
 } from './queue'
 
-/** The upload list (spec §6.3). Opening it counts as seeing its failures. */
 const props = defineProps<{ queue?: UploadQueue }>()
 const queue = props.queue ?? uploadQueue()
 const entries = computed(() => queue.entries.value)
 const count = (state: UploadEntry['state']) =>
   entries.value.filter((entry) => entry.state === state).length
 const stopped = computed(() => count('interrupted'))
-/** Uploads still to send, held ones too. */
 const active = computed(() => entries.value.filter(isActive).length)
-/** Anything still uploading, or a folder still being read or created. */
 const busy = computed(() => active.value > 0 || !!queue.state.preparing || !!queue.state.reading)
 const retryable = computed(() => entries.value.filter(isInRetryAll).length)
+const single = computed(() => entries.value.length === 1)
 const heading = computed(summaryHeading)
 const subline = computed(summaryLine)
 const overallPercent = computed(() => Math.round((queue.indicator.value?.fraction ?? 0) * 100))
 
-/** The header's heading, which sums up the run. First match wins. */
 function summaryHeading(): string {
   if (queue.state.reading) return __('Reading folder…')
   if (queue.state.preparing) return __('Creating folders…')
@@ -209,18 +207,17 @@ function summaryLine(): string | null {
   if (preparing) return __('{0} of {1}', [folders.created, folders.total])
   const bytes = queue.indicator.value?.bytes
   if (!active.value || !bytes) return null
+  if (single.value) return timeLeft.value
   const sent = __('{0} of {1}', [formatBytes(bytes.sent), formatBytes(bytes.total)])
   return timeLeft.value ? `${sent} · ${timeLeft.value}` : sent
 }
 
-// Time left, sampled once a second while files upload.
 const timeLeft = ref<string | null>(null)
 const estimate = new TimeLeft()
 let ticker: ReturnType<typeof setInterval> | undefined
 
 function tick() {
   const indicator = queue.indicator.value
-  // Paused or reconnecting: no estimate, and the next one starts afresh.
   if (!indicator?.bytes || indicator.tone !== 'running') {
     estimate.reset()
     timeLeft.value = null
@@ -270,10 +267,6 @@ function showsProgress(entry: UploadEntry) {
   )
 }
 
-/**
- * A finished upload needs nothing more, and closing the panel clears it, so
- * only failed, cancelled and stopped rows keep their Remove.
- */
 function dismissible(entry: UploadEntry) {
   return ['failed', 'cancelled', 'interrupted'].includes(entry.state)
 }
@@ -300,7 +293,6 @@ function status(entry: UploadEntry): string {
     case 'failed':
       return entry.error ?? __('The upload failed.')
     case 'interrupted':
-      // Why Resume did not start it, such as a picker the browser refused to open.
       if (entry.error) return entry.error
       return __('Stopped at {0} of {1}', [formatBytes(entry.sent), formatBytes(entry.size)])
     case 'skipped':

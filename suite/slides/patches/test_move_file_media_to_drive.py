@@ -20,7 +20,6 @@ RETRY = "execute suite.slides.patches.move_file_media_to_drive.execute"
 
 @contextmanager
 def deck_transactions():
-    # a savepoint stands in for each deck's transaction, so a failed deck really rolls back
     savepoint = "deck_transaction"
     rollback = frappe.db.rollback
 
@@ -36,7 +35,6 @@ def deck_transactions():
 
 
 def deck_without_log(title):
-    # What `execute` converts: a new deck starts with a log, and one from before collaboration has none
     deck = make_presentation(title)
     with patch.object(frappe.db, "commit"):
         delete_log(node_of(deck.name))
@@ -98,7 +96,6 @@ class TestMoveFileMediaToDrive(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Drive Node", picture, "parent_node"), node_of(self.deck.name))
         self.assertEqual(background, picture)
         self.assertEqual(elements[1]["poster"], picture)
-        # a URL with no File behind it is left for the legacy read path
         self.assertEqual(elements[1]["src"], "/files/gone.mp4")
 
     def test_a_second_run_finds_nothing_left_to_convert(self):
@@ -185,7 +182,6 @@ class TestMoveFileMediaToDrive(IntegrationTestCase):
         used, quota = frappe.db.get_value("Drive Root", root, ["used_bytes", "quota_bytes"])
         self.addCleanup(frappe.db.set_value, "Drive Root", root, "quota_bytes", quota)
         sizes = [len(file.get_content()) for file in (self.file, second_file)]
-        # room for either picture but not both, so the deck fails partway through
         frappe.db.set_value("Drive Root", root, "quota_bytes", used + max(sizes))
         children = frappe.db.count("Drive Node", {"parent_node": node})
         reservations = frappe.db.count("Drive Storage Reservation", {"root": root})

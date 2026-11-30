@@ -1,4 +1,5 @@
 import WebSocket from 'ws';
+import { LEGACY_VOCABULARY_VERSION, type SpeechScope } from '../speechHints';
 import { loggers } from '../utils/logger';
 import type { SttDiagnostics } from './SttDiagnostics';
 
@@ -7,6 +8,7 @@ export interface SttStreamMetadata {
 	sampleRate: number;
 	language?: string;
 	getNames?: () => string[];
+	getSpeechContext?: () => SpeechScope | undefined;
 	diagnostics?: SttDiagnostics;
 }
 
@@ -18,7 +20,6 @@ export interface SttTranscriptEvent {
 }
 
 export interface ISttStream {
-	/** True when the audio frame was queued on the STT connection, not acknowledged by STT. */
 	sendAudio(frame: Buffer): boolean;
 	markFinal(durationMs: number): void;
 	onUnexpectedClose(listener: () => void): void;
@@ -464,7 +465,15 @@ class SttStream implements ISttStream {
 					audio: {
 						input: {
 							format: { type: 'audio/pcm', rate: this.metadata.sampleRate },
-							transcription: { model, language, names },
+							transcription: {
+								model,
+								language,
+								names,
+								...(this.metadata.getSpeechContext?.() ?? {
+									vocabulary_version: LEGACY_VOCABULARY_VERSION,
+									title: '',
+								}),
+							},
 							turn_detection: null,
 						},
 					},

@@ -171,7 +171,6 @@ describe('the text of a comment being written', () => {
 })
 
 describe('the text of the thread the panel points at', () => {
-  // An editor on "hello world" with a thread on each word
   function twoThreads() {
     const doc = new yjs.Doc()
     const threads = { list: fromPartial<DocumentThread[]>([]) }
@@ -217,7 +216,6 @@ describe('the text of the thread the panel points at', () => {
     expect([panel.opened, caret]).toEqual([['second'], 8])
   })
 
-  // The editor's scroll area spans 0-500px; the thread's text starts at `top`, each later part a line below
   function placeText(editor: Editor, top: number) {
     const frame = document.createElement('div')
     frame.id = 'editor-scroll-container'

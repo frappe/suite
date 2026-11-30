@@ -1,9 +1,3 @@
-// The gzip + base64 envelope `sheets_data` may be stored in, read on download.
-//
-// Mirrors the server-side wire format in suite/sheets/doctype/sheet/storage.py:
-//
-//   {"_z": "gzip", "data": "<base64-encoded gzip bytes>"}
-
 const MARKER = '_z'
 const KIND = 'gzip'
 
@@ -11,19 +5,10 @@ export function isDecompressionSupported(): boolean {
   return typeof DecompressionStream !== 'undefined'
 }
 
-// The download path: unwrap a stored envelope
-// ({"_z":"gzip","data":"<base64>"}) back into the plain JSON string. Legacy
-// values (plain JSON, or a server that already decoded) pass through untouched.
-// Lets get_sheet ship the ~1.5MB compressed payload instead of the ~20MB
-// decoded one and decompress here — gunzip runs on a stream, off the critical
-// parse path.
 export async function decodeFromDownload(
   stored: string | null | undefined,
 ): Promise<string | null | undefined> {
   if (!stored || typeof stored !== 'string') return stored
-  // Envelopes are tiny and always start with the marker key; the workbook JSON
-  // starts with `{"sheet"`/`{"v"`, so this cheap check avoids parsing a 20MB
-  // legacy string just to discover it isn't an envelope.
   if (!stored.startsWith('{"_z"')) return stored
   let env
   try {

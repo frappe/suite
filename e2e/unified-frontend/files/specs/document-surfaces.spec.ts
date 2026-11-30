@@ -14,8 +14,6 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-/** Stage 11, Drive lane: templates, the Recent type filter, Download and no legacy calls on /d/. */
-
 test.describe.configure({ mode: "serial" });
 
 let api: APIRequestContext;
@@ -32,7 +30,6 @@ test.afterEach(async () => {
 	await api.dispose();
 });
 
-/** Every request path that reaches a legacy `suite.drive.api.*` method. */
 function watchLegacyDriveCalls(page: Page): string[] {
 	const calls: string[] = [];
 	page.on("request", (request) => {
@@ -56,7 +53,6 @@ test("From template copies a template and lands on its /d/ route", async ({ page
 
 	await page.goto(`/drive/f/${home.name}?view=list`);
 	await page.getByRole("button", { name: "New", exact: true }).click();
-	// From template closes the Create group, just before Upload files.
 	const fromTemplate = page.getByRole("menuitem", { name: "From template" });
 	await expect(fromTemplate).toBeVisible();
 	const labels = (await page.getByRole("menuitem").allInnerTexts()).map((label) => label.trim());
@@ -64,7 +60,6 @@ test("From template copies a template and lands on its /d/ route", async ({ page
 	await fromTemplate.click();
 
 	const dialog = page.getByRole("dialog", { name: "New from template" });
-	// One tab per type that has templates: Sheets has none at launch.
 	const documentTab = dialog.getByRole("radio", { name: "Document", exact: true });
 	await expect(documentTab).toBeVisible();
 	await expect(dialog.getByRole("radio", { name: "Spreadsheet" })).toHaveCount(0);
@@ -86,7 +81,6 @@ test("Recent filters by document type and the filter clears", async ({ page }) =
 	await visit(api, sheet.name);
 
 	await page.goto("/drive/recent?type=spreadsheet&view=list");
-	// The trigger names the chosen type; its menu's Clear drops the filter.
 	const filter = page.getByRole("button", { name: "Filter by type: Spreadsheets" });
 	await expect(filter).toBeVisible();
 	await expect(page.getByText(sheet.title, { exact: true })).toBeVisible();

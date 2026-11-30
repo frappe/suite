@@ -18,8 +18,6 @@ const { SOURCE, server } = vi.hoisted(() => ({
   ].join('\r\n'),
 }))
 
-// A small Frappe: one message whose source it hands out, one it has not, one that never answers,
-// and one it fails on while it is down.
 vi.hoisted(() => {
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost')
@@ -114,6 +112,15 @@ describe('MIME message page', () => {
     button(element, 'Copy to clipboard')!.click()
     expect(writeText).toHaveBeenCalledWith(SOURCE)
     expect(errors).toEqual([])
+  })
+
+  it('leaves out what the message does not have, such as an empty CC', async () => {
+    const { element } = await open('acc|m1')
+
+    await vi.waitFor(() => expect(element.textContent).toContain('sam@example.test'))
+    expect(element.textContent).toContain('To')
+    expect(element.textContent).not.toContain('CC')
+    expect(element.textContent).not.toContain('BCC')
   })
 
   it('says plainly that a missing message is gone, and offers no Retry', async () => {

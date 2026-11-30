@@ -8,7 +8,7 @@ An app with no readable copy skips all of it.
 
 import hashlib
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import timedelta
 from http import HTTPStatus
 from urllib.parse import unquote, urlsplit
@@ -29,18 +29,18 @@ from frappe.utils.html_utils import (
     svg_attributes,
     svg_elements,
 )
+from pypika.queries import QueryBuilder
 from pypika.terms import Values
 
-from suite.content import compaction, db, stage
+from suite.content import checker, compaction, convert, db, stage
 from suite.content.app_row import copy_row, forget_cached, locked_app_row, write_copy
-from suite.content.editors import ReadableCopy, spec_of
+from suite.content.editors import HtmlCopy, ReadableCopy, spec_of
 from suite.content.log import Refusal
 from suite.content.sessions import load_session
 from suite.content.snapshot import Snapshot, read
 from suite.content.tables import table
 
 COPY_AGE = timedelta(seconds=60)
-# The sandbox the editor gives every embed
 IFRAME_SANDBOX = "allow-scripts allow-same-origin allow-popups allow-forms allow-presentation"
 
 
@@ -55,7 +55,7 @@ def submit(app: str, doc_id: str, stage_id: object, user: str) -> tuple[int, dic
 
     if spec_of(app).readable_copy is None:
         stage.drop_stage(app, doc_id, stage_id)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         return HTTPStatus.OK, {"render": "stale"}
 
     try:
@@ -70,11 +70,11 @@ def submit(app: str, doc_id: str, stage_id: object, user: str) -> tuple[int, dic
 
     if not is_current(app, doc_id, render):
         stage.drop_stage(app, doc_id, stage_id)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         return HTTPStatus.OK, {"render": "stale"}
 
     stage.drop_renders_through(app, doc_id, int(render.rev), keep=stage_id)
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     return HTTPStatus.ACCEPTED, {"render": "queued"}
 
 
@@ -128,26 +128,35 @@ def check_staged(app: str, doc_id: str) -> str | None:
 
         rev = int(render.rev)
         html = payload.decode(errors="replace")
-        outcome = install(app, doc_id, rev, render.lineage, int(render.q_epoch), html, html_copy)
+        outcome = install(
+            app, doc_id, rev, render.lineage, int(render.q_epoch), lambda _state: html, html_copy
+        )
         stage.drop_renders_through(app, doc_id, rev)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         return outcome
 
     return None
 
 
 def install(
-    app: str, doc_id: str, rev: int, lineage: str, q_epoch: int, html: str, html_copy: ReadableCopy
+    app: str,
+    doc_id: str,
+    rev: int,
+    lineage: str,
+    q_epoch: int,
+    render: Callable[[bytes], str],
+    html_copy: ReadableCopy,
 ) -> str:
-    """Make a render at `rev` the readable copy if it holds the document then: installed, stale or refused."""
+    """Make `render` of the state at `rev` the readable copy if it holds it: installed, stale or refused."""
     log_read = read(app, doc_id, integrated=True)
     if log_read is None or not renders_log(log_read, rev, lineage, q_epoch):
         return "stale"
 
-    clean, text = cleaned(html)
-    if not html_copy.is_html_complete(state_at(app, log_read, rev), clean, text):
+    state = state_at(app, log_read, rev)
+    clean, text = cleaned(render(state))
+    if not html_copy.is_html_complete(state, clean, text):
         keep_evidence(app, doc_id, "copy_refused", clean, rev)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         db.alert("Collab readable copy: refused", f"{app} document {doc_id} at rev {rev}")
         return "refused"
 
@@ -155,6 +164,126 @@ def install(
         return "stale"
 
     return "installed"
+
+
+def follow_write(app: str, doc_id: str, rev: int, lineage: str, q_epoch: int, *, is_wanted: bool) -> None:
+    """After a write on the server, where no tab renders: render the copy at `rev` if one is wanted, else owe it."""
+    html_copy = spec_of(app).readable_copy
+    if not isinstance(html_copy, HtmlCopy) or not html_copy.render:
+        return
+
+    doc = Table(table(app, "doc"))
+    mark(app, doc_id, rev, frappe.qb.update(doc).set(doc.copy_owed, 1).where(doc.id == doc_id))
+    if not is_wanted:
+        return
+
+    try:
+        install(app, doc_id, rev, lineage, q_epoch, html_copy.render, html_copy)
+    except Exception:
+        frappe.db.rollback()
+        return
+
+    paid = frappe.qb.update(doc).set(doc.copy_owed, 0).where(doc.id == doc_id).where(doc.head_rev == rev)
+    mark(app, doc_id, rev, paid)
+
+
+def mark(app: str, doc_id: str, rev: int, marked: QueryBuilder) -> None:
+    """Run `marked`, which says whether the copy a write at `rev` left is owed, and commit it."""
+    try:
+        db.claim(marked)
+    except Exception:
+        frappe.db.rollback()
+        db.alert("Collab readable copy: not marked as owed", f"{app} document {doc_id} at rev {rev}")
+
+
+def render_owed(app: str, doc_id: str) -> None:
+    """Render the copy a write on the server owed, at the head the document has now."""
+    doc = Table(table(app, "doc"))
+    frappe.qb.update(doc).set(doc.copy_owed, 0).where(doc.id == doc_id).run()
+    frappe.db.commit()
+    html_copy = spec_of(app).readable_copy
+    if not isinstance(html_copy, HtmlCopy) or not html_copy.render or is_at_head(app, doc_id):
+        return
+
+    log_read = read(app, doc_id)
+    if log_read is None:
+        return
+
+    try:
+        install(
+            app, doc_id, log_read.head_rev, log_read.lineage, log_read.q_epoch, html_copy.render, html_copy
+        )
+    except (checker.CheckerBusy, convert.ConverterChanged):
+        frappe.db.rollback()
+        frappe.qb.update(doc).set(doc.copy_owed, 1).where(doc.id == doc_id).run()
+        frappe.db.commit()
+
+
+def is_owed(app: str, doc_id: str) -> bool:
+    """Whether a write on the server owes the document a copy."""
+    doc = Table(table(app, "doc"))
+    owed = (
+        frappe.qb.from_(doc)
+        .select(doc.id)
+        .where(doc.id == doc_id)
+        .where(doc.copy_owed == 1)
+        .where(doc.mode != "purged")
+        .run()
+    )
+    return bool(owed)
+
+
+def owed_html(app: str, doc_id: str) -> str | None:
+    """Render the owed copy for one reader and save nothing; None when no render holds the document."""
+    html_copy = spec_of(app).readable_copy
+    if not isinstance(html_copy, HtmlCopy) or not html_copy.render:
+        return None
+
+    try:
+        log_read = read(app, doc_id, integrated=True, own_snapshot=False)
+        if log_read is None:
+            return None
+
+        state = state_at(app, log_read, log_read.head_rev)
+        clean, text = cleaned(html_copy.render(state))
+    except Exception:
+        return None
+
+    return clean if html_copy.is_html_complete(state, clean, text) else None
+
+
+def is_at_head(app: str, doc_id: str) -> bool:
+    """Whether the document's copy is of its head."""
+    doc = Table(table(app, "doc"))
+    projection = Table(table(app, "projection"))
+    found = (
+        frappe.qb.from_(doc)
+        .join(projection)
+        .on(projection.doc_id == doc.id)
+        .select(doc.id)
+        .where(doc.id == doc_id)
+        .where(projection.projected_rev >= doc.head_rev)
+        .run()
+    )
+    return bool(found)
+
+
+def owed_docs(app: str, limit: int = 100) -> list[str]:
+    """Return the documents whose copy a write on the server owes and that is COPY_AGE old or was never written."""
+    doc = Table(table(app, "doc"))
+    projection = Table(table(app, "projection"))
+    found = (
+        frappe.qb.from_(doc)
+        .left_join(projection)
+        .on(projection.doc_id == doc.id)
+        .select(doc.id)
+        .where(doc.copy_owed == 1)
+        .where(doc.mode != "purged")
+        .where(projection.updated.isnull() | (projection.updated <= now_datetime() - COPY_AGE))
+        .limit(limit)
+        .run()
+    )
+    return [doc_id for (doc_id,) in found]
 
 
 def cleaned(html: str) -> tuple[str, str]:
@@ -255,13 +384,13 @@ def state_at(app: str, log_read: Snapshot, rev: int) -> bytes:
 
 def write(app: str, doc_id: str, rev: int, html: str, html_copy: ReadableCopy) -> bool:
     """T3a: lock the app's row, then the projection row; replace the copy if `rev` is newer than it."""
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     try:
         replaced = replace_copy(app, doc_id, rev, html, html_copy)
     except CopyMismatch as mismatch:
         frappe.db.rollback()
         if keep_evidence(app, doc_id, "copy_mismatch", mismatch.args[0], rev):
-            frappe.db.commit()  # nosemgrep: frappe-manual-commit
+            frappe.db.commit()
             db.alert("Collab readable copy: read back differently", f"{app} document {doc_id} at rev {rev}")
 
         return False
@@ -271,7 +400,7 @@ def write(app: str, doc_id: str, rev: int, html: str, html_copy: ReadableCopy) -
         return False
 
     docname, is_foreign = replaced
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     forget_cached(app, docname)
     if is_foreign:
         db.alert("Collab readable copy: written elsewhere", f"{app} document {doc_id}, kept as evidence")
@@ -346,7 +475,6 @@ def keep_unprojected(
     """Keep what the copy holds if no copy put it there; answers whether something else wrote over a copy."""
     serialized = html_copy.serialized(written)
     if projection_hash is None:
-        # The body from before the log, kept quietly
         if written:
             keep_evidence(app, doc_id, "copy_first", serialized, None)
 
@@ -361,14 +489,23 @@ def keep_unprojected(
 
 def keep_copy(app: str, doc_id: str, rev: int, html: str) -> None:
     """Keep the copy at `rev` and drop older ones."""
-    copy = Table(table(app, "copy"))
-    (
-        frappe.qb.into(copy)
-        .columns(copy.doc_id, copy.rev, copy.html, copy.created)
-        .insert(doc_id, rev, html, now_datetime())
-        .on_duplicate_key_update(copy.html, Values(copy.html))
-        .run()
-    )
+    copy_table = table(app, "copy")
+    copy = Table(copy_table)
+    created = now_datetime()
+    if frappe.db.db_type == "sqlite":
+        frappe.db.sql(
+            f"""INSERT INTO `{copy_table}` (`doc_id`, `rev`, `html`, `created`) VALUES (%s, %s, %s, %s)
+            ON CONFLICT (`doc_id`, `rev`) DO UPDATE SET `html` = excluded.html""",
+            (doc_id, rev, html, created),
+        )
+    else:
+        (
+            frappe.qb.into(copy)
+            .columns(copy.doc_id, copy.rev, copy.html, copy.created)
+            .insert(doc_id, rev, html, created)
+            .on_duplicate_key_update(copy.html, Values(copy.html))
+            .run()
+        )
     frappe.qb.from_(copy).delete().where(copy.doc_id == doc_id).where(copy.rev < rev).run()
 
 
@@ -377,7 +514,6 @@ def keep_evidence(app: str, doc_id: str, reason: str, html: str, rev: int | None
     doc = Table(table(app, "doc"))
     recovery = Table(table(app, "recovery"))
     payload = html.encode()
-    # Copied from the control row in the same statement, so a missing document keeps nothing
     columns = {
         "id": ParameterizedValueWrapper(frappe.generate_hash(length=20)),
         "doc_id": doc.id,
@@ -411,13 +547,13 @@ def readable_copy(app: str, doc_id: str) -> str | None:
         return None
 
     copy = copy_row(app, doc_id, html_copy)
-    if copy is None:
+    if copy is None or copy.projection_hash is None:
         return None
 
     serialized = html_copy.serialized(copy.written)
     if sha_of(serialized) != bytes(copy.projection_hash).hex():
         if keep_evidence(app, doc_id, "copy_foreign", serialized, None):
-            frappe.db.commit()  # nosemgrep: frappe-manual-commit
+            frappe.db.commit()
             db.alert("Collab readable copy: written elsewhere", f"{app} document {doc_id}, kept as evidence")
 
         return None

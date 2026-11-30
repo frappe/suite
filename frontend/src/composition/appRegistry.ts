@@ -3,19 +3,15 @@ import { useRoute } from 'vue-router'
 
 import { calendarArea, useUpcomingSummary } from '@/apps/calendar'
 import { driveUploadProgress, filesArea } from '@/apps/drive'
-import { mailArea, useInboxSummary } from '@/apps/mail'
+import { mailArea, useInboxSummary, type InboxSummary } from '@/apps/mail'
 import { meetArea } from '@/apps/meet'
 import { peopleArea } from '@/apps/people'
 import { adminArea } from '@/composition/admin'
 import { homeArea } from '@/composition/home'
-import type { AreaDefinition } from '@/platform/contracts'
+import type { AreaBadge, AreaDefinition } from '@/platform/contracts'
 import { hasCapabilities, useSession, type Session } from '@/platform/session'
 import type { AreaProgressSource } from '@/shell/areaProgress'
 
-/**
- * Every area, in rail order. Launch surfaces list only available areas
- * (spec §3.2); direct URLs still resolve here to show what an area needs.
- */
 export const areaDefinitions: readonly AreaDefinition[] = [
   homeArea,
   filesArea,
@@ -48,17 +44,10 @@ export function useAppRegistry(session: Session = useSession()): AppRegistry {
 }
 
 export interface AreaWork {
-  /** What the rail and the phone nav draw for each area. */
   progress: AreaProgressSource
-  /** Drive's upload tracker shows in the Drive area while the queue has work (spec §6.3). */
   showUploadTracker: Readonly<Ref<boolean>>
 }
 
-/**
- * The background work each area runs. Drive's upload queue is the one source
- * (spec §6.3). Call it once in the app root's setup: App.vue provides
- * `progress` under `AREA_PROGRESS_KEY` and mounts the tracker.
- */
 export function useAreaWork(): AreaWork {
   const drive = driveUploadProgress()
   const route = useRoute()
@@ -74,18 +63,28 @@ export function useAreaWork(): AreaWork {
 }
 
 interface AreaBadges {
-  readonly mail: number
-  readonly calendar: number
-  readonly [area: string]: number | undefined
+  readonly mail: AreaBadge
+  readonly calendar: AreaBadge
+  readonly [area: string]: AreaBadge | undefined
 }
 
 export function deriveAreaBadges(
-  inbox: { unread: number } | undefined,
+  inbox: InboxSummary | undefined,
   upcoming?: { upcoming: number },
 ): AreaBadges {
+  const unread = Math.max(0, inbox?.unread ?? 0)
+  const accounts = inbox?.accounts ?? []
+  const waiting = accounts.filter((account) => account.unread > 0)
   return {
-    mail: Math.max(0, inbox?.unread ?? 0),
-    calendar: Math.max(0, upcoming?.upcoming ?? 0),
+    mail: {
+      count: unread,
+      quiet: unread > 0 && !waiting.some((account) => account.personal),
+      parts:
+        accounts.length > 1
+          ? waiting.map((account) => ({ label: account.name, count: account.unread }))
+          : undefined,
+    },
+    calendar: { count: Math.max(0, upcoming?.upcoming ?? 0), quiet: false },
   }
 }
 

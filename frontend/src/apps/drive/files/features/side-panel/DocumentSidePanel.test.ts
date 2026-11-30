@@ -23,7 +23,6 @@ vi.mock('frappe-ui', async () => {
   const emptyComponent = { render: () => null }
   return {
     Avatar: emptyComponent,
-    // Shows the menu's items beside its button, as if it were open
     Dropdown: define({
       props: { options: fromPartial<() => { label: string; onClick: () => void }[]>(Array) },
       setup:
@@ -90,7 +89,6 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-// The Versions panel over a session that records the versions taken, after the edits are saved
 async function openVersionsPanel(isRefusingVersions = false) {
   const steps: string[] = []
   const outsideButton = document.createElement('button')
@@ -100,7 +98,6 @@ async function openVersionsPanel(isRefusingVersions = false) {
       list: async () => ({ rows: [], next_cursor: null }),
       create: async (kind: string, label: string) => {
         if (isRefusingVersions) {
-          // As a browser moves focus off the box once saving disables it
           document.body.append(outsideButton)
           outsideButton.focus()
           throw new Error('offline')
@@ -137,7 +134,6 @@ async function openVersionsPanel(isRefusingVersions = false) {
   app.use(translationPlugin).mount(host)
   mounted = app
   await panel.value?.nameVersion()
-  // As clicking another version's row in the list does
   async function view(version: DocumentVersion) {
     viewed.value = version
     await nextTick()
@@ -301,7 +297,6 @@ describe('naming a version in the Versions panel', () => {
 })
 
 describe('Escape over a shown version', () => {
-  // A panel showing `version`, counting the times it asks to go back
   function panelShowing(version: DocumentVersion | null) {
     const backs: string[] = []
     const host = document.createElement('div')
@@ -415,7 +410,6 @@ describe('renaming a version in the Versions panel', () => {
     person: { id: 'ana@example.com', full_name: 'Ana Silva', user_image: null },
   })
 
-  // The panel viewing a version, recording each version it is told to show
   async function openViewingPanel(canSaveVersion: boolean, viewed = automatic) {
     const shown: (string | null | undefined)[] = []
     const session = fromPartial<DocumentSession>({
@@ -492,7 +486,6 @@ describe('renaming a version in the Versions panel', () => {
   })
 })
 
-// The side panel, showing `kind`, over a session whose versions never finish loading
 function panelWhileVersionsLoad(kind: DocumentPanel) {
   const started: string[] = []
   const shown = ref<DocumentPanel | null>(kind)
@@ -558,7 +551,6 @@ describe('the Comments panel while versions load', () => {
   })
 })
 
-// A comment someone left on the whole document
 const LEFT_ELSEWHERE = fromPartial<DocumentThread>({
   name: 'whole',
   resolved: false,
@@ -574,8 +566,6 @@ const LEFT_ELSEWHERE = fromPartial<DocumentThread>({
   ],
 })
 
-// The real panel over a document's real comment threads. Each read answers the next of
-// `answers`, the last one again once they run out; a thrown answer is a failed read
 function panelOverThreads(
   isShown: (panel: DocumentPanel | null) => boolean,
   first: DocumentPanel | null,
@@ -625,9 +615,7 @@ function panelOverThreads(
   return { panel, reads, host }
 }
 
-// Comments allowed, as Writer reads them for the text's highlights while the panel is closed
 const allowed = () => true
-// Read only while the panel shows them, as Slides does
 const whileOpen = (panel: DocumentPanel | null) => panel === 'comments'
 
 describe('reading the threads the Comments panel shows', () => {

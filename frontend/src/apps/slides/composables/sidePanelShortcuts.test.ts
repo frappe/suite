@@ -10,8 +10,6 @@ import type {
 } from '@/apps/drive'
 import { translationPlugin } from '@/platform/translation'
 
-// The test build stubs frappe-ui; the shortcut registry is the real one, and the panel's
-// buttons and boxes are real elements that take focus
 vi.mock('frappe-ui', async (original) => {
   const { defineComponent: define, h: render, ref: state } = await import('vue')
   function box(tag: 'input' | 'textarea') {
@@ -64,7 +62,6 @@ const { slides, slideIndex } = await import('@/apps/slides/stores/slide')
 const { setCommandHistory } = await import('@/apps/slides/stores/historyMeta')
 const { useCommandHistory } = await import('./useCommandHistory')
 
-// the real order also navigates, which needs the whole editor
 const historyMeta = {
   actions: {},
   actionOrder: {
@@ -83,7 +80,6 @@ const VERSION = fromPartial<DocumentVersion>({
 let app: App | null = null
 const wentBack: number[] = []
 
-// The canvas's shortcuts beside Drive's real side panel, open on `panel`
 async function openBeside(panel: DocumentPanel, previewedVersion: DocumentVersion | null = null) {
   const session = fromPartial<DocumentSession>({
     nodeId: 'presentation-1',
@@ -134,12 +130,10 @@ async function openBeside(panel: DocumentPanel, previewedVersion: DocumentVersio
   await nextTick()
 }
 
-// One key pressed where focus is, bubbling as a browser sends it
 function press(key: string, on: Element = document.activeElement ?? document.body) {
   on.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 }
 
-// The ids of the elements on the one slide
 function elementIds() {
   const [slide] = fromAny<{ elements: { id: string }[] }[], unknown>(slides.value)
   return slide.elements.map((element) => element.id)

@@ -8,12 +8,12 @@ import { api, useQuery } from '@/api'
 import { UpcomingEventList, upcomingEventWindow, type UpcomingEventRow } from '@/apps/calendar'
 import { userStore as useCalendarUserStore } from '@/apps/calendar/stores/user'
 import dayjs from '@/apps/calendar/utils/dayjs'
-import { meetingCodeFrom } from '@/apps/meet/utils/meetingCode'
 import { useSession } from '@/platform/session'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 
 const accountError = ref(false)
+const accountReady = ref(false)
 
 interface CalendarEventParticipant {
   email: string
@@ -81,16 +81,21 @@ const calendarStore = useCalendarUserStore()
 const now = useNow({ interval: 30_000 })
 
 const session = useSession()
-// Follow the clock so a tab left open across midnight fetches the new day.
 const eventWindow = computed(() => upcomingEventWindow(now.value))
 const fromDate = computed(() => eventWindow.value.from.toISOString())
 const toDate = computed(() => eventWindow.value.to.toISOString())
 const timeZone = userTimeZone()
 
+const accountId = computed(
+  () =>
+    calendarStore.accountId ||
+    (!accountReady.value && session.user.value?.id && calendarStore.preferredAccountId()),
+)
+
 const upcomingEvents = useQuery(api.calendar.events.window, () =>
-  calendarStore.accountId
+  accountId.value
     ? {
-        account: calendarStore.accountId,
+        account: accountId.value,
         from_date: fromDate.value,
         to_date: toDate.value,
         time_zone: timeZone,
@@ -98,7 +103,6 @@ const upcomingEvents = useQuery(api.calendar.events.window, () =>
     : false,
 )
 
-// JMAP start is wall time in the event's zone; floating events use the browser zone.
 const eventStart = (event: CalendarEvent) =>
   event.time_zone ? dayjs.tz(event.start, event.time_zone).local() : dayjs(event.start)
 
@@ -176,7 +180,7 @@ const getTrustedMeetUrl = (url?: string | null) => {
       (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
       !parsed.username &&
       !parsed.password &&
-      meetingCodeFrom(parsed.href, parsed.origin)
+      meetingIdFromPath(parsed.pathname)
     )
       return parsed.origin === window.location.origin
         ? parsed.pathname + parsed.search + parsed.hash
@@ -188,12 +192,13 @@ const getTrustedMeetUrl = (url?: string | null) => {
   return ''
 }
 
-const getMeetingId = (event: CalendarEvent) =>
-  meetingCodeFrom(getMeetingUrl(event), window.location.origin)
+const meetingIdFromPath = (path: string) =>
+  path.match(/^\/meet\/(?!(?:scheduled|recordings)\/?$)([a-z0-9-]+)\/?$/i)?.[1] ?? ''
 
 const joinMeeting = (event: CalendarEvent) => {
-  if (getMeetingUrl(event).startsWith('http')) return
-  const meetingId = getMeetingId(event)
+  const url = getMeetingUrl(event)
+  if (!url || url.startsWith('http')) return
+  const meetingId = meetingIdFromPath(new URL(url, window.location.origin).pathname)
   if (!meetingId) return
   router.push({ name: 'meet-meeting', params: { meetingId } })
 }
@@ -218,6 +223,7 @@ const joinRow = (row: UpcomingEventRow) => {
 const reload = async () => {
   try {
     await calendarStore.loadUser()
+    accountReady.value = true
     accountError.value = false
     if (calendarStore.accountId) await upcomingEvents.refetch()
   } catch (error) {
@@ -233,18 +239,29 @@ defineExpose({ reload })
 
 <template>
   <section
-    v-if="meetings.length || accountError || upcomingEvents.error"
+    v-if="meetings.length || accountError || upcomingEvents.error || upcomingEvents.data"
     :aria-label="__('Scheduled meetings')"
   >
-    <h2 class="mb-3 text-base font-medium text-ink-gray-8">{{ __('Upcoming meetings') }}</h2>
+    <div class="mb-3 flex h-7 items-center justify-between">
+      <h2 class="text-base font-medium text-ink-gray-8">{{ __('Upcoming meetings') }}</h2>
+      <Button
+        variant="ghost"
+        :label="__('Open Calendar')"
+        icon-right="lucide-chevron-right"
+        :route="{ path: '/calendar' }"
+      />
+    </div>
     <div
-      v-if="accountError || upcomingEvents.error"
+      v-if="(accountError || upcomingEvents.error) && !meetings.length"
       class="rounded-5 border border-dashed border-outline-gray-2 px-4 py-8 text-center text-base text-ink-gray-5"
       role="alert"
     >
       {{ __('Could not load meetings.') }}
       <Button variant="outline" :label="__('Retry')" @click="reload" />
     </div>
+    <p v-else-if="!meetings.length" class="text-base text-ink-gray-5">
+      {{ __('No upcoming meetings') }}
+    </p>
     <UpcomingEventList
       v-else
       :events="meetingRows"

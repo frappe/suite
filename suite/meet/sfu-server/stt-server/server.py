@@ -118,17 +118,9 @@ def load_model() -> None:
     if device == "cuda":
         model = model.to("cuda")
     apply_language(NEMOTRON_LANGUAGE)
-    # Enable per-stream hypothesis biasing once; never swap the shared decoder
-    # while other participants have active hypotheses.
     decoding = model.cfg.decoding.copy()
     OmegaConf.update(decoding, "greedy.enable_per_stream_biasing", True, force_add=True)
-    OmegaConf.update(
-        decoding,
-        "greedy.boosting_tree",
-        OmegaConf.structured(BoostingTreeModelConfig(key_phrases_list=list(FRAPPE_TERMS))),
-        force_add=True,
-    )
-    OmegaConf.update(decoding, "greedy.boosting_tree_alpha", 0.35, force_add=True)
+    OmegaConf.update(decoding, "greedy.boosting_tree", None, force_add=True)
     model.change_decoding_strategy(decoding)
     model.encoder.set_default_att_context_size(att_context_size)
     _label(event="model_loaded", backend="nemo", context=att_context_size, elapsed=f"{time.time() - t0:.2f}s")
@@ -204,8 +196,6 @@ class StreamingFeatureBuffer:
         self.cfg = reference.streaming_cfg
         self.feature_count = reference.input_features
         self.right_samples = int(model.cfg.preprocessor.n_fft) // 2
-        # Align the crop to the original hop grid, including pre-emphasis's
-        # previous sample. Never expose an STFT frame before its right context.
         self.left_frames = (self.right_samples + 1 + MEL_HOP_SAMPLES - 1) // MEL_HOP_SAMPLES
         for step in (0, 1):
             if _streaming_value(self.cfg.chunk_size, step) != _streaming_value(self.cfg.shift_size, step):
@@ -268,8 +258,9 @@ class StreamingFeatureBuffer:
 class IncrementalDecoder:
     """Stateful decoder that owns one stream's encoder cache and hypothesis."""
 
-    def __init__(self, names=()):
+    def __init__(self, names=(), context=None):
         self.names = list(names)
+        self.speech_context = context
         streaming_cfg = model.encoder.streaming_cfg
         self.chunk_samples = int(_streaming_value(streaming_cfg.chunk_size)) * MEL_HOP_SAMPLES
         self.drop_extra_pre_encoded = streaming_cfg.drop_extra_pre_encoded
@@ -279,7 +270,7 @@ class IncrementalDecoder:
     def reset(self) -> None:
         if hasattr(self, "bias"):
             self.bias.release()
-        self.bias = UtteranceBias(model, self.names)
+        self.bias = UtteranceBias(model, self.names, context=self.speech_context)
         self.cache_last_channel, self.cache_last_time, self.cache_last_channel_len = (
             model.encoder.get_initial_cache_state(batch_size=1)
         )
@@ -292,7 +283,6 @@ class IncrementalDecoder:
         self.features.reset()
 
     def feed(self, audio: np.ndarray) -> str:
-        # Limit storage even when a caller submits a large audio packet.
         for offset in range(0, len(audio), self.chunk_samples):
             self.features.append(audio[offset : offset + self.chunk_samples])
             self._drain(final=False)
@@ -342,14 +332,13 @@ class IncrementalDecoder:
 
 
 class RealtimeTranscriptionSession:
-    def __init__(self, language: str, names=()):
+    def __init__(self, language: str, names=(), context=None):
         self.language = language or NEMOTRON_LANGUAGE
         self.last_sent_text = ""
-        # Keep fallback audio without growing RAM with utterance duration.
         self.fallback_audio = tempfile.SpooledTemporaryFile(max_size=1024 * 1024)
         self.input_sample_count = 0
         self.resampler = StreamingResampler(REALTIME_SAMPLE_RATE, MODEL_SAMPLE_RATE)
-        self.incremental_decoder = IncrementalDecoder(names)
+        self.incremental_decoder = IncrementalDecoder(names, context)
         self.incremental_failed = False
         self.last_final_used_fallback = False
 
@@ -439,8 +428,6 @@ def run_warmup() -> None:
     t0 = time.time()
     _run_with_language(NEMOTRON_LANGUAGE, final_transcribe, np.zeros(MODEL_SAMPLE_RATE, dtype=np.float32))
 
-    # Compile the per-stream decoder before admitting the first real speaker.
-    # Do not use a real roster in warmup or retain a GPU bias model afterward.
     def warm_biased_stream():
         session = RealtimeTranscriptionSession(NEMOTRON_LANGUAGE, ["Nemotron"])
         try:
@@ -622,8 +609,10 @@ async def realtime_transcription(websocket: WebSocket):
                         if transcription is not None:
                             transcription.language = language
                             transcription.incremental_decoder.names = config["names"]
+                            transcription.incremental_decoder.speech_context = config["speech_context"]
                             transcription.incremental_decoder.reset()
                         names = config["names"]
+                        speech_context = config["speech_context"]
                         effective_session = realtime_session(realtime_session_id, config["model"], language)
                         configured = True
                         await websocket.send_json(
@@ -642,8 +631,6 @@ async def realtime_transcription(websocket: WebSocket):
                         continue
 
                     if event_type == "session.ping":
-                        # Application heartbeat: quiet caption streams stay connected
-                        # without appending synthetic silence to the ASR utterance.
                         continue
 
                     if event_type == "input_audio_buffer.append":
@@ -670,8 +657,6 @@ async def realtime_transcription(websocket: WebSocket):
                             await websocket.send_json(realtime_error(str(decode_error), client_event_id))
                             continue
                         if not has_inference_slot:
-                            # Quiet sockets use no inference slot. Admit at the first
-                            # audio append and hold it through the utterance final.
                             if not stream_capacity.acquire():
                                 await websocket.close(code=1013, reason="STT stream capacity reached")
                                 closed.set()
@@ -680,7 +665,7 @@ async def realtime_transcription(websocket: WebSocket):
                         if transcription is None:
                             language = effective_session["audio"]["input"]["transcription"]["language"]
                             transcription = await run_inference(
-                                language, RealtimeTranscriptionSession, language, names
+                                language, RealtimeTranscriptionSession, language, names, speech_context
                             )
                         text = await run_inference(
                             transcription.language,

@@ -24,13 +24,6 @@ type Event =
 	| { type: "OPEN_TRASHED_FOLDER" }
 	| { type: "OPEN_TRASHED_EMPTY" };
 
-/**
- * Trash from empty to restored, deleted and emptied, and a trashed folder
- * opened read-only. In the code this is `useTrashActions.ts`'s `pending`,
- * `outcome` and `verb`, the `presentDialog` for a restore whose folder is
- * gone, the shared `confirm()` dialog, and `FilesPage.vue`'s `trashTabs`,
- * `trashedFolder` and `trashedNotice`.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "trash",
 	initial: "trashEmpty",

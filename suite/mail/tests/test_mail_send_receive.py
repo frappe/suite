@@ -65,10 +65,11 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
         self.assertIn(("Cc", self.sender.email), recipients)
         self.assertFalse(thread["seen"])
 
-        # The unified Inbox across all accounts lists it and counts it unread.
         with self.set_user(self.receiver.email):
             inbox = next(f for f in get_unified_folders() if f["slug"] == "inbox")
             self.assertGreaterEqual(inbox["unread_threads"], 1)
+            self.assertGreaterEqual(inbox["unread_by_account"][self.receiver_account], 1)
+            self.assertEqual(sum(inbox["unread_by_account"].values()), inbox["unread_threads"])
             self.assertIn(self.receiver_account, inbox["accounts"])
             merged = get_unified_threads("inbox", limit=10)["rows"]
             self.assertIn(subject, [t["subject"] for t in merged])
@@ -93,7 +94,6 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
             )
         self.assertEqual(reply["status"], "Submitted", reply.get("error"))
 
-        # The sender sees the reply in the same conversation.
         sender_thread = self.wait_until(
             lambda: next((t for t in self.get_inbox_threads(self.sender) if t["subject"] == subject), None),
             timeout=60,
@@ -104,9 +104,6 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
         self.assertGreaterEqual(len(messages), 2)
         self.assertEqual({m["thread_id"] for m in messages}, {sender_thread["thread_id"]})
 
-        # The receiver's own Inbox row keeps the date of the mail that arrived. Their reply is in Sent
-        # and never in the Inbox, so answering a thread must not move it off the day it was received —
-        # though the row still describes the conversation's latest message, which is now the reply.
         answered = self.wait_until(
             lambda: next(
                 (
@@ -145,7 +142,6 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
             row = next(t for t in threads if t["subject"] == subject)
             self.assertTrue(row["draft"])
 
-            # Edit, then submit.
             edited_subject = f"{subject} v2"
             update_draft_mail(
                 account=self.sender_account,
@@ -238,7 +234,6 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
 
             archive = fetch_attachments_as_zip(self.receiver_account, attachments + attachments).get_data()
             with zipfile.ZipFile(io.BytesIO(archive)) as zf:
-                # The duplicate filename gets a counter suffix.
                 self.assertEqual(sorted(zf.namelist()), ["note (1).txt", "note.txt"])
 
             eml = fetch_mail_as_eml(message["name"])
@@ -249,8 +244,6 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
             self.assertIn(self.sender.email, mime["from"]["value"])
             self.assertIn(self.receiver.email, mime["to"]["value"])
 
-            # Forwarding keeps the attachment by its blob, through draft saves and the final send,
-            # even when the row also carries the attachment's download link.
             forwarded = {
                 "blob_id": attachments[0]["blob_id"],
                 "file_url": f"/api/method/suite.mail.api.mail.fetch_attachment?blob_id={attachments[0]['blob_id']}",
@@ -270,8 +263,6 @@ class TestMailSendReceive(StalwartIntegrationTestCase):
                 attachments=[forwarded],
                 save_as_draft=True,
             )
-            # Reopened, the draft shows its own copy of the attachment. Each save replaces the
-            # draft, so the composer's copy names bytes an earlier version held.
             [reopened] = [
                 m for m in get_thread(self.receiver_account, draft["thread_id"]) if m["id"] == draft["id"]
             ]

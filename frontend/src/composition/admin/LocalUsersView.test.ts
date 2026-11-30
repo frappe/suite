@@ -25,7 +25,6 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../node_modules/frappe-ui/src/components/TextInput')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/Tooltip')),
 }))
-// jsdom has no layout; the dropdown scrolls its highlighted option into view.
 Element.prototype.scrollIntoView = () => {}
 vi.mock('@/platform/area-sidebar', () => ({ openAreaSidebar: vi.fn() }))
 
@@ -39,7 +38,6 @@ const server = vi.hoisted(() => {
     failLeah: boolean
     transferMovesAll: boolean
     previews: Record<string, string>[]
-    /** Adds Omar, an active colleague a departed user's Drive can go to. */
     colleague: boolean
     blocker: 'personal_limit' | 'unknown_usage' | 'drive_limit' | null
   }
@@ -239,7 +237,7 @@ async function mount(openActions = true, initialTransferUser?: string, embedded 
   await client.query(api.suite.storage.get)
   const element = document.createElement('div')
   document.body.append(element)
-  app = createApp(LocalUsersView, { embedded, initialTransferUser })
+  app = createApp(LocalUsersView, { embedded, initialTransferUser, status: 'disabled' })
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -255,7 +253,6 @@ async function mount(openActions = true, initialTransferUser?: string, embedded 
   await vi.waitFor(() => expect(document.body.textContent).toContain('Leah'))
   if (openActions) await click('Actions for leah@example.com')
 }
-/** Opens the Transfer to dropdown and picks the option with this label. */
 async function pickTarget(label: string) {
   const field = () => document.querySelector<HTMLInputElement>('[role="dialog"] [role="combobox"]')
   await vi.waitFor(() => expect(field()).not.toBeNull())
@@ -361,7 +358,6 @@ it.each([
     await vi.waitFor(() =>
       expect(document.body.textContent).toContain(`maya@example.com: ${outcome}`),
     )
-    // The server's own reason for the refusal, not a generic failure.
     expect(document.body.textContent).toContain('leah@example.com: Mail setup is not ready')
     expect(server.writes).toEqual([
       { user: 'leah@example.com', enabled },
@@ -379,7 +375,6 @@ it.each([
 
 it('requires access confirmation and preserves per-item transfer failures for retry', async () => {
   server.colleague = true
-  // Opened as the row's Transfer Drive link does; the menu path is covered above.
   await mount(false, 'leah@example.com')
   await vi.waitFor(() => expect(document.body.textContent).toContain('Transfer to'))
   await pickTarget('Omar Haddad')
@@ -387,7 +382,6 @@ it('requires access confirmation and preserves per-item transfer failures for re
   await vi.waitFor(() => expect(document.body.textContent).toContain('What moves'))
   const preview = document.querySelector('[role="dialog"] dl')?.textContent ?? ''
   expect(preview).toContain('1 item · 2 GB')
-  // The destination's usage before and after, against its cap rather than the cap plus buffer.
   expect(preview).toContain('2 GB → 4 GB of 10 GB')
   expect(preview).not.toContain('11 GB')
   expect(preview).toContain('In progress1 GB')
@@ -412,10 +406,8 @@ it('requires access confirmation and preserves per-item transfer failures for re
 it('moves a departed user’s Drive into a folder in the picked person’s Drive and ends on where it went', async () => {
   server.transferMovesAll = true
   server.colleague = true
-  // Opened as the row's Transfer Drive link does; the menu path is covered above.
   await mount(false, 'leah@example.com')
   await vi.waitFor(() => expect(document.body.textContent).toContain('Transfer to'))
-  // Before anything is picked, the admin already sees the folder everything will land in.
   expect(document.body.textContent).toContain("Everything goes into a new folder, “Leah's files”")
   await pickTarget('Omar Haddad')
   await click('Preview transfer')
@@ -447,7 +439,6 @@ it('moves a departed user’s Drive into a folder in the picked person’s Drive
 })
 
 it('offers shared Drives by name and previews a transfer into one', async () => {
-  // Opened as the row's Transfer Drive link does; the menu path is covered above.
   await mount(false, 'leah@example.com')
   await pickTarget('Finance')
   await click('Preview transfer')

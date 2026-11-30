@@ -3,8 +3,6 @@ import { createApp, h, nextTick } from 'vue'
 
 import AppSidebar from '@/apps/mail/components/AppSidebar.vue'
 
-// What the server holds, and how its list answers the two ways of asking: every pending
-// submission, or only the ones waiting to be pointed out.
 const held = vi.hoisted(() => ({ undoHolds: 0, goingOut: 0, stuck: 0, scheduled: 0 }))
 
 vi.mock('@/api', async (importOriginal) => {
@@ -31,7 +29,6 @@ vi.mock('@/api', async (importOriginal) => {
     },
   }
 })
-// A row is its label and its count; what wraps the rows is not under test.
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   const passThrough = defineComponent({
@@ -63,7 +60,7 @@ vi.mock('@/platform/area-sidebar', async () => {
       () =>
         h('div', slots.default?.()),
   })
-  return { AreaSidebar: passThrough, AreaSidebarFooter: passThrough, accountSubmenu: () => [] }
+  return { AreaSidebar: passThrough, AreaSidebarFooter: passThrough, AccountSwitcher: passThrough }
 })
 vi.mock('@/apps/mail/components/Modals/DeleteFolderModal.vue', () => ({
   default: { render: () => null },
@@ -196,5 +193,22 @@ describe('where the sidebar puts Outbox', () => {
     held.stuck = 1
     await vi.advanceTimersByTimeAsync(120_000)
     expect(sidebar.row('Outbox')!.textContent).toBe('1')
+  })
+})
+
+describe('sidebar rows on a touch screen', () => {
+  it('keep their height and take the hit area that yields to the rows beside them', async () => {
+    const sidebar = await mount()
+    const labels = sidebar.labels()
+    expect(labels).toEqual(expect.arrayContaining(['Starred', 'More']))
+    await sidebar.openMore()
+    const rows = sidebar.labels().map((label) => sidebar.row(label!)!)
+    expect(rows.length).toBeGreaterThan(labels.length)
+
+    for (const row of rows) {
+      expect(row.classList).toContain('touch-target-row')
+      expect(row.className).not.toMatch(/pointer:coarse\)\]:!h-/)
+      expect(row.parentElement!.classList).toContain('isolate')
+    }
   })
 })

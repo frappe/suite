@@ -92,7 +92,6 @@ class TestRegionalPreferences(IntegrationTestCase):
             self.assertEqual(request.call_count, 2)
 
     def _insert_settings(self, user: str, username: str | None) -> None:
-        # Seed the database boundary without provisioning an external mailbox.
         frappe.get_doc(
             {"doctype": "User Settings", "name": user, "user": user, "username": username}
         ).db_insert()

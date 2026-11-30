@@ -72,12 +72,15 @@
       >
         <template #actions>
           <Button :label="__('Edit')" @click="showEdit = true" />
-          <Dropdown :options="dropdownOptions" :button="{ icon: 'lucide-more-horizontal' }" />
+          <Dropdown
+            :options="dropdownOptions"
+            :button="{ icon: 'lucide-more-horizontal' }"
+            :aria-label="__('More')"
+          />
         </template>
       </DashboardDetailHeader>
 
       <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <!-- General Information -->
         <DashboardCard :title="__('General information')">
           <div>
             <InformationField
@@ -98,7 +101,6 @@
           </div>
         </DashboardCard>
 
-        <!-- Quota Usage -->
         <DashboardCard
           :title="__('Combined storage usage')"
           :button-label="__('Edit')"
@@ -129,7 +131,6 @@
           </div>
         </DashboardCard>
 
-        <!-- Email Addresses -->
         <DashboardCard
           :title="__('Email addresses')"
           :button-label="__('Add')"
@@ -173,6 +174,7 @@
                         variant="ghost"
                         theme="red"
                         class="invisible group-hover:visible"
+                        :aria-label="__('Remove {0}', [entry.email])"
                         @click="removeEmail(entry.email)"
                       >
                         <template #icon><FeatherIcon name="x" class="h-4 w-4" /></template>
@@ -188,7 +190,6 @@
           </div>
         </DashboardCard>
 
-        <!-- Groups -->
         <DashboardCard
           :title="__('Groups')"
           :button-label="__('Add')"
@@ -210,6 +211,7 @@
                   variant="ghost"
                   theme="red"
                   class="invisible group-hover:visible"
+                  :aria-label="__('Remove {0}', [group.email || group.name])"
                   @click.stop="removeGroup(group.id)"
                 >
                   <template #icon><FeatherIcon name="x" class="h-4 w-4" /></template>
@@ -222,7 +224,6 @@
           </div>
         </DashboardCard>
 
-        <!-- Mailing Lists -->
         <DashboardCard
           :title="__('Mailing lists')"
           :button-label="__('Add')"
@@ -244,6 +245,7 @@
                   variant="ghost"
                   theme="red"
                   class="invisible group-hover:visible"
+                  :aria-label="__('Remove {0}', [list.email || list.name])"
                   @click.stop="removeList(list.id)"
                 >
                   <template #icon><FeatherIcon name="x" class="h-4 w-4" /></template>

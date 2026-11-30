@@ -46,7 +46,7 @@ class UserInfo(TypedDict):
     max_attachment_size: int
     inbox_tabs: list[Literal["primary", "updates", "forums", "promotions", "social"]]
     split_inbox: Flag
-    # Whether the site sorts mail into categories at all, so whether there is a choice of tabs to offer.
+    all_mail_tab: Flag
     email_classification: bool
     is_suite_cloud_configured: bool
     accounts: list[UserAccount]
@@ -68,7 +68,6 @@ class Mailbox(TypedDict):
     total_emails: int
     total_threads: int
     unread_threads: int
-    # What the folder is called in the unified views; None for the Screener.
     slug: str | None
     subscribed: bool
     icon: NotRequired[str | None]
@@ -82,6 +81,7 @@ class UnifiedFolder(TypedDict):
     name: str
     role: str | None
     unread_threads: int
+    unread_by_account: dict[str, int]
     accounts: list[str]
     icon: str | None
     color: Literal["Gray", "Blue", "Green", "Amber", "Red", "Purple"] | None
@@ -203,3 +203,14 @@ class ZipAttachment(TypedDict):
 
 class AttachmentsZipInput(AccountInput):
     attachments: list[ZipAttachment]
+
+
+class AttachDriveFiles(TypedDict):
+    nodes: list[str]
+
+
+class AttachedFile(TypedDict):
+    name: str
+    file_name: str
+    file_url: str
+    file_size: int

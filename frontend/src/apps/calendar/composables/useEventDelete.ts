@@ -14,25 +14,15 @@ import {
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
-/** The part of a calendar event that deleting one reads. */
 interface DeletableEvent {
-  /**
-   * The server's own id for the event, which `serverEventId` reads — not the `id` the
-   * grid draws the row with. See utils/eventIdentity.
-   */
   event_id?: string
-  /** The series an instance came from; absent on a one-off. */
   master_id?: string
-  /** Set on an instance of a recurring series; absent on a one-off. */
   recurrence_id?: string
-  /** The series' own start — the same date on its first occurrence, and only there. */
   master_start?: string
   recurrence_rule?: Record<string, unknown>
   organizer?: string
   participants?: { email: string }[]
-  /** The account it belongs to: ids are only unique within one. */
   account?: string
-  /** A draft sent no invitations, so it never asks about a cancellation email. */
   isDraft?: boolean
 }
 
@@ -105,8 +95,6 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
     () => deleteEventInstance.isPending || deleteEvent.isPending || deleteFollowing.isPending,
   )
 
-  // When the organizer deletes an event with other participants, offer to email a
-  // cancellation (mirrors the "Notify Participants" prompt shown when creating/editing).
   const isOrganizer = computed(
     () =>
       participantIdentities.data?.some(
@@ -130,7 +118,6 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
       toast.promise(submit(sendEmail), {
         loading: recurring ? __('Deleting events…') : __('Deleting event…'),
         success: recurring ? __('Events deleted') : __('Event deleted'),
-        // The refusal's own message, as the request layer shows it for a non-silent call.
         error: (error: unknown) =>
           (error instanceof TransportError &&
           error.type !== 'NetworkError' &&
@@ -140,7 +127,6 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
       })
     }
 
-    // A draft never sent its invitations, so there is no one to tell it is gone.
     if (isOrganizer.value && hasParticipantsOtherThanUser.value && !calendarEvent.value.isDraft) {
       pendingDelete.value = run
       showNotifyModal.value = true
@@ -158,17 +144,9 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
       !!calendarEvent.value.recurrence_id,
     )
 
-  // Through the same prompt as the other two answers. Ending a series cancels the occurrences
-  // after it for everyone on them, so it asks about the cancellation email exactly as deleting
-  // one occurrence or the whole thing does — and a draft, which invited nobody, still asks
-  // nobody.
   const handleDeleteFollowingEventInstances = () =>
     confirmDelete((sendEmail) => deleteFollowingSubmit({ sendEmail }), true)
 
-  // How far the delete reaches used to be a submenu off the Delete item: three
-  // commands hidden behind a hover, each firing the moment it was touched. It
-  // is one question with three answers, so it is asked once, in the dialog
-  // every other recurring action asks it in.
   const showScopeModal = ref(false)
 
   const requestDelete = () => {
@@ -180,9 +158,6 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
     title: __('Delete repeating event'),
     icon: 'lucide-trash-2',
     iconTheme: 'red' as const,
-    // No line above the list: the title already says what is being deleted.
-    // Every answer is the server's to give here: an instance delete, a rule that ends
-    // earlier, the series itself. Editing has no equivalent of the middle one yet.
     options: scopeOptions({ isFirst: isFirstOccurrence(calendarEvent.value) }),
     confirmLabel: __('Delete'),
     theme: 'red' as const,
@@ -196,11 +171,6 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
     else handleDeleteEvent()
   }
 
-  // The one entry a host drops into its own dropdown. A recurring event asks
-  // which occurrences first; a one-off has nothing to ask.
-  // Red: the one item in these menus that does not come back. Every host of this
-  // option is a menu of ordinary actions, and the colour is what tells them apart
-  // before the word is read.
   const deleteOption = computed(() => ({
     label: __('Delete'),
     icon: Trash2,
@@ -209,7 +179,7 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
   }))
 
   const NOTIFY_DELETE_OPTIONS = {
-    title: __('Notify Participants'),
+    title: __('Notify participants'),
     icon: 'lucide-bell',
     message: __('Send a cancellation email to let attendees know this event was deleted?'),
   }

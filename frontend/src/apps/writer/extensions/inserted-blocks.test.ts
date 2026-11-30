@@ -21,7 +21,6 @@ function open(extension: typeof MediaInsert | typeof ScrollToInserted, content: 
   return editor
 }
 
-/** How many block inserts the scroll plugin has counted, which is what makes it scroll. */
 function insertsCounted(target: Editor): number {
   const plugin = target.state.plugins.find((candidate) =>
     String(fromPartial<{ key?: string } | undefined>(candidate.spec.key)?.key).startsWith(

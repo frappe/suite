@@ -7,9 +7,6 @@ import path from 'node:path'
 import { fromPartial } from '@total-typescript/shoehorn'
 import { afterAll, describe, expect, it } from 'vitest'
 
-// The server's Node children, built fresh and run as the server runs them
-// (suite/content/checker.py `node_command`): allowed to read only themselves, so a
-// bundle that splits into chunks or reaches for browser UI fails here first.
 const APP_ROOT = path.resolve(__dirname, '../../../../..')
 const VITE = path.join(
   path.dirname(createRequire(import.meta.url).resolve('vite/package.json')),
@@ -46,7 +43,6 @@ function build(mode: 'checker' | 'converter') {
   return outDir
 }
 
-// checker.py `framed`: each part after its length in 4 little-endian bytes
 function framed(parts: Uint8Array[]) {
   return Buffer.concat(
     parts.flatMap((part) => {
@@ -91,14 +87,19 @@ const BROWSER_UI =
 
 describe('Writer server bundles under --permission', () => {
   it(
-    'the converter is one file with no Drive UI, and converts',
+    'the converter is one file with no Drive UI, and converts a table',
     { timeout: BUILD_LIMIT_MS },
     () => {
       const outDir = build('converter')
       const bundle = path.join(outDir, 'converter.cjs')
 
       const answer = run(bundle, {
-        legacy: { content: null, html: '<p>Hello</p>', collab: 0, ycomments: null },
+        legacy: {
+          content: null,
+          html: '<table><tr><td><p>Cell</p></td></tr></table>',
+          collab: 0,
+          ycomments: null,
+        },
         maxState: 10_000_000,
       })
 
@@ -107,28 +108,11 @@ describe('Writer server bundles under --permission', () => {
         bundledSources(outDir, 'converter.cjs').filter((file) => BROWSER_UI.test(file)),
       ).toEqual([])
       expect(answer).toMatchObject({ kind: 'converted' })
+      expect(answer.html).toContain('<table')
+      expect(answer.html).toContain('Cell')
       expect(run(bundle, {})).toEqual({ version: expect.any(String) })
     },
   )
-
-  // Opening a table builds its node view, which a paragraph never does
-  it('the converter converts an old document holding a table', { timeout: BUILD_LIMIT_MS }, () => {
-    const bundle = path.join(build('converter'), 'converter.cjs')
-
-    const answer = run(bundle, {
-      legacy: {
-        content: null,
-        html: '<table><tr><td><p>Cell</p></td></tr></table>',
-        collab: 0,
-        ycomments: null,
-      },
-      maxState: 10_000_000,
-    })
-
-    expect(answer).toMatchObject({ kind: 'converted' })
-    expect(answer.html).toContain('<table')
-    expect(answer.html).toContain('Cell')
-  })
 
   it('the checker is one file with no Drive UI, and judges', { timeout: BUILD_LIMIT_MS }, () => {
     const outDir = build('checker')

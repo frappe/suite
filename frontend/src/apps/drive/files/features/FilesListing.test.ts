@@ -22,13 +22,11 @@ import {
 import { useDragMove } from './useDragMove'
 import { useListingSelection } from './useListingSelection'
 
-// Drive, for the move preview a drop asks for: nobody gains access, so the move goes ahead without asking.
 vi.hoisted(() => {
   globalThis.fetch = async () =>
     Response.json({ data: { gains: [], role_now: 40, role_after: 40 } })
 })
 
-/** The New menu's document types, as composition registers them. */
 const NEW_MENU_TYPES: DocumentTypeDefinition[] = (
   [
     ['writer', 'Writer Document', 'Document'],
@@ -93,14 +91,11 @@ function mount(options: {
   columns?: FilesColumn[]
   selection?: string[]
   status?: 'pending' | 'success' | 'error'
-  /** Drag to move, as a folder page sets it up. Moves are recorded, not sent. */
   drag?: boolean
   canShare?: (node: DriveNode) => boolean
   nodeHref?: (node: DriveNode) => string | undefined
-  /** Trash passes `trashed` with `sortable: false`, as the page does. */
   dateColumn?: FilesDateColumn
   sortable?: boolean
-  /** The page's shortcuts, registered as the page registers them. */
   shortcuts?: { commands: ListingCommands; open: (view: ListingView) => unknown }
 }) {
   const state = reactive({ selection: options.selection ?? [] })
@@ -123,7 +118,6 @@ function mount(options: {
   })
   const root = document.createElement('div')
   document.body.appendChild(root)
-  // The selection lives where the page keeps it.
   const app = createApp({
     setup() {
       const picked = useListingSelection(() => query.rows.map((row) => row.name))
@@ -258,7 +252,6 @@ describe('FilesListing paging', () => {
     query.hasNext = true
     await nextTick()
 
-    // An uncaught rejection here fails the run.
     intersect(
       [fromPartial<IntersectionObserverEntry>({ isIntersecting: true })],
       fromPartial<IntersectionObserver>({}),
@@ -267,7 +260,7 @@ describe('FilesListing paging', () => {
     await new Promise((resolve) => setTimeout(resolve))
   })
 
-  it('waits for an explicit retry after a next window fails', async () => {
+  it('keeps a failed next window available for explicit retry across a refresh', async () => {
     const { root, query } = mount({ rows })
     Object.assign(query, { status: 'error', hasNext: true, error: new Error('Window failed') })
     const fetchNext = vi.spyOn(query, 'fetchNext').mockImplementation(() => {
@@ -280,7 +273,18 @@ describe('FilesListing paging', () => {
       fromPartial<IntersectionObserver>({}),
     )
     expect(fetchNext).not.toHaveBeenCalled()
-    requireTestElement(root.querySelector('[label="Retry"]'), HTMLButtonElement).click()
+
+    query.isFetching = true
+    await nextTick()
+    const retry = () => requireTestElement(root.querySelector('[label="Retry"]'), HTMLButtonElement)
+    expect(retry().disabled).toBe(true)
+
+    Object.assign(query, { status: 'success', isFetching: false })
+    await nextTick()
+    expect(root.querySelectorAll('[data-node]')).toHaveLength(rows.length)
+    expect(fetchNext).not.toHaveBeenCalled()
+    expect(retry().disabled).toBe(false)
+    retry().click()
     await nextTick()
     expect(fetchNext).toHaveBeenCalledOnce()
   })
@@ -363,7 +367,6 @@ describe('FilesListing columns', () => {
     await nextTick()
     const list = root.querySelector<HTMLElement>('[style*="--_list-columns-md"]')!
 
-    // Name, Owner (at its widest until its labels are measured), Size, Modified, then the menu.
     expect(list.style.getPropertyValue('--_list-columns-md')).toBe(
       'minmax(0,1fr) 160px 72px 96px 2.5rem',
     )
@@ -371,7 +374,6 @@ describe('FilesListing columns', () => {
 
   describe('sized to their labels', () => {
     beforeEach(() => {
-      // Text 7 px a character wide, as the ruler measures it.
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: HTMLElement,
       ) {
@@ -394,7 +396,6 @@ describe('FilesListing columns', () => {
       await nextTick()
       const list = root.querySelector<HTMLElement>('[style*="--_list-columns-md"]')!
 
-      // "Spreadsheet" is 77 px; "Leo Fernandes" is 91 px, and the avatar and its gap 24.
       expect(list.style.getPropertyValue('--_list-columns-md')).toBe(
         'minmax(0,1fr) 77px 115px 72px 96px 2.5rem',
       )
@@ -428,7 +429,6 @@ describe('FilesListing columns', () => {
       await nextTick()
       const list = root.querySelector<HTMLElement>('[style*="--_list-columns-md"]')!
 
-      // 620 px holds Name at 240 px beside Access and Modified, with 24 px gaps, not Type or Size.
       expect(list.style.getPropertyValue('--_list-columns-md')).toBe(
         'minmax(0,1fr) 160px 96px 2.5rem',
       )
@@ -467,12 +467,10 @@ describe('FilesListing name links', () => {
       const link = (name: string) =>
         root.querySelector<HTMLAnchorElement>(`[data-listing-item="${name}"] a[href]`)!
 
-      // The browser opens the link in a new tab; the listing does nothing.
       expect(press(link('a'), { ctrlKey: true }).defaultPrevented).toBe(false)
       expect(state.selection).toEqual([])
       expect(events.opened).toEqual([])
 
-      // A plain click opens in place, without following the link.
       expect(press(link('a')).defaultPrevented).toBe(true)
       expect(events.opened).toEqual(['a'])
 
@@ -512,16 +510,13 @@ describe('FilesListing name links', () => {
         await nextTick()
         const link = root.querySelector('[data-listing-item="a"] a[href]')!
 
-        // Holding the key away from the name changes nothing.
         key('keydown', held)
         expect(looksLikeLink(link)).toBe(false)
 
-        // Hovering with the key already held shows it at once.
         const modifiers = { ctrlKey: held.key === 'Control', metaKey: held.key === 'Meta' }
         link.dispatchEvent(new MouseEvent('pointerenter', modifiers))
         expect(looksLikeLink(link)).toBe(true)
 
-        // Releasing it, with the pointer still, restores the plain look.
         key('keyup', { key: held.key })
         expect(looksLikeLink(link)).toBe(false)
         key('keydown', other)
@@ -529,7 +524,6 @@ describe('FilesListing name links', () => {
         key('keydown', held)
         expect(looksLikeLink(link)).toBe(true)
 
-        // The window losing focus, as a new tab opens, drops the look.
         window.dispatchEvent(new Event('blur'))
         expect(looksLikeLink(link)).toBe(false)
 
@@ -688,7 +682,6 @@ describe('FilesListing type column', () => {
 
   const documents = [
     file('sheet', 'Budget', { kind: 'document', mime: null, content_doctype: 'Sheet' }),
-    // The older doctype name for a spreadsheet.
     file('old', 'Q1', { kind: 'document', mime: null, content_doctype: 'Spreadsheet' }),
     file('draw', 'Sketch', { kind: 'document', mime: null, content_doctype: 'Drawing' }),
     file('odd', 'Ledger', { kind: 'document', mime: null, content_doctype: 'Ledger Entry' }),
@@ -715,7 +708,6 @@ describe('FilesListing size column', () => {
       rows: [
         file('full', 'Projects', { ...folder, contents_size: 3_451_500 }),
         file('empty', 'Empty', { ...folder, contents_size: 0 }),
-        // A listing that did not ask, such as Trash, has no total.
         file('unread', 'Archive', folder),
         file('png', 'Alpha.png', { size: 1_536 }),
       ],
@@ -731,7 +723,6 @@ describe('FilesListing size column', () => {
   })
 })
 
-/** The text of the first column after the name. */
 function typeIn(root: HTMLElement) {
   return (name: string) =>
     root
@@ -811,7 +802,6 @@ describe('FilesListing keyboard', () => {
   const five = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon'].map((title) =>
     file(title.toLowerCase(), `${title}.png`),
   )
-  /** Presses a key on whatever has focus, as the browser does. */
   async function press(key: string, init: KeyboardEventInit = {}) {
     document.activeElement?.dispatchEvent(
       new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
@@ -991,7 +981,6 @@ describe('FilesListing drag to move', () => {
     frames = []
     underPointer = null
   })
-  /** Runs the frames the drag asked for, once each. */
   function nextFrame() {
     const due = frames
     frames = []
@@ -1027,7 +1016,6 @@ describe('FilesListing drag to move', () => {
     await vi.waitFor(() => expect(events.moved).toEqual([{ items: ['a'], to: 'f' }]))
     expect(document.body.textContent).not.toContain('Move to Reports')
 
-    // The Beta row outside its name draws the marquee, and moves nothing.
     pointer('pointerdown', root.querySelector('[data-node="b"]')!, 0)
     pointer('pointermove', window, 30)
     nextFrame()

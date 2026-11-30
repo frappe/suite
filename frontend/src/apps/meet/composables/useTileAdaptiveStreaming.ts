@@ -11,6 +11,7 @@ type SFUMeetingManagerLike = {
 }
 
 interface TileMetrics {
+  consumerId: string
   width: number
   height: number
   visible: boolean
@@ -79,11 +80,10 @@ export function useTileAdaptiveStreaming() {
     const width = visible ? Math.round(controller.width) : 0
     const height = visible ? Math.round(controller.height) : 0
 
-    const last = controller.lastSent
+    const last = controller.lastSent?.consumerId === consumerId ? controller.lastSent : null
     const widthChanged = !last || Math.abs(last.width - width) >= SIZE_DELTA_THRESHOLD
     const visibilityChanged = !last || last.visible !== visible
 
-    // Skip if no meaningful change
     if (!controller.forceNext) {
       if (!visibilityChanged && visible && !widthChanged) return
       if (!visibilityChanged && !visible) return
@@ -97,8 +97,13 @@ export function useTileAdaptiveStreaming() {
         width,
         height,
       })
-      if (!controller.active || getManager() !== manager) return
-      controller.lastSent = { visible, width, height }
+      if (
+        !controller.active ||
+        getManager() !== manager ||
+        manager.getVideoConsumerId(controller.participantId) !== consumerId
+      )
+        return
+      controller.lastSent = { consumerId, visible, width, height }
     } catch (error) {
       console.warn('Failed to update consumer preferences for', controller.participantId, error)
     }
@@ -173,7 +178,6 @@ export function useTileAdaptiveStreaming() {
 
     bindControllerToManager(controller)
 
-    // to check size of the tile
     controller.resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0]
       if (!entry) return
@@ -182,7 +186,6 @@ export function useTileAdaptiveStreaming() {
 
       controller.width = newWidth
       controller.height = newHeight
-      // Update visibility check when dimensions become valid
       if (newWidth > 0 && newHeight > 0) {
         controller.visible = isElementInViewport(element)
       } else {
@@ -192,7 +195,6 @@ export function useTileAdaptiveStreaming() {
     })
     controller.resizeObserver.observe(element)
 
-    // to check visibility
     controller.intersectionObserver = new IntersectionObserver(
       (entries) => {
         const entry = entries[0]

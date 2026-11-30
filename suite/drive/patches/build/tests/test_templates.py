@@ -216,7 +216,6 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(self.node_grants(target, row.name), 3)
 
     def test_a_writer_template_gains_no_guest_access(self):
-        # The old `template_has_permission` refused Guest
         row = writer_template("writer-template")
         source = FakeContent(writer_templates=[row], users={"Administrator": True, OWNER: True})
         env, target = self.environment(source)
@@ -234,7 +233,6 @@ class TemplateTest(unittest.TestCase):
         )
         env, target = self.environment(source)
 
-        # A caller-owned record is the caller's to save (see `convert_templates`).
         result = env.state.content()
         convert_templates(env, result=result)
 
@@ -254,9 +252,6 @@ class TemplateTest(unittest.TestCase):
 
         folder = convert_templates(env, result=env.state.content())
 
-        # `_core/nodes.child_path` is `f"{path or '/'}{name}/"`. Without the
-        # leading slash `_check_tree_position` refuses the node on every
-        # later save, move, restore, or copy.
         self.assertEqual(target.node_rows[folder]["path"], "")
         for name in ("writer-template", "deck-template"):
             self.assertEqual(target.node_rows[name]["path"], f"/{folder}/")
@@ -307,8 +302,6 @@ class TemplateTest(unittest.TestCase):
         with self.assertRaisesRegex(InvalidLegacyContent, "has no User row"):
             convert_templates(env, result=env.state.content())
 
-    # -- canonical position
-
     def test_template_nodes_carry_the_canonical_child_path(self):
         """`drive_node.py:80` recomputes a child path from its parent on save.
 
@@ -333,8 +326,6 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(target.node_rows["deck-template"]["path"], f"/{folder}/")
         self.assertEqual(target.node_rows["writer-template"]["root"], root)
         self.assertEqual(target.node_rows["deck-template"]["root"], root)
-
-    # -- the Templates folder
 
     def test_an_exact_templates_folder_is_reused(self):
         row = writer_template("writer-template")
@@ -402,8 +393,6 @@ class TemplateTest(unittest.TestCase):
         folder = convert_templates(env)
 
         self.assertEqual(target.grant_roles(folder, (GENERAL, OWNER, "Administrator")), {})
-
-    # -- collisions
 
     def test_an_unrelated_node_holding_a_writer_template_id_is_refused(self):
         row = writer_template("writer-template")
@@ -528,8 +517,6 @@ class TemplateTest(unittest.TestCase):
         with self.assertRaisesRegex(InvalidLegacyContent, "conflicting"):
             convert_templates(env)
 
-    # -- source shapes
-
     def test_a_presentation_template_without_a_title_uses_its_source_id(self):
         """`Presentation.title` is `reqd=0`, so NULL is a real source value."""
         row = ContentRow(
@@ -574,8 +561,6 @@ class TemplateTest(unittest.TestCase):
             self.assertEqual(source.document_rows[(row.doctype, row.name)].node, row.name)
         self.assertEqual(env.state.content().template_nodes_created, 2)
 
-    # -- reruns
-
     def test_convert_templates_fills_the_callers_live_conversion_record(self):
         """A caller holding the record already must pass it in.
 
@@ -599,7 +584,6 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(live.template_nodes_created, 2)
         self.assertEqual(live.writer_templates_converted, 1)
         self.assertEqual(live.template_title_renames, 1)
-        # The caller's own phase counters survive.
         self.assertEqual(live.slides_deferred, 3)
 
     def test_the_slides_phase_saves_the_template_counters_it_produced(self):
@@ -644,7 +628,6 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(result.link_title_renames, 0)
         self.assertEqual(target.node_rows["writer-template"], before)
         self.assertEqual(len(target.content_nodes("Writer Document", "writer-template")), 1)
-        # No Personal Root was minted for the template's owner either.
         self.assertNotIn(OWNER, target.locked_content_roots)
 
         again = link_content_documents(env)
@@ -659,7 +642,6 @@ class TemplateTest(unittest.TestCase):
         source = FakeContent(writer_templates=[writer], users={"Administrator": True, OWNER: True})
         env, target = self.environment(source)
         convert_slides_and_templates(env)
-        # An ordinary orphan whose node an earlier target write flagged.
         source.add_content_document(
             ContentRow(
                 "Writer Document",
@@ -680,8 +662,6 @@ class TemplateTest(unittest.TestCase):
         with self.assertRaisesRegex(BuildContentError, "which is not one"):
             link_content_documents(env)
 
-    # -- a template deck that already has a §14.4 node
-
     def test_a_template_deck_with_an_existing_node_adopts_it_in_place(self):
         """§14.6 gives one content document one node; §14.7 must not mint a second."""
         deck = presentation_template("deck-template")
@@ -695,13 +675,10 @@ class TemplateTest(unittest.TestCase):
         result = env.state.content()
         self.assertEqual(result.template_nodes_adopted, 1)
         self.assertEqual(result.template_nodes_created, 0)
-        # No second node, and nothing new under `Templates`.
         self.assertNotIn(deck.name, target.node_rows)
         self.assertEqual(target.child_nodes(folder), [])
         stored = target.node_rows[node]
         self.assertEqual(stored["is_template"], 1)
-        # §8.10: the flag and the grant are the whole conversion. The node
-        # keeps the place, the title, and the stamps §14.4 gave it.
         self.assertEqual(
             {key: value for key, value in stored.items() if key != "is_template"},
             {key: value for key, value in before.items() if key != "is_template"},
@@ -709,7 +686,6 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(source.document_rows[(deck.doctype, deck.name)].node, node)
         self.assertEqual(target.grant_roles(node, (GENERAL,))[GENERAL], READ)
         self.assertEqual(target.grant_roles(node, (OWNER,))[OWNER], MANAGE)
-        # A guest row on its `File` is §14.5's to map, this phase adds none
         self.assertEqual(target.grant_roles(node, (PUBLIC,)), {})
         self.assertEqual(self.node_grants(target, node), 2)
         self.assertEqual(
@@ -740,8 +716,6 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(again.template_nodes_adopted, 1)
         self.assertEqual(again.template_nodes_created, 0)
         self.assertEqual(source.document_rows[(deck.doctype, deck.name)].node, node)
-        # `begin_phase` drops the templates phase's evidence first, so the
-        # standing shape is reported once per run and never accumulates.
         self.assertEqual(len(again.issues), 1)
         self.assertEqual(again.issues_by_phase, {"templates": 1})
 
@@ -789,7 +763,6 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(source.document_rows[(deck.doctype, deck.name)].node, node)
 
     def test_only_the_owner_keeps_more_than_read_on_a_template_deck_and_its_media(self):
-        # The old hook answered read for all but the deck's owner, whatever rows it held
         deck = presentation_template("deck-template")
         source = FakeContent(
             documents=[deck],
@@ -987,9 +960,6 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(source.document_rows[(deck.doctype, deck.name)].node, deck.name)
 
     def test_a_template_picture_another_document_owns_points_at_a_copy_under_the_template(self):
-        # Every document made from a template copies its body, so a template
-        # naming another document's node would hand a blank picture to all
-        # of them.
         logo = "/api/method/suite.writer.api.embed.get?id=pic-1"
         row = WriterTemplateRow(
             name="writer-template",
@@ -1038,7 +1008,6 @@ class TemplateTest(unittest.TestCase):
             },
         )
         self.assertEqual(target.node_rows["pic-1"]["parent_node"], "doc-a")
-        # Only the id inside the picture reference changes.
         document = target.writer_rows[row.name]
         self.assertEqual(
             (document["content"], document["html"]),
@@ -1048,16 +1017,12 @@ class TemplateTest(unittest.TestCase):
                 ' alt="logo"></p>',
             ),
         )
-        # A rerun validates the stored document against the rewritten body
-        # and writes nothing.
         self.assertEqual((dict(target.node_rows), dict(target.writer_rows)), rows)
         for result in (first, second):
             self.assertEqual(result.template_media_copied, 1)
             self.assertEqual(result.template_bodies_rewritten, 1)
             self.assertEqual(result.template_media_references_missing, 0)
 
-        # A stored document still naming the other document's node is not
-        # what step 8 would write, so it is refused.
         target.writer_rows[row.name] = {**document, "html": row.content}
         with self.assertRaisesRegex(
             InvalidLegacyContent, "Writer template document writer-template field html"
@@ -1065,8 +1030,6 @@ class TemplateTest(unittest.TestCase):
             convert_templates(env)
 
     def test_a_template_picture_on_the_old_prod_host_becomes_a_site_path(self):
-        # Every document made from the template copies its body, so a host
-        # left in it would tie all of them to the old site
         path = "/api/method/suite.writer.api.embed.get?id=pic-1"
         prod = "https://Drive.Frappe.IO:443" + path
         row = WriterTemplateRow(

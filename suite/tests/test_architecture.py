@@ -44,6 +44,7 @@ BASELINE_DEBT = {
         (
             "suite/slides/patches/test_move_file_media_to_drive.py|drive-table-write|Drive Root",
             "suite/slides/patches/test_move_file_media_to_drive.py|drive-table-write|Drive Root#2",
+            "suite/slides/http/tests/test_presentation_writes.py|drive-table-write|Drive Root",
         ),
     ),
     **_debt(
@@ -80,10 +81,6 @@ BASELINE_DEBT = {
         "Suite Drive",
         "Remove when `suite.drive` exposes a grant workflow and a shipped-templates folder for "
         "Administrator (the seed in `suite/slides/install.py` then needs nothing below the facade).",
-        # Issue 38: the Slides template seed replaced the `Presentation`
-        # fixture. §8.10 puts shipped templates in Administrator's Personal
-        # root with a `$GENERAL` READ grant on each; the facade refuses
-        # Administrator in `ensure_personal_root` and has no grant call.
         (
             "suite/slides/install.py|import|suite.drive._core.access",
             "suite/slides/install.py|import|suite.drive._core.roots",
@@ -110,7 +107,6 @@ BASELINE_DEBT = {
             "suite/writer/tests/test_drive_adoption.py|import|suite.drive._core.roots",
             "suite/writer/tests/test_drive_adoption.py|import|suite.drive._core.versions",
             "suite/writer/tests/test_drive_adoption.py|import|suite.drive.framework",
-            # The collab reader case needs a READ grant, which has no public call yet
             "suite/writer/content/tests/test_collab_access.py|import|suite.drive._core.access",
             "suite/writer/content/tests/test_collab_access.py|import|suite.drive._core.principals",
             "suite/writer/content/tests/test_collab_rooms.py|import|suite.drive._core.access",
@@ -119,16 +115,12 @@ BASELINE_DEBT = {
             "suite/writer/content/tests/test_collab_stage.py|import|suite.drive._core.principals",
             "suite/writer/content/tests/test_suspect.py|import|suite.drive._core.access",
             "suite/writer/content/tests/test_suspect.py|import|suite.drive._core.principals",
-            # The checkpoint cases trash and purge each document they make; neither is a public call yet
             "suite/writer/content/tests/support.py|import|suite.drive._core.nodes",
             "suite/writer/content/tests/support.py|import|suite.drive._core.principals",
-            # The trimming case reads every version back as its writer; reading one is not a public call yet
             "suite/writer/content/tests/test_trimming.py|import|suite.drive._core.principals",
             "suite/writer/content/tests/test_trimming.py|import|suite.drive._core.versions",
-            # The callback cases run Drive's media sweep on one document, and
-            # trash, purge and restore a version as its writer; none of these
-            # is a public call yet
             "suite/writer/content/tests/drive_callback_case.py|import|suite.drive._core",
+            "suite/writer/content/tests/drive_callback_case.py|import|suite.drive.framework",
             "suite/writer/content/tests/test_document_row.py|import|suite.drive._core",
             "suite/writer/content/tests/test_drive_versions.py|import|suite.drive._core.access",
             "suite/writer/content/tests/test_drive_versions.py|import|suite.drive._core.principals",
@@ -136,26 +128,18 @@ BASELINE_DEBT = {
             "suite/writer/content/tests/test_media_sweep.py|import|suite.drive._core",
             "suite/writer/content/tests/test_purges.py|import|suite.drive._core.nodes",
             "suite/writer/content/tests/test_purges.py|import|suite.drive._core.principals",
-            # The lock-order case trashes a document and races its purge; neither is a public call yet
             "suite/writer/content/tests/test_lock_order.py|import|suite.drive._core.nodes",
             "suite/writer/content/tests/test_lock_order.py|import|suite.drive._core.principals",
-            "suite/writer/content/tests/test_touches.py|import|suite.drive._core",
             "suite/writer/content/tests/test_touches.py|import|suite.drive._core.principals",
             "suite/writer/content/tests/test_touches.py|import|suite.drive._core.versions",
             "suite/writer/content/tests/test_restores.py|import|suite.drive._core.principals",
             "suite/writer/content/tests/test_restores.py|import|suite.drive._core.versions",
-            # The conversion reads back the version it took before the first write
             "suite/writer/content/tests/test_conversion.py|import|suite.drive._core.nodes",
             "suite/writer/content/tests/test_conversion.py|import|suite.drive._core.principals",
             "suite/writer/content/tests/test_conversion.py|import|suite.drive._core.versions",
-            # The conversion cases grant EDIT by link and READ to a reader, hold a tree's
-            # lock and open a Drive write in a race; none of these is a public call yet
             "suite/writer/content/tests/test_conversion.py|import|suite.drive._core.access",
             "suite/writer/content/tests/test_conversion.py|import|suite.drive._core.roots",
             "suite/writer/content/tests/test_conversion.py|import|suite.drive.framework",
-            # An embedded picture is a media node below the document (§9.4),
-            # so the fixture builds roots and nodes and reads Drive's own
-            # upload path; there is no upload fixture above it yet.
             "suite/writer/api/tests/test_embed.py|import|suite.drive._core.access",
             "suite/writer/api/tests/test_embed.py|import|suite.drive._core.errors",
             "suite/writer/api/tests/test_embed.py|import|suite.drive._core.nodes",
@@ -167,24 +151,16 @@ BASELINE_DEBT = {
     **_debt(
         "Suite Writer",
         "Remove when a public Drive call writes a version from caller-supplied bytes.",
-        # §14.6 copied a `Writer Version` snapshot into a `Drive Node Version`
-        # as raw HTML. No public Drive call writes a version from caller-supplied
-        # bytes, so proving that a migrated version restores means writing the
-        # row the way Build wrote it.
         ("suite/writer/tests/test_drive_adoption.py|drive-table-write|Drive Node Version",),
     ),
     **_debt(
         "Suite Writer",
         "Remove when Drive's media sweep takes the time it measures the grace period from.",
-        # The sweep spares media younger than its grace period, so the case
-        # backdates one media node's `creation` to make it eligible
         ("suite/writer/content/tests/drive_callback_case.py|drive-table-write|Drive Node",),
     ),
     **_debt(
         "Suite Writer",
         "Remove when Build's comment port is gone, with the conversion of what it ported.",
-        # The conversion finds each old comment on the Drive thread Build ported
-        # under its id, or renamed as Build renames it; no Drive call names a thread
         (
             "suite/writer/content/tests/test_conversion.py|drive-table-write|Drive Comment",
             "suite/writer/content/tests/test_conversion.py|drive-table-write|Drive Comment Thread",
@@ -194,15 +170,11 @@ BASELINE_DEBT = {
     **_debt(
         "Suite Writer",
         "Remove when Drive can drop a version's bytes for one test.",
-        # The old-body case points one version at bytes that don't exist; no Drive call breaks a version
         ("suite/writer/content/tests/test_drive_versions.py|drive-table-write|Drive Node Version",),
     ),
     **_debt(
         "Suite Writer",
         "Remove when `suite.composition.lifecycle` can run one product's hooks for one test.",
-        # The migrate cases stub every other step, which would alter the schema, seed
-        # templates or check the whole site's content; the install cases stub the
-        # hooks that insert rate limits the site already holds
         (
             "suite/writer/content/tests/test_conversion.py|dotted-string|suite.drive.framework.validate_content_registry",
             "suite/writer/content/tests/test_conversion.py|dotted-string|suite.drive.install.index_group_membership",
@@ -237,26 +209,16 @@ BASELINE_DEBT = {
             "suite/slides/tests/test_drive_adoption.py|import|suite.drive._core.roots",
             "suite/slides/tests/test_drive_adoption.py|import|suite.drive._core.versions",
             "suite/slides/tests/test_drive_adoption.py|import|suite.drive.framework",
-            # Ticket 29 activated the registry, so a deck fixture is a Drive
-            # node and `make_public` is a `Drive Grant`, not a `Drive Permission`
-            # row. `suite.drive` exposes no grant workflow, so the shared Slides
-            # fixture takes the same `_core` route this module already takes,
-            # and the refusal assertions name the error classes by type.
             "suite/slides/doctype/presentation/test_presentation.py|import|suite.drive._core.errors",
             "suite/slides/tests/utils.py|import|suite.drive._core.access",
             "suite/slides/tests/utils.py|import|suite.drive._core.principals",
             "suite/slides/tests/utils.py|import|suite.drive._core.roles",
-            # `trash` puts a fixture deck in Drive's trash so a case can tell
-            # "Drive hides it" apart from "it is gone". No public Drive call
-            # trashes a node yet.
             "suite/slides/tests/utils.py|import|suite.drive._core.nodes",
         ),
     ),
     **_debt(
         "Suite Slides",
         "Remove when Drive can start a comment thread through its package root.",
-        # The comments case starts a thread on the old presentation to check conversion
-        # keeps it; Drive's package root reads threads but starts none
         (
             "suite/slides/content/tests/test_conversion.py|import|suite.drive._core",
             "suite/slides/content/tests/test_conversion.py|import|suite.drive.framework",
@@ -265,8 +227,6 @@ BASELINE_DEBT = {
     **_debt(
         "Suite Slides",
         "Remove when Drive can purge one node for one test.",
-        # The purge case unlinks the presentation from its node first, so the purge
-        # leaves the node behind for the cleanup to delete
         ("suite/slides/content/tests/test_registration.py|drive-table-write|Drive Node",),
     ),
     **_debt(
@@ -302,9 +262,6 @@ BASELINE_DEBT = {
             "suite/sheets/tests/test_drive_adoption.py|import|suite.drive._core.roots",
             "suite/sheets/tests/test_drive_adoption.py|import|suite.drive._core.versions",
             "suite/sheets/tests/test_drive_adoption.py|import|suite.drive.framework",
-            # The title fixtures create a sheet through the endpoint and hand
-            # it back through Drive's trash and purge, which `suite.drive` does
-            # not expose yet.
             "suite/sheets/tests/test_api_titles.py|import|suite.drive._core.nodes",
             "suite/sheets/tests/test_api_titles.py|import|suite.drive._core.principals",
         ),
@@ -381,10 +338,6 @@ BASELINE_DEBT = {
     **_debt(
         "Mail, Calendar, and Suite core owners",
         "Remove when Calendar uses Mail's public interfaces and Suite settings reach Mail through composition.",
-        # Source: upstream `develop`, merged at a3dba155c and again at
-        # 082e84001 (the move to jmaplib). Mail exposes its email provider at
-        # package root, but these Calendar dependencies still use internal
-        # modules, and Suite settings need a composition seam.
         (
             "suite/calendar/doctype/calendar/calendar.py|import|suite.mail.utils",
             "suite/calendar/doctype/calendar_event/mailing_lists.py|import|suite.mail.directory",
@@ -413,8 +366,6 @@ BASELINE_DEBT = {
     **_debt(
         "Suite composition",
         "Remove when Mail declares the account lookup the route registry needs.",
-        # Source: this branch (47311aa11, the `/api/suite/<owner>` route
-        # registry), not upstream. Mail has no package-root interface yet.
         (
             "suite/calendar/http/routes.py|import|suite.mail.doctype.user_account.user_account",
             "suite/meet/http/routes.py|import|suite.mail.doctype.user_account.user_account",
@@ -735,6 +686,7 @@ class TestArchitecture(unittest.TestCase):
                 "DriveNotFound",
                 "DriveOverQuota",
                 "DriveStorageUnmeasured",
+                "NodeShape",
                 "PersonOnNode",
                 "Satellite",
                 "administration_usage",
@@ -748,6 +700,7 @@ class TestArchitecture(unittest.TestCase):
                 "create_storage_reservation",
                 "ensure_folder",
                 "ensure_personal_root",
+                "get_node",
                 "get_storage_reservation",
                 "get_storage_usage",
                 "get_version",
@@ -762,6 +715,7 @@ class TestArchitecture(unittest.TestCase):
                 "node_owner",
                 "node_title",
                 "node_url",
+                "notify_user",
                 "people_on",
                 "personal_root_for",
                 "preview_user_transfer",
@@ -779,7 +733,9 @@ class TestArchitecture(unittest.TestCase):
                 "root_locations",
                 "set_user_active",
                 "store_file",
+                "stream_file",
                 "take_version",
+                "throw_again",
                 "touch",
                 "transfer_user_drive",
             ),

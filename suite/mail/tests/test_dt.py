@@ -15,7 +15,6 @@ class NormalizeUtcZ(unittest.TestCase):
     """``normalize_utc_z`` — wire values in, wire values out; naive means UTC."""
 
     def test_offset_form_is_converted_to_z(self):
-        # Stalwart's second shape: 2026-03-23T20:03:40-05:00.
         self.assertEqual(mail_dt.normalize_utc_z("2026-03-23T20:03:40-05:00"), "2026-03-24T01:03:40Z")
 
     def test_z_form_passes_through(self):
@@ -64,7 +63,6 @@ class FromUtcZ(unittest.TestCase):
     """``from_utc_z`` — the one inbound conversion, for values written to Frappe DB fields."""
 
     def test_z_becomes_a_system_time_string(self):
-        # Frappe's datetime-string format carries microseconds.
         with mock.patch.object(suite_dt, "get_system_timezone", return_value="Asia/Kolkata"):
             self.assertEqual(mail_dt.from_utc_z("2026-07-28T09:02:30Z"), "2026-07-28 14:32:30.000000")
 
@@ -94,7 +92,6 @@ class ToUserTimezone(unittest.TestCase):
             frappe.session.user = "user@example.com"
             frappe.db.get_value.return_value = "America/New_York"
             converted = mail_dt.to_user_timezone("2026-03-24T01:03:40Z")
-        # EDT on that date: UTC-4.
         self.assertEqual(converted.strftime("%Y-%m-%d %H:%M:%S"), "2026-03-23 21:03:40")
 
     def test_falls_back_to_the_system_zone(self):

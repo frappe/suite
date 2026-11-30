@@ -1,4 +1,3 @@
-/** Product-neutral API engine. Owners register scope and effects once, lazily. */
 import type { Realtime } from '@/platform/realtime'
 import {
   transport as defaultTransport,
@@ -28,7 +27,6 @@ import { Writes } from './writes'
 
 export { installApiErrorHandler } from './errors'
 
-// How long a page has to be out of sight before coming back to it fetches every read again.
 const REFRESH_AFTER_AWAY_MS = 30_000
 export type {
   QueryState,
@@ -44,6 +42,7 @@ export interface ClientOptions {
   transport?: Transport
   realtime?: Realtime | false
   feedback?: (error: Error) => void
+  reloadCacheIdentity?: () => string | undefined
 }
 
 export function createApiClient(
@@ -54,7 +53,7 @@ export function createApiClient(
   const transport = options.transport ?? defaultTransport
   deleteRetiredEntityStore()
   const entities = new Entities()
-  const reads = new Reads(transport, entities, options.realtime)
+  const reads = new Reads(transport, entities, options.realtime, options.reloadCacheIdentity)
   const writes = new Writes(transport, reads, options.feedback ?? reportError)
   const owners = new Map<string, Promise<OwnerRegistration>>()
   const cleanup: Array<() => void> = []
@@ -139,11 +138,6 @@ export function createApiClient(
     })
   }
   if (typeof window !== 'undefined') {
-    // Back on the page after a while away, every read is fetched again: realtime keeps an open page
-    // current, and this catches what a sleeping laptop or a dropped socket missed. Not on window
-    // focus — clicking back out of a frame (a mail's body) gives the window focus, so every such click
-    // refetched every read on the page — and not after a glance at another tab.
-    // A page opened in a background tab counts as away from the start.
     let hiddenAt: number | undefined =
       document.visibilityState === 'hidden' ? Date.now() : undefined
     const visibility = () => {

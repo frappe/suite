@@ -43,7 +43,6 @@ describe('type filter', () => {
     expect(values('image,pdf,image')).toEqual(['pdf', 'image'])
     expect(values(undefined)).toEqual([])
     expect(values(['image', 'pdf'])).toEqual([])
-    // An unknown value, such as an old Recent link's document type key, is left out.
     expect(values('writer,pdf,images')).toEqual(['pdf'])
     expect(values('folder,video', offeredTypes({ folders: false }))).toEqual(['video'])
   })

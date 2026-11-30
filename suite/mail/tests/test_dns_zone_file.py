@@ -8,7 +8,6 @@ import unittest
 from suite.mail.utils.dns import ZoneFileRecord
 
 DOMAIN = "acme.test"
-# 410 characters, as an RSA-2048 key makes it; the digits keep every chunk distinct.
 RSA_DKIM = "v=DKIM1; k=rsa; p=" + "".join(f"{n:04d}" for n in range(98))
 
 

@@ -80,6 +80,7 @@ export function registerRoomJoinHandlers(deps: HandlerDeps) {
 					},
 				);
 				assertParticipantOwnership(deps, socket, scopedRoomId, participantId);
+				deps.mediasoup.pinRoomSpeechHints(scopedRoomId, socket.speechContext);
 			}
 
 			socket.join(scopedRoomId);
@@ -88,6 +89,7 @@ export function registerRoomJoinHandlers(deps: HandlerDeps) {
 			socket.participantId = participantId;
 
 			if (socket.scope === 'full') {
+				deps.registry.markChatParticipant(scopedRoomId, participantId);
 				deps.registry.joinScope(socket, scopedRoomId, 'full');
 				syncHostOnlyChatFromToken(deps, socket, scopedRoomId);
 				const senderId = deps.registry.assignSenderId(scopedRoomId, peerId);
@@ -166,10 +168,9 @@ export function registerRoomJoinHandlers(deps: HandlerDeps) {
 			});
 
 			if (socket.scope === 'full') {
+				socket.emit('chat:snapshot', deps.registry.chatSnapshot(scopedRoomId, participantId));
 				const pinned = deps.registry.getPinnedChatMessage(scopedRoomId);
-				if (pinned) {
-					socket.emit('existing_pinned_message', { pinned });
-				}
+				socket.emit('existing_pinned_message', { pinned });
 			}
 
 			if (socket.scope === 'full' && !socket.e2eeRequired) {
@@ -441,9 +442,6 @@ function syncHostOnlyChatFromToken(
 	roomId: string,
 ): void {
 	if (socket.scope !== 'full') return;
-	// Server-signed room policy from the SFU JWT. A true claim enforces the
-	// restriction; a false/missing claim never clears a live restriction set
-	// by a host toggle, so stale tokens cannot lift it.
 	if (socket.hostOnlyChat === true) {
 		if (!deps.registry.isHostOnlyChat(roomId)) {
 			deps.registry.setHostOnlyChat(roomId, true);

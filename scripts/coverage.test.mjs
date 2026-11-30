@@ -1,4 +1,3 @@
-// Exercise uncovered-file transformation through the real Vitest configuration.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'

@@ -38,7 +38,6 @@ class TestConvert(UnitTestCase):
         if not checker.usable_node(convert.NODE_MIN):
             minimum = ".".join(map(str, convert.NODE_MIN))
             reason = f"needs Node {minimum}+"
-            # A skip in CI would leave the job green with a runner never run
             if os.environ.get("CI"):
                 self.fail(reason)
 
@@ -204,7 +203,6 @@ class TestConvert(UnitTestCase):
         self.assertIsNone(convert.convert(self.folder / "missing.cjs", "1", LEGACY))
 
     def test_sends_the_old_body_with_no_collab_as_0_and_the_cap(self):
-        # The child hands back its first frame, the header, as its one dropped entry
         good = json.dumps(GOOD)
         bundle = self.bundle(
             "const chunks = []\n"

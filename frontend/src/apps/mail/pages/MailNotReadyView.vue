@@ -1,8 +1,3 @@
-<!--
-  Where /mail lands while the account has no folder to open: its mailboxes are
-  not set up yet, or the mail server did not list them. A server outage shows
-  MailLayout's own page instead. Try again loads Mail afresh.
--->
 <template>
   <section
     role="status"
@@ -32,8 +27,6 @@ import { Button } from 'frappe-ui'
 import { useShellPhoneChrome } from '@/platform/phone-chrome'
 import { translate as __ } from '@/platform/translation'
 
-// Mail owns its phone chrome, and this page has none: the shell's bottom nav lets the
-// reader switch areas.
 useShellPhoneChrome()
 
 const tryAgain = () => window.location.assign('/mail')

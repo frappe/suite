@@ -2,8 +2,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
 
-// These are protocols with owner-selected transport, not ordinary API alternatives.
-// Owners and removal gates are recorded in wayfinder/suite-api-client/implementation.md.
 const protocols = new Set([
   'boot/start.ts',
   'platform/session/index.ts',
@@ -20,7 +18,6 @@ const protocols = new Set([
   'apps/slides/service-worker.js',
   'apps/slides/stores/element.js',
   'apps/slides/utils/offlineRequests.js',
-  // static font files, not an API
   'apps/slides/utils/bundledFonts.ts',
 ])
 const resources = new Set([

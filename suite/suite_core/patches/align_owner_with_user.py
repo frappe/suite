@@ -1,6 +1,5 @@
 import frappe
 
-# Doctypes that mix in OwnerFromUser (suite.utils.permissions) as of this patch.
 OWNER_FROM_USER_DOCTYPES = (
     "Calendar Exchange",
     "Contacts Exchange",

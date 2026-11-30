@@ -13,15 +13,6 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-/**
- * Stage 8: guest and link routes (spec §10, ticket 011).
- *
- * `/l/<token>` and the dead-link page are server routes. The Vite dev server
- * proxies `/l/`, so the browser cases go through `BASE_URL`. The cases that
- * read status codes and headers talk to the bench web server itself:
- * `BENCH_WEB_URL`, default the dev site's port.
- */
-
 const BENCH = process.env.BENCH_PATH ?? "/home/faris/benches/suite-bench";
 const SITE = process.env.BENCH_SITE ?? "slides.localhost";
 const SERVER = process.env.BENCH_WEB_URL ?? "http://127.0.0.1:8006";
@@ -51,7 +42,6 @@ test.afterAll(async () => {
 	await api.dispose();
 });
 
-/** Makes a share link on a node and answers its token. */
 async function shareLink(node: string, body: Record<string, unknown> = { role: 10 }): Promise<string> {
 	const response = await api.put(`${DRIVE}/nodes/${node}/grants/${encodeURIComponent("$LINK")}`, { data: body });
 	expect(response.ok(), await response.text()).toBe(true);
@@ -60,9 +50,7 @@ async function shareLink(node: string, body: Record<string, unknown> = { role: 1
 	return data.url.split("/").pop()!;
 }
 
-/** A context on the bench web server, signed in or not. No redirect is followed. */
 async function server(signedIn: boolean): Promise<APIRequestContext> {
-	// The runner applies `use.storageState` (the admin login) to request contexts too.
 	const context = await request.newContext({
 		baseURL: SERVER,
 		extraHTTPHeaders: { Host: SITE },
@@ -72,7 +60,6 @@ async function server(signedIn: boolean): Promise<APIRequestContext> {
 	return context;
 }
 
-/** Moves a link's expiry into the past. The grant route refuses a past expiry. */
 function expireLink(token: string): void {
 	execFileSync(
 		`${BENCH}/env/bin/python`,
@@ -105,11 +92,9 @@ test.describe("the server resolves a share link", () => {
 			expect(response.status()).toBe(302);
 			const location = response.headers().location ?? "";
 			if (location === `/l/${token}`) {
-				// The redirect table sends the old address to `/l/<token>` first.
 				expect(path).toBe(`/drive/l/${token}`);
 				continue;
 			}
-			// `/drive/f/` for a folder, `/d/` for a document.
 			expect(location).toMatch(new RegExp(`^/(drive/f|d)/${node}#link=${token}$`));
 			expect(location.split("#")[0]).not.toContain(token);
 		}
@@ -135,7 +120,6 @@ test.describe("the server resolves a share link", () => {
 		expect(missing.headers()["cache-control"]).toContain("no-cache");
 		expect(missingPage).toContain(NOT_FOUND_COPY);
 		expect(gonePage).toContain(EXPIRED_COPY);
-		// The two refusals differ only in their line of copy.
 		expect(gonePage.replace(EXPIRED_COPY, NOT_FOUND_COPY)).toBe(missingPage);
 		for (const [label, response, page] of [
 			["missing (404)", missing, missingPage],
@@ -146,7 +130,6 @@ test.describe("the server resolves a share link", () => {
 				page,
 				`${label}: status ${response.status()}, set-cookie ${sent ?? "none"}, guest cookies ${JSON.stringify((await guest.storageState()).cookies.map((c) => c.name))}`,
 			).not.toContain("Go to Home");
-			// A dead link has nothing to return to, so Sign in lands on Home.
 			expect(page).toContain('href="/login?redirect-to=%2Fhome"');
 			expect(page).toContain("Sign in");
 			expect(page).not.toContain(doc.title);
@@ -256,7 +239,6 @@ test.describe("a visitor without a session", () => {
 		);
 		await expect(password).toBeDisabled();
 
-		// The lockout survives a reload of the same node.
 		await page.reload();
 		await expect(page.getByTestId("drive-unlock-message")).toHaveText(
 			/^Too many attempts\. Try again in \d+ (minute|second)s?\.$/,

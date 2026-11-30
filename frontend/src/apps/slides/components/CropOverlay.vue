@@ -49,7 +49,6 @@ const GHOST_OPACITY = 0.4
 
 const controlsFrame = useTemplateRef('controlsFrame')
 
-// mid-session the frame carries the uncommitted offset, like SlideElement
 const getFrameStyles = (zIndex) => {
   const el = cropElement.value
   return {
@@ -58,8 +57,6 @@ const getFrameStyles = (zIndex) => {
     top: `${el.top + interactionOffset.top}px`,
     width: `${el.width + interactionOffset.width}px`,
     height: `${el.height + interactionOffset.height}px`,
-    // unconditional like SlideElement: a transform skips pixel snapping, so
-    // omitting it at rotation 0 would land the overlay half a pixel off
     transform: `rotate(${el.rotation || 0}deg)`,
     transformOrigin: 'center center',
     zIndex,
@@ -87,18 +84,15 @@ const imageBoxStyles = computed(() => {
     top: `${box.top}%`,
     width: `${box.width}%`,
     height: `${box.height}%`,
-    // preflight clamps img to max-width 100%
     maxWidth: 'none',
   }
 })
 
-// the full image, washed out across its whole extent
 const fadedImageStyles = computed(() => ({
   ...imageBoxStyles.value,
   opacity: GHOST_OPACITY,
 }))
 
-// clips an identically placed second copy, so the window shows the image bright
 const brightWindowStyles = {
   position: 'absolute',
   inset: 0,
@@ -108,9 +102,7 @@ const brightWindowStyles = {
 const windowStyles = computed(() => ({
   position: 'absolute',
   inset: `${borderInset.value}px`,
-  // outline, not border: it takes no layout space, so the handles stay put
   outline: `${selectionColor} dashed ${1.5 / slideBounds.scale}px`,
-  // pull the outline in so it straddles the edge, centered like the handles
   outlineOffset: `-${0.75 / slideBounds.scale}px`,
   cursor: 'move',
   pointerEvents: 'auto',

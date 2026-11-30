@@ -1,26 +1,13 @@
 <template>
-  <!-- Sticky rather than fixed: fixed positions against the layout viewport, which on iOS still spans
-	     the screen with the keyboard up, so the toolbar had to be chased into place with a JS-computed
-	     `bottom` — a frame behind every pan, which is what made it judder. Sticking to the bottom of the
-	     scroller needs no measuring: the scroller already ends at the keyboard. -->
   <div :class="{ 'bg-surface-base sticky bottom-0 z-20': isMobile }">
-    <!-- One line, always. Wrapping was decided on the groups' natural widths — nothing shrank
-		     first — so a container any narrower than the two of them together dropped Discard and
-		     Send onto a second row, and the docked composer's width was pinned to whatever kept that
-		     from happening. Held on one line, the editor buttons give up the space instead: their
-		     row is a scroller already. -->
     <div class="flex items-center gap-2 overflow-hidden pt-2.5" :class="{ 'pb-2.5': isMobile }">
-      <!-- Send leads and Discard stands alone at the far end, so the two are never side by side
-			     for a slip of the pointer. shrink-0 on both: whatever the line is short of comes off the
-			     scrolling button row between them, never off the two things the toolbar is for. -->
-      <!-- Split button: one pill, the word Send and the chevron that sends later, parted by a faint
-           line inside it, so it still reads as two targets rather than one menu. -->
       <div v-if="!isMobile" class="flex shrink-0 items-center">
         <Button
           variant="solid"
           :label="__('Send')"
           :tooltip="__('Send ({0}+Enter)', [modifier])"
           :disabled="isRecipientsEmpty || isUploading"
+          :loading="isSending"
           class="!rounded-r-none !pr-2"
           @click="emit('sendMail')"
         />
@@ -46,29 +33,37 @@
         />
         <div class="h-4 w-[2px] shrink-0 border-l" />
       </template>
-      <!-- Text editor buttons -->
       <div class="flex min-w-0 items-center gap-1 overflow-x-auto" :class="{ 'px-3': isMobile }">
         <EditorFixedMenu :items="menu" class="shrink-0" />
-        <EmojiPicker
-          v-if="!isMobile"
-          v-slot="{ toggle }"
-          @update:model-value="emit('appendEmoji', $event)"
-        >
-          <Button variant="ghost" class="max-h-6 max-w-6" @click="toggle()">
+        <EmojiPicker v-if="!isMobile" @select="emit('appendEmoji', $event)">
+          <Button
+            variant="ghost"
+            class="max-h-6 max-w-6"
+            :tooltip="__('Insert emoji')"
+            :aria-label="__('Insert emoji')"
+          >
             <template #icon>
               <Laugh class="text-ink-gray-8 h-4 w-4" />
             </template>
           </Button>
         </EmojiPicker>
-        <Button variant="ghost" class="max-h-6 max-w-6" @click="fileInput?.click()">
-          <template #icon>
-            <Paperclip class="text-ink-gray-8 h-4 w-4" />
-          </template>
-        </Button>
-        <input ref="fileInput" type="file" class="hidden" multiple @change="onFilesSelected" />
+        <ComposeAttachMenu
+          @select-files="(files: File[]) => emit('selectFiles', files)"
+          @attach-from-drive="emit('attachFromDrive')"
+        >
+          <Button
+            variant="ghost"
+            class="max-h-6 max-w-6"
+            :tooltip="__('Attach')"
+            :aria-label="__('Attach')"
+          >
+            <template #icon>
+              <Paperclip class="text-ink-gray-8 h-4 w-4" />
+            </template>
+          </Button>
+        </ComposeAttachMenu>
       </div>
 
-      <!-- Stays until a save lands, so a refused save cannot pass for a kept draft. -->
       <Button
         v-if="saveFailed"
         variant="ghost"
@@ -95,25 +90,28 @@
 import { Button, Dropdown } from 'frappe-ui'
 import { EditorFixedMenu } from 'frappe-ui/editor'
 import { CalendarClock, ChevronDown, Laugh, Paperclip } from 'lucide-vue-next'
-import { computed, useTemplateRef } from 'vue'
+import { computed, watch } from 'vue'
 
+import ComposeAttachMenu from '@/apps/mail/components/ComposeAttachMenu.vue'
 import ComposeReminderButton from '@/apps/mail/components/ComposeReminderButton.vue'
-import EmojiPicker from '@/apps/mail/components/EmojiPicker.vue'
 import { isMac } from '@/apps/mail/utils'
 import { useScreenSize } from '@/apps/mail/utils/composables'
 import { useEditorMenu } from '@/apps/mail/utils/editorMenu'
+import EmojiPicker from '@/platform/emoji-picker/EmojiPicker.vue'
+import { prepareEmojiPicker } from '@/platform/emoji-picker/prepareEmojiPicker'
 
-const { isRecipientsEmpty, isUploading, saveFailed, remindAt } = defineProps<{
+const { isRecipientsEmpty, isUploading, isSending, saveFailed, remindAt } = defineProps<{
   isRecipientsEmpty: boolean
   isUploading?: boolean
+  isSending?: boolean
   saveFailed?: boolean
-  // When to be reminded if nobody replies, once asked for (see useComposeMail).
   remindAt?: string
 }>()
 
 const emit = defineEmits([
   'appendEmoji',
   'selectFiles',
+  'attachFromDrive',
   'discardMail',
   'sendMail',
   'scheduleSend',
@@ -133,21 +131,12 @@ const sendOptions = [
 ]
 
 const { isMobile } = useScreenSize()
+watch(
+  isMobile,
+  (mobile) => {
+    if (!mobile) void prepareEmojiPicker()
+  },
+  { immediate: true },
+)
 const menu = useEditorMenu(() => true)
-
-const fileInput = useTemplateRef('fileInput')
-
-const onFilesSelected = async (e: Event) => {
-  const checkedEventTarget = e.target
-  if (!(checkedEventTarget instanceof HTMLInputElement)) return
-
-  const input = checkedEventTarget
-  const files = Array.from(input.files ?? [])
-  if (!files.length) return
-
-  emit('selectFiles', files)
-  input.value = ''
-}
 </script>
-
-<!-- todo: file upload -> discard race condition (draft saved) -->

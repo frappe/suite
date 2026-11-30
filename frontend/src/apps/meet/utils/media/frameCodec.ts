@@ -1,18 +1,3 @@
-// E2EE frame codec: shared per-frame encode/decode/sign/verify
-// routines, frame-header constants, and chain-key derivations.
-//
-// Both the main-thread `TransformStream` (in e2ee.ts) and the
-// RTCRtpScriptTransform worker (in e2eeTransformWorker.ts) import
-// from this module so the cryptographic invariants — header size,
-// signature scheme, domain separators, replay window — are
-// byte-for-byte identical.
-//
-// REPLAY_WINDOW asymmetry: the main thread uses a short window (3)
-// to keep the hot path lean; the worker uses a longer window (100)
-// because it has more headroom. The default exported value is the
-// main-thread conservative value; the worker overrides locally.
-// The intent is deliberate, not a bug.
-
 import { encodeInfo, INFO_FRAME_AT } from './e2eePrimitives'
 
 export const FRAME_HEADER_FIXED_SIZE = 28
@@ -20,7 +5,7 @@ const FRAME_SIGNATURE_SIZE = 64
 export const FRAME_HEADER_TOTAL = FRAME_HEADER_FIXED_SIZE + FRAME_SIGNATURE_SIZE
 export const AES_GCM_TAG_SIZE = 16
 const MIN_FRAME_PLAINTEXT_SIZE = 1
-export const FRAME_MAGIC = new Uint8Array([0x4d, 0x45, 0x32, 0x45]) // ME2E
+export const FRAME_MAGIC = new Uint8Array([0x4d, 0x45, 0x32, 0x45])
 export const EMPTY_FRAME_MAGIC = new Uint8Array(0)
 export const MIN_SIGNED_ENCRYPTED_FRAME_SIZE =
   FRAME_MAGIC.byteLength + FRAME_HEADER_TOTAL + AES_GCM_TAG_SIZE + MIN_FRAME_PLAINTEXT_SIZE

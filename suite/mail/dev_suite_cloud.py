@@ -23,16 +23,11 @@ STATE_FILE = "suite_cloud_fake.pickle"
 SEED_DOMAIN = "example.com"
 
 
-def is_enabled() -> bool:
-    return bool(frappe.conf.get("suite_cloud_fake")) and bool(frappe.conf.get("developer_mode"))
-
-
 class DevSuiteCloud:
     """Same ``call`` as the real client; loads the fake, runs the call, saves the fake."""
 
     def call(self, method: str, **params: Any) -> Any:
         if method == "mail.accounts.create_account":
-            # The mailbox comes first, so a failure leaves the fake without an account it never got.
             app_password = _create_mailbox(params["email"], params["password"], params.get("display_name"))
             return {**self._call_fake(method, params), "app_password": app_password}
         result = self._call_fake(method, params)

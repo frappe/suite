@@ -1,5 +1,4 @@
 <template>
-  <!-- Emptied, not disabled, while open: a disabled Tooltip remounts the button and drops the press -->
   <Tooltip :text="open ? '' : label" :side="axis === 'column' ? 'top' : 'left'">
     <button
       type="button"
@@ -18,10 +17,8 @@
 <script setup lang="ts">
 import { Tooltip } from 'frappe-ui'
 
-/** A row or column handle, a small pill with dots on the table's rule, or the cell menu's button */
 defineProps<{ axis: 'row' | 'column' | 'cell'; open: boolean; label: string }>()
 
-// Tooltip drops attributes, so the placement and the listeners go to the button
 defineOptions({ inheritAttrs: false })
 
 const ICONS = {

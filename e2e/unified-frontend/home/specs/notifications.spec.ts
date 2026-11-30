@@ -10,8 +10,6 @@ import {
 import { adminApi, createFolder, DRIVE, purge, roots, runTag, type DriveNode } from "../../helpers/drive";
 import { failRequest } from "../../helpers/shell";
 
-/** Ticket 005: the notifications bell, its badge and Mark all read. */
-
 test.describe.configure({ mode: "serial" });
 
 let api: APIRequestContext;
@@ -24,9 +22,6 @@ test.beforeEach(async ({ baseURL }) => {
 	api = await adminApi(baseURL!);
 	const personal = (await roots(api)).personal.node;
 	folder = await createFolder(api, personal, runTag("w4-bell"));
-	// Nothing creates a Drive Notification over HTTP yet: sharing is ticket 008.
-	// One legacy row on this site carries no activity link, so the route never
-	// counts it. The badge baseline therefore comes from the route itself.
 	alreadyUnread = unreadNotificationNames();
 	// SAFETY: Drive notifications/unread-count returns data.unread; this test compares the count before and after its seeded notification.
 	baseline = (
@@ -53,9 +48,6 @@ test("the badge counts unread notifications and Mark all read clears them", asyn
 	await page.getByRole("button", { name: "Notifications" }).click();
 	const popover = page.getByTestId("notifications-popover");
 	await expect(popover).toBeVisible();
-	// The feed paints one plain button per notification, read ones included, so
-	// it carries no list semantics and no count to compare against the badge.
-	// The feed loads once the popover opens, so wait for its rows.
 	const rows = popover.locator("button[type='button']").filter({ hasNotText: "Mark all read" });
 	await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(seeded.length);
 

@@ -15,7 +15,6 @@ import {
 } from './test-tabs'
 import { createUndo, type Selection, type Undo } from './undo'
 
-// Collab undo on a tab, with a selection the test moves by hand (the editor's grid).
 function withUndo(t: Tab) {
   let selection: Selection | null = null
   const undo = createUndo({ doc: t.doc, glue: t.glue, getSelection: () => selection })
@@ -37,14 +36,12 @@ async function expectConverged(a: Tab, b: Tab) {
   expect(storeState(b)).toEqual(storeState(a))
 }
 
-// What the toolbar shows: the flags as last told through onChange.
 function toolbar(u: Undo) {
   const shown = { undo: u.canUndo(), redo: u.canRedo() }
   u.onChange(() => Object.assign(shown, { undo: u.canUndo(), redo: u.canRedo() }))
   return shown
 }
 
-// Three format steps on one cell, A1.
 async function boldItalicStrike(t: Tab) {
   for (const key of ['bold', 'italic', 'strikethrough'] as const) {
     t.stores.formats.toggleRange(['A1'], key, 'Sheet1')
@@ -69,7 +66,6 @@ describe('undo: own steps', () => {
     await expectConverged(a, b)
   })
 
-  // Clear formatting of a typed 15% and $1.50, as the editor sends it.
   it('undoes and redoes clearing a typed format, in both tabs and after a reload', async () => {
     const [a, b, ua] = await undoTabs()
     await type(a, 'Sheet1', 'J6', '15%')
@@ -203,7 +199,7 @@ describe('undo: own steps', () => {
 
   it("growing rows is not undone: the other tab's cell in a grown row survives", async () => {
     const [a, b, ua] = await undoTabs()
-    await type(a, 'Sheet1', 'C5', 'mine') // grows rows e1..e5 and cols e1..e3
+    await type(a, 'Sheet1', 'C5', 'mine')
     await sync(a, b)
     await type(b, 'Sheet1', 'D5', 'theirs')
     await sync(a, b)
@@ -245,7 +241,7 @@ describe('undo: the old undo bugs (ISSUES #11 #13 #15 #16 #119)', () => {
   it('#11: add then edit a CF rule: two undos, no dead step', async () => {
     const [a, , ua] = await undoTabs()
     const range = { r0: 0, c0: 0, r1: 2, c1: 0 }
-    await a.glue.commit() // the dialog's "before" bracket: nothing changed
+    await a.glue.commit()
     const id = a.stores.condFormat.addRule(
       { range, condition: { type: 'gt', value: '1' } },
       'Sheet1',
@@ -346,10 +342,9 @@ describe('undo: the old undo bugs (ISSUES #11 #13 #15 #16 #119)', () => {
     const b3 = { sheet: 'Sheet1', r0: 2, c0: 1, r1: 2, c1: 1 }
     select(b3)
     await type(a, 'Sheet1', 'B3', 'x')
-    select({ sheet: 'Sheet1', r0: 9, c0: 3, r1: 9, c1: 3 }) // moved away to D10
+    select({ sheet: 'Sheet1', r0: 9, c0: 3, r1: 9, c1: 3 })
     expect((await ua.undo()).selection).toEqual(b3)
     expect((await ua.redo()).selection).toEqual(b3)
-    // The other tab inserts a row above: the selection follows its cell.
     await sync(a, b)
     await insertRow(b, 1)
     await sync(a, b)
@@ -369,7 +364,6 @@ describe('undo: refusals (COLLAB-DESIGN Q17)', () => {
     expect(await ua.undo()).toMatchObject({ done: false, refused: 'edited' })
     const after = { 'Sheet1!A1': 'top', 'Sheet1!C2': 'theirs', 'Sheet1!A3': 'below' }
     expect(await inputs(a)).toEqual(after)
-    // The step is gone: the next undo is the one before it.
     await ua.undo()
     expect(await inputs(a)).toEqual({ 'Sheet1!A1': 'top', 'Sheet1!C2': 'theirs' })
     await expectConverged(a, b)
@@ -420,7 +414,6 @@ describe('undo: refusals (COLLAB-DESIGN Q17)', () => {
     await sync(a, b)
     expect(await ua.undo()).toMatchObject({ done: false, refused: 'edited' })
     expect(await inputs(a)).toEqual({ 'Sheet1!C1': '=B4*2', 'Sheet1!B4': '700' })
-    // One Ctrl+Z did one thing: C1 is still there until the next undo.
     await ua.undo()
     expect(await inputs(a)).toEqual({ 'Sheet1!B4': '700' })
     await expectConverged(a, b)
@@ -435,7 +428,6 @@ describe('undo: refusals (COLLAB-DESIGN Q17)', () => {
     await b.glue.commit()
     await sync(a, b)
     expect(await ua.undo()).toMatchObject({ done: false, refused: 'edited' })
-    // One Ctrl+Z did not also undo the typing before it.
     expect(await inputs(a)).toEqual({ 'Sheet1!A1': 'x' })
     expect(ua.canUndo()).toBe(true)
   })

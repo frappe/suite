@@ -1,6 +1,5 @@
 <template>
   <DashboardLayout area="mail" :breadcrumbs="[{ label: __('TLS reports') }]">
-    <!-- Filters in one row; the domain and period scope both the summary and the list. -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <FormControl
         v-model="search"
@@ -36,10 +35,13 @@
     <TlsStatTiles v-if="summary.status !== 'error'" :totals="summary.data?.totals" />
 
     <div v-if="summary.status !== 'error'" class="grid grid-cols-1 gap-5 xl:grid-cols-2">
-      <!-- What went wrong, biggest first: the failure type says whether a certificate, the
-			     MTA-STS policy or STARTTLS itself is to blame. -->
-      <DashboardCard :title="__('Failure types')">
-        <div v-if="failures.length" class="flex max-h-72 flex-col overflow-y-auto">
+      <DashboardCard :title="__('Failure types')" class="sm:min-h-[12.375rem]">
+        <DashboardRowsSkeleton
+          v-if="summary.status === 'pending'"
+          :rows="3"
+          row-class="min-h-12 border-b px-5 py-3 text-sm last:border-b-0"
+        />
+        <div v-else-if="failures.length" class="flex max-h-72 flex-col overflow-y-auto">
           <div
             v-for="row in failures"
             :key="row.result_type ?? 'other'"
@@ -67,8 +69,9 @@
           }}
         </div>
       </DashboardCard>
-      <DashboardCard :title="__('Reporters')">
+      <DashboardCard :title="__('Reporters')" class="sm:min-h-[12.375rem]">
         <TlsBreakdownRows
+          :loading="summary.status === 'pending'"
           :rows="summary.data?.reporters || []"
           label-key="reporter"
           :empty="__('No sending server has reported for this period yet.')"
@@ -140,7 +143,12 @@ import { formatDateTime, fromNow } from '@/apps/mail/utils/datetime'
 import { DEFAULT_PAGE_LENGTH } from '@/apps/mail/utils/paging'
 import { DEFAULT_PERIOD, formatRate, PERIOD_OPTIONS, rateTheme } from '@/apps/mail/utils/reports'
 import { resultTypeLabel, type TlsFailureType, type TlsReportRow } from '@/apps/mail/utils/tls'
-import { DashboardCard, DashboardLayout, DashboardList } from '@/platform/dashboard'
+import {
+  DashboardCard,
+  DashboardLayout,
+  DashboardList,
+  DashboardRowsSkeleton,
+} from '@/platform/dashboard'
 import { LoadFailed } from '@/platform/load-failed'
 import { appPageMeta } from '@/platform/page-meta'
 
@@ -149,7 +157,6 @@ const search = ref('')
 const domain = ref('')
 const period = ref(DEFAULT_PERIOD)
 
-// Every domain the site holds, live or not: a domain taken offline still has a history.
 const domains = useQuery(api.mail.admin.domains.list, () => ({
   page_length: 500,
 }))
@@ -169,8 +176,6 @@ const summary = useQuery(api.mail.admin.tls.summary, () => ({
 }))
 const failures = computed<TlsFailureType[]>(() => summary.data?.failures || [])
 
-// The list and the summary take the same domain and period, so the page never shows a
-// period's totals beside reports from outside it.
 const debouncedSearch = refDebounced(search, 300)
 const list = useInfiniteQuery(api.mail.admin.tls.list, () => ({
   txt: debouncedSearch.value,

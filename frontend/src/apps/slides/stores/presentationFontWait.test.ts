@@ -31,7 +31,6 @@ describe('measuring centred text', () => {
   })
 
   it('is not held up by warming bundled fonts that stall', async () => {
-    // a face loading through document.fonts keeps ready pending, as a browser does
     let ready: Promise<unknown> = Promise.resolve()
     Object.defineProperty(document, 'fonts', {
       configurable: true,

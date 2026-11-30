@@ -1,9 +1,3 @@
-/**
- * How a push becomes a notification. The page (a push while a Suite tab is in
- * front) and Mail's service worker (a push in the background) both use it, so
- * a push looks and behaves the same either way.
- */
-
 export interface PushPayload {
   messageId?: string
   data?: {
@@ -14,11 +8,22 @@ export interface PushPayload {
   }
 }
 
-/**
- * The title and options for one push. The tag is the FCM message id: every
- * open Suite tab receives a foreground push, and a notification with the same
- * tag replaces the one before it, so the user sees one.
- */
+export function suitePush(message: unknown): PushPayload | null {
+  if (typeof message !== 'object' || message === null || !('data' in message)) return null
+  const { data } = message
+  if (typeof data !== 'object' || data === null || !('title' in data)) return null
+  const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
+  return {
+    messageId: 'fcmMessageId' in message ? text(message.fcmMessageId) : undefined,
+    data: {
+      title: text(data.title),
+      body: 'body' in data ? text(data.body) : undefined,
+      notification_icon: 'notification_icon' in data ? text(data.notification_icon) : undefined,
+      click_action: 'click_action' in data ? text(data.click_action) : undefined,
+    },
+  }
+}
+
 export function pushNotification(
   payload: PushPayload,
 ): [title: string, options: NotificationOptions] {
@@ -32,7 +37,6 @@ export function pushNotification(
   return [payload.data?.title || '', options]
 }
 
-/** Whether a notification's data comes from `pushNotification`. */
 export function isSuitePushNotification(data: unknown): boolean {
   return typeof data === 'object' && data !== null && 'url' in data
 }
@@ -50,11 +54,6 @@ interface ClientsLike {
   openWindow(url: string): Promise<unknown>
 }
 
-/**
- * Opens the page a clicked notification points to: it focuses a Suite tab
- * that already shows it, or opens a new one. The worker controls no page, so
- * it cannot move an open tab to another URL.
- */
 export async function openNotificationTarget(
   clients: ClientsLike,
   origin: string,

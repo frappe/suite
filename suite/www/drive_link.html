@@ -9,7 +9,6 @@
 	<style>
 		:root {
 			color-scheme: light;
-			/* Frappe UI light-mode tokens */
 			--ink-9: oklch(0.168 0 0);
 			--ink-8: oklch(0.205 0 0);
 			--ink-6: oklch(0.439 0 0);
@@ -27,7 +26,6 @@
 			background: #ffffff; color: var(--ink-8);
 		}
 
-		/* The guest frame's header (GuestSurface.vue): h-12, px-3 sm:px-5, logo and text-base-semibold name, Sign in. */
 		header {
 			display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0;
 			height: 48px; padding: 0 12px; border-bottom: 1px solid var(--outline-1);
@@ -37,17 +35,14 @@
 		.brand img { display: block; width: 24px; height: 24px; flex-shrink: 0; }
 		.brand span { font-size: 14px; font-weight: 600; letter-spacing: 0.015em; line-height: 1.35; color: var(--ink-9); }
 
-		/* The guest frame's dead-end screen: an icon, a title and one line, on the page. */
 		main { width: 100%; max-width: 448px; margin: 0 auto; padding: 64px 20px; text-align: center; }
 		.icon {
 			display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto;
 			border-radius: 9999px; background: var(--surface-2); color: var(--ink-5);
 		}
-		/* text-2xl-semibold, then text-p-base, as the app's dead ends (UnavailableSurface.vue). */
 		h1 { margin-top: 16px; font-size: 18px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.35; color: var(--ink-9); text-wrap: balance; }
 		.sub { margin-top: 8px; font-size: 14px; letter-spacing: 0.02em; line-height: 1.5; color: var(--ink-6); text-wrap: pretty; }
 
-		/* frappe-ui Button, size sm (h-7, px-2, text-base). `.home` is variant solid; `.sign-in` is the default subtle gray. */
 		.button {
 			display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 8px;
 			border-radius: 8px; font-size: 14px; letter-spacing: 0.02em; line-height: 1.35; text-decoration: none;
@@ -65,25 +60,21 @@
 			<img src="/assets/suite/frontend/logo.svg" alt="" />
 			<span>Frappe Suite</span>
 		</div>
-		{# The guest frame's Sign in. A dead link has nothing to return to, so it lands on Home. #}
 		{% if frappe.session.user == "Guest" %}
 		<a class="button sign-in" href="/login?redirect-to=%2Fhome">{{ _("Sign in") }}</a>
 		{% endif %}
 	</header>
 
 	<main>
-		{# lucide link-2-off #}
 		<div class="icon" aria-hidden="true">
 			<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7"/><path d="M15 7h2a5 5 0 0 1 4 8"/><line x1="8" x2="12" y1="12" y2="12"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
 		</div>
 		<h1>{{ title }}</h1>
-		{# The two refusals Drive §6.4 keeps apart. Neither names the node. #}
 		{% if http_status_code == 410 %}
 		<p class="sub">{{ _("This link has expired. Ask the person who shared it for a new one.") }}</p>
 		{% else %}
 		<p class="sub">{{ _("This link doesn't work. It may be mistyped, or its owner turned it off.") }}</p>
 		{% endif %}
-		{# `/home` answers a signed-in user with either files flip state (unified frontend §14.1). #}
 		{% if frappe.session.user != "Guest" %}
 		<a class="button home" href="/home">{{ _("Go to Home") }}</a>
 		{% endif %}

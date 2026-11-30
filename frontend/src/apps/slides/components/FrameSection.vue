@@ -77,7 +77,6 @@ const positionScrub = useInteractionScrub(['left', 'top'])
 
 const previewPosition = (axis, value) => positionScrub.preview(axis == 'X' ? 'left' : 'top', value)
 
-// an elbow's box and angle come from its route
 const isElbow = computed(() => !!activeElement.value?.points)
 
 const canEditHeight = computed(() => {
@@ -111,7 +110,6 @@ const rotationValue = computed(() => {
 
 const hasLockedAspect = computed(() => {
   if (!isAspectLocked(activeElement.value?.type)) return false
-  // legacy media without explicit height keeps its aspect via auto height
   return Boolean(activeElement.value?.height)
 })
 

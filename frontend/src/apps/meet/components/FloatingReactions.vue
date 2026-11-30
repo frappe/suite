@@ -17,7 +17,6 @@
         {{ reaction.emoji }}
       </div>
 
-      <!-- NamePill component won't work here due to it's positioning -->
       <div
         class="bg-black/70 text-white text-xs leading-tighter px-2 py-1 rounded-4 whitespace-nowrap"
       >
@@ -75,7 +74,6 @@ const floatingReactions = computed<ReactionWithPosition[]>(() => {
     }
   }
 
-  // Assigning positions to new reactions
   for (const reaction of props.reactions) {
     const reactionKey = getReactionKey(reaction)
     if (!positionAssignments.value.has(reactionKey)) {
@@ -96,7 +94,6 @@ const floatingReactions = computed<ReactionWithPosition[]>(() => {
       top: 0,
     }
 
-    // staggered positions near the bottom-right
     const baseX = containerRect.width - 120
     const baseY = containerRect.height - 100
 
@@ -161,7 +158,6 @@ const floatingReactions = computed<ReactionWithPosition[]>(() => {
   animation: bounce-in 0.6s ease-out;
 }
 
-/* Transition for entering/leaving reactions */
 .floating-reaction-enter-active {
   transition: all 0.3s ease-out;
 }

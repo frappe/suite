@@ -10,7 +10,6 @@
       !interactive ? 'pointer-events-none' : '',
     ]"
   >
-    <!-- ── Pinned area (empty placeholder; the pinned tile will be rendered here) ─────────────────── -->
     <div
       v-if="mode === 'sidebar' && pinnedTiles.length > 0"
       class="relative flex flex-1 gap-3 min-h-0 pointer-events-none"
@@ -23,7 +22,6 @@
       ></div>
     </div>
 
-    <!-- ── Tile strip / full grid ─────────────────────────────────────── -->
     <TransitionGroup
       name="tile"
       tag="div"
@@ -41,11 +39,11 @@
           mode === 'sidebar' ? `repeat(${gridColumns}, minmax(0, 1fr))` : undefined,
       }"
     >
-      <!-- Local camera tile -->
       <ParticipantTile
         v-if="showLocalTile"
         :key="`local-${localParticipant.user_id}`"
         :participant="localParticipant"
+        :interactive="interactive"
         :is-local="true"
         :is-video-enabled="isCameraOn"
         :is-audio-enabled="isMicOn"
@@ -68,12 +66,13 @@
         :style="{ ...tileStyle, order: slot + 1 }"
       />
 
-      <!-- Remote participants -->
       <template v-for="participant in allParticipants" :key="`group-${participant.user_id}`">
-        <ParticipantTile v-bind="getParticipantTileBindings(participant)" />
+        <ParticipantTile
+          v-bind="getParticipantTileBindings(participant)"
+          @toggle-video-pause="toggleVideoPause(participant.user_id)"
+        />
       </template>
 
-      <!-- Overflow tile -->
       <GroupTile
         v-if="displayParticipants.extra > 0"
         key="layout-group"
@@ -86,7 +85,6 @@
       />
     </TransitionGroup>
 
-    <!-- Floating reactions -->
     <FloatingReactions
       class="!z-[60]"
       :reactions="floatingReactions"
@@ -96,6 +94,7 @@
 </template>
 
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
 import { computed, inject, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
@@ -155,7 +154,6 @@ const setPinnedPanelRef = (el: unknown, tile: { type: string; id: string }) => {
   }
 }
 
-// Cache ref handlers to avoid UI flicker
 const videoRefHandlers = new Map<string, (el: unknown) => void>()
 const getRemoteVideoRef = (participantId: string): ((el: unknown) => void) => {
   if (!videoRefHandlers.has(participantId)) {
@@ -168,8 +166,6 @@ const getRemoteVideoRef = (participantId: string): ((el: unknown) => void) => {
   return videoRefHandlers.get(participantId)!
 }
 
-// ── Reactive state from meeting context ───────────────────────────────────────
-
 const participants: ComputedRef<Record<string, Participant>> = computed(
   () => meetingCtx.participantStore.participants,
 )
@@ -179,10 +175,36 @@ const isMicOn = computed(() => meetingCtx.mediaState.isMicOn)
 const activeSpeakerIds = computed(() => meetingCtx.participantStore.activeSpeakerIds)
 const pinnedTiles = computed(() => meetingCtx.gridLayout.pinnedTiles.value)
 const displayScreenShares = computed(() => meetingCtx.gridLayout.displayScreenShares.value)
+const pausedVideoParticipants = ref(new Set<string>())
+const fullscreenCameraId = ref<string>()
 
-// ── Pinned area data ──────────────────────────────────────────────────────────
+useEventListener(document, 'fullscreenchange', () => {
+  const element = document.fullscreenElement
+  const tileId =
+    element instanceof HTMLElement && container.value?.contains(element)
+      ? element.dataset.tileId
+      : undefined
+  fullscreenCameraId.value = tileId?.startsWith('participant-')
+    ? tileId.slice('participant-'.length)
+    : undefined
+})
 
-// Unpin when a pinned participant leaves.
+function toggleVideoPause(participantId: string) {
+  if (!pausedVideoParticipants.value.delete(participantId)) {
+    pausedVideoParticipants.value.add(participantId)
+  }
+}
+
+watch(
+  () => Object.keys(participants.value),
+  (participantIds) => {
+    const present = new Set(participantIds)
+    for (const id of pausedVideoParticipants.value) {
+      if (!present.has(id)) pausedVideoParticipants.value.delete(id)
+    }
+  },
+)
+
 watch(
   () => [pinnedTiles.value, participants.value] as const,
   () => {
@@ -192,8 +214,6 @@ watch(
   },
   { deep: true },
 )
-
-// ── Pin helpers ───────────────────────────────────────────────────────────────
 
 const isPinnedParticipant = (userId: string) =>
   pinnedTiles.value.some((t) => t.type === 'participant' && t.id === userId)
@@ -220,6 +240,7 @@ const getScreenShareTileBindings = (shareTile: ScreenShareTile) => {
   return {
     participant: shareTile.participant,
     isLocal: false,
+    interactive: interactive.value,
     isVideoEnabled: true,
     isAudioEnabled: false,
     videoRef: wrappedVideoRef,
@@ -227,7 +248,6 @@ const getScreenShareTileBindings = (shareTile: ScreenShareTile) => {
     style: isPinned ? pinnedTileStyles.value[`screenshare-${shareTile.pinId}`] : tileStyle.value,
     pinType: 'screenshare' as const,
     pinId: shareTile.pinId,
-    videoObjectFitClass: isPinned ? 'object-contain' : undefined,
     videoBackgroundClass: isPinned ? 'bg-gray-900' : undefined,
     tileBackgroundClass: isPinned ? 'bg-black' : undefined,
     showAvatar: !isPinned,
@@ -243,15 +263,19 @@ const getParticipantTileBindings = (
   participant: Participant & { isVisible: boolean; slotIndex: number },
 ) => {
   const isPinned = isPinnedParticipant(participant.user_id)
+  const isVisible = participant.isVisible || isPinned
 
   return {
     class: {
-      'hidden-tile': !participant.isVisible && !isPinned,
+      'hidden-tile': !isVisible,
       'pinned-tile': isPinned,
     },
     participant,
+    inert: !isVisible && fullscreenCameraId.value !== participant.user_id,
     isLocal: false,
+    interactive: interactive.value,
     isVideoEnabled: participant.video_enabled,
+    isVideoPaused: pausedVideoParticipants.value.has(participant.user_id),
     isAudioEnabled: participant.audio_enabled,
     isActiveSpeaker: activeSpeakerIds.value.includes(participant.user_id),
     videoRef: getRemoteVideoRef(participant.user_id),
@@ -264,8 +288,6 @@ const getParticipantTileBindings = (
         : undefined,
   }
 }
-
-// ── Local participant object ───────────────────────────────────────────────────
 
 const localParticipant = computed(() => {
   const userIdRaw = currentUser.value?.user_id
@@ -283,14 +305,11 @@ const localParticipant = computed(() => {
   return { user_id, user_name, avatar, initials: getInitials(user_name) }
 })
 
-// Number of extra strip tiles (pinned screenshares overlay the main panel instead)
 const extraTileCount = computed(
   () => allScreenShareTiles.value.filter((tile) => !isPinnedScreenShare(tile.pinId)).length,
 )
 
 const { isMobile } = useResponsiveGrid()
-
-// ── Layout composable ─────────────────────────────────────────────────────────
 
 const {
   mode,
@@ -324,13 +343,19 @@ watch(
     () => sfuManager?.value ?? null,
     () =>
       allParticipants.value
-        .filter((participant) => participant.isVisible || isPinnedParticipant(participant.user_id))
+        .filter(
+          (participant) =>
+            participant.isVisible ||
+            isPinnedParticipant(participant.user_id) ||
+            fullscreenCameraId.value === participant.user_id,
+        )
         .map((participant) => participant.user_id),
+    () => [...pausedVideoParticipants.value],
   ],
-  ([manager, participantIds]) => {
+  ([manager, participantIds, pausedParticipantIds]) => {
     if (!manager) return
     void manager
-      .setVisibleRemoteVideoParticipants(participantIds)
+      .setVisibleRemoteVideoParticipants(participantIds, pausedParticipantIds)
       .catch((error) => console.warn('Failed to update visible video subscriptions:', error))
   },
   { immediate: true },
@@ -371,11 +396,6 @@ const { pinnedTileStyles } = usePinnedTileAnimation({
   pinnedTiles,
   visibleTileCount,
 })
-
-// ── Floating reactions ────────────────────────────────────────────────────────
-// Grid mode: only reactions from hidden participants (visible tiles show their own)
-// Sidebar mode: reactions from all participants (sidebar tiles use ParticipantTile
-//   which shows reactions, main screen area doesn't)
 
 const floatingReactions = computed(() => {
   const reactions = meetingCtx.reactionStore.reactions
@@ -437,7 +457,6 @@ const floatingReactions = computed(() => {
 </script>
 
 <style scoped>
-/* Pinned tile overlays the pinned panel placeholder */
 .pinned-tile {
   border-radius: 0.5rem;
   overflow: hidden;
@@ -446,7 +465,6 @@ const floatingReactions = computed(() => {
   backface-visibility: hidden;
 }
 
-/* Hidden tiles stay mounted to preserve grid animation continuity */
 .hidden-tile {
   position: absolute;
   opacity: 0;

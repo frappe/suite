@@ -34,13 +34,8 @@ from suite.drive.patches.cleanup.ports import (
 from suite.drive.patches.cleanup.state import CleanupState
 from suite.drive.patches.database_marker import DatabaseMarkers
 
-# Matches Build's own batch size (§14.2), for the same reason: a page this
-# size is one round trip a planner tolerates and one unit of resumable work.
 CLEANUP_BATCH_SIZE = 1000
 
-# The site_config key naming the backup an operator took before this
-# migrate. Its value is free text (a path, an S3 URL, a backup id); Cleanup
-# records it in its state file and refuses to run while it is unset.
 BACKUP_CONFIG_KEY = "drive_cleanup_backup"
 
 

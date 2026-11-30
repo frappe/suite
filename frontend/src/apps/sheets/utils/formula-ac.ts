@@ -1,4 +1,3 @@
-/** Function name → its signature text, e.g. SUM → '(number1, ...)'. */
 export const AC_FUNS = new Map<string, string>(
   Object.entries({
     ABS: '(number)',
@@ -88,19 +87,13 @@ export const AC_FUNS = new Map<string, string>(
   }),
 )
 
-/** The function a caret sits inside, and which argument (0-based) it is in. */
 export interface SignatureContext {
   fn: string
   argIndex: number
 }
 
-// Pre-sorted for O(1) reuse in autocomplete filtering.
 export const AC_FUN_KEYS: readonly string[] = [...AC_FUNS.keys()].sort()
 
-/**
- * Returns { tok, tokStart } for the identifier token being typed before `cursor`,
- * or null if the value is not a formula or there is no token at the cursor.
- */
 export function parseAcToken(
   value: string,
   cursor: number,
@@ -113,12 +106,6 @@ export function parseAcToken(
   return { tok, tokStart: cursor - tok.length }
 }
 
-/**
- * Given a formula and caret, find the innermost function call the caret sits
- * inside and which argument is being typed. Used to show parameter help once
- * the user has passed the opening paren (where {@link parseAcToken} stops).
- * Respects string literals and nested calls.
- */
 export function parseSignatureContext(value: string, cursor: number): SignatureContext | null {
   if (!value || !value.startsWith('=')) return null
   const s = value.slice(0, cursor)
@@ -147,8 +134,6 @@ export function parseSignatureContext(value: string, cursor: number): SignatureC
   return null
 }
 
-// Functions where an adjacent numeric run is a sensible first-argument guess.
-// Kept narrow so we never nudge a range into e.g. IF( or CONCAT(.
 const RANGE_SUGGEST_FUNS = new Set([
   'SUM',
   'AVERAGE',
@@ -160,11 +145,6 @@ const RANGE_SUGGEST_FUNS = new Set([
   'MEDIAN',
 ])
 
-/**
- * True when the caret sits at the empty first argument of a range-friendly
- * function — the spot where Google Sheets offers an adjacent-range guess.
- * Requires the arg to be empty on both sides so `=SUM(A1)` never re-suggests.
- */
 export function shouldSuggestRange(value: string, cursor: number): boolean {
   const ctx = parseSignatureContext(value, cursor)
   if (!ctx || ctx.argIndex !== 0 || !RANGE_SUGGEST_FUNS.has(ctx.fn)) return false
@@ -174,23 +154,12 @@ export function shouldSuggestRange(value: string, cursor: number): boolean {
   return right === '' || right.startsWith(')') || right.startsWith(',')
 }
 
-/**
- * True when a display string reads as a number (tolerating currency symbols,
- * thousands separators, percent and surrounding space) — used to decide which
- * cells belong to a suggested range.
- */
 export function isNumericText(v: unknown): boolean {
   if (v == null) return false
   const stripped = String(v).replace(/[$€£₹%,\s]/g, '')
   return stripped !== '' && Number.isFinite(Number(stripped))
 }
 
-/**
- * Walk up (then left) from the active cell over a contiguous run of numeric
- * cells — the adjacency Google Sheets guesses for SUM-style ranges.
- * `isNumericAt(r, c)` reports whether that cell holds a number. Returns
- * { r0, c0, r1, c1 } or null when no run of >= 2 cells abuts the cell.
- */
 export function detectAdjacentRange(
   r: number,
   c: number,
@@ -209,22 +178,15 @@ export function detectAdjacentRange(
   return null
 }
 
-/**
- * Split a function's signature into its parameter names and mark which one is
- * active for the given argument index. The trailing variadic param (`...`)
- * stays active for any overflow index.
- */
 export function describeSignature(
   fn: string,
   argIndex: number,
 ): { params: string[]; active: number } | null {
   const sig = AC_FUNS.get(fn)
   if (!sig) return null
-  const inner = sig.slice(1, -1).trim() // strip the wrapping parens
+  const inner = sig.slice(1, -1).trim()
   if (!inner) return { params: [], active: -1 }
   const params = inner.split(',').map((p) => p.trim())
-  // A trailing `...` marks the previous param as repeating, so overflow args
-  // (and the `...` token itself) keep that repeating param highlighted.
   const repeat = params[params.length - 1] === '...' ? params.length - 2 : -1
   let active
   if (repeat >= 0 && argIndex >= repeat) active = repeat

@@ -22,16 +22,11 @@ from suite.mail.doctype.mail_message.mail_message import fetch_blobs, get_messag
 from suite.mail.utils.delivery_status import parse_bounce_reasons, parse_delivery_status
 from suite.mail.utils.dt import to_utc_z
 
-# The names MTAs send delivery reports under; a report comes from the null sender, and its From
-# is one of these at the reporting host.
 REPORTERS = ("mailer-daemon", "postmaster")
 
-# A lookup reads the newest bounces a page at a time, up to this many.
 BOUNCE_PAGE = 50
 MAX_BOUNCES = 500
 
-# A bounce can arrive in the very second its send is released, and the server's `after` filter is
-# strict and counts whole seconds, so a lookup starts a little before the earliest send.
 SEND_MARGIN = timedelta(minutes=1)
 
 

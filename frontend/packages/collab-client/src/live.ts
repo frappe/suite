@@ -4,44 +4,31 @@ import { lineageOf, parseRow, type JoinAnswer } from './payloads'
 import { Presence, type PresenceHooks } from './presence'
 import type { LiveSocket, LiveState } from './types'
 
-// A key stays in use this long past its epoch, for clocks a little behind the server's
 const GRACE_S = 5
-// Without an answer to a join this long, the room says live updates are unavailable
 const JOIN_MS = 5000
-// A push's own row should come back over the socket within this long
 const OWN_ROW_MS = 2000
-// After this many own rows missed in a row, the room polls instead
 const MAX_MISSED_OWN_ROWS = 3
-// A missing rev is pulled once it has been missing this long
 const HOLE_MS = 1000
-// A peer's caret can ask for a pull this often at most
 const CARET_PULL_MS = 10_000
 const HEARD_MAX = 256
 const MS_PER_S = 1000
 const REFRESH_SHARE_OF_EPOCH = 0.8
 const MAX_REPAIR_SPREAD_MS = 30_000
 const REPAIR_MS_PER_MEMBER = 50
-// The server tells a signed-out tab no room count, so it spreads as a room of a hundred does
 const GUEST_REPAIR_SPREAD_MS = 5000
 
 export interface LiveHooks {
-  // Rows heard over the socket, with the schema of the editor that wrote them
   heardRows(rows: Row[], schema?: number): void
   pull(): void
   changed(): void
-  // Whether the browser is signed out
   isGuest(): boolean
-  // This tab's applied_through, and whether it shows its caret
   appliedThrough(): number
   showsCaret(): boolean
   position(raw: unknown): object | null
-  // A control message for this document, such as a restore beginning or ending
   controlHeard(heard: Record<string, unknown>): void
-  // The socket is back, and notices sent while it was away are lost
   reconnected(): void
 }
 
-// One pending timer at most; setting it again replaces the one waiting
 class TimerSlot {
   private timer: ReturnType<typeof setTimeout> | null = null
 
@@ -67,24 +54,19 @@ class TimerSlot {
   }
 }
 
-// Rows reach the room over the realtime socket as they commit. Anything missed is pulled after a jittered
-// delay, so a realtime restart doesn't send every tab to the server at once
 export class Live implements HubMember {
   state: LiveState = 'joining'
   readonly presence: Presence
   private readonly hub: Hub
   private closed = false
 
-  // The room keys, and server seconds minus this browser's
   private keys: RoomKeys | null = null
   private clockOffset = 0
 
-  // Whether the realtime service took this tab's join, and for how long the room still waits for it
   private joinAccepted = false
   private joinUntil = Date.now() + JOIN_MS
   private memberCount = 1
 
-  // Own rows heard, and those still awaited
   private missedOwnRows = 0
   private readonly heardRevs = new Set<number>()
   private readonly awaitedRevs = new Map<number, ReturnType<typeof setTimeout>>()
@@ -125,7 +107,6 @@ export class Live implements HubMember {
     return this.state === 'live'
   }
 
-  // The rooms an open or a pull named; a fresh pair is asked for early in the next epoch
   setRoomKeys(keys: RoomKeys) {
     if (this.closed) return
 
@@ -144,7 +125,6 @@ export class Live implements HubMember {
 
     this.refreshTimer.set(pullIfVisible, this.msUntilServerTime(refreshAt))
 
-    // Each key leaves the set when its epoch ends
     const dropEndedKey = () => {
       this.hub.sendRoomSet()
       this.updateState()
@@ -157,7 +137,6 @@ export class Live implements HubMember {
     this.hub.sendRoomSet()
   }
 
-  // The keys still in use now
   currentKeys(): string[] {
     if (!this.keys || this.closed) {
       return []
@@ -168,7 +147,6 @@ export class Live implements HubMember {
     return keys.filter((_, epochOffset) => now < (epoch + epochOffset + 1) * epochSeconds + GRACE_S)
   }
 
-  // A push of this tab's was committed as `rev`; its row should come back over the socket
   pushed(rev: number) {
     if (!this.joinAccepted || this.closed) return
 
@@ -187,7 +165,6 @@ export class Live implements HubMember {
     this.awaitedRevs.set(rev, timer)
   }
 
-  // Rows wait in order behind a missing rev; if it is still missing in a second it is pulled
   pullHoleLater(stillMissing: () => boolean) {
     if (this.holeTimer.isSet || this.closed) return
 
@@ -200,7 +177,6 @@ export class Live implements HubMember {
     this.holeTimer.set(repairIfStillMissing, HOLE_MS)
   }
 
-  // One pull, after a random share of a delay that grows with the room, or of a fixed one for a guest
   repair() {
     if (this.repairTimer.isSet || this.closed) return
 
@@ -286,7 +262,6 @@ export class Live implements HubMember {
       this.ownRowHeard()
     }
 
-    // A row without its bytes, or with bytes that aren't base64, is pulled instead
     if (row.content) {
       this.hooks.heardRows([{ rev, bytes: row.content.bytes }], row.content.schema)
     } else {
@@ -294,7 +269,6 @@ export class Live implements HubMember {
     }
   }
 
-  // A quarantine, a hold or its release, or room a compaction freed: the pull says what changed
   private onControl = (heard: unknown) => {
     if (this.closed || !controlRecord(heard) || lineageOf(heard) !== this.lineage) return
 
@@ -302,7 +276,6 @@ export class Live implements HubMember {
     this.repair()
   }
 
-  // A peer's caret says it has applied a row this tab has not heard
   private onPeerAhead(peerAppliedThrough: number) {
     const validRev = Number.isSafeInteger(peerAppliedThrough)
     const peerIsAhead = peerAppliedThrough > this.hooks.appliedThrough()
@@ -318,7 +291,6 @@ export class Live implements HubMember {
     this.updateState()
   }
 
-  // Socket.io stops reconnecting after a few tries, so the poll loop asks again while live updates are down
   reconnect() {
     if (!this.closed && !this.socket.connected) {
       this.socket.connect?.()

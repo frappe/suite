@@ -5,6 +5,7 @@ import {
   Bold,
   BulletList,
   FontColor,
+  H2,
   InsertImage,
   InsertLink,
   Italic,
@@ -20,17 +21,11 @@ import { useScreenSize } from '@/apps/mail/utils/composables'
 
 const HEADINGS: MenuItem = {
   label: 'Heading',
+  icon: H2.icon,
   action: () => {},
   component: EditorHeadingMenu,
 }
 
-/**
- * `dropAlignment` is the mail composer, which does without the alignment group: it was the widest
- * thing in a toolbar that has to fit a narrow docked panel, alignment in an email body is rare,
- * and mobile had already dropped it — so the composer's toolbar no longer changes shape with the
- * window it is in. The signature and vacation editors keep it, where centring a logo or a footer
- * is the point. A getter, so a caller can make it conditional.
- */
 export const useEditorMenu = (dropAlignment: () => boolean = () => false) => {
   const { isMobile } = useScreenSize()
   return computed<MenuItem[]>(() => [

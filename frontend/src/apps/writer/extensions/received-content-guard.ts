@@ -14,12 +14,10 @@ import { changedRanges, mapRanges, rangesChangedBy, touches, type Range } from '
 
 const guardKey = new PluginKey<Range[] | null>('receivedContentGuard')
 
-// A change Yjs wrote into the editor: a collaborator's, or this person's undo or redo
 export function isReceived(tr: Transaction) {
   return !!tr.getMeta(ySyncPluginKey)?.isChangeOrigin
 }
 
-// Swapping only a wrapper sets attributes, which settle to one value in Yjs, so it may follow up anywhere
 function settlesToOneValue(step: Step, doc: Node) {
   if (!(step instanceof ReplaceAroundStep)) {
     return false
@@ -33,15 +31,12 @@ function settlesToOneValue(step: Step, doc: Node) {
   return isWrapperOnly && isSameNodeType
 }
 
-// Mark and attribute steps move no positions, so they pass anywhere on purpose: Yjs keeps the last
-// formatting written, which can't duplicate content, and no normalizer formats outside the change
 function staysInside(map: StepMap, ranges: Range[]) {
   let isInside = true
   function checkRange(from: number, to: number) {
     isInside &&= touches(ranges, from, to)
   }
 
-  // A step map is not iterable, so its own forEach
   map.forEach(checkRange)
   return isInside
 }
@@ -92,8 +87,6 @@ function allowsFollowUp(storage: GuardStorage, tr: Transaction, state: EditorSta
   return true
 }
 
-// Every viewer runs the same normalizers, and Yjs keeps each viewer's copy of
-// an insert, so normalizers may only follow up the user's own edits, where they made them
 export const ReceivedContentGuard = Extension.create<object, GuardStorage>({
   name: 'receivedContentGuard',
 

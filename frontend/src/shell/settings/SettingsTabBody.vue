@@ -1,7 +1,3 @@
-<!--
-  One tab's body, loaded on the tab's first open. Until the chunk arrives, a
-  loading state fills the same box, so nothing moves when the body shows.
--->
 <template>
   <component :is="body" />
 </template>
@@ -12,6 +8,7 @@ import { defineAsyncComponent, defineComponent, h, type Component } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 import type { SettingsTab } from '@/shell/settings/settings'
+import { loadTabBody } from '@/shell/settings/tabBodies'
 
 const Loading = defineComponent({
   name: 'SettingsTabLoading',
@@ -41,15 +38,13 @@ const Failed = defineComponent({
     ),
 })
 
-// One async component per tab for the whole session: a second open reuses
-// the loaded chunk and shows no loading state.
 const bodies = new Map<string, Component>()
 
 function bodyOf(tab: SettingsTab): Component {
   const loaded = bodies.get(tab.id)
   if (loaded) return loaded
   const body = defineAsyncComponent({
-    loader: tab.body,
+    loader: () => loadTabBody(tab),
     loadingComponent: Loading,
     errorComponent: Failed,
     delay: 0,

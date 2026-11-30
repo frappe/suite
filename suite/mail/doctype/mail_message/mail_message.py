@@ -7,7 +7,7 @@ from contextlib import suppress
 from datetime import datetime
 from email.utils import formataddr
 from functools import cached_property
-from typing import Literal
+from typing import Literal, TypedDict
 from urllib.parse import quote
 from uuid import uuid7
 
@@ -22,11 +22,12 @@ from frappe.utils import (
     random_string,
     time_diff_in_seconds,
 )
+from jmap import MethodError
 
 from suite.mail import classification
 from suite.mail.doctype.mail_queue.mail_queue import MailQueue
 from suite.mail.doctype.sieve_script.sieve_script import UNSCREENED_KEYWORD
-from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
+from suite.mail.doctype.user_account.user_account import get_account_users, get_user_for_jmap_account
 from suite.mail.jmap import (
     SetResult,
     SuiteJMAPClient,
@@ -49,6 +50,7 @@ from suite.mail.store import (
     get_email_address_index,
     rebuild_email_address_index,
 )
+from suite.mail.store.quota import record_message_access
 from suite.mail.utils import (
     get_config,
     log_mail_error,
@@ -353,7 +355,6 @@ class MailMessage(Document):
             if filters.get("has_attachment"):
                 filter["hasAttachment"] = True
 
-            # The API listens UTC: a naive filter value is read as UTC, not system time.
             for field in ("before", "after"):
                 if value := filters.get(field):
                     filter[field] = normalize_utc_z(value)
@@ -466,7 +467,6 @@ class MailMessage(Document):
         recipients = []
 
         if self.email_type == "Sent":
-            # To = original To
             for rcpt in self.recipients:
                 if rcpt.type == "To":
                     recipients.append(
@@ -474,7 +474,6 @@ class MailMessage(Document):
                     )
 
         elif self.email_type == "Received":
-            # To = Reply-To if present, else From
             if self.reply_to:
                 recipients.extend(
                     {"type": "To", "display_name": rt.display_name, "email": rt.email} for rt in self.reply_to
@@ -491,8 +490,6 @@ class MailMessage(Document):
         recipients = []
 
         if self.email_type == "Sent":
-            # To = original To
-            # Cc = original Cc
             for rcpt in self.recipients:
                 if rcpt.type in ["To", "Cc"]:
                     recipients.append(
@@ -500,7 +497,6 @@ class MailMessage(Document):
                     )
 
         elif self.email_type == "Received":
-            # To = Reply-To if present, else From
             if self.reply_to:
                 recipients.extend(
                     {"type": "To", "display_name": rt.display_name, "email": rt.email} for rt in self.reply_to
@@ -508,7 +504,6 @@ class MailMessage(Document):
             else:
                 recipients.append({"type": "To", "display_name": self.from_name, "email": self.from_email})
 
-            # Cc = (original To + original Cc) minus account addresses
             account_addresses = get_account_emails(self.account)
             for rcpt in self.recipients:
                 if rcpt.type in ["To", "Cc"] and rcpt.email not in account_addresses:
@@ -858,7 +853,6 @@ def query_threads(
         g = b.mail.email.get(ids=q.ref_ids(), properties=["id", "threadId"])
         t = b.mail.thread.get(ids=g.ref_list("threadId"), properties=["id", "emailIds"])
 
-    # One match per thread: the query collapses each to its newest matching message.
     matches = {email["threadId"]: email["id"] for email in (e.to_wire() for e in g.result.items)}
     total = q.result.total or 0
     thread_email_ids = {
@@ -867,14 +861,19 @@ def query_threads(
     if not thread_email_ids:
         return {}, matches, total
 
-    # Fetch every message in the page's threads once, then group them back by thread.
     threads: dict[str, list[dict]] = {thread_id: [] for thread_id in thread_email_ids}
     email_ids = [email_id for ids in thread_email_ids.values() for email_id in ids]
-    for message in get_messages(account, email_ids):
+    messages = get_messages(account, email_ids)
+    held = {message["id"] for message in messages}
+    short = [thread_id for thread_id, ids in thread_email_ids.items() if not held.issuperset(ids)]
+    if short:
+        latest = get_thread_email_ids(account, short)
+        if missed := [email_id for ids in latest.values() for email_id in ids if email_id not in held]:
+            messages += get_messages(account, missed)
+    for message in messages:
         if message["thread_id"] in threads:
             threads[message["thread_id"]].append(message)
 
-    # Order each conversation oldest to newest so callers don't have to re-sort.
     conversations = {
         thread_id: sorted(messages, key=lambda message: message["received_at"])
         for thread_id, messages in threads.items()
@@ -914,9 +913,6 @@ def get_messages(account: str, ids: list[str]) -> list[dict]:
     ids_to_fetch = []
     for id in ids:
         cached_message = cached_messages.get(id)
-        # A copy cached while classification was off - or before there was any - has never been
-        # through it, and would stay without a category for as long as it stayed cached. It is
-        # fetched again as if it were not held, the once: the copy that replaces it is marked.
         if cached_message and (cached_message.get("classified") or not classify):
             messages[id] = cached_message
         else:
@@ -936,8 +932,6 @@ def get_messages(account: str, ids: list[str]) -> list[dict]:
         ]
         mailboxes = get_cached_mailboxes(account)
 
-        # A message from the server is one the cache does not hold, or holds unclassified: new
-        # mail, or old mail seen here for the first time. Either may still be without a category.
         owed = classification.classify_emails(client, account, emails, mailboxes) if classify else set()
 
         mailbox_map = {mb["id"]: mb["name"] for mb in mailboxes}
@@ -946,25 +940,18 @@ def get_messages(account: str, ids: list[str]) -> list[dict]:
         for email in emails:
             message = format_message(account, mailbox_map, email)
             if classify and message["id"] not in owed:
-                # Been through classification, whatever came of it: mail the user wrote gets no
-                # category and a write can be refused, and neither is a reason to fetch it again.
-                # A write that only failed is: left unmarked, the message is tried again when it
-                # is next read.
                 message["classified"] = 1
             messages_to_cache[message["id"]] = message
             messages[message["id"]] = message
 
-        # A message changed through Suite since this read began may be held here as it was before:
-        # it is returned, but left for the next read to cache.
         for id in _written_since(account, list(messages_to_cache), fetched_at):
             messages_to_cache.pop(id)
         if messages_to_cache:
             _cache_messages(account, messages_to_cache)
-            # A change can land between that check and the write just made: looked at again, and
-            # anything changed since this read began goes back out.
             if changed := _written_since(account, list(messages_to_cache), fetched_at):
                 get_data_store(account).delete_many(Entity.EMAIL, keys=list(changed))
 
+    record_message_access(account, list(messages))
     return [messages[id] for id in ids if id in messages]
 
 
@@ -1277,7 +1264,6 @@ def set_unscreened_status(account: str, ids: list[str], unscreened: bool) -> Non
 
     _note_written(account, ids)
     try:
-        # A null patch removes a keyword; JMAP has no false keyword.
         value = True if unscreened else None
         _update_emails(account, [{"id": id, "keywords": {UNSCREENED_KEYWORD: value}} for id in ids])
 
@@ -1365,15 +1351,12 @@ def set_pinned_status(
             frappe.throw(_("Only mail in this folder can be pinned here."))
 
     try:
-        # A null patch removes a keyword; JMAP has no false keyword.
         value = True if pinned else None
         _update_emails(account, [{"id": id, "keywords": {keyword: value}} for id in ids])
     except Exception:
         log_mail_error(_("Failed to change the pin of mail(s)"), frappe.get_traceback(with_context=True))
         frappe.throw(_("Failed to change the pin of mail(s)."))
 
-    # The cached copies go rather than being patched: a read already on its way can't cache a message
-    # as it was (see get_messages).
     _remove_cached_messages(account, ids)
     return ids
 
@@ -1460,11 +1443,8 @@ def preview_from_html(html_body: str) -> str:
     """Returns preview text for an HTML body, excluding the quoted reply trail."""
 
     soup = BeautifulSoup(html_body, "html.parser")
-    # Strip the same quote trails the client collapses (see EmailContent.vue) so the preview
-    # surfaces the new content instead of "On ... wrote:" and everything below it.
     strip_quote_trail(soup)
 
-    # A message that is nothing but a quote would otherwise get a blank preview.
     return convert_html_to_text(str(soup)) or convert_html_to_text(html_body)
 
 
@@ -1481,8 +1461,6 @@ def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
 
         return str(soup)
 
-    # Served in UTC ``...Z`` — Stalwart's offset form (e.g. ``-05:00``) is normalized here.
-    # Ref: https://github.com/stalwartlabs/stalwart/discussions/2891
     try:
         received_at = normalize_utc_z(message["receivedAt"])
     except Exception:
@@ -1531,9 +1509,6 @@ def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
                     {"type": titled_key, "display_name": rcpt["name"], "email": rcpt["email"]}
                 )
 
-    # RFC 8621: htmlBody falls back to the text parts when a message carries no HTML, and
-    # textBody to the HTML parts when it carries no plain text. Taken without checking the
-    # part's type, a plain-text mail lands in html_body and the reader treats prose as markup.
     for key, field, wanted in (
         ("htmlBody", "html_body", "text/html"),
         ("textBody", "text_body", "text/plain"),
@@ -1625,28 +1600,31 @@ def _cache_messages(account: str, messages: dict[str, dict]) -> None:
     Only messages the cache hasn't held before are indexed: caching runs again on every flag change,
     and indexing is safe to repeat but not free. A message is cached only once it is indexed, so a
     failed index write uncaches it and the next fetch tries again. If the store will not give it up
-    either, an index rebuild is queued.
+    either, an index rebuild is queued. A message back after eviction may be old, so it only fills
+    in names the index lacks.
     """
 
     store = get_data_store(account)
-    # Asked of the write itself, so two fetches racing to cache a message can't both skip indexing.
     new_ids = store.set_many(Entity.EMAIL, items=messages)
 
-    new_messages = [message for message_id, message in messages.items() if message_id in new_ids]
+    new_messages = {id: message for id, message in messages.items() if id in new_ids}
     if not new_messages:
         return
 
-    # Never let indexing break caching.
     try:
+        evicted = {
+            id for id, held in store.get_many(Entity.EVICTED_EMAIL, list(new_messages)).items() if held
+        }
         own_addresses = set(get_account_emails(account))
-        get_email_address_index(account).index_addresses(_message_addresses(new_messages, own_addresses))
+        addresses = _new_message_addresses(new_messages, evicted, own_addresses)
+        get_email_address_index(account).index_addresses(addresses)
+        if evicted:
+            store.delete_many(Entity.EVICTED_EMAIL, keys=list(evicted))
     except Exception:
         log_mail_error(
             _("Failed to index message addresses for search"), frappe.get_traceback(with_context=True)
         )
 
-        # Unconditional, even over a copy another request re-cached meanwhile: that request found the
-        # id cached and skipped indexing too. Dropping a copy costs a re-fetch; keeping it, the index.
         try:
             store.delete_many(Entity.EMAIL, keys=list(new_ids))
         except Exception:
@@ -1659,8 +1637,6 @@ def _cache_messages(account: str, messages: dict[str, dict]) -> None:
                 rebuild_email_address_index(account)
 
 
-# When each message was last changed through Suite: a read of the server that began before then may
-# hold the message as it was, and must not cache it. Kept a minute, far longer than a read takes.
 _WRITTEN_KEY = "mail:written:{}"
 _WRITTEN_KEEP = 60
 
@@ -1685,15 +1661,18 @@ def _written_since(account: str, ids: list[str], since: float) -> set[str]:
     return {id for id, at in zip(ids, stamps, strict=True) if at is not None and float(at) >= since}
 
 
-def _remove_cached_messages(account: str, ids: list[str]) -> None:
+def _remove_cached_messages(account: str, ids: list[str], is_destroyed: bool = False) -> None:
     """Remove messages from cache for the provided IDs.
 
     Addresses are left in the search index on purpose: it is cumulative, and an address seen in an
-    evicted message is almost always still valid elsewhere.
+    evicted message is almost always still valid elsewhere. A message gone from the server also
+    loses its eviction mark, since it can never come back.
     """
 
     store = get_data_store(account)
     store.delete_many(Entity.EMAIL, keys=ids)
+    if is_destroyed:
+        store.delete_many(Entity.EVICTED_EMAIL, keys=ids)
     _note_written(account, ids)
 
 
@@ -1714,6 +1693,17 @@ def _note_written(account: str, ids: list[str]) -> None:
         for id in ids:
             pipe.set(_written_key(account, id), now, ex=_WRITTEN_KEEP)
         pipe.execute()
+
+
+def _new_message_addresses(
+    messages: dict[str, dict], evicted: set[str], own_addresses: set[str]
+) -> list[dict]:
+    """Addresses of newly cached messages, with those back after eviction marked as refetched."""
+
+    refetched = [message for id, message in messages.items() if id in evicted]
+    fresh = [message for id, message in messages.items() if id not in evicted]
+    marked = [{**address, "is_refetched": True} for address in _message_addresses(refetched, own_addresses)]
+    return marked + _message_addresses(fresh, own_addresses)
 
 
 def _message_addresses(messages: list[dict], own_addresses: set[str]) -> list[dict]:
@@ -1794,9 +1784,67 @@ def _cache_blobs(account: str, blobs: dict[str, bytes]) -> None:
     store.set_many(items=blobs)
 
 
-def fetch_changes(user: str, account: str, email_state: str | None = None, ctx: dict | None = None) -> None:
-    """Fetch changes from the server and remove MailMessage documents from the cache."""
+class ListChanges(TypedDict):
+    """What a fetch of changes found for the lists: as announced over the socket, and returned."""
 
+    new_mail_in: list[str]
+    changed: bool
+
+
+def no_list_changes() -> ListChanges:
+    return ListChanges(new_mail_in=[], changed=False)
+
+
+def merge_list_changes(a: ListChanges, b: ListChanges) -> ListChanges:
+    """What two fetches found between them, each mailbox named once."""
+
+    return ListChanges(
+        new_mail_in=list(dict.fromkeys([*a["new_mail_in"], *b["new_mail_in"]])),
+        changed=a["changed"] or b["changed"],
+    )
+
+
+def _fetch_changes_lock(user: str, account: str) -> str:
+    """The lock that keeps one fetch of the account's changes at a time, push or sync."""
+
+    return f"fetch_changes:{user}:{account}"
+
+
+def _announce(user: str, account: str, event: str, *message) -> None:
+    """Tell the open tabs of every user of the account, not only of the user whose fetch ran.
+
+    The sync state is the account's: once one member's fetch moves it on, no other member's fetch
+    sees these changes again, so a shared mailbox's other members hear them now or never.
+    """
+
+    for member in dict.fromkeys([user, *get_account_users(account)]):
+        frappe.publish_realtime(event, *message, user=member)
+
+
+def _start_over(user: str, account: str, server_state: str) -> ListChanges:
+    """The server can't tell what changed since the stored state, so the account starts again from now.
+
+    Waiting would not help: the server answers the same for that state every time, and the lists would
+    never move again. What changed in between is unknown, so no cached message is trusted and every
+    list reads again in full.
+    """
+
+    get_data_store(account).delete_all(Entity.EMAIL)
+    update_sync_state(account, type="email", state=server_state)
+    _announce(user, account, "mail_changed")
+    return ListChanges(new_mail_in=[], changed=True)
+
+
+def fetch_changes(
+    user: str, account: str, email_state: str | None = None, ctx: dict | None = None
+) -> ListChanges:
+    """Fetch changes from the server and remove MailMessage documents from the cache.
+
+    A failure is raised: the caller knows whether someone waits on the answer (see
+    locked_fetch_changes and sync_account_changes).
+    """
+
+    found = no_list_changes()
     ctx = ctx or {}
     logger = get_push_logger(ctx)
 
@@ -1806,31 +1854,24 @@ def fetch_changes(user: str, account: str, email_state: str | None = None, ctx: 
     ctx["email_state"] = email_state
 
     if not current_state:
-        if not email_state:
-            # A manual or scheduled run carries no state, and storing None would leave the
-            # account re-"initializing" on every run with changes never fetched — seed from
-            # the server's actual Email state instead.
-            try:
-                email_state = get_email_state(account_view(get_jmap_client(user), account))
-                ctx["email_state"] = email_state
-            except Exception:
-                logger.error("email-sync-state-init-failed")
-                log_mail_error(
-                    _("Failed to initialize email sync state"),
-                    frappe.get_traceback(with_context=True),
-                )
-                return
+        try:
+            email_state = get_email_state(account_view(get_jmap_client(user), account))
+            ctx["email_state"] = email_state
+        except Exception:
+            logger.error("email-sync-state-init-failed")
+            raise
 
         if not email_state:
             logger.warning("email-sync-state-unavailable")
-            return
+            return found
 
         logger.info("initializing-email-sync-state")
-        return update_sync_state(account, type="email", state=email_state)
+        update_sync_state(account, type="email", state=email_state)
+        return found
 
     elif email_state == current_state:
         logger.debug("email-state-unchanged")
-        return
+        return found
 
     try:
         logger.debug("fetching-changes-from-server")
@@ -1840,9 +1881,13 @@ def fetch_changes(user: str, account: str, email_state: str | None = None, ctx: 
         with client.batch() as b:
             h = b.mail.email.changes(since_state=current_state)
 
-        # A method-level failure (e.g. cannotCalculateChanges) raises here, landing in the
-        # except below — the sync state must not advance past changes we never processed.
-        result = h.result
+        try:
+            result = h.result
+        except MethodError as e:
+            if e.type != "cannotCalculateChanges" or not (server_state := get_email_state(client)):
+                raise
+            logger.warning("email-changes-not-calculable", new_state=server_state)
+            return _start_over(user, account, server_state)
 
         if created_ids := result.created:
             logger.info("new-messages-created", count=len(created_ids))
@@ -1868,31 +1913,21 @@ def fetch_changes(user: str, account: str, email_state: str | None = None, ctx: 
                 reactions = []
 
                 for message in messages:
-                    # A reaction is a mark on a message rather than mail to read: no push, and read
-                    # as it lands so that nothing counts it, though a chip is new on the thread.
                     if not message["draft"] and not message["seen"] and read_reactions(message):
                         reactions.append(message["id"])
                         continue
 
-                    # Mail from a sender nobody has decided on yet waits quietly, as it did in the
-                    # Screener folder: no push until the sender is allowed.
+                    in_subscribed = [
+                        m["mailbox_id"]
+                        for m in message["mailboxes"]
+                        if m["mailbox_id"] in subscribed_mailboxes
+                    ]
+                    mailboxes_to_reload.update(in_subscribed)
+
                     if message["draft"] or message["seen"] or is_unscreened_message(message):
                         continue
 
-                    mailbox_id = None
-                    is_candidate = False
-
-                    for mailbox in message["mailboxes"]:
-                        if mailbox["mailbox_id"] not in subscribed_mailboxes:
-                            continue
-
-                        mailboxes_to_reload.add(mailbox["mailbox_id"])
-
-                        if not is_candidate and mailbox["mailbox_id"] not in disabled_mailboxes:
-                            mailbox_id = mailbox["mailbox_id"]
-                            is_candidate = True
-
-                    if is_candidate:
+                    if mailbox_id := next((m for m in in_subscribed if m not in disabled_mailboxes), None):
                         notify_candidates.append((mailbox_id, message))
 
                 logger.debug("computed-notify-candidates", notify_candidates_count=len(notify_candidates))
@@ -1920,21 +1955,21 @@ def fetch_changes(user: str, account: str, email_state: str | None = None, ctx: 
                     logger.debug("push-notifications-disabled")
 
                 if mailboxes_to_reload:
-                    frappe.publish_realtime("new_mail_created", list(mailboxes_to_reload), user=user)
+                    found["new_mail_in"] = list(mailboxes_to_reload)
+                    _announce(user, account, "new_mail_created", found["new_mail_in"])
 
                 try:
-                    # Imported here: suite.mail.reminders imports this module.
                     from suite.mail.reminders import wake_on_reply
 
                     wake_on_reply(account, messages)
                 except Exception:
-                    # Waking early is a courtesy: the row still brings it back on time.
                     log_mail_error(_("Failed to wake snoozed mail"), frappe.get_traceback(with_context=True))
 
                 if reactions:
                     logger.info("marking-reactions-read", count=len(reactions))
                     try_set_seen(account, reactions, True)
-                    frappe.publish_realtime("mail_changed", user=user)
+                    found["changed"] = True
+                    _announce(user, account, "mail_changed")
 
         if updated_ids := _without_classification_echoes(account, client, result.updated):
             logger.info("messages-updated", count=len(updated_ids))
@@ -1942,12 +1977,11 @@ def fetch_changes(user: str, account: str, email_state: str | None = None, ctx: 
 
         if destroyed_ids := result.destroyed:
             logger.info("messages-deleted", count=len(destroyed_ids))
-            _remove_cached_messages(account, destroyed_ids)
+            _remove_cached_messages(account, destroyed_ids, is_destroyed=True)
 
         if updated_ids or destroyed_ids:
-            # Read, moved or deleted on another device: no new mail, but the lists this user has
-            # open elsewhere are stale.
-            frappe.publish_realtime("mail_changed", user=user)
+            found["changed"] = True
+            _announce(user, account, "mail_changed")
 
         new_state = result.new_state
 
@@ -1962,20 +1996,22 @@ def fetch_changes(user: str, account: str, email_state: str | None = None, ctx: 
             ctx.pop("email_state", None)
             ctx.pop("new_state", None)
 
-            fetch_changes(user, account, ctx=ctx)
+            found = merge_list_changes(found, fetch_changes(user, account, ctx=ctx))
 
     except Exception:
         logger.error("fetch-changes-failed")
-        log_mail_error(
-            _("Failed to fetch changes"),
-            frappe.get_traceback(with_context=True),
-        )
+        raise
+
+    return found
 
 
 def locked_fetch_changes(
     user: str, account: str, email_state: str | None, lock_id: str, ctx: dict | None = None
 ) -> None:
-    """Fetch changes for the specified account with a lock to prevent concurrent execution."""
+    """Fetch changes for the specified account with a lock to prevent concurrent execution.
+
+    A failure is logged and swallowed, as a push wants: the next push tries again.
+    """
 
     ctx = ctx or {}
     logger = get_push_logger(ctx)
@@ -1983,9 +2019,34 @@ def locked_fetch_changes(
     try:
         logger.debug("starting-fetch-changes")
         fetch_changes(user, account, email_state, ctx=ctx)
+    except Exception:
+        log_mail_error(_("Failed to fetch changes"), frappe.get_traceback(with_context=True))
     finally:
         logger.debug("releasing-fetch-changes-lock")
-        release_lock(f"fetch_changes:{user}:{account}", lock_id)
+        release_lock(_fetch_changes_lock(user, account), lock_id)
+
+
+def sync_account_changes(user: str, account: str) -> ListChanges:
+    """Fetch the account's changes now, as a push would, unless a fetch is already under way.
+
+    Push needs the mail server to reach this site over HTTPS, and where it can't, nothing told the
+    lists that mail arrived or changed elsewhere. The client asks for this while it is looked at, and
+    the changes reach every open tab the way a push's do, as `new_mail_created` and `mail_changed`.
+    Run in the request rather than queued: with nothing new it is one Email/changes call. What it
+    found is returned too, for the tab that asked, which hears it even with its socket down.
+
+    A failure is raised, to a caller that answers someone who can wait and ask again.
+    """
+
+    lockname = _fetch_changes_lock(user, account)
+    identifier = acquire_lock(lockname, acquire_timeout=0)
+    if not identifier:
+        return no_list_changes()
+
+    try:
+        return fetch_changes(user, account, ctx={"source": "sync"})
+    finally:
+        release_lock(lockname, identifier)
 
 
 def enqueue_fetch_changes(
@@ -1998,7 +2059,7 @@ def enqueue_fetch_changes(
 
     logger.debug("enqueueing-fetch-changes")
 
-    lockname = f"fetch_changes:{user}:{account}"
+    lockname = _fetch_changes_lock(user, account)
     identifier = acquire_lock(lockname, acquire_timeout=0)
 
     if not identifier:

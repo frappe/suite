@@ -47,7 +47,7 @@ describe('CommentsEngine — threads', () => {
     expect(c.getThread('A1', 'Sheet1').resolved).toBe(true)
     expect(c.hasOpenComment('A1', 'Sheet1')).toBe(false)
     c.addReply('A1', reply('answer'), 'Sheet1')
-    expect(c.getThread('A1', 'Sheet1').resolved).toBe(false) // reopened
+    expect(c.getThread('A1', 'Sheet1').resolved).toBe(false)
     expect(c.hasOpenComment('A1', 'Sheet1')).toBe(true)
   })
 
@@ -55,7 +55,7 @@ describe('CommentsEngine — threads', () => {
     c.addReply('A1', reply('x'), 'Sheet1')
     c.resolve('A1', true, 'Sheet1')
     expect(c.hasOpenComment('A1', 'Sheet1')).toBe(false)
-    expect(c.getThread('A1', 'Sheet1')).not.toBeNull() // still exists, just resolved
+    expect(c.getThread('A1', 'Sheet1')).not.toBeNull()
   })
 
   it('removeReply drops one; removing the last drops the thread', () => {
@@ -69,11 +69,11 @@ describe('CommentsEngine — threads', () => {
 
   it('mutations replace the object — a captured reference stays frozen', () => {
     c.addReply('A1', reply('one'), 'Sheet1')
-    const before = c.getThread('A1', 'Sheet1') // capture the current state
+    const before = c.getThread('A1', 'Sheet1')
     c.addReply('A1', reply('two'), 'Sheet1')
     c.resolve('A1', true, 'Sheet1')
-    expect(before.thread).toHaveLength(1) // frozen: not appended to
-    expect(before.resolved).toBe(false) // frozen: not flipped
+    expect(before.thread).toHaveLength(1)
+    expect(before.resolved).toBe(false)
     expect(c.getThread('A1', 'Sheet1').thread).toHaveLength(2)
     expect(c.getThread('A1', 'Sheet1').resolved).toBe(true)
   })
@@ -93,7 +93,7 @@ describe('CommentsEngine — threads', () => {
   it('setThread stores an isolated copy — no aliasing with the caller', () => {
     const src = { resolved: false, thread: [{ text: 'x' }] }
     c.setThread('A1', src, 'Sheet1')
-    src.thread.push({ text: 'leak' }) // mutate the caller's object afterwards
+    src.thread.push({ text: 'leak' })
     src.resolved = true
     expect(c.getThread('A1', 'Sheet1').thread).toHaveLength(1)
     expect(c.getThread('A1', 'Sheet1').resolved).toBe(false)
@@ -112,7 +112,7 @@ describe('CommentsEngine — legacy migration', () => {
       resolved: false,
       thread: [{ author: '', name: '', text: 'old note', ts: null }],
     })
-    expect(c.getThread('B2', 'Sheet1')).toBeNull() // blank legacy note dropped
+    expect(c.getThread('B2', 'Sheet1')).toBeNull()
   })
 
   it('a string that slips into the store is migrated in place on read', () => {
@@ -133,8 +133,8 @@ describe('CommentsEngine — legacy migration', () => {
     expect(c.getThread('A1', 'Sheet1')).toBeNull()
     expect(c.getThread('B2', 'Sheet1')).toBeNull()
     expect(c.getThread('C3', 'Sheet1')).toBeNull()
-    expect(c.preview('D4', 'Sheet1')).toBe('ok') // valid thread survives
-    expect(c.hasOpenComment('A1', 'Sheet1')).toBe(false) // no crash on the dropped ones
+    expect(c.preview('D4', 'Sheet1')).toBe('ok')
+    expect(c.hasOpenComment('A1', 'Sheet1')).toBe(false)
   })
 })
 
@@ -171,10 +171,10 @@ describe('CommentsEngine — shifts, lifecycle, snapshot', () => {
 
   it('restore isolates the live store from the snapshot (in-place edits keep history intact)', () => {
     c.addReply('A1', reply('one'), 'Sheet1')
-    const snap = c.snapshot() // deep copy of the store
-    c.restore(snap) // navigate back to it
-    c.addReply('A1', reply('two'), 'Sheet1') // then edit the live thread in place
-    expect(snap.Sheet1.A1.thread).toHaveLength(1) // the history entry must be untouched
+    const snap = c.snapshot()
+    c.restore(snap)
+    c.addReply('A1', reply('two'), 'Sheet1')
+    expect(snap.Sheet1.A1.thread).toHaveLength(1)
     expect(c.getThread('A1', 'Sheet1').thread).toHaveLength(2)
   })
 

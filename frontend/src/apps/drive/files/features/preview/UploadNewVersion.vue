@@ -18,20 +18,11 @@ import { translate as __ } from '@/platform/translation'
 
 import { isActive, reconnectingStatus, uploadQueue, type UploadEntry } from '../uploads/queue'
 
-/**
- * Replaces the file's bytes from the browser (spec §6.8). A browser replace
- * keeps no old version, so the user confirms first. The caller's menu calls
- * `pick()`; this shows a badge while the upload runs.
- */
 const props = defineProps<{ node: string; parent: string; title: string }>()
 const emit = defineEmits<{ replaced: [] }>()
 const input = ref<HTMLInputElement>()
 const entry = ref<UploadEntry | null>(null)
 const uploading = computed(() => !!entry.value && isActive(entry.value))
-/**
- * What the badge says. A cancelled replace shows none, but stays watched:
- * Retry in the tracker still finishes it here.
- */
 const status = computed(() => {
   if (!uploading.value || !entry.value) return null
   if (entry.value.state !== 'reconnecting') return __('Uploading new version…')

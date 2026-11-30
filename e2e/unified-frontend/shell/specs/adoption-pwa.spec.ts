@@ -2,16 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { MOBILE_VIEWPORT, patchAccount } from "../../helpers/shell";
 
-/**
- * Stage 5 (spec sections 3.5, 3.15 and 9.3, ticket 018): one Suite PWA, the
- * phone bottom nav in Mail and Calendar.
- */
-
-/**
- * Records each service worker registration before the browser runs it. The
- * dev server has no built `sw.js`, so the browser rejects the registration;
- * the call itself is what the platform controls.
- */
 async function recordWorkerRegistrations(page: Page) {
 	await page.addInitScript(() => {
 		const calls: Array<{ url: string; options: unknown }> = [];
@@ -36,7 +26,6 @@ const manifestLinks = (page: Page) => page.locator("link[rel='manifest']");
 
 test.describe("one Suite PWA", () => {
 	test.afterEach(async ({ page }) => {
-		// Account reads can outlive the final manifest assertion.
 		await page.unrouteAll({ behavior: "wait" });
 	});
 
@@ -45,7 +34,6 @@ test.describe("one Suite PWA", () => {
 	});
 
 	test("every area links the Suite manifest, and Mail and Calendar their own", async ({ page }) => {
-		// Under the app's base: `/` on Vite's dev server, the built assets' prefix otherwise.
 		const manifestOf = (app: string) =>
 			new RegExp(`^(/assets/suite/frontend)?/pwa/${app}/manifest\\.webmanifest$`);
 		const expected = {
@@ -85,7 +73,6 @@ test.describe("one Suite PWA", () => {
 		expect(call.url).toMatch(/^\/assets\/suite\/frontend\/sw\.js(\?config=.*)?$/);
 		expect(call.options).toEqual({ type: "module" });
 
-		// Mail no longer registers a worker of its own: a page load in Mail registers one.
 		await page.goto("/mail");
 		await expect(page).toHaveURL(/\/mail\/account\//);
 		await expect(page.locator("#sidebar").getByRole("link", { name: /^Inbox/ })).toBeVisible();
@@ -133,10 +120,8 @@ test.describe("phone bottom nav in the shell", () => {
 	});
 
 	test("a mail server outage keeps the bottom nav, so the user can leave Mail", async ({ page }) => {
-		// Without a real mailbox Mail's guard never reads the mailbox list the stub fails.
 		test.skip(!process.env.E2E_MAIL, "needs a mail server");
 		await patchAccount(page, MAIL_ACCOUNT);
-		// Stalwart is down: the mailbox list fails, as Mail's route guard expects of an outage.
 		await page.route("**/api/method/suite.mail.api.mail.get_mailboxes*", (route) =>
 			route.fulfill({
 				status: 500,
@@ -159,9 +144,6 @@ test.describe("phone bottom nav in the shell", () => {
 		await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: INSET, bottom: 0, left: 0, right: 0 } });
 		await patchAccount(page, MAIL_ACCOUNT);
 
-		// Where the page's content starts: below the shell's header target, plus the page's own padding.
-		// The headless shell ignores an emulated `display-mode`, so the probe makes every
-		// `display-mode: standalone` rule apply, as an installed app would.
 		const contentTop = (page: Page, pageRoot: string) =>
 			page.evaluate((selector) => {
 				const rules = (list: CSSRuleList): CSSRule[] =>

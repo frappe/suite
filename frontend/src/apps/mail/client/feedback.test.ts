@@ -22,7 +22,6 @@ beforeEach(() => {
   window.__ = (message: string) => message
 })
 
-// The rows change on the click, so the toast saying so does too; a refusal takes it down again.
 it('says an optimistic write on the click, and takes it back when it is refused', async () => {
   toast.success.mockReturnValueOnce('archived')
   let refuse: ((error: Error) => void) | undefined
@@ -63,7 +62,6 @@ it('waits for the answer when what it says is read off it', async () => {
   )
 })
 
-// A message known before the answer can still wait for it, where the screen only changes then.
 it('waits for the answer when told to, though the message is known', async () => {
   let finish: (() => void) | undefined
   const pending = new Promise<void>((resolve) => {
@@ -84,7 +82,6 @@ describe('an action carried out in several accounts', () => {
       status: 417,
       fromServer: true,
     })
-  // Each account's request, answered when the test says.
   const accounts = (count: number) => {
     const answers: { land: () => void; refuse: () => void }[] = []
     const requests = Array.from(
@@ -174,8 +171,6 @@ it('reports a handled refusal once', async () => {
   expect(toast.success).not.toHaveBeenCalled()
 })
 
-// An Undo pressed while its write is in flight must not race it: the inverse sent alongside could
-// land first and be overtaken, leaving the change in place under a toast that says it was undone.
 it('holds an Undo until its write has landed', async () => {
   let land: (() => void) | undefined
   const forward = new Promise<void>((resolve) => {

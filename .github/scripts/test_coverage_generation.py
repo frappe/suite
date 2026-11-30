@@ -34,8 +34,6 @@ class CoverageGenerationTest(unittest.TestCase):
                 "COVERAGE_FILE": str(root / ".coverage"),
             }
 
-            # Frappe passes an explicit run-time omit list. Report exclusions
-            # must still apply even when run-time exclusions are overridden.
             subprocess.run(
                 [
                     sys.executable,

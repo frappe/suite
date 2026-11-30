@@ -1,6 +1,4 @@
 <template>
-  <!-- Right-click menu over the grid: column-header, row-header or cell items
-  by `menu.mode`. Cursor-anchored; flips upward when there's no room below. -->
   <div
     class="sn-ctx-menu"
     :style="
@@ -17,7 +15,6 @@
           }
     "
   >
-    <!-- Column-header menu -->
     <template v-if="menu.mode === 'colHeader'">
       <Button
         variant="ghost"
@@ -126,7 +123,6 @@
       />
     </template>
 
-    <!-- Row-header menu -->
     <template v-else-if="menu.mode === 'rowHeader'">
       <Button
         variant="ghost"
@@ -197,7 +193,6 @@
       />
     </template>
 
-    <!-- Cell menu (default) -->
     <template v-else>
       <Button
         v-if="canPaste"
@@ -386,9 +381,6 @@
 </template>
 
 <script setup lang="ts">
-// The right-click context menu, extracted from SheetEditor/index.vue. It only
-// renders: useContextMenu.js positions it and picks the mode, and every item
-// reports back to the editor, whose handlers close the menu and do the work.
 import { Button } from 'frappe-ui'
 
 import { translate as __ } from '@/platform/translation'
@@ -445,7 +437,6 @@ const emit = defineEmits<{
 </script>
 
 <style scoped>
-/* Same rules as SheetTabMenu.vue: the two menus look alike. */
 .sn-ctx-menu {
   position: fixed;
   z-index: 9000;
@@ -462,9 +453,6 @@ const emit = defineEmits<{
   gap: 1px;
   overflow-y: auto;
 }
-/* Frappe UI Button defaults to `justify-content:center`. Override inside
-   context menus so every row's icon sits at the same left padding and the
-   labels line up regardless of length. */
 .sn-ctx-menu :deep(button) {
   width: 100%;
   justify-content: flex-start;

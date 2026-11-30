@@ -153,6 +153,7 @@ class CalendarRow(TypedDict):
     visible: Literal[0, 1]
     may_write_all: Literal[0, 1]
     may_delete: Literal[0, 1]
+    include_in_availability: Literal["All", "Attending", "None"]
 
 
 class CalendarCreate(BaseModel):
@@ -176,8 +177,6 @@ class CalendarDelete(TypedDict):
 
 
 class EventCreate(EventFields):
-    # The existing method accepts case-insensitive wire values before parsing,
-    # so the contract widens these fields on purpose.
     status: str = "Confirmed"  # type: ignore[assignment]
     privacy: str | None = None  # type: ignore[assignment]
     free_busy_status: str | None = None  # type: ignore[assignment]

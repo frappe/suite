@@ -4,8 +4,6 @@ import { ref } from 'vue'
 import { createPivotEngine } from '../../engine/pivot.js'
 import { usePivotIntegration } from './usePivotIntegration.js'
 
-// ISSUES #153: a pivot without a header row names its fields by column, so a
-// copy that lost `hasHeader` read row 1 as names and came out empty.
 describe('copying a pivot', () => {
   it('keeps whether its source has a header row', () => {
     const pivot = createPivotEngine()

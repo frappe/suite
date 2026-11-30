@@ -6,7 +6,6 @@ import UnlockScreen from './UnlockScreen.vue'
 const unlock = vi.hoisted(() => ({ outcome: { status: 'wrong-password' as const } }))
 vi.mock('@/apps/drive/client/unlock', () => ({ unlockNode: async () => unlock.outcome }))
 
-// A password field and a submit button that behave as the real ones do for this form.
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h: render } = await import('vue')
   return {
@@ -69,7 +68,6 @@ describe('UnlockScreen', () => {
     input.value = 'guess'
     input.dispatchEvent(new Event('input'))
     await nextTick()
-    // Pressing Open moves focus to the button.
     root.querySelector('button')?.focus()
     root.querySelector('form')?.requestSubmit()
 

@@ -16,8 +16,6 @@ vi.mock('frappe-ui', async () => ({
   toast: { success: () => {}, error: () => {}, warning: () => {}, info: () => {} },
 }))
 
-// The HTTP boundary, stubbed before the transport captures `fetch`. Drive's search finds a
-// document and a folder, both at the top of My files.
 const net = vi.hoisted(() => {
   const personalRoot = 'personal-root'
   const searches: string[] = []
@@ -66,7 +64,6 @@ const net = vi.hoisted(() => {
 
 beforeEach(() => {
   net.searches.length = 0
-  // jsdom lays nothing out, so the list's highlight has nothing to scroll.
   Element.prototype.scrollIntoView = () => {}
 })
 
@@ -111,7 +108,6 @@ async function openPalette() {
   return paletteInput()!
 }
 
-/** Types into the palette and waits for Drive's answer. Returns the rows, top to bottom. */
 async function search(input: HTMLInputElement, term: string) {
   input.value = term
   input.dispatchEvent(new Event('input', { bubbles: true }))

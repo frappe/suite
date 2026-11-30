@@ -7,7 +7,6 @@ export interface CompositeReference {
   presentation: string | null
 }
 
-/** A manifest row also names the referenced deck's node, so its link code can be sent. */
 export interface ManifestReference extends CompositeReference {
   node: string | null
 }
@@ -23,7 +22,6 @@ export interface CompositeAnswer extends CompositeReference {
   node: string | null
   composite: boolean | null
   slides: unknown[] | null
-  /** Its saved state could not be read, so its old rows must not stand in. */
   savedStateFailed?: boolean
 }
 export type CompositeItem = ManifestReference & {
@@ -34,13 +32,11 @@ interface CompositeGroupResponse {
   references: CompositeAnswer[]
 }
 
-/** One request: the references it asks for, and the fetch that carries their link codes. */
 interface LoadGroup {
   references: string[]
   context: RequestContext
 }
 
-/** The loader selects codes by node id; it never sends every held code. */
 type Grouper = Pick<CredentialGrouper, 'group' | 'context'>
 function statusOf(answer: CompositeAnswer | undefined): CompositeItem['status'] {
   if (answer?.savedStateFailed) {
@@ -77,12 +73,6 @@ export class CompositeGroupLoader {
     return this.items
   }
 
-  /**
-   * Split one bounded run of references by link codes. The grouper selects
-   * codes by node id and keeps the order, so each of its groups is the next
-   * run of references with a node. A reference with no node needs no code: it
-   * rides with the reference before it.
-   */
   private split(items: readonly CompositeItem[]): LoadGroup[] {
     const nodes = items.flatMap((item) => (item.node ? [item.node] : []))
     const credentialGroups = nodes.length ? this.grouper.group(nodes) : []
@@ -157,7 +147,6 @@ export function mergeCompositeSlides(items: readonly CompositeItem[]): MergedCom
   })
 }
 
-/** Where the viewer is in a merged composite: one reference, and a slide within it. */
 export interface CompositePlace {
   reference: string
   offset: number
@@ -177,11 +166,6 @@ export function placeAt(
   }
 }
 
-/**
- * The index of a place in a newer merge. A group that arrives replaces a
- * placeholder with the deck's slides, so indexes move while places do not.
- * The offset is clamped to the reference's slides; a place that is gone answers 0.
- */
 export function indexOfPlace(
   merged: readonly MergedCompositeSlide[],
   place: CompositePlace,

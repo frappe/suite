@@ -112,7 +112,6 @@ class TestParse(UnitTestCase):
                 with self.subTest(kind, inner=inner, depth=depth), self.assertRaises(ValueError):
                     parse(payload)
 
-        # Only containers count: what the innermost one holds does not change its level
         for inner in ("", "1"):
             at_limit = by_content_kind(nested(100, inner))
             assert_each_parses_as_one_struct(at_limit, inner)
@@ -132,7 +131,6 @@ class TestParse(UnitTestCase):
             with self.assertRaises(ValueError):
                 parse(past_limit)
 
-        # Arrays, then an innermost array that is empty, holds a number, or an object holding a number
         for inner in (
             bytes([117, 0]),
             bytes([117, 1, 125, 1]),

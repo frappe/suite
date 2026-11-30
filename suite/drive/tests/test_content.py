@@ -66,11 +66,6 @@ DAILY_DRIVE_JOBS = (
 )
 
 
-# The fixture content app. Its body is a JSON list of the media node ids the
-# document names, which is exactly what `used_nodes` and `remap_media` have to
-# read and rewrite for a real app.
-
-
 class DriveTestContent(DriveContent, Document):
     pass
 
@@ -168,9 +163,6 @@ def registered(*specs: ContentTypeSpec):
         if key == "drive_content_types":
             return paths
         if key in ("permission_query_conditions", "has_permission"):
-            # Without this the fixture doctype has no hook entry, so a list
-            # call or a row check would never reach the adapter under test.
-            # §10.4 wires both entries together, so the fixture does too.
             targets = {
                 "permission_query_conditions": ("doc_query_conditions", "satellite_query_conditions"),
                 "has_permission": ("doc_has_permission", "satellite_has_permission"),
@@ -293,10 +285,6 @@ class TestContentContract(UnitTestCase):
         self.assertEqual(calls, ["own"], "and the app's own hook still runs")
 
     def test_the_node_accessor_takes_the_link_write_back_frappe_always_does(self):
-        # `_validate_links` assigns every Link field the name it just read
-        # (`frappe/model/base_document.py:1159`). While `node` was read-only,
-        # every insert of a content doctype whose node field is called `node`,
-        # which is what §10.7 declares for every app, died there.
         class Own(DriveContent):
             doctype = CONTENT_DOCTYPE
 
@@ -319,8 +307,6 @@ class TestContentContract(UnitTestCase):
             doc.node = "node-b"
             self.assertEqual(doc.fields, {"body": "node-b"}, "the declared field, not the accessor name")
 
-        # And unregistered, which is where a doctype sits between its adoption
-        # ticket and activation: the controller names its own column.
         content.clear_registry_cache()
         doc.fields = {}
         doc.drive_node_field = "body"
@@ -385,17 +371,19 @@ class TestContentContract(UnitTestCase):
             patch("suite.drive.framework.now", return_value="2026-09-06 00:00:00"),
         ):
             predicate = framework._list_predicate("`tabWriter Document`.`node`", None)
-        # the node itself, its root, and every ancestor in the path decide
         self.assertIn("`drive_own`.`node` = `drive_node`.`name`", predicate)
         self.assertIn("`drive_own`.`node` = `drive_node`.`root`", predicate)
-        self.assertIn("LOCATE(CONCAT('/', `drive_own`.`node`, '/'), `drive_node`.`path`)", predicate)
-        # nearest wins, and a deny at that depth beats an allow beside it
+        expected_position = (
+            "INSTR(`drive_node`.`path`, printf('/%s/', `drive_own`.`node`))"
+            if frappe.db.db_type == "sqlite"
+            else "LOCATE(CONCAT('/', `drive_own`.`node`, '/'), `drive_node`.`path`)"
+        )
+        self.assertIn(expected_position, predicate)
         self.assertIn("MAX((CASE WHEN `drive_own_deep`.`node`", predicate)
         self.assertIn("CASE WHEN MIN(`drive_own`.`role`) = 0 THEN 0", predicate)
         self.assertIn("COALESCE((SELECT CASE WHEN MIN(`drive_own`.`role`) = 0", predicate)
         self.assertIn(", -1) <> 0", predicate)
         self.assertIn(f">= {READ}", predicate)
-        # the two passes stay separate and only the open pass skips locked links
         self.assertIn("`drive_open`.`principal` IN ('$PUBLIC')", predicate)
         self.assertIn("`drive_open`.`password_hash` IS NULL", predicate)
         self.assertNotIn("`drive_own`.`password_hash`", predicate)
@@ -413,7 +401,6 @@ class TestContentContract(UnitTestCase):
         with (
             registered(declared),
             patch("suite.drive.framework.principals_for", return_value=person),
-            # the list guard below reads the share table; there is none here
             patch("suite.drive.framework.is_drive_admin", return_value=False),
             patch("frappe.share.get_shared", return_value=[]),
         ):
@@ -423,9 +410,6 @@ class TestContentContract(UnitTestCase):
         self.assertIn("`drive_node`.`name` = `drive_content_owner`.`node`", predicate)
 
     def test_boot_validation_resolves_the_controller_the_framework_way(self):
-        # `Meta` carries no `get_controller`, so reading it through the meta
-        # made every declaration die with an AttributeError before it could be
-        # judged, and boot validation refused nothing at all.
         self.assertIs(content.get_controller, get_controller)
         with patch("suite.drive._core.content.get_controller", return_value=DriveTestContent):
             content._validate_mixin(CONTENT_DOCTYPE, spec())
@@ -436,9 +420,6 @@ class TestContentContract(UnitTestCase):
             content._validate_mixin(CONTENT_DOCTYPE, spec())
 
     def test_activation_refuses_a_controller_that_names_another_node_field(self):
-        # The mixin reads the node column from the controller before the
-        # doctype is registered and from the declaration after it, so the two
-        # names have to be the same one. Activation is where that is provable.
         with (
             patch("suite.drive._core.content.get_controller", return_value=DriveTestContent),
             self.assertRaises(DriveConflict),
@@ -500,9 +481,6 @@ class TestContentContract(UnitTestCase):
                 raise ValueError("the app factory failed")
             self.assertEqual(frappe.db._disable_transaction_control, 0, "restored on the failing path")
 
-    # §10.1: every call into app code runs guarded. The four tests below take
-    # one hostile callback per category through the real Drive call path.
-
     def test_a_hostile_callback_cannot_commit_or_end_the_drive_transaction(self):
         spy = transaction_spy()
         with stub_db(spy):
@@ -514,17 +492,12 @@ class TestContentContract(UnitTestCase):
         self.assertEqual(spy._disable_transaction_control, 0)
 
     def test_a_callback_can_still_roll_back_to_a_savepoint(self):
-        # Drive's own refusals are savepoint rollbacks, and an app is allowed
-        # its own. The guard has to leave that one arm working.
         spy = transaction_spy()
         with stub_db(spy):
             content.call_app(lambda docname: frappe.db.rollback(save_point="app_sp"), "one")
         self.assertEqual(issued(spy), ["rollback to savepoint app_sp"])
 
     def test_every_callback_category_reaches_the_app_guarded(self):
-        # One hostile callback per category, each driven through the Drive
-        # function that calls it, so the guard is proven at the call site and
-        # not on the invoker alone.
         seen = {}
 
         def guarded(category, answer=None):
@@ -569,9 +542,6 @@ class TestContentContract(UnitTestCase):
         self.assertEqual(spy._disable_transaction_control, 0, "the guard is released every time")
 
     def test_a_streamed_callback_stays_guarded_while_drive_reads_it(self):
-        # `version_bytes` and `export` hand back a stream Drive reads after the
-        # call returns. A lazy stream runs app code there, so wrapping the call
-        # alone would leave the read unguarded.
         depths = []
 
         class LazyStream(io.RawIOBase):
@@ -620,9 +590,6 @@ class TestContentContract(UnitTestCase):
                     content.call_app_stream(lambda docname: answer, "one")
 
     def test_no_core_module_calls_a_spec_callback_outside_the_guard(self):
-        # A guarded call names the callback as an argument to `call_app` or
-        # `call_app_stream`, so it is an attribute, never a call. Any direct
-        # `<spec>.<callback>(...)` in `_core` is an unguarded boundary.
         declared = set(content.REQUIRED_CALLBACKS + content.OPTIONAL_CALLBACKS)
         unguarded = []
         for module in (content, nodes, roots, versions):
@@ -635,8 +602,6 @@ class TestContentContract(UnitTestCase):
         self.assertEqual(unguarded, [])
 
     def test_a_missing_ptype_asks_for_read_and_never_for_edit(self):
-        # `get_doc_permissions` calls the row hook with no ptype at all, so a
-        # fallback to Edit hides a document from every Read-only viewer.
         self.assertEqual(framework._role_for_ptype(None), READ)
         self.assertEqual(framework._role_for_ptype("read"), READ)
         self.assertEqual(framework._role_for_ptype("write"), EDIT)
@@ -655,13 +620,7 @@ class TestContentContract(UnitTestCase):
             framework.satellite_has_permission(doc=doc, ptype="write", user=USER)
         self.assertEqual(seen, [READ, EDIT])
 
-    # §4.3: `create` has no meaning on the row being inserted.
-
     def test_create_is_answered_against_the_parent_and_never_against_the_row(self):
-        # `Document.insert` checks `create` before `before_insert` and before
-        # `set_new_name`, so the row has no name and no rights of its own. The
-        # node it names is the one Drive already made; its parent is the
-        # destination folder, and UPLOAD there is what §4.3 asks for.
         asked = []
         doc = frappe._dict(doctype=CONTENT_DOCTYPE, name=None, node="node-a")
         with (
@@ -680,8 +639,6 @@ class TestContentContract(UnitTestCase):
         )
 
     def test_create_is_refused_when_the_parent_cannot_be_resolved(self):
-        # Fail closed. A node that is gone, or one with no parent, is a root or
-        # a broken tree, and neither can hold a content document.
         doc = frappe._dict(doctype=CONTENT_DOCTYPE, name=None, node="node-a")
         for row in (
             None,
@@ -698,7 +655,6 @@ class TestContentContract(UnitTestCase):
                 self.assertFalse(framework.doc_has_permission(doc=doc, ptype="create", user=USER))
                 allows.assert_not_called()
 
-        # A row that names no node at all is still the §5.13 error, not a deny.
         with registered(spec()), stub_db(MagicMock()), self.assertRaises(DriveConflict):
             framework.doc_has_permission(
                 doc=frappe._dict(doctype=CONTENT_DOCTYPE, name=None, node=None),
@@ -707,8 +663,6 @@ class TestContentContract(UnitTestCase):
             )
 
     def test_create_on_a_satellite_is_answered_by_its_content_document(self):
-        # A satellite's parent is the document it links to, so the link, never
-        # the row being inserted, is what answers. §4.3 is already satisfied.
         asked = []
         declared = spec(satellites=(Satellite(doctype=SATELLITE_DOCTYPE, link_field="content"),))
         doc = frappe._dict(doctype=SATELLITE_DOCTYPE, name=None, content="one")
@@ -723,9 +677,6 @@ class TestContentContract(UnitTestCase):
         self.assertEqual(asked, [("node-a", EDIT)])
 
     def test_the_list_predicate_is_a_read_predicate_and_knows_no_create(self):
-        # `create` never reaches a list: `permission_query_conditions` runs on
-        # the read path alone and takes no ptype at all, so the predicate stays
-        # the §5 Read answer and can never widen a list to UPLOAD.
         self.assertEqual(
             set(inspect.signature(framework.doc_query_conditions).parameters),
             {"user", "doctype"},
@@ -753,12 +704,9 @@ class TestContentContract(UnitTestCase):
         with (
             registered(declared),
             patch("suite.drive.framework.principals_for", return_value=person),
-            # the list guard below reads the share table; there is none here
             patch("suite.drive.framework.is_drive_admin", return_value=False),
             patch("frappe.share.get_shared", return_value=[]),
         ):
-            # The predicate escapes through the real connection. A stub there
-            # breaks `now()`, which reads System Settings through `frappe.db`.
             predicate = framework.satellite_query_conditions(user=USER, doctype=SATELLITE_DOCTYPE)
         self.assertTrue(
             predicate.startswith(f"`tab{SATELLITE_DOCTYPE}`.`parenttype` = '{CONTENT_DOCTYPE}' AND "),
@@ -794,8 +742,6 @@ class TestContentContract(UnitTestCase):
             registry()
 
     def test_one_sweep_pass_drains_every_batch_it_can_reach(self):
-        # A daily job that stops after one batch never catches up on a site
-        # that changes more documents than that in a day.
         batches = [
             [
                 frappe._dict(
@@ -849,12 +795,7 @@ class TestContentContract(UnitTestCase):
             with self.subTest(method=method):
                 self.assertTrue(callable(frappe.get_attr(method)))
 
-    # a DocShare must not widen what the four adapters answered
-
     def test_a_docshare_cannot_grant_a_document_row_the_grants_refuse(self):
-        # `frappe.permissions.has_permission` runs the row hook, then ORs
-        # `false_if_not_shared()` over its answer. Returning False here would
-        # hand the document straight back, so the adapter refuses instead.
         doc = frappe._dict(doctype=CONTENT_DOCTYPE, name="deck-1", node="node-1")
         with (
             registered(spec()),
@@ -888,8 +829,6 @@ class TestContentContract(UnitTestCase):
         shared.assert_not_called()
 
     def test_a_ptype_the_framework_cannot_share_stays_a_plain_refusal(self):
-        # Only the six shareable rights are ever widened, so a denied delete
-        # is still answered with False and costs no extra read.
         doc = frappe._dict(doctype=CONTENT_DOCTYPE, name="deck-1", node="node-1")
         with (
             registered(spec()),
@@ -901,8 +840,6 @@ class TestContentContract(UnitTestCase):
         shared.assert_not_called()
 
     def test_the_share_right_the_guard_asks_for_matches_the_framework(self):
-        # `false_if_not_shared` reads a `read` share for email and print, the
-        # column itself for the other four, and nothing for anything else.
         with patch(
             "suite.drive.framework.get_doctype_ptype_map", return_value={CONTENT_DOCTYPE: ["approve"]}
         ):
@@ -923,9 +860,6 @@ class TestContentContract(UnitTestCase):
                     self.assertEqual(framework._shared_right(CONTENT_DOCTYPE, ptype), right)
 
     def test_a_docshare_refuses_the_list_it_would_widen(self):
-        # `get_permission_conditions` ORs the shared names around whatever the
-        # predicate says, and drops the predicate altogether when the doctype
-        # carries no role read. Neither is answerable from inside the hook.
         declared = spec(satellites=(Satellite(doctype=SATELLITE_DOCTYPE, link_field="content"),))
         with (
             registered(declared),
@@ -944,8 +878,6 @@ class TestContentContract(UnitTestCase):
         )
 
     def test_an_admin_lists_beside_a_share_instead_of_being_locked_out(self):
-        # The predicate disappears for an admin, so the engine adds no
-        # condition and has nothing to OR the share around.
         admin = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
         with (
             registered(spec()),
@@ -968,9 +900,6 @@ class TestContentContract(UnitTestCase):
         self.assertIn(f"`tab{CONTENT_DOCTYPE}`.`node`", predicate)
 
     def test_an_everyone_share_is_one_the_guard_finds(self):
-        # `get_shared` ORs `everyone = 1` in for every signed-in user
-        # (`frappe/share.py:188-190`), so calling it is what makes an existing
-        # everyone row refuse the list instead of opening it.
         seen = {}
 
         def get_all(doctype, **kwargs):
@@ -996,12 +925,9 @@ class TestContentContract(UnitTestCase):
                     framework.refuse_governed_share(frappe._dict(doctype="DocShare", share_doctype=doctype))
             framework.refuse_governed_share(frappe._dict(doctype="DocShare", share_doctype="ToDo"))
         with registered():
-            # staged activation: nothing is governed yet, so nothing is refused
             framework.refuse_governed_share(frappe._dict(doctype="DocShare", share_doctype=CONTENT_DOCTYPE))
 
     def test_the_share_guard_is_wired_on_validate_alone(self):
-        # Deleting a row runs `on_trash`, so the guard must not sit there:
-        # a legacy share has to stay removable.
         self.assertEqual(
             doc_events["DocShare"], {"validate": ["suite.drive.framework.refuse_governed_share"]}
         )
@@ -1023,8 +949,6 @@ class TestContentContract(UnitTestCase):
             db.exists.return_value = False
             db.count.return_value = 0
             framework.validate_content_registry()
-
-    # §14: activation waits for Build's links
 
     @contextmanager
     def _counting(self, unlinked: dict):
@@ -1102,11 +1026,7 @@ class TestContentWorkflows(IntegrationTestCase):
         _create_fixture_doctypes()
         controllers = frappe.controllers.setdefault(frappe.local.site, {})
         controllers[CONTENT_DOCTYPE] = DriveTestContent
-        # The titled fixture carries the mixin too, so `_validate_mixin` passes
-        # and `_validate_forbidden_fields` is the check that refuses it.
         controllers[TITLED_DOCTYPE] = DriveTestContent
-        # A run killed between `setUp` and the cleanup leaves the two fixture
-        # roots behind, and `create_root` then refuses every later run.
         _purge_fixture_roots()
         frappe.db.commit()
 
@@ -1123,8 +1043,6 @@ class TestContentWorkflows(IntegrationTestCase):
         super().setUp()
         frappe.set_user("Administrator")
         self._blobs_before = set(frappe.get_all("File Blob", pluck="name"))
-        # Registered before the first row exists, so a `setUp` that dies half
-        # way still hands its roots back. `tearDown` never runs in that case.
         self.addCleanup(self._remove_fixture_rows)
         self.root = create_root(kind="Personal", title="Content Root", user=USER)
         self.other_root = create_root(kind="Personal", title="Content Other", user=OTHER)
@@ -1141,8 +1059,6 @@ class TestContentWorkflows(IntegrationTestCase):
             frappe.delete_doc("File Blob", blob, force=1, ignore_permissions=True, ignore_missing=True)
         frappe.cache().delete_value(content._sweep_cursor_key())
         frappe.db.commit()
-
-    # helpers
 
     def _document(self, title="Deck", parent=None, **kwargs) -> str:
         return create_document_node(
@@ -1182,8 +1098,6 @@ class TestContentWorkflows(IntegrationTestCase):
         restore = frappe.db.get_value("Drive Node", node, field)
         self.addCleanup(frappe.db.set_value, "Drive Node", node, field, restore, update_modified=False)
         frappe.db.set_value("Drive Node", node, field, value, update_modified=False)
-
-    # creation and linkage
 
     def test_the_node_and_the_document_are_created_and_linked_in_one_transaction(self):
         with registered(spec()):
@@ -1244,8 +1158,6 @@ class TestContentWorkflows(IntegrationTestCase):
         with registered(spec()):
             node = self._document("Deck")
             docname = frappe.db.get_value("Drive Node", node, "content_docname")
-            # `require_node` refuses a second row on the same node, so the
-            # rival document the link has to reject needs a node of its own.
             other = frappe.db.get_value("Drive Node", self._document("Rival"), "content_docname")
             with self.assertRaises(DriveConflict):
                 _link_document(node, spec_for(CONTENT_DOCTYPE), other)
@@ -1289,8 +1201,6 @@ class TestContentWorkflows(IntegrationTestCase):
                 content_doctype="Drive Test Other",
                 from_node=template,
             )
-
-    # copy, media reuse, and reference rewriting
 
     def test_a_copy_remaps_references_and_keeps_one_media_node_per_blob(self):
         with registered(spec()):
@@ -1371,8 +1281,6 @@ class TestContentWorkflows(IntegrationTestCase):
             with self.assertRaises(DriveConflict):
                 update(self.admin, media, parent_node=folder)
 
-    # adoption across documents
-
     def test_adoption_reaches_a_document_that_sits_directly_below_its_root(self):
         """A document whose parent is the root carries an empty path (§8.2).
 
@@ -1405,8 +1313,6 @@ class TestContentWorkflows(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Drive Node", mapping[picture], "parent_node"), destination)
 
     def test_adoption_refuses_a_destination_whose_path_disagrees_with_its_parent(self):
-        # The sound paste first, so the refusal below is the corruption talking
-        # and not a destination that could never take media in the first place.
         with registered(spec()):
             source = self._document("Source")
             first = self._media(source, "first.png", b"first-bytes")
@@ -1434,10 +1340,6 @@ class TestContentWorkflows(IntegrationTestCase):
         self.assertEqual(frappe.db.count("Drive Node", {"parent_node": destination}), before)
 
     def test_the_document_row_carries_every_field_the_position_check_walks(self):
-        # `_document_node` reads a narrow field list, and the position check
-        # walks the row it hands over. A field the check reads but the list
-        # leaves out arrives as `None`, which the check can only refuse as an
-        # invalid tree position, and a sound document then loses a real paste.
         tree = ast.parse(inspect.getsource(nodes._validate_stored_position))
         walked = {
             attribute.attr
@@ -1498,12 +1400,7 @@ class TestContentWorkflows(IntegrationTestCase):
         self.assertEqual(frappe.db.count("Drive Node", {"root": self.root.name}), nodes_before)
         self.assertEqual(frappe.db.count(CONTENT_DOCTYPE), documents_before)
 
-    # purge and versions still reach the app through the one registry
-
     def test_a_purge_survives_an_on_purge_that_commits(self):
-        # `on_purge` runs between Drive's reference deletes and the node
-        # delete. An unguarded commit there would make a half-purged tree
-        # permanent and destroy the caller's savepoint.
         def commits_then_purges(docname):
             frappe.db.commit()
             on_purge(docname)
@@ -1520,9 +1417,6 @@ class TestContentWorkflows(IntegrationTestCase):
         self.assertEqual(self._used_bytes(), 0)
 
     def test_a_restore_that_commits_leaves_the_body_and_the_charge_unchanged(self):
-        # `restore_version` runs inside the restore savepoint, after Drive has
-        # already captured and charged the current body. A commit there would
-        # strand that charge when the restore then fails.
         def commits_then_fails(docname, stream):
             restore_body(docname, stream)
             frappe.db.commit()
@@ -1549,8 +1443,6 @@ class TestContentWorkflows(IntegrationTestCase):
         self.assertEqual(self._used_bytes(), charged)
 
     def test_a_version_stream_that_commits_while_drive_reads_it_is_guarded(self):
-        # Drive reads the stream inside `put_blob`, after `version_bytes` has
-        # returned. A lazily produced body runs app code there.
         class Lazy(io.RawIOBase):
             def __init__(self, payload):
                 self.payload = payload
@@ -1598,8 +1490,6 @@ class TestContentWorkflows(IntegrationTestCase):
         with registered(spec(version_bytes=None)), self.assertRaises(DriveConflict):
             take_version(self.admin, document)
 
-    # media URLs
-
     def test_media_urls_are_signed_for_fifteen_minutes_after_one_read_check(self):
         with registered(spec()):
             document = self._document("Deck")
@@ -1622,8 +1512,6 @@ class TestContentWorkflows(IntegrationTestCase):
                 list_media(self.stranger, document)
             with self.assertRaises(DriveConflict):
                 list_media(self.admin, self.root.name)
-
-    # the daily unused-media sweep
 
     def test_the_sweep_trashes_only_unnamed_media_older_than_seven_days(self):
         with registered(spec()):
@@ -1716,8 +1604,6 @@ class TestContentWorkflows(IntegrationTestCase):
             touch(self.admin, CONTENT_DOCTYPE, frappe.db.get_value("Drive Node", document, "content_docname"))
             self.assertEqual(sweep_unused_media()["documents"], 1)
 
-    # touch
-
     def test_touch_stamps_content_time_under_an_edit_check(self):
         with registered(spec()):
             document = self._document("Deck")
@@ -1733,15 +1619,11 @@ class TestContentWorkflows(IntegrationTestCase):
             touch(self.admin, CONTENT_DOCTYPE, docname)
             after = frappe.db.get_value("Drive Node", document, "content_modified")
             self.assertGreaterEqual(after, before - timedelta(seconds=1))
-            # Below Read the document is not there at all; Read alone still
-            # cannot write, which is what makes this an edit check.
             with self.assertRaises(DriveNotFound):
                 touch(self.stranger, CONTENT_DOCTYPE, docname)
             grant(document, OTHER, READ, self.admin)
             with self.assertRaises(DriveForbidden):
                 touch(self.stranger, CONTENT_DOCTYPE, docname)
-
-    # Frappe permission adapters
 
     def test_a_document_row_check_reads_an_inherited_folder_grant(self):
         with registered(spec()):
@@ -1796,8 +1678,6 @@ class TestContentWorkflows(IntegrationTestCase):
 
             frappe.set_user(OTHER)
             try:
-                # `get_list`, never `get_all`: `get_all` sets
-                # `ignore_permissions=True` and skips the predicate entirely.
                 visible = frappe.get_list(CONTENT_DOCTYPE, pluck="node")
             finally:
                 frappe.set_user("Administrator")
@@ -1823,8 +1703,6 @@ class TestContentWorkflows(IntegrationTestCase):
                 frappe.set_user("Administrator")
             doc = frappe.get_doc(CONTENT_DOCTYPE, docname)
             self.assertTrue(framework.doc_has_permission(doc=doc, ptype="read", user=OTHER))
-
-    # a DocShare must not widen what the four adapters answered
 
     def _legacy_share(self, docname: str, **rights) -> str:
         """Write one DocShare the way a site did before Drive governed it.
@@ -1855,11 +1733,8 @@ class TestContentWorkflows(IntegrationTestCase):
 
         with registered(spec()):
             doc = frappe.get_doc(CONTENT_DOCTYPE, docname)
-            # the adapter alone
             with self.assertRaises(DriveForbidden):
                 framework.doc_has_permission(doc=doc, ptype="read", user=OTHER)
-            # and the whole framework composition around it, which is what
-            # would otherwise OR the share back in
             with self.assertRaises(DriveForbidden):
                 frappe.has_permission(CONTENT_DOCTYPE, "read", doc=doc, user=OTHER)
             frappe.set_user(OTHER)
@@ -1870,8 +1745,6 @@ class TestContentWorkflows(IntegrationTestCase):
                 frappe.set_user("Administrator")
 
     def test_a_grant_still_answers_beside_a_share_of_another_document(self):
-        # The guard is per document on the row path, so an unrelated share
-        # must not disturb a document Drive does allow.
         with registered(spec()):
             readable = self._document("Readable")
             other = self._document("Other")
@@ -1893,7 +1766,6 @@ class TestContentWorkflows(IntegrationTestCase):
         with registered(spec()):
             with self.assertRaises(DriveForbidden):
                 frappe.share.add(CONTENT_DOCTYPE, docname, USER, flags={"ignore_share_permission": True})
-            # the guard sits on validate alone, so the legacy row can go
             frappe.delete_doc("DocShare", name, force=1, ignore_permissions=True)
         self.assertFalse(frappe.db.exists("DocShare", name))
 
@@ -1906,8 +1778,6 @@ class TestContentWorkflows(IntegrationTestCase):
         with registered(spec()), self.assertRaises(DriveConflict) as raised:
             framework.validate_content_registry()
         self.assertIn(CONTENT_DOCTYPE, str(raised.exception))
-
-    # boot validation against the real doctypes
 
     def test_boot_validation_accepts_a_complete_declaration(self):
         declared = spec(satellites=(Satellite(doctype=SATELLITE_DOCTYPE, link_field="content"),))

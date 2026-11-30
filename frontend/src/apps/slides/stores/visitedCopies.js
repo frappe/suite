@@ -31,10 +31,8 @@ const BUILD_HEADER = 'x-visited-build'
 const CSRF_HEADER = 'x-visited-csrf'
 const TIME_HEADER = 'x-visited-time'
 
-// the node captured or being captured in this open
 let remembered = null
 
-// the capture in flight: { id, node, controller, done }
 let visit = null
 
 function hasPin(id) {
@@ -42,7 +40,6 @@ function hasPin(id) {
   return localStorage.getItem(key) !== null
 }
 
-// what a page may store for the open presentation, pinned or not
 export function canStoreOpen() {
   return (
     slidesWorkerEnabled() &&
@@ -100,7 +97,6 @@ function isCurrentShell(stored) {
   )
 }
 
-// a file a last build also listed still carries its label, so the delete would take it
 async function filesToFetch(cache, html) {
   const files = [...new Set([...entryAssets(html), ...loadedAssets()])]
   const stored = await Promise.all(files.map((file) => cache.match(file)))
@@ -117,7 +113,6 @@ async function cacheKeys(cache) {
   })
 }
 
-// by the stored shell's build, so a tab on another build can't leave that shell without files
 async function deleteOtherBuildFiles(cache) {
   const shell = await cache.match(VISITED_SHELL_KEY)
   const build = shell?.headers.get(BUILD_HEADER)
@@ -133,8 +128,6 @@ async function deleteOtherBuildFiles(cache) {
   }
 }
 
-// tabs take turns, so one's removals can't fall between another's data and its marker;
-// the browser frees it with the tab, and an abort errors the bodies a holder waits on
 function holdingLock(run) {
   if (!navigator.locks) {
     return run()
@@ -143,7 +136,6 @@ function holdingLock(run) {
   return navigator.locks.request(VISITED_CACHE_NAME, run)
 }
 
-// every marker and data entry; a marker's key is its own shell key
 async function readNodeEntries(cache) {
   const keys = (await cacheKeys(cache)).filter((key) => !key.startsWith('/assets/'))
   const entries = await Promise.all(
@@ -167,7 +159,6 @@ async function removeEntries(cache, entries) {
   await Promise.all(entries.map((entry) => cache.delete(entry.key)))
 }
 
-// the marker goes first, so nothing opens on half the data
 async function removeNode(cache, node) {
   const entries = await readNodeEntries(cache)
   await removeEntries(
@@ -181,7 +172,6 @@ function newestFirst(entries) {
   return markers.sort((one, other) => other.time - one.time)
 }
 
-// anything without a marker goes too, so data put by a stopped capture doesn't stay
 async function trim(cache) {
   const entries = await readNodeEntries(cache)
   const kept = new Set(
@@ -206,7 +196,6 @@ async function removeOldest(cache, node) {
   }
 }
 
-// a full disk gives up one presentation per capture, and each put one retry
 function putterFor(cache, node, isWanted) {
   let room = null
   return async (key, response) => {
@@ -242,7 +231,6 @@ async function fetchCopy(cache, id, node, signal) {
   return { shell, html, files, dataUrls, ...fetched }
 }
 
-// a body a put has started on is locked, and that put finishes it
 async function dropCopy({ shell, responses }) {
   const bodies = [...responses.values()]
   if (shell) {
@@ -263,8 +251,6 @@ async function storeData(cache, node, { dataUrls, responses }, put) {
   }
 }
 
-// a stop before the data keeps the old copy, an abort or a failed put in it removes it,
-// a closed tab mixes them
 async function storeCopy(cache, node, copy, isWanted, signal) {
   const { shell, html, files, responses } = copy
   const put = putterFor(cache, node, isWanted)
@@ -290,13 +276,11 @@ async function storeCopy(cache, node, copy, isWanted, signal) {
     await put(`/d/${node}`, new Response(null, { headers }))
   }
 
-  // a marker that landed behind the abort goes too
   if (signal.aborted) {
     await removeNode(cache, node)
   }
 }
 
-// a body that stalls with no abort would hold up every other tab's removals
 async function storeWithinLimit(cache, node, copy, isWanted, controller) {
   const limit = setTimeout(() => controller.abort(), LOCK_LIMIT)
   try {
@@ -323,7 +307,6 @@ async function capture(id, node, controller) {
     return
   }
 
-  // held for the whole capture, so a wipe during it isn't undone by opening the name again
   const cache = await caches.open(VISITED_CACHE_NAME)
   const copy = await fetchCopy(cache, id, node, signal)
   if (copy.missing.length || !isWanted()) {
@@ -343,7 +326,6 @@ function cancelVisit() {
   remembered = null
 }
 
-// nothing awaits this and nothing reads it; a failure only means no copy this time
 async function runVisit(current) {
   const { node, controller } = current
   const { signal } = controller
@@ -375,7 +357,6 @@ async function rememberVisit(id) {
   await visit.done
 }
 
-// only under a marker, so nothing brings back a copy removed in the meantime
 async function replaceMediaList(url, node, response, isWanted) {
   if (!isWanted() || !(await caches.has(VISITED_CACHE_NAME))) {
     return
@@ -387,8 +368,6 @@ async function replaceMediaList(url, node, response, isWanted) {
   }
 }
 
-// a picture added after the capture has no row in the list it stored; read whole
-// before the lock, so a stalled body can't hold up other tabs. A failure keeps the old list
 async function refreshVisitedMedia(isWanted, signal) {
   const node = presentationDoc.value.node
   try {
@@ -406,7 +385,6 @@ async function refreshVisitedMedia(isWanted, signal) {
   }
 }
 
-// a refused open or a new pin
 async function forgetVisitedNode(node) {
   if (remembered === node) {
     remembered = null

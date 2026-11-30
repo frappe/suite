@@ -1,33 +1,36 @@
-import { useStorage } from '@vueuse/core'
+import { until, useStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { api, useQuery, type OutputOf } from '@/api'
-import { calendarColor } from '@/apps/calendar/utils/calendars'
+import {
+  calendarColor,
+  carriedVisibility,
+  type SharedVisibility,
+} from '@/apps/calendar/utils/calendars'
 import { useSession } from '@/platform/session'
 
 type UserAccount = NonNullable<OutputOf<typeof api.mail.account.get>>['accounts'][number]
 type ParticipantIdentity = OutputOf<typeof api.mail.participantIdentities.list>[number]
 const ACCOUNT_STORAGE_KEY = 'mail-account-id'
+const FORM_LOAD_WAIT_MS = 10_000
 export const userStore = defineStore('calendar-user', () => {
   const accountId = ref('')
+  const preferredAccountId = () => localStorage.getItem(ACCOUNT_STORAGE_KEY)
   const resolveAccount = (accounts?: readonly UserAccount[], routeAccountId?: string) => {
     if (!accounts?.length) return
 
-    // 1. Route param
     if (routeAccountId && accounts.some((a) => a.id === routeAccountId)) {
       if (routeAccountId !== accountId.value) setAccount(routeAccountId)
       return
     }
 
-    // 2. localStorage
-    const localId = localStorage.getItem(ACCOUNT_STORAGE_KEY)
+    const localId = preferredAccountId()
     if (localId && accounts.some((a) => a.id === localId)) {
       if (localId !== accountId.value) setAccount(localId)
       return
     }
 
-    // 3. Personal account fallback
     if (accountId.value) return
     const personalId = accounts.find((a) => a.is_personal)?.id
     if (personalId) setAccount(personalId)
@@ -83,7 +86,7 @@ export const userStore = defineStore('calendar-user', () => {
         ? cal
         : {
             ...cal,
-            visible: hiddenShared.value.includes(cal.name) ? (0 as const) : (1 as const),
+            visible: sharedVisibility.value[cal.name] ?? 0,
           },
     ),
   )
@@ -100,13 +103,22 @@ export const userStore = defineStore('calendar-user', () => {
     },
   })
 
-  // Showing or hiding a calendar is its own `isVisible`, which the mail server only lets
-  // someone who can write to it change — so a calendar shared read-only is hidden in this
-  // browser instead.
-  const hiddenShared = useStorage<string[]>('calendar-hidden-shared', [])
+  const sharedVisibility = useStorage<SharedVisibility>('calendar-shared-visibility', {})
 
-  // The calendars as select options, keyed by `account|id`, each in the colour it is drawn in.
-  // A calendar shared from another account names that account beneath.
+  const LEGACY_HIDDEN_KEY = 'calendar-hidden-shared'
+  watch(
+    () => calendarQuery.data,
+    (rows) => {
+      const legacy = localStorage.getItem(LEGACY_HIDDEN_KEY)
+      if (!rows || legacy === null) return
+      try {
+        sharedVisibility.value = carriedVisibility(rows, JSON.parse(legacy), sharedVisibility.value)
+      } catch {}
+      localStorage.removeItem(LEGACY_HIDDEN_KEY)
+    },
+    { flush: 'sync', immediate: true },
+  )
+
   const calendarOptions = computed(() => {
     const accounts: UserAccount[] = userResource.data?.all_accounts ?? []
     return (calendars.data ?? []).map((cal) => ({
@@ -122,8 +134,6 @@ export const userStore = defineStore('calendar-user', () => {
     }))
   })
 
-  // One account's calendars, keyed by their bare id, for what works on a single account:
-  // import and export.
   const accountCalendarOptions = (account: string) =>
     calendarOptions.value
       .filter((option) => option.account === account)
@@ -132,10 +142,6 @@ export const userStore = defineStore('calendar-user', () => {
         value: option.value.split('|')[1],
       }))
 
-  // The organizer of a new event. Invites go out as mail from the organizer's address,
-  // so only a participant identity that is also a mail identity qualifies. Among those
-  // the one flagged default wins, else the first. Undefined until both lists have
-  // loaded, or when no address is on both.
   const organizerIdentity = computed<ParticipantIdentity | undefined>(() => {
     const sendable = new Set<string>((identities.data ?? []).map((i: { email: string }) => i.email))
     const candidates: ParticipantIdentity[] = (participantIdentities.data ?? []).filter((i) =>
@@ -143,15 +149,28 @@ export const userStore = defineStore('calendar-user', () => {
     )
     return candidates.find((i) => i.default) ?? candidates[0]
   })
+
+  const loadForEventForm = async () => {
+    if (userQuery.data === undefined) await loadUser().catch(() => undefined)
+    resolveAccount(userData.value?.accounts)
+    if (!accountId.value) return
+    await Promise.all(
+      [identities, participantIdentities, calendarQuery].map((query) =>
+        until(() => query.status).not.toBe('pending', { timeout: FORM_LOAD_WAIT_MS }),
+      ),
+    )
+  }
   return {
     accountId,
+    preferredAccountId,
     resolveAccount,
     userResource,
     loadUser,
+    loadForEventForm,
     identities,
     participantIdentities,
     calendars,
-    hiddenShared,
+    sharedVisibility,
     calendarOptions,
     accountCalendarOptions,
     organizerIdentity,

@@ -2,6 +2,14 @@
 
 Status: superseded. Sheets collaborates through Yjs on the Drive content layer (frappe/suite#963): see `frontend/src/apps/sheets/collab/room.ts` and `SheetEditor/useCollabRoom.ts`. The Hocuspocus server this spec builds on, and the realtime relay files it names (`collab/frappe-provider.js`, `collab/awareness.js`), have been removed.
 
+## Current document identity
+
+The live Yjs document stores what people typed. IronCalc calculates displayed results locally. A cell is keyed by stable sheet, row, and column IDs so inserting a row above it leaves the cell's identity intact.
+
+When concurrent editors extend the same used range from a shared boundary, they choose the same tail IDs. Readers use the first occurrence of a duplicate ID. Each axis also retains its highest allocated tail number so a deletion cannot cause a later edit to reuse an ID.
+
+## Historical design
+
 Scope: what happens when several people edit the same sheet at once: how their changes are ordered, what each person sees, how access is checked, and who saves. It builds on the commands in [001](001-calculation-core.md) and the log in [002](002-saving.md).
 
 The design follows [ADR 0001](../../docs/adr/0001-sheets-ironcalc-calculation-core.md): every client applies the same commands in the same order.

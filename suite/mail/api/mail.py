@@ -4,6 +4,7 @@ import os
 import re
 import zipfile
 from datetime import datetime
+from typing import TypedDict
 
 import frappe
 import pydenticon
@@ -25,6 +26,7 @@ from suite.mail.api.utils import get_avatar_url
 from suite.mail.bounces import dsn_blob_id, get_delivery_report
 from suite.mail.classification import Category, tab_filter
 from suite.mail.doctype.mail_message.mail_message import (
+    ListChanges,
     add_messages_to_mailbox,
     delete_messages,
     empty_mailbox,
@@ -35,7 +37,9 @@ from suite.mail.doctype.mail_message.mail_message import (
     get_messages,
     get_messages_mailboxes,
     is_unscreened_message,
+    merge_list_changes,
     move_messages_to_mailbox,
+    no_list_changes,
     query_message_ids,
     query_threads,
     remove_messages_from_mailbox,
@@ -45,6 +49,7 @@ from suite.mail.doctype.mail_message.mail_message import (
     set_seen_status,
     set_spam_status,
     set_unscreened_status,
+    sync_account_changes,
     try_move_messages,
     try_set_seen,
 )
@@ -54,6 +59,7 @@ from suite.mail.doctype.mailbox_settings.mailbox_settings import (
     automation_rules_to_settings,
     set_mailbox_settings,
 )
+from suite.mail.doctype.push_subscription.push_subscription import is_jmap_push_notifications_frozen
 from suite.mail.doctype.screened_email_address.screened_email_address import (
     get_global_accepted_values,
     get_global_screened_email_addresses,
@@ -73,6 +79,7 @@ from suite.mail.doctype.user_account.user_account import (
 )
 from suite.mail.email_suggestions import EmailSuggestions
 from suite.mail.filing import Filed, file_messages
+from suite.mail.http.shapes import AttachedFile
 from suite.mail.jmap import (
     SuiteJMAPClient,
     get_account_client,
@@ -110,6 +117,7 @@ from suite.mail.reminders import (
 )
 from suite.mail.utils import get_config, log_mail_error
 from suite.mail.utils.dt import from_utc_z, normalize_utc_z, to_user_timezone, to_utc_z
+from suite.mail.utils.logger import get_push_logger
 from suite.mail.utils.reaction import (
     MAILING_LIST_PROPERTIES,
     emoji_key,
@@ -126,24 +134,13 @@ from suite.utils.validation import JSONList
 
 AVATAR_CACHE_TTL = 60 * 60 * 24
 
-# Undo send: the composer's default Send holds delivery (FUTURERELEASE) for the sender's
-# undo window (User Settings.undo_send_period, which also times the toast in
-# useComposeMail.ts) plus a grace that covers request latency, so an Undo clicked at the
-# last moment still reaches the server before the hold elapses. Computed on the server
-# clock: a skewed client clock must not be able to shorten (or invalidate) the hold.
 UNDO_SEND_GRACE_SECONDS = 3
 
-# Unified folder bounds. limit/start are user-supplied, and per_account_limit (= start + limit) is fetched
-# from *every* account and merged in memory, so both are clamped. MAX_FETCH caps the deepest reachable
-# position (page length ~25 → ~20 pages), which is far beyond any real unified-list scroll.
 ALL_INBOX_MAX_LIMIT = 100
 ALL_INBOX_MAX_FETCH = 500
 
-# Starred is a keyword rather than a mailbox, so it has no slug of its own; it is the one unified
-# folder named outright.
 STARRED_FOLDER = "starred"
 
-# The order the system folders take in the unified folder list; any other role follows them.
 UNIFIED_ROLE_ORDER = ("inbox", "sent", "drafts", "important", "snoozed", "junk", "archive", "trash")
 
 
@@ -166,20 +163,12 @@ def get_mailboxes(account: str) -> list[dict]:
     if not is_jmap_configured(user):
         return []
 
-    # Whose account it is, not merely whether the caller has one of their own. Everything
-    # below reads the local tables through frappe.get_all, which bypasses permissions by
-    # design, and nothing here goes near a JMAP service — so unlike the endpoints that do,
-    # there is no ownership check further down to fall back on. Without this an account id
-    # was enough to read another user's mailbox names, counts and automation rules, and
-    # those rules carry the addresses and subjects they filter on.
     is_jmap_account_belongs_to_user(account, raise_exception=True)
 
     mailboxes = get_user_mailboxes(account)
     if not mailboxes:
         return []
 
-    # total_emails rides along for the pollers: it moves on a reply into an existing thread, which
-    # total_threads doesn't.
     fields = ["name", "id", "_name", "role", "total_emails", "total_threads", "unread_threads", "subscribed"]
 
     mailbox_settings = frappe.db.get_all(
@@ -206,8 +195,6 @@ def get_mailboxes(account: str) -> list[dict]:
             "icon": s.icon,
             "color": s.color,
             "disable_push_notification": s.disable_push_notification,
-            # The automation rules backup, surfaced so the UI reads it instead of parsing the sieve.
-            # None when the mailbox has no automation, so the UI shows defaults.
             "automation_rules": (
                 {
                     "emails_from": s.emails_from or "",
@@ -226,8 +213,6 @@ def get_mailboxes(account: str) -> list[dict]:
     result = []
     for mailbox in mailboxes:
         mailbox_data = {field: mailbox[field] for field in fields}
-        # What the folder is called in the unified views, so switching between an account and all of
-        # them can keep the reader in the same folder without the client re-deriving the rule.
         mailbox_data["slug"] = mailbox_slug({"role": mailbox["role"], "name": mailbox["_name"]})
         mailbox_data.update(settings_map.get(mailbox["id"], {}))
         result.append(mailbox_data)
@@ -321,9 +306,7 @@ def list_filter(filter_by: str | None, skip: tuple[str, ...] = ()) -> dict | Non
         "starred": {"someInThreadHaveKeyword": "$flagged"},
         "unread": {"notKeyword": "$seen"},
         "has_attachments": {"hasAttachment": True},
-        # Mail from senders nobody has decided on yet (see the screening gate).
         "unscreened": {"hasKeyword": UNSCREENED_KEYWORD},
-        # A category is asked for by its keyword: "category_promotions".
         **{category.keyword: {"hasKeyword": category.keyword} for category in Category},
     }
     return all_of(
@@ -367,12 +350,9 @@ def get_threads(
     if category:
         conditions.append(tab_filter(validate_tab(category), classification.inbox_tabs()))
 
-    # Four roles are needed below, so they come off one cached mailbox list rather than a lookup each:
-    # every `get_mailbox_id_by_role` resolves the account's user and client again on the way in.
     cached_mailboxes = get_cached_mailboxes(account)
     ids_by_role = {(m.get("role") or "").lower(): m["id"] for m in cached_mailboxes}
     in_inbox = mailbox == ids_by_role.get("inbox")
-    # The folder's own pin, where it takes one (see suite.mail.pins).
     pin = (
         pin_keyword(mailbox, ids_by_role.get("inbox"))
         if any(m["id"] == mailbox and takes_pins(m) for m in cached_mailboxes)
@@ -389,9 +369,6 @@ def get_threads(
 
     trash_mailbox = ids_by_role.get("trash")
     junk_mailbox = ids_by_role.get("junk")
-    # Sent and Drafts are about the message you wrote, so their rows describe the latest message in
-    # the folder itself; every other view describes the conversation's most recent activity. What the
-    # row is dated by is a separate question, answered per mailbox in serialize_thread.
     outgoing_mailboxes = {ids_by_role[role] for role in ("sent", "drafts") if role in ids_by_role}
 
     threads = []
@@ -402,19 +379,9 @@ def get_threads(
 
         visible = visible_in_mailbox(conversation, mailbox, trash_mailbox, junk_mailbox)
 
-        # The row describes what was written: reacting to a thread must not redate it, rename its
-        # sender or replace its preview with an emoji the pane then folds away. The reactions stay
-        # in `visible`, which is what the pane is built from (see collapse_reactions).
-        # Judged against the whole conversation, not what this view shows: a reaction to a message
-        # now in Trash or Junk is still a reaction, and must not stand in for the mail thrown away.
         folded = {m["id"] for m in conversation} - {m["id"] for m in written_messages(conversation)}
         written = [m for m in visible if m["id"] not in folded]
 
-        # A reaction is delivered to the Inbox like any mail, but it doesn't bring back a thread
-        # you archived or trashed, or show mail you only sent there as if it had come in. The row
-        # stays on the page, marked for the client to leave out: the next page starts at this page's
-        # row count. Nothing here can be opened to read it, so a reaction that missed `fetch_changes`
-        # is read here, or the mailbox would count it unread with no row to clear it.
         reaction_only = not any(in_mailbox_view(m, mailbox) for m in written) and any(
             in_mailbox_view(m, mailbox) for m in visible
         )
@@ -423,15 +390,9 @@ def get_threads(
                 m["id"] for m in visible if in_mailbox_view(m, mailbox) and not m.get("seen")
             ]
 
-        # The summary row is derived from the thread's messages in the current mailbox (falling back
-        # to the whole conversation for cross-mailbox views like "starred").
         written = written or visible
         in_mailbox = [m for m in written if in_mailbox_view(m, mailbox)] or written
 
-        # The preview and sender reflect the latest message in the conversation (the most recent
-        # activity) everywhere except Sent and Drafts, which show the latest message in the folder
-        # itself: a draft reply must keep its own recipients and its "Draft" badge when the thread it
-        # answers receives a newer mail. The row's date is not read off this message.
         latest = in_mailbox[-1] if mailbox in outgoing_mailboxes else written[-1]
         threads.append(
             {
@@ -444,7 +405,6 @@ def get_threads(
                     inbox_mailbox=ids_by_role.get("inbox"),
                 ),
                 "reaction_only": cint(reaction_only),
-                # Pinned in this folder: asked of the mail it holds, under its own pin, as its sort does.
                 "pinned": cint(bool(pin) and any(is_pinned(m, pin) for m in in_mailbox)),
                 "returned": cint(in_inbox and any(is_returned(m) for m in in_mailbox)),
                 "no_reply": cint(in_inbox and any(is_no_reply(m) for m in in_mailbox)),
@@ -461,7 +421,6 @@ def get_threads(
     if any(thread["returned"] for thread in threads):
         add_return_times(account, threads)
 
-    # Avatars for the list-view summary rows, and for each message in the nested threads.
     add_user_images_to_emails(account, threads, is_thread=False)
     add_user_images_to_emails(account, [m for thread in threads for m in thread["messages"]], is_thread=True)
     add_reaction_refusals(account, [m for thread in threads for m in thread["messages"]])
@@ -484,7 +443,13 @@ def visible_in_mailbox(
     participants, raising its message count, and lending it its preview and date, all for a message
     the pane then refused to render.
 
+    Junk shows the mail in the Junk folder as well as the mail marked junk: another mail client, or
+    a filter, files mail there without marking it, and Junk listed such a thread by its folder while
+    the pane, which went by the mark, had nothing to open.
+
     Falls back to the whole conversation rather than to nothing, so a thread is never a blank row.
+    The pane has no such fallback, so the two differ where it applies: outside Trash and Junk, for
+    a thread whose mail is all marked junk or in Trash.
     """
 
     def is_trashed(message: dict) -> bool:
@@ -494,14 +459,11 @@ def visible_in_mailbox(
         return [m for m in messages if is_trashed(m)] or messages
 
     if junk and mailbox == junk:
-        return [m for m in messages if m.get("junk")] or messages
+        return [m for m in messages if m.get("junk") or in_mailbox_view(m, junk)] or messages
 
     return [m for m in messages if not is_trashed(m) and not m.get("junk")] or messages
 
 
-# Of a message's copies, the one kept carries these fields of the ones it stands in for — what an
-# action needs to reach them, and what an undo needs to put them back exactly as they were. Never a
-# body: the copies are the same message, and a second copy of it is only weight on the wire.
 DUPLICATE_COPY_FIELDS = (
     "name",
     "id",
@@ -648,7 +610,6 @@ def get_user_jmap_accounts() -> list[dict]:
     two accounts have threads at the same timestamp.
     """
 
-    # Only the accounts with mail for the user: one that shares just a calendar has no inbox.
     apps = get_account_apps()
     account_names = [account for account, has in apps.items() if has["mail"]]
     if not account_names:
@@ -662,6 +623,42 @@ def get_user_jmap_accounts() -> list[dict]:
     personal = get_user_personal_jmap_account()
     accounts.sort(key=lambda a: (a["name"] != personal, a["_name"] or ""))
     return accounts
+
+
+class SyncedChanges(ListChanges):
+    """What a sync found for the lists, and whether some account's changes could not be fetched."""
+
+    failed: bool
+
+
+@frappe.whitelist(methods=["POST"])
+def sync_changes() -> SyncedChanges:
+    """Catch the user's open lists up with their mail server now.
+
+    What arrived or changed since the last look reaches every open list as a push's changes do,
+    through the socket, and is returned for the one that asked. Mailbox ids are per account, so
+    `new_mail_in` can name another account's folder; a list that reads one as its own only reads
+    again for nothing.
+
+    While an import has push frozen it does nothing, as a push does nothing then: the imported mail
+    would be announced, and notified, as new mail arriving.
+
+    An account that fails leaves the others to sync, and is answered as `failed` rather than as an
+    error: the client asks every few seconds, and an error would log each ask.
+    """
+
+    found, failed = no_list_changes(), False
+    user = frappe.session.user
+    if not is_jmap_configured(user) or is_jmap_push_notifications_frozen(user):
+        return SyncedChanges(**found, failed=failed)
+
+    for account in get_user_jmap_accounts():
+        try:
+            found = merge_list_changes(found, sync_account_changes(user, account["name"]))
+        except Exception:
+            get_push_logger({"source": "sync", "account": account["name"]}).exception("sync-account-failed")
+            failed = True
+    return SyncedChanges(**found, failed=failed)
 
 
 def mailbox_slug(mailbox: dict) -> str | None:
@@ -717,9 +714,6 @@ def get_unified_threads(
     if not accounts or not folder:
         return {"rows": [], "has_more": False}
 
-    # Clamp user input before it fans out across accounts: limit to a sane page size, and start so the
-    # per-account fetch (start + limit) can never exceed ALL_INBOX_MAX_FETCH — bounding both the JMAP
-    # fetch per account and the in-memory merge, regardless of what the client sends.
     limit = min(max(cint(limit), 1), ALL_INBOX_MAX_LIMIT)
     start = max(cint(start), 0)
     if start >= ALL_INBOX_MAX_FETCH:
@@ -732,32 +726,24 @@ def get_unified_threads(
         mailboxes = get_cached_mailboxes(account_id)
         view_mailboxes = [STARRED_FOLDER] if folder == STARRED_FOLDER else folder_mailboxes(mailboxes, folder)
         ids_by_role = {(m.get("role") or "").lower(): m["id"] for m in mailboxes}
-        # Two folders of one account can share a slug ("Receipts" and "receipts"), and a thread can sit
-        # in both — it is listed once, from the first.
         seen: set[str] = set()
         for view_mailbox in view_mailboxes:
             threads = get_threads(account_id, view_mailbox, per_account_limit, 0, filter_by, category)["rows"]
             for thread in threads:
-                # This list is cut to its window here, so what it leaves out doesn't disturb paging.
                 if thread["thread_id"] in seen or thread["reaction_only"]:
                     continue
                 seen.add(thread["thread_id"])
                 thread["account"] = account_id
                 thread["account_name"] = account["_name"]
-                # Only the merged Inbox holds pins at its top: any other merged folder, mixing the
-                # accounts' own orders, lists by date alone.
                 if folder != "inbox":
                     thread["pinned"] = 0
                 thread["view_mailbox"] = view_mailbox
-                # The account's own folders, which the row is filed by (see suite.mail.filing): the
-                # merged list spans accounts, and Sent tells your mail from what you received.
                 thread["inbox"] = ids_by_role.get("inbox")
                 thread["sent"] = ids_by_role.get("sent")
                 thread["archive"] = ids_by_role.get("archive")
                 thread["trash"] = ids_by_role.get("trash")
                 merged.append(thread)
 
-    # Each account pins first (see suite.mail.pins), so the merged list does too.
     merged.sort(key=unified_order, reverse=True)
     rows = merged[start : start + limit]
     return {"rows": rows, "has_more": len(rows) == limit and start + limit < ALL_INBOX_MAX_FETCH}
@@ -852,7 +838,6 @@ def get_unified_tab_counts(folder: str) -> list[dict]:
     return tab_counts(unread)
 
 
-# How many messages a clearing takes at a time. It goes on, a batch at a time, until none are left.
 CLEAR_BATCH = 1000
 
 
@@ -868,7 +853,6 @@ def clearing_filter(
         conditions.append(tab_filter(tab, classification.inbox_tabs()))
     if condition := list_filter(filter_by):
         conditions.append(condition)
-    # Reading a pinned conversation takes nothing away; clearing it away would undo the pin's point.
     conditions.append({"notKeyword": "$seen"} if read else {"notKeyword": pin})
     return all_of(conditions)
 
@@ -913,10 +897,8 @@ def clear_list(
         done: dict = {"account": account_id, "ids": []}
         if not read:
             done["mails"] = []
-        # A message the clear left where it was is not taken again, so the clearing ends.
         taken: set[str] = set()
         try:
-            # Only a move spares the pins, so reading needs no Inbox to tell whose keyword they carry.
             inbox = None if read else get_mailbox_id_by_role(account_id, "inbox")
             for mailbox_id in (
                 folder_mailboxes(get_cached_mailboxes(account_id), folder) if folder else [mailbox]
@@ -929,7 +911,6 @@ def clear_list(
                 ]:
                     taken.update(ids)
                     if read:
-                        # Only what the server marked read counts, so Undo marks unread nothing else.
                         changed, complete = try_set_seen(account_id, ids, True)
                         done["ids"].extend(changed)
                         if not complete:
@@ -943,8 +924,6 @@ def clear_list(
                             account_id, action, create_if_not_exists=True, raise_exception=True
                         ),
                     )
-                    # Where each moved message was, for Undo to put it back: only the ones moved, so
-                    # Undo never touches mail the clearing left alone.
                     done["ids"].extend(moved)
                     moved_ids = set(moved)
                     done["mails"].extend(m for m in before if m["id"] in moved_ids)
@@ -978,13 +957,10 @@ def get_unified_folders() -> list[dict]:
                 h = b.mail.mailbox.get()
             mailboxes = [m.to_wire() for m in h.result.items]
         except MethodError:
-            # A stale/revoked account answers with a method-level error; keep the list working for
-            # the rest.
             continue
 
         for mailbox in mailboxes:
             slug = mailbox_slug(mailbox)
-            # Snoozed shows only while it holds something (see isHiddenFolder).
             if not slug or not is_listed_mailbox(mailbox) or is_empty_snoozed(mailbox):
                 continue
 
@@ -995,15 +971,18 @@ def get_unified_folders() -> list[dict]:
                     "name": mailbox["name"],
                     "role": (mailbox.get("role") or "").lower() or None,
                     "unread_threads": 0,
+                    "unread_by_account": {},
                     "accounts": [],
                     "_mailbox": (account["name"], mailbox["id"]),
                 },
             )
-            folder["unread_threads"] += cint(mailbox.get("unreadThreads"))
+            unread = cint(mailbox.get("unreadThreads"))
+            folder["unread_threads"] += unread
+            by_account = folder["unread_by_account"]
+            by_account[account["name"]] = by_account.get(account["name"], 0) + unread
             if account["name"] not in folder["accounts"]:
                 folder["accounts"].append(account["name"])
 
-    # Icon and colour are Mailbox Settings, kept per account; the folder wears its first account's.
     owners = [folder.pop("_mailbox") for folder in folders.values()]
     if owners:
         settings = frappe.db.get_all(
@@ -1030,19 +1009,21 @@ def get_unified_folders() -> list[dict]:
     return sorted(folders.values(), key=order)
 
 
-@frappe.whitelist()
-def get_all_inbox_unread_count() -> int:
-    """Returns the total unread Inbox thread count across all of the user's accounts (sidebar badge).
+def get_inbox_unread_by_account() -> list[dict]:
+    """Returns the unread Inbox thread count of each of the user's accounts, personal first.
+
+    Each entry is the account's id (`account`), its address (`name`) and its count (`unread`). An
+    account whose mailboxes cannot be read is left out.
 
     Mailbox is a JMAP-backed virtual DocType, so it can't be queried across accounts with a table
     filter. Each account's Inbox unread count is fetched live (a fresh Mailbox/get, bypassing the
-    1-hour mailboxes cache) — the same source the per-account inbox badge uses — and summed.
+    1-hour mailboxes cache) — the same source the per-account inbox badge uses.
     """
 
     if not can_use_mail(frappe.session.user):
-        return 0
+        return []
 
-    total = 0
+    unread: list[dict] = []
     for account in get_user_jmap_accounts():
         client = get_account_client(account["name"])
         try:
@@ -1050,16 +1031,27 @@ def get_all_inbox_unread_count() -> int:
                 h = b.mail.mailbox.get()
             mailboxes = h.result.items
         except MethodError:
-            # A stale/revoked account answers with a method-level error; the old client
-            # treated that as "no mailboxes" — keep the badge working for the rest.
             continue
         for mailbox in mailboxes:
             wire = mailbox.to_wire()
             if (wire.get("role") or "").lower() == "inbox":
-                total += cint(wire.get("unreadThreads"))
+                unread.append(
+                    {
+                        "account": account["name"],
+                        "name": account["_name"],
+                        "unread": cint(wire.get("unreadThreads")),
+                    }
+                )
                 break
 
-    return total
+    return unread
+
+
+@frappe.whitelist()
+def get_all_inbox_unread_count() -> int:
+    """Returns the total unread Inbox thread count across all of the user's accounts (sidebar badge)."""
+
+    return sum(account["unread"] for account in get_inbox_unread_by_account())
 
 
 @frappe.whitelist()
@@ -1116,21 +1108,9 @@ def serialize_thread(
 
     first = first or thread_messages[0]
     latest = latest or messages[-1]
-    # The row's identity, state and date come from the thread's representative message in the CURRENT
-    # mailbox (`messages` is scoped to it), so its folder tags, junk/flag/seen and its place in the list
-    # reflect THIS view — not a sibling message that was moved to Junk/Trash/Sent. The remaining display
-    # fields (preview/sender) come from `latest` (most recent activity across the whole conversation).
-    # For single-mailbox threads `current` and `latest` are the same message, so nothing changes.
     current = messages[-1]
 
-    # From the current-mailbox message: identity + state (so star/junk actions target the right mail),
-    # and the date. Dating a row by the whole conversation moved a thread the moment you answered it:
-    # the reply lands in Sent, never in the Inbox, yet it redated the Inbox row to now and carried it
-    # out of the day the mail it answers arrived on. A mailbox orders its rows by this date — the server
-    # pages them mailbox-scoped and the client re-sorts by the same field — so it has to be the newest
-    # message the mailbox itself holds.
     current_fields = ["name", "id", "mailboxes", "seen", "junk", "flagged", "received_at"]
-    # From the most recent activity: what the row says the conversation is about.
     activity_fields = [
         "thread_id",
         "from_name",
@@ -1142,12 +1122,7 @@ def serialize_thread(
     return {
         **{field: current[field] for field in current_fields},
         **{field: latest[field] for field in activity_fields},
-        # Starred while any message the view shows is — what the Starred folder lists by
-        # (someInThreadHaveKeyword). Read off the row's own message, a thread starred by an older one
-        # sat in Starred with a hollow star.
         "flagged": cint(any(message.get("flagged") for message in thread_messages)),
-        # A thread waits on a decision while any of its mail here is from an unscreened sender; these are
-        # those senders, in the order they first wrote, so deciding the thread can decide them all.
         "unscreened": cint(any(is_unscreened_message(message) for message in messages)),
         "unscreened_senders": list(
             dict.fromkeys(
@@ -1189,8 +1164,6 @@ def serialize_mail(mail: dict, inbox_mailbox: str | None = None) -> dict:
         "reply_to",
     ]
 
-    # text_body is only rendered as a fallback when html_body is empty (the UI renders
-    # `html_body || text_body`), so omit the redundant copy whenever there's HTML.
     html = mail.get("html_body") or ""
     return {
         **{field: mail[field] for field in mail_fields},
@@ -1199,11 +1172,8 @@ def serialize_mail(mail: dict, inbox_mailbox: str | None = None) -> dict:
         "reacts_with": read_reactions(mail),
         "mailing_list": cint(mail.get("mailing_list")),
         "unscreened": cint(is_unscreened_message(mail)),
-        # The folders it is pinned in, by id (see suite.mail.pins).
         "pinned_in": pinned_in(mail, inbox_mailbox),
         "attachments": serialize_attachments(mail.get("attachments", [])),
-        # The part has no filename, so it never survives `serialize_attachments`: the UI asks for
-        # the parsed report by the message's id instead (see DeliveryStatusBanner).
         "dsn_blob_id": dsn_blob_id(mail),
     }
 
@@ -1338,7 +1308,6 @@ def react(account: str, id: str, emoji: str) -> dict:
     if not identities:
         frappe.throw(_("This account has no address to send from."))
 
-    # Asked of the server, not the cache: a message cached before this was read doesn't say.
     client = get_account_client(account)
     with client.batch() as b:
         h = b.mail.email.get(ids=[id], properties=MAILING_LIST_PROPERTIES)
@@ -1877,12 +1846,8 @@ def search_mails(
     if not filter:
         return {"rows": [], "total": 0}
 
-    # `filter` may arrive carrying the search-page query blob (see MailboxView), which includes the
-    # out-of-band `all_accounts` flag — drop it so it never becomes a bogus JMAP search condition.
     filter = {k: v for k, v in filter.items() if k != "all_accounts"}
 
-    # The flag crosses the wire as a bool, an int, or a "true"/"1" string depending on the caller, so
-    # normalize all truthy forms (cint("true") would be 0).
     if str(all_accounts).lower() in ("1", "true"):
         rows, total = _search_all_accounts(filter, limit=limit, start=start)
         return {"rows": rows, "total": total}
@@ -1910,15 +1875,12 @@ def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[
         match = next((m for m in conversation if m["id"] == matches.get(thread_id)), None)
         if not match:
             continue
-        # A reaction has no words to have matched but its fallback's, and the pane folds it away.
         written = written_messages(conversation)
         if match not in written:
             match = written[-1]
-        # Found in Trash or Junk, the conversation is shown as those folders show it; anywhere else,
-        # as every other list does.
         if trash and any(mb["mailbox_id"] == trash for mb in match["mailboxes"]):
             where = trash
-        elif junk and match.get("junk"):
+        elif junk and (match.get("junk") or in_mailbox_view(match, junk)):
             where = junk
         else:
             where = None
@@ -1999,15 +1961,12 @@ def _search_all_accounts(filter: dict, limit: int, start: int) -> tuple[list[dic
     if not accounts:
         return ([], 0)
 
-    # Clamp user input before it fans out across accounts (see the All Inboxes bounds): limit to a sane
-    # page size, and start so the per-account fetch (start + limit) can never exceed ALL_INBOX_MAX_FETCH.
     limit = min(max(cint(limit), 1), ALL_INBOX_MAX_LIMIT)
     start = max(cint(start), 0)
     if start >= ALL_INBOX_MAX_FETCH:
         return [], 0
     per_account_limit = min(start + limit, ALL_INBOX_MAX_FETCH)
 
-    # Mailbox ids are account-specific, so a "Look In" folder filter can't carry across accounts.
     filter = {k: v for k, v in filter.items() if k != "inMailbox"}
     normalized_filter = normalize_filter(filter)
 
@@ -2060,7 +2019,6 @@ def normalize_filter(filter: dict) -> dict:
     """Normalize and transform filter parameters for email search."""
 
     filter = filter.copy()
-    # `with` is ours, not JMAP's: it stands for the three header conditions any one of which will do.
     exchanged_with = (filter.pop("with", None) or "").strip()
 
     if filter.get("hasAttachment") in ["true", "false"]:
@@ -2071,7 +2029,6 @@ def normalize_filter(filter: dict) -> dict:
         filter[key] = "$seen"
         del filter["isRead"]
 
-    # The API listens UTC: full timestamps pass through, a bare date is read as UTC midnight.
     for date_key in ["after", "before"]:
         if filter.get(date_key):
             filter[date_key] = normalize_utc_z(filter[date_key])
@@ -2094,14 +2051,10 @@ def get_avatar(email: str, size: int = 128, strict: bool = False) -> None:
 
     cache_key = f"avatar:{email_hash}:{size}"
 
-    # 1. Try cache
     avatar = frappe.cache.get_value(cache_key)
 
     if not avatar:
-        # 2. Try Gravatar (opt-in: avoids leaking emails to a third party when disabled)
         if get_config("enable_gravatar"):
-            # Gravatar's placeholder for unknown addresses. "404" makes it fail instead, which
-            # is what routes us to the locally generated identicon below.
             default = get_config("default_gravatar")
             try:
                 res = requests.get(
@@ -2114,7 +2067,6 @@ def get_avatar(email: str, size: int = 128, strict: bool = False) -> None:
             except requests.RequestException:
                 pass
 
-        # 3. Handle missing gravatar
         if not avatar:
             if strict:
                 frappe.throw(_("Avatar not found."), frappe.DoesNotExistError)
@@ -2133,7 +2085,6 @@ def get_avatar(email: str, size: int = 128, strict: bool = False) -> None:
             )
             avatar = generator.generate(email_hash, size, size, output_format="png")
 
-        # Cache the avatar for future requests
         frappe.cache.set_value(cache_key, avatar, expires_in_sec=AVATAR_CACHE_TTL)
 
     frappe.local.response.filename = f"{email_hash}.png"
@@ -2286,10 +2237,8 @@ def _screen_email_addresses(
     if action not in ("Spam", "Accepted"):
         frappe.throw(_("Invalid screening action: {0}").format(action))
 
-    # Normalise + validate here too: bulk_insert below bypasses the doctype's validate hook, and this
-    # is the choke point every screening flow (settings UI, mark-as-junk, auto-accept) funnels through.
     emails = [normalize_screened_value(email) for email in emails]
-    emails = [email for email in dict.fromkeys(emails) if email]  # de-duplicate, drop empties
+    emails = [email for email in dict.fromkeys(emails) if email]
     if not emails:
         return
 
@@ -2316,7 +2265,6 @@ def _screen_email_addresses(
                 )
                 changed = True
             continue
-        # bulk_insert bypasses before_insert, so set the shared account (the key) explicitly.
         doc = frappe.get_doc(
             {
                 "doctype": "Screened Email Address",
@@ -2364,8 +2312,6 @@ def auto_accept_recipients(account: str, recipients: list | str) -> None:
 
         emails = list({email for r in recipients if (email := get_email(r))})
         if emails:
-            # Recipients a global Accepted rule already covers — their exact address or their
-            # domain — need no account-level rule: the global rule already lets their replies through.
             accepted_values = get_global_accepted_values()
             emails = [e for e in emails if not is_globally_accepted(e, accepted_values)]
         if emails:
@@ -2403,9 +2349,6 @@ def unscreen_email_addresses(account: str, emails: list[str]) -> None:
     build_automation_sieve(account, activate=True)
 
 
-# --- Screening (the unscreened keyword) ------------------------------------------------------------
-
-
 def _screening_filter(from_email: str | None = None) -> dict:
     """The JMAP filter for mail waiting on a screening decision, optionally from one sender."""
 
@@ -2429,8 +2372,6 @@ def _screening_message_ids(account: str, from_email: str | None = None) -> list[
     if not sender or not ids:
         return ids
 
-    # The JMAP `from` filter is a tokenized text match, so it can also return other senders whose From
-    # header shares tokens. Keep only the sender asked about.
     def matches(address: str) -> bool:
         return address.endswith(sender) if sender.startswith("@") else address == sender
 
@@ -2484,9 +2425,6 @@ def _query_email_ids(
     return {"ids": ids[:limit], "total": total}
 
 
-# Where a sender's waiting mail is filed when you allow them in. The decision itself is the same
-# either way — future mail always reaches the inbox — this only says what happens to what's waiting,
-# which is already in the Inbox: it stays there, or goes straight to Archive/Trash.
 ALLOW_DESTINATION_ROLES = ("inbox", "archive", "trash")
 
 
@@ -2502,6 +2440,8 @@ def allow_screening_senders(
     is no finding that mail from the sender again — the lookup below only finds unscreened mail — so
     the interface holds on to these to undo the verdict.
     """
+
+    is_jmap_account_belongs_to_user(account, raise_exception=True)
 
     if not from_emails:
         return {}
@@ -2537,6 +2477,8 @@ def screen_out_senders(account: str, from_emails: list[str]) -> dict[str, list[s
     needs them back.
     """
 
+    is_jmap_account_belongs_to_user(account, raise_exception=True)
+
     if not from_emails:
         return {}
 
@@ -2563,8 +2505,6 @@ def _inbox_ids_from(account: str, from_emails: list[str], exclude: list[str] | N
     ids: list[str] = []
     for from_email in from_emails:
         sender = from_email.strip().lower()
-        # The JMAP `from` filter is a tokenized text match, so a page can be all other senders sharing
-        # the tokens: read every page, keeping the sender asked about.
         position = 0
         while True:
             with client.batch() as b:
@@ -2634,19 +2574,11 @@ def undo_screening_verdict(account: str, from_emails: list[str], ids: list[str])
     if not ids:
         return
 
-    # clear_junk because a denied sender's mail was marked spam on the way out.
     inbox_id = get_mailbox_id_by_role(account, "inbox", raise_exception=True)
     move_mails(account, ids, inbox_id, clear_junk=True)
     _set_unscreened(account, ids, True)
 
 
-# B25: Mail compose attaches files through `upload_file` below. Frappe reads the
-# whole form into memory before any Suite hook runs, and the site-wide
-# `max_file_size` is 1 GB so Drive can take large files (`suite_core/file_size.py`;
-# Drive uploads stream instead). A mail attachment has no reason to be that big:
-# 25 MB is the common provider limit. `account.get_user_info` sends this value to
-# the compose UI, which refuses a larger file before it uploads; this route
-# refuses it again.
 MAX_ATTACHMENT_SIZE = 25 * 1024 * 1024
 
 
@@ -2659,6 +2591,96 @@ def _refuse_oversized_attachment(filename: str) -> None:
         ),
         MaxFileSizeReachedError,
     )
+
+
+MAX_DRIVE_ATTACHMENT_TOTAL = MAX_ATTACHMENT_SIZE
+
+
+@frappe.whitelist(methods=["POST"])
+@dynamic_rate_limit()
+def attach_drive_files(nodes: JSONList[str]) -> list[AttachedFile]:
+    """Attach files from Drive to a mail being written, as copies.
+
+    Each one is read through Drive, which refuses a file the user can't read, and saved as a private
+    file as an upload from the device would be (see `upload_file`), under the same size limit, and
+    together under `MAX_DRIVE_ATTACHMENT_TOTAL`. A copy rather than a link: the mail goes on carrying
+    what was attached even if the Drive file changes, moves or goes. Every file is read before any is
+    kept, so a refusal keeps none.
+    """
+
+    from contextlib import closing
+
+    from frappe.core.doctype.file.exceptions import MaxFileSizeReachedError
+
+    from suite import drive
+
+    picked, total = [], 0
+    for node in nodes:
+        try:
+            stream, mime = drive.read_file(node)
+        except drive.DriveError as error:
+            gone = isinstance(error, drive.DriveNotFound | drive.DriveForbidden)
+            frappe.throw(
+                _("A file you picked is no longer in Drive, or no longer shared with you.")
+                if gone
+                else _("A file you picked could not be read from Drive. Try again."),
+                type(error),
+            )
+        filename = _drive_attachment_name(drive.node_title(node), mime)
+        with closing(stream):
+            content = stream.read(MAX_ATTACHMENT_SIZE + 1)
+        if len(content) > MAX_ATTACHMENT_SIZE:
+            _refuse_oversized_attachment(filename)
+        total += len(content)
+        if total > MAX_DRIVE_ATTACHMENT_TOTAL:
+            frappe.throw(
+                _("These files come to more than {0} MB together. Attach fewer at a time.").format(
+                    MAX_DRIVE_ATTACHMENT_TOTAL // (1024 * 1024)
+                ),
+                MaxFileSizeReachedError,
+            )
+        picked.append((filename, content))
+
+    attached = []
+    for filename, content in picked:
+        file = frappe.get_doc(
+            {
+                "doctype": "File",
+                "folder": "Home/Frappe Mail",
+                "file_name": filename,
+                "is_private": 1,
+                "content": content,
+            }
+        ).insert()
+        attached.append(
+            AttachedFile(
+                name=file.name,
+                file_name=file.file_name,
+                file_url=file.file_url,
+                file_size=file.file_size,
+            )
+        )
+    return attached
+
+
+def _drive_attachment_name(title: str, mime: str) -> str:
+    """The attachment's file name: the Drive title, with an extension for its type when it has none.
+
+    A sent attachment's type is read off its file name (`MailQueue`), and a Drive title need not end
+    in one, so a PDF titled "Invoice" would otherwise go out as an unknown type.
+    """
+
+    from mimetypes import guess_extension, guess_type
+
+    from frappe.core.doctype.file.utils import get_safe_file_name
+
+    if (
+        mime != "application/octet-stream"
+        and not guess_type(title)[0]
+        and (extension := guess_extension(mime))
+    ):
+        title += extension
+    return get_safe_file_name(title)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -2676,9 +2698,6 @@ def upload_file():
     if frappe.session.user == "Guest":
         if frappe.get_system_settings("allow_guests_to_upload_files"):
             ignore_permissions = True
-            # Kept in step with frappe.handler.upload_file: the file is saved with
-            # ignore_permissions, so this allowlist is the only thing stopping a guest attaching
-            # to an arbitrary doctype on a site that enables guest uploads.
             if guest_allowed_docs := frappe.get_system_settings("allowed_doctypes_for_guest_uploads"):
                 target_doctype = frappe.form_dict.doctype
                 allowed_docs = [doc.strip() for doc in guest_allowed_docs.splitlines() if doc.strip()]
@@ -2693,8 +2712,6 @@ def upload_file():
         ignore_permissions = False
 
     files = frappe.request.files
-    # Default to private, as upstream does. Reading the key directly yields None when it is absent,
-    # which cint()s to 0 and would publish mail attachments to the world-readable files tree.
     is_private = frappe.form_dict.get("is_private", 1)
     doctype = frappe.form_dict.doctype
     docname = frappe.form_dict.docname

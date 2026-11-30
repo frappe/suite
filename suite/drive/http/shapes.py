@@ -34,90 +34,16 @@ from pydantic import with_config
 
 from suite.drive._core import nodes, times
 from suite.drive._core.activity import ActivityAction
-from suite.drive._core.audience import AudienceKind
 from suite.drive._core.people import Person, people
+from suite.drive.http.node_shape import NodeShape, PreviewShape
 
 EXPANSIONS = ("access", "audience", "breadcrumbs", "contents_size", "preview")
 USAGE_EXPANSIONS = ("breakdown",)
 
-# §11.5 gives no bound of its own. One gesture is one request, and a page is
-# capped at 200 rows, so a batch is capped at the same number: a client cannot
-# ask one request to do more work than it can ask one listing to report.
 MAX_BATCH_NODES = nodes.MAX_PAGE_SIZE
 
 _TRUE = ("1", "true", "yes", "on")
 _FALSE = ("0", "false", "no", "off")
-
-
-class AccessShape(TypedDict, total=False):
-    role: int
-    via_link: str | None
-    # The role from the caller's own principals alone; 0 when a link is their only way in.
-    own_role: int
-    source_node: str | None
-    source_principal: str | None
-    # Manage checks pass: `role` is MANAGE, or a Suite Admin's override (ADR 0001).
-    can_manage: bool
-
-
-class AudienceShape(TypedDict):
-    """How widely a node is shared. It names nobody, so any reader may see it."""
-
-    # The widest reach: public on the web, the organization, a share link, or people.
-    kind: AudienceKind
-    # The people who hold a grant, their own or through a group, owner included.
-    people: int
-
-
-class BreadcrumbShape(TypedDict):
-    name: str
-    title: str
-    # A file under a content document has the document as its last crumb, and
-    # a document is not a folder a client can list or link to as one.
-    kind: str
-    # The caller's role at this step, so a client knows what it may do in the
-    # folder a node sits in (Duplicate needs UPLOAD there) without another read.
-    role: int
-
-
-class PreviewShape(TypedDict):
-    url: str
-    expires: int
-
-
-class NodeShape(TypedDict):
-    name: str
-    title: str
-    kind: str
-    parent_node: str | None
-    root: str
-    state: str
-    # The node whose trashing trashed this one: its own name on a trash root,
-    # an ancestor's inside a trashed folder, None while Active (§3.1).
-    trash_root: str | None
-    # When the trash root was trashed, copied to every node inside it; None while Active.
-    trashed_at: str | None
-    size: int
-    mime: str | None
-    url: str | None
-    content_doctype: str | None
-    content_docname: str | None
-    is_template: int
-    # The user whose row this is, published as a person, never as a bare id.
-    owner: Person
-    creation: str | None
-    modified: str | None
-    content_modified: str | None
-    access: NotRequired[AccessShape]
-    audience: NotRequired[AudienceShape]
-    breadcrumbs: NotRequired[list[BreadcrumbShape]]
-    # A folder's files at every depth, trashed ones left out, in bytes. Only folders carry it.
-    contents_size: NotRequired[int]
-    preview: NotRequired[PreviewShape | None]
-    opened_at: NotRequired[str | None]
-    # The caller's own star. Reads (a detail, a children page, a view) carry
-    # it; a write answers without it.
-    favourite: NotRequired[bool]
 
 
 class ActivityShape(TypedDict):
@@ -136,10 +62,8 @@ class NotificationShape(TypedDict):
     read: int
     creation: str | None
     activity: ActivityShape
-    # The node as it is now and who acted, joined when the list is read (§9.5).
     node_title: str
     node_kind: str
-    # What kind of file or document it is, for its icon.
     node_mime: str | None
     node_content_doctype: str | None
     actor: Person
@@ -154,6 +78,19 @@ class DownloadNotificationShape(TypedDict):
     download: DownloadShape
 
 
+class InboxMessage(TypedDict):
+    subject: str
+    detail: str | None
+    url: str | None
+
+
+class MessageNotificationShape(TypedDict):
+    name: str
+    read: int
+    creation: str | None
+    message: InboxMessage
+
+
 class Page[T](TypedDict):
     rows: list[T]
     next_cursor: str | None
@@ -165,8 +102,6 @@ class Rename(TypedDict):
 
 class Move(TypedDict):
     parent_node: str
-    # The folder the caller last saw the node in. The move is refused with
-    # `DriveMoved` (409) when the node is no longer there (§8.2).
     expect_parent_node: NotRequired[str]
 
 
@@ -183,8 +118,6 @@ class Stamp(TypedDict):
     content_modified: str
 
 
-# The four things `POST /nodes` creates (§8.3). `kind` picks the alternative,
-# so each is one operation in the generated client.
 class CreateFolder(TypedDict):
     kind: Literal["folder"]
     parent_node: str
@@ -220,7 +153,6 @@ class CreateDocument(TypedDict):
     content_doctype: str
     from_node: NotRequired[str]
     is_template: NotRequired[bool]
-    # A title nobody typed takes §8.6's free title instead of being refused
     deduplicate_title: NotRequired[bool]
 
 
@@ -243,7 +175,6 @@ class ChildrenQuery(TypedDict, total=False):
     cursor: str
     order_by: str
     ascending: bool
-    # A comma-separated list of `nodes.LISTING_TYPES`, as `listing_types` reads it.
     type: str
     expand: str
 
@@ -256,7 +187,6 @@ class CopyNode(TypedDict):
 class BatchPatch(TypedDict, total=False):
     title: str
     parent_node: str
-    # Only with `parent_node`, as on `Move`.
     expect_parent_node: str
     state: Literal["Active", "Trashed"]
     content_modified: str
@@ -276,14 +206,11 @@ class ReplaceContent(TypedDict):
 
 
 class ContentQuery(TypedDict, total=False):
-    # An export format a content app offers; a file ignores it.
     format: str
-    # Save a file instead of showing it. A document export always downloads.
     download: bool
 
 
 class ContentUrlQuery(TypedDict, total=False):
-    # Sign a URL that saves the file instead of showing it.
     download: bool
 
 
@@ -348,7 +275,6 @@ class ChunkQuery(TypedDict):
 
 class UploadProgress(TypedDict):
     upload_id: str
-    # Bytes the server holds for the session after this chunk.
     received: int
 
 
@@ -394,7 +320,6 @@ class ViewQuery(TypedDict, total=False):
     root: str
     content_doctype: str
     term: str
-    # As `ChildrenQuery.type`.
     type: str
     expand: str
 
@@ -450,15 +375,12 @@ class RootShape(TypedDict):
 class GrantShape(TypedDict):
     name: str
     node: str
-    # One of §4.4's five spellings. The row key; `person` is who it names.
     principal: str
     role: int
-    # Only when the principal is a user.
     person: NotRequired[Person]
     expires_on: str | None
     has_password: bool
     sent_to: str | None
-    # `/l/<token>`, on a link row only.
     url: NotRequired[str]
 
 
@@ -479,7 +401,6 @@ class InheritedGrantShape(TypedDict):
     source_title: str
 
 
-# §5.8 names a key `pass`, a Python keyword, so this one is the functional form.
 ExplainRowShape = TypedDict(
     "ExplainRowShape",
     {
@@ -505,7 +426,6 @@ class GrantsShape(TypedDict):
     """`GET /nodes/<id>/grants`: the local rows, who owns the tree, and the asked-for extras."""
 
     grants: list[GrantShape]
-    # The user whose Personal root holds the node. None in the Shared root.
     owner: Person | None
     inherited: NotRequired[list[InheritedGrantShape]]
     explain: NotRequired[ExplainShape]
@@ -530,21 +450,17 @@ class GrantPatch(TypedDict):
 
 
 class GrantsQuery(TypedDict, total=False):
-    # `?inherited=1` adds the ancestors' live grants; `?principal=` adds §5.8's explanation.
     inherited: bool
     principal: str
 
 
 class MovePreviewQuery(TypedDict):
-    # The folder or root the node would move into, as `Move.parent_node`.
     parent_node: str
 
 
 class AccessGainShape(TypedDict):
-    # A user, group, `$GENERAL` or `$PUBLIC`; `$LINK` for every share link.
     principal: str
     role: int
-    # Only when the principal is a user.
     person: NotRequired[Person]
 
 
@@ -552,13 +468,11 @@ class MovePreviewShape(TypedDict):
     """`GET /nodes/<id>/move-preview`: who a move would give access to (UF §5.7)."""
 
     gains: list[AccessGainShape]
-    # The mover's own role on the node now, and after the move.
     role_now: int
     role_after: int
 
 
 class RevokeQuery(TypedDict, total=False):
-    # `?below=1` also removes the principal's grants under the node (§5.10).
     below: bool
 
 
@@ -580,10 +494,7 @@ class VersionShape(TypedDict):
     label: str | None
     pinned: int
     actor: str
-    # The actor as a person, so a history shows their name
     person: Person
-    # The email of who took a version the legacy port credited to Guest, as
-    # their account was deleted; None otherwise, and always None to a Guest.
     deleted_author: str | None
     size: int
     creation: str | None
@@ -607,9 +518,7 @@ class CommentShape(TypedDict):
     node: str
     content: str
     author: str
-    # The name a Guest typed (§6.7). A signed-in author is published as `person`.
     author_name: str | None
-    # The signed-in author. Absent for a Guest.
     person: NotRequired[Person]
     mentions: list[str]
     creation: str | None
@@ -628,7 +537,6 @@ class ThreadShape(TypedDict):
 
 
 class ThreadsQuery(TypedDict, total=False):
-    # Absent lists every thread; true or false keeps one side.
     resolved: bool
 
 
@@ -641,9 +549,7 @@ class ThreadOpen(TypedDict):
 
     anchor: str
     text: str
-    # A guest's typed display name; a user's identity comes from the session (§6.7).
     author_name: NotRequired[str]
-    # The client's own id for this thread; a resend with it answers the first thread
     client_id: NotRequired[str]
 
 
@@ -660,7 +566,6 @@ class ThreadReanchor(TypedDict):
 class CommentWrite(TypedDict):
     text: str
     author_name: NotRequired[str]
-    # The client's own id for this reply; a resend with it answers the first reply
     client_id: NotRequired[str]
 
 
@@ -674,17 +579,12 @@ class StartDownload(TypedDict):
 
 class DownloadShape(TypedDict):
     name: str
-    # The zip's file name.
     title: str
-    # Expired: the zip was ready, and its day is over.
     status: Literal["Preparing", "Ready", "Failed", "Expired"]
-    # Inbox: a notification links the zip. Page: the page that asked polls
-    # `GET downloads/<id>`, because the caller's access comes through a link.
     delivery: Literal["Inbox", "Page"]
     size: int | None
     expires_at: str | None
     error: str | None
-    # Where the zip is sent from; set only while it is Ready.
     url: str | None
 
 
@@ -693,17 +593,14 @@ class RootUsageQuery(TypedDict, total=False):
 
 
 class RootQuota(TypedDict):
-    # Bytes; 0 is unlimited.
     quota_bytes: int
 
 
 class RootArchive(TypedDict):
-    # The one state change a root takes: Active to Archived.
     state: Literal["Archived"]
 
 
 class ClearRecents(TypedDict, total=False):
-    # Absent clears every recent row of the caller; named clears those nodes.
     nodes: list[str]
 
 
@@ -759,9 +656,6 @@ class AdminSiteSettings(SiteSettings):
     shared_quota: int
 
 
-# The three `GET /webdav` answers are closed: the exported schema carries
-# `additionalProperties: false`. An open empty shape would match any object, so
-# the generated client would accept an answer that carried the API secret.
 @with_config(extra="forbid")
 class WebdavHidden(TypedDict):
     """WebDAV is off for the site and the caller is no admin: nothing to show."""
@@ -900,13 +794,28 @@ def _masked_detail(detail: Mapping) -> dict:
     return answer
 
 
-def notification_shapes(rows: list[Mapping]) -> list[NotificationShape | DownloadNotificationShape]:
+def notification_shapes(
+    rows: list[Mapping],
+) -> list[NotificationShape | DownloadNotificationShape | MessageNotificationShape]:
     """Shape a page of notifications with one lookup of the people who acted."""
     known = people({row["activity"].get("actor") for row in rows if row.get("activity")})
     return [
-        download_notification_shape(row) if row.get("download") else notification_shape(row, known)
+        message_notification_shape(row)
+        if row.get("message")
+        else download_notification_shape(row)
+        if row.get("download")
+        else notification_shape(row, known)
         for row in rows
     ]
+
+
+def message_notification_shape(row: Mapping) -> MessageNotificationShape:
+    return {
+        "name": row["name"],
+        "read": int(row.get("read") or 0),
+        "creation": stamp(row.get("creation")),
+        "message": row["message"],
+    }
 
 
 def download_notification_shape(row: Mapping) -> DownloadNotificationShape:

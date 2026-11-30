@@ -43,7 +43,6 @@ class Suggestions(UnitTestCase):
         )
 
     def suggest(self, text):
-        # A fresh account per call keeps one test's remembered misses out of another's.
         return EmailSuggestions(frappe.generate_hash()).get_suggestions(text)
 
     def test_directory_user_is_suggested_without_asking_jmap(self):
@@ -150,10 +149,25 @@ class Suggestions(UnitTestCase):
             suggestions.get_suggestions("ann"), [{"name": "Ann Lee", "email": "ann@example.com"}]
         )
 
-    def test_blank_query_asks_no_source(self):
-        self.assertEqual(self.suggest("   "), [])
-        self.index.get_email_address_hits.assert_not_called()
+    def test_blank_query_offers_the_people_last_mailed_without_asking_jmap(self):
+        self.index.get_recent_addresses.return_value = [
+            {"name": "Jane Doe", "email": "jd@example.com", "last_sent_at": 200},
+            {"name": None, "email": "sam@acme.example", "last_sent_at": 100},
+        ]
+        self.directory = [
+            {"name": "Sam Colleague", "email": "Sam@acme.example"},
+            {"name": "Ann Lee", "email": "ann@acme.example"},
+        ]
+
+        self.assertEqual(
+            self.suggest("   "),
+            [
+                {"name": "Jane Doe", "email": "jd@example.com"},
+                {"name": "Sam Colleague", "email": "sam@acme.example"},
+            ],
+        )
         self.fetch_contact_cards.assert_not_called()
+        self.get_account_client.assert_not_called()
 
 
 class Ranking(UnitTestCase):
@@ -163,7 +177,6 @@ class Ranking(UnitTestCase):
         return [address["email"] for address in rank_email_addresses(query, addresses, limit=10)]
 
     def test_people_written_to_beat_names_that_merely_match_more_tightly(self):
-        # "Jo" is the shorter word, but "j" says nothing to prefer it over someone the account writes to.
         jane = {"name": "Jane Doe", "email": "jane@example.com", "last_sent_at": 100}
         jo = {"name": "Jo Smith", "email": "jo@example.org"}
         self.assertEqual(self.rank("j", [jo, jane]), [jane["email"], jo["email"]])
@@ -190,7 +203,6 @@ class Ranking(UnitTestCase):
         self.assertEqual(self.rank("sa", [stranger, contact, colleague])[-1], stranger["email"])
 
     def test_mail_that_only_arrives_never_lifts_a_sender(self):
-        # Nobody writes to noreply; Nora was written to once.
         noreply = {"name": "GitHub", "email": "noreply@github.com"}
         nora = {"name": "Nora Lee", "email": "nora@example.com", "last_sent_at": 1}
         self.assertEqual(self.rank("no", [noreply, nora]), [nora["email"], noreply["email"]])

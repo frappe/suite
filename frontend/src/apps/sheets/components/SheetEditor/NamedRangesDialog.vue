@@ -1,7 +1,6 @@
 <template>
   <Dialog v-model:open="show" title="Named ranges" size="lg">
     <template #default>
-      <!-- ── Add new ────────────────────────────────────────────────────── -->
       <div class="nr-section">
         <p class="nr-label">{{ editing ? 'Edit named range' : 'Add named range' }}</p>
         <div class="nr-form">
@@ -41,7 +40,6 @@
         </p>
       </div>
 
-      <!-- ── Existing list ──────────────────────────────────────────────── -->
       <div class="nr-section">
         <p class="nr-label">Existing</p>
         <div v-if="!entries.length" class="nr-empty">No named ranges defined yet.</div>
@@ -100,7 +98,7 @@ import { translate as __ } from '@/platform/translation'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
-  namedRanges: { type: Object, required: true }, // engine instance
+  namedRanges: { type: Object, required: true },
   sheetNames: { type: Array, default: () => [] },
   currentSheet: { type: String, default: '' },
 })
@@ -111,7 +109,6 @@ const show = computed({
   set: (v) => emit('update:modelValue', v),
 })
 
-// Local reactive mirror so the dialog updates when the engine mutates.
 const _version = ref(0)
 props.namedRanges.setOnChange?.(() => {
   _version.value++
@@ -124,14 +121,10 @@ const entries = computed(() => {
 
 const sheetOptions = computed(() => {
   const opts = props.sheetNames.map((n) => ({ label: n, value: n }))
-  // First entry represents "current sheet" (empty string) — Sheets behaviour
-  // for names with no explicit sheet binding.
   return [{ label: '(current)', value: '' }, ...opts]
 })
 
-// ── Form state ─────────────────────────────────────────────────────────────
-
-const editing = ref(null) // null = add mode; otherwise old entry name
+const editing = ref(null)
 const form = reactive({ name: '', sheet: '', range: '' })
 const formError = ref('')
 
@@ -159,8 +152,6 @@ function _edit(e) {
   formError.value = ''
 }
 
-// A frappe-ui dialog, not window.confirm: embeds can block native dialogs,
-// which silently cancelled the delete (ISSUES #10).
 function _delete(e) {
   dialog.danger({
     title: __('Delete named range "{0}"?', [e.name]),

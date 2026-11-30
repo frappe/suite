@@ -17,9 +17,6 @@ import { BLOCK_STYLES } from '@/apps/writer/components/core-editor/formatting'
 vi.mock('@/apps/writer/utils', () => ({ insertTemplate: () => {} }))
 vi.mock('@/apps/writer/resources', () => ({ getTemplates: {} }))
 
-// One tab restructures while the other adds something: the addition ends up once,
-// or is reported, never silently lost or doubled. The binding drives every case
-
 interface Token {
   kind: 'text' | 'image' | 'mention'
   key: string
@@ -214,7 +211,6 @@ function isReported(tab: Tab, token: Token) {
   })
 }
 
-// Once in the document, or gone and reported by the tab that added it
 function fate(adder: Tab, token: Token) {
   const copies = copiesOf(adder.editor.state.doc, token)
   if (copies === 0) {
@@ -226,7 +222,6 @@ function fate(adder: Tab, token: Token) {
 
 describe('binding fidelity: one tab restructures while the other adds', () => {
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
-    // Both client orders: the restructuring tab is the lower id, then the higher
     it.each([0, 1])(`${name} (restructuring tab %i)`, async (restructuring) => {
       const tabs = await tabsHolding(scenario.base)
       const restructurer = tabs[restructuring]
@@ -291,7 +286,6 @@ function randomRestructure(tab: Tab, pick: (count: number) => number) {
   restructures[pick(restructures.length)]()
 }
 
-// A place in a random block that doesn't split an earlier token
 function randomType(tab: Tab, pick: (count: number) => number, key: string): Token {
   const all = textblocks(tab.editor)
   const { position, node } = all[pick(all.length)]
@@ -350,7 +344,6 @@ describe('binding fidelity: random restructures against typing', () => {
   })
 })
 
-// The toolbar's own command; a change with no typing must still reach the tab's outbox
 it('sends a list made from the toolbar to another tab', async () => {
   const tabs = await openTabs(stored({ type: 'paragraph' }), 2)
   const [first, second] = tabs

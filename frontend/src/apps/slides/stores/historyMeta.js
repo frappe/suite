@@ -63,7 +63,6 @@ const jumpToElementsByIds = (jumpToIds, focusOnId) => {
   const jump = ++latestJump
   const targetIds = selectableIds(jumpToIds)
 
-  // the elements are gone, so the selection naming them has to go too
   if (!targetIds.every((id) => findSlideElement(id))) {
     activeElementIds.value = []
     if (!findSlideElement(focusElementId.value)) focusElementId.value = null
@@ -71,7 +70,6 @@ const jumpToElementsByIds = (jumpToIds, focusOnId) => {
   }
 
   if (JSON.stringify(selectableIds(activeElementIds.value)) === JSON.stringify(targetIds)) {
-    // the box is measured off the DOM, so it is fitted once the change is patched in
     nextTick(() => {
       if (jump !== latestJump) return
 
@@ -81,18 +79,13 @@ const jumpToElementsByIds = (jumpToIds, focusOnId) => {
   }
 
   nextTick(() => {
-    // a whole run of undos lands in one tick, so by now a later one may have
-    // decided the selection, or removed the elements this call named
     if (jump !== latestJump) return
 
-    // a live write gives a new element its final id before this runs
     const finalIds = targetIds.map(currentId)
     if (!finalIds.every((id) => findSlideElement(id))) {
       return
     }
 
-    // setActiveElements early-returns when the one surviving id is already
-    // selected, which would leave the locked ones in the selection
     if (finalIds.length < jumpToIds.length) {
       activeElementIds.value = finalIds
       focusElementId.value = null
@@ -126,13 +119,10 @@ const getSlideIndexForJump = (action, command, operation) => {
 }
 
 const handleJumpToSlide = (action, command, operation) => {
-  // passive commands (e.g. blur-save) must not navigate away from
-  // wherever the user has moved on to; undo/redo should still jump
   if (operation === 'execute' && command.skipJumpOnExecute) return
 
   const slideIdx = getSlideIndexForJump(action, command, operation)
   const focus = command.key === 'removeSlide' && operation === 'undo' ? false : true
-  // adding or removing a slide swaps what is on screen even when the index stays
   const force = ['addSlide', 'removeSlide'].includes(command.key)
 
   return jumpToSlideByIndex(slideIdx, focus, force)

@@ -21,12 +21,12 @@ from suite.suite_core.utils import (
     SUITE_CLOUD_CONFIG_KEYS,
     get_suite_cloud_config,
     is_suite_cloud_configured,
+    uses_suite_cloud_fake,
 )
 
 API_PREFIX = "/api/v2/method/suite_cloud.api."
 DEFAULT_TIMEOUT = (30, 60)
 
-# Suite Cloud's contract: the verb follows the method name, and everything else is a POST.
 VERB_BY_PREFIX = {
     "list_": "GET",
     "get_": "GET",
@@ -52,9 +52,6 @@ class SuiteCloudAddressError(frappe.PermissionError):
     """The secret is fine but this server's address is not on the tenant's allowed list at Suite Cloud."""
 
 
-# Suite Cloud names the exception it raised (the error's ``type``); the site re-raises the
-# matching class so callers can tell a duplicate from a limit from a refusal. Suite Cloud's own
-# classes map onto the Frappe ones they subclass.
 _EXCEPTIONS_BY_TYPE = {
     "DuplicateEntryError": frappe.DuplicateEntryError,
     "DoesNotExistError": frappe.DoesNotExistError,
@@ -70,10 +67,9 @@ _EXCEPTIONS_BY_TYPE = {
     "ClusterMisconfiguredError": SuiteCloudUnavailableError,
     "ClusterFailedError": SuiteCloudUnavailableError,
     "ClusterUnavailableError": SuiteCloudUnavailableError,
-    "StalwartUnavailableError": SuiteCloudUnavailableError,  # Suite Cloud before October 2026
+    "StalwartUnavailableError": SuiteCloudUnavailableError,
 }
 
-# Without a type, the status code decides.
 _EXCEPTIONS_BY_STATUS = {
     401: SuiteCloudCredentialsError,
     403: SuiteCloudCredentialsError,
@@ -114,7 +110,6 @@ class SuiteCloudClient:
         url = f"{self.base_url}{API_PREFIX}{method}"
         verb, payload = encoded(verb_for(method), {k: v for k, v in params.items() if v is not None})
         try:
-            # No redirects: the token must not follow a Location header to another host.
             response = self.session.request(verb, url, timeout=self.timeout, allow_redirects=False, **payload)
         except requests.RequestException as e:
             log_mail_error(f"Suite Cloud unreachable ({method})", str(e))
@@ -123,7 +118,7 @@ class SuiteCloudClient:
         if response.ok:
             if method == "tenant.ping":
                 frappe.cache.delete_value("suite:provider_suspended")
-            payload = response.json() if response.content else {}  # a delete answers 204, no body
+            payload = response.json() if response.content else {}
             return payload.get("data") if isinstance(payload, dict) else payload
 
         self._raise_for(method, response)
@@ -203,9 +198,9 @@ def _error_payload(response: requests.Response) -> tuple[str | None, str | None]
 
 @request_cache
 def get_client() -> SuiteCloudClient:
-    from suite.mail import dev_suite_cloud
+    if uses_suite_cloud_fake():
+        from suite.mail import dev_suite_cloud
 
-    if dev_suite_cloud.is_enabled():
         return dev_suite_cloud.DevSuiteCloud()  # type: ignore[return-value]
     is_suite_cloud_configured(raise_exception=True)
     url, tenant, secret = get_suite_cloud_config(SUITE_CLOUD_CONFIG_KEYS)
@@ -213,5 +208,4 @@ def get_client() -> SuiteCloudClient:
         log_mail_error("Suite Cloud secret can't be read")
         frappe.throw(_("This site can't read its Suite Cloud secret."), SuiteCloudUnavailableError)
 
-    # The same Verify SSL as the JMAP URL: Suite Cloud and the cluster share a deployment.
     return SuiteCloudClient(url, tenant, secret, verify_ssl=bool(cint(get_config("verify_ssl"))))

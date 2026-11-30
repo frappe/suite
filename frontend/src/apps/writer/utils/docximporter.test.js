@@ -10,7 +10,6 @@ import { PasteSizeGuard } from '@/apps/writer/extensions/paste-size-guard'
 import { listTabs, TabsExtension, tabsIn } from '@/apps/writer/extensions/tabs'
 
 const uploadMock = vi.fn()
-// Every Drive request the importer makes, as `METHOD path`.
 const { driveRequests } = vi.hoisted(() => {
   const driveRequests = []
   vi.stubGlobal('fetch', async (url, init) => {
@@ -123,8 +122,6 @@ describe('_normaliseHtml', () => {
     const input =
       '<h1>Title</h1><p><strong>bold</strong> and <em>italic</em></p><ul><li>one</li><li>two</li></ul>'
 
-    // Bold-stripping only applies inside table cells; everywhere else is
-    // passed through as mammoth produced it.
     expect(_normaliseHtml(input)).toBe(input)
   })
 })
@@ -143,9 +140,6 @@ describe('_convertDocxToHtml', () => {
 
     const { html, messages } = await _convertDocxToHtml(fakeFile('sample.docx'), 'file-1', [])
 
-    // Paragraph formatting is untouched; the table went through normalisation
-    // (its lone cell became a header row), proving this really is the same
-    // pipeline _normaliseHtml is tested against above.
     expect(html).toContain('<strong>hi</strong>')
     expect(parse(html).querySelector('th')).not.toBeNull()
     expect(messages).toEqual([
@@ -186,7 +180,6 @@ describe('_convertDocxToHtml', () => {
       }),
     )
     expect(html).toContain('src="/api/method/suite.writer.api.embed.get?id=embed-1"')
-    // The embed id is recorded so a later failure could still roll it back.
     expect(uploaded).toEqual(['embed-1'])
   })
 
@@ -239,7 +232,6 @@ describe('importDocx', () => {
 
   it('writes into the collaborative body, so the import is there to save', async () => {
     convertToHtmlMock.mockResolvedValue({ value: '<p>Imported text</p>', messages: [] })
-    // The open document: a body shared through Yjs, with a line typed before.
     const body = new Y.Doc()
     const editor = new Editor({
       extensions: [
@@ -259,7 +251,6 @@ describe('importDocx', () => {
       currentFileId: 'file-1',
     })
 
-    // A second editor on the same body sees the new tab and the untouched line.
     const peer = new Editor({
       extensions: [
         Document,
@@ -337,7 +328,7 @@ describe('importDocx', () => {
     })
 
     expect(toastMock.error).toHaveBeenCalled()
-    expect(driveRequests.filter((request) => request.includes('/api/suite/drive/'))).toEqual([]) // nothing was uploaded, so nothing to roll back
+    expect(driveRequests.filter((request) => request.includes('/api/suite/drive/'))).toEqual([])
     expect(tabsIn(editor.state.doc)).toHaveLength(0)
     expect(editor.getText()).toBe('Original text')
   })
@@ -370,9 +361,7 @@ describe('importDocx', () => {
       currentFileId: 'file-1',
     })
 
-    // The content mammoth did manage to convert is still inserted...
     expect(editor.getText()).toContain('Imported text')
-    // ...but the user is told the import was incomplete, not a full success.
     expect(toastMock.error).toHaveBeenCalled()
     expect(toastMock.success).not.toHaveBeenCalled()
   })
@@ -395,7 +384,6 @@ describe('importDocx', () => {
       currentFileId: 'file-1',
     })
 
-    // Drive purges only a trash root, so the image goes to the trash first.
     expect(driveRequests.filter((request) => request.includes('/api/suite/drive/'))).toEqual([
       'POST /api/suite/drive/nodes/batch',
       'POST /api/suite/drive/nodes/batch/purge',

@@ -1,9 +1,3 @@
-<!--
-  Teaches the command menu by doing: pressing the real shortcut completes the step,
-  and picking a command from the menu shows where it leads.
-  Its Mod+K opens the practice menu. The suite's own menu is not mounted on
-  onboarding pages (route meta `onboarding`), so nothing else answers the shortcut.
--->
 <script setup lang="ts">
 import { useKeyboardShortcut } from 'frappe-ui'
 import { ref } from 'vue'

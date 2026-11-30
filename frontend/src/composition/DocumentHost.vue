@@ -54,10 +54,8 @@ const surface = shallowRef<Component | null>(null)
 const loading = shallowRef(true)
 const error = shallowRef('')
 
-// A password link answered `401 DriveLocked`: the unlock screen shows in place (spec §10.2).
 const locked = shallowRef(false)
 
-// Present only in the guest frame, where a refused node shows the Sign-in screen (spec §10.8).
 const guestFrame = inject(GUEST_FRAME_KEY, null)
 
 const reopen = shallowRef(0)
@@ -70,25 +68,18 @@ let opening = 0
 
 const nodeId = computed(() => String(route.params.node ?? ''))
 
-// Until the session answers, the tab keeps the route's title: the name the
-// opener put on this history entry, otherwise "Opening…". The skeleton header
-// shows the same name. The entry is current once the route is.
 const openingTitle = computed(() =>
   nodeId.value ? historyOpeningTitle(router.options.history.state) : null,
 )
-// The folder a file's header names, so the skeleton's title sits where the header's will.
 const openingLocation = computed(() =>
   nodeId.value ? historyOpeningLocation(router.options.history.state) : null,
 )
 
-// An editor's rail hides as its file starts to open so it never jumps away; a preview keeps it
 const opensFilePreview = computed(
   () => !!nodeId.value && historyOpensFile(router.options.history.state),
 )
 useHideRail(() => loading.value && !opensFilePreview.value)
 
-// A document the opener has just created takes typing in its type's opening
-// editor while it opens; its surface takes over what was typed.
 const openingEditor = computed(() => {
   const contentDoctype = nodeId.value && newDocumentType(router.options.history.state)
   const load = contentDoctype && findDocumentType(contentDoctype)?.loadOpeningEditor
@@ -103,8 +94,6 @@ const refused = computed(
   () => session.value?.state.value === 'Refused' || (session.value?.access.value.role ?? 0) < 10,
 )
 
-// The bell row that led here names who mentioned the reader. History state is not reactive, and
-// two entries of one node differ only in their slug, so this follows the whole route.
 const mentionedBy = computed(() => {
   void route.fullPath
   return historyMentionedBy(router.options.history.state)
@@ -116,9 +105,6 @@ watch(
     const request = ++opening
     error.value = ''
     locked.value = false
-    // A file preview stays on screen while the next node opens, so stepping
-    // through a folder's files keeps the header and its breadcrumb in place.
-    // Any other document makes way for the skeleton at once.
     const keep = !!node && !!surface.value && session.value?.contentDoctype === FILE_CONTENT_DOCTYPE
     if (!keep) {
       present(null, null)
@@ -153,7 +139,6 @@ watch(
         locked.value = true
         return
       }
-      // A guest is never told whether the item exists.
       if (
         guestFrame &&
         reason instanceof TransportError &&
@@ -176,11 +161,6 @@ watch(
   { immediate: true },
 )
 
-// An open document the server stops answering is asked once why. A `401 DriveLocked`
-// means the unlock ticket expired: the unlock screen shows, and only a new password opens
-// the document again. Any other refusal shows a guest the Sign-in screen, which never says
-// whether the item exists, and shows a signed-in user the refusal surface. Nothing reopens
-// by itself, so a server that keeps refusing cannot cause a loop.
 watch(
   () => session.value?.state.value,
   async (state, before) => {
@@ -201,18 +181,12 @@ watch(
   },
 )
 
-// A kept file preview is not the route's node, so its renames leave the route alone.
-// Coming back from the slideshow puts the slug back
 watch([() => session.value?.title.value, () => route.name], () => {
   if (session.value?.nodeId === nodeId.value) {
     void replaceDecorativeSlug(session.value)
   }
 })
 
-/**
- * Shows `next` with its surface in one step, so a surface never renders
- * another document's session, and closes the session it replaces.
- */
 function present(next: DocumentSession | null, nextSurface: Component | null) {
   const previous = session.value
   session.value = next
@@ -220,7 +194,6 @@ function present(next: DocumentSession | null, nextSurface: Component | null) {
   if (previous !== next) previous?.dispose()
 }
 
-// only on a refusal: an offline or failed open says nothing about access
 function forgetNode(node: string) {
   for (const type of documentTypes) {
     type.forgetNode?.(node)

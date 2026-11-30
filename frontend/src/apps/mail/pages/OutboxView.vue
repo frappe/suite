@@ -1,8 +1,7 @@
 <template>
   <div class="flex h-full flex-col">
     <header class="flex items-center justify-between border-b px-3 py-2.5 max-sm:p-0 sm:px-5">
-      <MobileTitleHeader v-if="isMobile" class="min-w-0 flex-1" :title="__('Outbox')" />
-      <!-- -ml-0.5 cancels the crumb's own padding so the title sits on the px-5 axis -->
+      <PhoneTitleHeader v-if="isMobile" class="min-w-0 flex-1" :title="__('Outbox')" />
       <Breadcrumbs v-else :items="[{ label: __('Outbox') }]" class="-ml-0.5" />
       <HeaderActions @reload-mails="refresh()" />
     </header>
@@ -47,7 +46,6 @@
                   v-else-if="column.key === 'status'"
                   class="flex w-full items-center justify-between gap-2"
                 >
-                  <!-- Show failure details when hovering the status badge. -->
                   <Tooltip :text="deliveryErrorTitle(row)" :disabled="!deliveryErrorTitle(row)">
                     <Badge
                       :label="undoStatusLabel(row.undo_status)"
@@ -59,6 +57,7 @@
                       v-if="!row.email_deleted && row.thread_id"
                       variant="ghost"
                       :tooltip="__('Open email')"
+                      :aria-label="__('Open email')"
                       @click.stop.prevent="openEmail(row)"
                     >
                       <template #icon>
@@ -66,9 +65,9 @@
                       </template>
                     </Button>
                     <AdaptiveDropdown :options="rowOptions(row)" align="end">
-                      <Button variant="ghost" @click.stop.prevent>
+                      <Button variant="ghost" :aria-label="__('More')" @click.stop.prevent>
                         <template #icon>
-                          <EllipsisVertical class="text-ink-gray-5 h-4 w-4" />
+                          <Ellipsis class="text-ink-gray-5 h-4 w-4" />
                         </template>
                       </Button>
                     </AdaptiveDropdown>
@@ -78,8 +77,6 @@
             </ListRow>
           </ListRows>
         </ListView>
-        <!-- Outside the ListView: its horizontally scrolling body would center this
-				within the full (off-screen) table width on narrow viewports. -->
         <LoadError
           v-else-if="failed"
           class="h-full"
@@ -104,32 +101,23 @@
       :initial-value="selected?.send_at"
       :save="(sendAt: string) => rescheduleMailSubmit({ send_at: sendAt })"
     />
-    <Dialog v-model:open="showSendNow" v-bind="sendNowOptions" />
-    <Dialog v-model:open="showRetry" v-bind="retryOptions" />
-    <Dialog v-model:open="showCancel" v-bind="cancelOptions" />
+    <AdaptiveDialog v-model:open="showSendNow" v-bind="sendNowOptions" />
+    <AdaptiveDialog v-model:open="showRetry" v-bind="retryOptions" />
+    <AdaptiveDialog v-model:open="showCancel" v-bind="cancelOptions" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { refDebounced, useDebounceFn } from '@vueuse/core'
-import {
-  Badge,
-  Breadcrumbs,
-  Button,
-  Dialog,
-  LoadingIndicator,
-  Tooltip,
-  usePageMeta,
-} from 'frappe-ui'
+import { Badge, Breadcrumbs, Button, LoadingIndicator, Tooltip, usePageMeta } from 'frappe-ui'
 import { ListHeader, ListRow, ListRowItem, ListRows, ListView } from 'frappe-ui/experimental'
-import { EllipsisVertical, Mail } from 'lucide-vue-next'
+import { Ellipsis, Mail } from 'lucide-vue-next'
 import { computed, inject, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api, useInfiniteQuery, useMutation, type InputOf } from '@/api'
 import HeaderActions from '@/apps/mail/components/HeaderActions.vue'
 import LoadError from '@/apps/mail/components/LoadError.vue'
-import MobileTitleHeader from '@/apps/mail/components/mobile/MobileTitleHeader.vue'
 import ScheduleSendModal from '@/apps/mail/components/Modals/ScheduleSendModal.vue'
 import OutboxFilters from '@/apps/mail/components/OutboxFilters.vue'
 import { userStore } from '@/apps/mail/stores/user'
@@ -148,9 +136,11 @@ import {
   type Submission,
   type SubmissionFilters,
 } from '@/apps/mail/utils/submission'
-import AdaptiveDropdown from '@/components/AdaptiveDropdown.vue'
 import { DashboardListSkeleton } from '@/platform/dashboard'
+import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { appPageMeta } from '@/platform/page-meta'
+import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
 import { translate as __ } from '@/platform/translation'
 
 usePageMeta(() => appPageMeta(__('Outbox'), 'Mail'))
@@ -168,8 +158,6 @@ const showSendNow = ref(false)
 const showRetry = ref(false)
 const showCancel = ref(false)
 const filters = reactive(emptySubmissionFilters())
-// The status tabs always narrow the list; only the optional filters make an empty result
-// mean "no matches" rather than "nothing with this status".
 const hasActiveFilters = computed(() => activeSubmissionFilterCount(filters) > 0)
 const input = refDebounced(
   computed(() => ({
@@ -189,7 +177,6 @@ const submissions = useInfiniteQuery(api.mail.scheduled.list, input)
 const rows = computed(() => submissions.rows.map(submissionRow))
 computed(() => submissions.total ?? 0)
 const loadingMore = computed(() => submissions.isFetchingNext)
-// Refused with nothing to show; asking again shows the placeholder until it answers.
 const failed = computed(() => submissions.status === 'error' && !rows.value.length)
 const refetching = computed(
   () => submissions.status === 'pending' || (failed.value && submissions.isFetching),
@@ -205,9 +192,6 @@ const onScroll = useDebounceFn((event: Event) => {
     void submissions.fetchNext().catch(() => {})
 }, 200)
 
-// Kept current the way mailboxes are — a periodic poll (holds release, retries advance, and
-// other clients schedule/cancel without any local signal) plus the new-mail socket (an undo
-// or schedule cancel publishes it).
 const reloadInterval = ref<ReturnType<typeof setInterval>>()
 const onNewMail = () => refresh()
 onMounted(() => {
@@ -246,7 +230,6 @@ const LIST_COLUMNS = [
   },
 ]
 
-// What an empty result means depends on the status tab being viewed.
 const EMPTY_STATES: Record<
   SubmissionFilters['undoStatus'],
   {
@@ -271,8 +254,6 @@ const listOptions = {
   showTooltip: false,
   selectable: false,
   rowHeight: 50,
-  // The row opens the submission's details page; the message itself is behind the
-  // explicit Open-email button instead.
   getRowRoute: (row: Submission) => ({
     name: 'mail-submission',
     params: {
@@ -290,7 +271,6 @@ const emptyState = computed(() =>
     : EMPTY_STATES[filters.undoStatus],
 )
 
-// A held message sits in Sent until delivery, so its thread opens there.
 const openEmail = (row: Submission) => {
   if (!row.thread_id || !store.mailboxIds.sent) return
   router.push({
@@ -303,14 +283,11 @@ const openEmail = (row: Submission) => {
   })
 }
 const rowOptions = (row: Submission) => {
-  // Every handler targets this row: `selected` must be set before dialogs read it
-  // and before the resources build their params.
   const act = (fn: () => void) => () => {
     selected.value = row
     fn()
   }
 
-  // No openEmail here — the list row keeps its explicit Open-email button.
   return submissionActions(row, {
     sendNow: act(() => (showSendNow.value = true)),
     reschedule: act(() => (showReschedule.value = true)),
@@ -334,8 +311,6 @@ const onActionError = (error: unknown) => {
   showRetry.value = false
   showCancel.value = false
   raiseError(error)
-  // The action may have failed because the email already went out; reflect the
-  // reconciled state either way.
   refresh()
 }
 const rescheduleMail = useMutation(api.mail.scheduled.reschedule, {
@@ -419,7 +394,6 @@ async function cancelScheduleSubmit() {
     const data = result
     showCancel.value = false
     refresh()
-    // No message was moved when the email had been deleted — don't point at Drafts.
     if (!data.id) raiseToast(__('Delivery cancelled'), 'success')
     else
       raiseToast(

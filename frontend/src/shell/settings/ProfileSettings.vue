@@ -63,88 +63,45 @@
         <FormControl
           v-model="nameDraft.first_name"
           :label="__('First name')"
+          variant="outline"
           class="w-full"
           autocomplete="given-name"
-          :disabled="updateUser.isPending"
           @blur="saveName"
         />
         <FormControl
           v-model="nameDraft.last_name"
           :label="__('Last name')"
+          variant="outline"
           class="w-full"
           autocomplete="family-name"
-          :disabled="updateUser.isPending"
           @blur="saveName"
         />
       </div>
 
-      <SettingsRow :title="__('Password')" :description="__('Manage password and account access')">
-        <Button :label="__('Update password')" @click="showPasswordDialog = true" />
-      </SettingsRow>
+      <SettingsDialogRow
+        :title="__('Password')"
+        :part-title="__('Change password')"
+        :description="__('Manage password and account access.')"
+        :action="__('Change password')"
+        section="account.profile.password"
+      >
+        <template #default="{ close }">
+          <ChangePasswordForm @saved="close" />
+        </template>
+      </SettingsDialogRow>
     </div>
   </SettingsTabContent>
-
-  <Dialog v-model:open="showPasswordDialog" v-bind="passwordDialogOptions">
-    <template #default>
-      <form class="space-y-4" @submit.prevent>
-        <!-- Capture username here so Chrome doesn't fill profile last name -->
-        <input
-          type="text"
-          name="username"
-          autocomplete="username"
-          tabindex="-1"
-          aria-hidden="true"
-          :value="userId || ''"
-          readonly
-          class="pointer-events-none absolute h-0 w-0 opacity-0"
-        />
-        <FormControl
-          v-model="currentPassword"
-          type="password"
-          name="current-password"
-          autocomplete="current-password"
-          :label="__('Current password')"
-          placeholder="••••••••"
-        />
-        <FormControl
-          v-model="newPassword"
-          type="password"
-          name="new-password"
-          autocomplete="new-password"
-          :label="__('New password')"
-          placeholder="••••••••"
-        />
-        <FormControl
-          v-model="confirmPassword"
-          type="password"
-          name="confirm-password"
-          autocomplete="new-password"
-          :label="__('Confirm new password')"
-          placeholder="••••••••"
-        />
-        <ErrorMessage :message="passwordError" />
-      </form>
-    </template>
-  </Dialog>
 </template>
 
 <script setup lang="ts">
-import {
-  Avatar,
-  Button,
-  Dialog,
-  Dropdown,
-  ErrorMessage,
-  FileUploader,
-  FormControl,
-  SettingsRow,
-  toast,
-} from 'frappe-ui'
-import { computed, reactive, ref, watch } from 'vue'
+import { Avatar, Dropdown, ErrorMessage, FileUploader, FormControl, toast } from 'frappe-ui'
+import { computed, reactive, watch } from 'vue'
 
-import { api, useMutation, useQuery } from '@/api'
+import { api, client, useMutation, useQuery } from '@/api'
 import { useSession } from '@/platform/session'
+import SettingsDialogRow from '@/platform/settings/SettingsDialogRow.vue'
 import { translate as __ } from '@/platform/translation'
+import ChangePasswordForm from '@/shell/settings/ChangePasswordForm.vue'
 import SettingsTabContent from '@/shell/settings/SettingsTabContent.vue'
 import SettingsTabHeader from '@/shell/settings/SettingsTabHeader.vue'
 
@@ -158,17 +115,14 @@ const updateUser = useMutation(api.suite.preferences.update, { silent: true })
 const nameDraft = reactive({ first_name: '', last_name: '' })
 watch(
   () => user.data,
-  (doc) => {
-    if (doc)
-      Object.assign(nameDraft, { first_name: doc.first_name || '', last_name: doc.last_name || '' })
+  (doc, before) => {
+    if (!doc) return
+    for (const field of ['first_name', 'last_name'] as const) {
+      if (!before || nameDraft[field] === (before[field] || '')) nameDraft[field] = doc[field] || ''
+    }
   },
   { immediate: true },
 )
-
-const showPasswordDialog = ref(false)
-const currentPassword = ref('')
-const newPassword = ref('')
-const confirmPassword = ref('')
 
 const displayName = computed(() => {
   const doc = user.data
@@ -180,12 +134,12 @@ const displayName = computed(() => {
 function avatarMenuOptions(openFileSelector: () => void) {
   return [
     {
-      label: __('Change image'),
+      label: __('Change picture'),
       icon: 'lucide-image-up',
       onClick: openFileSelector,
     },
     {
-      label: __('Remove image'),
+      label: __('Remove picture'),
       icon: 'lucide-trash-2',
       onClick: removeAvatar,
     },
@@ -199,8 +153,14 @@ function validateAvatarFile(file: File) {
   }
 }
 
+let savingName = false
+let nameChangedMeanwhile = false
 async function saveName() {
-  if (!user.data || updateUser.isPending) return
+  if (!user.data) return
+  if (savingName) {
+    nameChangedMeanwhile = true
+    return
+  }
 
   const nextFirst = nameDraft.first_name.trim()
   const nextLast = nameDraft.last_name.trim()
@@ -214,15 +174,23 @@ async function saveName() {
   const prevLast = user.data?.last_name || ''
   if (nextFirst === prevFirst && nextLast === prevLast) return
 
+  savingName = true
   try {
-    await updateUser.run({
-      first_name: nextFirst,
-      last_name: nextLast,
-    })
+    await client.mutation(
+      api.suite.preferences.update,
+      { first_name: nextFirst, last_name: nextLast },
+      { silent: true },
+    )
     await session.refresh()
     toast.success(__('Name saved'), { id: AUTOSAVE_TOAST_ID })
   } catch {
     toast.error(__('Could not save name'))
+  } finally {
+    savingName = false
+  }
+  if (nameChangedMeanwhile) {
+    nameChangedMeanwhile = false
+    await saveName()
   }
 }
 
@@ -247,45 +215,4 @@ async function removeAvatar() {
     toast.error(__('Could not remove profile picture'))
   }
 }
-
-const passwordError = computed(() => {
-  if (confirmPassword.value && confirmPassword.value !== newPassword.value)
-    return __('Passwords do not match')
-  const error: unknown = updatePassword.error
-  return error instanceof Error ? error : undefined
-})
-
-const passwordDialogOptions = computed(() => ({
-  title: __('Change password'),
-  actions: [
-    {
-      label: __('Confirm'),
-      variant: 'solid' as const,
-      onClick: () => changePassword(),
-      disabled:
-        !(currentPassword.value.length && newPassword.value.length) ||
-        confirmPassword.value !== newPassword.value,
-      loading: updatePassword.isPending,
-    },
-  ],
-}))
-
-const updatePassword = useMutation(api.suite.account.changePassword)
-async function changePassword() {
-  await updatePassword.run({
-    old_password: currentPassword.value,
-    new_password: newPassword.value,
-  })
-  showPasswordDialog.value = false
-  toast.success(__('Password updated'))
-}
-
-watch(showPasswordDialog, (open) => {
-  if (!open) {
-    currentPassword.value = ''
-    newPassword.value = ''
-    confirmPassword.value = ''
-    updatePassword.reset()
-  }
-})
 </script>

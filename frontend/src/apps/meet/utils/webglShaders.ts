@@ -16,7 +16,6 @@ interface FrameTextureCache {
   blurFbo: WebGLFramebuffer | null
 }
 
-// WebGL shader management for background effects
 const SHADERS = {
   vertex: `
     attribute vec2 a_position;
@@ -253,7 +252,6 @@ export class WebGLManager {
   private flippedPositionBuffer: WebGLBuffer | null = null
   private texCoordBuffer: WebGLBuffer | null = null
 
-  // Cached locations for blur program
   private texCoordLocation = -1
   private resolutionLocation: WebGLUniformLocation | null = null
   private directionLocation: WebGLUniformLocation | null = null
@@ -261,7 +259,6 @@ export class WebGLManager {
   private imageLocation: WebGLUniformLocation | null = null
   private maskLocation: WebGLUniformLocation | null = null
 
-  // cache lightwrap program (compiled once, reused every frame)
   private lightWrapProgram: WebGLProgram | null = null
   private lightWrapTexCoordLocation = -1
   private lightWrapResolutionLocation: WebGLUniformLocation | null = null
@@ -269,7 +266,6 @@ export class WebGLManager {
   private lightWrapMaskLocation: WebGLUniformLocation | null = null
   private lightWrapBackgroundLocation: WebGLUniformLocation | null = null
 
-  // cache mask blur program (compiled once, reused every frame for virtual bg)
   private maskBlurProgram: WebGLProgram | null = null
   private maskBlurTexCoordLocation = -1
   private maskBlurResolutionLocation: WebGLUniformLocation | null = null
@@ -277,7 +273,6 @@ export class WebGLManager {
   private maskBlurSigmaLocation: WebGLUniformLocation | null = null
   private maskBlurMaskLocation: WebGLUniformLocation | null = null
 
-  // Cached FBO ping-pong pair for mask blur — reused every frame, recreated on resize
   private maskBlurCache: MaskBlurCache = {
     width: 0,
     height: 0,
@@ -320,7 +315,6 @@ export class WebGLManager {
       throw new WebGLError('Failed to create shader program')
     }
 
-    // Cache locations
     this.texCoordLocation = this.gl.getAttribLocation(this.program, 'a_texCoord')
     this.resolutionLocation = this.gl.getUniformLocation(this.program, 'u_resolution')
     this.directionLocation = this.gl.getUniformLocation(this.program, 'u_direction')
@@ -328,12 +322,10 @@ export class WebGLManager {
     this.imageLocation = this.gl.getUniformLocation(this.program, 'u_image')
     this.maskLocation = this.gl.getUniformLocation(this.program, 'u_mask')
 
-    // reusable buffers for perf
     this.positionBuffer = this.gl.createBuffer()
     this.flippedPositionBuffer = this.gl.createBuffer()
     this.texCoordBuffer = this.gl.createBuffer()
 
-    // Setup position buffer with quad vertices
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.positionBuffer)
     this.gl.bufferData(
       this.gl.ARRAY_BUFFER,
@@ -347,7 +339,6 @@ export class WebGLManager {
       this.gl.STATIC_DRAW,
     )
 
-    // Setup texture coordinate buffer
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.texCoordBuffer)
     this.gl.bufferData(
       this.gl.ARRAY_BUFFER,
@@ -446,7 +437,6 @@ export class WebGLManager {
     this.gl.attachShader(program, vertexShader)
     this.gl.attachShader(program, fragmentShader)
 
-    // Explicitly bind position attribute to location 0 to avoid WebGL warnings
     this.gl.bindAttribLocation(program, 0, 'a_position')
 
     this.gl.linkProgram(program)
@@ -509,9 +499,7 @@ export class WebGLManager {
 
     this.gl.useProgram(this.program)
 
-    // Set up attributes
-    // Position attribute is bound to location 0
-    const positionLocation = 0 // a_position is bound to location 0
+    const positionLocation = 0
     this.gl.enableVertexAttribArray(positionLocation)
     this.gl.bindBuffer(
       this.gl.ARRAY_BUFFER,
@@ -523,17 +511,14 @@ export class WebGLManager {
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.texCoordBuffer)
     this.gl.vertexAttribPointer(this.texCoordLocation, 2, this.gl.FLOAT, false, 0, 0)
 
-    // Set uniforms
     this.gl.uniform2f(this.resolutionLocation, width, height)
     this.gl.uniform2f(this.directionLocation, direction[0], direction[1])
     this.gl.uniform1f(this.sigmaLocation, sigma)
 
-    // Bind image texture to unit 0
     this.gl.activeTexture(this.gl.TEXTURE0)
     this.gl.bindTexture(this.gl.TEXTURE_2D, texture)
     this.gl.uniform1i(this.imageLocation, 0)
 
-    // Bind mask texture to unit 1
     this.gl.activeTexture(this.gl.TEXTURE1)
     this.gl.bindTexture(this.gl.TEXTURE_2D, maskTexture)
     this.gl.uniform1i(this.maskLocation, 1)
@@ -788,7 +773,6 @@ export class WebGLManager {
     return this.renderBlur(blur, maskTexture, width, height, sigma, [0, 1])
   }
 
-  // used to apply the light wrap effect on the source image using the mask and background image
   applyLightWrap(
     source: HTMLCanvasElement,
     mask: TexImageSource,
@@ -840,7 +824,7 @@ export class WebGLManager {
 
     this.gl.useProgram(this.lightWrapProgram)
 
-    const positionLocation = 0 // a_position is bound to location 0
+    const positionLocation = 0
     this.gl.enableVertexAttribArray(positionLocation)
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.positionBuffer)
     this.gl.vertexAttribPointer(positionLocation, 2, this.gl.FLOAT, false, 0, 0)

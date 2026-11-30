@@ -31,7 +31,6 @@ describe('collectMediaSources', () => {
   })
 })
 
-// the urls a /d/<node> page requested to start on 8026 (DESIGN-slides-offline §3)
 describe('startupUrls', () => {
   const PRESENTATION = '/api/method/suite.slides.doctype.presentation.presentation'
   const opening = [
@@ -39,7 +38,6 @@ describe('startupUrls', () => {
     '/api/suite/drive/nodes/n1/media',
   ]
 
-  // the account, preferences and translations are the user's, not the presentation's
   it('lists the presentation read and the drive reads the page starts with', () => {
     expect(startupUrls('n1', 'p1', { readonly: false, composite: false })).toEqual([
       `${PRESENTATION}.get_public_presentation?name=p1`,

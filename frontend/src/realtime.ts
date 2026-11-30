@@ -18,11 +18,6 @@ const socketUrl = () => {
   return `${protocol}://${host}${port}/${siteName}`
 }
 
-/**
- * One way to reach the site's socket.io server, shared by every app's socket
- * module — they each keep their own options (meet insists on websocket-first,
- * for one), but the URL arithmetic lives once.
- */
 export function createSiteSocket(options: Parameters<typeof io>[1] = {}): Socket {
   return io(socketUrl(), {
     withCredentials: true,

@@ -9,7 +9,6 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Spinner')),
 }))
 
-// A three-page PDF. Drawing a page records its number.
 const pdf = vi.hoisted(() => {
   const drawn: number[] = []
   const page = (number: number) => ({
@@ -28,7 +27,6 @@ const pdf = vi.hoisted(() => {
 })
 vi.mock('@/platform/pdf', () => ({ pdfjs: { getDocument: pdf.getDocument } }))
 
-/** Every page is on screen at once. */
 class ShownObserver {
   constructor(private readonly callback: IntersectionObserverCallback) {}
   observe(target: Element) {

@@ -2,18 +2,16 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { failRequest, MOBILE_VIEWPORT, patchAccount } from "../../helpers/shell";
 
-/**
- * Stage 4 (spec section 12): one settings list, shown as a dialog on desktop
- * and as a drill-in on phone. The journeys give the account jmap and System
- * Manager through the account answer, so every heading shows.
- */
-
 const FIRST_TABS = [
 	{ heading: "Account", tab: "Profile" },
-	{ heading: "Drive", tab: "Storage" },
-	{ heading: "Mail", tab: "Credentials" },
+	{ heading: "Drive", tab: "External access" },
+	{ heading: "Mail", tab: "Layout" },
 	{ heading: "Calendar", tab: "Calendars" },
 ];
+
+const PHONE_FIRST_TABS = FIRST_TABS.map((first) =>
+	first.heading === "Mail" ? { heading: "Mail", tab: "Incoming" } : first,
+);
 
 const SETTINGS_SECTION = "section[aria-label]:has(> div > button)";
 
@@ -29,7 +27,6 @@ const PLAIN_ACCOUNT = {
 	capabilities: { jmap: false, systemManager: false },
 };
 
-/** The rail's gear is the one desktop entry to Settings. */
 async function openSettingsFromRail(page: Page) {
 	await page.getByRole("button", { name: "Settings", exact: true }).first().click();
 	const settings = page.getByRole("dialog", { name: "Settings" });
@@ -37,10 +34,6 @@ async function openSettingsFromRail(page: Page) {
 	return settings;
 }
 
-/**
- * Component modules the page fetched, by source file name. The dev server
- * serves `Name.vue`; a production build serves the lazy chunk `Name-<hash>.js`.
- */
 function trackModules(page: Page): Set<string> {
 	const served = new Set<string>();
 	page.on("request", (request) => {
@@ -58,8 +51,9 @@ test.describe("desktop", () => {
 		await page.goto("/home");
 		const settings = await openSettingsFromRail(page);
 
-		// The sidebar's group labels, in heading order.
-		const headings = settings.getByRole("tablist").locator(":scope > div > div > div:first-child:not([role='tab'])");
+		const headings = settings
+			.getByRole("tablist")
+			.locator(":scope > div > div:not(:has(input)) > div:first-child:not([role='tab'])");
 		await expect(headings).toHaveText(FIRST_TABS.map(({ heading }) => heading));
 
 		for (const { tab } of FIRST_TABS) {
@@ -78,8 +72,8 @@ test.describe("desktop", () => {
 
 		for (const body of [
 			"PreferencesSettings.vue",
-			"StatisticsSettings.vue",
-			"CredentialsSettings.vue",
+			"StorageSettings.vue",
+			"MailGeneralSettings.vue",
 			"CalendarsSettings.vue",
 		]) {
 			expect(served.has(body), `${body} before its click`).toBe(false);
@@ -87,18 +81,19 @@ test.describe("desktop", () => {
 
 		await settings.getByRole("tab", { name: "Storage" }).click();
 		await expect(settings.getByRole("tabpanel").getByRole("heading", { name: "Storage" })).toBeVisible();
-		expect(served.has("StatisticsSettings.vue")).toBe(true);
+		expect(served.has("StorageSettings.vue")).toBe(true);
 		expect(served.has("PreferencesSettings.vue")).toBe(false);
 	});
 
-	test("a system manager's account menu offers Open Desk, and no Settings or Upgrade plan", async ({ page }) => {
+	test("a system manager's account menu offers no Open Desk, Settings or Upgrade plan", async ({ page }) => {
 		await patchAccount(page, FULL_ACCOUNT);
 		await page.goto("/home");
 		await page.getByRole("button", { name: "Account", exact: true }).click();
 
 		const menu = page.getByRole("menu");
 		await expect(menu.getByText("Administrator").first()).toBeVisible();
-		await expect(menu.getByRole("menuitem", { name: "Open Desk" })).toHaveAttribute("href", "/app");
+		await expect(menu.getByRole("menuitem", { name: "Log out" })).toBeVisible();
+		await expect(menu.getByRole("menuitem", { name: "Open Desk" })).toHaveCount(0);
 		await expect(menu.getByRole("menuitem", { name: "Settings" })).toHaveCount(0);
 		await expect(menu.getByRole("menuitem", { name: "Upgrade plan" })).toHaveCount(0);
 	});
@@ -124,7 +119,6 @@ test.describe("desktop", () => {
 
 const USAGE = "**/api/suite/drive/roots/*/usage*";
 
-/** Answer the usage route with the real answer, some fields replaced, once `release` runs. */
 async function holdUsage(page: Page, breakdown: Record<string, unknown>) {
 	let release = () => {};
 	const released = new Promise<void>((resolve) => (release = resolve));
@@ -146,7 +140,6 @@ async function holdUsage(page: Page, breakdown: Record<string, unknown>) {
 	return release;
 }
 
-// Sizes are whole KB in base 1024, as Drive counts them.
 const FILLED = {
 	by_type: [
 		{ type: "PDF", bytes: 900 * 1024 },
@@ -173,7 +166,7 @@ for (const phone of [false, true]) {
 			await page.getByRole("navigation", { name: "Account" }).getByRole("button", { name: "Settings" }).click();
 			const settings = page.getByRole("dialog", { name: "Settings" });
 			await settings
-				.getByRole("region", { name: "Drive", exact: true })
+				.getByRole("region", { name: "Account", exact: true })
 				.getByRole("button", { name: "Storage", exact: true })
 				.click();
 			return settings.getByRole("region", { name: "Storage", exact: true });
@@ -219,7 +212,7 @@ for (const phone of [false, true]) {
 			await expect(
 				panel.getByText("No active files. Files in the trash and their versions still count towards storage."),
 			).toBeVisible();
-			await expect(panel.getByText("No files", { exact: true })).toBeVisible();
+			await expect(panel.getByText("No files yet", { exact: true })).toBeVisible();
 			await expect(panel.getByText("4 KB used")).toBeVisible();
 		});
 	});
@@ -241,7 +234,7 @@ test.describe("phone", () => {
 		await page.goto("/home");
 		const settings = await openDrillIn(page);
 
-		for (const { heading, tab } of FIRST_TABS) {
+		for (const { heading, tab } of PHONE_FIRST_TABS) {
 			const section = settings.getByRole("region", { name: heading, exact: true });
 			await section.getByRole("button", { name: tab, exact: true }).click();
 			const tabPage = settings.getByRole("region", { name: tab, exact: true });
@@ -279,7 +272,6 @@ test.describe("phone", () => {
 			await page.keyboard.press("Tab");
 			expect(await settings.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true);
 		}
-		// Hidden from assistive technology: the page's heading has no role while Settings is open.
 		await expect(page.getByRole("heading", { name: "Home", level: 1 })).toHaveCount(0);
 	});
 
@@ -288,13 +280,11 @@ test.describe("phone", () => {
 		await page.goto("/home");
 		const settings = await openDrillIn(page);
 
-		// Close with Back, then step Forward onto the closed open's entry.
 		await page.goBack();
 		await expect(settings).toBeHidden();
 		await page.goForward();
 		await expect(settings).toBeHidden();
 
-		// A new open, then Back onto the earlier open's entry: Settings closes.
 		await openDrillIn(page);
 		await page.goBack();
 		await expect(settings).toBeHidden();
@@ -304,27 +294,23 @@ test.describe("phone", () => {
 		test.skip(!process.env.E2E_MAIL, "needs a mail server");
 		await patchAccount(page, FULL_ACCOUNT);
 		await page.goto("/mail");
-		// Mail's own tab bar.
 		await page.getByRole("button", { name: /Profile$/ }).click();
 		await expect(page).toHaveURL(/\/profile$/);
 
-		// A settings heading: a named section holding its rows.
 		const profileSections = page.locator(SETTINGS_SECTION);
 		const mail = page.getByRole("region", { name: "Mail", exact: true });
-		for (const tab of ["Credentials", "Automation", "Import", "Export"]) {
+		for (const tab of ["General", "Inbox", "Sending", "Import and export", "Advanced"]) {
 			await expect(mail.getByRole("button", { name: tab, exact: true })).toBeVisible();
 		}
 		const profileHeadings = await profileSections.evaluateAll((sections) =>
 			sections.map((section) => section.getAttribute("aria-label")),
 		);
 
-		// A row opens its tab in Settings.
-		await mail.getByRole("button", { name: "Credentials", exact: true }).click();
+		await mail.getByRole("button", { name: "General", exact: true }).click();
 		const settings = page.getByRole("dialog", { name: "Settings" });
-		const tabPage = settings.getByRole("region", { name: "Credentials", exact: true });
-		await expect(tabPage.getByRole("heading", { name: "Credentials", exact: true })).toBeVisible();
+		const tabPage = settings.getByRole("region", { name: "General", exact: true });
+		await expect(tabPage.getByRole("heading", { name: "General", exact: true })).toBeVisible();
 
-		// Back shows the Settings list: the same headings as the Profile page.
 		await page.goBack();
 		await expect(tabPage).toBeHidden();
 		const listHeadings = await settings

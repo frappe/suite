@@ -16,7 +16,6 @@ import {
 const require = createRequire(import.meta.url)
 initSync({ module: fs.readFileSync(require.resolve('@ironcalc/wasm/wasm_bg.wasm')) })
 
-// A Worker stand-in running the real IronCalc host (as in core/client.test.js).
 function fakePort() {
   const host = createWorkerHost()
   const port = {
@@ -28,8 +27,6 @@ function fakePort() {
   return port
 }
 
-// What develop saved in sheets_data.sheet: the packed v2 shape from
-// utils/sheet-codec.ts (row index → values by column, 0-based).
 const DEVELOP_BODY = {
   v: 2,
   current: 'Costs',
@@ -87,7 +84,6 @@ describe('legacy sheet: the develop editor body → IronCalc', () => {
       '1550.5',
       '3101',
     ])
-    // A formula reading another sheet sees that sheet's converted value.
     expect(await shown(client, 'Costs', ['A1', 'C1', 'D1'])).toEqual(['1550.5', 'TRUE', '12%'])
     const inputs = await client.readCells({
       sheet: 'Budget',
@@ -126,8 +122,6 @@ describe('legacy sheet: the develop editor body → IronCalc', () => {
   })
 
   it('keeps the leading zeros and + the develop editor showed', async () => {
-    // Develop showed what was typed; IronCalc would read these as numbers and
-    // show 7, 12.5 and 9.19877E+11. IDs, PIN codes and phone numbers look like this.
     const { client } = await convert({
       sheets: {
         Sheet1: {
@@ -207,7 +201,6 @@ describe('legacy sheet: the develop editor body → IronCalc', () => {
     const client = await createWorkbookClient({ port: fakePort() })
     const plan = planLegacySheet({ sheets: { Sheet1: { A1: 'x' } } })
     if (!plan) throw new Error('no plan')
-    // A command IronCalc refuses inside the batch rolls the whole batch back.
     const batch = plan.commands[0]
     if (batch?.type !== 'batch') throw new Error('no batch')
     batch.payload.commands.push({

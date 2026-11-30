@@ -221,8 +221,6 @@ class SlidePreimageJournal:
                 file.flush()
                 os.fsync(file.fileno())
             try:
-                # A hard link publishes the complete file atomically. Unlike
-                # os.replace, it cannot overwrite a concurrent transition.
                 os.link(temp, path)
             except FileExistsError:
                 return self._reuse_existing(path, transition)
@@ -343,8 +341,6 @@ class SlidePreimageJournal:
             raise JournalConflictError(
                 f"transition {expected.transition_hash} already contains different data"
             )
-        # A prior run can stop after publication but before the directory
-        # fsync. Repeat both barriers before the caller updates SQL.
         _sync_file(path)
         _sync_directory(path.parent)
         return actual

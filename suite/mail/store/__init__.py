@@ -15,14 +15,10 @@ from suite.store.blob_store import BlobStore
 from suite.store.data_store import DataStore
 from suite.utils import enqueue_job, user_context
 
-# Root namespace segment under which all of mail's stores live, e.g. ``mail/<account>``.
-# Destroying this segment clears every mail store while leaving other apps' stores intact.
 MAIL_NAMESPACE = "mail"
 
-# Cached records processed per index write while rebuilding, bounding memory and commit size.
 _REBUILD_BATCH_SIZE = 500
 
-# Accounts rebuilt per long-queue job when rebuilding every account's index.
 _ACCOUNTS_PER_REBUILD_BATCH = 25
 
 
@@ -34,6 +30,8 @@ class Entity(Enum):
     IDENTITY = "identity"
     MAILBOX = "mailbox"
     EMAIL = "email"
+    EMAIL_ACCESS = "email_access"
+    EVICTED_EMAIL = "evicted_email"
 
     PARTICIPANT_IDENTITY = "participant_identity"
     CALENDAR = "calendar"
@@ -148,7 +146,6 @@ def rebuild_email_address_index(account: str, in_background: bool = True) -> Non
         )
         return
 
-    # Imported lazily: these modules import this package, so a top-level import would be circular.
     from suite.mail.doctype.contact_card.contact_card import _contact_addresses
     from suite.mail.doctype.mail_message.mail_message import _message_addresses
     from suite.mail.doctype.user_account.user_account import get_enabled_account_user
@@ -157,9 +154,6 @@ def rebuild_email_address_index(account: str, in_background: bool = True) -> Non
     index = get_email_address_index(account)
     store = get_data_store(account)
 
-    # Read the account's addresses as a user who can connect: a job runs as Administrator, which
-    # resolves the account to its owner, who may be disabled. With no such user nobody can open the
-    # account, so its recipients are left undated; a later rebuild dates them.
     own_addresses = set()
     if user := get_enabled_account_user(account):
         with user_context(user):

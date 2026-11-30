@@ -38,21 +38,16 @@ const startCrop = async (element) => {
   if (!element || element.type != 'image' || element.locked) return
 
   ensureExplicitHeight(element)
-  // without a height the frame-aspect math below is NaN
   if (!element.height) return
 
-  // a primed shape draw must not arm through the mode
   pendingShapeType.value = null
 
   let crop = element.crop
   if (!crop) {
-    // an uncropped image renders object-cover, so seed the draft from that
-    // rect: for a placeholder it differs from the full rect, and nothing jumps
     const inset = getBorderInset(element)
     const frameAspect = (element.width - 2 * inset) / (element.height - 2 * inset)
     const naturalAspect = await probeNaturalAspect(element)
     if (naturalAspect == null) return
-    // the load may outlive a deletion, slide switch, or selection change
     if (activeElement.value?.id != element.id) return
     crop = getCoverCrop(naturalAspect, frameAspect)
   }
@@ -63,7 +58,6 @@ const startCrop = async (element) => {
 }
 
 const cancelCrop = () => {
-  // drop the session's uncommitted frame offset; out of mode it belongs to a normal drag
   if (inCropMode.value) resetInteractionOffset()
 
   cropElementId.value = null
@@ -80,10 +74,8 @@ const commitCrop = () => {
   const element = cropElement.value
   if (!element) return cancelCrop()
 
-  // a full rect commits as absent: that is the canonical uncropped state
   const newCrop = isFullRect(draftCrop.value) ? undefined : draftCrop.value
 
-  // an untouched session must not add a do-nothing undo step
   if (cropsEqual(draftCrop.value, initialCrop.value)) return cancelCrop()
   if (cropsEqual(element.crop, newCrop)) return cancelCrop()
 
@@ -99,15 +91,12 @@ const commitCrop = () => {
   cancelCrop()
 }
 
-// clear the crop and give the frame back its natural aspect, in one undo step
 const resetImageCrop = async (element) => {
   if (!element?.crop) return
 
   const naturalAspect = await probeNaturalAspect(element)
   if (naturalAspect == null) return
 
-  // the load may outlive a slide switch or the element itself, and older
-  // presentations repeat one layout's element ids across slides
   const slide = slides.value.find((s) => s.elements.includes(element))
   if (!slide) return
 

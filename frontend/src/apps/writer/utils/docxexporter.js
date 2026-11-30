@@ -36,15 +36,11 @@ const IMG_SPACE_AFTER = 240
 const HYPERLINK_COLOR = '0563C1'
 const CODE_FONT = 'Courier New'
 
-// A4/Letter-safe 1in margins on all sides; usable content area in twips/px.
 const PAGE_MARGIN_TWIPS = convertInchesToTwip(1)
 const PAGE_WIDTH_TWIPS = convertInchesToTwip(8.5)
 const CONTENT_WIDTH_TWIPS = PAGE_WIDTH_TWIPS - 2 * PAGE_MARGIN_TWIPS
-const CONTENT_WIDTH_PX = Math.floor(CONTENT_WIDTH_TWIPS / 15) // 1px = 15 twips
+const CONTENT_WIDTH_PX = Math.floor(CONTENT_WIDTH_TWIPS / 15)
 
-// Mirrors the app's named-color palette (frappe-ui
-// molecules/editor/extensions/shared/color-palette.ts) since the exporter
-// parses detached HTML with no stylesheet, so CSS vars never resolve.
 const COLOR_MAP = {
   'var(--prose-color-red)': 'DC2626',
   'var(--prose-color-orange)': 'EA580C',
@@ -62,7 +58,6 @@ const COLOR_MAP = {
   'var(--ink-gray-3)': 'C7C7C7',
 }
 
-// Table-cell / mark highlight fills (frappe-ui highlight palette, ~100 tint).
 const HIGHLIGHT_COLOR_MAP = {
   'var(--prose-highlight-red)': 'FECACA',
   'var(--prose-highlight-orange)': 'FED7AA',
@@ -112,8 +107,6 @@ const ALIGN_MAP = {
 
 const HEADING_SIZES = { h1: 40, h2: 36, h3: 32, h4: 28, h5: 26, h6: 24 }
 
-// Block-level tags a generic wrapper (tab/div/section from pasted or future
-// nodes) might contain; anything else is treated as an inline-only leaf.
 const BLOCK_TAGS = new Set([
   'DIV',
   'P',
@@ -196,7 +189,6 @@ export function resolveHref(href) {
   }
 }
 
-// The formats Word embeds, by their leading bytes. docx needs the format named.
 const IMAGE_SIGNATURES = [
   ['png', [0x89, 0x50, 0x4e, 0x47]],
   ['jpg', [0xff, 0xd8, 0xff]],
@@ -211,14 +203,8 @@ export function imageType(data) {
   return match ? match[0] : null
 }
 
-/**
- * The picture `img` shows as ImageRun options, fetched through the caller's
- * `fetchPicture` so a share link's credentials reach Drive. Throws for a
- * refused fetch or a format Word cannot embed.
- */
 async function imageFromElement(img, ctx) {
   const res = await ctx.fetchPicture(img)
-  // A refused picture answers an error page, which is not image data.
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
   const data = new Uint8Array(await res.arrayBuffer())
   const type = imageType(data)
@@ -226,7 +212,6 @@ async function imageFromElement(img, ctx) {
   return { data, type }
 }
 
-/** Natural size from the img's width/height attrs, scaled down to fit maxWidthPx. */
 export function fitImageSize(el, maxWidthPx) {
   let width = parseFloat(el.getAttribute('width') || '560')
   let height = parseFloat(el.getAttribute('height') || '315')
@@ -240,13 +225,6 @@ export function fitImageSize(el, maxWidthPx) {
   return { width, height }
 }
 
-/**
- * Every inline (text-level) node the editor can emit, turned into docx
- * ParagraphChild instances. Handles nested marks (bold/italic/color/etc.),
- * links (wrapped as ExternalHyperlink), inline code, highlights, and inline
- * images — all of which can appear inside a run of text, not just as direct
- * block children.
- */
 async function inlineToRuns(node, inherited = {}, ctx) {
   if (node.nodeType === Node.TEXT_NODE) {
     return [new TextRun({ ...inherited, text: node.nodeValue || '' })]
@@ -349,8 +327,6 @@ async function inlineToRunsChildren(node, style, ctx) {
   return runs
 }
 
-// Mirror what the editor renders: spacing comes from the document settings, and
-// a paragraph's own inline style wins over them.
 export function paragraphSpacing(el, defaults) {
   const style = el?.style || {}
   return {
@@ -365,12 +341,6 @@ function emptyParagraph(ctx) {
   return new Paragraph({ children: [new TextRun({ text: '', font: ctx.defaultFont })] })
 }
 
-/**
- * A paragraph that consists of nothing but a single image gets the editor's
- * "block image" treatment (centered/aligned, or floated with text wrap);
- * anything else is built from inline runs (which may themselves contain
- * inline images, links, etc).
- */
 async function paragraphFromP(p, ctx, baseStyle = {}) {
   const solo =
     p.childNodes.length === 1 &&
@@ -448,29 +418,12 @@ export function buildListLevels(reference, kind, defaultFont) {
   return { reference, levels }
 }
 
-/**
- * A fresh, collision-free numbering reference name — no shared counter
- * needed. `crypto.randomUUID()` requires a secure context (HTTPS) and is
- * `undefined` on plain HTTP, which self-hosted instances commonly run on;
- * `crypto.getRandomValues()` has no such restriction and is the fallback.
- */
 function uniqueListRef(kind) {
   return `${kind}-${randomId()}`
 }
 
 export { randomId }
 
-/**
- * Each top-level <ul>/<ol> gets its own numbering reference (two separate
- * lists must not share a running counter), and nested <ul>/<ol> inside an
- * <li> recurse at the next indent level instead of collapsing into the
- * parent bullet's paragraph.
- *
- * Returns { paragraphs, numberingConfigs } rather than mutating ctx: the
- * numbering config for a list only exists where its <ul>/<ol> was found, so
- * it's returned alongside the paragraphs and merged by the caller instead of
- * being pushed into shared state mid-traversal.
- */
 async function processListNode(el, ctx, level = 0) {
   const tag = el.tagName.toLowerCase()
   const isTask = tag === 'ul' && el.getAttribute('data-type') === 'taskList'
@@ -603,7 +556,6 @@ async function paragraphsFromBlockquote(el, ctx) {
   return paras
 }
 
-/** <pre><code> content is one text blob with literal newlines — Word needs an explicit break per line. */
 function paragraphFromCodeBlock(el, _ctx) {
   const codeEl = el.querySelector(':scope > code') || el
   const lines = (codeEl.textContent || '').split('\n')
@@ -684,7 +636,6 @@ function blockForIframe(el, ctx) {
   })
 }
 
-/** Block-level (own-line) image: centered/aligned, or floated with text wrap. */
 async function imageParagraph(el, ctx) {
   const src = el.getAttribute('src')
   if (!src) return null
@@ -754,7 +705,6 @@ async function imageParagraph(el, ctx) {
   })
 }
 
-/** Multiple images grouped into a gallery: laid out as a borderless N-column grid. */
 async function blocksForImageGroup(el, ctx) {
   const cols = Math.min(6, Math.max(1, parseInt(el.getAttribute('data-columns') || '2', 10) || 2))
   const imgs = Array.from(el.querySelectorAll(':scope > img'))
@@ -831,7 +781,6 @@ export function countCols(tr) {
   return c
 }
 
-/** Distributes column widths from the table's resized colwidth attrs when every column reports one, else splits evenly. */
 export function computeColumnWidths(trs, totalCols, tableWidthDxa) {
   const widthsPx = new Array(totalCols).fill(null)
   trs.forEach((tr) => {
@@ -861,17 +810,6 @@ export function computeColumnWidths(trs, totalCols, tableWidthDxa) {
   return new Array(totalCols).fill(colWidth)
 }
 
-/**
- * docx's Table constructor auto-inserts the vertical-merge continuation
- * cells for any cell declaring rowSpan, so we only need to emit the cells
- * that are actually present in the source HTML (rowspan-covered cells are
- * already absent from later rows there too) with their real colSpan/rowSpan.
- *
- * Returns { table, numberingConfigs }: a <ul>/<ol> inside a cell needs its
- * numbering config threaded up to the document level the same way a
- * top-level list's does (see `processListNode`), so it isn't dropped just
- * because it's nested inside a cell rather than a block.
- */
 async function tableFromTABLE(tbl, ctx) {
   const borderColor = COLOR_MAP['var(--outline-gray-2)']
   const headerFill = COLOR_MAP['var(--surface-gray-2)']
@@ -956,20 +894,6 @@ async function tableFromTABLE(tbl, ctx) {
   return { table, numberingConfigs }
 }
 
-/**
- * Recursively turns a node list into docx block children. Handles a stray
- * tab wrapper div (`<div data-tab-id>` — present when the editor emits a
- * single tab's content, e.g. the "current tab only" export) by unwrapping
- * it, plus image galleries, page breaks, dividers, and a generic-container
- * fallback so nothing silently collapses into one mangled paragraph.
- * Multi-tab heading/page-break separation is handled by the caller in
- * `downloadDocxFromHtml`, not here — see that function for why.
- *
- * Returns { blocks, numberingConfigs }: list numbering configs are
- * discovered only where a <ul>/<ol> is found, so each recursive call
- * returns its own and the caller merges them, rather than every call
- * reaching into a shared, mutated collection.
- */
 async function blocksFromNodes(nodeList, ctx) {
   const out = []
   const numberingConfigs = []
@@ -1027,7 +951,6 @@ async function blocksFromNodes(nodeList, ctx) {
   return { blocks: out, numberingConfigs }
 }
 
-/** Without a caller's fetch, a picture is taken from its `src` as the browser would. */
 const fetchBySrc = (img) => fetch(img.getAttribute('src'))
 
 export async function downloadDocxFromHtml(
@@ -1079,10 +1002,6 @@ export async function downloadDocxFromHtml(
     fetchPicture,
   }
 
-  // Exporting every tab: build each tab's heading + content as one unit, in
-  // an explicit indexed loop, then concatenate in order. This — rather than
-  // a shared counter mutated mid-recursion — is what keeps tab numbering and
-  // page-break placement correct regardless of traversal order.
   let children
   let numberingConfigs
   if (topTabs.length > 1) {

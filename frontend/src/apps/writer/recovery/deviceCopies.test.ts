@@ -46,7 +46,6 @@ function put(db: IDBDatabase, storeName: string, value: unknown, key?: string) {
   })
 }
 
-// y-indexeddb's layout: database `fdoc-<id>`, updates in an auto-numbered `updates` store
 async function writeOldYjsStore(id: string, words: string) {
   const doc = new yjs.Doc()
   const paragraph = new yjs.XmlElement('paragraph')
@@ -58,13 +57,11 @@ async function writeOldYjsStore(id: string, words: string) {
   await put(db, 'updates', yjs.encodeStateAsUpdate(doc))
 }
 
-// NonCollabEditor's layout: the `Writer` database, one draft per Drive file name
 async function writeOldDraft(id: string, html: string) {
   const db = await openDatabase('Writer', (created) => created.createObjectStore('content'))
   await put(db, 'content', { val: html, saved: new Date() }, id)
 }
 
-// A body the row saved, and the old store's bytes: that body, plus `extra` typed after it
 function oldBodyAndStore(words: string, extra = '') {
   const doc = new yjs.Doc()
   const paragraph = new yjs.XmlElement('paragraph')
@@ -91,7 +88,6 @@ async function writeDraftSavedAt(id: string, html: string, saved: Date) {
   await put(db, 'content', { val: html, saved }, id)
 }
 
-// The browser's lock manager for one name at a time: a request waits for the one before it
 function queuedLocks() {
   const last = new Map<string, Promise<unknown>>()
   return {
@@ -106,9 +102,7 @@ function queuedLocks() {
 async function afterPrevious(previous: Promise<unknown> | undefined, hold: () => Promise<unknown>) {
   try {
     await previous
-  } catch {
-    // A request that failed still lets the next one in
-  }
+  } catch {}
 
   return hold()
 }

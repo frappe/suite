@@ -1,13 +1,3 @@
-// The view state of one open sheet: everything about how it looks that isn't
-// a cell's content. Column widths, row heights, scroll, freeze, hidden rows and
-// columns, sheet size, zoom, and the selection.
-//
-// Canvas modules read it live (geometry walks `colW` on every paint) and change
-// it only through the setters here. `serialize()` is the `view` slice of the
-// save payload; the selection is per-user and is never part of it.
-//
-// Rows and columns are 0-based.
-
 export interface Cell {
   r: number
   c: number
@@ -15,14 +5,12 @@ export interface Cell {
 
 export type SelMode = 'cell' | 'col' | 'row' | 'all'
 
-/** Anchor = the active cell; head = the opposite corner; mode widens the range. */
 export interface SelectionState {
   anchor: Cell
   head: Cell
   mode: SelMode
 }
 
-/** What a sheet saves about its view. */
 export interface ViewSnapshot {
   colW: { [col: number]: number }
   rowH: { [row: number]: number }
@@ -33,11 +21,9 @@ export interface ViewSnapshot {
   totalRows: number
   totalCols: number
   zoom: number
-  /** Rows sized by hand, which never auto-fit. Absent in older saves. */
   manualRows?: number[]
 }
 
-/** Maps an old row/column index to its new one; null or negative drops it. */
 export type IndexMap = (i: number) => number | null | undefined
 
 export const DEFAULT_COL_W = 120
@@ -50,51 +36,37 @@ export const MIN_ZOOM = 0.5
 export const MAX_ZOOM = 2.5
 
 export interface ViewModel {
-  // Live state. Read freely; change only through the setters below.
   readonly colW: { readonly [col: number]: number }
   readonly rowH: { readonly [row: number]: number }
-  /** Scroll offset in logical px; the viewport writes it as it clamps. */
   readonly scroll: { x: number; y: number }
   readonly freeze: { readonly rows: number; readonly cols: number }
   readonly hiddenRows: ReadonlySet<number>
   readonly hiddenCols: ReadonlySet<number>
-  /** The hidden rows that come from a filter rather than a manual hide. */
   readonly filterHiddenRows: ReadonlySet<number>
-  /**
-   * Rows the user sized by hand. Every other row fits its wrapped text
-   * when a column is resized or the row is edited, as in Google Sheets.
-   */
   readonly manualRows: ReadonlySet<number>
   readonly sel: SelectionState
   readonly totalRows: number
   readonly totalCols: number
   readonly zoom: number
 
-  /** Stored width, ignoring hides. */
   colWidth(c: number): number
   rowHeight(r: number): number
   setColWidth(c: number, w: number): void
   setRowHeight(r: number, h: number): void
-  /** Mark a row sized by hand (true) or back to fitting its contents. */
   setRowManual(r: number, manual: boolean): void
-  /** Insert/delete: move every size at or after `at` by `delta`. */
   shiftCols(at: number, delta: number): void
   shiftRows(at: number, delta: number): void
-  /** Move/sort: send sizes and hides through the engine's index map. */
   remapCols(map: IndexMap): void
   remapRows(map: IndexMap): void
-  /** Also resets scroll, so the first unfrozen row/column sits at the edge. */
   setFreeze(rows: number, cols: number): void
   setHiddenRows(rows: Iterable<number>): void
   setHiddenCols(cols: Iterable<number>): void
-  /** Tag which hidden rows are filter hides; set the union with setHiddenRows first. */
   setFilterHiddenRows(rows: Iterable<number>): void
   setTotalRows(n: number): void
   setTotalCols(n: number): void
   setZoom(z: number): void
 
   serialize(): ViewSnapshot
-  /** Load a saved view; missing parts fall back to the defaults. */
   restore(snap: Partial<ViewSnapshot> | null | undefined): void
 }
 
@@ -113,7 +85,6 @@ function entries(sizes: Sizes): [number, number][] {
   return Object.entries(sizes).map(([k, v]): [number, number] => [Number(k), v])
 }
 
-// Walk away from the gap so no entry overwrites one not yet moved.
 function shiftSizes(sizes: Sizes, at: number, delta: number): void {
   const moving = entries(sizes)
     .filter(([i]) => i >= at)
@@ -124,7 +95,6 @@ function shiftSizes(sizes: Sizes, at: number, delta: number): void {
   }
 }
 
-// Same moves as shiftSizes, for a set of indices.
 function shiftSet(set: Set<number>, at: number, delta: number): void {
   const marks: Sizes = {}
   for (const i of set) marks[i] = 1
@@ -241,8 +211,6 @@ export function createViewModel(): ViewModel {
         rowH: { ...rowH },
         freezeRows: freeze.rows,
         freezeCols: freeze.cols,
-        // Manual hides only: filter hides are re-derived per sheet, and
-        // saving them leaked one sheet's filter onto the others.
         hiddenRows: [...hiddenRows].filter((r) => !filterHiddenRows.has(r)),
         hiddenCols: [...hiddenCols],
         totalRows,
@@ -258,8 +226,6 @@ export function createViewModel(): ViewModel {
       clearSizes(rowH)
       Object.assign(colW, snap.colW || {})
       Object.assign(rowH, snap.rowH || {})
-      // A save from before manual rows were tracked: keep every stored
-      // height as it is, so no row someone sized by hand gets refitted.
       replace(
         manualRows,
         Array.isArray(snap.manualRows) ? snap.manualRows : Object.keys(rowH).map(Number),
@@ -267,11 +233,8 @@ export function createViewModel(): ViewModel {
       freeze.rows = snap.freezeRows || 0
       freeze.cols = snap.freezeCols || 0
       replace(hiddenRows, snap.hiddenRows || [])
-      // A previous sheet's filter tags must not carry over.
       filterHiddenRows.clear()
       replace(hiddenCols, snap.hiddenCols || [])
-      // No saved size (new, pivot, drill-down sheets): back to the default,
-      // not whatever a big sheet grew it to. The host grows it to fit data.
       totalRows = clampTotal(
         typeof snap.totalRows === 'number' ? snap.totalRows : DEFAULT_TOTAL_ROWS,
       )

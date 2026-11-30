@@ -1,9 +1,3 @@
-<!--
-  Connect a domain the business already owns (Suite Cloud only, optional).
-  Each DNS record to add has a copy button and its own live status. While
-  records are missing the step checks again every 15 seconds, so a record
-  added in another tab shows up here without a click.
--->
 <script setup lang="ts">
 import { useIntervalFn } from '@vueuse/core'
 import { Badge, Button, ErrorMessage, FormControl } from 'frappe-ui'
@@ -46,7 +40,6 @@ async function connect(): Promise<void> {
     try {
       domainId.value = await addDomain.run({ name: typed })
     } catch (error) {
-      // Added before, in an earlier visit to this step: pick it up again.
       const existing = await client
         .query(api.mail.admin.domains.list, { txt: typed })
         .then((page) => page.items.find((row) => row.name === typed))

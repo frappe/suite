@@ -4,7 +4,6 @@ import type { RootsDiscoverOutput, RootUsageOutput } from './generated'
 
 declare global {
   interface Window {
-    /** The caller's Files locations at page load (served by www/suite.py). Read through `bootRoots`. */
     drive_roots?: unknown
   }
 }
@@ -17,7 +16,6 @@ export function readRootUsage(root: string, signal?: AbortSignal): Promise<RootU
   return client.query(api.drive.roots.usage, { root }, { signal })
 }
 
-/** The locations `GET roots` answered when the page loaded, or `null` when the page has none. */
 export function bootRoots(): RootsDiscoverOutput | null {
   const boot = window.drive_roots
   if (!isRecord(boot) || !isLocation(boot.personal)) return null

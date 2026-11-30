@@ -1,10 +1,3 @@
-<!--
-  The phone account sheet, opened from the avatar in the bottom nav [T010]:
-  who is signed in, the areas that have no bottom bar tab on a phone (Mail, Calendar, People),
-  Settings and Theme, and Log out set apart. An area's row shows the count the rail's dot
-  counts (unread mail, upcoming events), as the area has no tab to put a dot on. The sheet shows no title,
-  so a visually hidden one names the dialog "Account".
--->
 <template>
   <BottomSheet :open="open" @update:open="$emit('update:open', $event)">
     <div class="px-4 pb-8">
@@ -26,7 +19,7 @@
               :label="area.label()"
               :icon="area.menuIcon"
               :route="area.to"
-              :suffix="badges[area.id] ? String(badges[area.id]) : undefined"
+              :suffix="badges[area.id]?.count ? String(badges[area.id]!.count) : undefined"
               @click="close"
             />
             <SidebarItem :label="__('Settings')" icon="lucide-settings" @click="showSettings" />
@@ -43,8 +36,6 @@
               />
             </div>
           </div>
-          <!-- Set apart from the settings above it, as the desktop menu sets it in a group of its
-               own: a tap that meant Theme must not end the session. -->
           <div class="mt-3 border-t pt-3">
             <SidebarItem :label="__('Log out')" icon="lucide-log-out" @click="logOut" />
           </div>
@@ -59,7 +50,7 @@ import { Avatar, BottomSheet, SidebarItem, TabButtons } from 'frappe-ui'
 import { DialogTitle } from 'reka-ui'
 import { computed } from 'vue'
 
-import type { AccountSheetArea } from '@/platform/contracts'
+import type { AccountSheetArea, AreaBadge } from '@/platform/contracts'
 import { useSession } from '@/platform/session'
 import { useTheme, type ThemeMode } from '@/platform/theme'
 import { translate as __ } from '@/platform/translation'
@@ -67,10 +58,8 @@ import { openSettings } from '@/shell/settings/useSettingsDialog'
 
 defineProps<{
   open: boolean
-  /** The areas listed as rows here, already filtered by capability. */
   areas: readonly AccountSheetArea[]
-  /** Each area's count, as the rail's dot counts it. */
-  badges: Readonly<Record<string, number>>
+  badges: Readonly<Record<string, AreaBadge | undefined>>
 }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 

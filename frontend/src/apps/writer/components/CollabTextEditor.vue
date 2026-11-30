@@ -53,18 +53,14 @@ const props = defineProps<{
   settings: WriterSettings
   editable: boolean
   threads: DocumentThread[]
-  /** The thread whose row is pointed at in the comments panel. */
   litThread?: string | null
-  /** The anchors of the comments being written in the panel. */
   draftAnchors?: string[]
 }>()
 
-/** The thread open in the comments panel; clicking its highlighted text opens it. */
 const openThread = defineModel<string | null>('openThread', { default: null })
 const emit = defineEmits<{
   comment: [anchor: string]
   commentOnDocument: []
-  /** Threads an undo here put back on their text, with their new anchors for Drive. */
   reanchor: [anchors: Record<string, string>]
 }>()
 
@@ -136,8 +132,6 @@ watch(openThread, (name) => {
   }
 })
 
-// Collapses the commented range so the bubble hides and the next click lands where it is
-// aimed: a blurred editor holding a range puts that range back on focus and drops the click
 function commentOnSelection() {
   const view = editor.value?.view
   const anchor = view && anchorSelection(view.state)

@@ -9,7 +9,6 @@ afterEach(() => {
 const MINUTE = 60_000
 const START = Date.UTC(2026, 10, 6, 9, 0)
 
-/** A grid whose server signs each preview for 15 minutes from `serverNow()`. */
 function grid(serverNow = () => Date.now()) {
   const preview = { expires: 0 }
   const rows = [{ preview }, { preview: null }]
@@ -62,7 +61,6 @@ describe('preview refresh', () => {
       const close = observePreviewRefresh({ refresh, rows: () => rows })
 
       await vi.advanceTimersByTimeAsync(60 * MINUTE)
-      // Every 13 minutes at most, so each URL is renewed within its 15 minutes.
       expect(refresh.mock.calls.length).toBeGreaterThanOrEqual(4)
       expect(refresh.mock.calls.length).toBeLessThanOrEqual(5)
       close()

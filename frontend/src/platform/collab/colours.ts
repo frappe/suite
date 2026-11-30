@@ -1,7 +1,5 @@
 import type { Peer } from '@suite/collab-client'
 
-// One mode's shades of a person's colour: solid for their caret and dot, tint behind their name, ink for the
-// name's text, and their selection
 interface Shades {
   solid: string
   tint: string
@@ -21,7 +19,6 @@ function shades(solid: string, tint: string, ink: string, selection: string): Sh
 const FNV_OFFSET = 0x811c9dc5
 const FNV_PRIME = 0x01000193
 
-// Neighbours differ in hue, so a clash moves a person to a colour that reads apart
 export const PALETTE: PeerColour[] = [
   {
     light: shades('#0090ff', '#e6f4fe', '#0d70c7', 'rgba(0, 144, 255, .16)'),
@@ -65,7 +62,6 @@ export const PALETTE: PeerColour[] = [
   },
 ]
 
-// FNV-1a, so a person's colour is the same in every tab and session
 function hashed(key: string) {
   let hash = FNV_OFFSET
   for (const char of key) {
@@ -76,12 +72,10 @@ function hashed(key: string) {
   return hash >>> 0
 }
 
-/** A person's own colour: theirs in a room unless someone who arrived before them has it. */
 export function personColour(person: string) {
   return PALETTE[hashed(person) % PALETTE.length]!
 }
 
-// Each person in rank order takes their own colour, or the next free one once someone ranked earlier has it
 export function assignColours(people: string[]) {
   const taken = new Set<number>()
   const colours = new Map<string, PeerColour>()
@@ -100,7 +94,6 @@ export function assignColours(people: string[]) {
 
 export const GUEST_USER = 'Guest'
 
-// Who a tab belongs to; every guest tab is its own person
 export function personKey(user: string, peerId: number) {
   if (user === GUEST_USER) {
     return `Guest ${peerId}`
@@ -109,7 +102,6 @@ export function personKey(user: string, peerId: number) {
   return user
 }
 
-// Plain code-unit order for keys, the same in every locale
 function byArrivalThenKey(
   [key, arrival]: [string, number],
   [otherKey, otherArrival]: [string, number],
@@ -121,8 +113,6 @@ function byArrivalThenKey(
   return Number(key > otherKey) - Number(key < otherKey)
 }
 
-// Each tab's colour, the same in Writer and Sheets. People rank by their first tab's arrival, then by key, so
-// every tab in the room ranks the same set the same way and a clash moves the later arrival
 export function roomColours(peers: Peer[], own: Peer) {
   const tabs = [own, ...peers]
   const firstArrivals = new Map<string, number>()
@@ -142,7 +132,6 @@ export function roomColours(peers: Peer[], own: Peer) {
   return tabColours
 }
 
-// The colour as CSS custom properties; an app's peer-colour class picks the light or dark shades
 export function colourStyle({ light, dark }: PeerColour) {
   return {
     '--peer-light': light.solid,

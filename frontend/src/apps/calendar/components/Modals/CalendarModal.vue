@@ -1,17 +1,9 @@
 <template>
-  <Dialog
+  <AdaptiveDialog
     v-model:open="show"
     v-bind="{
-      title: isNew ? __('New Calendar') : __('Edit Calendar'),
-      actions: [
-        {
-          label: __('Save'),
-          variant: 'solid',
-          disabled: !form.name.trim() || (!isNew && !isDirty),
-          loading: savePending,
-          onClick: () => save(),
-        },
-      ],
+      title: isNew ? __('New calendar') : __('Edit calendar'),
+      actions,
     }"
   >
     <template #default>
@@ -22,6 +14,7 @@
           :placeholder="__('Personal')"
           autofocus
           required
+          :error="saveError"
           @keydown.enter="form.name.trim() && (isNew || isDirty) && save()"
         />
         <FormControl
@@ -37,32 +30,48 @@
             />
           </template>
         </FormControl>
+        <FormControl
+          v-if="canBeDefault"
+          v-model="form.default"
+          type="checkbox"
+          :label="__('Set as default calendar')"
+        />
       </div>
     </template>
-  </Dialog>
+  </AdaptiveDialog>
 </template>
 
 <script setup lang="ts">
-import { Dialog, FormControl } from 'frappe-ui'
+import { FormControl, type DialogAction } from 'frappe-ui'
 import { computed, reactive, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
 import { userStore } from '@/apps/calendar/stores/user'
 import { raiseToast } from '@/apps/calendar/utils'
-import { CALENDAR_COLORS, type CalendarRow } from '@/apps/calendar/utils/calendars'
+import {
+  CALENDAR_COLORS,
+  isDeletableCalendar,
+  type CalendarRow,
+} from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
+import { failureLine } from '@/platform/feedback'
+import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { translate as __ } from '@/platform/translation'
 
 const show = defineModel<boolean>()
 
-/** The calendar to edit; none to create one. */
 const { calendar } = defineProps<{ calendar?: CalendarRow }>()
+const emit = defineEmits<{
+  delete: []
+}>()
 
 const store = userStore()
 
 const isNew = computed(() => !calendar)
 
-const form = reactive({ name: '', color: '' })
+const form = reactive({ name: '', color: '', default: false })
+
+const canBeDefault = computed(() => !!calendar && !calendar.default)
 
 const COLOR_LABELS = () =>
   new Map<string, string>(
@@ -77,7 +86,6 @@ const COLOR_LABELS = () =>
     }),
   )
 
-// A colour set in another client is kept as it is, and offered back as itself.
 const colorOptions = computed(() => {
   const palette = CALENDAR_COLORS.map(({ name, hex }) => ({
     label: COLOR_LABELS().get(name),
@@ -89,8 +97,6 @@ const colorOptions = computed(() => {
     : palette
 })
 
-// The list colours an uncoloured calendar by position, so the form starts on that colour
-// rather than on one the calendar does not wear. A new calendar's position is the end.
 const startingColor = () => {
   if (calendar?.color) return calendar.color
   const calendars = store.calendars.data ?? []
@@ -102,21 +108,28 @@ const startingColor = () => {
 
 watch(show, (open) => {
   if (!open) return
+
+  createCalendar.reset()
+  editCalendar.reset()
   form.name = calendar?._name ?? ''
   form.color = startingColor()
+  form.default = false
 })
 
 const isDirty = computed(
-  () => form.name.trim() !== calendar?._name || form.color !== startingColor(),
+  () => form.name.trim() !== calendar?._name || form.color !== startingColor() || form.default,
 )
+const isSaveBlocked = computed(() => !form.name.trim() || (!isNew.value && !isDirty.value))
 
 const onSaved = (message: string) => {
   raiseToast(message)
   show.value = false
   store.calendars.refetch().catch(() => {})
 }
-const createCalendar = useMutation(api.calendar.calendars.create)
-const editCalendar = useMutation(api.calendar.calendars.update)
+
+const createCalendar = useMutation(api.calendar.calendars.create, { silent: true })
+const editCalendar = useMutation(api.calendar.calendars.update, { silent: true })
+const saveError = computed(() => failureLine(createCalendar.error ?? editCalendar.error))
 const savePending = computed(() => createCalendar.isPending || editCalendar.isPending)
 const save = async () => {
   if (isNew.value) {
@@ -128,8 +141,31 @@ const save = async () => {
       id: calendar.id,
       name: form.name,
       color: form.color,
+      default: form.default,
     })
     onSaved(__('Calendar updated'))
   }
 }
+
+const actions = computed(() => {
+  const saveAction: DialogAction = {
+    label: __('Save'),
+    variant: 'solid',
+    disabled: isSaveBlocked.value,
+    loading: savePending.value,
+    onClick: () => save(),
+  }
+  if (!calendar || !isDeletableCalendar(calendar)) {
+    return [saveAction]
+  }
+
+  const deleteAction: DialogAction & { class: string } = {
+    label: __('Delete'),
+    theme: 'red',
+    class: 'me-auto',
+    onClick: () => emit('delete'),
+  }
+
+  return [deleteAction, saveAction]
+})
 </script>

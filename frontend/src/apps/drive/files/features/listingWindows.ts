@@ -4,7 +4,6 @@ export interface WindowResult {
   fetchNext(): Promise<WindowResult>
 }
 
-/** Skip access-filtered empty cursor windows without treating a short page as the end. */
 export async function loadUntilVisible(result: WindowResult): Promise<WindowResult> {
   let current = result
   let count = current.rows.length

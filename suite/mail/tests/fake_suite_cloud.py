@@ -19,10 +19,8 @@ class FakeSuiteCloud:
         self.dmarc_reports: dict[str, dict] = {}
         self.tls_reports: dict[str, dict] = {}
         self.passwords: dict[str, str] = {}
-        self.emails: list[dict] = []  # what Suite Cloud was asked to send
+        self.emails: list[dict] = []
         self.calls: list[tuple[str, dict]] = []
-
-    # --- dispatch ---------------------------------------------------------------------------
 
     def call(self, method: str, **params):
         """``tenant.<call>``, ``email.<call>`` or ``mail.<resource>.<call>``, as the real client
@@ -77,8 +75,6 @@ class FakeSuiteCloud:
                 ),
             },
         }
-
-    # --- DMARC reports ---------------------------------------------------------------------
 
     def add_dmarc_report(self, domain: str, reporter: str = "google.com", records=None, **fields) -> dict:
         """A stored report the way Suite Cloud lists one; records default to one pass and one fail."""
@@ -182,8 +178,6 @@ class FakeSuiteCloud:
             ],
         }
 
-    # --- TLS reports -----------------------------------------------------------------------
-
     def add_tls_report(
         self, domain: str, reporter: str = "Google Inc.", policies=None, failures=None, **fields
     ):
@@ -282,8 +276,6 @@ class FakeSuiteCloud:
             "failures": sorted(by_type.values(), key=lambda e: -e["failed"]),
         }
 
-    # --- domains ---------------------------------------------------------------------------
-
     def domains__list_domains(self) -> list[dict]:
         return [self._domain(d, with_records=False) for d in sorted(self.domains)]
 
@@ -315,7 +307,7 @@ class FakeSuiteCloud:
         if "enabled" in changes:
             d["enabled"] = int(bool(changes.pop("enabled")))
             if not d["enabled"]:
-                d["is_verified"] = 0  # Suite Cloud drops verification with the domain
+                d["is_verified"] = 0
         if "catch_all_address" in changes:
             changes["catch_all_address"] = changes["catch_all_address"] or None
         for flag in ("sub_addressing", "allow_relaying"):
@@ -391,8 +383,6 @@ class FakeSuiteCloud:
                 },
             ]
         return payload
-
-    # --- accounts ---------------------------------------------------------------------------
 
     def accounts__list_accounts(self, domain=None, search=None, start=0, limit=50) -> dict:
         emails = self._matching(self.accounts, search, ("email", "display_name"))
@@ -505,8 +495,6 @@ class FakeSuiteCloud:
             "created_at": "2026-09-08 10:00:00",
         }
 
-    # --- groups ---------------------------------------------------------------------------------
-
     def groups__list_groups(self, search=None, start=0, limit=100) -> dict:
         emails = self._matching(self.groups, search, ("email", "description"))
         return {"items": [self._group(e) for e in emails[start : start + limit]], "total": len(emails)}
@@ -574,8 +562,6 @@ class FakeSuiteCloud:
             "members": sorted(g["members"]),
             "created_at": "2026-09-08 10:00:00",
         }
-
-    # --- mailing lists ---------------------------------------------------------------------------
 
     def mailing_lists__list_mailing_lists(self, search=None, start=0, limit=100) -> dict:
         emails = self._matching(self.lists, search, ("email", "description"))
@@ -665,15 +651,11 @@ class FakeSuiteCloud:
             "created_at": "2026-09-08 10:00:00",
         }
 
-    # --- meta ----------------------------------------------------------------------------------------
-
     def meta__get_account_options(self) -> dict:
         return {
             "locales": [{"value": "en-US", "label": "en-US · English"}],
             "time_zones": [{"value": "Asia/Kolkata", "label": "Asia/Kolkata"}],
         }
-
-    # --- helpers ----------------------------------------------------------------------------------
 
     def _require_active_domain(self, email: str) -> None:
         """Suite Cloud creates objects only on a domain that is enabled and verified."""
@@ -752,7 +734,6 @@ def fake_suite_cloud(fake: FakeSuiteCloud | None = None):
         "suite.mail.storage.get_client",
     )
     patches = [patch(target, return_value=fake) for target in targets]
-    # User Settings checks the app password against the JMAP server on save; there is none here.
     patches.append(
         patch("suite.mail.doctype.user_settings.user_settings.UserSettings.validate_jmap_settings")
     )

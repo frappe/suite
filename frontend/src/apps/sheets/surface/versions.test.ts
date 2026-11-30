@@ -23,7 +23,6 @@ const version = fromPartial<DocumentVersion>({
   creation: '2026-10-01 09:00:00',
 })
 
-/** A one-sheet doc with `cells` ("row,col" → input) and the sheet's id. */
 function sheetDoc(cells: Record<string, string>) {
   const doc = new Y.Doc()
   initDoc(doc)
@@ -44,7 +43,6 @@ function sheetDoc(cells: Record<string, string>) {
   return { doc, sheetId }
 }
 
-/** The bytes Drive stores for a version made while editing together. */
 function storedBytes(doc: Y.Doc) {
   const state = gzipSync(Y.encodeStateAsUpdate(doc)).toString('base64')
   const record = { schema: 'sheets-document/2', codec: 'yjs1', lineage: 'l', state, html: null }

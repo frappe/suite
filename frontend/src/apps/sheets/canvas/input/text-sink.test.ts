@@ -21,8 +21,6 @@ function setup(over: Partial<TextSinkOptions> = {}) {
   return { parent, canvas, sink, el: sink.el, onText }
 }
 
-// What a browser sends for text that has no keydown of its own: an IME
-// commit, the emoji/symbol picker, a phone keyboard, CDP Input.insertText.
 function insertText(el: HTMLTextAreaElement, text: string, inputType = 'insertText') {
   el.value += text
   el.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType }))
@@ -81,8 +79,6 @@ describe('text sink', () => {
   })
 
   it('starts the edit once when the final input comes before compositionend', () => {
-    // Firefox and some Android keyboards send the committed text as an
-    // input with isComposing false, then compositionend.
     const { el, onText } = setup()
     el.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }))
     insertText(el, 'नमस्ते')
@@ -121,9 +117,7 @@ describe('text sink', () => {
     expect(onCanvas).toHaveBeenCalledTimes(1)
     const copy = onCanvas.mock.calls[0][0]
     expect(copy).toMatchObject({ key: 'b', code: 'KeyB', ctrlKey: true, shiftKey: true })
-    // frappe-ui skips shortcuts whose target is a textarea; the copy's is the canvas.
     expect(seenByDocument).toEqual([canvas])
-    // Handled on the canvas → the textarea's own default (typing) is cancelled.
     expect(original.defaultPrevented).toBe(true)
   })
 
@@ -147,9 +141,7 @@ describe('text sink', () => {
       new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
     )
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Process', bubbles: true }))
-    // Android keyboards send key "Unidentified" (keyCode 229) before their input event.
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Unidentified', bubbles: true }))
-    // Safari confirms a candidate with key "Enter", isComposing false, keyCode 229.
     const safariEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
     Object.defineProperty(safariEnter, 'keyCode', { value: 229 })
     el.dispatchEvent(safariEnter)

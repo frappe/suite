@@ -1,0 +1,26 @@
+.mail-app-root {
+  @apply text-lg sm:text-md text-ink-gray-8 bg-surface-base;
+}
+
+.mail-app {
+  color: var(--ink-gray-8);
+}
+
+.mail-app h1 {
+  @apply !font-semibold;
+}
+
+.mail-app h2 {
+  @apply text-lg !font-medium sm:text-md;
+}
+
+:where(.mail-app) .icon {
+  stroke-width: 1.5;
+  width: 1rem;
+  height: 1rem;
+  color: var(--ink-gray-6);
+}
+
+:where(.mail-app svg.lucide) {
+  stroke-width: 1.5;
+}

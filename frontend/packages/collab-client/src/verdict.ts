@@ -5,7 +5,6 @@ import type { PullHeader } from './frames'
 import { BUSY_RETRY_MS } from './sender'
 import { isRecoverable, type Held } from './types'
 
-/** What a suspect report reads and changes on the room. */
 export interface VerdictRoom extends AccessRoom {
   readonly lineage: string
   readonly closed: boolean
@@ -21,7 +20,6 @@ export interface VerdictRoom extends AccessRoom {
 const STRIKE_WINDOW_MS = 10 * 60_000
 const MAX_STRIKES = 3
 
-// When rows were judged clean and still failed to apply in this page, per lineage
 const strikes = new Map<string, number[]>()
 
 function recordStrike(lineage: string) {
@@ -33,13 +31,11 @@ function recordStrike(lineage: string) {
   return recent.length
 }
 
-// The rev reported, and the `judged` count its verdict comes after
 interface Judging {
   rev: number
   seen: number | null
 }
 
-// Rows that failed to apply here are reported, and the room follows nothing more until the server judges them
 export class SuspectReport {
   private judging: Judging | null = null
   private reportTimer: ReturnType<typeof setTimeout> | null = null
@@ -103,7 +99,6 @@ export class SuspectReport {
     } else if (reply.status === HTTP_OK && reply.verdict) {
       await this.apply(reply.verdict)
     } else {
-      // Only a verdict counts against this browser; a failing server or a lapsed sign-in is asked again
       const blocked = classifyRefusal(room, reply, 'lost_read')
       if (isDisabled(reply)) {
         await room.stopForGood('disabled')
@@ -124,7 +119,6 @@ export class SuspectReport {
     this.reportTimer = setTimeout(reportAgain, delayMs)
   }
 
-  // A held document waits for an admin. Anything but a quarantine means this browser failed on rows the server takes
   private async apply(verdict: string) {
     if (verdict === 'held') return
 
@@ -133,7 +127,6 @@ export class SuspectReport {
       return room.stopForGood('browser')
     }
 
-    // Unsent work kept nowhere else is sent from this copy before it is rebuilt
     this.judging = null
     room.setPaused(null)
     room.markNeedsRebuild()

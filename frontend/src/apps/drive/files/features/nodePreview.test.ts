@@ -55,7 +55,6 @@ describe('a card thumbnail', () => {
     expect(preview.url.value).toBeUndefined()
     expect(preview.shown.value).toBe(false)
 
-    // The refetch brings a new URL, which fails too: no second refetch.
     node.preview = { url: '/p/photo.webp?s=2', expires: 0 }
     expect(preview.url.value).toBe('/p/photo.webp?s=2')
     expect(preview.failed()).toBe(false)
@@ -78,7 +77,6 @@ describe('a card thumbnail', () => {
     useNodePreview(() => node, memory).loaded()
 
     expect(useNodePreview(() => node, memory).shown.value).toBe(true)
-    // An unseen URL is not in the browser's cache, so a new card waits for it.
     node.preview = { url: '/p/photo.webp?s=2', expires: 0 }
     expect(useNodePreview(() => node, memory).shown.value).toBe(false)
   })

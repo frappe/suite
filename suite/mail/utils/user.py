@@ -10,8 +10,6 @@ from suite.utils import reconnect_on_failure
 from suite.utils.dt import utcnow
 from suite.utils.user import is_system_manager
 
-# Undo send: the choices offered for how long a plain Send is held before delivery (User
-# Settings.undo_send_period). The same list backs the Select's options and the Mail UI's dropdown.
 UNDO_SEND_PERIODS = (5, 10, 20, 30)
 DEFAULT_UNDO_SEND_PERIOD = 5
 

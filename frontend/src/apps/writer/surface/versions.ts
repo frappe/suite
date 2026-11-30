@@ -19,21 +19,17 @@ import { previewEditor } from '@/apps/writer/utils/preview-editor'
 
 const schema = getSchema(writerSchema())
 
-/** What one stored version shows: HTML, or a document read from its Yjs state, and its first tab's label. */
 export interface StoredVersion {
   content: string | JSONContent
   firstTabLabel: string | null
 }
 
-/** A stored version's body: a Yjs state and the lineage it belongs to, or HTML; an old version also carries its row. */
 export type VersionBody =
   { lineage: string; state: Uint8Array } | { html: string; legacy?: LegacyBody }
 
-/** An old version as the converter makes it, its refusal with the reason System Managers see, or still converting. */
 export type ConvertedVersion =
   { body: VersionBody } | { refused: string | null } | { isPending: true }
 
-/** Reads a stored Writer version by its schema. Throws on bytes it cannot show. */
 export async function readVersion(bytes: Uint8Array): Promise<StoredVersion> {
   const body = await readVersionBody(bytes)
   if ('html' in body) {
@@ -53,7 +49,6 @@ export async function readVersion(bytes: Uint8Array): Promise<StoredVersion> {
   }
 }
 
-/** Version `seq` as the live document's "All tabs" export writes it. Throws on a version that can't be shown. */
 export async function storedVersionHTML(
   session: DocumentSession,
   seq: number,
@@ -75,7 +70,6 @@ export async function storedVersionHTML(
   }
 }
 
-/** Reads a stored Writer version's body by its schema. Throws on bytes it cannot read. */
 export async function readVersionBody(bytes: Uint8Array): Promise<VersionBody> {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   const payload = parsedOrNull(text)
@@ -107,7 +101,6 @@ export async function readVersionBody(bytes: Uint8Array): Promise<VersionBody> {
   throw new Error('This version cannot be read.')
 }
 
-/** Runs old version `seq` through the server's converter, so its Yjs text restores rather than its stored HTML. */
 export async function convertedVersion(
   session: DocumentSession,
   seq: number,
@@ -117,7 +110,6 @@ export async function convertedVersion(
     return converted
   }
 
-  // No lineage matches a converted state, so the restore matches it by content
   return { body: { lineage: '', state: converted.state } }
 }
 
@@ -129,7 +121,6 @@ function askToConvert(session: DocumentSession, seq: number) {
   )
 }
 
-// An old version's Yjs text, as an old document opens read-only; null where only its HTML can show
 function legacyContent(legacy: LegacyBody): JSONContent | null {
   const read = readLegacy(legacy)
   if (read.case !== 'yjs') {
@@ -153,7 +144,6 @@ function parsedOrNull(text: string): JsonValue {
   try {
     return JSON.parse(text)
   } catch {
-    // Migrated history is raw HTML
     return null
   }
 }

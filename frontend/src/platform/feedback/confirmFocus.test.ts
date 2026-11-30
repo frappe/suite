@@ -3,7 +3,6 @@ import { createApp, h } from 'vue'
 
 import { confirm, FeedbackProvider } from '.'
 
-// The real dialogs, not the test stand-in, so focus lands where a browser puts it.
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../node_modules/frappe-ui/src/utils/dialog')),
   ...(await import('../../../../node_modules/frappe-ui/src/components/FrappeUIProvider')),
@@ -18,7 +17,6 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/** Opens a real confirm dialog and answers the text of the element that holds focus. */
 async function focusedOnOpen(options: Parameters<typeof confirm>[0]): Promise<string> {
   const host = document.createElement('div')
   document.body.append(host)
@@ -32,7 +30,6 @@ async function focusedOnOpen(options: Parameters<typeof confirm>[0]): Promise<st
   )
   const focused = document.activeElement
   const label = focused?.textContent?.trim() ?? ''
-  // Answer it, so the next test opens the only dialog on the page.
   if (focused instanceof HTMLElement) focused.click()
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
   return label

@@ -16,7 +16,6 @@ vi.mock('frappe-ui', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
 type Sheet = { inputs: string[][]; displays: string[][]; numFmts: string[][] }
 type XCell = { t: string; v: unknown; z?: string; f?: string }
 
-// The cells of the file buildXLSX wrote, as SheetJS reads them back.
 async function written(build: () => Promise<ArrayBuffer>, sheet = 'Sheet1') {
   const { read } = await import('xlsx')
   const wb = read(await build(), { type: 'array', cellFormula: true, cellNF: true })
@@ -27,9 +26,6 @@ function file(buf: ArrayBuffer | Uint8Array, name = 'book.xlsx') {
   return { target: { files: [{ name, arrayBuffer: async () => buf }], value: '' } }
 }
 
-// Typing $1.50, 15% or 1,000 stores the number with IronCalc's format and
-// nothing in the side store; =B1*2 shows $3.00. The export kept neither: the
-// typed cells went out unformatted and the formula's value as text.
 describe('exportXLSX', () => {
   it('carries the format IronCalc gave a typed value, and formula results as numbers', async () => {
     const sheet = {
@@ -60,17 +56,12 @@ describe('exportXLSX', () => {
     expect(ws.D1).toMatchObject({ f: 'A1*2', t: 'n', v: 3, z: '"$"#,##0.00' })
     expect(ws.E1).toMatchObject({ t: 's', v: 'x' })
     expect(ws.E1?.z).toBe('General')
-    // A typed date is the day serial with its date code, not the text.
     expect(ws.F1).toMatchObject({ t: 'n', v: 46000, z: 'yyyy-mm-dd' })
     expect(ws.F1?.f).toBeUndefined()
     expect(ws.G1).toMatchObject({ f: 'DATE(2025,12,9)', t: 'n', v: 46000, z: 'm/d/yyyy' })
   })
 })
 
-// ISSUES #58 / #59. SheetJS turns a JS Date into a serial (and a serial into
-// a Date, with cellDates) in the runner's local time, and an Indian 1899
-// is +5:21:10. A UTC-midnight date went out as 05:30:10, and a plain date
-// serial came in as the day before at 18:29:50, as text.
 describe('xlsx dates in a timezone ahead of UTC', () => {
   const tz = process.env.TZ
   beforeAll(() => {
@@ -94,7 +85,6 @@ describe('xlsx dates in a timezone ahead of UTC', () => {
       sheetNames: () => tabs,
       currentSheet: { value: 'Sheet1' },
       getCurrentTitle: () => 't',
-      // A side-store date format on A1 and B1, as the toolbar sets it.
       getFormats: () => ({
         get: (id: string) => (id === 'A1' || id === 'B1' ? { numberFormat: 'date:long' } : {}),
         set: (id: string, f: { numberFormat: string }) => (fmts[id] = f.numberFormat),
@@ -149,9 +139,6 @@ describe('xlsx dates in a timezone ahead of UTC', () => {
   })
 })
 
-// ISSUES #61. Importing next to sheets of the same name adds `Sales (2)`,
-// but its formulas still named `Sales` and `Rates`, so the copy silently
-// read the sheets that were already there. Excel and Google rename them.
 describe('importXLSX into a workbook with the same sheet names', () => {
   it('points imported formulas at the imported sheets', async () => {
     const { utils, write } = await import('xlsx')
@@ -192,21 +179,14 @@ describe('importXLSX into a workbook with the same sheet names', () => {
     expect(Object.keys(writes)).toEqual(['Sales (2)', 'Rates (2)', 'Rates (2) (2)'])
     expect(writes['Sales (2)']).toEqual({
       A1: "=VLOOKUP(A2,'Rates (2)'!A:B,2,FALSE)",
-      // The file's own `Rates (2)` is now `Rates (2) (2)`; Summary isn't in
-      // the file, so it still means the workbook's Summary.
       B1: "='Rates (2) (2)'!A1+Summary!B2",
-      // Text in quotes is not a reference.
       B2: `="Rates!"&'Rates (2)'!A1`,
     })
     expect(writes['Rates (2) (2)']).toEqual({ A1: "='Sales (2)'!A1" })
   })
 })
 
-// ISSUES #56 / #57. The SheetJS community build wrote no styles, and the side
-// stores (formats, view, conditional formats) were never passed to it, so a
-// round trip through Excel or Google lost all of it, and import lost merges.
 describe('xlsx round trip of styling, sizes, freeze, merges and conditional formats', () => {
-  // A workbook with real side stores; the cells come from `sheets`.
   function editor(sheets: Record<string, Sheet>, views: Record<string, unknown> = {}) {
     const writes: Record<string, Record<string, string>> = {}
     const formats = createFormatsEngine()
@@ -282,7 +262,7 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     out.formats.set('A3', total, 'Sales')
     out.formats.set('B3', { ...total, numberFormat: 'currency:INR:2' }, 'Sales')
     out.formats.set('C1', title, 'Sales')
-    out.formats.set('E7', { backgroundColor: '#ffff00' }, 'Sales') // a filled, empty cell
+    out.formats.set('E7', { backgroundColor: '#ffff00' }, 'Sales')
     out.formats.setCol(3, { italic: true }, 'Sales')
     out.merge.merge(0, 2, 0, 3, 'Sales')
     out.condFormat.addRule(
@@ -313,7 +293,6 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     expect(f('C1')).toEqual(title)
     expect(f('E7')).toEqual({ backgroundColor: '#ffff00' })
     expect(f('A2')).toEqual({})
-    // The column layer comes back as the column's format.
     expect(f('D40')).toEqual({ italic: true })
     expect(back.writes.Sales).toMatchObject({ A1: 'Region', B2: '30000', B3: '=SUM(B2:B2)' })
   })
@@ -333,7 +312,6 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
 
   it('keeps merges and conditional formats', async () => {
     const { back } = await roundTrip()
-    // ExcelJS gives a merged cell its top-left cell's value: not ours to copy.
     expect(back.writes.Sales?.D1).toBeUndefined()
     expect(back.merge.snapshot().Sales?.masterMap).toEqual({
       C1: { r: 0, c: 2, rowSpan: 1, colSpan: 2 },
@@ -358,8 +336,6 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
   })
 
   it("imports Google's export: Arial 10 everywhere reads as no font", async () => {
-    // What Google Sheets writes: every cell Arial (size only on the
-    // default font), theme 1 (black) text, a frozen header row.
     const wb = new ExcelJS.Workbook()
     const ws = wb.addWorksheet('Sales', { views: [{ state: 'frozen', xSplit: 0, ySplit: 1 }] })
     const arial = { name: 'Arial', color: { theme: 1 } }
@@ -386,8 +362,6 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     expect(back.state.views.Sales).toMatchObject({ colW: { 0: 158 }, freezeRows: 1, freezeCols: 0 })
   })
 
-  // The file picker takes .xls and .ods too, which only SheetJS reads; with
-  // ExcelJS alone they failed without a word.
   for (const [ext, bookType] of [
     ['xls', 'biff8'],
     ['ods', 'ods'],
@@ -407,8 +381,6 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
       const back = editor({})
       await back.importXLSX(file(buf, `report.${ext}`))
       expect(back.writes.Sales).toMatchObject({ A1: 'Region', B1: '0.25', A2: 'North' })
-      // SheetJS's own .ods writer leaves the number formats out, so only the
-      // .xls has them to bring in.
       if (ext === 'xls') {
         expect(back.writes.Sales?.B2).toBe('2026-01-15')
         expect(back.formats.get('B1', 'Sales')).toEqual({ numberFormat: 'percentage' })
@@ -421,16 +393,15 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     const wb = new ExcelJS.Workbook()
     const ws = wb.addWorksheet('Sales')
     ws.getCell('A1').value = 'Title'
-    ws.getRow(1).height = 30 // set by hand
+    ws.getRow(1).height = 30
     ws.getCell('A2').value = 'Big text'
-    ws.getRow(2).height = 21 // Excel's own fit to a larger font
-    ws.getCell('A4').value = 'x' // ExcelJS drops a row with no cells
-    ws.getRow(4).height = 0.5 // hidden by squashing
+    ws.getRow(2).height = 21
+    ws.getCell('A4').value = 'x'
+    ws.getRow(4).height = 0.5
     ws.getRow(4).hidden = true
-    ws.getColumn(2).width = 1 // a 12 px spacer
-    ws.getColumn(4).width = 0 // hidden column, as Excel writes it
+    ws.getColumn(2).width = 1
+    ws.getColumn(4).width = 0
     ws.getColumn(4).hidden = true
-    // ExcelJS marks every height it writes as set by hand; take it off row 2.
     const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer())
     const path = 'xl/worksheets/sheet1.xml'
     const xml = await zip.file(path)!.async('string')
@@ -439,7 +410,6 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     await back.importXLSX(file(await zip.generateAsync({ type: 'arraybuffer' })))
     expect(back.state.views.Sales).toMatchObject({
       colW: { 1: 30 },
-      // Row 2's fit (21 pt = 28 px) is the default height, so nothing is stored.
       rowH: { 0: 40 },
       manualRows: [0],
       hiddenRows: [3],
@@ -448,8 +418,6 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
   })
 })
 
-// ISSUES #73 / #69. Charts went neither out nor in, and an import into a new
-// file kept its empty Sheet1 in front of the imported tabs.
 describe('xlsx charts, and importing into a new file', () => {
   const sales: Sheet = {
     inputs: [
@@ -511,8 +479,6 @@ describe('xlsx charts, and importing into a new file', () => {
     hasHeader: true,
     encoding: { x: 0, y: [1] },
     options: { stacked: false, smooth: true, showLegend: true, dataLabels: false, gridLines: true },
-    // Overlay px: 50 px of row numbers and 24 of column letters, then 250
-    // and 48 px into the sheet, over a 150 px column A.
     position: { sheet: 'Sales', x: 300, y: 72, width: 480, height: 320 },
   }
 
@@ -568,7 +534,6 @@ describe('xlsx charts, and importing into a new file', () => {
     await filled.importXLSX(file(buf))
     expect(filled.tabs).toEqual(['Sheet1', 'Sales'])
     expect(filled.opts.renameSheet).not.toHaveBeenCalled()
-    // A dropdown on empty cells would move onto the imported sheet.
     const listed = editor({ Sheet1: { inputs: [], displays: [], numFmts: [] } })
     listed.opts.getSheetStores()[0]!.set('B2', { type: 'list', values: ['a', 'b'] }, 'Sheet1')
     await listed.importXLSX(file(buf))
@@ -599,7 +564,6 @@ describe('importXLSX of a file with formulas and no cached values', () => {
   it('keeps the formulas', async () => {
     const { utils, write } = await import('xlsx')
     const wb = utils.book_new()
-    // `<f>` with no `<v>`, as openpyxl writes it.
     utils.book_append_sheet(
       wb,
       {
@@ -636,8 +600,6 @@ describe('importXLSX of a file with formulas and no cached values', () => {
   })
 })
 
-// An import was not undoable: undo after it skipped back past it. The editor's
-// undo step (`history.push`) commits one step to the room's undo manager.
 describe('Sheets: importing a file', () => {
   it('records the import as one undo step, once every sheet is added', async () => {
     const workbook = new Map<string, Record<string, string>>([['Sheet1', {}]])
@@ -671,8 +633,6 @@ describe('Sheets: importing a file', () => {
   })
 })
 
-// ISSUES #155. File > Print opens its view in a new window; a browser that
-// blocks pop-ups gives null, and nothing at all happened.
 describe('print', () => {
   it('says so when the browser blocks the print window', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)

@@ -1,4 +1,3 @@
-/** Drive owns link scope, membership, optimism, and reader effects. */
 import type { Effects, OwnerRegistration, Policy, TransferContext } from '@/platform/server-state'
 import type { Operation, TransferRef } from '@/platform/transport'
 
@@ -37,7 +36,6 @@ function scopedNodes(input: unknown): string[] {
     (id): id is string => typeof id === 'string' && id !== '',
   )
 }
-/** What a batch changes on each node it names, while it is on its way. */
 function batchPatch(input: unknown): Record<string, unknown> | undefined {
   const { state, parent_node } = record(record(input).patch)
   const patch: Record<string, unknown> = {}
@@ -45,7 +43,6 @@ function batchPatch(input: unknown): Record<string, unknown> | undefined {
   if (typeof parent_node === 'string') patch.parent_node = parent_node
   return Object.keys(patch).length ? patch : undefined
 }
-/** The nodes a batch answered as failed. */
 function failedNodes(_input: unknown, output: unknown): readonly string[] {
   const failed = record(output).failed
   return Array.isArray(failed)
@@ -58,8 +55,6 @@ const access: Effects = {
   touches: node,
   invalidates: ACCESS,
   settled(input) {
-    // Reads keep their data while they refetch. The share dialog drops it when
-    // the caller loses access to the item.
     for (const id of node(input)) announceAccessChange(id)
   },
 }
@@ -96,11 +91,9 @@ export const mutationEffects = new Map<string, Effects | 'none'>(
     'node_patch.stamp': { touches: node, invalidates: LISTS },
     node_purge: { touches: node, invalidates: STORAGE },
     node_copy: { invalidates: STORAGE },
-    // The zip is built in the background; its notification arrives with `drive:changed`.
     download_start: 'none',
     node_put_content: { touches: node, invalidates: [...STORAGE, 'node_versions', 'node_media'] },
     node_preview: { touches: node, invalidates: LISTS },
-    // Opening a session reserves storage; chunks only advance that session's bytes.
     upload_create: { invalidates: ['root_usage'] },
     upload_chunk: 'none',
     upload_finish: { invalidates: STORAGE },
@@ -120,7 +113,6 @@ export const mutationEffects = new Map<string, Effects | 'none'>(
     grant_patch: access,
     grant_delete: access,
     grant_rotate: access,
-    // unlockNode installs the returned ticket before asking access-sensitive readers to retry.
     link_unlock: 'none',
     view_clear_recents: { invalidates: ['view_list'] },
     node_version_create: { touches: node, invalidates: ['node_versions', 'root_usage'] },
@@ -197,10 +189,8 @@ export const registration: OwnerRegistration = {
       effects,
     }
     if (reference.id === 'roots_discover') policy.staleTime = 5 * 60_000
-    // A signed URL lasts 15 minutes, and a new one reloads the frame or media that shows it.
     if (reference.id === 'node_content_url') policy.staleTime = 10 * 60_000
     if (reference.id === 'node_children') {
-      // A trashed folder lists what was trashed with it: rows whose trash root is above them.
       policy.member = (row, input) =>
         row.parent_node === record(input).node &&
         (row.state === 'Active' ||

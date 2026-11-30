@@ -24,7 +24,6 @@ from suite.drive.webdav.context import DavContext
 from suite.drive.webdav.errors import BadRequest, Forbidden, NotFoundError
 from suite.drive.webdav.xmlutil import XML_BODY_CAP, MultistatusBuilder, dav, parse_xml
 
-# the live DAV: set this server computes — never client-writable
 PROTECTED = frozenset(
     dav(name)
     for name in (
@@ -47,9 +46,9 @@ WIN32_MTIME = "{urn:schemas-microsoft-com:}Win32LastModifiedTime"
 
 @dataclass
 class Instruction:
-    action: str  # "set" | "remove"
+    action: str
     tag: str
-    element: etree._Element | None  # for sets
+    element: etree._Element | None
     status: int = 200
     condition: str | None = None
 
@@ -62,9 +61,6 @@ def handle(ctx: DavContext) -> Response:
         raise NotFoundError("Resource not found.")
 
     row = resolved.node
-    # §12.1: EDIT on the node. Below READ `require` raises DriveNotFound, so
-    # an unreadable resource is 404 and never 403 - indistinguishable from
-    # absent, matching GET and PROPFIND, so a write verb leaks no existence.
     require(row, EDIT, ctx.principals)
     evaluate_preconditions(ctx.request, row)
 
@@ -115,10 +111,6 @@ def _validate(row: frappe._dict, instructions: list[Instruction]) -> None:
             elif instruction.tag == WIN32_MTIME and not parse_date(instruction.element.text or ""):
                 instruction.status = 409
 
-    # Only a property the entity does not already hold grows the count: a `set`
-    # over one it owns replaces a row. Counting those as additions answered 507
-    # to a client at the cap that was rewriting its own property and asking for
-    # no storage at all. A tag named twice in one body is still one row.
     pending = {i.tag for i in instructions if i.action == "set" and i.status == 200}
     additions = pending - deadprops.existing_tags(row.name, pending)
 
@@ -135,9 +127,6 @@ def _apply(ctx: DavContext, row: frappe._dict, instructions: list[Instruction]) 
             if instruction.tag == WIN32_MTIME:
                 from suite.drive._core.times import to_site_naive
 
-                # §8.11: Win32LastModifiedTime is a client mtime, so it lands
-                # in `content_modified` through the workflow that owns it -
-                # one indexed update, no version, no charge, no activity row.
                 node_core.update(
                     ctx.principals,
                     row.name,
@@ -153,7 +142,6 @@ def _multistatus(ctx: DavContext, resolved, instructions: list[Instruction], fai
 
     by_status: dict[int, list[etree._Element]] = {}
     for instruction in instructions:
-        # on any failure, untouched instructions report 424 Failed Dependency
         status = 424 if failed and instruction.status == 200 else instruction.status
         by_status.setdefault(status, []).append(etree.Element(instruction.tag))
 

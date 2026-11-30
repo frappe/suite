@@ -1,5 +1,3 @@
-// A row that scrolls sideways fades its cut-off end, so a clipped chip or tab reads as "more this
-// way" rather than broken. The fade shows only while there is more to scroll to.
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { computed, ref } from 'vue'
 

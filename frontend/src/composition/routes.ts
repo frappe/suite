@@ -2,6 +2,7 @@ import { defineAsyncComponent, defineComponent, h, type Component } from 'vue'
 import type { RouteMeta, RouteRecordRaw } from 'vue-router'
 
 import { RECOVERY_COPIES_TITLE } from '@/apps/drive'
+import { areaDefinitions } from '@/composition/appRegistry'
 import type { PhoneChromeOwner, ShellFrame } from '@/platform/contracts'
 import AppLoadErrorView from '@/shell/AppLoadErrorView.vue'
 
@@ -30,6 +31,15 @@ function areaMeta(
   }
 }
 
+function phoneHomeAt(target: unknown) {
+  if (typeof target !== 'string') return undefined
+  const path = target.split(/[?#]/)[0]
+  const area = areaDefinitions.find(
+    ({ phoneNav, to }) => phoneNav && (path === to || path.startsWith(`${to}/`)),
+  )
+  return area?.to
+}
+
 function placeholder(
   path: string,
   name: string,
@@ -39,10 +49,6 @@ function placeholder(
   return { path, name, component, meta }
 }
 
-/**
- * One placeholder per area entry URL. The router swaps a placeholder for the
- * area's route group the first time a URL under it is visited.
- */
 export const canonicalRoutes: RouteRecordRaw[] = [
   placeholder(
     '/admin/:pathMatch(.*)*',
@@ -74,10 +80,6 @@ export const canonicalRoutes: RouteRecordRaw[] = [
     'area-placeholder-files-recovery',
     areaMeta('files', RECOVERY_COPIES_TITLE),
   ),
-  // Mail owns its phone chrome by default: an open thread and the composer are
-  // full screen. Its list pages ask the shell for its chrome through
-  // `useShellPhoneChrome`. The area group copies this metadata, so every Mail
-  // page inherits it.
   placeholder(
     '/mail/:pathMatch(.*)*',
     'area-placeholder-mail',
@@ -96,17 +98,11 @@ export const canonicalRoutes: RouteRecordRaw[] = [
     'area-placeholder-people',
     areaMeta('people', 'People', { scroll: 'content' }),
   ),
-  // One placeholder holds the whole prefix. A call (`/meet/:meetingId`) sets
-  // its own frame `none` and admits guests in Meet's route module.
   placeholder(
     '/meet/:pathMatch(.*)*',
     'area-placeholder-meet',
     areaMeta('meet', 'Meet', { scroll: 'content' }),
   ),
-  // The tab says "Opening…" until the document host names it after the node,
-  // unless the opener named the node in the history entry (`openingTitleState`).
-  // The host stays mounted from the document to its slideshow, so the open
-  // session and its loaded slides carry over. Neither child renders anything
   {
     path: '/d/:node',
     component: defineAsyncRoute(() => import('@/composition/DocumentHost.vue')),
@@ -123,17 +119,12 @@ export const canonicalRoutes: RouteRecordRaw[] = [
 
 export const routes: RouteRecordRaw[] = [
   ...canonicalRoutes,
-  // The bell's list as a page, in the shell but in no area: the phone bottom bar's
-  // Notifications tab opens it, as a phone has no rail and so no bell.
   {
     path: '/notifications',
     name: 'notifications',
     component: () => import('@/composition/notifications/NotificationsPage.vue'),
     meta: { frame: 'shell', scroll: 'content', title: 'Notifications' },
   },
-  // Joining a workspace (spec 001 §4.1): an invitation link, the sign-in for a
-  // temporary password, and, once signed in, the welcome, which starts with the
-  // forced password change. One view walks them all.
   {
     path: '/join/:requestKey?',
     name: 'suite-join',
@@ -177,18 +168,18 @@ export const routes: RouteRecordRaw[] = [
       onboarding: true,
     },
   },
-  // Where a page whose code failed to load lands (`@/platform/load-failure`).
-  // Imported eagerly: after a deploy, a lazy chunk of this view is gone too.
   {
     path: '/suite/load-error',
     name: 'app-load-error',
     component: AppLoadErrorView,
+    props: (to) => ({ phoneHome: phoneHomeAt(to.query.redirect) }),
     meta: { frame: 'none', scroll: 'content', allowGuest: true, title: 'Frappe Suite' },
   },
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('@/shell/NotFoundView.vue'),
+    props: (to) => ({ phoneHome: phoneHomeAt(to.path) }),
     meta: {
       frame: 'none',
       scroll: 'content',

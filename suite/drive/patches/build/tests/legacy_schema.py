@@ -27,8 +27,6 @@ from dataclasses import dataclass, field
 import frappe
 from frappe.utils import now_datetime
 
-# Field shapes as the legacy doctype JSON declared them (fieldname, fieldtype,
-# options). Layout fields are left out: a table has no column for them.
 LEGACY_DOCTYPES: dict[str, dict] = {
     "Drive Permission": {
         "module": "Drive",
@@ -78,7 +76,6 @@ LEGACY_DOCTYPES: dict[str, dict] = {
             ("accepted_on", "Datetime", None),
         ),
     },
-    # After `Drive User Invitation`: its `invite` field links to it.
     "Account Request": {
         "module": "Drive",
         "fields": (
@@ -154,14 +151,12 @@ LEGACY_DOCTYPES: dict[str, dict] = {
     },
 }
 
-# Columns Cleanup drops from doctypes that stay: (fieldname, fieldtype).
 LEGACY_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
     "Sheet": (
         ("title", "Data"),
         ("trashed", "Check"),
         ("trashed_on", "Datetime"),
         ("trashed_by", "Link"),
-        # Pointed at `Sheet Snapshot`; step 7 reads it to find the head version.
         ("head_snapshot", "Link"),
     ),
     "Presentation": (("title", "Data"), ("thumbnail", "Attach Image")),
@@ -179,7 +174,6 @@ LEGACY_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
     "Drive Root": (("acl_generation", "Int"),),
 }
 
-# The ten `Drive Disk Settings` fields, as `tabSingles` rows. A local site.
 DISK_SETTINGS_SINGLES: dict[str, str] = {
     "enabled": "0",
     "quota": "0",
@@ -193,7 +187,6 @@ DISK_SETTINGS_SINGLES: dict[str, str] = {
     "signature_version": "",
 }
 
-# `suite/fixtures/custom_field.json`, as it shipped.
 FILE_CUSTOM_FIELDS: tuple[dict, ...] = (
     {
         "fieldname": "section_break_nfot8",
@@ -237,7 +230,6 @@ FILE_CUSTOM_FIELDS: tuple[dict, ...] = (
     },
 )
 
-# `suite/fixtures/property_setter.json`, as it shipped.
 FILE_PROPERTY_SETTERS: tuple[dict, ...] = (
     {
         "fieldname": "file_url",
@@ -271,15 +263,16 @@ class LegacySchema:
             name = frappe.db.get_value("Custom Field", {"dt": "File", "fieldname": fieldname})
             if name:
                 frappe.delete_doc("Custom Field", name, force=True, ignore_permissions=True)
-            frappe.db.sql_ddl(f"ALTER TABLE `tabFile` DROP COLUMN IF EXISTS `{fieldname}`")
+            if frappe.db.has_column("File", fieldname):
+                frappe.db.drop_columns("File", [fieldname])
         if self.singles:
             frappe.db.sql(
                 "DELETE FROM `tabSingles` WHERE `doctype` = 'Drive Disk Settings' AND `field` IN %(fields)s",
                 {"fields": tuple(self.singles)},
             )
         for doctype, column in self.columns:
-            frappe.db.sql_ddl(f"ALTER TABLE `tab{doctype}` DROP COLUMN IF EXISTS `{column}`")
-        # Children of a link go before the doctype they link to.
+            if frappe.db.table_exists(doctype, cached=False) and frappe.db.has_column(doctype, column):
+                frappe.db.drop_columns(doctype, [column])
         for doctype in reversed(self.doctypes):
             if frappe.db.exists("DocType", doctype):
                 frappe.delete_doc("DocType", doctype, force=True, ignore_permissions=True)
@@ -303,8 +296,6 @@ def install() -> LegacySchema:
         _create_custom_doctype(name, spec)
         schema.doctypes.append(name)
     for doctype, columns in LEGACY_COLUMNS.items():
-        # The column list is cached per table and DDL does not refresh it;
-        # a previous install that died half-way leaves it stale.
         frappe.client_cache.delete_value(f"table_columns::tab{doctype}")
         for column, fieldtype in columns:
             if frappe.db.has_column(doctype, column):
@@ -337,7 +328,6 @@ def install() -> LegacySchema:
         key = {"doc_type": "File", "field_name": spec["fieldname"], "property": spec["property"]}
         if frappe.db.exists("Property Setter", key):
             continue
-        # `make_property_setter` answers nothing; the row is found by its key.
         frappe.make_property_setter(
             {"doctype": "File", **spec}, ignore_validate=True, validate_fields_for_doctype=False
         )

@@ -9,8 +9,6 @@
     :variant="variant"
     @click="$emit('click', $event)"
   >
-    <!-- An area's duotone icon is drawn at 22 px; a slotted utility icon
-         (Settings) stays a 16 px Lucide glyph. -->
     <span
       class="relative grid place-items-center"
       :class="[ICON_DOT_HOST, icon ? 'size-[22px]' : 'size-4']"
@@ -18,13 +16,12 @@
       <component :is="icon" v-if="icon" class="size-[22px]" aria-hidden="true" />
       <slot v-else />
       <AreaProgressDot :progress="progress" :label="label" />
-      <!-- The unread dot sits on the icon's corner, where the progress dot sits,
-           rather than on the item's: frappe-ui places its own at the item's. -->
       <span
         v-if="unreadDot"
         data-icon-dot
         aria-hidden="true"
-        :class="[ICON_DOT, 'bg-surface-red-6']"
+        :data-quiet="badgeQuiet || undefined"
+        :class="[ICON_DOT, badgeQuiet ? 'bg-surface-gray-6' : 'bg-surface-red-6']"
       />
       <span v-if="hasBadgeSlot" class="absolute -right-2.5 -top-2.5">
         <slot name="badge" />
@@ -52,16 +49,17 @@ const props = withDefaults(
     active?: boolean
     badge?: number
     badgeStyle?: 'count' | 'dot'
+    badgeQuiet?: boolean
+    badgeParts?: readonly { label: string; count: number }[]
     variant?: 'subtle' | 'ghost'
-    /** Background work of this item's area, drawn as a dot on the icon. */
     progress?: AreaProgress | null
-    /** What the dot counts, in its tooltip: "3 unread", "2 upcoming". */
     badgeNoun?: string
   }>(),
   {
     active: undefined,
     badge: 0,
     badgeStyle: 'count',
+    badgeQuiet: false,
     variant: 'ghost',
     progress: null,
   },
@@ -73,14 +71,14 @@ const route = useRoute()
 const slots = useSlots()
 const hasBadgeSlot = computed(() => Boolean(slots.badge))
 const progressDescription = computed(() => progressDetail(props.progress))
-// A dot drawn here rather than by frappe-ui, so the count it hides is spelled out in the tooltip
-// as frappe-ui does for its own. Progress takes the corner when there is some.
 const unreadDot = computed(() => props.badgeStyle === 'dot' && props.badge > 0 && !props.progress)
-const unreadDescription = computed(() =>
-  unreadDot.value ? `${props.badge} ${props.badgeNoun ?? __('unread')}` : undefined,
-)
-// The item is active on every route its area's route group holds, also on a
-// child that clears `area` to skip the capability gate (Mail's admin dashboard).
+const counted = (count: number) => `${count} ${props.badgeNoun ?? __('unread')}`
+const unreadDescription = computed(() => {
+  if (!unreadDot.value) return undefined
+  if (props.badgeParts?.length)
+    return props.badgeParts.map((part) => `${part.label} · ${part.count}`).join('\n')
+  return counted(props.badge)
+})
 const resolvedActive = computed(
   () =>
     props.active ??

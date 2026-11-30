@@ -42,7 +42,6 @@ export const FeedbackProvider = defineComponent({
 export const toast = frappeToast
 export type { ToastId } from 'frappe-ui'
 
-/** Button passes attributes it does not declare to its `<button>`, and the Dialog focuses an `[autofocus]` one on open. */
 type FocusableAction = ImperativeDialogAction & { autofocus?: boolean }
 
 export function confirm(options: ConfirmOptions): Promise<boolean> {
@@ -53,8 +52,6 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
       settled = true
       resolve(value)
     }
-    // The dialog opens with focus on a button, never on the close ×: the confirm
-    // button, or Cancel when the action destroys something, so Enter is safe.
     const destructive = options.destructive === true
     const actions: FocusableAction[] = [
       {
@@ -77,7 +74,6 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
       message: options.message,
       dismissible: options.dismissible,
       actions,
-      // Esc and the close × still answer no.
       onCancel: () => finish(false),
     })
   })
@@ -138,22 +134,23 @@ export function hostChallenge(
 
 const reportedErrors = new WeakSet<Error | PlatformError>()
 
-/** A workflow can handle the same refusal as the engine without reporting it twice. */
 export function reportMutationError(error: Error | PlatformError): void {
   if (('name' in error && error.name === 'AbortError') || reportedErrors.has(error)) return
   reportedErrors.add(error)
   frappeToast.error(failureText(error))
 }
 
-/**
- * What to tell a person about a failed action: the server's own reason when it gave one, a plain
- * sentence for a network or server failure, never the raw status line or a browser's error text.
- */
+export function failureLine(error: Error | PlatformError | null): string | undefined {
+  if (!error) {
+    return undefined
+  }
+
+  return failureText(error)
+}
+
 export function failureText(error: Error | PlatformError): string {
   const status = 'status' in error && typeof error.status === 'number' ? error.status : null
   if (status === null) {
-    // Code that means to say something throws a plain Error with its message; a TypeError or the
-    // like is a fault, not something to show.
     return error instanceof Error && error.name === 'Error' && error.message
       ? error.message
       : __('Could not complete the request. Try again.')

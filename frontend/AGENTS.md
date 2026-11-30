@@ -6,6 +6,7 @@
 - Install with `pnpm install` at the repo root. Do not use Yarn or npm.
 - Run frontend commands from the repo root. The tooling config (`vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `scripts/`, `baselines/`) lives there too.
 - Run focused frontend tests with `pnpm test <test-file>`.
+- For repeated local checks after edits, use `pnpm test --since-last-run`. The first run records dependencies for the full suite. Before handing over frontend code or test changes, run the full suite with `pnpm test`.
 - Before handing work over, run `pnpm format`, `pnpm lint`, `pnpm check:untranslated` and `pnpm typecheck`. CI runs the same commands.
 - A check that prints "Resolved ... debt still in the baseline" means you removed debt: rerun it with `--update-baseline` and commit the shrunk file under `baselines/`. Never add an entry to a baseline; fix the finding instead.
 - After a route table changes on the backend, run `pnpm generate:contract` and commit `generated.ts` with `contract.json`.

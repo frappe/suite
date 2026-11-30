@@ -6,7 +6,7 @@ import frappe
 from suite.mail.api import admin
 from suite.mail.tests.test_suite_cloud_directory import DOMAIN, SuiteCloudTestCase
 
-EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]  # test1@example.com, a member who is no admin
+EXTRA_TEST_RECORD_DEPENDENCIES = ["User"]
 
 
 class TestTlsReports(SuiteCloudTestCase):
@@ -37,8 +37,8 @@ class TestTlsReports(SuiteCloudTestCase):
         self.assertEqual(page["items"][0]["success_rate"], 100)
         self.assertEqual(admin.get_tls_reports(txt="microsoft")["total"], 1)
         self.assertEqual(admin.get_tls_reports(domain_id=DOMAIN, page_length=20)["total"], 2)
-        self.assertEqual(self.fake.calls[-1][1]["days"], 30)  # the list takes the summary's window
-        self.assertEqual(admin.get_tls_reports(days=0)["total"], 2)  # everything held, no window
+        self.assertEqual(self.fake.calls[-1][1]["days"], 30)
+        self.assertEqual(admin.get_tls_reports(days=0)["total"], 2)
         self.assertRaises(frappe.ValidationError, admin.get_tls_reports, days=45)
         self.assertRaises(frappe.DoesNotExistError, admin.get_tls_reports, domain_id="nobody.test")
         self.assertEqual(admin.get_tls_reports(domain_id=f"  {DOMAIN.upper()} ")["total"], 2)
@@ -79,12 +79,11 @@ class TestTlsReports(SuiteCloudTestCase):
         self.assertEqual((summary["totals"]["success_rate"], summary["failures"]), (None, []))
 
     def test_ids_and_searches_must_be_strings(self) -> None:
-        # Frappe checks the annotated types, so a filter never stands in for an id or a search.
         self.assertRaises(frappe.FrappeTypeError, admin.get_tls_report, report_id=["like", "%"])
         self.assertRaises(frappe.FrappeTypeError, admin.get_tls_reports, domain_id=["!=", ""])
         self.assertRaises(frappe.FrappeTypeError, admin.get_tls_reports, txt={"like": "%"})
         self.assertRaises(frappe.FrappeTypeError, admin.get_tls_summary, domain_id=["!=", ""])
-        self.assertEqual(self.fake.calls, [])  # nothing reached Suite Cloud
+        self.assertEqual(self.fake.calls, [])
 
     def test_reads_need_an_admin(self) -> None:
         report = self.fake.add_tls_report(DOMAIN)

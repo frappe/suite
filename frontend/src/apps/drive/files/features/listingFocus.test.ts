@@ -13,12 +13,10 @@ describe('nextIndex', () => {
   })
 
   it('moves through a grid by line and by card', () => {
-    // Three columns, eight cards: the last line holds two.
     expect(nextIndex('ArrowDown', 1, 8, 3)).toBe(4)
     expect(nextIndex('ArrowUp', 4, 8, 3)).toBe(1)
     expect(nextIndex('ArrowRight', 2, 8, 3)).toBe(3)
     expect(nextIndex('ArrowLeft', 0, 8, 3)).toBeNull()
-    // No card below the third column of the middle line: Down goes to the last card.
     expect(nextIndex('ArrowDown', 5, 8, 3)).toBe(7)
     expect(nextIndex('ArrowDown', 6, 8, 3)).toBeNull()
   })

@@ -2,6 +2,7 @@ import { computed, getCurrentInstance, ref } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
 import { canManage, type DriveBatchResult } from '@/apps/drive/client/types'
+import { presentDialog } from '@/platform/dialog-host'
 import { confirm, toast } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
@@ -9,22 +10,13 @@ import { TransportError } from '@/platform/transport'
 import { inBatches } from '../batches'
 import type { BatchVerb } from '../batchResult'
 import { announceRestore, ONE_LINE, subject, type ChangedItem } from '../changeToast'
-import { presentDialog } from '../dialogHost'
 
 const DESTINATION_REQUIRED = 'DriveRestoreDestinationRequired'
 
-/**
- * Restore, Delete forever and Empty trash for one root's Trash (spec §7).
- * `root` is the root the items belong to; a restored item whose folder is gone
- * goes to a folder the user picks in it. What worked is reported in a toast,
- * with Undo for a restore. Each batch result also lands in `outcome` with its
- * verb, for `BatchOutcome`, which lists any failures.
- */
 export function useTrashActions(root: () => string | null) {
   const context = getCurrentInstance()!.appContext
   const outcome = ref<DriveBatchResult | null>(null)
   const verb = ref<BatchVerb>('restored')
-  // Silent: a failed request gets a toast with Retry below, not the default one.
   const restoring = useMutation(api.drive.nodes.batch, {
     silent: true,
   })
@@ -43,15 +35,9 @@ export function useTrashActions(root: () => string | null) {
         }
       : false
   })
-  /** Empty trash deletes other people's items too, so it needs MANAGE on the root. */
   const canEmptyTrash = computed(() => canManage(rootDetail.data))
   const pending = computed(() => restoring.isPending || purging.isPending || emptying.isPending)
 
-  /**
-   * Restores to where each item was. Items whose folder is gone come back
-   * with `DriveRestoreDestinationRequired`; the user picks one folder in the
-   * same root for all of them. Cancel leaves them in Trash.
-   */
   async function restore(items: readonly ChangedItem[]): Promise<DriveBatchResult | null> {
     try {
       const first = await inBatches(
@@ -72,7 +58,6 @@ export function useTrashActions(root: () => string | null) {
         },
         'choose',
       )
-      // Cancel leaves them in Trash, listed as failed in the outcome.
       if (!parent) return reportRestore(items, first)
       return restoreInto(
         items,
@@ -88,7 +73,6 @@ export function useTrashActions(root: () => string | null) {
     }
   }
 
-  /** The second restore: items whose folder is gone, into the folder the user picked. */
   async function restoreInto(
     items: readonly ChangedItem[],
     first: DriveBatchResult,
@@ -115,7 +99,6 @@ export function useTrashActions(root: () => string | null) {
     }
   }
 
-  /** A toast with Undo names what came back. The alert stays only to list failures. */
   function reportRestore(
     items: readonly ChangedItem[],
     result: DriveBatchResult,
@@ -127,7 +110,6 @@ export function useTrashActions(root: () => string | null) {
   async function purge(items: readonly ChangedItem[]): Promise<DriveBatchResult | null> {
     const [only] = items
     const agreed = await confirm({
-      // The dialog title is plain text, so the name is not escaped as `subject` does for toasts.
       title:
         items.length === 1 && only
           ? __('Delete “{0}” forever?', [only.title])
@@ -140,7 +122,6 @@ export function useTrashActions(root: () => string | null) {
     return runPurge(items)
   }
 
-  /** Deleting forever cannot be undone, so its toast offers no Undo. */
   async function runPurge(items: readonly ChangedItem[]): Promise<DriveBatchResult | null> {
     try {
       const result = await inBatches(
@@ -188,10 +169,6 @@ export function useTrashActions(root: () => string | null) {
     }
   }
 
-  /**
-   * A whole request failed. The title says what failed and the server's reason, when it gave
-   * one, is the description. Retry sends the same request, with no new questions.
-   */
   function offerRetry(title: string, error: Error | null, again: () => unknown) {
     toast.error(title, {
       description:

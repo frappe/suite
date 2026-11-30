@@ -12,12 +12,10 @@ from suite.content import ingest, updates
 
 FUZZ_SCRIPT = Path(__file__).parent / "differential" / "fuzz.cjs"
 YJS = Path(__file__).parents[3] / "node_modules" / "yjs"
-# About 26,000 generated and mutated pushes, about a second
 SEED = 1
 SESSIONS = 1000
 MAX_FAILURES = 5
 
-# Kept in step with the reasons the QA harness accepts for a row Yjs can read
 LISTED_REASONS = re.compile(
     "an empty row|another client|a gap in the writer|refused content|too large"
     "|unexpected end|integer out of range|clock out of range|trailing bytes|empty struct|empty delete range"
@@ -74,7 +72,6 @@ class TestGateAgainstYjs(UnitTestCase):
         self.node = node
 
     def missing(self, reason: str):
-        # A skip in CI would leave the job green with the gate unchecked
         if os.environ.get("CI"):
             self.fail(reason)
 
@@ -91,7 +88,6 @@ class TestGateAgainstYjs(UnitTestCase):
         lines = completed.stdout.splitlines()
         self.assertGreater(len(lines), 20000)
 
-        # The run stops at the first few failures, so a broken gate fails fast in bounded memory
         failures: list[str] = []
         for line in lines:
             generated_push = json.loads(line)

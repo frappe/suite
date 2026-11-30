@@ -41,8 +41,6 @@ const getGradientOverlayStyles = (slide) => {
   }
 }
 
-// a composite's slides keep the idx of the reference they came from, so the count
-// restarts at every reference; number them by position instead
 const slideNumber = computed(() =>
   presentationDoc.value?.is_composite ? slides.value.indexOf(props.slide) + 1 : props.slide.idx,
 )

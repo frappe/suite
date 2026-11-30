@@ -12,7 +12,6 @@ import { createWorkerHost } from './worker.js'
 const require = createRequire(import.meta.url)
 initSync({ module: fs.readFileSync(require.resolve('@ironcalc/wasm/wasm_bg.wasm')) })
 
-// Stands in for a Worker: the real host, answering on a later task.
 function fakePort() {
   const host = createWorkerHost()
   const port = {
@@ -24,8 +23,6 @@ function fakePort() {
   return port
 }
 
-// A client stub whose readViewport answers with "r{row}c{col}" per cell,
-// and whose version can be bumped by hand.
 function stubClient() {
   let version = 0
   const listeners = new Set()
@@ -41,8 +38,6 @@ function stubClient() {
       version += 1
       for (const cb of listeners) cb(version)
     },
-    // Inputs are "=r{row}c{col}", so a test can tell them from values.
-    // Even columns hold numbers.
     readViewport: vi.fn(async ({ includeInputs, includeNumbers, ...box }) => {
       client.reads.push(box)
       const values = []
@@ -113,7 +108,6 @@ describe('cell provider', () => {
     expect(client.readViewport).toHaveBeenCalledWith(
       expect.objectContaining({ includeNumbers: true }),
     )
-    // The stub marks even columns as numbers
     expect(provider.isNumber('Sheet1', 2, 3)).toBe(false)
     expect(provider.isNumber('Sheet1', 2, 4)).toBeUndefined()
     await settle()
@@ -149,9 +143,9 @@ describe('cell provider', () => {
     await settle()
     client.bump()
     expect(requestRender).toHaveBeenCalledTimes(2)
-    expect(provider.getDisplay('Sheet1', 1, 1)).toBe('r1c1') // no blank flash
-    expect(provider.getInput('Sheet1', 1, 1)).toBeUndefined() // inputs only fresh
-    expect(provider.peekInput('Sheet1', 1, 1)).toBe('=r1c1') // painting may use the last one
+    expect(provider.getDisplay('Sheet1', 1, 1)).toBe('r1c1')
+    expect(provider.getInput('Sheet1', 1, 1)).toBeUndefined()
+    expect(provider.peekInput('Sheet1', 1, 1)).toBe('=r1c1')
     await settle()
     expect(client.reads).toHaveLength(2)
   })
@@ -166,7 +160,7 @@ describe('cell provider', () => {
         }),
     )
     provider.getDisplay('Sheet1', 1, 1)
-    await settle() // the read is out, asked at version 0
+    await settle()
     client.bump()
     reply({ values: [['stale']] })
     await settle()
@@ -200,8 +194,6 @@ describe('cell provider', () => {
     expect(onError).toHaveBeenCalledTimes(1)
   })
 
-  // A live room's first load renames the starting Sheet1 away while the
-  // first paint's read waits for it (reads wait for pending edits).
   it('drops quietly a read of a sheet renamed while the read waited', async () => {
     const onError = vi.fn()
     const client = await createWorkbookClient({ port: fakePort() })
@@ -220,7 +212,6 @@ describe('cell provider', () => {
       type: CommandTypes.renameSheet,
       payload: { sheet: 'Sheet1', name: 'Data' },
     })
-    // The read went out for Sheet1 and failed: the rename ran first.
     await vi.waitFor(() => expect(read).toHaveBeenCalled())
     await expect(read.mock.results[0]?.value).rejects.toThrow('unknown sheet "Sheet1"')
     await settle()
@@ -233,7 +224,7 @@ describe('cell provider', () => {
   it('catches the cache up to a client that is already past version 0', async () => {
     const client = stubClient()
     client.bump()
-    client.bump() // e.g. the import batch, applied before the provider exists
+    client.bump()
     const cache = createDisplayCache()
     const provider = createCellProvider({
       client,

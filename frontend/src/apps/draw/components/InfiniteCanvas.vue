@@ -17,9 +17,11 @@ import {
 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
+import { useTheme } from '@/platform/theme'
 import { translate as __ } from '@/platform/translation'
 
 import rotateCursorSvg from '../assets/rotate-cursor-white.svg?raw'
+import { textInk } from '../canvas/appearance'
 import {
   dotInterval,
   MAX_SCALE,
@@ -44,6 +46,7 @@ import {
   setLineCurve,
   type LineHandle,
 } from '../canvas/line-interactions'
+import { paletteColor } from '../canvas/palette'
 import { useDrawingPersistence } from '../canvas/persistence'
 import {
   containsPoint,
@@ -85,6 +88,7 @@ import {
   isFreeDraw,
   isLine,
   parseScene,
+  pointBounds,
   transformShape,
   type Shape,
 } from '../canvas/selection'
@@ -148,6 +152,10 @@ const textAlignOptions = [
 ] satisfies { value: TextAlign; label: string; icon: typeof AlignLeft }[]
 
 const props = defineProps<{ activeTool: DrawingTool | null }>()
+const { resolvedMode } = useTheme()
+function displayColor(color?: string, usage: 'ink' | 'fill' = 'ink') {
+  return paletteColor(color, resolvedMode.value === 'dark', usage)
+}
 const persistence = useDrawingPersistence()
 const { loadDrawing, queueSave, warnUnsaved, saveDrawing, drawingLoading, editable } = persistence
 const emit = defineEmits<{
@@ -187,9 +195,9 @@ const pendingText = ref<RectangleShape>()
 const pendingDraw = ref<FreeDrawShape>()
 const erasedShapeIds = ref<string[]>([])
 const drawStyle = reactive<
-  Required<Pick<RectangleShape, 'stroke' | 'fill' | 'strokeWidth' | 'strokeStyle' | 'opacity'>>
+  Pick<RectangleShape, 'stroke'> &
+    Required<Pick<RectangleShape, 'fill' | 'strokeWidth' | 'strokeStyle' | 'opacity'>>
 >({
-  stroke: '#171717',
   fill: 'none',
   strokeWidth: 3,
   strokeStyle: 'solid',
@@ -247,7 +255,6 @@ const armedTextStyle = reactive<
     | 'textAlign'
   >
 >({
-  fill: '#171717',
   backgroundColor: undefined,
   fontFamily: 'shantell',
   fontSize: 16,
@@ -720,8 +727,14 @@ const textEditorStyle = computed(() => {
     width: `${editor.width}px`,
     height: `${Math.max(editor.height, editor.fontSize * TEXT_LINE_HEIGHT)}px`,
     fontSize: `${editor.fontSize}px`,
-    color: editor.fill ?? 'var(--ink-gray-9, #171717)',
-    backgroundColor: editor.backgroundColor ?? 'transparent',
+    color: textInk(
+      editor.fill,
+      editor.kind === 'label'
+        ? rectangles.value.find((shape) => shape.id === editor.shapeId)?.fill
+        : editor.backgroundColor,
+      resolvedMode.value === 'dark',
+    ),
+    backgroundColor: displayColor(editor.backgroundColor, 'fill') ?? 'transparent',
     lineHeight: `${TEXT_LINE_HEIGHT}`,
     fontFamily: TEXT_FONT_FAMILIES[editor.fontFamily ?? 'shantell'],
     fontWeight: editor.fontWeight ?? 400,
@@ -1544,7 +1557,7 @@ function editLabel(shape: RectangleShape) {
     y: fitted.shape.y + (fitted.shape.height - fitted.layout.height) / 2,
     width: labelTextWidth(fitted.shape),
     height: fitted.layout.height,
-    fill: shape.labelFill ?? '#171717',
+    fill: shape.labelFill,
     fontSize: shape.labelFontSize ?? 16,
     fontFamily: shape.labelFontFamily ?? 'shantell',
     fontWeight: shape.labelFontWeight,
@@ -1729,7 +1742,7 @@ watch(
   textEditor,
   (editor) => {
     if (!editable.value) return
-    if (editor) persistence.retainScene(sceneWithTextDraft())
+    if (editor) persistence.retainScene(sceneWithTextDraft(), true)
     else if (persistence.dirty.value) queueSave(copyScene())
   },
   { deep: true },
@@ -2332,11 +2345,11 @@ function replaceLine(next: LineShape) {
 
 function shapeStyle(shape: Shape) {
   return {
-    stroke: shape.stroke === null ? 'none' : (shape.stroke ?? '#171717'),
+    stroke: shape.stroke === null ? 'none' : (displayColor(shape.stroke) ?? 'var(--draw-ink)'),
     fill:
       isLine(shape) || isImage(shape) || (isFreeDraw(shape) && !isClosedFreeDraw(shape))
         ? 'none'
-        : (shape.fill ?? 'none'),
+        : (displayColor(shape.fill, 'fill') ?? 'none'),
     strokeWidth: `${shape.strokeWidth ?? 2}px`,
     strokeDasharray:
       shape.strokeStyle === 'dashed' ? '8 5' : shape.strokeStyle === 'dotted' ? '1 5' : undefined,
@@ -2979,14 +2992,7 @@ function updateDraw(event: PointerEvent) {
   if (shape.points.length > 2 && distance(first, last) * viewport.scale <= 12) {
     shape.points[shape.points.length - 1] = { ...first }
   }
-  const xs = shape.points.map((point) => point.x),
-    ys = shape.points.map((point) => point.y)
-  Object.assign(shape, {
-    x: Math.min(...xs),
-    y: Math.min(...ys),
-    width: Math.max(...xs) - Math.min(...xs),
-    height: Math.max(...ys) - Math.min(...ys),
-  })
+  Object.assign(shape, pointBounds(shape.points))
 }
 
 function finishDraw(event: PointerEvent) {
@@ -3067,7 +3073,6 @@ function eraseHit(shape: Shape, start: Point, end: Point): boolean {
   const object = root.value?.querySelector(`[data-shape-id="${CSS.escape(shape.id)}"]`)
   const geometry = object?.querySelectorAll<SVGGeometryElement>('path, rect, ellipse')
   if (!geometry) return false
-  // Sample the rendered outline so rounded corners and smoothed pen strokes match what is visible.
   for (const element of geometry) {
     const length = element.getTotalLength()
     const steps = Math.max(1, Math.ceil((length * viewport.scale) / 2))
@@ -3873,7 +3878,7 @@ watch(
 watch(editable, (value) => {
   if (!value) {
     if (textEditor.value) {
-      persistence.retainScene(sceneWithTextDraft())
+      persistence.retainScene(sceneWithTextDraft(), true)
       textEditor.value = undefined
     }
     cancelGesture()
@@ -4109,7 +4114,7 @@ onBeforeUnmount(() => {
               :font-size="rectangle.labelFontSize ?? 16"
               class="shape-label"
               :style="{
-                fill: rectangle.labelFill ?? 'var(--ink-gray-9, #171717)',
+                fill: textInk(rectangle.labelFill, rectangle.fill, resolvedMode === 'dark'),
                 fontFamily: TEXT_FONT_FAMILIES[rectangle.labelFontFamily ?? 'shantell'],
                 fontWeight: rectangle.labelFontWeight ?? 400,
                 fontStyle: rectangle.labelFontStyle ?? 'normal',
@@ -4157,7 +4162,10 @@ onBeforeUnmount(() => {
               :height="text.height"
               :rx="text.cornerRadius"
               :ry="text.cornerRadius"
-              :style="{ fill: text.backgroundColor, opacity: text.opacity ?? 1 }"
+              :style="{
+                fill: displayColor(text.backgroundColor, 'fill'),
+                opacity: text.opacity ?? 1,
+              }"
             />
             <text
               :x="textX(text)"
@@ -4165,7 +4173,7 @@ onBeforeUnmount(() => {
               :font-size="text.fontSize"
               class="drawn-text"
               :style="{
-                fill: text.fill ?? 'var(--ink-gray-9, #171717)',
+                fill: textInk(text.fill, text.backgroundColor, resolvedMode === 'dark'),
                 opacity: text.opacity ?? 1,
                 fontFamily: TEXT_FONT_FAMILIES[text.fontFamily ?? 'shantell'],
                 fontWeight: text.fontWeight ?? 400,
@@ -4479,7 +4487,7 @@ onBeforeUnmount(() => {
                     ? drawStyle.stroke === color.color
                     : activePropertyColor === color.color,
               }"
-              :style="{ '--property-color': color.color }"
+              :style="{ '--property-color': displayColor(color.color) }"
               @click="applySolidColor(color.color)"
             />
           </Tooltip>
@@ -4503,7 +4511,10 @@ onBeforeUnmount(() => {
                     ? drawStyle.stroke === color.border && drawStyle.fill === color.fill
                     : activePropertyColor === color.fill,
               }"
-              :style="{ '--property-fill': color.fill, '--property-border': color.border }"
+              :style="{
+                '--property-fill': displayColor(color.fill, 'fill'),
+                '--property-border': displayColor(color.border),
+              }"
               @click="applyObjectColor(color)"
             />
           </Tooltip>
@@ -4572,10 +4583,12 @@ onBeforeUnmount(() => {
           size="sm"
           variant="ghost"
           theme="gray"
-          :class="{
-            'is-active': textPropertyControlsEnabled && propertyTextStyle.fontWeight >= 600,
-          }"
           :label="__('Bold')"
+          :data-state="
+            textPropertyControlsEnabled && propertyTextStyle.fontWeight >= 600
+              ? 'active'
+              : undefined
+          "
           :aria-pressed="propertyTextStyle.fontWeight >= 600"
           :disabled="!textPropertyControlsEnabled"
           @click="
@@ -4589,10 +4602,12 @@ onBeforeUnmount(() => {
           size="sm"
           variant="ghost"
           theme="gray"
-          :class="{
-            'is-active': textPropertyControlsEnabled && propertyTextStyle.fontStyle === 'italic',
-          }"
           :label="__('Italic')"
+          :data-state="
+            textPropertyControlsEnabled && propertyTextStyle.fontStyle === 'italic'
+              ? 'active'
+              : undefined
+          "
           :aria-pressed="propertyTextStyle.fontStyle === 'italic'"
           :disabled="!textPropertyControlsEnabled"
           @click="
@@ -4608,11 +4623,12 @@ onBeforeUnmount(() => {
           size="sm"
           variant="ghost"
           theme="gray"
-          :class="{
-            'is-active':
-              textPropertyControlsEnabled && propertyTextStyle.textDecoration === 'underline',
-          }"
           :label="__('Underline')"
+          :data-state="
+            textPropertyControlsEnabled && propertyTextStyle.textDecoration === 'underline'
+              ? 'active'
+              : undefined
+          "
           :aria-pressed="propertyTextStyle.textDecoration === 'underline'"
           :disabled="!textPropertyControlsEnabled"
           @click="
@@ -4785,10 +4801,11 @@ onBeforeUnmount(() => {
   scrollbar-width: none;
   white-space: nowrap;
   transform: translateX(-50%);
-  border: 1px solid var(--outline-gray-1);
+  border: 1px solid var(--outline-elevation-2);
   border-radius: 10px;
-  background: var(--surface-base);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+  background: var(--surface-elevation-2);
+  color: var(--ink-gray-8);
+  box-shadow: var(--shadow-sm);
   pointer-events: none;
 }
 .property-toolbar::-webkit-scrollbar {
@@ -4830,6 +4847,11 @@ onBeforeUnmount(() => {
 }
 .property-color--solid {
   background: var(--property-color) !important;
+  box-shadow: inset 0 0 0 1px var(--outline-gray-3);
+}
+.property-color[aria-pressed='true'] {
+  outline: 2px solid var(--ink-gray-9);
+  outline-offset: 2px;
 }
 .property-toolbar :deep(.property-tool) {
   width: 28px;
@@ -4843,9 +4865,8 @@ onBeforeUnmount(() => {
   height: 16px;
   flex: 0 0 auto;
 }
-.property-toolbar :deep(.property-tool.is-active) {
-  color: var(--ink-gray-8);
-  background: var(--surface-gray-3);
+.property-toolbar :deep(.property-tool[data-state='active']) {
+  box-shadow: inset 0 0 0 1px var(--outline-gray-3);
 }
 .property-toolbar :deep(.property-text-control) {
   flex: 0 0 auto;
@@ -4865,7 +4886,6 @@ onBeforeUnmount(() => {
   min-height: 28px;
   padding: 0 8px;
 }
-/* Select and Tooltip both use data-slot="content"; these rules are for Select's listbox only. */
 :global(
   body:has(.property-text-control--font[data-state='open']):not(
       :has(.property-text-control--size[data-state='open'])
@@ -4984,9 +5004,10 @@ onBeforeUnmount(() => {
   gap: 5px;
   height: 36px;
   padding: 3px;
-  border: 1px solid var(--outline-gray-1);
+  border: 1px solid var(--outline-elevation-2);
   border-radius: 10px;
-  background: var(--surface-base);
+  background: var(--surface-elevation-2);
+  color: var(--ink-gray-8);
   box-shadow: var(--shadow-sm);
 }
 
@@ -5005,6 +5026,10 @@ onBeforeUnmount(() => {
 }
 
 .infinite-canvas {
+  --draw-paper: var(--surface-base);
+  --draw-ink: var(--ink-gray-9);
+  --selection-blue: var(--ink-blue-5);
+
   container: draw-canvas / inline-size;
   position: relative;
   z-index: 0;
@@ -5016,7 +5041,6 @@ onBeforeUnmount(() => {
   background: var(--surface-base);
   cursor: default;
   user-select: none;
-  --selection-blue: #4285f4;
 }
 
 .infinite-canvas.is-pan-ready {
@@ -5077,6 +5101,12 @@ onBeforeUnmount(() => {
     crosshair;
 }
 
+:global(:root[data-theme='dark'] .infinite-canvas.is-laser-ready) {
+  cursor:
+    url('../assets/laser-pointer-white.svg') 2 2,
+    crosshair;
+}
+
 .infinite-canvas.is-lasso-ready {
   cursor: crosshair;
 }
@@ -5085,7 +5115,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   display: block;
-  background: var(--surface-white);
+  background: var(--draw-paper);
   pointer-events: none;
 }
 
@@ -5100,8 +5130,8 @@ onBeforeUnmount(() => {
   padding: 6px 10px;
   overflow: hidden;
   border-radius: 7px;
-  background: #171717;
-  color: #fff;
+  background: var(--surface-gray-10);
+  color: var(--ink-base);
   font-size: 13px;
   font-weight: 600;
   line-height: 20px;
@@ -5117,7 +5147,7 @@ onBeforeUnmount(() => {
   left: 50%;
   width: 10px;
   height: 10px;
-  background: #171717;
+  background: var(--surface-gray-10);
   content: '';
   transform: translateX(-50%) rotate(45deg);
 }
@@ -5145,7 +5175,7 @@ onBeforeUnmount(() => {
 .free-draw,
 .drawn-image-border {
   fill: none;
-  stroke: #171717;
+  stroke: var(--draw-ink);
   stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;
 }
@@ -5185,7 +5215,7 @@ onBeforeUnmount(() => {
 
 .drawn-text,
 .shape-label {
-  fill: var(--ink-gray-9, #171717);
+  fill: var(--draw-ink);
   font-family: InterVar, ui-sans-serif, system-ui, sans-serif;
   dominant-baseline: alphabetic;
   white-space: pre;
@@ -5202,7 +5232,7 @@ onBeforeUnmount(() => {
   outline: 0 !important;
   box-shadow: none !important;
   background: transparent;
-  color: var(--ink-gray-9, #171717);
+  color: var(--draw-ink);
   font-family: InterVar, ui-sans-serif, system-ui, sans-serif;
   border-radius: 0;
   user-select: text;
@@ -5231,7 +5261,7 @@ onBeforeUnmount(() => {
 }
 
 .text-box-preview {
-  fill: rgb(66 133 244 / 6%);
+  fill: color-mix(in srgb, var(--selection-blue) 6%, transparent);
   stroke: var(--selection-blue);
   stroke-dasharray: 4 3;
   stroke-width: 1px;
@@ -5269,7 +5299,7 @@ onBeforeUnmount(() => {
 }
 
 .lasso-outline--background {
-  stroke: var(--surface-white, #fff);
+  stroke: var(--draw-paper);
 }
 .lasso-outline--foreground {
   stroke: var(--selection-blue);
@@ -5298,7 +5328,7 @@ onBeforeUnmount(() => {
 }
 
 .selection-handle {
-  fill: var(--surface-white, #fff);
+  fill: var(--draw-paper);
   stroke: var(--selection-blue);
   stroke-width: 1px;
   transition: fill 100ms ease;
@@ -5329,7 +5359,7 @@ onBeforeUnmount(() => {
 
 .selection-rotate-control.is-highlighted {
   background: var(--selection-blue);
-  color: var(--surface-white, #fff);
+  color: var(--ink-base);
 }
 
 .selection-rotate-icon {
@@ -5338,7 +5368,7 @@ onBeforeUnmount(() => {
 }
 
 .curve-handle {
-  fill: var(--surface-white, #fff);
+  fill: var(--draw-paper);
   stroke: var(--selection-blue);
   stroke-width: 1px;
 }
@@ -5350,8 +5380,8 @@ onBeforeUnmount(() => {
 }
 
 .guide-dot {
-  fill: var(--ink-gray-4);
-  fill-opacity: 0.55;
+  fill: var(--draw-ink);
+  fill-opacity: 0.15;
 }
 
 .viewport-panel {
@@ -5359,9 +5389,9 @@ onBeforeUnmount(() => {
   left: 16px;
   bottom: 16px;
   z-index: 1;
-  border: 1px solid var(--outline-gray-1);
+  border: 1px solid var(--outline-elevation-2);
   border-radius: 10px;
-  background: var(--surface-base);
+  background: var(--surface-elevation-2);
   box-shadow: var(--shadow-sm);
 }
 .viewport-controls {

@@ -1,113 +1,196 @@
 <template>
-  <AppSettingsHeader :title="__('Signatures')">
-    <template #actions>
+  <component
+    :is="isMobile ? AdaptiveDialog : 'div'"
+    v-if="draft"
+    v-bind="isMobile ? draftSheet : {}"
+  >
+    <div class="flex flex-col gap-4">
+      <SettingsDialogBack
+        v-if="!isMobile"
+        :title="formTitle"
+        :label="__('Back to signatures')"
+        @back="showList"
+      />
+      <FormControl
+        v-model="draft.signature_name"
+        :label="__('Name')"
+        :placeholder="__('Work signature')"
+        variant="outline"
+      />
+      <div class="space-y-1.5">
+        <FormLabel :label="__('Signature')" />
+        <MailRichTextField
+          v-model="draft.html_body"
+          :placeholder="__('Write your signature here')"
+        />
+      </div>
+      <ErrorMessage :message="saveError" />
+      <SettingsDialogActions v-if="!isMobile">
+        <Button
+          variant="solid"
+          :label="__('Save')"
+          :size="buttonSize"
+          :disabled="isSaveBlocked"
+          :loading="isSaving"
+          @click="save"
+        />
+      </SettingsDialogActions>
+    </div>
+  </component>
+  <div v-if="isMobile || !draft" class="flex flex-col gap-3">
+    <SettingsDialogActions bar>
       <Button
         icon-left="lucide-plus"
         :label="__('New')"
-        :size="isMobile ? 'md' : 'sm'"
-        @click="showAddSignature = true"
+        :aria-label="__('New signature')"
+        :variant="isMobile ? 'ghost' : 'subtle'"
+        :size="buttonSize"
+        @click="addSignature"
       />
-    </template>
-  </AppSettingsHeader>
-  <AppSettingsBody>
+    </SettingsDialogActions>
     <div v-if="signatures?.data?.length">
-      <div
+      <SettingsListRow
         v-for="signature in signatures?.data"
         :key="signature.name"
-        class="hover:bg-surface-gray-1 -mx-2 flex cursor-pointer items-center justify-between rounded-4 px-3 py-1 max-sm:-mx-4 max-sm:px-4 max-sm:py-2"
-        @click="editSignature(signature.name)"
+        :title="signature.signature_name"
+        :options="signatureOptions(signature)"
+        @open="editSignature(signature)"
       >
-        <span class="text-base">{{ signature.signature_name }}</span>
-        <!-- .stop lives on the wrapper: AdaptiveDropdown's mobile trigger opens
-				     via the click bubbling to its own span, so stopping on the Button
-				     itself would keep the sheet from opening. -->
-        <div class="flex max-sm:-mr-1.5" @click.stop>
-          <AdaptiveDropdown
-            :options="signatureOptions(signature)"
-            :title="signature.signature_name"
-          >
-            <Button variant="ghost">
-              <template #icon>
-                <Ellipsis class="text-ink-gray-5 h-4 w-4" />
-              </template>
-            </Button>
-          </AdaptiveDropdown>
-        </div>
-      </div>
+        <span class="text-ink-gray-8 min-w-0 flex-1 truncate py-2 text-base max-sm:py-3">
+          {{ signature.signature_name }}
+        </span>
+      </SettingsListRow>
     </div>
 
-    <div v-else class="text-ink-gray-6 flex flex-col space-y-2 text-sm">
-      <p class="text-base-medium">{{ __('No signatures found.') }}</p>
-
-      <p>
-        {{ __('Signatures let you automatically add personalized content to your emails.') }}
-      </p>
-    </div>
-
-    <AddSignatureModal
-      v-model="showAddSignature"
-      @reload-signatures="signatures.refetch().catch(() => {})"
+    <SettingsEmptyList
+      v-else
+      :title="__('No signatures yet')"
+      :description="
+        __('Signatures let you automatically add personalized content to your messages.')
+      "
     />
-    <SetDefaultSignatureModal v-model="showSetSignature" :signature="selectedSignature" />
-    <EditSignatureModal
-      v-model="showEditSignature"
-      :signature-i-d="selectedSignature"
-      @reload-signatures="signatures.refetch().catch(() => {})"
-    />
-  </AppSettingsBody>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { Button } from 'frappe-ui'
-import { Edit2, Ellipsis, Pin, Trash2 } from 'lucide-vue-next'
-import { ref } from 'vue'
+import { Button, ErrorMessage, FormControl, FormLabel } from 'frappe-ui'
+import { Edit2, Trash2 } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
 
 import { api, useMutation, useQuery, type OutputOf } from '@/api'
-import AddSignatureModal from '@/apps/mail/components/Modals/AddSignatureModal.vue'
-import EditSignatureModal from '@/apps/mail/components/Modals/EditSignatureModal.vue'
-import SetDefaultSignatureModal from '@/apps/mail/components/Modals/SetDefaultSignatureModal.vue'
+import MailRichTextField from '@/apps/mail/components/Controls/MailRichTextField.vue'
+import { raiseToast } from '@/apps/mail/utils'
 import { useScreenSize } from '@/apps/mail/utils/composables'
-import AdaptiveDropdown from '@/components/AdaptiveDropdown.vue'
-import AppSettingsBody from '@/components/settings/AppSettingsBody.vue'
-import AppSettingsHeader from '@/components/settings/AppSettingsHeader.vue'
+import { failureLine } from '@/platform/feedback'
+import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
+import SettingsDialogBack from '@/platform/settings/SettingsDialogBack.vue'
+import SettingsEmptyList from '@/platform/settings/SettingsEmptyList.vue'
+import SettingsListRow from '@/platform/settings/SettingsListRow.vue'
+import { translate as __ } from '@/platform/translation'
+
+type Signature = OutputOf<typeof api.mail.signatures.list>[number]
 
 const { isMobile } = useScreenSize()
-
-const showAddSignature = ref(false)
-const selectedSignature = ref('')
-const showSetSignature = ref(false)
-const showEditSignature = ref(false)
+const buttonSize = computed(() => (isMobile.value ? 'md' : 'sm'))
 
 const signatures = useQuery(api.mail.signatures.list)
+const createSignature = useMutation(api.mail.signatures.create, { silent: true })
+const updateSignature = useMutation(api.mail.signatures.update, { silent: true })
+const saveError = computed(() => failureLine(createSignature.error ?? updateSignature.error))
 const deleteSignature = useMutation(api.mail.signatures.delete)
 
-const editSignature = (signature: string) => {
-  selectedSignature.value = signature
-  showEditSignature.value = true
+const draft = ref<{ name?: string; signature_name: string; html_body: string }>()
+const formTitle = computed(() => {
+  if (draft.value?.name) {
+    return __('Edit signature')
+  }
+
+  return __('New signature')
+})
+const isSaving = computed(() => createSignature.isPending || updateSignature.isPending)
+const isSaveBlocked = computed(() => !draft.value?.signature_name || !draft.value.html_body)
+
+function addSignature() {
+  draft.value = { signature_name: '', html_body: '' }
+  isSheetOpen.value = true
 }
 
-const signatureOptions = (signature: OutputOf<typeof api.mail.signatures.list>[number]) => [
-  {
-    label: __('Set Default'),
-    icon: Pin,
-    onClick: () => {
-      selectedSignature.value = signature.html_body!
-      showSetSignature.value = true
+function editSignature(signature: Signature) {
+  draft.value = {
+    name: signature.name,
+    signature_name: signature.signature_name,
+    html_body: signature.html_body ?? '',
+  }
+  isSheetOpen.value = true
+}
+
+const isSheetOpen = ref(false)
+function closeForm() {
+  if (isMobile.value) {
+    isSheetOpen.value = false
+  } else {
+    showList()
+  }
+}
+
+const draftSheet = computed(() => ({
+  open: isSheetOpen.value,
+  title: formTitle.value,
+  'onUpdate:open': (open: boolean) => !open && closeForm(),
+  onAfterLeave: showList,
+  actions: [
+    {
+      label: __('Save'),
+      variant: 'solid' as const,
+      disabled: isSaveBlocked.value,
+      loading: isSaving.value,
+      onClick: () => save(),
     },
-    condition: () => Boolean(signature.html_body),
-  },
-  {
-    label: __('Edit'),
-    icon: Edit2,
-    onClick: () => editSignature(signature.name),
-  },
-  {
-    label: __('Delete'),
-    icon: Trash2,
-    theme: 'red' as const,
-    onClick: async () => {
-      await deleteSignature.run({ name: signature.name })
+  ],
+}))
+
+function showList() {
+  draft.value = undefined
+  createSignature.reset()
+  updateSignature.reset()
+}
+
+async function save() {
+  const form = draft.value
+  if (!form) {
+    return
+  }
+
+  const { name, ...content } = form
+  if (name) {
+    await updateSignature.run({ name, ...content })
+    raiseToast(__('Signature updated'))
+  } else {
+    await createSignature.run(content)
+    raiseToast(__('Signature created'))
+  }
+
+  if (draft.value === form) {
+    closeForm()
+  }
+}
+
+function signatureOptions(signature: Signature) {
+  return [
+    {
+      label: __('Edit'),
+      icon: Edit2,
+      onClick: () => editSignature(signature),
     },
-  },
-]
+    {
+      label: __('Delete'),
+      icon: Trash2,
+      theme: 'red' as const,
+      onClick: async () => {
+        await deleteSignature.run({ name: signature.name })
+      },
+    },
+  ]
+}
 </script>

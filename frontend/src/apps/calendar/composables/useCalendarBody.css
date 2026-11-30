@@ -1,0 +1,7 @@
+body.calendar-app .icon {
+  stroke-width: 1.5;
+}
+
+:where(body.calendar-app svg.lucide) {
+  stroke-width: 1.5;
+}

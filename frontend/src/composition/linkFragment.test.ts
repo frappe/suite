@@ -7,7 +7,6 @@ import { splitLinkFragment, takeLinkFragment } from './linkFragment'
 const TOKEN = 'L000000000000000000001'
 const Page = defineComponent({ setup: () => () => h('div') })
 
-/** A router with the two node routes a link opens, and the guard that reads the fragment. */
 function linkRouter(remember: (token: string, node: string) => void) {
   const router = createRouter({
     history: createMemoryHistory(),

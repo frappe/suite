@@ -34,17 +34,12 @@ class GzipBombGuards(unittest.TestCase):
         raise ValueError("bomb")
 
     def test_decompressed_size_at_cap_passes(self):
-        # An envelope whose decompressed size is exactly at the cap is allowed.
-        # (We choose the boundary deliberately to lock in the off-by-one.)
         payload = b"x" * storage.MAX_SHEETS_DATA_BYTES
         env = _envelope(payload)
         out = storage.decode_sheets_data(env)
         self.assertEqual(len(out.encode("utf-8")), storage.MAX_SHEETS_DATA_BYTES)
 
     def test_decompressed_size_over_cap_rejected(self):
-        # One byte over → reject without allocating the full bomb. We use a
-        # highly-compressible payload so the *compressed* size stays tiny but
-        # the decompressed size goes over the cap.
         payload = b"x" * (storage.MAX_SHEETS_DATA_BYTES + 1)
         env = _envelope(payload)
         with mock.patch.object(
@@ -56,9 +51,6 @@ class GzipBombGuards(unittest.TestCase):
                 storage.decode_sheets_data(env)
 
     def test_compressed_size_over_cap_rejected(self):
-        # A huge *compressed* payload is rejected before we even attempt to
-        # decompress — the base64 length guard catches the simplest case,
-        # the raw-compressed guard catches anything that gets past it.
         payload = b"x" * (storage._MAX_COMPRESSED_BYTES + 1)
         env_obj = {
             storage._GZ_MARKER: storage._GZ_KIND,
@@ -76,7 +68,6 @@ class GzipBombGuards(unittest.TestCase):
                 storage.decode_sheets_data(env)
 
     def test_malformed_gzip_rejected(self):
-        # Valid base64, but the bytes don't form a gzip stream.
         env = json.dumps(
             {
                 storage._GZ_MARKER: storage._GZ_KIND,
@@ -88,12 +79,10 @@ class GzipBombGuards(unittest.TestCase):
                 storage.decode_sheets_data(env)
 
     def test_plain_json_passthrough_unchanged(self):
-        # Non-envelope strings still pass through verbatim.
         plain = json.dumps({"A1": "hi"})
         self.assertEqual(storage.decode_sheets_data(plain), plain)
 
     def test_effective_size_bounded(self):
-        # `effective_size` shares the bomb path; same guarantee.
         payload = b"x" * (storage.MAX_SHEETS_DATA_BYTES + 1)
         env = _envelope(payload)
         with mock.patch("frappe.throw", side_effect=self._throw):

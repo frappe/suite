@@ -57,7 +57,6 @@ class TestWebDAVProperties(IntegrationTestCase):
         read.assert_called_once_with(["blob-abc123"])
 
     def test_empty_head_etag_is_the_checksum_of_no_bytes(self):
-        # §8.5: a file node with no blob is still a file, and validates like one
         with patch("suite.drive.webdav.properties.blob_checksums") as read:
             self.assertEqual(compute_etag(row(blob=None, size=0, mime=None)), f'"{EMPTY_BLOB_CHECKSUM}"')
         read.assert_not_called()
@@ -67,7 +66,6 @@ class TestWebDAVProperties(IntegrationTestCase):
         client that a file holding bytes is empty."""
         with patch("suite.drive.webdav.properties.blob_checksums", return_value={}):
             self.assertIsNone(compute_etag(row()))
-        # and the same when the batch already looked and found nothing
         self.assertIsNone(compute_etag(row(), None))
 
     def test_the_published_etag_is_an_if_header_entity_tag_verbatim(self):
@@ -106,8 +104,6 @@ class TestWebDAVProperties(IntegrationTestCase):
         ) as read:
             found = checksums_for(rows)
         read.assert_called_once_with(["blob-1", "blob-2", "blob-1", "blob-unreadable"])
-        # every row holding a blob is keyed, None included: the key is the
-        # render loop's proof that the batch already looked
         self.assertEqual(
             found,
             {"one": CHECKSUM, "two": OTHER_CHECKSUM, "four": CHECKSUM, "five": None},
@@ -116,7 +112,6 @@ class TestWebDAVProperties(IntegrationTestCase):
 
     def test_content_time_prefers_content_modified(self):
         self.assertEqual(content_time(row()), datetime(2026, 8, 24, 10, 30, 0))
-        # null until something writes the content; the row time is all there is
         self.assertEqual(content_time(row(content_modified=None)), datetime(2026, 8, 20, 9, 0, 0, 123456))
 
     def test_date_formats(self):
@@ -138,7 +133,6 @@ class TestWebDAVProperties(IntegrationTestCase):
     def test_a_file_with_no_readable_checksum_publishes_no_getetag(self):
         props = live_properties(row(), is_collection=False, display_name="report.pdf", checksum=None)
         self.assertIsNone(props[dav("getetag")])
-        # the rest of the resource is unaffected: it is still a listed file
         self.assertEqual(props[dav("getcontentlength")].text, "2048")
         self.assertEqual(props[dav("displayname")].text, "report.pdf")
 
@@ -162,7 +156,6 @@ class TestWebDAVProperties(IntegrationTestCase):
             display_name="Docs",
             quota=(500, 1000),
         )
-        # a folder carries a rolled-up size Drive-side; neither is defined here
         self.assertIsNone(props[dav("getcontentlength")])
         self.assertIsNone(props[dav("getetag")])
         self.assertIsNone(props[dav("getcontenttype")])

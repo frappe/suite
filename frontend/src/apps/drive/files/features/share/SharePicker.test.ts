@@ -7,11 +7,11 @@ import type { PickedPerson } from './shareModel'
 import SharePicker from './SharePicker.vue'
 
 vi.mock('frappe-ui', async () => ({
+  ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Avatar')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Button')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Checkbox')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Combobox')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Select')),
-  // The menu's items show beside its trigger, so a test can choose one.
   Dropdown: defineComponent({
     props: {
       options: {
@@ -71,7 +71,6 @@ beforeEach(() => directoryRequest.mockReset().mockResolvedValue(directory))
 
 let cleanup: (() => void) | undefined
 afterEach(() => cleanup?.())
-// jsdom has no scrolling; the list scrolls the highlighted row into view.
 beforeAll(() => {
   Element.prototype.scrollIntoView = () => {}
   return () => delete fromPartial<Partial<Element>>(Element.prototype).scrollIntoView
@@ -109,7 +108,6 @@ async function type(input: HTMLInputElement, text: string) {
   })
 }
 
-/** A pointer pick: the browser moves focus to the row before the click lands. */
 function clickRow(options: HTMLElement[], label: string) {
   const row = options.find((option) => option.textContent?.includes(label))!
   row.tabIndex = -1
@@ -118,14 +116,14 @@ function clickRow(options: HTMLElement[], label: string) {
 }
 
 const staged = () =>
-  [...document.querySelectorAll('[aria-label="People to add"] li')].map((item) =>
-    item.querySelector('p')?.textContent?.trim(),
+  [...document.querySelectorAll('[aria-label="People to add"] li button')].map((chip) =>
+    chip.getAttribute('aria-label')?.replace(/^Remove /, ''),
   )
 
 describe('Share picker', () => {
   it('says the same on screen and to a screen reader: emails too, except on a root, which holds no links', async () => {
     const offersLink = (options: HTMLElement[]) =>
-      options.some((option) => option.textContent?.includes('Send a link to new@example.com'))
+      options.some((option) => option.textContent?.includes('Gets a link by email when you share'))
 
     const field = mountPicker()
     expect(field.placeholder).toBe('Add people, groups or emails')
@@ -235,7 +233,6 @@ describe('Share picker', () => {
     await vi.waitFor(() => expect(finishOld).toBeDefined())
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(2)
 
-    // Resolve the old request before the next debounced request starts.
     await type(input, 'latest')
     finishOld?.({ rows: [], next_cursor: null })
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -248,5 +245,33 @@ describe('Share picker', () => {
       expect(options).toHaveLength(1)
       expect(options[0]?.textContent).toContain('Leah Thomas')
     })
+  })
+
+  it('holds an outside address until Share, then sends it with the access chosen for everyone', async () => {
+    const share = vi.fn(async () => [])
+    const input = mountPicker(share)
+    clickRow(await type(input, 'ma'), 'Maya Fernandes')
+    await vi.waitFor(() => expect(staged()).toEqual(['Maya Fernandes']))
+    clickRow(await type(input, 'guest@acme.com'), 'guest@acme.com')
+    await vi.waitFor(() => expect(staged()).toEqual(['Maya Fernandes', 'guest@acme.com']))
+    expect(share).not.toHaveBeenCalled()
+
+    const menu = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+    expect(menu.map((item) => item.textContent)).toEqual(['View', 'Comment', 'Edit'])
+    menu.find((item) => item.textContent === 'Comment')!.click()
+    ;[...document.querySelectorAll<HTMLButtonElement>('button')]
+      .find((button) => button.textContent?.trim() === 'Share')!
+      .click()
+
+    await vi.waitFor(() =>
+      expect(share).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({ principal: 'maya@example.com', kind: 'user' }),
+          { principal: 'guest@acme.com', kind: 'email', label: 'guest@acme.com', name: null },
+        ],
+        20,
+        true,
+      ),
+    )
   })
 })

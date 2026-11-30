@@ -1,4 +1,3 @@
-<!-- The admin table: frappe-ui List with column headers, placeholder rows while loading, optional row links and selection, and an empty state. Cells show the column's value unless the page overrides them in the `cell` slot. -->
 <script setup lang="ts" generic="Row extends object">
 import { Button } from 'frappe-ui'
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from 'frappe-ui/list'
@@ -12,7 +11,6 @@ import DashboardSkeletonText from './DashboardSkeletonText.vue'
 export type DashboardListColumn = {
   label: string
   key: string
-  /** A CSS track size, or a number of fractions. Defaults to an equal share. */
   width?: string | number
 }
 
@@ -35,10 +33,8 @@ const {
   rowKey: string
   loading?: boolean
   selectable?: boolean
-  /** Fixed row height in px, shared by placeholder and real rows. */
   rowHeight?: number
   rowRoute?: (row: NoInfer<Row>) => RouteLocationRaw
-  /** How many placeholder rows to show while loading. */
   skeletonRows?: number
   emptyState?: {
     title: string
@@ -65,7 +61,6 @@ const placeholders = computed(() =>
 // SAFETY: Row is constrained to object; arbitrary cell values stay unknown, including absent keys.
 const field = (row: Row, key: string) => (row as Record<string, unknown>)[key]
 const valueOf = (row: Row) => String(field(row, rowKey))
-// Deterministic pseudo-random widths so the placeholder reads as text of varying length.
 const widthFor = (row: number, column: number) => `${45 + ((row * 7 + column * 13) % 40)}%`
 </script>
 
@@ -78,13 +73,13 @@ const widthFor = (row: number, column: number) => `${45 + ((row * 7 + column * 1
       :columns="tracks"
       :row-height="rowHeight"
     >
-      <ListHeader>
+      <ListHeader :inert="loading">
         <ListHeaderCell v-for="column in columns" :key="column.key">
           {{ column.label }}
         </ListHeaderCell>
       </ListHeader>
       <ListRows v-if="loading" v-slot="{ index }" :items="placeholders" row-key="key">
-        <ListRow class="pointer-events-none" aria-hidden="true">
+        <ListRow class="pointer-events-none" aria-hidden="true" inert>
           <ListCell v-for="(column, columnIndex) in columns" :key="column.key">
             <DashboardSkeletonText :width="widthFor(index, columnIndex)" />
           </ListCell>

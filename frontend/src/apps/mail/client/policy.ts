@@ -48,10 +48,8 @@ export const registration: OwnerRegistration = {
   }): Policy<I, O> {
     if (reference.id === 'screen_email_addresses') return screeningPolicy(false)
     if (reference.id === 'unscreen_email_addresses') return screeningPolicy(true)
-    // Blocking moves mail to Junk as well as writing the rule, so it reads as a message change.
     if (['block_senders', 'junk_senders_inbox_mail'].includes(reference.id))
       return messagePolicy<I, O>(reference.id)
-    // Unsubscribing marks the message and nothing else a list shows: only the way out is read again.
     if (reference.id === 'unsubscribe_mail')
       return {
         effects: { matches: matchingAccount, invalidates: ['mail.get_unsubscribe_options'] },
@@ -68,6 +66,8 @@ export const registration: OwnerRegistration = {
       return { effects: { invalidates: ['mail.get_participant_identities'] } }
     if (['signup', 'resend_otp', 'verify_otp', 'send_reset_password_link'].includes(reference.id))
       return { effects: 'none' }
+    if (reference.id === 'attach_drive_files') return { effects: 'none' }
+    if (reference.id === 'sync_changes') return { effects: 'none' }
     if (reference.id === 'create_account')
       return {
         effects: {
@@ -125,9 +125,6 @@ export const registration: OwnerRegistration = {
     if (reference.id === 'update_preferences')
       return {
         effects: {
-          // The Inbox's categories are preferences too: a category turned off moves its mail into
-          // Primary, so the lists and their counts follow. No other preference touches them, and a
-          // split view toggle refetching the whole list was a reload for nothing.
           invalidates: (input) =>
             isRecord(input) && ('inbox_tabs' in input || 'split_inbox' in input)
               ? [
@@ -157,8 +154,25 @@ export const registration: OwnerRegistration = {
           ],
         },
       }
-    if (reference.id === 'update_regional_preferences')
-      return { effects: { invalidates: ['mail.regional_preferences'] } }
+
+    if (reference.id === 'update_regional_preferences') {
+      return {
+        effects: {
+          invalidates: ['mail.regional_preferences'],
+          optimisticReads: {
+            references: ['mail.regional_preferences'],
+            update(input, _query, data) {
+              if (!isRecord(input) || !isRecord(data)) {
+                return undefined
+              }
+
+              return { ...data, ...input }
+            },
+          },
+        },
+      }
+    }
+
     if (reference.id === 'update_account_preferences')
       return {
         effects: {
@@ -231,9 +245,11 @@ export const registration: OwnerRegistration = {
         },
       }
     }
-    if (['add_identity', 'delete_identity_names', 'save_identity'].includes(reference.id))
+    if (['add_identity', 'delete_identity_names'].includes(reference.id))
       return { effects: { invalidates: ['mail.get_identities'] } }
-    if (['create_signature', 'update_signature', 'delete_signature'].includes(reference.id))
+    if (['save_identity', 'update_signature'].includes(reference.id))
+      return { effects: { invalidates: ['mail.signatures', 'mail.get_identities'] } }
+    if (['create_signature', 'delete_signature'].includes(reference.id))
       return { effects: { invalidates: ['mail.signatures'] } }
     if (
       reference.kind === 'mutation' &&
@@ -272,16 +288,21 @@ function isRecord<Value>(value: Value): value is Value & Record<string, unknown>
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-// A write names its account, or a `folder` across every account (clearing an All accounts folder):
-// that one reaches every account's reads, not none of them. A write naming neither (a delete by
-// account-qualified names) still reaches no account's reads, so it can't touch another account's.
 function matchingAccount(input: unknown, queryInput: unknown): boolean {
   return (
     !isRecord(input) ||
     !isRecord(queryInput) ||
     !('account' in queryInput) ||
     (!input.account && typeof input.folder === 'string') ||
-    input.account === queryInput.account
+    input.account === queryInput.account ||
+    (!input.account && namedAccounts(input).includes(queryInput.account))
+  )
+}
+
+function namedAccounts(input: Record<string, unknown>): unknown[] {
+  if (!Array.isArray(input.names)) return []
+  return input.names.flatMap((name) =>
+    typeof name === 'string' && name.includes('|') ? [name.split('|')[0]] : [],
   )
 }
 
@@ -318,7 +339,6 @@ const messageReaders = [
   'inbox_summary',
 ].map((id) => `mail.${id}`)
 
-// The counts a write can move: each folder's, the Inbox's tabs, the badge on the app.
 const countReaders = [
   'get_mailboxes',
   'get_unified_folders',
@@ -327,40 +347,27 @@ const countReaders = [
   'get_all_inbox_unread_count',
   'inbox_summary',
 ].map((id) => `mail.${id}`)
-// Who a sent mail went to: the next to be suggested and carded.
 const peopleReaders = ['get_contacts', 'get_contact_cards', 'get_email_suggestions'].map(
   (id) => `mail.${id}`,
 )
-// Mail on its way out: the Outbox, and the mail waiting for its time.
 const outgoingReaders = ['get_submissions', 'get_scheduled_mail'].map((id) => `mail.${id}`)
 
-// What says which list a conversation leaves, rows coming off that list at once.
 const FILINGS = ['file_mails', 'snooze_mails', 'unsnooze_mails']
 
-/**
- * What a write to mail reads again, beyond what its optimistic update already shows. Every write
- * read everything once — the lists page by page, every count, the contacts — and some come with
- * each click (opening unread mail marks it read) or every couple of seconds (a draft's autosave).
- */
 function messageInvalidates(id: string, publicName: string | undefined, input: unknown) {
   const sends =
     isRecord(input) &&
     ((id === 'create_mail' && !input.save_as_draft) ||
       (id === 'update_draft_mail' && !!input.submit))
-  // Read: the rows say so already; only the unread counts move. Starred: nothing counts stars.
   if (id === 'set_mails_seen') return countReaders
   if (id === 'set_flagged') return []
-  // A draft saved: the composer reloads the lists itself, never mid-sentence (see useComposeMail),
-  // and only a new one changes a count.
   if ((id === 'create_mail' || id === 'update_draft_mail') && !sends)
     return id === 'create_mail' ? ['mail.get_mailboxes'] : []
   const readers = [...messageReaders]
-  // A send can ask for a reminder if nobody replies; these set and end one.
   if (sends || ['remind_if_no_reply', 'cancel_reply_reminder'].includes(id))
     readers.push('mail.get_reply_reminder')
   if (sends || publicName?.startsWith('scheduled.')) readers.push(...outgoingReaders)
   if (sends) readers.push(...peopleReaders)
-  // A verdict on a sender, given outright or with a junking.
   if (
     publicName?.startsWith('screener.') ||
     ['block_senders', 'junk_senders_inbox_mail'].includes(id) ||
@@ -392,8 +399,6 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
             const senders = new Set(input.from_emails)
             return data.filter((row) => !isRecord(row) || !senders.has(row.from_email))
           }
-          // Returned marks cleared: the rows fall back to their dates on the click, as an unpinned
-          // one does (suite/mail/reminders.py). A merged list's rows name their account.
           if (id === 'dismiss_returned_mail' && Array.isArray(input.thread_ids)) {
             const cleared = new Set(input.thread_ids)
             const settle = (row: unknown) =>
@@ -415,8 +420,6 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
                 : id === 'pin_mails'
                   ? 'pinned'
                   : undefined
-          // A pin is one folder's (suite/mail/pins.py): a list of another folder keeps its rows as
-          // they are, and a message is pinned in that folder alone.
           const pinFolder = typeof input.mailbox === 'string' ? input.mailbox : undefined
           const listFolder =
             isRecord(queryInput) && typeof queryInput.mailbox === 'string'
@@ -433,7 +436,6 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
               return field && ids.has(row.id) ? { [field]: input[field] ? 1 : 0 } : {}
             const pins: Record<string, unknown> =
               ids.has(row.id) && 'pinned_in' in row ? { pinned_in: pinnedIn(row) } : {}
-            // A row is the conversation's, whichever of its messages it stands for.
             const listed =
               listFolder ?? (typeof row.view_mailbox === 'string' ? row.view_mailbox : '')
             if (touched && 'pinned' in row && listed === pinFolder)
@@ -449,12 +451,8 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
             )
               return row
             const messages = Array.isArray(row.messages) ? row.messages.map(patch) : undefined
-            // A message's other copies take the write too, or a star cleared from one comes back.
             const duplicates = Array.isArray(row.duplicates) ? row.duplicates.map(patch) : undefined
             if (!field) return row
-            // A conversation is starred while any of its messages is, whichever one was starred —
-            // a copy the thread shows as one message (`duplicates`) included, as the server counts
-            // it. Worked out only for the conversation the write touched: any other keeps its star.
             const copies = (m: Record<string, unknown>) => [
               m,
               ...(Array.isArray(m.duplicates) ? m.duplicates.filter(isRecord) : []),
@@ -480,12 +478,6 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
             if (Array.isArray(data)) return data.map(patch)
             if (isRecord(data) && Array.isArray(data.rows)) {
               const rows = data.rows.map(patch)
-              // Unstarred in Starred, a conversation with no star left leaves the list on the click:
-              // the star is the list's one rule, and nothing reads the list again after a star.
-              // The Starred folder, or any list filtered to starred mail.
-              // A list filtered to starred mail lets it go too, unless it is also filtered to unread:
-              // there what is changed in place stays until the list changes, read or unstarred
-              // (see useKeptRead).
               const filters =
                 isRecord(queryInput) && typeof queryInput.filter_by === 'string'
                   ? queryInput.filter_by.split(',')
@@ -500,7 +492,6 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
                 ids.has(row.id) ||
                 (Array.isArray(row.messages) &&
                   row.messages.some((m) => isRecord(m) && ids.has(m.id)))
-              // Any copy of any message, hidden ones included, as the server counts it.
               const starred = (row: Record<string, unknown>) =>
                 Array.isArray(row.messages) && row.messages.length
                   ? row.messages.some(
@@ -519,15 +510,12 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
           }
           if (!isRecord(queryInput) || !isRecord(data) || !Array.isArray(data.rows))
             return undefined
-          // A filing names the folders each message is expected in after it, so a row that stays
-          // on the list shows them — and the actions they decide — on the click.
           if (id === 'file_mails' && isRecord(input.shows)) {
             const shows = input.shows
             const refile = (item: unknown): unknown =>
               isRecord(item) && typeof item.id === 'string' && Array.isArray(shows[item.id])
                 ? { ...item, mailboxes: shows[item.id] }
                 : item
-            // Ids are per account: a merged list's row from another account is someone else's mail.
             const elsewhere = (row: Record<string, unknown>) =>
               typeof row.account === 'string' &&
               typeof input.account === 'string' &&
@@ -559,8 +547,6 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
             (id === 'move_mails' &&
               (input.mailbox === queryInput.mailbox ||
                 (input.mailbox === 'inbox' && queryInput.folder === 'inbox'))) ||
-            // A filing says which list the conversation leaves; every other list keeps its rows
-            // (an Archive from a folder of yours, a move from Sent) until it is read again.
             (FILINGS.includes(id) &&
               (!input.leaves ||
                 (input.leaves !== queryInput.mailbox && input.leaves !== queryInput.folder)))

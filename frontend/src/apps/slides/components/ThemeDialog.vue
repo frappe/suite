@@ -49,7 +49,6 @@ import { getThumbnailCardStyles } from '@/apps/slides/utils/helpers'
 
 type Theme = GetTemplatesOutputTemplate
 
-// card width: 2xl dialog (672) - px-6 (48) - gap-6 (24), halved
 const THEME_PREVIEW_SCALE = 300 / 960
 
 const props = defineProps({

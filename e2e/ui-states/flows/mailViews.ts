@@ -31,15 +31,6 @@ type Event =
 	| { type: "NO_FOLDERS" }
 	| { type: "NO_MAIL_ACCOUNT" };
 
-/**
- * Mail's views beside one account's folder: the merged All Inboxes, the
- * Screener folded into the Inbox, search, the reader's own folders, the raw
- * message page, and the two pages for a person Mail cannot serve. In the code:
- * `UnifiedFolderView.vue`, `useScreener.ts`, the search branch of
- * `MailboxView.vue`, `AppSidebar.vue` with `FolderModal.vue` and
- * `DeleteFolderModal.vue`, `MimeMessageView.vue` (`mime.data` or `mime.error`,
- * nothing else), `MailNotReadyView.vue`, and the shell's `describeUnavailable`.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "mailViews",
 	initial: "unifiedInbox",
@@ -132,7 +123,6 @@ const ATTACHMENT_SUBJECT = "Beta launch kit: review deck and logo";
 const SCREENED_SUBJECT = "Partnership enquiry for the Northwind beta";
 const ADMINISTRATOR = { email: "Administrator", password: "admin" };
 
-/** Pages other than the scene's own: the raw message's new tab, and Administrator's. */
 const otherPage = perScene<Page>("mailViews: other page");
 const OTHER_PAGE_STATES = new Set(["rawMessage", "mailUnavailable"]);
 
@@ -182,9 +172,7 @@ export const mailViews = defineFlow<Event, BaseScene>({
 			await expect(scene.page.getByText("No results found for the given query.")).toBeVisible();
 		},
 		async NEW_FOLDER(scene) {
-			// Whatever the next step saves goes when the path closes.
 			scene.defer(() => removeFolder(scene));
-			// All Inboxes offers nothing tied to one account, New Folder included.
 			await scene.goto("/mail");
 			await sidebar(scene.page).getByRole("button", { name: "New Folder" }).click();
 			await expect(scene.dialog("New Folder")).toBeVisible();
@@ -242,8 +230,6 @@ export const mailViews = defineFlow<Event, BaseScene>({
 			const failed = scene.page.waitForResponse((response) => response.url().includes("get_mime_message"));
 			await scene.goto("/mail/mime-message/no-such-message");
 			expect((await failed).status()).toBe(500);
-			// The error branch reads `mime.error.messages[0]`, which this error lacks, so the page
-			// throws while rendering and nothing replaces the blank screen.
 			await expect(scene.page.getByRole("heading", { name: "MIME Message" })).toHaveCount(0);
 		},
 		async NO_FOLDERS(scene) {

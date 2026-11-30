@@ -29,17 +29,12 @@ class TestWebDAVSettings(IntegrationTestCase):
     def setUp(self):
         super().setUp()
         self._set_global(0)
-        # `allowed_webdav_methods` reads this Single, and nothing else in the
-        # class establishes it. A site or an earlier module that left a list
-        # behind would silently change what every case here is measuring.
         self._set_method_list("")
 
     def tearDown(self):
         self._set_global(0)
         self._set_method_list("")
         frappe.set_user("Administrator")
-        # the opt-in cases write `Drive Settings` for a real user, and
-        # `IntegrationTestCase` rolls back only once the class is finished
         frappe.db.delete("Drive Settings", {"user": ["in", (USER, FRESH)]})
         frappe.set_user("Administrator")
         super().tearDown()
@@ -57,7 +52,7 @@ class TestWebDAVSettings(IntegrationTestCase):
             self.assertEqual(webdav_access(), {})
 
     def test_access_shows_admin_the_toggle_while_disabled(self):
-        access = webdav_access()  # Administrator
+        access = webdav_access()
         self.assertEqual(access, {"globally_enabled": False, "is_admin": True})
 
     def test_access_for_enabled_user(self):
@@ -68,7 +63,6 @@ class TestWebDAVSettings(IntegrationTestCase):
         self.assertFalse(access["is_admin"])
         self.assertTrue(access["server_url"].endswith("/dav/"))
         self.assertEqual(access["username"], USER)
-        # per-user access is opt-in: off until the user turns it on
         self.assertFalse(access["enabled_for_user"])
         self.assertFalse(access["two_factor_blocked"])
 
@@ -86,7 +80,7 @@ class TestWebDAVSettings(IntegrationTestCase):
             set_global_webdav_enabled(True)
         self.assertFalse(global_webdav_enabled())
 
-        set_global_webdav_enabled(True)  # Administrator
+        set_global_webdav_enabled(True)
         self.assertTrue(global_webdav_enabled())
         set_global_webdav_enabled(False)
         self.assertFalse(global_webdav_enabled())
@@ -115,7 +109,6 @@ class TestWebDAVSettings(IntegrationTestCase):
     def test_method_list_validation_and_normalization(self):
         doc = frappe.get_doc("Drive Disk Settings")
         try:
-            # normalized to canonical order with OPTIONS and GET->HEAD implied
             doc.webdav_allowed_methods = "propfind get"
             doc.save()
             self.assertEqual(doc.webdav_allowed_methods, "OPTIONS, GET, HEAD, PROPFIND")
@@ -128,7 +121,7 @@ class TestWebDAVSettings(IntegrationTestCase):
             with self.assertRaises(frappe.ValidationError) as caught:
                 doc.save()
             self.assertIn("TRACE", str(caught.exception))
-            self.assertIn("PROPFIND", str(caught.exception))  # valid list is spelled out
+            self.assertIn("PROPFIND", str(caught.exception))
         finally:
             doc.reload()
             doc.webdav_allowed_methods = ""
@@ -152,18 +145,15 @@ class TestWebDAVSettings(IntegrationTestCase):
         try:
             methods = allowed_webdav_methods()
             self.assertEqual(methods, ("OPTIONS", "GET", "HEAD", "PROPFIND"))
-            # no locking offered -> no class 2 advertised
             self.assertEqual(dav_compliance(methods), "1, 3")
             self.assertEqual(dav_compliance(ALLOWED_METHODS), "1, 2, 3")
 
-            # the write verbs are real now, so a list naming them offers them
             frappe.db.set_single_value(
                 "Drive Disk Settings", "webdav_allowed_methods", "PUT, LOCK, UNLOCK, PROPFIND"
             )
             frappe.clear_document_cache("Drive Disk Settings", "Drive Disk Settings")
             self.assertEqual(allowed_webdav_methods(), ("OPTIONS", "PUT", "PROPFIND", "LOCK", "UNLOCK"))
 
-            # unvalidated garbage in the DB must not take every request down
             frappe.db.set_single_value("Drive Disk Settings", "webdav_allowed_methods", "BREW")
             frappe.clear_document_cache("Drive Disk Settings", "Drive Disk Settings")
             self.assertEqual(allowed_webdav_methods(), ALLOWED_METHODS)

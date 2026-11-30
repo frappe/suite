@@ -23,7 +23,6 @@ class SetMany(unittest.TestCase):
     """``set_many`` — stores the batch, and says which of it the store had never held."""
 
     def setUp(self):
-        # A directory per test: LMDB environments are cached per path for the life of the process.
         self.path = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.path, ignore_errors=True)
         self.store = DataStore(base_path=self.path, namespace=("test", "data-store"))
@@ -46,17 +45,12 @@ class SetMany(unittest.TestCase):
         self.assertEqual(self.store.set_many(Thing.THING, {}), set())
 
     def test_only_one_of_two_writers_racing_on_a_key_is_told_it_was_new(self):
-        # The race this contract exists to close. Checking before writing cannot settle it: both
-        # writers look before either commits, both are told the key is new, and a caller that acts
-        # on that — indexing a message's addresses, say — does it twice. Deciding inside the write
-        # hands it to whichever transaction LMDB serializes first.
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(lambda n: self.store.set_many(Thing.THING, {"a": n}), range(8)))
 
         self.assertEqual(sum("a" in result for result in results), 1)
 
     def test_a_racing_batch_is_split_between_its_writers(self):
-        # Every key is claimed, and claimed once, however the writers interleave.
         batches = [{"a": 1, "b": 1}, {"b": 2, "c": 2}, {"c": 3, "a": 3}]
 
         with ThreadPoolExecutor(max_workers=3) as pool:

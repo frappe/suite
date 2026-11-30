@@ -8,8 +8,6 @@ import TextPreview from './TextPreview.vue'
 
 const SRC = '/api/suite/drive/nodes/n1/content'
 const DOWNLOAD = '/api/suite/drive/nodes/n1/content?download=1'
-// The editor loads its language on first use, which takes longer than
-// waitFor's 1 s default on a cold module cache.
 const EDITOR = { timeout: 5000 }
 let unmount: (() => void) | null = null
 
@@ -35,7 +33,6 @@ async function mount(props: { size: number; language?: TextLanguage; rendered?: 
   })
   app.mount(root)
   unmount = () => app.unmount()
-  // Let the fetch, the editor's import and the render settle.
   await vi.waitFor(
     () => expect(root.textContent?.trim() || root.querySelector('.cm-editor')).toBeTruthy(),
     EDITOR,
@@ -119,14 +116,11 @@ describe('text preview', () => {
     const root = await mount({ size: text.length, language: 'markdown', rendered: true })
 
     expect(root.querySelector('h1')?.textContent).toBe('Notes')
-    // Raw HTML stays text: the reader sees it, and the browser never parses it.
     expect(root.querySelector('script')).toBeNull()
     expect(root.textContent).toContain('<script>window.ran = true</script>')
     expect(root.querySelector('[onerror]')).toBeNull()
     expect('ran' in window ? window.ran : undefined).toBeUndefined()
 
-    // The `javascript:` link is left as its text. A link to another page opens
-    // in a new tab, and a link to a place in the file stays in this one.
     const links = root.querySelectorAll('a')
     expect(links).toHaveLength(2)
     expect(root.querySelector('article')?.textContent).toContain('Run and Frappe')
@@ -137,8 +131,6 @@ describe('text preview', () => {
     expect(notes.getAttribute('href')).toBe('#notes')
     expect(notes.hasAttribute('target')).toBe(false)
 
-    // Only an HTTPS image from another site loads, and it is not told which page asked.
-    // Any other image shows its alt text.
     const images = root.querySelectorAll('img')
     expect(images).toHaveLength(1)
     expect(images[0].getAttribute('src')).toBe('https://img.example.com/badge.svg')
@@ -158,7 +150,6 @@ describe('text preview', () => {
     serve(async () => new Response(text))
     const root = await mount({ size: text.length, language: 'markdown', rendered: true })
     const scrolled: string[] = []
-    // jsdom does not scroll, so the test records which heading would come into view.
     Element.prototype.scrollIntoView = function (this: Element) {
       scrolled.push(
         `${this.tagName} ${this.textContent} ${[...this.parentElement!.children].indexOf(this)}`,
@@ -174,7 +165,6 @@ describe('text preview', () => {
       return click.defaultPrevented
     }
 
-    // The page's address stays as it is: the jump happens inside the preview.
     expect(open('Setup')).toBe(true)
     open('Q&A')
     open('Second notes')

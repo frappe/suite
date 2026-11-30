@@ -72,19 +72,6 @@ type Event =
 	| { type: "LEO_SHARES" }
 	| { type: "OPEN_CHAT_PHONE" };
 
-/**
- * Meet from the home screen to a call. In the code the call screen is
- * `pages/Meeting.vue` choosing between `connectionMoved`, `connectionError`,
- * `showPreview` and the call from four stores (`useConnectionState`,
- * `useLobbyStore`, `useSFUConnection.isConnecting`, `e2eeJoinPendingMessage`),
- * with `LobbyOverlay` and `RejectionOverlay` drawn on top of the call. The
- * explicit machines it has are `ScheduleMeetingDialog`'s `readiness` union and
- * `useParticipantConnectionState`'s lifecycle.
- *
- * The demo site has no SFU and no `sfu_secret`. The flow runs its own SFU and
- * answers the token requests itself (`meet-helpers.ts`); the states named
- * "WithoutSfu" show what the site does on its own.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "meet",
 	initial: "home",
@@ -126,12 +113,12 @@ const machine = setupFlow<Event>().createMachine({
 		},
 		scheduleAccountLoading: {
 			meta: {
-				description: "Schedule meet while the Calendar account loads: “Loading Calendar account...” and no form. Home has already loaded the account, so the dialog opens on the form at once.",
+				description: "Schedule meet while the Calendar account loads: Title, Date, Start and End are editable. Participants and Schedule are disabled, and Schedule shows a spinner if the check takes over 300 ms.",
 				transient: true,
 			},
 		},
 		scheduleNoAccount: {
-			meta: { description: "Schedule meet for a person with no Calendar account (Administrator here): no form, only an alert, “You do not have a Calendar account. Open Admin users to…”, cut off at one line, then Retry and Open Admin users. Schedule is disabled." },
+			meta: { description: "Schedule meet for a person with no Calendar account (Administrator here): the account setup message offers Retry and Open Admin users. The form remains visible with Participants and Schedule disabled." },
 		},
 		scheduleFilled: {
 			meta: { description: "A title typed and the date and times filled in. Maya is listed as the only participant, and Schedule is enabled." },
@@ -375,7 +362,6 @@ const meetingId = perScene<string>("meeting");
 const PHONE = { width: 390, height: 844 };
 const UNKNOWN_CODE = "qxzv-wmbt-klop";
 
-/** States screenshotted from a page other than Maya's main tab. */
 const FRAMED = new Map<string, (scene: BaseScene) => Page>([
 	["guestPreview", (scene) => guest.get(scene)],
 	["guestWaiting", (scene) => guest.get(scene)],
@@ -385,10 +371,6 @@ const FRAMED = new Map<string, (scene: BaseScene) => Page>([
 	["scheduleNoAccount", (scene) => elsewhere.get(scene)],
 ]);
 
-/**
- * The first tile on the page: Maya's own in the preview and in a call she is
- * alone in. Its video element stays in the page when the camera is off.
- */
 function ownTile(page: Page) {
 	return page.locator("[data-video-enabled]").first();
 }
@@ -401,13 +383,11 @@ async function waitInCall(page: Page) {
 	await expect(button(page, "End call")).toBeVisible({ timeout: 30_000 });
 }
 
-/** Starts a meeting from a home action and joins it, as Instant and Restricted do. */
 async function startFromHome(scene: BaseScene, action: "Instant meet" | "Restricted meet") {
 	const created = scene.page.waitForResponse(
 		(response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/suite/meet/rooms",
 	);
 	await scene.page.getByRole("button", { name: action }).click();
-	// Remove the meeting as soon as it exists, so a path that fails while joining does not leave it behind.
 	// SAFETY: rooms.create answers the new meeting's code.
 	const { data } = (await (await created).json()) as { data: { code: string } };
 	removeMeetingLater(scene, data.code);
@@ -428,12 +408,6 @@ async function leoJoins(scene: BaseScene): Promise<Page> {
 	return page;
 }
 
-/**
- * The dialog defaults to the next two whole hours of today, which after 22:00
- * end at midnight, before they start, and leave Schedule disabled. The flow
- * pins the page's clock to 9:00 tomorrow, so the meeting it schedules is
- * still upcoming for the server and the screens match at any hour.
- */
 async function pinScheduleMorning(scene: BaseScene) {
 	const morning = new Date();
 	morning.setDate(morning.getDate() + 1);
@@ -448,7 +422,6 @@ async function openSchedule(page: Page) {
 	await expect(page.getByRole("dialog", { name: "Schedule meet" })).toBeVisible();
 }
 
-/** Clicks a toolbar item that sits in More at phone width. */
 async function moreItem(page: Page, label: string) {
 	await button(page, "More options").click();
 	await page.getByRole("menuitem", { name: label }).click();
@@ -623,11 +596,9 @@ export const meet = defineFlow<Event, BaseScene>({
 		},
 		async HOST_NOTIFIED(scene) {
 			await expect(scene.page.locator("[data-testid^='join-request-']")).toBeVisible({ timeout: 20_000 });
-			// The eight-second “Meeting created” toast sits on top of the request card until it times out.
 			await expect(scene.page.getByText("Meeting created")).toBeHidden({ timeout: 15_000 });
 		},
 		async OPEN_WAITING_PEOPLE(scene) {
-			// The request card covers People. Its close button is the card's first button; it has no name.
 			const card = scene.page.locator("[data-testid^='join-request-']");
 			await card.getByRole("button").first().click();
 			await expect(card).toBeHidden();
@@ -670,8 +641,6 @@ export const meet = defineFlow<Event, BaseScene>({
 			await expect(scene.page.getByText("Starting in two minutes, grabbing a coffee.")).toBeVisible();
 		},
 		async SHARE_SCREEN(scene) {
-			// The button works before the call's send transport exists, and a share started then fails with
-			// “not loaded”; give the transport time to come up.
 			await scene.page.waitForTimeout(3_000);
 			await button(scene.page, "Toggle screen share").click();
 			await expect(scene.page.getByText("You are sharing your screen")).toBeVisible({ timeout: 20_000 });
@@ -685,9 +654,6 @@ export const meet = defineFlow<Event, BaseScene>({
 			await expect(scene.page.getByTestId("reaction-picker")).toBeVisible();
 		},
 		async RAISE_HAND(scene) {
-			// The hand shows at once and is taken down again if the server has not confirmed it, which happens
-			// when the button is pressed right after joining. Wait for the call to settle, then check the hand
-			// is still up after the server's answer.
 			await scene.page.waitForTimeout(3_000);
 			await button(scene.page, "Raise hand").click();
 			const hand = scene.page.getByLabel("Maya Chen has raised their hand").first();
@@ -714,7 +680,6 @@ export const meet = defineFlow<Event, BaseScene>({
 		async GO_OFFLINE(scene) {
 			await scene.context.setOffline(true);
 			await expect(scene.page.getByRole("img", { name: /Your internet connection is unstable/ })).toBeVisible({ timeout: 30_000 });
-			// Long enough for Leo's video to stop arriving.
 			await scene.page.waitForTimeout(15_000);
 		},
 		async OPEN_PEOPLE(scene) {

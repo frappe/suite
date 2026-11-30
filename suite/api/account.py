@@ -14,7 +14,6 @@ ALLOWED_LOGO_EXTENSIONS = ("png", "jpg", "jpeg", "webp")
 def get_onboarding_state() -> dict[str, bool]:
     """Router's dev fallback; production reads these from window globals (www/suite.py)."""
     return {
-        # Suite-owned, not frappe.is_setup_complete(): decoupled from framework/press state.
         "is_onboarded": bool(frappe.db.get_single_value("Suite Settings", "is_onboarded")),
         "can_onboard": frappe.session.user == "Administrator" or "Suite Admin" in frappe.get_roles(),
     }
@@ -95,8 +94,6 @@ def validate_workspace_logo(workspace_logo: str) -> None:
         return
     if file.owner != frappe.session.user or file.attached_to_doctype or file.attached_to_name:
         frappe.throw(_("Choose an image uploaded by you for this business"), frappe.PermissionError)
-    # The business workflow authorizes only attaching this caller's new public
-    # raster file; it grants no generic write access to provider credentials.
     frappe.db.set_value(
         "File",
         file.name,
@@ -195,6 +192,5 @@ def get_logged_in_user() -> dict | None:
         "time_zone": user_doc.time_zone or None,
         "roles": [role.role for role in user_doc.roles],
         "is_jmap_configured": can_use_mail(user),
-        # Tells "this site has no mail" apart from "this user has no mailbox" (spec 001 §4.1).
         "is_mail_server_configured": mail.is_server_configured(),
     }

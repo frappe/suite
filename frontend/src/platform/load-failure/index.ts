@@ -1,23 +1,14 @@
+import { defineAsyncComponent, defineComponent, type Component } from 'vue'
 import type { Router } from 'vue-router'
 
-/**
- * What the router does when a page's code fails to load. A tab opened before
- * a deploy asks for chunk files the deploy removed, and a full load of the
- * same URL fetches the new build, so that failure reloads the page once. Any
- * other failure, or a stale chunk again after that reload, opens the error
- * route, which offers a reload.
- */
-
 export interface LoadFailureOptions {
-  /** The route that says the page did not load. Its component must not load lazily. */
   errorRoute: string
 }
 
-/** Set before the one automatic reload; cleared once a navigation succeeds. */
 const RELOAD_KEY = 'suite:load-failure-reload'
 
-// Chromium, Safari, Firefox and webpack-style loaders word a missing chunk differently.
 const STALE_CHUNK_MESSAGES = [
+  'Unable to preload CSS',
   'Failed to fetch dynamically imported module',
   'Importing a module script failed',
   'error loading dynamically imported module',
@@ -52,8 +43,12 @@ export function installLoadFailureRecovery(
   }
 }
 
-// Storage that cannot be used counts as "already reloaded": one error page is
-// better than a loop of full page loads.
+export function openLoadError(router: Router, options: LoadFailureOptions): void {
+  const route = router.currentRoute.value
+  if (route.name === options.errorRoute || route.matched.length === 0) return
+  void router.replace({ name: options.errorRoute, query: { redirect: route.fullPath } })
+}
+
 function claimReload(): boolean {
   try {
     if (sessionStorage.getItem(RELOAD_KEY)) return false
@@ -67,7 +62,24 @@ function claimReload(): boolean {
 function forgetReload(): void {
   try {
     sessionStorage.removeItem(RELOAD_KEY)
-  } catch {
-    // Without storage there is no reload to forget.
-  }
+  } catch {}
+}
+
+const PassThrough = defineComponent(
+  (_props, { slots }) =>
+    () =>
+      slots.default?.(),
+)
+
+export function defineAsyncWrapper(
+  load: () => Promise<Component>,
+  onFailure?: () => void,
+): Component {
+  return defineAsyncComponent(() =>
+    load().catch((error: unknown) => {
+      console.error('Could not load a part of the page', error)
+      onFailure?.()
+      return PassThrough
+    }),
+  )
 }

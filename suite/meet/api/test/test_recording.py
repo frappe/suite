@@ -2,7 +2,6 @@
 # For license information, please see license.txt
 
 import hashlib
-import io
 import json
 import time
 import uuid
@@ -14,7 +13,7 @@ from unittest.mock import Mock, patch
 import frappe
 import jwt
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_to_date, cint, now_datetime
+from frappe.utils import add_to_date, cint, now_datetime, set_request
 
 from suite import drive
 from suite.meet.api.recording import (
@@ -43,12 +42,10 @@ from suite.meet.api.recording import (
 from suite.meet.doctype.meet_recording.meet_recording import recording_storage_reservation_key
 from suite.meet.recording.callback_auth import CALLBACK_AUDIENCE, CALLBACK_TYPE, authenticate_callback
 from suite.meet.recording.ingest import (
-    InfrastructureFinalizationError,
     _upload_path,
     append_chunk,
     begin_upload,
     complete_upload,
-    deliver_recording_notification,
     finalization_status,
     process_upload,
     reconcile_due_finalizations,
@@ -91,6 +88,7 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         recording = Mock(
             budget_bytes=1,
             max_ends_at=datetime(2026, 8, 1, 12, 30, 45, 123456),
+            pending_deadline=None,
         )
 
         with patch("frappe.utils.get_system_timezone", return_value="UTC"):
@@ -446,13 +444,14 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
                 frappe.local.request = original_request
 
     def test_completed_upload_creates_owner_drive_file_and_consumes_reservation(self):
+        self.room.db_set("title", "Weekly planning")
         usage_before = get_storage_usage(self.owner)
         started = start(self.room.name, str(uuid.uuid4()))
         reserved = get_storage_usage(self.owner)
         budget = frappe.db.get_value("Meet Recording", started["name"], "budget_bytes")
         self.assertEqual(reserved["reserved_size"], usage_before.get("reserved_size", 0) + budget)
         stop(self.room.name)
-        content = b"validated-mp4"
+        content = f"validated-mp4-{started['name']}".encode()
         digest = hashlib.sha256(content).hexdigest()
         begin_upload(
             started["name"],
@@ -476,7 +475,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         try:
             frappe.set_user("Guest")
             with (
-                patch("suite.meet.recording.ingest._validate_media", return_value={"duration_ms": 1000}),
                 patch("suite.meet.recording.ingest.frappe.enqueue") as enqueue,
                 patch("suite.meet.api.recording._publish_state") as publish_state,
             ):
@@ -484,8 +482,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
                 result = process_upload(recording.name)
                 self.assertEqual(process_upload(recording.name), result)
 
-            # Drive enqueues its own preview render for the stored file through
-            # the same `frappe.enqueue`; only Meet's processing job is asserted.
             processing_jobs = [c for c in enqueue.call_args_list if c.args and c.args[0] is process_upload]
             self.assertEqual(len(processing_jobs), 1)
             self.assertEqual(
@@ -509,17 +505,23 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
             self.assertEqual(completed.finalization_stage, "Terminal")
             self.assertIsNotNone(completed.validated_at)
             self.assertIsNotNone(completed.published_at)
-            self.assertTrue(completed.notification_pending)
             self.assertEqual(
                 finalization_status(recording.name),
                 {"action": "delete_local", "terminal_result": "Ready"},
             )
             completed.reload()
             self.assertIsNotNone(completed.terminal_acknowledged_at)
-            self.assertTrue(completed.notification_pending)
+            self.assertEqual(
+                [row for row in self._recording_notices() if row["node"] == completed.artifact],
+                [
+                    {
+                        "subject": "Your recording of Weekly planning is ready",
+                        "detail": None,
+                        "node": completed.artifact,
+                    }
+                ],
+            )
 
-            # The reservation became the file: it is gone, and the owner's root
-            # is charged the artifact's bytes exactly once.
             self.assertIsNone(
                 drive.get_storage_reservation(recording_storage_reservation_key(recording.name))
             )
@@ -537,15 +539,19 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
             self.assertEqual(artifact.kind, "file")
             self.assertEqual(artifact.state, "Active")
             self.assertEqual(artifact.size, len(content))
-            self.assertTrue(artifact.title.startswith(f"{self.room.name} - "))
-            self.assertTrue(artifact.title.endswith(".mp4"))
+            self.assertEqual(artifact.title, "Recording.mp4")
+            self.assertEqual(artifact.parent_node, completed.capture_folder)
             folder = frappe.db.get_value(
                 "Drive Node", artifact.parent_node, ["title", "kind", "parent_node", "owner"], as_dict=True
             )
-            self.assertEqual(folder.title, "Meet Recordings")
+            self.assertTrue(folder.title.endswith(recording.name[:10]))
             self.assertEqual(folder.kind, "folder")
             self.assertEqual(folder.owner, self.owner)
-            self.assertEqual(folder.parent_node, recording.drive_home_folder)
+            meet_folder = frappe.db.get_value(
+                "Drive Node", folder.parent_node, ["title", "parent_node"], as_dict=True
+            )
+            self.assertRegex(meet_folder.title, r"^Meet(?: \(\d+\))?$")
+            self.assertEqual(meet_folder.parent_node, recording.drive_home_folder)
             self.assertEqual(recording.drive_home_folder, drive.personal_root_for(self.owner))
 
             frappe.set_user(self.owner)
@@ -582,15 +588,15 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
             self.assertEqual(finalization_status(recording.name), {"action": "wait"})
 
             with patch(
-                "suite.meet.recording.ingest._validate_media",
-                side_effect=InfrastructureFinalizationError("media_tool_unavailable", "ffprobe unavailable"),
+                "suite.meet.recording.ingest.drive.store_file",
+                side_effect=OSError("storage unavailable"),
             ):
                 self.assertEqual(process_upload(recording.name), {"status": "Processing"})
             recording.reload()
             self.assertEqual(recording.finalization_attempts, 1)
             self.assertEqual(recording.finalization_stage, "Pending")
             self.assertEqual(recording.finalization_failure_type, "infrastructure")
-            self.assertEqual(recording.finalization_failure_code, "media_tool_unavailable")
+            self.assertEqual(recording.finalization_failure_code, "publication_failed")
             self.assertIsNotNone(recording.finalization_next_retry_at)
 
             recording.db_set("finalization_next_retry_at", add_to_date(now_datetime(), seconds=-1))
@@ -606,7 +612,8 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         finally:
             path.unlink(missing_ok=True)
 
-    def test_terminal_email_is_owner_only_and_does_not_gate_cleanup(self):
+    def test_finalization_deadline_notifies_and_allows_cleanup(self):
+        self.room.db_set("title", self.room.name)
         started = start(self.room.name, str(uuid.uuid4()))
         stop(self.room.name)
         content = b"invalid-artifact"
@@ -629,8 +636,8 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
             with patch("suite.meet.recording.ingest.frappe.enqueue"):
                 complete_upload(recording.name, event_sequence=7)
             with patch(
-                "suite.meet.recording.ingest._validate_media",
-                side_effect=frappe.ValidationError("invalid media"),
+                "suite.meet.recording.ingest.drive.store_file",
+                side_effect=OSError("storage unavailable"),
             ):
                 process_upload(recording.name)
             recording.reload()
@@ -647,87 +654,33 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
                 reconcile_due_finalizations()
             recording.reload()
             self.assertEqual(recording.status, "Failed")
-            self.assertTrue(recording.notification_pending)
             self.assertEqual(
                 finalization_status(recording.name),
                 {"action": "delete_local", "terminal_result": "Failed"},
             )
 
-            with patch(
-                "suite.meet.recording.ingest.frappe.sendmail",
-                side_effect=RuntimeError("mail queue unavailable"),
-            ):
-                deliver_recording_notification(recording.name)
-            recording.reload()
-            self.assertTrue(recording.notification_pending)
-            self.assertEqual(recording.notification_attempts, 1)
-            self.assertIsNotNone(recording.notification_next_retry_at)
-
-            recording.db_set("notification_next_retry_at", add_to_date(now_datetime(), seconds=-1))
-            with patch("suite.meet.recording.ingest.frappe.sendmail") as sendmail:
-                deliver_recording_notification(recording.name)
-            recording.reload()
-            self.assertFalse(recording.notification_pending)
-            self.assertEqual(recording.notification_attempts, 2)
-            self.assertIsNotNone(recording.notification_sent_at)
-            self.assertEqual(sendmail.call_args.kwargs["recipients"], [self.owner])
+            subject = f"Your recording of {self.room.name} could not be processed"
             self.assertEqual(
-                sendmail.call_args.kwargs["message_id"],
-                f"meet-recording-finalization-{recording.name}@{frappe.local.site}",
+                [row for row in self._recording_notices() if row["subject"] == subject],
+                [{"subject": subject, "detail": "No recording was added to Drive.", "node": None}],
             )
-            self.assertEqual(sendmail.call_args.kwargs["template"], "meet_recording")
-            self.assertIn("could not be processed", sendmail.call_args.kwargs["args"]["description"])
-            self.assertIn("No recording was added to Drive", sendmail.call_args.kwargs["args"]["description"])
-            self.assertIsNone(sendmail.call_args.kwargs["args"]["link"])
-            self.assertFalse(frappe.db.exists("Notification Log", {"document_name": recording.name}))
         finally:
             path.unlink(missing_ok=True)
 
-    def test_ready_email_names_room_and_links_to_drive_artifact(self):
-        self.room.db_set("title", "Weekly planning")
-        started = start(self.room.name, str(uuid.uuid4()))
-        stop(self.room.name)
-        recording = frappe.get_doc("Meet Recording", started["name"])
-        artifact = drive.store_file(
-            recording.drive_home_folder,
-            f"Weekly planning recording {frappe.generate_hash(length=8)}.mp4",
-            io.BytesIO(b"weekly-planning-recording"),
-        )
-        recording.db_set(
-            {
-                "status": "Ready",
-                "artifact": artifact,
-                "artifact_size": 1,
-                "artifact_duration": 1,
-                "artifact_sha256": "a" * 64,
-                "notification_pending": 1,
-                "notification_next_retry_at": now_datetime(),
-            },
-            update_modified=False,
-        )
-
-        artifact_url = f"https://suite.test/d/{artifact}"
-        with (
-            patch("suite.meet.recording.ingest.frappe.sendmail") as sendmail,
-            patch("suite.meet.recording.ingest.frappe.utils.get_url", return_value=artifact_url) as get_url,
-        ):
-            deliver_recording_notification(recording.name)
-
-        self.assertIn(artifact, get_url.call_args.args[0])
-        self.assertEqual(sendmail.call_args.kwargs["recipients"], [self.owner])
-        self.assertEqual(
-            sendmail.call_args.kwargs["subject"],
-            "Your recording of Weekly planning is ready",
-        )
-        self.assertEqual(sendmail.call_args.kwargs["template"], "meet_recording")
-        self.assertIn("Weekly planning", sendmail.call_args.kwargs["args"]["description"])
-        self.assertEqual(sendmail.call_args.kwargs["args"]["link"], artifact_url)
-        self.assertFalse(frappe.db.exists("Notification Log", {"document_name": recording.name}))
+    def _recording_notices(self):
+        return [
+            frappe.parse_json(value)
+            for value in frappe.get_all(
+                "Drive Notification",
+                filters={"to_user": self.owner, "inbox_message": ["is", "set"]},
+                pluck="inbox_message",
+            )
+        ]
 
     def test_completed_upload_with_capture_gap_creates_partial_artifact(self):
         started = start(self.room.name, str(uuid.uuid4()))
         stop(self.room.name)
-        content = b"partial-mp4"
+        content = f"partial-mp4-{started['name']}".encode()
         digest = hashlib.sha256(content).hexdigest()
         recording = frappe.get_doc("Meet Recording", started["name"])
         gap_started = recording.started_at.replace(tzinfo=UTC)
@@ -752,28 +705,14 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         append_chunk(recording.name, offset=0, chunk=content, chunk_sha256=digest)
         complete_upload(recording.name, event_sequence=7)
         try:
-            with patch("suite.meet.recording.ingest._validate_media", return_value={"duration_ms": 1000}):
-                result = process_upload(recording.name)
+            result = process_upload(recording.name)
             completed = frappe.get_doc("Meet Recording", recording.name)
             self.assertEqual(result["status"], "Partial")
             self.assertEqual(frappe.parse_json(completed.capture_gaps), [gap])
             self.assertEqual(frappe.db.get_value("Drive Node", completed.artifact, "size"), len(content))
-            with (
-                patch("suite.meet.recording.ingest.frappe.sendmail") as sendmail,
-                patch(
-                    "suite.meet.recording.ingest.frappe.utils.get_url",
-                    return_value=f"https://suite.test/d/{completed.artifact}",
-                ) as get_url,
-            ):
-                deliver_recording_notification(completed.name)
-            self.assertIn("partial recording", sendmail.call_args.kwargs["subject"])
-            self.assertEqual(sendmail.call_args.kwargs["template"], "meet_recording")
-            self.assertIn(
-                "Some portions could not be captured",
-                sendmail.call_args.kwargs["args"]["description"],
-            )
-            self.assertIn(completed.artifact, get_url.call_args.args[0])
-            self.assertIn(completed.artifact, sendmail.call_args.kwargs["args"]["link"])
+            notice = next(row for row in self._recording_notices() if row["node"] == completed.artifact)
+            self.assertIn("partial recording", notice["subject"])
+            self.assertIn("Some portions could not be captured", notice["detail"])
         finally:
             path.unlink(missing_ok=True)
 
@@ -793,6 +732,14 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
 
         with self.assertRaises(frappe.PermissionError):
             get_preflight(self.room.name)
+        with self.assertRaises(frappe.PermissionError):
+            get_state(self.room.name)
+
+    def test_a_guest_without_a_session_cannot_read_state(self):
+        started = start(self.room.name, str(uuid.uuid4()))
+        self.assertEqual(get_state(self.room.name)["name"], started["name"])
+
+        frappe.set_user("Guest")
         with self.assertRaises(frappe.PermissionError):
             get_state(self.room.name)
 
@@ -1298,6 +1245,13 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         self.assertEqual(recording.capture_started_at, recording.started_at)
         self.assertEqual(recording.recorder_event_sequence, 5)
 
+        with patch("suite.meet.api.recording._client", return_value=client):
+            stop(self.room.name)
+        self.assertEqual(
+            client.stop.call_args.kwargs["limits"]["max_ends_at"],
+            client.reserve.call_args.kwargs["limits"]["max_ends_at"],
+        )
+
     def test_duplicate_interruption_callback_does_not_advance_state(self):
         started = start(self.room.name, str(uuid.uuid4()))
         recording = frappe.get_doc("Meet Recording", started["name"])
@@ -1364,10 +1318,15 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
                 frappe.set_user(self.owner)
                 barrier.wait(timeout=10)
                 try:
+                    if frappe.db.db_type == "sqlite":
+                        set_request(method="POST")
+                        frappe.db.commit()
                     start(room_name, str(uuid.uuid4()))
+                    frappe.local.request = None
                     frappe.db.commit()
                     return "admitted"
                 except frappe.ValidationError as error:
+                    frappe.local.request = None
                     frappe.db.rollback()
                     if "maximum number of active recordings" in str(error):
                         return "refused"
@@ -1413,12 +1372,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         with patch("suite.meet.api.recording._get_free_bytes", return_value=MINIMUM_BUDGET_BYTES):
             started = start(self.room.name, str(uuid.uuid4()))
         recording = frappe.get_doc("Meet Recording", started["name"])
-        # Offboarding archives the root in place. Drive has no public root
-        # administration workflow until the HTTP routes land (ticket 21), and
-        # this owner cannot be deleted while a Meet Room links to them, so the
-        # fixture writes the archive directly. Recorded in BASELINE_DEBT.
-        # The quota leaves room for exactly 123 bytes beyond what the root already
-        # holds: this recording's reservation plus any files stored under it.
         used_bytes = cint(frappe.db.get_value("Drive Root", self.drive_root, "used_bytes"))
         stored_bytes = used_bytes - cint(recording.budget_bytes)
         frappe.db.set_value(
@@ -1468,9 +1421,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
             self.assertEqual(frappe.db.get_value("Drive Root", self.drive_root, "used_bytes"), stored_bytes)
             self.assertEqual(frappe.db.get_value("Drive Root", replacement_root, "used_bytes"), 0)
         finally:
-            # The archived root stays archived: that is what an offboarded
-            # identity looks like, and it leaves exactly one Active Personal
-            # Root for this owner.
             release_test_reservations(replacement_root)
 
     def test_reconciliation_continues_after_one_recording_fails(self):
@@ -1668,7 +1618,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         url = frappe.conf.pop("recorder_server_url")
         try:
             with patch("suite.meet.api.recording._client") as client_factory:
-                # Pending past its deadline is left alone instead of erroring per recording.
                 reconcile_pending_recordings()
                 self.assertEqual(frappe.db.get_value("Meet Recording", name, "status"), "Starting")
 

@@ -37,12 +37,9 @@ class PushHeader:
     seen_rev: int
     schema: int
     shas: list[bytes]
-    # Set when the change was staged in pieces, which the push itself carries none of
     stage_id: str | None
     is_final: bool
-    # The fence's token on the push that lands a restore
     restore: str | None
-    # Who the tab says it is, checked against the signed-in user; unchecked JSON
     expected_user: object
 
 
@@ -103,7 +100,6 @@ def split_push(body: bytes) -> tuple[object, bytes]:
     except stage.Malformed:
         raise Refusal(400, "malformed") from None
 
-    # A bigger change is staged in pieces first
     if len(payload) > stage.PIECE_MAX:
         raise Refusal(413, "too_large")
 
@@ -130,7 +126,6 @@ def checked_push_fields(header: object, payload: bytes) -> dict:
     if seq_range_invalid or schema_invalid:
         raise Refusal(400, "malformed")
 
-    # A staged change comes with no bytes of its own
     is_staged = "stage_id" in header
     stage_invalid = is_staged and (payload or not stage.valid_id(header["stage_id"]))
     no_change = not (payload or is_staged)

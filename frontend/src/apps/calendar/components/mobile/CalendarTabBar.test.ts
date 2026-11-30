@@ -1,26 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, effectScope, h, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import CalendarTabBar from '@/apps/calendar/components/mobile/CalendarTabBar.vue'
+import { reportPhoneEventForm } from '@/apps/calendar/composables/phoneEventForm'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const calls = vi.hoisted(() => ({ sheets: fromPartial<string[]>([]) }))
 
-// Unit tests alias frappe-ui to a stub. The bar and its items are the real
-// components here, so a wrong prop name fails the test.
 vi.mock('frappe-ui', async (original) => {
   const { defineComponent, h } = await import('vue')
   return {
     ...(await original<object>()),
-    MobileNav: (
-      await import('../../../../../../node_modules/frappe-ui/src/components/MobileNav/MobileNav.vue')
-    ).default,
-    MobileNavItem: (
-      await import('../../../../../../node_modules/frappe-ui/src/components/MobileNav/MobileNavItem.vue')
-    ).default,
     Avatar: defineComponent({ setup: () => () => h('span') }),
+    usePortalTarget: () => undefined,
   }
 })
 vi.mock('@/apps/calendar/stores/user', () => ({ userStore: () => ({ accountId: 'a' }) }))
@@ -70,19 +64,18 @@ async function mountAt(path: string) {
     app.unmount()
     root.remove()
   }
-  const items = () =>
-    [...root.querySelectorAll<HTMLElement>('[data-slot="mobile-nav-item"]')].map((item) =>
-      item.getAttribute('aria-label'),
-    )
-  const item = (label: string) =>
-    root.querySelector<HTMLElement>(`[data-slot="mobile-nav-item"][aria-label="${label}"]`)!
-  return { router, items, item }
+  const nav = () => document.querySelector<HTMLElement>('nav[aria-label="Calendar"]')
+  const tabs = () => [...(nav()?.querySelectorAll<HTMLElement>('button') ?? [])]
+  const items = () => tabs().map((tab) => tab.textContent?.trim())
+  const item = (label: string) => tabs().find((tab) => tab.textContent?.trim() === label)!
+  const newEvent = () => document.querySelector<HTMLElement>('button[aria-label="New event"]')
+  return { router, nav, items, item, newEvent }
 }
 
 describe("Calendar's bottom bar", () => {
   it('holds the view you are on, Search and your profile, and no other app', async () => {
     const { items } = await mountAt('/calendar/account/a/week')
-    expect(items()).toEqual(['Week', 'Search', 'Profile'])
+    expect(items()).toEqual(['Week', 'Search', 'Settings'])
   })
 
   it('opens the views and calendars from the view you are on', async () => {
@@ -98,7 +91,7 @@ describe("Calendar's bottom bar", () => {
     await vi.waitFor(() =>
       expect(router.currentRoute.value.fullPath).toBe('/calendar/account/a/search'),
     )
-    item('Profile').click()
+    item('Settings').click()
     await vi.waitFor(() =>
       expect(router.currentRoute.value.fullPath).toBe('/calendar/account/a/profile'),
     )
@@ -122,5 +115,31 @@ describe("Calendar's bottom bar", () => {
     await vi.waitFor(() =>
       expect(router.currentRoute.value.fullPath).toBe('/calendar/account/a/agenda'),
     )
+  })
+
+  it('starts a new event from the round button, which stays off Search and an open event', async () => {
+    const { newEvent, router } = await mountAt('/calendar/account/a/search')
+    expect(newEvent()).toBeNull()
+    await router.push('/calendar/account/a/week?event=e1')
+    await nextTick()
+    expect(newEvent()).toBeNull()
+
+    await router.push('/calendar/account/a/week')
+    await nextTick()
+    newEvent()!.click()
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.fullPath).toBe('/calendar/account/a/week?new=1'),
+    )
+  })
+
+  it('steps aside while the event form is up, though the URL no longer says so', async () => {
+    const { nav } = await mountAt('/calendar/account/a/week')
+    const form = effectScope()
+    form.run(() => reportPhoneEventForm(ref(true)))
+    await nextTick()
+    expect(nav()).toBeNull()
+    form.stop()
+    await nextTick()
+    expect(nav()).not.toBeNull()
   })
 })

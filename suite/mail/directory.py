@@ -12,14 +12,13 @@ from suite.mail.utils import log_mail_error
 from suite.mail.utils.user import get_account_email
 
 GB = 1024**3
-# Suite Cloud hands out recipients a page at a time; this is its largest page.
 RECIPIENT_PAGE = 1000
-LIST_PAGE = 500  # groups and lists per call, the cap Suite Cloud allows
-MAX_PAGES = 200  # more than any site holds; a peer that never ends must not hold a worker
+LIST_PAGE = 500
+MAX_PAGES = 200
 INDEX_KEY = "mail:mailing_list_index"
 INDEX_FRESH_KEY = "mail:mailing_list_index:fresh"
-INDEX_TTL = 60  # seconds an index is served before Suite Cloud is asked again
-INDEX_KEEP = 24 * 3600  # the last good index stays this long to cover a refresh Suite Cloud refuses
+INDEX_TTL = 60
+INDEX_KEEP = 24 * 3600
 
 
 class ListingCutShortError(frappe.ValidationError):
@@ -59,7 +58,6 @@ def get_mailing_list_index() -> dict[str, list[str]]:
             raise
         log_mail_error("Mailing list index could not be refreshed; the previous one is in use", str(e))
     else:
-        # Only a successful build writes the index, so a failed one cannot undo a parallel success.
         frappe.cache.set_value(INDEX_KEY, index, expires_in_sec=INDEX_KEEP)
 
     frappe.cache.set_value(INDEX_FRESH_KEY, 1, expires_in_sec=INDEX_TTL)
@@ -183,8 +181,6 @@ def provision_account(email: str, password: str, *, operation: str, **options) -
     if existing.get("description") != f"Suite setup {operation}":
         frappe.throw(_("This business address is already claimed by another account"), frappe.ValidationError)
     client.call("mail.accounts.set_password", email=email, password=password)
-    # Minting an app password signs in as the account, which a locked one cannot do. A setup
-    # that failed after locking it left it locked; the caller locks it again once it is done.
     client.call("mail.accounts.set_account_enabled", email=email, enabled=True)
     return {**existing, **client.call("mail.accounts.rotate_app_password", email=email)}
 
@@ -209,7 +205,7 @@ def delete_account_by_email(email: str) -> None:
     try:
         get_client().call("mail.accounts.delete_account", email=email)
     except frappe.DoesNotExistError:
-        pass  # already gone: nothing to delete
+        pass
 
 
 def set_account_enabled(user: str, enabled: bool) -> None:

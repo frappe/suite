@@ -91,8 +91,10 @@ from suite.mail.api.contacts import (
     get_contacts,
 )
 from suite.mail.api.mail import (
+    SyncedChanges,
     add_mails_to_mailbox,
     allow_screening_senders,
+    attach_drive_files,
     block_senders,
     cancel_reply_reminder,
     clear_list,
@@ -110,6 +112,7 @@ from suite.mail.api.mail import (
     get_delivery_status,
     get_email_suggestions,
     get_global_screened_addresses,
+    get_inbox_unread_by_account,
     get_mailboxes,
     get_mime_message,
     get_recent_threads_from,
@@ -138,6 +141,7 @@ from suite.mail.api.mail import (
     set_mails_seen,
     set_mails_spam_status,
     snooze_mails,
+    sync_changes,
     undo_screening_verdict,
     unscreen_email_addresses,
     unsnooze_mails,
@@ -169,6 +173,7 @@ from suite.mail.doctype.contact_card.contact_card import (
     contact_card_remove_from_address_book,
     delete_contact_cards,
 )
+from suite.mail.doctype.user_account.user_account import get_user_personal_jmap_account
 from suite.mail.doctype.vacation_response.vacation_response import (
     get_vacation_response,
     update_vacation_response,
@@ -245,6 +250,8 @@ from suite.mail.http.settings import CONTRACT_ROUTES as SETTINGS_CONTRACT_ROUTES
 from suite.mail.http.shapes import (
     AccountInput,
     AddressBook,
+    AttachDriveFiles,
+    AttachedFile,
     AttachmentBytesInput,
     AttachmentsZipInput,
     CalendarClientConfig,
@@ -264,8 +271,15 @@ from suite.mail.http.shapes import (
 )
 
 
+class AccountUnread(TypedDict):
+    name: str
+    unread: int
+    personal: bool
+
+
 class InboxSummary(TypedDict):
     unread: int
+    accounts: list[AccountUnread]
 
 
 ROUTES: tuple[Route, ...] = (
@@ -282,7 +296,15 @@ ROUTES: tuple[Route, ...] = (
 
 @frappe.whitelist(methods=["GET"])
 def inbox_summary() -> InboxSummary:
-    return {"unread": get_all_inbox_unread_count()}
+    accounts = get_inbox_unread_by_account()
+    personal = get_user_personal_jmap_account() if accounts else None
+    return {
+        "unread": sum(account["unread"] for account in accounts),
+        "accounts": [
+            {"name": account["name"], "unread": account["unread"], "personal": account["account"] == personal}
+            for account in accounts
+        ],
+    }
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])
@@ -454,6 +476,33 @@ CONTRACT_ROUTES += (
         errors=(
             frappe.PermissionError,
             frappe.ValidationError,
+        ),
+    ),
+    Route(
+        "POST",
+        "/api/method/suite.mail.api.mail.attach_drive_files",
+        "attach_drive_files",
+        kind="mutation",
+        public_name="attachments.fromDrive",
+        body=AttachDriveFiles,
+        output=list[AttachedFile],
+        envelope="message",
+        errors=(
+            frappe.PermissionError,
+            frappe.ValidationError,
+        ),
+    ),
+    Route(
+        "POST",
+        "/api/method/suite.mail.api.mail.sync_changes",
+        "sync_changes",
+        kind="mutation",
+        public_name="changes.sync",
+        output=SyncedChanges,
+        envelope="message",
+        errors=(
+            frappe.PermissionError,
+            frappe.AuthenticationError,
         ),
     ),
     Route(

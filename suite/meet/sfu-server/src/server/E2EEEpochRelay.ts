@@ -470,19 +470,6 @@ export class E2EEEpochRelay {
 		);
 	}
 
-	/**
-	 * Dispatch a commit-request to a roster-picked committer, with a
-	 * timeout-driven redesignation policy. If the committer doesn't
-	 * respond with a `commit` envelope within COMMITTER_TIMEOUT_MS, the
-	 * SFU picks another current member (excluding all previously-tried
-	 * committers for this delta) and re-emits the request. After
-	 * MAX_REDESIGNATIONS attempts, the SFU gives up and logs.
-	 *
-	 * Multiple calls for the same (roomId, membershipDeltaId) merge: the
-	 * pending entry accumulates the joiners/removers and the committer is
-	 * asked only once. The pending entry is cleared when a matching
-	 * `commit` envelope arrives (see relayCommit's success branch).
-	 */
 	private async dispatchCommitRequest(input: {
 		roomId: string;
 		joiningSenderIds: number[];
@@ -493,12 +480,6 @@ export class E2EEEpochRelay {
 		const key = `${roomId}:${epochNumber}`;
 		const existing = this.pendingCommitRequests.get(key);
 
-		// Compute the delta id + hash from the merged list. If two
-		// callers race (e.g. an add and a remove for the same epoch), the
-		// later caller wins for the delta id, but the joiners/removers
-		// accumulate. In practice, the relay never has both for the same
-		// epoch (an add advances the epoch; a remove targets a different
-		// commit context). This is fine.
 		const isAdd = joiningSenderIds.length > 0;
 		const type = isAdd ? 'add' : 'remove';
 		const senderIds = isAdd ? joiningSenderIds : removedSenderIds;
@@ -509,8 +490,6 @@ export class E2EEEpochRelay {
 		).toString('base64');
 
 		if (existing) {
-			// Merge: clear the in-flight timer (the picker will set a new
-			// one). The committer gets a fresh window.
 			clearTimeout(existing.timer);
 			for (const id of joiningSenderIds) {
 				if (!existing.joiningSenderIds.includes(id)) {
@@ -544,7 +523,7 @@ export class E2EEEpochRelay {
 			rosterHash: membershipDeltaHash,
 			alreadyTried: [],
 			attempts: 0,
-			timer: setTimeout(() => undefined, 0), // placeholder; replaced below
+			timer: setTimeout(() => undefined, 0),
 		};
 		this.pendingCommitRequests.set(key, pending);
 		await this.persistPendingCommitRequest(roomId, pending);
@@ -628,7 +607,6 @@ export class E2EEEpochRelay {
 		const key = `${roomId}:${epochNumber}`;
 		const pending = this.pendingCommitRequests.get(key);
 		if (!pending) {
-			// Already cleared (e.g. the committer responded). Nothing to do.
 			return;
 		}
 		if (pending.attempts >= MAX_REDESIGNATIONS) {
@@ -706,12 +684,6 @@ export class E2EEEpochRelay {
 		});
 	}
 
-	/**
-	 * Ask the roster to pick a committer to author a remove-only commit
-	 * (e.g. host kicked a participant). The committer's tab runs the
-	 * EpochProtocolProvider.removeMember path. Returns true if a committer
-	 * was found and a commit-request was emitted.
-	 */
 	async requestCommitForRemoval(
 		roomId: string,
 		removedSenderIds: number[],
@@ -733,20 +705,6 @@ export class E2EEEpochRelay {
 		return true;
 	}
 
-	/**
-	 * Buffer key-package events and emit a single commit-request per
-	 * (roomId, epochNumber) batch within COMMIT_REQUEST_BATCH_MS. This
-	 * collapses simultaneous joiners (or successive joiners within a
-	 * short window) into a single add-member commit, instead of N
-	 * separate commits.
-	 *
-	 * The committer still sees a single `commit-request` with all the
-	 * accumulated joiningSenderIds, and uses the existing
-	 * authorAddMemberCommit / addMultipleMembers path to author one
-	 * commit. Removing this buffer would revert to the per-joiner
-	 * commit-request behavior; the committer is already capable of
-	 * handling a multi-joiner list (slice 9eeeed8).
-	 */
 	private enqueueCommitRequest(
 		roomId: string,
 		joiningSenderIds: number[],
@@ -815,8 +773,6 @@ export class E2EEEpochRelay {
 	}
 
 	private flushPendingCommitRequests(roomId: string): void {
-		// Cancel any pending batch timers for this room so they don't fire
-		// after the room is gone. The buffer map is also cleared.
 		const prefix = `${roomId}:`;
 		for (const [key, batch] of this.commitRequestBatches) {
 			if (!key.startsWith(prefix)) continue;
@@ -826,8 +782,6 @@ export class E2EEEpochRelay {
 	}
 
 	private flushPendingCommitRequestsForRoom(roomId: string): void {
-		// Cancel any pending committer redesignation timers for this room
-		// so they don't fire after the room is gone.
 		const prefix = `${roomId}:`;
 		for (const [key, pending] of this.pendingCommitRequests) {
 			if (!key.startsWith(prefix)) continue;

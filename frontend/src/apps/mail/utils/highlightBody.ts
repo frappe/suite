@@ -1,16 +1,8 @@
-/**
- * Marks the words a search found a message by in its body, each hit wrapped in a `<mark>`.
- *
- * Every word is a hit on its own, case ignored, as the server matched them and as the list marks
- * them (see utils/highlight, which a product can't import). Text inside scripts, styles and form
- * fields is left alone.
- */
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 export function highlightBody(root: ParentNode & Node, term: string): void {
   const words = term.split(/\s+/).filter(Boolean)
   if (!words.length) return
-  // Longest first, so "meet" inside "meeting" is taken by the longer word where both were asked.
   const pattern = new RegExp(
     words
       .sort((a, b) => b.length - a.length)
@@ -18,8 +10,7 @@ export function highlightBody(root: ParentNode & Node, term: string): void {
       .join('|'),
     'gi',
   )
-  // SAFETY: among DOM ParentNodes, Document alone has no ownerDocument; the
-  // other accepted roots (Element and DocumentFragment) always belong to a document.
+  // SAFETY: among DOM ParentNodes, Document alone has no ownerDocument; the other accepted roots (Element and DocumentFragment) always belong to a document.
   const doc = root.ownerDocument ?? (root as Document)
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (node) =>

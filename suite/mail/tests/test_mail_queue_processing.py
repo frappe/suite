@@ -9,6 +9,8 @@ or a request that got no answer, recorded that way, is a mail sent twice.
 """
 
 import json
+import shutil
+import tempfile
 import unittest
 from unittest import mock
 
@@ -18,8 +20,11 @@ from jmap.auth import BasicAuth
 from jmap.core.retry import RetryPolicy
 from jmap.testing.fake import FakeJMAPServer
 
+from suite.mail.doctype.mail_message import mail_message
 from suite.mail.doctype.mail_queue import mail_queue
 from suite.mail.jmap import SuiteHTTPClient, SuiteJMAPClient
+from suite.mail.store import Entity
+from suite.store.data_store import DataStore
 
 CORE = "urn:ietf:params:jmap:core"
 MAIL = "urn:ietf:params:jmap:mail"
@@ -57,17 +62,20 @@ class _Processing(unittest.TestCase):
     def setUp(self) -> None:
         self.server = _server()
         mailboxes = {"drafts": "mb-drafts", "sent": "mb-sent"}
+        path = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, path, ignore_errors=True)
+        self.store = DataStore(base_path=path, namespace=ACCOUNT)
         for patcher in (
             mock.patch.object(mail_queue, "get_account_client", return_value=_client(self.server)),
             mock.patch.object(
                 mail_queue, "get_mailbox_id_by_role", side_effect=lambda a, role, **kw: mailboxes[role]
             ),
             mock.patch.object(mail_queue, "get_identity_id_by_email", return_value="i1"),
+            mock.patch.object(mail_message, "get_data_store", return_value=self.store),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-        # The outcome lands on the document instead of the database.
         self.addCleanup(frappe.flags.update, {"read_only": frappe.flags.read_only})
         frappe.flags.read_only = True
 
@@ -109,7 +117,6 @@ class RefusedMail(_Processing):
         doc = self.process()
 
         self.assert_retried(doc, "Failed to Submit")
-        # The draft exists, and the retry replaces it rather than leaving a second copy.
         self.assertEqual(doc.id, "e1")
         self.assertEqual(doc.error_message, "serverFail: try again later")
 
@@ -133,7 +140,6 @@ class RefusedMail(_Processing):
     def test_a_refused_draft_stays_the_cause_when_its_submission_fails_with_it(self):
         refusal = {"type": "tooLarge", "description": "The message is too large."}
         self.server.respond("Email/set", {"notCreated": {f"draft-{QUEUE}": refusal}})
-        # The submission names a draft that was never created, so the server refuses it too.
         self.server.respond(
             "EmailSubmission/set",
             {"notCreated": {f"submit-{QUEUE}": {"type": "invalidProperties", "properties": ["emailId"]}}},
@@ -183,6 +189,27 @@ class ReplacedDraft(_Processing):
         self.assertEqual((doc.status, doc.id), ("Drafted", "e1"))
         self.assertEqual(self.destroyed(), ["e0"])
 
+    def process_with_destroy_refused(self, refusal: dict) -> tuple[mail_queue.MailQueue, mock.Mock]:
+        self.server.handlers["Email/set"] = lambda arguments, _server: (
+            {"notDestroyed": {"e0": refusal}} if arguments.get("destroy") else DRAFTED
+        )
+        with mock.patch.object(mail_queue, "log_mail_error") as logged:
+            doc = self.process(id="e0", save_as_draft=1)
+        return doc, logged
+
+    def test_a_replaced_draft_already_gone_is_not_an_error(self):
+        doc, logged = self.process_with_destroy_refused({"type": "notFound"})
+
+        self.assertEqual((doc.status, doc.id), ("Drafted", "e1"))
+        logged.assert_not_called()
+
+    def test_a_replaced_draft_the_server_keeps_is_logged(self):
+        doc, logged = self.process_with_destroy_refused({"type": "forbidden"})
+
+        self.assertEqual((doc.status, doc.id), ("Drafted", "e1"))
+        logged.assert_called_once()
+        self.assertIn("could not destroy replaced draft e0", logged.call_args.args[0])
+
 
 class MaybeAppliedMail(_Processing):
     """An error after which the submission may have happened all the same: sending it again
@@ -193,7 +220,6 @@ class MaybeAppliedMail(_Processing):
 
     def assert_left_for_a_person(self, doc: mail_queue.MailQueue) -> None:
         self.assertEqual(doc.status, "Failed")
-        # Neither a retry of its own nor the one an earlier attempt had scheduled.
         self.assertIsNone(doc.next_retry_after)
         self.assertEqual(doc.retries, 1)
         self.assertEqual(self.submissions_sent(), 1)
@@ -292,7 +318,6 @@ class AnsweredMail(_Processing):
         self.assertIsNone(doc.next_retry_after)
         self.assertEqual(doc.retries, 1)
         self.assertIn("could not be processed", doc.error_message)
-        # Not the server failing to confirm: it answered.
         self.assertNotIn("did not confirm", doc.error_message)
 
 
@@ -346,7 +371,6 @@ class UnansweredMail(_Processing):
                 self.assertIsNone(doc.next_retry_after)
                 self.assertEqual(doc.retries, 1)
                 self.assertEqual(self.sends, 1)
-                # What the row says is about this attempt, not the one before it.
                 self.assertIn("may have been saved or sent", doc.error_message)
                 self.assertTrue(doc.error_log)
 
@@ -367,7 +391,6 @@ class UnansweredMail(_Processing):
                 self.assertIsNone(doc.error_message)
 
     def test_a_failure_before_the_send_is_retried(self):
-        # The message is uploaded first; the request carrying the mail never goes out.
         failures = {
             "no answer in time": httpx.ReadTimeout("timed out"),
             "bad gateway": httpx.Response(502),
@@ -397,7 +420,6 @@ class SentMail(_Processing):
     def test_a_session_refresh_that_fails_afterwards_does_not_undo_it(self):
         self.server.respond("Email/set", DRAFTED)
         self.server.respond("EmailSubmission/set", SUBMITTED)
-        # The answer announces a session change, and fetching the new session fails.
         self.server.session_state = "changed"
 
         def refuse_the_session(request: httpx.Request) -> httpx.Response | None:
@@ -412,3 +434,58 @@ class SentMail(_Processing):
         self.assertEqual((doc.status, doc.submission_id), ("Submitted", "s1"))
         self.assertFalse(doc.retries)
         logged.assert_called_once()
+
+
+class CachedCopies(_Processing):
+    """A mail being sent is a draft on the server until its submission is taken, and only then
+    is it moved to Sent. A read of its thread in between holds it as a draft, and the cache kept
+    that copy: the thread went on showing a composer over a mail that had gone out."""
+
+    def cache_as_draft(self, id: str) -> None:
+        """What a read that fetched the message as a draft does with it."""
+
+        self.store.set_many(Entity.EMAIL, items={id: {"id": id, "draft": 1}})
+
+    def cached(self, id: str) -> dict | None:
+        return mail_message._get_cached_messages(ACCOUNT, [id])[id]
+
+    def take_the_submission(self, during) -> None:
+        self.server.respond("Email/set", DRAFTED)
+
+        def submit(_arguments, _server):
+            during()
+            return SUBMITTED
+
+        self.server.handle("EmailSubmission/set", submit)
+
+    def test_a_copy_cached_as_a_draft_while_the_mail_was_being_sent_is_dropped(self):
+        self.take_the_submission(during=lambda: self.cache_as_draft("e1"))
+
+        doc = self.process()
+
+        self.assertEqual(doc.status, "Submitted")
+        self.assertIsNone(self.cached("e1"))
+
+    def test_a_read_from_while_the_mail_was_being_sent_does_not_cache_its_draft(self):
+        began = []
+        self.take_the_submission(during=lambda: began.append(mail_message._now()))
+
+        self.process()
+
+        self.assertEqual(mail_message._written_since(ACCOUNT, ["e1"], began[0]), {"e1"})
+
+    def test_a_draft_that_was_replaced_leaves_the_cache_with_it(self):
+        self.server.respond("Email/set", DRAFTED)
+        self.cache_as_draft("e0")
+
+        self.process(id="e0", save_as_draft=1)
+
+        self.assertIsNone(self.cached("e0"))
+
+    def test_a_saved_draft_stays_cached_as_one(self):
+        self.server.respond("Email/set", DRAFTED)
+        self.cache_as_draft("e1")
+
+        self.process(save_as_draft=1)
+
+        self.assertEqual(self.cached("e1"), {"id": "e1", "draft": 1})

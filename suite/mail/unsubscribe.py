@@ -41,8 +41,6 @@ class Option(TypedDict):
     unsubscribed: bool
 
 
-# `already`: the message was unsubscribed from before, and nothing was sent again — a request held
-# for Undo can be sent twice when a page closes after sending it but before forgetting it.
 Via = Literal["one_click", "mailto", "already"]
 
 
@@ -90,7 +88,6 @@ def unsubscribe(account: str, id: str) -> Via:
         _write_to(account, option["mailto"] or "", _addressed_to(account, email))
         via = "mailto"
 
-    # Sent by now: a mark that fails to save is logged, not reported as a failed unsubscribe.
     _mark_unsubscribed(account, id)
     return via
 
@@ -124,7 +121,6 @@ def _option(email: dict) -> Option | None:
     post = (email.get(HEADERS[1]) or "").strip().lower()
     https = next((url for url in urls if url.lower().startswith("https://")), None)
     return {
-        # RFC 8058: one click only by https, and only where the sender says the POST will do.
         "one_click": https if https and post == "list-unsubscribe=one-click" else None,
         "mailto": next((url for url in urls if url.lower().startswith("mailto:")), None),
         "link": https or next((url for url in urls if url.lower().startswith("http://")), None),
@@ -133,8 +129,6 @@ def _option(email: dict) -> Option | None:
 
 
 def _post_one_click(url: str) -> None:
-    # RFC 8058: a POST with the one-click body and nothing that says who is asking — no cookies, no
-    # credentials. Redirects aren't followed; a sender that answers with one has taken the request.
     try:
         response = request_public(
             "POST",
@@ -173,8 +167,6 @@ def _write_to(account: str, mailto: str, from_email: str) -> None:
     if not address or "@" not in address:
         raise UnsubscribeFailed(_("Couldn't unsubscribe: the sender's address is invalid."))
     query = parse_qs(target.query)
-    # Submitted here and now rather than queued, so the mark below follows a request that went: one
-    # queued could still fail in the worker, long after the person was told it was done.
     queued = MailQueue._create(
         user=get_user_for_jmap_account(account, raise_exception=True),
         account=account,
@@ -184,7 +176,6 @@ def _write_to(account: str, mailto: str, from_email: str) -> None:
         text_body=(query.get("body") or ["unsubscribe"])[0],
         via_api=True,
         delivery_mode="Immediate",
-        # A request to a machine, not mail the person wrote: kept nowhere once sent.
         destroy_after_submit=True,
     )
     if frappe.db.get_value("Mail Queue", queued.name, "status") != "Submitted":
@@ -195,7 +186,6 @@ def _mark_unsubscribed(account: str, id: str) -> None:
     """Marks the message, all of it best-effort: the request has gone by now, and nothing here may
     turn a done unsubscribe into a failed one, inviting another."""
 
-    # Imported here: mail_message imports a great deal.
     from suite.mail.doctype.mail_message.mail_message import _remove_cached_messages
 
     def uncache() -> None:

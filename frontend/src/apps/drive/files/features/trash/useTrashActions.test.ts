@@ -3,7 +3,6 @@ import { createApp, defineComponent, h } from 'vue'
 
 import { useTrashActions } from './useTrashActions'
 
-// A Drive server that keeps each node's state. Its purge route can fail once.
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const net = vi.hoisted(() => {

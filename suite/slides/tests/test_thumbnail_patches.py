@@ -24,7 +24,6 @@ from suite.tests.utils import column_hidden
 
 
 def thumbnail_of(presentation_name):
-    # the field left the DocType, so only SQL reaches the column it left behind
     ((thumbnail,),) = frappe.db.sql(
         "SELECT `thumbnail` FROM `tabPresentation` WHERE `name` = %s", presentation_name
     )
@@ -44,7 +43,6 @@ class ThumbnailColumnCase(IntegrationTestCase):
 
     @classmethod
     def setUpClass(cls):
-        # Before the base class's rollback, so these run after it: DDL commits what it finds open
         found = frappe.db.has_column("Presentation", "thumbnail")
         if found and not cls.column_present:
             cls.enterClassContext(column_hidden("Presentation", "thumbnail"))
@@ -57,7 +55,6 @@ class ThumbnailColumnCase(IntegrationTestCase):
     @staticmethod
     def alter_column(change):
         frappe.db.sql_ddl(f"ALTER TABLE `tabPresentation` {change}")
-        # The column list is cached per table and DDL does not refresh it
         frappe.client_cache.delete_value("table_columns::tabPresentation")
 
     def make_legacy_thumbnail_file(self, presentation_name):
@@ -122,8 +119,6 @@ class TestThumbnailPatches(ThumbnailColumnCase):
         self.assertEqual(thumbnail_of(presentation.name), file.file_url)
 
     def test_thumbnail_sanitized_to_the_public_prefix_is_kept(self):
-        # sanitize_attachment_urls stripped /private from the stored string only, so the
-        # field and its live File row disagree on the prefix
         presentation = make_presentation("Presentation With Sanitized Thumbnail")
         file = self.make_legacy_thumbnail_file(presentation.name)
         sanitized_url = file.file_url.replace("/private", "", 1)
@@ -134,8 +129,6 @@ class TestThumbnailPatches(ThumbnailColumnCase):
         self.assertEqual(thumbnail_of(presentation.name), sanitized_url)
 
     def test_thumbnail_backed_by_a_file_row_is_kept(self):
-        # the blob need not sit on local disk: a surviving File row means some storage
-        # backend still owns it, so the field is not ours to clear
         presentation = make_presentation("Deck With Remote Thumbnail")
         file = self.make_legacy_thumbnail_file(presentation.name)
         os.remove(frappe.get_doc("File", file.name).get_full_path())

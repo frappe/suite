@@ -22,7 +22,6 @@ const state = vi.hoisted(() => ({
   events: fromPartial<MeetingEvent[]>([]),
 }))
 
-// The window the component last asked the calendar for.
 const requested = () => state.request.mock.lastCall?.[1]
 
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: state.push }) }))
@@ -87,7 +86,7 @@ beforeEach(() => {
       title: 'Design review',
       start: '2026-09-30T10:00:00',
       duration: 'PT1H',
-      links: [{ href: '/meet/abcd-efgh-ijkl' }],
+      links: [{ href: '/meet/frappe-suite' }],
       participants: [
         { email: 'faris@example.com', _name: 'Faris' },
         { email: 'faris@example.com', _name: 'Faris' },
@@ -263,9 +262,14 @@ describe('Meet upcoming list', () => {
     expect(root.textContent).not.toContain('Outside horizon')
   })
 
-  it('hides the section when there are no events', async () => {
+  it('says nothing is coming up and links to Calendar when there are no events', async () => {
     state.events = []
-    expect((await mount()).querySelector('section')).toBeNull()
+    const root = await mount()
+    await vi.waitFor(() => expect(root.textContent).toContain('No upcoming meetings'))
+    expect(root.querySelector('[role="alert"]')).toBeNull()
+    expect([...root.querySelectorAll('button')].map((button) => button.textContent)).toContain(
+      'Open Calendar',
+    )
   })
 
   it('shows a failed request and lets the user retry', async () => {
@@ -328,7 +332,9 @@ describe('Meet upcoming list', () => {
       },
     ]
     const root = await mount()
-    expect(root.querySelector('section')).toBeNull()
+    await vi.waitFor(() => expect(root.textContent).toContain('No upcoming meetings'))
+    for (const title of ['Ended', 'Unsafe', 'Not a room'])
+      expect(root.textContent).not.toContain(title)
   })
 
   it('shows today’s Meet events with date badges and participants and joins the selected room', async () => {
@@ -345,7 +351,7 @@ describe('Meet upcoming list', () => {
     root.querySelector<HTMLButtonElement>('button[aria-label="Join Design review"]')!.click()
     expect(state.push).toHaveBeenCalledWith({
       name: 'meet-meeting',
-      params: { meetingId: 'abcd-efgh-ijkl' },
+      params: { meetingId: 'frappe-suite' },
     })
   })
 
@@ -368,7 +374,6 @@ describe('Meet upcoming list', () => {
     vi.advanceTimersByTime(30_000)
     await nextTick()
 
-    // The date badges and request window follow the same clock.
     await vi.waitFor(() =>
       expect(requested()).toMatchObject({
         from_date: new Date('2026-10-01T00:00:00').toISOString(),

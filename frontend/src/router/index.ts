@@ -20,7 +20,6 @@ import { installPwa, pageLoadNeededFor } from '@/platform/pwa'
 import { installScrollRestoration } from '@/platform/scroll-restoration'
 import { useSession } from '@/platform/session'
 
-// `/`, the PWA start URL and the old launcher URL all open Home.
 const startPath = '/home'
 const notFoundRoute = routes.at(-1)!
 const routerRoutes = [
@@ -85,18 +84,12 @@ async function ensureAreaRoutesLoaded(areaId: string): Promise<void> {
 }
 
 router.beforeEach(async (to, from) => {
-  // A share link's token rides the fragment. It seeds the link store and
-  // leaves the URL before any page asks for the node (spec §10.1).
   const withoutLink = takeLinkFragment(to)
   if (withoutLink) return withoutLink
 
-  // Old page URLs go to their new routes (spec §14.3). A row the server must
-  // answer loads the page from it.
   const moved = redirectOldPath(to, from)
   if (moved !== null) return moved
 
-  // `/l/<token>` is a server page, so a click on one loads it from the server
-  // [T014, T015]. A first load that still reaches the SPA falls to Not Found.
   if (isServerLinkPath(to.path) && from !== START_LOCATION) {
     window.location.assign(to.fullPath)
     return false
@@ -104,9 +97,6 @@ router.beforeEach(async (to, from) => {
 
   if (session.status.value === 'loading') await session.refresh()
 
-  // Public Mail entry pages (login, signup, the MIME view) admit guests. Load
-  // their metadata before the auth gate so their own allowGuest rules decide.
-  // Once loaded, the route carries that metadata, so the gate below decides.
   if (
     session.status.value === 'guest' &&
     isMailGuestPath(to.path) &&
@@ -116,15 +106,11 @@ router.beforeEach(async (to, from) => {
     return to.fullPath
   }
 
-  // A guest may join a Meet call. Load Meet's routes first, so the call
-  // route's own metadata decides who may enter.
   if (session.status.value === 'guest' && areaPlaceholderId(to) === 'meet') {
     await ensureAreaRoutesLoaded('meet')
     return to.fullPath
   }
 
-  // A guest may open a shared folder. Load the area's routes first, so the
-  // page's own metadata decides who may enter.
   const guestAreaId = areaPlaceholderId(to)
   if (session.status.value === 'guest' && to.meta.allowGuest && guestAreaId) {
     await ensureAreaRoutesLoaded(guestAreaId)
@@ -138,17 +124,11 @@ router.beforeEach(async (to, from) => {
   }
 
   if (to.path.startsWith('/admin') && !session.capabilities.value.suiteAdmin) return '/home'
-  // A temporary password is replaced before anything else, then a person added
-  // after setup walks the welcome once (spec 001 §4.1). The welcome page asks
-  // for the password first; `/join` walks both itself.
   const joining = to.name === 'suite-join'
   if (session.user.value?.must_change_password === true) {
     return to.path === '/suite/welcome' || joining ? true : '/suite/welcome'
   }
 
-  // A shared item opens on a site that is not set up yet. Area routes still
-  // go to setup (spec §10.10, ask S3). Setup is the first Admin's welcome, so
-  // it comes before the welcome below.
   if (!to.meta.allowGuest) {
     const onboarding = await ensureOnboardingState()
     const onSetupPage = to.path === '/suite/setup'
@@ -181,8 +161,6 @@ installPageMeta(router)
 installScrollRestoration(router)
 installLoadFailureRecovery(router, { errorRoute: 'app-load-error' })
 installPwa(session, {
-  // Until the first navigation the router stands at `/`, so the page's own URL names the app:
-  // Safari keeps the manifest a page links first, and would install the Suite from `/mail`.
   path: () =>
     router.currentRoute.value === START_LOCATION
       ? window.location.pathname
@@ -191,9 +169,6 @@ installPwa(session, {
     .filter((area) => area.installable)
     .map((area) => ({ id: area.id, scope: area.to })),
 })
-// Moving into another app on an iPhone loads the page afresh, so the browser installs that app.
-// It loads once the page left has unmounted and its last saves (a draft, say) have landed, and
-// not for a move that was cancelled (Stay, on leaving a call).
 router.afterEach(async (to, from, failure) => {
   if (failure || from === START_LOCATION || !pageLoadNeededFor(to.path)) return
   await nextTick()
@@ -201,27 +176,27 @@ router.afterEach(async (to, from, failure) => {
   window.location.reload()
 })
 
-/**
- * Starts fetching the code of the page at `path` while the boot requests run, so the first
- * navigation does not wait for them before it asks for its area's routes and page.
- */
 export function preloadPage(path: string): void {
-  void import('@/shell/AppContainer.vue')
+  import('@/shell/AppContainer.vue').catch(() => {})
   const area = findArea(areaPlaceholderId(router.resolve(path)) ?? '')
   if (!area) return
-  void area.loadRoutes().then(({ routes: children }) => {
-    const matcher = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: area.to, children }],
-    })
-    for (const record of matcher.resolve(path).matched) {
-      const component = record.components?.default
-      if (typeof component === 'function') {
-        // SAFETY: area route tables give a page as an object or a `() => import()` loader, never a functional component or class, so a function here is a loader.
-        void (component as () => Promise<unknown>)()
+  void area.loadRoutes().then(
+    ({ routes: children }) => {
+      const matcher = createRouter({
+        history: createMemoryHistory(),
+        routes: [{ path: area.to, children }],
+      })
+      for (const record of matcher.resolve(path).matched) {
+        const component = record.components?.default
+        if (typeof component === 'function') {
+          // SAFETY: area route tables give a page as an object or a `() => import()` loader, never a functional component or class, so a function here is a loader.
+          const load = component as () => Promise<unknown>
+          load().catch(() => {})
+        }
       }
-    }
-  })
+    },
+    () => {},
+  )
 }
 
 function areaPlaceholderId(to: Pick<RouteLocationNormalizedLoaded, 'matched'>): string | null {
@@ -239,8 +214,6 @@ function isMailGuestPath(path: string): boolean {
   return /^\/mail\/(?:login|signup(?:\/|$)|reset-password(?:\/|$)|mime-message\/)/.test(path)
 }
 
-// Mail pages that need no mail account: the public MIME view and the Admin
-// Dashboard. They load without the Mail capability; Mail's guard decides.
 function isMailPathWithoutAccount(path: string): boolean {
   return /^\/mail\/mime-message\//.test(path)
 }

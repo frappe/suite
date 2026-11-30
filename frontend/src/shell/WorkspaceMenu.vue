@@ -1,4 +1,3 @@
-<!-- The workspace mark at the top of the rail, opening the workspace menu: workspace-level areas such as Admin, inviting people, and workspace settings. -->
 <template>
   <Dropdown :options="options" side="right" align="start">
     <button
@@ -23,7 +22,6 @@ import { openSettings } from '@/platform/settings'
 import { translate as __ } from '@/platform/translation'
 
 const { name, mark } = defineProps<{
-  /** Areas placed in this menu rather than the rail; already filtered by capability. */
   areas: readonly AreaDefinition[]
   name: string
   mark: string

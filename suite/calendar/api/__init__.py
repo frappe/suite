@@ -12,7 +12,7 @@ from icalendar.prop import vRecur
 from jmap import MethodError
 from pydantic import BaseModel
 
-from suite.calendar import jmap_events
+from suite.calendar import external_search, jmap_events
 from suite.calendar.api.rsvp import record_rsvp
 from suite.calendar.doctype.calendar.calendar import (
     add_calendar,
@@ -32,6 +32,9 @@ from suite.calendar.doctype.calendar_event.calendar_event import (
 )
 from suite.calendar.doctype.calendar_event.fields import KNOWN_TRIGGERS, EventFields, Lower
 from suite.calendar.doctype.calendar_exchange.calendar_exchange import _build_recurrence_rule
+from suite.calendar.external import EXTERNAL_ACCOUNT
+from suite.calendar.external import calendar_rows as external_calendar_rows
+from suite.calendar.external import events_in_window as external_events
 from suite.mail.jmap import (
     format_method_error,
     get_account_client,
@@ -42,7 +45,6 @@ from suite.mail.utils.dt import normalize_utc_z
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.validation import parse, without_blanks
 
-# `fetch_calendars` pages ten at a time for the desk list view; the app wants all of them.
 MAX_CALENDARS = 1000
 
 
@@ -78,6 +80,7 @@ def _calendar_rows(account: str) -> list[dict]:
                 "visible",
                 "may_write_all",
                 "may_delete",
+                "include_in_availability",
             ]
         }
         for cal in calendars
@@ -143,15 +146,14 @@ def _with_shared(account: str, fetch) -> list:
 def get_calendars_with_shared(account: str) -> list[dict]:
     """The account's calendars, and the calendars shared with the user read-only from elsewhere."""
 
-    # Reminders are seeded on the account's own calendars only: a shared one isn't the user's to
-    # change, and its account's seeded mark is shared by everyone who can see it.
     ensure_default_alerts(account)
-    return _with_shared(
+    rows = _with_shared(
         account,
         lambda each, calendar_ids: [
             row for row in _calendar_rows(each) if calendar_ids is None or row["id"] in calendar_ids
         ],
     )
+    return rows + external_calendar_rows(frappe.session.user)
 
 
 @frappe.whitelist()
@@ -161,7 +163,6 @@ def create_calendar(account: str, name: str, color: str | None = None) -> str:
 
     name = _calendar_name(name)
     calendar_id = add_calendar(account, name, color=color)
-    # Seeded on the next listing, which the app asks for straight after creating.
     forget_default_alerts_seeded(account)
     return f"{account}|{calendar_id}"
 
@@ -188,8 +189,6 @@ def edit_calendar(
         patch["name"] = _calendar_name(name)
     if color is not None:
         patch["color"] = color or None
-    # JMAP's own flag for whether a calendar's events are shown, so the choice follows the
-    # user to every client rather than living in one browser.
     if visible is not None:
         patch["isVisible"] = visible
 
@@ -234,26 +233,12 @@ def _calendar_name(name: str) -> str:
     return name
 
 
-# Stalwart answers a range query one page at a time, and a window wide enough for the
-# Agenda — plus the months either side of it — can outrun a single page once a calendar
-# carries a few daily recurrences. Asking for one page of 999 and returning it took the
-# first 999 and said nothing about the rest: the grid simply stopped, with nothing on
-# screen to say why.
 EVENT_PAGE_SIZE = 999
 
-# Where walking the pages stops. Past this the answer is not something anyone is reading
-# day by day, and an unbounded loop against a shared server is its own kind of bug — so
-# it stops, and says so in the error log rather than silently.
 MAX_EVENTS_IN_WINDOW = 5000
 
-# What a search answers with when the caller names no count of its own.
 EVENT_SEARCH_LIMIT = 20
 
-# And the most it will answer with however large a count is asked for. `query_events` walks the
-# server batch by batch until it has the number it was given, so an unbounded count is an
-# unbounded walk of the account's whole event store — from a whitelisted endpoint, for a
-# palette that shows ten. Bounded here for the same reason `MAX_EVENTS_IN_WINDOW` bounds the
-# grid's paging.
 MAX_EVENT_SEARCH_LIMIT = 200
 
 
@@ -263,7 +248,6 @@ def _events_in_window(
     """Every event in the window, page by page rather than the first page alone; only those on
     `calendar_ids` when given."""
 
-    # The API listens UTC: a naive range value is read as UTC, not system time.
     query = {"after": normalize_utc_z(from_date), "before": normalize_utc_z(to_date)}
     if calendar_ids:
         query = {
@@ -278,8 +262,6 @@ def _events_in_window(
     total = 0
 
     while len(events) < MAX_EVENTS_IN_WINDOW:
-        # The last page asks for what is left under the ceiling, not a whole one:
-        # a full page on top of 4,995 is a thousand events past the bound.
         page, total = fetch_calendar_events(
             account,
             query,
@@ -290,8 +272,6 @@ def _events_in_window(
         )
         events.extend(page)
         position += len(page)
-        # An empty page ends it whatever the total claims: a total that never comes
-        # down is how a loop against a paging server runs forever.
         if not page or position >= total:
             break
 
@@ -309,7 +289,11 @@ def _events_in_window(
 
 @frappe.whitelist()
 def get_calendar_events(account: str, from_date: str, to_date: str, time_zone: str) -> list[dict]:
-    """Fetches calendar events between from_date and to_date for the specified account."""
+    """Fetches calendar events between from_date and to_date for the specified account.
+
+    One account's own events. The calendar app asks the `_with_shared` endpoints below, which
+    add the calendars shared with the user and the ones this site keeps for them.
+    """
 
     return _calendar_events(account, from_date, to_date, time_zone)
 
@@ -328,12 +312,14 @@ def _calendar_events(
 
 @frappe.whitelist()
 def get_calendar_events_with_shared(account: str, from_date: str, to_date: str, time_zone: str) -> list[dict]:
-    """`get_calendar_events` for the account and the calendars shared with the user."""
+    """`get_calendar_events` for the account, the calendars shared with the user, and the ones
+    this site keeps for them."""
 
-    return _with_shared(
+    events = _with_shared(
         account,
         lambda each, calendar_ids: _calendar_events(each, from_date, to_date, time_zone, calendar_ids),
     )
+    return events + external_events(frappe.session.user, from_date, to_date)
 
 
 @frappe.whitelist()
@@ -357,18 +343,17 @@ def search_calendar_events_with_shared(
     limit = _search_limit(limit)
     filters = parse(EventSearchFilters, without_blanks(frappe.parse_json(filters) or {}), _("Filters"))
 
-    # With nothing asked there is nothing to answer. Guarded here rather than per account,
-    # because the `inCalendar` scoping a shared account is read with is a condition too — and
-    # on its own it would hand back every event in every calendar shared with the reader.
     if not (_search_conditions(text, filters) or filters.calendar):
         return []
 
-    # A named calendar answers for itself: it says which account to ask and which calendar in
-    # it, so the fan-out has nothing left to widen. Named as `account|id`, the way every other
-    # calendar-shaped argument in this app is.
-    if filters.calendar:
-        calendar_account, _sep, calendar_id = filters.calendar.partition("|")
+    calendar_account, _sep, calendar_id = filters.calendar.partition("|")
+    user = frappe.session.user
+    if calendar_account == EXTERNAL_ACCOUNT:
+        events = []
+        external = external_search.search(user, text, limit, filters, time_zone, [calendar_id])
+    elif filters.calendar:
         events = _search_calendar_events(calendar_account, text, limit, time_zone, [calendar_id], filters)
+        external = []
     else:
         events = _with_shared(
             account,
@@ -376,20 +361,12 @@ def search_calendar_events_with_shared(
                 each, text, limit, time_zone, calendar_ids, filters
             ),
         )
+        external = external_search.search(user, text, limit, filters, time_zone)
 
-    # Without a range the server answered with masters, and a master's date is the least useful
-    # date a series has: the standup shows once, dated the week it was first entered. Each is
-    # replaced by its next few occurrences — before the cut, since that date is no better to
-    # rank on than it is to show, and cutting on it keeps the series that *began* earliest.
     if not (filters.after and filters.before):
         events = _expanded_upcoming(events, limit, time_zone)
+    events += external
 
-    # Each account answers in its own order, so the concatenation is in none: the merged list
-    # has to be put back in order before it is cut down to the asked-for count, or which
-    # results survive depends on which account happened to be read first. Nearest today first:
-    # a reader searching a calendar is looking for something they are about to go to or have
-    # just been to, and a match ten years off is the one they meant least often, whichever
-    # side of today it falls.
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S")
     events.sort(key=lambda event: _distance(event, now))
 
@@ -492,8 +469,6 @@ def _first_events(rows: list[dict], limit: int) -> list[dict]:
     return kept
 
 
-# How many of a recurring event's coming occurrences a search shows in the master's place, and
-# how far ahead it looks for them — three years, so a yearly one has three to show.
 RECURRENCE_INSTANCES = 3
 RECURRENCE_HORIZON_YEARS = 3
 
@@ -542,8 +517,6 @@ def _with_nearest_occurrences(events: list[dict], time_zone: str | None) -> list
         get_account_client(account),
         {event["uid"]: normalize_utc_z(now - _period(event)) for event in recurring},
         before=normalize_utc_z(now + timedelta(days=365 * RECURRENCE_HORIZON_YEARS)),
-        # A period back reaches every occurrence of the last period and, over the extra day,
-        # possibly one more; the count on top of those is what is left for today and after.
         per_series=max(_per_period(event) for event in recurring) + 1 + RECURRENCE_INSTANCES,
         time_zone=time_zone,
     )
@@ -571,7 +544,6 @@ def _with_nearest_occurrences(events: list[dict], time_zone: str | None) -> list
     return rows
 
 
-# How long one step of a rule's frequency is, at the longest a step of it can be.
 _FREQUENCY_DAYS = {"daily": 1, "weekly": 7, "monthly": 31, "yearly": 366}
 
 
@@ -602,10 +574,6 @@ def _per_period(event: dict) -> int:
     )
 
 
-# The filters that are a JMAP condition each, under the name the server knows them by. Left out
-# deliberately: `participants`, `status`, `privacy`, `isDraft` and `showWithoutTime` are not
-# indexed by Stalwart, and an unindexed condition is *ignored* rather than refused — a filter
-# built on one would quietly widen the search instead of narrowing it.
 EVENT_SEARCH_CONDITIONS = {
     "attendee": "attendee",
     "organizer": "owner",
@@ -633,7 +601,6 @@ class EventSearchFilters(BaseModel):
     """
 
     scope: Annotated[Literal["text", "title"], Lower] = "text"
-    # `account|id`, the way every other calendar-shaped argument in this app is named.
     calendar: str = ""
     attendee: str = ""
     organizer: str = ""
@@ -652,10 +619,6 @@ def _search_conditions(text: str | None, filters: EventSearchFilters) -> list[di
         if (value := getattr(filters, key).strip())
     )
 
-    # Sent as instants, not dates: which instants a reader's "3 July" begins and ends at is a
-    # question about their time zone, and the client is the one holding that. It widens each
-    # to the whole day there before asking (see the calendar's `utcDayStart`/`utcDayEnd`), the
-    # way the grid's own range query does.
     if filters.after:
         conditions.append({"after": normalize_utc_z(filters.after)})
     if filters.before:
@@ -680,20 +643,8 @@ def _search_calendar_events(
     if calendar_ids:
         conditions.append({"operator": "OR", "conditions": [{"inCalendar": id} for id in calendar_ids]})
 
-    # A date range is the one thing that lets a series answer as the occurrence the reader is
-    # looking for. Without a window the server matches a series on any occurrence in it and
-    # still hands back the master, so a search of one July came back full of birthdays dated
-    # the January they were first entered. Expansion needs a start and an end, which is
-    # precisely what a range is, so it is on exactly when the reader has given one. A half-open
-    # range would put us back to mis-dated masters, which is why the panel keeps both ends of
-    # its range filled: JMAP will not expand without both, so there is no half-open case to
-    # answer better than this.
     expand = bool(filters.after and filters.before)
 
-    # The answer is ordered by distance from today, and the server can only order by date. So
-    # it is asked for both halves — what is still to come, soonest first, and what has passed,
-    # most recent first — each cut at `limit` on its own, which is the most of either the
-    # answer could hold (see `query_around`).
     ids = jmap_events.query_around(
         get_account_client(account),
         conditions,
@@ -704,11 +655,6 @@ def _search_calendar_events(
     )
     events = get_calendar_events_by_ids(account, ids)
 
-    # An expanded occurrence's id is synthetic — derived from its position in the expansion —
-    # and the server renumbers it the moment that occurrence gains an override. The grid pays
-    # for this enrichment for the same reason (`_calendar_events`): without the master's id
-    # beside it, a link to a hit is a link to an id that stops resolving as soon as anyone
-    # edits or answers that occurrence. Unexpanded results are masters already, and pay nothing.
     if expand:
         enrich_events_with_master_data(account, events)
 
@@ -749,38 +695,43 @@ def _event_density(
     own_emails: set[str],
     calendar_ids: list[str] | None = None,
 ) -> list[dict]:
-    # A decline gives the time back, so a declined event is not density.
     events = _events_in_window(account, from_date, to_date, time_zone, calendar_ids)
 
-    return [
-        {
-            "start": event.get("start"),
-            "duration": event.get("duration"),
-            "time_zone": event.get("time_zone"),
-            "show_without_time": event.get("show_without_time"),
-            "calendars": [
-                cal.get("calendar") for cal in (event.get("calendars") or []) if cal.get("calendar")
-            ],
-            "is_declined": _declined_by_viewer(event, own_emails),
-        }
-        for event in events
-    ]
+    return [_density_row(event, own_emails) for event in events]
+
+
+def _density_row(event: dict, own_emails: set[str]) -> dict:
+    """What a tick on the mini month is made of, wherever the event came from.
+
+    A decline gives the time back, so a declined event is not density.
+    """
+
+    return {
+        "start": event.get("start"),
+        "duration": event.get("duration"),
+        "time_zone": event.get("time_zone"),
+        "show_without_time": event.get("show_without_time"),
+        "calendars": [cal.get("calendar") for cal in (event.get("calendars") or []) if cal.get("calendar")],
+        "is_declined": _declined_by_viewer(event, own_emails),
+    }
 
 
 @frappe.whitelist()
 def get_calendar_event_density_with_shared(
     account: str, from_date: str, to_date: str, time_zone: str
 ) -> list[dict]:
-    """`get_calendar_event_density` for the account and the calendars shared with the user."""
+    """`get_calendar_event_density` for the account, the calendars shared with the user, and the
+    ones this site keeps for them."""
 
-    # Declines are the viewer's, so their own addresses are read once, from their account.
     own_emails = _own_emails(account)
-    return _with_shared(
+    rows = _with_shared(
         account,
         lambda each, calendar_ids: _event_density(
             each, from_date, to_date, time_zone, own_emails, calendar_ids
         ),
     )
+    external = external_events(frappe.session.user, from_date, to_date)
+    return rows + [_density_row(event, own_emails) for event in external]
 
 
 def _declined_by_viewer(event: dict, own_emails: set[str]) -> bool:
@@ -795,14 +746,6 @@ def _declined_by_viewer(event: dict, own_emails: set[str]) -> bool:
     return False
 
 
-# What an occurrence inherits from its series, as (our name, the JMAP name the override uses).
-#
-# An occurrence that carries a recurrence override comes back from Stalwart 0.16.20 with the
-# structural half merged — uid, zone, calendars, organizer, participants — and this half
-# dropped, plus a duration invented to run to the end of the day. RFC 8984 reads an override as
-# a patch over the series, so the series is what these should say unless the override says
-# otherwise. Applying that here is the whole of the workaround; delete it, and the test that
-# pins it, once the server merges them itself.
 INHERITED_FROM_SERIES = (
     ("title", "title"),
     ("description", "description"),
@@ -813,9 +756,6 @@ INHERITED_FROM_SERIES = (
     ("show_without_time", "showWithoutTime"),
     ("locations", "locations"),
     ("links", "links"),
-    # Who is on it and who called it. A start-only override — what dragging one occurrence
-    # writes — drops both, so an occurrence moved on its own came back with an empty guest list
-    # and no organizer, and the panel said nobody was going.
     ("participants", "participants"),
     ("organizer", "organizerCalendarAddress"),
     ("alerts", "alerts"),
@@ -842,16 +782,12 @@ def enrich_events_with_master_data(account: str, events: list[dict]) -> None:
             return
 
         master_ids = sorted(set(base_ids.values()))
-        # The raw copies carry recurrenceOverrides, which the formatter drops — and the override is
-        # the only thing that says which properties an occurrence owns rather than inherits.
         overrides = {
             master["id"]: master.get("recurrenceOverrides") or {}
             for master in jmap_events.get_events(client, master_ids)
         }
         masters = {master["id"]: master for master in get_calendar_events_by_ids(account, master_ids)}
     except MethodError:
-        # The events are the answer; what their series say about them is an addition to it. A
-        # lookup the server refuses leaves them as they came rather than failing the whole read.
         return
 
     for event in events:
@@ -871,37 +807,21 @@ def enrich_events_with_master_data(account: str, events: list[dict]) -> None:
         if not event.get("recurrence_id"):
             continue
 
-        # Only where the series actually carries an override for this date. An occurrence the
-        # server keeps as its own object — or one whose series has lost its rule — is not a
-        # patch over anything, and reading the series onto it would replace what it does say
-        # with what the series does not.
         override = overrides.get(master["id"], {}).get(event["recurrence_id"])
         if not override:
             continue
 
-        # A patch names its property first, whether it replaces the whole thing ("title") or
-        # reaches inside it ("participants/<uid>/participationStatus").
-        # An override says what is different about one occurrence, not who called the meeting.
-        # Answering one writes the responder in as its organizer and owner, which would show the
-        # guest who declined as the host of that week, so the series keeps the say on both.
         owned = {key.split("/")[0] for key in override} - {"organizerCalendarAddress"}
         for name, jmap_name in INHERITED_FROM_SERIES:
             if jmap_name not in owned:
                 event[name] = master[name]
 
-        # An override that touches one participant carries only that one — answering for a single
-        # occurrence would otherwise empty its guest list down to the responder. The series says
-        # who is on it; the override says what they answered, so the two are laid over each other
-        # by address rather than one replacing the other.
         if "participants" in owned:
             answered = {
                 p.get("email"): p.get("participation_status")
                 for p in event.get("participants") or []
                 if p.get("participation_status")
             }
-            # Only the answer is taken from the override. The name, the roles and who else is on
-            # it are the series' — an override carries just enough of a participant to say what
-            # they replied, and reading the rest of it back would rewrite them.
             event["participants"] = [
                 {**p, "participation_status": answered.get(p.get("email"), p.get("participation_status"))}
                 for p in master.get("participants") or []
@@ -931,11 +851,6 @@ def merge_own_copies(account: str, events: list[dict]) -> list[dict]:
         if event.get("master_id"):
             siblings.setdefault(event["master_id"], []).append(event)
 
-    # An override on a series organized elsewhere does not replace the occurrence it names; the
-    # sender's copy of that date comes back beside it, so the same occurrence is drawn twice —
-    # once as it was sent and once as this account answered it. The account's own copy is the
-    # one to keep: it carries the answer, and the series has already filled in everything the
-    # override does not name. Where nothing was overridden there is only ever one.
     duplicates = set()
     for rows in siblings.values():
         by_date: dict[str, list[dict]] = {}
@@ -945,9 +860,6 @@ def merge_own_copies(account: str, events: list[dict]) -> list[dict]:
         for drawn in by_date.values():
             if len(drawn) < 2:
                 continue
-            # The one built from the override is the one the server never stored, so it is the
-            # one with no creation time. It is the one to keep: it carries the answer, and the
-            # series fills in everything the override does not name.
             answered = next((row for row in drawn if not row.get("created")), None)
             if answered:
                 duplicates.update(row["id"] for row in drawn if row is not answered)
@@ -976,10 +888,6 @@ def merge_own_copies(account: str, events: list[dict]) -> list[dict]:
             ),
             None,
         )
-        # Onto the occurrences that have no answer of their own. One answered on its own date
-        # comes back as this account's own copy of that date, carrying what was said there —
-        # and the copy of the whole event, which is the series-wide answer, must not be read
-        # over the top of it.
         if answer:
             for row in (row for row in occurrences if row.get("created")):
                 for participant in row.get("participants") or []:
@@ -1007,8 +915,6 @@ def enrich_participants_with_avatars(events: list[dict]) -> None:
     user_data = frappe.db.get_all(
         "User", filters={"name": ["in", list(unique_emails)]}, fields=["name", "user_image"]
     )
-    # Only actual profile pictures — no Gravatar fallback, so participants
-    # without one render as initials in the frontend.
     user_images = {u.name: u.user_image for u in user_data if u.user_image}
 
     for event in events:
@@ -1067,8 +973,6 @@ def edit_calendar_event(account: str, id: str, send_scheduling_messages: bool = 
         **event,
         "calendar_ids": [calendar["calendar_id"] for calendar in event["calendars"]],
         "recurrence_rule": json.loads(event["recurrence_rule"]),
-        # An alert with a trigger this app cannot express would fail the update; `alerts_map` has
-        # always dropped such alerts on write, so they are left out here instead.
         "alerts": [alert for alert in event["alerts"] if alert["type"] in KNOWN_TRIGGERS],
     }
 
@@ -1137,24 +1041,15 @@ def split_calendar_event_series(
         frappe.throw(_("This event does not repeat, so there is nothing following it."))
 
     fields = parse(EventFields, kwargs).model_dump(exclude_unset=True)
-    # A series edited from one of its occurrences keeps the calendars the series is in; the form
-    # never names them, and without this the new half would land in the default calendar.
     if not fields.get("calendar_ids"):
         fields["calendar_ids"] = [calendar["calendar_id"] for calendar in master.get("calendars") or []]
     fields.setdefault("organizer", master.get("organizer"))
 
     before = _occurrences_before(rule, master["start"], recurrence_id)
-    # A counted series can only be split by sharing the count out, so a rule that cannot be
-    # expanded cannot be split — better said than silently turned into two full-length series.
     if rule.get("count") is not None and before is None:
         frappe.throw(_("This event's repeat rule could not be read, so it cannot be split here."))
 
-    # Splitting at the first occurrence cuts nothing off: there is no earlier part to keep, so
-    # this is the whole series changing rather than a series becoming two.
     if before == 0 or recurrence_id == master["start"]:
-        # Through edit_calendar_event, never update_calendar_event: the latter writes every
-        # property it is given and NULLs every one it is not, so a caller that sent a title and
-        # no start would erase the start, the duration, the rule and the organizer with it.
         edit_calendar_event(account, master_id, send_scheduling_messages=send_scheduling_messages, **fields)
         return master_id
 
@@ -1162,11 +1057,6 @@ def split_calendar_event_series(
         account, master_id, rule, before, recurrence_id, send_scheduling_messages
     )
 
-    # Overrides the rule no longer generates are not dropped with it — RFC 8984 reads an override
-    # on an ungenerated date as an occurrence in its own right, so leaving them would keep every
-    # edited occurrence after the split visible on the old series, beside the new one.
-    # The new half takes what is left of a count; an `until` needs no adjusting, since it names
-    # a date the new half runs to just as the old one did.
     tail_rule = dict(fields.get("recurrence_rule") or rule)
     if rule.get("count") is not None:
         tail_rule["count"] = max(cint(rule["count"]) - before, 1)
@@ -1174,15 +1064,7 @@ def split_calendar_event_series(
 
     new_id = add_calendar_event(account, send_scheduling_messages=send_scheduling_messages, **fields)
 
-    # Only when the new series falls on the same dates — an occurrence's override is addressed by
-    # its date, and a series that moved has none of them left.
-    # The occurrence the split begins at is not carried over: the edit being applied is its new
-    # description, and its old override would sit on top of the change the reader just made.
     carried = {rid: override for rid, override in tail_overrides.items() if rid != recurrence_id}
-    # And only where the new half still falls on their dates. An override is addressed by the date
-    # it belongs to, and a rule the reader changed in the same save generates other dates — where
-    # RFC 8984 reads an override as an occurrence in its own right, which is the extra event this
-    # is trying to avoid everywhere else.
     rule_kept = spoken_rule(fields.get("recurrence_rule")) == spoken_rule(rule)
     if carried and rule_kept and fields.get("start") == recurrence_id:
         jmap_events.set_overrides(get_account_client(account), new_id, carried)
@@ -1222,7 +1104,6 @@ def delete_calendar_event_series_from(
     if rule.get("count") is not None and before is None:
         frappe.throw(_("This event's repeat rule could not be read, so it cannot be ended here."))
 
-    # Nothing precedes the first occurrence, so ending the series there deletes all of it.
     if before == 0 or recurrence_id == master["start"]:
         delete_calendar_events(account, [master_id], send_scheduling_messages)
         return
@@ -1246,10 +1127,8 @@ def _end_series_before(
 
     head_rule = dict(rule)
     if rule.get("count") is not None:
-        # A counted series stays counted: the occurrences that already happened are its whole run.
         head_rule["count"] = before
     else:
-        # `until` includes the moment it names, so the series stops just short of this one.
         head_rule["until"] = _moment_before(recurrence_id)
 
     edit_calendar_event(
@@ -1293,7 +1172,6 @@ def _occurrences_before(rule: dict, start: str, recurrence_id: str) -> int | Non
         first = _local(start)
         split = _local(recurrence_id)
         occurrences = rrulestr(f"RRULE:{vRecur(recur).to_ical().decode()}", dtstart=first)
-        # A bounded window, so an endless rule still answers.
         return len(occurrences.between(first - timedelta(seconds=1), split, inc=False))
     except Exception:
         return None

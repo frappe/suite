@@ -54,7 +54,13 @@ class TestWriterPurges(DriveCallbackCase):
         doc = self.doc_row(node)
         copy = "<p>one two three four</p>"
         installed = copies.install(
-            writer_content.APP, doc.id, 4, doc.lineage, doc.q_epoch, copy, writer_content.EDITOR.readable_copy
+            writer_content.APP,
+            doc.id,
+            4,
+            doc.lineage,
+            doc.q_epoch,
+            lambda _state: copy,
+            writer_content.EDITOR.readable_copy,
         )
         self.assertEqual(installed, "installed")
 
@@ -101,7 +107,6 @@ class TestWriterPurges(DriveCallbackCase):
         node = self.new_document()
         self.type_into(node, ["one ", "two ", "three"])
         doc_id = self.purge_through_drive(node)
-        # The purge job has deleted the first rows and not yet the rest
         frappe.db.sql("DELETE FROM `__writer_content_update` WHERE `doc_id` = %s AND `rev` = 1", doc_id)
         frappe.db.commit()
         alerts = connection_for("Error Log").count("Error Log", {"method": "Collab compaction: chain_break"})

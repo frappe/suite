@@ -9,7 +9,6 @@ function attachmentRow(value: WireMessage['attachments'][number]): Attachment {
     ...value,
     filename: value.filename ?? '',
     disposition: value.disposition ?? '',
-    // A received attachment is named by its blob; `url` is only its download link.
     file_url: null,
   }
 }

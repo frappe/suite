@@ -655,7 +655,6 @@ describe('a pin and the visited copies', () => {
 
   async function seedVisited() {
     state.visitedCache = new FakeCache()
-    // what the store reads back: a clone for each match, a path for each key
     state.visitedCache.keys = async () =>
       [...state.visitedCache!.store.keys()].map((url) => ({ url }))
     Object.assign(state.visitedCache, {
@@ -814,7 +813,6 @@ describe('removeOfflineCopy', () => {
   })
 })
 
-// Q18′: a copy saved before the presentation went live holds its rows, which offline would open in place of the room
 describe('a copy saved before the presentation went live', () => {
   const rowed = () =>
     new Response(JSON.stringify({ message: { name: 'p1', slides: [{ name: 's1' }] } }), {

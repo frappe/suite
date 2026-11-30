@@ -47,7 +47,6 @@ from suite.drive.webdav.errors import (
 )
 from suite.drive.webdav.settings import allow_header_without
 
-# 9999-12-31 UTC - the largest epoch datetime.fromtimestamp can represent
 MAX_MTIME = 253402300799
 
 _COLLECTION_REFUSAL = "Cannot PUT to a collection."
@@ -65,32 +64,19 @@ def handle(ctx: DavContext) -> Response:
 
     row = resolved.node
 
-    # The role check runs before the body is read, for two reasons. An
-    # unauthorized or over-quota client must not be able to make the server
-    # spool a large body before it is refused. And `require` raises
-    # DriveNotFound below READ, so an unreadable target answers 404 rather
-    # than confirming itself through the 405, 412 or 423 below (§12.1).
-    # `create_file` and `update` run the same check again under their own row
-    # lock; this one only decides whether to read the request at all.
     if row is None:
         if ctx.had_trailing_slash:
             raise Conflict("Cannot PUT to a collection URL.")
         parent = resolved.parent
-        # 409, not 404, when the parent is below READ: an unreadable parent and
-        # an absent one answer alike (§12.1, RFC 4918 §9.7.1). It also runs
-        # before `segments[-1]`, which is empty on `/dav` itself.
         pathmap.require_create_parent(parent, ctx.principals)
         pathmap.validate_dav_name(ctx.segments[-1], parent)
         accounting_root = node_core.root_id(parent)
     else:
-        # READ before the 405. `pathmap` resolves without asking permission, so
-        # a folder the caller cannot see would otherwise announce itself
-        # through "cannot PUT to a collection" while a name that was never
-        # there answers 201. Unreadable is 404 (§12.1), collection or not.
         require(row, READ, ctx.principals)
         if resolved.is_collection:
             raise MethodNotAllowed(_COLLECTION_REFUSAL, headers={"Allow": allow_header_without("PUT")})
         require(row, EDIT, ctx.principals)
+        node_core.require_replaceable(row)
         accounting_root = row.root
 
     evaluate_preconditions(ctx.request, row)
@@ -105,13 +91,8 @@ def handle(ctx: DavContext) -> Response:
     ceilings = _ceilings(accounting_root)
     length = ctx.request.content_length
     if length is not None:
-        # §7.3's preflight: a declared overshoot is refused before a byte lands
         ceilings.check(length)
 
-    # `_spool` stores the request body through `put_blob`, so the blob below
-    # is one this request produced. A DAV client never names a blob id - there
-    # is no place in the protocol for one - so neither write is the §11.2 door
-    # `nodes.create` guards with `_client_named_blob`.
     title = row.title if row is not None else ctx.segments[-1]
     blob = _spool(ctx, title, ceilings)
     content_modified = _client_mtime(ctx)
@@ -252,7 +233,6 @@ def _client_mtime(ctx: DavContext) -> datetime | None:
     if not header:
         return None
     stamp = header.strip()
-    # isdigit() alone let a huge value through and overflowed fromtimestamp
     if not stamp.isdigit() or int(stamp) > MAX_MTIME:
         return None
     return to_site_naive(datetime.fromtimestamp(int(stamp), tz=UTC))

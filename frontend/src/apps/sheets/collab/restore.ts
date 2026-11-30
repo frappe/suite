@@ -1,9 +1,3 @@
-// Restoring a version through the content layer (#963): the room fences the
-// sheet, this tab makes its doc equal to the version in one transaction, and
-// the room sends that as one push. The server keeps the sheet as it was as a
-// version first. The glue then applies the change to IronCalc and the side
-// stores like any other tab's edit, and so does every other tab.
-
 import * as Y from 'yjs'
 
 import { openCollabRoom, type CollabRoom, type CollabSession } from '@/platform/collab'
@@ -12,7 +6,6 @@ import { translate as __ } from '@/platform/translation'
 import { sheetsAdapter } from './adapter'
 import { ROOT, roots } from './schema'
 
-/** What the person is told after a restore. */
 export interface RestoreNotice {
   isRestored: boolean
   message: string
@@ -22,7 +15,6 @@ function isVersionRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** Reads a stored version: the Yjs state of a `sheets-document/2` version, or null for any other. */
 export async function readVersionState(bytes: Uint8Array): Promise<Uint8Array | null> {
   let version: unknown
   try {
@@ -38,10 +30,8 @@ export async function readVersionState(bytes: Uint8Array): Promise<Uint8Array | 
   return new Uint8Array(await new Response(stream).arrayBuffer())
 }
 
-/** What a stored version holds: a Yjs state, or the old body (`sheet/1`) of a sheet before editing together. */
 export type StoredVersion = { state: Uint8Array } | { body: Record<string, unknown> }
 
-/** Reads a stored version for showing; null for bytes that are neither kind. */
 export async function readStoredVersion(bytes: Uint8Array): Promise<StoredVersion | null> {
   const state = await readVersionState(bytes)
   if (state) return { state }
@@ -70,11 +60,6 @@ function alignList(list: Y.Array<string>, want: string[]): void {
   list.push(want)
 }
 
-/**
- * Make `current` hold exactly what `version` holds, writing only what differs.
- * Call inside a transaction. `tails` only ever rises (schema.ts): a tail id a
- * later edit used must never be handed out again.
- */
 export function alignDoc(current: Y.Doc, version: Y.Doc): void {
   const now = roots(current)
   const then = roots(version)
@@ -102,7 +87,6 @@ export function alignDoc(current: Y.Doc, version: Y.Doc): void {
   }
 }
 
-// Literal __() calls, so the extractor finds them; called when shown.
 const REFUSALS = new Map<string, () => string>([
   ['restoring', () => __('Someone else is restoring. Try again soon.')],
   ['behind', () => __('This tab is still catching up. Try again in a moment.')],
@@ -110,7 +94,6 @@ const REFUSALS = new Map<string, () => string>([
   ['paused', () => __('Saving is paused, so nothing was restored')],
 ])
 
-/** Restore version `seq` (its stored bytes) into the room. */
 export async function restoreVersion(
   room: Pick<CollabRoom, 'doc' | 'flush' | 'restoreVersion'>,
   seq: number,
@@ -153,11 +136,6 @@ export async function restoreVersion(
   }
 }
 
-/**
- * Make a fresh copy of the sheet hold a version's Yjs `state`. A copy keeps no
- * versions, so this is one ordinary edit through the copy's room, not a
- * restore. False when the copy did not open live or the edit was not saved.
- */
 export async function writeVersionToCopy(
   copy: CollabSession,
   state: Uint8Array,

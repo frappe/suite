@@ -7,7 +7,6 @@ import { DOCUMENT_TYPES_KEY } from '@/platform/contracts'
 
 const documentTypes = inject(DOCUMENT_TYPES_KEY, [])
 const router = useRouter()
-// Each kept copy's document, so several copies of one document count once
 const documents = shallowRef<string[]>([])
 
 const title = computed(() => {

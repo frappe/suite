@@ -14,8 +14,6 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-/** Stage 11: the Sheets document on `/d/<id>`, through Drive and Suite routes only. */
-
 test.describe.configure({ mode: "serial" });
 
 let api: APIRequestContext;
@@ -34,10 +32,8 @@ test.afterEach(async () => {
 	await api.dispose();
 });
 
-/** A push of the sheet's edits to its live room (the content layer). */
 const PUSH = /^POST .*\/content\/[^/]+\/updates/;
 
-/** Every request the page sends, and every error it throws. */
 function watchPage(page: Page) {
 	const requests: string[] = [];
 	const errors: string[] = [];
@@ -72,7 +68,6 @@ test("renames, comments and opens versions without a legacy Drive call", async (
 	await title.press("Enter");
 	await expect.poll(async () => (await getNode(api, sheet.name)).title).toBe("Renamed sheet");
 
-	// The toolbar's Comment starts a comment on the cursor cell
 	await page.locator(".sn-toolbar").getByRole("button", { name: "Comment", exact: true }).click();
 	const comments = page.getByRole("complementary", { name: "Comments" });
 	await comments.getByLabel("Add a comment on the cell", { exact: true }).fill("Check the A1 total");
@@ -83,7 +78,6 @@ test("renames, comments and opens versions without a legacy Drive call", async (
 		{ anchor: "sheets:cell:A1!Sheet1", comments: [{ content: "Check the A1 total" }] },
 	]);
 
-	// An edit still waiting to be sent goes into the version first.
 	await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
 	await page.keyboard.type("777");
 	await page.keyboard.press("Enter");
@@ -102,20 +96,16 @@ test("renames, comments and opens versions without a legacy Drive call", async (
 	expect(order[0]).toMatch(PUSH);
 	expect(order.at(-1)).toContain("/versions");
 
-	// The room keeps the state a restore replaces as a version of its own.
 	const before = versions.getByRole("button", { name: /^Before restoring “Journey version”/ });
 	await expect(before).toHaveCount(0);
-	// A row's Restore shows once the pointer is on the row
 	await versions.getByRole("button", { name: /^Journey version/ }).hover();
 	await versions.getByRole("button", { name: "Restore this version" }).click();
 	await page.getByRole("dialog", { name: "Restore this version?" }).getByRole("button", { name: "Restore" }).click();
 	await expect(page.getByText("Version restored")).toBeVisible();
 	await expect(before).toHaveCount(1);
-	// The first row is the current version; the newest saved version comes next.
 	await expect(versions.locator("button[aria-pressed]").nth(1)).toContainText("Before restoring “Journey version”");
 	await expect(page.getByRole("textbox", { name: "Spreadsheet title" })).toHaveValue("Renamed sheet");
 
-	// Share opens the Drive share dialog for a manager (stage 9).
 	await expect(page.getByRole("button", { name: "Share" })).toBeEnabled();
 	expect(seen.requests.filter((line) => line.includes("suite.drive.api"))).toEqual([]);
 	expect(
@@ -130,8 +120,6 @@ test("losing edit access freezes the sheet, stops sending its edits and offers t
 	const seen = watchPage(page);
 	await openSheet(page);
 
-	// Trash the sheet before the edit is sent: this route keeps the room's push
-	// from landing, as Drive's refusal of a trashed node would.
 	await page.route(/\/content\/[^/]+\/updates/, (route) =>
 		route.request().method() === "POST" ? route.abort("failed") : route.continue(),
 	);
@@ -143,17 +131,12 @@ test("losing edit access freezes the sheet, stops sending its edits and offers t
 	await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
 	await expect(page.getByText("Trashed", { exact: true })).toBeVisible();
-	// A trashed document shows Trashed in place of View only; the frozen toolbar shows the lock.
 	await expect(page.getByText("View only", { exact: true })).toHaveCount(0);
 	await expect(page.getByRole("button", { name: "Bold" })).toBeDisabled();
-	// The room's strip says so. The header shows one badge, and Trashed comes before Not saved.
 	await expect(page.getByRole("status").filter({ hasText: "You can no longer edit this spreadsheet." })).toBeVisible();
 	await expect(page.getByText("Not saved", { exact: true })).toHaveCount(0);
 	await page.waitForTimeout(3_000);
 
-	// What did not reach the server, the text still in the cell editor too, is
-	// offered as a download. SheetJS writes the .xlsx uncompressed, so the
-	// values read straight from its bytes.
 	const download = page.waitForEvent("download");
 	await page.locator(".sheets-header").getByRole("button", { name: "Download my changes" }).click();
 	const file = await download;
@@ -164,8 +147,6 @@ test("losing edit access freezes the sheet, stops sending its edits and offers t
 	expect(seen.requests.filter((line) => line.includes("suite.drive.api"))).toEqual([]);
 });
 
-// An IME, the Windows symbol picker or a phone keyboard insert text with no
-// keydown. The grid used to drop it, or the first character (`₹250` → `250`).
 test("text typed without a keydown starts the edit, and grid keys still work", async ({ page, context }) => {
 	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 	const seen = watchPage(page);
@@ -184,7 +165,6 @@ test("text typed without a keydown starts the edit, and grid keys still work", a
 	await expect(formulaBar).toHaveValue("250");
 	await expect(page.getByRole("button", { name: "Number format: Currency · INR" })).toBeVisible();
 
-	// An IME composition (Hindi): nothing is committed until it ends.
 	await goTo("A2");
 	const cdp = await context.newCDPSession(page);
 	await cdp.send("Input.imeSetComposition", { text: "नम", selectionStart: 2, selectionEnd: 2 });
@@ -194,7 +174,6 @@ test("text typed without a keydown starts the edit, and grid keys still work", a
 	await goTo("A2");
 	await expect(formulaBar).toHaveValue("नमस्ते");
 
-	// Keys still reach the grid and the app's shortcuts.
 	await page.keyboard.press("ArrowUp");
 	await page.keyboard.press("Control+c");
 	await page.keyboard.press("ArrowRight");
@@ -205,7 +184,6 @@ test("text typed without a keydown starts the edit, and grid keys still work", a
 	await page.keyboard.press("Delete");
 	await expect(formulaBar).toHaveValue("");
 	await page.keyboard.press("Control+z");
-	// Undo points the formula bar at A1 (it holds 250 too), so look at B1 itself.
 	await goTo("B1");
 	await expect(formulaBar).toHaveValue("250");
 	await page.keyboard.press("F2");
@@ -215,7 +193,6 @@ test("text typed without a keydown starts the edit, and grid keys still work", a
 	expect(seen.errors).toEqual([]);
 });
 
-/** A signed-in person with no grant of their own. The spec makes them on first use. */
 const LINK_ONLY = { email: "sheets-link-e2e@example.com", password: "Sheets-Link-e2e-7731" };
 
 async function ensureLinkOnlyUser(): Promise<void> {
@@ -230,14 +207,10 @@ async function ensureLinkOnlyUser(): Promise<void> {
 	expect(updated.ok()).toBe(true);
 }
 
-// A guest takes the same path, but the shell still shows "Guest access is not
-// ready" on `/d/` for a guest (ticket 011). So this person is signed in and
-// reaches the sheet through the link alone.
 test("a person who holds only an edit link opens and saves the sheet", async ({ browser, baseURL }) => {
 	await ensureLinkOnlyUser();
 	const response = await api.put(`${DRIVE}/nodes/${sheet.name}/grants/$LINK`, { data: { role: 40 } });
 	expect(response.ok()).toBe(true);
-	// The answer is the grant row itself.
 	// SAFETY: this successful Suite endpoint returns its owned threads/principal projection; subsequent assertions check the expected test fixture.
 	const body = (await response.json()) as { data?: { principal: string }; message?: { principal: string } };
 	const code = (body.data ?? body.message)!.principal.replace("$LINK:", "");
@@ -282,7 +255,6 @@ test("a sheet whose room can't open keeps the rail", async ({ page }) => {
 test("the document actions fit on one row of a 320 px screen", async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 640 });
 	await openSheet(page);
-	// The header holds the menu and Share; the folded menus sit in the row under it
 	const controls = [
 		[".sheets-header", "button", "More actions"],
 		[".sheets-header", "button", "Share"],
@@ -318,14 +290,12 @@ test("the name box keeps one width, so the formula bar never moves", async ({ pa
 		expect(await left(), reference).toBe(start.left);
 	}
 
-	// A typical range fits in full; a longer one ends in an ellipsis.
 	await nameBox.evaluate((box: HTMLInputElement) => (box.value = "AA100:AB200"));
 	expect(await fits()).toBe(true);
 	await nameBox.evaluate((box: HTMLInputElement) => (box.value = "AAA100000:ABC200000"));
 	expect(await fits()).toBe(false);
 	expect(await nameBox.evaluate((box) => getComputedStyle(box).textOverflow)).toBe("ellipsis");
 
-	// Focused, the box shows the whole reference over the formula bar, which stays put.
 	await nameBox.fill("AAA100000:ABC200000");
 	expect(await fits()).toBe(true);
 	expect(await left()).toBe(start.left);
@@ -333,9 +303,7 @@ test("the name box keeps one width, so the formula bar never moves", async ({ pa
 	await expect(nameBox).toHaveValue("A1");
 	expect(await width()).toBe(start.width);
 
-	// A phone keeps one, narrower width too.
 	await page.setViewportSize({ width: 360, height: 640 });
-	// The phone shell mounts the editor again.
 	await expect(formulaBar).toBeVisible({ timeout: 20_000 });
 	await expect(page.locator(".sn-canvas-loading")).toHaveCount(0, {
 		timeout: 20_000,
@@ -361,7 +329,6 @@ test("font size steps with − and +, takes a typed size and lists common sizes,
 	await undo.click();
 	await expect(size).toHaveValue("13");
 
-	// Enter applies the size and blurs the field; that is still one step.
 	await size.fill("20");
 	await size.press("Enter");
 	await expect(size).toHaveValue("20");

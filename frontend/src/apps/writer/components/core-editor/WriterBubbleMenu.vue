@@ -92,7 +92,6 @@ const emit = defineEmits<{ comment: [] }>()
 
 const shouldShow = bubbleMenuShouldShow()
 
-// Menus open inside the bar, so the editor does not read their focus as a blur and hide it
 const bar = useTemplateRef<HTMLElement>('bar')
 
 const returnFocus = useReturnFocus(() => props.editor)

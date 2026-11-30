@@ -1,5 +1,4 @@
 <template>
-  <!-- The guest frame: no rail, no area sidebar, no bottom nav, one slim header (spec §10.3, §10.12). -->
   <div
     class="flex h-full min-h-0 flex-col bg-surface-base text-ink-gray-8"
     data-testid="guest-frame"
@@ -12,11 +11,9 @@
         <span class="truncate text-base-semibold text-ink-gray-9">Frappe Suite</span>
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        <!-- The guest Uploads button's fixed slot (spec §10.6). The frame fills it only on folder routes. -->
         <div v-if="$slots.uploads" class="grid size-7 place-items-center">
           <slot name="uploads" />
         </div>
-        <!-- The Sign-in screen has its own Sign in button, so the header does not repeat it. -->
         <Button v-if="!showSignIn" :label="__('Sign in')" @click="signIn" />
       </div>
     </header>
@@ -71,7 +68,6 @@ defineSlots<{ default?: () => unknown; uploads?: () => unknown }>()
 const route = useRoute()
 const slots = useSlots()
 const refused = ref(false)
-// With no page to show, the frame shows the Sign-in screen: the URL stays and nothing says whether the item exists.
 const showSignIn = computed(() => refused.value || !slots.default)
 
 provide(GUEST_FRAME_KEY, {

@@ -19,6 +19,7 @@ const BOXES = { inbox: 'in', archive: 'ar', sent: 'se', snoozed: 'sn', drafts: '
 const screen = vi.hoisted(() => ({
   mobile: false,
   route: { name: '', params: { mailbox: '', folder: '', threadID: 't' }, query: {} },
+  mailboxesIn: true,
 }))
 
 type Row = {
@@ -28,7 +29,6 @@ type Row = {
 }
 type Entry = Row | { group: string; options: Row[] }
 
-// The menu as a list of its rows, so a test clicks what a reader would.
 vi.mock('@/platform/feedback', async (original) => {
   const { defineComponent: define, h: render } = await import('vue')
   return {
@@ -118,10 +118,18 @@ vi.mock('@/apps/mail/stores/user', () => ({ takesPins: () => false }))
 vi.mock('@/apps/mail/utils/accountScope', async () => {
   const { ref: reference } = await import('vue')
   return {
-    injectAccountScope: () => ({
-      mailboxes: reference({ data: [{ id: 'se', slug: 'sent', name: 'Sent', role: 'sent' }] }),
-      mailboxIds: reference(BOXES),
-    }),
+    injectAccountScope: () =>
+      screen.mailboxesIn
+        ? {
+            mailboxes: reference({
+              data: [{ id: 'se', slug: 'sent', name: 'Sent', role: 'sent' }],
+            }),
+            mailboxIds: reference(BOXES),
+          }
+        : {
+            mailboxes: reference({ data: undefined }),
+            mailboxIds: reference(Object.fromEntries(Object.keys(BOXES).map((box) => [box, '']))),
+          },
   }
 })
 vi.mock('@/apps/mail/utils/composables', async () => {
@@ -136,15 +144,22 @@ let app: App | undefined
 let root: HTMLElement
 const onSnooze = vi.fn()
 const onRemind = vi.fn()
+const onPrint = vi.fn()
+const onMoveThread = vi.fn()
+const onDeleteThread = vi.fn()
 
 beforeEach(() => {
   window.__ = (text: string) => text
   screen.mobile = false
+  screen.mailboxesIn = true
   viewing('in')
   root = document.createElement('div')
   document.body.append(root)
   onSnooze.mockClear()
   onRemind.mockClear()
+  onPrint.mockClear()
+  onMoveThread.mockClear()
+  onDeleteThread.mockClear()
 })
 afterEach(() => {
   app?.unmount()
@@ -156,11 +171,24 @@ const viewing = (mailbox: string) => {
   screen.route.params.mailbox = mailbox
 }
 
-const show = async (thread: Mail[], remindable: boolean) => {
+const show = async (
+  thread: Mail[],
+  remindable: boolean,
+  list: { threads: string[]; threadsLoading?: boolean } = { threads: ['t'] },
+) => {
   app = createApp(
     defineComponent({
       setup: () => () =>
-        h(ThreadHeader, { thread, threads: ['t'], remindable, onSnooze, onRemind }),
+        h(ThreadHeader, {
+          thread,
+          ...list,
+          remindable,
+          onSnooze,
+          onRemind,
+          onPrint,
+          onMoveThread,
+          onDeleteThread,
+        }),
     }),
   )
   app.config.globalProperties.__ = (text: string) => text
@@ -231,7 +259,9 @@ describe('the clock', () => {
   it('offers a phone nothing there either', async () => {
     screen.mobile = true
     await show(ONLY_IN_SENT, true)
-    expect(root.querySelector('[aria-label="More"]')).toBeNull()
+    root.querySelector<HTMLElement>('[aria-label="More"]')!.click()
+    await nextTick()
+    expect(rows().map((item) => item.textContent)).toEqual(['Move To', 'Print'])
   })
 })
 
@@ -293,5 +323,134 @@ describe('viewing Sent', () => {
     expect(clock()).toBeNull()
     expect(bell()).toBeNull()
     expect(unsnooze()).toBeNull()
+  })
+})
+
+describe('the toolbar', () => {
+  const names = () =>
+    [...root.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))
+
+  it('names every one of its icon buttons', async () => {
+    await show(THEIR_LAST_WORD, false)
+    expect(names()).not.toContain(null)
+    expect(names()).toEqual(
+      expect.arrayContaining(['Back', 'Move To', 'Previous Conversation', 'Next Conversation']),
+    )
+  })
+
+  it('names them on a phone too', async () => {
+    screen.mobile = true
+    await show(THEIR_LAST_WORD, false)
+    expect(names()).not.toContain(null)
+    expect(names()).toEqual(expect.arrayContaining(['Back', 'Move to Trash (Delete)', 'More']))
+  })
+})
+
+describe('Print', () => {
+  const printButton = () => root.querySelector('svg.lucide-printer')?.closest('button')
+
+  it('stands in the toolbar on a desktop, naming its shortcut', async () => {
+    await show(THEIR_LAST_WORD, false)
+    expect(printButton()?.dataset.tooltip).toMatch(/^Print \((⌘P|Ctrl\+P)\)$/)
+    printButton()!.click()
+    expect(onPrint).toHaveBeenCalledTimes(1)
+  })
+
+  it("is in a phone's More sheet, leaving the toolbar room for More", async () => {
+    screen.mobile = true
+    await show(THEIR_LAST_WORD, false)
+    expect(printButton()).toBeFalsy()
+
+    root.querySelector<HTMLElement>('[aria-label="More"]')!.click()
+    await nextTick()
+    await clickRow('Print')
+    expect(onPrint).toHaveBeenCalledTimes(1)
+  })
+
+  it('is offered for no draft, on either width', async () => {
+    viewing('dr')
+    await show([mail('a', ['dr'])], false)
+    expect(printButton()).toBeFalsy()
+    app?.unmount()
+
+    screen.mobile = true
+    await show([mail('a', ['dr'])], false)
+    expect(root.querySelector('[aria-label="More"]')).toBeNull()
+  })
+})
+
+describe('a thread on its way', () => {
+  const outline = () => root.querySelector('[data-outline="thread-actions"]')
+  const tooltips = () =>
+    Array.from(
+      root.querySelectorAll<HTMLElement>('button[data-tooltip]:not([data-tooltip=""])'),
+      (button) => button.dataset.tooltip,
+    )
+
+  it('outlines its buttons, and offers only the step to the next thread', async () => {
+    await show([], false)
+
+    expect(outline()).not.toBeNull()
+    expect(tooltips()).toEqual(['Previous Conversation (↑/K)', 'Next Conversation (↓/J)'])
+  })
+
+  const steps = () => root.querySelector('[data-outline="thread-steps"]')
+
+  it("holds the arrows' places while the list it was opened from is on its way too", async () => {
+    await show([], false, { threads: [], threadsLoading: true })
+
+    expect(steps()).not.toBeNull()
+    expect(tooltips()).toEqual([])
+  })
+
+  it('holds no place for arrows a thread outside the list will never get', async () => {
+    await show([], false, { threads: ['another'] })
+
+    expect(steps()).toBeNull()
+    expect(tooltips()).toEqual([])
+  })
+
+  const dots = () => outline()?.querySelectorAll('.rounded-full').length ?? 0
+  const inAllInboxes = (folder: string) => {
+    screen.route.name = UNIFIED_THREAD_ROUTE
+    screen.route.params.folder = folder
+  }
+
+  it("outlines an Inbox thread's buttons in All Inboxes before the account's folders are in", async () => {
+    screen.mailboxesIn = false
+    inAllInboxes('drafts')
+    await show([], false)
+    const inDrafts = dots()
+    app?.unmount()
+
+    inAllInboxes('inbox')
+    await show([], false)
+    expect(dots()).toBeGreaterThan(inDrafts)
+  })
+
+  it("offers to move a thread to Trash, not to discard it, before the account's folders are in", async () => {
+    screen.mailboxesIn = false
+    inAllInboxes('inbox')
+    await show(THEIR_LAST_WORD, false)
+
+    expect(tooltips()).toContain('Move to Trash (Delete)')
+    expect(tooltips()).not.toContain('Discard (Delete)')
+  })
+
+  it("trashes it by the row's own Trash before the account's folders are in", async () => {
+    screen.mailboxesIn = false
+    inAllInboxes('inbox')
+    await show(THEIR_LAST_WORD, false)
+
+    root.querySelector<HTMLElement>('[data-tooltip="Move to Trash (Delete)"]')!.click()
+    expect(onDeleteThread).toHaveBeenCalledTimes(1)
+    expect(onMoveThread).not.toHaveBeenCalled()
+  })
+
+  it("shows its buttons in the outline's place once it is in", async () => {
+    await show(THEIR_LAST_WORD, false)
+
+    expect(outline()).toBeNull()
+    expect(tooltips()).toContain('Mark as Unread (U)')
   })
 })

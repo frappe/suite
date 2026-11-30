@@ -1,7 +1,3 @@
-/* frappe-ui/style.css already provides @tailwind base/components/utilities + Inter.
-   Suite design tokens (bg-surface-*, text-ink-*, border-outline-*) are frappe-ui
-   CSS-layer classes — use them in markup,
-   NOT via @apply (they are not registered Tailwind color utilities). */
 @import 'frappe-ui/style.css';
 
 html,
@@ -10,13 +6,11 @@ body,
   height: 100%;
 }
 
-/* setupTheme adds this for one frame so a theme switch doesn't animate. */
 html.theme-switching,
 html.theme-switching * {
   transition: none !important;
 }
 
-/* Lets the UA theme scrollbars, form controls and canvas backgrounds. */
 :root[data-theme='light'] {
   color-scheme: light;
 }
@@ -29,20 +23,11 @@ html.theme-switching * {
   scrollbar-width: thin;
 }
 
-/* The page behind every area follows the theme. It shows in the phone's safe-area
-   strips, in iOS rubber-band overscroll, and through translucent bars. */
 body {
   margin: 0;
   background-color: var(--surface-base);
 }
 
-/* The Cursor preference (platform/cursor). Normal, the default, shows the
-   arrow on controls and in-app links, and the hand only on external links.
-   Pointer (`data-cursor='pointer'`) keeps each component's own cursor.
-
-   These two rules undo the hand that the browser gives links and that
-   Tailwind's preflight gives buttons. They sit in the base layer, so a cursor
-   utility on the element, such as `cursor-not-allowed`, still wins. */
 @layer base {
   :where(:root:not([data-cursor='pointer'])) :where(a[href]),
   :where(:root:not([data-cursor='pointer'])) button,
@@ -51,25 +36,49 @@ body {
   }
 }
 
-/* After the utilities, so it overrides `cursor-pointer` but not a variant
-   such as `disabled:cursor-not-allowed`. */
 :where(:root:not([data-cursor='pointer'])) .cursor-pointer {
   cursor: default;
 }
 
-/* A link is external when its href is an absolute URL: it names a scheme
-   (http, https, mailto, tel) or starts with `//`. In-app links are paths, so
-   they keep the arrow, even with `target="_blank"`. */
 :where(:root:not([data-cursor='pointer']))
   :is(a[href^='http:'], a[href^='https:'], a[href^='//'], a[href^='mailto:'], a[href^='tel:']) {
   cursor: pointer;
 }
 
-/* frappe-ui's toast centres its icon on the whole message, so a two-line message
-   leaves the icon between its lines. The icon and message start at the top
-   instead, so the icon sits on the first line. The margin centres one text line
-   within the height of the h-7 action button, so a one-line message lines up with
-   the button. */
+@media (pointer: coarse) {
+  .touch-target:where(:not(.absolute, .fixed, .sticky)) {
+    position: relative;
+  }
+  .touch-target::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+@media (pointer: coarse) {
+  .touch-target-row > :is(a, button) {
+    position: relative;
+  }
+  .touch-target-row > :is(a, button)::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    z-index: -1;
+    height: max(100%, 44px);
+    transform: translateY(-50%);
+  }
+}
+
+[data-slot='bubble'] {
+  white-space: pre-line;
+}
+
 [data-sonner-toast] > [data-icon],
 [data-sonner-toast] > [data-content] {
   @apply text-p-base;
@@ -83,8 +92,65 @@ body {
   height: 1lh;
 }
 
-/* frappe-ui's off switch puts a thumb the colour of the page on a dark track, which is
-   about 1.8:1 in dark mode. A light thumb reads as a control. */
 :root[data-theme='dark'] [role='switch'][data-state='unchecked'] > span {
   background-color: var(--ink-gray-7);
+}
+
+.min-w-0.flex-1 > label[for].text-base-medium.block {
+  width: fit-content;
+}
+
+:root {
+  --page-slide-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-page-slide]::view-transition-old(root),
+html[data-page-slide]::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation-duration: 300ms;
+  animation-timing-function: var(--page-slide-ease);
+  animation-fill-mode: both;
+}
+html[data-page-slide='forward']::view-transition-old(root) {
+  animation-name: page-slide-give-way;
+}
+html[data-page-slide='forward']::view-transition-new(root) {
+  animation-name: page-slide-in;
+}
+html[data-page-slide='back']::view-transition-old(root) {
+  z-index: 1;
+  animation-name: page-slide-out;
+}
+html[data-page-slide='back']::view-transition-new(root) {
+  animation-name: page-slide-come-back;
+}
+@keyframes page-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes page-slide-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes page-slide-give-way {
+  to {
+    transform: translateX(-25%);
+  }
+}
+@keyframes page-slide-come-back {
+  from {
+    transform: translateX(-25%);
+  }
+}
+
+.bottom-sheet-content > :first-child > h2 {
+  @apply text-lg-medium;
+}
+
+html.phone-bar [data-sonner-toaster][data-y-position='bottom'] {
+  bottom: calc(var(--phone-bar) + 0.75rem) !important;
+}
+[data-sonner-toaster][data-y-position='bottom'] {
+  transition: bottom 200ms ease-out;
 }

@@ -7,13 +7,11 @@ export const raiseToast = (message: string, type = 'success') => {
 
   const div = document.createElement('div')
   div.innerHTML = message
-  // strip html tags
   const text =
     div.textContent || div.innerText || __('Could not perform the action. Try again later.')
   toast.error(text)
 }
 
-/** A readable name from an address's local part: `jane.doe@…` reads "Jane Doe". */
 export const extractNameFromEmail = (email: string) =>
   email
     .split('@')[0]

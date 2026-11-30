@@ -57,7 +57,6 @@
 
         <DmarcStatTiles :totals="report.data" />
 
-        <!-- The reporter's own remarks come first: they explain a report that looks wrong. -->
         <div
           v-if="report.data.errors"
           class="bg-surface-amber-1 flex items-start gap-3 rounded-4 border p-4"
@@ -121,7 +120,6 @@
           </DashboardCard>
 
           <div class="flex flex-col gap-5">
-            <!-- The DMARC record as the reporter read it, so a stale policy is visible here. -->
             <DashboardCard :title="__('Policy applied')">
               <div class="flex flex-col">
                 <div
@@ -228,7 +226,6 @@ const policyRows = computed(() => {
     { label: __('Subdomains (sp)'), value: policy.sp },
     {
       label: __('Testing mode'),
-      // An absent value is unknown, not "No"; the row then shows the usual placeholder.
       value: policy.testing_mode == null ? '' : policy.testing_mode ? __('Yes') : __('No'),
     },
     { label: __('DKIM alignment'), value: policy.adkim },

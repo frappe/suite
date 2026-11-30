@@ -1,13 +1,3 @@
-/**
- * SFU Meeting Manager
- * Orchestrates SFU connection, media, and participant management
- *
- * This is a thin facade that coordinates the focused managers:
- * - ParticipantConnection: Participant connection lifecycle and event handling
- * - SFUMediaManager: Producer/consumer operations
- * - SFURecoveryManager: ICE restart and recovery logic
- */
-
 import type { Producer } from 'mediasoup-client/types'
 
 import type { User } from '../composables/useCurrentUser'
@@ -408,15 +398,26 @@ export class SFUMeetingManager implements MediaAttachmentFacade {
     })
   }
 
-  setVisibleRemoteVideoParticipants(participantIds: Iterable<string>): Promise<void> {
-    return this.connectionManager.setVisibleCameraParticipants(participantIds)
+  setVisibleRemoteVideoParticipants(
+    participantIds: Iterable<string>,
+    pausedParticipantIds: Iterable<string> = [],
+  ): Promise<void> {
+    this.visibleVideoParticipants = new Set(participantIds)
+    this.pausedVideoParticipants = new Set(pausedParticipantIds)
+    return this.updatePictureInPictureSubscriptions()
+  }
+
+  private updatePictureInPictureSubscriptions(): Promise<void> {
+    const participants = new Set(this.visibleVideoParticipants)
+    for (const id of this.pipParticipantIds) participants.add(id)
+    for (const id of this.pausedVideoParticipants) participants.delete(id)
+    return this.connectionManager.setVisibleCameraParticipants(participants)
   }
 
   reconcileExpectedMedia(): Promise<void> {
     return this.connectionManager.reconcileExpectedMedia()
   }
 
-  /** Restarts playback, then reconciles expected media after browser resume. */
   async recoverBrowserLifecycle(): Promise<void> {
     await this.videoManager.retryPlayback()
     await this.reconcileExpectedMedia()
@@ -922,7 +923,6 @@ export class SFUMeetingManager implements MediaAttachmentFacade {
         })
       }
     } catch {
-      // Local producer cleanup remains authoritative if signaling fails.
     } finally {
       await this.transportManager.discardProducer(producer, metadata)
     }
@@ -1021,6 +1021,46 @@ export class SFUMeetingManager implements MediaAttachmentFacade {
   onRemoteConsumerReady(listener: (event: Event) => void): () => void {
     this.mediaManager.eventTarget.addEventListener('consumerReady', listener)
     return () => this.mediaManager.eventTarget.removeEventListener('consumerReady', listener)
+  }
+
+  private pipConsumerIds = new Set<string>()
+  private pipParticipantIds = new Set<string>()
+  private visibleVideoParticipants = new Set<string>()
+  private pausedVideoParticipants = new Set<string>()
+  private pipBasePreferences = new WeakMap<
+    ConsumerEntry['consumer'],
+    { visible: boolean; width: number; height: number }
+  >()
+
+  getRemoteVideoTrack(participantId: string): MediaStreamTrack | null {
+    return this.consumerManager.getVideoConsumer(participantId)?.track ?? null
+  }
+
+  setPictureInPictureParticipant(participantId: string | null, secondId?: string): void {
+    const ids = [participantId, secondId].filter((id): id is string => !!id)
+    if (
+      ids.length !== this.pipParticipantIds.size ||
+      ids.some((id) => !this.pipParticipantIds.has(id))
+    ) {
+      this.pipParticipantIds = new Set(ids)
+      void this.updatePictureInPictureSubscriptions().catch((error) =>
+        console.warn('Failed to update picture-in-picture subscription', error),
+      )
+    }
+    const next = new Set<string>()
+    for (const id of ids) {
+      const consumerId = this.getVideoConsumerId(id)
+      if (consumerId) next.add(consumerId)
+    }
+    const previous = this.pipConsumerIds
+    this.pipConsumerIds = next
+    for (const id of new Set([...previous, ...next])) {
+      if (previous.has(id) === next.has(id)) continue
+      const consumer = this.consumerManager.getConsumer(id)?.consumer
+      if (!consumer) continue
+      const base = this.pipBasePreferences.get(consumer) ?? { visible: false, width: 0, height: 0 }
+      void this.updateConsumerStreamPreferences(id, base).catch(() => {})
+    }
   }
 
   getVideoConsumerId(participantId: string): string | null {
@@ -1158,7 +1198,6 @@ export class SFUMeetingManager implements MediaAttachmentFacade {
         capturedAt: new Date().toISOString(),
         playback,
         transportReports: sample.transportReports,
-        // Device identifiers and constraints aren't needed to diagnose audio flow.
         streams: sample.streams
           .filter((stream) => stream.kind === 'audio')
           .map(({ trackSettings: _settings, ...stream }) => stream),
@@ -1182,9 +1221,7 @@ export class SFUMeetingManager implements MediaAttachmentFacade {
     let networkStats: ConnectionDiagnostics['networkStats'] = null
     try {
       networkStats = await this.transportManager.getNetworkStats()
-    } catch {
-      // Diagnostics should still open when a recovering transport disappears.
-    }
+    } catch {}
     return {
       audioSamples: [firstAudioSample, secondAudioSample],
       connectionStatus: this.sfuClient.getConnectionStatus(),
@@ -1201,6 +1238,15 @@ export class SFUMeetingManager implements MediaAttachmentFacade {
       height: number
     },
   ): Promise<unknown | null> {
+    const consumer = this.consumerManager.getConsumer(consumerId)?.consumer
+    if (consumer) this.pipBasePreferences.set(consumer, preferences)
+    if (this.pipConsumerIds.has(consumerId)) {
+      preferences = {
+        visible: true,
+        width: Math.max(preferences.width, 480),
+        height: Math.max(preferences.height, 270),
+      }
+    }
     const generation = (this.consumerPreferenceGenerations.get(consumerId) ?? 0) + 1
     this.consumerPreferenceGenerations.set(consumerId, generation)
     if (!preferences.visible) {
@@ -1243,6 +1289,11 @@ export class SFUMeetingManager implements MediaAttachmentFacade {
   }
 
   async disconnect(): Promise<void> {
+    this.pipParticipantIds.clear()
+    this.pipConsumerIds.clear()
+    this.pipBasePreferences = new WeakMap()
+    this.visibleVideoParticipants.clear()
+    this.pausedVideoParticipants.clear()
     this.screenPublicationGeneration += 1
     this.screenPublicationTrack = null
     return this.connectionManager.disconnect()

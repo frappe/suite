@@ -1,27 +1,15 @@
-// What the spreadsheet tells the person about saving, from the room's status
-// (collab-client RoomStatus). Same rules and order as Writer's
-// (writer/surface/collabMessages.ts), worded for a sheet:
-// - saving / saved / not saved in the header (saveStateOf);
-// - offline keeps editing while the browser keeps the edits, and sends them
-//   when back; only a browser that can't keep them pauses editing;
-// - a full sheet (4 MiB) takes only deletes;
-// - lost edit access turns the sheet read-only, lost read access closes it.
-
 import type { Blocked, RoomStatus } from '@/platform/collab'
 import { translate as __ } from '@/platform/translation'
 
 export interface Banner {
   text: string
-  /** Read in the middle of the sentence: `text`, then the link, then `after`. */
   link?: { label: string; href: string }
   after?: string
-  /** Offers Reload beside the text. */
   canReload?: boolean
 }
 
 export type SaveState = 'clean' | 'saving' | 'unsaved' | 'failed'
 
-/** The header's save state: unsent work this tab or another tab of this sheet holds counts as unsaved. */
 export function saveStateOf(status: RoomStatus): SaveState {
   if (status.saveState === 'failed') return 'failed'
   if (status.saveState === 'saving') return 'saving'
@@ -30,12 +18,10 @@ export function saveStateOf(status: RoomStatus): SaveState {
   return 'clean'
 }
 
-/** This tab holds edits the server has not taken, a push in flight included (other tabs' do not count). */
 export function hasUnsentWork(status: RoomStatus): boolean {
   return status.unsentCount > 0
 }
 
-/** 'editing', 'paused' for a reason that clears, 'closed' when the person can't edit (any more). */
 export function editingStateOf(status: RoomStatus): 'editing' | 'paused' | 'closed' {
   if (status.blockReason === 'lost_edit' || status.blockReason === 'lost_read') return 'closed'
   if (status.saveState === 'failed' || status.blockReason === 'offline') return 'paused'
@@ -45,8 +31,6 @@ export function editingStateOf(status: RoomStatus): 'editing' | 'paused' | 'clos
   return 'closed'
 }
 
-// Each message is a literal __() call, so the extractor finds it; called when
-// a banner is built, so it is translated in the person's language.
 const STOP_MESSAGES = new Map<string, () => string>([
   ['poison', () => __("This spreadsheet can't hold a change made in this tab, so saving stopped.")],
   ['browser', () => __("This spreadsheet can't be edited in this browser version.")],
@@ -72,7 +56,6 @@ const STOP_MESSAGES = new Map<string, () => string>([
   ],
   ['clock_gap', () => __('This tab fell out of step with the server, so saving stopped.')],
 ])
-// Stops a reload would only repeat
 const LASTING_STOPS = new Set(['browser'])
 
 const PAUSE_MESSAGES = new Map<string, () => string>([
@@ -84,7 +67,6 @@ const PAUSE_MESSAGES = new Map<string, () => string>([
 
 const isSafeOnDevice = (s: RoomStatus) => s.isKeptOnDevice && !s.hasCopyFailed
 
-// Unsent work no device store holds, so a reload would lose it.
 function keepOpen(s: RoomStatus): string {
   if (!s.unsentCount || isSafeOnDevice(s)) return ''
   if (s.hasCopyFailed)
@@ -92,10 +74,8 @@ function keepOpen(s: RoomStatus): string {
   return ' ' + __('Keep this tab open.')
 }
 
-// `text`, then the ask to keep the tab open when unsent work is kept nowhere.
 const withKeepOpen = (text: string, s: RoomStatus): Banner => ({ text: text + keepOpen(s) })
 
-// Unsent work kept nowhere: ask to keep the tab open; else offer the reload `reload` names.
 function keepOpenOrReload(text: string, reload: string, s: RoomStatus): Banner {
   if (keepOpen(s)) return withKeepOpen(text, s)
   return { text: `${text} ${reload}`, canReload: true }
@@ -159,7 +139,6 @@ function held(s: RoomStatus): Banner {
   }
 }
 
-/** The strip under the header, or null while saving goes on as usual. Refusals and stops outrank waits. */
 export function bannerFor(s: RoomStatus): Banner | null {
   if (s.blockReason) return BLOCKED[s.blockReason](s)
   if (s.stopReason) return stopped(s)
@@ -188,7 +167,6 @@ export function bannerFor(s: RoomStatus): Banner | null {
   return null
 }
 
-/** An old spreadsheet waiting for its conversion, read-only until then. */
 export function upgradingBanner(): Banner {
   return {
     text: __(
@@ -197,10 +175,6 @@ export function upgradingBanner(): Banner {
   }
 }
 
-/**
- * An old spreadsheet the converter refused, by its outcome code (`too_large`
- * gets its own text); `reason` reaches System Managers only.
- */
 export function notUpgradedBanner(outcome: string | null, reason: string | null): Banner {
   const text =
     outcome === 'too_large'

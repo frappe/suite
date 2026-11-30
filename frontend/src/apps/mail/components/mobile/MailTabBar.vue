@@ -1,36 +1,29 @@
 <template>
-  <!-- Mail's own bottom bar on a phone, where Mail is an app of its own (ticket 047): the
-       folder you are in, Search, and your profile. No other apps here: each is its own.
-       Profile is Mail's own page: the accounts to switch between, the settings, and Log Out. -->
-  <MobileNav>
-    <MobileNavItem :label="folderLabel" :active="inFolder" @click="openFolders">
-      <span
-        :class="[`lucide-${folderIcon}`, inFolder ? 'text-ink-gray-8' : 'text-ink-gray-5']"
-        class="size-6"
-        aria-hidden="true"
-      />
-    </MobileNavItem>
-    <MobileNavItem :label="__('Search')" :active="searching" @click="openSearch">
-      <span
-        class="lucide-search size-6"
-        :class="searching ? 'text-ink-gray-8' : 'text-ink-gray-5'"
-        aria-hidden="true"
-      />
-    </MobileNavItem>
-    <MobileNavItem :label="__('Profile')" :active="onProfile" @click="openProfile">
-      <Avatar :image="session.user.value?.avatar ?? undefined" :label="accountLabel" size="md" />
-    </MobileNavItem>
-  </MobileNav>
+  <PhoneTabBar
+    :label="__('Mail')"
+    :tabs
+    :action="
+      searching || onProfile
+        ? undefined
+        : {
+            label: __('Compose'),
+            icon: 'lucide-square-pen',
+            onClick: () => openComposePage(router, store.accountId),
+          }
+    "
+    :hidden="isMobileSelectionActive"
+    :transition-name="showSettings ? undefined : 'mail-tab-bar'"
+  />
 </template>
 
 <script setup lang="ts">
-import { Avatar, MobileNav, MobileNavItem } from 'frappe-ui'
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { openComposePage } from '@/apps/mail/composables/composeHandoff'
 import { userStore } from '@/apps/mail/stores/user'
-import { getIcon } from '@/apps/mail/utils'
-import { useMobileSearch } from '@/apps/mail/utils/composables'
+import { getIcon, getIconClass } from '@/apps/mail/utils'
+import { useMobileSearch, useMobileSelection } from '@/apps/mail/utils/composables'
 import {
   INBOX_FOLDER,
   mailboxIdForParam,
@@ -43,13 +36,17 @@ import {
   unifiedFolderRoute,
 } from '@/apps/mail/utils/unifiedFolders'
 import { openAreaSidebar } from '@/platform/area-sidebar'
+import { whenIdle } from '@/platform/idle'
+import PhoneTabBar from '@/platform/phone-chrome/PhoneTabBar.vue'
 import { useSession } from '@/platform/session'
+import { showSettings } from '@/platform/settings'
 
 const route = useRoute()
 const router = useRouter()
 const session = useSession()
 const store = userStore()
 const { openSearch } = useMobileSearch()
+const { isMobileSelectionActive } = useMobileSelection()
 
 const accountLabel = computed(
   () => session.user.value?.fullName || session.user.value?.id || __('Profile'),
@@ -59,7 +56,9 @@ const onProfile = computed(() => route.name === 'mail-profile')
 const inFolder = computed(() => !searching.value && !onProfile.value)
 const openProfile = () =>
   void router.push({ name: 'mail-profile', params: { accountId: store.accountId } })
-// The folder the list shows: the tab takes its icon and name, as develop's did.
+onMounted(() =>
+  whenIdle(() => void import('@/apps/mail/pages/ProfileView.vue').catch(() => undefined), 3000),
+)
 const current = computed(() => {
   const param = route.params.mailbox
   if (!param || param === 'search') return undefined
@@ -67,7 +66,6 @@ const current = computed(() => {
   return store.mailboxes.data?.find((m) => m.id === id)
 })
 const starred = computed(() => route.params.mailbox === STARRED_FOLDER)
-// A folder merged across the accounts, by its slug.
 const unified = computed(() =>
   [UNIFIED_ROUTE, UNIFIED_THREAD_ROUTE].includes(String(route.name))
     ? String(route.params.folder)
@@ -84,8 +82,6 @@ const folderIcon = computed(() => {
   return current.value ? getIcon(current.value) : 'inbox'
 })
 
-// Tapped from a folder, it opens the folders; from anywhere else (Search, Profile), it goes back to
-// the Inbox: every account's, for a reader who chose All accounts and still has more than one.
 const openFolders = () => {
   if (current.value || unified.value || starred.value) return openAreaSidebar('mail')
   const accounts = store.userResource?.data?.accounts?.length ?? 0
@@ -95,4 +91,28 @@ const openFolders = () => {
       : { name: 'mail-mailbox', params: { accountId: store.accountId, mailbox: INBOX_FOLDER } },
   )
 }
+
+const tabs = computed(() => [
+  {
+    key: 'folder',
+    label: folderLabel.value,
+    icon: getIconClass(folderIcon.value),
+    active: inFolder.value,
+    open: openFolders,
+  },
+  {
+    key: 'search',
+    label: __('Search'),
+    icon: 'lucide-search',
+    active: searching.value,
+    open: openSearch,
+  },
+  {
+    key: 'profile',
+    label: __('Settings'),
+    avatar: { image: session.user.value?.avatar, label: accountLabel.value },
+    active: onProfile.value,
+    open: openProfile,
+  },
+])
 </script>

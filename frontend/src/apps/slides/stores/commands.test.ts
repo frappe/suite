@@ -11,7 +11,6 @@ vi.mock('@/apps/slides/utils/helpers', () => ({
 
 const { removeSlideCommand } = await import('./commands')
 
-// a stale `idx`, which the command must renumber
 const makeSlide = (clientId: string) => ({ clientId, elements: [], idx: 0 })
 
 describe('removeSlideCommand', () => {

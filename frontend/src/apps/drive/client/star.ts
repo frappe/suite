@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { api } from '@/api'
 import type { ImperativeClient } from '@/platform/server-state/types'
 
-/** The caller's own star on one node. A refused change shows its toast and puts the old state back. */
 export function createStar(
   requester: ImperativeClient,
   node: string,

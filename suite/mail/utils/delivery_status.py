@@ -4,8 +4,6 @@
 
 import re
 
-# A recipient line of a report's human-readable part: the address in angle brackets, then what
-# became of it — Stalwart's "<a@b> (no MX record found)", Postfix's "<a@b>: host ... said: 550 ...".
 _RECIPIENT_LINE = re.compile(r"^<([^<>\s]+@[^<>\s]+)>:?\s*(.*)$")
 
 
@@ -24,7 +22,6 @@ def parse_delivery_status(content: bytes | str) -> dict:
     report_fields = {}
     recipients = []
     for group in _parse_field_groups(content):
-        # Per RFC 3464 only recipient groups carry these fields; anything else extends the report group.
         if "final-recipient" in group or "original-recipient" in group or "action" in group:
             recipients.append(
                 {
@@ -44,7 +41,6 @@ def parse_delivery_status(content: bytes | str) -> dict:
     return {
         "reporting_mta": _strip_address_type(report_fields.get("reporting-mta") or ""),
         "arrival_date": report_fields.get("arrival-date") or "",
-        # The ENVID of the envelope the report is about (RFC 3461 §4.4).
         "original_envelope_id": report_fields.get("original-envelope-id") or "",
         "recipients": recipients,
     }

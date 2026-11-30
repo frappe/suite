@@ -7,8 +7,6 @@ from urllib.parse import quote
 import frappe
 from frappe.utils import random_string
 
-# A namespace is a relative path (one or more segments) that scopes a store to its own
-# directory under the base path, e.g. ``("mail", account)`` -> ``<base>/mail/<account>``.
 Namespace = str | Sequence[str]
 
 

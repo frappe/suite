@@ -1,7 +1,6 @@
 import type { DropdownOption, DropdownOptions } from 'frappe-ui'
 import { computed, getCurrentInstance } from 'vue'
 
-/** Frappe UI menus discard callback promises, so their owner must report rejections. */
 export function useMenuActions(options: () => DropdownOptions) {
   const instance = getCurrentInstance()
 

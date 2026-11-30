@@ -35,7 +35,6 @@ vi.mock('frappe-ui', async () => ({
     await import('../../../../../../../node_modules/frappe-ui/src/components/TabButtons/TabButtons.vue')
   ).default,
   Spinner: defineComponent({ setup: () => () => h('div', { role: 'status' }) }),
-  // The menu's items show beside its trigger, so a test can choose one.
   Dropdown: defineComponent({
     props: {
       options: {
@@ -63,7 +62,6 @@ vi.mock('frappe-ui', async () => ({
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }))
 
-// The header has its own tests. This one shows its slots and its link back to the folder.
 vi.mock('../document/DocumentHeader.vue', () => ({
   default: defineComponent({
     props: {
@@ -86,7 +84,6 @@ vi.mock('../document/DocumentHeader.vue', () => ({
   }),
 }))
 
-// A folder of mixed files, and a server that keeps the types `?type=` names, as Drive does.
 type Row = Pick<
   DriveNode,
   'name' | 'title' | 'kind' | 'mime' | 'state' | 'parent_node' | 'modified' | 'size'
@@ -109,11 +106,8 @@ const FOLDER: Row[] = [
   file('e', 'e.jpg', 'image/jpeg'),
   { ...file('f', 'Assets', ''), kind: 'folder', mime: null },
 ]
-/** The state of the folder's rows. A trashed folder lists what was trashed with it. */
 let folderState = 'Active'
-/** The caller's role on the folder a file sits in. */
 let folderRole = 30
-/** Holds back the folder's answer while a test looks at the page without it. */
 let folderAnswer: Promise<void> | null = null
 function typeOf(row: Row): string {
   if (row.kind === 'folder') return 'folder'
@@ -136,7 +130,6 @@ vi.mock('@/platform/transport', async (original) => ({
       if (operation.id === 'node_content_url') {
         if (input.node === 'refused') throw new Error('Refused')
         const saves = input.download ? '&save' : ''
-        // Each signing of the same URL gets a new signature, as the server's does.
         const signed = requests.filter(
           (request) =>
             request.id === 'node_content_url' &&
@@ -208,7 +201,6 @@ function session(
     access: ref({ role }),
     canShare: ref(false),
     size: ref(size),
-    // A trashed folder of its own, so its listing is not the Active one another test read.
     parent: ref(trashRoot ? 'folder-2' : 'folder-1'),
     folder: ref(
       trashRoot ? { name: 'folder-2', title: 'Old talks' } : { name: 'folder-1', title: 'Talks' },
@@ -237,10 +229,6 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/**
- * Mounts the preview at `path`. With `from`, the browser's history opened it from that page, so
- * it knows its way back. With `keyed`, a new file replaces the preview, as the document host does.
- */
 async function mount(
   opened: FilePreviewSession | Ref<FilePreviewSession>,
   path: string,
@@ -329,7 +317,6 @@ describe('a file this browser reaches only through a share link', () => {
     const { root } = await mount(linked('k', 'talk.mp4', 'video/mp4'), '/d/k/talk-mp4')
     await vi.waitFor(() => expect(videoSrc(root)).toBe('https://bucket.storage.example/k?sig'))
 
-    // Away from the tab for a minute: every read is fetched again on the way back.
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
     document.dispatchEvent(new Event('visibilitychange'))
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000)
@@ -391,7 +378,6 @@ describe('file preview', () => {
     it('does not offer it to someone who can only read the folder', async () => {
       folderRole = 10
       vi.stubGlobal('fetch', async () => new Response('a,b\n1,2\n'))
-      // Its own folder, so the answer is not the one another test cached.
       const opened = { ...session('g', 'data.csv', 'text/csv'), parent: ref('folder-3') }
       const { root } = await mount(fromPartial<FilePreviewSession>(opened), '/d/g/data-csv')
 
@@ -465,7 +451,6 @@ describe('file preview', () => {
     )
     expect(root.querySelector('article h1')).toBeNull()
 
-    // The next file, as stepping shows it in the same preview.
     opened.value = session('m2', 'notes.markdown', 'application/octet-stream')
     await vi.waitFor(() => expect(root.querySelector('article h1')?.textContent).toBe('Plan'))
     expect(root.querySelector('.cm-content')).toBeNull()
@@ -484,7 +469,6 @@ describe('file preview', () => {
         )
       const ahead = () => made().find((image) => image.getAttribute('src') === contentOf('e'))
       await vi.waitFor(() => expect(counter(root)).toBe('2 of 3'))
-      // The pictures beside wait for the one on screen, so they do not slow it down.
       expect(ahead()).toBeUndefined()
       root.querySelector('img')!.dispatchEvent(new Event('load'))
       await vi.waitFor(() => expect(ahead()).toBeDefined())
@@ -635,7 +619,6 @@ describe('file preview', () => {
 
       layer.setAttribute('role', 'tooltip')
       press('Escape')
-      // Opened straight from its address, so it opens the folder with the file focused.
       await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(LISTING))
       expect(router.options.history.state.reveal).toBe('c')
     })
@@ -668,7 +651,6 @@ describe('file preview', () => {
     })
 
     it('steps with the arrows after a click on Next file', async () => {
-      // Focus opens the button's tooltip, which measures itself.
       vi.stubGlobal(
         'ResizeObserver',
         class {

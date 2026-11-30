@@ -70,11 +70,9 @@ class TestShareLinkRoute(DriveHTTPCase):
 
     def test_the_old_address_is_sent_to_the_new_one(self):
         _created, token = self.link(self.file)
-        # The composition redirect table answers before the page does.
         self.assertRedirect(self.open(f"/drive/l/{token}"), f"/l/{token}")
 
     def assertRefused(self, response, status: int) -> None:
-        # The page answers, not Frappe's own not-found page for an unrouted path.
         self.assertEqual(response.status_code, status)
         self.assertIn("Link unavailable", response.get_data(as_text=True))
 
@@ -121,7 +119,6 @@ class TestDeadLinkPage(DriveHTTPCase):
     def test_a_visitor_without_a_session_gets_sign_in_and_no_home(self):
         body = self.page(self.UNKNOWN, 404)
         self.assertNotIn("Go to Home", body)
-        # A dead link has nothing to return to, so Sign in lands on Home.
         self.assertIn('href="/login?redirect-to=%2Fhome">Sign in</a>', body)
 
     def test_a_signed_in_visitor_can_go_to_home(self):

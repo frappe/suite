@@ -48,9 +48,7 @@ const options = computed(() => ({
         try {
           await save(Array.from(listView.value?.selections ?? [], String))
           show.value = false
-        } catch {
-          /* Keep selections after refusal. */
-        }
+        } catch {}
       },
     },
   ],

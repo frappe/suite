@@ -20,21 +20,19 @@ from suite.content import checker
 from suite.slides.content import CHECKER_BUILD
 from suite.slides.content.conversion import check_state
 from suite.slides.content.tests.support import (
+    OWNER,
     LoggedDeckCase,
     delete_log,
     opened,
-    owner_folder,
     trash_template,
 )
 from suite.slides.doctype.presentation.presentation import get_templates
-from suite.slides.install import _seed, seed_system_templates
-from suite.slides.tests.utils import make_presentation
+from suite.slides.install import _seed, _templates_folder, seed_system_templates
+from suite.slides.tests.utils import make_presentation, trash_node
 from suite.tests.utils import ensure_user
 
 READER = "slides-template-reader@example.com"
 
-# Written from the picker's contract, not from the seed: a shipped deck's
-# layouts are drawn from the asset path keyed by its lowercased title.
 EXPECTED = {
     "Light": {"background": "#FFFFFFFF", "thumbnail": "/assets/suite/slides/frontend/images/layouts/light/"},
     "Dark": {"background": "#000000FF", "thumbnail": "/assets/suite/slides/frontend/images/layouts/dark/"},
@@ -59,7 +57,6 @@ class TestSystemTemplates(IntegrationTestCase):
         for template in shipped:
             with self.subTest(template=template["title"]):
                 expected = EXPECTED[template["title"]]
-                # A seeded deck lives in its log, so the picker reads its layouts from the saved slides
                 self.assertTrue(template["is_converted"])
                 self.assertEqual(
                     template["thumbnails"],
@@ -86,6 +83,7 @@ class TestSystemTemplates(IntegrationTestCase):
     def test_a_deck_made_in_drive_starts_on_the_light_template(self):
         seed_system_templates()
         deck = make_presentation("Deck made in Drive")
+        self.addCleanup(trash_node, deck.node)
 
         frappe.set_user(READER)
         templates = {template["name"]: template for template in get_templates()}
@@ -98,12 +96,12 @@ class TestSystemTemplates(IntegrationTestCase):
         seed_system_templates()
 
         template = make_presentation("Template made in Drive", is_template=True)
+        self.addCleanup(trash_node, template.node)
 
         self.assertFalse(template.theme)
 
 
 SHIPPED_FILE = Path(frappe.get_app_path("suite", "slides", "templates", "system_templates.json"))
-# Each of the seven layouts the picker offers, as its elements' kinds and the lines they show
 LAYOUTS = [
     [],
     [("text", ["Title"])],
@@ -117,7 +115,6 @@ LAYOUTS = [
     [("text", ["Title"]), ("image", [])],
 ]
 PLACEHOLDER = "/assets/suite/slides/frontend/images/layouts/placeholder.webp"
-# The colour mark on each template's title text
 TITLE_COLOR = {"Light": 'color="#000000FF"', "Dark": 'color="#FFFFFFFF"'}
 
 
@@ -127,7 +124,6 @@ def shipped() -> dict[str, bytes]:
 
 
 def read_deck(state: bytes) -> list[dict]:
-    # each slide in order: its background and its elements' fields, in their order
     doc: pycrdt.Doc = pycrdt.Doc()
     doc.apply_update(state)
     slides = doc.get("slides", type=pycrdt.Map)
@@ -167,9 +163,13 @@ def keys_of(state: bytes) -> set[str]:
 
 
 def title_markup(deck: list[dict]) -> str:
-    # the second layout's one element is its title
     [title] = deck[1]["elements"]
     return str(title["text"])
+
+
+def trash_folder(folder: str) -> None:
+    trash_node(folder)
+    frappe.db.commit()
 
 
 class TestShippedTemplates(UnitTestCase):
@@ -206,13 +206,16 @@ class TestShippedTemplates(UnitTestCase):
 
 class TestSeedingWhileCollaborationIsOn(LoggedDeckCase):
     def test_a_seeded_template_starts_from_its_shipped_presentation(self):
+        frappe.set_user("Administrator")
         suffix = frappe.generate_hash(6)
-        folder = drive.ensure_folder(owner_folder(), f"Seeded {suffix}")
+        folder = drive.ensure_folder(_templates_folder(), f"Seeded {suffix}")
+        self.addCleanup(trash_folder, folder)
 
         node = _seed(folder, "Dark")
         frappe.db.commit()
         self.addCleanup(trash_template, node)
         self.addCleanup(delete_log, node)
+        frappe.set_user(OWNER)
         _header, state = opened(node)
 
         self.assertEqual(layouts_of(state), LAYOUTS)

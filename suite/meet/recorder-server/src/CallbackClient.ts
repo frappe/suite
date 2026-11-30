@@ -16,7 +16,7 @@ const CHUNK_SIZE = 8 * 1024 * 1024;
 const PROGRESS_ATTEMPTS = 3;
 const PROGRESS_ATTEMPT_TIMEOUT_MS = 10_000;
 
-class CallbackRequestError extends Error {
+export class CallbackRequestError extends Error {
 	constructor(
 		message: string,
 		readonly reason: string,
@@ -346,8 +346,6 @@ export class CallbackClient {
 	): Promise<number> {
 		if (!Number.isSafeInteger(capturedBytes) || capturedBytes < 0)
 			throw new Error('invalid captured byte count');
-		// Progress is cumulative and idempotent. Each retry signs a fresh JWT,
-		// including when Frappe committed progress before the response was lost.
 		for (let attempt = 1; ; attempt++) {
 			try {
 				const response = await this.json(
@@ -685,7 +683,6 @@ export class CallbackClient {
 				signal: AbortSignal.timeout(timeoutMs),
 			});
 			if (!response.ok) {
-				// A refusal remains authoritative even if its body cannot be read.
 				void response.body?.cancel().catch(() => undefined);
 				throw new CallbackRequestError(
 					`Frappe callback failed with HTTP ${response.status}`,
@@ -712,7 +709,6 @@ export class CallbackClient {
 		try {
 			parsed = JSON.parse(text);
 		} catch {
-			// SyntaxError messages can echo response bytes into the capture logs.
 			throw new Error('invalid Frappe callback response');
 		}
 		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -794,8 +790,7 @@ export class CallbackClient {
 	}
 
 	private gapReason(reason: string): string {
-		if (reason.includes('ffmpeg') || reason.includes('segment'))
-			return 'ffmpeg_exited';
+		if (reason.includes('ffmpeg')) return 'ffmpeg_exited';
 		if (reason.includes('renderer')) return 'renderer_interrupted';
 		return 'capture_interrupted';
 	}

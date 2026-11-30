@@ -52,29 +52,31 @@
       </InvitesView>
     </div>
   </DashboardLayout>
-  <AddAccountModal v-model="adding" @reload="reload" />
+  <AddAccountModal v-if="adding" v-model="adding" @reload="reload" />
 </template>
 
 <script setup lang="ts">
 import { Alert, Button } from 'frappe-ui'
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, useQuery } from '@/api'
-import AddAccountModal from '@/apps/mail/components/Modals/AddAccountModal.vue'
-import FailedCreationActions from '@/apps/mail/pages/dashboard/FailedCreationActions.vue'
 import InvitesView from '@/apps/mail/pages/dashboard/InvitesView.vue'
 import { useAddOnArrival } from '@/apps/mail/utils/addOnArrival'
 import { DashboardLayout } from '@/platform/dashboard'
 import { translate as __ } from '@/platform/translation'
 
-// Suite composition supplies its preserved-identity directory; Mail owns invitations (§4.3).
-// `tabs` switches between the two and leads each page's filter row.
+const AddAccountModal = defineAsyncComponent(
+  () => import('@/apps/mail/components/Modals/AddAccountModal.vue'),
+)
+const FailedCreationActions = defineAsyncComponent(
+  () => import('@/apps/mail/pages/dashboard/FailedCreationActions.vue'),
+)
+
 defineSlots<{ users: () => unknown; tabs: () => unknown }>()
 
 const route = useRoute()
 const router = useRouter()
-// The tab is the URL: /admin/users or /admin/users/invitations.
 const tab = computed({
   get: () => (route.path.endsWith('/invitations') ? 'invitations' : 'users'),
   set: (value: string) =>
@@ -89,7 +91,6 @@ const failedUsers = computed(() =>
     (user) => user.setup_status === 'Setup failed' || user.setup_status === 'Deletion failed',
   ),
 )
-// An Admin's direct creation that did not finish; Retry and Remove settle it from its user's alert.
 const failedCreations = useQuery(api.mail.admin.invites.list, () => ({
   status: 'Setup failed' as const,
   start: 0,
@@ -102,7 +103,6 @@ const reloadUsers = () => Promise.all([users.refetch(), failedCreations.refetch(
 const adding = ref(false)
 useAddOnArrival(adding)
 const invitations = useTemplateRef('invitations')
-// An invitation waits under Invitations; an account created directly, set up or not, is a user.
 async function reload(invited: boolean) {
   if (!invited) {
     tab.value = 'users'

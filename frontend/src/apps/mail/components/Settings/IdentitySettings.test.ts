@@ -1,272 +1,715 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, reactive } from 'vue'
 
-import { installApiErrorHandler } from '@/platform/server-state'
+import { requireTestElement } from '@/platform/testing/dom'
 
 import IdentitySettings from './IdentitySettings.vue'
 
-// Deferred command replies let each scenario observe the form before and after settlement.
-const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
-
-const resources = vi.hoisted(() => new Map<string, FakeResource>())
-const toasts = vi.hoisted(() => vi.fn())
-const diagnostics = vi.hoisted(() => vi.fn())
-const state = vi.hoisted(() => ({ store: fromPartial<Store>({}) }))
-
-type FakeResource = {
-  loading: boolean
-  params: unknown
-  submit: () => void
-  onSuccess: (data?: unknown) => void
-  onError: (error: unknown) => void
-}
-type IdentityRow = { name: string; id: string; email: string; _name: string; may_delete: 0 | 1 }
-type Store = {
-  accountId: string
-  identities: { data: IdentityRow[]; loading: boolean; reload: () => void }
+interface Address {
+  name: string
+  id: string
+  account: string
+  email: string
+  _name: string
+  reply_to: { email: string; display_name: string }[]
+  bcc: { email: string; display_name: string }[]
+  html_signature: string
+  may_delete: 0 | 1
 }
 
-vi.mock('frappe-ui', async () => {
-  const { defineComponent, h } = await import('vue')
+const state = vi.hoisted(() => {
+  const addresses: Address[] = []
+
   return {
-    Button: defineComponent({
-      inheritAttrs: false,
-      setup(_props, { attrs, slots }) {
-        return () => h('button', attrs, slots.default?.() ?? fromPartial<string>(attrs.label))
-      },
-    }),
-    FormControl: defineComponent({
-      inheritAttrs: false,
-      setup(_props, { attrs }) {
-        return () => h('input', { 'data-label': attrs.label, value: attrs.modelValue })
-      },
-    }),
-    // Renders like the real one only in what the tests look at: nothing while closed,
-    // the message and one button per action while open.
-    Dialog: defineComponent({
-      inheritAttrs: false,
-      setup(_props, { attrs, slots }) {
-        return () => {
-          if (!attrs.open) return null
-          const actions = fromPartial<{ label: string; onClick: () => void }[]>(attrs.actions) || []
-          return h('div', { 'data-dialog': attrs.title }, [
-            attrs.message ? h('p', String(attrs.message)) : null,
-            slots.default?.(),
-            ...actions.map((a) => h('button', { onClick: a.onClick }, a.label)),
-          ])
-        }
-      },
-    }),
+    run: vi.fn(),
+    toast: vi.fn(),
+    failureToast: vi.fn(),
+    change: vi.fn(),
+    addresses,
+    savedDefault: '',
+    isRead: true,
   }
 })
-vi.mock('@/api', async () => {
-  const { api } = await import('@/apps/mail/client/generated')
-  return {
-    api: { mail: api },
-    useQuery: () => ({ data: [] }),
-    useMutation: (reference: { id: string }) => {
-      const url =
-        reference.id === 'delete_identity_names'
-          ? 'suite.mail.doctype.identity.identity.bulk_delete'
-          : reference.id
-      const resource: FakeResource = {
-        loading: false,
-        params: null,
-        submit: () => {},
-        onSuccess: () => {},
-        onError: () => {},
-      }
-      resources.set(url, resource)
-      return {
-        isPending: false,
-        error: null,
-        reset: () => {},
-        run: (input: unknown) => {
-          resource.params = input
-          return new Promise((resolve, reject) => {
-            resource.onSuccess = resolve
-            resource.onError = (error) => {
-              if (
-                !error ||
-                typeof error !== 'object' ||
-                !('messages' in error) ||
-                !Array.isArray(error.messages) ||
-                typeof error.messages[0] !== 'string'
-              )
-                throw new Error('Expected a refusal message')
-              const refusal = error
-              toasts(refusal.messages[0], 'error')
-              reject(new Error(refusal.messages[0]))
-            }
-          })
-        },
-      }
-    },
-  }
-})
-vi.mock('@/apps/mail/components/Controls/MailRichTextField.vue', () => ({
-  default: defineComponent({ render: () => h('div') }),
+vi.mock('@/apps/mail/composables/useAccountPreferences', () => ({
+  useAccountPreferences: () => {
+    const read = { default_outgoing_email: state.savedDefault }
+
+    return { preferences: { value: state.isRead ? read : undefined }, change: state.change }
+  },
 }))
-vi.mock('@/components/settings/AppSettingsHeader.vue', () => ({
-  default: defineComponent({
-    inheritAttrs: false,
-    setup(_props, { slots }) {
-      return () => h('div', slots.actions?.())
+interface Option {
+  label: string
+  condition?: () => boolean
+  onClick: () => void
+}
+vi.mock('@/platform/feedback', () => ({
+  failureLine: (error: Error | null) => error?.message,
+  Dropdown: defineComponent({
+    props: { options: { type: Array<Option>, default: () => [] } },
+    setup(props, { slots }) {
+      return () =>
+        h('menu', [
+          slots.default?.(),
+          props.options
+            .filter((option) => option.condition?.() ?? true)
+            .map((option) => h('li', { onClick: option.onClick }, option.label)),
+        ])
     },
   }),
 }))
-vi.mock('@/components/settings/AppSettingsBody.vue', () => ({
-  default: defineComponent({
-    setup(_props, { slots }) {
-      return () => h('div', slots.default?.())
-    },
-  }),
+vi.mock('@/apps/mail/utils', async (original) => ({
+  ...(await original()),
+  raiseToast: state.toast,
 }))
-vi.mock('@/apps/mail/components/IdentitySettingsListView.vue', () => ({
-  default: defineComponent({ render: () => h('div') }),
-}))
-vi.mock('@/apps/mail/utils', () => ({ raiseToast: toasts }))
 vi.mock('@/apps/mail/utils/composables', async () => {
   const { ref } = await import('vue')
+  return { useScreenSize: () => ({ isMobile: ref(false) }) }
+})
+vi.mock('@/apps/mail/stores/user', () => ({
+  userStore: () => ({
+    accountId: 'oa',
+    identities: reactive({ isFetching: false, data: state.addresses }),
+  }),
+}))
+vi.mock('@/apps/mail/components/Controls/MailRichTextField.vue', () => ({
+  default: defineComponent({
+    props: { modelValue: { type: String, default: '' } },
+    setup(props) {
+      return () => h('textarea', { value: props.modelValue })
+    },
+  }),
+}))
+vi.mock('@/api', async () => {
+  const { api } = await import('@/apps/mail/client/generated')
+  const { fakeMutation } = await import('@/platform/testing/mutations')
   return {
-    useScreenSize: () => ({ isMobile: ref(false) }),
+    api: { mail: api },
+    useQuery: () =>
+      reactive({
+        data: [
+          { name: 'sig-1', signature_name: 'Work', html_body: '<p>Regards</p>', identities: [] },
+          { name: 'sig-2', signature_name: 'Short', html_body: '<p>Thanks</p>', identities: [] },
+          {
+            name: 'sig-3',
+            signature_name: 'Short again',
+            html_body: '<p>Thanks</p>',
+            identities: ['oa|b'],
+          },
+        ],
+      }),
+    useMutation: (reference: { id: string }, options?: { silent?: boolean }) =>
+      fakeMutation((input) => state.run(reference.id, input), state.failureToast, options),
   }
 })
-vi.mock('@/apps/mail/stores/user', () => ({ userStore: () => state.store }))
+vi.mock('frappe-ui', () => ({
+  toast: vi.fn(),
+  Badge: defineComponent({
+    props: { label: { type: String, default: '' } },
+    setup(props) {
+      return () => h('span', props.label)
+    },
+  }),
+  Button: defineComponent({
+    props: { label: { type: String, default: '' }, disabled: Boolean },
+    setup(props) {
+      return () => h('button', { disabled: props.disabled }, props.label)
+    },
+  }),
+  ErrorMessage: defineComponent({
+    props: { message: { type: String, default: '' } },
+    setup(props) {
+      return () => props.message && h('p', { role: 'alert' }, props.message)
+    },
+  }),
+  FormControl: defineComponent({
+    props: {
+      modelValue: { type: String, default: '' },
+      label: { type: String, default: '' },
+      error: { type: String, default: '' },
+      type: { type: String, default: 'text' },
+      options: { type: Array<{ label: string; value: string }>, default: () => [] },
+    },
+    emits: ['update:modelValue'],
+    inheritAttrs: false,
+    setup(props, { emit, attrs }) {
+      return () => {
+        if (props.type === 'select') {
+          return h(
+            'select',
+            {
+              'aria-label': props.label,
+              value: props.modelValue,
+              onChange: (event: Event) =>
+                emit(
+                  'update:modelValue',
+                  requireTestElement(event.target, HTMLSelectElement).value,
+                ),
+            },
+            props.options.map((option) => h('option', { value: option.value }, option.label)),
+          )
+        }
 
-const DELETE_URL = 'suite.mail.doctype.identity.identity.bulk_delete'
+        return [
+          h('input', {
+            'aria-label': props.label || attrs['aria-label'],
+            value: props.modelValue,
+            onInput: (event: Event) =>
+              emit('update:modelValue', requireTestElement(event.target, HTMLInputElement).value),
+          }),
+          props.error && h('p', { role: 'alert' }, props.error),
+        ]
+      }
+    },
+  }),
+  Dialog: defineComponent({
+    props: {
+      open: Boolean,
+      title: { type: String, default: '' },
+      message: { type: String, default: '' },
+      actions: { type: Array<{ label: string; onClick: () => void }>, default: () => [] },
+    },
+    setup(props, { slots }) {
+      return () => {
+        if (!props.open) {
+          return null
+        }
 
-const primary: IdentityRow = {
+        return h('dialog', { 'aria-label': props.title }, [
+          props.message,
+          slots.default?.(),
+          props.actions.map((action) => h('button', { onClick: action.onClick }, action.label)),
+        ])
+      }
+    },
+  }),
+}))
+
+const me: Address = {
   name: 'oa|a',
   id: 'a',
+  account: 'oa',
   email: 'me@example.com',
   _name: 'Me',
-  may_delete: 1,
+  reply_to: [],
+  bcc: [],
+  html_signature: '',
+  may_delete: 0,
 }
-const alias: IdentityRow = {
+const sales: Address = {
+  ...me,
   name: 'oa|b',
   id: 'b',
-  email: 'me@example.com',
-  _name: 'Alias',
+  email: 'sales@example.com',
+  _name: 'Sales',
   may_delete: 1,
 }
 
-function mount(identities: IdentityRow[]) {
-  state.store = {
-    accountId: 'oa',
-    identities: reactive({
-      data: identities,
-      loading: false,
-      refetch: vi.fn().mockResolvedValue(undefined),
-    }),
-  }
-  const root = document.createElement('div')
-  const app = createApp(defineComponent({ render: () => h(IdentitySettings) }))
-  app.config.errorHandler = diagnostics
-  installApiErrorHandler(app)
-  app.config.globalProperties.__ = window.__
-  app.provide('$user', { data: { name: 'me@example.com' } })
+let app: ReturnType<typeof createApp>
+let root: HTMLElement
+function mount(addresses: Address[]) {
+  state.addresses.splice(0, Infinity, ...addresses)
+  root = document.createElement('div')
+  app = createApp(IdentitySettings)
+  app.config.globalProperties.__ = (text: string) => text
+  app.config.errorHandler = vi.fn()
   app.mount(root)
-  return { app, root, identities: state.store.identities }
 }
 
-const button = (root: HTMLElement, text: string) =>
-  [...root.querySelectorAll('button')].find((b) => b.textContent === text) ?? null
+function findButton(name: string) {
+  return Array.from(root.querySelectorAll('button')).find(
+    (candidate) =>
+      candidate.textContent.trim() === name || candidate.getAttribute('aria-label') === name,
+  )
+}
 
-const displayName = (root: HTMLElement) =>
-  root.querySelector<HTMLInputElement>('input[data-label="Display Name"]')?.value
+async function press(name: string) {
+  requireTestElement(findButton(name), HTMLButtonElement).click()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
 
-const confirmDialog = (root: HTMLElement) => root.querySelector('[data-dialog="Delete Identity"]')
+function field(label: string) {
+  return root.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)
+}
 
-let mounted: ReturnType<typeof mount> | null = null
+async function type(label: string, value: string) {
+  const input = requireTestElement(field(label), HTMLInputElement)
+  input.value = value
+  input.dispatchEvent(new Event('input'))
+  await nextTick()
+}
+
+function addressList(label: string) {
+  const name = Array.from(root.querySelectorAll('p')).find((part) => part.textContent === label)
+
+  return name?.parentElement ?? null
+}
+
+function rows(label: string) {
+  const fields = Array.from(addressList(label)?.querySelectorAll('input') ?? [])
+  const emails = fields.filter((input) => input.getAttribute('aria-label') === 'Email address')
+
+  return emails.map((email) => [email.value, fields[fields.indexOf(email) + 1].value])
+}
+
+async function typeInRow(label: string, email: string, name?: string) {
+  const fields = Array.from(addressList(label)?.querySelectorAll('input') ?? []).slice(-2)
+  const typed = [email, name]
+  for (const [index, input] of fields.entries()) {
+    const value = typed[index]
+    if (value !== undefined) {
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+    }
+  }
+
+  await nextTick()
+}
+
+async function pressIn(label: string, name: string) {
+  const button = Array.from(addressList(label)?.querySelectorAll('button') ?? []).find(
+    (candidate) =>
+      candidate.textContent.trim() === name || candidate.getAttribute('aria-label') === name,
+  )
+  requireTestElement(button, HTMLButtonElement).click()
+  await nextTick()
+}
+
+function pickedSignature() {
+  const picker = requireTestElement(root.querySelector('select'), HTMLSelectElement)
+
+  return picker.selectedOptions[0]?.textContent
+}
+
+async function pickSignature(label: string) {
+  const picker = requireTestElement(root.querySelector('select'), HTMLSelectElement)
+  const option = Array.from(picker.options).find((candidate) => candidate.textContent === label)
+  picker.value = requireTestElement(option, HTMLOptionElement).value
+  picker.dispatchEvent(new Event('change'))
+  await nextTick()
+}
+
+function lines() {
+  return Array.from(root.querySelectorAll('button[type="button"]')).map((line) =>
+    Array.from(line.querySelectorAll('span:not(:has(span))'), (part) => part.textContent).join(' '),
+  )
+}
+
+function menuLines(email: string) {
+  const opener = root.querySelector(`button[aria-label="More for ${email}"]`)
+
+  return Array.from(opener?.closest('menu')?.querySelectorAll('li') ?? [])
+}
+
+function menu(email: string) {
+  return menuLines(email).map((line) => line.textContent)
+}
+
+async function pressOnMenu(email: string, name: string) {
+  const line = menuLines(email).find((candidate) => candidate.textContent === name)
+  requireTestElement(line, HTMLLIElement).click()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+async function openAddress(email: string) {
+  const line = Array.from(root.querySelectorAll('button[type="button"]')).find((candidate) =>
+    candidate.textContent.includes(email),
+  )
+  requireTestElement(line, HTMLButtonElement).click()
+  await nextTick()
+}
 
 beforeEach(() => {
-  window.__ = (message: string) => message
-  resources.clear()
-  toasts.mockReset()
-  diagnostics.mockReset()
+  window.__ = (text: string) => text
+  state.run.mockReset().mockResolvedValue(undefined)
+  state.toast.mockReset()
+  state.failureToast.mockReset()
+  state.change.mockReset()
+  state.savedDefault = ''
+  state.isRead = true
 })
-afterEach(() => mounted?.app.unmount())
+afterEach(() => app.unmount())
 
-describe('IdentitySettings delete', () => {
-  it('offers Delete only when the server says the identity may be deleted', async () => {
-    mounted = mount([{ ...primary, may_delete: 0 }, alias])
-    const { root } = mounted
-    expect(displayName(root)).toBe('Me')
-    expect(button(root, 'Delete')).toBeNull()
+it('opens on the list of addresses, each with its name and email', () => {
+  mount([me, sales])
+  expect(lines()).toEqual(['Me Default me@example.com', 'Sales sales@example.com'])
+  expect(field('Display name')).toBeNull()
+})
+it('marks the saved default address, whatever its letter case', () => {
+  state.savedDefault = 'SALES@example.com'
+  mount([me, sales])
+  expect(lines()).toEqual(['Me me@example.com', 'Sales Default sales@example.com'])
+})
+it('makes an address the default from its menu, and offers that only on the others', async () => {
+  mount([me, sales])
+  expect(menu('me@example.com')).not.toContain('Set as default')
 
-    mounted.app.unmount()
-    mounted = mount([primary, alias])
-    expect(button(mounted.root, 'Delete')).not.toBeNull()
+  await pressOnMenu('sales@example.com', 'Set as default')
+  expect(state.change).toHaveBeenCalledWith({ default_outgoing_email: 'sales@example.com' })
+})
+it('offers no default to set, and marks none, until the saved default is read', () => {
+  state.isRead = false
+  mount([me, sales])
+  expect(lines()).toEqual(['Me me@example.com', 'Sales sales@example.com'])
+  expect(menu('me@example.com')).toEqual(['Edit'])
+  expect(menu('sales@example.com')).toEqual(['Edit', 'Delete'])
+})
+it('opens an address from Edit on its menu', async () => {
+  mount([me, sales])
+  await pressOnMenu('sales@example.com', 'Edit')
+  expect(field('Display name')?.value).toBe('Sales')
+})
+it('opens an address in place of the list, and the arrow goes back to the list', async () => {
+  mount([me, sales])
+  await openAddress('sales@example.com')
+  expect(field('Display name')?.value).toBe('Sales')
+  expect(lines()).toEqual([])
+
+  await press('Back to addresses')
+  expect(field('Display name')).toBeNull()
+  expect(lines()).toHaveLength(2)
+  expect(state.run).not.toHaveBeenCalled()
+})
+it('saves the address that is open, then shows the list', async () => {
+  mount([me, sales])
+  await openAddress('sales@example.com')
+  await type('Display name', 'Sales team')
+  await press('Save')
+  expect(state.run).toHaveBeenCalledWith('save_identity', {
+    account: 'oa',
+    id: 'b',
+    name: 'Sales team',
+    reply_to: [],
+    bcc: [],
+    html_signature: '',
+    signature: null,
   })
+  expect(state.toast).toHaveBeenCalledWith('Address updated')
+  expect(lines()).toHaveLength(2)
+})
+it('keeps Save off until the address is changed', async () => {
+  mount([me])
+  await openAddress('me@example.com')
+  expect(findButton('Save')?.disabled).toBe(true)
 
-  it('asks for confirmation, then deletes the selected identity by name', async () => {
-    mounted = mount([primary, alias])
-    const { root } = mounted
-    expect(confirmDialog(root)).toBeNull()
+  await type('Display name', 'Maya')
+  expect(findButton('Save')?.disabled).toBe(false)
+})
+it('keeps the address open, with what was typed, when the save is refused', async () => {
+  state.run.mockRejectedValue(new Error('Not your address'))
+  mount([me])
+  await openAddress('me@example.com')
+  await type('Display name', 'Maya')
+  await press('Save')
+  expect(field('Display name')?.value).toBe('Maya')
+  expect(state.toast).not.toHaveBeenCalled()
+})
+it('keeps another address open when a slow save of the first one ends', async () => {
+  const answer = Promise.withResolvers<void>()
+  state.run.mockReturnValue(answer.promise)
+  mount([me, sales])
+  await openAddress('me@example.com')
+  await type('Display name', 'Maya')
+  await press('Save')
+  await press('Back to addresses')
+  await openAddress('sales@example.com')
+  await type('Display name', 'Sales team')
 
-    button(root, 'Delete')!.click()
-    await nextTick()
-    expect(confirmDialog(root)?.textContent).toContain(
-      'Are you sure you want to delete this identity?',
+  answer.resolve()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(field('Display name')?.value).toBe('Sales team')
+})
+it('keeps an address open when a slow create ends after the new page was left', async () => {
+  const answer = Promise.withResolvers<void>()
+  state.run.mockReturnValue(answer.promise)
+  mount([me, sales])
+  await press('New address')
+  await type('Email address', 'new@example.com')
+  await press('Save')
+  await press('Back to addresses')
+  await openAddress('sales@example.com')
+  await type('Display name', 'Sales team')
+
+  answer.resolve()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(field('Display name')?.value).toBe('Sales team')
+})
+it('keeps Reply-to and Bcc each behind its own button until the address uses it', async () => {
+  const support = { ...sales, bcc: [{ email: 'log@example.com', display_name: '' }] }
+  mount([me, support])
+  await openAddress('me@example.com')
+  expect(addressList('Reply-to')).toBeNull()
+
+  await press('Add reply-to')
+  expect(rows('Reply-to')).toEqual([['', '']])
+  expect(addressList('Bcc')).toBeNull()
+
+  await press('Back to addresses')
+  await openAddress('sales@example.com')
+  expect(addressList('Reply-to')).toBeNull()
+  expect(rows('Bcc')).toEqual([['log@example.com', '']])
+})
+it('puts the cursor in the email of the row just added, so it can be typed in at once', async () => {
+  mount([me])
+  document.body.append(root)
+  await openAddress('me@example.com')
+  const lastEmail = (label: string) =>
+    Array.from(addressList(label)?.querySelectorAll('input[aria-label="Email address"]') ?? []).at(
+      -1,
     )
-    expect(resources.get(DELETE_URL)!.params).toBeNull()
 
-    button(root, 'Confirm')!.click()
-    expect(resources.get(DELETE_URL)!.params).toEqual({ names: ['oa|a'] })
+  await press('Add reply-to')
+  expect(document.activeElement).toBe(lastEmail('Reply-to'))
+
+  await typeInRow('Reply-to', 'help@example.com')
+  await pressIn('Reply-to', 'Add address')
+  expect(document.activeElement).toBe(lastEmail('Reply-to'))
+  expect(lastEmail('Reply-to')).toHaveProperty('value', '')
+  root.remove()
+})
+it('saves each address with the display name beside it, a new one and a changed one alike', async () => {
+  const support = { ...sales, reply_to: [{ email: 'help@example.com', display_name: 'Help desk' }] }
+  mount([support])
+  await openAddress('sales@example.com')
+  expect(rows('Reply-to')).toEqual([['help@example.com', 'Help desk']])
+
+  await typeInRow('Reply-to', 'help@example.com', 'Helpers')
+  await pressIn('Reply-to', 'Add address')
+  await typeInRow('Reply-to', 'desk@example.com', 'Front desk')
+  await press('Add Bcc')
+  await typeInRow('Bcc', 'log@example.com')
+  await press('Save')
+  expect(state.run).toHaveBeenCalledWith(
+    'save_identity',
+    expect.objectContaining({
+      reply_to: [
+        { email: 'help@example.com', display_name: 'Helpers' },
+        { email: 'desk@example.com', display_name: 'Front desk' },
+      ],
+      bcc: [{ email: 'log@example.com', display_name: '' }],
+    }),
+  )
+})
+it('saves an address removed from its list as gone', async () => {
+  const support = {
+    ...sales,
+    reply_to: [
+      { email: 'help@example.com', display_name: 'Help desk' },
+      { email: 'desk@example.com', display_name: '' },
+    ],
+  }
+  mount([support])
+  await openAddress('sales@example.com')
+  await pressIn('Reply-to', 'Remove help@example.com')
+  expect(rows('Reply-to')).toEqual([['desk@example.com', '']])
+
+  await press('Save')
+  expect(state.run).toHaveBeenCalledWith(
+    'save_identity',
+    expect.objectContaining({ reply_to: [{ email: 'desk@example.com', display_name: '' }] }),
+  )
+})
+it('sends no row that was left empty, and counts none as a change', async () => {
+  mount([me])
+  await openAddress('me@example.com')
+  await press('Add reply-to')
+  await press('Add Bcc')
+  expect(findButton('Save')?.disabled).toBe(true)
+
+  await typeInRow('Bcc', ' log@example.com ')
+  await press('Save')
+  expect(state.run).toHaveBeenCalledWith(
+    'save_identity',
+    expect.objectContaining({
+      reply_to: [],
+      bcc: [{ email: 'log@example.com', display_name: '' }],
+    }),
+  )
+})
+it('says which row is no email address when Save is pressed, and sends nothing', async () => {
+  mount([me])
+  await openAddress('me@example.com')
+  await press('Add reply-to')
+  await press('Add Bcc')
+  await typeInRow('Reply-to', 'not an address', 'Help desk')
+  expect(root.querySelector('[role="alert"]')).toBeNull()
+
+  await press('Save')
+  expect(addressList('Reply-to')?.querySelector('[role="alert"]')?.textContent).toBe(
+    'Enter a valid email address',
+  )
+  expect(addressList('Bcc')?.querySelector('[role="alert"]')).toBeNull()
+  expect(state.run).not.toHaveBeenCalled()
+
+  await typeInRow('Reply-to', 'help@example.com')
+  expect(root.querySelector('[role="alert"]')).toBeNull()
+})
+it('reads an address without a signature as None, with no editor', async () => {
+  mount([me])
+  await openAddress('me@example.com')
+  expect(pickedSignature()).toBe('None')
+  expect(root.querySelector('textarea')).toBeNull()
+})
+it('reads a signature that matches a saved one as that one, and any other as Custom', async () => {
+  mount([
+    { ...me, html_signature: '<p>Thanks</p>' },
+    { ...sales, html_signature: '<p>Sales desk</p>' },
+  ])
+  await openAddress('me@example.com')
+  expect(pickedSignature()).toBe('Short')
+  expect(root.querySelector('textarea')).toBeNull()
+
+  await press('Back to addresses')
+  await openAddress('sales@example.com')
+  expect(pickedSignature()).toBe('Custom')
+  expect(root.querySelector('textarea')?.value).toBe('<p>Sales desk</p>')
+})
+it('saves the words of the saved signature that is picked, and which one it is', async () => {
+  mount([me])
+  await openAddress('me@example.com')
+  await pickSignature('Work')
+  await press('Save')
+  expect(state.run).toHaveBeenCalledWith(
+    'save_identity',
+    expect.objectContaining({ html_signature: '<p>Regards</p>', signature: 'sig-1' }),
+  )
+})
+it('reads two saved signatures with the same words as the one the address was given', async () => {
+  mount([
+    { ...me, html_signature: '<p>Thanks</p>' },
+    { ...sales, html_signature: '<p>Thanks</p>' },
+  ])
+  await openAddress('sales@example.com')
+  expect(pickedSignature()).toBe('Short again')
+
+  await press('Back to addresses')
+  await openAddress('me@example.com')
+  expect(pickedSignature()).toBe('Short')
+})
+it('saves the one picked of two saved signatures with the same words', async () => {
+  mount([me])
+  await openAddress('me@example.com')
+  await pickSignature('Short again')
+  expect(pickedSignature()).toBe('Short again')
+
+  await press('Save')
+  expect(state.run).toHaveBeenCalledWith(
+    'save_identity',
+    expect.objectContaining({ html_signature: '<p>Thanks</p>', signature: 'sig-3' }),
+  )
+})
+it('lets Custom be saved on the same words, so they no longer follow the saved signature', async () => {
+  mount([{ ...sales, html_signature: '<p>Thanks</p>' }])
+  await openAddress('sales@example.com')
+  await pickSignature('Custom')
+  expect(findButton('Save')?.disabled).toBe(false)
+
+  await press('Save')
+  expect(state.run).toHaveBeenCalledWith(
+    'save_identity',
+    expect.objectContaining({ html_signature: '<p>Thanks</p>', signature: null }),
+  )
+})
+it('saves no signature once None is picked', async () => {
+  mount([{ ...me, html_signature: '<p>Thanks</p>' }])
+  await openAddress('me@example.com')
+  await pickSignature('None')
+  await press('Save')
+  expect(state.run).toHaveBeenCalledWith(
+    'save_identity',
+    expect.objectContaining({ html_signature: '' }),
+  )
+})
+it('opens the editor on the words in use when Custom is picked', async () => {
+  mount([{ ...me, html_signature: '<p>Thanks</p>' }])
+  await openAddress('me@example.com')
+  await pickSignature('Custom')
+  expect(pickedSignature()).toBe('Custom')
+  expect(root.querySelector('textarea')?.value).toBe('<p>Thanks</p>')
+})
+it('creates an address on this account from New address, with its reply-to, then shows the list', async () => {
+  mount([me])
+  await press('New address')
+  expect(findButton('Save')?.disabled).toBe(true)
+
+  await type('Email address', 'billing@example.com')
+  await type('Display name', 'Billing')
+  await press('Add reply-to')
+  await typeInRow('Reply-to', 'accounts@example.com', 'Accounts')
+  await press('Save')
+  expect(state.run).toHaveBeenCalledWith('add_identity', {
+    account: 'oa',
+    email: 'billing@example.com',
+    name: 'Billing',
+    reply_to: [{ email: 'accounts@example.com', display_name: 'Accounts' }],
+    bcc: [],
+    html_signature: '',
   })
+  expect(state.toast).toHaveBeenCalledWith('Address created')
+  expect(field('Email address')).toBeNull()
+})
+it('says there are no addresses yet, and still offers New address', () => {
+  mount([])
+  expect(root.textContent).toContain('No send-as addresses yet')
+  expect(findButton('New address')).toBeDefined()
+})
+it('offers Delete only for an address the server lets go', () => {
+  mount([me, sales])
+  expect(menu('me@example.com')).not.toContain('Delete')
+  expect(menu('sales@example.com')).toContain('Delete')
+})
+it('asks first, then deletes the address by its name', async () => {
+  mount([me, sales])
+  await pressOnMenu('sales@example.com', 'Delete')
+  expect(root.querySelector('dialog')?.textContent).toContain('This cannot be undone.')
+  expect(state.run).not.toHaveBeenCalled()
 
-  it('falls back to the first remaining identity after a delete', async () => {
-    mounted = mount([primary, alias])
-    const { root, identities } = mounted
-    button(root, 'Delete')!.click()
-    await nextTick()
-    button(root, 'Confirm')!.click()
+  await press('Delete address')
+  expect(state.run).toHaveBeenCalledWith('delete_identity_names', { names: ['oa|b'] })
+  expect(state.toast).toHaveBeenCalledWith('Address deleted')
+  expect(root.querySelector('dialog')).toBeNull()
+})
+it('keeps the question open when the delete is refused', async () => {
+  state.run.mockRejectedValue(new Error('In use'))
+  mount([me, sales])
+  await pressOnMenu('sales@example.com', 'Delete')
+  await press('Delete address')
+  expect(root.querySelector('dialog')?.getAttribute('aria-label')).toBe('Delete this address?')
+  expect(state.toast).not.toHaveBeenCalled()
+})
+function alertText() {
+  return root.querySelector('[role="alert"]')?.textContent
+}
 
-    resources.get(DELETE_URL)!.onSuccess()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-    expect(confirmDialog(root)).toBeNull()
-    expect(toasts).toHaveBeenCalledWith('Identity deleted')
+it('says why a new address was refused under its email, in place of a toast', async () => {
+  state.run.mockRejectedValue(new Error('That domain is not yours'))
+  mount([me])
+  await press('New address')
+  await type('Email address', 'me@elsewhere.com')
+  await press('Save')
+  expect(field('Email address')?.nextElementSibling?.textContent).toBe('That domain is not yours')
+  expect(state.failureToast).not.toHaveBeenCalled()
 
-    // The reload answers without the deleted row.
-    identities.data = [alias]
-    await nextTick()
-    await nextTick()
-    expect(displayName(root)).toBe('Alias')
-  })
+  await type('Email address', 'me@example.com')
+  expect(alertText()).toBeUndefined()
+})
+it('asks for an email address before it sends one that is not', async () => {
+  mount([me])
+  await press('New address')
+  await type('Email address', 'billing')
+  await press('Save')
+  expect(alertText()).toBe('Enter a valid email address')
+  expect(state.run).not.toHaveBeenCalled()
+})
+it('says why a save was refused on the open address, in place of a toast', async () => {
+  state.run.mockRejectedValue(new Error('Not your address'))
+  mount([me, sales])
+  await openAddress('me@example.com')
+  await type('Display name', 'Maya')
+  await press('Save')
+  expect(alertText()).toBe('Not your address')
+  expect(state.failureToast).not.toHaveBeenCalled()
 
-  it('shows the empty state once the last identity is gone', async () => {
-    mounted = mount([primary])
-    const { root, identities } = mounted
-    button(root, 'Delete')!.click()
-    await nextTick()
-    button(root, 'Confirm')!.click()
-    resources.get(DELETE_URL)!.onSuccess()
-    identities.data = []
-    await nextTick()
-    await nextTick()
-
-    expect(root.textContent).toContain('No identities.')
-    expect(displayName(root)).toBeUndefined()
-    expect(button(root, 'Delete')).toBeNull()
-    expect(button(root, 'New')).not.toBeNull()
-  })
-
-  it('keeps the identity selected and reports the error when the server refuses', async () => {
-    mounted = mount([primary, alias])
-    const { root } = mounted
-    button(root, 'Delete')!.click()
-    await nextTick()
-    button(root, 'Confirm')!.click()
-
-    resources.get(DELETE_URL)!.onError({ messages: ['Identity Deletion Error'] })
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-    expect(confirmDialog(root)).not.toBeNull()
-    expect(toasts).toHaveBeenCalledWith('Identity Deletion Error', 'error')
-    expect(displayName(root)).toBe('Me')
-    // The fixture rejects with a plain Error, which still belongs to diagnostics.
-    expect(diagnostics.mock.calls[0]?.[0]).toEqual(new Error('Identity Deletion Error'))
-  })
+  await press('Back to addresses')
+  await openAddress('sales@example.com')
+  expect(alertText()).toBeUndefined()
 })

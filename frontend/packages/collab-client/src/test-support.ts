@@ -83,8 +83,6 @@ function hasShaConflict(session: FakeSession, range: SeqRange) {
   return false
 }
 
-// The server's rules: one gap-free order, a seq range must continue the session's ack
-// `refuse` answers every request the way the server would for a tab it no longer hears
 export function fakeServer(state = 'live', lineage = 'L') {
   const rows: { rev: number; bytes: Uint8Array }[] = []
   const sessions = new Map<string, FakeSession>()
@@ -94,7 +92,6 @@ export function fakeServer(state = 'live', lineage = 'L') {
     online: boolean
   }
   const access: ServerAccess = { refuse: null, canWrite: true, online: true }
-  // The gap the server asks for between pushes, on open and in each push reply
   interface ReplyPace {
     ms: number | undefined
   }
@@ -103,18 +100,13 @@ export function fakeServer(state = 'live', lineage = 'L') {
   const pulls: number[] = []
   const finals: boolean[] = []
   const schemas: number[] = []
-  // Rises with every quarantine; a pull from a tab that heard an older one answers `rebuild`
   interface ServerEpoch {
     now: number
     sent: (number | undefined)[]
   }
   const epoch: ServerEpoch = { now: 0, sent: [] }
-  // The highest editor schema any stored row was written with
   const schema = { now: 1 }
-  // Rows through `base` folded into one state, as a compaction leaves them
   const checkpoint: StoredCheckpoint = { base: 0, bytes: new Uint8Array() }
-  // The judge's count and last verdict; `answer` is what a report of a rev gets back
-  // `held`: the document waits for an admin, so pushes are refused for a while
   interface JudgeFixture {
     judged: number
     verdict: string | undefined
@@ -129,11 +121,9 @@ export function fakeServer(state = 'live', lineage = 'L') {
     reports: [],
     answer: (): Answer => reply(202, { collab: 'judging', judged: judge.judged }),
   }
-  // Pieces of big changes by stage, as the server keeps them until a push names the stage
   const stages = new Map<string, Map<number, Uint8Array>>()
   const pieces: { stage: string; idx: number }[] = []
   const shas = new Map<string, string>()
-  // Whether push answers ask for a render, and the renders submitted, as the server would check them
   interface ReadableCopyFixture {
     wanted: boolean
     renders: { rev: number; q_epoch: number; sid: string; lineage: string; html: string }[]
@@ -147,8 +137,6 @@ export function fakeServer(state = 'live', lineage = 'L') {
     { rev: number; q_epoch: number; sid: string; lineage: string }
   >()
   let nextClient = 1
-  // Each writer's next clock among the stored rows, as the server's sessions keep it. A
-  // quarantine doesn't lower it
   const committed = new Map<number, number>()
   function commit(bytes: Uint8Array) {
     for (const struct of yjs.decodeUpdate(bytes).structs) {
@@ -159,12 +147,10 @@ export function fakeServer(state = 'live', lineage = 'L') {
     }
   }
 
-  // A compacted state counted this big instead of the checkpoint's own size
   interface CountedState {
     state: number | null
   }
   const counted: CountedState = { state: null }
-  // What the server publishes about sizes: the caps, and how full the document is now
   function limits() {
     return {
       fragment: 256 * 1024,
@@ -183,7 +169,6 @@ export function fakeServer(state = 'live', lineage = 'L') {
     return { length, header, bytes: body.slice(4 + length) }
   }
 
-  // The realtime service: whether it answers a room set and carries rows, and the tabs' sockets
   interface RealtimeFixture {
     answers: boolean
     publishing: boolean
@@ -406,7 +391,6 @@ export function fakeServer(state = 'live', lineage = 'L') {
           bytes = staged
         }
 
-        // Only what follows the committed seqs is stored
         if (header.from <= session.acked) {
           bytes = yjs.diffUpdate(
             bytes,
@@ -490,7 +474,6 @@ export function fakeServer(state = 'live', lineage = 'L') {
     }
   }
 
-  // The whole of a stage's pieces, or null when one is missing or the bytes don't match its sha
   function assemble(stage: string) {
     const staged = stages.get(stage) ?? new Map<number, Uint8Array>()
     const ordered = [...staged.keys()].sort((left, right) => left - right)
@@ -522,7 +505,6 @@ export function fakeServer(state = 'live', lineage = 'L') {
     publish('suite_collab_ctl', { kind: 'quarantine', q_epoch: epoch.now })
   }
 
-  // A restore under way holds the document until `until`; 0 when none is
   interface RestoreFixture {
     until: number
     rev: number
@@ -539,8 +521,6 @@ export function fakeServer(state = 'live', lineage = 'L') {
     return Math.max(0, restore.until - Date.now()) || undefined
   }
 
-  // A restore begins for `ms` and answers its token, or ends as `kind`: `restored` when it lands,
-  // `restore_ended` when called off
   function fence(ms: number | null, kind = 'restore_ended') {
     restore.until = Date.now() + (ms ?? 0)
     restore.token = ''
@@ -554,8 +534,6 @@ export function fakeServer(state = 'live', lineage = 'L') {
     return restore.token
   }
 
-  // Another tab's restore lands as the next row, `bytes` making the document the version;
-  // `lost` drops the row's broadcast or the notice that follows it
   function landRestore(
     bytes: Uint8Array,
     lost?: 'row' | 'notice',
@@ -575,12 +553,10 @@ export function fakeServer(state = 'live', lineage = 'L') {
     }
   }
 
-  // Another tab wrote to the document's comment threads
   function threadsChanged() {
     publish('suite_collab_ctl', { kind: 'threads' })
   }
 
-  // An admin holds the document or releases it
   function hold(why?: string) {
     judge.held = why
     publish('suite_collab_ctl', { kind: why ? 'held' : 'released' })
@@ -615,7 +591,6 @@ export function fakeServer(state = 'live', lineage = 'L') {
   }
 }
 
-// What a struct follows: its origin, right origin and a parent named by id
 function refsOf(struct: yjs.Item | yjs.GC | yjs.Skip) {
   if (!(struct instanceof yjs.Item)) {
     return []
@@ -629,8 +604,6 @@ function refsOf(struct: yjs.Item | yjs.GC | yjs.Skip) {
   return refs
 }
 
-// The server's `ingest.check_follows`: a row continues its writer's clocks, and each origin,
-// right origin, parent and deleted clock is committed or earlier in the row. Null when it is
 function unclosedRow(bytes: Uint8Array, cid: number, committed: ReadonlyMap<number, number>) {
   const { structs, ds } = yjs.decodeUpdate(bytes)
   const known = new Map(committed)
@@ -669,7 +642,6 @@ export function base64(bytes: Uint8Array) {
 export type FakeServer = ReturnType<typeof fakeServer>
 export type FakeSocket = ReturnType<typeof fakeSocket>
 
-// A tab's socket to the realtime service: it joins what the room set names and acks only if the service answers
 export function fakeSocket(realtime: { answers: boolean }) {
   type Handler = (message: unknown) => void
   const handlers = new Map<string, Set<Handler>>()
@@ -727,7 +699,6 @@ afterEach(async () => {
   browser.signedIn = 'a@x.com'
 })
 
-// An app whose editor writes schema `schema`, draws a position as it came, and renders nothing
 export function adapterAt(schema: number) {
   return {
     app: 'test',
@@ -750,7 +721,6 @@ export async function join(endpoints: CollabEndpoints, extra: Partial<OpenOption
     throw new Error(opened.state)
   }
 
-  // The room itself, so tests can also reach what the package keeps internal
   const room = opened.room
   if (!(room instanceof Room)) throw new Error('Expected the package room implementation')
   rooms.push(room)
@@ -761,7 +731,6 @@ export function text(room: CollabRoom) {
   return room.doc.getText('t').toString()
 }
 
-// A room that has just pushed while the server asks for a minute between pushes, so new typing waits
 export async function joinMidPace(server: FakeServer, endpoints: CollabEndpoints) {
   server.pace.ms = 60_000
   const room = await join(endpoints)
@@ -770,10 +739,8 @@ export async function joinMidPace(server: FakeServer, endpoints: CollabEndpoints
   return room
 }
 
-// Three pieces' worth of typing
 export const BIG = 'x'.repeat(600_000)
 
-// Stands in for an editor binding that throws on content this browser can't place
 export function breaksOn(room: CollabRoom, word: string) {
   room.doc.getText('t').observe((_, transaction) => {
     if (transaction.origin === REMOTE && text(room).includes(word)) {
@@ -782,7 +749,6 @@ export function breaksOn(room: CollabRoom, word: string) {
   })
 }
 
-// One row that throws here, reported and judged `verdict`
 export async function judgedOnce(server: ReturnType<typeof fakeServer>, verdict: string) {
   const room = await join(server.endpoints())
   breaksOn(room, 'boom')
@@ -809,7 +775,6 @@ export async function device() {
   return { store, doc: 'D' }
 }
 
-// IndexedDB answers through setImmediate, which must keep running
 export function fakeTime() {
   return vi.useFakeTimers({
     toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
@@ -823,7 +788,6 @@ export async function idle() {
   }
 }
 
-// Web Locks for one browser: a lock stays taken until the tab holding it lets go
 export function fakeLocks() {
   const held = new Set<string>()
   async function request(
@@ -846,7 +810,6 @@ export function fakeLocks() {
   vi.stubGlobal('navigator', { ...navigator, locks: { request } })
 }
 
-// Endpoints whose pushes wait until `release` is called
 export function heldPushes(server: FakeServer) {
   const gate = Promise.withResolvers<void>()
   const endpoints = { ...server.endpoints() }
@@ -859,7 +822,6 @@ export function heldPushes(server: FakeServer) {
   return { endpoints, release: gate.resolve }
 }
 
-// Endpoints whose pushes fail as if offline
 export function offlinePushes(server: FakeServer) {
   const endpoints = { ...server.endpoints() }
   endpoints.push = async () => {

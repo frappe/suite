@@ -23,7 +23,6 @@ function silenceFrame(value = 0): Buffer {
 	return frame;
 }
 
-// A fixture marker, not a speech classifier: speechFrame has sample 16000.
 function fixtureDetector(): SpeechDetector {
 	return {
 		mode: 'test',
@@ -62,6 +61,18 @@ describe('AudioIngester', () => {
 		vi.useRealTimers();
 		vi.restoreAllMocks();
 		vi.unstubAllEnvs();
+	});
+	it('delivers decoded source PCM through a separate capture tap without sending it into live-caption buffers', async () => {
+		const onPcm = vi.fn();
+		const detector = fixtureDetector();
+		vi.spyOn(detector, 'detect');
+		const ingester = testIngester({ onPcm, speechDetector: detector });
+		const original = Buffer.concat([speechFrame(), silenceFrame()]);
+		ingester['handleDecodedAudio'](original);
+		expect(onPcm).toHaveBeenCalledExactlyOnceWith(original);
+		expect(ingester['vadQueueBytes']).toBe(0);
+		expect(detector.detect).not.toHaveBeenCalled();
+		await ingester.stop();
 	});
 	it('uses detector speech decisions rather than amplitude while preserving pre-roll and short-utterance silence', async () => {
 		const decisions = [
@@ -394,7 +405,6 @@ describe('AudioIngester', () => {
 			expect(stream.sendAudio).not.toHaveBeenCalled();
 			expect(stream.close).not.toHaveBeenCalled();
 			expect(onFailure).not.toHaveBeenCalled();
-			// Subsequent speech uses the same stream and contains no old fragment.
 			const nextSpeech = Buffer.from(speechFrame());
 			nextSpeech.writeInt16LE(123, 2);
 			internals.handleDecodedAudio(Buffer.concat([nextSpeech, nextSpeech]));

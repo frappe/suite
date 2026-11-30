@@ -146,8 +146,6 @@ def reset() -> None:
             if frappe.conf.mail:
                 mail.reset()
             admin = principals_for("Administrator")
-            # Pick all Shared roots, including archived ones, and shallow nodes first.
-            # Descendants are removed by their parent's purge, including embedded media.
             shared_roots = frappe.get_all("Drive Root", filters={"kind": "Shared"}, pluck="name")
             shared_nodes = (
                 frappe.get_all(
@@ -187,7 +185,6 @@ def reset() -> None:
                     for grant_name in grants:
                         revoke_grant(grant_name, admin)
                     frappe.delete_doc("User Group", group, ignore_permissions=True)
-            # Deleting a User only unlinks its Contact.
             for contact in frappe.get_all("Contact", filters={"user": ["in", EMAILS]}, pluck="name"):
                 frappe.delete_doc("Contact", contact, ignore_permissions=True)
             for person in PEOPLE:
@@ -311,9 +308,6 @@ def _organization_content(folders: dict[str, str], uploaded: dict[str, bytes]) -
         launch = drive.ensure_folder(folders["Marketing"], "November launch")
         brief = create_document(launch, "Beacon beta launch brief", content.MARKETING)
         result["launch brief"] = brief
-        # Publishing only this document leaves the restricted team folder private. $PUBLIC alone
-        # does not lift the folder's $GENERAL deny for signed-in people, and nearest wins, so
-        # opening it to $GENERAL also needs the team's own grant repeated here.
         with acting_as(email_of("maya")):
             _grant(brief, "$PUBLIC", drive.READ)
             _grant(brief, "$GENERAL", drive.READ)
@@ -357,7 +351,6 @@ def _sharing_and_activity(personal: dict[str, str], shared: dict[str, str], fold
         colleague, role = PERSONAL_SHARES[person.key]
         with acting_as(person.email):
             _grant(personal[person.email], email_of(colleague), role)
-    # Cross-team collaboration exercises comments without granting the whole team tree.
     with acting_as(email_of("maya")):
         for key in ("spec", "budget", "hiring"):
             _grant(shared[key], email_of("leo"), drive.COMMENT)

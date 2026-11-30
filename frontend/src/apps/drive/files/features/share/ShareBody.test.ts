@@ -29,7 +29,6 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Skeleton')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Switch')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/TextInput')),
-  // The menu's items show beside its trigger, in order, so a test can read and choose them.
   Dropdown: defineComponent({
     props: {
       options: {
@@ -77,7 +76,6 @@ const grant = (principal: string, role: number, extra: Partial<DriveGrant> = {})
   ...extra,
 })
 
-/** A server holding the item's own grants; `inherited` is what its folders give. */
 function server(inherited: GrantList['inherited'] = [], kind = 'file') {
   const local = new Map<string, DriveGrant>()
   const writes: Array<{ id: string; principal: unknown; role?: unknown; notify?: unknown }> = []
@@ -286,4 +284,40 @@ it('shows the people field and the access list in place while who has access loa
     expect(root.querySelector('ul[aria-label="Loading who has access"]')).toBeNull(),
   )
   expect(root.textContent).toContain('Public on the web')
+})
+
+it('keeps who has access in view while people wait to be added', async () => {
+  const { transport, local } = server()
+  local.set('maya@example.com', grant('maya@example.com', 40))
+  const state = useShare('doc', { client: testClient(transport) })
+  await state.load()
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({ setup: () => () => h(ShareBody, { state, picked: 2 }) })
+  app.mount(root)
+  cleanup = () => {
+    app.unmount()
+    root.remove()
+  }
+  await vi.waitFor(() => expect(root.textContent).toContain('maya@example.com'))
+  expect(root.textContent).toContain('Public on the web')
+})
+
+it('offers no role choice on access a folder gives, only denying it here', async () => {
+  const group = {
+    grant: grant('$GROUP:Design', 30, { name: 'folder-design', node: 'folder' }),
+    redacted: false,
+    source_node: 'folder',
+    source_title: 'Launch',
+  }
+  const { transport, writes } = server([group])
+  const { row, items, choose } = await mount(transport)
+  await vi.waitFor(() => expect(row('via Launch')).toBeDefined())
+
+  expect(items('via Launch')).toEqual(['Deny access here'])
+  expect(row('via Launch').querySelector('[aria-label^="Access for"]')).toBeNull()
+  choose('via Launch', 'Deny access here')
+  await vi.waitFor(() =>
+    expect(writes).toContainEqual({ id: 'node_put_grant', principal: '$GROUP:Design', role: 0 }),
+  )
 })

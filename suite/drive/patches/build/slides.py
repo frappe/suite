@@ -47,23 +47,6 @@ NODE_FIELDS = (
     "modified_by",
 )
 
-# The columns §14.4 and §14.7 can fill differently for one media `File`, and
-# so the columns `_adopt_tree_node` rewrites. Every other column of a media
-# node reads the same either way: `name`, `kind`, `blob`, `content_modified`,
-# and the four standard stamps all come from the `File` row on both sides, so
-# `exact_fields` still validates them instead of overwriting them.
-#
-# - `title`: §14.4 deduplicates against the old sibling group. The suffix it
-#   earned there means nothing under the deck.
-# - `parent`, `root`, `path`: the placement this whole adoption is about.
-# - `size`, `mime`: §14.4 copies `File.file_size` and `File.mime_type`; §14.7
-#   reads the blob, which is the row that says what the stored bytes are and
-#   the one §10 charges.
-# - `state`, `trashed_at`, `trash_root`: a media `File` in the legacy bin got
-#   a Trashed node from §14.4. Step 8 reads media without a status filter, so
-#   every other such `File` becomes an Active media node, and a Trashed child
-#   of an Active deck would be purged out from under a deck that still draws
-#   it.
 ADOPTED_FIELDS = (
     "title",
     "parent_node",
@@ -77,8 +60,6 @@ ADOPTED_FIELDS = (
 )
 
 
-# The counters and evidence this phase owns. A rerun clears its own rows and
-# leaves the history and link phases' record alone.
 SLIDE_FIELDS = (
     "slides_completed",
     "media_nodes_created",
@@ -119,9 +100,6 @@ def convert_slides_and_templates(env, *, batch_size: int = BUILD_BATCH_SIZE):
                 try:
                     node = _document_node(source, target, deck)
                 except RemovedLegacyFile:
-                    # §14.4 skipped this deck's only File row, so it has no
-                    # node and no step mints one. Not deferred, and counted
-                    # once by step 10 rather than again here.
                     continue
                 if node is None:
                     result.slides_deferred += 1
@@ -142,8 +120,6 @@ def convert_slides_and_templates(env, *, batch_size: int = BUILD_BATCH_SIZE):
         result.completed = result.history_completed and result.links_completed and result.slides_completed
         env.state.put_content(result)
         return result
-    # `SlideJournalError` is a `RuntimeError`, so §12's journal conflicts would
-    # otherwise leave the phase with no diagnostic and no state write.
     except (InvalidLegacyContent, ValueError, OSError, SlideJournalError) as error:
         result.record_issue("slides", str(error), phase="slides")
         env.state.put_content(result)
@@ -156,9 +132,6 @@ def _convert_deck(env, deck, batch_size, result):
     if not deck_node or deck_node.get("kind") != "document":
         raise InvalidLegacyContent(f"Presentation {deck.name} has no document node")
     host = env.content.site_host()
-    # §12 preflights every Slide of a deck before the first deck write, and
-    # thumbnail classification needs the whole File set, so both are collected
-    # in full. The reads themselves stay bounded pages (§13).
     slides = _pages(env.content.slides, deck.name, (0, ""), batch_size, lambda row: (row.idx, row.name))
     repaired = set()
     parsed = {slide.name: _parse_elements(slide, repaired) for slide in slides}
@@ -176,11 +149,6 @@ def _convert_deck(env, deck, batch_size, result):
     thumbnail, excluded = _thumbnail_file(deck, files, result, host)
     references = _references(parsed, slides)
     if any(_named_by(references, row, host) for row in files if row.name in excluded):
-        # §14.7 asks for both conversions. A File a slide body names is deck
-        # media whatever else it is, so it becomes a child node and the body
-        # holds that node id, while the same File still builds the preview.
-        # A chosen thumbnail's rows share its blob, so the group is one node;
-        # an ambiguous tier's rows do not, and `_bind` refuses the deck
         excluded = set()
     media = [row for row in files if row.name not in excluded]
     _refuse_unreachable_children(deck, deck_node)
@@ -190,8 +158,6 @@ def _convert_deck(env, deck, batch_size, result):
     local_mapping = dict(mapping)
     borrowed, borrowed_nodes, borrowed_collapsed = {}, set(), 0
     if not deck.is_composite:
-        # §11: a composite renders the referenced deck's own slides, so that
-        # deck keeps the media and this one never copies it.
         borrowed, borrowed_nodes, borrowed_collapsed = _borrowed_mapping(
             env, deck, references, mapping, result, host, writer, titles
         )
@@ -199,9 +165,6 @@ def _convert_deck(env, deck, batch_size, result):
     writer.flush()
     preview_created = _preview(env, deck, thumbnail, result)
     target.commit()
-    # §13 counts a validated non-null `(deck node, blob)` outcome once, whether
-    # a local group, an adopted reference, or a node an earlier run already
-    # wrote into the body produced it.
     created = len(nodes | borrowed_nodes | _settled_nodes(references, writer.children))
 
     updates = []
@@ -236,8 +199,6 @@ def _convert_deck(env, deck, batch_size, result):
     if updates:
         target.update_slides(deck.name, updates, env.now())
         target.commit()
-    # The target port mutates fakes and SQL immediately. Rebuild planned values
-    # so recovery also covers a crash after SQL and before the state write.
     current = {}
     for row in slides:
         planned = _planned_body(row, parsed[row.name], mapping, local_mapping, host, row.name in repaired)
@@ -476,19 +437,9 @@ def _media_mapping(env, deck, files, host, writer, titles, result):
     for _key, rows in sorted(groups.items(), key=lambda item: (str(item[0]), item[1][0].name)):
         rows.sort(key=_age)
         source = rows[0]
-        # One claim per stored node. Two media Files of one deck can carry the
-        # same `file_name`, and `_refuse_sibling_collision` bars two Active
-        # siblings from sharing a title. Bulk SQL fires no validator, so the
-        # rename happens here or the pair lands where the runtime cannot repair
-        # it.
         title = titles.claim(_media_title(source))
         if source.blob:
             collapsed += len(rows) - 1
-            # The group's blob can belong to a row that never became media:
-            # `_one_blob_per_content` collapses before `_thumbnail_file`
-            # excludes the thumbnail, and an earlier run may have taken another
-            # winner. The source's own stored node wins when it holds the same
-            # picture, so the plan does not depend on which blob won.
             source_node = target.nodes((source.name,)).get(source.name)
             blob = _ready_blob(target, _held_blob(target, source, source_node))
             matches = [
@@ -509,8 +460,6 @@ def _media_mapping(env, deck, files, host, writer, titles, result):
             planned = _media_node(source, parent, name, blob, title)
             found = target.nodes((name,)).get(name)
             if found and found.get("blob"):
-                # A match is already a child of the deck, so only the
-                # `name == source.name` branch can reach an adoption here.
                 found = _adopt_tree_node(writer, result, deck, found, planned)
                 exact_fields(found, planned, NODE_FIELDS, f"media node {name}")
             elif not found:
@@ -536,8 +485,6 @@ def _borrowed_mapping(env, deck, references, local, result, host, writer, titles
     unresolved = tuple(sorted(value for value in references if _resolve(value, local, host) is None))
     lookup = tuple(sorted(_url_lookup(unresolved, host)))
     candidates = env.content.media_files_by_urls(lookup)
-    # A Drive file is a fallback: a value any deck's media spells keeps the
-    # outcome it had before Drive files counted.
     drive_files = defaultdict(list)
     for row in _drive_files(env.content_target, env.content.drive_files_by_urls(lookup)):
         for alias in _aliases(row, host):
@@ -547,10 +494,6 @@ def _borrowed_mapping(env, deck, references, local, result, host, writer, titles
     for row in candidates:
         for alias in _aliases(row, host):
             all_files[alias].append(row)
-            # B112: a picture another deck holds, template or not, is copied
-            # into this one. The copy is a new node for the same blob, so the
-            # other deck keeps its picture and this deck's readers read the
-            # copy through this deck's grants.
             if row.deck != deck.name:
                 by_url[alias].append(row)
     media_nodes = {row["name"] for row in writer.children if row.get("kind") == "file"}
@@ -576,8 +519,6 @@ def _borrowed_mapping(env, deck, references, local, result, host, writer, titles
                     phase="slides",
                 )
             continue
-        # §3: one unambiguous Ready blob. A reference with none is unresolved
-        # evidence, not a reason to refuse a deck that is otherwise convertible.
         rows = _private_media(env.content_target, rows)
         blobs = {row.blob for row in rows if row.blob and _blob_is_ready(env.content_target, row.blob)}
         if not blobs:
@@ -588,13 +529,8 @@ def _borrowed_mapping(env, deck, references, local, result, host, writer, titles
             )
             continue
         if len(blobs) != 1:
-            # One picture, two rows: see `_same_content_blob`. The reference
-            # names the same bytes either way, so it resolves instead of
-            # refusing the deck. Different bytes are still ambiguous.
             chosen = _same_content_blob(env.content_target, blobs, prefer=_exact_url_blobs(rows, value))
             if chosen is None and from_drive:
-                # Before Drive files counted this reference was only reported,
-                # so two Drive files of different bytes don't refuse the deck.
                 result.record_issue(
                     f"Presentation:{deck.name}",
                     f"media reference {value!r} names Drive files of different bytes; was not adopted",
@@ -654,8 +590,6 @@ def _media_node(row, parent, name, blob, title):
         "title": title,
         "parent_node": parent["name"],
         "root": parent["root"],
-        # The controller rule, not a local spelling of it: a deck directly under
-        # a root has `path == ""`, and its children still need `/<deck>/`.
         "path": child_path(parent),
         "kind": "file",
         "blob": blob.name if blob else None,
@@ -744,9 +678,6 @@ def _preview(env, deck, source, result):
     target = env.content_target
     found = target.preview(deck.node)
     if found:
-        # §13 validates a stored row rather than rewriting it. `put_private_blob`
-        # deduplicates by content, so re-encoding first would rename the preview
-        # blob after any encoder change and refuse the deck for good.
         _validate_preview(target, deck, source, found)
         return 1
     try:
@@ -784,10 +715,6 @@ def thumbnail_preview(target, source):
         raise UnusableThumbnail(f"thumbnail blob {source.blob} is not Ready")
 
     raw = target.read_blob(blob.name)
-    # Probe the declared size before any decode, the way `previews.py:181-198`
-    # does. `Image.DecompressionBombError` derives from `Exception`, not
-    # `OSError`. Pillow's decoders also raise `SyntaxError` and `ValueError`,
-    # so both handlers catch `Exception`
     try:
         with Image.open(io.BytesIO(raw)) as probe:
             width, height = probe.size
@@ -946,7 +873,6 @@ def _local_path_variants(url, host=""):
     """
     parsed = urlsplit(url or "")
     if parsed.netloc and parsed.netloc != host:
-        # §11: do not localize an unknown remote host.
         return set()
     if parsed.query:
         return set()
@@ -1009,7 +935,6 @@ def _references(parsed, slides):
         for element in elements:
             for key in MEDIA_KEYS:
                 found |= _strings(element.get(key))
-    # §12 rewrites a whole `background` scalar too, so it names media as well.
     return found | {row.background for row in slides if isinstance(row.background, str)}
 
 
@@ -1235,9 +1160,6 @@ def _rewrite_value(value, mapping, host=""):
         node = _resolve(value, mapping, host)
         if node is None:
             return value, False
-        # A keeper node takes its File's id, and that id is one of its own
-        # aliases. Rewriting a value onto itself changes nothing, and counting
-        # it would inflate `slide_elements_rewritten` on every repair run.
         return node, node != value
     changed = False
     if isinstance(value, dict):
