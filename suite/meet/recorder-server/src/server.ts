@@ -185,3 +185,5 @@ main().catch((error: unknown) => {
 	});
 	process.exitCode = 1;
 });
+
+// Source-only Docker cache benchmark.
