@@ -31,9 +31,15 @@ function ensureOrganizationRoot(): void {
 import frappe
 from suite.drive._core.roots import active_root_for, create_root
 frappe.init(site=${JSON.stringify(site)})
-frappe.connect()
 if not frappe.conf.allow_tests:
     raise RuntimeError('Organization fixture requires a test site')
+sqlite = frappe.conf.db_type == 'sqlite'
+if sqlite:
+    frappe.utils.set_request(method='POST')
+frappe.connect()
+if sqlite:
+    frappe.db.connect()
+    frappe.local.request = None
 frappe.set_user('Administrator')
 if not active_root_for(kind='Shared'):
     create_root(kind='Shared', title='Organization files')
