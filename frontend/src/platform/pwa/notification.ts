@@ -26,12 +26,20 @@ export function suitePush(message: unknown): PushPayload | null {
   }
 }
 
+const MAIL_BADGE = '/assets/suite/frontend/pwa/mail/badge-96.png'
+const CALENDAR_BADGE = '/assets/suite/frontend/pwa/calendar/badge-96.png'
+
+function badgeFor(link: string | null | undefined): string {
+  const path = link ? new URL(link, 'https://suite.invalid').pathname : ''
+  return path === '/calendar' || path.startsWith('/calendar/') ? CALENDAR_BADGE : MAIL_BADGE
+}
+
 export function pushNotification(
   payload: PushPayload,
 ): [title: string, options: NotificationOptions] {
   const options: NotificationOptions = {
     body: payload.data?.body || '',
-    badge: '/assets/suite/frontend/logo-96-96.png',
+    badge: badgeFor(payload.data?.click_action),
     data: { url: payload.data?.click_action || null },
   }
   if (payload.messageId) options.tag = payload.messageId
