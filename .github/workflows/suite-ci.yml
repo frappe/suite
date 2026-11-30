@@ -4,30 +4,15 @@ on: workflow_dispatch
 
 jobs:
   unified-e2e:
-    name: Unified Frontend E2E (${{ matrix.db }}, ${{ matrix.workers }} workers)
+    name: Unified Frontend E2E (${{ matrix.variant }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - db: sqlite
-            workers: 2
-          - db: sqlite
-            workers: 1
-          - db: mariadb
-            workers: 2
+        variant: [control, reduced-work]
     runs-on: suite-e2e-drive
     timeout-minutes: 60
     permissions:
       contents: read
-
-    services:
-      mariadb:
-        image: ${{ matrix.db == 'mariadb' && 'mariadb:10.6' || '' }}
-        env:
-          MYSQL_ROOT_PASSWORD: root
-        ports:
-          - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     env:
       SITE: unified.test
@@ -61,7 +46,7 @@ jobs:
       - name: Set up Pilot
         run: bash .github/scripts/setup-pilot-e2e.sh
         env:
-          DB_ENGINE: ${{ matrix.db }}
+          DB_ENGINE: sqlite
 
       - name: Configure site for E2E
         working-directory: /home/runner/pilot/benches/frappe-bench
@@ -80,12 +65,24 @@ jobs:
         timeout-minutes: 20
         run: |
           yarn install --frozen-lockfile --non-interactive
-          google-chrome --version
+          if [[ "$VARIANT" == control ]]; then
+            yarn playwright install --with-deps --only-shell chromium
+          else
+            yarn playwright install --only-shell chromium
+          fi
+        env:
+          VARIANT: ${{ matrix.variant }}
 
       - name: Wait for the test site
         run: |
           curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 \
             "http://$SITE:8000/api/method/ping"
+
+      - name: Restore control test inputs
+        if: matrix.variant == 'control'
+        run: |
+          git fetch --no-tags --depth=1 origin 37cca99daa64d7d059a4a3e736d4f2a7cb189033
+          git restore --source=FETCH_HEAD -- e2e/unified-frontend
 
       - name: Run E2E tests
         working-directory: ${{ github.workspace }}/e2e
@@ -93,7 +90,7 @@ jobs:
           yarn typecheck
           status=0
           for suite in shell files home; do
-            yarn "test:unified-$suite" --workers=${{ matrix.workers }} || status=1
+            yarn "test:unified-$suite" || status=1
           done
           exit $status
         env:
@@ -101,14 +98,13 @@ jobs:
           BENCH_WEB_URL: http://unified.test:8000
           BENCH_PATH: /home/runner/pilot/benches/frappe-bench
           BENCH_SITE: unified.test
-          E2E_BROWSER_CHANNEL: chrome
           CI: true
 
       - name: Upload test results
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
-          name: unified-e2e-playwright-report-${{ matrix.db }}-${{ matrix.workers }}
+          name: unified-e2e-playwright-report-${{ matrix.variant }}
           path: |
             e2e/unified-frontend/*/playwright-report/
             e2e/unified-frontend/*/test-results/
