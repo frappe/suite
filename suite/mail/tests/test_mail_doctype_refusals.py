@@ -72,8 +72,6 @@ class _Doctypes(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-        # What jmaplib said of a call it refused is noted in the log file, not shown to the user -
-        # nor put in the Error Log, where a refusal a user can run into is no error.
         patcher = mock.patch.object(suite_jmap.frappe, "logger")
         self.noted = patcher.start().return_value.info
         self.addCleanup(patcher.stop)
@@ -103,7 +101,6 @@ class ReadOnlyAccount(_Doctypes):
 
     def setUp(self) -> None:
         self.serve(_server(isReadOnly=True))
-        # What an update reads before it writes.
         script = {"id": "s1", "name": "bills", "blobId": "B1", "isActive": False}
         self.server.respond("SieveScript/get", {"state": "s", "list": [script], "notFound": []})
         self.server.respond("SieveScript/query", {"queryState": "q", "ids": [], "position": 0, "total": 0})
@@ -183,8 +180,6 @@ class UnofferedCall(_Doctypes):
         self.assertIn("Mailbox/set needs an accountId", self.note())
 
     def test_a_method_the_session_does_not_provide_says_so_plainly(self):
-        # jmaplib refuses the method where it is queued by name. No doctype queues one that
-        # way, so this is the refusal itself, put through what the doctypes put theirs through.
         self.serve(_server(urns=[CORE, "urn:ietf:params:jmap:mail"]))
         client = mailbox.get_account_client(ACCOUNT)
 
@@ -290,14 +285,12 @@ class PartlyRefused(_Doctypes):
             self.position({"updated": {"m3": None}, "notUpdated": refused})
 
     def test_a_neighbour_left_out_of_place_by_its_refusal_is_not_reported_as_the_order_asked_for(self):
-        # Making room renumbers m2, m1, m3 to 1000, 2000, 3000. Left at 201, m3 lists first.
         refused = {"m3": {"type": "forbidden", "description": "The mailbox cannot be moved."}}
 
         with self.assertRaisesRegex(frappe.ValidationError, "The mailbox cannot be moved."):
             self.position({"updated": {"m1": None, "m2": None}, "notUpdated": refused})
 
     def test_a_refused_neighbour_that_lists_where_it_would_have_is_only_logged(self):
-        # Left at 200, m2 still lists before m1 at 2000 and m3 at 3000.
         refused = {"m2": {"type": "forbidden", "description": "The mailbox cannot be moved."}}
 
         with mock.patch.object(mailbox, "log_mail_error") as logged:

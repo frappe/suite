@@ -1,7 +1,4 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-// An active filter outlines its range in green (Google-Sheets-style). It is
-// drawn on the canvas, under the selection, so the selection outline and the
-// active frame always show over it where they meet (ISSUES #106).
 import { describe, expect, it, vi } from 'vitest'
 
 import { COL_HEADER_H, COLORS, ROW_HEADER_W } from './constants.js'
@@ -15,7 +12,6 @@ type Rect = [number, number, number, number]
 function render(filterRect: CellBlock | null) {
   const ctx = createMockCtx()
   const strokes: { rect: Rect; colour: string; lineWidth: number }[] = []
-  // Leave out the repaint on the header edges' 1px strips (tested below).
   let strip = false
   ctx.rect = (_x: number, _y: number, w: number, h: number) => void (strip = w === 1 || h === 1)
   ctx.strokeRect = (...rect: Rect) => {
@@ -26,7 +22,6 @@ function render(filterRect: CellBlock | null) {
     cssH: 300,
     getValue: () => '',
     cells: {},
-    // B2:C4 selected, B2 active.
     sel: { r: 1, c: 1 },
     selEnd: { r: 3, c: 2 },
     selMode: 'cell',
@@ -44,7 +39,6 @@ function render(filterRect: CellBlock | null) {
 }
 
 describe('filter outline', () => {
-  // B2:E6: x 150 … 550, y 48 … 168 in the mock geometry.
   const FILTER: CellBlock = { r0: 1, c0: 1, r1: 5, c1: 4 }
 
   it('outlines the filter range 1px in green on its gridline pixels', () => {
@@ -66,9 +60,6 @@ describe('filter outline', () => {
   })
 })
 
-// The row and column headers' borders are painted after the cells, onto the
-// first gridline of column A and row 1. A filter or range that starts there
-// gets its outline painted again on those 1px strips, after the headers.
 describe('outlines on the sheet’s top and left edge', () => {
   type Op = { kind: 'path' | 'rect' | 'clip'; colour?: string; lineWidth?: number; rect?: Rect }
 
@@ -89,7 +80,6 @@ describe('outlines on the sheet’s top and left edge', () => {
       cssH: 300,
       getValue: () => '',
       cells: {},
-      // A1:B3 selected, A1 active.
       sel: { r: 0, c: 0 },
       selEnd,
       selMode: 'cell',
@@ -106,7 +96,6 @@ describe('outlines on the sheet’s top and left edge', () => {
     return out
   }
 
-  // What is painted after the last header border (a grey path stroke).
   function afterHeaders(list: Op[]) {
     const last = list
       .map((o) => o.kind === 'path' && o.colour === COLORS.gridLine)
@@ -121,15 +110,11 @@ describe('outlines on the sheet’s top and left edge', () => {
     expect(strips).toContainEqual([ROW_HEADER_W, COL_HEADER_H, 600 - ROW_HEADER_W, 1])
     const colours = late.filter((o) => o.kind === 'rect').map((o) => o.colour)
     expect(colours).toContain(COLORS.filterOutline)
-    // The filter goes under the range outline, which goes under the frame.
     expect(colours.indexOf(COLORS.filterOutline)).toBeLessThan(colours.indexOf(COLORS.selBorder))
     expect(late.filter((o) => o.kind === 'rect').at(-1)!.lineWidth).toBe(1.5)
   })
 })
 
-// The editor sets the filter range again after every paint (each paint bumps
-// its render counter). An unchanged range must not ask for another frame, or
-// the grid repaints forever.
 describe('setting the filter range', () => {
   function grid() {
     const canvas = document.createElement('canvas')

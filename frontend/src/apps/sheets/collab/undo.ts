@@ -1,32 +1,3 @@
-// Undo and redo for a collab tab: only this tab's own steps, never anyone
-// else's (COLLAB-DESIGN Oct 14, Q17).
-//
-//   glue.commit() ──localOrigin──▶ Y.Doc ──▶ Yjs UndoManager: one step per commit
-//   undo() ──▶ UndoManager writes the reverse into the doc ──▶ the glue applies
-//              it to IronCalc and the side stores, as it does a remote change
-//
-// A step is one glue.commit(): one user action. A commit that changed nothing
-// makes no step (ISSUES #11, #15).
-//
-// Refusals, checked before a step is undone or redone. A refused step is
-// dropped, so the next Ctrl+Z goes to the step before it:
-// - The step inserted a row, column or sheet, and another tab has put
-//   something there since (a value, format, comment, validation, row/col
-//   format, or a sheet rename). Undoing would delete their work. (Q17)
-// - Every cell the step changed has been changed again by another tab since.
-//   Yjs never overwrites their value, so the step would do nothing (and plain
-//   Yjs would quietly undo the step before it instead).
-// When only some of its cells were changed by another tab, the step is undone
-// for the rest and the result says 'partial'.
-//
-// Never undone: grown rows/cols (tail ids, schema.ts) and the `tails`
-// high-water marks. Growing a list moves nothing, and another tab may already
-// have typed in the grown rows; lowering a mark would hand a deleted tail
-// name out again.
-//
-// Each step remembers the selection the action was made with, by row/col id,
-// and undo/redo hand it back so the editor can select it (ISSUES #16).
-
 import * as Y from 'yjs'
 
 import type { Glue } from './glue'
@@ -42,24 +13,16 @@ import {
 export type { Selection }
 
 interface UndoResult {
-  /** Whether the doc changed. */
   done: boolean
-  /**
-   * 'edited': refused, someone else edited it since (the step is dropped).
-   * 'partial': undone, except the cells someone else edited since.
-   */
   refused?: 'edited' | 'partial'
-  /** Where the step was made, to select; null when it is gone (its row was deleted). */
   selection?: Selection | null
 }
 
 export interface Undo {
-  /** Undo this tab's last step. Commits an open action first and waits for the glue. */
   undo(): Promise<UndoResult>
   redo(): Promise<UndoResult>
   canUndo(): boolean
   canRedo(): boolean
-  /** Called whenever canUndo/canRedo may have changed (ISSUES #13). */
   onChange(cb: () => void): () => void
   stop(): void
 }
@@ -67,42 +30,29 @@ export interface Undo {
 export interface UndoOptions {
   doc: Y.Doc
   glue: Glue
-  /** The editor's selection when an action is committed. */
   getSelection?: () => Selection | null
-  /** Oldest steps are dropped beyond this many. */
   maxSteps?: number
 }
 
 const SELECTION = 'selection'
 
-// Yjs doesn't export these types by name.
 type StackItem = Y.UndoManager['undoStack'][number]
 type DeleteSet = StackItem['deletions']
-// A root map, read only for the latest entry of a key.
 type EntryMap = { _map: Map<string, Y.Item> }
 
-// Maps keyed by cell key (sheetId:rowId:colId).
 const CELL_MAPS = ['inputs', 'formats', 'comments', 'validations'] as const
-// Maps keyed by sheetId:rowId / sheetId:colId.
 const LINE_MAPS = ['rowFormats', 'colFormats'] as const
-// Maps whose items carry the sheet they belong to as `sheet`.
 const ITEM_MAPS = ['condFormats', 'slicers'] as const
 
-/** What one step did, read from its insertions and deletions. */
 interface Step {
-  /** Row/col ids it inserted (not grown), by sheet id. */
   lines: Map<string, Set<string>>
-  /** Sheet ids it added. */
   sheets: Set<string>
-  /** Whether it inserted or deleted anything in a list (rows, cols, sheets). */
   listChange: boolean
-  /** Map entries it wrote or deleted. */
   keys: { map: EntryMap; key: string }[]
 }
 
 export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOptions): Undo {
   const r = roots(doc)
-  // Everything but `meta` (schemaVersion) and `tails` (see the top).
   const scope = Object.entries(r)
     .filter(([name]) => name !== 'meta' && name !== 'tails')
     .map(([, type]) => type)
@@ -110,7 +60,7 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
 
   const um = new Y.UndoManager(scope, {
     trackedOrigins: new Set([glue.localOrigin]),
-    captureTimeout: 0, // one commit, one step
+    captureTimeout: 0,
     deleteFilter: (item) => !isGrowth(item),
   })
 
@@ -119,8 +69,6 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
     for (const cb of listeners) cb()
   }
 
-  // The selection a step being undone/redone was made with: it moves to the
-  // step Yjs creates on the other stack.
   let carry: SavedSelection | null | undefined
 
   um.on('stack-item-added', ({ stackItem, type }) => {
@@ -131,9 +79,6 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
   um.on('stack-item-popped', changed)
   um.on('stack-cleared', changed)
 
-  // ---- grown rows/cols ----
-
-  // The Y.Array of row/col ids an item sits in, with its sheet id, if any.
   function listOf(item: Y.Item): { sheetId: string; name: AxisName } | null {
     const parent = item.parent
     if (!(parent instanceof Y.Array)) return null
@@ -147,8 +92,6 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
   function isGrowth(item: Y.Item): boolean {
     return !!listOf(item) && item.content.getContent().every((id) => isTailId(String(id)))
   }
-
-  // ---- what a step did ----
 
   function readStep(stackItem: StackItem): Step {
     const step: Step = { lines: new Map(), sheets: new Set(), listChange: false, keys: [] }
@@ -176,8 +119,6 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
       if (!step.lines.has(list.sheetId)) step.lines.set(list.sheetId, new Set())
       for (const id of struct.content.getContent()) step.lines.get(list.sheetId)!.add(String(id))
     }
-    // Reading needs a transaction (Yjs may split items at the edges). It
-    // changes nothing, so neither the glue nor the UndoManager record it.
     doc.transact((tr) => {
       Y.iterateDeletedStructs(tr, stackItem.insertions, visit(true))
       Y.iterateDeletedStructs(tr, stackItem.deletions, visit(false))
@@ -188,13 +129,11 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
   const nameOfRoot = new Map<unknown, string>(Object.entries(r).map(([n, t]) => [t, n]))
   const rootName = (type: unknown) => nameOfRoot.get(type) ?? ''
 
-  // The entry a key holds now, if another tab wrote it.
   function byOther(map: EntryMap, key: string): boolean {
     const item = map._map.get(key)
     return !!item && !item.deleted && item.id.client !== doc.clientID
   }
 
-  // Whether another tab has put anything on a row, column or sheet the step inserted (Q17).
   function othersOnInserted(step: Step): boolean {
     if (!step.lines.size && !step.sheets.size) return false
     const onLine = (sheetId: string, id: string) =>
@@ -234,31 +173,19 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
     return false
   }
 
-  // Of the entries the step wrote or deleted, how many another tab has
-  // changed since. Yjs leaves those alone: undoing the step can't reach them.
   function changedByOthers(step: Step, deletions: DeleteSet): number {
     let n = 0
     for (const { map, key } of step.keys) {
       const item = map._map.get(key)
       if (!item) continue
-      // Alive: written by another tab? Deleted, and not by this step: every
-      // later step of this tab is undone already, so another tab deleted it.
-      // Yjs merges deleted entries written one after another into one item,
-      // whose last id is the latest value (ISSUES #119).
       if (item.deleted ? !Y.isDeleted(deletions, item.lastId) : item.id.client !== doc.clientID) n++
     }
     return n
   }
 
-  // ---- selection ----
-
-  // The selection a step is made with, by row/col id, so it follows rows other
-  // tabs insert or delete (selection.ts).
   const saveSelection = () => selectionToIds(doc, getSelection?.() ?? null)
   const resolveSelection = (saved: SavedSelection | null | undefined) =>
     selectionFromIds(doc, saved)
-
-  // ---- undo / redo ----
 
   let chain: Promise<unknown> = Promise.resolve()
 
@@ -269,8 +196,6 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
   }
 
   async function step(which: 'undo' | 'redo'): Promise<UndoResult> {
-    // An action still open becomes its own step first: undo's writes reach
-    // the glue directly, not through receive(), which would hold them.
     await glue.commit()
     await glue.settled()
     const stack = which === 'undo' ? um.undoStack : um.redoStack
@@ -288,9 +213,6 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
       changed()
       return { done: false, refused: 'edited' }
     }
-    // Yjs pops steps until one changes something; hide the older ones so one
-    // Ctrl+Z is never two steps. Yjs tells the listeners while they are
-    // hidden, so tell them again once they are back (ISSUES #119).
     const older = stack.splice(0, stack.length - 1)
     carry = saved
     let done: boolean
@@ -302,8 +224,6 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
       changed()
     }
     await glue.settled()
-    // A step can only come to nothing because another tab changed what it
-    // touched (this tab's later steps are undone already); it is gone.
     if (!done) return { done, refused: 'edited' }
     return {
       done,

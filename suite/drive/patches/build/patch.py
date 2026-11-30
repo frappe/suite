@@ -45,8 +45,6 @@ from suite.drive.patches.build.tree import convert_trees
 from suite.drive.patches.build.usage import recompute_usage
 from suite.drive.patches.database_marker import refuse_foreign_record, stamp_record
 
-# Two is what the adoption rule needs. The third is margin, and reaching it
-# means the content record disagrees with itself.
 CONTENT_PASSES = 3
 
 
@@ -73,13 +71,8 @@ def run_build(env, *, batch_size: int = BUILD_BATCH_SIZE) -> dict:
     refuse_foreign_record(env.state, markers)
     _refuse_record_without_target(env)
     stamp_record(env.state, markers)
-    # Step 6 checks the kept-rights plan again before it replays it. This
-    # refuses a plan left from another record, or one it cannot read, now.
     saved_kept_rights(env.state)
 
-    # Step 1 is the gate, and step 2 and 3 are the byte preparation. The
-    # gate runs inside `prepare_legacy_bytes`: it has to be the first thing
-    # that touches the bucket, before the backfill commits anything.
     prepare_legacy_bytes(env, batch_size=batch_size)
 
     plans = _convert_tree(env, batch_size=batch_size)
@@ -87,13 +80,9 @@ def run_build(env, *, batch_size: int = BUILD_BATCH_SIZE) -> dict:
     _convert_content(env, batch_size=batch_size)
 
     convert_settings(env, batch_size=batch_size)
-    # §14.2: the recompute is the last step that writes.
     recompute_usage(env, batch_size=batch_size)
 
     report, _path = produce_report(env)
-    # After the report, so the operator has §14.9's numbers even when this
-    # refuses. It raises while a reachable row has no node and nobody has
-    # accepted that in site config.
     report_skips(env)
     return report
 
@@ -136,8 +125,6 @@ def _convert_tree(env, *, batch_size: int):
 def _convert_grants(env, plans, *, batch_size: int):
     """Step 6."""
     grants = env.state.grants()
-    # `links_minted` and its write-ahead ledger are cumulative, so this
-    # clears the census and keeps the record of what was already published.
     grants.begin_run()
     env.state.put_grants(grants)
     convert_grants(env, grants, plans, batch_size=batch_size)
@@ -150,11 +137,6 @@ def _convert_content(env, *, batch_size: int):
     """Steps 7 to 10, with the second pass step 10's adoptions need."""
     convert_history_and_comments(env, batch_size=batch_size)
     content = convert_slides_and_templates(env, batch_size=batch_size)
-    # Step 9 reads `Drive Favourite`, `Drive Entity Log`, the activity log,
-    # the legacy routes, and the DAV tables. Every one of them keys on a
-    # `File` id, and step 10 adopts documents that have no `File` row, so
-    # nothing step 10 creates can change step 9's answer. It runs in the
-    # position §14.2 gives it.
     convert_records(env, batch_size=batch_size)
 
     for _ in range(CONTENT_PASSES):

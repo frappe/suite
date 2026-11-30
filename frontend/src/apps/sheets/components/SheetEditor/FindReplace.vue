@@ -41,20 +41,16 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = defineProps({
   sheet: { type: String, required: true },
-  // (query, sheet) => Promise<{ id, input }[]> — cells whose input contains query.
   find: { type: Function, required: true },
-  // (ids, sheet) => Promise<{cellId: input}> — fresh inputs for replacement and undo.
   read: { type: Function, required: true },
-  // (before, after, sheet) — write {cellId: input} replacements as one edit.
   write: { type: Function, required: true },
-  // (id) => boolean — true when a cell is protected and must not be rewritten.
   isProtected: { type: Function, default: null },
 })
 const emit = defineEmits(['close', 'navigateTo'])
 
 const findQuery = ref('')
 const replaceQuery = ref('')
-const matches = ref([]) // [{ id, input }] in reading order
+const matches = ref([])
 const matchIndex = ref(-1)
 const status = ref('')
 const panelRef = ref(null)
@@ -82,7 +78,6 @@ defineExpose({
   focusInput,
 })
 
-// Results and pending replacements belong to one sheet and query.
 let _search = 0
 onBeforeUnmount(() => _search++)
 
@@ -119,7 +114,6 @@ async function findNext() {
   emit('navigateTo', matches.value[matchIndex.value].id)
 }
 
-// The input with every case-insensitive occurrence of the query replaced.
 function _replaced(input) {
   const pattern = new RegExp(findQuery.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
   return input.replace(pattern, () => replaceQuery.value)
@@ -163,7 +157,7 @@ async function replaceAll() {
     const input = inputs[m.id] ?? ''
     if (!input.toLowerCase().includes(findQuery.value.toLowerCase())) continue
     if (props.isProtected?.(m.id)) {
-      skipped++ // leave protected cells untouched
+      skipped++
       continue
     }
     before[m.id] = input

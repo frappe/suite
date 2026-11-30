@@ -29,7 +29,6 @@ function setup({ sends = true, at = 4 } = {}) {
     appliedThrough: () => at,
     showsCaret: () => sends,
     peerAhead: (beyond: number) => ahead.push(beyond),
-    // The app reads a position as a caret only when it has both ends
     position: (raw: unknown) => {
       const { anchor, head } = raw ?? {}
       if (anchor && head) {
@@ -440,7 +439,6 @@ describe('collab presence', () => {
     presence.awareness.setLocalStateField('cursor', cursor)
     await vi.advanceTimersByTimeAsync(SEND_WAIT_MS)
     emitted.length = 0
-    // What the awareness does every 15 s so others don't drop the caret after 30 s
     async function renew() {
       presence.awareness.setLocalState(presence.awareness.getLocalState())
       await vi.advanceTimersByTimeAsync(RENEW_MS)

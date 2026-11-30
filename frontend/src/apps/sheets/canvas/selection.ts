@@ -1,14 +1,3 @@
-// The grid's selection: which cells are selected, and how it moves.
-//
-// A selection has an anchor (where it started, the active cell) and a head
-// (the opposite corner, which Shift+arrow and drag move). The mode says
-// whether whole columns, rows or the sheet are selected; in those modes the
-// range spans the full perpendicular axis whatever the corners say.
-//
-// The state itself lives in the ViewModel (core/view-model.ts); this module
-// is the logic over it. Rows and columns are 0-based here, like the rest of
-// canvas/. Painting, scrolling and notifying the host are the caller's job.
-
 import type { Cell, SelectionState, SelMode } from '../core/view-model.js'
 
 export type { Cell, SelMode }
@@ -22,11 +11,9 @@ export interface SelRange {
 }
 
 export interface SelectionOptions {
-  /** Keeps a cell inside the sheet (geometry.ts `clamp`). */
   clamp(r: number, c: number): Cell
   totalRows(): number
   totalCols(): number
-  /** The state to work on; a fresh one when omitted (tests). */
   state?: SelectionState
 }
 
@@ -34,13 +21,9 @@ export interface Selection {
   anchor: Cell
   head: Cell
   mode: SelMode
-  /** Normalised range: r0 <= r1, c0 <= c1, widened by the mode. */
   range(): SelRange
-  /** Restore a range (e.g. the one a right-click collapsed). */
   set(range: SelRange): void
-  /** Collapse to one cell. */
   moveTo(r: number, c: number): void
-  /** Move the head, keeping the anchor. */
   extendTo(r: number, c: number): void
 }
 
@@ -75,9 +58,6 @@ export function createSelection(o: SelectionOptions): Selection {
         r1 = Math.max(s.anchor.r, s.head.r)
       let c0 = Math.min(s.anchor.c, s.head.c),
         c1 = Math.max(s.anchor.c, s.head.c)
-      // Whole-row / column / sheet selections keep their anchor on the
-      // active cell; the mode, not the corners, defines the other axis.
-      // So a Shift+Space row still covers every column for copy/delete.
       if (s.mode === 'row' || s.mode === 'all') {
         c0 = 0
         c1 = o.totalCols() - 1
@@ -107,11 +87,6 @@ export function createSelection(o: SelectionOptions): Selection {
   return s
 }
 
-/**
- * Where Ctrl/Cmd+Arrow lands, as in Google Sheets: from a filled cell with a
- * filled neighbour, the end of that block; otherwise the next filled cell in
- * that direction; with none, the sheet edge.
- */
 export function jumpEdge(
   start: Cell,
   dr: number,

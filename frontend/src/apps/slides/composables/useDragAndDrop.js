@@ -3,8 +3,6 @@ import { ref } from 'vue'
 export const useDragAndDrop = () => {
   const isDragging = ref(false)
 
-  // total displacement from the press position (viewport px),
-  // flushed at most once per animation frame
   const positionDelta = ref({ left: 0, top: 0 })
 
   let startX = 0
@@ -41,8 +39,6 @@ export const useDragAndDrop = () => {
 
     if (!isDragging.value) return
 
-    // button was released outside the window — end the gesture so the
-    // pending offsets get committed instead of leaking into the next drag
     if (!e.buttons) return stopDragging(e)
 
     lastX = e.clientX
@@ -55,8 +51,6 @@ export const useDragAndDrop = () => {
     e.preventDefault()
     e.stopPropagation()
 
-    // flush movement still waiting on the next frame so the
-    // final position is exact
     if (frame) {
       cancelAnimationFrame(frame)
       flushDelta()

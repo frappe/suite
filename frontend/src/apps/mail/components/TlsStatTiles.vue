@@ -1,11 +1,9 @@
 <template>
-  <!-- Sessions, how many negotiated TLS, how many did not; the success rate alone carries a bar. -->
   <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
     <template v-if="tiles">
       <div v-for="tile in tiles" :key="tile.label" class="flex flex-col gap-1 rounded-4 border p-4">
         <span class="text-ink-gray-5 text-sm">{{ tile.label }}</span>
         <span class="text-ink-gray-9 text-xl font-semibold leading-7">{{ tile.value }}</span>
-        <!-- A bar or a note, never both; the bar takes the note's line so tiles stay level. -->
         <div v-if="tile.bar !== undefined" class="flex h-4 items-center">
           <div class="bg-surface-gray-3 h-1 w-full rounded-full">
             <div
@@ -37,7 +35,7 @@ import { formatRate, RATE_WARN_BELOW, share } from '@/apps/mail/utils/reports'
 import type { TlsTotals } from '@/apps/mail/utils/tls'
 import { DashboardTileSkeleton } from '@/platform/dashboard'
 
-const { totals } = defineProps<{ /** Absent while loading. */ totals?: TlsTotals }>()
+const { totals } = defineProps<{ totals?: TlsTotals }>()
 
 const tiles = computed(() => {
   if (!totals) return undefined
@@ -47,7 +45,6 @@ const tiles = computed(() => {
     {
       label: __('Sessions'),
       value: sessions.toLocaleString(),
-      // A single report has no count of its own; the list page's totals do.
       sub: reports ? __('{0} reports', [reports.toLocaleString()]) : '',
     },
     {

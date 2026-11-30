@@ -1,23 +1,18 @@
 import frappe
 from frappe.model.document import Document
 
-# Stable taxonomy of op_types — keep the list narrow so the UI can render
-# meaningful summaries without a per-op switch statement.  Add to this set
-# rather than inventing new values at the call site.
 VALID_OP_TYPES = {
-    # ── Lifecycle ─────────────────────────────────────────────────────
-    "create",  # initial save when a new Sheet is inserted
-    "save",  # subsequent save events advancing the head pointer
-    "restore",  # non-destructive restore of a snapshot
-    # ── User actions ───────────────────────────────────────────────────
-    "edit",  # single-cell typed edit
-    "paste",  # paste from clipboard (internal or external)
-    "fill",  # drag-fill / fill series
-    "import",  # CSV/XLSX import
-    "find-replace",  # bulk find & replace
-    "delete",  # delete row(s) / col(s)
-    "insert",  # insert row(s) / col(s)
-    "format",  # formatting (excluded from cell-history per spec)
+    "create",
+    "save",
+    "restore",
+    "edit",
+    "paste",
+    "fill",
+    "import",
+    "find-replace",
+    "delete",
+    "insert",
+    "format",
     "sort",
     "filter",
     "merge",
@@ -26,12 +21,12 @@ VALID_OP_TYPES = {
     "freeze",
     "hide",
     "unhide",
-    "sheet",  # add/rename/delete/duplicate/reorder sheets
+    "sheet",
     "validation",
     "comment",
     "cond-format",
-    "chart",  # chart add / edit / move / resize / delete
-    "ai_assist",  # cells written by an accepted AI Assist action plan
+    "chart",
+    "ai_assist",
 }
 
 

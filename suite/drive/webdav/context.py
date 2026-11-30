@@ -62,8 +62,6 @@ class StreamingBody(BodySource):
 
 
 def build_body_source(request: Request) -> BodySource:
-    # make_form_dict caches raw bytes on the request; its absence means the
-    # streaming hook claimed this path and the stream is still consumable.
     cached = getattr(request, "_cached_data", None)
     if cached is not None:
         return BufferedBody(cached)
@@ -73,13 +71,13 @@ def build_body_source(request: Request) -> BodySource:
 @dataclass
 class DavContext:
     request: Request
-    user: str  # canonical authenticated user, never Guest
-    segments: list[str]  # decoded path below /dav; [] = the Personal Root itself
+    user: str
+    segments: list[str]
     had_trailing_slash: bool
-    depth: str | None  # "0" | "1" | "infinity" | None (verb applies its RFC default)
+    depth: str | None
     overwrite: bool
     body: BodySource
-    path: Any = None  # ResolvedPath, filled by the dispatcher once resolved
+    path: Any = None
     extras: dict = field(default_factory=dict)
 
     @cached_property
@@ -129,7 +127,6 @@ def validate_segments(segments: list[str]) -> list[str]:
 
 
 def _decode_segments(path: str) -> list[str]:
-    # werkzeug has already percent-decoded request.path exactly once (UTF-8)
     remainder = path[len(DAV_PREFIX) :]
     return validate_segments([segment for segment in remainder.split("/") if segment])
 

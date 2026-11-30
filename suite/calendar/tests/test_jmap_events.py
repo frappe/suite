@@ -31,7 +31,6 @@ EVENT = "id-series"
 OCCURRENCE = "2026-10-05T09:00:00"
 OTHER_OCCURRENCE = "2026-10-12T09:00:00"
 ANSWER = "participants/p1/participationStatus"
-# Where each series' window opens: a period back from now, so further back the rarer it runs.
 WINDOWS = {"uid-daily": "2026-10-01T10:00:00Z", "uid-weekly": "2026-09-24T10:00:00Z"}
 HORIZON = "2028-10-02T10:00:00Z"
 
@@ -71,7 +70,6 @@ class QueryAround(JMAPEventsTestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        # "e2" is under way: it answers as still to come and as already begun.
         self.found(lambda args: ["e2", "e3"] if _edge(args) == {"after": NOW} else ["e2", "e1"])
 
     def test_both_halves_travel_in_one_request(self):
@@ -165,7 +163,6 @@ class OccurrencesFrom(JMAPEventsTestCase):
 
         occurrences = self.occurrences({**WINDOWS, "uid-yearly": "2025-10-01T10:00:00Z"})
 
-        # The series asked before the refused one, and the one asked after it, both answer.
         self.assertEqual(
             occurrences,
             {
@@ -208,7 +205,6 @@ class QueryArguments(JMAPEventsTestCase):
 
 class GetEvents(JMAPEventsTestCase):
     def test_asking_for_no_ids_asks_the_server_nothing(self):
-        # `ids: []` must not turn into "every event", nor cost a round trip to learn nothing.
         self.assertEqual(jmap_events.get_events(self.client, []), [])
         self.assertEqual(self.server.requests, [])
 
@@ -242,7 +238,6 @@ class OverridePatches(JMAPEventsTestCase):
     def test_removing_overrides_sends_a_null_for_each_occurrence(self):
         jmap_events.remove_overrides(self.client, EVENT, [OCCURRENCE, OTHER_OCCURRENCE])
 
-        # The key present and null is what removes it; a key left out would remove nothing.
         self.assertEqual(
             self.patch(),
             {f"recurrenceOverrides/{OCCURRENCE}": None, f"recurrenceOverrides/{OTHER_OCCURRENCE}": None},

@@ -1,4 +1,3 @@
-/** Owns MediaStream attachment and playback recovery for Meet media elements. */
 import { selectedSpeakerId } from '../../data/mediaPreferences'
 
 type MediaAttachmentRole =
@@ -50,9 +49,7 @@ const LOCAL_PREVIEW_ID = 'local'
 const attachmentKey = (role: MediaAttachmentRole, id: string) => `${role}:${id}`
 
 export class VideoElementManager implements MediaAttachmentFacade {
-  /** Kept public for recorder compatibility and diagnostics. */
   videoElements = new Map<string, HTMLVideoElement>()
-  /** Kept public for existing diagnostics. Sink routing belongs to this manager. */
   audioElements = new Map<string, HTMLAudioElement>()
   deferredAttachments = new Map<string, DeferredAttachment>()
 
@@ -78,7 +75,6 @@ export class VideoElementManager implements MediaAttachmentFacade {
     )
   }
 
-  /** Legacy remote-video facade used by the recorder and existing tile callers. */
   registerVideoElement(participantId: string, element: HTMLElement): void {
     if (!(element instanceof HTMLVideoElement)) throw new Error('Expected a video element')
     this.registerRemoteVideoElement(participantId, element)
@@ -187,7 +183,6 @@ export class VideoElementManager implements MediaAttachmentFacade {
     return this.playElement(element, participantId)
   }
 
-  /** Retries every registered role after browser lifecycle resume. */
   async retryPlayback(): Promise<void> {
     const registered = new Map<HTMLMediaElement, string>()
     for (const attachment of this.attachments.values()) {

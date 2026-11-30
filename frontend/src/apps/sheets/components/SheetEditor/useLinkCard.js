@@ -1,17 +1,3 @@
-// The link hover card: a Google-style preview card over a linked cell.
-// Extracted from SheetEditor/index.vue. The card itself is LinkPreviewCard.vue.
-//
-// Usage:
-//   const { linkCard, onLinkHover, onLinkCardEnter, ... } = useLinkCard({
-//     formats, currentSheet, activeCell, formulaValue, readOnly, gridWrapRef,
-//     getGrid, inputAt, readInput, writeInputs, cellBlocked, cellSilentlyProtected,
-//     recordFormatOp, pushEditOp, refreshActiveFormat, syncFlags, markDirty,
-//     openHyperlinkDialog })
-//
-// Favicon/title/description come from the server (see
-// suite/sheets/link_preview.py), plus copy / edit / unlink actions and the
-// "Replace URL with its title?" offer for auto-linked cells.
-
 import { reactive } from 'vue'
 
 import { isAutoLinkText } from '../../engine/links.js'
@@ -44,17 +30,12 @@ export function useLinkCard({
     c: 0,
     url: '',
     anchor: null,
-    // { x, y } canvas-local px
     preview: {},
-    // { loading, error, title, description, favicon, host }
     offerReplace: false,
   })
   let _linkShowTimer = null
   let _linkHideTimer = null
 
-  // Canvas feed — fires once on entering/leaving a linked cell. Short delays on
-  // both edges so the card neither flickers during a sweep across links nor
-  // vanishes while the pointer travels from the cell into the card.
   function onLinkHover(info) {
     if (info) {
       clearTimeout(_linkHideTimer)
@@ -108,7 +89,6 @@ export function useLinkCard({
     })
     if (!isHttp) return
     fetchLinkPreview(info.url).then((res) => {
-      // Pointer may have moved on — only fill the card still showing this URL.
       if (!linkCard.open || linkCard.url !== info.url) return
       linkCard.preview = {
         ...res,
@@ -126,7 +106,7 @@ export function useLinkCard({
   }
   function editLinkCardCell() {
     linkCard.open = false
-    getGrid()?.moveTo?.(linkCard.r, linkCard.c) // onSelect syncs activeCell
+    getGrid()?.moveTo?.(linkCard.r, linkCard.c)
     openHyperlinkDialog()
   }
   function unlinkLinkCardCell() {

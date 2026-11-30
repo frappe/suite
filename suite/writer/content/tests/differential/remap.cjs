@@ -1,6 +1,3 @@
-// Media remap differential: Yjs must read a remapped compaction exactly as the source with the map applied
-// Usage: node remap.cjs generate <seed> <trials> <out.json>, then python remap.py <in.json> <out.json>,
-// then node remap.cjs judge <remapped.json>, which exits 1 on any disagreement
 const path = require('path')
 const fs = require('fs')
 const Yjs = require(path.resolve(__dirname, '../../../../../node_modules/yjs'))
@@ -13,7 +10,6 @@ function embed(id) {
   return `/api/method/suite.writer.api.embed.get?id=${id}`
 }
 
-// The rule Writer applies, written again here so the judge does not share code with the server
 function remapMatch(match, id) {
   if (!(id in MAP)) {
     return match
@@ -262,7 +258,6 @@ function serializeInsert(insert, change) {
   return mapValues(insert, change)
 }
 
-// Values go through `change`; text, element names and keys never do
 function serialize(node, change) {
   if (node instanceof Yjs.XmlText) {
     return node.toDelta().map((delta) => ({

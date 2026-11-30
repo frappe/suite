@@ -4,7 +4,6 @@ import { createApp, nextTick } from 'vue'
 import { useListSelection } from '@/apps/mail/composables/useListSelection'
 import { useMobileSelection } from '@/apps/mail/utils/composables'
 
-// A phone, where ticking mail turns the bottom bar into the selection bar.
 vi.mock('@/apps/mail/utils/composables', async (original) => {
   const { ref } = await import('vue')
   const real = await original<typeof import('@/apps/mail/utils/composables')>()

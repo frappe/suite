@@ -3,17 +3,12 @@ import { h } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-/**
- * Something the server wants the reader told about now, as it publishes it over the socket: the same
- * title and line the device push carries, and the in-app path to what it is about.
- */
 export interface Reminder {
   title: string
   body: string
   path: string
 }
 
-/** The in-app affordance, with an Open action. `open` takes the reader to the path. */
 export function showReminderToast(reminder: Reminder, open: (path: string) => void): void {
   toast.message(reminder.title, {
     icon: () => h('span', { class: 'lucide-bell size-4' }),
@@ -23,10 +18,20 @@ export function showReminderToast(reminder: Reminder, open: (path: string) => vo
   })
 }
 
-/**
- * The notification the OS manages — Do Not Disturb, stacking, and (via the tag) deduping across open
- * tabs. Shown only if the reader has allowed them.
- */
+const pushReaches = async () => {
+  const registration = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
+  return !!(await registration?.pushManager?.getSubscription().catch(() => null))
+}
+
+export async function showReminder(
+  reminder: Reminder,
+  open: (path: string) => void,
+  icon: string,
+): Promise<void> {
+  showReminderToast(reminder, open)
+  if (!(await pushReaches())) showSystemReminder(reminder, open, icon)
+}
+
 export function showSystemReminder(
   reminder: Reminder,
   open: (path: string) => void,

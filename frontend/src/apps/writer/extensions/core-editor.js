@@ -2,9 +2,6 @@ import { Slice } from '@tiptap/pm/model'
 import { Plugin } from '@tiptap/pm/state'
 import { Extension } from '@tiptap/vue-3'
 
-// Custom extension bundling an override of removeEmptyTextStyle (tabs strip
-// all marks otherwise) and a copy transformer that unwraps single-tab
-// selections.
 export const CoreEditorExtension = Extension.create({
   addCommands() {
     return {

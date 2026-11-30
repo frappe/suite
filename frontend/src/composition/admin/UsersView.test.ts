@@ -26,7 +26,6 @@ vi.mock('frappe-ui', async () => ({
 vi.mock('@/platform/area-sidebar', () => ({ openAreaSidebar: vi.fn() }))
 
 vi.hoisted(() => {
-  // The instance answers at once; the directory itself stays loading.
   globalThis.fetch = async (url: RequestInfo | URL) => {
     if (new URL(String(url), 'http://suite.test').pathname !== '/api/suite/storage')
       return new Promise<Response>(() => {})
@@ -68,7 +67,6 @@ it('keeps the Users header on screen while the local directory loads', async () 
   document.body.append(root)
   const app = createApp(UsersView).use(router).use(translationPlugin)
   app.mount(root)
-  // Each observer callback sees the DOM as the next painted frame would.
   const framesWithoutHeader: string[] = []
   const observer = new MutationObserver(() => {
     if (!root.querySelector('header')?.textContent?.includes('Users'))
@@ -81,7 +79,6 @@ it('keeps the Users header on screen while the local directory loads', async () 
     root.remove()
   }
 
-  // "Invite users" belongs to the local directory, so it has replaced the loading view.
   await vi.waitFor(() => expect(root.textContent).toContain('Invite users'), {
     timeout: 3000,
   })

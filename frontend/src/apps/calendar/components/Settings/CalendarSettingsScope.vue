@@ -1,8 +1,3 @@
-<!--
-  Gives a Calendar settings tab the injections CalendarLayout gives Calendar
-  pages, so the tab also works in the Suite Settings dialog outside Calendar.
-  The tab renders once the user info is in.
--->
 <template>
   <slot v-if="userResource.data" />
   <div

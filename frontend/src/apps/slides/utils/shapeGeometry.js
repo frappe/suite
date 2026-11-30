@@ -2,7 +2,6 @@ const POLYGON_SIDES = { diamond: 4, triangle: 3, pentagon: 5 }
 
 export const isPolygonShape = (shapeType) => shapeType in POLYGON_SIDES
 
-// regular polygon filling width × height from the top, inset by half the stroke
 export const getPolygonVertices = (shapeType, width, height, strokeInset = 0) => {
   const sides = POLYGON_SIDES[shapeType]
   if (!sides) return []
@@ -23,7 +22,6 @@ export const getPolygonVertices = (shapeType, width, height, strokeInset = 0) =>
   return unitVertices.map((v) => ({ x: scaleX(v.x), y: scaleY(v.y) }))
 }
 
-// the top shifts with the stroke so the visible line stays put
 export const setStrokeWidthInPlace = (element, value) => {
   if (element.shapeType === 'line' && !element.points) {
     element.top += (element.strokeWidth - value) / 2

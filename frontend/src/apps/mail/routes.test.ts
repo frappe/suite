@@ -4,13 +4,10 @@ import { createMemoryHistory, createRouter, type RouteLocation, type Router } fr
 import { routes as adminRoutes } from './adminRoutes'
 import { routes } from './routes'
 
-// routes.ts imports Mail's runtime, which installs the mail guard on the whole suite router,
-// for its side effect. It does not affect route matching.
 vi.mock('@/apps/mail/runtime', () => ({}))
 
 const Stub = { render: () => null }
 
-/** Mirror src/router/index.ts: the mail module is mounted as children of '/mail'. */
 const makeRouter = () =>
   createRouter({
     history: createMemoryHistory(),
@@ -20,7 +17,6 @@ const makeRouter = () =>
     ],
   })
 
-/** resolve() never follows `redirect`; hop once so assertions see the landing route. */
 const resolveFollowingRedirect = (router: Router, to: string): RouteLocation => {
   const resolved = router.resolve(to)
   const redirect = resolved.matched.at(-1)?.redirect
@@ -29,9 +25,6 @@ const resolveFollowingRedirect = (router: Router, to: string): RouteLocation => 
 }
 
 describe('mail route matching', () => {
-  // Regression: the LoginLayout wrapper restored in #281 sits at path '' — the same
-  // full path as the root shortcut — and, registered first, won the matcher tie.
-  // Bare /mail then rendered an empty login card instead of redirecting to the inbox.
   it('bare /mail lands on the root shortcut', () => {
     const landed = resolveFollowingRedirect(makeRouter(), '/mail')
     expect(String(landed.name)).toBe('mail-root-shortcut')
@@ -46,7 +39,6 @@ describe('mail route matching', () => {
       '/mail/mime-message/m1',
     ])
       expect(router.resolve(path).meta.frame, path).toBe('none')
-    // The authed pages take their frame from the Mail area group.
     expect(router.resolve('/mail/account/a/mailbox/inbox').meta.frame).toBeUndefined()
   })
 

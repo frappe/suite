@@ -3,14 +3,6 @@ import { resolve } from "node:path";
 import { DEMO_URL, SETUP_URL } from "./demo";
 import { VIEWPORT } from "./scene";
 
-/**
- * Captures every Suite UI state as a screenshot, walking the machines under
- * `flows/`. Not a test suite: one run per flow, no retries, one browser.
- *
- * Needs the same `suite.drive.e2e_api` server as `drive-backed-apps`: set
- * `BASE_URL`, `E2E_TEST_API_URL` (a `DEV_SERVER=1` frappe serve on another
- * port) and `E2E_BENCH_PATH` (the bench that serves the site).
- */
 const baseURL = process.env.BASE_URL ?? "http://dev-suite-drive-ui-states.localhost:8021";
 const defaultTestApiUrl = new URL(baseURL);
 defaultTestApiUrl.port = "8095";
@@ -25,7 +17,6 @@ export default defineConfig({
 	testDir: __dirname,
 	testMatch: /capture\.spec\.ts/,
 	outputDir: resolve(__dirname, ".runs"),
-	// One spec file without fullyParallel: flows run one after another, since they share the users' Trash and Recent.
 	fullyParallel: false,
 	retries: 0,
 	workers: 1,
@@ -49,7 +40,6 @@ export default defineConfig({
 		timeout: 120_000,
 		gracefulShutdown: { signal: "SIGTERM" as const, timeout: 5_000 },
 	},
-	// Provisions this run's users into `.state/`. Playwright runs the teardown, which removes them, even when the setup failed.
 	globalSetup: "./global-setup.ts",
 	globalTeardown: "./global-teardown.ts",
 });

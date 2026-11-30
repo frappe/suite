@@ -10,7 +10,6 @@ import { previewEditor } from '@/apps/writer/utils/preview-editor'
 import type { RecoveryCopy } from './copies'
 import UnpostedComments from './UnpostedComments.vue'
 
-/** A recovery copy, read-only in Writer's typography, under the document's unposted comments. It is never merged into the document. */
 const props = defineProps<{ copy: RecoveryCopy; settings: LayoutSettings }>()
 
 const media = inject(DOCUMENT_MEDIA, null)

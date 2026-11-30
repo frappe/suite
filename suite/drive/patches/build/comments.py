@@ -19,8 +19,6 @@ from suite.drive.patches.build.state import LegacyComment
 
 MAX_LINK_CHARS = 140
 
-# Every column `_bulk` writes, so a rerun validates the whole row rather than
-# blessing one whose primary key happens to exist (plan §13).
 THREAD_FIELDS = (
     "name",
     "node",
@@ -51,7 +49,6 @@ COMMENT_FIELDS = (
     "docstatus",
     "idx",
 )
-# Mentions follow the User table, which can change between a killed pass and its rerun
 RERUN_COMMENT_FIELDS = tuple(field for field in COMMENT_FIELDS if field != "mentions")
 
 
@@ -83,9 +80,6 @@ def port_legacy_comments(env, content, *, batch_size: int) -> None:
     and left where it is: Build removes nothing (`tests/test_dormancy.py`).
     """
     target = env.content_target
-    # A row Build rewrote never looks legacy again, so the two rewrite
-    # counters are cumulative across passes. A row it could not place stays
-    # legacy and every sweep sees it, so this census is taken fresh.
     content.legacy_comments_unported = 0
     content.legacy_comment_rows = []
     after = ""
@@ -95,12 +89,7 @@ def port_legacy_comments(env, content, *, batch_size: int) -> None:
             return
         for row in rows:
             _port_legacy(env, content, row, batch_size)
-        # Per page, as the document loop does per document: `_write_thread`
-        # has committed these rows, so a kill here must not lose the count
-        # of rows no later sweep can recognise.
         env.state.put_content(content)
-        # Keyset, not offset: a ported row leaves the legacy set, and a row
-        # left where it is would otherwise be read forever.
         after = rows[-1]["name"]
         if len(rows) < batch_size:
             return
@@ -169,29 +158,17 @@ def _writer_threads(env, document, node: str) -> list[tuple[dict, list[dict]]]:
     if not isinstance(values, dict):
         raise InvalidLegacyContent("Writer comments root is not a map")
     plans = []
-    # Lazy: a document whose entries all carry a complete author and stamp
-    # never needs a fallback, and refusing it for an incomplete container
-    # stamp it never reads would drop comments the source can express.
     fallback = _lazy(lambda: known_fallback(_container_fallback(document), env.content.user_name))
     timezone = env.content.site_timezone()
-    # `to_py()` hands back the yrs map order, and yrs hashes with a seed
-    # that changes per process. Sorted keys give one thread order, so an
-    # interrupted run resumes over the same threads it stopped inside.
     for key, value in sorted(values.items(), key=lambda item: str(item[0])):
         if not isinstance(value, dict) or value.get("id") != key:
             raise InvalidLegacyContent("Writer comment map key and id disagree")
-        # 140 is the `name` bound and it is the tighter of the two: the same id
-        # is also the thread anchor, whose column takes 255.
         if not isinstance(key, str) or not key or len(key) > 140:
             raise InvalidLegacyContent("Writer comment id does not fit the target")
         replies = value.get("replies") or []
         if not isinstance(replies, list):
             raise InvalidLegacyContent("Writer comment replies are not a list")
         entries = [value, *replies]
-        # `identity` is read off the entry below, so the shape check cannot wait
-        # for `comment_entry`: a string reply would raise `AttributeError`, which
-        # `history.py` does not catch, and one malformed reply would end the run
-        # with a traceback instead of a recorded refusal.
         if any(not isinstance(entry, dict) for entry in entries):
             raise InvalidLegacyContent("Writer comment or reply is not an object")
         normalized = [
@@ -243,10 +220,6 @@ def _sheet_threads(env, document, node: str) -> list[tuple[dict, list[dict]]]:
             if isinstance(raw_thread, str):
                 if not raw_thread.strip():
                     raise InvalidLegacyContent("Sheet legacy comment is blank")
-                # §9: the creation of a legacy string is `Sheet.modified`. The
-                # op-log stamp `_sheet_fallback` finds is the *resolution*
-                # fallback, and a resolved-at from an old head op would date the
-                # comment years before the sheet last changed.
                 entries = [
                     {
                         "id": derived_name("drive-sheet-comment/1", thread_id, 0),
@@ -299,9 +272,6 @@ def entry_author(value: dict, source_author: object, name_key: str | None) -> tu
     """Answer a comment entry's author, Guest when it names none, and its author name."""
     author = source_author if isinstance(source_author, str) and source_author else "Guest"
     if len(author) > MAX_LINK_CHARS:
-        # `Drive Comment.author` is `varchar(140)`. Over it, MariaDB raises
-        # error 1406, which is neither `InvalidLegacyContent` nor
-        # `ValueError`, so it would escape and repeat on every rerun
         raise InvalidLegacyContent("comment author exceeds the target Link column")
 
     author_name = None
@@ -447,11 +417,6 @@ def _write_thread(env, planned, comments, batch_size) -> int:
     target = env.content_target
     stored_thread = target.thread_names((planned["name"],)).get(planned["name"])
     stored_comments = target.comment_names(tuple(row["name"] for row in comments))
-    # `new_writer.py:34` named each child row after the Yjs entry it came
-    # from, so a stored row under a planned id is this comment as the old
-    # Drive held it. The Yjs entry is the only side that carries the author,
-    # the thread, and the resolution, so it supersedes the row rather than
-    # being refused by it.
     legacy = [row for row in comments if _is_legacy(stored_comments.get(row["name"]))]
     superseded = {row["name"] for row in legacy}
     if stored_thread:
@@ -467,9 +432,6 @@ def _write_thread(env, planned, comments, batch_size) -> int:
         target.write_thread(planned, first)
         target.commit()
         fresh = fresh[len(first) :]
-    # After the thread, never before: a rewritten row stops looking legacy,
-    # so a run killed between the two would leave a comment whose thread no
-    # later pass knows to write.
     if legacy:
         target.replace_comments(legacy)
         target.commit()
@@ -544,16 +506,9 @@ def _rename_ids_another_node_holds(env, content, document, node: str, plans) -> 
             thread["name"] = _renamed_id(node, thread["name"])
             threads_renamed += 1
         for row in comments:
-            # After the thread, always: a renamed thread renames the link
-            # every one of its comments carries, and the stored comparison
-            # below is against the name this run will really write.
             row["thread"] = thread["name"]
             stored = stored_comments.get(row["name"])
             if not stored or _is_legacy(stored):
-                # A legacy `Drive File.comments` row carries no `thread`.
-                # It is this comment as the old Drive held it, not another
-                # node's claim on the id, and `_write_thread` completes it
-                # where it stands.
                 continue
             if (stored.get("node"), stored.get("thread")) == (node, row["thread"]):
                 continue

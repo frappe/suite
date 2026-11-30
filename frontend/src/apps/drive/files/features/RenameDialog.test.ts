@@ -71,11 +71,9 @@ async function openRename(node: DriveNode) {
   return { input, open, renamed }
 }
 
-/** The text the field has selected. */
 const selected = (input: HTMLInputElement) =>
   input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0)
 
-/** Focus leaves the field and comes back, as when a closing menu refocuses its trigger and the dialog takes focus back. */
 async function refocus(input: HTMLInputElement) {
   input.blur()
   input.focus()
@@ -88,7 +86,6 @@ describe('Rename dialog', () => {
     const { input } = await openRename(report)
     expect(selected(input)).toBe('Quarterly report')
 
-    // However late the menu hands focus back.
     await new Promise((resolve) => setTimeout(resolve, 300))
     await refocus(input)
     expect(selected(input)).toBe('Quarterly report')

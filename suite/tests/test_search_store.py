@@ -69,9 +69,6 @@ class UnboundedFetch(unittest.TestCase):
         self.assertEqual(len(hits), 6000)
 
     def test_the_refetch_reads_the_searcher_that_reported_the_count(self):
-        # The whole point of doing this here rather than by calling search twice: a second reading
-        # of the index could have grown, leaving the fetch short of its own count — the truncation
-        # an unbounded fetch exists to avoid.
         _hits, _searcher, index = self.search([(1.0, n) for n in range(6000)])
 
         self.assertEqual(index.searcher.call_count, 1)
@@ -119,8 +116,6 @@ class SearchPhrasePrefix(unittest.TestCase):
         return query
 
     def test_terms_are_searched_for_as_a_phrase_not_scattered(self):
-        # The contract the name promises, and the reason this isn't a forward to search_prefix:
-        # a phrase query matches "Jane Doe" but not "Jane Ann Doe" or "Doe Jane".
         self.assertIn("PhrasePrefixQuery", repr(self.search(["jane", "d"])))
 
     def test_blank_terms_search_for_nothing(self):
@@ -176,8 +171,6 @@ class MergeOnUpsert(unittest.TestCase):
         self.assertEqual(ids, ["jane@example.com", "john@example.com"])
 
     def test_the_lookup_reads_an_index_reloaded_first(self):
-        # Another worker may have committed since this index was opened; merging onto a stale view
-        # of its documents would drop whatever it carried forward.
         _store, index, _written = self.index([{"id": "jane@example.com"}])
 
         self.assertEqual(index.reload.call_count, 1)
@@ -191,8 +184,6 @@ class MergeOnUpsert(unittest.TestCase):
         self.assertEqual(written, [{"id": "jane@example.com"}])
 
     def test_a_batch_holding_one_id_twice_merges_it_onto_itself(self):
-        # Both would otherwise merge against the same indexed document and the second would
-        # overwrite the first, losing whatever it carried forward.
         _store, _index, written = self.index([{"id": "jane@example.com"}, {"id": "jane@example.com"}])
 
         self.assertEqual(
@@ -249,8 +240,6 @@ class ExistingDocuments(unittest.TestCase):
         searcher.search.assert_not_called()
 
     def test_a_large_batch_is_looked_up_in_chunks(self):
-        # One query per chunk, so upserting thousands of documents doesn't build one boolean query
-        # with thousands of clauses in it.
         ids = [f"user{n}@example.com" for n in range(UPSERT_LOOKUP_CHUNK + 1)]
         _found, searcher = self.lookup(ids)
 

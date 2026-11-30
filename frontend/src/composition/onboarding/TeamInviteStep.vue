@@ -1,9 +1,3 @@
-<!--
-  Invite teammates on Suite Cloud. The invitation goes to a personal email, and
-  each person gets a business mailbox, named after that email until the Admin
-  changes it, on the domain the Admin picks (the supplied one by default).
-  Everyone joins as a Normal User; Admins are added from Admin → Users.
--->
 <script setup lang="ts">
 import { Button, ErrorMessage, Select, TextInput } from 'frappe-ui'
 import { computed, reactive, watch } from 'vue'
@@ -18,7 +12,6 @@ const emit = defineEmits<{ sent: [count: number] }>()
 interface Row {
   contact: string
   mailbox: string
-  /** True once the Admin edits the mailbox, so it stops following the email. */
   edited: boolean
   domain: string
   error: string
@@ -35,7 +28,6 @@ const emptyRow = (): Row => ({
 const rows = reactive<Row[]>([emptyRow()])
 const invite = useMutation(api.mail.admin.members.create, { silent: true })
 
-// The mailbox follows the email until edited, and a filled last row grows an empty one.
 watch(
   () => rows.map((row) => row.contact),
   () => {
@@ -53,7 +45,6 @@ function remove(index: number): void {
   if (!rows.length) rows.push(emptyRow())
 }
 
-/** Sends every filled row. Rows that fail stay, with their reason, and the rest are cleared. */
 async function submit(): Promise<void> {
   let sent = 0
   for (const row of ready.value) {

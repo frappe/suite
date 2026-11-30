@@ -1,15 +1,3 @@
-// Saved sheets must keep opening. Every sheet's body in sheets_data is
-// IronCalc's own bytes (workbook.toBytes(), core/snapshot-codec.ts), and
-// IronCalc's byte format is not versioned: 0.9.0 cannot read bytes saved by
-// 0.8.4 ("Error parsing workbook: bitcode error"). An IronCalc bump that
-// breaks reading saved bodies would break every existing sheet, so this test
-// opens a body saved by IronCalc 0.9.0 with the installed IronCalc and checks
-// that inputs, values, names, styles and sizes come back.
-//
-// The fixture is frozen: it stands for bodies already saved in sites. Never
-// regenerate it with a newer IronCalc (the generator refuses). To rebuild it
-// on 0.9.0: SHEETS_WRITE_SAVED_BODY=1 npx vitest run saved-body
-
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -37,7 +25,6 @@ const cmd = (type, payload) => ({ id: `c${seq++}`, actor: 'test', ts: seq, type,
 const input = (sheet, row, col, value) =>
   cmd(CommandTypes.setInput, { sheet, row, col, input: value })
 
-// What the fixture was built from: the kinds of content a saved sheet holds.
 const BUILD = [
   cmd(CommandTypes.addSheet, { name: 'Data' }),
   cmd(CommandTypes.addSheet, { name: ODD }),
@@ -93,7 +80,6 @@ const BUILD = [
   cmd(CommandTypes.setFrozen, { sheet: 'Sheet1', rows: 1, cols: 1 }),
 ]
 
-// [sheet, row, col, input, shown]
 const CELLS = [
   ['Data', 1, 1, '21', '21'],
   ['Data', 1, 2, '0.5', '0.5'],
@@ -103,7 +89,7 @@ const CELLS = [
   ['Sheet1', 2, 1, '20', '20'],
   ['Sheet1', 3, 1, '=SUM(A1:A2)', '30.00'],
   ['Sheet1', 4, 1, '=A1/0', '#DIV/0!'],
-  ['Sheet1', 5, 1, '=nosuchfn(1)', '#NAME?'], // unknown names come back lower-case
+  ['Sheet1', 5, 1, '=nosuchfn(1)', '#NAME?'],
   ['Sheet1', 6, 1, '=Data!A1*2', '42'],
   ['Sheet1', 7, 1, '=Rate*100', '50'],
   ['Sheet1', 8, 1, '=SEQUENCE(3)', '1'],

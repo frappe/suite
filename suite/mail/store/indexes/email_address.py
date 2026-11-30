@@ -4,11 +4,8 @@ from frappe.utils import EMAIL_MATCH_PATTERN
 
 from suite.store.search_store import FieldSpec, SearchStore
 
-# Runs of alphanumerics, Unicode-aware, mirroring the tokenizer the indexed text went through —
-# an ASCII-only pattern would shred "Müller" into "m" + "ller" and never match the indexed "müller".
 _TOKEN_PATTERN = re.compile(r"[^\W_]+")
 
-# Quote characters some clients wrap display names in, e.g. "'Jane Doe'".
 _WRAPPING_QUOTES = "'\"`"
 
 
@@ -55,14 +52,10 @@ class EmailAddressIndex(SearchStore):
 
     ENTITY = "email_address"
     FIELDS = (
-        # Lowercased address; the unique document key, so the same address upserts across sources.
         FieldSpec("id", stored=True, tokenizer="raw"),
-        # Original-cased address and display name, returned verbatim in suggestions.
         FieldSpec("email", stored=True, tokenizer="raw"),
         FieldSpec("name", stored=True, tokenizer="raw"),
-        # "name email" blob, tokenized so a query can match either part.
         FieldSpec("text"),
-        # When the account last sent mail to the address, as a Unix timestamp; 0 if it never has.
         FieldSpec("last_sent_at", kind="integer", stored=True),
         FieldSpec("is_contact", kind="boolean", stored=True),
     )

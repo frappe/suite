@@ -31,7 +31,6 @@ function page(...content: object[]) {
   return schema.nodeFromJSON({ type: 'doc', content }).toJSON()
 }
 
-// What a reader sees: equal-mark runs Yjs may keep apart read as one
 function shown(doc: yjs.Doc) {
   return schema.nodeFromJSON(yXmlFragmentToProsemirrorJSON(doc.getXmlFragment(BODY_FIELD))).toJSON()
 }
@@ -55,7 +54,6 @@ function textAt(doc: yjs.Doc, ...path: number[]) {
   return fromPartial<yjs.XmlText>(node)
 }
 
-// The text an anchor covers now: empty once its characters are gone, null once split across blocks
 function quoted(doc: yjs.Doc, anchor: { from: yjs.RelativePosition; to: yjs.RelativePosition }) {
   const from = yjs.createAbsolutePositionFromRelativePosition(anchor.from, doc)
   const to = yjs.createAbsolutePositionFromRelativePosition(anchor.to, doc)

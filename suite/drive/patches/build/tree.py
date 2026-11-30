@@ -46,34 +46,17 @@ from suite.drive.patches.build.root_pairs import RootPlan
 from suite.drive.patches.build.state import SkippedRow, TitleRename, TreeConversion
 from suite.drive.patches.build.titles import SiblingTitles, order_key
 
-# §3.1, and the literal in `DriveNode._validate_tree_position`,
-# `nodes._validate_move_depth`, and `nodes._validate_purge_root`. There is no
-# named constant in the engine to import.
 DEPTH_CAP = 40
 
-# `Drive Node.path` is `varchar(500)` (§3.1). The spec's own estimate is 441
-# characters at depth 40 with 10-char ids and asks for the real maximum to be
-# validated on the target database, which is what `max_path_length` records.
 PATH_CAPACITY = 500
 
-# `Drive Node.url` is `varchar(500)`. `File.file_url` is a `Code` field, so
-# the legacy column is unbounded and is the one source column wider than its
-# target.
 URL_CAPACITY = 500
 
-# Containers, per `DriveNode._validate_tree_position`: "A Drive node parent
-# must be a container". A `document` node may hold children (§3.1); a `file`
-# or a `link` may not.
 CONTAINER_KINDS = ("root", "folder", "document")
 
-# §14.4: a row that names one of these content doctypes becomes a `document`
-# node carrying the reference. `File` is the adopted library attachment
-# (`suite/drive/utils/__init__.py:16`), and its link is dropped instead.
 DOCUMENT_DOCTYPES = ("Writer Document", "Presentation", "Sheet")
 ATTACHMENT_DOCTYPE = "File"
 
-# How many parents one children query names at once. `folder IN (...)` with
-# a whole level in it is a query no planner enjoys and some backends refuse.
 PARENT_CHUNK = 200
 
 
@@ -113,8 +96,6 @@ def _walk_root(env, tree: TreeConversion, plan: RootPlan, batch_size: int) -> No
     not report as a skip. Attachments under frappe's `Home` are never
     reached and stay `File` rows.
     """
-    # A root node contributes no id to `path` (§3.1: "The root id stays
-    # outside `path`"), so its children start at depth 1 with an empty path.
     level = {plan.node: _Context(plan.node, plan.node, "", 0, "root")}
     batch = _Batch(env, tree, batch_size)
     while level:
@@ -151,8 +132,6 @@ def _sibling_groups(env, parents: tuple[str, ...], batch_size: int):
         rows = env.tree.children(parents, after, batch_size)
         if not rows:
             break
-        # Keyset paging already rules out a repeated page; this catches a
-        # `LegacyTree` that ignores `after`, where the loop would never end.
         if (rows[0].folder, rows[0].name) == previous_page:
             raise RuntimeError(f"the File cursor stalled at {rows[0].name!r}; refusing to loop")
         previous_page = (rows[0].folder, rows[0].name)
@@ -172,8 +151,6 @@ def _sibling_groups(env, parents: tuple[str, ...], batch_size: int):
 def _convert_siblings(env, tree: TreeConversion, parent: _Context, rows: list[TreeRow], batch) -> dict:
     """Convert one whole sibling group and answer the contexts it produces."""
     if parent.kind not in CONTAINER_KINDS:
-        # A legacy row named a file or a link as its `folder`. The engine
-        # refuses that parent, so the subtree cannot be represented at all.
         for row in rows:
             tree.invalid_parent_skipped += 1
             tree.record_skip(
@@ -183,16 +160,11 @@ def _convert_siblings(env, tree: TreeConversion, parent: _Context, rows: list[Tr
 
     contexts: dict[str, _Context] = {}
     taken = SiblingTitles()
-    # Trashed siblings hold no title (§14.4), so they are decided first and
-    # take no name out of the Active group's pool.
     ordered = sorted(rows, key=order_key)
     decided = [(row, _trash_stamp(row, parent)) for row in ordered]
 
     for row, stamp in decided:
         if row.status == REMOVED:
-            # §14.4: Removed rows and everything below them are not
-            # migrated. The census counts the subtree; descending here to
-            # count it would read the same rows twice.
             continue
         if not _within_capacity(tree, parent, row):
             continue
@@ -209,9 +181,6 @@ def _convert_siblings(env, tree: TreeConversion, parent: _Context, rows: list[Tr
         node = _node_row(env, row, parent, title, stamp)
         _measure(tree, node)
         if node["kind"] == "file" and not node["blob"]:
-            # §14.1: a row whose bytes could not be reached becomes a node
-            # with no blob. Counted from the row rather than from the write,
-            # so a rerun over an already-migrated site answers the same.
             tree.blobless_nodes += 1
         batch.add(node)
         contexts[row.name] = _Context(
@@ -236,10 +205,6 @@ def _trash_stamp(row: TreeRow, parent: _Context):
     earlier stays in the trash instead of coming back with it.
     """
     if row.status == TRASHED:
-        # `file_modified` is the Drive mtime and the moment the trash button
-        # was pressed; `modified` is the fallback the legacy read path uses
-        # too (`Coalesce(file_modified, modified)`). One of them must be
-        # there: a Trashed node with no stamp is a row the engine refuses.
         return (row.name, row.file_modified or row.modified or row.creation)
     if parent.trash_root:
         return (parent.trash_root, parent.trashed_at)
@@ -257,18 +222,12 @@ def _within_capacity(tree: TreeConversion, parent: _Context, row: TreeRow) -> bo
     loses nothing quietly.
     """
     depth = parent.depth + 1
-    # Measured before the refusal, not after. §3.1 asks for the real
-    # maximum on the target database, and a report that only ever said
-    # "at most 40" would never tell an operator that the site needed 44.
     tree.max_depth = max(tree.max_depth, depth)
     tree.max_path_length = max(tree.max_path_length, len(parent.child_path))
     if depth > DEPTH_CAP:
         tree.over_capacity_skipped += 1
         tree.record_skip(SkippedRow(row.name, f"depth {depth} is past the cap of {DEPTH_CAP}"))
         return False
-    # `path` holds the ancestors below the root, not the node, so a node's
-    # own path is exactly what its parent hands down. The row that overflows
-    # is therefore the first child of the folder whose path grew too long.
     if len(parent.child_path) > PATH_CAPACITY:
         tree.over_capacity_skipped += 1
         tree.record_skip(
@@ -340,44 +299,20 @@ def _node_row(env, row: TreeRow, parent: _Context, title: str, stamp) -> dict:
     return {
         "name": row.name,
         "title": title,
-        # §14.3: a direct child of a root points at the root node, and only
-        # a root node has no parent at all.
         "parent_node": parent.node,
         "root": parent.root,
-        # `DriveNode._validate_tree_position` computes the same string as
-        # `parent.path + parent.name + "/"`, and "" under a root. That is
-        # what the parent's context already holds.
         "path": parent.child_path,
         "kind": kind,
         "blob": blob,
-        # §14.4: linked files take their size and MIME from File Blob;
-        # legacy metadata can disagree with the available bytes. A folder's
-        # `file_size` is the rolled-up total its ancestors kept
-        # (`apply_file_size_delta`), and charging it again would double every
-        # byte under it in the §14.2 step 12 recompute.
-        # `_validate_kind_shape` refuses a file node with no blob that still
-        # carries a size or a MIME. §14.1 says a row whose bytes Build could
-        # not reach becomes a node with no blob, so those two columns have to
-        # go with the blob. Charging a size for bytes that are not there
-        # would also double-count them in the §14.2 step 12 recompute.
         "size": int(row.file_size or 0) if (is_file and blob) else 0,
-        # `_validate_kind_shape` refuses a file node that has a blob and no
-        # MIME. A legacy row can carry bytes and an empty `mime_type`, so
-        # the octet-stream fallback keeps the row valid rather than
-        # unsaveable.
         "mime": (row.mime_type or "application/octet-stream") if blob else None,
         "url": row.file_url if kind == "link" else None,
-        # §14.4: a row with `content_doctype = "File"` is an adopted library
-        # attachment. "becomes a plain file node from its own blob; the
-        # content link is dropped."
         "content_doctype": row.content_doctype if kind == "document" else None,
         "content_docname": row.content_docname if kind == "document" else None,
         "state": TRASHED if stamp else ACTIVE,
         "trashed_at": trashed_at,
         "trash_root": trash_root,
         "content_modified": row.file_modified or row.modified,
-        # §14.7 and [012] §6 own templates. Nothing in the legacy `File`
-        # table says a row is one.
         "is_template": 0,
         "owner": row.owner,
         "creation": row.creation,
@@ -415,9 +350,6 @@ class _Batch:
         self.env.drive.insert_nodes(fresh)
         self.tree.nodes_written += len(fresh)
         self.rows = []
-        # Commit first, then the record. A kill between the two loses one
-        # batch of counters and never a row; the other order would report
-        # work that rolled back.
         self.env.drive.commit()
         self.env.state.put_tree(self.tree)
 
@@ -468,9 +400,6 @@ def take_census(env, tree: TreeConversion, *, batch_size: int = BUILD_BATCH_SIZE
 
 def _record(tree: TreeConversion, name: str, kind: str, removed: bool) -> None:
     if name == USERS_ROW:
-        # §14.3 drops the `Users` row itself: it is Drive's index of
-        # namespaces, not a folder in one. It has no node on any site, so
-        # counting it would put a phantom defect in every report.
         return
     if kind == "broken":
         tree.broken_chains_skipped += 1
@@ -481,16 +410,10 @@ def _record(tree: TreeConversion, name: str, kind: str, removed: bool) -> None:
         else:
             tree.unmigrated_reachable += 1
             tree.record_skip(SkippedRow(name, "reachable from a Drive root and still has no node"))
-    # kind == "outside": frappe's own rows. Not migrated, not counted.
 
 
 def _classify_page(env, rows, memo: dict) -> dict[str, tuple[str, bool]]:
     """Climb every chain in one page together, two queries per round."""
-    # `trail[name]` is the ids this row has passed through, its own first
-    # and the nearest ancestor last, each with its own Removed flag. The
-    # flags are kept per step rather than as one running boolean because
-    # the memo needs "Removed at or above *this* id", not "Removed
-    # anywhere on the chain that happened to reach it".
     walking = {row.name: row for row in rows}
     trail = {row.name: [(row.name, row.status == REMOVED)] for row in rows}
     answer: dict[str, tuple[str, bool]] = {}
@@ -515,9 +438,6 @@ def _settle(walking: dict, trail: dict, answer: dict, memo: dict) -> None:
             kind, above = memo[row.name]
             _finish(name, trail, answer, memo, kind, above)
         elif not row.folder:
-            # A folder-less row terminates the chain. `Drive` and `Users`
-            # are Drive's two; `Home` and anything an older version of the
-            # app left behind are not.
             kind = "drive" if row.name in (DRIVE_ROOT_ROW, USERS_ROW) else "outside"
             _finish(name, trail, answer, memo, kind, False)
         else:
@@ -530,16 +450,10 @@ def _advance(walking: dict, trail: dict, answer: dict, memo: dict, migrated, fou
     for name in list(walking):
         parent_id = walking[name].folder
         if parent_id in migrated:
-            # The parent was migrated, so this chain reaches a Drive root.
-            # Asked before the `File` read: a migrated ancestor settles the
-            # question, and a migrated row is never Removed.
             _finish(name, trail, answer, memo, "drive", False)
         elif parent_id not in found:
-            # `folder` names a row that is gone. This is the broken chain
-            # §14.4 reports.
             _finish(name, trail, answer, memo, "broken", False)
         elif any(step == parent_id for step, _ in trail[name]):
-            # A cycle. `folder` is a plain Link with nothing stopping it.
             _finish(name, trail, answer, memo, "broken", False)
         else:
             parent = found[parent_id]
@@ -593,11 +507,6 @@ def refuse_incomplete(env, plans) -> None:
                 f"Drive root pair {plan.node!r} has no {missing} row. "
                 "Build must not migrate descendants of an incomplete pair (§14.2)."
             )
-        # Step 4 validated this pair before its last batch commit. Step 5
-        # must validate it again after that commit, because a complete pair
-        # can still contradict the canonical root shape or point its
-        # metadata at another node. §14.2 says mismatches stop before any
-        # descendant is migrated, not only while the pair is first built.
         _refuse_mismatch(
             plan.node,
             node,

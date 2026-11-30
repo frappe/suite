@@ -141,7 +141,6 @@ describe('heading anchors', () => {
 const VIEW_TOP = 100
 const VIEW_HEIGHT = 600
 
-// Places each heading so that `tops` are its distances from the top of the visible area
 function openScrolledEditor(scroll: { top: number; height: number }) {
   const scroller = document.createElement('div')
   const element = document.createElement('div')
@@ -212,7 +211,6 @@ describe('active heading', () => {
   })
 })
 
-// Two short tabs that fit the view, so changing tab neither scrolls nor edits
 function openTabbedEditor() {
   const scroller = document.createElement('div')
   const element = document.createElement('div')
@@ -226,7 +224,6 @@ function openTabbedEditor() {
     scrollHeight: { value: VIEW_HEIGHT },
   })
 
-  // Each heading sits near the top of the view while its tab shows
   const getClientRects = HTMLElement.prototype.getClientRects
   function headingBoxes(this: HTMLElement) {
     if (this.tagName !== 'H2') return getClientRects.call(this)

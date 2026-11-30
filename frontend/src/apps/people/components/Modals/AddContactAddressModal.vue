@@ -57,9 +57,7 @@ const options = computed(() => ({
         try {
           await save({ ...address })
           show.value = false
-        } catch {
-          /* The command reports the refusal. Keep the draft open. */
-        }
+        } catch {}
       },
     },
   ],

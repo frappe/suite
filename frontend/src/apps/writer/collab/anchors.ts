@@ -1,15 +1,9 @@
 import * as yjs from 'yjs'
 
-/** Drive's anchor column, counted in code points as Drive and MariaDB count it. */
 export const ANCHOR_LIMIT = 255
 const QUOTE_LIMIT = 150
-/** A thread on the whole document rather than on its text. */
 export const DOCUMENT_ANCHOR = 'document'
 
-/**
- * Where a thread sits: the whole document, a text range with its quote, text deleted before the
- * thread had a place, or nowhere this client can find.
- */
 export type ThreadAnchor =
   | { kind: 'document' }
   | { kind: 'text'; start: yjs.RelativePosition; end: yjs.RelativePosition; quote: string }
@@ -23,7 +17,6 @@ interface StoredAnchor {
   q: string
 }
 
-/** The anchor Drive stores for a range: both ends, and as much of the quote as fits. */
 export function encodeAnchor(
   start: yjs.RelativePosition,
   end: yjs.RelativePosition,
@@ -45,7 +38,6 @@ export function encodeAnchor(
   return anchor
 }
 
-/** Reads a stored anchor; an old comment id or anything unreadable is unplaced, never an error. */
 export function readAnchor(anchor: string): ThreadAnchor {
   if (anchor === DOCUMENT_ANCHOR) {
     return { kind: 'document' }
@@ -55,7 +47,6 @@ export function readAnchor(anchor: string): ThreadAnchor {
   try {
     value = JSON.parse(anchor)
   } catch {
-    // An old comment id from before collaboration
     return { kind: 'unplaced' }
   }
 
@@ -93,7 +84,6 @@ function readStoredAnchor(stored: unknown): ThreadAnchor {
   }
 }
 
-/** The text a text anchor was made on; empty for any other anchor. */
 export function anchorQuote(anchor: string) {
   const read = readAnchor(anchor)
   if (read.kind !== 'text') {
@@ -103,7 +93,6 @@ export function anchorQuote(anchor: string) {
   return read.quote
 }
 
-/** The Yjs items a text anchor's ends hold on to; none for any other anchor. */
 export function anchorEnds(anchor: string): yjs.ID[] {
   const read = readAnchor(anchor)
   if (read.kind !== 'text') {
@@ -121,7 +110,6 @@ export function anchorEnds(anchor: string): yjs.ID[] {
   return ends
 }
 
-/** A stored position keeps only the character it holds, or its block when it holds none. */
 export function heldId(position: yjs.RelativePosition) {
   return position.item ?? position.type
 }

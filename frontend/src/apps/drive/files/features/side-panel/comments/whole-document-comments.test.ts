@@ -69,7 +69,6 @@ describe('commenting on the whole document', () => {
     await nextTick()
   }
 
-  // The list with a handle to start a whole-document comment, as Ctrl+Alt+M does
   function showStartableList(drafts = fakeDrafts().list) {
     const host = document.createElement('div')
     document.body.append(host)

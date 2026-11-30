@@ -10,7 +10,6 @@ from frappe.utils import format_datetime, get_system_timezone
 from suite import drive
 from suite.content import restores
 
-# Long enough for the pull a tab makes on hearing a restore landed, polling included
 LANDED_SECONDS = 300
 
 

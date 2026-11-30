@@ -64,7 +64,6 @@ from suite.drive.patches.build.root_pairs import PERSONAL, SHARED
 from suite.drive.patches.build.state import KEPT_RIGHTS_FILENAME, GrantConversion, KeptRightsPlan
 from suite.drive.patches.database_marker import MARKER_FIELD, ForeignRecordError
 
-# §14.5's drop reasons, which are also §14.9's report keys.
 DEAD_PRINCIPAL = "dead_principal"
 UNMIGRATED_ENTITY = "unmigrated_entity"
 NO_FLAGS = "no_flags"
@@ -104,9 +103,6 @@ def _recover_link_intents(env, grants: GrantConversion) -> None:
         return
     grants.finish_links(committed)
     env.state.put_grants(grants)
-
-
-# ---------------------------------------------------------------- permissions
 
 
 def _convert_permissions(env, grants: GrantConversion, nodes, batch, batch_size: int) -> None:
@@ -152,13 +148,9 @@ def _permission_pairs(env, grants: GrantConversion, batch_size: int):
 
 def _convert_pair(env, grants: GrantConversion, nodes, batch, pair) -> None:
     (entity, user), rows = pair
-    # One place, so the classification, the `User` lookup, the refusal 11
-    # owner test, and the written principal all read the same value.
     user = legacy_principal(user)
     node = nodes.get(entity)
     if node is None:
-        # §14.5: "rows on an unmigrated entity" are dropped. The entity is
-        # Removed, unreachable, or over capacity; step 5 already said so.
         grants.drop(UNMIGRATED_ENTITY)
         return
 
@@ -171,9 +163,6 @@ def _convert_pair(env, grants: GrantConversion, nodes, batch, pair) -> None:
         return
 
     if kind == "anonymous":
-        # Legacy let a public deny take a right away from everyone, so the
-        # kept-rights pass has to see it. A public grant it does not see:
-        # §14.5 narrows that to `$PUBLIC` READ plus a link.
         _record_legacy(nodes, node, ANONYMOUS, [row for row in rows if row.deny])
         _convert_anonymous(env, grants, nodes, batch, node, role)
         return
@@ -182,10 +171,6 @@ def _convert_pair(env, grants: GrantConversion, nodes, batch, pair) -> None:
     if principal is None:
         return
     if role == NONE and _is_own_personal_root(nodes, node, user):
-        # §5.9 refusal 11. A deny that locks a user out of their own
-        # Personal root is refused for everyone, Suite Admin included, so
-        # Build may not write it either. The legacy row could not have
-        # meant much: Drive's own read path let the owner in regardless.
         grants.drop(ROOT_GUARDRAIL)
         return
     _record_legacy(nodes, node, principal, rows)
@@ -221,32 +206,14 @@ def _record_legacy(nodes, node, principal: str, rows) -> None:
 def _convert_anonymous(env, grants: GrantConversion, nodes, batch, node, role: int) -> None:
     """§14.5's `user = ""` table: `$PUBLIC`, and a link when it was above read."""
     if node["kind"] == "root":
-        # §5.9 refusals 7 and 8: no `$PUBLIC` and no `$LINK:` on a root
-        # node. A public Personal root would publish somebody's whole
-        # namespace, and no legacy UI could have asked for it.
         grants.drop(ROOT_GUARDRAIL)
         return
 
     if role == READ and nodes.is_composite(node["name"]) and not env.tree.is_public_deck(node["name"]):
-        # [011 amendment]: `presentation.py:98-113` writes a forced-public
-        # row whenever a deck is composite. It records a property of the
-        # deck, not a decision somebody made, so on a deck whose own
-        # `is_public` is 0 mapping it would publish a deck nobody chose to
-        # publish. A deck whose `is_public` is 1 was published, so its row is
-        # mapped like any other
-        #
-        # It writes exactly one shape: it looks the row up with `deny = 0`
-        # and sets `read = 1`. So only a plain read grant can be the forced
-        # row. A deny is provably not it, and dropping one would take away
-        # the §6.5 refusal that keeps an inherited `$PUBLIC` grant on an
-        # ancestor folder from publishing the deck. A row above read is
-        # somebody's own decision and is mapped like any other.
         grants.composite_rows_dropped += 1
         return
 
     if role == NONE:
-        # A deny for anonymous readers stays one deny. Nothing to mint: a
-        # link at role 0 would hand out a URL that opens nothing.
         batch.add(node["name"], PUBLIC, NONE)
         grants.public_grants_written += 1
         return
@@ -257,16 +224,11 @@ def _convert_anonymous(env, grants: GrantConversion, nodes, batch, node, role: i
         return
 
     if env.drive.has_link_grant(node["name"]):
-        # Also reconcile here in case a row appeared after the step's first
-        # recovery read. This is idempotent because finish_links consumes
-        # the write-ahead intent as it advances the counter.
         if node["name"] in grants.pending_link_nodes:
             grants.finish_links((node["name"],))
             env.state.put_grants(grants)
         return
     if batch.has_link(node["name"]):
-        # This batch already staged one for the node. Minting again would
-        # leave two live tokens for one row and count the owner twice.
         return
     minted = clamp_link(role)
     if minted != role:
@@ -283,9 +245,6 @@ def _principal_for(nodes, user: str, kind: str, drop: Callable[[str], None]) -> 
     if kind == "general":
         return GENERAL
     if kind == "unknown":
-        # A `$`-prefixed value Drive never wrote. `_principal_kind` in the
-        # engine would refuse to classify it, so the grant would decide
-        # nothing for anybody.
         drop(DEAD_PRINCIPAL)
         return None
     if kind == "group":
@@ -294,9 +253,6 @@ def _principal_for(nodes, user: str, kind: str, drop: Callable[[str], None]) -> 
             drop(DEAD_PRINCIPAL)
             return None
         return _within_column(user, drop)
-    # A disabled User still exists, so §14.5 keeps the row: "rows naming a
-    # User or User Group that no longer exists" is the drop rule, and
-    # re-enabling an account must not silently lose what it could reach.
     if nodes.user_enabled(user) is None:
         drop(DEAD_PRINCIPAL)
         return None
@@ -333,9 +289,6 @@ def _is_own_personal_root(nodes, node, user: str) -> bool:
     return bool(metadata and metadata.get("kind") == PERSONAL and metadata.get("user") == user)
 
 
-# ----------------------------------------------------------------- docshares
-
-
 def _convert_docshares(env, grants: GrantConversion, nodes, batch, batch_size: int) -> None:
     """Sheet `DocShare` rows become grants on the sheet's node (§14.5)."""
     after = ""
@@ -350,9 +303,6 @@ def _convert_docshares(env, grants: GrantConversion, nodes, batch, batch_size: i
         for row in rows:
             grants.docshare_rows_seen += 1
             _convert_docshare(env, grants, nodes, batch, row)
-            # At the row boundary, never inside one: the grant and the
-            # removal of the row it came from have to land in one commit,
-            # or a kill between them loses the grant and the source both.
             batch.flush_if_full()
         after = rows[-1].name
         if len(rows) < batch_size:
@@ -372,8 +322,6 @@ def _convert_docshare(env, grants: GrantConversion, nodes, batch, row) -> None:
     entity = nodes.sheet_entity(row.share_name)
     node = nodes.get(entity) if entity else None
     if node is None:
-        # The sheet has no `File` row, or its row did not migrate. Either
-        # way there is nothing to hang the grant on.
         grants.drop_docshare(UNMIGRATED_ENTITY)
         return
 
@@ -383,9 +331,6 @@ def _convert_docshare(env, grants: GrantConversion, nodes, batch, row) -> None:
         return
 
     if row.everyone:
-        # §14.5: "the `everyone` row to `$GENERAL` at the same level".
-        # `$GENERAL` is every signed-in user, which is what the framework's
-        # `everyone` meant on a site with no guest access.
         batch.add(node["name"], GENERAL, role)
         return
     if not row.user or nodes.user_enabled(row.user) is None:
@@ -395,9 +340,6 @@ def _convert_docshare(env, grants: GrantConversion, nodes, batch, row) -> None:
     if principal is None:
         return
     batch.add(node["name"], principal, role)
-
-
-# --------------------------------------------------------------- shared floor
 
 
 def _shared_floor(env, grants: GrantConversion, plans) -> None:
@@ -418,9 +360,6 @@ def _shared_floor(env, grants: GrantConversion, plans) -> None:
         grants.shared_anchors_written += 1
         env.drive.commit()
         env.state.put_grants(grants)
-
-
-# ------------------------------------------------------------- creator grants
 
 
 def _creator_grants(env, grants: GrantConversion, nodes, batch, batch_size: int) -> None:
@@ -455,8 +394,6 @@ def _creator_grants(env, grants: GrantConversion, nodes, batch, batch_size: int)
     presentation itself. A media File the old tree filed in a folder still
     counts: step 8 moves it under the presentation after this step runs.
     """
-    # Every legacy row is stored before the owners are read, so a deny on
-    # the owner is a stored row this pass can see and override.
     batch.flush()
     after = ""
     while True:
@@ -464,7 +401,6 @@ def _creator_grants(env, grants: GrantConversion, nodes, batch, batch_size: int)
         if not rows:
             break
 
-        # Step 8 moves media under its presentation later, so the old File rows decide, not the parent
         media = env.content.presentation_media(tuple(row["name"] for row in rows))
         for row in rows:
             grants.owned_nodes_seen += 1
@@ -507,9 +443,6 @@ def is_presentation_media(nodes: _NodeFacts, row: dict) -> bool:
 
     parent_row = nodes.get(parent) or {}
     return parent_row.get("content_doctype") == "Presentation"
-
-
-# --------------------------------------------------------------- kept rights
 
 
 def _keep_legacy_rights(env, grants: GrantConversion, nodes, batch, batch_size: int) -> None:
@@ -641,9 +574,6 @@ def _write_kept_rights(env, grants: GrantConversion, plan: KeptRightsPlan, batch
     env.drive.commit()
 
 
-# ---------------------------------------------------------------- node facts
-
-
 class _NodeFacts:
     """What a grant decision needs about a node, a user, a group, a sheet.
 
@@ -670,15 +600,11 @@ class _NodeFacts:
         self.groups: dict[str, bool] = {}
         self.sheets: dict[str, str | None] = {}
         self.composites: dict[str, bool] = {}
-        # Filled by the permission walk, read by `_keep_legacy_rights`.
         self.legacy = LegacyRights()
 
     def get(self, entity: str) -> dict | None:
         if entity not in self.nodes:
             if len(self.nodes) >= self.LIMIT:
-                # Dropped wholesale rather than one entry at a time.
-                # Permission rows arrive grouped by entity, so the entry in
-                # use is refilled on the next read and nothing is re-walked.
                 self.nodes.clear()
             self.nodes[entity] = self.env.drive.nodes((entity,)).get(entity)
         return self.nodes[entity]
@@ -713,9 +639,6 @@ class _NodeFacts:
         if entity not in self.composites:
             self.composites[entity] = self.env.tree.is_composite_deck(entity)
         return self.composites[entity]
-
-
-# --------------------------------------------------------------------- batch
 
 
 def _grant_row(env, node: str, principal: str, role: int) -> dict:
@@ -799,9 +722,6 @@ class _Batch:
             return
         link_nodes = sorted(self.links)
         if link_nodes:
-            # Write-ahead ordering closes both interruption windows: before
-            # the DB commit an intent makes a rerun retry; after it the same
-            # intent makes a rerun finish the cumulative counter.
             self.grants.prepare_links(link_nodes)
             self.env.state.put_grants(self.grants)
 
@@ -821,17 +741,7 @@ class _Batch:
                 if merged == stored[principal]:
                     continue
                 if merged == NONE and self._owns(node, principal):
-                    # The owner's EDIT on their own node, written by the
-                    # creator pass of an earlier run, is what a rerun's
-                    # legacy deny row meets here. It stays: the owner never
-                    # ends below EDIT (§14.5), and lowering it would make
-                    # the creator pass override and count the deny again.
                     continue
-                # Usually a rerun finishing a row an earlier run wrote
-                # low. A stored deny never moves, because `merged_role`
-                # answers NONE for it; a deny arriving from a second
-                # source does move a stored grant down to NONE, which
-                # is §14.5's "deny wins" and the only case that lowers.
                 self.env.drive.raise_grant(node, principal, merged)
 
         self.env.drive.insert_grants(fresh)

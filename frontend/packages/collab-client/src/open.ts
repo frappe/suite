@@ -16,13 +16,10 @@ import { Room } from './room'
 import type { DeviceCopy, DeviceStore, StoredSession } from './store'
 import type { CollabEndpoints, DeviceDoc, Opened, OpenOptions } from './types'
 
-// Server-issued clientIDs sit below this; a tab offline picks its own above it
 const DEVICE_ID_FLOOR = 2 ** 30
-// Tries at a clientID before the offline open gives up, each lost only to another tab picking the same one
 const PICK_ATTEMPTS = 3
 const SID_BYTES = 16
 
-// What an offline tab needs to pick and save its own clientID
 interface DevicePick {
   doc: yjs.Doc
   device: DeviceDoc
@@ -122,7 +119,6 @@ export async function openRoom(options: OpenOptions): Promise<Opened> {
   return { state: 'live', room }
 }
 
-// The document as saved now, read once with no room: null when it isn't collaborative
 export async function readSavedState(open: CollabEndpoints['open']) {
   const answer = await open()
   if (answer.status !== HTTP_OK) {
@@ -147,7 +143,6 @@ export async function readSavedState(open: CollabEndpoints['open']) {
   return doc
 }
 
-// The device copy, bound only once the server accepts the claim
 async function openOffline(
   copy: DeviceCopy,
   device: DeviceDoc,
@@ -161,7 +156,6 @@ async function openOffline(
     doc.clientID = await pickClientId({ doc, device, lineage: copy.lineage, sid, openFailure })
   }
 
-  // A viewer has nothing to claim
   const init: RoomInit = {
     doc,
     lineage: copy.lineage,
@@ -208,7 +202,6 @@ async function trySaveSession(
   }
 }
 
-// A clientID no session of this document has used, saved as this tab's session
 async function pickClientId({
   doc,
   device,
@@ -216,7 +209,6 @@ async function pickClientId({
   sid,
   openFailure,
 }: DevicePick): Promise<number> {
-  // Another tab took the same clientID between reading the sessions and saving this one
   for (let attempt = 1; ; attempt++) {
     const clientId = freeClientId(await usedClientIds(doc, device.store, device.doc))
     const session: StoredSession = {

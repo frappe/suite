@@ -93,7 +93,6 @@
           </div>
         </section>
         <section class="space-y-4" :aria-label="__('User storage limits')">
-          <!-- Desktop: one row. Phone: search on its own row, the rest under it. -->
           <div class="flex flex-wrap items-center gap-2">
             <FormControl
               v-model="search"
@@ -135,7 +134,6 @@
                 :label="descending ? __('Most used first') : __('Least used first')"
                 @click="descending = !descending"
               />
-              <!-- The limit a new person starts with; its dialog shows the value. -->
               <Button class="shrink-0" :label="__('Default limit')" @click="openDefaultStorage" />
             </div>
           </div>
@@ -156,7 +154,6 @@
             </ListHeader>
             <ListRows v-slot="{ item: user, value }" :items="visibleUsers">
               <ListRow :value="value">
-                <!-- On a phone the address sits under the name; on desktop it has its own column. -->
                 <ListCell>
                   <div class="min-w-0">
                     <p class="truncate text-base text-ink-gray-8">{{ user.full_name }}</p>
@@ -213,7 +210,6 @@
                   <p class="truncate text-base text-ink-gray-8">
                     {{ root.user ? ownerName(root.user) : __('Shared Drive') }}
                   </p>
-                  <!-- On a phone the address sits under the name; on desktop it has its own column. -->
                   <p v-if="root.user" class="truncate text-p-sm text-ink-gray-5 sm:hidden">
                     {{ root.user }}
                   </p>
@@ -352,7 +348,6 @@ const SKELETON_ROWS = Array.from({ length: 6 }, (_, index) => ({ id: `skeleton-$
 
 const report = useQuery(api.suite.storage.get)
 const StorageLimitDialog = defineAsyncComponent(loadStorageLimitDialog)
-// Both dialogs show their own error, so neither also toasts it.
 const saveDefault = useMutation(api.suite.storage.setDefault, { silent: true })
 const saveLocalQuota = useMutation(api.drive.roots.setQuota, { silent: true })
 
@@ -360,7 +355,6 @@ function ownerName(user: string) {
   return report.data?.users.find((entry) => entry.name === user)?.full_name || user
 }
 
-// — future-user default —
 const defaultStorageOpen = ref(false)
 const defaultGB = ref('')
 const defaultValidationError = ref('')
@@ -391,7 +385,6 @@ async function applyDefaultStorage() {
   defaultStorageOpen.value = false
 }
 
-// — personal caps —
 const selected = ref<string[]>([])
 const editing = ref(false)
 const search = ref('')
@@ -423,7 +416,6 @@ function capNote(user: StorageUser): string | undefined {
   return __('Almost full')
 }
 
-// — local Drive quotas —
 const localRoot = ref('')
 const localQuotaGB = ref('0')
 const localQuotaOpen = computed({
@@ -448,7 +440,6 @@ async function applyLocalQuota() {
   await report.refetch()
 }
 
-// — formatting and parsing —
 function cap(value: string): number | null {
   if (!value.trim()) return null
   const amount = Number(value) * 1_000_000_000

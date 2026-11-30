@@ -1,18 +1,3 @@
-// The Y.Doc layout for one deck. Everything that reads or writes the collab
-// doc goes through here, so the spelling lives in one place (the server
-// registration in suite/slides/content mirrors it)
-//
-// Layout (one Y.Doc per deck):
-//
-//   slides   Y.Map   slide id → Y.Map of SLIDE_KEYS
-//   elements    Y.Map   element id → Y.Map of ELEMENT_KEYS
-//
-// Flat, with no nesting: `parent` names an element's slide. `order` is a string
-// compared by code unit, ties broken by id, so a move writes one value on the
-// moved item and a gap never runs out. `frame` holds position, size and the
-// centred form as one value, so two tabs can't mix them. `text` is a Y.XmlFragment
-// holding the element's rich text. The doc holds no Y.Array and no Y.Text
-
 import * as Y from 'yjs'
 
 import { transitionKey as transitionKeyOf } from '@/apps/slides/utils/transitionKey'
@@ -35,7 +20,6 @@ export const ELEMENT_FIELDS = new Set([
   'opacity',
   'locked',
   'refId',
-  // shapes and lines
   'shapeType',
   'fillColor',
   'strokeColor',
@@ -47,7 +31,6 @@ export const ELEMENT_FIELDS = new Set([
   'connectorStart',
   'connectorEnd',
   'route',
-  // borders and shadows
   'borderStyle',
   'borderWidth',
   'borderColor',
@@ -57,7 +40,6 @@ export const ELEMENT_FIELDS = new Set([
   'shadowBlur',
   'shadowOffset',
   'shadowAngle',
-  // images and videos
   'src',
   'poster',
   'crop',
@@ -68,7 +50,6 @@ export const ELEMENT_FIELDS = new Set([
   'autoplay',
   'loop',
   'playbackRate',
-  // text and tables
   'lineHeight',
   'color',
   'bandColor',
@@ -109,8 +90,6 @@ const NOT_FIELDS = new Set(['order', 'parent', 'text'])
 const CONNECTOR_ENDS = ['connectorStart', 'connectorEnd']
 export const DRAWN_BLANK = 'drawn-blank'
 
-// Undo can restore an item without a key a co-editor changed. No order sorts
-// first, then by id, so every tab agrees until ticket 53's write-back
 function orderOf(item: Item) {
   const value = item.get('order')
   return typeof value === 'string' ? value : ''
@@ -137,8 +116,6 @@ function orderPast(lo: string): string {
   return DIGITS[digit + 1]
 }
 
-// A string after lo and before hi (null: no upper end). lo < hi, and neither
-// ends in the lowest digit, so there is always room below a value
 function orderBetween(lo: string, hi: string | null): string {
   if (hi === null) {
     return orderPast(lo)
@@ -189,9 +166,6 @@ function elementsInOrder(doc: Y.Doc, slideId: string) {
   )
 }
 
-// The order that puts an item right after afterId. Null means first. An id that
-// is gone, as when another tab just deleted it, means last. Items tied with
-// afterId share its value, so the item lands after all of them
 function orderAfter(siblings: Sibling[], afterId: string | null) {
   const found = siblings.find(({ id }) => id === afterId) ?? siblings.at(-1)
   const after = afterId === null ? undefined : found
@@ -205,16 +179,12 @@ function orderOnTop(siblings: Sibling[]) {
   return orderAfter(siblings, siblings.at(-1)?.id ?? null)
 }
 
-// An element under the drawn blank would stay hidden for good, on every tab, since
-// that slide never exists. The tab adds a real slide first
 function refuseDrawnBlank(parent: string) {
   if (parent === DRAWN_BLANK) {
     throw new Error('Add a slide before adding to the drawn blank')
   }
 }
 
-// A name outside the declared set would get the whole push refused, so it
-// stops here, in the tab that made the mistake
 function writeFields(item: Item, fields: Fields, declared: Set<string>) {
   for (const key of Object.keys(fields)) {
     if (!declared.has(key)) {
@@ -231,8 +201,6 @@ function writeFields(item: Item, fields: Fields, declared: Set<string>) {
   }
 }
 
-// A whole old deck as one change, each list already in its stacking order: every item keeps its id and
-// takes the value a tab appending it would write, so later moves find room on both sides
 export function writeDeck(doc: Y.Doc, slides: DeckSlide[]) {
   doc.transact(() => {
     let slideOrder = ''
@@ -276,7 +244,6 @@ export function addSlide(doc: Y.Doc, fields: Fields = {}, afterId?: string) {
   return id
 }
 
-// New elements go on top of their slide
 export function addElement(doc: Y.Doc, parent: string, fields: Fields) {
   refuseDrawnBlank(parent)
   const id = randomId()
@@ -296,7 +263,6 @@ export function addElement(doc: Y.Doc, parent: string, fields: Fields) {
   return id
 }
 
-// A slide or element another tab deleted stays deleted: these change nothing then
 export function setSlide(doc: Y.Doc, id: string, fields: Fields) {
   const slide = slidesOf(doc).get(id)
   if (slide) {
@@ -311,8 +277,6 @@ export function setElement(doc: Y.Doc, id: string, fields: Fields) {
   }
 }
 
-// The slide's fields in a map of its own at the same id, so of two tabs doing this at once one
-// map wins whole, never a mix of both. Returns where that map stands after later changes
 export function replaceSlide(doc: Y.Doc, id: string, fields: Fields) {
   const order = slidesOf(doc).get(id)?.get('order')
   const slide: Item = new Y.Map()
@@ -332,12 +296,10 @@ export function replaceSlide(doc: Y.Doc, id: string, fields: Fields) {
   }
 }
 
-/** Everything the element holds now, as one string to compare with a later one. */
 export function elementState(doc: Y.Doc, id: string) {
   return JSON.stringify(elementsOf(doc).get(id)?.toJSON() ?? null)
 }
 
-// The key Magic Move pairs this element by across slides
 export function transitionKey(doc: Y.Doc, id: string) {
   const element = elementsOf(doc).get(id)
   return transitionKeyOf({ id, type: element?.get('type'), refId: element?.get('refId') })
@@ -370,7 +332,6 @@ export function moveElement(doc: Y.Doc, id: string, afterId: string | null) {
   element.set('order', orderAfter(others, afterId))
 }
 
-// An element moved to another slide goes on top there
 export function moveElementToSlide(doc: Y.Doc, id: string, parent: string) {
   refuseDrawnBlank(parent)
   const element = elementsOf(doc).get(id)
@@ -389,7 +350,6 @@ export function deleteElement(doc: Y.Doc, id: string) {
   elementsOf(doc).delete(id)
 }
 
-// One change, so no tab ever sees the slide gone and its elements still there
 export function deleteSlide(doc: Y.Doc, id: string) {
   doc.transact(() => {
     for (const { id: elementId } of elementsInOrder(doc, id)) {
@@ -412,24 +372,17 @@ function orderValues(siblings: Sibling[]) {
   return new Map(siblings.map(({ id, item }) => [id, orderOf(item)]))
 }
 
-// Each slide's saved order value, first slide first
 export function slideOrders(doc: Y.Doc) {
   return orderValues(slidesInOrder(doc))
 }
 
-// Each element's saved order value, bottom element first
 export function elementOrders(doc: Y.Doc, slideId: string) {
   return orderValues(elementsInOrder(doc, slideId))
 }
 
-// Reads below fix leftovers of a merge in what they return and never write, so
-// the hidden data comes back with a version restore
-
 function plainFields(id: string, item: Item): DeckItem {
   const fields = [...item.entries()].filter(([key]) => !NOT_FIELDS.has(key))
 
-  // A copy, since the old stores change what they get in place, and a change to
-  // the stored object would reach this tab alone with no update sent
   return { id, ...structuredClone(Object.fromEntries(fields)) }
 }
 
@@ -449,7 +402,6 @@ function elementEntriesBySlide(doc: Y.Doc) {
   return bySlide
 }
 
-// A connector end draws free when its target is gone, or is not on this slide
 function freeLostEnds(element: DeckItem, onSlide: Set<string>) {
   for (const key of CONNECTOR_ENDS) {
     const end = element[key]
@@ -467,8 +419,6 @@ function freeLostEnds(element: DeckItem, onSlide: Set<string>) {
   return element
 }
 
-// The deck to draw. An element whose slide is gone has no slide to appear under, and
-// a deck with no slides draws one blank that is not in the doc
 export function readSlides(doc: Y.Doc): DeckSlide[] {
   const bySlide = elementEntriesBySlide(doc)
   const slides = slidesInOrder(doc).map(({ id, item }) => {
@@ -488,8 +438,6 @@ export function readSlides(doc: Y.Doc): DeckSlide[] {
   return slides
 }
 
-// For a tab that edits. The id is random so two tabs doing this at once each
-// keep their slide: a shared id would drop one tab's entry on merge
 export function addBlankIfEmpty(doc: Y.Doc) {
   if (!slidesOf(doc).size) {
     addSlide(doc)

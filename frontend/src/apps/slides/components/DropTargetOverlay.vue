@@ -43,7 +43,6 @@ const handleMediaDrop = async (e) => {
   e.preventDefault()
   emit('hideOverlay')
 
-  // a drop would steal the selection from the crop session mid-interaction
   if (inCropMode.value) return
 
   nextTick(() => {

@@ -30,23 +30,18 @@ def _migrate_base(base_path: str) -> None:
 
     target = os.path.join(base_path, MAIL_NAMESPACE)
 
-    # Snapshot the listing first: the moves add entries to `base_path`, which must not perturb
-    # the iteration.
     for name in os.listdir(base_path):
         if name == MAIL_NAMESPACE:
             continue
 
         source = os.path.join(base_path, name)
 
-        # Only per-account directories move; leave stray files and symlinks untouched.
         if os.path.islink(source) or not os.path.isdir(source):
             continue
 
         os.makedirs(target, exist_ok=True)
         destination = os.path.join(target, name)
 
-        # Already migrated for this account: the namespaced copy is authoritative, so drop the
-        # stale pre-namespace directory rather than overwrite it.
         if os.path.exists(destination):
             shutil.rmtree(source, ignore_errors=True)
             continue

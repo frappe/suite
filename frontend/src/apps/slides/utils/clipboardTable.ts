@@ -21,7 +21,6 @@ type CellStyle = {
 
 type PastedCell = { lines: string[]; colspan: number; rowspan: number; style?: CellStyle }
 
-// null: the slot sits under a merged cell
 type Slot = PastedCell | null
 
 const cleanText = (text: string) =>
@@ -30,7 +29,6 @@ const cleanText = (text: string) =>
     .replace(/\s/g, ' ')
     .trim()
 
-// text outside the table would be lost, so only a bare table passes
 const getWholeTable = (html: string) => {
   const body = getDocFromHTML(html).body
   body.querySelectorAll('style, script').forEach((node) => node.remove())
@@ -94,7 +92,6 @@ const readSpan = (cell: Element, name: string, max: number) => {
   return span > 0 ? Math.min(span, max) : 1
 }
 
-// null: a filled cell sits past the column limit, so the table is over it however it is trimmed
 const readGrid = (rows: HTMLTableRowElement[], baseSize: number | null) => {
   const grid: (Slot | undefined)[][] = []
   for (const [row, tableRow] of rows.entries()) {
@@ -116,7 +113,6 @@ const readGrid = (rows: HTMLTableRowElement[], baseSize: number | null) => {
   return grid
 }
 
-// a whole-row copy brings every empty column of the sheet along
 const trimToFilled = (grid: (Slot | undefined)[][]) => {
   let rows = 0
   let columns = 0
@@ -150,11 +146,9 @@ const readColumnRatios = (table: HTMLTableElement, columns: number) => {
   return ratios.length === columns && ratios.every((width) => width > 0) ? ratios : null
 }
 
-// null keeps today's paste: no table, a single cell, or more than the limit
 export const getClipboardTable = (html: string) => {
   const table = getWholeTable(html)
   if (!table) return null
-  // a whole-column copy brings every empty row of the sheet along
   const rows = Array.from(table.rows)
   while (rows.length && !cleanText(rows[rows.length - 1].textContent || '')) rows.pop()
   if (rows.length > MAX_ROWS) return null

@@ -15,11 +15,6 @@ interface UseSettingsGroupsResult {
   refresh: () => Promise<void>
 }
 
-/**
- * The settings groups the user may see. The list is part of the app, so it is there at once; its
- * conditions are reactive, so a row shows or goes as what it reads changes. `refresh()` reads the
- * server answers some conditions depend on again: call it when Settings opens.
- */
 export function useSettingsGroups(
   all: readonly SettingsGroup[] = inject(SETTINGS_GROUPS_KEY, []),
 ): UseSettingsGroupsResult {

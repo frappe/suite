@@ -7,9 +7,6 @@ import * as Y from 'yjs'
 
 import { readSlides } from './deck'
 
-// The built converter (yarn build), run as the server runs it (suite/content/checker.py
-// `node_command`): allowed to read only itself. A missing bundle skips here, and
-// suite/slides/content/tests run the same bundle from Python
 const CONVERTER = path.resolve(__dirname, '../../../../../suite/slides/content/dist/converter.cjs')
 const VERSION = fromPartial<string>(
   JSON.parse(

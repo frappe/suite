@@ -6,7 +6,7 @@ import AudioIcon from '@/apps/mail/components/Icons/AudioIcon.vue'
 import ImageIcon from '@/apps/mail/components/Icons/ImageIcon.vue'
 import PDFIcon from '@/apps/mail/components/Icons/PDFIcon.vue'
 import VideoIcon from '@/apps/mail/components/Icons/VideoIcon.vue'
-import { FOLDER_ICON_MAP } from '@/apps/mail/constants'
+import { FOLDER_ICON_CLASS_MAP, FOLDER_ICON_MAP } from '@/apps/mail/constants'
 import type { ComposeMailData, Mail, MailboxData, Recipient } from '@/apps/mail/types'
 import dayjs from '@/apps/mail/utils/dayjs'
 import { preserveEditorColors } from '@/apps/mail/utils/editorColors'
@@ -30,7 +30,6 @@ export const toTitleCase = (str: string) =>
     })
     .join(' ') || ''
 
-// A quota or allotment in gigabytes as the dashboard prints it; unknown reads as a dash.
 export const formatGb = (gb?: number | null) =>
   gb == null ? '—' : __('{0} GB', [String(Math.round(gb * 100) / 100)])
 
@@ -50,10 +49,6 @@ export const raiseToast = (
   type = 'success',
   action?: { label: string; onClick: () => void },
   duration?: number,
-  // A toast can carry two buttons: `action` is the urgent one, `secondaryAction` the aside. The
-  // second is sonner's `cancel` slot — named for its usual job, but it is just a second button, and
-  // frappe-ui already styles it (ToastProvider's `cancelButton`). Sonner dismisses the toast when
-  // it is pressed, which suits anything that navigates away.
   secondaryAction?: { label: string; onClick: () => void },
 ) => {
   if (type === 'success') {
@@ -63,7 +58,6 @@ export const raiseToast = (
       cancel: secondaryAction,
     }
     if (action && secondaryAction) {
-      // The cancel slot takes the auto margin when both buttons share a toast.
       options.classes = {
         cancelButton: '!ml-auto mr-1 h-7 shrink-0 rounded-4 bg-transparent !transition-colors',
         actionButton: '!ml-0',
@@ -74,13 +68,11 @@ export const raiseToast = (
 
   const div = document.createElement('div')
   div.innerHTML = message
-  // strip html tags
   const text =
     div.textContent || div.innerText || __('Could not perform the action. Try again later.')
   toast.error(text)
 }
 
-/** Report a refusal once, whether it came from the engine or an owner workflow. */
 export function raiseError(error: unknown): void {
   if (typeof error === 'object' && error !== null && 'name' in error && error.name === 'AbortError')
     return
@@ -127,20 +119,28 @@ export const raisePromiseToast = async (
   }
 }
 
-/**
- * The Undo for a write still in flight: it runs once the write has landed, and not at all if the
- * write was refused. Sent alongside the write, the inverse could land first and be overtaken by it,
- * leaving the change in place under a toast that says it was taken back.
- */
 export const afterLanding = (forward: Promise<unknown>, undo: () => void) => () =>
   void forward.then(undo, () => {})
 
-/**
- * When an action's toast shows, which its caller says. `onClick`: the screen already shows the change
- * and the message doesn't hang on the answer, so it shows at once, with its Undo, and comes down with
- * the error if the write is refused. `onAnswer`: it waits for the write to land, its message given or
- * read off the answer.
- */
+let undoing: Promise<unknown> = Promise.resolve()
+
+export const undoOnClick =
+  (
+    forward: Promise<unknown>,
+    restore: (inverted: Promise<void>) => void,
+    inverse: () => Promise<unknown>,
+  ) =>
+  () => {
+    const inverted = forward.then(
+      () => inverse().then(() => {}),
+      () => {},
+    )
+    undoing = Promise.all([undoing, inverted.catch(() => {})])
+    restore(inverted)
+  }
+
+export const afterUndoing = <T>(send: () => Promise<T>): Promise<T> => undoing.then(send)
+
 export type ToastTiming<T = unknown> =
   { onClick: string } | { onAnswer: string | ((result: T) => string) }
 
@@ -167,11 +167,6 @@ export const raiseOptimisticToast = <T>(
   )
 }
 
-/**
- * One action carried out in several accounts, told as one toast with one Undo, timed as a single
- * write's is. Every account refusing says why; some refusing says why and still offers the Undo, which
- * takes back the accounts that went through.
- */
 export const raisePerAccountToast = <T>(
   settled: Promise<PromiseSettledResult<T>[]>,
   timing: ToastTiming<T[]>,
@@ -197,12 +192,6 @@ export const raisePerAccountToast = <T>(
   })
 }
 
-/**
- * A removal the server cannot take back, offered with an Undo all the same: the caller has already
- * taken the rows off screen, and the request waits out the toast. Undo puts them back and nothing is
- * sent; the toast going sends it. The removal is written down meanwhile, so a page closed inside the
- * window has it sent on the next start rather than silently kept (see pendingRemovals).
- */
 export const commitAfterUndo = ({
   message,
   removal,
@@ -214,11 +203,8 @@ export const commitAfterUndo = ({
   message: string
   removal: PendingRemoval
   restore: () => void
-  /** After the server has carried it out: refresh whatever lists or counts it touched. */
   onSent?: () => void
-  /** Says the server refused, where the refusal has more to offer than its message. */
   onFailed?: (error: unknown) => void
-  /** The app's Cmd/Ctrl+Z, offered the same Undo for as long as the toast is: `useUndo`'s slot. */
   undoSlot?: { set: (action: () => void) => void; retire: (action: () => void) => void }
 }) => {
   const remembered = rememberRemoval(removal)
@@ -244,7 +230,6 @@ export const commitAfterUndo = ({
   undoSlot?.set(undo)
   const shown = toast.success(message, {
     action: { label: __('Undo'), onClick: undo },
-    // Gone on its own, closed by hand, or pushed out by the next toast: the removal stands.
     onAutoClose: () => settle(false),
     onDismiss: () => settle(false),
   })
@@ -354,10 +339,6 @@ export const extractQuotedContent = (htmlBody?: string) => {
   return { quoted_content, html_body: doc.body.innerHTML }
 }
 
-/**
- * A saved draft as a composer takes it up again: who it goes to, what it says in the editor, and
- * what it quotes kept apart, as it was written.
- */
 export const composeOfDraft = (mail: Mail): ComposeMailData => {
   const { to, cc, bcc } = getGroupedRecipients(mail.recipients, false)
   const asDraft = (recipients: Recipient[]) =>
@@ -407,19 +388,11 @@ export const shouldIgnoreKeypress = (
 
 export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 
-// A domain entry, prefixed with @ (e.g. @example.com). Used by screening to trust/block a whole domain.
-// Mirrors the backend's DOMAIN_NAME_PATTERN: 1-63 char labels of letters/digits/hyphens (no leading or
-// trailing hyphen), joined by dots, at most 253 chars overall — so the Add button never enables a value
-// the API would reject.
 const isDomain = (s: string) =>
   /^@(?=.{1,253}$)(?!-)[A-Za-z0-9-]{1,63}(?<!-)(?:\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))+$/.test(s)
 
-// A screened value: either a full email address or a whole domain (@example.com).
 export const isEmailOrDomain = (s: string) => isEmail(s) || isDomain(s)
 
-// Whether `email` is covered by the screened value `value` — either an exact address match, or a
-// '@domain' entry (@example.com) that matches every sender from that domain. Case-insensitive, mirroring
-// the backend's sieve matching so a sender from an accepted/blocked domain is treated consistently.
 export const matchesScreenedValue = (email: string, value: string) => {
   const normalizedEmail = (email ?? '').trim().toLowerCase()
   const normalizedValue = (value ?? '').trim().toLowerCase()
@@ -451,15 +424,10 @@ export const randomString = (length: number) => {
   return result
 }
 
-// `sending`: mentions are flattened to plain links only on the way out. A draft keeps
-// the editor's own mention nodes, so reopening one still shows the chips.
 export const processInlineImages = (mail: ComposeMailData, { sending = false } = {}) => {
   const htmlBody = mail.html_body! + mail.quoted_content
   const $ = cheerio.load(htmlBody)
 
-  // Unconditional, unlike the mention flattening below: a draft is rendered by the reader too,
-  // in the same iframe that can't see the editor's stylesheet, so a draft left holding the
-  // variables would already be showing the wrong colours back to its own author.
   preserveEditorColors($)
 
   if (sending) flattenMentions($)
@@ -500,10 +468,6 @@ export const extractNameFromEmail = (email: string) =>
     .replace(/[._-]/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase())
 
-/**
- * What turning on a rule or folder automation turns off: the script the mail server is running,
- * of which it runs one at a time, named as the app names it.
- */
 export function turnsOffLine(running: string) {
   if (running === 'vacation') {
     return __('This turns off auto-reply.')
@@ -531,13 +495,11 @@ export const getIcon = (mailbox: {
   return 'folder'
 }
 
+export const getIconClass = (icon: string) =>
+  Object.entries(FOLDER_ICON_CLASS_MAP).find(([name]) => name === icon)?.[1] ?? `lucide-${icon}`
+
 export const getMailboxName = (mailbox: MailboxData) => mailbox._name
 
-// Safari reads the blob behind an `<a download>` asynchronously, after the click has
-// already returned, so revoking the object URL in the same tick silently cancels the
-// download. Chrome and Firefox snapshot the blob synchronously, which is why this only
-// shows up on Safari. Keep the URL alive long enough for the browser to read it, then
-// free the blob.
 const DOWNLOAD_URL_TTL = 60_000
 
 export const revokeObjectUrlAfterDownload = (url: string) => {

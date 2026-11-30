@@ -44,7 +44,6 @@
     :title="__('Export in progress. We’ll email you when it’s ready.')"
   />
   <ErrorMessage :message="exportError" />
-  <!-- Both tabs' forms are mounted, and only the shown one's buttons go in the dialog -->
   <SettingsDialogActions v-if="isActive">
     <Button :label="exportLinkText" :href="exportHref" />
     <Button
@@ -67,7 +66,6 @@ import { userStore } from '@/apps/mail/stores/user'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 
 const { isActive } = defineProps<{
-  /** Whether this is the form on show. Its buttons are the dialog's only while it is. */
   isActive: boolean
 }>()
 

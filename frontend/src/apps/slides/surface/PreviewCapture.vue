@@ -21,7 +21,6 @@ defineExpose({ captureAfterPause, cancelCapture })
 </script>
 
 <template>
-  <!-- Drawn off screen at full size, so the capture does not depend on the editor's zoom. -->
   <div
     ref="frame"
     aria-hidden="true"

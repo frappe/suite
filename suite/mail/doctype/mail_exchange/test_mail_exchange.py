@@ -74,7 +74,6 @@ class _Import(unittest.TestCase):
         self.doc.update({"name": EXCHANGE, "user": USER, "account": ACCOUNT, "operation": "Import"})
         self.logger = mock.Mock()
 
-        # The progress lines land on the document's `output` instead of the database.
         patcher = mock.patch.object(MailExchange, "_db_set")
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -98,7 +97,6 @@ class DestinationMailboxes(_Import):
             self.validate(server, _email("mb-inbox"), _email("mb-inbox", "mb-elsewhere"))
 
         self.assertIn("1 destination mailbox id(s) that do not exist", str(refused.exception))
-        # Only read from: no staging mailbox, no import, no move.
         self.assertEqual(_methods(server), ["Mailbox/get"])
 
     def test_an_email_in_too_many_mailboxes_is_refused_before_anything_is_staged(self):
@@ -184,7 +182,6 @@ class MoveToTargetMailboxes(_Import):
         self.assertIn(stays, self.doc.output)
 
     def test_a_move_that_fails_part_way_says_what_was_already_moved(self):
-        # Two emails to a set: the first set is applied, the server refuses the second outright.
         server = _server(core={"maxObjectsInSet": 2})
 
         def move_then_fail(arguments: dict, server: FakeJMAPServer) -> dict:
@@ -226,7 +223,6 @@ class MoveToTargetMailboxes(_Import):
         self.assertNotIn("mail server", self.doc.output)
 
     def test_a_lost_answer_part_way_leaves_the_rest_in_doubt(self):
-        # Two emails to a set: the first set is applied, the second gets no answer.
         server = _server(core={"maxObjectsInSet": 2})
         self.lose_the_answer_after(server, sets=1)
 

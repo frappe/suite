@@ -5,7 +5,6 @@ import type { Operation } from '@/platform/transport'
 
 import { registration } from './policy'
 
-// The effects a mail mutation has on cached reads, as the shared client applies them.
 const effectsOf = (publicName: string) => {
   const policy = registration.policy(
     fromPartial<Operation>({
@@ -33,7 +32,6 @@ describe('mail cache policy', () => {
     expect(matches(byNames, { account: 'b', mailbox: 'inbox' })).toBe(false)
   })
 
-  // Deleted forever from Trash, a conversation stayed on the list until the next poll read it again.
   it("takes a conversation deleted by names off its own account's list at once", () => {
     const policy = registration.policy(
       fromPartial<Operation>({

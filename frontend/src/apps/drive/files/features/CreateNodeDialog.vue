@@ -55,8 +55,6 @@ const creating = ref(false)
 const noun = computed(() => props.request?.kind ?? '')
 const dialogTitle = computed(() => `New ${noun.value}`)
 
-// A fresh request starts from a suggested name. The field opens focused with
-// the name selected, so typing replaces it.
 watch(
   () => [open.value, props.request] as const,
   ([isOpen]) => {

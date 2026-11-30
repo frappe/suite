@@ -4,11 +4,8 @@ type IconNode = Pick<DriveNode, 'kind' | 'title' | 'mime' | 'content_doctype'>
 
 export interface TypeFilterOption {
   value: DriveListingType
-  /** The menu label, such as "Images". */
   label: string
-  /** How a sentence names these items, such as "images". */
   noun: string
-  /** A node of this type, so the menu draws the icon the listing gives it. */
   sample: IconNode
 }
 
@@ -25,7 +22,6 @@ const documentOf = (contentDoctype: string): IconNode => ({
   content_doctype: contentDoctype,
 })
 
-// In menu order. The server decides which nodes each value keeps.
 const OPTIONS = new Map<DriveListingType, Omit<TypeFilterOption, 'value'>>([
   [
     'folder',
@@ -56,15 +52,10 @@ const ALL = [...OPTIONS].map(([value, option]) => ({
   ...option,
 }))
 
-/** The types a listing offers. Recent hides folder rows, so it offers no Folders. */
 export function offeredTypes({ folders }: { folders: boolean }): TypeFilterOption[] {
   return folders ? ALL : ALL.filter((option) => option.value !== 'folder')
 }
 
-/**
- * The offered types a `?type=` value names, in menu order. The value is a
- * comma-separated list, as the Drive API takes it. Any other value is left out.
- */
 export function typesFromQuery(
   raw: unknown,
   offered: readonly TypeFilterOption[],
@@ -74,18 +65,15 @@ export function typesFromQuery(
   return offered.filter((option) => named.has(option.value))
 }
 
-/** The `?type=` value that names `types`, or `undefined` for none. */
 export function typeQuery(types: readonly Pick<TypeFilterOption, 'value'>[]): string | undefined {
   return types.length ? types.map((option) => option.value).join(',') : undefined
 }
 
-/** What the filter's trigger says: one type by name, several by count. */
 export function typeSummary(types: readonly TypeFilterOption[]): string | null {
   if (!types.length) return null
   return types.length === 1 ? types[0].label : `${types.length} types`
 }
 
-/** The chosen types as a sentence names them: "PDFs", "PDFs or images", "PDFs, images or videos". */
 export function typeNouns(types: readonly TypeFilterOption[]): string {
   const nouns = types.map((option) => option.noun)
   return nouns.length > 1 ? `${nouns.slice(0, -1).join(', ')} or ${nouns.at(-1)}` : nouns.join('')

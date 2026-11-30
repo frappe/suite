@@ -21,7 +21,6 @@ import CoreEditor from './CoreEditor.vue'
 
 defineOptions({ inheritAttrs: false })
 
-/** An old document the converter hasn't made collaborative yet, shown as its row stores it. */
 const props = defineProps<{
   file: EditorFile
   document: WriterDocument
@@ -35,7 +34,6 @@ const read = readLegacy({
   collab: row.collab ?? 0,
   ycomments: row.ycomments ?? null,
 })
-// Yjs bytes that don't decode, or hold what this editor can't place, show as the stored HTML
 const isUnreadable = ref(read.case === 'unreadable-yjs')
 const body = computed(() => {
   if (read.case !== 'yjs' || isUnreadable.value) {

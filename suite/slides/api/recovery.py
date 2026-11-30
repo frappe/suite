@@ -14,7 +14,6 @@ from suite import drive
 from suite.content.http.routes import can_access
 from suite.slides import drive as slides_drive
 
-# The most names one read takes; the page reads in batches of this size
 NAMES_LIMIT = 200
 
 

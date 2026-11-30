@@ -22,10 +22,6 @@ and restore re-dedupes when the user asks for the node back.
 
 import os
 
-# `Drive Node.title` is `Data` with no explicit length, so the column is
-# `frappe.database.database.VARCHAR_LEN`. `File.file_name` is the same width,
-# which means a copied title always fits and a deduplicated one may not: the
-# suffix adds at least four characters to a title that was already full.
 TITLE_LENGTH = 140
 
 
@@ -47,10 +43,6 @@ class SiblingTitles:
         return chosen
 
     def _next_free(self, title: str) -> str:
-        # `splitext` on the whole title, so `report.tar.gz` becomes
-        # `report.tar (2).gz`. That is what the legacy rule did and what the
-        # engine still does, and a file manager reading the extension off
-        # the end keeps working.
         stem, extension = os.path.splitext(title)
         suffix = 2
         while True:
@@ -75,8 +67,6 @@ def _fit(stem: str, suffix: int, extension: str) -> str:
     room = TITLE_LENGTH - len(tail)
     if room > 0:
         return f"{stem[:room]}{tail}"
-    # The extension alone fills the column. Nothing of the name survives,
-    # so keep the part that still distinguishes one sibling from another.
     return tail.strip()[:TITLE_LENGTH]
 
 

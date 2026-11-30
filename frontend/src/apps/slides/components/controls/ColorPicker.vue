@@ -112,7 +112,6 @@ const colorSlider = useTemplateRef('colorSlider')
 let colorRect = useElementBounding(colorSlider)
 let shadeRect = useElementBounding(shadeSlider)
 
-// EyeDropper functionality
 const { isSupported, sRGBHex, open } = useEyeDropper()
 
 const SLIDER_WIDTH = 125
@@ -196,10 +195,8 @@ const updateHue = (e) => {
   const x = Math.min(Math.max(clientX, 0), SLIDER_WIDTH)
   colorHue.value = 360 - (360 * x) / SLIDER_WIDTH
 
-  // set currentHue with full saturation and 50% lightness
   currentHue.value = tinycolor({ h: colorHue.value, s: 1, l: 0.5 })
 
-  // update currentColor based on exact hue, saturation, and value
   currentColor.value = tinycolor
     .fromRatio({
       h: colorHue.value,
@@ -292,7 +289,6 @@ const openEyeDropper = async () => {
   }
 }
 
-// Watch for eyedropper color changes
 watch(sRGBHex, (newColor) => {
   if (newColor) {
     setColor(newColor)
@@ -306,7 +302,6 @@ const setColor = (newColor) => {
     return
   }
 
-  // keep the slider's transparency unless the typed value carries its own alpha
   if (parsed.getAlpha() === 1 && currentOpacity.value < 1) {
     parsed.setAlpha(currentOpacity.value)
   }
@@ -321,7 +316,6 @@ const setColor = (newColor) => {
   currentHue.value = tinycolor({ h: colorHue.value, s: 1, l: 0.5 })
   emit('colorup')
 
-  // remount the input so the display re-syncs to the normalized value
   revertKey.value++
 }
 

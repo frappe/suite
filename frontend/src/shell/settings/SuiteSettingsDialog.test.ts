@@ -17,7 +17,6 @@ vi.mock('@/platform/session', async () => {
     useSession: () => ({ status: sessionRef('ready'), user: sessionRef({ fullName: 'Maya' }) }),
   }
 })
-// The parts this file doesn't open
 vi.mock('@/shell/settings/SettingsDrillIn.vue', () => ({ default: { render: () => null } }))
 vi.mock('frappe-ui', () => {
   function slotIn(tag: string) {
@@ -46,7 +45,6 @@ vi.mock('frappe-ui', () => {
     Dialog: Object.assign(Dialog, { Close: { render: () => null } }),
     LoadingIndicator: { render: () => null },
     SettingsRow: { render: () => null },
-    // The tabs as reka wires them: a trigger picks its tab, and only the picked tab's panel shows
     SettingsDialog: defineComponent({
       props: { open: Boolean, tab: { type: String, default: '' } },
       emits: ['update:tab'],
@@ -109,9 +107,7 @@ vi.mock('frappe-ui', () => {
   }
 })
 
-// Whether the site gives mail servers: Mail client setup shows only then
 const hasServers: Ref<boolean> = ref(true)
-/** Mail's Import and export page, as far as its Import row. */
 const ImportExportPage = defineComponent({
   setup() {
     return () =>
@@ -122,7 +118,6 @@ const ImportExportPage = defineComponent({
       })
   },
 })
-/** Mail's Advanced page, as far as its Mail client setup row. */
 const AdvancedPage = defineComponent({
   setup() {
     return () =>
@@ -173,7 +168,6 @@ const mail: SettingsGroup = {
   ],
 }
 
-// A group whose condition reads the session, and so recomputes when the session refreshes
 const hasCalendar: Ref<boolean> = ref(false)
 const calendar: SettingsGroup = {
   label: () => 'Calendar',
@@ -189,13 +183,11 @@ async function mount() {
   app = createApp({ render: () => h(SuiteSettingsDialog, { open: isOpen.value }) })
   app.config.globalProperties.__ = (text: string) => text
   app.provide(SETTINGS_GROUPS_KEY, [account, mail, calendar])
-  // On the page, so its parts can take focus
   document.body.append(root)
   app.mount(root)
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** A sidebar row as it reads: a tab, or a section found under one as a button. */
 function row(item: Element) {
   const kind = item.getAttribute('role') ?? item.tagName.toLowerCase()
   const text = item.textContent.trim()
@@ -216,12 +208,10 @@ async function search(text: string) {
   await nextTick()
 }
 
-/** The tab the dialog shows. */
 function shownTab() {
   return root.querySelector('[role="dialog"]')?.getAttribute('data-tab')
 }
 
-/** Picks the tab or found section that reads `text` in the sidebar, and lets its page load. */
 async function pick(text: string) {
   const item = Array.from(root.querySelectorAll('nav button')).find(
     (entry) => entry.textContent.trim() === text,
@@ -230,7 +220,6 @@ async function pick(text: string) {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** The titles of the dialogs open on the page. */
 function openDialogs() {
   return Array.from(root.querySelectorAll('main dialog')).map((dialog) =>
     dialog.getAttribute('aria-label'),
@@ -279,7 +268,6 @@ it('walks from the search box down the tabs and found sections, and back, on the
     document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
     return row(requireTestElement(document.activeElement, HTMLElement))
   })
-  // The fourth press is past the last row
   expect(walked).toEqual([
     'tab Import and export',
     'button Import',

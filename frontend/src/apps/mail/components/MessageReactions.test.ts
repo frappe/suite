@@ -31,7 +31,6 @@ vi.mock('frappe-ui', () => ({
     },
   }),
 }))
-// Stands in for the popover: a button that picks one emoji.
 vi.mock('@/apps/mail/components/ReactionPicker.vue', () => ({
   default: defineComponent({
     emits: ['pick'],
@@ -128,7 +127,6 @@ describe('MessageReactions', () => {
         (b) => b.textContent?.trim() === text,
       )
 
-    // A reaction goes out as mail, and a chip is easy to touch by accident while scrolling
     it('opens the sheet from a chip, saying who reacted, and sends nothing', async () => {
       screen.isMobile.value = true
       const { chips, root, onReact } = render([theirs])

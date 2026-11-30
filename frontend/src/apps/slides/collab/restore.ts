@@ -6,15 +6,8 @@ import { deckSchema } from './drawnDeck'
 
 type Item = Y.Map<unknown>
 
-/**
- * Makes `current` exactly the version whose Yjs state is `state`, in one transaction of this tab.
- * Every slide and element the version holds is set to its values, and the rest are removed. A slide
- * or element both hold stays the same item, and its text goes through `updateYFragment`, so carets
- * and selections on it stay put.
- */
 export function restoreEdit(current: Y.Doc, state: Uint8Array) {
   const version = new Y.Doc()
-  // A dry run first, so a restore that fails leaves the presentation as it was
   const copy = new Y.Doc()
   try {
     Y.applyUpdate(version, state)
@@ -88,7 +81,6 @@ function alignText(doc: Y.Doc, current: Item, key: string, version: Y.XmlFragmen
   })
 }
 
-// Key order differs between two copies of the same value
 function sameValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(sorted(left)) === JSON.stringify(sorted(right))
 }

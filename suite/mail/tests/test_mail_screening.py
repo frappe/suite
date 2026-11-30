@@ -53,11 +53,9 @@ class TestMailScreening(StalwartIntegrationTestCase):
             screen_email_address(self.account, stranger, "Accepted")
             self.assertEqual(self._screened()[stranger], "Accepted")
 
-            # Automated flows must not clobber a manual decision.
             screen_email_addresses(self.account, [stranger], action="Spam", override=False)
             self.assertEqual(self._screened()[stranger], "Accepted")
 
-            # Explicit actions do.
             screen_email_addresses(self.account, [stranger], action="Spam", override=True)
             self.assertEqual(self._screened()[stranger], "Spam")
 
@@ -79,7 +77,6 @@ class TestMailScreening(StalwartIntegrationTestCase):
     def test_auto_accept_on_send(self):
         correspondent = self.create_member()
         self.send_mail(self.screener, correspondent.email)
-        # Sending allowlists the recipient so their replies reach the inbox.
         self.assertEqual(self._screened().get(correspondent.email), "Accepted")
 
     def test_screening_flow(self):
@@ -91,7 +88,6 @@ class TestMailScreening(StalwartIntegrationTestCase):
         self.send_mail(allowed, self.screener.email, subject=subject_allowed)
         self.send_mail(junked, self.screener.email, subject=subject_junked)
 
-        # Both unknown senders wait on a decision.
         def both_present():
             rows = self._waiting_mail()
             return rows if {allowed.email, junked.email} <= {r["from_email"] for r in rows} else None
@@ -99,14 +95,12 @@ class TestMailScreening(StalwartIntegrationTestCase):
         senders = self.wait_until(
             both_present, timeout=60, message="Unknown senders were not marked unscreened."
         )
-        # They wait in the Inbox itself, marked — there is no folder of their own.
         self.assertEqual(self._inbox_unscreened(subject_allowed), 1)
         self.assertEqual(
             [m["subject"] for m in senders if m["from_email"] == allowed.email], [subject_allowed]
         )
 
         with self.set_user(self.screener.email):
-            # Allow one sender in: rule + the mark comes off, the mail staying in the inbox.
             allow_screening_senders(self.account, [allowed.email])
         self.assertEqual(self._screened().get(allowed.email), "Accepted")
         self.wait_until(
@@ -115,7 +109,6 @@ class TestMailScreening(StalwartIntegrationTestCase):
         )
         self.assertNotIn(allowed.email, self._waiting_senders())
 
-        # Screen the other one out: rule Spam + mail to Junk.
         with self.set_user(self.screener.email):
             screen_out_senders(self.account, [junked.email])
         self.assertEqual(self._screened().get(junked.email), "Spam")

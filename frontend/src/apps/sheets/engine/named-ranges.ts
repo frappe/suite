@@ -1,21 +1,3 @@
-// Named ranges — workbook-level bindings from a human name to a target cell
-// or range. Used so a formula like `=Revenue` resolves the same way Sheets
-// and Excel handle `Defined names`.
-//
-// Each entry has shape:
-//   {
-//     name:        "Revenue",          // unique, validated, uppercase-normalised
-//     sheet:       "Sheet1",           // target sub-sheet
-//     range:       "B2:B100" | "A1",   // single cell or range, no sheet prefix
-//   }
-//
-// Names are case-insensitive at the lookup site (Sheets behaviour). They
-// cannot collide with built-in function names or with valid A1 cell
-// references — the validator below catches both.
-//
-// Persistence: `snapshot()` / `restore()` round-trip the store as part of
-// `sheets_data`, alongside formats / pivots / charts.
-
 import { deepClone } from '../utils/deep-clone.js'
 import { remapRangeString } from './ref-remap.js'
 import type { IndexMap } from './types.js'
@@ -26,11 +8,9 @@ export interface NamedRange {
   range: string
 }
 
-/** add/update outcome: the saved name, or why it was refused. */
 export type NamedRangeResult = { name: string } | { error: string }
 
 export interface NamedRangesSnapshot {
-  /** upper-case name → entry */
   entries: Record<string, NamedRange>
 }
 
@@ -40,13 +20,8 @@ const _RESERVED = new Set(['TRUE', 'FALSE', 'NULL'])
 
 const _CELL_RE = /^[A-Z]+\d+$/
 const _NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
-// The collab doc keys each name by itself, and the server takes keys of at most 128 characters.
 const _MAX_NAME = 128
 
-// An entry as an IronCalc defined-name formula: absolute, sheet-qualified,
-// no leading '=' ({ sheet: 'My Data', range: 'B2:B9' } → 'My Data'!$B$2:$B$9).
-// IronCalc evaluates `=Revenue` from these; the store stays the source the
-// dialog edits and the document saves.
 export function definedNameFormula({ sheet, range }: Pick<NamedRange, 'sheet' | 'range'>) {
   const quoted = `'${String(sheet).replace(/'/g, "''")}'`
   const abs = String(range)
@@ -65,14 +40,6 @@ export type DefinedNameChange =
   | { type: 'setDefinedName'; payload: { name: string; formula: string } }
   | { type: 'deleteDefinedName'; payload: { name: string } }
 
-/**
- * The commands that bring IronCalc's defined names from `sent` (name →
- * formula last sent, '' for a name dropped) to the store's entries, and the
- * new `sent`. IronCalc only creates a name that is a reference to one of its
- * `sheets`, so a name whose cells were all deleted (range #REF!) or whose
- * sheet it lacks is dropped and `=Name` reads #NAME? (Excel: #REF!); sending
- * it would fail the batch with every other name in it.
- */
 export function definedNameChanges(
   sent: ReadonlyMap<string, string>,
   entries: NamedRange[],
@@ -86,8 +53,6 @@ export function definedNameChanges(
     if (!want.has(name)) changes.push({ type: 'deleteDefinedName', payload: { name } })
   for (const [name, formula] of want) {
     if (sent.get(name) === formula) continue
-    // A dropped name may not be in IronCalc (never sent, or sent and failed);
-    // deleting one it lacks is a no-op.
     if (formula) changes.push({ type: 'setDefinedName', payload: { name, formula } })
     else changes.push({ type: 'deleteDefinedName', payload: { name } })
   }
@@ -102,7 +67,7 @@ export function definedNameChanges(
 export function createNamedRanges({
   isBuiltinFunction,
 }: { isBuiltinFunction?: (name: string) => boolean } = {}) {
-  let _store: Record<string, NamedRange> = {} // upper-case name → entry
+  let _store: Record<string, NamedRange> = {}
   let _onChange: (() => void) | null = null
 
   function setOnChange(cb: (() => void) | null) {
@@ -128,8 +93,6 @@ export function createNamedRanges({
   function _validateRange(range: unknown) {
     const r = String(range || '').trim()
     if (!r) return 'Range is required'
-    // Accept A1 single-cell or A1:B5 ranges. Sheet prefix is stored
-    // separately, not embedded.
     const ok = /^[A-Z]+\d+(:[A-Z]+\d+)?$/i.test(r)
     if (!ok) return 'Range must look like "A1" or "A1:B5"'
     return null
@@ -141,14 +104,11 @@ export function createNamedRanges({
       .toUpperCase()
   }
 
-  // ── Public API ──────────────────────────────────────────────────────────
-
   function add({ name, sheet, range }: Partial<NamedRange> = {}): NamedRangeResult {
     const nameErr = _validateName(name)
     if (nameErr) return { error: nameErr }
     const rangeErr = _validateRange(range)
     if (rangeErr) return { error: rangeErr }
-    // Both passed validation, so both are non-empty strings.
     if (typeof name !== 'string' || typeof range !== 'string')
       throw new Error('Named range validation did not produce text')
     const n = name,
@@ -198,26 +158,18 @@ export function createNamedRanges({
     return Object.values(_store)
   }
 
-  // Returns true if `name` is a defined named range — lookup is case-
-  // insensitive. Used by the tokenizer / parser to choose ref-vs-function.
   function has(name: string) {
     return !!_store[_key(name)]
   }
 
-  // Resolve a name to its underlying reference. Returns:
-  //   { sheet, start, end }   — start/end are cell IDs (A1, B5, etc.)
-  //   null if not found
   function resolve(name: string) {
     const entry = _store[_key(name)]
     if (!entry) return null
     const range = entry.range
-    // split(':') on a string containing ':' always yields at least two parts.
     const [start = '', end = ''] = range.includes(':') ? range.split(':') : [range, range]
     return { sheet: entry.sheet, start, end }
   }
 
-  // Walk all entries on a sheet — used when the sheet gets renamed so we
-  // can rewrite the `sheet` field rather than break the binding.
   function renameSheet(oldName: string, newName: string) {
     if (!oldName || !newName || oldName === newName) return
     let changed = false
@@ -230,8 +182,6 @@ export function createNamedRanges({
     if (changed) _notify()
   }
 
-  // A deleted sheet's names point nowhere: their range becomes #REF!, as in
-  // Excel, and stays so if a sheet of that name is added back.
   function deleteSheet(name: string) {
     const lc = String(name || '').toLowerCase()
     let changed = false
@@ -243,8 +193,6 @@ export function createNamedRanges({
     if (changed) _notify()
   }
 
-  // Structural permutation — rewrite the range of every named range that lives
-  // on the op sheet so it keeps pointing at the same logical data.
   function _remap(sheet: string, mapCol: IndexMap | null, mapRow: IndexMap | null) {
     const lc = String(sheet || '').toLowerCase()
     let changed = false

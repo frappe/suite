@@ -4,6 +4,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, now_datetime
 
+from suite import drive
 from suite.drive._core.access import grant, revoke
 from suite.drive._core.activity import (
     clear_recents,
@@ -37,7 +38,6 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
         super().setUpClass()
         for user in (OWNER, OTHER, OUTSIDER):
             ensure_user(user)
-            # A new user is given a Personal root; each test makes its own.
             drop_personal_root(user)
 
     def setUp(self):
@@ -135,7 +135,6 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
         self.assertEqual(flags(routes.node_children(node=self.node)["rows"]), {starred: True, plain: False})
         self.assertEqual(flags(routes.view_list(view="favourites")["rows"]), {starred: True})
 
-        # The other reader sees the same nodes, unstarred: a favourite is one person's own.
         frappe.set_user(OTHER)
         self.assertIs(routes.node_get(node=starred)["favourite"], False)
         self.assertEqual(flags(routes.node_children(node=self.node)["rows"]), {starred: False, plain: False})
@@ -154,6 +153,32 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
         self.assertEqual(len(notifications(self.owner)["rows"]), 1)
         self.assertEqual(notifications(self.outsider)["rows"], [])
         self.assertEqual(unread_count(self.outsider), 0)
+
+    def test_private_inbox_message_only_links_a_currently_readable_node(self):
+        drive.notify_user(OUTSIDER, "Recording ready", detail="Partial recording", node=self.node)
+        (row,) = notifications(self.outsider)["rows"]
+        self.addCleanup(frappe.db.delete, "Drive Notification", {"name": row.name})
+        self.assertEqual(
+            row.message, {"subject": "Recording ready", "detail": "Partial recording", "url": None}
+        )
+        self.assertEqual(notifications(self.owner)["rows"], [])
+        self.assertEqual(unread_count(self.outsider), 1)
+        self.assertEqual(mark_read(self.owner, [row.name]), 0)
+
+        grant(self.node, OUTSIDER, READ, self.admin)
+        self.assertEqual(
+            next(entry for entry in notifications(self.outsider)["rows"] if entry.name == row.name).message[
+                "url"
+            ],
+            f"/drive/f/{self.node}",
+        )
+        revoke(self.node, OUTSIDER, self.admin)
+        self.assertIsNone(
+            next(entry for entry in notifications(self.outsider)["rows"] if entry.name == row.name).message[
+                "url"
+            ]
+        )
+        self.assertEqual(mark_read(self.outsider, [row.name]), 1)
 
     def test_only_a_manager_sees_sharing_rows_in_history(self):
         grant(self.node, OUTSIDER, NONE, self.owner)
@@ -241,7 +266,6 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
         first = frappe.db.get_value("Drive Notification", {"activity": activity, "to_user": OWNER}, "name")
         self.assertEqual(mark_read(self.owner, first), 1)
 
-        # A repeat within one call and a repeat across calls both add nothing.
         self.assertEqual(notify_users(activity, (OWNER, OWNER, OTHER)), 0)
 
         rows = frappe.get_all(
@@ -251,15 +275,11 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
         )
         self.assertEqual(sorted(row.to_user for row in rows), sorted((OWNER, OTHER)))
         owner_row = next(row for row in rows if row.to_user == OWNER)
-        # The repeat kept the same pointer, so it cannot return a notification
-        # the reader already cleared to the inbox.
         self.assertEqual(owner_row.name, first)
         self.assertTrue(owner_row.read)
         inbox = [row.name for row in notifications(self.owner)["rows"] if row.activity.name == activity]
         self.assertEqual(inbox, [first])
 
-        # The row is unique per activity, not per person: a later activity on
-        # the same node still notifies the same user.
         later = record(self.admin, self.node, "edit", detail={"version": 2})
         self.assertEqual(notify_users(later, (OWNER,)), 1)
         self.assertEqual(frappe.db.count("Drive Notification", {"activity": later}), 1)
@@ -271,10 +291,6 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
         real_exists = frappe.local.db.exists
 
         def blind_to_notifications(doctype, *args, **kwargs):
-            # One connection cannot stage a real race, so blind the check the
-            # way a concurrent writer does: it inserts the pair after this
-            # caller looked and before this caller inserts. The
-            # `notif_activity_user` index is then the only guard left.
             if doctype == "Drive Notification":
                 return None
             return real_exists(doctype, *args, **kwargs)
@@ -305,28 +321,21 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
         self.assertFalse(frappe.db.exists("Drive Favourite", {"node": self.node}))
 
     def test_losing_read_access_still_lets_the_owner_clear_their_own_mark(self):
-        # Do not depend on the setUp grant surviving an earlier test: state the
-        # Read authority this test needs, then take it away.
         grant(self.node, OTHER, READ, self.admin)
         set_favourite(self.other, self.node)
         self.assertEqual(len(favourites(self.other)["rows"]), 1)
 
         revoke(self.node, OTHER, self.admin)
-        # The mark is now invisible, because the node is unreadable.
         self.assertEqual(favourites(self.other)["rows"], [])
         self.assertTrue(frappe.db.exists("Drive Favourite", {"user": OTHER, "node": self.node}))
 
-        # Clearing a private mark is not a read of the node, so it still works.
         set_favourite(self.other, self.node, False)
         self.assertFalse(frappe.db.exists("Drive Favourite", {"user": OTHER, "node": self.node}))
 
-        # Adding one back does still need Read, and an unreadable node is hidden.
         with self.assertRaises(DriveNotFound):
             set_favourite(self.other, self.node)
 
     def test_recents_filter_by_type_inside_the_query(self):
-        # The owner's history, oldest first. The two newest visits are not
-        # sheets, so an unfiltered two-row window holds no sheet at all.
         opened = [
             self.document("Sheet one", "Sheet"),
             self.document("Sheet two", "Sheet"),
@@ -365,7 +374,6 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
             recents(self.owner, listing_types=("spreadsheets",))
         self.assertEqual(names(recents(self.owner)), newest_first)
 
-        # The view door carries the filter through to the same query.
         view = views(self.owner, "recents", listing_types=("spreadsheet",), limit=2)
         self.assertEqual([row.name for row in view["rows"]], sheets[:2])
         self.assertEqual(view["rows"][0].opened_at, frappe.utils.get_datetime(self.stamp(2)))
@@ -388,7 +396,6 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
                 self.assertEqual(set(seen), expected)
 
     def test_recents_read_past_unreadable_rows_to_fill_a_page(self):
-        # OTHER's history, newest first: readable, unreadable, readable, readable.
         readable = [self.document(f"Readable {index}", "Sheet") for index in range(3)]
         hidden = self.document("Hidden", "Sheet")
         for node in readable:
@@ -423,8 +430,6 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
         self.assertEqual([row.node.name for row in second["rows"]], [readable])
 
     def test_a_trashed_node_and_its_contents_refuse_writes_but_can_lose_access(self):
-        # §4.2 and §8.8: a trashed node is read-only until it is restored. Its
-        # contents are trashed with it, so they refuse the same writes.
         inside = create_folder(self.owner, self.node, "Inside")
         elsewhere = create_folder(self.owner, self.root.name, "Elsewhere")
         set_favourite(self.owner, self.node)
@@ -445,14 +450,11 @@ class TestActivityAndPersonalRecords(IntegrationTestCase):
         self.assertFalse(frappe.db.exists("Drive Grant", {"principal": OUTSIDER}))
         self.assertFalse(frappe.db.exists("Drive Favourite", {"node": inside}))
 
-        # A grant may not raise a role, or rewrite it unchanged.
         for role in (MANAGE, EDIT):
             with self.subTest(role=role), self.assertRaises(DriveForbidden):
                 grant(self.node, OTHER, role, self.owner)
         self.assertEqual(self.role_of(OTHER), EDIT)
 
-        # Taking access away, or the owner's own star, is still allowed:
-        # lowering a role, denying, revoking, and unstarring.
         grant(self.node, OTHER, READ, self.owner)
         self.assertEqual(self.role_of(OTHER), READ)
         grant(self.node, OUTSIDER, NONE, self.owner)

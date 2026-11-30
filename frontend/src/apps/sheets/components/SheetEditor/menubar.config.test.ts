@@ -14,10 +14,8 @@ type Group = { group: string; options: Option[] }
 type Entry = Option | Group
 type Menu = { key: string; label: string; options: Entry[] }
 
-/** A submenu the editor hands over ready-made (number formats, borders…). */
 const handed = (name: string, fn: () => void) => [{ label: `${name} option`, onClick: fn }]
 
-/** Every callback and handed-over menu the factory takes, as spies. */
 function actions(overrides: Record<string, unknown> = {}) {
   const fns = Object.fromEntries(
     [
@@ -109,7 +107,6 @@ function actions(overrides: Record<string, unknown> = {}) {
   }
 }
 
-/** Every item in a menu, submenus included. */
 function items(entries: Entry[]): Option[] {
   return entries.flatMap((e) => {
     if ('group' in e) return items(e.options)
@@ -145,7 +142,6 @@ describe('buildMenuBar', () => {
   it('keeps what the old toolbar, its … menu and the right-click menu offered', () => {
     const all = buildMenuBar(actions().args).flatMap(labels)
     for (const label of [
-      // toolbar and … More tools
       'Underline',
       'Strikethrough',
       'Font',
@@ -166,7 +162,6 @@ describe('buildMenuBar', () => {
       'Ask AI…',
       'Keyboard shortcuts',
       'Notes (2)',
-      // right-click menu
       'Row above',
       'Column right',
       'Delete rows',

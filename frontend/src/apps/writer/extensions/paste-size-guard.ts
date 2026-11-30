@@ -14,14 +14,12 @@ export interface PasteSizeGuardOptions {
   onNearFull: () => void
 }
 
-// No less than what content costs once saved, bar the splits of another writer's text the server adds
 function contentBytes(content: Fragment) {
   const json = JSON.stringify(content.toJSON() ?? [])
   const bytes = new TextEncoder().encode(json)
   return bytes.byteLength
 }
 
-// Removes content and writes none: text kept after the range would join another block, which Yjs writes anew
 function removesOnly(step: Step, doc: Node) {
   if (!(step instanceof ReplaceStep) || step.from >= step.to) {
     return false
@@ -51,7 +49,6 @@ export interface PasteSizeGuardStorage {
   refuses: (content: Fragment, reportTooLarge?: () => void) => boolean
 }
 
-// A change too big for one save is refused before it enters the document, so it is never stuck unsaved
 export const PasteSizeGuard = Extension.create<PasteSizeGuardOptions, PasteSizeGuardStorage>({
   name: 'pasteSizeGuard',
   priority: 1000,
@@ -65,7 +62,6 @@ export const PasteSizeGuard = Extension.create<PasteSizeGuardOptions, PasteSizeG
     }
   },
 
-  // An import asks here before it inserts, as a paste does
   addStorage() {
     const { limits, atLimit, onTooLarge, onNearFull } = this.options
     return {
@@ -75,7 +71,6 @@ export const PasteSizeGuard = Extension.create<PasteSizeGuardOptions, PasteSizeG
           reportTooLarge()
         }
 
-        // At the limit the banner already says so
         if (sizeStatus === 'near_full' && !atLimit()) {
           onNearFull()
         }
@@ -85,7 +80,6 @@ export const PasteSizeGuard = Extension.create<PasteSizeGuardOptions, PasteSizeG
     }
   },
 
-  // A document at its limit takes only deletes until a compaction makes room, so nothing else is typed
   addProseMirrorPlugins() {
     const refusesSlice = (slice: Slice) => this.storage.refuses(slice.content)
     const { atLimit } = this.options

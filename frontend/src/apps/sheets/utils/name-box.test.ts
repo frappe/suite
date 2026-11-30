@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { nameBoxLabel, parseNameBox } from './name-box.js'
 
-// ISSUES #66: the name box couldn't be typed into, and a Shift+arrow range
-// showed only its first cell.
 describe('name box label', () => {
   it('names a cell, a range, rows and columns', () => {
     expect(nameBoxLabel({ r0: 0, c0: 0, r1: 0, c1: 0, mode: 'cell' })).toBe('A1')

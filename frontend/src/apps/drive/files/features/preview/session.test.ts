@@ -10,7 +10,6 @@ const server = vi.hoisted(() => ({
   visits: fromPartial<string[]>([]),
   starred: new Set<string>(),
   trashed: new Set<string>(),
-  /** The breadcrumbs a node read answers with, root first, down to the parent. */
   trails: new Map<string, DriveBreadcrumb[]>(),
 }))
 
@@ -93,7 +92,6 @@ describe('file preview session', () => {
     const deck = { name: 'deck', title: 'Launch', kind: 'document', role: 50 }
     server.trails.set('in-folder', [root, folder])
     server.trails.set('in-root', [root])
-    // A document is never listed as a folder, so a picture under it has none to step through.
     server.trails.set('in-deck', [root, folder, deck])
     server.trails.set('below-deck', [
       root,

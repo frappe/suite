@@ -113,8 +113,6 @@ const userId = session.user.value?.id ?? ''
 const user = useQuery(api.suite.preferences.get)
 const updateUser = useMutation(api.suite.preferences.update, { silent: true })
 const nameDraft = reactive({ first_name: '', last_name: '' })
-// The saved name fills the fields, but not one being typed in: the other field's save brings the
-// user back while it is.
 watch(
   () => user.data,
   (doc, before) => {
@@ -155,10 +153,6 @@ function validateAvatarFile(file: File) {
   }
 }
 
-// Saved as a field loses focus, which leaving the page while typing in it also does: so not with
-// the page's mutation, which is cancelled when the page goes. The fields stay open while it saves,
-// as closing them would push the caret out of the field just moved to; a change made meanwhile is
-// saved once this save is done.
 let savingName = false
 let nameChangedMeanwhile = false
 async function saveName() {

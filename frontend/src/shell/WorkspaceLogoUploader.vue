@@ -11,8 +11,6 @@
       @failure="clearPicked"
     >
       <template #default="{ openFileSelector, uploading, progress, error }">
-        <!-- Arbitrary-value border color: the border-outline-gray-2 token is
-        cascade-layered and loses here, painting the wrong color. Keep as-is. -->
         <button
           type="button"
           class="relative block size-[52px] overflow-hidden rounded-[10px] border bg-surface-base focus:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 focus-visible:border-none"
@@ -46,7 +44,6 @@
             <LucideImagePlus class="size-5 text-ink-gray-5" />
           </span>
         </button>
-        <!-- A ring just outside the tile fills in clockwise as the upload goes; outside, so it shows on any logo. -->
         <span
           v-if="uploading"
           class="pointer-events-none absolute -inset-[4px] rounded-[14px] p-[2px]"
@@ -55,7 +52,6 @@
         />
       </template>
     </FileUploader>
-    <!-- Shown on hover, on focus, and always on touch screens, where there is no hover. -->
     <button
       v-if="logo && !picked"
       type="button"
@@ -74,7 +70,6 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 
 const logo = defineModel<string>({ required: true })
 
-/** The chosen file, shown from the device while it uploads. */
 const picked = ref('')
 const shown = computed(() => picked.value || logo.value)
 
@@ -96,7 +91,6 @@ function onUploaded(file: { file_url: string }) {
 
 onBeforeUnmount(clearPicked)
 
-/** A ring masked to the tile's edge, filled to `progress` percent from the top. */
 function borderTrace(progress: number) {
   const edgeOnly = 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)'
   return {

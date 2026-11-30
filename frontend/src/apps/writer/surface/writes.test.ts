@@ -128,7 +128,6 @@ describe('Writer write gate', () => {
     expect(gate.role.value).toBeLessThan(40)
     expect(gate.writable.value).toBe(false)
 
-    // The refresh still reports EDIT. The refusal holds anyway.
     answer = async () => ({ ok: true })
     session.access.value = { role: 40 }
     await expect(guarded.saveDoc.run({ data: 'two' })).rejects.toMatchObject({ name: 'AbortError' })

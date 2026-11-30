@@ -102,8 +102,6 @@ def send_invite(name: str) -> None:
     frappe.db.get_value("Mail Account Request", name, "name", for_update=True)
     doc = frappe.get_doc("Mail Account Request", name)
     doc.check_permission("write")
-    # The controller refuses these too, but as plain validation errors; checking
-    # first lets the route answer 400 with the controller's own messages.
     if doc.is_verified:
         frappe.throw(_("This invitation has already been accepted"), BadRequest)
     if not doc.backup_email:
@@ -111,7 +109,6 @@ def send_invite(name: str) -> None:
     backup_email = doc.backup_email.strip().lower()
     if not validate_email_address(backup_email):
         frappe.throw(_("{0} is not a valid Email Address").format(escape_html(backup_email)), BadRequest)
-    # §4.1: a resent link replaces the previous credential; never extend its predecessor.
     from frappe.utils import add_to_date, now
 
     doc.set_request_key()

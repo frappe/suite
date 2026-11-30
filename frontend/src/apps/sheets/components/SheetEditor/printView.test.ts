@@ -15,7 +15,6 @@ const BUDGET = [
   ['Rent', '-0.2477'],
 ]
 
-// A sheet of `displays` from A1, printed whole.
 function fromA1(displays: string[][]) {
   return {
     rows: displays.map((_, r) => r),

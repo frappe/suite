@@ -13,11 +13,8 @@ const emit = defineEmits(['updateRecurrenceRule'])
 const dayjs = inject<typeof import('dayjs')>('$dayjs')
 if (!dayjs) throw new Error('Missing calendar date formatter')
 
-// Derived from startDate
 const startDay = computed(() => dayjs(startDate).format('dd').toLowerCase())
 const startWeekNumber = computed(() => Math.ceil(dayjs(startDate).date() / 7))
-
-// ─── State ────────────────────────────────────────────────────────────────────
 
 const getDefaultRepeat = () => ({
   interval: 1,
@@ -40,8 +37,6 @@ const parseRRule = () => {
 
   if (rRule.until) {
     end = 'On Date'
-    // `until` is a local date-time; strip the `Z` older events carry so the picked
-    // date survives instead of shifting a day in zones east of UTC.
     until = dayjs(rRule.until.replace(/Z$/, '')).format('YYYY-MM-DD')
   } else if (rRule.count) {
     end = 'After Occurrences'
@@ -77,22 +72,16 @@ const toggleDay = (day: string) => {
   else repeat.byDay.splice(idx, 1)
 }
 
-// ─── Watches ──────────────────────────────────────────────────────────────────
-
-// Re-sync state when dialog opens
 watch(show, (val) => {
   if (val) Object.assign(repeat, getRepeat())
 })
 
-// Set default byDay when switching to weekly
 watch(
   () => repeat.frequency,
   (freq) => {
     if (freq === 'weekly' && !repeat.byDay.length) repeat.byDay = [{ day: startDay.value }]
   },
 )
-
-// ─── Computed ─────────────────────────────────────────────────────────────────
 
 const monthlyRepeatOnOptions = computed(() => {
   const date = dayjs(startDate)
@@ -103,7 +92,7 @@ const monthlyRepeatOnOptions = computed(() => {
   const options = [{ label: __('{0} of Month', [date.format('Do')]), value: 'day_of_month' }]
 
   if (date.date() === daysInMonth)
-    options.push({ label: __('Last Day of Month'), value: 'last_day_of_month' })
+    options.push({ label: __('Last day of month'), value: 'last_day_of_month' })
 
   options.push({
     label: __('{0} {1} of Month', [ordinals[startWeekNumber.value - 1], dayName]),
@@ -130,14 +119,11 @@ const recurrenceRule = computed(() => {
     else if (repeat.repeatOn === 'last_day_of_month') rule.byMonthDay = [-1]
   }
 
-  // JSCalendar `until` is a LocalDateTime in the event's zone (RFC 8984) — no `Z`.
   if (repeat.end === 'On Date') rule.until = `${repeat.until}T23:59:59`
   else if (repeat.end === 'After Occurrences') rule.count = repeat.count
 
   return rule
 })
-
-// ─── Constants ────────────────────────────────────────────────────────────────
 
 const WEEKDAYS = [
   { label: __('Su'), value: 'su' },
@@ -158,8 +144,8 @@ const FREQUENCIES = [
 
 const END_OPTIONS = [
   { label: __('Never'), value: ' ' },
-  { label: __('On Date'), value: 'On Date' },
-  { label: __('After Occurrences'), value: 'After Occurrences' },
+  { label: __('On date'), value: 'On Date' },
+  { label: __('After occurrences'), value: 'After Occurrences' },
 ]
 
 const { isMobile } = useScreenSize()
@@ -178,11 +164,6 @@ const removeRepeat = () => {
 </script>
 
 <template>
-  <!-- One set of fields, two shells. A centred dialog is right at a desk and wrong
-	     over a form that fills the phone: everything else this form opens — the alert,
-	     availability, visibility — comes up from the bottom, and repeat arriving in the
-	     middle of the screen read as a different layer of the app. The fields are
-	     written once and handed to whichever shell the device asks for. -->
   <component
     :is="isMobile ? BottomSheet : Dialog"
     v-bind="DIALOG_OPTIONS"
@@ -194,9 +175,8 @@ const removeRepeat = () => {
         class="space-y-4"
         :class="isMobile && 'px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]'"
       >
-        <!-- Interval + segmented frequency -->
         <div>
-          <label class="mb-1.5 block text-xs text-ink-gray-5">{{ __('Repeat Every') }}</label>
+          <label class="mb-1.5 block text-xs text-ink-gray-5">{{ __('Repeat every') }}</label>
           <div class="flex gap-2.5">
             <FormControl v-model.number="repeat.interval" type="number" class="w-14 shrink-0" />
             <TabButtons
@@ -207,7 +187,6 @@ const removeRepeat = () => {
           </div>
         </div>
 
-        <!-- Weekly: weekday dots -->
         <div v-if="repeat.frequency === 'weekly'">
           <label class="mb-1.5 block text-xs text-ink-gray-5">{{ __('On') }}</label>
           <div class="flex gap-1.5">
@@ -228,22 +207,15 @@ const removeRepeat = () => {
           </div>
         </div>
 
-        <!-- Monthly: repeat-on select -->
         <div v-else-if="repeat.frequency === 'monthly'">
           <label class="mb-1.5 block text-xs text-ink-gray-5">{{ __('On') }}</label>
           <FormControl v-model="repeat.repeatOn" type="select" :options="monthlyRepeatOnOptions" />
         </div>
 
-        <!-- End condition -->
         <div>
           <label class="mb-1.5 block text-xs text-ink-gray-5">{{ __('Ends') }}</label>
           <div class="grid grid-cols-2 items-center gap-2.5">
             <FormControl v-model="repeat.end" type="select" :options="END_OPTIONS" />
-            <!-- The platform's own picker on a phone, as the rest of this form
-						     uses for the event's dates and its alerts. `FormControl type="date"`
-						     is frappe-ui's DatePicker — a popover calendar, which inside a
-						     bottom sheet is a layer on a layer, where the native control opens
-						     as a sheet of the system's own. -->
             <input
               v-if="isMobile && repeat.end === 'On Date'"
               v-model="repeat.until"
@@ -265,41 +237,21 @@ const removeRepeat = () => {
           </div>
         </div>
 
-        <!-- Summary -->
-        <!-- Plain text over a rule, not a filled box: every filled box above it is
-				     something to fill in, and a sentence wearing the same fill read as one
-				     more field — one that ignored being typed in. The rule is what separates
-				     the reading of the rule from the setting of it.
-
-				     The summary is a sentence, not a chip: pick enough days and it wraps,
-				     and a centred icon then floats against the middle of a two-line
-				     block with nothing on its own line. It sits on the first line
-				     instead — mt-1 is the half-leading that puts a 14px glyph on the
-				     optical centre of a 21px line — and the text takes the rest of the
-				     width so the block reads as a paragraph rather than as a label that
-				     outgrew its badge.
-
-				     text-p-sm, not text-sm: the size's own line-height is meant for a label
-				     that never wraps, and this wraps as soon as enough days are picked.
-				     The paragraph variant of the same size leaves the leading a sentence
-				     needs. -->
         <div
           class="flex items-start gap-2.5 border-t border-outline-gray-1 pt-3 text-p-sm text-ink-gray-8"
         >
           <Repeat :size="14" class="mt-1 shrink-0 text-ink-gray-5" />
           <span class="min-w-0 flex-1">{{ getRepeatMessage(recurrenceRule) }}</span>
         </div>
-        <!-- On a phone the actions travel with the fields: a sheet has no actions
-				     slot of its own, and a full-width pair is what a thumb reaches anyway. -->
         <div v-if="isMobile" class="flex gap-2 pt-1">
-          <Button class="flex-1" :label="__('Remove Repeat')" @click="removeRepeat" />
+          <Button class="flex-1" :label="__('Remove repeat')" @click="removeRepeat" />
           <Button class="flex-1" :label="__('Apply')" variant="solid" @click="apply" />
         </div>
       </div>
     </template>
     <template v-if="!isMobile" #actions>
       <div class="flex justify-end gap-2">
-        <Button :label="__('Remove Repeat')" @click="removeRepeat" />
+        <Button :label="__('Remove repeat')" @click="removeRepeat" />
         <Button :label="__('Apply')" variant="solid" @click="apply" />
       </div>
     </template>

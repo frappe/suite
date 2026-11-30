@@ -62,7 +62,6 @@ function next() {
   position.value = Math.min(position.value + 1, slides.value.length)
 }
 
-// The slide fills the canvas area at 16:9, as the canvas does
 const SLIDE_WIDTH = 960
 const SLIDE_HEIGHT = 540
 const canvas = useTemplateRef<HTMLElement>('canvas')

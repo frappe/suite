@@ -91,7 +91,6 @@ class ParseDeliveryStatus(unittest.TestCase):
 
 class ParseBounceReasons(unittest.TestCase):
     def test_stalwart_gives_the_reason_in_parentheses_after_the_address(self):
-        # Stalwart v0.16, when no server answered: the report itself carries only "Status: 5.0.0".
         text = (
             "Your message could not be delivered to the following recipients:\n"
             "\n"
@@ -103,7 +102,6 @@ class ParseBounceReasons(unittest.TestCase):
         )
 
     def test_a_reason_continued_on_indented_lines_is_joined(self):
-        # Postfix: the remote server's reply, wrapped under the address.
         text = (
             "<a@example.com>: host mx.example.com[192.0.2.1] said: 550 5.1.1\n"
             "    <a@example.com>: Recipient address rejected: User unknown (in reply to RCPT\n"

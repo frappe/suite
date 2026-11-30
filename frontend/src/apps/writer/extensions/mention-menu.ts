@@ -4,12 +4,6 @@ import type { Component } from 'vue'
 
 import type { MentionUser } from '@/apps/drive'
 
-/**
- * The `@` menu for an editor whose kit adds the `mention` node with no items. Its people come
- * from the server, ranked for the open document, so the menu asks for them itself and ignores
- * the plugin's items. The caller supplies the menu because this extension is in the server's
- * converter bundle, which must not load the API client the menu asks with.
- */
 export const mentionMenuExtension = (listComponent: Component) =>
   SuggestionExtension.configure<MentionUser>({
     name: 'mentionMenu',
@@ -32,7 +26,6 @@ export const mentionMenuExtension = (listComponent: Component) =>
       if (!options) throw new Error('The suggestion extension has no options')
       return {
         ...options,
-        // An `@` in code is source, not a mention
         suggestion: {
           ...options.suggestion,
           allow: ({ editor }: { editor: Editor }) =>

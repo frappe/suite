@@ -1,6 +1,4 @@
 <template>
-  <!-- The settings that used to be reachable only through the desktop dialog are
-	     this page's contents. -->
   <MobileProfilePage
     :accounts
     :account-id="store.accountId"

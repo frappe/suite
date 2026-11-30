@@ -22,7 +22,6 @@ vi.mock('@/apps/mail/utils', () => ({ raiseToast: vi.fn() }))
 vi.mock('@/apps/mail/utils/composables', () => ({
   useScreenSize: () => ({ isMobile: { value: false } }),
 }))
-// The parts this file doesn't open
 vi.mock('./ComposeSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('./IdentitySettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('./SignatureSettings.vue', () => ({ default: { render: () => null } }))
@@ -124,7 +123,6 @@ function mount() {
   return root
 }
 
-/** Opens the row with this title and gives back its dialog. */
 async function openRow(root: HTMLElement, title: string) {
   const row = Array.from(root.querySelectorAll('section')).find((section) =>
     section.textContent.startsWith(title),
@@ -134,7 +132,6 @@ async function openRow(root: HTMLElement, title: string) {
   return requireTestElement(root.querySelector(`dialog[aria-label="${title}"]`), HTMLElement)
 }
 
-/** Types into the field with this label, then presses Save. */
 async function saveField(dialog: HTMLElement, label: string, value: string) {
   const field = requireTestElement(
     dialog.querySelector(`input[aria-label="${label}"]`),
@@ -177,7 +174,6 @@ it('keeps Auto-reply open, with what was typed, when the save is refused', async
   const subject = root.querySelector('dialog input[aria-label="Subject"]')
   expect(requireTestElement(subject, HTMLInputElement).value).toBe('Back on Monday')
 })
-// Midday UTC, so the day reads the same in the zone the tests run in
 it.each([
   [
     { enabled: 0, from_date: null, to_date: '2099-11-24T12:00:00Z' },

@@ -25,7 +25,6 @@ from suite.content.conversions import ConversionRefused
 from suite.slides import content as slides_content
 
 DOCTYPE = "Presentation"
-# Each Slide column the converter reads, by the name the deck gives it
 SLIDE_COLUMNS = {
     "background": "background",
     "transition": "transition",
@@ -51,14 +50,12 @@ class OldDeck:
 
 @dataclass(frozen=True)
 class CheckedDeck:
-    # The rows stay the deck's readable copy, so no HTML copy is kept
     html: str = field(default="", repr=False)
     dropped: list[dict] = field(default_factory=list)
 
 
 def old_row(node: str, *, lock: bool = False) -> frappe._dict | None:
     """Load `node`'s row, the lowest name of any it has, or None when it has none."""
-    # Must order as app_row.body_row does
     lock_clause = " FOR UPDATE" if lock else ""
     found = frappe.db.sql(
         f"SELECT `name`, `modified`, `is_composite` FROM `tab{DOCTYPE}` WHERE `node` = %s "
@@ -101,12 +98,10 @@ def read_fingerprint(node: str) -> str:
 def read_old(node: str, *, lock: bool = False) -> OldDeck | None:
     """Read the old deck as the converter's input, or None if it can't convert; with `lock`, lock it first."""
     row = old_row(node, lock=lock)
-    # A combined deck has no slides of its own and stays as it is (Q154)
     if row is None or row.is_composite:
         return None
 
     [[newest]] = frappe.db.sql(f"SELECT MAX(`modified`) FROM `tab{DOCTYPE}` WHERE `node` = %s", node)
-    # convert.py reads Writer's `collab` flag off every app's input; a deck has none
     legacy = {**legacy_deck(row.name, slide_rows(row.name)), "collab": 0}
     return OldDeck(row.name, legacy, fingerprint_of(row), newest)
 
@@ -143,12 +138,10 @@ def repaired_slides(
     docname: str, rows: list[frappe._dict], parsed: list[list[dict]], taken: frozenset[str] = frozenset()
 ) -> list[dict]:
     """Give every slide and element an id of its own, first holder keeping it; nothing is dropped."""
-    # `taken` holds the ids a presentation's items have, so slides added to it take none of them
     held = {row.client_id for row in rows} | taken
     for elements in parsed:
         held.update(element["id"] for element in elements if isinstance(element.get("id"), str))
 
-    # Stable across reads, since the conversion reads again under the lock and compares
     made = (hashlib.sha256(f"{docname}:{at}".encode()).hexdigest()[:NEW_ID_LENGTH] for at in range(10**6))
 
     def new_id() -> str:

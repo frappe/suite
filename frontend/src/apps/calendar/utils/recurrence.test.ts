@@ -25,8 +25,6 @@ describe('reanchoredRule', () => {
   })
 
   describe('weekly', () => {
-    // The reported bug: a Monday series moved to a Wednesday kept repeating on
-    // Mondays, so the occurrence the reader had just edited was never drawn.
     it('moves the ticked day to the day the anchor landed on', () => {
       expect(reanchoredRule(weekly([{ day: 'mo' }]), d('2026-09-07'), d('2026-09-09'))).toEqual(
         weekly([{ day: 'we' }]),
@@ -50,8 +48,6 @@ describe('reanchoredRule', () => {
       expect(reanchoredRule(rule, d('2026-09-07'), d('2026-09-09'))).toBe(rule)
     })
 
-    // The reader unticked the anchor's own day; that is their arrangement, and
-    // moving the date is not the moment to overrule it.
     it('leaves days that never included the anchor', () => {
       const rule = weekly([{ day: 'th' }])
       expect(reanchoredRule(rule, d('2026-09-07'), d('2026-09-09'))).toBe(rule)
@@ -66,8 +62,6 @@ describe('reanchoredRule', () => {
     })
 
     it('does not turn a plain day-of-month into "the last day"', () => {
-      // The 30th is September's last date, but the rule said "the 7th", not
-      // "the end of the month".
       expect(
         reanchoredRule(monthly({ byMonthDay: [7] }), d('2026-09-07'), d('2026-09-30')),
       ).toEqual(monthly({ byMonthDay: [30] }))
@@ -85,7 +79,6 @@ describe('reanchoredRule', () => {
     })
 
     it('moves an nth-weekday to the week the anchor now falls in', () => {
-      // First Monday → third Wednesday.
       expect(
         reanchoredRule(
           monthly({ byDay: [{ day: 'mo', nthOfPeriod: 1 }] }),
@@ -96,7 +89,6 @@ describe('reanchoredRule', () => {
     })
 
     it('keeps "the last one" when the anchor is still the last of its weekday', () => {
-      // 2026-09-29 is the last Tuesday of September.
       expect(
         reanchoredRule(
           monthly({ byDay: [{ day: 'mo', nthOfPeriod: -1 }] }),

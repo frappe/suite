@@ -3,9 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { createChartEngine } from './charts.js'
 import { createPivotEngine } from './pivot.js'
 
-// ISSUES #25: charts and pivots kept the old sheet name after a rename, so
-// the chart vanished (it was drawn on a sheet that no longer existed).
-
 const pos = (sheet: string) => ({ sheet, x: 10, y: 20, width: 480, height: 320 })
 
 describe('charts follow sheet operations', () => {

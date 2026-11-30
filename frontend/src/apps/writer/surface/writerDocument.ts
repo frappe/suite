@@ -11,7 +11,6 @@ export type WriterDocumentRow = Omit<OutputOf<typeof api.writer.documents.get>, 
   settings: WriterSettings
 }
 
-/** The open document as the editors read it. */
 export function editorFileOf(
   session: Pick<DocumentSession, 'nodeId' | 'title'>,
   isEditable: boolean,
@@ -59,7 +58,6 @@ function statusOf(error: unknown) {
   return null
 }
 
-/** Writer keeps editable body state; Drive selects the open document's access scope. */
 export function createWriterDocument(
   session: Pick<DocumentSession, 'contentDocname' | 'credentials'>,
 ) {

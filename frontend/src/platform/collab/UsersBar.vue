@@ -82,7 +82,6 @@ const props = defineProps<{ users: Person[] }>()
 const MINUTE_MS = 60_000
 const TICK_MS = 30_000
 const SHOWN_USERS = 3
-// An idle person's tooltip counts the minutes, so it is redrawn as they pass
 const now = ref(Date.now())
 function tick() {
   now.value = Date.now()
@@ -99,7 +98,6 @@ const buttonLabel = computed(() => {
   return __('{0} other people here', [props.users.length])
 })
 
-// frappe-ui's menu takes items with a label; each carries its person, and the id keeps rows apart
 const menuItems = computed(() =>
   props.users.map((user) => ({ label: user.name, value: user.id, person: user })),
 )
@@ -128,14 +126,11 @@ function tooltipOf(user: Person) {
   return __('{0} · Idle for {1} min', [user.name, minutes])
 }
 
-// A second line only when it tells more than the name: a guest has no email, and a user id can equal the name
 function emailOf(user: Person) {
   const email = getUser(user.id)?.email
   return email && email !== user.name ? email : ''
 }
 
-// A collaborative document's person has a colour with a dark-mode variant; the older editor's has one colour,
-// which fills its initials in white
 function peerColourStyle(user: Person) {
   if (user.colour) {
     return colourStyle(user.colour)
@@ -153,7 +148,6 @@ function peerColourStyle(user: Person) {
 </script>
 
 <style scoped>
-/* Dimmed while the person is idle */
 .peer-idle {
   opacity: 0.45;
 }
@@ -174,14 +168,12 @@ function peerColourStyle(user: Person) {
   width: 20px;
 }
 
-/* As large as the list's photo avatars */
 .peer-chip-md {
   font-size: 11px;
   height: 24px;
   width: 24px;
 }
 
-/* Drawn like the person's caret flag: their tint, their name's ink */
 .peer-initials {
   background-color: var(--peer-tint);
   color: var(--peer-ink);

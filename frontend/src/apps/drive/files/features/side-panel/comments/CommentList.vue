@@ -27,64 +27,43 @@ import type { ThreadActions } from './useThreadChanges'
 import { fullName } from './useUsers'
 
 type ThreadComment = DocumentThread['comments'][number]
-// A row, or the Resolved line when row is null
 interface ShownItem {
   key: string
   row: ThreadRow | null
 }
 
 const RESOLVED_MESSAGE_MS = 5000
-// Its own key, so changes to the threads around it keep the line and its focus
 const RESOLVED_LINE = 'resolved-line'
-// The most a comment holds, in UTF-8 bytes, as Drive counts them
 const MAX_COMMENT_BYTES = 65_535
 
-/**
- * The document's comment threads, open ones first and resolved ones folded below,
- * one row each and one open at a time. A closed row shows who started the thread,
- * where it is, when, its first comment and how many replies it has.
- */
 const props = defineProps<{
   threads: DocumentThread[]
-  /** When Drive's threads were read; null before the first read. */
   readAt: number | null
-  /** The document the threads are on. */
   node: string
-  /** Where each thread shows in the editor; null when the editor can't tell. */
   places: ThreadPlaces | null
   canComment: boolean
-  /** Whether the person can edit the document, which lets them change anyone's comment. */
   canEditDocument: boolean
-  /** Whether the person can share the document, to offer it to people a comment names. */
   canShare: boolean
   actions: ThreadActions
-  /** Comments not posted yet, on text or on the whole document. */
   drafts: ReturnType<typeof useCommentDrafts>
   noun: CommentNoun
-  /** The box's name for a draft on part of the document, when "on the text" doesn't fit. */
   draftLabel?: string
 }>()
 
-/** The thread shown open; its text in the editor stays lit. */
 const openThread = defineModel<string | null>('openThread', { default: null })
-/** The closed thread whose row is pointed at, whose text lights faintly. */
 const litThread = defineModel<string | null>('litThread', { default: null })
-/** A new comment was sent, so the writer can go back to the text. */
 const emit = defineEmits<{ sent: [] }>()
 
 const isResolvedShown = ref(false)
 const rowItems = ref<HTMLElement[]>([])
 const documentCard = ref<{ focus(): void } | null>(null)
 const replyBoxes = ref<{ focus(): void }[]>([])
-/** A reply typed into each thread, kept while another is open. */
 const replyTexts = ref<Record<string, string>>({})
-/** Threads whose resolve or reopen Drive hasn't answered. */
 const changingThreads = new Set<string>()
 let isSendingReply = false
 const editingComment = ref<string | null>(null)
 const editText = ref('')
 const editBoxes = ref<{ focus(): void }[]>([])
-/** The comment whose menu is open keeps its ⋯ while the pointer is in the menu. */
 const menuComment = ref<string | null>(null)
 const session = useSession()
 const user = computed(() => session.user.value?.id)
@@ -96,7 +75,6 @@ const { isUnread, markSeen } = useSeenThreads({
   openThread: () => openThread.value,
 })
 
-// Guests may sign their comments. Signed-in users never see the field (spec §10.5)
 const {
   shown: showGuestName,
   text: guestName,
@@ -128,7 +106,6 @@ const shownItems = computed(() => {
   return items
 })
 const boxDrafts = computed(() => props.drafts.drafts.value.filter((draft) => !draft.isSent))
-// The whole-document box takes the place of the line that starts it
 const documentDraft = computed(() => boxDrafts.value.find(isOnDocument))
 const textDrafts = computed(() => boxDrafts.value.filter((draft) => !isOnDocument(draft)))
 const sentDrafts = computed(() => props.drafts.drafts.value.filter((draft) => draft.isSent))
@@ -183,7 +160,6 @@ function isClosed(thread: DocumentThread) {
   return !isOpen(thread)
 }
 
-// Opened from the list, the thread's reply box takes the cursor
 async function toggleThread(thread: DocumentThread) {
   if (isOpen(thread)) {
     closeThread()
@@ -207,7 +183,6 @@ function dimThread() {
   litThread.value = null
 }
 
-// A thread opened from its text shows in view, unfolding Resolved for a resolved one
 async function showOpenThread(name: string | null) {
   const row = rows.value.find(({ thread }) => thread.name === name)
   if (!row) {
@@ -225,7 +200,6 @@ async function showOpenThread(name: string | null) {
 
 watch(openThread, showOpenThread, { immediate: true })
 
-// Another comment opening puts back the line in place of a whole-document box with no words
 watch(openThread, (name) => {
   if (name && documentDraft.value && !documentDraft.value.text.trim()) {
     props.drafts.discard(documentDraft.value)
@@ -236,7 +210,6 @@ function hasThread(shown: ThreadRow[], name: string | null) {
   return shown.some(({ thread }) => thread.name === name)
 }
 
-// The open thread closes once it leaves its part of the list: resolved, reopened, deleted or folded away
 watch([openRows, shownResolvedRows], (shown, before) => {
   if (
     shown.some(
@@ -248,13 +221,11 @@ watch([openRows, shownResolvedRows], (shown, before) => {
   }
 })
 
-// A closed panel leaves no text lit
 onBeforeUnmount(() => {
   closeThread()
   dimThread()
 })
 
-// Asks only when words would be lost
 async function canDiscard(text: string) {
   if (!text.trim()) {
     return true
@@ -272,7 +243,6 @@ function isOnDocument(draft: ShownDraft) {
   return draft.anchor === DOCUMENT_ANCHOR
 }
 
-// One whole-document box at a time; asking again puts the cursor back in it
 async function startDocumentComment() {
   if (!documentDraft.value) {
     props.drafts.start(DOCUMENT_ANCHOR)
@@ -286,7 +256,6 @@ function writeDraft(draft: ShownDraft, text: string) {
   props.drafts.write(draft, text)
 }
 
-// Words over the limit are kept to shorten, never sent to be refused
 function fitsInComment(text: string) {
   const isFitting = new TextEncoder().encode(text).length <= MAX_COMMENT_BYTES
   if (!isFitting) {
@@ -296,7 +265,6 @@ function fitsInComment(text: string) {
   return isFitting
 }
 
-// Opens the new thread unless the writer has opened another since
 async function sendDraft(draft: ShownDraft, announce: () => void, afterSend = () => {}) {
   const posting = props.drafts.post(draft, takeGuestName())
   afterSend()
@@ -307,7 +275,6 @@ async function sendDraft(draft: ShownDraft, announce: () => void, afterSend = ()
   }
 }
 
-// The writer goes back to the text at once, with the comment already in the list
 async function postDraft(draft: ShownDraft) {
   const text = draft.text.trim()
   const announce = fitsInComment(text) ? await mayMention(text) : null
@@ -316,7 +283,6 @@ async function postDraft(draft: ShownDraft) {
   }
 }
 
-// Sending again is a retry: the same words under the same client id
 async function retryDraft(draft: ShownDraft) {
   const announce = await mayMention(draft.text.trim())
   if (announce) {
@@ -342,7 +308,6 @@ async function discardSentDraft(draft: ShownDraft) {
   }
 }
 
-// Null when the writer stops to reconsider; otherwise says, once posted, what the post did for them
 function mayMention(text: string, mentionedBefore?: string[]) {
   return confirmMentionAccess(props.node, text, {
     canShare: props.canShare,
@@ -351,7 +316,6 @@ function mayMention(text: string, mentionedBefore?: string[]) {
   })
 }
 
-// What was typed after the sent words; all of it when the sent words themselves changed
 function typedSince(now: string, sent: string) {
   if (!now.startsWith(sent)) {
     return now
@@ -387,7 +351,6 @@ function offerUndoResolve(thread: DocumentThread) {
   })
 }
 
-// One's own resolve or reopen leaves the thread seen, once the list holds it
 async function setResolved(thread: string, isResolved: boolean) {
   const isChanged = await props.actions.resolve(thread, isResolved)
   if (isChanged) {
@@ -398,7 +361,6 @@ async function setResolved(thread: string, isResolved: boolean) {
   return isChanged
 }
 
-// The thread leaves its part of the list at once, and comes back open if Drive refuses
 async function toggleResolved(thread: DocumentThread) {
   if (changingThreads.has(thread.name)) {
     return
@@ -432,7 +394,6 @@ function resolveIcon(thread: DocumentThread) {
   return 'lucide-check'
 }
 
-// Open, the first comment's text sits where the closed row showed it
 function threadButtonClass(thread: DocumentThread) {
   if (isOpen(thread)) {
     return 'pb-1'
@@ -468,7 +429,6 @@ async function deleteComment(comment: ThreadComment) {
   }
 }
 
-// Drive lets anyone who can edit change a comment, and a signed-in author their own
 function canChange(comment: ThreadComment) {
   if (!props.canComment) {
     return false
@@ -513,7 +473,6 @@ function commentActions(comment: ThreadComment): DropdownOptions {
 }
 
 async function startEdit(comment: ThreadComment) {
-  // Its menu unmounts before it can report closing
   menuComment.value = null
   editingComment.value = comment.name
   editText.value = comment.content
@@ -526,7 +485,6 @@ function stopEdit() {
   editText.value = ''
 }
 
-// An unchanged text sends nothing; a refused one comes back to the box with its words
 async function saveEdit(comment: ThreadComment) {
   const text = editText.value.trim()
   if (text === comment.content) {
@@ -554,7 +512,6 @@ function isListed(name: string) {
   return props.threads.some((thread) => thread.comments.some((comment) => comment.name === name))
 }
 
-// Someone else deleted the comment being edited, so there is nothing left to save it to
 function dropDeletedEdit() {
   if (!editingComment.value || isListed(editingComment.value)) {
     return
@@ -566,7 +523,6 @@ function dropDeletedEdit() {
 
 watch(() => props.threads, dropDeletedEdit)
 
-// A comment kept from the old Drive is stored under the owner, so its own name stands with no photo
 function authorImage(comment: ThreadComment) {
   if (comment.author_name?.trim()) {
     return undefined
@@ -575,7 +531,6 @@ function authorImage(comment: ThreadComment) {
   return comment.person?.user_image ?? undefined
 }
 
-// The first comment's ⋯ shows in the header, beside Resolve, while its thread is open
 function hasHeaderMenu(thread: DocumentThread) {
   return isOpen(thread) && hasMenu(firstComment(thread))
 }
@@ -873,7 +828,6 @@ function rowClass(thread: DocumentThread) {
                     :aria-label="__('Reply')"
                     @keydown.enter="submitOnEnter($event, () => submitReply(row.thread))"
                   />
-                  <!-- 3px puts the glyph at the textarea's 9px text inset, border included -->
                   <Button
                     v-if="hasReplyText"
                     type="submit"

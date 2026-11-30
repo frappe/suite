@@ -41,8 +41,6 @@ export function useFormulaAutocomplete({ formulaInputRef, formulaValue, sheetNam
     }
     const { tok: _tok, tokStart } = result
     const cursor = input.selectionStart
-    // Functions get an auto-closed '()' with the caret landing inside; sheets
-    // get a trailing '!'. Caret sits one char past the name in both cases.
     const suffix = item.kind === 'sheet' ? '!' : '()'
     formulaValue.value =
       input.value.slice(0, tokStart) + item.name + suffix + input.value.slice(cursor)
@@ -58,7 +56,6 @@ export function useFormulaAutocomplete({ formulaInputRef, formulaValue, sheetNam
     acUp.value = false
   }
 
-  // After the list renders, flip it upward if it clips the viewport bottom.
   watch(acVisible, async (visible) => {
     if (!visible) {
       acUp.value = false

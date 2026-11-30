@@ -2,11 +2,6 @@ import { fromAny } from '@total-typescript/shoehorn'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 
-// A deck names its pictures by media node id: Build rewrote migrated decks (spec
-// §14.7) and every upload stores one (T3-21). The renderer shows it through the
-// deck session's media handle, the signed url `GET /nodes/<deck>/media` answers
-// (§6.8). A legacy `/private/files/` url keeps the url it was given.
-
 vi.mock('@/apps/slides/stores/presentation', () => ({
   presentationId: ref('p1'),
   presentationDoc: ref({ owner: 'u1' }),
@@ -92,7 +87,6 @@ describe('the file name the panel shows', () => {
   })
 })
 
-// Q18′: a picture is a Drive upload, so offline none can be added, even to a live presentation
 describe('a picture added offline', () => {
   it('adds no element and says the upload failed', async () => {
     fileUploadHandler.upload = vi.fn(async () => {

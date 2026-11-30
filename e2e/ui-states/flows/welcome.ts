@@ -28,17 +28,6 @@ type Event =
 	| { type: "CREATE_SLOW" }
 	| { type: "CREATE_FAILS" };
 
-/**
- * The welcome a person added after setup walks once, in `JoinView.vue`. Its
- * `step` ref is explicit; `arrival` picks the order of steps. Inside a step the
- * screen comes from the children: `AccountSetupStep`'s `setupState` plus a
- * per-row map advanced by a timer, `PasswordStep`'s mutation flags, and the
- * welcome's completion promise beside `opening`.
- *
- * This site is self-hosted, so an Admin's invitation is a Frappe email and
- * never a `/join/<key>` link. The invitation pages are captured with the
- * invitation lookup answered by the test, as a Suite Cloud site would answer it.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "welcome",
 	initial: "passwordStep",
@@ -156,7 +145,6 @@ async function fillNewPassword(page: Page, temporary: string, password: string):
 	await page.getByRole("button", { name: "Save password" }).click();
 }
 
-/** Answers the invitation lookup as a Suite Cloud site would, since this site makes no invitations. */
 async function answerInvitation(page: Page, expired: boolean): Promise<void> {
 	const day = 86_400_000;
 	await page.route(/\/api\/suite\/mail\/invitations\/[^/?]+(\?.*)?$/, (route) =>
@@ -207,7 +195,6 @@ export const welcome = defineFlow<Event, BaseScene>({
 		const nora = addPerson(scene, { firstName: "Nora", lastName: "Lindqvist", temporary: true, welcome: true });
 		person.set(scene, nora);
 		await signInAs(scene, nora);
-		// Any page sends a person with a temporary password to the welcome.
 		await scene.goto("/home");
 		await scene.page.waitForURL("**/suite/welcome");
 		await onStep(scene.page, "Choose your own password");

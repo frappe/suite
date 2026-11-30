@@ -1,10 +1,3 @@
-// E2EE meeting state manager.
-//
-// Holds all per-meeting E2EE state: the meeting secret, per-sender key
-// chains, active transforms, and the chat key cache.  Access via the
-// module-level singleton (E2EEMeeting.instance) or instantiate directly
-// in tests.
-
 import {
   createDecryptionTransformStream,
   createEncryptionTransformStream,
@@ -495,9 +488,7 @@ export class E2EEMeeting {
         mediaType: payload.mediaType,
         senderSigningPubs: payload.senderSigningPubs ?? [],
       })
-    } catch {
-      // best-effort: a failed pre-warm post is not fatal
-    }
+    } catch {}
   }
 
   private installScriptTransform(

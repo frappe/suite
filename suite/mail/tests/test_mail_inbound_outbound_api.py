@@ -24,12 +24,12 @@ def fake_request(files: dict | None = None):
         path="/api/method/test",
         method="POST",
         data=files or {},
-        headers={"X-Site": "test-client.example.test"},  # the sync-history source
+        headers={"X-Site": "test-client.example.test"},
     )
     previous = getattr(frappe.local, "request", None)
     previous_ip = getattr(frappe.local, "request_ip", None)
     frappe.local.request = Request(builder.get_environ())
-    frappe.local.request_ip = "127.0.0.1"  # the ip-based rate limiter requires an identity
+    frappe.local.request_ip = "127.0.0.1"
     try:
         yield
     finally:
@@ -44,7 +44,7 @@ class TestMailInboundOutboundAPI(StalwartIntegrationTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.client = cls.create_member()  # the "Frappe Mail client" user
+        cls.client = cls.create_member()
         cls.peer = cls.create_member()
         cls.disable_screening(cls.client)
         cls.disable_screening(cls.peer)
@@ -52,10 +52,9 @@ class TestMailInboundOutboundAPI(StalwartIntegrationTestCase):
 
     def test_auth_validate(self):
         with self.set_user(self.client.email):
-            auth_validate(self.client.email)  # own address passes
+            auth_validate(self.client.email)
             self.assertRaises(frappe.PermissionError, auth_validate, self.peer.email)
 
-        # A user without JMAP settings is rejected outright.
         self.assertRaises(frappe.ValidationError, auth_validate, self.client.email)
 
     def test_inbound_pull(self):
@@ -67,18 +66,15 @@ class TestMailInboundOutboundAPI(StalwartIntegrationTestCase):
             subjects = [m["subject"] for m in result["mails"]]
             self.assertIn(first["subject"], subjects)
             self.assertIn(second["subject"], subjects)
-            self.assertEqual(subjects, sorted(subjects, key=lambda s: subjects.index(s)))  # ascending order
+            self.assertEqual(subjects, sorted(subjects, key=lambda s: subjects.index(s)))
             self.assertTrue(result["last_received_at"])
 
-            # The sync history advanced: an incremental pull returns nothing new.
             self.assertEqual(pull(limit=10, last_received_at=result["last_received_at"])["mails"], [])
             self.assertTrue(frappe.db.exists("Mail Sync History", {"account": self.account}))
 
-            # The first pull advanced the shared sync history, so rewind explicitly for raw.
             raw = pull_raw(limit=10, last_received_at="2000-01-01T00:00:00Z")
             self.assertTrue(any(first["subject"] in m for m in raw["mails"]))
 
-            # The sync limit is enforced.
             self.assertRaises(frappe.ValidationError, pull, limit=10_000_000)
 
     def test_fetch_blob(self):
@@ -134,7 +130,6 @@ class TestMailInboundOutboundAPI(StalwartIntegrationTestCase):
                 html="<p>via outbound API</p>",
             )
 
-            # Enqueue mode: the queue doc waits for the worker - process it inline.
             doc = frappe.get_doc("Mail Queue", queue_name)
             self.assertNotEqual(doc.status, "Submitted")
             doc._process()
@@ -161,7 +156,6 @@ class TestMailInboundOutboundAPI(StalwartIntegrationTestCase):
             message="Raw outbound mail did not arrive.",
         )
 
-        # Oversize messages are rejected up front.
         with self.mail_settings(max_message_payload_size_mb=1):
             with self.set_user(self.client.email), fake_request():
                 self.assertRaisesRegex(

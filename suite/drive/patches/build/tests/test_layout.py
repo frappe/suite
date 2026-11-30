@@ -19,8 +19,6 @@ from suite.drive.patches.build.layout import (
 from suite.drive.patches.build.tests.fakes import S3_COPY_OBJECT_MAX_BYTES
 
 SHA = "0123456789abcdef" * 4
-# sha256(b"suite-drive-build:" + SHA) cut to ten characters. Spelled out: a
-# resumed run must find the blob an older run named.
 NAME = "739d24408f"
 
 
@@ -52,8 +50,6 @@ class TestBlobLayout(unittest.TestCase):
         self.assertEqual(private_key(blob_folder(prefix, NAME)), f"sites/acme.test/storage/private/{NAME}/")
 
     def test_the_key_is_what_the_frameworks_s3_driver_builds(self):
-        # The driver's own prefix, from the site config, and `make_key` over
-        # it. Filenames the framework rewrites must be rewritten the same way.
         driver = s3_driver()
         for filename in ("report.PDF", "a/b?.txt", None, "x" * 300 + ".pdf"):
             with self.subTest(filename=filename):
@@ -64,7 +60,6 @@ class TestBlobLayout(unittest.TestCase):
                 self.assertEqual(key_of_private_object(object_key), key)
 
     def test_an_older_blob_key_still_gets_the_frameworks_bucket_key(self):
-        # Blobs written before the storage folder keep their keys.
         driver = s3_driver()
         key = f"57b841b5ba8c/{NAME}/report.PDF"
         object_key = driver.object_key(key, is_private=True)
@@ -75,8 +70,6 @@ class TestBlobLayout(unittest.TestCase):
         self.assertEqual(s3_driver().key_prefix, f"sites/{frappe.local.site}/storage/")
 
     def test_relocate_leaves_a_build_blob_where_it_is(self):
-        # `relocate_blobs` moves a blob unless its key already equals
-        # `make_key(target, name, key_basename(key))`.
         driver = s3_driver()
         key = blob_key(driver.key_prefix, NAME, "a/b?.txt")
         self.assertEqual(make_key(driver, NAME, key_basename(key)), key)
@@ -87,10 +80,6 @@ class TestMultipartThreshold(unittest.TestCase):
         self.assertEqual(MULTIPART_COPY_THRESHOLD, 5 * 1024**3)
 
     def test_the_threshold_is_what_the_fake_bucket_refuses(self):
-        # The other boundary tests express themselves in terms of the
-        # constant, so they move with it. This is the one assertion that
-        # would fail if the threshold became a decimal 5 GB, and the fake's
-        # own literal is the independent side of it.
         self.assertEqual(MULTIPART_COPY_THRESHOLD, S3_COPY_OBJECT_MAX_BYTES)
 
     def test_only_above_the_threshold(self):

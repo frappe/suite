@@ -1,4 +1,3 @@
-<!-- One load-failure presentation; callers own the translated title and the read to retry. -->
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
 import { ref } from 'vue'
@@ -24,7 +23,6 @@ async function onRetry() {
   try {
     await retry()
   } catch {
-    // The caller's query keeps the failed state visible for another attempt.
   } finally {
     retrying.value = false
   }

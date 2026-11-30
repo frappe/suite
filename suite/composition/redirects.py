@@ -50,11 +50,6 @@ from suite import drive
 
 CLIENT_TABLE = Path(__file__).resolve().parents[2] / "frontend/src/composition/redirects.json"
 
-# How a row finds its target when the path alone does not say it:
-# - `node`: the node's address by kind, from `drive.node_url`;
-# - `legacy`: a pre-migration Drive id, through `drive.legacy_node`;
-# - `sheet`, `presentation`: the product document's `node` field;
-# - `slideshow`: that node's slideshow
 Lookup = Literal["node", "legacy", "sheet", "presentation", "slideshow"]
 
 
@@ -74,24 +69,19 @@ class Row:
 
 
 ROWS: tuple[Row, ...] = (
-    # Old Drive listings. The Attachments view has no successor.
     Row("/drive/inbox", "/drive"),
     Row("/drive/attachments", "/drive"),
     Row("/drive/attachments/:doctype", "/drive"),
     Row("/drive/attachments/:doctype/:docname", "/drive"),
-    # Old per-type lists go to Recent, filtered by type.
     Row("/drive/documents", "/drive/recent?type=document"),
     Row("/drive/presentations", "/drive/recent?type=presentation"),
     Row("/writer", "/drive/recent?type=document"),
     Row("/sheets", "/drive/recent?type=spreadsheet"),
     Row("/slides", "/drive/recent?type=presentation"),
-    # Old saved views.
     Row("/drive/recents", "/drive/recent"),
     Row("/drive/favourites", "/drive/starred"),
     Row("/drive/shared", "/drive/shared-with-me"),
     Row("/sheets/trash", "/drive/trash"),
-    # Old node addresses. An old `/drive/f/<id>` meant a file; it needs no row,
-    # because the new folder route sends a non-folder id to `/d/<id>`.
     Row("/drive/d/:id", "/drive/f/:id"),
     Row("/drive/w/:id", "/d/:id"),
     Row("/writer/w/:id", "/d/:id"),
@@ -102,26 +92,20 @@ ROWS: tuple[Row, ...] = (
     Row("/drive/file/:id", lookup="legacy"),
     Row("/drive/t/:team", lookup="legacy"),
     Row("/drive/l/:token", "/l/:token"),
-    # Old document pages, by the product document's node.
     Row("/sheets/:docname", lookup="sheet"),
     Row("/slides/presentation/:docname", lookup="presentation"),
     Row("/slides/presentation/view/:docname", lookup="presentation"),
     Row("/slides/slideshow/:docname", lookup="slideshow"),
-    # Old utility pages go to Home, whose New menu and Recent cover them.
     Row("/sheets/new", "/home"),
     Row("/slides/presentation/new", "/home"),
     Row("/slides/not-permitted", "/home"),
     Row("/suite", "/home"),
-    # The PWA start path (spec §14.9).
     Row("/suite/start", "/home"),
-    # Stops: these stay, and `/suite` must not take them as a slug.
     Row("/suite/setup"),
     Row("/suite/welcome"),
     Row("/suite/load-error"),
 )
 
-# The first path segment of every row. Any other request leaves on one set
-# lookup, before the table is read.
 PREFIXES = frozenset(row.segments[0] for row in ROWS)
 
 
@@ -150,8 +134,6 @@ def handle_before_request() -> None:
         raise HTTPException(response=redirect(address, code=302))
 
 
-# Every WSGI server this app runs on (werkzeug, gunicorn) passes the undecoded
-# request target in one of these.
 RAW_PATH_KEYS = ("RAW_URI", "REQUEST_URI")
 ENCODED_SEPARATORS = ("%2f", "%5c", "\\")
 
@@ -188,7 +170,6 @@ def _match(row: Row, segments: list[str]) -> dict[str, str] | None:
 
 def _target(row: Row, params: dict[str, str]) -> str | None:
     if row.lookup is not None:
-        # every lookup row reads its last parameter
         return LOOKUPS[row.lookup](params[row.segments[-1][1:]])
     if row.new is None:
         return None
@@ -234,9 +215,6 @@ def _node_address(node: str | None) -> str | None:
 
 
 def _document_address(doctype: str, docname: str, view: str = "") -> str | None:
-    # Drive's grants govern a Sheet or a Presentation, so READ on its node is
-    # the product's own read check. The document always opens in the document
-    # host, so its kind needs no read.
     node = frappe.db.get_value(doctype, docname, "node")
     if not _readable(node):
         return None

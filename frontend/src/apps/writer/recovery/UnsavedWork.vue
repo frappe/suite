@@ -21,16 +21,13 @@ import RecoveryCopyActions from './RecoveryCopyActions.vue'
 import RecoveryPreview from './RecoveryPreview.vue'
 import { useRecoveryCopies } from './useRecoveryCopies'
 
-/** Every Writer copy this device keeps, also of documents the person can no longer open. */
 const { copies, refresh } = useRecoveryCopies()
 const route = useRoute()
 const router = useRouter()
 
 const isLoading = shallowRef(true)
-// Drive's order: nothing for a fast read, placeholder rows for a slow one, then the list
 const isBlank = useDriveSkeletonDelay(isLoading)
 const hasNoCopies = computed(() => !isLoading.value && !copies.value.length)
-// Drive's page says it once when no type keeps a copy
 const emit = defineEmits<{ counted: [count: number] }>()
 watch(
   () => (isLoading.value ? null : copies.value.length),
@@ -40,18 +37,15 @@ watch(
     }
   },
 )
-// Drive's listing tracks; a phone drops the saved time, as Drive drops Modified
 const COLUMNS = {
   base: ['minmax(0,1fr)', '6rem', '2.5rem'],
   md: ['minmax(0,1fr)', '6rem', '8rem', '2.5rem'],
 }
-// Size, then the saved time, which a phone drops
 const SKELETON_CELLS: DriveSkeletonCell[] = [
   {},
   { class: 'hidden justify-end md:flex', hasDate: true },
 ]
 const icon = driveDocumentIcon(writerDocument.contentDoctype)
-// A copy whose document can't be opened shows on this page instead
 const shownCopy = computed(() => copies.value.find((copy) => copy.key === route.query.copy))
 
 onMounted(async () => {

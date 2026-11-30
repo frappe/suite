@@ -29,7 +29,6 @@ vi.mock('frappe-ui', () => ({
   }),
 }))
 
-// The people search knows Ada's email; it never returns the Administrator account
 vi.mock('@/platform/collab/names', () => ({
   getUser: (user: string) => (user === 'ada@x.com' ? { email: 'ada@x.com' } : undefined),
 }))

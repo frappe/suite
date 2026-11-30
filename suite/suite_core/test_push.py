@@ -48,7 +48,6 @@ class PushPerApp(unittest.TestCase):
         self.addCleanup(frappe.set_user, "Administrator")
 
     def test_an_installed_app_is_notified_only_of_its_own(self):
-        # The Calendar app subscribes for Calendar; the Mail app, on another device, for Mail.
         push.subscribe("calendar-device", ["calendar"])
         push.subscribe("mail-device", ["mail"])
 

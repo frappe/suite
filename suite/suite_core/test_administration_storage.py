@@ -160,7 +160,6 @@ class TestAdministrationAccess(IntegrationTestCase):
                 self.assertRaises(frappe.PermissionError, set_default, GB)
 
     def test_a_suite_member_without_desk_access_can_be_promoted(self):
-        # Its own user: promoting the shared normal user would leak Suite Admin into later tests.
         member = f"promoted-{frappe.generate_hash(length=8)}@example.test"
         with self.set_user("Administrator"):
             ensure_user(member)

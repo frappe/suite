@@ -1,7 +1,3 @@
-// Checks the server's compactions (compact.py's output) against Yjs, the library the browsers run
-// Usage: node judge.cjs <compacted.json>. Exits 1 on any disagreement
-// Every history must end either compacted, equal to Yjs on content, state vector and delete set,
-// or uncompacted because one of its rows splits a surrogate pair or can't be read, which Yjs must confirm
 const path = require('path')
 const fs = require('fs')
 const zlib = require('zlib')
@@ -95,7 +91,6 @@ function isLowSurrogate(code) {
   return code >= 0xdc00 && code <= 0xdfff
 }
 
-// A row cuts a pair when Yjs ends up with more broken halves than the row itself carries (r12's count)
 function brokenHalves(text) {
   let count = 0
   for (let i = 0; i < text.length; i++) {

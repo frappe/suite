@@ -1,17 +1,10 @@
 import type { DriveBatchResult, DriveFailure, DriveNode } from '@/apps/drive/client/types'
 import { translate as __ } from '@/platform/translation'
 
-/** What a batch did, as the outcome words it. */
 export type BatchVerb = 'moved' | 'moved to trash' | 'restored' | 'deleted forever'
 
-/** An item a batch named, as the listing showed it. */
 export type BatchItem = Pick<DriveNode, 'name' | 'title' | 'kind' | 'mime' | 'content_doctype'>
 
-/**
- * The outcome's title: one failure names its item, more than one counts
- * them. One key per verb, because word order differs by
- * language.
- */
 export function batchFailureTitle(
   result: DriveBatchResult,
   verb: BatchVerb,
@@ -38,10 +31,6 @@ const SOME_FAILED: Record<BatchVerb, (failed: number, total: number) => string> 
     __('{0} of {1} items could not be deleted forever', [failed, total]),
 }
 
-/**
- * Why one item failed, chosen by the error type: the server's messages name
- * the node by its id. A type without a sentence here keeps the server's text.
- */
 export function failureReason(failure: DriveFailure): string {
   switch (failure.type) {
     case 'DriveForbidden':

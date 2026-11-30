@@ -66,9 +66,7 @@ class Account(TypedDict):
     is_mail_server_configured: bool
     must_change_password: bool
     setup_required: bool
-    # Added after onboarding and not yet through the welcome steps.
     needs_welcome: bool
-    # The person hid Home's Get started list.
     get_started_hidden: bool
 
 
@@ -181,12 +179,10 @@ login = LoginManager.login
 
 class PushToken(TypedDict):
     fcm_token: str
-    # The apps the device is notified for (see suite.suite_core.push).
     apps: list[Literal["mail", "calendar"]]
 
 
 CONTRACT_ROUTES = (
-    # Frappe signs a person in only on /api/method/login. The v2 path answers 200 and does nothing.
     Route(
         "POST",
         "/api/method/login",
@@ -349,7 +345,6 @@ ROUTES = (
         public_name="account.update",
     ),
     Route("GET", "site", "site_get", output=Site, kind="query", public_name="site.get"),
-    # The name and logo a sign-in or invitation page shows before anyone signs in (§4.1).
     Route(
         "GET",
         "workspace",
@@ -438,8 +433,6 @@ ROUTES = (
 def account_get() -> Account | None:
     row = account.get_logged_in_user()
     if row is None:
-        # Frappe omits `data` when a handler returns None. Keep the v2 success
-        # envelope explicit because null is the signed-out account value.
         frappe.local.response["data"] = None
         return None
     from suite.suite_core.account_state import read

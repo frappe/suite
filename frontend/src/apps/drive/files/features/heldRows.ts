@@ -5,14 +5,8 @@ import type { DriveNode } from '@/apps/drive/client/types'
 
 import type { FilesSort } from './presentation'
 
-/** How long old rows show before the listing says new ones are coming. */
 const HELD_SIGN_MS = 150
 
-/**
- * `source` with its `rows`, and any `extras`, read from getters. Inherited
- * getters and methods keep `source` as their receiver, so every other read
- * still reaches the live source instead of a copied snapshot.
- */
 export function withRows<Row, Extras extends object = object>(
   source: InfiniteQueryState<Row>,
   rows: () => readonly Row[],
@@ -21,16 +15,6 @@ export function withRows<Row, Extras extends object = object>(
   return Object.create(source, { rows: { enumerable: true, get: rows }, ...extras })
 }
 
-/**
- * Keeps a listing's last rows on screen while the same place is read again in
- * a new arrangement: another sort, order or view, or another search
- * term. Without it the listing empties to a skeleton and back, and the user
- * loses their place. Opening a different place still starts empty, so one
- * folder's rows never show under another folder's name.
- *
- * Only `rows` changes, and only until the new read brings its first rows or
- * settles empty. `isHeld` turns on once the old rows have shown for a moment.
- */
 export function heldWhileRearranging<Row>(
   source: InfiniteQueryState<Row>,
   place: () => string,
@@ -60,9 +44,7 @@ export function heldWhileRearranging<Row>(
   })
 }
 
-/** The order a folder listing is read in, as `?order_by=` and `?ascending=` ask the server. */
 export interface ListingOrder {
-  /** The folder and any filter: rows created in one place never show in another. */
   place: string
   sort: FilesSort
   ascending: boolean
@@ -73,18 +55,11 @@ interface ListingWithCreatedRows<Row> {
   add(row: Row): void
 }
 
-/**
- * Shows the folders and links this tab created in the open folder at once,
- * where the server will list them, until a read of the listing has them.
- * A row that sorts after the last loaded row waits for its page. `order`
- * answers `null` where a created row does not belong, such as a search.
- */
 export function withCreatedRows<Row extends DriveNode>(
   source: InfiniteQueryState<Row>,
   order: () => ListingOrder | null,
 ): ListingWithCreatedRows<Row> {
   const created = shallowRef<{ place: string; rows: readonly Row[] }>({ place: '', rows: [] })
-  // Once a read has a created row, the read's copy shows.
   watch(
     () => source.rows,
     (rows) => {
@@ -125,11 +100,6 @@ type Sortable = Pick<
   'name' | 'title' | 'kind' | 'modified' | 'size' | 'owner' | 'content_doctype' | 'mime'
 >
 
-/**
- * The server's listing order (`_listing_order` in `suite/drive/_core/nodes.py`):
- * folders first, then the sort key in its direction, then the title and the
- * name, both ascending. Titles compare without case, as the database does.
- */
 function compareInListing(
   left: Sortable,
   right: Sortable,
@@ -159,7 +129,6 @@ function sortKey(row: Sortable, sort: FilesSort): string | number | null {
   }
 }
 
-/** An empty value sorts first going up, as SQL puts NULL. */
 function compareValues(left: string | number | null, right: string | number | null): number {
   if (left === right) return 0
   if (left === null) return -1

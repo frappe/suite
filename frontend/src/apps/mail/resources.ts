@@ -3,7 +3,6 @@ import { userStore } from '@/apps/mail/stores/user'
 import type { Attachment } from '@/apps/mail/types'
 import { raiseError } from '@/apps/mail/utils'
 
-/** Creates a preview URL for the blob in the message's owning account. */
 export async function getAttachmentUrl(
   blobID: string,
   type?: string,
@@ -23,7 +22,6 @@ export async function getAttachmentUrl(
   }
 }
 
-/** Creates a ZIP URL; the caller owns its download and eventual revocation. */
 export async function getAttachmentsZipUrl(
   attachments: Attachment[],
   account?: string,

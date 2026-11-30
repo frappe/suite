@@ -19,10 +19,8 @@ function isFieldRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-/** A stored version's body: the Yjs state of a converted presentation, or an old row version's slides. */
 export type VersionBody = { state: Uint8Array } | { legacySlides: unknown[] }
 
-/** Reads a stored Slides version by its schema. Throws on bytes it cannot read. */
 export async function readVersionBody(bytes: Uint8Array): Promise<VersionBody> {
   const version: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
   const schema = field(version, 'schema')
@@ -44,7 +42,6 @@ export async function readVersionBody(bytes: Uint8Array): Promise<VersionBody> {
   return { state: await readStoredState(state) }
 }
 
-/** Runs old version `seq` through the server's converter, asking until it answers or the wait runs out. */
 export function convertedVersion(session: DocumentSession, seq: number): Promise<ConvertedState> {
   return askUntilConverted(() => askToConvert(session, seq))
 }
@@ -57,12 +54,10 @@ function askToConvert(session: DocumentSession, seq: number) {
   )
 }
 
-// Colours and old links are not stored pictures
 function mediaOf(values: unknown[], alt: string): VersionImage[] {
   return values.flatMap((id) => (isMediaNodeId(id) ? [{ id, alt }] : []))
 }
 
-/** The pictures a version shows, by media node id, each once: element pictures and slide backgrounds. */
 export function versionImages(body: VersionBody): VersionImage[] {
   let found: VersionImage[]
   if ('state' in body) {
@@ -75,7 +70,6 @@ export function versionImages(body: VersionBody): VersionImage[] {
   return found.filter((image) => !seen.has(image.id) && seen.add(image.id))
 }
 
-// An old version keeps each slide's elements as the row's JSON text
 function legacyImages(slides: unknown[]): VersionImage[] {
   return slides.flatMap((slide) => {
     const elements = parsedList(field(slide, 'elements'))
@@ -90,7 +84,6 @@ function legacyImages(slides: unknown[]): VersionImage[] {
   })
 }
 
-// Rows that don't parse show no pictures; the server refuses them on restore
 function parsedList(value: unknown): unknown[] {
   if (typeof value !== 'string') {
     return []

@@ -139,7 +139,6 @@ describe('text a row removed with the block around it', () => {
   })
 })
 
-// The row also typed inside the block it restructured, so no run it wrote equals `seen` there
 describe('text the row could only type back in the wrong place (R278)', () => {
   it('reports when another run the row typed holds the text', async () => {
     const tabs = await openTabs(threeParagraphs, 2)
@@ -218,7 +217,6 @@ describe('text the row could only type back in the wrong place (R278)', () => {
   })
 })
 
-// Each text node of block `index` with its mark names
 function markedParts(tab: Tab, index: number) {
   const parts: [string, string[]][] = []
   const block = tab.editor.state.doc.child(index)
@@ -274,7 +272,6 @@ describe('typed-back text keeps its own marks (R281)', () => {
   })
 })
 
-// A makes block 1 a heading, B joins block 2 up into it, C types in block 2
 describe('three tabs restructuring and typing at once', () => {
   async function threeTabs() {
     const tabs = await openTabs(threeParagraphs, 3)

@@ -10,8 +10,6 @@ from frappe.model.document import Document
 from suite.mail.doctype.user_account.user_account import get_user_jmap_accounts
 from suite.utils.user import is_suite_admin, is_system_manager
 
-# Fields that feed the Mailbox section of the frappe_mail_automation sieve script; a change to any of
-# them regenerates the script.
 AUTOMATION_FIELDS = ("emails_from", "subject_contains", "match_if", "mark_as_read", "add_star")
 
 
@@ -46,17 +44,12 @@ class MailboxSettings(Document):
         self.validate_duplicate()
 
     def on_update(self) -> None:
-        # Regenerate the automation sieve when a folder's automation rules change through the document
-        # lifecycle (e.g. a save from Desk). The high-volume API path writes via db_set — which bypasses
-        # this hook — and rebuilds explicitly once after its structural writes. Skipped during migrate
-        # (no JMAP round-trips) and when a caller paused builds for a bulk write.
         if frappe.flags.in_migrate or frappe.flags.get("skip_automation_sieve_build"):
             return
 
         if any(self.has_value_changed(field) for field in AUTOMATION_FIELDS):
             from suite.mail.doctype.sieve_script.sieve_script import maybe_build_automation_sieve
 
-            # Activate the automation script so the new rules take effect.
             maybe_build_automation_sieve(self.account, activate=True)
 
     def validate_duplicate(self) -> None:
@@ -150,7 +143,6 @@ def set_mailbox_settings(account: str, mailbox_id: str, **kwargs) -> None:
 
 
 def on_doctype_update() -> None:
-    # Mailbox settings are shared per account, so uniqueness is on (account, mailbox_id).
     frappe.db.add_unique(
         "Mailbox Settings", ["account", "mailbox_id"], constraint_name="unique_account_mailbox"
     )

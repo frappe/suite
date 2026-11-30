@@ -2,30 +2,25 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import os
 import re
-import subprocess
 from contextlib import suppress
 from datetime import UTC
-from fractions import Fraction
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, cint, format_datetime, get_datetime, get_system_timezone, now_datetime
+from frappe.utils import add_to_date, cint, get_datetime, get_system_timezone, now_datetime
 
 from suite import drive
 from suite.meet.doctype.meet_recording.meet_recording import recording_storage_reservation_key
-from suite.suite_core import suite_email
 
 CHUNK_SIZE = 8 * 1024 * 1024
 UPLOAD_DIRECTORY = ".recording-uploads"
 FINALIZATION_TIMEOUT_HOURS = 24
 FINALIZATION_LEASE_SECONDS = 6 * 60 * 60 + 10 * 60
 FINALIZATION_RETRY_MAX_SECONDS = 60 * 60
-NOTIFICATION_RETRY_MAX_SECONDS = 60 * 60
 
 
 class DeterministicFinalizationError(frappe.ValidationError):
@@ -147,11 +142,9 @@ def reject_upload_metadata(recording_name: str, *, event_sequence: int, error: E
     recording.finalization_stage = "Terminal"
     recording.finalization_failure_type = "deterministic"
     recording.finalization_failure_code = "invalid_terminal_metadata"
-    recording.finalization_diagnostic = str(error)[:1000]
-    recording.notification_pending = 1
-    recording.notification_next_retry_at = now
     recording.flags.reconciliation_update = True
     recording.save(ignore_permissions=True)
+    notify_recording(recording)
     _publish_state(frappe.get_doc("Meet Room", recording.meet_room), recording)
     return {"offset": 0, "complete": True}
 
@@ -284,13 +277,6 @@ def process_upload(recording_name: str) -> dict:
                 raise DeterministicFinalizationError(
                     "size_hash_mismatch", _("Recording artifact size or hash does not match")
                 )
-            probe = _validate_media(path)
-            if abs(probe["duration_ms"] - cint(recording.upload_duration_ms)) > max(
-                1000, cint(recording.upload_duration_ms) * 0.05
-            ):
-                raise DeterministicFinalizationError(
-                    "duration_mismatch", _("Recording artifact duration does not match")
-                )
             recording = _locked_recording(recording_name)
             if recording.status != "Processing":
                 return {"status": recording.status}
@@ -330,7 +316,6 @@ def _claim_finalization(recording_name: str):
     recording.finalization_next_retry_at = add_to_date(now, seconds=FINALIZATION_LEASE_SECONDS)
     recording.finalization_failure_type = None
     recording.finalization_failure_code = None
-    recording.finalization_diagnostic = None
     recording.save(ignore_permissions=True)
     frappe.db.commit()
     return frappe.get_doc("Meet Recording", recording_name)
@@ -364,8 +349,6 @@ def _publish_artifact(recording_name: str, path: Path) -> dict:
                 parent,
                 _artifact_name(recording),
                 stream,
-                # `ended_at` is naive UTC; an aware instant says so, and Drive
-                # converts it to the site zone it stores.
                 content_modified=get_datetime(recording.ended_at).replace(tzinfo=UTC),
                 reservation=recording_storage_reservation_key(recording.name),
             )
@@ -383,10 +366,9 @@ def _publish_artifact(recording_name: str, path: Path) -> dict:
     recording.published_at = now_datetime()
     recording.finalization_stage = "Terminal"
     recording.finalization_next_retry_at = None
-    recording.notification_pending = 1
-    recording.notification_next_retry_at = now_datetime()
     recording.flags.reconciliation_update = True
     recording.save(ignore_permissions=True)
+    notify_recording(recording)
     frappe.db.after_commit.add(lambda: path.unlink(missing_ok=True))
     return {"artifact": artifact, "status": recording.status}
 
@@ -401,7 +383,6 @@ def _record_finalization_failure(recording_name: str, error: Exception, *, deter
     code = getattr(error, "code", "publication_failed")
     recording.finalization_failure_type = "deterministic" if deterministic else "infrastructure"
     recording.finalization_failure_code = code
-    recording.finalization_diagnostic = str(error)[:1000]
     deadline_reached = (
         recording.finalization_deadline and get_datetime(recording.finalization_deadline) <= now
     )
@@ -411,10 +392,9 @@ def _record_finalization_failure(recording_name: str, error: Exception, *, deter
         recording.failure_code = "processing_failed"
         recording.finalization_stage = "Terminal"
         recording.finalization_next_retry_at = None
-        recording.notification_pending = 1
-        recording.notification_next_retry_at = now
         recording.flags.reconciliation_update = True
         recording.save(ignore_permissions=True)
+        notify_recording(recording)
         _publish_state(frappe.get_doc("Meet Room", recording.meet_room), recording)
         return {"status": "Failed"}
     delay = min(60 * (2 ** max(cint(recording.finalization_attempts) - 1, 0)), FINALIZATION_RETRY_MAX_SECONDS)
@@ -474,117 +454,27 @@ def reconcile_due_finalizations():
         pluck="name",
     ):
         _enqueue_finalization(name)
-    for name in frappe.get_all(
-        "Meet Recording",
-        filters={
-            "notification_pending": 1,
-            "notification_next_retry_at": ["<=", now],
-        },
-        pluck="name",
-    ):
-        frappe.enqueue(
-            deliver_recording_notification,
-            recording_name=name,
-            enqueue_after_commit=True,
-            job_id=f"meet-recording-notification::{name}",
-            deduplicate=True,
-        )
     delete_recordings_for_purged_artifacts()
 
 
-def deliver_recording_notification(recording_name: str):
-    recording = _locked_recording(recording_name)
-    if recording.status not in ("Ready", "Partial", "Failed") or not recording.notification_pending:
-        return
-    now = now_datetime()
-    if recording.notification_next_retry_at and get_datetime(recording.notification_next_retry_at) > now:
-        return
-    recording.notification_attempts = cint(recording.notification_attempts) + 1
-    recording.notification_next_retry_at = add_to_date(now, minutes=10)
-    recording.flags.finalization_update = True
-    recording.save(ignore_permissions=True)
-    frappe.db.commit()
-    try:
-        recording = frappe.get_doc("Meet Recording", recording_name)
-        subject, args = _recording_email_content(recording)
-        message_id = f"meet-recording-finalization-{recording.name}@{frappe.local.site}"
-        if not frappe.db.exists("Email Queue", {"message_id": message_id}):
-            suite_email.send(
-                "meet-recording",
-                recording.room_owner,
-                _recording_email_params(recording, args["link"]),
-                local={
-                    "subject": subject,
-                    "template": "meet_recording",
-                    "args": args,
-                    "inline_images": _meet_logo_inline_images(),
-                    "reference_doctype": "Meet Recording",
-                    "reference_name": recording.name,
-                    "message_id": message_id,
-                    "now": False,
-                },
-                request_key=message_id,  # each try sends it once
-            )
-        recording = _locked_recording(recording_name)
-        recording.notification_pending = 0
-        recording.notification_next_retry_at = None
-        recording.notification_sent_at = now_datetime()
-        recording.flags.finalization_update = True
-        recording.save(ignore_permissions=True)
-    except Exception:
-        traceback = frappe.get_traceback()
-        frappe.db.rollback()
-        recording = _locked_recording(recording_name)
-        delay = min(
-            60 * (2 ** max(cint(recording.notification_attempts) - 1, 0)),
-            NOTIFICATION_RETRY_MAX_SECONDS,
-        )
-        recording.notification_next_retry_at = add_to_date(now_datetime(), seconds=delay)
-        recording.flags.finalization_update = True
-        recording.save(ignore_permissions=True)
-        frappe.db.commit()
-        frappe.log_error(
-            title=f"Meet recording notification failed for {recording_name}",
-            message=traceback,
-        )
+def notify_recording(recording):
+    subject, detail = _recording_notice(recording)
+    drive.notify_user(recording.initiated_by, subject, detail=detail, node=recording.artifact or None)
 
 
-def _recording_email_content(recording) -> tuple[str, dict]:
-    room_title = frappe.db.get_value("Meet Room", recording.meet_room, "title") or recording.meet_room
-    recorded_at = format_datetime(recording.started_at or recording.creation, "medium")
-
+def _recording_notice(recording) -> tuple[str, str | None]:
+    title = frappe.db.get_value("Meet Room", recording.meet_room, "title") or recording.meet_room
     if recording.status == "Ready":
-        subject = _("Your recording of {0} is ready").format(room_title)
-        description = _("The recording of {0} from {1} is ready in Drive.").format(room_title, recorded_at)
-    elif recording.status == "Partial":
-        subject = _("Your partial recording of {0} is ready").format(room_title)
-        description = _(
-            "A partial recording of {0} from {1} is ready in Drive. Some portions could not be captured."
-        ).format(room_title, recorded_at)
-    else:
-        subject = _("Your recording of {0} could not be processed").format(room_title)
-        description = _(
-            "The recording of {0} from {1} could not be processed. No recording was added to Drive."
-        ).format(room_title, recorded_at)
-
-    args = {"description": description, "link": None}
-    if recording.artifact:
-        args["link"] = frappe.utils.get_url(drive.node_url(recording.artifact))
-    return subject, args
-
-
-def _recording_email_params(recording, link: str | None) -> dict:
-    room_title = frappe.db.get_value("Meet Room", recording.meet_room, "title") or recording.meet_room
-    recorded_at = format_datetime(recording.started_at or recording.creation, "medium")
-    return {"room": room_title, "recorded_at": recorded_at, "status": recording.status, "link": link}
-
-
-def _meet_logo_inline_images():
-    try:
-        logo = Path(frappe.get_app_path("suite", "public", "meet", "images", "meet.png"))
-        return [{"filename": "meet-logo.png", "filecontent": logo.read_bytes()}]
-    except OSError:
-        return []
+        return _("Your recording of {0} is ready").format(title), None
+    if recording.status == "Partial":
+        return (
+            _("Your partial recording of {0} is ready").format(title),
+            _("Some portions could not be captured."),
+        )
+    return (
+        _("Your recording of {0} could not be processed").format(title),
+        _("No recording was added to Drive."),
+    )
 
 
 def _locked_recording(name: str):
@@ -625,105 +515,6 @@ def _file_digest(path: Path) -> tuple[int, str]:
     except FileNotFoundError:
         frappe.throw(_("Recording upload data is unavailable"))
     return size, digest.hexdigest()
-
-
-def _validate_media(path: Path) -> dict:
-    try:
-        result = subprocess.run(
-            [
-                frappe.conf.get("ffprobe_executable") or "ffprobe",
-                "-v",
-                "error",
-                "-show_streams",
-                "-show_format",
-                "-of",
-                "json",
-                str(path),
-            ],
-            capture_output=True,
-            check=True,
-            text=True,
-            timeout=120,
-        )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise InfrastructureFinalizationError(
-            "media_tool_unavailable", _("Recording media metadata could not be read")
-        ) from error
-    except subprocess.CalledProcessError as error:
-        raise DeterministicFinalizationError(
-            "invalid_media", _("Recording media metadata could not be read")
-        ) from error
-    if len(result.stdout) > 1024 * 1024:
-        raise DeterministicFinalizationError("invalid_media", _("Recording media metadata is too large"))
-    try:
-        media = json.loads(result.stdout)
-    except json.JSONDecodeError, TypeError:
-        raise DeterministicFinalizationError("invalid_media", _("Recording media metadata is invalid"))
-    if not isinstance(media, dict):
-        raise DeterministicFinalizationError("invalid_media", _("Recording media metadata is invalid"))
-    streams = media.get("streams", [])
-    if not isinstance(streams, list) or any(not isinstance(stream, dict) for stream in streams):
-        raise DeterministicFinalizationError("invalid_media", _("Recording media metadata is invalid"))
-    video = next((stream for stream in streams if stream.get("codec_type") == "video"), None)
-    audio = next((stream for stream in streams if stream.get("codec_type") == "audio"), None)
-    try:
-        valid_profile = (
-            len(streams) == 2
-            and video
-            and video.get("codec_name") == "h264"
-            and video.get("profile") == "High"
-            and video.get("pix_fmt") == "yuv420p"
-            and video.get("width") == 1920
-            and video.get("height") == 1080
-            and abs(float(Fraction(video.get("avg_frame_rate", "0/1"))) - 30) <= 1
-            and audio
-            and audio.get("codec_name") == "aac"
-            and audio.get("profile") == "LC"
-            and cint(audio.get("sample_rate")) == 48000
-            and audio.get("channels") == 2
-            and float(video.get("start_time", -1)) >= 0
-            and float(audio.get("start_time", -1)) >= 0
-            and abs(float(video.get("start_time", 0)) - float(audio.get("start_time", 0))) <= 0.1
-        )
-    except TypeError, ValueError, ZeroDivisionError:
-        valid_profile = False
-    if not valid_profile:
-        raise DeterministicFinalizationError(
-            "invalid_media_profile", _("Recording artifact media profile is invalid")
-        )
-    try:
-        media_format = media.get("format", {})
-        duration = float(media_format.get("duration", 0)) if isinstance(media_format, dict) else 0
-    except TypeError, ValueError:
-        duration = 0
-    if not math.isfinite(duration) or duration <= 0:
-        raise DeterministicFinalizationError("invalid_duration", _("Recording artifact duration is invalid"))
-    try:
-        subprocess.run(
-            [
-                frappe.conf.get("ffmpeg_executable") or "ffmpeg",
-                "-v",
-                "error",
-                "-i",
-                str(path),
-                "-f",
-                "null",
-                "-",
-            ],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=6 * 60 * 60,
-        )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise InfrastructureFinalizationError(
-            "media_tool_unavailable", _("Recording artifact could not be decoded")
-        ) from error
-    except subprocess.CalledProcessError as error:
-        raise DeterministicFinalizationError(
-            "decode_failed", _("Recording artifact could not be decoded")
-        ) from error
-    return {"duration_ms": round(duration * 1000)}
 
 
 def _callback_datetime(value):

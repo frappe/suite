@@ -45,22 +45,17 @@ class VacationResponse(Document):
             if get_datetime(self.from_date) >= get_datetime(self.to_date):
                 frappe.throw(_("To Date must be after From Date."))
 
-        # Where there is an HTML body it is authoritative, so both parts say the same thing rather
-        # than the text being a flattened trace of it.
         if derived := html_to_text(self.html_body):
             self.text_body = derived
         else:
             self.html_body = None
 
     def on_update(self) -> None:
-        # Skipped during migrate (no JMAP round-trips) and when a caller paused builds.
         if frappe.flags.in_migrate or frappe.flags.get("skip_automation_sieve_build"):
             return
 
         from suite.mail.doctype.sieve_script.sieve_script import build_automation_sieve
 
-        # Raised, so a reply the script could not take is not saved as if it would be sent. Turned
-        # on, the automation script is activated: the reply is a block of it.
         build_automation_sieve(self.account, activate=bool(self.enabled), raise_exception=True)
 
 
@@ -105,8 +100,6 @@ def update_vacation_response(
         doc = frappe.new_doc("Vacation Response")
         doc.account = account
 
-    # The API speaks UTC: naive values are read as UTC, and stored as system time, as Frappe keeps
-    # datetimes.
     doc.update(
         {
             "enabled": cint(enabled),

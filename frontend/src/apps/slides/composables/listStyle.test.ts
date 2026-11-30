@@ -5,7 +5,6 @@ vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' 
 vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolve() } }))
 
 const { extensions } = await import('@/apps/slides/stores/tiptapSetup')
-// the stores and the composable import each other, and only this order resolves
 await import('@/apps/slides/stores/slide')
 const { useTextEditor } = await import('./useTextEditor')
 

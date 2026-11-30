@@ -27,7 +27,6 @@ import { getMarkerShape, MARKER_STYLES } from '@/apps/slides/utils/lineMarkers'
 
 defineProps({
   modelValue: { type: String, default: 'none' },
-  // start heads point the other way
   mirrored: { type: Boolean, default: false },
 })
 

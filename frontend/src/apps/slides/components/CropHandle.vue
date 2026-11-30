@@ -39,7 +39,6 @@ const getCornerStyles = () => {
   }
 }
 
-// the padding is invisible hit area; the clip keeps the painted bar thin
 const getEdgeStyles = () => {
   const offset = `-${scaledPx(THICKNESS / 2 + HIT_PADDING)}`
   const bar = {

@@ -1,6 +1,5 @@
 <template>
   <DashboardLayout area="mail" :breadcrumbs="[{ label: __('TLS reports') }]">
-    <!-- Filters in one row; the domain and period scope both the summary and the list. -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <FormControl
         v-model="search"
@@ -35,11 +34,7 @@
     />
     <TlsStatTiles v-if="summary.status !== 'error'" :totals="summary.data?.totals" />
 
-    <!-- Reserve the header, borders and three pending rows on desktop so short
-         breakdowns do not pull the report list upward when the summary arrives. -->
     <div v-if="summary.status !== 'error'" class="grid grid-cols-1 gap-5 xl:grid-cols-2">
-      <!-- What went wrong, biggest first: the failure type says whether a certificate, the
-			     MTA-STS policy or STARTTLS itself is to blame. -->
       <DashboardCard :title="__('Failure types')" class="sm:min-h-[12.375rem]">
         <DashboardRowsSkeleton
           v-if="summary.status === 'pending'"
@@ -162,7 +157,6 @@ const search = ref('')
 const domain = ref('')
 const period = ref(DEFAULT_PERIOD)
 
-// Every domain the site holds, live or not: a domain taken offline still has a history.
 const domains = useQuery(api.mail.admin.domains.list, () => ({
   page_length: 500,
 }))
@@ -182,8 +176,6 @@ const summary = useQuery(api.mail.admin.tls.summary, () => ({
 }))
 const failures = computed<TlsFailureType[]>(() => summary.data?.failures || [])
 
-// The list and the summary take the same domain and period, so the page never shows a
-// period's totals beside reports from outside it.
 const debouncedSearch = refDebounced(search, 300)
 const list = useInfiniteQuery(api.mail.admin.tls.list, () => ({
   txt: debouncedSearch.value,

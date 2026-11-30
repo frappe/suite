@@ -354,9 +354,6 @@ class SlidesTest(unittest.TestCase):
 
         convert_slides_and_templates(env)
 
-        # `_core/nodes.child_path` is `f"{path or '/'}{name}/"`. A node stored
-        # without the leading slash is refused by `_check_tree_position` on
-        # every later save, move, restore, or copy.
         for name in ("media-a", "media-b"):
             self.assertEqual(target.node_rows[name]["path"], "/deck-node/")
             self.assertEqual(target.node_rows[name]["parent_node"], "deck-node")
@@ -371,9 +368,6 @@ class SlidesTest(unittest.TestCase):
         )
         env, target = self.environment(source)
         target.add_blob("blob-a", b"a", mime_type="image/png")
-        # `Drive Node.path` is `varchar(500)`, so a child of this deck cannot
-        # carry a legal path. Bulk SQL fires no validator, so an over-long one
-        # would be stored and every later save of that node would fail.
         target.node_rows["deck-node"]["path"] = "/" + "x" * 500
 
         with self.assertRaisesRegex(BuildSlidesError, "too deep to hold media nodes"):
@@ -419,8 +413,6 @@ class SlidesTest(unittest.TestCase):
 
         convert_slides_and_templates(env, batch_size=2)
 
-        # §14.2 holds a Build write to the batch size. One insert per node
-        # would put a whole deck's media in a single transaction.
         self.assertEqual(sizes, [2, 2, 1])
         self.assertEqual(len(self.media_children(target, "deck-node")), 5)
 
@@ -439,9 +431,6 @@ class SlidesTest(unittest.TestCase):
 
         convert_slides_and_templates(env)
 
-        # `_refuse_sibling_collision` bars two Active siblings from sharing a
-        # title, and bulk SQL fires no validator. The rename happens here or
-        # the pair lands in a state the runtime cannot produce or repair.
         titles = sorted(row["title"] for row in self.media_children(target, "deck-node"))
         self.assertEqual(titles, ["picture (2).png", "picture.png"])
 
@@ -461,16 +450,11 @@ class SlidesTest(unittest.TestCase):
 
         result = convert_slides_and_templates(env)
 
-        # Nothing resolved, so nothing is a rewrite. Dumping the parsed body
-        # back would compact the stored JSON, fill the journal, and edit a
-        # source row the ticket says to preserve.
         self.assertEqual(source.slide_rows["slide-1"].elements, stored)
         self.assertEqual(result.slide_elements_rewritten, 0)
         self.assertEqual(env.slide_journal.records, [])
 
     def test_a_double_encoded_body_is_read_rewritten_and_stored_as_an_array(self):
-        # A legacy row whose `elements` is a JSON string holding the JSON
-        # array. No Build pass wrote it, and the Slides runtime refuses it.
         stored = json.dumps(json.dumps([{"src": "/files/media-a.png", "text": "keep"}]))
         source = FakeContent(
             documents=[deck()],
@@ -494,8 +478,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(len(env.slide_journal.records), 1)
 
     def test_a_double_encoded_body_with_no_media_is_still_stored_as_an_array(self):
-        # The production shape: two text elements, so nothing resolves and
-        # only the double encoding is repaired.
         elements = [{"type": "text", "content": "one"}, {"type": "text", "content": "two"}]
         source = FakeContent(
             documents=[deck()],
@@ -558,8 +540,6 @@ class SlidesTest(unittest.TestCase):
 
         result = convert_slides_and_templates(env)
 
-        # A preview is derived data. Refusing the whole Build over one is
-        # worse than losing it, so the run reports and carries on.
         self.assertTrue(result.slides_completed)
         self.assertEqual(result.deck_previews_created, 0)
         self.assertEqual(len(result.issues), 1)
@@ -579,8 +559,6 @@ class SlidesTest(unittest.TestCase):
 
         result = convert_slides_and_templates(env)
 
-        # A deck made private after its thumbnail was written keeps the old
-        # public URL on the `Presentation` row and the private one on `File`.
         self.assertEqual(result.deck_previews_created, 1)
         self.assertEqual(result.issues, [])
 
@@ -868,7 +846,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(target.read_blob(borrowed[0]["blob"]), private_bytes)
         self.assertFalse(target.blob("blob-public").is_private)
         self.assertEqual(json.loads(source.slide_rows["slide-a"].elements), [{"src": borrowed[0]["name"]}])
-        # The public copy already reuses the private blob before grouping.
         self.assertEqual(result.borrowed_duplicates_collapsed, 0)
         self.assertEqual(result.issues_total, 0)
 
@@ -876,8 +853,6 @@ class SlidesTest(unittest.TestCase):
 
         self.assertEqual(self.media_children(target, consumer.node), borrowed)
         self.assertEqual(json.loads(source.slide_rows["slide-a"].elements), [{"src": borrowed[0]["name"]}])
-        # The rerun reads a node id, adopts nothing, and collapses nothing.
-        # The counter reports the mint, so §14.9 keeps none of it.
         self.assertEqual(again.borrowed_duplicates_collapsed, 0)
 
     def test_two_borrowed_blobs_of_different_bytes_still_refuse_the_deck(self):
@@ -916,7 +891,6 @@ class SlidesTest(unittest.TestCase):
 
         children = self.media_children(target, "deck-node")
         self.assertEqual([row["name"] for row in children], ["private-file"])
-        # No reference spells one row over the other, so tier 2 wins.
         self.assertEqual(children[0]["blob"], "blob-private")
         self.assertEqual(json.loads(source.slide_rows["slide-1"].elements), [{"src": "private-file"}])
         self.assertEqual((result.media_nodes_created, result.media_duplicates_collapsed), (1, 1))
@@ -967,8 +941,6 @@ class SlidesTest(unittest.TestCase):
         return env, target, source
 
     def test_a_picture_filed_twice_keeps_the_older_files_node_whatever_the_blob_names(self):
-        # `File Blob` names are random. Each order of the two private blobs'
-        # names is one fresh migration, and both must give the same deck.
         for copy, local in (("blob-a", "blob-b"), ("blob-b", "blob-a")):
             with self.subTest(copy=copy, local=local):
                 env, target, source = self.one_picture_filed_twice(copy=copy, local=local)
@@ -979,13 +951,10 @@ class SlidesTest(unittest.TestCase):
 
                 children = self.media_children(target, "deck-node")
                 self.assertEqual([(row["name"], row["blob"]) for row in children], [("older-file", copy)])
-                # Both spellings name the one picture, so both reach the node.
                 self.assertEqual(
                     json.loads(source.slide_rows["slide-1"].elements),
                     [{"src": "older-file"}, {"src": "older-file"}],
                 )
-                # The newer File's node is not deck media, so it stays where
-                # the tree filed it, and no blob row changes.
                 self.assertEqual(target.node_rows["newer-file"], newer_node)
                 self.assertEqual(target.blob_rows, blobs)
 
@@ -999,8 +968,6 @@ class SlidesTest(unittest.TestCase):
                 )
 
     def test_a_filed_media_node_keeps_its_own_copy_when_the_private_copy_is_another_row(self):
-        # `put_blob` deduplicates only best effort, so asking again for a
-        # private copy can name another row of the same bytes than §14.4 did.
         row = media("media-a", blob="public-blob")
         source = FakeContent(
             documents=[deck()],
@@ -1100,10 +1067,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(again.deck_previews_created, first.deck_previews_created)
 
     def test_a_thumbnails_private_twin_keeps_the_blob_its_filed_node_holds(self):
-        # The thumbnail is not deck media, so the newer File is the one that
-        # becomes the deck's node. Its tree node holds its own blob, and that
-        # node is adopted with it, whether or not the tree filed the thumbnail
-        # too, and whatever the random blob names are.
         for copy, local in (("blob-a", "blob-b"), ("blob-b", "blob-a")):
             for thumbnail_filed in (False, True):
                 with self.subTest(copy=copy, local=local, thumbnail_filed=thumbnail_filed):
@@ -1132,7 +1095,6 @@ class SlidesTest(unittest.TestCase):
                         [(row["name"], row["blob"]) for row in children], [("newer-file", local)]
                     )
                     self.assertEqual(first.media_nodes_created, 1)
-                    # The preview is built from the thumbnail's own bytes.
                     preview = target.preview_rows["deck-node"]
                     self.assertEqual((preview["name"], preview["blob"]), ("thumb-file", copy))
                     self.assertEqual(target.blob_bytes[preview["blob"]], picture)
@@ -1143,9 +1105,6 @@ class SlidesTest(unittest.TestCase):
                     self.assert_a_rerun_changes_nothing(env, target, first)
 
     def test_a_deck_an_earlier_run_converted_with_a_thumbnails_twin_converts_again(self):
-        # The earlier run took the lowest blob name for both Files, so the
-        # newer File's node and the preview hold that blob. This run reads the
-        # same picture through another blob, and keeps what is stored.
         for copy, local in (("blob-a", "blob-b"), ("blob-b", "blob-a")):
             with self.subTest(copy=copy, local=local):
                 env, target, picture, newer = self.a_thumbnail_and_its_private_twin(copy=copy, local=local)
@@ -1166,7 +1125,6 @@ class SlidesTest(unittest.TestCase):
 
                 first = convert_slides_and_templates(env)
 
-                # Build also makes the owner's root; only the stored rows matter.
                 self.assertEqual({name: target.node_rows[name] for name in nodes}, nodes)
                 self.assertEqual(target.preview_rows, previews)
                 children = self.media_children(target, "deck-node")
@@ -1175,10 +1133,6 @@ class SlidesTest(unittest.TestCase):
                 self.assert_a_rerun_changes_nothing(env, target, first)
 
     def test_a_rerun_handed_another_private_copy_keeps_the_stored_node(self):
-        # `put_blob` deduplicates only best effort, so a rerun can be handed
-        # another private copy of the thumbnail's bytes than the first run
-        # got. The newer File had no tree node, so the first run wrote its
-        # node; the rerun keeps the blob that node holds.
         for copy, local in (("blob-a", "blob-b"), ("blob-b", "blob-a")):
             with self.subTest(copy=copy, local=local):
                 env, target, picture, _newer = self.a_thumbnail_and_its_private_twin(copy=copy, local=local)
@@ -1200,9 +1154,6 @@ class SlidesTest(unittest.TestCase):
                 self.assertEqual(again.media_nodes_created, first.media_nodes_created)
 
     def test_a_deck_an_earlier_run_converted_with_a_picture_filed_twice_converts_again(self):
-        # The earlier run took the lowest blob name for both Files, and the
-        # older File had no tree node, so its node under the deck holds that
-        # blob. Neither the node nor the slide is rewritten.
         for copy, local in (("blob-a", "blob-b"), ("blob-b", "blob-a")):
             with self.subTest(copy=copy, local=local):
                 env, target, source = self.one_picture_filed_twice(copy=copy, local=local)
@@ -1215,7 +1166,6 @@ class SlidesTest(unittest.TestCase):
 
                 first = convert_slides_and_templates(env)
 
-                # Build also makes the owner's root; only the stored rows matter.
                 self.assertEqual({name: target.node_rows[name] for name in nodes}, nodes)
                 self.assertEqual(source.slide_rows["slide-1"].elements, converted)
                 children = self.media_children(target, "deck-node")
@@ -1224,9 +1174,6 @@ class SlidesTest(unittest.TestCase):
                 self.assert_a_rerun_changes_nothing(env, target, first)
 
     def test_a_picture_another_deck_holds_is_copied_into_the_deck_that_shows_it(self):
-        # B112: a deck pasted from another, non-template deck shows the same
-        # picture after Build. It gets its own node for the same blob, and the
-        # other deck keeps its own.
         other = deck("other", node="other-node", title="Other")
         shared_url = "/private/files/pasted.png"
         source = FakeContent(
@@ -1252,16 +1199,11 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(json.loads(source.slide_rows["slide-2"].elements), [{"src": "other-file"}])
         self.assertEqual([row["name"] for row in self.media_children(target, other.node)], ["other-file"])
         self.assertEqual(result.issues_total, 0)
-        # A rerun finds the copy and makes no second one.
         self.assertEqual(self.media_children(target, "deck-node"), copied)
         self.assertEqual(json.loads(source.slide_rows["slide-1"].elements), [{"src": copied[0]["name"]}])
         self.assertEqual(again.issues_total, 0)
 
     def test_a_picture_filed_in_a_drive_folder_is_copied_into_the_deck_that_shows_it(self):
-        # A slide can name a plain Drive upload, attached to nothing, by its
-        # private address. That row is a Drive file node now, and Cleanup
-        # deletes the row that served the address, so the deck must hold its
-        # own copy of the bytes, as it does for a picture another deck holds.
         address = "/private/files/team-photo.png"
         upload = TreeRow(
             "drive-upload",
@@ -1290,15 +1232,12 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual([(row["blob"], row["owner"]) for row in copied], [("blob-a", OWNER)])
         self.assertEqual(target.read_blob(copied[0]["blob"]), b"photo")
         self.assertEqual(json.loads(source.slide_rows["slide-1"].elements), [{"src": copied[0]["name"]}])
-        # The upload stays where its owner filed it
         self.assertEqual(target.node_rows["drive-upload"]["parent_node"], "folder")
         self.assertEqual((result.issues_total, result.media_references_missing_file_rows), (0, 0))
         self.assertEqual(self.media_children(target, "deck-node"), copied)
         self.assertEqual(again.issues_total, 0)
 
     def test_a_reference_another_deck_also_names_ignores_a_drive_file_at_that_address(self):
-        # Another deck's media wins, so a deck that converted before Drive
-        # files counted converts the same way now.
         other = deck("other", node="other-node", title="Other")
         address = "/private/files/shared.png"
         source = FakeContent(
@@ -1389,9 +1328,6 @@ class SlidesTest(unittest.TestCase):
         self.assertNotIn(orphan.name, target.node_rows)
 
     def test_a_deck_whose_only_file_is_removed_is_skipped_not_deferred(self):
-        # §14.4 skipped the File row, so the deck has no node and gets none.
-        # Step 8 converts nothing for it and does not stop the migration;
-        # step 10 records it.
         removed = deck(node=None)
         source = FakeContent(
             documents=[removed],
@@ -1421,8 +1357,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(result.deck_previews_created, 0)
         self.assertEqual(result.issues, [])
         self.assertNotIn(removed.name, target.node_rows)
-
-    # -- defect 1: same-site absolute URLs
 
     def test_a_same_site_absolute_url_resolves_as_file_url_and_as_a_body_value(self):
         source = FakeContent(
@@ -1456,8 +1390,6 @@ class SlidesTest(unittest.TestCase):
             json.loads(source.slide_rows["slide-1"].elements),
             [{"src": "media-a"}, {"src": "media-b"}],
         )
-
-    # -- defect 2: the S3 fetch URL carries its identity in the query
 
     def test_two_s3_media_files_convert_and_every_s3_spelling_resolves(self):
         encoded_a = f"{S3_URL}?path=team%2Fa.webp"
@@ -1515,8 +1447,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(result.deck_previews_created, 1)
         self.assertEqual(target.preview_rows["deck-node"]["name"], "thumb")
 
-    # -- defect 3: the controller child-path rule
-
     def test_a_media_child_of_a_root_level_deck_uses_the_controller_path(self):
         source = FakeContent(
             documents=[deck()],
@@ -1530,8 +1460,6 @@ class SlidesTest(unittest.TestCase):
 
         self.assertEqual(target.node_rows["deck-node"]["path"], "")
         self.assertEqual(target.node_rows["media-a"]["path"], "/deck-node/")
-
-    # -- defect 4: composite decks
 
     def test_a_composite_deck_never_copies_the_referenced_deck_media(self):
         template = deck("template", node=None, title="Template", is_template=1)
@@ -1554,8 +1482,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(
             [row["name"] for row in self.media_children(target, template.name)], ["template-file"]
         )
-
-    # -- defect 5: a borrowed reference with no Ready blob
 
     def test_a_borrowed_reference_without_a_ready_blob_is_reported_not_refused(self):
         template = deck("template", node=None, title="Template", is_template=1)
@@ -1682,8 +1608,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(result.issues_total, 2)
         self.assertEqual([issue.phase for issue in result.issues], ["history", "slides"])
 
-    # -- defect 6: a borrowed background
-
     def test_a_borrowed_background_resolves_to_the_adopted_node(self):
         template = deck("template", node=None, title="Template", is_template=1)
         consumer = deck("consumer", node="consumer-node", title="Consumer")
@@ -1704,8 +1628,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(len(adopted), 1)
         self.assertEqual(source.slide_rows["slide-a"].background, adopted[0]["name"])
 
-    # -- defect 7: a blob with no MIME type
-
     def test_a_placeholder_upgraded_from_a_blob_without_a_mime_reruns(self):
         row = media("media-a")
         source = FakeContent(
@@ -1723,8 +1645,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(target.node_rows["media-a"]["mime"], "application/octet-stream")
         result = convert_slides_and_templates(env)
         self.assertEqual(result.media_nodes_created, 1)
-
-    # -- defect 8: a decompression bomb reaches neither handler
 
     def test_a_decompression_bomb_thumbnail_is_reported_and_the_next_deck_converts(self):
         row = media("thumb", blob="thumb-blob", url="/files/thumb.png", field="thumbnail")
@@ -1744,8 +1664,6 @@ class SlidesTest(unittest.TestCase):
 
         self.assert_preview_skipped(env, target, result, "oversized")
 
-    # -- defect 9: a journal conflict is a RuntimeError, not a ValueError
-
     def test_a_journal_conflict_records_an_issue_and_raises_build_slides_error(self):
         body = json.dumps([{"src": "/files/media-a.png"}])
         source = FakeContent(
@@ -1756,8 +1674,6 @@ class SlidesTest(unittest.TestCase):
         )
         env, target = self.environment(source)
         target.add_blob("blob-a", b"a", mime_type="image/png")
-        # A previous transition whose `after` is not the current body: the site
-        # journal answers that with `JournalConflictError`.
         env.slide_journal.records.append(
             ("deck-1", "slide-1", SlideBody("[]", None), SlideBody("[]", None), 0, STAMP)
         )
@@ -1767,8 +1683,6 @@ class SlidesTest(unittest.TestCase):
 
         self.assertEqual(env.state.content().issues_total, 1)
         self.assertEqual(source.slide_rows["slide-1"].elements, body)
-
-    # -- defect 10: counters come from the mapping, not from a recount
 
     def test_a_pre_existing_deck_child_is_not_counted_as_created_media(self):
         source = FakeContent(
@@ -1796,8 +1710,6 @@ class SlidesTest(unittest.TestCase):
         again = convert_slides_and_templates(env)
         self.assertEqual((again.media_nodes_created, again.blobless_nodes), (1, 0))
 
-    # -- defect 11: media inserts respect the batch ceiling
-
     def test_media_nodes_insert_in_batches_at_the_commit_ceiling(self):
         rows = [media(f"media-{index}", blob=f"blob-{index}") for index in range(5)]
         source = FakeContent(documents=[deck()], media=rows, users={"Administrator": True})
@@ -1818,8 +1730,6 @@ class SlidesTest(unittest.TestCase):
         convert_slides_and_templates(env, batch_size=2)
 
         self.assertEqual(sizes, [2, 2, 1])
-
-    # -- preview conversion
 
     def test_a_large_private_webp_is_reencoded_instead_of_reused(self):
         row = media("thumb", blob="thumb-blob", url="/files/thumb.webp", field="thumbnail")
@@ -1862,7 +1772,6 @@ class SlidesTest(unittest.TestCase):
 
         convert_slides_and_templates(env)
 
-        # Orientation 6 is a quarter turn, so the stored 40x20 is displayed 20x40.
         self.assertEqual(preview_size(target), (20, 40))
 
     def test_png_and_jpeg_thumbnails_become_private_webp_previews(self):
@@ -1915,7 +1824,6 @@ class SlidesTest(unittest.TestCase):
     def test_a_truncated_thumbnail_is_reported_and_the_next_deck_converts(self):
         row = media("thumb", blob="thumb-blob", url="/files/thumb.png", field="thumbnail")
         env, target = self.beside_a_sound_deck(row.file_url, [row])
-        # A whole header and half the pixels: the probe passes, the decode does not.
         target.add_blob("thumb-blob", image_bytes("PNG", (256, 256))[:-120], mime_type="image/png")
 
         result = convert_slides_and_templates(env)
@@ -1950,8 +1858,6 @@ class SlidesTest(unittest.TestCase):
         self.assert_preview_skipped(env, target, result, "not Ready")
 
     def test_a_thumbnail_with_no_blob_is_reported_and_the_next_deck_converts(self):
-        # The backfill links no blob to a local row whose file is gone from
-        # disk. Both rows here name the same missing thumbnail
         url = "/private/files/thumb.png"
         rows = [
             media("thumb", url=url, field="thumbnail"),
@@ -1996,8 +1902,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(target.preview_rows["deck-node"]["name"], "thumb")
         self.assertEqual(self.media_children(target, "deck-node"), [])
         self.assertEqual(result.issues, [])
-
-    # -- thumbnail classification
 
     def test_a_canonical_url_match_selects_the_thumbnail(self):
         row = media("thumb", blob="thumb-blob", url="/files/a%20cover.webp", field="thumbnail")
@@ -2060,8 +1964,6 @@ class SlidesTest(unittest.TestCase):
 
         result = convert_slides_and_templates(env)
 
-        # A preview is derived data. Refusing the deck, its media, and every
-        # deck after it over one missing File row costs more than the preview.
         self.assertTrue(result.slides_completed)
         self.assertEqual((result.deck_previews_created, result.deck_previews_skipped), (0, 1))
         self.assertEqual(target.preview_rows, {})
@@ -2082,8 +1984,6 @@ class SlidesTest(unittest.TestCase):
 
         self.assertEqual(result.deck_previews_created, 0)
         self.assertFalse(target.preview_rows)
-
-    # -- exact rerun validation
 
     def test_a_changed_media_node_refuses_on_rerun(self):
         source = FakeContent(
@@ -2129,8 +2029,6 @@ class SlidesTest(unittest.TestCase):
         stored = dict(target.preview_rows["deck-node"])
         self.assertEqual(result.deck_previews_created, 1)
 
-        # `put_private_blob` deduplicates by content. A new encoder renames the
-        # blob, and the stored row must still validate.
         calls = []
 
         def reencode(data, filename):
@@ -2161,8 +2059,6 @@ class SlidesTest(unittest.TestCase):
 
         with self.assertRaisesRegex(BuildSlidesError, "preview blob is invalid"):
             convert_slides_and_templates(env)
-
-    # -- defect 12: a borrowed reference is looked up through its spellings
 
     def test_a_site_absolute_reference_borrows_a_relative_template_file(self):
         template = deck("template", node=None, title="Template", is_template=1)
@@ -2196,7 +2092,6 @@ class SlidesTest(unittest.TestCase):
         adopted = self.media_children(target, consumer.node)
         self.assertEqual(len(adopted), 1)
         self.assertEqual(json.loads(source.slide_rows["slide-a"].elements), [{"src": adopted[0]["name"]}])
-        # The adopted node and the template deck's own node for the same File.
         self.assertEqual(result.media_nodes_created, 2)
         self.assertEqual(result.issues_total, 0)
 
@@ -2225,7 +2120,6 @@ class SlidesTest(unittest.TestCase):
         adopted = self.media_children(target, consumer.node)
         self.assertEqual(len(adopted), 1)
         self.assertEqual(json.loads(source.slide_rows["slide-a"].elements), [{"src": adopted[0]["name"]}])
-        # The adopted node and the template deck's own node for the same File.
         self.assertEqual(result.media_nodes_created, 2)
         self.assertEqual(result.issues_total, 0)
 
@@ -2256,8 +2150,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(json.loads(source.slide_rows["slide-1"].elements), [{"src": copied[0]["name"]}])
         self.assertEqual(result.issues_total, 0)
 
-    # -- defect 13: one File is both the deck preview and slide media
-
     def test_a_thumbnail_a_slide_uses_is_also_a_media_child(self):
         row = media("cover", blob="cover-blob", url="/files/cover.webp", field="thumbnail")
         source = FakeContent(
@@ -2281,8 +2173,6 @@ class SlidesTest(unittest.TestCase):
         again = convert_slides_and_templates(env)
         self.assertEqual((again.media_nodes_created, again.deck_previews_created), (1, 1))
         self.assertEqual([row["name"] for row in self.media_children(target, "deck-node")], ["cover"])
-
-    # -- defect 14: an identical rerun reports the same media count
 
     def test_a_borrowed_node_still_counts_on_an_identical_rerun(self):
         template = deck("template", node=None, title="Template", is_template=1)
@@ -2311,8 +2201,6 @@ class SlidesTest(unittest.TestCase):
         self.assertEqual(first.media_nodes_created, 3)
         self.assertEqual(second.media_nodes_created, first.media_nodes_created)
         self.assertEqual(self.media_children(target, consumer.node), children)
-
-    # -- defect 15: a media File the tree also filed keeps its node, under the deck
 
     def test_a_media_node_the_tree_filed_elsewhere_moves_under_the_deck(self):
         row = media("media-a", blob="blob-a")
@@ -2353,14 +2241,11 @@ class SlidesTest(unittest.TestCase):
             [(row.deck, row.node, row.was_under) for row in result.relocated_media_nodes],
             [("deck-1", "media-a", "personal-root")],
         )
-        # The report reads the record back out of the state file, so the
-        # count and the list have to survive the round trip.
         stored = env.state.content()
         self.assertEqual(stored.media_nodes_relocated, 1)
         self.assertEqual(stored.relocated_media_nodes[0].was_under, "personal-root")
 
     def test_media_filed_in_the_uploaders_folder_gets_no_creator_grant_before_it_moves(self):
-        # Step 6 runs while the node still sits in the folder, so only the old File row says it is media
         uploader = "uploader@example.com"
         source = FakeContent(documents=[deck()], media=[replace(media("media-a"), owner=uploader)])
         drive = FakeDrive()
@@ -2393,8 +2278,6 @@ class SlidesTest(unittest.TestCase):
         )
         env, target = self.environment(source)
         target.add_blob("blob-a", b"a", mime_type="image/png")
-        # §14.4 deduplicated against the personal root's sibling group. Under
-        # the deck the plain title is free, and the plan claims it.
         self.tree_node(
             target, "media-a", "root", title="media-a (2).png", blob="blob-a", size=1, mime="image/png"
         )
@@ -2411,8 +2294,6 @@ class SlidesTest(unittest.TestCase):
         )
         env, target = self.environment(source)
         target.add_blob("blob-a", b"media bytes", mime_type="image/png")
-        # §14.4 copied `File.file_size` and `File.mime_type`. §14.7 reads the
-        # blob, which is what §10 charges and what the bytes actually are.
         self.tree_node(target, "media-a", "root", blob="blob-a", size=3, mime="image/heic")
 
         convert_slides_and_templates(env)
@@ -2428,9 +2309,6 @@ class SlidesTest(unittest.TestCase):
         )
         env, target = self.environment(source)
         target.add_blob("blob-a", b"a", mime_type="image/png")
-        # Step 8 reads media without a status filter, so every other Trashed
-        # media File becomes an Active media node. A Trashed one here would
-        # be purged out from under a deck that still draws it.
         self.tree_node(
             target,
             "media-a",
@@ -2468,8 +2346,6 @@ class SlidesTest(unittest.TestCase):
 
         self.assertEqual(target.node_rows["media-a"], placed)
         self.assertEqual(second.media_nodes_created, first.media_nodes_created)
-        # The move happened once, so a later pass has nothing to move and the
-        # count is cumulative rather than recomputed. `begin_phase` leaves it.
         self.assertEqual((first.media_nodes_relocated, second.media_nodes_relocated), (1, 1))
         self.assertEqual(len(second.relocated_media_nodes), 1)
 
@@ -2482,8 +2358,6 @@ class SlidesTest(unittest.TestCase):
         env, target = self.environment(source)
         target.add_blob("blob-a", b"a", mime_type="image/png")
         self.tree_node(target, "media-a", "root", blob="blob-a", size=1, mime="image/png")
-        # A run that minted the node under another id got there first. Moving
-        # `media-a` in as well would be the duplicate `_media_mapping` refuses.
         self.tree_node(
             target,
             "earlier",
@@ -2519,8 +2393,6 @@ class SlidesTest(unittest.TestCase):
 
         result = convert_slides_and_templates(env)
 
-        # [012] §4: the deck the File belongs to keeps the node, and the deck
-        # that pasted it gets a copy under a new id, the same blob.
         template_node = target.node_rows["template-file"]["parent_node"]
         self.assertEqual(target.node_rows[template_node]["content_docname"], "template")
         copies = self.media_children(target, consumer.node)
@@ -2531,8 +2403,6 @@ class SlidesTest(unittest.TestCase):
         second = convert_slides_and_templates(env)
         self.assertEqual(self.media_children(target, consumer.node), copies)
         self.assertEqual(second.media_nodes_relocated, 1)
-
-    # -- a rewritten deck refuses a push built on its old stamp
 
     def stamp_of(self, source, name="deck-1"):
         return source.document_rows[("Presentation", name)].modified

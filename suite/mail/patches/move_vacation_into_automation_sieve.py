@@ -77,9 +77,6 @@ def _insert_vacation_response(account: str, vr: dict) -> None:
 
     enabled = bool(vr.get("isEnabled")) and _is_vacation_script_active(account)
 
-    # Saving a reply that is on builds the automation script with the Vacation block and
-    # activates it, which deactivates Stalwart's script. One that is off leaves the script as it
-    # is: a rebuild drops any rule the script holds that Mailbox Settings has no copy of.
     doc = frappe.new_doc("Vacation Response")
     doc.update(
         {

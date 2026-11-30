@@ -81,7 +81,6 @@
       </DashboardDetailHeader>
 
       <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <!-- General Information -->
         <DashboardCard :title="__('General information')">
           <div>
             <InformationField
@@ -102,7 +101,6 @@
           </div>
         </DashboardCard>
 
-        <!-- Quota Usage -->
         <DashboardCard
           :title="__('Combined storage usage')"
           :button-label="__('Edit')"
@@ -133,7 +131,6 @@
           </div>
         </DashboardCard>
 
-        <!-- Email Addresses -->
         <DashboardCard
           :title="__('Email addresses')"
           :button-label="__('Add')"
@@ -193,7 +190,6 @@
           </div>
         </DashboardCard>
 
-        <!-- Groups -->
         <DashboardCard
           :title="__('Groups')"
           :button-label="__('Add')"
@@ -228,7 +224,6 @@
           </div>
         </DashboardCard>
 
-        <!-- Mailing Lists -->
         <DashboardCard
           :title="__('Mailing lists')"
           :button-label="__('Add')"

@@ -4,7 +4,6 @@ import type { CalendarRow } from '@/apps/calendar/utils/calendars'
 
 import { useCalendarActions } from './useCalendarActions'
 
-// Nothing here is saved: the menu is worked out from the row alone.
 vi.mock('@/api', () => ({ api: {}, client: {} }))
 vi.mock('@/apps/calendar/stores/user', () => ({ userStore: () => ({}) }))
 
@@ -35,6 +34,6 @@ describe('useCalendarActions', () => {
   })
 
   it('offers a calendar of your own its edits', () => {
-    expect(offered(cal())).toEqual(['Edit', 'Set as Default', 'Delete'])
+    expect(offered(cal())).toEqual(['Edit', 'Set as default', 'Delete'])
   })
 })

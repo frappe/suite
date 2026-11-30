@@ -4,6 +4,7 @@ import json
 import struct
 import threading
 import time
+from unittest import skipIf
 from unittest.mock import MagicMock, patch
 
 import frappe
@@ -24,7 +25,7 @@ def pause_conversion(paused: bool) -> int:
         WHERE `parent` = %s AND `parentfield` = %s AND `app` = %s""",
         (int(paused), NOTE_ROW["parent"], NOTE_ROW["parentfield"], NOTE_ROW["app"]),
     )
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     return frappe.db.get_value("Suite Collab App", NOTE_ROW, "conversion_paused")
 
 
@@ -54,7 +55,7 @@ class TestRollout(NoteAppCase):
             f"INSERT INTO `{APP_TABLE}` (`name`, `node`, `body`, `html`) VALUES (%s, %s, '', '<p>Old</p>')",
             (node, node),
         )
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         self.addCleanup(self.remove_note, node)
         return node
 
@@ -123,8 +124,7 @@ class TestRollout(NoteAppCase):
 
         def first_document(app: str, node: str, *, opened: bool = False) -> str:
             if convert_document.call_count == 1:
-                frappe.db.commit()  # nosemgrep: frappe-manual-commit
-                # A plain read opens the snapshot the next document's pause read sees unless it is current
+                frappe.db.commit()
                 seen.append(frappe.db.get_value("Suite Collab App", NOTE_ROW, "conversion_paused"))
                 admin = threading.Thread(target=pause_elsewhere)
                 admin.start()
@@ -157,17 +157,20 @@ class TestRollout(NoteAppCase):
                 "conversion_paused",
                 0,
             )
-            frappe.db.commit()  # nosemgrep: frappe-manual-commit
+            frappe.db.commit()
 
         def pause_writer_elsewhere():
             frappe.init(site=site)
             frappe.connect()
             try:
-                frappe.db.sql("SET SESSION innodb_lock_wait_timeout = 2")
+                if frappe.db.db_type == "sqlite":
+                    frappe.db.set_execution_timeout(2)
+                else:
+                    frappe.db.sql("SET SESSION innodb_lock_wait_timeout = 2")
                 frappe.db.sql(
                     "UPDATE `tabSuite Collab App` SET `conversion_paused` = 1 WHERE `name` = %s", writer_name
                 )
-                frappe.db.commit()  # nosemgrep: frappe-manual-commit
+                frappe.db.commit()
                 stored.append(frappe.db.get_value("Suite Collab App", writer_row, "conversion_paused"))
             except Exception as error:
                 errors.append(error)
@@ -192,7 +195,7 @@ class TestRollout(NoteAppCase):
         self.addCleanup(frappe.db.commit)
         self.addCleanup(frappe.db.set_value, "Suite Collab App", NOTE_ROW, "mode", "on")
         frappe.db.set_value("Suite Collab App", NOTE_ROW, "mode", "off")
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         cached = {row.app: row.mode for row in frappe.get_cached_doc("Suite Collab Settings").apps}
         stored = frappe.db.get_value("Suite Collab App", NOTE_ROW, "mode")
         self.assertEqual((cached[note.EDITOR.app], stored), ("on", "off"))
@@ -207,7 +210,7 @@ class TestRollout(NoteAppCase):
         self.addCleanup(frappe.db.commit)
         self.addCleanup(frappe.db.set_value, "Suite Collab App", NOTE_ROW, "mode", "on")
         frappe.db.set_value("Suite Collab App", NOTE_ROW, "mode", "off")
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         cached = {row.app: row.mode for row in frappe.get_cached_doc("Suite Collab Settings").apps}
         stored = frappe.db.get_value("Suite Collab App", NOTE_ROW, "mode")
         self.assertEqual((cached[note.EDITOR.app], stored), ("on", "off"))
@@ -224,10 +227,10 @@ class TestRollout(NoteAppCase):
         self.addCleanup(frappe.db.set_value, "Suite Collab App", NOTE_ROW, "mode", "on")
         frappe.db.set_value("Suite Collab App", NOTE_ROW, "mode", "off")
         frappe.clear_document_cache("Suite Collab Settings", "Suite Collab Settings")
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         frappe.get_cached_doc("Suite Collab Settings")
         frappe.db.set_value("Suite Collab App", NOTE_ROW, "mode", "on")
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         cached = {row.app: row.mode for row in frappe.get_cached_doc("Suite Collab Settings").apps}
         stored = frappe.db.get_value("Suite Collab App", NOTE_ROW, "mode")
         self.assertEqual((cached[note.EDITOR.app], stored), ("off", "on"))
@@ -237,7 +240,6 @@ class TestRollout(NoteAppCase):
     def test_an_old_note_someone_opens_converts_while_paused(self):
         node = self.old_note()
         self.assertEqual(pause_conversion(True), 1)
-        # The Node converter's answer, for its version check and the conversion alike
         answer = {
             "version": note.EDITOR.conversion.version,
             "kind": "converted",
@@ -263,7 +265,7 @@ class TestRollout(NoteAppCase):
     def test_an_old_note_its_converter_refused_is_not_queued_when_opened(self):
         node = self.old_note()
         conversions.record(note.EDITOR.app, node, note.fingerprint_of("<p>Old</p>"), now_datetime(), "check")
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
 
         with patch.object(frappe, "enqueue") as enqueue:
             state = opened_state(steps.open_document(note.EDITOR.app, node, can_write=False))
@@ -309,7 +311,7 @@ class TestRollout(NoteAppCase):
         node = self.old_note()
         fingerprint = hashlib.sha256(b"<p>Old</p>").hexdigest()
         conversions.record(note.EDITOR.app, node, fingerprint, now_datetime(), "check", "empty")
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         self.assertFalse(log.has_logs(note.EDITOR.app))
         self.assertEqual(
             frappe.db.sql("SELECT `outcome` FROM `__note_content_conversion` WHERE `node` = %s", node),
@@ -338,6 +340,7 @@ class TestRollout(NoteAppCase):
 
         self.assertTrue(log.enabled(note.EDITOR.app))
 
+    @skipIf(frappe.conf.db_type == "sqlite", "Requires overlapping row locks")
     def test_a_job_that_reaches_its_lock_after_an_off_save_converts_nothing(self):
         self.addCleanup(log.set_mode, note.EDITOR.app, "on")
         self.purge_every_log()
@@ -355,7 +358,7 @@ class TestRollout(NoteAppCase):
             frappe.connect()
             try:
                 log.set_mode(note.EDITOR.app, "off")
-                frappe.db.commit()  # nosemgrep: frappe-manual-commit
+                frappe.db.commit()
             except Exception as error:
                 errors.append(error)
             finally:
@@ -385,6 +388,7 @@ class TestRollout(NoteAppCase):
         self.assertIsNone(log.find(note.EDITOR.app, node))
         self.assertFalse(frappe.db.sql("SELECT 1 FROM `__note_content_conversion` WHERE `node` = %s", node))
 
+    @skipIf(frappe.conf.db_type == "sqlite", "Requires overlapping row locks")
     def test_an_off_save_behind_a_job_holding_the_app_row_is_refused(self):
         self.addCleanup(log.set_mode, note.EDITOR.app, "on")
         self.purge_every_log()
@@ -417,7 +421,6 @@ class TestRollout(NoteAppCase):
                 locked.set()
                 frappe.destroy()
 
-        # The save asks for the app row the job holds; the job commits its attempt then
         def sql(query, *args, **kwargs):
             text = str(query)
             writes = text.lstrip().startswith(("UPDATE", "DELETE"))
@@ -466,7 +469,7 @@ class TestRollout(NoteAppCase):
         def edit_while_converting(*args, **kwargs):
             if not turned_off:
                 frappe.db.sql(f"UPDATE `{APP_TABLE}` SET `html` = '<p>Edited</p>' WHERE `node` = %s", node)
-                frappe.db.commit()  # nosemgrep: frappe-manual-commit
+                frappe.db.commit()
 
             return converted
 
@@ -475,13 +478,12 @@ class TestRollout(NoteAppCase):
             frappe.connect()
             try:
                 log.set_mode(note.EDITOR.app, "off")
-                frappe.db.commit()  # nosemgrep: frappe-manual-commit
+                frappe.db.commit()
             except Exception as error:
                 errors.append(error)
             finally:
                 frappe.destroy()
 
-        # The off-save lands after the dropped attempt commits, before the retry starts its own
         def drop_attempt(*args, **kwargs):
             real_drop_attempt(*args, **kwargs)
             if not turned_off:

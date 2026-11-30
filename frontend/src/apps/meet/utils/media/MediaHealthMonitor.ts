@@ -9,7 +9,6 @@ import {
 
 export type NetworkQuality = 'unknown' | 'good' | 'poor' | 'critical'
 
-/** Current uplink, downlink, and transport health exposed to the UI. */
 export interface MediaHealthState {
   networkQuality: NetworkQuality
   downlinkQuality: NetworkQuality
@@ -28,7 +27,6 @@ interface MediaHealthNetworkStats {
   downlink?: NetworkPathStats | null
 }
 
-/** Media inspection, recovery, and telemetry operations used by the monitor. */
 export interface MediaHealthPort {
   onRecoveryVerified?(reason: string): void
   hasMissingExpectedReceiveMedia?(): boolean
@@ -68,7 +66,6 @@ type LifecycleEvent = 'offline' | 'online' | 'pageshow'
 type ScheduledPoll = () => void | Promise<void>
 type PollTimer = ReturnType<typeof setInterval> | number
 
-/** Injectable browser lifecycle and timer boundary used by the monitor. */
 export interface MediaHealthEnvironment {
   now(): number
   isHidden(): boolean
@@ -97,11 +94,6 @@ const browserEnvironment: MediaHealthEnvironment = {
 
 const POLL_INTERVAL_MS = 3000
 
-/**
- * Polls live media health and applies recovery policy independently of Vue.
- * Call `start` once mounted, subscribe to state changes, and call `stop` during
- * teardown. The optional environment makes lifecycle races deterministic in tests.
- */
 export class MediaHealthMonitor {
   private stateValue: MediaHealthState = {
     networkQuality: 'unknown',
@@ -163,14 +155,12 @@ export class MediaHealthMonitor {
     return this.stateValue
   }
 
-  /** Subscribes to state changes and immediately emits the current state. */
   subscribe(listener: (state: MediaHealthState) => void): () => void {
     this.listeners.add(listener)
     listener(this.stateValue)
     return () => this.listeners.delete(listener)
   }
 
-  /** Starts polling and browser lifecycle observation. */
   start(): void {
     if (this.active) return
     this.active = true
@@ -184,7 +174,6 @@ export class MediaHealthMonitor {
     this.interval = this.environment.setInterval(() => this.pollStats(), POLL_INTERVAL_MS)
   }
 
-  /** Stops polling, removes lifecycle listeners, and clears health baselines. */
   stop(): void {
     if (!this.active) return
     this.active = false
@@ -220,7 +209,6 @@ export class MediaHealthMonitor {
     }
   }
 
-  /** Recovery control completion alone must never clear the media warning. */
   beginRecovery(direction: 'send' | 'recv' | 'both', reason: string): void {
     const previous = this.recovering
     if (direction !== 'recv') this.lastSendProgressAt = null
@@ -328,7 +316,6 @@ export class MediaHealthMonitor {
       this.qualityCandidates.delete(direction)
       return
     }
-    // Missing measurements cannot prove that an outstanding warning recovered.
     if (quality === 'unknown' && (current === 'poor' || current === 'critical')) {
       this.qualityCandidates.delete(direction)
       return
@@ -393,7 +380,6 @@ export class MediaHealthMonitor {
             now - bytesAt,
             entry.kind === 'video' && framesDecoded !== null ? now - framesAt : 0,
           )
-      // Static screens may send no new frames; detect their decode stalls only when RTP arrives.
       const deadline = entry.isScreen ? 15_000 : 6000
       if (stalledFor >= deadline) {
         stallQuality = 'critical'

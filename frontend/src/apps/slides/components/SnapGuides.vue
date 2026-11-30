@@ -11,7 +11,6 @@ import { guideVisibilityMap, selectionBounds, slideBounds } from '@/apps/slides/
 import { guideColor } from '@/apps/slides/utils/constants'
 
 const props = defineProps({
-  // { x: { source, line } | null, y: { source, line } | null } from useSnapping
   activeGuides: {
     type: Object,
     default: () => ({ x: null, y: null }),
@@ -26,7 +25,6 @@ const GUIDE_COLOR = `${guideColor}80`
 const EDGE_GUIDE_COLOR = guideColor
 const commonStyles = { position: 'absolute', zIndex: 9999 }
 
-// a constant 1px on screen, like every other stroke on the canvas
 const guideThickness = () => 1 / (slideBounds.scale || 1)
 
 const getScaledValue = (value, axis) => {
@@ -34,7 +32,6 @@ const getScaledValue = (value, axis) => {
   return (value - slideBounds.top) / slideBounds.scale
 }
 
-// paired element measured once per pairing (it can't move mid-gesture)
 const pairedBounds = computed(() => {
   const div = getElementDiv(pairElementId.value)
   if (!div) return null
@@ -48,7 +45,6 @@ const pairedBounds = computed(() => {
   return { left, top, right, bottom, centerX: (left + right) / 2, centerY: (top + bottom) / 2 }
 })
 
-// the selection's edges in slide units
 const selectionEdges = computed(() => ({
   left: selectionBounds.left,
   right: selectionBounds.left + selectionBounds.width,
@@ -56,7 +52,6 @@ const selectionEdges = computed(() => ({
   bottom: selectionBounds.top + selectionBounds.height,
 }))
 
-// solid center line through the slide (drag-to-center snap, or hovering a control)
 const getVerticalCenterStyle = () => {
   const snapped = props.ongoingInteraction && props.activeGuides?.x?.source === 'slide'
   if (!snapped && !guideVisibilityMap.centerY) return null
@@ -87,8 +82,6 @@ const getHorizontalCenterStyle = () => {
   }
 }
 
-// dashed line aligning the selection to a neighbour's edge/center; the line
-// sits on the neighbour's feature and spans the union of both elements
 const getVerticalElementStyle = () => {
   const guide = props.activeGuides?.x
   if (!props.ongoingInteraction || guide?.source !== 'element' || !pairedBounds.value) return null
@@ -96,7 +89,6 @@ const getVerticalElementStyle = () => {
   const neighbour = pairedBounds.value
   const selection = selectionEdges.value
 
-  // the dashed line spans from the topmost to the bottommost of the two elements
   const top = Math.min(selection.top, neighbour.top)
   const bottom = Math.max(selection.bottom, neighbour.bottom)
 
@@ -119,7 +111,6 @@ const getHorizontalElementStyle = () => {
   const neighbour = pairedBounds.value
   const selection = selectionEdges.value
 
-  // the dashed line spans from the leftmost to the rightmost of the two elements
   const left = Math.min(selection.left, neighbour.left)
   const right = Math.max(selection.right, neighbour.right)
 
@@ -135,7 +126,6 @@ const getHorizontalElementStyle = () => {
   }
 }
 
-// slide-edge guides shown while hovering alignment controls
 const getEdgeStyle = (direction) => {
   if (!guideVisibilityMap[direction]) return null
 
@@ -165,7 +155,6 @@ const guideStyles = computed(() => {
     bottomEdge: getEdgeStyle('bottomEdge'),
   }
 
-  // only keep visible guides so the v-for renders nothing when idle
   return Object.fromEntries(Object.entries(guides).filter(([, style]) => style))
 })
 </script>

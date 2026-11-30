@@ -62,7 +62,5 @@ class TestSheetTitlesOnSite(IntegrationTestCase):
 
     def test_a_stranger_cannot_open_it_by_id(self):
         frappe.set_user(OTHER)
-        # Drive answers a caller below Read with `DriveNotFound`, so the reply
-        # does not say whether the sheet exists (§5.4).
         with self.assertRaises(drive.DriveNotFound):
             api.get_sheet(self.name)

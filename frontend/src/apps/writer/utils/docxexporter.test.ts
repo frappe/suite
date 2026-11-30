@@ -19,9 +19,6 @@ import {
   resolveHref,
 } from './docxexporter.js'
 
-// Tiny duck-typed stand-ins for the DOM elements these helpers read from —
-// only the methods/properties each function actually touches, same spirit
-// as sheet.test.ts's local `column()` helper.
 const fakeEl = (attrs: Record<string, string | null> = {}) => ({
   getAttribute: (name: string) => attrs[name] ?? null,
 })
@@ -95,9 +92,6 @@ describe('cssFontToDocx — CSS font-family → docx font name', () => {
     expect(cssFontToDocx('   ')).toBeUndefined()
   })
   it('a padded known-font key still hits the map — the outer trim runs before the lookup, not after', () => {
-    // without the outer trim, '  inter  ' misses FONT_MAP entirely (no such
-    // key) and falls through to the raw fallback, returning lowercase
-    // 'inter' instead of the correctly-cased 'Inter'
     expect(cssFontToDocx('  inter  ')).toBe('Inter')
   })
   it('whitespace before the comma in a family list is trimmed off the extracted name', () => {
@@ -137,8 +131,6 @@ describe('cssFontWeightToBold — CSS font-weight → bold?', () => {
     expect(cssFontWeightToBold('bold')).toBe(false)
   })
   it('a string weight is parsed with parseInt, not raw numeric coercion — a unit-suffixed value like "600px" still parses its numeric prefix', () => {
-    // this is the difference between the string branch (parseInt('600px') === 600)
-    // and the number branch / raw coercion (Number('600px') is NaN)
     expect(cssFontWeightToBold('600px')).toBe(true)
   })
 })
@@ -287,7 +279,6 @@ describe('buildListLevels — numbering definition for a <ul>/<ol>', () => {
       LevelFormat.LOWER_ROMAN,
       LevelFormat.DECIMAL,
     ])
-    // the %N. placeholders are what actually render as "1." / "a." / "i." in Word
     expect(levels.map((l) => l.text)).toEqual(['%1.', '%2.', '%3.', '%4.'])
   })
   it('indent grows with depth so nested levels visibly step in', () => {
@@ -295,8 +286,6 @@ describe('buildListLevels — numbering definition for a <ul>/<ol>', () => {
     expect(levels.map((l) => l.style.paragraph.indent.left)).toEqual([720, 1440, 2160, 2880])
   })
   it('every level has zero paragraph spacing and a 28-half-point run size', () => {
-    // list items shouldn't get extra before/after spacing between them, and
-    // the bullet/number glyph itself renders at a fixed 14pt (28 half-points)
     const { levels } = buildListLevels('r', 'bullets', 'Inter')
     for (const l of levels) {
       expect(l.style.paragraph.spacing).toEqual({ before: 0, after: 0 })
@@ -310,8 +299,6 @@ describe('buildListLevels — numbering definition for a <ul>/<ol>', () => {
 })
 
 describe('randomId — collision-free id, robust to missing Web Crypto APIs', () => {
-  // globalThis.crypto is a getter-only property in jsdom (no setter), so a
-  // direct assignment throws — vi.stubGlobal is the mechanism built for this.
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -325,7 +312,6 @@ describe('randomId — collision-free id, robust to missing Web Crypto APIs', ()
     vi.stubGlobal('crypto', {
       getRandomValues: (arr: Uint8Array) => arr.fill(0xab),
     })
-    // 16 bytes of 0xab, hex-encoded
     expect(randomId()).toBe('ab'.repeat(16))
   })
 
@@ -347,9 +333,6 @@ describe('randomId — collision-free id, robust to missing Web Crypto APIs', ()
     expect(() => randomId()).not.toThrow()
     const id = randomId()
     expect(id.length).toBeGreaterThan(0)
-    // Date.now().toString(36) + Math.random().toString(36).slice(2): the
-    // slice(2) matters — Math.random().toString(36) starts with "0.", and an
-    // unsliced result would leak that literal "0." into the id.
     expect(id).toMatch(/^[a-z0-9]+$/)
   })
 })
@@ -375,9 +358,6 @@ describe('computeColumnWidths — resized colwidth attrs → proportional dxa wi
     expect(computeColumnWidths(trs, 3, 9000)).toEqual([3000, 3000, 3000])
   })
   it('falls back to an even split when only SOME columns report a width', () => {
-    // documents the "empty cell" edge case: one cell with a real resize,
-    // its neighbor never resized (no colwidth attr) — the function requires
-    // every column to report before it trusts any of them
     const trs = [fakeRow([fakeEl({ colwidth: '100' }), fakeEl()])]
     expect(computeColumnWidths(trs, 2, 9000)).toEqual([4500, 4500])
   })
@@ -409,12 +389,6 @@ describe('computeColumnWidths — resized colwidth attrs → proportional dxa wi
     expect(computeColumnWidths([fakeRow([])], 4, 8000)).toEqual([2000, 2000, 2000, 2000])
   })
   it('a non-numeric segment inside a colspan colwidth is dropped, not left as NaN — the last valid segment is reused for it, same as when too few segments are given at all', () => {
-    // colspan=2 cell reports "300,abc" (second segment unparseable). The
-    // non-numeric segment is filtered out first, so this behaves exactly
-    // like a colwidth of "300" alone spread across 2 columns: both get 300.
-    // (Without that filter, the raw NaN would survive the `?? lastValid`
-    // fallback — NaN is not null/undefined — leaving that column unset and
-    // forcing the whole table back to an even split instead.)
     const trs = [
       fakeRow([fakeEl({ colspan: '2', colwidth: '300,abc' }), fakeEl({ colwidth: '100' })]),
     ]

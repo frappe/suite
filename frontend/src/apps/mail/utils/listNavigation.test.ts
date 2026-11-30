@@ -14,8 +14,6 @@ describe('neighbourAfterRemoval', () => {
   })
 
   it('turns around at the end of the list', () => {
-    // The bottom-up triage pass: every verdict is on the last row, and there is never
-    // anything below it to advance to.
     expect(neighbourAfterRemoval(rows, 3, leaving('d'))).toBe('c')
   })
 

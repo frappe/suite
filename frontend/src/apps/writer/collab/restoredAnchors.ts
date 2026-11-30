@@ -6,17 +6,11 @@ import { encodeAnchor, heldId, readAnchor } from './anchors'
 import { BODY_FIELD } from './field'
 import { loadVersion, type Parent } from './old-media'
 
-/** A thread as Drive lists it, by name with its stored anchor. */
 export interface AnchoredThread {
   name: string
   anchor: string
 }
 
-/**
- * New anchors, by thread, for threads a restore brought back: text the document
- * lost and the version holds, which the restore made again as new characters.
- * Run right after the restore, while the document equals the version.
- */
 export function restoredAnchors(
   current: yjs.Doc,
   lineage: string,
@@ -69,7 +63,6 @@ function restoredAnchor(current: yjs.Doc, version: yjs.Doc, anchor: string) {
   return encodeAnchor(start, end, read.quote)
 }
 
-// Whether the character a position holds on to is in the document, not deleted
 function isLive(doc: yjs.Doc, position: yjs.RelativePosition) {
   const absolute = yjs.createAbsolutePositionFromRelativePosition(position, doc)
   if (!absolute) {
@@ -88,7 +81,6 @@ function isSameId(left: yjs.ID | null, right: yjs.ID | null) {
   return left !== null && right !== null && yjs.compareIDs(left, right)
 }
 
-// The version's spot in the document, found by its path, as the two now match
 function sameSpot(current: yjs.Doc, version: yjs.Doc, position: yjs.RelativePosition) {
   const absolute = yjs.createAbsolutePositionFromRelativePosition(position, version)!
   const path = pathOf(version.getXmlFragment(BODY_FIELD), absolute.type)

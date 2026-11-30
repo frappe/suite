@@ -28,7 +28,6 @@ test("a file moved into a nested shared folder is readable, and only readable, t
 	const fileName = uniqueName(run.run_id, "nested", ".txt");
 	const file = await uploadFile(request, fileName, readFileSync(uploadFixture), parent.name);
 
-	// Move through the folder picker, from the parent's listing into its child.
 	await owner.page.goto(`/drive/f/${parent.name}`);
 	await expect(row(owner.page, file.name)).toBeVisible();
 	await moveViaPicker(owner.page, fileName, child.title);
@@ -37,7 +36,6 @@ test("a file moved into a nested shared folder is readable, and only readable, t
 
 	await grantAccess(request, parent.name, collaborator.user.user, ROLE.READ);
 
-	// The share on the parent reaches the file two levels down, as Read and nothing more.
 	await collaborator.page.goto(`/drive/f/${child.name}`);
 	await expect(row(collaborator.page, file.name)).toBeVisible();
 	expect(await roleOn(collaborator.page.request, file.name)).toBe(ROLE.READ);

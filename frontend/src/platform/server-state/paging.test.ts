@@ -228,7 +228,6 @@ describe('a write that takes rows out of a paged listing', () => {
   let stored: string[]
   let posted: string[] | null
   let respond: (response: Response) => void
-  /** The server removes the posted ids except `failed`, and says which failed. */
   function accept(failed: string[] = []) {
     stored = stored.filter((id) => !posted?.includes(id) || failed.includes(id))
     respond(json({ failed }))

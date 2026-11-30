@@ -5,7 +5,6 @@ import SheetMenuBar, { type SheetMenu } from './SheetMenuBar.vue'
 
 const subContent = vi.hoisted((): Record<string, unknown>[] => [])
 
-// Records the props each submenu panel gets, on the way to the real one.
 vi.mock('reka-ui', async (importOriginal) => {
   const reka = await importOriginal<typeof import('reka-ui')>()
   const MenubarSubContent = (_: unknown, { attrs, slots }: SetupContext) => {
@@ -15,15 +14,12 @@ vi.mock('reka-ui', async (importOriginal) => {
   return { ...reka, MenubarSubContent }
 })
 
-// The real Button and portal helper. Opening, closing and focus are reka's. The
-// Dropdown is what Writer's menu uses, so the look can be compared with it.
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Dropdown')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/composables/usePortalTarget')),
 }))
 
-// jsdom has none; the menu's positioning watches its size.
 vi.stubGlobal(
   'ResizeObserver',
   class {
@@ -175,7 +171,6 @@ describe('SheetMenuBar', () => {
   })
 
   it('draws its items exactly as the Dropdown behind Writer’s menu does', async () => {
-    // Everything an item can show: icon, submenu arrow, disabled, no icon.
     const options = [
       {
         group: 'Edit',
@@ -188,7 +183,6 @@ describe('SheetMenuBar', () => {
       },
       { group: 'Plain', hideLabel: true, options: [{ label: 'Plain', onClick: vi.fn() }] },
     ]
-    /** An element's classes and those of everything inside it, ids aside. */
     const look = () => {
       const content = document.querySelector('[data-slot="content"]')!
       return [content, ...content.querySelectorAll('*')].map((el) => el.getAttribute('class'))
@@ -217,8 +211,6 @@ describe('SheetMenuBar', () => {
     expect(look()).toEqual(barLook)
   })
 
-  // Left and Right between closed labels is reka's roving focus, which picks no
-  // target under jsdom; the browser check covers it.
   it('closes on Escape, back to the label, without running anything', async () => {
     const { list, exportCsv } = menus()
     const itemRan = vi.fn()
@@ -235,9 +227,6 @@ describe('SheetMenuBar', () => {
     expect(itemRan).not.toHaveBeenCalled()
   })
 
-  // ISSUES #150. The label kept focus after an item ran, so typed keys, arrows
-  // and Ctrl+C/V went nowhere and Enter opened the menu again. The editor takes
-  // focus back on `itemRan`, unless the item opened something that has it.
   it('leaves the label once an item has run, and says so', async () => {
     const { list, zoomIn } = menus()
     const itemRan = vi.fn()
@@ -298,7 +287,6 @@ describe('SheetMenuBar', () => {
     press(row, 'ArrowRight')
     await settle()
     expect(menuItem('Plain text')).toBeDefined()
-    // The real offset needs layout, so this reads what reka is handed.
     expect(subContent.at(-1)?.alignOffset).toBe(-6)
   })
 

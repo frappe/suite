@@ -86,6 +86,4 @@ def rollback_savepoint(savepoint: str, error: Exception) -> None:
     except Exception:
         if not isinstance(error, frappe.QueryDeadlockError):
             raise
-        # InnoDB has already rolled back the deadlock victim's transaction,
-        # including its savepoints. A full rollback safely resets the handle.
         frappe.db.rollback()

@@ -6,7 +6,6 @@ def is_thumbnail_path(thumbnail):
 
 
 def execute():
-    # Presentation's field left the DocType (Q19'), so its column, where one is left, is reached by SQL
     if not frappe.db.has_column("Slide", "thumbnail") or not frappe.db.has_column(
         "Presentation", "thumbnail"
     ):

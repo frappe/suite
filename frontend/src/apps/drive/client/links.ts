@@ -12,15 +12,6 @@ import {
 
 import { api } from './generated'
 
-/**
- * Share-link codes this browser holds, and which nodes each one opens.
- *
- * The Drive client is the only module that selects link codes. A request for a
- * node sends the code that reached it and nothing else (spec §7.1, Drive
- * §6.2). Platform transport sends the header it is given.
- */
-
-/** Drive spec §4.7: one request carries at most 20 link codes. */
 export const LINK_CAP = 20
 export const MAX_LINKS = 50
 export const MAX_TAGS = 1000
@@ -32,65 +23,33 @@ const TOKEN = /^[A-Za-z0-9]{22}$/
 const TICKET = /^(\d{1,10})\.[0-9a-f]{64}$/
 
 export interface LinkEntry {
-  /** The node the link opens. */
   target: string
-  /** The unlock ticket of a password link, `<exp>.<mac>` (Drive §4.8). */
   ticket?: string
   lastUsed: number
 }
 
-/** Node ids that one request can cover, and the credentials for that request. */
 export interface LinkGroup {
   nodeIds: string[]
   scope: RequestScope
 }
 
 export interface ScopeOptions {
-  /** The response is a node or a page of nodes. Tag them with the code that reached them. */
   returnsNodes?: boolean
-  /** The node the request reads itself. A 404 on it ends a link that targets it. */
   subject?: string
 }
 
 export interface LinkStore {
   partition(nodeIds?: readonly string[]): string
-  /** Moves every read to a new partition, so no observer keeps data read under the old access. */
   invalidateAccess(): void
-  /** Remembers a share link and the node it opens. A malformed token is ignored. */
   seed(code: string, target: string): void
-  /** Stores the unlock ticket that a password link returned. */
   unlock(code: string, ticket: string): void
-  /** The code a request for this node would send. `undefined` when no held link reaches it. */
   codeFor(node: string): string | undefined
-  /**
-   * Credentials for one request that touches these nodes. Throws
-   * `CredentialOverflowError` when they need more than 20 codes.
-   *
-   * The outcome updates the store. With one code sent: a 410, or a 404 on the
-   * link's target as `subject`, forgets the link, and a 401 `DriveLocked`
-   * forgets the ticket that was sent. With several codes sent, a 410 or a 401
-   * `DriveLocked` names none of them, so each link is checked again on its
-   * own by reading its target with only its code.
-   */
   scope(nodeIds: readonly string[], options?: ScopeOptions): RequestScope
-  /**
-   * Credentials that carry every held code, at most 20: the codes of the
-   * `always` nodes, then the most recently used others. For a request that
-   * asks the server which nodes these links open, so a later request can send
-   * only the code for each node.
-   */
   scopeHeld(always?: readonly string[]): RequestScope
-  /**
-   * Splits node ids into ordered groups that each fit one request. Every group
-   * also carries the codes of the `always` nodes, such as a document's own.
-   */
   group(nodeIds: readonly string[], always?: readonly string[]): LinkGroup[]
-  /** The code that reaches `node` today, or `null`. It reads and changes nothing. */
   linkFor(node: string): string | null
-  /** The name a guest typed for comments. `null` while signed in. */
   guestName(): string | null
   setGuestName(name: string): void
-  /** Forgets every link, tag and the guest name. Sign out calls it. */
   clear(): void
 }
 
@@ -107,7 +66,6 @@ export class CredentialOverflowError extends TransportError<'DriveLinkLimit'> {
 
 type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-/** Reads one link's target with only that link's credential. */
 export type LinkCheck = (
   target: string,
   headers: Readonly<Record<string, string>>,
@@ -116,18 +74,15 @@ export type LinkCheck = (
 export interface LinkStoreOptions {
   storage: KeyValueStorage
   session: Session
-  /** Where `storage` events from other tabs arrive. */
   events?: EventTarget
   check?: LinkCheck
 }
 
-/** Links keep their order: the least recently used comes first. So do tags. */
 interface State {
   links: Map<string, LinkEntry>
   tags: Map<string, string>
 }
 
-/** One code as a request sent it. */
 interface Sent {
   code: string
   ticket?: string
@@ -136,22 +91,17 @@ interface Sent {
 interface Settlement {
   sent: Sent[]
   options: ScopeOptions
-  /** The store's generation when the request left. A clear since then voids the outcome. */
   generation: number
 }
 
 interface Persisted {
   links: Record<string, LinkEntry>
-  /** `[node, code]`, oldest first. An array keeps the order that a numeric-looking key would lose. */
   tags: Array<[string, string]>
 }
 
 export function createLinkStore(options: LinkStoreOptions): LinkStore {
   const { storage, session, check } = options
 
-  // The working copy. Storage is the shared copy. Each read compares the stored
-  // text with the text this copy came from, and reloads when another tab
-  // changed it. A write that storage refuses keeps the working copy.
   let memory: State = emptyState()
   let lastText: string | null = null
   let generation = 0
@@ -193,15 +143,12 @@ export function createLinkStore(options: LinkStoreOptions): LinkStore {
         if (text === null) storage.removeItem(STORE_KEY)
         else storage.setItem(STORE_KEY, text)
         lastText = text
-      } catch {
-        // A full or blocked storage keeps the stored copy. This tab keeps its working copy.
-      }
+      } catch {}
     }
     syncAccess(state)
     return result
   }
 
-  /** Blocked storage reads as unchanged for the store, and as empty for the guest name. */
   function read(key: string): string | null {
     try {
       return storage.getItem(key)
@@ -222,15 +169,12 @@ export function createLinkStore(options: LinkStoreOptions): LinkStore {
   options.events?.addEventListener('storage', (event) => {
     if (!('key' in event) || !('newValue' in event)) return
     const { key, newValue } = event
-    // Another tab cleared the store, as sign out does. Drop this tab's copy and
-    // void every response still on its way.
     if ((key === STORE_KEY || key === null) && newValue === null) forgetAll()
   })
 
   function codeFor(state: State, node: string): string | undefined {
     const tagged = state.tags.get(node)
     if (tagged) return tagged
-    // The most recently used link for this target wins. Links are ordered oldest first.
     let newest: string | undefined
     for (const [code, entry] of state.links) if (entry.target === node) newest = code
     return newest
@@ -269,7 +213,6 @@ export function createLinkStore(options: LinkStoreOptions): LinkStore {
     return codes
   }
 
-  /** Each code as it is sent: bare, or with its ticket while the ticket lives. */
   function send(state: State, codes: Iterable<string>): Sent[] {
     return [...codes].map((code) => {
       const entry = useLink(state, code)
@@ -328,7 +271,6 @@ export function createLinkStore(options: LinkStoreOptions): LinkStore {
   const store: LinkStore = {
     partition(nodeIds) {
       const state = current()
-      // Track changes, but rotate only when this request's selected credentials change.
       void accessPartition.value
       const credentials = [...new Set(nodeIds ?? [])].flatMap((node) => {
         const mappedValue = codeFor(state, node)
@@ -356,7 +298,6 @@ export function createLinkStore(options: LinkStoreOptions): LinkStore {
       update((state) => {
         state.links.set(code, { ...state.links.get(code), target, lastUsed: Date.now() })
         useLink(state, code)
-        // A newer link for the same item replaces the code its target was tagged with.
         if (state.tags.has(target)) tag(state, target, code)
         while (state.links.size > MAX_LINKS) {
           let oldest: [string, number] | null = null
@@ -393,7 +334,6 @@ export function createLinkStore(options: LinkStoreOptions): LinkStore {
         const base = codesFor(state, always)
         if (base.size > LINK_CAP) throw new CredentialOverflowError()
         const others = [...state.links.keys()].filter((code) => !base.has(code))
-        // Oldest first, so sending them keeps their least recently used order.
         return send(state, [
           ...others.slice(Math.max(0, others.length - (LINK_CAP - base.size))),
           ...base,
@@ -443,9 +383,7 @@ export function createLinkStore(options: LinkStoreOptions): LinkStore {
       try {
         if (name) storage.setItem(GUEST_NAME_KEY, name)
         else storage.removeItem(GUEST_NAME_KEY)
-      } catch {
-        // Blocked storage: the name lasts until the page closes, as nothing else keeps it.
-      }
+      } catch {}
     },
 
     clear() {
@@ -453,9 +391,7 @@ export function createLinkStore(options: LinkStoreOptions): LinkStore {
       try {
         storage.removeItem(STORE_KEY)
         storage.removeItem(GUEST_NAME_KEY)
-      } catch {
-        // Blocked storage holds nothing of ours.
-      }
+      } catch {}
     },
   }
   session.onLogout(() => store.clear())
@@ -468,7 +404,6 @@ function header(sent: readonly Sent[]) {
   }
 }
 
-/** A refusal that says some link failed, without saying which one. */
 function linkRefused(error: TransportError): boolean {
   return error.status === 410 || (error.status === 401 && error.type === 'DriveLocked')
 }
@@ -477,7 +412,6 @@ function emptyState(): State {
   return { links: new Map(), tags: new Map() }
 }
 
-/** Reads the stored copy. Malformed entries are dropped, never thrown. */
 function parse(text: string | null): State {
   const state = emptyState()
   let saved: unknown
@@ -528,13 +462,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-/** `localStorage`, or a memory copy where the browser blocks it. */
 function browserStorage(): KeyValueStorage {
   try {
     if (typeof localStorage !== 'undefined') return localStorage
-  } catch {
-    // Blocked storage throws on access.
-  }
+  } catch {}
   const memory = new Map<string, string>()
   return {
     getItem: (key) => memory.get(key) ?? null,
@@ -543,7 +474,6 @@ function browserStorage(): KeyValueStorage {
   }
 }
 
-/** Reads a link's target through the platform transport, with only the given credential. */
 const checkLink: LinkCheck = (target, headers) =>
   transport.request(api.nodes.get, { node: target }, { headers }).then(
     (output): RequestOutcome => ({ ok: true, output }),
@@ -556,7 +486,6 @@ const checkLink: LinkCheck = (target, headers) =>
           },
   )
 
-/** The browser's link store. Sign out clears it, in this tab and in every other. */
 export const driveLinks = createLinkStore({
   storage: browserStorage(),
   session: useSession(),

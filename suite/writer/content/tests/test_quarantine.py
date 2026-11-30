@@ -208,7 +208,6 @@ class TestQuarantine(CheckpointCase):
         second_tab.type_at(11, " beta")
         second_tab.type_at(0, "zero ")
         third_tab = Tab(self, node)
-        # Between "al" and "pha", both written in the first row
         third_tab.type_at(7, "X")
 
         self.assertEqual(self.quarantine(node, {2}), [2, 3, 4])
@@ -332,7 +331,6 @@ class TestQuarantine(CheckpointCase):
         pulled = self.pull_rows(node, q_epoch="0").get_data()
         header, rows = read_frame(pulled)
         self.assertEqual((header["state"], header["q_epoch"], rows), ("rebuild", 1, []))
-        # A tab that sends no epoch is served rows as before
         pulled_without_epoch = self.pull_rows(node).get_data()
         header_without_epoch, _rows = read_frame(pulled_without_epoch)
         self.assertEqual(header_without_epoch["state"], "live")
@@ -347,7 +345,6 @@ class TestQuarantine(CheckpointCase):
         second_tab = Tab(self, node)
         self.quarantine(node, {2})
 
-        # The tab never heard the answer to its second push and sends it again
         body = push_body(
             first_tab.header["lineage"], first_tab.sid, first_tab.client_id, 2, 0, first_tab.sent[1]
         )
@@ -414,7 +411,6 @@ class TestQuarantine(CheckpointCase):
     def test_a_compaction_quarantines_a_row_that_splits_an_emoji(self):
         node = self.new_document()
         first_tab = Tab(self, node)
-        # The text node is clock 0, "a" clock 1, the emoji clocks 2 and 3, "b" clock 4
         first_tab.type_at(0, "a😀b")
         second_tab = Tab(self, node)
         split = crafted(

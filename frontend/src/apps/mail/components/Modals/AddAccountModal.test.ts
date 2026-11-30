@@ -7,8 +7,6 @@ import { createTransport } from '@/platform/transport'
 
 import AddAccountModal from './AddAccountModal.vue'
 
-// Plain stand-ins: each field is a native control named by its label, so the test fills the
-// form the way a person does. Everything between the form and `fetch` is the real request layer.
 vi.mock('frappe-ui', () => {
   const field = defineComponent({
     props: ['modelValue', 'label', 'placeholder', 'type', 'options'],
@@ -158,7 +156,6 @@ async function openDialog() {
     app.unmount()
     root.remove()
   }
-  // Opened after mounting, as the Users page does: opening is what seeds the form.
   show.value = true
   await nextTick()
   return root
@@ -206,7 +203,6 @@ describe('Add user', () => {
     await nextTick()
     click(root, 'Send invitation')
 
-    // The first request loads the Mail client and its validators, which is slow on a busy runner
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce(), { timeout: 5000 })
     expect(sentBody()).toEqual({
       username: 'lena',

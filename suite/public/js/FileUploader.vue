@@ -1,6 +1,5 @@
 <template>
   <div class="drive-picker">
-    <!-- Tabs: My files, and Organization files on a business site -->
     <div class="tab-bar">
       <button v-for="t in tabs" :key="t.key" class="tab" :class="{ active: tab === t.key }" @click="switchTab(t.key)">
         <span class="tab-icon" v-html="t.icon" />
@@ -8,10 +7,8 @@
       </button>
     </div>
 
-    <!-- Search -->
     <input v-model="searchText" type="search" class="search" :placeholder="__('Search')" />
 
-    <!-- Breadcrumbs (hidden while searching) -->
     <div v-if="!searching" class="crumbs">
       <template v-for="(c, i) in crumbs" :key="c.node">
         <button class="crumb" :class="{ last: i === crumbs.length - 1 }" @click="goTo(i)">
@@ -24,7 +21,6 @@
       <span class="crumb last">{{ __('Search results') }}</span>
     </div>
 
-    <!-- List -->
     <div ref="listEl" class="list" @scroll="onScroll">
       <div v-if="loading" class="state">
         <span class="spinner-border spinner-border-sm" />
@@ -45,7 +41,6 @@
       </div>
     </div>
 
-    <!-- Footer -->
     <div class="footer">
       <div class="footer-info">
         <span v-if="oversized" class="footer-error">
@@ -83,12 +78,9 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 
-// Every call goes to Drive's routes under /api/suite/drive/, never to a
-// legacy Drive API method (ticket 017).
 const DRIVE = '/api/suite/drive'
 const PAGE = 50
 const CHUNK = 8 * 1024 * 1024
-// Drive roles (Drive spec §4): UPLOAD may add files to a folder.
 const UPLOAD = 30
 
 const chevronIcon =
@@ -99,15 +91,10 @@ const props = defineProps({
   onComplete: { type: Function, default: () => { } },
 })
 
-// The framework uploader's own settings. A device file starts private unless the
-// caller asked for public attachments and the user may upload public files; the
-// toggle shows only where the framework shows it.
 const uploaderProps = props.uploader.$props ?? {}
 const canTogglePrivate = !!uploaderProps.allow_toggle_private
 const isPrivate = ref(!uploaderProps.make_attachments_public || !frappe.utils.can_upload_public_files())
 
-// Attaching sends the bytes through the browser, so the framework's own size
-// limit applies before any byte moves. It is fetched when the uploader has not.
 const maxFileSize = ref(uploaderProps.restrictions?.max_file_size ?? null)
 if (maxFileSize.value == null) {
   frappe.call('frappe.core.api.file.get_max_file_size').then((res) => {
@@ -128,8 +115,8 @@ const tabs = computed(() => [
 
 const tab = ref('personal')
 const rows = ref([])
-const loading = ref(false) // initial page
-const loadingMore = ref(false) // appending next page
+const loading = ref(false)
+const loadingMore = ref(false)
 const failure = ref('')
 const selected = ref(null)
 const staged = ref(null)
@@ -141,8 +128,6 @@ const cursor = ref(null)
 const searchText = ref('')
 const searching = computed(() => searchText.value.trim().length >= 2)
 
-// Breadcrumb trail for the active tab. The tip is the current folder, which is
-// also the upload destination. `role` is the caller's Drive role on it.
 const crumbs = ref([])
 const here = computed(() => crumbs.value[crumbs.value.length - 1] ?? { node: '', label: '', role: 0 })
 const canUpload = computed(() => !searching.value && here.value.role >= UPLOAD)
@@ -169,11 +154,9 @@ async function switchTab(key) {
   staged.value = null
   const root = discovered.value[key]
   if (!root) return
-  // The root crumb carries the tab's name, as in the Files sidebar.
   const label = tabs.value.find((t) => t.key === key)?.label ?? root.title
   crumbs.value = [{ node: root.node, label, role: 0 }]
   reload()
-  // The root row is not in any listing, so its role needs one read.
   const detail = await drive('GET', `nodes/${encodeURIComponent(root.node)}`, { query: { expand: 'access' } }).catch(() => null)
   if (detail && crumbs.value[0]?.node === root.node) crumbs.value[0].role = detail.access?.role ?? 0
 }
@@ -203,7 +186,6 @@ function onStage(e) {
   selected.value = null
 }
 
-// Re-fetch from the first page (tab/folder change or a new search).
 let generation = 0
 async function reload() {
   const current = ++generation
@@ -246,7 +228,6 @@ function onScroll(e) {
   if (el.scrollTop + el.clientHeight >= el.scrollHeight - 60) loadMore()
 }
 
-// A short first page may not fill the scroll area; keep topping up.
 function topUp() {
   requestAnimationFrame(() => {
     const el = listEl.value
@@ -257,12 +238,8 @@ function topUp() {
 const sortRows = (items) =>
   items.slice().sort((a, b) => Number(b.kind === 'folder') - Number(a.kind === 'folder'))
 
-// Only folders and stored files can reach a Desk attachment. Documents have no
-// stored bytes, and links point elsewhere.
 const attachable = (row) => row.kind === 'folder' || row.kind === 'file'
 
-// One page: the current folder's children, or a search over what the caller
-// may read. `rows` keeps only attachable nodes.
 async function fetchPage(after) {
   const q = searchText.value.trim()
   const page = q.length >= 2
@@ -275,8 +252,6 @@ async function fetchPage(after) {
   return { rows: page.rows.filter(attachable), next_cursor: page.next_cursor }
 }
 
-// The filter can leave a server page short or empty. Keep reading until a
-// page's worth of rows arrives or the cursor runs out.
 async function fetchFilled(after) {
   const collected = []
   let next = after
@@ -294,11 +269,9 @@ watch(searchText, () => {
   searchTimer = setTimeout(reload, 300)
 })
 
-// ---- file-type icons (matches Drive's list view) ----
 const ICON_BASE = '/assets/suite/drive/images/icons'
 const UNKNOWN_ICON = `${ICON_BASE}/unknown.svg`
 
-// Maps a file extension to one of Drive's icon names.
 const EXT_ICON = {
   pdf: 'pdf',
   png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', svg: 'image', heic: 'image', bmp: 'image',
@@ -318,7 +291,6 @@ function iconUrl(row) {
   return `${ICON_BASE}/${EXT_ICON[ext] || 'unknown'}.svg`
 }
 
-// ---- actions ----
 async function submit() {
   busy.value = true
   try {
@@ -330,7 +302,6 @@ async function submit() {
     }
     props.onComplete()
   } catch (err) {
-    // The framework uploader reports its own refusals and rejects without an error.
     if (err instanceof Error) {
       frappe.msgprint({ title: __('Upload failed'), message: err.message, indicator: 'red' })
     }
@@ -339,10 +310,6 @@ async function submit() {
   }
 }
 
-// Hand the bytes to the framework engine, so the caller's on_success (field and
-// attachments) fires exactly as for a file from the device. Storage keeps one
-// copy of identical bytes. The bytes pass through the browser once, so `ready`
-// refuses files above the framework's size limit.
 function attach(file) {
   return props.uploader.upload_file({ file_obj: file, name: file.name, private: isPrivate.value })
 }
@@ -354,7 +321,6 @@ async function readContent(row) {
   return new File([blob], row.title, { type: row.mime || blob.type })
 }
 
-// Drive's three upload routes: open a session, send the bytes, finish into `parent`.
 async function driveUpload(file, parent) {
   const session = await drive('POST', 'uploads', {
     body: { parent, filename: file.name, size: file.size, mime: file.type || undefined },
@@ -367,7 +333,6 @@ async function driveUpload(file, parent) {
     const res = await fetch(session.url, { method: 'POST', body: form })
     if (!res.ok) throw new Error(__('Could not upload to Drive'))
   } else {
-    // One chunk at least, so an empty file still finishes.
     let offset = 0
     do {
       await drive('PUT', `uploads/${id}/chunk`, { query: { offset }, raw: file.slice(offset, offset + CHUNK) })
@@ -417,7 +382,6 @@ defineExpose({ submit })
   padding-top: 0.5rem;
 }
 
-/* Tabs */
 .tab-bar {
   display: flex;
   gap: 0.25rem;
@@ -453,7 +417,6 @@ defineExpose({ submit })
 
 
 
-/* Search */
 .search {
   margin-top: 0.75rem;
   font-size: var(--text-sm);
@@ -471,7 +434,6 @@ defineExpose({ submit })
   border-color: var(--outline-gray-3, #b3b3b3);
 }
 
-/* Breadcrumbs */
 .crumbs {
   display: flex;
   align-items: center;
@@ -509,7 +471,6 @@ defineExpose({ submit })
   font-size: var(--text-sm);
 }
 
-/* List */
 .list {
   height: 300px;
   overflow-y: auto;
@@ -576,7 +537,6 @@ defineExpose({ submit })
   display: inline-flex;
 }
 
-/* Footer */
 .footer {
   display: flex;
   align-items: center;

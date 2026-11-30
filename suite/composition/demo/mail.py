@@ -328,7 +328,6 @@ def schedule(stalwart: Stalwart, now: datetime) -> int:
 def moment(now: datetime, days_ago: int, time: str, index: int) -> datetime:
     hour, minute = (int(part) for part in time.split(":"))
     sent_at = (now - timedelta(days=days_ago)).replace(hour=hour, minute=minute, second=0, microsecond=0)
-    # A message the story places later today goes out shortly before the seed runs.
     return min(sent_at, now - timedelta(minutes=30 - index))
 
 

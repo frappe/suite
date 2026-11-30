@@ -66,7 +66,6 @@ const { keepPageCopy, listCopies } = await import('@/apps/writer/recovery/copies
 
 afterEach(resetSurface)
 
-// Types a line the room has yet to send, shuts the write gate, and takes the file the toast's Download saves
 async function downloadedChanges(afterClose: (root: Element) => unknown = () => {}, role = 30) {
   const room = liveRoom()
   room.status = { ...room.status, saveState: 'unsaved', unsentCount: 1 }

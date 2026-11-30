@@ -7,7 +7,6 @@ import { openCollabRoom } from '@/platform/collab'
 
 import { useWriterCollab } from './useWriterCollab'
 
-// The fixture factory runs before static imports, so load its typed builders first.
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const fakeRooms = vi.hoisted(() => {
@@ -92,7 +91,6 @@ async function openCollab(retainRecovery = () => false, mayEdit = () => true) {
   return collab
 }
 
-// One page load's room for the document, once a newer Writer edited it
 async function newerSchemaBanner(load: typeof useWriterCollab, session: DocumentSession) {
   fakeRooms.room = fakeRooms.makeRoom()
   const collab = load(

@@ -8,13 +8,8 @@ import { readVersionBody, type VersionBody } from './versions'
 
 type RestoringRoom = Pick<CollabRoom, 'doc' | 'flush' | 'restoreVersion'>
 
-// Past this, the room answers that this tab's edits are still saving
 const FLUSH_WAIT_MS = 10_000
 
-/**
- * Restores version `seq` from its stored bytes, after this tab's edits are saved; `convert` upgrades an
- * old row version first (Q6). `beforeEdit` runs just before the restore writes, inside its change.
- */
 export async function restoreVersion(
   room: RestoringRoom,
   seq: number,
@@ -39,7 +34,6 @@ export async function restoreVersion(
     }
 
     if ('refused' in converted) {
-      // the server words the reason for whoever asked
       return refusedNotice(converted.refused)
     }
 

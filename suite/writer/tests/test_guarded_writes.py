@@ -267,8 +267,6 @@ def elsewhere(name):
     frappe.qb.update(frappe.qb.DocType("Writer Settings")).set("theme", "").run()
 """
 
-# The SYNTHETIC writers that name the row outright, or build a qb table from `spec.doctype` or a
-# `doctype` parameter, so they count in any app's file
 NAMED_ROW_WRITERS = (
     "Shadow.by_value",
     "by_sql",

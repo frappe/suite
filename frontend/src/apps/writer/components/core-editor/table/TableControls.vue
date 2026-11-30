@@ -109,17 +109,14 @@ const isMenuOpen = () => open.row || open.column || open.cell
 
 const { target, boxes, wrapper, refresh } = useTableTarget(editor, layer, isMenuOpen)
 
-// A closed menu hands the controls back to the pointer
 watch(isMenuOpen, (isOpen) => {
   if (isOpen) return
   refresh()
   const cell = target.value?.cell
-  // Escape hands focus back to the menu's anchor, which cannot hold it, so typing would be lost
   setTimeout(() => {
     const remembered = caret
     caret = null
     if (cell === undefined || !isFocusLost()) return
-    // A menu action changed the document and placed the selection itself
     if (remembered && remembered.doc !== props.editor.state.doc) {
       return props.editor.commands.focus(undefined, { scrollIntoView: false })
     }
@@ -133,7 +130,6 @@ watch(isMenuOpen, (isOpen) => {
   })
 })
 
-/** The caret before a grip or a right-click took the selection, given back when its menu closes with Escape */
 let caret: { bookmark: SelectionBookmark | null; doc: PMNode } | null = null
 function rememberCaret() {
   const { selection, doc } = props.editor.state
@@ -172,7 +168,6 @@ const cellGrip = computed(() => {
 const addColumnStrip = computed(() => {
   const { table, windowRight } = boxes.value ?? {}
   if (!table || windowRight === undefined) return null
-  // A table wider than the page keeps the strip in the window, over its last column's edge
   const left = Math.min(table.left + table.width + 8, windowRight - ADD_STRIP - 4)
   return { left, top: table.top, width: ADD_STRIP, height: table.height }
 })
@@ -209,7 +204,6 @@ const cellOptions = computed(() => {
   return context ? cellMenu(context) : []
 })
 
-// The press neither focuses the grip nor starts a text selection; the click opens the menu
 function selectLine(axis: Axis, event: PointerEvent) {
   const current = target.value
   if (event.button !== 0 || !current) return
@@ -223,7 +217,6 @@ function addLine(axis: Axis) {
   if (!current) return
   const frame = wrapper.value
   new TableEditing(props.editor, current.cell).addLineAtEnd(axis)
-  // The new column may be past the card's edge, and the next click should show the next one too
   if (axis === 'column' && frame) frame.scrollLeft = frame.scrollWidth
 }
 
@@ -231,7 +224,6 @@ function place(box: Box | null | undefined) {
   return box ? boxStyle(box) : { display: 'none' }
 }
 
-// A right-click on a cell selects it, unless it is already selected, and opens the cell menu
 useEventListener(document, 'contextmenu', async (event: MouseEvent) => {
   const instance = props.editor
   const cell = event.target instanceof Element ? event.target.closest('td, th') : null
@@ -250,7 +242,6 @@ useEventListener(document, 'contextmenu', async (event: MouseEvent) => {
       instance.state.tr.setSelection(CellSelection.create(instance.state.doc, $cell.pos)),
     )
   }
-  // The controls follow the selection on a microtask, then render
   await Promise.resolve()
   await nextTick()
   if (target.value?.kind === 'cells') open.cell = true

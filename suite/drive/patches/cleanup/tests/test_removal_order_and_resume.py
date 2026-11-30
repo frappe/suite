@@ -73,8 +73,6 @@ class TestRunCleanupCorruptState(unittest.TestCase):
         self.path = Path(self.tmp.name)
 
     def test_corrupt_state_before_any_phase_wins_over_a_failing_gate(self):
-        # Rigged to fail gate 2 if ever reached, so a `CorruptCleanupStateError`
-        # (not `GCDiscoveryGateError`) proves the corruption check runs first.
         env = _healthy_env(self.path, blob_columns=fake_blob_columns([]))
         env.state.path.write_text("{not json", encoding="utf-8")
 
@@ -90,39 +88,25 @@ class TestRunCleanupCorruptState(unittest.TestCase):
         thumbnails = FakeThumbnails(existing={"a"})
         env = _healthy_env(self.path, schema=schema, thumbnails=thumbnails)
 
-        # Phase 1 runs and commits for real (its own `DELETE`s land, exactly
-        # as they would durably in a real database), and its checkpoint is
-        # written — this is "after phase1 commit," not a mid-phase crash.
         result = phase_file_rows(env)
         env.transaction.commit()
         env.state.put("file_rows", result)
         self.assertTrue(env.state.get("file_rows").completed)
 
-        # The record phase 1 itself just wrote becomes unreadable.
         env.state.path.write_text("{not json", encoding="utf-8")
 
         with self.assertRaises(CorruptCleanupStateError):
             run_cleanup(env)
 
-        # No phase past 1 ran: no sidecar work, no schema mutation.
         self.assertEqual(schema.custom_fields, set(RETAINED_FILE_CUSTOM_FIELDS))
         self.assertEqual(thumbnails.existing, {"a"})
 
-        # The corrupt record is quarantined for forensics, not deleted: the
-        # spoiled file still holds the bytes we wrote (evidence preserved),
-        # even though they no longer parse as JSON.
         quarantined = list(env.state.path.parent.glob("*.corrupt-*"))
         self.assertEqual(len(quarantined), 1)
         self.assertEqual(quarantined[0].read_text(encoding="utf-8"), "{not json")
         self.assertFalse(env.state.path.exists())
 
     def test_corrupt_state_refuses_again_on_a_second_call_instead_of_starting_fresh(self):
-        # Finding: `_quarantine()` renames the record away, so a first call's
-        # `FileNotFoundError` on the *second* `load()` used to be read as
-        # "no run has reached here yet" and `run_cleanup` started fresh —
-        # exactly the silent reset `CorruptCleanupStateError` exists to rule
-        # out. A quarantine marker for this exact record must keep every
-        # later call refusing, not just the one that created it.
         schema = FakeSchema(custom_fields=set(RETAINED_FILE_CUSTOM_FIELDS))
         thumbnails = FakeThumbnails(existing={"a"})
         env = _healthy_env(self.path, schema=schema, thumbnails=thumbnails)
@@ -142,28 +126,18 @@ class TestRunCleanupCorruptState(unittest.TestCase):
         self.assertEqual(len(first_quarantine), 1)
         first_bytes = first_quarantine[0].read_bytes()
 
-        # A second call, a fresh process picking the site back up: it must
-        # refuse the same way, not see the missing file and start over.
         with self.assertRaises(CorruptCleanupStateError):
             run_cleanup(env)
 
-        # No new state file, no second marker, the original marker's bytes
-        # untouched: the second call did no work at all, quarantine included.
         self.assertFalse(env.state.path.exists())
         second_quarantine = list(env.state.path.parent.glob("*.corrupt-*"))
         self.assertEqual(len(second_quarantine), 1)
         self.assertEqual(second_quarantine[0], first_quarantine[0])
         self.assertEqual(second_quarantine[0].read_bytes(), first_bytes)
 
-        # The census phase 1 persisted is only ever readable off the
-        # quarantined sidecar now; a third, direct read must refuse the
-        # same way rather than silently answering `None` (which callers
-        # read as "no run has reached phase 1 yet").
         with self.assertRaises(CorruptCleanupStateError):
             env.state.get_census()
 
-        # Still no phase past 1 ran, across both calls: no sidecar work, no
-        # schema mutation.
         self.assertEqual(schema.custom_fields, set(RETAINED_FILE_CUSTOM_FIELDS))
         self.assertEqual(thumbnails.existing, {"a"})
 
@@ -178,8 +152,6 @@ class TestCleanupStateQuarantinePersistence(unittest.TestCase):
         self.path = Path(self.tmp.name) / "drive-cleanup-state.json"
 
     def test_a_genuinely_absent_state_still_initializes_fresh(self):
-        # No file, no directory even, no quarantine marker anywhere: this is
-        # what a real never-run site looks like, and it must still work.
         state = CleanupState(self.path)
         self.assertEqual(state.load(), {"version": 1})
         self.assertIsNone(state.get_census())
@@ -194,10 +166,6 @@ class TestCleanupStateQuarantinePersistence(unittest.TestCase):
             state.load()
         self.assertFalse(state.path.exists())
 
-        # `load()` quarantined and raised once; every later call on the same
-        # `CleanupState` — a fresh instance pointed at the same path stands
-        # in for a fresh process — must refuse the same way, not see the
-        # missing path and answer fresh.
         with self.assertRaises(CorruptCleanupStateError):
             state.load()
         with self.assertRaises(CorruptCleanupStateError):
@@ -211,11 +179,6 @@ class TestCleanupStateQuarantinePersistence(unittest.TestCase):
         self.assertEqual(len(markers), 1)
 
     def test_removing_the_marker_lets_a_fresh_state_initialize_again(self):
-        # The one documented way out short of a database restore: an
-        # operator who has manually reconstructed the record removes the
-        # marker themselves. This is not automatic recovery, just proof the
-        # refusal is keyed on the marker's presence, not on some permanent
-        # flag.
         state = CleanupState(self.path)
         state.save({"file_rows": {"completed": True}})
         state.path.write_text("{not json", encoding="utf-8")
@@ -267,8 +230,6 @@ class TestRunCleanupAfterADatabaseOnlyRestore(unittest.TestCase):
         self.assertEqual(env.markers.read_marker(env.state.path.name), recorded)
 
     def test_a_record_that_claims_no_work_is_stamped_again(self):
-        # A refused gate leaves nothing on disk, but a record holding only
-        # its marker (a run killed right after the stamp) claims nothing.
         env = _healthy_env(self.path)
         env.state.save({"database_marker": "from-another-database"})
 
@@ -302,11 +263,6 @@ class TestRunCleanupOrder(unittest.TestCase):
             self.assertTrue(env.state.get(name).completed, msg=name)
 
     def test_gates_run_once_per_call_not_once_per_phase(self):
-        # Re-checking before every one of seven phases bought no real safety
-        # over checking once per call (Cleanup is single-actor and serial
-        # within a run) for the cost of several full `File` scans a run; a
-        # genuine resume still gets a fully fresh check, because that is a
-        # new call to `run_cleanup`.
         env = _healthy_env(self.path)
         calls = []
         from suite.drive.patches.cleanup import patch as patch_module
@@ -355,15 +311,9 @@ class TestRunCleanupOrder(unittest.TestCase):
         transaction.fail_next = True
         with self.assertRaises(RuntimeError):
             run_cleanup(env)
-        # `file_rows`' own `DELETE`s already landed (a real DB commit
-        # failure does not undo prior statements in the same transaction),
-        # but with no checkpoint recorded, a resume must redo this phase
-        # rather than skip it as already done.
         self.assertFalse(env.state.get("file_rows").completed)
         self.assertEqual(transaction.commits, 0)
 
-        # Resuming re-runs the phase whose commit failed; its ports are
-        # idempotent, so replaying it against already-mutated fakes is safe.
         run_cleanup(env)
         self.assertTrue(env.state.get("file_rows").completed)
 
@@ -378,9 +328,6 @@ class TestRunCleanupResume(unittest.TestCase):
         env = _healthy_env(self.path)
         run_cleanup(env)
 
-        # A fresh process, same durable state file and same database marker:
-        # every phase reads back `completed`, so a second run must not touch
-        # any fake's ports at all.
         second_env = _healthy_env(self.path)
         second_env.state = env.state
         second_env.markers = env.markers
@@ -395,10 +342,6 @@ class TestRunCleanupResume(unittest.TestCase):
         def exploding(env):
             raise RuntimeError("simulated crash")
 
-        # `PHASES`' lambdas resolve `phase_legacy_doctypes` as a global name
-        # in `patch.py`'s own namespace at call time, so patching it there
-        # (not on `removal`, where it was merely imported from) is what a
-        # crash inside that one phase actually looks like.
         with patch.object(patch_module, "phase_legacy_doctypes", side_effect=exploding):
             with self.assertRaises(RuntimeError):
                 run_cleanup(env)
@@ -408,7 +351,6 @@ class TestRunCleanupResume(unittest.TestCase):
         self.assertFalse(env.state.get("legacy_doctypes").completed)
         self.assertFalse(env.state.get("content_history").completed)
 
-        # Resuming re-runs only what did not finish.
         run_cleanup(env)
         self.assertTrue(env.state.get("legacy_doctypes").completed)
         self.assertTrue(env.state.get("content_history").completed)
@@ -437,18 +379,15 @@ class TestRunCleanupResume(unittest.TestCase):
         census_after_crash = env.state.get_census()
         self.assertIsNotNone(census_after_crash)
         self.assertIn("a", census_after_crash)
-        self.assertEqual(env.files.rows, {})  # phase 1's DELETEs already landed
+        self.assertEqual(env.files.rows, {})
 
-        run_cleanup(env)  # resume
+        run_cleanup(env)
 
         self.assertTrue(env.state.get("file_rows").completed)
-        self.assertEqual(env.state.get_census(), census_after_crash)  # not overwritten empty
-        self.assertEqual(thumbnails.existing, set())  # "a"'s sidecar was actually deleted
+        self.assertEqual(env.state.get_census(), census_after_crash)
+        self.assertEqual(thumbnails.existing, set())
 
     def test_a_corrupt_state_file_refuses_a_resume_instead_of_resetting(self):
-        # Superseded finding: this used to treat the phase as not-yet-recorded
-        # (a silent, unsafe reset). `TestRunCleanupCorruptState` covers the
-        # fixed, fail-closed behavior at the `run_cleanup` level.
         env = _healthy_env(self.path)
         run_cleanup(env)
         env.state.path.write_text("{not json", encoding="utf-8")

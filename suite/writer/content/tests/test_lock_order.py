@@ -3,6 +3,7 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from unittest import skipIf
 from unittest.mock import patch
 
 import frappe
@@ -30,6 +31,7 @@ def takes_row_lock(query) -> bool:
     return on_locked_tables and ("FOR UPDATE" in statement or writes)
 
 
+@skipIf(frappe.conf.db_type == "sqlite", "Requires overlapping row locks")
 class TestLockOrder(CompactionCase, DriveCallbackCase):
     old_document = test_conversion.TestConversion.old_document
 
@@ -51,7 +53,6 @@ class TestLockOrder(CompactionCase, DriveCallbackCase):
         job_patch.start()
         self.addCleanup(job_patch.stop)
 
-    # Run `first` here up to its second row lock, then `second` in another session until it locks; answer every error
     def race(self, first: Callable[[], object], second: Callable[[], object]) -> list[Exception]:
         errors: list[Exception] = []
         reached = threading.Event()
@@ -110,7 +111,6 @@ class TestLockOrder(CompactionCase, DriveCallbackCase):
                 if locks and not other.ident:
                     other.start()
                     reached.wait(60)
-                    # Long enough for the other session's lock to start waiting
                     time.sleep(0.5)
 
                 locks.append(str(query))
@@ -142,7 +142,6 @@ class TestLockOrder(CompactionCase, DriveCallbackCase):
             lambda: job.install(snapshot, compacted), lambda: self.desk_save(self.docname_of(node))
         )
 
-        # The save waited for the install, which moved the row's `modified` on
         self.assertEqual([type(error) for error in errors], [frappe.TimestampMismatchError])
         self.assertEqual(self.doc_row(node).body_rev, snapshot.head_rev)
 

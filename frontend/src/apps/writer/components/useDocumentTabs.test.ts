@@ -25,7 +25,6 @@ async function editorWithTabs() {
       '<div data-tab-id="tab-b" data-tab-label="B" data-tab-order="1"><p>B</p></div>',
   })
   cleanups.push(() => editor.destroy())
-  // The extension chooses the first tab when the editor's `create` fires, a tick late
   await new Promise((resolve) => setTimeout(resolve, 0))
   return editor
 }

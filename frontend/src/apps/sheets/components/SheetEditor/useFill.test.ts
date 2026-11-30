@@ -8,8 +8,6 @@ import { useFill } from './useFill.js'
 type Rect = { r0: number; c0: number; r1: number; c1: number }
 type RowHeightChange = { before: Record<number, number>; after: Record<number, number> }
 
-// In-memory stand-ins for the editor's helpers: one sheet of inputs and
-// formats, no validation / merges / conditional-format rules.
 function setup(
   inputs: Record<string, string>,
   fmts: Record<string, Format> = {},
@@ -113,8 +111,6 @@ describe('Ctrl+D / Ctrl+R', () => {
   })
 })
 
-// A typed `$1.50` / `15%` is formatted by IronCalc (its input is 1.5 /
-// 0.15); the fill carries that format like a side-store one.
 describe('IronCalc formats', () => {
   it('fill down carries the format IronCalc gave a typed value', async () => {
     const t = setup(
@@ -132,7 +128,6 @@ describe('IronCalc formats', () => {
     await vi.waitFor(() => expect(t.cells.A3).toBe('1.5'))
     expect(t.formatStore.A3).toEqual({ numberFormat: 'currency:USD:2' })
     expect(t.formatStore.B2).toEqual({ numberFormat: 'percentage:0' })
-    // A side-store format wins over IronCalc's.
     expect(t.formatStore.C2).toEqual({ numberFormat: 'number:2' })
   })
 })

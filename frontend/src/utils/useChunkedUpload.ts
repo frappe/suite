@@ -1,9 +1,5 @@
 import { ref } from 'vue'
 
-// Chunked file upload, ported from frappe-ui PR #788 (not yet merged) and matching the framework's
-// chunked `upload_file` handler (frappe PR #37888). Large files are sent in sequential chunks so the
-// upload isn't capped by the web server's request-body limit — needed for big mail-import archives.
-
 interface UploadedFile {
   name: string
   file_name: string
@@ -40,8 +36,6 @@ interface ChunkedUploadOptions {
   chunk_size?: number
 }
 
-// Default chunk size; stays under the framework's 25 MB default so each request clears the usual web
-// server body limit. Callers can override via options.chunk_size.
 const DEFAULT_CHUNK_SIZE = 24 * 1024 * 1024
 
 export function useChunkedUpload() {
@@ -85,7 +79,6 @@ export function useChunkedUpload() {
         xhr.onreadystatechange = () => {
           if (xhr.readyState !== XMLHttpRequest.DONE) return
           if (xhr.status === 200) {
-            // Only the final chunk's response carries the created File document.
             if (chunkIndex === totalChunks - 1) {
               let r
               try {
@@ -113,9 +106,7 @@ export function useChunkedUpload() {
                 message = JSON.parse(err._server_messages || '[]')[0]
                   ? JSON.parse(JSON.parse(err._server_messages)[0]).message
                   : err.message || message
-              } catch {
-                // keep default message
-              }
+              } catch {}
             }
             reject(new Error(message))
           }

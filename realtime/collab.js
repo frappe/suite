@@ -1,5 +1,3 @@
-// Live collaboration rooms. This process is shared with Meet and every other app,
-// so no listener or timer here may throw or leave a promise unhandled
 const crypto = require("node:crypto");
 const send_reply = require("./acknowledge");
 
@@ -17,15 +15,11 @@ const PID_FLOOR = 2 ** 31;
 const JSON_WRAPPER_BYTES = 2;
 const JSON_KEY_EXTRA_BYTES = 4;
 
-// Signed-out sockets hear a document's changes but no presence: who is there, or where
 const GUESTS = "suite_collab_guests";
 
-// Per site: room -> Map(pid -> entry), and room -> the pids changed since the last flush
 const sites = new Map();
-// Per site: whether sockets may join, asked of the site at most every 30 s
 const joinableBySite = new Map();
 let flushTimer = null;
-// Counts sockets as they first ask for rooms, so every tab ranks the people in a room the same way
 let arrivals = 0;
 
 function is_room(room) {
@@ -80,7 +74,6 @@ function part_bytes(part, pending, budget) {
 	return 0;
 }
 
-// Whether a value's JSON can fit in `budget` bytes, reading no further than that
 function json_fits(value, budget) {
 	const pending = [value];
 	let remaining = budget;
@@ -152,7 +145,6 @@ function site_of(socket) {
 	return sites.get(name);
 }
 
-// Anything but a duration is passed on as the tab sent it
 function grown(duration, elapsed) {
 	const isDuration = typeof duration === "number" && Number.isFinite(duration) && duration >= 0;
 	if (!isDuration) {
@@ -162,7 +154,6 @@ function grown(duration, elapsed) {
 	return duration + elapsed;
 }
 
-// A tab sends how long it has been idle or hidden only when that changes, so the time since is added
 function presence_state(entry) {
 	const elapsed = Date.now() - entry.stateAt;
 	const state = {
@@ -208,7 +199,6 @@ function flush_sites() {
 	}
 }
 
-// One combined message per changed room; past the write budget the rest wait for the next tick
 function flush_presence() {
 	flushTimer = null;
 	try {
@@ -232,7 +222,6 @@ function schedule_flush() {
 	}
 }
 
-// Room sets and presence share one budget per socket
 function within_rate(connection) {
 	const { rateWindow } = connection;
 	const currentSecond = Math.floor(Date.now() / MS_PER_SECOND);
@@ -384,7 +373,6 @@ async function handle_rooms_request(connection, payload, acknowledge) {
 		try {
 			set_rooms(connection, []);
 		} catch {
-			// The rooms are left before others are told, so only the telling failed
 		}
 		send_reply(acknowledge, { error: "failed" });
 	}
@@ -468,7 +456,6 @@ function collab_handlers(socket) {
 		user,
 		isGuest: !user || user === "Guest",
 		arrival: null,
-		// The pid's clock: one count across all its rooms, so a tab moving rooms is never heard going back
 		clock: 0,
 		joinedRooms: new Set(),
 		rateWindow: { second: 0, count: 0 },
@@ -482,7 +469,6 @@ function collab_handlers(socket) {
 	socket.on("disconnect", () => handle_disconnect(connection));
 }
 
-// Entries a site holds: one per room and one per pid, in both its dirty and member maps
 function entries_held_in(site) {
 	const dirtyEntries = [...site.dirty.values()].reduce((count, pids) => count + 1 + pids.size, 0);
 	const memberEntries = [...site.rooms.values()].reduce(

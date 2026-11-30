@@ -19,7 +19,6 @@ from suite.mail.jmap import MailServerUnavailableError, SuiteJMAPClient
 
 CORE = "urn:ietf:params:jmap:core"
 CONTACTS = "urn:ietf:params:jmap:contacts"
-# Stalwart's extension: ContactCard/parse is only offered where the server advertises it.
 CONTACTS_PARSE = "urn:ietf:params:jmap:contacts:parse"
 URNS = (CORE, CONTACTS, CONTACTS_PARSE)
 ACCOUNT = "f7"
@@ -58,7 +57,6 @@ class _Import(unittest.TestCase):
         self.doc.update({"name": EXCHANGE, "user": USER, "account": ACCOUNT, "operation": "Import"})
         self.logger = mock.Mock()
 
-        # The progress lines land on the document's `output` instead of the database.
         patcher = mock.patch.object(ContactsExchange, "_db_set")
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -111,7 +109,6 @@ class MoveToTargetAddressBooks(_Import):
         self.assertIn(stays, self.doc.output)
 
     def test_a_move_that_fails_part_way_says_what_was_already_moved(self):
-        # Two cards to a set: the first set is applied, the server refuses the second outright.
         server = _server(core={"maxObjectsInSet": 2})
 
         def move_then_fail(arguments: dict, server: FakeJMAPServer) -> dict:
@@ -144,7 +141,6 @@ class MoveToTargetAddressBooks(_Import):
         self.assertNotIn("mail server", self.doc.output)
 
     def test_a_lost_answer_part_way_leaves_the_rest_in_doubt(self):
-        # Two cards to a set: the first set is applied, the second gets no answer.
         server = _server(core={"maxObjectsInSet": 2})
         answered = []
 
@@ -250,7 +246,6 @@ class ParseContactBlobs(unittest.TestCase):
 
         result = parse_contact_blobs(_client(server), blob_ids)
 
-        # 10 and 5 are refused; 2 fits, and stays the size for the rest.
         self.assertEqual(self.batch_sizes(server), [10, 5, 2, 2, 2, 2, 2])
         self.assertEqual(list(result["parsed"]), blob_ids)
         self.assertEqual(result["parsed"]["B7"]["uid"], "B7")

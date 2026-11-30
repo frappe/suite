@@ -16,7 +16,6 @@ vi.mock('@/api', () => ({
   useMutation: () => reactive({ isPending: false, error: null, run: async () => {} }),
   client: { mutation: async () => {} },
 }))
-// The parts this file doesn't open
 vi.mock('@/shell/settings/SettingsTabHeader.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/shell/settings/SettingsTabContent.vue', () => ({
   default: {
@@ -51,7 +50,6 @@ vi.mock('frappe-ui', () => ({
 }))
 
 let app: ReturnType<typeof createApp>
-/** Shows the page and gives back the title of its open dialog, if any. */
 function openDialog() {
   const root = document.createElement('div')
   app = createApp(ProfileSettings)

@@ -2,7 +2,6 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, ref, type App } from 'vue'
 
-// The test build stubs frappe-ui; the shortcut registry is the real one.
 vi.mock('frappe-ui', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   useKeyboardShortcut: (
@@ -20,7 +19,6 @@ const { slides, slideIndex } = await import('@/apps/slides/stores/slide')
 let app: App
 let clock = 0
 
-// one key press on the canvas, `gap` ms after the one before
 const press = (key: string, gap = 50) => {
   clock += gap
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })

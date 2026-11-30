@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { createHitTester, type HitGeometry } from './hit-test.js'
 
-// A geometry stub where every target is "hit" or not by flag, so each test
-// can stack targets on one point and check which one wins.
 function setup(
   targets: {
     colResize?: number
@@ -23,8 +21,6 @@ function setup(
     hitTestColHeader: () => targets.colHeader ?? null,
     hitTestRowHeader: () => targets.rowHeader ?? null,
     hitTest: () => targets.cell ?? null,
-    // 100 × 20 cells starting at (50, 24): cell (r, c) ends at
-    // x = 150 + 100c, y = 44 + 20r.
     colX: (c) => 50 + c * 100,
     rowY: (r) => 24 + r * 20,
     cw: () => 100,
@@ -55,7 +51,6 @@ describe('hit tester — priority', () => {
   })
 
   it('prefers the fill handle over the cell under it', () => {
-    // Selection ends at A1, whose bottom-right corner is (150, 44).
     const hits = setup({ cell: { r: 0, c: 0 } }, { r: 0, c: 0 })
     expect(hits.at(149, 43, rect)).toEqual({ kind: 'fillHandle' })
     expect(hits.at(149, 43, rect, { fill: false })).toEqual({ kind: 'cell', r: 0, c: 0 })
@@ -81,8 +76,6 @@ describe('hit tester — fill handle', () => {
   })
 
   it('accounts for zoom and the canvas offset', () => {
-    // At zoom 2 the corner (150, 44) appears at screen (300, 88), plus
-    // the canvas sitting at (10, 20) on the page.
     const hits = setup({}, { r: 0, c: 0 }, 2)
     expect(hits.onFillHandle(310, 108, { left: 10, top: 20 })).toBe(true)
   })

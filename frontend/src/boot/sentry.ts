@@ -37,9 +37,6 @@ export async function initSentry(app: App, router: Router): Promise<void> {
         return {
           ...transport,
           send(envelope) {
-            // Runs after SDK processors, for errors, breadcrumbs and traces.
-            // Replay URL metadata may retain bearer URLs: this is an accepted tradeoff.
-            // Leave recordings intact, including compressed binary payloads.
             redactTelemetry(envelope[0])
             for (const [headers, payload] of envelope[1]) {
               if (headers.type !== 'replay_event' && headers.type !== 'replay_recording') {

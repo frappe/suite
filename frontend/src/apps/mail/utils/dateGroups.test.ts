@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { dateGroup, dateGroupLabel, PINNED_GROUP, RETURNED_GROUP } from './dateGroups'
 
-// A Wednesday. Weeks start on Sunday, so this week began on 11 October.
 const WEDNESDAY = '2026-10-14T12:00:00'
 
 describe('dateGroup', () => {
@@ -98,17 +97,12 @@ describe('dateGroupLabel', () => {
   })
 
   it('reads the month the weeks end in as what is left of it', () => {
-    // The weeks end on 20 September.
     expect(dateGroupLabel('2026-09', WEDNESDAY)).toBe('Earlier in September')
-    // On the 31st they end on 4 October.
     expect(dateGroupLabel('2026-10', '2026-10-31T12:00:00')).toBe('Earlier this month')
-    // Early in January, in December.
     expect(dateGroupLabel('2025-12', '2026-01-02T12:00:00')).toBe('Earlier in December 2025')
   })
 
   it('reads a month the weeks end at the very start of as whole', () => {
-    // A Saturday the 28th: this week began on the 22nd and the weeks end on 1 November, so they
-    // hold all of November and none of October.
     expect(dateGroupLabel('2026-10', '2026-11-28T12:00:00')).toBe('October')
   })
 })

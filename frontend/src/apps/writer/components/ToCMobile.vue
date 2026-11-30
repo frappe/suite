@@ -25,7 +25,6 @@ const props = defineProps({
 
 const bar = ref(null)
 
-// Anything else pinned to the bottom on mobile (comment cards) needs to clear the bar.
 const setBarHeight = (height) =>
   document.documentElement.style.setProperty('--writer-tab-bar-height', `${height}px`)
 

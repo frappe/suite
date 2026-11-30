@@ -37,11 +37,9 @@ def execute():
     retry = f"bench --site {frappe.local.site} execute suite.slides.patches.move_file_media_to_drive.execute"
     failed = []
     lost_urls: set[str] = set()
-    # The first migrate reaches this before after_migrate makes the log tables, and then no deck has a log
     has_logs = tables.table(APP, "doc") in frappe.db.get_tables(cached=False)
     for deck in frappe.get_all("Presentation", filters={"node": ("is", "set")}, fields=["name", "node"]):
         if has_logs and slides_drive.holds_log(deck.node):
-            # Lets go of the row it locked
             frappe.db.rollback()
             continue
 
@@ -73,7 +71,6 @@ def convert_deck(docname: str, node: str, lost_urls: set[str]) -> dict[str, str]
         try:
             content, title = file_content(url, docname)
         except FileNotFoundError:
-            # the row outlived its bytes; the body keeps the URL it had
             lost_urls.add(url)
             continue
 

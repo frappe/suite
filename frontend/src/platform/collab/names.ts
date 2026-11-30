@@ -11,10 +11,8 @@ export interface Person {
 
 type FindPerson = (user: string) => Promise<Person[]>
 
-// Everyone seen so far, for avatars and names on comments and carets. Names people by user id, looking each one up once
 export function createPeople(find: FindPerson) {
   const known = new Map<string, Person>()
-  /** Bumped when people arrive, so names read from `known` update. */
   const version = shallowRef(0)
   const lookups = new Map<string, Promise<void>>()
 
@@ -31,7 +29,6 @@ export function createPeople(find: FindPerson) {
     return known.get(name)
   }
 
-  /** A failed lookup leaves the user id as the name. */
   async function fetchPerson(user: string) {
     const found = await find(user).catch(() => null)
     if (found) {
@@ -49,7 +46,6 @@ export function createPeople(find: FindPerson) {
     return lookup
   }
 
-  /** A person's full name; their user id until the lookup answers. */
   function fullName(user: string): string {
     const found = getUser(user)
     if (!found) {
@@ -62,7 +58,6 @@ export function createPeople(find: FindPerson) {
   return { remember, getUser, lookUp, fullName }
 }
 
-// The route pages users and groups together, so groups are dropped
 async function findPerson(user: string): Promise<Person[]> {
   const page = await client.query(api.suite.people.list, { q: user.trim() })
   return page.rows.flatMap((row) =>

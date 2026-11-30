@@ -1,7 +1,6 @@
 <template>
   <AppSettingsHeader :title="__('Advanced')" />
   <AppSettingsBody>
-    <!-- Each of these parts opens in a dialog, so they make one short list -->
     <div class="divide-y divide-outline-gray-1">
       <SettingsDialogRow
         :title="__('Rules')"
@@ -22,7 +21,6 @@
           <CredentialsSettings @saved="close" />
         </template>
       </SettingsDialogRow>
-      <!-- Two rows: Mail client setup, where the site has servers to show, and API access. -->
       <MailClientSettings />
       <SettingsDialogRow
         :title="__('Push subscriptions')"

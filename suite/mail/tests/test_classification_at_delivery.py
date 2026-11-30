@@ -17,13 +17,9 @@ LIST_POST = {"List-Post": "<mailto:dev@lists.example.org>", "List-Id": "<dev.lis
 UNSUBSCRIBE = {"List-Unsubscribe": "<https://shop.example/unsubscribe/42>"}
 BOUNCE = {"Content-Type": 'multipart/report; report-type=delivery-status; boundary="b1"'}
 
-# What the header rules make of a message: its sender, its headers, and the category it belongs in,
-# or None where the headers do not say. Each category is stated here, not read from the rules.
 SAMPLES: tuple[tuple[str, str, dict[str, str], str | None], ...] = (
-    # Mail a person wrote.
     ("a colleague", "alice@example.org", {}, None),
     ("an automatic reply", "alice@example.org", {"Auto-Submitted": "auto-replied"}, None),
-    # A report on mail the user sent.
     ("a bounce", "MAILER-DAEMON@mx.example", BOUNCE, "primary"),
     (
         "a read receipt, its report type quoted and folded",
@@ -49,7 +45,6 @@ SAMPLES: tuple[tuple[str, str, dict[str, str], str | None], ...] = (
         {"Content-Type": "text/plain; report-type=delivery-status"},
         None,
     ),
-    # A social network.
     ("a social network", "notification@facebookmail.com", {}, "social"),
     ("a subdomain of a social network", "jobs@em.linkedin.com", {}, "social"),
     (
@@ -59,7 +54,6 @@ SAMPLES: tuple[tuple[str, str, dict[str, str], str | None], ...] = (
         "social",
     ),
     ("a domain that only ends like a social network", "alice@notlinkedin.com", {}, None),
-    # A discussion list.
     ("a post to a mailing list", "carol@example.org", {**LIST_POST, **UNSUBSCRIBE}, "forums"),
     ("a Google Groups message", "carol@example.org", {"X-Google-Group-Id": "1234"}, "forums"),
     ("a Mailman message", "carol@example.org", {"X-Mailman-Version": "2.1.39"}, "forums"),
@@ -82,7 +76,6 @@ SAMPLES: tuple[tuple[str, str, dict[str, str], str | None], ...] = (
         {"List-Id": "<campaign.shop.example>", "Precedence": "bulk"},
         "promotions",
     ),
-    # A campaign tool.
     ("a Mailchimp campaign", "hello@shop.example", {"X-MC-User": "abc123"}, "promotions"),
     ("a campaign named by its mailer", "hello@shop.example", {"X-Mailer": "MailChimp Mailer"}, "promotions"),
     (
@@ -91,7 +84,6 @@ SAMPLES: tuple[tuple[str, str, dict[str, str], str | None], ...] = (
         {"X-Campaign-Id": "42", "Auto-Submitted": "auto-generated"},
         "promotions",
     ),
-    # A system notice.
     ("a system notice", "cron@server.example", {"Auto-Submitted": "auto-generated"}, "updates"),
     (
         "a system notice with parameters and an unsubscribe link",
@@ -99,16 +91,13 @@ SAMPLES: tuple[tuple[str, str, dict[str, str], str | None], ...] = (
         {"Auto-Submitted": "Auto-Notified; owner-email=ops@server.example", **UNSUBSCRIBE},
         "updates",
     ),
-    # A transactional sender.
     ("a receipt with an unsubscribe link", "billing@shop.example", UNSUBSCRIBE, "updates"),
     ("a transactional sender spelled with separators", "Order_s+A17@shop.example", {}, "updates"),
     ("a sender whose name only starts like one", "billingteam@shop.example", {}, None),
-    # Mail that was subscribed to.
     ("mail that can be unsubscribed from", "hello@shop.example", UNSUBSCRIBE, "promotions"),
     ("mail with a list id alone", "hello@shop.example", {"List-Id": "<news.shop.example>"}, "promotions"),
     ("a newsletter address", "News-Letters@shop.example", {}, "promotions"),
     ("a no-reply address that can be unsubscribed from", "noreply@shop.example", UNSUBSCRIBE, "promotions"),
-    # An automated sender.
     ("a no-reply address", "noreply@bank.example", {}, "updates"),
     ("a no-reply address spelled with separators and a tag", "No-Reply+abc@bank.example", {}, "updates"),
     ("an address that starts with do-not-reply", "do_not_reply.accounts@bank.example", {}, "updates"),
@@ -190,7 +179,6 @@ class AutomationScript(unittest.TestCase):
         self.assertEqual(delivery, Delivery(KEEP, frozenset({"unscreened"})))
 
     def test_flags_given_to_keep_would_replace_the_category(self):
-        # Keeps the tests above honest: RFC 5232 has `:flags` replace what `addflag` set.
         script = 'require ["imap4flags"];\naddflag "category_forums";\nkeep :flags "unscreened";\n'
         self.assertEqual(deliver(script, _message("a@b.example", {})).flags, {"unscreened"})
 
@@ -294,7 +282,6 @@ class InboxBackfill(unittest.TestCase):
         self.assertEqual(self.categories(mail), {"filed": [], "thrown": []})
 
     def test_mail_that_cannot_be_marked_does_not_hold_up_the_mail_after_it(self):
-        # More of them than a batch holds, ahead of mail that can be marked.
         mail = self.backfill(
             _email("refused-1", headers=LIST_POST),
             _email("refused-2", headers=LIST_POST),

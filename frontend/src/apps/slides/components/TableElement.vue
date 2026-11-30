@@ -73,11 +73,8 @@ const showEditor = computed(
 
 const isEditable = computed(() => focusElementId.value == element.value.id)
 
-// columns resize on a selected table, so this can't wait for the editable state
 const canResizeColumns = computed(() => !inReadonlyMode.value && !element.value.locked)
 
-// element.color tracks the slide background, so light text means a dark slide.
-// The same tint reads far weaker against near-black, so it needs more of it there.
 const headerTint = computed(() =>
   isBackgroundColorDark(element.value.color || '#000000') ? '5%' : '14%',
 )
@@ -99,10 +96,6 @@ const elementStyles = computed(() => ({
 
 const sanitizedContent = computed(() => sanitizeSlideHTML(element.value.content || ''))
 
-// dragging a column border widens the table without touching the frame, and every
-// consumer of element.width - handles, snapping, alignment, export - would drift
-// from what is on screen. Undo restores the old columns and this follows them back,
-// so the two agree at every point in history without recording anything itself.
 watch(
   () => element.value.content,
   (content) => {
@@ -110,7 +103,6 @@ watch(
 
     const width = getTableWidth(content)
     if (!width || width === element.value.width) return
-    // a co-editor's widths arrive with their own frame, and following them here is a write (Q6)
     if (isLive() && !(boundElementId() === element.value.id && wasLastTextChangeHere())) return
 
     element.value.width = width
@@ -120,11 +112,6 @@ watch(
 
 const getTable = () => activeEditor.value?.view.dom.querySelector('table')
 
-// a column drag previews itself by writing widths straight onto the table, so the
-// frame around it has to follow within the drag rather than at mouseup. Nothing else
-// in here moves the table, so a text selection drag reads the same width every time.
-// The plugin has already claimed the event by now, and the element must not drag
-// out from under a resize that started on it.
 const handleMouseDown = (e) => {
   if (inReadonlyMode.value) return
   if (!isEditable.value && !isResizingColumn(activeEditor.value?.view)) return
@@ -147,7 +134,6 @@ const handleMouseDown = (e) => {
   )
 }
 
-// the mark and the preview go on together, so a redraw between them can put it back
 watch(
   () => interactionOffset.width,
   (offset) => {
@@ -192,8 +178,6 @@ const handleDoubleClick = (e) => {
   table-layout: fixed;
 }
 
-/* qualified with `table` to outrank frappe-ui's global `.ProseMirror td/th`,
-   which would otherwise style the editor render but not the static one */
 .tableElement table td,
 .tableElement table th {
   border: var(--table-grid-width, 1px) solid var(--table-grid-color, currentColor);
@@ -201,11 +185,9 @@ const handleDoubleClick = (e) => {
   vertical-align: top;
   overflow-wrap: break-word;
   background-color: transparent;
-  /* the resize handle is a widget inside the cell it sits at the edge of */
   position: relative;
 }
 
-/* one per cell in the hovered column, stacking into a continuous line */
 .tableElement .column-resize-handle {
   position: absolute;
   right: -1px;
@@ -217,7 +199,6 @@ const handleDoubleClick = (e) => {
   pointer-events: none;
 }
 
-/* prosemirror-tables tags the cells, the stylesheet that draws them ships elsewhere */
 .tableElement .selectedCell::after {
   content: '';
   position: absolute;
@@ -235,7 +216,6 @@ const handleDoubleClick = (e) => {
   background-color: color-mix(in srgb, currentColor var(--table-header-tint, 5%), transparent);
 }
 
-/* a header row or column keeps its own tint, so only plain cells band */
 .tableElement table tr:nth-child(even) td {
   background-color: var(--table-band-color);
 }
@@ -244,8 +224,6 @@ const handleDoubleClick = (e) => {
   line-height: 1.5;
 }
 
-/* the editor fills an empty cell with a trailing break, the static render has
-   nothing, so an empty row would collapse the moment editing stops */
 .tableElement p:empty::before {
   content: '';
   display: inline-block;

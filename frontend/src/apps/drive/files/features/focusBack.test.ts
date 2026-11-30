@@ -4,7 +4,6 @@ import { waitForFocusBack } from './focusBack'
 
 afterEach(() => document.body.replaceChildren())
 
-// A menu item that, as reka's does, picks on Enter by clicking itself inside the keydown
 function menuItem(pick: () => void) {
   const item = document.createElement('button')
   item.addEventListener('click', pick)

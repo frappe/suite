@@ -34,18 +34,12 @@ from suite.drive.patches.build.ports import (
 )
 from suite.drive.patches.build.state import RecordConversion, SkippedRow
 
-# §14.6: "verbs map one for one, except `delete`". These are the eight legacy
-# `action_type` values that survive unchanged; `delete` is derived below.
 DIRECT_VERBS = frozenset(
     {"create", "comment", "share_add", "share_remove", "share_edit", "rename", "edit", "move"}
 )
 
-# §14.6's table for the old single `delete` verb, read off the `File.status`
-# of the entity the row names, at map time.
 DERIVED_BY_STATUS = {TRASHED: "trash", REMOVED: "delete", ACTIVE: "restore"}
 
-# "any other case | trash". A status Drive never wrote, and a row whose File
-# is gone, are not the same case: the second one is spelled out as `delete`.
 DERIVED_DEFAULT = "trash"
 
 
@@ -165,18 +159,10 @@ def _convert_activity(env, records, target, result, batch_size) -> None:
             break
         entities = tuple({row.entity for row in rows if row.entity})
         present = target.nodes_present(entities)
-        # §14.6 reads `File.status` "at map time". `chain` answers for the
-        # rows that still exist; an absent id is the "File row is gone" case.
         statuses = env.tree.chain(entities)
         already = target.activity_present(tuple(row.name for row in rows))
         for row in rows:
             result.activity_rows_seen += 1
-            # Mapped before the already-present check, not after. §14.9's
-            # `activity_rows_dropped` and `activity_verbs_derived` are a census
-            # of the source rows, so a resumed run has to derive the verb of a
-            # row the killed run already wrote. Reading `already` first made
-            # both keys count only what this run happened to insert, and a
-            # rerun over a finished site reported zero derived verbs.
             mapped = _activity_row(env, row, present, statuses, result)
             if mapped is None:
                 continue
@@ -217,9 +203,6 @@ def _activity_row(env, row, present, statuses, result) -> dict | None:
         result.record_skip(SkippedRow(row.name, "an activity row names no actor"))
         return None
     if env.tree.user_enabled(actor) is None:
-        # Kept, not dropped. §14.6 drops a row that names no migrated node
-        # and says nothing about a dead actor, and throwing the history away
-        # would lose the record of who did what to a node that still exists.
         result.activity_actors_missing += 1
     return {
         "name": row.name,
@@ -247,8 +230,6 @@ def _action_for(row, statuses, result) -> str | None:
     if action_type != LEGACY_DELETE_VERB:
         return None
     chain = statuses.get(row.entity)
-    # "Removed, or the File row is gone" is one answer; an unknown status is
-    # the separate "any other case" row of the table.
     derived = DERIVED_BY_STATUS.get(chain.status, DERIVED_DEFAULT) if chain else "delete"
     result.derive(derived)
     return derived

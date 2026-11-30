@@ -13,7 +13,6 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock('@/router', () => ({ default: {} }))
-// Installs the guard on the suite router; the tests below install it on their own.
 vi.mock('@/apps/mail/runtime', () => ({}))
 vi.mock('@/boot/session', () => ({ useSessionStore: () => ({ isLoggedIn: true }) }))
 vi.mock('@/platform/session', () => ({
@@ -155,10 +154,6 @@ describe('what a navigation waits for', () => {
   })
 })
 
-/**
- * The route a navigation settles on, with Mail's routes the only area routes registered, as
- * when Mail is the first area opened. A probe stops it there, so no page loads.
- */
 async function land(path: string): Promise<RouteLocationNormalized | undefined> {
   const router = createRouter({
     history: createMemoryHistory(),

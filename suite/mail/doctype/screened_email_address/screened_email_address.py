@@ -10,9 +10,7 @@ from frappe.model.document import Document
 from suite.mail.doctype.user_account.user_account import get_user_jmap_accounts
 from suite.utils.user import is_suite_admin, is_system_manager
 
-# Screening actions: what happens to future mail from a screened sender. Blocking a sender is the
-# Spam action — their mail goes to Junk, never discarded unseen.
-SPAM = "Spam"  # file the incoming mail into the Spam (Junk) folder
+SPAM = "Spam"
 
 
 class ScreenedEmailAddress(Document):
@@ -63,24 +61,15 @@ class ScreenedEmailAddress(Document):
     def on_update(self) -> None:
         from suite.mail.doctype.sieve_script.sieve_script import maybe_build_automation_sieve
 
-        # Global rules (no account) affect every account, so no single script can be rebuilt here.
-        # Rebuilds are deliberately not fanned out either — an admin batches their global changes and
-        # then triggers "Rebuild Automation Sieves" from the list view once.
         if not self.account:
             return
 
-        # Runs on both insert and save. `email` is set_only_once, so on an edit only the action can
-        # change; regenerate on insert (no prior doc) and whenever the action is changed (e.g. switching
-        # Spam <-> Accepted in Desk), since that moves the sender between sieve blocks. Skipped when a
-        # caller paused builds for a bulk write (it rebuilds once at the end instead).
         if self.has_value_changed("action"):
-            # Activate the automation script so the screening rule takes effect.
             maybe_build_automation_sieve(self.account, activate=True)
 
     def after_delete(self) -> None:
         from suite.mail.doctype.sieve_script.sieve_script import maybe_build_automation_sieve
 
-        # Removing a global rule does not rebuild anything either — see on_update.
         if not self.account:
             return
 
@@ -203,8 +192,6 @@ def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
 
 
 def on_doctype_update() -> None:
-    # Screening list is shared per account, so uniqueness is on (account, email) — one rule
-    # per address regardless of action.
     frappe.db.add_unique(
         "Screened Email Address",
         ["account", "email"],

@@ -53,7 +53,6 @@ export class AuthManager {
 
 			const decoded = parseParticipantClaims(jwt.verify(token, this.jwtSecret));
 
-			// Attach user info to socket
 			socket.speechContext = decoded.speech_context;
 			socket.userId = decoded.user_id;
 			socket.userName = decoded.user_name;
@@ -205,8 +204,6 @@ export class AuthManager {
 			throw new Error('Insufficient scope for presence access');
 		}
 
-		// Validate that the socket's meeting ID matches the token's meeting ID
-		// This prevents token reuse across different meetings
 		const token = socket.currentToken;
 		if (!token) {
 			throw new Error('No token available for validation');

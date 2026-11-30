@@ -1,17 +1,8 @@
-// Where the grid is looking: the visible area, the whole sheet's extent, the
-// scroll position (clamped to the sheet), and the canvas's pixel size.
-//
-// Units: "logical" pixels are sheet pixels before zoom; the geometry module
-// works in them. "Physical" CSS pixels are logical × zoom. The canvas backing
-// store is physical × devicePixelRatio, read live on every layout so browser
-// zoom and monitor moves never leave it at a stale ratio.
-
 export interface Scroll {
   x: number
   y: number
 }
 
-/** The geometry this module needs; geometry.ts provides it. */
 export interface ViewportGeometry {
   colX(c: number): number
   rowY(r: number): number
@@ -22,7 +13,6 @@ export interface ViewportGeometry {
 }
 
 export interface ViewportOptions {
-  /** Shared with the geometry module, which reads it live; mutated in place. */
   scroll: Scroll
   geo: ViewportGeometry
   totalCols(): number
@@ -34,15 +24,11 @@ export interface ViewportOptions {
   pixelRatio?(): number
 }
 
-/** Everything needed to size the <canvas> element. */
 export interface CanvasSize {
-  /** Logical size the geometry and renderer draw into. */
   cssW: number
   cssH: number
-  /** CSS size of the element: logical × zoom. */
   styleW: number
   styleH: number
-  /** Backing-store size: style × devicePixelRatio, rounded. */
   backingW: number
   backingH: number
 }
@@ -54,7 +40,6 @@ interface Axis {
   content: number
 }
 
-/** What the overlay scrollbars need to size and place their thumbs. */
 export interface ScrollModel {
   x: Axis
   y: Axis
@@ -63,13 +48,10 @@ export interface ScrollModel {
 }
 
 export interface Viewport {
-  /** The parent element's size, in physical CSS pixels. */
   setViewportSize(w: number, h: number): void
-  /** Recompute sheet extent and canvas size, then re-clamp the scroll. */
   layout(): CanvasSize
   scrollTo(x: number, y: number): void
   clampScroll(): void
-  /** Scroll the least amount that brings cell (r, c) fully into view. */
   ensureVisible(r: number, c: number): void
   scrollModel(): ScrollModel
   readonly cssW: number
@@ -78,7 +60,6 @@ export interface Viewport {
   readonly viewportH: number
 }
 
-// Extra room left past a cell when scrolling it into view from the far edge.
 const EDGE_PAD = 8
 
 export function createViewport(o: ViewportOptions): Viewport {
@@ -87,9 +68,6 @@ export function createViewport(o: ViewportOptions): Viewport {
     viewportH = 0
   let cssW = 0,
     cssH = 0
-  // Full sheet extent including the header gutter, in logical pixels.
-  // Summing every column and row is O(cols + rows), so it is cached and
-  // recomputed only in layout(), which every structural change goes through.
   let contentW = o.rowHeaderW,
     contentH = o.colHeaderH
 
@@ -113,9 +91,6 @@ export function createViewport(o: ViewportOptions): Viewport {
   function layout(): CanvasSize {
     recomputeExtent()
     const zoom = o.getZoom()
-    // The logical view shrinks with zoom, so the geometry sees a smaller
-    // area while the on-screen size stays put. It is capped at the sheet
-    // extent: nothing is drawn past the last column or row.
     cssW = Math.min(viewportW / zoom, contentW)
     cssH = Math.min(viewportH / zoom, contentH)
     const styleW = cssW * zoom
@@ -132,11 +107,8 @@ export function createViewport(o: ViewportOptions): Viewport {
     }
   }
 
-  // Each axis on its own: a frozen column is always visible horizontally,
-  // but a cell in it can still be scrolled out of view vertically.
   function ensureVisible(r: number, c: number): void {
     const freeze = o.getFreeze()
-    // `|| 0`: the JS caller's freeze object can carry undefined counts.
     if (c >= (freeze.cols || 0)) {
       const minX = o.rowHeaderW + (o.geo.frozenW?.() ?? 0)
       const x = o.geo.colX(c),
@@ -154,7 +126,6 @@ export function createViewport(o: ViewportOptions): Viewport {
     clampScroll()
   }
 
-  // Prime the extent so scrollTo clamps correctly before the first layout().
   recomputeExtent()
 
   return {
@@ -191,14 +162,7 @@ export function createViewport(o: ViewportOptions): Viewport {
   }
 }
 
-/**
- * Calls `onChange` whenever devicePixelRatio changes (browser zoom, moving
- * the window to a monitor with different scaling). A resolution media query
- * matches one exact ratio, so it is re-armed for the new ratio after each
- * change. Returns a function that stops watching.
- */
 export function watchPixelRatio(onChange: () => void, win: Window = window): () => void {
-  // Test environments (jsdom) have no matchMedia.
   if (typeof win.matchMedia !== 'function') return () => {}
   let query: MediaQueryList | null = null
   const handler = () => {

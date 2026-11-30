@@ -18,7 +18,6 @@ vi.mock('@/apps/mail/stores/user', () => ({
   userStore: () => ({ accountId: 'personal', userResource: { data: { api_key: '' } } }),
 }))
 vi.mock('@/apps/mail/utils', () => ({ raiseToast: vi.fn(), copyToClipBoard: vi.fn() }))
-// The parts this file doesn't look into
 vi.mock('./PushSubscriptionSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('./AutomationSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/api', async () => {
@@ -120,7 +119,6 @@ function mount() {
   return root
 }
 
-/** The button of the row with this title. */
 function rowButton(root: HTMLElement, title: string) {
   const row = Array.from(root.querySelectorAll('section')).find((section) =>
     section.textContent.startsWith(title),

@@ -1,7 +1,3 @@
-// Once every column carries a width, tiptap writes their total as an inline width on
-// the <table>, and that beats any CSS the frame could impose. So resizing a table's
-// frame means rescaling its columns, and the frame lands on whatever they add up to.
-
 import { getDocFromHTML } from './helpers'
 
 const getColumnWidths = (cell: Element) =>
@@ -9,8 +5,6 @@ const getColumnWidths = (cell: Element) =>
 
 const getFirstRow = (content: string) => getDocFromHTML(content || '').body.querySelector('tr')
 
-// null when the columns carry no widths: the table then stretches to its frame, and
-// element.width is already the only thing saying how wide it is
 export const getTableWidth = (content: string) => {
   const firstRow = getFirstRow(content)
   if (!firstRow) return null
@@ -27,8 +21,6 @@ const countColumns = (row: Element) =>
     0,
   )
 
-// a column renders at least this wide whether or not it has a width of its own, so
-// the table simply cannot draw inside a frame narrower than their sum
 export const getMinTableWidth = (content: string, cellMinWidth = 25) => {
   const firstRow = getFirstRow(content)
   return firstRow ? countColumns(firstRow) * cellMinWidth : 0
@@ -42,11 +34,8 @@ const readSize = (rows: Element[]) => ({
   columns: rows[0] ? countColumns(rows[0]) : 0,
 })
 
-// a cell seeded with a zero-width space holds nothing the user put there
 const isCellFilled = (cell: Element) => !!cell.textContent?.replace(/\u200b/g, '').trim()
 
-// the row and column counters stop here, so a spinner can never take content with it.
-// dropping a filled row or column stays deliberate, through the context menu
 const readMinSize = (rows: Element[]) => {
   const size = { rows: 1, columns: 1 }
 
@@ -65,8 +54,6 @@ const readMinSize = (rows: Element[]) => {
 
 const isHeaderCell = (cell: Element | null) => cell?.tagName === 'TH'
 
-// a cell merged downwards covers column 0 in the rows below it, and those rows hold no
-// cell of their own there, so their first child is column 1
 const getFirstColumnCells = (rows: Element[]) => {
   const cells: Element[] = []
   let covered = 0
@@ -87,7 +74,6 @@ const getFirstColumnCells = (rows: Element[]) => {
   return cells
 }
 
-// a header is on when the whole row or column is header cells
 const readHeaders = (rows: Element[]) => {
   const firstRowCells = Array.from(rows[0]?.children || [])
   const firstColumnCells = getFirstColumnCells(rows)
@@ -95,9 +81,6 @@ const readHeaders = (rows: Element[]) => {
   const row = firstRowCells.length > 0 && firstRowCells.every(isHeaderCell)
   const column = firstColumnCells.length > 0 && firstColumnCells.every(isHeaderCell)
 
-  // one row deep or one column wide, and either header paints the very same cells.
-  // It reads as the one running the length of the table, so the panel names a state
-  // the user can leave again instead of a permanent Both
   if (row && column) {
     if (rows.length === 1) return { row: true, column: false }
     if (countColumns(rows[0]) === 1) return { row: false, column: true }
@@ -108,8 +91,6 @@ const readHeaders = (rows: Element[]) => {
 
 export const getTableSize = (content: string) => readSize(getRows(content))
 
-// the panel reads all three off the same table on every keystroke, so they share
-// the one parse rather than taking the html apart three times over
 export const getTableInfo = (content: string) => {
   const rows = getRows(content)
 
@@ -135,9 +116,6 @@ export const shareTableWidth = (total: number, ratios: number[], cellMinWidth = 
   return ratios.map((ratio) => Math.max(cellMinWidth, Math.round((total * ratio) / sum)))
 }
 
-// null when the table has no widths of its own to scale: those lay themselves out
-// evenly at whatever width the frame gives them, in the editor and the static render
-// alike, so the frame resize alone is the whole change.
 export const rescaleColumnWidths = (content: string, ratio: number, cellMinWidth = 25) => {
   if (!Number.isFinite(ratio) || ratio <= 0) return null
 
@@ -151,8 +129,6 @@ export const rescaleColumnWidths = (content: string, ratio: number, cellMinWidth
 
   const scale = (width: number) => Math.max(cellMinWidth, Math.round(width * ratio))
 
-  // every row states the widths, so scaling in place keeps the columns agreeing
-  // without having to map cells onto columns through colspans and rowspans
   table.querySelectorAll('[colwidth]').forEach((cell) => {
     cell.setAttribute('colwidth', getColumnWidths(cell).map(scale).join(','))
   })
@@ -166,7 +142,6 @@ export const rescaleColumnWidths = (content: string, ratio: number, cellMinWidth
   return { content: doc.body.innerHTML, width: parseFloat(table.style.width) }
 }
 
-// on the table for as long as its frame is being dragged
 export const frameResizeAttribute = 'data-frame-resizing'
 
 const readRenderedColumns = (table: HTMLTableElement) => {
@@ -181,7 +156,6 @@ const readRenderedColumns = (table: HTMLTableElement) => {
   return { cols, widths, total: widths.reduce((sum, width) => sum + width, 0) }
 }
 
-// pixel columns would hold the table at its old size inside a moving frame, shares follow it
 export const stretchColumnsToFrame = (table: HTMLTableElement) => {
   const columns = readRenderedColumns(table)
   if (!columns) return

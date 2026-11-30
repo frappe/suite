@@ -89,7 +89,7 @@ class TestWriterCollab(CollabCase):
         sql = frappe.db.sql
 
         def failing_sql(query, *args, **kwargs):
-            if "`last_push_at`" in query:
+            if query.lstrip().upper().startswith("UPDATE") and "last_push_at" in query:
                 raise RuntimeError("database gone")
 
             return sql(query, *args, **kwargs)
@@ -224,7 +224,6 @@ class TestWriterCollab(CollabCase):
         self.addCleanup(delete_error_logs, logged)
 
         response = call_route(routes.document_get, node)
-        # The request is a GET, so frappe rolls back what it wrote
         frappe.db.rollback()
 
         self.assertEqual((response.status_code, answer(response)), (503, {"collab": "chain_break"}))

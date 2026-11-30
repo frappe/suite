@@ -1,5 +1,4 @@
 <template>
-  <!-- Rows of the Sending page's list, there once the preferences are read. -->
   <template v-if="preferences">
     <SettingsRow
       :title="__('Undo send')"
@@ -7,8 +6,6 @@
         __('How long a sent message waits before delivery, so you can still take it back.')
       "
     >
-      <!-- The saved value goes through the fallback the composer uses, so an unset one reads as
-           the default. -->
       <Select
         :model-value="String(undoSendPeriodOf(user.data))"
         :options="UNDO_SEND_OPTIONS"
@@ -48,7 +45,6 @@ const UNDO_SEND_OPTIONS = UNDO_SEND_PERIODS.map((seconds) => ({
   label: __('{0} seconds', [String(seconds)]),
   value: String(seconds),
 }))
-// Not a component's mutation: that one is cancelled when the page goes
 async function saveUndoSend(period: unknown) {
   if (period !== '5' && period !== '10' && period !== '20' && period !== '30') return
 

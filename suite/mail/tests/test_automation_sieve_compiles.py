@@ -13,7 +13,6 @@ JMAP_CORE = "urn:ietf:params:jmap:core"
 JMAP_SIEVE = "urn:ietf:params:jmap:sieve"
 
 
-# An auto-reply that is on, with a window, a subject and an HTML body carrying quotes and backslashes.
 VACATION_REPLY = frappe._dict(
     from_date="2026-11-20T09:00:00Z",
     to_date="2026-12-01T09:00:00Z",
@@ -122,5 +121,4 @@ class TestAutomationSieveCompiles(IntegrationTestCase):
         self.assertIsNone(self.validate(script), script)
 
     def test_a_script_missing_a_require_does_not(self):
-        # Keeps the check above honest: `:flags` needs the `imap4flags` extension declared.
         self.assertIsNotNone(self.validate('require ["fileinto"];\nkeep :flags "unscreened";\n'))

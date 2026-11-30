@@ -1,6 +1,7 @@
 import dayjs from 'dayjs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  computed,
   createApp,
   createBlock,
   h,
@@ -28,8 +29,6 @@ const query = vi.hoisted(() => ({
     refetch: async () => {},
   },
 }))
-// Every get_thread the pane sends: a read goes out each time its input turns to a new value, as the
-// real observer's does.
 const threadReads = vi.hoisted(() => new Array<unknown>())
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
@@ -50,12 +49,10 @@ vi.mock('@/api', async (original) => {
     useMutation: () => ({ run: vi.fn() }),
   }
 })
-// The print dialog is the browser's; what the thread hands it is what these tests read.
 const printing = vi.hoisted(() => ({
   printMessages: vi.fn<(subject: string, messages: readonly PrintedMessage[]) => void>(),
 }))
 vi.mock('@/apps/mail/utils/printMail', () => printing)
-// The print chord is ⌘P on a Mac and Ctrl+P elsewhere.
 const platform = vi.hoisted(() => ({ mac: false }))
 vi.mock('@/apps/mail/utils', async (original) => ({
   ...(await original<typeof import('@/apps/mail/utils')>()),
@@ -63,8 +60,10 @@ vi.mock('@/apps/mail/utils', async (original) => ({
     return platform.mac
   },
 }))
-// The reader's own addresses: their own mail is never held back.
 const own = vi.hoisted(() => ({ identities: new Array<{ email: string }>() }))
+const folders = await vi.hoisted(async () =>
+  (await import('vue')).reactive({ ids: {}, landed: true }),
+)
 vi.mock('@/apps/mail/stores/user', () => ({
   userStore: () => ({ globalScreenedAddresses: { data: [] } }),
 }))
@@ -74,7 +73,8 @@ vi.mock('@/apps/mail/utils/accountScope', () => ({
     account: ref({}),
     identities: ref({ data: own.identities }),
     screenedAddresses: ref({ data: [] }),
-    mailboxIds: ref({}),
+    mailboxIds: computed(() => (folders.landed ? folders.ids : {})),
+    mailboxes: computed(() => ({ data: folders.landed ? [] : undefined })),
   }),
 }))
 vi.mock('@/apps/mail/utils/composables', () => ({
@@ -109,9 +109,10 @@ afterEach(() => {
   threadReads.length = 0
   platform.mac = false
   own.identities = []
+  folders.ids = {}
+  folders.landed = true
 })
 
-// A message as the list and get_thread hand it over: on its own thread, from Bob, unless told.
 const mail = (name: string, fields: Partial<Mail> = {}) => ({
   id: name,
   name,
@@ -128,13 +129,14 @@ const mail = (name: string, fields: Partial<Mail> = {}) => ({
   ...fields,
 })
 
-// The pane's real setup and fetch lifecycle without its markup, which would bring every mail control
-// along: `draw` renders it as its owner does, under a router at `path`.
 const mount = async (draw: (reader: Component) => VNode, path = '/') => {
   window.__ = (text: string) => text
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/:pathMatch(.*)*', name: 'mail-thread', component: { render: () => null } }],
+    routes: [
+      { path: '/mailbox/:mailbox', name: 'mail-mailbox', component: { render: () => null } },
+      { path: '/:pathMatch(.*)*', name: 'mail-thread', component: { render: () => null } },
+    ],
   })
   await router.push(path)
   const Reader = { ...MailThread, render: () => null }
@@ -186,10 +188,59 @@ it('names a directly fetched conversation after async arrival and when the reuse
   expect(document.title).toBe('Mail')
 })
 
+it('opens a thread from Spam whose mail was filed there without the junk mark', async () => {
+  folders.ids = { junk: 'spam', trash: 'bin' }
+  query.current = reactive({ data: undefined, status: 'pending', refetch: async () => {} })
+  const router = await mount((reader) =>
+    h(reader, {
+      mailbox: 'spam',
+      threadID: 'one',
+      threads: [],
+      marksSeen: false,
+      messages: [
+        mail('one', {
+          subject: 'You have won',
+          junk: 0,
+          mailboxes: [fromPartial({ mailbox_id: 'spam' })],
+        }),
+      ],
+    }),
+  )
+  applyRouteMeta({ ...router.currentRoute.value, meta: { title: 'Mail' } })
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(router.currentRoute.value.name).toBe('mail-thread')
+  expect(document.title).toBe('You have won | Mail')
+})
+
+it('opens a thread from Spam when the folders land after the pane has mounted', async () => {
+  folders.ids = { junk: 'spam', trash: 'bin' }
+  folders.landed = false
+  query.current = reactive({ data: undefined, status: 'pending', refetch: async () => {} })
+  const router = await mount((reader) =>
+    h(reader, {
+      mailbox: 'spam',
+      threadID: 'one',
+      threads: [],
+      marksSeen: false,
+      messages: [
+        mail('one', {
+          subject: 'You have won',
+          junk: 1,
+          mailboxes: [fromPartial({ mailbox_id: 'spam' })],
+        }),
+      ],
+    }),
+  )
+  applyRouteMeta({ ...router.currentRoute.value, meta: { title: 'Mail' } })
+  await new Promise((resolve) => setTimeout(resolve))
+  folders.landed = true
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(router.currentRoute.value.name).toBe('mail-thread')
+  expect(document.title).toBe('You have won | Mail')
+})
+
 describe('a thread the list may not hold', () => {
-  // Vue's PatchFlags.PROPS: the vnode's props named in its dynamic list may change.
   const PROPS_CHANGED = 8
-  // The pane as a list mounts it: the open thread's row, if the list has one, comes with the list.
   const list = reactive<{ threadID: string; loading: boolean; messages?: Partial<Mail>[] }>({
     threadID: 'one',
     loading: true,
@@ -200,10 +251,6 @@ describe('a thread the list may not hold', () => {
     list.loading = start.loading
     list.messages = start.messages
     query.current = reactive({ data: undefined, status: 'pending', refetch: async () => {} })
-    // Rendered as a compiled template renders it (MailboxView's): only its changed props, set one by
-    // one in the order they are written there. Plain `h()` would not do: on a full diff Vue sets
-    // Boolean props such as `threadsLoading` last, after `messages`, which hides that order, and
-    // these tests would pass without the pane waiting for its props to settle.
     await mount(
       (reader) => (
         openBlock(),
@@ -308,7 +355,6 @@ describe('printing the conversation', () => {
     await nextTick()
     await nextTick()
   }
-  // Says whether the browser was kept from printing the page itself.
   const press = (init: KeyboardEventInit) => {
     const event = new KeyboardEvent('keydown', { key: 'p', cancelable: true, ...init })
     window.dispatchEvent(event)
@@ -341,7 +387,6 @@ describe('printing the conversation', () => {
     await open()
     const sent = conversation[1]
 
-    // Delivered: the server leads with the copy in the Inbox, the Sent one hanging off it.
     query.current.data = [
       conversation[0],
       { ...sent, id: 'delivered', name: 'delivered', seen: 0, duplicates: [fromPartial(sent)] },
@@ -371,7 +416,6 @@ describe('printing the conversation', () => {
     expect(printedMessages()?.map((message) => message.blockRemote)).toEqual([true, false])
   })
 
-  // Chrome sends a keydown with no key when it autofills a field.
   it('passes over a keydown with no key, and still prints on the next Ctrl+P', async () => {
     await open()
     const errors: unknown[] = []
@@ -394,7 +438,6 @@ describe('printing the conversation', () => {
     expect(printing.printMessages).not.toHaveBeenCalled()
   })
 
-  // A dialog or the attachment viewer over the thread is what the reader is looking at.
   it('leaves Ctrl+P to the browser while a dialog is open over the thread', async () => {
     await open()
     const dialog = document.createElement('div')

@@ -7,21 +7,25 @@ import { useChangeSync } from '@/apps/mail/composables/useChangeSync'
 const server = vi.hoisted<{
   syncs: number
   failing: boolean
+  hanging: boolean
   found: { new_mail_in: string[]; changed: boolean; failed: boolean }
-  // What happens on this side while the ask is out.
   meanwhile?: () => void
 }>(() => ({
   syncs: 0,
   failing: false,
+  hanging: false,
   found: { new_mail_in: [], changed: false, failed: false },
 }))
 
-// The server's side: what a fetch of changes found, and how often it was asked.
 vi.mock('@/api', () => ({
   api: { mail: { changes: { sync: 'mail.sync_changes' } } },
   client: {
-    mutation: async () => {
+    mutation: async (_ref: unknown, _input: unknown, options?: { signal?: AbortSignal }) => {
       server.syncs += 1
+      if (server.hanging)
+        return new Promise((_, reject) =>
+          options?.signal?.addEventListener('abort', () => reject(new Error('Aborted'))),
+        )
       await Promise.resolve()
       server.meanwhile?.()
       if (server.failing) throw new Error('Internal Server Error')
@@ -38,9 +42,7 @@ const fakeSocket = () => {
   const socket = {
     connected: true,
     disconnected: false,
-    // Still meant to be up: socket.io brings it back by itself whenever the manager reconnects.
     active: true,
-    // Its CONNECT went out and waits for the server's answer.
     awaitingConnect: false,
     sentConnectTwice: false,
     connect: vi.fn(() => {
@@ -57,9 +59,6 @@ const fakeSocket = () => {
   return socket
 }
 
-// This side closes the connection (a ping timeout after a laptop sleep). A second later the
-// manager is back, says so, and the socket sends its CONNECT. A second CONNECT before the answer
-// makes the server drop the connection, and it all starts again.
 const dropFromThisSide = (socket: ReturnType<typeof fakeSocket>) => {
   socket.connected = false
   socket.disconnected = true
@@ -87,6 +86,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   server.syncs = 0
   server.failing = false
+  server.hanging = false
   serverUnavailable = false
   server.found = { new_mail_in: [], changed: false, failed: false }
   server.meanwhile = undefined
@@ -176,7 +176,6 @@ describe('useChangeSync keeps the lists up with the mail server', () => {
   })
 
   it('hands it on too when the socket came up only while the ask was out', async () => {
-    // The server may have announced it before this tab's socket joined.
     server.found = { new_mail_in: ['inbox'], changed: false, failed: false }
     const socket = start()
     await vi.advanceTimersByTimeAsync(0)
@@ -208,11 +207,9 @@ describe('useChangeSync keeps the lists up with the mail server', () => {
     await vi.advanceTimersByTimeAsync(5 * 60_000)
     const inFirstFiveMinutes = server.syncs
 
-    // Looking again does not bring the next ask forward while they fail.
     document.dispatchEvent(new Event('visibilitychange'))
     await vi.advanceTimersByTimeAsync(5 * 60_000)
 
-    // Every 15 s would be 20 asks in each five minutes.
     expect(inFirstFiveMinutes).toBeLessThan(10)
     expect(server.syncs - inFirstFiveMinutes).toBeGreaterThan(0)
     expect(server.syncs - inFirstFiveMinutes).toBeLessThan(inFirstFiveMinutes)
@@ -228,7 +225,6 @@ describe('useChangeSync keeps the lists up with the mail server', () => {
     await vi.advanceTimersByTimeAsync(5 * 60_000)
 
     expect(newMail).toHaveBeenCalledWith(['inbox'])
-    // Every 15 s would be 20 asks in five minutes.
     expect(server.syncs).toBeLessThan(10)
   })
 
@@ -245,6 +241,17 @@ describe('useChangeSync keeps the lists up with the mail server', () => {
     await vi.advanceTimersByTimeAsync(45_000)
 
     expect(server.syncs - answered).toBe(3)
+  })
+
+  it('gives up an ask that never answers, and asks again', async () => {
+    server.hanging = true
+    start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(server.syncs).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+
+    expect(server.syncs).toBeGreaterThan(1)
   })
 
   it('stops asking once the mail server is shown as unavailable', async () => {

@@ -69,7 +69,6 @@ class Deck(TypedDict):
     node: str
     is_composite: bool | Literal[0, 1]
     theme: str | None
-    # a converted deck's answer has none: its rows aren't its slides (Q20')
     slides: NotRequired[list[Slide]]
     references: NotRequired[list[ReferenceAnswer]]
     is_converted: NotRequired[bool]
@@ -180,13 +179,9 @@ class PresentationSlides(TypedDict):
 MODES: tuple[Literal["replace", "append"], ...] = ("replace", "append")
 WRITE_REFUSALS = (agent.SlidesRefused, agent.WriteRefused, agent.WriteBusy)
 
-# As in Drive's handlers, a body field is annotated to take anything and checked in the handler: a narrow
-# annotation refuses a wrong type before the handler runs, with no message
 Given = str | int | float | bool | list | dict | None
-# Each write takes the site's one converter, and a replace keeps a version, so a loop gone wrong stops here
 WRITES_A_MINUTE = 30
 write_limit = rate_limit(limit=WRITES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
-# A read takes the converter's turn too, so one user's reads take at most a turn a second
 READS_A_MINUTE = 60
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
@@ -276,7 +271,6 @@ def unknown() -> None:
 
 
 SLIDES_ERRORS = (
-    # A field that is missing or wrong, which `refusing` answers as Drive does
     drive.DriveError,
     frappe.RateLimitExceededError,
     drive.DriveNotFound,
@@ -285,7 +279,6 @@ SLIDES_ERRORS = (
     drive.DriveLinkExpired,
     *WRITE_REFUSALS,
 )
-# A picture a write copies under the presentation counts against the Drive's room
 WRITE_ERRORS = (*SLIDES_ERRORS, drive.DriveOverQuota, drive.DriveStorageUnmeasured)
 
 ROUTES = (

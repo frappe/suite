@@ -49,7 +49,6 @@ it('draws a column resized below the default width at that width', () => {
 it('keeps the other columns at the default width while one is being resized', async () => {
   const view = new WriterTableView(tableWithWidth(null), 25)
   const firstColumn = requireTestElement(view.colgroup.firstElementChild, HTMLElement)
-  // What the resize plugin writes during a drag, measuring the other column by its drag limit
   firstColumn.style.width = '70px'
   view.table.style.minWidth = '95px'
   await vi.waitFor(() => expect(view.table.style.minWidth).toBe(`${70 + DEFAULT_COLUMN_WIDTH}px`))

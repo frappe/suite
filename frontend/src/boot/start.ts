@@ -1,4 +1,3 @@
-/** Fetch the session's boot values before any app module can make a request. */
 export async function loadDevBoot(): Promise<void> {
   const response = await fetch('/api/method/suite.www.suite.get_boot_data', {
     credentials: 'same-origin',
@@ -16,7 +15,6 @@ export async function loadDevBoot(): Promise<void> {
   )
     throw new Error('Suite boot data has no CSRF token')
   const { desk_theme, ...boot } = message
-  // What the server-rendered page carries as `data-theme-mode`.
   if (typeof desk_theme === 'string')
     document.documentElement.dataset.themeMode = desk_theme.toLowerCase()
   Object.assign(window, boot)

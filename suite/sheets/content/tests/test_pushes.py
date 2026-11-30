@@ -71,7 +71,6 @@ class TestPushes(IntegrationTestCase):
 
     def setUp(self):
         super().setUp()
-        # Always on, so a site that predates it is switched on here and stays on
         if log.mode(sheets_content.APP) != "on":
             sheets_content.turn_on()
             frappe.db.commit()
@@ -129,7 +128,6 @@ class TestPushes(IntegrationTestCase):
         node = self.new_sheet()
 
         def first_edit(doc: pycrdt.Doc) -> None:
-            # What the glue writes for a new sheet and a cell typed in B2 (collab/schema.ts)
             doc.get("meta", type=pycrdt.Map)["schemaVersion"] = 1
             doc.get("sheets", type=pycrdt.Array).append("s1x7p2q9")
             doc.get("sheetMeta", type=pycrdt.Map)["s1x7p2q9"] = {"name": "Sheet1"}

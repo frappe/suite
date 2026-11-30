@@ -4,7 +4,6 @@ import type * as yjs from 'yjs'
 
 import { fakeServer, fakeTime, idle, join } from './test-support'
 
-// An editor whose readable copy is its text in one paragraph
 const rendering = {
   app: 'test',
   schemaVersion: 1,

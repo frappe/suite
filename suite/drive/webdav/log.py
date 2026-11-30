@@ -17,8 +17,6 @@ from werkzeug.wrappers import Request, Response
 
 LOGGER_MODULE = "suite.drive.webdav"
 DEFAULT_LEVEL = logging.INFO
-# one reason's worth of a log line. Two writers can reach the field, so the
-# ceiling on the whole of it is twice this.
 NOTE_LIMIT = 200
 
 LEVELS = {
@@ -28,7 +26,6 @@ LEVELS = {
     "debug": logging.DEBUG,
 }
 
-# headers worth having when debugging a client; Authorization deliberately absent
 DEBUG_HEADERS = (
     "User-Agent",
     "Depth",

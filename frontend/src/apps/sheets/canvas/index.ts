@@ -1,20 +1,3 @@
-// The spreadsheet grid on a <canvas>: creates the canvas modules, wires them
-// together, and returns the API SheetEditor drives (types.ts).
-//
-// It reads cells through a CellProvider and reports through a GridHost (the
-// two ports in types.ts). View state (sizes, scroll, freeze, hides, zoom,
-// selection) lives in the ViewModel (core/view-model.ts).
-//
-// What lives where:
-//   geometry.ts      cell ↔ pixel maths        viewport.ts   scroll, canvas size
-//   renderer.ts      painting (painters/)      render-loop.ts  when to paint
-//   selection.ts     selection logic           marching-ants.ts  cut/copy border
-//   autofit.ts       fit-to-content sizes      overlay.ts    the editor textarea
-//   grid-actions.ts  helpers the input modules share
-//   input/           hit testing, mouse, drags, fill handle, keyboard,
-//                    in-cell editor, formula range picking and autocomplete,
-//                    the hidden textarea that holds focus (text-sink.ts)
-
 import { createViewModel, DEFAULT_ROW_H } from '../core/view-model.js'
 import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import { createAutofit, type PendingWrites } from './autofit.js'
@@ -22,6 +5,7 @@ import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
 import { createGeometry } from './geometry.js'
 import { createGridActions } from './grid-actions.js'
 import { createAutocomplete } from './input/autocomplete.js'
+import { resizeSpan } from './input/drag.js'
 import { createEditor } from './input/editor.js'
 import { createHitTester } from './input/hit-test.js'
 import { createKeyboard, type Keyboard } from './input/keyboard.js'
@@ -49,17 +33,11 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
   const host = opts.host ?? {}
   const canEdit = (): boolean => (host.canEdit ? host.canEdit() : true)
   const ctx = canvas.getContext('2d')
-  // A <canvas> only takes focus with a tabindex. Without it canvas.focus() is
-  // a no-op and the grid's keydown handler (typing, Delete, arrows) never runs.
   canvas.setAttribute('tabindex', '0')
   const parent = canvas.parentElement
   if (!ctx || !parent)
     throw new Error('createGrid: the canvas needs a 2d context and a parent element')
 
-  // ── Values ───────────────────────────────────────────────────────────────
-  // Eager mode reads the grid's own `data` cache, filled by the host. Lazy
-  // mode asks the provider per visible cell, so load cost doesn't grow with
-  // the sheet. Everything reads through getValue / cellIds.
   const data: { [id: string]: CellValue } = {}
   let lazy = !!opts.lazyValues && typeof cells.getDisplay === 'function'
   const getValue = (id: string): CellValue =>
@@ -67,7 +45,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
   const cellIds = (): string[] =>
     lazy ? (cells.getCellIds ? cells.getCellIds() : []) : Object.keys(data)
 
-  // ── View state and the modules over it ───────────────────────────────────
   const vm = createViewModel()
   const geo = createGeometry(vm)
   const vp = createViewport({
@@ -86,14 +63,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     totalCols: () => vm.totalCols,
     state: vm.sel,
   })
-  // Re-size the backing store when the pixel ratio changes (moving to
-  // another monitor, browser zoom), or the grid paints blurry.
   const stopWatchingRatio = watchPixelRatio(() => {
     applyCanvasSize()
     render()
   })
-  // Colours are read from the theme's tokens at paint time, so a theme
-  // switch (command menu, shortcut, settings) needs a repaint to show.
   const stopWatchingTheme = watchTheme(() => scheduleRender())
   const renderer = createRenderer(ctx, geo)
   const overlay = createOverlay(parent)
@@ -121,11 +94,8 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     render: () => render(),
   })
 
-  // ── Input ────────────────────────────────────────────────────────────────
-  // Created later (they need the editor), but referenced by it.
   let mouse: Mouse | null = null
   let keys: Keyboard | null = null
-  // Columns resized by the drag in progress; their wrapped rows refit on release.
   const resizedCols = new Set<number>()
 
   const pick = createRangePicker({
@@ -146,7 +116,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     render: () => render(),
   })
-  // Every selection move drops a leftover pick highlight.
   act.onMove(() => pick.dismissHighlight())
   const ac = createAutocomplete({
     parent,
@@ -167,8 +136,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     picker: pick,
     autocomplete: ac,
     activeCell: () => S.anchor,
-    // The box and format the cell painter draws the cell's text with
-    // (cell-text-box.ts), so the editor opens on top of it.
     cellRect: (r, c) => cellBox(r, c, cells.getMergeInfo?.(cellId(r, c)), geo),
     formatAt: (r, c) => {
       const id = cellId(r, c)
@@ -197,8 +164,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     focusGrid: () => canvas.focus(),
     render: () => render(),
   })
-  // Holds the grid's focus so IME / symbol-picker text arrives (text-sink.ts).
-  // After the overlay, so the editor stays the wrapper's first textarea.
   const sink = createTextSink({
     parent,
     canvas,
@@ -213,8 +178,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
   const hits = createHitTester({
     geo,
     getZoom: () => vm.zoom,
-    // The fill handle sits on the selection's far corner, widened to a
-    // merge so it matches where the painter draws the dot. None while editing.
     fillCorner: () => {
       if (editor.isOpen()) return null
       let { r1, c1 } = S.range()
@@ -227,7 +190,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
   })
 
-  // ── Paint ────────────────────────────────────────────────────────────────
   let filterRect: CellBlock | null = null
   let diffCells: { [sheet: string]: { [id: string]: boolean } } | null = null
   let diffSheet: string | null = null
@@ -255,7 +217,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     })
     scrollbars.layout()
   })
-  // Declarations, so code above can call them before this line runs.
   function render(): void {
     loop.render()
   }
@@ -263,17 +224,12 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     loop.scheduleRender()
   }
 
-  // The one way scroll changes (wheel, scrollbars): clamp, re-pin the
-  // editor, repaint.
   function scrollTo(x: number, y: number): void {
     vp.scrollTo(x, y)
     editor.reposition()
     render()
   }
 
-  // Every size change (viewport, zoom, widths, heights, freeze, hides, pixel
-  // ratio) ends here. It can re-clamp scroll and move every cell, so the
-  // open editor is re-pinned too.
   function applyCanvasSize(): void {
     const size = vp.layout()
     canvas.width = size.backingW
@@ -283,15 +239,12 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     editor.reposition()
   }
 
-  // A view-state change that moves cells: re-layout, then paint now or on
-  // the next frame.
   function relayout(now = true): void {
     applyCanvasSize()
     if (now) render()
     else scheduleRender()
   }
 
-  // ── Mouse and keyboard ───────────────────────────────────────────────────
   mouse = createMouse({
     canvas,
     geo,
@@ -322,7 +275,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       }
       applyCanvasSize()
     },
-    // A row dragged to a height keeps it: it no longer fits its text.
     setRowHeights: (rows, h) => {
       for (const r of rows) {
         vm.setRowHeight(r, h)
@@ -330,7 +282,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       }
       applyCanvasSize()
     },
-    // Before the host records the resize, so the refitted rows ride its undo step.
     onResizeEnd: () => {
       refitForCols(resizedCols)
       resizedCols.clear()
@@ -371,24 +322,25 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     render: () => render(),
   })
 
-  // ── Public API ───────────────────────────────────────────────────────────
-
   function autoFitCol(c: number): void {
     vm.setColWidth(c, fit.fitColWidth(c))
     refitForCols(new Set([c]))
     relayout()
   }
-  // "Fit to data": the row fits its contents again, now and after later edits.
   function autoFitRow(r: number): void {
-    vm.setRowManual(r, false)
-    vm.setRowHeight(r, fit.fitRowHeight(r))
+    const range = S.range()
+    const inBlock = S.mode === 'row' && r >= range.r0 && r <= range.r1
+    const [lo, hi] = resizeSpan(r, inBlock, S.mode === 'all', range.r0, range.r1, vm.totalRows)
+    const fits = (row: number) => row >= lo && row <= hi
+    const measured = fit.measureRows(fits)
+    const sized = [...Object.keys(vm.rowH).map(Number), ...vm.manualRows].filter(fits)
+    for (const row of new Set([r, ...measured.keys(), ...sized])) {
+      vm.setRowManual(row, false)
+      vm.setRowHeight(row, measured.get(row)?.height ?? DEFAULT_ROW_H)
+    }
     relayout()
   }
 
-  // Rows fit their wrapped or multi-line text unless sized by hand, as in
-  // Google Sheets (rule in row-refit.ts). Refits every row `match` accepts,
-  // in one pass over the cells, with `writes` measured in place of what their
-  // cells show; returns the height change.
   function refitWhere(
     match: (r: number) => boolean,
     writes?: PendingWrites,
@@ -402,14 +354,11 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     relayout()
     return change
   }
-  // Rows whose wrapped text reflows when these columns change width.
   function refitForCols(cols: ReadonlySet<number>): void {
     const rows = new Set(fit.wrappedRows(cols))
     if (rows.size) refitWhere((r) => rows.has(r))
   }
 
-  // Eager mode only: keep the `data` cache current. Lazy mode reads the
-  // provider, which the host already updated, so it just repaints.
   function store(id: string, value: CellValue): void {
     if (lazy) return
     if (isEmpty(value)) delete data[id]
@@ -418,8 +367,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
 
   return {
     resize(w, h) {
-      // The canvas is capped to the sheet's extent; past the last row or
-      // column the wrapper's own background shows (as in Google Sheets).
       vp.setViewportSize(w, h)
       relayout()
     },
@@ -441,7 +388,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     isEditingFormula: () => editor.isOpen() && editor.value().startsWith('='),
     isEditing: () => editor.isOpen(),
     getSelection: () => S.range(),
-    // An open editor follows (another tab's row insert moves the selection).
     setSelection(range) {
       act.setSelRange(range)
       editor.reposition()
@@ -485,7 +431,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
 
     setFreeze(rows, cols) {
-      // Freezing resets scroll, which moves every cell.
       vm.setFreeze(rows, cols)
       vp.clampScroll()
       editor.reposition()
@@ -506,9 +451,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     getHiddenRows: () => new Set(vm.hiddenRows),
     getHiddenCols: () => new Set(vm.hiddenCols),
 
-    // Rects for DOM overlays (filter chevrons, pivot button, popovers,
-    // remote cursors): canvas-local CSS px, zoom applied. Callers must not
-    // multiply by zoom again.
     getColumnHeaderRects() {
       const z = vm.zoom
       const rects: { c: number; x: number; width: number }[] = []
@@ -527,13 +469,11 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       const z = vm.zoom
       return { x: geo.colX(c) * z, y: geo.rowY(r) * z, width: geo.cw(c) * z, height: geo.rh(r) * z }
     },
-    // Cached by the last layout, so reading it doesn't force a reflow.
     getViewportSize: () => ({ w: vp.viewportW, h: vp.viewportH }),
     onRender: loop.onRender,
 
     setMarchingAnts: (rect) => ants.set(rect),
     setFilterRange(rect) {
-      // The editor sets it after every paint; only a change needs another one.
       const same = (a: CellBlock | null, b: CellBlock | null) =>
         a === b || (!!a && !!b && a.r0 === b.r0 && a.c0 === b.c0 && a.r1 === b.r1 && a.c1 === b.c1)
       if (same(filterRect, rect)) return
@@ -554,8 +494,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     refitRows(r0, r1) {
       refitWhere((r) => r >= r0 && r <= r1)
     },
-    // Called by the host on every write (typed commit, paste, fill, clear, AI).
-    // The height change rides the write's undo op.
     refitRowsFor(writes) {
       const rows = new Set<number>()
       for (const id of Object.keys(writes)) {
@@ -575,7 +513,6 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     getTotalRows: () => vm.totalRows,
     getTotalCols: () => vm.totalCols,
-    // Close enough to the last row that "add more rows" is worth showing.
     isNearBottom(threshold = 10) {
       const r0 = geo.firstVisRow()
       return geo.lastVisRow(r0, vp.cssH) >= vm.totalRows - 1 - threshold

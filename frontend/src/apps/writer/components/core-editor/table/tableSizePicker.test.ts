@@ -5,7 +5,6 @@ import { writerSchema } from '@/apps/writer/schema'
 
 import { closeTableSizePicker, openTableSizePicker } from './tableSizePicker'
 
-// The test build of frappe-ui has no Popover; this one shows its content in place
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   const Popover = defineComponent(
@@ -26,7 +25,6 @@ afterEach(() => {
 it('inserts a table of the size picked on the grid, with a header row', async () => {
   const element = document.body.appendChild(document.createElement('div'))
   editor = new Editor({ element, extensions: writerSchema(), content: '<p>Intro</p>' })
-  // jsdom has no layout
   vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 16 })
   openTableSizePicker(editor)
 

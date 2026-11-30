@@ -28,7 +28,6 @@ declare module '@tiptap/core' {
   }
 }
 
-// Tabs are always direct children of the doc
 export const tabsIn = (doc: PMNode): TabMatch[] => {
   const tabs: TabMatch[] = []
   doc.forEach((node, offset) => {
@@ -40,13 +39,9 @@ export const tabsIn = (doc: PMNode): TabMatch[] => {
 export const findTab = (doc: PMNode, id: string): TabMatch | null =>
   tabsIn(doc).find((tab) => tab.node.attrs.id === id) || null
 
-// Content outside any tab node shows as the first tab, so creating a tab only
-// appends one and never moves content someone else may be typing in
 export const FIRST_TAB_ID = 'main'
-// HTML is read back as real tabs, so the copy must not claim the first tab's id
 const FIRST_TAB_HTML_ID = 'first-tab'
 const FIRST_TAB_LABEL = 'firstTabLabel'
-// The stored label of a tab nobody has named; it shows a name from its content
 const UNNAMED_TAB = 'Untitled'
 const LONGEST_TAB_NAME = 30
 
@@ -54,7 +49,6 @@ function hasText(block: PMNode, typeName: string) {
   return block.type.name === typeName && !!block.textContent.trim()
 }
 
-/** The first heading of a tab, or else its first line of text. */
 function nameFromContent(blocks: readonly PMNode[]): string {
   const block =
     blocks.find((candidate) => hasText(candidate, 'heading')) ??
@@ -64,7 +58,6 @@ function nameFromContent(blocks: readonly PMNode[]): string {
   return text.length > LONGEST_TAB_NAME ? `${text.slice(0, LONGEST_TAB_NAME).trimEnd()}…` : text
 }
 
-/** The first tab's label a document's Yjs state keeps, if it was renamed. */
 export function storedFirstTabLabel(ydoc: Doc): string | null {
   const label: unknown = ydoc.getMap('meta').get(FIRST_TAB_LABEL)
   return typeof label === 'string' ? label : null
@@ -110,17 +103,12 @@ export function tabIdAt(doc: PMNode, pos: number): string {
   return block.attrs.id
 }
 
-// Tabs are ordered by attribute, not by position: moving a node is a delete
-// plus an insert, which Yjs cannot merge as a move
 export const orderedTabs = (doc: PMNode): TabMatch[] =>
   tabsIn(doc)
     .map((tab, index) => ({ tab, index, order: tab.node.attrs.order ?? index }))
     .sort((a, b) => a.order - b.order || a.index - b.index)
     .map(({ tab }) => tab)
 
-// Document order is no longer tab order, so serialise the tab slots in display
-// order. The first tab is written as a tab of its own whenever its label or
-// other tabs would otherwise be lost from the HTML
 export function orderedHTML(doc: PMNode, firstLabel: string | null): string {
   const ordered = orderedTabs(doc)
   const blocks = firstTabBlocks(doc).map(({ node }) => node)
@@ -144,7 +132,6 @@ export function orderedHTML(doc: PMNode, firstLabel: string | null): string {
   return wrapper.innerHTML
 }
 
-/** The HTML of the open tab, or of the whole document when no tab is open. */
 export const currentTabHTML = (editor: Editor): string => {
   const { state } = editor
   const activeTabId = editor.storage.tab?.activeTabId
@@ -227,15 +214,12 @@ export const TabsExtension = TabNode.extend({
           if (added.length <= duplicateTabIds(state.doc).length) return true
 
           console.error('Rejected transaction: duplicate tab ids', added, tr)
-          // Yjs owns the doc; rejecting its sync would desync the editor
           return !!tr.getMeta(ySyncPluginKey)
         },
       }),
     ]
   },
 
-  // `create` fires a tick late, so patch the serialiser before anything can
-  // call it
   onBeforeCreate() {
     this.editor.getHTML = () => {
       const { state } = this.editor
@@ -253,8 +237,6 @@ export const TabsExtension = TabNode.extend({
       this.storage.stopAnnouncing = () => meta.unobserve(announceRename)
     }
 
-    // The tab the URL names wins: a picked tab writes its id there, so they differ only when the
-    // editor chose a default, such as the first tab of an empty editor before its document loads
     const selectFirstTab = () => {
       const tabs = listTabs(this.editor).map((tab) => tab.id)
       const linked = window.location.hash.slice(1)
@@ -266,7 +248,6 @@ export const TabsExtension = TabNode.extend({
     }
 
     selectFirstTab()
-    // BROKEN: somehow stop constant re-firing of this
     this.editor.on('update', selectFirstTab)
   },
 
@@ -464,7 +445,6 @@ export const TabsExtension = TabNode.extend({
         return true
       },
       Backspace: () => {
-        // prevent clearing of document when tab is empty
         const { $to } = this.editor.state.selection
         if ($to.parent.type.name === 'tab' && $to.parent.content.size == 2) return true
       },

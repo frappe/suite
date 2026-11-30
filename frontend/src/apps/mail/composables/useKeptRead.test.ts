@@ -21,7 +21,6 @@ const setUp = () => {
   return { filter, folder, ...kept }
 }
 
-// The server's answers: unread mail, newest first.
 const before = [row('c', '2026-10-03'), row('b', '2026-10-02'), row('a', '2026-10-01')]
 const bRead = [row('c', '2026-10-03'), row('b', '2026-10-02', 1), row('a', '2026-10-01')]
 const withoutB = [row('c', '2026-10-03'), row('a', '2026-10-01')]
@@ -61,10 +60,8 @@ describe('read in a list filtered to unread mail', () => {
   it('is let go when made unread, and kept as read again when read again', () => {
     const { keep, withKept } = setUp()
     keep(bRead)
-    // Marked unread: the server lists it again, unread.
     keep(before)
     expect(withKept(before)[1].seen).toBe(0)
-    // Read again, then gone from the server's answer: it comes back read.
     keep(bRead)
     expect(withKept(withoutB)[1].seen).toBe(1)
   })
@@ -100,7 +97,6 @@ describe('read in a list filtered to unread mail', () => {
     const { keep, release, withKept } = setUp()
     keep(bRead)
     release(['b'])
-    // The list rebuilds before the server stops listing it: it is not held again.
     keep(bRead)
     expect(ids(withKept(withoutB))).toEqual(['c', 'a'])
   })
@@ -109,7 +105,6 @@ describe('read in a list filtered to unread mail', () => {
     const { keep, release, withKept } = setUp()
     keep(bRead)
     release(['b'])
-    // A new reply brings it back, unread; read again, it stays when the server stops listing it.
     keep(before)
     keep(bRead)
     expect(ids(withKept(withoutB))).toEqual(['c', 'b', 'a'])

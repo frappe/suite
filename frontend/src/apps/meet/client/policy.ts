@@ -67,7 +67,6 @@ const effects = {
   set_default_invite_room: { invalidates: ['default_invite_room'] },
 } as const
 
-// Tokens and connection details establish a protocol session; ordinary readers do not consume them.
 export const registration: OwnerRegistration = {
   policy<I, O>(reference: Operation<I, O>) {
     if (reference.kind === 'query')

@@ -16,7 +16,6 @@ import SheetSidePanel from './SheetSidePanel.vue'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
-// Plain stand-ins: a Button is a <button>, and a Textarea a <textarea> that takes the focus
 vi.mock('frappe-ui', async (importOriginal) => {
   const vue = await import('vue')
   const Button = vue.defineComponent({
@@ -64,7 +63,6 @@ vi.mock('frappe-ui', async (importOriginal) => {
   }
 })
 
-// A signed-in writer, unless a test makes them a guest
 const signedIn = await vi.hoisted(async () => (await import('vue')).ref(true))
 vi.mock('@/platform/session', async (importOriginal) => {
   const { computed } = await import('vue')
@@ -78,11 +76,9 @@ vi.mock('@/platform/session', async (importOriginal) => {
   }
 })
 
-// Who can't open the spreadsheet, and who of them are blocked from it, as Drive's people lookup says
 interface People {
   locked: string[]
   blocked: string[]
-  /** What the `@` menu asked the people route. */
   searches: object[]
 }
 const people = vi.hoisted((): People => ({ locked: [], blocked: [], searches: [] }))
@@ -125,7 +121,6 @@ const NAMES = new Map([
   ['ben@x.com', 'Ben Roy'],
 ])
 
-// What the writer was told and asked; `isYes` is their reply to a question
 interface Told {
   successes: string[]
   warnings: string[]
@@ -154,7 +149,6 @@ vi.mock('@/platform/feedback', async (importOriginal) => ({
   },
 }))
 
-// jsdom has no layout; the boxes scroll themselves into view
 Element.prototype.scrollIntoView = () => {}
 
 let cleanup: (() => void) | undefined
@@ -201,9 +195,7 @@ function thread(name: string, anchor: string, content: string): DocumentThread {
   }
 }
 
-/** Drive as the spreadsheet's comments see it, holding `threads`. */
 function driveHolding(threads: DocumentThread[], canShare: boolean) {
-  // As Drive: a resend under the same client id answers with the first post; no id, no check
   const posted = new Map<string, string>()
   const create = vi.fn(async (anchor: string, text: string, _name?: string, clientId?: string) => {
     const earlier = clientId && posted.get(clientId)
@@ -235,18 +227,11 @@ function driveHolding(threads: DocumentThread[], canShare: boolean) {
   return { session, create, list, reply, resolve }
 }
 
-/**
- * The spreadsheet's comment panel over Drive holding `threads`. `goToCell` stands in for the
- * editor: it finds only cells on the sheets listed.
- */
 interface MountOptions {
   threads?: DocumentThread[]
   canShare?: boolean
-  /** The anchor a draft is already started on, as the editor's Comment does. */
   startOn?: string | null
-  /** Which of the two the panel shows. */
   panel?: DocumentPanel
-  /** The version the surface shows in the grid. */
   previewedVersion?: DocumentVersion | null
 }
 async function mountComments({
@@ -530,7 +515,6 @@ describe('the thread list', () => {
   })
 })
 
-// What Drive does for a mention of someone who can't open the file (issue 1154)
 describe('mentioning someone who can’t open the spreadsheet', () => {
   async function post(text: string, canShare = false) {
     const mounted = await mountComments({
@@ -604,14 +588,18 @@ describe('mentioning someone who can’t open the spreadsheet', () => {
   })
 })
 
-// Guests get no picker, as in Writer (issue 1154)
 describe('the @ menu', () => {
   async function typeAt() {
     const { root } = await mountComments({
       startOn: cellAnchor({ sheet: 'Sheet1', cell: 'B2' }),
     })
-    type(root, CELL_BOX, 'Over to @arj')
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      type(root, CELL_BOX, 'Over to @arj')
+      await vi.advanceTimersByTimeAsync(300)
+    } finally {
+      vi.useRealTimers()
+    }
     await settle()
     return root
   }

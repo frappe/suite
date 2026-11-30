@@ -11,7 +11,6 @@ import DocumentHeader from './DocumentHeader.vue'
 import DocumentHeaderSkeleton from './DocumentHeaderSkeleton.vue'
 import type { DocumentSaveState } from './header'
 
-// Plain stand-ins: the test frappe-ui build has no TextInput or Badge.
 vi.mock('frappe-ui', async () => {
   const { defineComponent: define, h: render, ref: reference } = await import('vue')
   return {
@@ -31,7 +30,6 @@ vi.mock('frappe-ui', async () => {
             props.label ?? slots.icon?.() ?? slots.default?.(),
           ),
     }),
-    // An open menu, so a test picks an item without opening it first
     Dropdown: define({
       props: {
         options: {
@@ -93,7 +91,6 @@ vi.mock('@/platform/session', async (original) => {
   const actual = await original<typeof import('@/platform/session')>()
   return { ...actual, useSession: () => ({ ...actual.useSession(), status: account.status }) }
 })
-// Naming Drive's roots takes a query, so here every folder goes by its own title
 vi.mock('@/apps/drive/files/internal/locations', async (original) => ({
   ...(await original()),
   useLocationTitle: () => (node: { title: string }) => node.title,
@@ -152,7 +149,6 @@ function mount(
         slots,
       ),
   })
-  // The menu's Move to trash goes back to the folder, so the header needs a router
   app.use(
     createRouter({
       history: createMemoryHistory(),
@@ -180,13 +176,11 @@ const badges = (root: HTMLElement) =>
 const menuItems = (root: HTMLElement) =>
   [...root.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent)
 
-/** What the header shows as buttons, by name, leaving out the items inside its menu. */
 const buttons = (root: HTMLElement) =>
   [...root.querySelectorAll('header button:not([role="menuitem"])')].map(
     (el) => el.getAttribute('aria-label') ?? el.textContent,
   )
 
-/** The group that holds the title field. */
 function titleGroup(root: HTMLElement) {
   return root.querySelector('header > div:has(input[aria-label="Spreadsheet title"])')!
 }
@@ -482,7 +476,6 @@ describe('DocumentHeader', () => {
 })
 
 describe('DocumentHeaderSkeleton', () => {
-  // The classes that size or hide what comes before the title, and the text it shows.
   const BOX = /^(max-md:hidden|md:hidden|max-w-\S+|px-\S+|ps-\S+|size-\S+|text-base|truncate)$/
   function layout(header: Element, title: Element) {
     const group = header.firstElementChild!
@@ -490,7 +483,6 @@ describe('DocumentHeaderSkeleton', () => {
       child.classList.contains('contents') ? [...child.children] : [child],
     )
     const before = items.slice(0, items.indexOf(title))
-    // frappe-ui draws an icon-only Button 28 px square, which its classes do not say.
     const classes = (item: Element) =>
       item.tagName === 'BUTTON' ? [...item.classList, 'size-7'] : [...item.classList]
     const signature = (item: Element) => [
@@ -544,9 +536,7 @@ describe('DocumentHeaderSkeleton', () => {
     })
 
     expect(skeleton.before).toEqual(loaded.before)
-    // The way back then the icon, and the folder's name shows nowhere
     expect(skeleton.before.map(([, text]) => text)).toEqual(['', ''])
-    // Both titles start 8 px in: the skeleton's text, and the copy that sizes the field.
     expect(skeleton.titleStart).toBe('px-2')
     expect(loadedTitle.classList).toContain('ps-2')
   })

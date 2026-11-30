@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { rowDropHandlers, useUploadDrop } from './drop'
 
-/** A drag from outside the page carrying one file, as the browser sends it. */
 function fileDrag(type: 'dragover' | 'drop') {
   const file = new File(['x'], 'x.txt')
   const dataTransfer = {

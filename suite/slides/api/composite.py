@@ -175,21 +175,11 @@ from suite.slides import drive as slides_drive
 DOCTYPE = slides_drive.DOCTYPE
 NODE_FIELD = slides_drive.NODE_FIELD
 
-# One code for the composite plus one per reference has to fit the 20 items
-# §4.7 allows in `X-Drive-Links`. `suite/drive/_core/principals.py` owns that
-# 20; `test_composite_groups` pins this number to it so the two cannot drift.
 GROUP_LIMIT = 19
 
-# A reference id is a docname, so it fits frappe's `name` column, and the whole
-# request is a short JSON list of them. Both bounds are checked before the text
-# is parsed: `composite_group` is guest-reachable and reads the request before
-# it authorizes anything, so a malformed call must cost the site nothing.
 REFERENCE_ID_LIMIT = 140
 REQUEST_TEXT_LIMIT = 8192
 
-# The whole-deck read path's refusal, word for word. A guest-reachable route
-# that answered a different text for a name that is a composite would say which
-# names are composites (§5.4).
 REFUSED = "Presentation is not public"
 
 
@@ -205,9 +195,6 @@ def composite_manifest(name: str) -> dict:
     return {
         "presentation": docname,
         "node": node,
-        # The client's cue that a held reference list has gone stale. A save
-        # that rewrites the table mints new ids, and this moves with it. Read in
-        # the same row the point check needed, not in a second query.
         "modified": str(modified),
         "group_limit": GROUP_LIMIT,
         "reference_count": len(rows),
@@ -266,10 +253,6 @@ def _requested_references(references) -> list[str]:
     composite, so none of them can be used to ask a question about it.
     """
     if isinstance(references, str):
-        # Length first. `json.loads` answers `RecursionError` for deeply nested
-        # text, which is not a `ValueError`, so a 20 KB body of open brackets
-        # used to escape this reader as an uncaught 500 and one `Error Log` row
-        # per call, on a route that had not authorized anything yet.
         if len(references) > REQUEST_TEXT_LIMIT:
             _refuse_shape()
         try:
@@ -283,8 +266,6 @@ def _requested_references(references) -> list[str]:
         for reference in references
     ):
         _refuse_shape()
-    # Counted as supplied, before the duplicates come out. §4.7 counts header
-    # items the same way, so that filtering cannot buy a larger set.
     if len(references) > GROUP_LIMIT:
         frappe.throw(
             _("A composite group takes at most {0} references").format(GROUP_LIMIT),
@@ -314,9 +295,6 @@ def _authorized_composite(name: str) -> tuple[str, str, object]:
     is a bare `frappe.ValidationError` from `parse_link_header`, and §6.2 wants
     that refusal stated rather than turned into "you cannot read this".
     """
-    # A docname, never a filter. `frappe.db.get_value` reads a dict or a list in
-    # this position as filters, so a caller who sent one would be choosing the
-    # query rather than naming a deck, on a guest-reachable route.
     if not isinstance(name, str) or not name:
         _refuse()
     row = frappe.db.get_value(DOCTYPE, name, ["name", NODE_FIELD, "is_composite", "modified"], as_dict=True)

@@ -31,7 +31,6 @@ import ReminderMenu from '@/apps/mail/components/ReminderMenu.vue'
 import { describeReminderTime, useMinuteClock } from '@/apps/mail/utils/datetime'
 
 const { remindAt } = defineProps<{
-  // When to be reminded if nobody replies, once asked for.
   remindAt?: string
 }>()
 

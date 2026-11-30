@@ -2,7 +2,6 @@ import type { ChainedCommands, Editor } from '@tiptap/core'
 
 export interface BlockStyle {
   value: string
-  /** English; translate it where it renders */
   label: string
   icon: string
   isActive: (editor: Editor) => boolean
@@ -25,7 +24,6 @@ function block(value: string, label: string, icon: string, apply: BlockStyle['ap
   return { value, label, icon, isActive: (editor) => editor.isActive(value), apply }
 }
 
-/** The block styles the toolbar's and bubble menu's style select offer, in menu order. */
 export const BLOCK_STYLES: readonly BlockStyle[] = [
   block('paragraph', 'Text', 'lucide-pilcrow', (chain) => chain.clearNodes().setParagraph()),
   heading(1, 'Heading 1'),
@@ -41,12 +39,10 @@ export const BLOCK_STYLES: readonly BlockStyle[] = [
   block('blockquote', 'Quote', 'lucide-quote', (chain) => chain.toggleBlockquote()),
 ]
 
-/** The list styles, which the toolbar's Lists menu and the slash menu's Lists group offer. */
 export const LIST_STYLES = BLOCK_STYLES.filter((style) =>
   ['bulletList', 'orderedList', 'taskList'].includes(style.value),
 )
 
-// Containers before what they contain: a paragraph in a list reads as the list
 const PRECEDENCE = [
   'h1',
   'h2',
@@ -60,7 +56,6 @@ const PRECEDENCE = [
   'paragraph',
 ]
 
-/** The style of the block the selection starts in. */
 export function activeBlockStyle(editor: Editor): BlockStyle {
   for (const value of PRECEDENCE) {
     const style = BLOCK_STYLES.find((block) => block.value === value)
@@ -69,7 +64,6 @@ export function activeBlockStyle(editor: Editor): BlockStyle {
   return BLOCK_STYLES[0]
 }
 
-/** The inline marks the toolbar and bubble menu toggle with `toggleMark(name)`, in order. */
 export const MARKS = [
   { name: 'bold', label: 'Bold', icon: 'lucide-bold', shortcut: 'Mod-b' },
   { name: 'italic', label: 'Italic', icon: 'lucide-italic', shortcut: 'Mod-i' },
@@ -84,10 +78,6 @@ const APPLE_KEYS = new Map<string, string>([
   ['Ctrl', '⌃'],
 ])
 
-/**
- * Writes a Tiptap key binding such as `Mod-Shift-s` the way the platform shows it:
- * `⌘⇧S` on Apple devices, `Ctrl+Shift+S` elsewhere.
- */
 export function formatShortcut(keys: string, isApple = isApplePlatform()): string {
   const parts = keys.split('-').map((key) => (key.length === 1 ? key.toUpperCase() : key))
   if (isApple) return parts.map((key) => APPLE_KEYS.get(key) ?? key).join('')
@@ -98,7 +88,6 @@ function isApplePlatform() {
   return /Mac|iPhone|iPad|iPod/.test(navigator.platform)
 }
 
-/** Removes any highlight colour from the selection, or highlights it yellow. Keeps the selection. */
 export function toggleHighlight(editor: Editor): boolean {
   const chain = editor.chain().focus()
   if (editor.isActive('namedHighlight')) return chain.unsetHighlight().run()

@@ -8,10 +8,6 @@ from suite.drive.webdav.properties import compute_etag
 
 TOKEN = "urn:uuid:11111111-2222-3333-4444-555555555555"
 
-# The exact conditional litmus 0.13 formats for `complex_cond_put` and
-# `fail_complex_cond_put`, read out of the shipped `litmus/libexec/locks`
-# binary rather than guessed: one `ne_snprintf` format string with three
-# arguments, `(token, etag, etag)`, into a 200-byte stack buffer.
 LITMUS_COMPLEX = "(<%s> [%s]) (Not <DAV:no-lock> [%s])"
 LITMUS_BUFFER = 200
 
@@ -58,7 +54,6 @@ class TestIfHeaderParsing(UnitTestCase):
         self.assertTrue(first.conditions[0].negated)
         self.assertEqual(first.conditions[0].token, "DAV:no-lock")
         self.assertFalse(first.conditions[1].negated)
-        # negated tokens still count as submitted
         self.assertEqual(parse_if_header("(Not <DAV:no-lock>)").all_tokens(), {"DAV:no-lock"})
 
     def test_corrupt_headers_raise(self):
@@ -121,9 +116,7 @@ class TestIfHeaderEvaluation(UnitTestCase):
 
     def test_tagged_binding(self):
         header = f"</dav/other.txt> (<{TOKEN}>)"
-        # token active on the request target but the condition binds to /dav/other.txt
         self.assertFalse(evaluate(header, tokens=frozenset({TOKEN}), href_map={"/dav/other.txt": "other"}))
-        # unresolvable tagged href evaluates false rather than erroring
         self.assertFalse(evaluate(header, href_map={}))
 
 
@@ -138,11 +131,6 @@ class TestLitmusComplexConditional(UnitTestCase):
     """
 
     ETAG = '"a6fe3464be12cf20ce87aaff2f71211c37171ecc319929e935ce7c5a117abcde"'
-    # `fail_complex_cond_put` corrupts the tag in place with
-    # `pnt = etag + strlen(etag) - 3; PRECOND(pnt > etag); (*pnt)++`, so it
-    # increments index 63 — the second hex digit from the end, inside the
-    # quotes. Derived rather than written out, so it stays the byte litmus
-    # really moves.
     STALE = ETAG[:-3] + chr(ord(ETAG[-3]) + 1) + ETAG[-2:]
 
     def header(self, token: str, etag: str) -> str:
@@ -168,7 +156,6 @@ class TestLitmusComplexConditional(UnitTestCase):
         """Both lists are false: the first on the ETag, the second because the
         entity-tag is ANDed with `Not <DAV:no-lock>` rather than replaced by
         it. This is the 412 half of the pair."""
-        # one byte apart, at the index litmus increments, and still a quoted tag
         self.assertEqual(
             [i for i, (a, b) in enumerate(zip(self.ETAG, self.STALE, strict=False)) if a != b], [63]
         )
@@ -197,9 +184,6 @@ class TestLitmusComplexConditional(UnitTestCase):
         byte path publishes. Ledgered in litmus_expected.txt.
         """
         header = self.header(TOKEN, self.ETAG)
-        # the tag length is production's, not this file's: `compute_etag` on a
-        # blobless row is the empty-bytes SHA-256, quoted, and every tag §12.4
-        # publishes is that shape. Shorten it and the ledger line must go.
         self.assertEqual(len(compute_etag(frappe._dict())), 66)
         self.assertEqual(len(self.ETAG), 66)
         self.assertEqual(len(TOKEN), len(f"urn:uuid:{uuid.uuid4()}"))
@@ -236,7 +220,6 @@ class TestLitmusComplexConditional(UnitTestCase):
             except BadIfHeader:
                 continue
             parsed_prefixes += 1
-            # same untagged group, and a subset of its alternatives
             self.assertEqual([group.resource_href for group in prefix.tagged], [None])
             self.assertEqual(
                 list(prefix.tagged[0].lists),
@@ -250,8 +233,6 @@ class TestLitmusComplexConditional(UnitTestCase):
                 if evaluate(header[:cut], tokens=tokens, etag=etag):
                     self.assertTrue(evaluate(header, tokens=tokens, etag=etag), header[:cut])
 
-        # the boundary cuts really exist, or the loop above proves nothing:
-        # the `)` that closes the first list, and the space after it
         self.assertEqual(parsed_prefixes, 2)
 
     def test_an_untruncated_header_is_accepted_at_any_length(self):

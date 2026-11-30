@@ -1,7 +1,6 @@
 <template>
   <AppSettingsHeader :title="__('Import and export')" />
   <AppSettingsBody>
-    <!-- Each part opens in a dialog. Import is first: Home's "import your mail" step opens it. -->
     <div class="divide-y divide-outline-gray-1">
       <SettingsDialogRow
         :title="__('Import')"

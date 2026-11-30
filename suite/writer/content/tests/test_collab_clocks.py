@@ -18,7 +18,6 @@ class TestWriterCollabClocks(CollabCase):
         sid, client_id = self.start_session(node)
         first, second, third = typed_updates(client_id, ["a", "b", "c"])
 
-        # The text node takes clock 0, so "a" is clock 1 and "b" starts at 2
         self.assertEqual(
             self.push(node, sid, client_id, 1, second), (409, {"collab": "clock_gap", "clock": 0})
         )
@@ -53,7 +52,6 @@ class TestWriterCollabClocks(CollabCase):
         text.insert(3, "x")
         after_c = tab.get_update(before)
 
-        # "x" sits after "c", the first writer's clock 3
         self.assertEqual(
             self.push(node, second_sid, second_client_id, 1, after_c),
             (409, {"collab": "missing_dep", "client": first_client_id, "clock": 3}),
@@ -77,9 +75,7 @@ class TestWriterCollabClocks(CollabCase):
 
         in_root = bytes([4, 1]) + encoded_string("default") + encoded_string("b")
         rows = {
-            # "a" at clock 0 placed after clock 0, itself
             "itself": bytes([1, 1]) + encoded_uint(client_id) + bytes([0]) + after(0, "a") + bytes([0]),
-            # "a" at clock 0 placed after "b" at clock 1, later in the same row
             "later text": bytes([1, 2])
             + encoded_uint(client_id)
             + bytes([0])
@@ -122,7 +118,6 @@ class TestWriterCollabClocks(CollabCase):
 
             return tab.get_update(before)
 
-        # Committed clocks end at 3 ("c"); "d" is clock 4
         last = deleting(seen_client_id, [abc], 2, 3)
         past = deleting(ahead_client_id, [abc, appended], 3, 4)
 
@@ -158,7 +153,6 @@ class TestWriterCollabClocks(CollabCase):
 
             return tab.get_update(before)
 
-        # "start" is clocks 1 to 5 of the writer the copy began from; "!" is clock 6
         appended_to_start = appending(client_id, [original])
         appended_past_start = appending(ahead_client_id, [original, later])
         status, _ = self.push(node, sid, client_id, 1, appended_to_start)

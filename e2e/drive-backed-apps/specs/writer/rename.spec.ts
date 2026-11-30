@@ -15,7 +15,6 @@ test("the title field selects on click, renames on Enter and persists", async ({
 	const input = documentTitle(owner.page);
 	await expect(input).toHaveValue(title);
 
-	// A click puts the caret in the title with the whole name selected, ready for a retype.
 	await input.click();
 	await expect(input).toBeFocused();
 	await owner.page.waitForTimeout(400);

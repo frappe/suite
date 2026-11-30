@@ -16,7 +16,6 @@ export const rooms: SurfaceRooms = {
   openFailure: null,
   opens: 0,
 }
-// The body the server holds for a document edited without collaboration
 interface LegacySurfaceContent {
   html: string
   content: string
@@ -32,20 +31,15 @@ export const stored: LegacySurfaceContent = {
   html: '',
   content: '',
   collab: 0,
-  // Set while the document waits for, or was refused, conversion to collaboration
   conversion: null,
   reloads: 0,
 }
-// The realtime socket a waiting document's tab listens on for its conversion
 export const realtime = { socket: fakeSocket({ answers: true }) }
-// Mounts the real editors, over a stand-in for CoreEditor, in place of the fakes below
 export const realEditors = { isOn: false }
-// What the document menu's Download took, as the HTML the real menu exports
 interface DownloadedDocument {
   html: string | null
 }
 export const downloaded: DownloadedDocument = { html: null }
-// Whether a reader is signed in; read when each surface mounts, so a test sets it before opening one
 export const signedIn = { isOn: true }
 
 export function fakeSession(original: typeof import('@/platform/session')) {
@@ -294,7 +288,6 @@ export async function fakeCollabTextEditor(
       }
     },
   })
-  // Read where the surface renders it, so each test picks the real editor or the fake
   return {
     get default() {
       if (realEditors.isOn) {

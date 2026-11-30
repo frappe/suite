@@ -175,8 +175,6 @@ beforeEach(() => {
 
 async function mount(component: Component, props: Record<string, unknown> = {}) {
   if (component === OverviewView) {
-    // Each scenario refreshes its independent server fixture through the same
-    // public reader as the UI, rather than inheriting another test's fresh cache.
     await client.query(api.suite.storage.get)
     await client.query(api.suite.users.list).catch(() => {})
     if (server.cloud)

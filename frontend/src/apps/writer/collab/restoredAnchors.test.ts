@@ -9,7 +9,6 @@ import { restoredAnchors } from './restoredAnchors'
 
 const LINEAGE = 'lineage-1'
 
-// A document of one paragraph per text
 function documentOf(...texts: string[]) {
   const doc = new yjs.Doc()
   const paragraphs = texts.map((value) => {
@@ -26,7 +25,6 @@ function textOf(doc: yjs.Doc, paragraph: number) {
   return fromPartial<yjs.XmlText>(element.get(0))
 }
 
-// An anchor on characters `from` to `to` of a paragraph, as a selection makes it
 function anchorOn(doc: yjs.Doc, paragraph: number, from: number, to: number) {
   const text = textOf(doc, paragraph)
   const quote = text.toString().slice(from, to)
@@ -37,7 +35,6 @@ function anchorOn(doc: yjs.Doc, paragraph: number, from: number, to: number) {
   )
 }
 
-// The words an anchor covers in the document now
 function covered(doc: yjs.Doc, anchor: string) {
   const read = readAnchor(anchor)
   if (read.kind !== 'text') {

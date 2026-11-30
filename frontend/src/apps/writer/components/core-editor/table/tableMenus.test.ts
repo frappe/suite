@@ -40,7 +40,6 @@ type Item = {
   onClick?: () => void
 }
 
-/** Each entry as `label (icon)`, with groups as `[group: ...]` */
 function outline(options: DropdownOptions): string[] {
   return options.map((option) => {
     if ('group' in option) {

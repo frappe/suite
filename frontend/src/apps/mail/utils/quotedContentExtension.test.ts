@@ -22,7 +22,6 @@ const roundTrip = (html: string) => {
   }
 }
 
-// A newsletter's table layout: everything the editor's own schema would throw away.
 const NEWSLETTER =
   '<table width="600" cellpadding="0" cellspacing="0" bgcolor="#f4f4f4" align="center">' +
   '<tbody><tr><td width="300" style="padding:8px"><img src="https://x.test/logo.png" width="66" height="20"></td></tr></tbody>' +
@@ -45,9 +44,6 @@ describe('QuotedContentExtension', () => {
     expect(roundTrip('<div class="note">hello</div>')).toBe('<div>hello</div>')
   })
 
-  // The composer's StarterKit pads the end of the body with a block the writer can type into,
-  // on the first transaction — the focus the composer takes on opening. A click in the space
-  // below the writing then puts the caret at the end of the body.
   describe('beside the trailing block', () => {
     const opened = (content: string) => {
       const editor = new Editor({
@@ -87,14 +83,11 @@ describe('QuotedContentExtension', () => {
     })
   })
 
-  // The writer edits the quote where it stands, as the mail it is: the composer's Show quoted text unfolds it,
-  // and what they change is what leaves.
   describe('edited in the composer', () => {
     const QUOTE =
       '<div class="frappe_mail_quote">On 9 Sep 2026, a@b.c wrote:' +
       '<blockquote><div>Can you ship on Friday?</div><div>And the invoice?</div></blockquote></div>'
 
-    // In the document, where a selection can be put.
     const mounted = (content: string) =>
       new Editor({
         element: document.body.appendChild(document.createElement('div')),

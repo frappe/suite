@@ -37,11 +37,6 @@ from suite.drive.webdav import structure
 
 USER = "actor@example.com"
 
-# Review C's owned surface, plus the content-app and cross-product call sites
-# that wrap a Drive workflow in a savepoint of their own. `suite/meet/api/
-# recording.py` holds the same shape around §7.8's reservation workflows: it
-# was in no review's file list, so it kept the bare call until this sweep
-# picked it up.
 OWNED_SURFACE = (
     "suite/drive/http",
     "suite/drive/webdav",
@@ -162,7 +157,6 @@ class TestTheDavMoveReportsItsDeadlock(StubbedDatabase):
             self.relocate(update=lambda *a, **k: database.arm(deadlock))
 
         self.assertIs(raised.exception, deadlock)
-        # The full rollback is what resets a handle InnoDB already emptied.
         self.assertIn(((), {}), [(c.args, c.kwargs) for c in self.db.rollback.call_args_list])
 
     def test_a_deadlock_in_the_fallback_order_is_reported_too(self):

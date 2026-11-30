@@ -9,7 +9,6 @@ import type { MediaHandle, MediaStatus } from '@/apps/drive'
 
 import { DriveMedia, mediaNodeId } from './drive-media'
 
-// A leaf media node view, as frappe-ui's image node view is.
 const Picture = Node.create({
   name: 'image',
   group: 'block',
@@ -94,7 +93,7 @@ describe('Writer media on a Drive session', () => {
 
     await flush()
     expect(opened).toEqual(['media-1'])
-    expect(shown()).toBe(STORED) // nothing signed yet
+    expect(shown()).toBe(STORED)
 
     src.value = '/f/blob-1?signature=a'
     await flush()

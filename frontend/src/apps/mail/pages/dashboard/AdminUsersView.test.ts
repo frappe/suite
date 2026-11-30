@@ -157,7 +157,6 @@ afterEach(() => {
   adminScenario.enabled = false
   adminScenario.secondEnabled = false
 })
-/** The switch Suite composition supplies; it leads each page's filter row. */
 function tabs() {
   return h('nav', [
     h('button', { onClick: () => router.push('/admin/users') }, 'Users'),

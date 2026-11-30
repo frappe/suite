@@ -1,9 +1,3 @@
-// Corpus generation: (1) curated cases lifted from Ankush's findings.md, each
-// with a hand-known Excel/Sheets-correct answer so we can flag when the ORACLE
-// is wrong too; (2) a seeded random generator over arithmetic + a whitelist of
-// pure numeric functions, so runs are reproducible.
-
-// ── Seeded PRNG (mulberry32) — reproducible corpus across runs ────────────────
 export function rng(seed) {
   let a = seed >>> 0
   return () => {
@@ -15,10 +9,8 @@ export function rng(seed) {
   }
 }
 
-// ── Curated cases from findings.md (pure single-cell evaluation only) ─────────
-// `excel` = the answer Excel/Google Sheets give. Omitted where not a clean scalar.
 export const CURATED = [
-  { f: '=2^3^2', excel: 64 }, // ^ is left-assoc in Excel/Sheets: (2^3)^2 = 64
+  { f: '=2^3^2', excel: 64 },
   { f: '=--1', excel: 1 },
   { f: '=-5%', excel: -0.05 },
   { f: '=-2%*3', excel: -0.06 },
@@ -31,13 +23,12 @@ export const CURATED = [
   { f: '=GCD(8,12,10)', excel: 2 },
   { f: '=SUM($A$1:$A$3)', excel: 6 },
   { f: '=MAX(C1:C3)', excel: -1 },
-  { f: '=AVERAGE(B1:B5)', excel: 30 }, // B: 10,blank,30,blank,50 -> avg of 3 = 30
+  { f: '=AVERAGE(B1:B5)', excel: 30 },
   { f: '=COUNT(B1:B5)', excel: 3 },
-  { f: '=SUMIF(A1:A5,">2")', excel: 12 }, // A1..A5 = 1,2,3,4,5 -> 3+4+5
-  { f: '=INDEX(A1:B2,0,1)', excel: null }, // spills a column; skip scalar-compare
+  { f: '=SUMIF(A1:A5,">2")', excel: 12 },
+  { f: '=INDEX(A1:B2,0,1)', excel: null },
 ]
 
-// ── Random generator ──────────────────────────────────────────────────────────
 const NUM_FUNCS = [
   { n: 'SUM', arity: [1, 4], kind: 'anyNum' },
   { n: 'AVERAGE', arity: [1, 4], kind: 'anyNum' },
@@ -108,7 +99,6 @@ function genFuncCall(r) {
   return `${fn.n}(${args.join(',')})`
 }
 
-// A small arithmetic expression with proper-ish nesting (tests precedence/assoc).
 function genArith(r, depth = 0) {
   if (depth >= 2 || r() < 0.35) {
     const roll = r()
@@ -120,12 +110,11 @@ function genArith(r, depth = 0) {
   const op = pick(r, ops)
   let l = genArith(r, depth + 1),
     rt = genArith(r, depth + 1)
-  if (r() < 0.25) l = '-' + l // unary minus
-  if (r() < 0.15) rt = '(' + rt + ')' // parens
+  if (r() < 0.25) l = '-' + l
+  if (r() < 0.15) rt = '(' + rt + ')'
   return `${l}${op}${rt}`
 }
 
-// ── Extended families (all HyperFormula-adjudicable) ──────────────────────────
 const TEXT_CELLS = ['E1', 'E2', 'E3', 'E5', 'E7', 'E9']
 const TEXT_LITS = ['"apple"', '"Hello World"', '"abc"', '"  spaced  "', '"banana"', '"xyz123"']
 const TEXT_RANGES = ['E1:E10', 'E1:E5', 'E3:E9']
@@ -205,8 +194,6 @@ function genMath2(r) {
 
 export function genFormula(r) {
   const roll = r()
-  // 45% original arithmetic/numeric-func core (keeps operator coverage strong),
-  // 55% spread across the new families.
   if (roll < 0.25) return '=' + genFuncCall(r)
   if (roll < 0.45) return '=' + genArith(r)
   if (roll < 0.57) return '=' + genLogical(r)

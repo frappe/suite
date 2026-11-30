@@ -59,9 +59,7 @@ class IntegrationTestExternalCalendarSearch(IntegrationTestCase):
         self.assertEqual(self.titles(["gandhi"]), ["Gandhi Jayanti"])
         self.assertEqual(self.titles(["jayanti", "GANDHI"]), ["Gandhi Jayanti"])
         self.assertEqual(self.titles(["gandhi", "birthday"]), [])
-        # no words is every event on the calendar: the calendar itself was the question
         self.assertEqual(self.titles([]), ["Akash Tom's birthday", "Gandhi Jayanti"])
-        # and nothing for somebody it is not drawn for, even naming the calendar
         self.assertEqual(self.search(self.stranger, ["gandhi"]), [])
         self.assertEqual(self.search(self.stranger, ["gandhi"], calendars=[self.calendar]), [])
         self.assertEqual(self.titles(["gandhi"], calendars=[self.calendar]), ["Gandhi Jayanti"])
@@ -83,13 +81,10 @@ class IntegrationTestExternalCalendarSearch(IntegrationTestCase):
 
         found = self.search(self.user, ["birthday"])
 
-        # last year's, this year's and next year's: nearest first is how they are read
         expected = sorted(yearly_occurrence(month_day, today.year + offset) for offset in (-1, 0, 1))
         self.assertEqual(
             sorted(event["start"][:10] for event in found), [day.isoformat() for day in expected]
         )
-        # one event, three occurrences, named by the series and the occurrence within it — and
-        # named the same way on the grid, so a link from a search hit opens the grid's row
         [series] = {event["master_id"] for event in found}
         self.assertEqual(len({event["id"] for event in found}), 3)
         self.assertEqual({event["recurrence_id"] for event in found}, {f"{day}T00:00:00" for day in expected})
@@ -110,7 +105,6 @@ class IntegrationTestExternalCalendarSearch(IntegrationTestCase):
             [event["start"][:10] for event in found],
             [yearly_occurrence(month_day, today.year + 1).isoformat()],
         )
-        # a dated event answers inside a range and not outside it, and either bound alone holds
         self.assertEqual(
             len(self.search(self.user, ["gandhi"], start=datetime(2026, 10, 1), end=datetime(2026, 10, 3))), 1
         )
@@ -121,7 +115,6 @@ class IntegrationTestExternalCalendarSearch(IntegrationTestCase):
         self.assertEqual(self.search(self.user, ["gandhi"], end=datetime(2026, 10, 1)), [])
 
     def test_an_event_with_no_repeat_recorded_happens_once_in_a_range(self):
-        # a row written past the event's validate, with nothing in the column at all
         external_store.replace_events(self.calendar, [HOLIDAY])
         external_store.replace_assignments(self.calendar, [self.user])
         frappe.db.set_value("External Calendar Event", {"calendar": self.calendar}, "repeats", None)
@@ -132,8 +125,6 @@ class IntegrationTestExternalCalendarSearch(IntegrationTestCase):
         self.assertEqual(drawn["start"], "2026-10-02T00:00:00")
 
     def test_a_range_is_narrowed_on_before_the_count_is(self):
-        # five birthdays rank as today and would fill any count; the one holiday inside the
-        # range is the answer to a search of that range all the same
         today = date.today()
         elsewhere = yearly_occurrence(f"{today:%m-%d}", today.year - 30)
         crowd = [self.yearly(elsewhere, f"Person {n}'s birthday", uid=f"birthday-EMP-{n}") for n in range(5)]
@@ -202,7 +193,6 @@ class IntegrationTestSearchOfTheSitesOwnCalendars(IntegrationTestCase):
         self.assertEqual(
             [e["title"] for e in self.search(self.user, "gandhi", calendar=named)], ["Gandhi Jayanti"]
         )
-        # with nothing typed, the calendar itself is the question, and every day on it the answer
         self.assertEqual([e["title"] for e in self.search(self.user, calendar=named)], ["Gandhi Jayanti"])
         self.assertEqual(self.search(self.stranger, "gandhi", calendar=named), [])
 
@@ -211,12 +201,10 @@ class IntegrationTestSearchOfTheSitesOwnCalendars(IntegrationTestCase):
         the_day_before.update(starts_on="2026-10-01 00:00:00", ends_on="2026-10-02 00:00:00")
         external_store.replace_events(self.calendar, [HOLIDAY, the_day_before])
         named = f"{external.EXTERNAL_ACCOUNT}|{self.calendar}"
-        # 2 October, whole, in Kolkata — which is these instants
         one_day = {"after": "2026-10-01T18:30:00Z", "before": "2026-10-02T18:29:59Z"}
 
         in_kolkata = self.search(self.user, calendar=named, time_zone="Asia/Kolkata", **one_day)
         self.assertEqual([event["title"] for event in in_kolkata], ["Gandhi Jayanti"])
-        # the same instants are the evening of the 1st and most of the 2nd to a reader in UTC
         in_utc = self.search(self.user, calendar=named, time_zone="UTC", **one_day)
         self.assertEqual(sorted(event["title"] for event in in_utc), ["Eve", "Gandhi Jayanti"])
 

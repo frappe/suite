@@ -48,7 +48,6 @@
       @action="router.push('/meet')"
     />
 
-    <!-- The reason can be setup detail (a missing SFU secret); it is logged, not shown. -->
     <MeetStatusScreen
       v-else-if="hasConnectionError"
       icon="lucide-circle-alert"
@@ -60,7 +59,6 @@
     />
 
     <template v-else>
-      <!-- Preview mode -->
       <MeetingPreview
         v-if="showPreview"
         :meeting-id="meetingId"
@@ -88,7 +86,6 @@
         @device-changed="handleDeviceChanged"
       />
 
-      <!-- Main meeting interface -->
       <template v-else>
         <div class="relative grid flex-1 min-h-0 grid-rows-[minmax(0,1fr)_auto] overflow-hidden">
           <div
@@ -99,7 +96,6 @@
             }"
           >
             <div class="flex flex-col min-h-0 relative">
-              <!-- Video area -->
               <div class="p-2.5 flex flex-col flex-1 min-h-0 text-white relative">
                 <div
                   v-if="e2eeJoinPendingMessage"
@@ -132,7 +128,6 @@
               </div>
             </div>
 
-            <!-- Panel Container -->
             <Transition
               enter-active-class="transition-opacity duration-300 ease-out"
               enter-from-class="opacity-0"
@@ -151,7 +146,6 @@
                 }"
                 :style="{ width: isMobile ? '100%' : '24rem' }"
               >
-                <!-- Chat Panel -->
                 <ChatPanel
                   v-if="activePanel === 'chat'"
                   :open="true"
@@ -179,7 +173,6 @@
                   @unpin="unpinChatMessage"
                 />
 
-                <!-- People Panel -->
                 <PeoplePanel
                   v-if="activePanel === 'people'"
                   :open="true"
@@ -203,9 +196,7 @@
             </Transition>
           </div>
 
-          <!-- Meeting controls live in their own row so tiles resize without JS padding -->
           <div class="pointer-events-none min-h-0">
-            <!-- Meeting controls -->
             <MeetingToolbar
               :is-chat-open="chatStore.isChatOpen"
               :is-people-open="isPeopleOpen"
@@ -276,7 +267,6 @@
       @leave="confirmAndEndCall"
     />
 
-    <!-- Join request notifications -->
     <JoinRequestNotifications
       :waiting-users="lobbyUsersForNotifications"
       @approve-user="lobby.approveUser"
@@ -375,7 +365,6 @@ import { refusalOr } from '../utils/error'
 import { deviceManager } from '../utils/media/DeviceManager'
 import type { Participant } from '../utils/media/ParticipantManager'
 
-// Router
 const route = useRoute()
 const router = useRouter()
 const meetingId = computed(() =>
@@ -413,9 +402,7 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('meet-meeti
 ])
 onScopeDispose(unregisterPaletteGroups)
 
-// --- Stores (singletons) ---
 const connectionState = useConnectionState()
-// Read before the first render and before resetting the shared connection store.
 const isPreparingAutoJoin = ref(session.isLoggedIn && connectionState.justCreated)
 const currentUser = useCurrentUser()
 const mediaState = useMediaState()
@@ -427,7 +414,6 @@ const reactionStore = useReactionStore()
 const raiseHandStore = useRaiseHandStore()
 const gridLayout = useGridLayout(mediaState)
 
-// --- Lobby notification tracking ---
 const notifiedLobbyUsers = ref(new Set<string>())
 
 const isCurrentUserHost = ref(false)
@@ -461,7 +447,6 @@ const givenTitle = computed(() => previewDetails.data?.title || '')
 const meetingTitle = computed(() => givenTitle.value || meetingId.value)
 usePageMeta(() => appPageMeta(meetingTitle.value, 'Meet'))
 
-// --- Lobby notification conversion ---
 const lobbyUsersForNotifications = computed(() => {
   return lobbyStore.lobbyUsers
     .filter((user) => !notifiedLobbyUsers.value.has(user.userId))
@@ -526,7 +511,6 @@ function getE2EEJoinPendingMessage(detail: { reason?: string; message?: string }
   return detail.message || __('Waiting for someone already in the encrypted meeting to let you in.')
 }
 
-// --- Guest session ---
 const isGuestSession = computed(
   () =>
     !session.isLoggedIn &&
@@ -535,7 +519,6 @@ const isGuestSession = computed(
       currentUser.currentUser.value?.is_guest === true),
 )
 
-// --- SFU Connection ---
 const sfuConnection = useSFUConnection({
   connectionState,
   currentUser,
@@ -616,7 +599,6 @@ const sfuConnection = useSFUConnection({
   },
 })
 
-// --- Background effects & noise cancellation ---
 const backgroundEffects = useBackgroundEffects({
   autoCleanupOnUnmount: false,
   mediaAttachments: sfuConnection,
@@ -637,7 +619,6 @@ const localNetworkQuality = computed(() => {
   return networkHealth.value.status === 'good' ? 'good' : 'unknown'
 })
 
-// --- Media Controls ---
 const mediaControls = useMediaControls({
   mediaState,
   connectionState,
@@ -660,7 +641,6 @@ watch(
   },
 )
 
-// --- Chat ---
 const chat = useChat({
   chatStore,
   currentUser,
@@ -672,22 +652,18 @@ function unpinChatMessage() {
   if (messageId) chat.pinMessage(messageId, 'unpin')
 }
 
-// --- Poll ---
-
 const poll = usePoll({
   pollStore,
   currentUser,
   sfuClient: sfuConnection.sfuClient,
 })
 
-// --- Reactions ---
 const reactions = useReactions({
   reactionStore,
   currentUser,
   sfuClient: sfuConnection.sfuClient,
 })
 
-// --- Raise Hand ---
 const raiseHand = useRaiseHand({
   raiseHandStore,
   currentUser,
@@ -703,12 +679,10 @@ const {
   toggleCaptions,
 } = captions
 
-// --- Lobby ---
 const lobby = useLobby({
   lobbyStore,
   meetingId,
 })
-// --- Provide meeting context for child components ---
 provideMeetingContext({
   mediaState,
   participantStore,
@@ -727,7 +701,6 @@ provideMeetingContext({
   networkHealth,
 })
 
-// Provide legacy injects for components not yet migrated to useMeetingContext
 provide('setLocalVideoRef', mediaControls.setLocalVideoRef)
 provide('setRemoteVideoRef', mediaControls.setRemoteVideoRef)
 provide('setScreenShareVideoRef', (_consumerId: string, element: HTMLVideoElement | null) => {
@@ -751,10 +724,8 @@ provide(
 )
 provide(pollKey, poll)
 
-// --- Computed properties ---
 const isConnecting = sfuConnection.isConnecting
 const hasConnectionError = computed(() => !!connectionState.connectionError)
-// The screen gives a plain title; the reason, which can be setup detail, goes to the console.
 watch(
   () => connectionState.connectionError,
   (reason) => {
@@ -781,8 +752,6 @@ const showPreview = computed(() => {
   return inPreview || joinRequestRejected
 })
 
-// During the call, toasts rise above the toolbar instead of covering its buttons (People, Chat,
-// Meeting information). The class lives on <html> because the toaster is mounted outside this page.
 const isInCall = computed(
   () => !showPreview.value && !connectionState.connectionMoved && !hasConnectionError.value,
 )
@@ -815,8 +784,6 @@ async function confirmAndEndCall() {
   const leftMeetingId = meetingId.value
   const canRejoin = session.isLoggedIn
   await sfuConnection.endCall()
-  // Back on Meet home, say the call ended for you and offer the way back; toasts from the call
-  // (such as "Meeting created") no longer apply.
   toast.dismiss()
   if (!canRejoin) return
   toast.success(__('You left the meeting'), {
@@ -834,7 +801,6 @@ onBeforeRouteUpdate((to, from) => {
   return confirmMeetingLeave()
 })
 
-// Soft connecting feedback: only if join takes longer than 5s (no full-page spinner).
 const CONNECTING_TOAST_ID = 'meet-connecting'
 const CONNECTING_TOAST_DELAY_MS = 5000
 let connectingToastTimer: ReturnType<typeof setTimeout> | null = null
@@ -926,7 +892,6 @@ const isHandRaised = computed(() => {
   return currentUserId ? !!raiseHandStore.raisedHands?.[currentUserId] : false
 })
 
-// --- Refs ---
 const isInitializingPreview = ref(true)
 const isReactionPickerOpen = ref(false)
 const isFullscreen = ref(false)
@@ -935,7 +900,6 @@ const headerVisible = computed(
   () => showPreview.value || isConnecting.value || !autoHideToolbar.value || isToolbarVisible.value,
 )
 
-// --- Extracted handlers ---
 const handlers = useMeetingHandlers({
   connectionState,
   mediaState,
@@ -1052,7 +1016,6 @@ watch(
   },
 )
 
-// --- Local UI state ---
 const togglePeople = () => {
   isPeopleOpen.value = !isPeopleOpen.value
   if (isPeopleOpen.value) {
@@ -1089,11 +1052,9 @@ const handleE2EENeedsMediaRepublish = async (event: Event) => {
   }
 }
 
-// --- Lifecycle ---
 let disposeChatEvents: (() => void) | undefined
 
 onMounted(async () => {
-  // Reset all stores
   connectionState.$reset()
   mediaState.$reset()
   participantStore.$reset()
@@ -1112,7 +1073,6 @@ onMounted(async () => {
   syncFullscreenState()
   disposeChatEvents = chat.setupChatEvents(showMeetingNotification)
 
-  // Check meeting access for unauthenticated users
   if (!session.isLoggedIn) {
     try {
       const accessData = await client.query(api.meet.rooms.access, {
@@ -1133,12 +1093,9 @@ onMounted(async () => {
     }
   }
 
-  // Setup event handlers
   reactions.setupReactionEvents()
   raiseHand.setupRaiseHandEvents()
   poll.setupPollEvents(showMeetingNotification)
-
-  // Setup notification context watchers
 
   if (!session.isLoggedIn) {
     await mediaControls.initializeCamera()
@@ -1156,7 +1113,6 @@ onMounted(async () => {
     }
   }
 
-  // Initialize camera
   await mediaControls.initializeCamera()
   if (selectedSpeakerId.value) {
     await mediaControls.applySpeakerDevice()
@@ -1184,7 +1140,6 @@ watch(selectedSpeakerId, async (newSpeakerId) => {
   }
 })
 
-// Watch lobby users for notification tracking
 watch(
   () => lobbyStore.lobbyUsers,
   (newUsers, oldUsers) => {

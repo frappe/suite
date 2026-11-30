@@ -1,32 +1,3 @@
-// Conditional formatting engine.
-//
-// Two rule families live here:
-//
-// 1. Condition-based rules (legacy shape — no `kind` field):
-//      { id, range:{r0,c0,r1,c1},
-//        condition: { type:'gt'|'lt'|'gte'|'lte'|'eq'|'neq'|'between'|
-//                     'contains'|'notcontains'|'empty'|'notempty'|'formula',
-//                     value, value2 },
-//        format: { backgroundColor?, color? } }
-//
-// 2. Scale-based rules (new — distinguished by `kind`):
-//      { id, range, kind:'color-scale',
-//        scale:{ variant:'2color', minColor, maxColor }
-//          or { variant:'3color', minColor, midColor, maxColor, midPercent } }
-//      { id, range, kind:'data-bar',
-//        bar:{ color, negativeColor?, axis?:'auto'|'cell' } }
-//      { id, range, kind:'icon-set',
-//        icons:{ set:'arrows3'|'circles3'|'traffic3', thresholds:[low, high] } }
-//
-// All `kind` types share the same range/shift/copy semantics as the legacy
-// shape — the new code paths only diverge in `getFormatOverride` (where they
-// compute against the entire range's min/max rather than testing one cell).
-//
-// The format-override shape returned to the painter has grown to:
-//      { backgroundColor?, color?, dataBar?:{value,color,negativeColor},
-//        icon?:{shape,color} }
-// — strictly additive; rules that don't use the new keys are unaffected.
-
 import { cellId, parseCellId } from '../utils/cells.js'
 import { deepClone } from '../utils/deep-clone.js'
 import { displayNumber } from '../utils/format-number.js'
@@ -36,9 +7,7 @@ import type { IndexMap, Rect } from './types.js'
 
 export interface CfCondition {
   type: string
-  /** The comparison value, or the formula text for type 'formula'. */
   value?: string
-  /** Upper bound for 'between'. */
   value2?: string
 }
 
@@ -47,7 +16,6 @@ export interface CfScale {
   minColor?: string
   midColor?: string
   maxColor?: string
-  /** 3color: where the mid colour sits, 0..1. */
   midPercent?: number
 }
 
@@ -59,11 +27,9 @@ export interface CfBar {
 
 export interface CfIcons {
   set?: 'arrows3' | 'circles3' | 'traffic3' | string
-  /** Bucket edges, each 0..1 of the range's [min, max]. */
   thresholds?: [number, number]
 }
 
-/** A stored rule. `kind` absent = condition rule (uses `condition` + `format`). */
 export interface CfRule {
   id: number
   range: Rect
@@ -76,7 +42,6 @@ export interface CfRule {
 }
 
 export interface CfDataBar {
-  /** Bar width, 0..1. */
   value: number
   color: string
   negativeColor?: string
@@ -88,9 +53,7 @@ export interface CfIcon {
   color: string
 }
 
-/** What a cell's rules add on top of its own format. */
 export interface CfOverride {
-  /** Imported rules may carry additional painter format fields; merging preserves them. */
   [field: string]: unknown
   backgroundColor?: string
   color?: string
@@ -98,10 +61,8 @@ export interface CfOverride {
   icon?: CfIcon
 }
 
-/** { sheetName: [rule, ...] } */
 export type CfSnapshot = Record<string, CfRule[]>
 
-/** Reads a cell's value by id (or evaluates a formula, for 'formula' rules). */
 export type CellValueGetter = (id: string) => unknown
 
 export type CondFormatEngine = ReturnType<typeof createCondFormatEngine>
@@ -128,7 +89,6 @@ export function createCondFormatEngine() {
 
   function addRule(rule: Omit<CfRule, 'id'>, sheet = 'Sheet1') {
     const rules = ensure(sheet)
-    // Random, so two tabs adding a rule at once never share an id (item-id.ts).
     const r = { ...rule, id: newItemNumber() }
     rules.push(r)
     return r.id
@@ -147,10 +107,6 @@ export function createCondFormatEngine() {
     store[sheet] = store[sheet].filter((r) => r.id !== id)
   }
 
-  // ── Condition evaluation (legacy rules) ────────────────────────────────────
-
-  // Values are the strings cells show (`1,000`, `$5`, `50%`): displayNumber
-  // reads the number in them.
   function _testCondition(
     cond: CfCondition,
     rawVal: unknown,
@@ -182,14 +138,7 @@ export function createCondFormatEngine() {
     return false
   }
 
-  // ── Range stats for scale-based rules ──────────────────────────────────────
-  //
-  // Computed lazily per (rule.id, sheet) — invalidated when any rule mutates
-  // or when the sheet is rebuilt. The painter calls `getFormatOverride` once
-  // per visible cell, so without memoisation a 1000-cell range would scan
-  // itself a thousand times per render. Cache is cleared by `_invalidate`.
-
-  const _statsCache = new Map<string, RangeStats>() // key = `${sheet}|${ruleId}`
+  const _statsCache = new Map<string, RangeStats>()
 
   function _invalidateStats() {
     _statsCache.clear()
@@ -222,8 +171,6 @@ export function createCondFormatEngine() {
     return out
   }
 
-  // ── Format computation per kind ────────────────────────────────────────────
-
   function _formatForColorScale(
     rule: CfRule,
     rawVal: unknown,
@@ -231,10 +178,9 @@ export function createCondFormatEngine() {
   ): CfOverride | null {
     const n = displayNumber(rawVal)
     if (isNaN(n) || stats.count === 0 || stats.max === stats.min) {
-      // No gradient possible — leave the cell unstyled.
       return null
     }
-    const t = (n - stats.min) / (stats.max - stats.min) // [0..1]
+    const t = (n - stats.min) / (stats.max - stats.min)
     const s: CfScale = rule.scale || {}
     if (s.variant === '3color') {
       const mid = s.midPercent ?? 0.5
@@ -247,7 +193,6 @@ export function createCondFormatEngine() {
           : _interp(md, hi, mid === 1 ? 1 : (t - mid) / (1 - mid))
       return { backgroundColor: c }
     }
-    // 2-color
     const lo = s.minColor || '#ffffff'
     const hi = s.maxColor || '#0E7490'
     return { backgroundColor: _interp(lo, hi, t) }
@@ -256,8 +201,6 @@ export function createCondFormatEngine() {
   function _formatForDataBar(rule: CfRule, rawVal: unknown, stats: RangeStats): CfOverride | null {
     const n = displayNumber(rawVal)
     if (isNaN(n) || stats.count === 0) return null
-    // Normalised bar width in [0..1]. Negative values render from the centre
-    // in `axis: 'cell'` mode; the simpler `axis: 'auto'` fills from the left.
     const span = stats.max - stats.min
     if (span === 0) return { dataBar: { value: 1, color: rule.bar?.color || '#0E7490' } }
     const t = Math.max(0, Math.min(1, (n - stats.min) / span))
@@ -271,8 +214,6 @@ export function createCondFormatEngine() {
     }
   }
 
-  // Icon sets — three icons mapped to value buckets at `thresholds[0]` and
-  // `thresholds[1]` (each in [0..1] relative to the range's [min, max]).
   function _formatForIconSet(rule: CfRule, rawVal: unknown, stats: RangeStats): CfOverride | null {
     const n = displayNumber(rawVal)
     if (isNaN(n) || stats.count === 0) return null
@@ -284,8 +225,6 @@ export function createCondFormatEngine() {
   }
 
   function _iconForBucket(set: string, bucket: Bucket): CfIcon {
-    // Set-specific palettes + shape codes. The painter knows how to draw each
-    // `shape` value — see canvas/painters/cell-decorations.ts.
     if (set === 'arrows3') {
       if (bucket === 'low') return { shape: 'arrow-down', color: '#dc2626' }
       if (bucket === 'mid') return { shape: 'arrow-right', color: '#737373' }
@@ -296,19 +235,10 @@ export function createCondFormatEngine() {
       if (bucket === 'mid') return { shape: 'circle', color: '#f59e0b' }
       return { shape: 'circle', color: '#16a34a' }
     }
-    // circles3 — filled / half / empty visual hierarchy in one neutral colour
     if (bucket === 'low') return { shape: 'circle-empty', color: '#737373' }
     if (bucket === 'mid') return { shape: 'circle-half', color: '#737373' }
     return { shape: 'circle-full', color: '#737373' }
   }
-
-  // ── Public format-override entry point ─────────────────────────────────────
-  //
-  // Iterates the sheet's rules in declaration order. The FIRST matching rule
-  // contributes its keys; subsequent rules add keys that the first didn't
-  // populate (e.g. a colour-scale rule providing backgroundColor and a
-  // separate icon-set rule providing the icon both contribute to the same
-  // cell's final paint — they only conflict on the same key).
 
   function getFormatOverride(
     id: string,
@@ -339,14 +269,12 @@ export function createCondFormatEngine() {
       if (!contribution) continue
       if (!out) out = { ...contribution }
       else {
-        // Merge — earlier rules win on shared keys.
         for (const k of Object.keys(contribution)) if (out[k] == null) out[k] = contribution[k]
       }
     }
     return out
   }
 
-  // Duplicate any rules that overlap srcRect into destRect (used by copy-paste).
   function addRulesForRange(srcRect: Rect, destRect: Rect, sheet = 'Sheet1') {
     const rules = store[sheet] || []
     const overlapping = rules.filter(
@@ -361,7 +289,6 @@ export function createCondFormatEngine() {
     }
   }
 
-  // Expand any rule that overlaps srcRect to also cover newTotal (used by fill handle).
   function extendRulesToRange(srcRect: Rect, newTotal: Rect, sheet = 'Sheet1') {
     const rules = store[sheet]
     if (!rules) return
@@ -444,7 +371,6 @@ export function createCondFormatEngine() {
     _invalidateStats()
   }
 
-  // The copies get new ids: a rule id names one rule across the workbook.
   function duplicateSheet(srcName: string, newName: string) {
     if (store[newName]) return
     store[newName] = deepClone(store[srcName] || []).map((rule) => ({
@@ -468,8 +394,6 @@ export function createCondFormatEngine() {
     _invalidateStats()
   }
 
-  // Public hook so the SheetEditor can invalidate stats when cell data
-  // changes outside of a rule mutation (e.g. paste, fill, formula recalc).
   function invalidate() {
     _invalidateStats()
   }
@@ -497,8 +421,6 @@ export function createCondFormatEngine() {
   }
 }
 
-// ── Colour interpolation utility ─────────────────────────────────────────────
-
 interface Rgb {
   r: number
   g: number
@@ -518,7 +440,6 @@ function _interp(loHex: string, hiHex: string, t: number) {
 function _hexToRgb(hex: string): Rgb {
   const h = String(hex || '').replace(/^#/, '')
   if (h.length === 3) {
-    // length 3, so charAt(0..2) are the three digits.
     return {
       r: parseInt(h.charAt(0) + h.charAt(0), 16),
       g: parseInt(h.charAt(1) + h.charAt(1), 16),

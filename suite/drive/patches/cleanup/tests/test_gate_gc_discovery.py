@@ -25,7 +25,6 @@ class TestGateGCDiscovery(unittest.TestCase):
             ("Drive Node", "blob"),
             ("Drive Node Version", "blob"),
             ("Drive Node Preview", "blob"),
-            # source_blob missing
         ]
         with self.assertRaises(GCDiscoveryGateError) as caught:
             check_gate_gc_discovery(self.env(fake_blob_columns(pairs)))

@@ -28,7 +28,6 @@ function openEditor(doc: Y.Doc, threads: AnchoredThread[] = []) {
       Paragraph,
       Text,
       Collaboration.configure({ document: doc }),
-      // Drive keeps the new anchors, and every tab reads them back
       ThreadsAfterUndo.configure({
         threads: () => threads,
         moved: (anchors) => {
@@ -43,7 +42,6 @@ function openEditor(doc: Y.Doc, threads: AnchoredThread[] = []) {
   return editor
 }
 
-// The author's tab and a reader's tab on one document, each sending its edits to the other
 function twoTabs(content: string) {
   const authorDoc = new Y.Doc()
   const readerDoc = new Y.Doc()
@@ -57,7 +55,6 @@ function twoTabs(content: string) {
   return { author, authorDoc, reader, threads }
 }
 
-// A thread on characters [start, end) of a paragraph, made the way a tab makes one
 function anchorOn(doc: Y.Doc, paragraph: number, start: number, end: number) {
   const text = fromPartial<Y.XmlText>(
     fromPartial<Y.XmlElement>(doc.getXmlFragment('default').get(paragraph)).get(0),
@@ -72,7 +69,6 @@ function shownText(editor: Editor, anchor: string) {
   return place.kind === 'text' ? editor.state.doc.textBetween(place.from, place.to) : place.kind
 }
 
-// The document as a tab opened after a reload reads it
 function reloaded(doc: Y.Doc) {
   const fresh = new Y.Doc()
   Y.applyUpdate(fresh, Y.encodeStateAsUpdate(doc))

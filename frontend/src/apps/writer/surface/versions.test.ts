@@ -36,7 +36,6 @@ const document = {
   ],
 }
 
-// A version the old editor saved while collaborating, its Yjs newer than its HTML
 function oldCollabVersion(ydoc: Doc, html = '<p>Old</p>') {
   const content = btoa(String.fromCharCode(...encodeStateAsUpdate(ydoc)))
   return { schema: 'writer-document/1', content, html, collab: 1 }
@@ -188,7 +187,6 @@ function paragraph(text: string) {
   return { type: 'paragraph', content: [{ type: 'text', text }] }
 }
 
-// A version whose first tab is renamed and whose tabs are stored out of display order
 async function tabbedVersion() {
   const content = [
     paragraph('first'),
@@ -200,7 +198,6 @@ async function tabbedVersion() {
   return stateVersion(ydoc)
 }
 
-// A version holding elements of the given names, in the order given
 function elementsVersion(...names: string[]) {
   const ydoc = new Doc()
   const elements = names.map((name) => {
@@ -212,7 +209,6 @@ function elementsVersion(...names: string[]) {
   return stateVersion(ydoc)
 }
 
-// A version the old editor saved, holding an image of the kind only it had
 function oldImageVersion() {
   const ydoc = new Doc()
   const image = new XmlElement('resizableMedia')
@@ -278,7 +274,6 @@ describe('storedVersionHTML', () => {
   })
 })
 
-// The server's answers to each ask, in order, then "still converting" for every ask after
 function converting(...answers: object[]) {
   return vi
     .spyOn(client, 'mutation')

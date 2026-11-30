@@ -2,16 +2,8 @@ import type { DriveBatchResult, DriveFailure } from '@/apps/drive/client/types'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
-/** The most nodes one Drive request may name. The server refuses more. */
 export const MAX_BATCH_NODES = 200
 
-/**
- * Sends `nodes` in requests of at most `size`, one after another, and merges
- * their results. A request that throws stops the rest. When it was the first,
- * the error is thrown, since nothing changed. Otherwise the nodes not changed
- * are reported as failed with its reason, so the caller announces only what
- * did change.
- */
 export async function inBatches(
   nodes: readonly string[],
   send: (nodes: string[]) => Promise<DriveBatchResult>,
@@ -32,7 +24,6 @@ export async function inBatches(
   return merged
 }
 
-/** A node a failed request did not change, with the request's error as the reason. */
 export function refusal(node: string, cause: unknown): DriveFailure {
   return {
     node,

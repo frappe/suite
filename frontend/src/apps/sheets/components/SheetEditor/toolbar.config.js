@@ -1,6 +1,3 @@
-// Pure config factories for SheetEditor toolbar dropdowns.
-// Each factory takes a map of action callbacks and returns a Frappe UI Dropdown options array.
-
 export function buildAlignOptions({ setAlign, setValign }) {
   return [
     {

@@ -96,7 +96,6 @@ describe('composite group loading', () => {
   })
 
   it("selects link codes by each reference's node and asks for the references themselves", async () => {
-    // A grouper holding one code per node, with room for two codes a request.
     const sentWith = new Map<RequestContext, string[]>()
     const grouper: Pick<CredentialGrouper, 'group' | 'context'> = {
       group: (nodes) => {
@@ -165,7 +164,6 @@ describe('composite group loading', () => {
               })),
             },
     })
-    // The viewer reads the second slide of B while A is still a placeholder.
     const before = mergeCompositeSlides([item('a', 1, null), item('b', 2, 3)])
     const place = placeAt(before, 2)!
 

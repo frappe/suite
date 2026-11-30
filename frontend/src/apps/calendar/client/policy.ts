@@ -14,7 +14,6 @@ const effects = new Map<string, Effects>(
     create_calendar: { invalidates: ['get_calendars_with_shared'] },
     edit_calendar: { invalidates: ['get_calendars_with_shared', ...eventReaders] },
     delete_calendar: { invalidates: ['get_calendars_with_shared', ...eventReaders] },
-    // An answer from the event panel also refreshes a mail's invite strip for the same event.
     rsvp_calendar_event: { invalidates: [...eventReaders, 'get_invite_details'] },
     add_calendar_event: { invalidates: eventReaders },
     update_calendar_event: { invalidates: eventReaders },

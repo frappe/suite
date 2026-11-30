@@ -1,11 +1,3 @@
-// The animated dashed border around a cut/copy source, shown until paste
-// or Escape clears it.
-//
-// While a rect is set, the dash offset (`phase`) advances every STEP_MS and
-// the grid repaints; the selection painter draws the dashes. A repaint draws
-// the whole grid, so this runs on a timer rather than every display frame
-// (ISSUES #87: 138 paints/s on a fast screen).
-
 import type { FrameScheduler } from './render-loop.js'
 
 export interface AntsRect {
@@ -16,18 +8,12 @@ export interface AntsRect {
 }
 
 export interface MarchingAnts {
-  /** The rect being marched around, or null. */
   readonly rect: AntsRect | null
-  /** Dash offset for the painter. */
   readonly phase: number
-  /** Start marching around `rect`; null (or a rect missing its start) stops. */
   set(rect: Partial<AntsRect> | null | undefined): void
-  /** Stop animating without repainting (teardown). */
   cancel(): void
 }
 
-// 20 steps a second at 1.5 px: 30 px/s, the speed of the old per-frame step
-// on a 60 Hz screen.
 const STEP_MS = 50
 const STEP = 1.5
 const WRAP = 1000

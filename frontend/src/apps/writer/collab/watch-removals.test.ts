@@ -38,8 +38,6 @@ import { APPLIED_UPDATE, type CollabRoom } from '@/platform/collab'
 vi.mock('@/apps/writer/utils', () => ({ insertTemplate: () => {} }))
 vi.mock('@/apps/writer/resources', () => ({ getTemplates: {} }))
 
-// Real rooms on one device: a tab whose pushes fail turns defgh into a heading reading `heading`,
-// this tab types QQ into the old block, `beforeClose` runs, then the other tab closes and this one takes its work on
 async function takeOverHeading(heading: string, beforeClose = async (_server: FakeServer) => {}) {
   fakeTime()
   const server = fakeServer()
@@ -105,8 +103,6 @@ describe('a room watching for removals', () => {
     }
   })
 
-  // A tab types into defgh and closes without sending it, another makes the block a heading and sends it,
-  // then a tab opens on the same device, with or without the network, watched before it applies anything
   async function reopenAfterRestructure(
     isOnline: boolean,
     typeOffline = (old: yjs.XmlText) => old.insert(2, 'QQ'),
@@ -322,8 +318,6 @@ describe('a room watching for removals', () => {
     expect(found).toEqual([neverKept('QQ')])
   })
 
-  // A third tab sends ZZ at `offset` in the old block once the type-back is out, so the taking-on
-  // tab never sees it, then pulls the taken-on heading and the type-back together
   async function thirdTabTyping(offset: number) {
     let third!: CollabRoom
     const thirdReported: Removal[] = []
@@ -415,7 +409,6 @@ describe('a room watching for removals', () => {
     expect(reported).toEqual([lostQQ])
   })
 
-  // One pull: a row deletes `de` in place, then a row from another tab makes the block a heading
   async function deleteThenRestructure(hasSeenDelete: boolean) {
     fakeTime()
     const server = fakeServer()

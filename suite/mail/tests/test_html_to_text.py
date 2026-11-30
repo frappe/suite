@@ -28,7 +28,6 @@ class Empty(unittest.TestCase):
         self.assertEqual(html_to_text("<div><span></span></div>"), "")
 
     def test_unclosed_tags_keep_their_text(self):
-        # Where the parser closes an unclosed block is its own business; losing the text is not.
         self.assertEqual(html_to_text("<div><p>Hello<div>World"), "Hello\nWorld")
 
 
@@ -39,14 +38,12 @@ class LineBreaks(unittest.TestCase):
         self.assertEqual(html_to_text("Hello<br>World"), "Hello\nWorld")
 
     def test_divs_are_consecutive_lines(self):
-        # What the composer writes: one <div> per line, no blank line between them.
         self.assertEqual(html_to_text("<div>One</div><div>Two</div>"), "One\nTwo")
 
     def test_paragraphs_are_separated_by_a_blank_line(self):
         self.assertEqual(html_to_text("<p>One</p><p>Two</p>"), "One\n\nTwo")
 
     def test_empty_div_with_a_break_is_a_blank_line(self):
-        # The composer's spelling of "the sender pressed Return".
         self.assertEqual(
             html_to_text("<div>Hi,</div><div><br></div><div>Bye</div>"),
             "Hi,\n\nBye",
@@ -352,7 +349,6 @@ class Flowed(unittest.TestCase):
         self.assertTrue(all(line.endswith(" ") for line in lines[:-1]))
 
     def test_line_starting_with_a_space_is_stuffed(self):
-        # <pre> is the only way to open a line with a space; unstuffed, the reader eats it.
         self.assertEqual(html_to_text("<pre>  indented</pre>", flowed=True), "   indented")
 
     def test_line_starting_with_a_quote_character_is_stuffed(self):
@@ -369,7 +365,6 @@ class Flowed(unittest.TestCase):
         self.assertEqual(text.split("\n")[1], "")
 
     def test_signature_separator_keeps_its_trailing_space(self):
-        # RFC 3676 4.3, the one fixed line that ends in a space on purpose.
         text = html_to_text("<div>Bye</div><div>-- </div><div>Alex</div>", flowed=True)
         self.assertEqual(text, "Bye\n-- \nAlex")
 
@@ -446,8 +441,6 @@ class ComposedBody(unittest.TestCase):
         )
 
     def test_address_is_not_split_by_punctuation(self):
-        # The bug in convert_html_to_text: the "." before a word gained a space, so every
-        # address and URL path in the body was broken.
         self.assertIn("support@example.com", html_to_text(self.HTML))
 
     def test_link_destination_survives(self):
@@ -470,7 +463,6 @@ class ToFlowed(unittest.TestCase):
         self.assertEqual(to_flowed("One\nTwo"), "One\nTwo")
 
     def test_no_line_ends_with_a_space(self):
-        # A trailing space would be read as a soft break and join the two lines.
         self.assertEqual(to_flowed("One   \nTwo"), "One\nTwo")
 
     def test_leading_space_is_stuffed(self):
@@ -480,7 +472,6 @@ class ToFlowed(unittest.TestCase):
         self.assertEqual(to_flowed("From here on"), " From here on")
 
     def test_quote_marker_is_left_alone(self):
-        # In text written as text a leading `>` is a real quote, not content to protect.
         self.assertEqual(to_flowed("> quoted"), "> quoted")
 
     def test_signature_separator_keeps_its_trailing_space(self):
@@ -490,7 +481,6 @@ class ToFlowed(unittest.TestCase):
         self.assertEqual(to_flowed("One\n\nTwo"), "One\n\nTwo")
 
     def test_output_is_valid_flowed(self):
-        # The property that matters: nothing the caller wrote can be mistaken for a soft break.
         text = to_flowed("Para one   \n\n  indented\nFrom X\n-- \nSig")
         soft = [line for line in text.split("\n") if line.endswith(" ")]
         self.assertEqual(soft, ["-- "])
@@ -516,7 +506,6 @@ class Signature(unittest.TestCase):
         self.assertIn("\n-- \n", html_to_text(self.SIG))
 
     def test_separator_survives_flowed(self):
-        # It is the one fixed line allowed to end in a space, so it must not be trimmed.
         self.assertIn("\n-- \n", html_to_text(self.SIG, flowed=True))
 
     def test_signature_is_never_a_soft_break(self):
@@ -527,7 +516,6 @@ class Signature(unittest.TestCase):
         self.assertNotIn("--", html_to_text("<div>Regards,</div><div>Alex</div>"))
 
     def test_empty_signature_block_is_skipped(self):
-        # Nothing to introduce, so the separator would only mislead.
         self.assertEqual(html_to_text('<div>Body</div><div class="frappe_mail_signature"></div>'), "Body")
 
     def test_class_is_matched_among_others(self):

@@ -31,10 +31,8 @@ from suite.drive.patches.build.preflight import (
 from suite.drive.patches.build.tests.fakes import FakeBucket, FakeFiles, FakeStorage, build_environment
 
 ROOT_FOLDER_NAME = "drive"
-# A server that passes both server checks, for tests about other checks.
 SERVER = ServerFacts(max_allowed_packet=PACKET_MIN, node_version="v22.13.0")
 
-# One legacy key per shape §14.1 names, as production holds them.
 KEYS = {
     LEADING_SLASH: "/photos/holiday.jpg",
     BARE_ROOT_KEY: "report.pdf",
@@ -169,19 +167,15 @@ class KnownDefects(PreflightCase):
         self.assertIn("Defects on Removed rows: not migrated, so they do not block (2)", report.render())
 
     def test_listed_defects_of_live_rows_are_accepted_and_every_other_one_blocks(self):
-        # Sixty healthy objects, so a sample of five misses most rows: an
-        # accepted defect is headed and confirmed whether it was sampled or not.
         healthy = [f"/photos/{index:03d}.jpg" for index in range(60)]
         env = self.site(healthy)
         bucket = env.bucket()
         files = env.files
         for index, key in enumerate(healthy):
             files.rows[f"file-{index}"]["file_size"] = len(b"bytes of " + key.encode())
-        # Known, and on the list.
         files.add("file-lost", get_s3_url("/photos/lost.jpg"), "lost.jpg", status="Active", file_size=10)
         bucket.declare("/photos/cut.mov", 5_242_880)
         files.add("file-cut", get_s3_url("/photos/cut.mov"), "cut.mov", status=TRASHED, file_size=9_000_000)
-        # New: not on the list, or on it as a different defect.
         bucket.declare("/photos/short.pdf", 100)
         files.add("file-short", get_s3_url("/photos/short.pdf"), "short.pdf", status="Active", file_size=400)
         files.add("file-other", get_s3_url("/photos/other.png"), "other.png", status="Active", file_size=50)
@@ -199,13 +193,11 @@ class KnownDefects(PreflightCase):
         self.assertEqual(standing["file-lost"], (MISSING, ACCEPTED))
         self.assertEqual(standing["file-cut"], (SIZE_DIFFERS, ACCEPTED))
         self.assertEqual(standing["file-other"], (MISSING, BLOCKING))
-        # Not listed, so only blocking if the sample met it. Head them all to be sure.
         everything = preflight(env, disk=self.disk, server=SERVER, sample_size=None, accepted_defects=path)
         self.assertEqual(
             sorted((d.file, d.kind) for d in everything.with_standing(BLOCKING)),
             [("file-other", MISSING), ("file-short", SIZE_DIFFERS)],
         )
-        # An entry naming the wrong defect matches nothing, so it is stale as well.
         self.assertEqual(
             sorted((e.file, e.defect) for e in everything.stale),
             [("file-3", MISSING), ("file-other", SIZE_DIFFERS)],
@@ -222,7 +214,6 @@ class KnownDefects(PreflightCase):
             [d["file"] for d in everything.as_dict()["object_defects"][ACCEPTED]], ["file-cut", "file-lost"]
         )
 
-        # Once the operator has looked at the two new ones, nothing blocks.
         path = self.accepted_list(
             {"file": "file-lost", "key": "/photos/lost.jpg", "defect": MISSING},
             {"file": "file-cut", "key": "/photos/cut.mov", "defect": SIZE_DIFFERS},

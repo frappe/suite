@@ -42,7 +42,6 @@ class DriveDiskSettings(Document):
             )
 
     def _validate_drive_quotas(self):
-        # Validate both quotas even when a caller sets them as text before saving.
         self.set(
             "default_personal_quota",
             site_quota_bytes(self.get("default_personal_quota"), _("Default personal quota")),
@@ -58,7 +57,6 @@ class DriveDiskSettings(Document):
                 ),
                 frappe.ValidationError,
             )
-        # store the canonical form, implied methods (OPTIONS, GET→HEAD) included
         self.webdav_allowed_methods = (
             ", ".join(methods) if self.webdav_allowed_methods and self.webdav_allowed_methods.strip() else ""
         )

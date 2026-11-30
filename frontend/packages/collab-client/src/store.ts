@@ -1,7 +1,5 @@
 import * as yjs from 'yjs'
 
-// One tab load's session of a document. `bound` is false for a clientID a tab
-// chose itself offline, until the server accepts its claim
 export interface StoredSession {
   doc: string
   sid: string
@@ -10,34 +8,28 @@ export interface StoredSession {
   bound: boolean
 }
 
-// One captured change, kept until the server acknowledges it or it moves to recovery
 export interface StoredEntry {
   doc: string
   sid: string
   seq: number
   bytes: Uint8Array
   sha: string
-  // The rev the tab had applied when it was typed
   seenRev: number
 }
 
-// What the server committed, as this device last saw it: enough to reopen the document offline
 export interface DeviceCopy {
   lineage: string
   rev: number
   canWrite: boolean
-  // The last quarantine the copy was built after; older copies have none
   epoch?: number
   bytes: Uint8Array
 }
 
-// The whole document as a tab held it when its work was kept, so the copy reads without the server
 export interface RecoverySnapshot {
   state: Uint8Array
   title?: string
 }
 
-// One tab's work that can never be committed. Kept until the person discards it
 export interface RecoveryRecord extends Partial<RecoverySnapshot> {
   id?: number
   doc: string
@@ -47,16 +39,11 @@ export interface RecoveryRecord extends Partial<RecoverySnapshot> {
   entries: StoredEntry[]
 }
 
-// Every write starts its transaction before returning, so writes land in call order
 export interface DeviceStore {
   sessions(doc: string): Promise<StoredSession[]>
   entries(doc: string, sid: string): Promise<StoredEntry[]>
-  // Rejects if another session of the document already holds the clientID
   saveSession(session: StoredSession): Promise<void>
-  // Puts the session back too, in case another tab forgot it while this one was idle
   capture(session: StoredSession, entries: StoredEntry[]): Promise<void>
-  // Drops entries up to `through` and keeps their bytes in the device copy, in one transaction,
-  // unless the copy has moved to another lineage or was rebuilt after a later quarantine
   acknowledge(
     doc: string,
     sid: string,
@@ -65,10 +52,8 @@ export interface DeviceStore {
     lineage: string,
     epoch: number,
   ): Promise<void>
-  // Adds rows up to `rev` to the device copy; a new lineage replaces it
   commit(doc: string, copy: Omit<DeviceCopy, 'bytes'>, bytes: Uint8Array | null): Promise<void>
   copy(doc: string): Promise<DeviceCopy | null>
-  // Moves every remaining entry of the sessions, plus `extra`, into the first session's recovery record and forgets them
   recover(
     doc: string,
     sids: string[],
@@ -76,31 +61,24 @@ export interface DeviceStore {
     extra?: StoredEntry[],
     snapshot?: RecoverySnapshot,
   ): Promise<void>
-  // Drops the session unless it still holds entries, so another tab's ack can't orphan what its own tab typed since
-  // and resolves whether the session was dropped
   release(doc: string, sid: string): Promise<boolean>
   recovery(doc: string): Promise<RecoveryRecord[]>
-  // Every document's recovery records on the device
   allRecovery(): Promise<RecoveryRecord[]>
   discard(id: number): Promise<void>
   close(): void
 }
 
 const DB_VERSION = 1
-// The device copy is merged back into one piece once it holds this many
 const MAX_PIECES = 64
 const EMPTY_UPDATE = yjs.encodeStateAsUpdate(new yjs.Doc())
 
-// The device copy's rev and lineage, kept apart from its pieces
 type CopyMeta = Omit<DeviceCopy, 'bytes'>
 
-// One stored part of the device copy's bytes
 interface StoredPiece {
   id: number
   bytes: Uint8Array
 }
 
-// Null where the browser keeps no IndexedDB for this page (blocked storage, or opening hangs)
 export function openDeviceStore(name: string, timeoutMs = 3000): Promise<DeviceStore | null> {
   if (typeof indexedDB === 'undefined') {
     return Promise.resolve(null)
@@ -251,7 +229,6 @@ class IndexedDeviceStore implements DeviceStore {
       const metaRequest = tx.objectStore('meta').get(doc)
       metaRequest.onsuccess = () => {
         const storedMeta = metaRequest.result
-        // As in `commit`: a tab from before a quarantine may build on the quarantined change
         const sameCopy = storedMeta?.lineage === lineage && (storedMeta.epoch ?? 0) <= epoch
         if (bytes.byteLength && sameCopy) {
           addPiece(tx, doc, bytes)
@@ -271,7 +248,6 @@ class IndexedDeviceStore implements DeviceStore {
         const sameLineage = storedMeta?.lineage === copy.lineage
         const storedEpoch = storedMeta?.epoch ?? 0
         const newEpoch = copy.epoch ?? 0
-        // A tab that has not heard of a quarantine yet may still hold the quarantined change
         if (sameLineage && storedEpoch > newEpoch) return
 
         const outdated = storedMeta && (!sameLineage || storedEpoch < newEpoch)
@@ -304,7 +280,6 @@ class IndexedDeviceStore implements DeviceStore {
         remainingRequest.onsuccess = () => remaining.push(...remainingRequest.result)
       }
 
-      // Requests answer in order, so every session's entries are in by now
       const keptRequest = tx.objectStore('recovery').index('doc').getAll(doc)
       keptRequest.onsuccess = () => {
         const records: RecoveryRecord[] = keptRequest.result
@@ -388,7 +363,6 @@ function addPiece(tx: IDBTransaction, doc: string, bytes: Uint8Array) {
   }
 }
 
-// Adds the entries to the record, each once, with the newer snapshot
 function putRecovery(
   tx: IDBTransaction,
   record: RecoveryRecord,

@@ -33,7 +33,6 @@ describe('collab room', () => {
     server.judge.verdict = 'clean'
     await room.pull()
     expect([room.status.isReopenNeeded, room.status.stopReason]).toEqual([true, null])
-    // Work held nowhere else goes out from this copy before it is rebuilt
     await vi.waitFor(() =>
       expect([room.status.unsentCount, room.status.pauseReason, server.rows.length]).toEqual([
         0,
@@ -119,7 +118,6 @@ describe('collab room', () => {
     const server = fakeServer('live', 'apply-2')
     server.judge.judged = 4
     server.judge.verdict = 'clean'
-    // Another tab reported a moment ago, so this report waits and learns no count
     server.judge.answer = () => reply(423, { collab: 'busy', retry_ms: 60_000 })
     const room = await join(server.endpoints())
     breaksOn(room, 'boom')

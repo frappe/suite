@@ -1,23 +1,8 @@
-{#- Shared shell for the calendar event emails (invite / update / cancel / response): the gray page,
-    the centered "Frappe Calendar" wordmark, the white card, and the footer. Each email extends this
-    and fills the `card` block. `font` comes from the render context (invitations._context).
-
-    Responsive strategy: fluid tables (percentage widths capped by max-width) so the layout reflows
-    everywhere, plus the `evt-` classes below for clients that honour embedded <style> + media
-    queries (Gmail, Apple Mail, Outlook.com, the mobile clients). Clients that drop the <style>
-    block — Windows Outlook above all — are desktop-width anyway, so the inline styles they do read
-    are the right fallback; the mso conditional keeps the card pinned to 600px there, since Outlook
-    ignores max-width. The <style> rules are stripped from the text/plain alternative by
-    `_plain_text()` in invitations.py. -#}
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-{#- The palette is light-only (hardcoded #fff card on #f3f3f3); declaring it keeps clients from
-    auto-inverting parts of it in dark mode. Suite's own reader ignores these two — near enough
-    every email declares light-only, so honoring them would disable its dark-mode remap across the
-    inbox — and takes `data-fixed-palette` on the body instead. -#}
 <meta name="color-scheme" content="light" />
 <meta name="supported-color-schemes" content="light" />
 <style>
@@ -26,9 +11,6 @@
 		.evt-card { padding: 24px 20px !important; border-radius: 14px !important; }
 		.evt-title { font-size: 20px !important; }
 		.evt-detail-pad { padding: 2px 14px !important; }
-		/* Label above value instead of a fixed 88px gutter, so long dates and organizer
-		   addresses get the full width of the card. The row's rule moves to the value
-		   cell — on the label it would draw between the two halves of one row. */
 		.evt-label {
 			display: block !important;
 			width: auto !important;
@@ -40,8 +22,6 @@
 			width: auto !important;
 			padding: 2px 0 12px !important;
 		}
-		/* Meet card: the logo and label stay together (own nested table), the Join button
-		   drops below them as a full-width tap target. */
 		.evt-meet-info, .evt-meet-action {
 			display: block !important;
 			width: 100% !important;

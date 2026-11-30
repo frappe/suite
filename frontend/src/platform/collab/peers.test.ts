@@ -9,12 +9,10 @@ vi.mock('@/api', () => ({ client: { query }, api: { suite: { people: { list: {} 
 
 const PEER_ID = 2 ** 31 + 7
 
-// The palette slot a person takes when nobody else is in the room
 function ownSlot(person: string) {
   return PALETTE.indexOf(assignColours([person]).get(person)!)
 }
 
-// `count` people whose own colours are all the same
 function clashing(count: number) {
   const bySlot = new Map<number, string[]>()
   for (let index = 0; ; index++) {
@@ -29,7 +27,6 @@ function clashing(count: number) {
   }
 }
 
-// One person whose own colour differs from each of `others`
 function apart(...others: string[]) {
   const taken = others.map(ownSlot)
   for (let index = 0; ; index++) {
@@ -49,7 +46,6 @@ function tab(
   return { pid, user, arrival, idleSince }
 }
 
-// What one tab computes: itself as own, everyone else as peers in the order it heard them
 function seenFrom(own: Peer, everyone: Peer[]) {
   const peers = everyone.filter((peer) => peer.pid !== own.pid)
   return roomColours(peers, own)

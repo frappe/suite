@@ -39,6 +39,7 @@ from suite.meet.recording.ingest import (
     begin_upload,
     complete_upload,
     finalization_status,
+    notify_recording,
     reject_upload_metadata,
 )
 from suite.meet.recording.recorder_client import RecorderClient, RecorderOutcome
@@ -47,8 +48,6 @@ MAX_SECONDS = 4 * 60 * 60
 DEFAULT_ESTIMATE_SECONDS = 60 * 60
 BYTES_PER_SECOND = int(((5_000_000 + 128_000) / 8) * 1.1)
 MAX_BUDGET_BYTES = MAX_SECONDS * BYTES_PER_SECOND
-# Successor-gated adoption, validation, and callback shutdown can leave up to
-# three full segments in flight before capture stops.
 MINIMUM_BUDGET_BYTES = BYTES_PER_SECOND * 90 + 5 * 1024 * 1024
 RECONCILIATION_GRACE_SECONDS = 5 * 60
 FAILED_RETENTION_DAYS = 30
@@ -225,7 +224,7 @@ def get_preflight(
         and not bool(room.e2ee_enabled)
         and storage_available
         and (not video_enabled or budget_bytes >= MINIMUM_BUDGET_BYTES)
-        and (not transcription_enabled or transcription_available)
+        and (video_enabled or transcription_available)
         and _recorder_available(),
         "global_enabled": global_enabled,
         "transcription_available": transcription_available,
@@ -297,13 +296,20 @@ def _participant_recording_state(recording):
         job = frappe.db.get_value(
             "Meet Transcription Job",
             {"capture": state.name},
-            ["status", "stop_requested", "participant_revision", "capture_started_at"],
+            [
+                "status",
+                "stop_requested",
+                "participant_revision",
+                "capture_started_at",
+                "manifest",
+                "failure_code",
+            ],
             as_dict=True,
         )
-        state.transcription_capture_state = participant_state(state.name)
+        state.transcription_capture_state = participant_state(job)
         if job:
             state.state_revision = cint(state.state_revision) + cint(job.participant_revision)
-            if job.status == "Capturing":
+            if state.transcription_capture_state == "capturing":
                 audio_started = _system_datetime_as_utc(job.capture_started_at).replace(tzinfo=None)
                 state.started_at = state.started_at or audio_started
                 state.capture_started_at = state.capture_started_at or audio_started
@@ -370,9 +376,11 @@ def _client() -> RecorderClient:
 
 
 def _limits(recording) -> dict:
+    pending = recording.pending_deadline
+    reserved_end = add_to_date(pending, seconds=MAX_SECONDS) if pending else recording.max_ends_at
     return {
         "budget_bytes": recording.budget_bytes,
-        "max_ends_at": _system_datetime_as_utc(recording.max_ends_at)
+        "max_ends_at": _system_datetime_as_utc(reserved_end)
         .isoformat(timespec="milliseconds")
         .replace("+00:00", "Z"),
         "output": {"width": 1920, "height": 1080, "fps": 30, "video": "h264", "audio": "aac"},
@@ -457,10 +465,9 @@ def _fail_startup(room, recording, failure_code: str):
     recording.state_revision += 1
     recording.failure_code = failure_code
     recording.flags.startup_failure = True
-    if audio_active and recording.video_enabled:
-        recording.notification_pending = 1
-        recording.notification_next_retry_at = now_datetime()
     recording.save(ignore_permissions=True)
+    if recording.video_enabled:
+        notify_recording(recording)
     _publish_state(room, recording if audio_active else None, hosts_only=not audio_active)
 
 
@@ -582,8 +589,6 @@ def start(
     if _active_audio_capture(meeting_id):
         return get_active_recording_state(meeting_id)
     _lock_room_owner(room.owner)
-    # Recordings are filed below the owner's Personal root, the node every
-    # byte of this recording is charged to.
     drive_root = _get_drive_root(room.owner)
     owner_limit = max(1, cint(frappe.conf.get("recorder_max_concurrent_per_owner") or 1))
     preflight = get_preflight(meeting_id, video_enabled, transcription_enabled, language)
@@ -606,10 +611,7 @@ def start(
                 "meet_room": room.name,
                 "room_owner": room.owner,
                 "initiated_by": frappe.session.user,
-                "calendar_event": room.calendar_event,
                 "status": "Starting",
-                "estimated_seconds": preflight["estimated_seconds"],
-                "estimated_bytes": preflight["estimated_bytes"],
                 "budget_bytes": preflight["budget_bytes"],
                 "max_ends_at": add_to_date(now, seconds=MAX_SECONDS + STARTUP_TIMEOUT_SECONDS),
                 "recorder_job_id": frappe.generate_hash(length=32),
@@ -626,16 +628,19 @@ def start(
             )
             if _count_active_owner_recordings(room.owner) > owner_limit:
                 frappe.throw(_("The Room Owner already has the maximum number of active recordings"))
-    if transcription_enabled:
+    if transcription_enabled and preflight["transcription_available"]:
         from suite.meet.transcription.capture import prepare
 
         try:
             prepare(recording)
-            _publish_state(room, recording)
         except Exception:
-            _fail_startup(room, _locked_recording(recording.name), "capture_failed")
-            frappe.db.commit()
-            raise
+            if not video_enabled:
+                _fail_startup(room, _locked_recording(recording.name), "capture_failed")
+                frappe.db.commit()
+                raise
+            frappe.logger("meet_transcription").warning("Transcription startup failed for %s", recording.name)
+        else:
+            _publish_state(room, recording)
         if not video_enabled:
             recording = _locked_recording(recording.name)
             if recording.status != "Starting":
@@ -746,7 +751,6 @@ def _finish_start(
     if not delivered:
         return _stop_after_grant_delivery_failure(room, current, client)
     current.grant_delivered = True
-    current.grant_delivered_at = _utc_now_naive()
     current.save(ignore_permissions=True)
     frappe.db.commit()
     if client is None:
@@ -768,6 +772,7 @@ def _stop_after_grant_delivery_failure(room, recording, client: RecorderClient |
     recording.flags.startup_failure = True
     operation_id = _stop_operation_id(recording)
     recording.save(ignore_permissions=True)
+    notify_recording(recording)
     audio_active = bool(recording.transcription_enabled and _active_audio_capture(room.name))
     _publish_state(room, recording if audio_active else None, hosts_only=not audio_active)
     frappe.db.commit()
@@ -829,8 +834,6 @@ def stop(meeting_id: str) -> dict | None:
         try:
             stop_audio(recording)
         except Exception:
-            # Durable Stopping state lets the capture reconciler retry audio;
-            # an unavailable SFU must not prevent stopping paired video.
             frappe.logger("meet_transcription").warning("Audio stop deferred")
     if not _fixture_enabled() and recording.video_enabled and recording.status in ("Cancelled", "Stopping"):
         _client().stop(
@@ -1014,8 +1017,6 @@ def _apply_segment_progress(recording_id: str, captured_bytes: int, *, grow_budg
     reservation = drive.get_storage_reservation(reservation_key)
     if not reservation:
         frappe.throw(_("The recording has no storage reservation"))
-    # The reservation names the root it was charged to at start. That root may
-    # since have been archived by offboarding; the growth stays on it.
     free_bytes = _get_free_bytes_for_root(reservation.root)
     budget_bytes = min(MAX_BUDGET_BYTES, cint(recording.budget_bytes) + free_bytes)
     if budget_bytes > cint(recording.budget_bytes):
@@ -1140,7 +1141,6 @@ def recorder_replacement_ready(
         ready_at,
         _client(),
     )
-    # Protocol v1 status responses exclude internal grant-delivery metadata.
     return _callback_response({"status": result["status"]})
 
 
@@ -1225,7 +1225,6 @@ def _apply_replacement_ready(
     recording.grant_issued_at = issued_at
     recording.grant_expires_at = expires_at
     recording.grant_delivered = False
-    recording.grant_delivered_at = None
     recording.flags.replacement_reconciliation = reconcile
     recording.save(ignore_permissions=True)
     _deliver_replacement_grant(recording, client)
@@ -1273,7 +1272,6 @@ def _deliver_replacement_grant(recording, client: RecorderClient) -> bool:
         and not current.grant_delivered
     ):
         current.grant_delivered = True
-        current.grant_delivered_at = _utc_now_naive()
         current.save(ignore_permissions=True)
         frappe.db.commit()
     return True
@@ -1527,10 +1525,9 @@ def recorder_failed(
         recording.ended_at = recording.ended_at or _bounded_end(recording)
     if startup_failure:
         recording.flags.startup_failure = True
-    else:
-        recording.notification_pending = 1
-        recording.notification_next_retry_at = now_datetime()
     recording.save(ignore_permissions=True)
+    if recording.video_enabled:
+        notify_recording(recording)
     _publish_state(
         frappe.get_doc("Meet Room", recording.meet_room),
         None if startup_failure and not _active_audio_capture(recording.meet_room) else recording,
@@ -1540,9 +1537,6 @@ def recorder_failed(
 
 
 def reconcile_pending_recordings():
-    # Pending/Stopping reconciliation needs the recorder server. Without one configured,
-    # skip those phases instead of erroring per recording; the stale sweep below fails
-    # such recordings with "recorder_unavailable" once they pass max_ends_at.
     utc_now = _utc_now_naive()
     fixture_enabled = _fixture_enabled()
     recorder_available = not fixture_enabled and _recorder_available()
@@ -1630,6 +1624,7 @@ def _fail_stale_recording(name: str):
         recording.ended_at = recording.ended_at or _bounded_end(recording)
     recording.flags.reconciliation_update = True
     recording.save(ignore_permissions=True)
+    notify_recording(recording)
     startup_failure = previous_status in ("Pending", "Starting")
     _publish_state(
         frappe.get_doc("Meet Room", recording.meet_room),

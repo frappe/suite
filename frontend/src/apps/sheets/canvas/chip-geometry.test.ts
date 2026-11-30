@@ -4,7 +4,7 @@ import { chipColor, chipPaletteColor } from './chip-geometry.js'
 
 describe('chipPaletteColor', () => {
   it('cycles the palette by position', () => {
-    expect(chipPaletteColor(0)).toBe(chipPaletteColor(8)) // 8-colour palette wraps
+    expect(chipPaletteColor(0)).toBe(chipPaletteColor(8))
     expect(chipPaletteColor(0)).not.toBe(chipPaletteColor(1))
   })
 

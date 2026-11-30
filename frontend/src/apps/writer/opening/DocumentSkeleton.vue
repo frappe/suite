@@ -35,7 +35,6 @@ import DocumentFrame from './DocumentFrame.vue'
 defineProps<{ hasToolbar: boolean }>()
 
 const DIVIDER = 0
-// WriterToolbar's groups, by the width of each control
 const TOOLBAR = [
   [28, 28, DIVIDER, 50],
   [130],

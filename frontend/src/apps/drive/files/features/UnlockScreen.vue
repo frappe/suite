@@ -1,5 +1,4 @@
 <template>
-  <!-- A locked link must not leak the item: no title, owner or kind (spec §10.2). -->
   <section
     class="flex min-h-full w-full items-center justify-center px-5 py-16"
     aria-labelledby="drive-unlock-title"
@@ -33,7 +32,6 @@
           :disabled="form.disabled.value || !form.password.value"
         />
       </div>
-      <!-- One reserved line, so the error and the countdown do not move the form. -->
       <p
         class="mt-2 h-5 text-left text-p-sm text-ink-red-7"
         role="status"
@@ -58,7 +56,6 @@ const emit = defineEmits<{ unlocked: [] }>()
 const form = useUnlockForm(() => props.node)
 const field = useTemplateRef<HTMLElement>('field')
 
-// The password is the only thing to do here.
 onMounted(() => field.value?.querySelector('input')?.focus())
 
 async function open() {

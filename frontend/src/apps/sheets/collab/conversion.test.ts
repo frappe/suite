@@ -26,12 +26,9 @@ import { makeStores } from './test-tabs'
 const require = createRequire(import.meta.url)
 initSync({ module: fs.readFileSync(require.resolve('@ironcalc/wasm/wasm_bg.wasm')) })
 
-// Real IronCalc round trips: a few seconds on CI runners.
 const TIMEOUT = 30_000
 const MAX_STATE = 4 * 1024 * 1024
 
-// `sheets_data` as today's editor saves it (usePersistence._workbookJson):
-// IronCalc's bytes plus each side store's snapshot.
 async function currentBody(): Promise<string> {
   const client = await inProcessClient(null)
   client.dispatch(glueCommand('renameSheet', { sheet: 'Sheet1', name: 'Budget' }))
@@ -75,8 +72,6 @@ async function currentBody(): Promise<string> {
   return body
 }
 
-// `sheets_data` as the develop editor saved it: typed cells only, packed by
-// utils/sheet-codec.ts, and side stores in the shapes used today.
 const DEVELOP_BODY = JSON.stringify({
   sheet: {
     v: 2,
@@ -93,7 +88,6 @@ const DEVELOP_BODY = JSON.stringify({
   comments: { Budget: { A1: [{ id: 'x', text: 'in Drive now' }] } },
 })
 
-// A converted doc opened as a tab would: a fresh workbook and stores built from it.
 async function opened(state: Uint8Array) {
   const doc = new Y.Doc()
   Y.applyUpdate(doc, state)
@@ -246,7 +240,6 @@ describe('convertSheetsData: an old sheet becomes a collab doc', { timeout: TIME
       [3, 2, '5'],
     ] as const)
       client.dispatch(glueCommand('setInput', { sheet: 'Data', row, col, input }))
-    // The output the old editor wrote, at C2, and a note of the person's beside it.
     for (const [row, col, input] of [
       [2, 3, 'Region'],
       [2, 4, 'Sum of Sales'],
@@ -257,7 +250,6 @@ describe('convertSheetsData: an old sheet becomes a collab doc', { timeout: TIME
       [5, 3, 'Grand Total'],
       [5, 4, '15'],
       [1, 1, 'my note'],
-      // The person's own cells touching the table: right of its header, under Grand Total.
       [2, 5, 'Target'],
       [6, 3, 'checked'],
     ] as const)
@@ -269,7 +261,6 @@ describe('convertSheetsData: an old sheet becomes a collab doc', { timeout: TIME
     const pivot = {
       id: 'pivot_p1',
       sourceSheet: 'Data',
-      // Whole columns: the pivot reads only as far as the sheet holds data.
       sourceRange: 'A1:Z1048576',
       outputSheet: 'Sheet1',
       anchorRow: 1,
@@ -320,16 +311,10 @@ describe('convertSheetsData: an old sheet becomes a collab doc', { timeout: TIME
   })
 })
 
-// Bodies saved before this editor, frozen in core/ironcalc-gate/. The develop
-// one was made by develop's own editor code (origin/develop f3f31d63a:
-// sheet-codec packSheet and the formats, merge and named-ranges engines), in
-// the shape its usePersistence saved. Develop never ran IronCalc, so its
-// bodies hold no IronCalc bytes and IronCalc's version cannot matter to them.
 const SAVED = path.join(path.dirname(fileURLToPath(import.meta.url)), '../core/ironcalc-gate')
 const savedBody = (name: string) => fs.readFileSync(path.join(SAVED, name), 'utf8')
 
 describe('convertSheetsData: a body saved before IronCalc 0.9.0', { timeout: TIMEOUT }, () => {
-  // A tab on the converted doc, with the defined names sent as the editor sends them.
   async function shown(state: Uint8Array) {
     const tab = await opened(state)
     const client = await inProcessClient(null)
@@ -381,7 +366,6 @@ describe('convertSheetsData: a body saved before IronCalc 0.9.0', { timeout: TIM
       'Summary!3:1': 'Code',
       'Summary!3:2': "'007",
     })
-    // What develop's own renderer showed for these cells.
     expect(tab.shown).toEqual({
       budget: ['$1,200.00', '$350.50', '$1,550.50', '77.4%', '22.6%'],
       summary: ['3101', '1550.5', '007'],
@@ -400,9 +384,6 @@ describe('convertSheetsData: a body saved before IronCalc 0.9.0', { timeout: TIM
   })
 
   it('a body saved by IronCalc 0.8.4 is refused, never converted to an empty sheet', async () => {
-    // 0.9.0 cannot read 0.8.4's bytes ("bitcode error"). Only this branch's
-    // editor saved them, before it moved to 0.9.0; the sheet keeps its body
-    // and opens on the error screen that names both versions.
     const body: unknown = JSON.parse(savedBody('saved-body-0.8.4.json'))
     if (!body || typeof body !== 'object' || !('engine_version' in body))
       throw new Error('Expected an engine version in the frozen workbook')

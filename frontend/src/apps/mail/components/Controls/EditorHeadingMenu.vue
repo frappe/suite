@@ -1,5 +1,4 @@
 <template>
-  <!-- A popover rather than the kit's inline heading row, which would not fit a narrow composer. -->
   <Popover :auto-focus="false">
     <template #trigger>
       <Button
@@ -38,7 +37,6 @@ const { editor } = defineProps<{ editor: TiptapEditor }>()
 
 const HEADINGS: CommandMenuItem[] = [H2, H3, H4, H5, H6]
 
-// Plain editor state, which Vue doesn't track: the menu follows the caret by counting transactions.
 const version = ref(0)
 watch(
   () => editor,

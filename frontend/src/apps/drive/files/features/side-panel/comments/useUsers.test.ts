@@ -19,7 +19,6 @@ function person(name: string, full_name = name.toUpperCase()): MentionUser {
   }
 }
 
-// A server whose answers arrive only when the test releases them
 function heldServer() {
   const asked: {
     query: string
@@ -199,7 +198,6 @@ describe('people for mentions and names', () => {
     await vi.waitFor(() => expect(users.value.map((user) => user.name)).toEqual(['ann']))
 
     rankMentionsFor('doc-b')
-    // A menu opened now waits for this document's answer; it never shows the last one's markers
     const whileAsking = users.value
     await vi.waitFor(() => expect(users.value.map((user) => user.name)).toEqual(['bob']))
 

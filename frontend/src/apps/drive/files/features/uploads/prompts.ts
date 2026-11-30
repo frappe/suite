@@ -8,10 +8,6 @@ import { translate as __ } from '@/platform/translation'
 import { formatBytes } from '../../internal/format'
 import type { CollisionChoice, UploadPrompts } from './queue'
 
-/**
- * The questions the queue asks, as dialogs in `context`. `pickFile` comes from
- * the component that owns the hidden input.
- */
 export function uploadPrompts(
   context: AppContext,
   pickFile: UploadPrompts['pickFile'],
@@ -24,7 +20,6 @@ export function uploadPrompts(
         input,
         'choose',
       )
-      // Closing the dialog skips the file.
       return choice ?? { action: 'skip', applyToAll: false }
     },
     async folderCollision({ title, freeTitle }) {
@@ -44,10 +39,6 @@ export function uploadPrompts(
   }
 }
 
-/**
- * The batch does not fit. None fitting is a toast, since there is nothing to
- * choose, and the button says what it uploads.
- */
 async function quota({ total, free, fitting, count }: Parameters<UploadPrompts['quota']>[0]) {
   const sizes = [formatBytes(total), formatBytes(free)]
   if (!fitting) {

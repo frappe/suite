@@ -16,7 +16,6 @@ import re
 from dataclasses import dataclass
 from email.utils import getaddresses
 
-# Where a `keep`, said or implied, leaves the message: the mailbox the server would pick itself.
 KEEP = "<keep>"
 
 RELATIONS = {
@@ -71,8 +70,6 @@ class _Run:
         self.delivery: Delivery | None = None
         self.reply: str | None = None
 
-    # Reading
-
     def peek(self) -> str | None:
         return self.tokens[self.at] if self.at < len(self.tokens) else None
 
@@ -100,17 +97,13 @@ class _Run:
         self.take("]")
         return values
 
-    # Running
-
     def run(self) -> Delivery:
         try:
             while self.peek() is not None:
                 self.command(live=True)
         except _Stop:
             pass
-        # RFC 5232 §2: the implicit keep takes the flags as they stand.
         delivery = self.delivery or Delivery(KEEP, frozenset(self.flags))
-        # RFC 5230 §4.7: a reply is an action of its own, which neither `fileinto` nor `stop` undoes.
         return Delivery(delivery.mailbox, delivery.flags, self.reply)
 
     def block(self, live: bool) -> None:
@@ -134,7 +127,6 @@ class _Run:
         self.block(live and matched)
         while self.peek() == "elsif":
             self.take()
-            # Every test is read, so one this interpreter cannot read fails even after a match.
             this = self.test()
             self.block(live and this and not matched)
             matched = matched or this
@@ -150,7 +142,6 @@ class _Run:
         flags = None
         if name in ("keep", "fileinto") and self.peek() == ":flags":
             self.take()
-            # RFC 5232 §5: flags given here are the message's flags, in place of those set so far.
             flags = set(self.strings())
         argument = None if name in ("keep", "stop") else self.string()
         self.take(";")
@@ -215,7 +206,6 @@ class _Run:
             self.take(":value")
             relation = RELATIONS[self.string()]
             self.take('"iso8601"')
-            # Both sides are ISO 8601 in UTC, so they compare as strings, as the default comparator does.
             return relation(self.message.now, self.string())
         raise AssertionError(f"Unrecognised Sieve test: {name}")
 

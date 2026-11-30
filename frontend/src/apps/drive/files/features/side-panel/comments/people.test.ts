@@ -95,7 +95,6 @@ describe('a person whose only access to a document is a share link', () => {
   const CODE = 'SharedDocumentLink0001'
   const ben = { ...user('ben@x.test', 'Ben'), has_access: false }
 
-  // Plays both people routes: a question about the shared document needs its link, as Comment does
   function peopleServer() {
     const sent: Array<string | null> = []
     const fetcher = vi.fn<typeof fetch>(async (url, init) => {

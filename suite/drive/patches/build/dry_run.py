@@ -74,14 +74,8 @@ from suite.drive.patches.build.tree import (
 
 RESULT_PREFIX = "drive-build-dry-run"
 
-# How many row ids each evidence list keeps. The counters stay exact.
 ROWS_LISTED = 50
 
-# What Build does with a `DocShare` row, by `share_doctype`. Sheet rows are
-# step 6 (`grants`); Writer Document rows are step 10
-# (`content._convert_content_shares`), which drops every other governed
-# doctype because history and child rows carry no node and a Presentation's
-# DocShare never opened anything
 DOCSHARE_FATES = {
     "Sheet": "rewritten as grants on the sheet's node (step 6)",
     "Writer Document": "rewritten as grants on the document's node (step 10)",
@@ -89,15 +83,12 @@ DOCSHARE_FATES = {
 }
 DOCSHARE_DROPPED = "dropped (step 10): history or a child row, which has no node"
 
-# Byte sources for a file node, in the order `legacy_bytes` sorts rows.
 BYTES_LINKED = "already linked to a blob"
 BYTES_S3 = "copied from the legacy S3 layout"
 BYTES_LOCAL = "linked in place by the framework backfill"
 BYTES_NONE = "nothing to carry: empty, external or asset URL"
 BYTES_UNREACHABLE = "bytes Build cannot reach: node with no blob"
 
-# Outcomes for a content document, from `history._document_node`,
-# `content._link_one`, and `templates._adoptable_node`.
 CONTENT_LINKED = "linked to the node its File row becomes"
 CONTENT_ADOPTED_TEMPLATE = "template deck adopted on its existing node"
 CONTENT_CREATED_TEMPLATE = "template deck created under Templates"
@@ -120,19 +111,12 @@ class Census:
     nodes_trashed: int = 0
     file_bytes: Counter = field(default_factory=Counter)
     file_s3_shapes: Counter = field(default_factory=Counter)
-    # The walk's counters, in Build's own record type so the depth, path,
-    # link and title rules are the functions Build runs. Never saved.
     tree: TreeConversion = field(default_factory=TreeConversion)
     outside_rows: int = 0
     permission_rows: int = 0
     docshares: Counter = field(default_factory=Counter)
     content: dict[str, Counter] = field(default_factory=dict)
     writer_templates: int = 0
-    # Rows the walk met, so the chain pass counts each status once; rows
-    # that get a node, so the chain pass leaves them out the way
-    # `LegacyTree.unreached` leaves migrated rows out after Build; and the
-    # `File` id each converted content document's node takes, for the
-    # template and orphan rules.
     seen: set[str] = field(default_factory=set)
     converted: set[str] = field(default_factory=set)
     converted_documents: dict[tuple[str, str], str] = field(default_factory=dict)
@@ -340,8 +324,6 @@ def _count_siblings(env, census: Census, parent: _Context, rows) -> dict[str, _C
     for row in sorted(rows, key=order_key):
         stamp = _trash_stamp(row, parent)
         if row.status == REMOVED:
-            # Not descended into. The chain pass counts the row and its
-            # subtree as `removed_rows_skipped`, as Build's census does.
             continue
         if not _within_capacity(tree, parent, row):
             continue

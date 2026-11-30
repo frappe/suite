@@ -187,8 +187,6 @@ class ContentTest(unittest.TestCase):
         }
         return name
 
-    # -- file-backed links
-
     def test_one_shot_link_evidence_survives_the_next_phase_start(self):
         removed = RemovedFileDocument("Sheet", "sheet-1", "file-1")
         result = ContentConversion(
@@ -237,7 +235,6 @@ class ContentTest(unittest.TestCase):
         source = FakeContent(documents=[row], files=[file_for(row, "file-1")])
         env, target = self.environment(source)
         add_document_node(target, "file-1", row, content_docname="writer-9")
-        # A second node carries the real pair, so only the File node is wrong.
         add_document_node(target, "other", row)
 
         with self.assertRaisesRegex(BuildContentError, "field content_docname"):
@@ -261,8 +258,6 @@ class ContentTest(unittest.TestCase):
             link_content_documents(env)
 
     def test_removed_file_is_not_reclassified_as_an_orphan(self):
-        # §14.4 skipped the File row, so the document has no node. It is not
-        # an orphan either: adopting it would resurrect a deleted document.
         row = document("Writer Document", "writer-1")
         source = FakeContent(documents=[row], files=[file_for(row, "file-1", REMOVED)])
         env, target = self.environment(source)
@@ -296,9 +291,6 @@ class ContentTest(unittest.TestCase):
                 ("Writer Document", "writer-1", "file-writer-1"),
             ],
         )
-        # §5.13 has no "document without a node" state, so the row goes
-        # through the app's own `on_purge` rather than being left for
-        # `refuse_unlinked_documents` to stop the migration on.
         self.assertEqual(result.removed_file_documents_purged, 3)
         self.assertEqual(
             sorted(target.purged_documents),
@@ -314,8 +306,6 @@ class ContentTest(unittest.TestCase):
             ],
         )
         self.assertTrue(result.completed)
-        # The report reads the record back out of the state file, so the
-        # count and the list have to survive the round trip.
         stored = env.state.content()
         self.assertEqual(stored.removed_file_documents, 3)
         self.assertEqual(stored.removed_file_documents_purged, 3)
@@ -411,16 +401,12 @@ class ContentTest(unittest.TestCase):
 
         result = link_content_documents(env)
 
-        # The document is gone, so the second pass cannot derive these totals
-        # again. They describe work Build already did and must not double.
         self.assertEqual(result.removed_file_documents, 1)
         self.assertEqual([entry.file for entry in result.removed_file_docs], ["file-1"])
         self.assertEqual(result.removed_file_documents_purged, 1)
         self.assertEqual(result.issues_total, 1)
         self.assertEqual(result.issues_by_phase, {"links": 1})
         self.assertEqual(target.purged_documents, [("Sheet", "sheet-1")])
-
-    # -- batching
 
     def test_link_commits_split_at_1000_target_rows_not_999(self):
         rows = [document("Writer Document", f"writer-{index:04}") for index in range(1001)]
@@ -449,10 +435,7 @@ class ContentTest(unittest.TestCase):
 
         link_content_documents(env, batch_size=10)
 
-        # 8 links, then the root node, its metadata, its grant, and the orphan pair together.
         self.assertEqual(target.batches, [8, 5])
-
-    # -- true orphans
 
     def test_true_orphan_gets_a_personal_root_and_a_deduped_title(self):
         row = document("Sheet", "sheet-1", title="Budget")
@@ -467,7 +450,6 @@ class ContentTest(unittest.TestCase):
 
         result = link_content_documents(env)
 
-        # Plan §6's whole orphan mapping row, not just the fields Build writes last.
         self.assertEqual(
             target.node_rows["sheet-1"],
             {
@@ -555,8 +537,6 @@ class ContentTest(unittest.TestCase):
 
         result = link_content_documents(env)
 
-        # Issues are evidence for one run of one phase. Inheriting the last
-        # list double-counts §14.9 for a site the rerun found clean.
         self.assertEqual(result.issues, [])
         self.assertEqual(result.issues_total, 0)
 
@@ -582,9 +562,6 @@ class ContentTest(unittest.TestCase):
         first = link_content_documents(env)
         second = link_content_documents(env)
 
-        # The ticket compares every reported count across two identical runs.
-        # The second run adopts nothing new, so it has to re-derive the rename
-        # from the source row with the stored node left out of its own group.
         self.assertEqual(first.title_renames, 1)
         self.assertEqual(second.title_renames, 1)
         self.assertEqual(second.orphan_content_docs_adopted, first.orphan_content_docs_adopted)
@@ -597,9 +574,6 @@ class ContentTest(unittest.TestCase):
 
         link_content_documents(env)
 
-        # `_core/roots.py` and ticket 27 both lock the identity first. Read
-        # first and a root committed in between leaves the user with two
-        # Active Personal Roots, which §3.2 bars and no rerun can repair.
         self.assertIn(OWNER, target.locked_content_roots)
 
     def test_an_orphan_naming_a_missing_node_is_refused(self):
@@ -655,8 +629,6 @@ class ContentTest(unittest.TestCase):
         self.assertNotIn("writer-1", target.node_rows)
         self.assertIsNone(source.document_rows[(row.doctype, row.name)].node)
 
-    # -- orphan reruns
-
     def test_a_second_run_validates_the_orphan_and_reports_the_same_renames(self):
         """§13: every stable report count remains unchanged on a rerun.
 
@@ -687,8 +659,6 @@ class ContentTest(unittest.TestCase):
         source = FakeContent(documents=[row], users={OWNER: True})
         env, target = self.environment(source)
         link_content_documents(env)
-        # Not `is_template`: that flag routes the row to the template branch,
-        # which owns its own refusal (`test_a_template_node_claims_...`).
         target.node_rows["sheet-1"].update({"root": "elsewhere", "mime": "frappe/writer"})
 
         with self.assertRaisesRegex(BuildContentError, "orphan node sheet-1 field root"):
@@ -704,8 +674,6 @@ class ContentTest(unittest.TestCase):
 
         with self.assertRaisesRegex(BuildContentError, "a template node claims Sheet sheet-1"):
             link_content_documents(env)
-
-    # -- Personal Root
 
     def test_an_archived_personal_root_is_accepted_for_an_enabled_owner(self):
         """Ticket 27 archives a root whose `Users/<email>` folder was Trashed.
@@ -745,7 +713,6 @@ class ContentTest(unittest.TestCase):
 
         states = {row["user"]: row["state"] for row in target.root_rows.values()}
         self.assertEqual(states, {"off@example.com": "Archived", "ghost@example.com": "Archived"})
-        # A missing User row can hold no grant; a disabled one still owns its root.
         self.assertEqual(
             target.grant_roles(target.personal_roots("off@example.com")[0], ("off@example.com",)),
             {"off@example.com": MANAGE},
@@ -753,8 +720,6 @@ class ContentTest(unittest.TestCase):
         self.assertEqual(
             target.grant_roles(target.personal_roots("ghost@example.com")[0], ("ghost@example.com",)), {}
         )
-
-    # -- File and Sheet trash census
 
     def test_file_sheet_trash_disagreement_is_counted_without_repair(self):
         row = document("Sheet", "sheet-1", trashed=1)
@@ -794,8 +759,6 @@ class ContentTest(unittest.TestCase):
 
         self.assertEqual(result.trash_disagreements, 1)
 
-    # -- Presentation templates
-
     def test_a_template_deck_before_step_8_is_refused_with_bounded_evidence(self):
         """§4 gives step 10 no template job, so step 8 has to run first.
 
@@ -814,7 +777,6 @@ class ContentTest(unittest.TestCase):
             [(issue.source, issue.phase) for issue in issues], [("Presentation:deck-template", "links")]
         )
         self.assertFalse(env.state.content().links_completed)
-        # Nothing was adopted under the template id.
         self.assertNotIn("deck-template", target.node_rows)
 
     def test_step_10_never_runs_the_slides_phase(self):
@@ -914,8 +876,6 @@ class ContentTest(unittest.TestCase):
         self.assertEqual(result.orphan_content_docs_adopted, 0)
         self.assertTrue(result.links_completed)
 
-    # -- governed shares
-
     def test_content_shares_merge_and_a_direct_deny_wins(self):
         row = document("Writer Document", "writer-1")
         version_row = document("Writer Version", "old-version")
@@ -933,8 +893,6 @@ class ContentTest(unittest.TestCase):
         )
         env, target = self.environment(source)
         add_document_node(target, "file-1", row)
-        # A real target row for the history share, so the widening refusal in
-        # §7 is what drops it rather than the absence of any node.
         add_document_node(target, "version-node", version_row)
         target.grant_rows["deny"] = {
             "name": "deny",
@@ -949,15 +907,12 @@ class ContentTest(unittest.TestCase):
         self.assertEqual(target.grant_roles("file-1", (GENERAL,))[GENERAL], MANAGE)
         self.assertEqual(target.grant_roles("version-node", ("reader@example.com",)), {})
         self.assertEqual(result.docshare_rows_dropped, 2)
-        # §5.13: every row this walk read is terminal, mapped or dropped, and
-        # a surviving one refuses the list it sits on for every non-admin.
         self.assertEqual(result.docshare_rows_deleted, 4)
         self.assertEqual(source.share_rows, [])
         self.assertEqual(sorted(target.docshares_deleted), ["share-1", "share-2", "share-3", "share-4"])
         self.assertEqual(env.docshare_journal.preimage("share-4"), shares[3].preimage())
 
     def test_an_everyone_share_opens_a_writer_document_but_not_a_presentation(self):
-        # The old Presentation check read the File's Drive rights, never DocShare
         writer = document("Writer Document", "writer-1")
         deck = document("Presentation", "deck-1")
         shares = [
@@ -1167,7 +1122,6 @@ class ContentTest(unittest.TestCase):
 
         link_content_documents(env)
 
-        # One read for twelve pairs over three nodes, and not one per node.
         self.assertEqual(target.pair_reads, 1)
         self.assertEqual(target.grant_reads, 0)
         for row in rows:
@@ -1175,8 +1129,6 @@ class ContentTest(unittest.TestCase):
 
     def test_a_refusal_does_not_leave_the_loop_reading_unbound_names(self):
         """`_fail` raises today; the loop must not depend on that for binding."""
-        # The refusal has to be the first row of the run: a later one reads the
-        # previous iteration's values instead of raising.
         bad = document("Presentation", "deck-1", node="gone")
         good = document("Presentation", "deck-2", title="Deck")
         source = FakeContent(documents=[bad, good], users={OWNER: True})
@@ -1233,8 +1185,6 @@ class ContentTest(unittest.TestCase):
 
         link_content_documents(env)
 
-        # §14.5 lists no `submit` on the ladder, and neither content doctype is
-        # submittable. Grants round down, so the row falls to its `read` flag.
         self.assertEqual(target.grant_roles("file-1", ("reader@example.com",))["reader@example.com"], EDIT)
         self.assertEqual(target.grant_roles("file-2", ("reader@example.com",))["reader@example.com"], READ)
 

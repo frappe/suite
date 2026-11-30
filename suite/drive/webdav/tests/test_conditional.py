@@ -79,7 +79,6 @@ class TestPreconditions(UnitTestCase):
             evaluate_preconditions(request_with(**{"If-Match": '"nope"'}), row())
         with self.assertRaises(PreconditionFailed):
             evaluate_preconditions(request_with(**{"If-Match": "*"}), None)
-        # weak validators never satisfy If-Match (RFC 7232 §2.3.2)
         with self.assertRaises(PreconditionFailed):
             evaluate_preconditions(request_with(**{"If-Match": f"W/{etag}"}), row())
 
@@ -103,7 +102,6 @@ class TestPreconditions(UnitTestCase):
         with self.assertRaises(PreconditionFailed):
             evaluate_preconditions(request_with(**{"If-Unmodified-Since": stale}), row())
 
-        # garbage dates are ignored per RFC
         evaluate_preconditions(request_with(**{"If-Unmodified-Since": "not-a-date"}), row())
 
     def test_if_match_is_evaluated_and_if_unmodified_since_is_not(self):
@@ -118,10 +116,8 @@ class TestPreconditions(UnitTestCase):
         stale = rfc1123(datetime(2020, 1, 1))
         evaluate_preconditions(request_with(**{"If-Match": etag, "If-Unmodified-Since": stale}), row())
 
-        # with no If-Match the date is back in play
         with self.assertRaises(PreconditionFailed):
             evaluate_preconditions(request_with(**{"If-Unmodified-Since": stale}), row())
-        # and an If-Match that does not match still refuses
         with self.assertRaises(PreconditionFailed):
             evaluate_preconditions(
                 request_with(**{"If-Match": '"other"', "If-Unmodified-Since": stale}), row()

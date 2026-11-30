@@ -54,7 +54,7 @@ class TestMailImportMetadata(IntegrationTestCase):
 
     def test_malformed_metadata_is_refused(self):
         for metadata in (
-            '{"mailboxIDs": {"inbox": true}}',  # misspelt, so the mail would land nowhere
+            '{"mailboxIDs": {"inbox": true}}',
             '{"mailboxIds": {}}',
             '{"mailboxIds": ["inbox"]}',
             '{"mailboxIds": {"inbox": true}, "receivedAt": "last week"}',

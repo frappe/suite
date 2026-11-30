@@ -36,8 +36,6 @@ from suite.drive.webdav.xmlutil import (
     xml_response,
 )
 
-# DAV:owner is informational (RFC 4918 §14.17); cap it like a dead property so a
-# LOCK cannot bloat the lock row or the PROPFIND lockdiscovery reflected to others
 MAX_OWNER_XML_BYTES = 64 * 1024
 
 
@@ -50,9 +48,6 @@ def handle_lock(ctx: DavContext) -> Response:
 
     body = parse_xml(ctx.body.read_all(XML_BODY_CAP))
     if body is None:
-        # RFC 4918 §9.10.2: "A server MUST ignore the Depth header on a LOCK
-        # refresh." A client that puts `Depth: 1` on every request it sends
-        # would otherwise lose the lock it is trying to keep.
         return _refresh(ctx, resolved, timeout)
 
     depth = ctx.depth if ctx.depth is not None else "infinity"
@@ -65,9 +60,6 @@ def handle_unlock(ctx: DavContext) -> Response:
     resolved = pathmap.resolve(ctx.segments, ctx.user)
     if not resolved.exists or resolved.is_mount:
         raise NotFoundError("Resource not found.")
-    # unreadable is indistinguishable from absent - otherwise the 409-vs-404
-    # split below is an existence oracle (anti-enumeration, matches other
-    # verbs). `require` raises DriveNotFound below READ, which is that answer.
     require(resolved.node, READ, ctx.principals)
 
     header = ctx.request.headers.get("Lock-Token", "").strip()
@@ -82,7 +74,6 @@ def handle_unlock(ctx: DavContext) -> Response:
             condition="lock-token-matches-request-uri",
         )
 
-    # §12.1: the lock owner, or a Suite Admin
     if lock.owner_user != ctx.user and not ctx.principals.is_admin:
         raise Forbidden("Only the lock owner may unlock this resource.")
 
@@ -91,21 +82,9 @@ def handle_unlock(ctx: DavContext) -> Response:
 
 
 def _refresh(ctx: DavContext, resolved: pathmap.ResolvedPath, timeout: int) -> Response:
-    # an unreadable target answers exactly like an unmapped one (anti-enumeration,
-    # as on UNLOCK): the owner-mismatch Forbidden below would otherwise confirm
-    # a hidden resource and its lock to anyone holding a leaked token
     if not resolved.exists or effective_role(resolved.node, ctx.principals) < READ:
         raise PreconditionFailed("Nothing to refresh at this URL.")
-    # §12.1 gives LOCK on an existing node EDIT, and a refresh is that same
-    # LOCK. Gating a refresh on READ alone let a holder whose grant had since
-    # been lowered keep the write lock alive for as long as they kept asking,
-    # locking the owner out of their own file with a role that cannot write it.
     require(resolved.node, EDIT, ctx.principals)
-    # §10.4.1 applies to a refresh exactly as it does to the LOCK that minted
-    # the lock: `_create` gates on the conditions, and a refresh that skipped
-    # them kept a lock alive on an ETag that no longer held. `enforce` is still
-    # the wrong gate here for §9.10.5's reason, so this is the same
-    # conditions-only call `_create` makes.
     locks.check_conditions(ctx)
 
     submitted = locks.parsed_if(ctx).all_tokens()
@@ -130,23 +109,16 @@ def _create(
 ) -> Response:
     scope, owner_xml = _parse_lockinfo(body)
 
-    # bound the lock table before anything is created: the unmapped-URL path
-    # writes a node, and a user already at the cap must not leave one behind
-    # for a lock that is then refused
     if locks.user_active_lock_count(ctx.user) >= locks.MAX_ACTIVE_LOCKS_PER_USER:
         raise InsufficientStorage("Too many active locks; release some before creating more.")
 
     created = False
     if resolved.exists:
         row = resolved.node
-        # §12.1: EDIT on an existing node. Below READ this raises
-        # DriveNotFound, so an unreadable target is 404 (anti-enumeration).
         require(row, EDIT, ctx.principals)
-        # the conflict check below is §9.10.5's table, not `locks.enforce`, so
-        # the If header's conditions have to be evaluated here (§10.4.1)
         locks.check_conditions(ctx)
         if not resolved.is_collection:
-            depth = "0"  # depth is meaningless on a non-collection
+            depth = "0"
     else:
         if ctx.had_trailing_slash:
             raise Conflict("Cannot LOCK an unmapped collection URL.")
@@ -158,12 +130,6 @@ def _create(
     if is_collection and depth == "infinity" and (member := _unlockable_member(ctx, row)) is not None:
         return _hierarchy_refusal(ctx, row, member)
 
-    # RFC 4918 §9.10.5's table refuses an exclusive lock against any lock and a
-    # shared one against an exclusive, whoever holds it: "It is illegal for a
-    # principal to request the same lock twice." Exempting a lock whose token
-    # the caller submitted minted a second token over the same resource, and
-    # `locks.enforce` then wanted both: the holder could write with neither
-    # until one expired, and UNLOCK of either did not free it.
     conflicts = locks.find_conflicts(row.name, scope=scope, depth=depth, is_collection=is_collection)
     if conflicts:
         raise Locked(
@@ -283,9 +249,6 @@ def _create_empty_resource(ctx: DavContext, resolved: pathmap.ResolvedPath) -> f
     if resolved.missing_intermediate or resolved.parent is None:
         raise Conflict(pathmap.MISSING_PARENT)
     parent, name = resolved.parent, ctx.segments[-1]
-    # §12.1: UPLOAD on the parent for a LOCK at an unmapped URL. Below READ
-    # this is 409, the answer an absent parent already gets (RFC 4918 §9.10.6),
-    # so a lock request cannot name a folder the caller cannot see.
     pathmap.require_create_parent(parent, ctx.principals)
     pathmap.validate_dav_name(name, parent)
     locks.enforce(ctx, membership_parent=parent.name)

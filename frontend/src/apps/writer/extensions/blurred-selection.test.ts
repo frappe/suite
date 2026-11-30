@@ -33,7 +33,6 @@ describe('BlurredSelection', () => {
 
   it('keeps the drawing through a click that focuses the editor, until the click selects', () => {
     const editor = mountEditor()
-    // jsdom has no layout for ProseMirror's own mousedown handler, so only the plugins see the press
     const press = new MouseEvent('mousedown')
     editor.view.someProp('handleDOMEvents', (handlers) => handlers.mousedown?.(editor.view, press))
     editor.view.focus()

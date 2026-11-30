@@ -131,7 +131,6 @@ class TestSuiteAdminOverride(IntegrationTestCase):
         admin = self._as(self.admin)
         picture = store_file(admin, self.owner_root, "chart.png", BytesIO(b"png"))
         ordinary = store_file(admin, self.owner_root, "notes.txt", BytesIO(b"mine"))
-        # Build moves a deck's pictures under its node with bulk SQL and skips their creator grant
         deck_row = _node(deck)
         frappe.db.set_value(
             "Drive Node",

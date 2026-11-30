@@ -92,24 +92,8 @@ class StubbedDatabase(UnitTestCase):
         missing = object()
         previous = getattr(frappe.local, "db", missing)
         self.db = MagicMock()
-        # An unconfigured `MagicMock` answers every call, including ones
-        # none of the tests below ever intend to make, with a fresh child
-        # mock rather than a value that reads as "nothing here". Every proof
-        # this module exercises reads through `db.sql` alone (each test sets
-        # its own `return_value`/`side_effect` for that), but constructing a
-        # Drive exception still touches unrelated framework internals
-        # (translation, doctype meta) that read through `db.get_value`. Its
-        # own mocked return, subscripted (`d["doctype"]`, `d["fieldtype"]`,
-        # ...), is itself a mock and reads as present, not missing, so a
-        # meta bootstrap that expects `None` on a genuine miss instead
-        # recurses forever rebuilding a "doctype" from a value that is
-        # never anything but another mock of itself. Answering the standard
-        # "no such row" `None` here keeps that path a normal, harmless miss.
         self.db.get_value.return_value = None
         frappe.local.db = self.db
-        # The grant scan stamps `now()` into its query, and Frappe reads the
-        # site timezone for that through `System Settings`, hooks and the real
-        # database. Pin it so the proof never depends on a warm cache.
         clock = patch.object(node_workflows, "now", return_value="2026-01-01 00:00:00")
         clock.start()
         self.addCleanup(clock.stop)
@@ -168,15 +152,12 @@ class TestReadableBlobProof(StubbedDatabase):
         self.assertEqual(self.db.sql.call_count, 3)
 
     def test_a_source_the_caller_cannot_read_is_refused(self):
-        # The row exists and holds the bytes. No grant reaches the caller, so
-        # learning the id from a §6.8 URL buys nothing.
         self.db.sql.side_effect = [[], [source_row()], []]
 
         with self.assertRaises(DriveForbidden):
             node_workflows._require_readable_blob(principals(), STRANGER_BLOB)
 
     def test_a_denied_source_is_refused_even_under_an_inherited_grant(self):
-        # role 0 is §4.1's deny, and nearest-wins makes it final.
         self.db.sql.side_effect = [
             [],
             [source_row(path="/their-folder/")],
@@ -229,7 +210,6 @@ class TestReadableBlobProof(StubbedDatabase):
         with self.assertRaises(DriveForbidden):
             node_workflows._require_readable_blob(principals(), STRANGER_BLOB)
 
-        # Call 0 is the empty own-tier scan; call 1 is the shared-tier scan.
         statement, values = self.db.sql.call_args_list[1].args
         self.assertIn("tabDrive Node", statement)
         self.assertIn("tabDrive Node Version", statement)
@@ -248,9 +228,9 @@ class TestReadableBlobProof(StubbedDatabase):
         full_page = [source_row(name=f"stranger-{i}") for i in range(node_workflows.BLOB_SOURCE_PAGE_SIZE)]
         second_page = [source_row(name="their-node", root="their-root")]
         self.db.sql.side_effect = [
-            [],  # own tier: nothing owned
+            [],
             full_page,
-            [],  # `_readable_rows` over the first shared-tier page: nothing granted
+            [],
             second_page,
             [grant_row("their-root", READ)],
         ]
@@ -288,7 +268,7 @@ class TestReadableBlobProof(StubbedDatabase):
             source_row(name=f"stranger-{i}") for i in range(node_workflows.BLOB_SOURCE_PAGE_SIZE)
         ]
         one_tier = [full_unreadable_page, []] * max_pages
-        self.db.sql.side_effect = one_tier + one_tier  # own tier, then shared tier
+        self.db.sql.side_effect = one_tier + one_tier
 
         with self.assertRaises(DriveForbidden):
             node_workflows._require_readable_blob(principals(), STRANGER_BLOB)
@@ -483,8 +463,6 @@ class TestOnlyTheClientDoorAsksForTheProof(StubbedDatabase):
                 "suite/drive/__init__.py:create_file",
                 "suite/drive/_core/upload.py:finish_upload",
                 "suite/drive/webdav/put.py:handle",
-                # Stores the bytes itself with `put_blob` in the same call, so
-                # the blob it names is one it just wrote (§8.4).
                 "suite/drive/_core/nodes.py:store_file",
             },
         )

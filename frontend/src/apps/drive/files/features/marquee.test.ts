@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { boxBetween, marqueeSelection, type MarqueeItem } from './marquee'
 
-// A 2 × 2 grid of 100 × 60 cards with a 10px gap.
 const items: MarqueeItem[] = [
   { id: 'a', box: { left: 0, top: 0, right: 100, bottom: 60 } },
   { id: 'b', box: { left: 110, top: 0, right: 210, bottom: 60 } },
@@ -42,7 +41,6 @@ describe('marqueeSelection', () => {
       'c',
       'd',
     ])
-    // The pointer comes back: only `a` is under the box now, and `b` stays selected from before.
     const narrow = boxBetween({ x: 10, y: 10 }, { x: 20, y: 20 })
     expect(marqueeSelection({ items, box: narrow, prior: ['b'], additive: true })).toEqual([
       'b',

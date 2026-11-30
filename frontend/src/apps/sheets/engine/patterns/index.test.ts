@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { detectSeries } from './index.js'
 import { timeDetector } from './time.js'
 
-// ISSUES #24: an empty source used to come back as a "time" series whose
-// next() threw.
 describe('detectSeries with no source cells', () => {
   it('finds no series', () => {
     expect(detectSeries([])).toBeNull()

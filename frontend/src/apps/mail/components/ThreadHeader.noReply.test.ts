@@ -19,7 +19,6 @@ const BOXES = { inbox: 'in', archive: 'ar', sent: 'se', snoozed: 'sn', drafts: '
 const screen = vi.hoisted(() => ({
   mobile: false,
   route: { name: '', params: { mailbox: '', folder: '', threadID: 't' }, query: {} },
-  // The account's folders have come in.
   mailboxesIn: true,
 }))
 
@@ -30,7 +29,6 @@ type Row = {
 }
 type Entry = Row | { group: string; options: Row[] }
 
-// The menu as a list of its rows, so a test clicks what a reader would.
 vi.mock('@/platform/feedback', async (original) => {
   const { defineComponent: define, h: render } = await import('vue')
   return {
@@ -173,7 +171,6 @@ const viewing = (mailbox: string) => {
   screen.route.params.mailbox = mailbox
 }
 
-// `list`: what the header is told of the list the thread was opened from.
 const show = async (
   thread: Mail[],
   remindable: boolean,
@@ -264,7 +261,6 @@ describe('the clock', () => {
     await show(ONLY_IN_SENT, true)
     root.querySelector<HTMLElement>('[aria-label="More"]')!.click()
     await nextTick()
-    // Filing stays (a phone moves the thread from here); nothing to snooze or remind.
     expect(rows().map((item) => item.textContent)).toEqual(['Move To', 'Print'])
   })
 })
@@ -385,7 +381,6 @@ describe('Print', () => {
 
 describe('a thread on its way', () => {
   const outline = () => root.querySelector('[data-outline="thread-actions"]')
-  // The buttons that say what they do; Back alone has no tooltip.
   const tooltips = () =>
     Array.from(
       root.querySelectorAll<HTMLElement>('button[data-tooltip]:not([data-tooltip=""])'),

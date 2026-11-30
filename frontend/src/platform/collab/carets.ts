@@ -30,7 +30,6 @@ function paint(element: HTMLElement, colour: PeerColour | undefined) {
   }
 }
 
-// The plugin keeps a caret's element while its pid stays, so a colour that moves is painted onto it
 function repaint(view: EditorView, colourOf: ColourOf) {
   if (view.isDestroyed) return
 
@@ -42,7 +41,6 @@ function repaint(view: EditorView, colourOf: ColourOf) {
   setMeta(view, yCursorPluginKey, { awarenessUpdated: true })
 }
 
-// Whether a peer's position points at text this tab has
 function canPlace(editor: Editor, position: unknown) {
   const syncState = ySyncPluginKey.getState(editor.state)
   if (!syncState?.binding) {
@@ -60,7 +58,6 @@ function canPlace(editor: Editor, position: unknown) {
   return absolute !== null
 }
 
-// A flag carries a signed-in person's first name; a guest keeps the whole label, which tells guests apart
 function flagName(user: string, peerId: number) {
   const name = peerName(user, peerId)
   if (user === GUEST_USER) {
@@ -84,7 +81,6 @@ function caretDrawer(flags: NameFlags, colourOf: ColourOf) {
     label.classList.add('collaboration-carets__label')
     label.textContent = flagName(user.id, peerId)
 
-    // The plugin keeps a caret's element while the pid stays, so a name that arrives later is filled in
     void whenNamed(user.id, () => {
       label.textContent = flagName(user.id, peerId)
     })
@@ -94,7 +90,6 @@ function caretDrawer(flags: NameFlags, colourOf: ColourOf) {
   }
 }
 
-// A colour as an inline style, for a decoration that takes its style as text
 function styleText(colour: PeerColour | undefined) {
   if (!colour) {
     return ''
@@ -146,20 +141,16 @@ function caretPlugins(editor: Editor, presence: RoomPresence) {
   }
 
   const placedAwareness = withHeldCarets(awareness, (position) => canPlace(editor, position))
-  // SAFETY: the pinned cursor plugin uses only getStates/getLocalState,
-  // setLocalStateField, on and off; HeldAwareness forwards those exact members.
+  // SAFETY: the pinned cursor plugin uses only getStates/getLocalState, setLocalStateField, on and off; HeldAwareness forwards those exact members.
   return [
     yCursorPlugin(placedAwareness as Awareness, cursorOptions),
     flagsPlugin(presence, flags, colourOf),
   ]
 }
 
-// Other people's carets, drawn from the room's presence. This tab's own state is client 0, which the
-// default filter would draw because it compares against the document's clientID
 export const Carets = Extension.create<{ presence: RoomPresence | null }>({
   name: 'collabCarets',
   addOptions: () => ({ presence: null }),
-  // Typing leaves a caret's stored position where it was, so this tab counts its edits for other tabs to see
   onTransaction({ transaction }) {
     const presence = this.options.presence
     const sync = transaction.getMeta(ySyncPluginKey)
@@ -185,7 +176,6 @@ const FLIPPED = 'collaboration-carets__caret--flipped'
 
 type Box = ReturnType<EditorView['coordsAtPos']>
 
-// Where this tab's own caret is drawn, while it shows
 function ownCaretBox(view: EditorView) {
   if (!view.hasFocus()) {
     return null
@@ -194,13 +184,10 @@ function ownCaretBox(view: EditorView) {
   return view.coordsAtPos(view.state.selection.head)
 }
 
-// The flag as it shows named: its height, the space either side of the name, and how far it reaches down
-// over the top of its caret
 const FLAG_HEIGHT = 16
 const FLAG_PADDING = 12
 const FLAG_TUCK = 1
 const FLAG_FONT = '500 11px ui-sans-serif, -apple-system, sans-serif'
-// The point of this tab's own caret that decides, as a share of its height from the top
 const CARET_MIDDLE = 0.5
 
 let nameRuler: CanvasRenderingContext2D | null = null
@@ -215,8 +202,6 @@ function nameWidth(name: string) {
   return nameRuler.measureText(name).width
 }
 
-// Whether a caret's flag, named, would cover the middle of this tab's own caret. The flag is worked out
-// from its caret, since a quiet one is drawn as a dot
 function isOverOwnCaret(caret: HTMLElement, own: Box | null) {
   if (!own) {
     return false
@@ -230,16 +215,12 @@ function isOverOwnCaret(caret: HTMLElement, own: Box | null) {
   return isWithin && middle > bottom - FLAG_HEIGHT && middle < bottom
 }
 
-// Whether a caret's flag, named, would run past the editor's right edge, which clips it
 function isPastRightEdge(caret: HTMLElement, editor: HTMLElement) {
   const right =
     caret.getBoundingClientRect().left + nameWidth(caret.textContent ?? '') + FLAG_PADDING
   return right > editor.getBoundingClientRect().right
 }
 
-// A caret's flag names its peer while they act and for three seconds after, then shrinks to a dot; it gives
-// way at once when it would sit over this tab's own caret, and hovering a caret brings its name back in CSS;
-// the caret of a person who is idle is dimmed
 class NameFlags {
   private actions = new Map<number, string>()
   private timers = new Map<number, ReturnType<typeof setTimeout>>()
@@ -254,7 +235,6 @@ class NameFlags {
     return this.timers.has(peerId)
   }
 
-  // The editor rebuilds its plugin views whenever a plugin is added, so each new view listens again
   showIn(view: EditorView) {
     this.shownIn = view
     this.awareness.on('change', this.onAwarenessChange)
@@ -294,7 +274,6 @@ class NameFlags {
     this.settle()
   }
 
-  // A peer acts when their caret, selection or typing count changes, not when their state is only renewed
   private onAwarenessChange = ({ added, updated, removed }: Record<string, number[]>) => {
     for (const peerId of removed) {
       this.forget(peerId)
@@ -327,7 +306,6 @@ function isCaret(value: unknown): value is Caret {
   return !!value && typeof value === 'object' && 'anchor' in value && 'head' in value
 }
 
-// The members of an awareness the cursor plugin uses
 type HeldAwareness = Pick<
   Awareness,
   'getStates' | 'getLocalState' | 'setLocalStateField' | 'on' | 'off'
@@ -364,8 +342,6 @@ function heldStates(
   return shownStates
 }
 
-// A peer's caret can point into text whose row hasn't reached this tab, and the plugin draws no caret it can't
-// place. Until it can, the caret stays where it last was placed, which this tab's own edits keep valid
 function withHeldCarets(
   awareness: Awareness,
   canPlacePosition: (position: unknown) => boolean,
@@ -382,7 +358,6 @@ function withHeldCarets(
   }
 }
 
-// A peer's caret as Writer draws it: only the numbers a relative position needs reach the cursor plugin
 export function caretPosition(cursor: unknown) {
   if (!cursor || typeof cursor !== 'object') return null
   const rawAnchor = 'anchor' in cursor ? cursor.anchor : undefined
@@ -416,7 +391,6 @@ function sanitizePosition(raw: unknown) {
     return null
   }
 
-  // No item, no parent type and no root type name leaves nothing to anchor to
   const isUnanchored = !itemId && !typeId && typeof tname !== 'string'
   if (isUnanchored) {
     return null

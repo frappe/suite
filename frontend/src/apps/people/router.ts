@@ -2,11 +2,6 @@ import type { RouteLocationNormalized } from 'vue-router'
 
 import { userStore } from '@/apps/people/stores/user'
 
-/**
- * People-local guard on the shared suite router: user-data wait, account
- * resolution and shortcut-route expansion. Auth itself is the suite router's
- * `beforeEach`.
- */
 type Params = Record<string, string | string[]>
 
 const resolveShortcut = (

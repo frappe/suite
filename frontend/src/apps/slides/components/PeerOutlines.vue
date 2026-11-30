@@ -7,7 +7,6 @@
     :style="outline.style"
     data-peer-outline
   >
-    <!-- at screen size, so the outline's line is as wide as the tab's and meets it at any zoom -->
     <div
       class="absolute left-0 top-0 h-0 w-0 origin-top-left"
       :style="{ transform: `scale(${1 / scale})` }"
@@ -38,7 +37,6 @@
           :class="showsName(outline) ? 'opacity-0' : SHRINKING"
           data-peer-dot
         />
-        <!-- an element narrower than the tab's foot takes Writer's name flag, its corner on the outline's -->
         <div
           v-if="isNarrow(outline.label, outline.width)"
           class="absolute -bottom-[0.75px] -left-[0.75px] origin-bottom-left whitespace-nowrap rounded-[6px_6px_6px_1px] bg-[var(--peer-tint)] px-1.5 text-[var(--peer-ink)] shadow-[inset_0_0_0_1.5px_var(--peer-solid)]"
@@ -49,7 +47,6 @@
         >
           {{ outline.label }}
         </div>
-        <!-- shrinks into the dot, and comes back at once -->
         <svg
           v-else
           class="absolute bottom-0 left-0 origin-bottom-left overflow-visible"
@@ -59,7 +56,6 @@
           :data-shrunk="!showsName(outline) || undefined"
           data-peer-name
         >
-          <!-- drawn 0.75px left, so its line centres on the outline's -->
           <g transform="translate(-0.75 0)">
             <path :d="tab(outline.label).fill" fill="var(--peer-tint)" />
             <path
@@ -146,14 +142,12 @@ function place() {
       height: `${element.offsetHeight}px`,
       ...(outline.person.colour && colourStyle(outline.person.colour)),
     }
-    // on screen
     const width = element.offsetWidth * props.scale
     const height = element.offsetHeight * props.scale
     return [{ ...outline, style, width, height }]
   })
 }
 
-// after the patch, so a size the element just took is the one measured
 watch([outlines, () => props.scale, () => currentSlide.value?.elements], place, {
   deep: true,
   flush: 'post',
@@ -179,12 +173,10 @@ function textWidth(text: string) {
   return width
 }
 
-// the tab's foot ends 0.75px left of its own right edge
 function isNarrow(label: string, width: number) {
   return width < tab(label).width - 0.75
 }
 
-// the approved shape: joined to the outline, with a soft curve on its right side
 function tab(label: string) {
   const right = 6.75 + textWidth(label) + 6
   const inner = right - 0.75

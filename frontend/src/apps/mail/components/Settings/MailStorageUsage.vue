@@ -1,7 +1,3 @@
-<!--
-  How much of its quota the Mail account holds: Mail's part of the Storage tab, laid out as
-  Drive's total is beside it.
--->
 <template>
   <div v-if="quota.data" class="flex flex-col gap-2">
     <Progress

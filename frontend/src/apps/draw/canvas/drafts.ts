@@ -1,4 +1,3 @@
-/** Independent editor drafts, with conditional removal of acknowledged recovery. */
 import type { Scene } from './selection'
 
 export interface DrawingDraft {
@@ -7,6 +6,9 @@ export interface DrawingDraft {
   title?: string
   revision?: string
   updatedAt?: number
+  unfinished?: boolean
+  recoveryNode?: string
+  recoveryModified?: string
 }
 export interface DraftEntry {
   key: string

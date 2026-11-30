@@ -1,14 +1,9 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-// The grid reads its colours from the theme's CSS tokens at paint time, so a
-// theme switch only shows once something repaints. Switches come from places
-// that never touch the grid (the command menu, the shortcut, settings), so
-// the grid must repaint on its own.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createGrid } from './index.js'
 import { createMockCtx } from './painters/test-utils.js'
 
-// MutationObserver callbacks run as a microtask.
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('the grid on a theme change', () => {
@@ -52,7 +47,6 @@ describe('the grid on a theme change', () => {
   })
 
   it('asks for no frame when the theme is written unchanged', async () => {
-    // The theme module re-applies the theme on every save, often unchanged.
     const { g, frames } = grid()
     root.setAttribute('data-theme', 'light')
     root.setAttribute('data-theme-mode', 'light')

@@ -29,7 +29,6 @@ test("the phone layout navigates Drive through the bottom bar and its sheet", as
 	await expect(nav).toBeVisible();
 	const driveItem = nav.locator('[data-slot="mobile-nav-item"]', { hasText: "Drive" });
 	await expect(driveItem).toHaveAttribute("data-state", "active");
-	// The desktop sidebar is folded away; a tap on the active area opens it as a sheet.
 	await expect(page.getByRole("link", { name: "Recent", exact: true })).toBeHidden();
 	await driveItem.click();
 	const sheet = page.getByRole("dialog", { name: "Drive" });
@@ -67,7 +66,6 @@ test("a file is created, uploaded, opened, renamed, trashed and restored from th
 	const uploaded = await waitForChild(request, uploadedName);
 	await expect(row(page, uploaded.name)).toContainText(uploadedName);
 
-	// A file opens in the document host; the listing is one step back.
 	await row(page, uploaded.name).click();
 	await expect(page).toHaveURL(new RegExp(`/d/${uploaded.name}`));
 	await expect(page.getByText("Drive Playwright upload fixture.")).toBeVisible();
@@ -115,7 +113,6 @@ test("a shared folder opens read-only for a collaborator and for the public", as
 
 	await collaborator.page.goto(`/drive/f/${folder.name}`);
 	await expect.poll(() => trail(collaborator.page)).toContain(folderName);
-	// A commenter may look, not change: the folder menu offers neither rename nor share.
 	await collaborator.page.getByRole("button", { name: "More file actions" }).click();
 	const folderMenu = collaborator.page.getByRole("menu");
 	await expect(folderMenu).toBeVisible();
@@ -130,7 +127,6 @@ test("a shared folder opens read-only for a collaborator and for the public", as
 	await expect(guestPage.getByRole("button", { name: "Sign in" }).first()).toBeVisible();
 	await expect(guestPage.getByRole("button", { name: "New", exact: true })).toHaveCount(0);
 
-	// The owner's own listing still carries every action.
 	await owner.page.goto("/drive");
 	expect(await rowMenuItems(owner.page, folderName)).toEqual(
 		expect.arrayContaining(["Share", "Rename", "Move", "Move to trash"]),

@@ -22,7 +22,7 @@ describe('parseRangeRect', () => {
 })
 
 describe('rangeReader', () => {
-  const rect = { r0: 1, c0: 1, r1: 2, c1: 2 } // B2:C3
+  const rect = { r0: 1, c0: 1, r1: 2, c1: 2 }
   const read = rangeReader(rect, [
     ['a', 'b'],
     ['c', 'd'],
@@ -68,7 +68,6 @@ describe('rangeReader', () => {
   })
 })
 
-// Pivots read display strings too: a typed $1.50 or 1,000 counted as text.
 describe('pivot over formatted numbers', () => {
   it('sums values shown as $1.50 and 1,000', () => {
     const data = [
@@ -89,8 +88,6 @@ describe('pivot over formatted numbers', () => {
   })
 })
 
-// ISSUES #153: a source without a header row. Its fields are named by
-// position, and its first row is data.
 describe('pivot without a header row', () => {
   const data = [
     ['10', 'Apple'],

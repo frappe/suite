@@ -10,8 +10,6 @@ import frappe
 from werkzeug.exceptions import HTTPException
 from werkzeug.wrappers import Response
 
-# The realm `auth.REALM` names. Repeated rather than imported: every WebDAV
-# module imports this one, so it may import none of them.
 BASIC_CHALLENGE = 'Basic realm="Frappe Drive", charset="UTF-8"'
 
 
@@ -29,7 +27,6 @@ class DAVError(Exception):
         super().__init__(message)
         self.message = message
         self.headers = headers or {}
-        # DAV: precondition/postcondition element for the <D:error> body (RFC 4918 §16)
         self.condition = condition
         self.condition_href = condition_href
 
@@ -43,9 +40,6 @@ class AuthRequired(DAVError):
 
     def __init__(self, message: str = "", **kwargs):
         super().__init__(message, **kwargs)
-        # RFC 7235: a 401 with no challenge gives a client nothing to retry
-        # with, and DAV clients only speak Basic. `auth._challenge` builds the
-        # same string; this covers the 401s that arrive from anywhere else.
         self.headers.setdefault("WWW-Authenticate", BASIC_CHALLENGE)
 
 
@@ -95,8 +89,6 @@ class BadGateway(DAVError):
 
 
 class PayloadTooLarge(DAVError):
-    # RFC 7231 §6.5.11. A server-side body limit, not an exhausted quota:
-    # rclone stops a whole sync on 507 and skips one file on 413.
     status = 413
 
 
@@ -122,9 +114,6 @@ def to_response(error: DAVError) -> Response:
     return response
 
 
-# A framework HTTPException already carries a status this hierarchy models.
-# `Locked` is absent on purpose: it takes a lock root, and no framework
-# exception has one to give.
 _HTTP_STATUS_ERRORS: dict[int, type[DAVError]] = {
     400: BadRequest,
     401: AuthRequired,
@@ -139,9 +128,6 @@ _HTTP_STATUS_ERRORS: dict[int, type[DAVError]] = {
     507: InsufficientStorage,
 }
 
-# Headers a framework exception carries that the DAV answer must keep. A 416
-# without `Content-Range` tells the client nothing about the real length, and
-# `bytes */<size>` is the whole point of RFC 7233's refusal.
 _CARRIED_HEADERS = frozenset({"content-range", "allow", "retry-after", "www-authenticate"})
 
 
@@ -178,8 +164,6 @@ def _framework_status(exception: HTTPException) -> DAVError:
     if factory is None:
         return DAVError("Internal server error.")
     headers = {name: value for name, value in exception.get_headers() if name.lower() in _CARRIED_HEADERS}
-    # werkzeug's description is an HTML-ish sentence about the framework; the
-    # DAV answer is the status, and 404 keeps this module's one wording
     message = "Resource not found." if factory is NotFoundError else ""
     return factory(message, headers=headers)
 
@@ -213,9 +197,6 @@ def _drive_refusal(exception: Exception) -> DAVError | None:
     if isinstance(exception, DriveConflict):
         return Conflict(str(exception))
     if isinstance(exception, DriveLocked | DriveLinkExpired):
-        # §6.9 gives a DAV session no link principals, so neither refusal can
-        # be reached from here. If one ever is, it is a credential the client
-        # cannot supply over this protocol, which is a refusal, not a retry.
         return Forbidden("You do not have permission for this resource.")
     if isinstance(exception, DriveError):
         return BadRequest(str(exception))

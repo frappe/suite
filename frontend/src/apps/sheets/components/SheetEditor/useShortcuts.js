@@ -38,10 +38,6 @@ import { useKeyboardShortcut } from 'frappe-ui'
  * }} actions
  */
 
-// Ctrl/Cmd+Shift+<digit> → number-format key, matching Google Sheets' 1-6 row.
-// Keyed by KeyboardEvent.code so shifted digits ('!', '@', …) still resolve.
-// Exponent/scientific (GS's Ctrl+Shift+6) is intentionally absent — the format
-// engine has no scientific renderer yet, so there's nothing correct to apply.
 const NUMBER_FORMAT_KEYS = {
   Digit1: 'number',
   Digit2: 'time',
@@ -81,9 +77,6 @@ export function useShortcuts(actions) {
     deleteRowsCols,
     applyNumberFormat,
     pasteValues,
-    // Optional getter — true for a view-only viewer (guest / read-only share).
-    // Mutating shortcuts carry `enabled: notReadOnly` so they're both inert
-    // AND hidden from the modal while read-only; pure view shortcuts stay live.
     readOnly = () => false,
   } = actions
 
@@ -100,10 +93,7 @@ export function useShortcuts(actions) {
     else if (showFindReplace) showFindReplace.value = true
   }
 
-  // ── Registry (source of truth for the modal) ─────────────────────────────────
-  // Shortcuts frappe-ui can match on `e.key`, registered with handler + label.
   useKeyboardShortcut([
-    // View / tools — available even in read-only.
     { combo: 'Mod+S', description: 'Save', group: 'View', handler: onSave },
     {
       combo: 'Mod+F',
@@ -112,7 +102,6 @@ export function useShortcuts(actions) {
       allowInInput: true,
       handler: openFind,
     },
-    // Google's replace shortcut opens the same panel (ISSUES #68).
     {
       combo: 'Mod+H',
       description: 'Find & replace',
@@ -126,10 +115,7 @@ export function useShortcuts(actions) {
       group: 'View',
       handler: toggleShowFormulas,
     },
-    // Ctrl/Cmd + = - 0 stay with the browser: its zoom scales the top bars and
-    // the grid together. View → Zoom zooms the grid alone.
 
-    // Editing — mutating, so hidden + inert while read-only.
     { combo: 'Mod+Z', description: 'Undo', group: 'Editing', enabled: notReadOnly, handler: undo },
     {
       combo: 'Mod+Shift+Z',
@@ -196,7 +182,6 @@ export function useShortcuts(actions) {
       handler: openQuickFilterForActive,
     },
 
-    // Formatting — mutating.
     {
       combo: 'Mod+B',
       description: 'Bold',
@@ -227,12 +212,7 @@ export function useShortcuts(actions) {
     },
   ])
 
-  // ── Display-only entries ─────────────────────────────────────────────────────
-  // Real handlers live in the grid canvas, the native clipboard events, or the
-  // residual onGlobalKey below. `preventDefault: false` + no handler keeps them
-  // passive — they never intercept a keystroke, they just populate the modal.
   useKeyboardShortcut([
-    // Navigation (grid canvas)
     { combo: 'ArrowUp', description: 'Move selection', group: 'Navigation', preventDefault: false },
     {
       combo: 'ArrowDown',
@@ -289,7 +269,6 @@ export function useShortcuts(actions) {
       preventDefault: false,
     },
 
-    // Selection (grid canvas)
     { combo: 'Shift+Space', description: 'Select row', group: 'Selection', preventDefault: false },
     { combo: 'Mod+Space', description: 'Select column', group: 'Selection', preventDefault: false },
     { combo: 'Mod+A', description: 'Select data / all', group: 'Selection', preventDefault: false },
@@ -300,7 +279,6 @@ export function useShortcuts(actions) {
       preventDefault: false,
     },
 
-    // Editing (grid canvas / native clipboard / residual handler)
     { combo: 'F2', description: 'Edit cell', group: 'Editing', preventDefault: false },
     { combo: 'Delete', description: 'Clear cell', group: 'Editing', preventDefault: false },
     { combo: 'Backspace', description: 'Clear cell', group: 'Editing', preventDefault: false },
@@ -348,7 +326,6 @@ export function useShortcuts(actions) {
       preventDefault: false,
     },
 
-    // Number formats (Ctrl+Shift+1..5) — handled via e.code below; here for display.
     {
       combo: 'Mod+Shift+Digit1',
       description: 'Format as number',
@@ -386,15 +363,9 @@ export function useShortcuts(actions) {
     },
   ])
 
-  // ── Residual handler (window keydown) ────────────────────────────────────────
-  // Everything frappe-ui's e.key matcher can't do: the Escape cascade and the
-  // e.code-based combos.
   function onGlobalKey(e) {
     const inInput = _isInInput()
 
-    // Escape — context-sensitive close (first match wins). Kept custom because
-    // it's a cascade, not a single action; while editing a cell the canvas owns
-    // Escape (cancel edit) and focus is in the editor, so inInput short-circuits.
     if (e.key === 'Escape' && !inInput) {
       if (contextMenu.open || tabMenu.open) {
         contextMenu.open = false
@@ -415,8 +386,6 @@ export function useShortcuts(actions) {
         return
       }
       if (clipboard.hasData()) {
-        // Like Google: Esc hides a copy's marching ants but the copy still
-        // pastes (with formulas; ISSUES #64). It cancels a cut.
         if (clipboard.getMode?.() !== 'copy') {
           clipboard.clear()
           clipboardHas.value = false
@@ -430,8 +399,6 @@ export function useShortcuts(actions) {
     if (readOnly() || inInput) return
     const mod = e.metaKey || e.ctrlKey
 
-    // Mod+Alt+= / Mod+Alt+-  — insert / delete rows or columns. Match on e.code:
-    // with Alt held, macOS rewrites e.key ('=' → '≠', '-' → '–').
     if (mod && e.altKey && e.code === 'Equal') {
       e.preventDefault()
       insertRowsCols?.()
@@ -442,7 +409,6 @@ export function useShortcuts(actions) {
       deleteRowsCols?.()
       return
     }
-    // Mod+Shift+1..5 — number formats. Match on e.code so shifted digits resolve.
     if (mod && e.shiftKey && NUMBER_FORMAT_KEYS[e.code]) {
       e.preventDefault()
       applyNumberFormat?.(NUMBER_FORMAT_KEYS[e.code])

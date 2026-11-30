@@ -41,7 +41,6 @@ import { handleUploadedMedia, mediaFileName } from '@/apps/slides/utils/mediaUpl
 const setAutoplay = (value) => setElementProperty('autoplay', value)
 const setLoop = (value) => setElementProperty('loop', value)
 
-// the switch handles its own clicks; the rest of the row forwards to it
 const toggleFromRow = (e, property) => {
   if (!e.target.closest('button')) setElementProperty(property, !activeElement.value[property])
 }

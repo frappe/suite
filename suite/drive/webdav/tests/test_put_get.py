@@ -62,7 +62,6 @@ OWNER = "webdav-content-owner@example.com"
 STRANGER = "webdav-content-stranger@example.com"
 PASSWORD = "webdav-content-pw"
 
-# RFC 8187 §3.2's `attr-char`, plus `%`: what an `ext-value` may carry unquoted
 ATTR_CHAR = frozenset("!#$&+-.^_`|~%0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 DATA = b"0123456789abcdefghij"
@@ -88,7 +87,7 @@ class _RemoteDriver:
         self.ranges: list[tuple[int, int]] = []
 
     def download_url(self, key, filename, ttl, is_private=False):
-        return None  # no native redirect unless the site opts in
+        return None
 
     def read(self, key, is_private=False):
         return io.BytesIO(self.payload)
@@ -112,8 +111,6 @@ class TestWebDAVContent(IntegrationTestCase):
         cls.folder = folder_node(OWNER, cls.root, cls.folder_name)
         cls.blob_file = file_node(OWNER, cls.folder, "data.bin", DATA)
         cls.pixel = file_node(OWNER, cls.folder, "pixel.png", PIXEL_PNG)
-        # the dispatcher commits mid-request, so the fixtures have to be
-        # durable and are dropped explicitly rather than rolled back
         frappe.db.commit()
 
     @classmethod
@@ -142,11 +139,9 @@ class TestWebDAVContent(IntegrationTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self._body(response), DATA)
         self.assertEqual(response.headers["Accept-Ranges"], "bytes")
-        # §12.4: the same strong validator PROPFIND publishes
         self.assertEqual(response.headers["ETag"], f'"{self.blob_file.checksum}"')
         self.assertEqual(response.headers["ETag"], compute_etag(frappe._dict(blob=self.blob_file.blob)))
         self.assertTrue(response.headers["Last-Modified"].endswith(" GMT"))
-        # user bytes must come back inert for browsers; DAV clients ignore all three
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(response.headers["Content-Security-Policy"], "sandbox")
         self.assertEqual(response.headers["Content-Disposition"], "attachment; filename=data.bin")
@@ -166,7 +161,6 @@ class TestWebDAVContent(IntegrationTestCase):
             response = self._get(f"/dav/{self.folder_name}/res-€")
             self.assertEqual(response.status_code, 200)
             disposition = response.headers["Content-Disposition"]
-            # the header is sendable: this raised before the fix
             disposition.encode("latin-1")
             self.assertEqual(disposition, "attachment; filename=res-; filename*=UTF-8''res-%E2%82%AC")
         finally:
@@ -238,7 +232,6 @@ class TestWebDAVContent(IntegrationTestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["Location"], f"/drive/f/{self.folder}")
 
-        # the mount is the Personal Root itself, so it lands on the root view
         response = self._get("/dav")
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["Location"], "/drive")
@@ -249,8 +242,6 @@ class TestWebDAVContent(IntegrationTestCase):
     def test_missing_paths_are_404(self):
         with self.assertRaises(NotFoundError):
             self._get(f"/dav/{self.folder_name}/absent.bin")
-        # there is no mount of anybody else's root, so this tree is simply not
-        # in the stranger's namespace
         with self.assertRaises(NotFoundError):
             self._get(f"/dav/{self.folder_name}/data.bin", user=STRANGER)
 
@@ -266,8 +257,6 @@ class TestWebDAVContent(IntegrationTestCase):
         hidden = file_node(OWNER, self.folder, "hidden.bin", b"secret")
         try:
             restrict_owner(hidden.name, NONE)
-            # `require` refuses below READ with the engine's own not-found,
-            # which `errors.map_exception` turns into 404 (§12.1)
             with self.assertRaises(DriveNotFound):
                 self._get(f"/dav/{self.folder_name}/hidden.bin")
         finally:
@@ -313,8 +302,6 @@ class TestWebDAVContent(IntegrationTestCase):
             self.assertEqual(response.status_code, 207)
             self.assertIn(b"data.bin", response.get_data())
 
-            # ticket 25 relinked the write verbs, so PUT now runs the whole
-            # way through the dispatcher instead of being refused at the gate
             response = dispatch(
                 "PUT", f"/dav/{self.folder_name}/new.txt", user=OWNER, password=PASSWORD, data=b"x"
             )
@@ -355,8 +342,6 @@ class TestWebDAVPut(IntegrationTestCase):
         frappe.set_user("Administrator")
         self.base_name = f"Put-{frappe.generate_hash(length=6)}"
         self.base = folder_node(OWNER, self.root, self.base_name)
-        # the dispatcher commits mid-request, so the fixture has to be durable
-        # and is dropped explicitly rather than rolled back
         frappe.db.commit()
         self.before = nodes_in_root(self.root)
 
@@ -366,10 +351,6 @@ class TestWebDAVPut(IntegrationTestCase):
         drop_nodes(nodes_in_root(self.root) - self.before | {self.base})
         frappe.db.commit()
         super().tearDown()
-
-    # ------------------------------------------------------------------
-    # helpers
-    # ------------------------------------------------------------------
 
     def _url(self, name: str) -> str:
         return f"/dav/{self.base_name}/{name}"
@@ -419,9 +400,6 @@ class TestWebDAVPut(IntegrationTestCase):
         self.addCleanup(frappe.db.set_value, "Drive Root", self.root, "quota_bytes", 0, update_modified=False)
 
     def _set_site_quota(self, quota_bytes: int) -> None:
-        # `or 0`: the Single reads NULL on a site that never set it, and
-        # restoring None would leave the column holding NULL rather than the 0
-        # it started with
         previous = frappe.db.get_single_value("Drive Disk Settings", "default_personal_quota") or 0
         self.addCleanup(self._write_site_quota, previous)
         self._write_site_quota(quota_bytes)
@@ -448,10 +426,6 @@ class TestWebDAVPut(IntegrationTestCase):
             order_by="seq asc",
         )
 
-    # ------------------------------------------------------------------
-    # create and replace
-    # ------------------------------------------------------------------
-
     def test_put_creates_a_file_node_whose_head_is_the_stored_blob(self):
         body = b"fresh content here"
         response = self._put(self._url("new.txt"), body)
@@ -462,8 +436,6 @@ class TestWebDAVPut(IntegrationTestCase):
         self.assertEqual(row.size, len(body))
         self.assertTrue(row.blob)
         self.assertEqual(self._content("new.txt"), body)
-        # the strong validator is the blob's own checksum, the same string
-        # PROPFIND and GET publish for these bytes (§12.4)
         self.assertEqual(response.headers["ETag"], compute_etag(row))
 
     def test_the_stored_mime_is_sniffed_not_declared(self):
@@ -483,8 +455,6 @@ class TestWebDAVPut(IntegrationTestCase):
         self.assertEqual(response.status_code, 204)
 
         row = self._row("doc.txt")
-        # the same node, never an auto-rename: Office and Finder save by
-        # replacing the resource they locked
         self.assertEqual(row.name, first.name)
         self.assertEqual(row.size, 3)
         self.assertEqual(self._content("doc.txt"), b"v2!")
@@ -535,10 +505,6 @@ class TestWebDAVPut(IntegrationTestCase):
         self.assertEqual(response.status_code, 201)
         self.assertNotEqual(self._row("cycle.txt").name, original)
 
-    # ------------------------------------------------------------------
-    # quota
-    # ------------------------------------------------------------------
-
     def test_a_declared_overshoot_is_refused_before_a_byte_lands(self):
         """§7.3's preflight: `Content-Length` alone decides, and nothing spools."""
         self._set_quota(int(quota_core.get_storage_usage(self.root).used_bytes) + 32)
@@ -572,9 +538,6 @@ class TestWebDAVPut(IntegrationTestCase):
         rather than depending on what the site happens to hold.
         """
         self._set_site_quota(0)
-        # and no site body cap: `drive_webdav_max_upload_size` is the other
-        # bound, and a site that sets it would refuse this body for a reason
-        # the case is not about
         self._set_conf("drive_webdav_max_upload_size", 0)
         self.assertEqual(int(quota_core.get_storage_usage(self.root).effective_quota), 0)
         response = self._put_without_length(self._url("free.bin"), b"z" * 5000)
@@ -634,7 +597,6 @@ class TestWebDAVPut(IntegrationTestCase):
             self.assertEqual(caught.exception.status, 413)
             with self.assertRaises(PayloadTooLarge):
                 self._put_without_length(self._url("over-site-limit-chunked.bin"), b"z" * 4096)
-            # Fresh bytes, so the one blob this test expects is never one an earlier run stored.
             self.assertEqual(self._put(self._url("at-site-limit.bin"), os.urandom(512)).status_code, 201)
 
             self._set_conf("drive_webdav_max_upload_size", 4096)
@@ -683,20 +645,16 @@ class TestWebDAVPut(IntegrationTestCase):
         after_replace = int(quota_core.get_storage_usage(self.root).used_bytes)
         self.assertEqual(after_replace, after_create + 40)
 
-    # ------------------------------------------------------------------
-    # authorization and the namespace
-    # ------------------------------------------------------------------
-
     def test_put_statuses(self):
-        with self.assertRaises(Conflict):  # missing intermediate
+        with self.assertRaises(Conflict):
             self._put(f"/dav/{self.base_name}/nowhere/x.txt", b"x")
-        with self.assertRaises(MethodNotAllowed):  # the target is a collection
+        with self.assertRaises(MethodNotAllowed):
             self._put(f"/dav/{self.base_name}", b"x")
-        with self.assertRaises(MethodNotAllowed):  # the mount itself
+        with self.assertRaises(MethodNotAllowed):
             self._put("/dav", b"x")
-        with self.assertRaises(Conflict):  # trailing slash on a new resource
+        with self.assertRaises(Conflict):
             self._put(f"/dav/{self.base_name}/dir-ish/", b"x")
-        with self.assertRaises(BadRequest):  # partial PUT
+        with self.assertRaises(BadRequest):
             self._put(self._url("x.txt"), b"x", headers={"Content-Range": "bytes 0-0/5"})
 
     def test_a_collection_405_names_what_the_url_does_take(self):
@@ -715,9 +673,6 @@ class TestWebDAVPut(IntegrationTestCase):
     def test_put_needs_upload_on_the_parent(self):
         """§12.1's method-role table: READ on the parent creates nothing."""
         folder = folder_node(OWNER, self.base, "read-only")
-        # §11.2 refuses a deny naming the root's own user inside it, so the
-        # grant names `$GENERAL`, which the caller carries too. Nearest depth
-        # beats identity tier (§5.1), so this folder answers READ.
         restrict_owner(folder, READ)
         with self.assertRaises(DriveForbidden):
             self._put(f"/dav/{self.base_name}/read-only/x.txt", b"x")
@@ -735,8 +690,6 @@ class TestWebDAVPut(IntegrationTestCase):
         row = self._row("secret.txt")
         restrict_owner(row.name, NONE)
 
-        # `If-None-Match: *` would be a 412 on an existing resource, which is
-        # exactly the oracle the read gate has to close
         with self.assertRaises(DriveNotFound):
             self._put(self._url("secret.txt"), b"x", headers={"If-None-Match": "*"})
         with self.assertRaises(DriveNotFound):
@@ -755,8 +708,6 @@ class TestWebDAVPut(IntegrationTestCase):
 
         with self.assertRaises(DriveNotFound):
             self._put(f"/dav/{self.base_name}/Vault", b"x")
-        # and the free name beside it still creates, so the two really would
-        # have been distinguishable
         self.assertEqual(self._put(f"/dav/{self.base_name}/Open", b"x").status_code, 201)
 
     def test_an_unreadable_intermediate_answers_exactly_like_an_absent_one(self):
@@ -778,7 +729,6 @@ class TestWebDAVPut(IntegrationTestCase):
             self._put(f"/dav/{self.base_name}/NeverThere/x.txt", b"x")
         self.assertEqual(str(unreadable.exception), str(absent.exception))
 
-        # a parent the caller can see but not write still says so
         readable = node_core.create_folder(node_principals(OWNER), self.base, "Shown")
         restrict_owner(readable, READ)
         with self.assertRaises(DriveForbidden):
@@ -786,8 +736,6 @@ class TestWebDAVPut(IntegrationTestCase):
 
     def test_there_is_no_mount_of_another_users_root(self):
         self._put(self._url("mine.txt"), b"mine")
-        # the stranger's `/dav/` is their own Personal Root, so this path names
-        # nothing they can reach and the parent segment is simply absent
         with self.assertRaises(Conflict):
             self._put(self._url("mine.txt"), b"theirs", user=STRANGER)
 
@@ -812,17 +760,10 @@ class TestWebDAVPut(IntegrationTestCase):
         document = raw_document_node(self.base, "Deck")
         self.addCleanup(drop_nodes, [document])
 
-        # the document segment is invisible, so the walk stops above it
         with self.assertRaises(Conflict):
             self._put(f"/dav/{self.base_name}/Deck/slide.txt", b"x")
-        # and its own URL cannot be turned into a file: `pathmap` never returns
-        # the row, so this reads as a create and collides with the live sibling
         with self.assertRaises(DriveConflict):
             self._put(f"/dav/{self.base_name}/Deck", b"x")
-
-    # ------------------------------------------------------------------
-    # conditionals, client times, attribution
-    # ------------------------------------------------------------------
 
     def test_put_conditionals(self):
         self._put(self._url("locked.txt"), b"held")
@@ -833,7 +774,6 @@ class TestWebDAVPut(IntegrationTestCase):
         with self.assertRaises(PreconditionFailed):
             self._put(self._url("locked.txt"), b"no", headers={"If-Match": '"wrong"'})
 
-        # the ETag a previous PUT handed back is the one that matches
         response = self._put(self._url("locked.txt"), b"yes", headers={"If-Match": compute_etag(row)})
         self.assertEqual(response.status_code, 204)
 
@@ -847,8 +787,6 @@ class TestWebDAVPut(IntegrationTestCase):
         self.assertEqual(response.headers["X-OC-Mtime"], "accepted")
 
         stored = self._row("dated.txt").content_modified
-        # the UTC epoch read into the site zone, not the OS zone: rclone
-        # re-syncs everything whenever the two disagree
         self.assertEqual(
             frappe.utils.get_datetime(stored),
             to_site_naive(datetime.fromtimestamp(1700000000, tz=UTC)),
@@ -901,10 +839,6 @@ class TestWebDAVPut(IntegrationTestCase):
         node = self._row("anon.txt").name
         self.assertIsNone(frappe.db.get_value("Drive Activity", {"node": node}, "client"))
 
-    # ------------------------------------------------------------------
-    # failure leaves nothing behind
-    # ------------------------------------------------------------------
-
     def test_a_failed_put_leaves_no_stored_bytes(self):
         """The node write and the blob roll back together (§12.3).
 
@@ -943,7 +877,6 @@ class TestDispositionNames(UnitTestCase):
         self.assertEqual(self.names("data.bin"), "attachment; filename=data.bin")
 
     def test_non_ascii_travels_in_filename_star_with_an_ascii_fallback(self):
-        # NFKD folding keeps the ASCII skeleton of an accented name
         self.assertEqual(
             get_module._disposition_names("café.txt"),
             {"filename": "cafe.txt", "filename*": "UTF-8''caf%C3%A9.txt"},

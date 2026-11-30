@@ -61,7 +61,6 @@ function entry(state: UploadState, fields: Partial<UploadEntry> = {}): UploadEnt
   }
 }
 
-/** The queue as the tracker reads it. */
 function fakeQueue(rows: UploadEntry[], state: Partial<UploadQueue['state']> = {}): UploadQueue {
   const list = reactive(rows)
   const sent = list.reduce((sum, row) => sum + row.sent, 0)

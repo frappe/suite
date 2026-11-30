@@ -25,18 +25,14 @@ class TestWebDAVLogging(IntegrationTestCase):
         super().setUpClass()
         ensure_user_with_password(USER, PASSWORD)
         enable_user_webdav(USER)
-        # the mount is the caller's Personal Root: without one, the PROPFIND
-        # these tests log is a 404 rather than a 207
         cls.root = personal_dav_root(USER)
         frappe.db.commit()
         cls.logger_name = f"suite.drive.webdav-{frappe.local.site}"
-        # what the site held before this class ran, to be put back verbatim
         cls.previous_global = frappe.db.get_single_value("Drive Disk Settings", "webdav_enabled")
 
     @classmethod
     def tearDownClass(cls):
         frappe.set_user("Administrator")
-        # `setUpClass` committed the root, so the class rollback cannot reach it
         drop_dav_root(USER)
         frappe.db.commit()
         super().tearDownClass()
@@ -85,7 +81,6 @@ class TestWebDAVLogging(IntegrationTestCase):
     def test_failures_log_at_warning_with_note_and_no_credentials(self):
         with self._with_level("warning"), self.assertLogs(self.logger_name, level="WARNING") as logs:
             dispatch("PROPFIND", "/dav/", user=USER, password="wrong-password")
-            # a success at "warning" level stays silent
             dispatch("OPTIONS", "/dav")
 
         self.assertEqual(len(logs.records), 1)

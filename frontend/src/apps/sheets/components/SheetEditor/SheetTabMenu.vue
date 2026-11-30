@@ -1,6 +1,4 @@
 <template>
-  <!-- Sheet-tab menu (rename / duplicate / protect / delete), opened by
-  right-clicking a tab. -->
   <div class="sn-ctx-menu" :style="{ left: menu.x + 'px', bottom: menu.bottom + 'px' }">
     <Button
       variant="ghost"
@@ -35,8 +33,6 @@
 </template>
 
 <script setup lang="ts">
-// The sheet-tab menu, extracted from SheetEditor/index.vue. useContextMenu.js
-// positions it; the editor's handlers act on the tab it was opened for.
 import { Button } from 'frappe-ui'
 
 defineProps<{
@@ -53,7 +49,6 @@ const emit = defineEmits<{
 </script>
 
 <style scoped>
-/* ── Right-click context menu (positioned at cursor; uses Frappe UI Buttons inside) ── */
 .sn-ctx-menu {
   position: fixed;
   z-index: 9000;
@@ -70,9 +65,6 @@ const emit = defineEmits<{
   gap: 1px;
   overflow-y: auto;
 }
-/* Frappe UI Button defaults to `justify-content:center`. Override inside
-   context menus so every row's icon sits at the same left padding and the
-   labels line up regardless of length. */
 .sn-ctx-menu :deep(button) {
   width: 100%;
   justify-content: flex-start;

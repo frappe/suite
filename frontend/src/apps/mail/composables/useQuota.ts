@@ -4,10 +4,6 @@ import { api, useQuery } from '@/api'
 import { userStore } from '@/apps/mail/stores/user'
 import { formatBytes } from '@/apps/mail/utils'
 
-/**
- * The active account's storage quota, shared by the sidebar meter and the
- * Account settings page. Both observers share the active account’s query.
- */
 export function useQuota() {
   const store = userStore()
 
@@ -15,12 +11,10 @@ export function useQuota() {
     store.accountId ? { account: store.accountId } : false,
   )
 
-  /** Whether the account has a ceiling at all; an unlimited one has nothing to meter. */
   const isLimited = computed(() => (quota.data?.disk_quota ?? 0) > 0)
 
   const usedPercentage = computed(() => quota.data?.used_percentage ?? 0)
 
-  /** Nearly full: the meter turns red, and the sidebar starts showing it. */
   const isCritical = computed(() => isLimited.value && usedPercentage.value > CRITICAL_FROM)
 
   const label = computed(() => {
@@ -35,5 +29,4 @@ export function useQuota() {
   return { quota, isLimited, usedPercentage, isCritical, label }
 }
 
-/** Percent used past which storage counts as critical. */
 const CRITICAL_FROM = 80

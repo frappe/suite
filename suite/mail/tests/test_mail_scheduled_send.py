@@ -65,8 +65,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         cls.recipient = cls.create_member()
         cls.disable_screening(cls.recipient)
 
-    # --- helpers ------------------------------------------------------------
-
     def _schedule(self, minutes: int = 120, subject: str | None = None) -> frappe._dict:
         """Schedules a mail from the class sender and returns the send result's details."""
 
@@ -110,12 +108,9 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         with self.set_user(self.sender.email):
             return get_scheduled_mail(account, submission_id)
 
-    # --- tests --------------------------------------------------------------
-
     def test_schedule_holds_delivery(self):
         scheduled = self._schedule(minutes=120)
 
-        # The queue row is just a log now: submitted, with send_at recording the hold.
         with self.set_user("Administrator"):
             doc = frappe.get_doc("Mail Queue", scheduled.name)
         self.assertEqual(doc.status, "Submitted")
@@ -125,22 +120,18 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
 
         account = self.personal_account(self.sender)
 
-        # Trust EmailSubmission/get, not the create echo (which reports "final").
         submission = self._get_submission(account, scheduled.submission_id)
         self.assertIsNotNone(submission)
         self.assertEqual(submission["undoStatus"], "pending")
 
-        # The server's sendAt reflects the HOLDUNTIL parameter.
         hold_until = int(convert_to_utc(get_datetime(doc.send_at)).timestamp())
         self.assertLessEqual(abs(_epoch(submission["sendAt"]) - hold_until), 5)
 
-        # The message sits in Sent while held (moved there at submission time).
         with self.set_user(self.sender.email):
             sent_id = frappe.get_doc("Mail Queue", scheduled.name).mailbox_id
             emails = self._get_emails(account, [scheduled.id], properties=["mailboxIds"])
         self.assertTrue(emails and emails[0]["mailboxIds"].get(sent_id))
 
-        # Held, so nothing has reached the recipient.
         threads = self.get_inbox_threads(self.recipient)
         self.assertNotIn(scheduled.subject, [t["subject"] for t in threads])
 
@@ -158,23 +149,16 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         self.assertIn(self.recipient.email, [r["email"] for r in row["recipients"]])
         self.assertTrue(row["send_at"])
 
-        # The merged delivery state: a held submission is "scheduled", with no attempts yet
-        # (retries comes off the MTA queue message, correlated via ENVID) and no errors.
         self.assertEqual(row["status"], "scheduled")
         self.assertFalse(row["retries"])
         self.assertEqual(row["delivery_errors"], [])
         recipient_states = {r["email"]: r["status"] for r in row["recipients_status"]}
         self.assertEqual(recipient_states.get(self.recipient.email), "scheduled")
 
-        # Newest sends first (sentAt desc).
         send_ats = [r["send_at"] for r in rows]
         self.assertEqual(send_ats, sorted(send_ats, reverse=True))
 
     def test_delivered_submission_goes_final_in_listing(self):
-        # Held only briefly: once the hold elapses and the delivery concludes, the row leaves
-        # the pending filter but stays browsable — the Outbox is a log of every submission,
-        # narrowed only by the filters. Between release and conclusion the submission may
-        # legitimately linger as pending, so the check waits on the filtered listing itself.
         subject = f"Delivered {unique_name('subject')}"
         result = self.send_mail(
             self.sender,
@@ -206,7 +190,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
 
         row = next(r for r in self._outbox_rows(account) if r["id"] == scheduled.submission_id)
 
-        # Each RFC 8621 §7.3 filter matches the held submission...
         for filters in [
             {"undo_status": "pending"},
             {"email_id": row["email_id"]},
@@ -219,7 +202,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
             ids = [r["id"] for r in self._outbox_rows(account, **filters)]
             self.assertIn(scheduled.submission_id, ids, filters)
 
-        # ...and excludes it when it doesn't.
         for filters in [
             {"undo_status": "canceled"},
             {"before": to_utc_z(add_to_date(now(), minutes=30))},
@@ -228,14 +210,12 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
             ids = [r["id"] for r in self._outbox_rows(account, **filters)]
             self.assertNotIn(scheduled.submission_id, ids, filters)
 
-        # The identity filter keys on the JMAP Identity id.
         with self.set_user(self.sender.email):
             identities = get_cached_identities(account)
         identity_id = next(i["id"] for i in identities if i["email"] == self.sender.email)
         ids = [r["id"] for r in self._outbox_rows(account, identity_id=identity_id)]
         self.assertIn(scheduled.submission_id, ids)
 
-        # A cancelled submission stays browsable, under its own undoStatus.
         with self.set_user(self.sender.email):
             cancel_scheduled_mail(account, scheduled.submission_id)
         canceled_ids = [r["id"] for r in self._outbox_rows(account, undo_status="canceled")]
@@ -247,8 +227,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
             get_submissions(account, undo_status="bogus")
 
     def test_listing_pagination(self):
-        # The server caps a single query at maxObjectsInGet, so the listing pages: every
-        # submission must stay reachable through page/page_length, without overlap.
         account = self.personal_account(self.sender)
         first = self._schedule(minutes=120)
         second = self._schedule(minutes=180)
@@ -274,8 +252,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
 
         from suite.mail.doctype.mail_message.mail_message import _cache_messages, _get_cached_messages
 
-        # Seed the data store with the (soon stale, Sent-labelled) cached copy; cancel
-        # must evict it or Drafts keeps showing the old folder label until the next sync.
         _cache_messages(account, {scheduled.id: {"id": scheduled.id}})
 
         with self.set_user(self.sender.email):
@@ -286,7 +262,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         submission = self._get_submission(account, scheduled.submission_id)
         self.assertEqual(submission["undoStatus"], "canceled")
 
-        # Back in Drafts only (mailboxIds replaced, not patched) with $draft restored.
         with self.set_user(self.sender.email):
             from suite.mail.jmap import get_mailbox_id_by_role
 
@@ -297,8 +272,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         self.assertTrue(emails[0]["keywords"].get("$draft"))
 
     def test_cancel_refreshes_open_mailbox_views(self):
-        # The composer that raises the undo toast is unmounted by the time Undo runs, so
-        # the refresh rides the same realtime event the message actions use.
         from unittest.mock import patch
 
         from suite.mail.jmap import get_mailbox_id_by_role
@@ -316,7 +289,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         events = [c for c in publish.call_args_list if c.args and c.args[0] == "new_mail_created"]
         self.assertTrue(events, "cancel did not publish a mailbox refresh")
 
-        # Both the folder it left and the one it landed in, so either open view updates.
         self.assertEqual(set(events[-1].args[1]), {drafts_id, sent_id})
         self.assertEqual(events[-1].kwargs["user"], self.sender.email)
 
@@ -356,9 +328,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         )
 
     def test_dangling_email_is_cancel_only(self):
-        # The Email may be deleted after scheduling; the submission then carries a dangling
-        # emailId. The listing must still show the row (recipients off the envelope), the
-        # resubmitting actions must refuse it, and cancel must work without a move.
         scheduled = self._schedule(minutes=120)
         account = self.personal_account(self.sender)
 
@@ -384,25 +353,23 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
                 with self.assertRaises(frappe.ValidationError):
                     action()
 
-            # Refusing to resubmit must leave the hold untouched.
             self.assertEqual(self._get_submission(account, scheduled.submission_id)["undoStatus"], "pending")
 
             result = cancel_scheduled_mail(account, scheduled.submission_id)
 
-        self.assertIsNone(result["id"])  # nothing left to move to Drafts
+        self.assertIsNone(result["id"])
         submission = self._get_submission(account, scheduled.submission_id)
         self.assertEqual(submission["undoStatus"], "canceled")
 
     def test_validation_errors(self):
         for kwargs in [
-            {"send_at": to_utc_z(add_to_date(now(), minutes=-5))},  # in the past
-            {"send_at": to_utc_z(add_to_date(now(), days=31))},  # beyond maxDelayedSend
+            {"send_at": to_utc_z(add_to_date(now(), minutes=-5))},
+            {"send_at": to_utc_z(add_to_date(now(), days=31))},
             {"send_at": to_utc_z(add_to_date(now(), minutes=60)), "save_as_draft": True},
         ]:
             with self.assertRaises(frappe.ValidationError):
                 self.send_mail(self.sender, self.recipient.email, **kwargs)
 
-        # The same window applies to a reschedule.
         scheduled = self._schedule(minutes=120)
         account = self.personal_account(self.sender)
         with self.set_user(self.sender.email):
@@ -413,7 +380,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
                 with self.assertRaises(frappe.ValidationError):
                     reschedule_mail(account, scheduled.submission_id, send_at)
 
-        # destroy_after_submit is not exposed by create_mail; exercise the queue factory.
         from suite.mail.doctype.mail_queue.mail_queue import MailQueue
 
         with self.set_user(self.sender.email), self.assertRaises(frappe.ValidationError):
@@ -440,8 +406,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         return result, hold
 
     def test_undo_send_holds_and_cancels(self):
-        # The composer's default Send: the server computes a short hold so the sender
-        # can cancel from the undo toast; Undo is just cancel_scheduled_mail.
         from suite.mail.api.mail import UNDO_SEND_GRACE_SECONDS
         from suite.mail.utils.user import get_undo_send_period
 
@@ -449,7 +413,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         period = get_undo_send_period(self.sender.email)
         self.assertGreater(hold, 0)
         self.assertLessEqual(hold, period + UNDO_SEND_GRACE_SECONDS + 5)
-        # The composer times its Undo toast from the period the server applied.
         self.assertEqual(result["undo_send_period"], period)
 
         account = self.personal_account(self.sender)
@@ -461,8 +424,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         self.assertEqual(submission["undoStatus"], "canceled")
 
     def test_undo_send_hold_follows_user_settings(self):
-        # The hold is the sender's own Undo Send period (User Settings) plus the grace, so a
-        # longer period keeps the message recallable for longer.
         from suite.mail.api.mail import UNDO_SEND_GRACE_SECONDS
         from suite.mail.utils.user import DEFAULT_UNDO_SEND_PERIOD
 
@@ -489,7 +450,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         self.assertEqual(details["undo_status"], "pending")
         self.assertFalse(details["email_deleted"])
 
-        # The envelope this app submitted with, echoed back by the server.
         self.assertEqual(details["envelope_from"], self.sender.email)
         self.assertIn(self.recipient.email, details["envelope_recipients"])
         self.assertIsInstance(details["priority"], int)
@@ -498,7 +458,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         recipient_states = {r["email"]: r for r in details["recipients_status"]}
         state = recipient_states[self.recipient.email]
         self.assertEqual(state["status"], "scheduled")
-        # The raw DeliveryStatus rides along for the details page.
         for key in ("smtp_reply", "delivered", "displayed"):
             self.assertIn(key, state)
 
@@ -506,11 +465,8 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         self.assertEqual(details["mdn_count"], 0)
 
     def test_status_helpers(self):
-        # The merged delivery state every row reports is computed by these helpers.
         from suite.mail.api.scheduled import _hold_active, _recipient_status
 
-        # A hold is active only while pending AND before sendAt: Stalwart keeps a released
-        # message pending for as long as it can still be cancelled from the queue.
         future = to_utc_z(add_to_date(now(), minutes=60))
         past = to_utc_z(add_to_date(now(), minutes=-60))
         self.assertTrue(_hold_active({"undoStatus": "pending", "sendAt": future}))
@@ -518,8 +474,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         self.assertFalse(_hold_active({"undoStatus": "final", "sendAt": future}))
         self.assertFalse(_hold_active({"undoStatus": "pending"}))
 
-        # (hold active, DeliveryStatus, queue status, retries) → status. DeliveryStatus drives
-        # the state; the queue tells a first attempt apart from one awaiting a retry.
         for expected, args in [
             ("scheduled", (True, {}, None, 0)),
             ("displayed", (False, {"delivered": "yes", "displayed": "yes"}, None, 0)),
@@ -538,7 +492,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
     def test_retry_and_dismiss_finalized_submissions(self):
         account = self.personal_account(self.sender)
 
-        # Both refuse a submission whose delivery is still pending.
         pending = self._schedule(minutes=120)
         with self.set_user(self.sender.email):
             for action in (retry_failed_mail, dismiss_failed_mail):
@@ -565,13 +518,11 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
             timeout=90,
             message="The released delivery never concluded.",
         )
-        # Retry replaces the finalized record with a fresh immediate submission.
         with self.set_user(self.sender.email):
             retried = retry_failed_mail(account, result["submission_id"])
         self.assertTrue(retried["id"])
         self.assertIsNone(self._get_submission(account, result["submission_id"]))
 
-        # Dismiss destroys the record outright.
         self.wait_until(
             lambda: (self._get_submission(account, retried["id"]) or {}).get("undoStatus") == "final",
             timeout=90,
@@ -582,8 +533,6 @@ class TestMailScheduledSend(StalwartIntegrationTestCase):
         self.assertIsNone(self._get_submission(account, retried["id"]))
 
     def test_stale_action_cannot_resurrect_a_cancelled_schedule(self):
-        # Reschedule/send-now on a submission that was cancelled in the meantime must not
-        # create a live replacement for a message already moved back to Drafts.
         account = self.personal_account(self.sender)
 
         for action in (
@@ -631,9 +580,6 @@ class TestOutboxRequestBoundary(IntegrationTestCase):
             self.assertRaises(FrappeTypeError, call)
 
     def test_malformed_filter_scalars_are_rejected(self):
-        # Well-typed strings that aren't valid filter values; the endpoint's own explicit
-        # checks refuse them before any account lookup or server contact (asserted on the
-        # message so a later failure — e.g. the unknown account — can't pass for it).
         for bad in ("yesterday", "31-01-2026", "2026-13-45T99:00:00Z"):
             for bound in ("before", "after"):
                 with self.assertRaisesRegex(frappe.ValidationError, "must be a UTC timestamp"):
@@ -642,14 +588,11 @@ class TestOutboxRequestBoundary(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "undo_status: Input should be 'pending'"):
             get_submissions("acc", undo_status="bogus")
 
-        # An empty filter is no filter: it must not be read as a malformed id or timestamp.
         with self.assertRaises(frappe.ValidationError) as caught:
             get_submissions("acc", identity_id="", before="")
         self.assertNotRegex(str(caught.exception), "identity_id|before")
 
     def test_malformed_identifiers_are_rejected(self):
-        # RFC 8620 §1.2 confines a JMAP Id to 1 to 255 characters of [A-Za-z0-9_-]: any other
-        # string is refused before it can reach a JMAP operation.
         for call in (
             lambda: get_submissions("not an account id"),
             lambda: get_submissions("acc", identity_id="id with spaces"),
@@ -694,24 +637,19 @@ class TestSubmissionQueryTotal(IntegrationTestCase):
         with mock.patch("suite.mail.api.scheduled._query_page", side_effect=respond) as query:
             ids, total = _query_submissions(mock.Mock(), position=position, limit=limit)
 
-        # The look-ahead: one id past the page is requested, never returned.
         self.assertEqual(query.call_args_list[0].args[3], limit + 1)
         return ids, total, query.call_count
 
     def test_omitted_total_keeps_the_pager_advancing(self):
-        # A full page plus the look-ahead id: the floor sits one past the page, so the
-        # pager's page count stays ahead of the current page.
         ids, total, _ = self._query_page(["a", "b", "c", "d", "e"], position=2)
         self.assertEqual(ids, ["c", "d"])
         self.assertEqual(total, 5)
 
-        # A full page with nothing behind it: the floor is exact and Next disables.
         ids, total, _ = self._query_page(["a", "b", "c", "d"], position=2)
         self.assertEqual(ids, ["c", "d"])
         self.assertEqual(total, 4)
 
     def test_server_total_is_trusted_even_when_zero(self):
-        # total 0 is falsy but real — an out-of-range page must not report phantom pages.
         ids, total, _ = self._query_page([], position=2, server_total=0)
         self.assertEqual((ids, total), ([], 0))
 
@@ -719,27 +657,19 @@ class TestSubmissionQueryTotal(IntegrationTestCase):
         self.assertEqual((ids, total), (["a", "b"], 7))
 
     def test_clamped_server_still_fills_the_page(self):
-        # The server clamps every query below the page length: the page is filled across
-        # follow-up queries, so no rows are stranded between the pager's strides — and the
-        # look-ahead still lands, keeping the floor one past the page.
         ids, total, requests = self._query_page(["a", "b", "c", "d", "e", "f"], limit=4, server_limit=1)
         self.assertEqual(ids, ["a", "b", "c", "d"])
         self.assertEqual(total, 5)
         self.assertEqual(requests, 5)
 
-        # A clamp exactly at the page length behaves the same — the look-ahead alone spills
-        # into a follow-up query.
         ids, total, _ = self._query_page(["a", "b", "c", "d", "e", "f"], position=2, server_limit=2)
         self.assertEqual(ids, ["c", "d"])
         self.assertEqual(total, 5)
 
-        # A clamped server that runs dry mid-fill: the results end, exactly.
         ids, total, _ = self._query_page(["a", "b", "c"], limit=4, server_limit=1)
         self.assertEqual(ids, ["a", "b", "c"])
         self.assertEqual(total, 3)
 
-        # The fill respects a total the server did provide — it stops there and never
-        # overrides it.
         ids, total, requests = self._query_page(["a", "b", "c", "d"], limit=4, server_limit=2, server_total=4)
         self.assertEqual((ids, total), (["a", "b", "c", "d"], 4))
         self.assertEqual(requests, 2)
@@ -815,7 +745,6 @@ class TestWaitingOnly(_FakeServerCase):
 
     def setUp(self):
         super().setUp()
-        # One instant, late in its second: the closest a listing can ever follow the hold it reads.
         for clock in ("suite.mail.api.mail.now", "suite.mail.api.scheduled.now"):
             patcher = mock.patch(clock, return_value=self.NOW)
             patcher.start()
@@ -911,7 +840,6 @@ class TestSendAtWindow(_FakeServerCase):
         with self.assertRaises(frappe.ValidationError) as refused:
             reschedule_mail(ACCOUNT, "sub1", to_utc_z(add_to_date(now(), **ahead)))
 
-        # Refused before the held submission is touched.
         self.assertEqual(self.methods(server), ["EmailSubmission/get"])
         return str(refused.exception)
 
@@ -986,11 +914,9 @@ class TestRefusedOutboxCalls(_FakeServerCase):
         with self.assertRaisesRegex(frappe.ValidationError, "This submission no longer exists."):
             get_scheduled_mail(ACCOUNT, "sub1")
 
-        # Nothing was changed on the strength of a lookup that failed.
         self.assertEqual(set(self.methods(server)), {"EmailSubmission/get"})
 
     def test_a_lookup_the_server_failed_fails_with_the_servers_reason(self):
-        # A server that could not answer has not said the submission is gone.
         server = self.serve()
         server.fail("EmailSubmission/get", "serverFail", description="Try again later.")
 
@@ -1028,7 +954,6 @@ class TestRefusedOutboxCalls(_FakeServerCase):
         self.assertIsNone(listing["rows"][0]["subject"])
 
     def test_a_message_lookup_the_server_failed_fails_with_the_servers_reason(self):
-        # Not "the message was deleted": the server never said so.
         for undo_status, call in (
             ("pending", lambda: get_scheduled_mail(ACCOUNT, "sub1")),
             ("pending", lambda: send_scheduled_mail_now(ACCOUNT, "sub1")),
@@ -1042,7 +967,6 @@ class TestRefusedOutboxCalls(_FakeServerCase):
                 call()
 
             self.assertEqual(str(refused.exception), "Try again later.")
-            # The submission is left as it was: neither cancelled nor resubmitted.
             self.assertEqual(self.methods(server), ["EmailSubmission/get", "Email/get"])
 
     def test_a_message_lookup_refused_for_a_missing_account_reads_as_a_message_that_is_gone(self):
@@ -1058,8 +982,6 @@ class TestRefusedOutboxCalls(_FakeServerCase):
         self.assertNotIn("EmailSubmission/set", self.methods(server))
 
     def test_a_cancel_whose_message_lookup_is_refused_does_not_answer_as_moved(self):
-        # Answering without a message id reads as "nothing left to move"; a refused lookup
-        # says no such thing, whatever the error — the message may still sit in Sent.
         for error in ("serverFail", "accountNotFound"):
             server = self.serve()
             self.hold(server)
@@ -1082,11 +1004,9 @@ class TestRefusedOutboxCalls(_FakeServerCase):
         with self.assertRaisesRegex(ValueError, "The queue is locked."):
             cancel_scheduled_mail(ACCOUNT, "sub1")
 
-        # The delivery was not cancelled, so the message stays where it is.
         self.assertNotIn("Email/set", self.methods(server))
 
     def test_a_refused_move_to_drafts_fails_with_the_servers_reason(self):
-        # Already cancelled: the action goes straight to moving the message back.
         server = self.serve()
         self.hold(server, undo_status="canceled")
         server.respond(
@@ -1125,8 +1045,6 @@ class TestRetryFailedMail(_FakeServerCase):
     def setUp(self) -> None:
         super().setUp()
         self.server = self.serve()
-        # What the server holds: failed submission "sub1" of email "e1" to begin with. It takes
-        # each new submission as "sub2", "sub3", ... and keeps it, failed in its turn.
         self.held = [self.submission("sub1", envid="0199c3f0-7a10-7c7e-9d3b-5b1f0a2c4d6e")]
         self.refuse_destroy = None
         self.on_create = None
@@ -1207,7 +1125,6 @@ class TestRetryFailedMail(_FakeServerCase):
         answer = retry_failed_mail(ACCOUNT, "sub1")
 
         self.assertEqual(answer, {"id": "sub2"})
-        # Sent once, and the destroy was attempted.
         self.assertEqual(len(self.sets("create")), 1)
         self.assertEqual(self.sets("destroy"), [["sub1"]])
         self.logged.assert_called_once()
@@ -1230,7 +1147,6 @@ class TestRetryFailedMail(_FakeServerCase):
         self.refuse_destroy = lambda ids: {"notDestroyed": dict.fromkeys(ids, refusal)}
         retry_failed_mail(ACCOUNT, "sub1")
 
-        # "sub1" is still listed, with its Send Again action.
         answer = retry_failed_mail(ACCOUNT, "sub1")
 
         self.assertEqual(answer, {"id": "sub2"})
@@ -1238,7 +1154,6 @@ class TestRetryFailedMail(_FakeServerCase):
         self.assertEqual(self.sets("destroy"), [["sub1"], ["sub1"]])
 
     def test_a_retry_that_failed_in_its_turn_can_be_retried(self):
-        # "sub1" stays behind, older than its retry "sub2", which is the record retried now.
         self.refuse_destroy = (
             lambda ids: {"notDestroyed": {"sub1": {"type": "forbidden"}}} if "sub1" in ids else None
         )
@@ -1251,8 +1166,6 @@ class TestRetryFailedMail(_FakeServerCase):
         self.assertEqual([s["id"] for s in self.held], ["sub1", "sub3"])
 
     def test_another_submission_of_the_same_email_is_not_this_records_retry(self):
-        # Made after "sub1" failed and due later: by another client, and by this app for some
-        # other reason than retrying "sub1".
         later = to_utc_z(add_to_date(now(), hours=2))
         self.held += [
             self.submission("sub2", undoStatus="pending", sendAt=later),
@@ -1269,7 +1182,6 @@ class TestRetryFailedMail(_FakeServerCase):
         second = []
 
         def retry_again_meanwhile() -> None:
-            # The first retry has looked for a replacement, found none, and is creating one.
             with self.assertRaises(frappe.ValidationError) as refused:
                 retry_failed_mail(ACCOUNT, "sub1")
             second.append(str(refused.exception))

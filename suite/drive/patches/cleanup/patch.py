@@ -22,13 +22,6 @@ from suite.drive.patches.cleanup.removal import (
 )
 from suite.drive.patches.database_marker import refuse_foreign_record, stamp_record
 
-# §14.10's order. Each entry is `(name, callable)`, where the callable takes
-# `(env, batch_size)`: uniform shape for the loop below, even though most
-# phases ignore the batch size. Step 6, the legacy API forwarders, has no
-# phase: the forwarders left with the legacy source, not at runtime. Step 8,
-# the legacy bucket objects, has no phase either: Cleanup deletes no bucket
-# object, so the backup restore stays a complete rollback (§14.11); the
-# manual `delete_legacy_objects` command removes them later.
 PHASES = (
     ("file_rows", lambda env, size: phase_file_rows(env, batch_size=size)),
     ("slides_media_rows", lambda env, size: phase_slides_media_rows(env, batch_size=size)),

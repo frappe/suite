@@ -20,7 +20,6 @@ from suite.content import checkpoints
 from suite.slides.content import APP as SLIDES
 from suite.slides.content import SCHEMA
 
-# PNGs are 256 px renders of the SVG sources beside them; re-render after editing one.
 BRAND = Path(__file__).parent / "brand"
 type Rows = list[list[str | int | float | None]]
 
@@ -122,9 +121,7 @@ REVIEW = [
         "Protect focus: no additional product lines",
     ),
 ]
-# Each presentation's story, by its title
 PRESENTATIONS = {"Q3 review and Q4 priorities": REVIEW, "Beacon collections launch": LAUNCH}
-# Made by `make_presentation_states` from `slide_rows`; rerun it after changing a story
 PRESENTATION_STATES = Path(__file__).with_name("presentation_states.json")
 EQUIPMENT_POLICY = (
     "Northwind Labs",

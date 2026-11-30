@@ -30,8 +30,6 @@ USER = "webdav-dispatch@example.com"
 PASSWORD = "webdav-dispatch-pw-9000"
 FRESH = "webdav-dispatch-fresh@example.com"
 
-# ticket 25 relinked the write verbs, so the whole implemented surface is on
-# the wire and the site can claim class 2 again
 OFFERED = ", ".join(ALLOWED_METHODS)
 WRITE_VERBS = ("PUT", "DELETE", "PROPPATCH", "MKCOL", "COPY", "MOVE", "LOCK", "UNLOCK")
 
@@ -45,16 +43,12 @@ class TestWebDAVDispatch(IntegrationTestCase):
         super().setUpClass()
         ensure_user_with_password(USER, PASSWORD)
         enable_user_webdav(USER)
-        # the mount is the caller's Personal Root, so a suite that expects a
-        # 207 rather than a 404 has to have one
         cls.root = personal_dav_root(USER)
         frappe.db.commit()
 
     @classmethod
     def tearDownClass(cls):
         frappe.set_user("Administrator")
-        # `setUpClass` and `test_user_access_is_opt_in_by_default` both commit,
-        # so `IntegrationTestCase`'s class rollback cannot reach any of this
         for user in (USER, FRESH):
             drop_dav_root(user)
             frappe.db.delete("Drive Settings", {"user": user})
@@ -63,11 +57,8 @@ class TestWebDAVDispatch(IntegrationTestCase):
 
     def setUp(self):
         super().setUp()
-        # what the site held before this case, to be put back verbatim
         self.previous_global = frappe.db.get_single_value("Drive Disk Settings", "webdav_enabled")
         self._set_global(1)
-        # `allowed_webdav_methods` reads this Single. Two cases here assert the
-        # unnarrowed list, and nothing else establishes that it is unnarrowed.
         self._set_method_list("")
 
     def tearDown(self):
@@ -101,8 +92,6 @@ class TestWebDAVDispatch(IntegrationTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Allow"], OFFERED)
         self.assertEqual(response.headers["MS-Author-Via"], "DAV")
-        # LOCK and UNLOCK are on the wire again, and Finder reads class 2 to
-        # decide whether the mount is read-write
         self.assertEqual(response.headers["DAV"], "1, 2, 3")
 
     def test_options_on_server_root_advertises_dav(self):
@@ -110,7 +99,6 @@ class TestWebDAVDispatch(IntegrationTestCase):
         self.assertIsNone(dispatch("OPTIONS", "/"))
         self.assertEqual(frappe.local.response_headers.get("DAV"), "1, 2, 3")
 
-        # feature off: no advertisement
         self._set_global(0)
         frappe.local.response_headers = Headers()
         self.assertIsNone(dispatch("OPTIONS", "/"))
@@ -148,8 +136,6 @@ class TestWebDAVDispatch(IntegrationTestCase):
                 self.assertNotEqual(response.status_code, 405, method)
                 self.assertIn(method, OFFERED, method)
         finally:
-            # PUT and MKCOL really create, and the dispatcher commits, so the
-            # rows they leave are dropped rather than rolled back
             drop_nodes(nodes_in_root(self.root) - before)
             frappe.db.commit()
 
@@ -159,13 +145,9 @@ class TestWebDAVDispatch(IntegrationTestCase):
         frappe.db.commit()
         try:
             response = dispatch("OPTIONS", "/dav")
-            # LOCK is implemented now, so an admin who asks for it gets it
             self.assertEqual(response.headers["Allow"], "OPTIONS, GET, HEAD, LOCK")
-            # RFC 4918 §9.1 makes PROPFIND what class 1 means, and this list
-            # holds none, so the site claims no class at all
             self.assertNotIn("DAV", response.headers)
 
-            # a verb the admin left out is still refused before a handler runs
             response = dispatch("PROPPATCH", "/dav/x.txt", user=USER, password=PASSWORD)
             self.assertEqual(response.status_code, 405)
             self.assertEqual(response.headers["Allow"], "OPTIONS, GET, HEAD, LOCK")
@@ -186,7 +168,6 @@ class TestWebDAVDispatch(IntegrationTestCase):
         self.assertIn("disabled for your account", response.get_data(as_text=True))
 
     def test_user_access_is_opt_in_by_default(self):
-        # a user who never touched their settings must be rejected
         ensure_user_with_password(FRESH, PASSWORD)
         frappe.db.set_value("Drive Settings", FRESH, "webdav_enabled", 0, update_modified=False)
         frappe.db.commit()
@@ -200,13 +181,11 @@ class TestWebDAVDispatch(IntegrationTestCase):
         frappe.clear_document_cache("Drive Disk Settings", "Drive Disk Settings")
         frappe.db.commit()
         try:
-            # a verb the admin left out: 405 naming the permitted set
             response = dispatch("GET", "/dav/x.txt", user=USER, password=PASSWORD)
             self.assertEqual(response.status_code, 405)
             self.assertEqual(response.headers["Allow"], "OPTIONS, PROPFIND")
             self.assertIn("disabled on this site", response.get_data(as_text=True))
 
-            # permitted verb still works end to end
             response = dispatch("PROPFIND", "/dav/", user=USER, password=PASSWORD, headers={"Depth": "0"})
             self.assertEqual(response.status_code, 207)
 
@@ -248,9 +227,7 @@ class TestWebDAVDispatch(IntegrationTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Content-Disposition"], 'attachment; filename="res-%E2%82%AC"')
-        # the value is now sendable, which is the whole point
         response.headers["Content-Disposition"].encode("latin-1")
-        # a header that was already sendable is left exactly as it was
         self.assertEqual(response.headers["X-Plain"], "already ascii")
 
     def test_a_rewritten_response_keeps_every_header_it_had(self):
@@ -282,10 +259,7 @@ class TestWebDAVDispatch(IntegrationTestCase):
                 response = dispatch("PROPFIND", "/dav/", user=USER, password=PASSWORD)
 
             self.assertEqual(response.status_code, 500)
-            # the response body must not leak the traceback
             self.assertNotIn(b"missing_module", response.get_data())
-            # frappe/app.py rolls back after the response carrier is raised;
-            # the Error Log row must survive that or production 500s vanish
             frappe.db.rollback()
             self.assertTrue(error_logs(log_filter))
         finally:

@@ -7,8 +7,6 @@
     >
       <Switch v-model="draft.enabled" />
     </SettingsRow>
-    <!-- Off, the reply's fields stay where they are, disabled, so the dialog keeps its size and
-         the switch stays under the pointer -->
     <div class="grid gap-4 sm:grid-cols-2">
       <FormControl
         v-model="draft.from_date"
@@ -79,11 +77,7 @@ const emit = defineEmits<{ saved: [] }>()
 const store = userStore()
 const { isMobile } = useScreenSize()
 const buttonSize = computed(() => (isMobile.value ? 'md' : 'sm'))
-// What a date and time field reads and writes: a clock reading in the user's zone, naming no
-// zone. The field keeps time to the minute, so a saved time is read to the minute, or the field
-// would hand back another time the first time it is left
 const FIELD_FORMAT = 'YYYY-MM-DD HH:mm[:00]'
-// How the field shows the time it holds: on the 24-hour clock, as the time box in its calendar does
 const SHOWN_FORMAT = 'D MMM YYYY, HH:mm'
 function toField(value?: string | null) {
   if (!value) {
@@ -120,8 +114,6 @@ watch(
       subject: data.subject ?? '',
       html_body: data.html_body ?? '',
     })
-    // An absence that is off and over is history, not a default: its dates go, so turning the
-    // responder on again starts from nothing rather than last year's trip. Its words stay, to reuse
     const over = !data.enabled && !!data.to_date && dayjs.utc(data.to_date).isBefore(dayjs())
     if (over) {
       draft.from_date = ''
@@ -134,21 +126,16 @@ watch(
     immediate: true,
   },
 )
-// Words a reply goes out with: a body with neither text nor an image is none, and would send a
-// blank reply
 function hasWords(html: string) {
   const body = new DOMParser().parseFromString(html, 'text/html').body
   return !!body.textContent?.trim() || !!body.querySelector('img')
 }
-// Nothing to save until the form differs from the reply as it was read, nor a reply turned on
-// with nothing to say
 const isSaveBlocked = computed(
   () =>
     vacationResponse.isFetching ||
     JSON.stringify(draft) === original.value ||
     (draft.enabled && !hasWords(draft.html_body)),
 )
-// A refused save is said on the form, where the eyes are, so no toast says it too
 const updateVacationResponse = useMutation(api.mail.vacation.update, { silent: true })
 const saveError = computed(() => failureLine(updateVacationResponse.error))
 async function updateVacationResponseSubmit() {
@@ -157,13 +144,11 @@ async function updateVacationResponseSubmit() {
     enabled: draft.enabled,
     from_date: fromLocalInput(draft.from_date),
     to_date: fromLocalInput(draft.to_date),
-    // A reply goes out with a subject: left empty, the one its field suggests
     subject: draft.subject.trim() || __('Out of office'),
     html_body: draft.html_body,
   }
   await updateVacationResponse.run(input)
 
-  // Turned on, the reply activates the automation script, so the active script may have changed
   if (draft.enabled) store.sieveScripts.refetch()
   await vacationResponse.refetch()
   raiseToast(__('Auto-reply updated'))

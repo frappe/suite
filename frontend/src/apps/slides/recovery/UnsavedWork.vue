@@ -20,15 +20,12 @@ import { translate as __ } from '@/platform/translation'
 
 import { discardCopy, downloadCopy, listCopies, savedAtLabel, type RecoveryCopy } from './copies'
 
-/** Every Slides copy this device keeps, also of presentations the person can no longer open. */
 const copies = shallowRef<RecoveryCopy[]>([])
 const router = useRouter()
 
 const isLoading = shallowRef(true)
-// Drive's order: nothing for a fast read, placeholder rows for a slow one, then the list
 const isBlank = useDriveSkeletonDelay(isLoading)
 const hasNoCopies = computed(() => !isLoading.value && !copies.value.length)
-// Drive's page says it once when no type keeps a copy
 const emit = defineEmits<{ counted: [count: number] }>()
 watch(
   () => (isLoading.value ? null : copies.value.length),
@@ -38,7 +35,6 @@ watch(
     }
   },
 )
-// Writer's tracks on this page; a phone drops the saved time, as Drive drops Modified
 const COLUMNS = {
   base: ['minmax(0,1fr)', '6rem', '2.5rem'],
   md: ['minmax(0,1fr)', '6rem', '8rem', '2.5rem'],
@@ -58,7 +54,6 @@ async function refresh() {
   copies.value = await listCopies()
 }
 
-// The presentation shows its own copy; one the person can't open stays here to download
 async function open(copy: RecoveryCopy) {
   if (!copy.node) {
     return

@@ -29,7 +29,6 @@ def get_context(context):
     csrf_token = frappe.sessions.get_csrf_token()
     frappe.db.commit()
 
-    # the slides service worker must not keep this shell as the offline app
     if frappe.session.user == "Guest":
         frappe.local.response_headers["X-Suite-Guest"] = "1"
 
@@ -43,7 +42,6 @@ def get_context(context):
 
 def get_desk_theme():
     if frappe.session.user == "Guest":
-        # A public reader has no saved preference, so the page follows their system.
         return "Automatic"
     return frappe.get_cached_value("User", frappe.session.user, "desk_theme") or "Light"
 
@@ -53,8 +51,6 @@ def get_boot():
     if frappe.get_system_settings("enable_telemetry"):
         sentry_dsn = os.getenv("SUITE_FRONTEND_SENTRY_DSN")
 
-    # Guests get neutral values: the SPA redirects them to login, so the
-    # router never needs the real onboarding state or workspace branding.
     if frappe.session.user == "Guest":
         onboarding_state = {"is_onboarded": False, "can_onboard": False}
         workspace = {"workspace_name": "", "workspace_logo": ""}
@@ -71,26 +67,13 @@ def get_boot():
             "sentry_dsn": sentry_dsn,
             "sentry_environment": "development" if frappe.conf.developer_mode else "production",
             "sentry_release": f"suite@{__version__}",
-            # Surfaced on window.push_relay_server_url for the platform's FCM push
-            # setup (frontend/src/platform/pwa). Mirrors the old
-            # standalone www/mail.py boot, which the suite shell replaced.
             "push_relay_server_url": frappe.conf.get("push_relay_server_url") or "",
-            # Onboarding gate, read synchronously by the router (extend_bootinfo
-            # does not reach this shell, so the flags live in its own boot).
             "suite_is_onboarded": onboarding_state["is_onboarded"],
             "suite_can_onboard": onboarding_state["can_onboard"],
-            # Workspace branding for the launcher navbar.
             "suite_workspace_name": workspace["workspace_name"],
             "suite_workspace_logo": workspace["workspace_logo"],
-            # `bench set-config disable_slides_service_worker 1` unregisters the worker
-            # on every slides visit, no deploy needed
             "disable_slides_service_worker": bool(frappe.conf.get("disable_slides_service_worker")),
-            # The largest file the site accepts, in bytes. Drive's upload queue
-            # refuses a larger file before it opens a session; the server
-            # still decides.
             "max_file_size": get_max_file_size(),
-            # The caller's Files locations, as `GET /api/suite/drive/roots` answers them,
-            # so Drive opens My files without waiting for that request.
             "drive_roots": drive_roots,
         }
     )

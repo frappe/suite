@@ -1,13 +1,8 @@
-// URL auto-linking on paste — plain-text whole-cell URLs and <a href> anchors
-// from clipboard HTML both land as fmt.hyperlink. jsdom (the suite vitest env)
-// supplies DOMParser for the HTML-table path.
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { colLabel } from '../utils/cells.js'
 import { createClipboard } from './clipboard.js'
 
-// The clipboard's `cells` port over a plain {cellId: input} store. Inputs
-// display as themselves.
 function makeSheet(initial = {}) {
   const store = { ...initial }
   const grid = ({ r0, c0, r1, c1 }) => {
@@ -55,7 +50,7 @@ describe('clipboard — pasteFromText auto-links whole-cell URLs', () => {
     expect(sheet._store().A1).toBe('https://frappe.io/')
     expect(f.A1).toEqual({ hyperlink: 'https://frappe.io/' })
     expect(f.B1).toBeUndefined()
-    expect(f.A2).toEqual({ hyperlink: 'https://frappe.io' }) // bare domain normalized
+    expect(f.A2).toEqual({ hyperlink: 'https://frappe.io' })
     expect(f.B2).toBeUndefined()
   })
 

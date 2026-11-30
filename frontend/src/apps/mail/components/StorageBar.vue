@@ -23,7 +23,6 @@ import { formatBytes, formatGb } from '@/apps/mail/utils'
 
 const GB = 1024 ** 3
 
-// Keep usage readable for unlimited accounts; a percentage bar requires a known limit.
 const { usedBytes, quotaGb } = defineProps<{ usedBytes?: number | null; quotaGb?: number | null }>()
 
 const percent = computed(() => {

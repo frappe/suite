@@ -144,8 +144,6 @@ usePageMeta(() => appPageMeta(domain.data?.name || domainId, 'Mail'))
 watch(
   () => domain.error,
   (error) => {
-    // Once a delete is under way, the refetch of the record it removed fails with "not found";
-    // that is the delete working, not an error to show over its own toast.
     if (!error || deleting.value) return
     raiseError(error)
     router.replace({
@@ -155,8 +153,6 @@ watch(
 )
 const domainRecords = computed<DNSRecord[]>(() => domainData.value?.dns_records || [])
 
-// Suite Cloud groups the records (authentication, routing, transport security, ...) and says
-// which groups a domain needs before it goes live; the page renders whatever it sends.
 const recordGroups = computed<RecordGroup[]>(() => domainData.value?.dns_record_groups || [])
 const recordsOf = (group: string) => domainRecords.value.filter((record) => record.group === group)
 const verifyDomain = useMutation(api.mail.admin.domains.verify)
@@ -241,7 +237,6 @@ const BREADCRUMBS = computed(() => [
   },
 ])
 const badge = computed(() => domainStatusBadge(domainData.value?.status))
-// Disabling stops mail but can be undone; deleting cannot, so only that one is red.
 function confirmDisableDomain() {
   dialog.confirm({
     title: __('Disable this domain?'),
@@ -264,8 +259,6 @@ function confirmDeleteDomain() {
 }
 const isEnabled = computed(() => !!domainData.value?.is_enabled)
 
-// Facts under the domain name: the description, when it was added (exact time on hover), and
-// the delivery settings, each explained on hover since a bare "Sub-addressing on" says little.
 const metaEntries = computed(() => {
   const data = domainData.value
   const entries: {
@@ -372,7 +365,6 @@ const dropdownOptions = computed(() => [
   },
 ])
 
-// Shown while the records are still to be published; an active domain needs no setup pitch.
 const BANNER = {
   title: __('Set up your domain'),
   message: __("Add the following records to your domain's DNS settings."),

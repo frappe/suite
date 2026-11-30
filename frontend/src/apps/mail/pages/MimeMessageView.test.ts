@@ -18,8 +18,6 @@ const { SOURCE, server } = vi.hoisted(() => ({
   ].join('\r\n'),
 }))
 
-// A small Frappe: one message whose source it hands out, one it has not, one that never answers,
-// and one it fails on while it is down.
 vi.hoisted(() => {
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost')

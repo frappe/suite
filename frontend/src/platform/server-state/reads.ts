@@ -1,4 +1,3 @@
-/** Reads share network work while each consumer owns its cancellation. */
 import { sha256 } from '@noble/hashes/sha2.js'
 import { reactive, shallowRef, type ShallowRef } from 'vue'
 
@@ -126,7 +125,6 @@ export class Reads {
     return { commit: () => finish(false), rollback: () => finish(true) }
   }
 
-  /** A refresh can finish during a write; keep its answer underneath the pending change. */
   private setValue(record: ReadRecord, value: unknown, pages: unknown[]): void {
     const change = this.optimisticUpdates.get(record)
     if (change) {

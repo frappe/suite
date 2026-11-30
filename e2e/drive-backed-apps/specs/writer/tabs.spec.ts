@@ -7,7 +7,6 @@ import {
 } from "../../helpers/writer";
 import type { Page } from "@playwright/test";
 
-// Tabs in the desktop tab row are the only draggable elements on the page.
 function tocTabs(page: Page) {
 	return page.locator('[draggable="true"]');
 }
@@ -16,7 +15,6 @@ function tabPanel(page: Page, text: string) {
 	return page.locator("[data-tab-id]").filter({ hasText: text });
 }
 
-// A tab nobody has named shows its first line of text.
 async function addTab(page: Page, text: string) {
 	await page.getByRole("button", { name: "Insert" }).click();
 	await page.getByRole("menuitem", { name: "Tab", exact: true }).click();
@@ -26,8 +24,6 @@ async function addTab(page: Page, text: string) {
 	await expect(tocTabs(page).filter({ hasText: text })).toHaveCount(1);
 }
 
-// Without tabs the document lists its headings like any other document; it
-// becomes the first tab only once another tab is added
 test("a document without tabs lists its headings, not a tab", async ({ owner, run }) => {
 	const { page } = owner;
 	const file = await createWriterDocument(
@@ -53,9 +49,6 @@ test("a document without tabs lists its headings, not a tab", async ({ owner, ru
 	await expect(writerEditor(page)).not.toContainText("notes", { useInnerText: true });
 });
 
-// Regression for the mobile tab bar (ToCMobile):
-//   1. a tab added while the bar is already mounted must appear in it, and
-//   2. tapping a tab on mobile must actually switch the visible tab
 test("mobile tab bar reflects added tabs and switches the active tab", async ({
 	owner,
 	run,
@@ -70,26 +63,19 @@ test("mobile tab bar reflects added tabs and switches the active tab", async ({
 	await writerEditor(page).click();
 	await page.keyboard.type("first");
 
-	// The bar (ToCMobile, CSS-hidden on desktop) mounts once there are two
-	// tabs; adding the third afterwards is the live-update case
 	await addTab(page, "second");
 	await addTab(page, "third");
 	const editor = writerEditor(page);
 	await expect(editor).toContainText("third", { useInnerText: true });
 
-	// Switch to a phone viewport: the bar becomes visible. Only ToCMobile renders
-	// frappe-ui TabButtons (data-slot="tab-button"), so these are its buttons.
 	await page.setViewportSize({ width: 390, height: 844 });
 
-	// Bug 1: the third tab (added after the bar mounted) shows up in the bar
 	const barButtons = page.locator('[data-slot="tab-button"]');
 	await expect(barButtons).toHaveText(["first", "second", "third"]);
 
-	// Only the active tab is shown; the freshly-added one stays active
 	await expect(editor).toContainText("third", { useInnerText: true });
 	await expect(editor).not.toContainText("first", { useInnerText: true });
 
-	// Bug 2: tapping the first tab in the bar switches the visible tab
 	await barButtons.first().click();
 	await expect(editor).toContainText("first", { useInnerText: true });
 	await expect(editor).not.toContainText("third", { useInnerText: true });
@@ -115,18 +101,13 @@ test("the tab's right-click menu renames it", async ({ owner, run }) => {
 
 	await expect(input).toBeHidden();
 	await expect(tocTabs(page)).toHaveText(["Untitled", "alpha", "renamed"]);
-	// The panel keeps its content and follows the new label.
 	await expect(page.locator('[data-tab-label="renamed"]')).toContainText("bravo");
 
-	// Persisted in the stored document.
 	await page.reload();
 	await expect(writerEditor(page)).toBeVisible();
 	await expect(tocTabs(page)).toHaveText(["Untitled", "alpha", "renamed"]);
 });
 
-// Reordering used to delete the tab node and re-insert a copy, which Yjs cannot
-// merge as a move: the tab could end up duplicated, with its content split
-// across both copies. Order now lives in an attribute and nodes never move.
 test("reordering tabs preserves every tab's content", async ({ owner, run }) => {
 	const { page } = owner;
 	const duplicateWarnings: string[] = [];
@@ -147,8 +128,6 @@ test("reordering tabs preserves every tab's content", async ({ owner, run }) => 
 	await addTab(page, "charlie");
 	await expect(tocTabs(page)).toHaveText(["Untitled", "alpha", "bravo", "charlie"]);
 
-	// The first tab is the document itself and stays first; drop above the
-	// midpoint of alpha so charlie lands right after it
 	await tocTabs(page)
 		.nth(3)
 		.dragTo(tocTabs(page).nth(1), { targetPosition: { x: 10, y: 2 } });
@@ -167,7 +146,6 @@ test("reordering tabs preserves every tab's content", async ({ owner, run }) => 
 		await expect(tabPanel(page, label)).toHaveCount(1);
 	}
 
-	// The new order and the content survive a reload of the stored document.
 	await page.reload();
 	await expect(writerEditor(page)).toBeVisible();
 	await expect(tocTabs(page)).toHaveText(["Untitled", "charlie", "alpha", "bravo"]);

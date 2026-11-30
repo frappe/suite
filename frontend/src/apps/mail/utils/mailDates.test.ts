@@ -2,11 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { findMailDates, markMailDates } from '@/apps/mail/utils/mailDates'
 
-// Sent on Monday 16 November 2026 at 20:00 UTC: already Tuesday the 17th, 01:30, for a reader in
-// India, so a date read in UTC rather than the reader's zone lands a day early.
 const SENT = '2026-11-16T20:00:00Z'
 const ZONE = 'Asia/Kolkata'
-// A reader who writes the month first, as most of these tests' dates don't care which.
 const READER = { timeZone: ZONE, locale: 'en-US' }
 
 const dates = (text: string, reader = READER) =>
@@ -46,12 +43,10 @@ describe('dates in a mail', () => {
   })
 
   it('moves a time given in another zone onto the reader’s clock', () => {
-    // 3pm in New York is 01:30 the next morning in India.
     expect(dates('Thursday at 3pm EST')[0].start).toEqual({ date: '2026-11-20', time: '01:30' })
   })
 
   it('keeps the time the mail names across a change of clocks', () => {
-    // Sent in London's summer time; the meeting falls after the clocks go back.
     const [date] = findMailDates('See you 2 Nov at 10:00', '2026-10-20T09:00:00Z', {
       timeZone: 'Europe/London',
       locale: 'en-GB',
@@ -63,7 +58,6 @@ describe('dates in a mail', () => {
     expect(dates('I’m free 3–4pm on Friday, if that works').map((date) => date.text)).toEqual([
       '3–4pm on Friday',
     ])
-    // The stop that ends "p.m." is the time's.
     expect(dates('Meet Thursday at 3 p.m., then lunch').map((date) => date.text)).toEqual([
       'Thursday at 3 p.m.',
     ])
@@ -109,14 +103,12 @@ describe('dates in a mail', () => {
   })
 
   it('reads a weekday that is the day the mail was sent as that day, while the hour is to come', () => {
-    // Friday 20 November, at 10:00 and at 16:00 in India.
     const friday = (sentAt: string) => findMailDates('Friday at 2 then', sentAt, READER)[0].start
     expect(friday('2026-11-20T04:30:00Z')).toEqual({ date: '2026-11-20', time: '14:00' })
     expect(friday('2026-11-20T10:30:00Z')).toEqual({ date: '2026-11-27', time: '14:00' })
   })
 
   it('reads "next" and a weekday as the same day with a time as without one', () => {
-    // Sent on Wednesday 18 November: "next Saturday" is the 28th, not the 21st this week.
     const day = (text: string) => findMailDates(text, '2026-11-18T10:00:00Z', READER)[0].start
     expect(day('next Saturday')).toEqual({ date: '2026-11-28' })
     expect(day('next Saturday at 10am')).toEqual({ date: '2026-11-28', time: '10:00' })
@@ -131,7 +123,6 @@ describe('dates in a mail', () => {
   })
 
   it('reads a part of the day as the hour a meeting in it starts', () => {
-    // Sent on Wednesday 18 November, at 15:30 in India.
     const at = (text: string) =>
       findMailDates(text, '2026-11-18T10:00:00Z', READER).map((date) => ({
         text: text.slice(date.index, date.index + date.length),
@@ -148,12 +139,10 @@ describe('dates in a mail', () => {
     expect(at('Are you free this evening?')).toEqual([
       { text: 'this evening', start: { date: '2026-11-18', time: '18:00' } },
     ])
-    // Still that day's evening when the mail was sent in it, not tomorrow's.
     expect(findMailDates('this evening', '2026-11-18T13:00:00Z', READER)[0].start).toEqual({
       date: '2026-11-18',
       time: '18:00',
     })
-    // An hour named beside it is the hour.
     expect(at('tomorrow evening at 7')[0].start).toEqual({ date: '2026-11-19', time: '19:00' })
   })
 
@@ -162,7 +151,6 @@ describe('dates in a mail', () => {
       findMailDates(text, '2026-11-18T10:00:00Z', READER).map((date) =>
         text.slice(date.index, date.index + date.length),
       )
-    // Sent at 15:30: the morning has gone by, and a greeting names no time.
     for (const text of [
       'Good morning Lena',
       'Good afternoon Lena',
@@ -179,8 +167,6 @@ describe('dates in a mail', () => {
   })
 
   it('reads a day and month in slashes in the order the reader’s locale writes them', () => {
-    // Sent in January, so both readings are still to come. Alone, "05/06" could be a score; a time
-    // says it is a day.
     const at = (text: string, locale: string) =>
       findMailDates(text, '2027-01-04T10:00:00Z', { timeZone: ZONE, locale })[0].start
     expect(at('Shall we say 05/06 at 10am?', 'en-GB')).toEqual({
@@ -193,7 +179,6 @@ describe('dates in a mail', () => {
     })
     expect(at('5/6 at 3pm', 'en-IN')).toEqual({ date: '2027-06-05', time: '15:00' })
     expect(at('5/6 at 3pm', 'en-US')).toEqual({ date: '2027-05-06', time: '15:00' })
-    // A day that can't be a month is read as one, either way, with the weekday beside it.
     for (const locale of ['en-GB', 'en-US']) {
       const found = findMailDates('Saturday, 19/05', '2027-01-04T10:00:00Z', {
         timeZone: ZONE,
@@ -215,14 +200,12 @@ describe('dates in a mail', () => {
   })
 
   it('offers no date before the day the mail was sent', () => {
-    // Sent on the 17th, the reader's day: 20 October is last month's, not next year's.
     expect(dates('The deadline was 20 Oct.')).toEqual([])
     expect(dates('We met on 3 Nov 2026 at 10:00.')).toEqual([])
     expect(dates('Due 20 Dec')[0].start).toEqual({ date: '2026-12-20' })
   })
 
   it('reads a day without a year from the last two months as gone by, and an older one as next year’s', () => {
-    // Sent on Wednesday 18 November 2026, to readers who write the day or the month first.
     const read = (text: string, locale: string) =>
       findMailDates(text, '2026-11-18T10:00:00Z', { timeZone: ZONE, locale }).map(
         (date) => date.start.date,
@@ -236,13 +219,10 @@ describe('dates in a mail', () => {
       expect(read('19/05 at 3pm', locale)).toEqual(['2027-05-19'])
       expect(read('Saturday, 19/05', locale)).toEqual(['2027-05-19'])
     }
-    // 2 October, written as each reader writes it.
     expect(read('02/10 at 3pm', 'en-GB')).toEqual([])
     expect(read('10/02 at 3pm', 'en-US')).toEqual([])
-    // 5 June and 6 May: both long gone, so next year's.
     expect(read('05/06 at 3pm', 'en-GB')).toEqual(['2027-06-05'])
     expect(read('05/06 at 3pm', 'en-US')).toEqual(['2027-05-06'])
-    // Nor is any part of a phrase around a date gone by, read as a time on another day.
     for (const locale of ['en-GB', 'en-US'])
       for (const text of [
         'Thanks for the notes from 20 Oct.',
@@ -251,7 +231,6 @@ describe('dates in a mail', () => {
         'from 1 Oct to 5 Oct',
       ])
         expect(read(text, locale), `${text} (${locale})`).toEqual([])
-    // With a year, as written: a past one is not offered.
     expect(read('5 Jun 2026', 'en-GB')).toEqual([])
     expect(read('5 Jun 2027', 'en-GB')).toEqual(['2027-06-05'])
   })
@@ -271,16 +250,13 @@ describe('dates in a mail', () => {
       expect(read('Away from 20 Dec to 5 Jan'), locale).toEqual([
         { text: '20 Dec to 5 Jan', start: { date: '2026-12-20' }, end: { date: '2027-01-05' } },
       ])
-      // A span of days in one month, however it is joined.
       for (const span of ['20–22', '20 - 22', '20 to 22'])
         expect(read(`The conference runs from ${span} Nov`), `${span} (${locale})`).toEqual([
           { text: `${span} Nov`, start: { date: '2026-11-20' }, end: { date: '2026-11-22' } },
         ])
-      // Gone by: the past rule drops it whole.
       expect(read('Thanks for the notes from 20 Oct.'), locale).toEqual([])
       expect(read('from 1 Oct to 5 Oct'), locale).toEqual([])
       expect(read('from 1–5 Oct'), locale).toEqual([])
-      // Without a month, "from" and two numbers are hours.
       expect(read('I work from 9 to 5')[0]?.start, locale).toEqual({
         date: '2026-11-19',
         time: '09:00',
@@ -318,12 +294,10 @@ describe('dates marked in a mail’s body', () => {
     const { doc, found, marks } = marked(html)
     expect(marks).toEqual(['Thursday', ' at 3pm'])
     expect(found).toHaveLength(1)
-    // Both pieces name the one date they belong to.
     const ids = [...doc.querySelectorAll('[data-mail-date]')].map((m) =>
       m.getAttribute('data-mail-date'),
     )
     expect(new Set(ids)).toEqual(new Set(['0']))
-    // One control, one tab stop, named for the whole date.
     const buttons = [...doc.querySelectorAll('[role="button"]')]
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Thursday at 3pm'])
     expect(doc.querySelectorAll('[tabindex]')).toHaveLength(1)
