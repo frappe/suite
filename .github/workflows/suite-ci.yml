@@ -12,7 +12,7 @@ jobs:
           - db: mariadb
             workers: 2
           - db: sqlite
-            workers: 2
+            workers: 3
           - db: sqlite
             workers: 4
     runs-on: suite-e2e-drive
