@@ -35,6 +35,6 @@ describe('useCalendarActions', () => {
   })
 
   it('offers a calendar of your own its edits', () => {
-    expect(offered(cal())).toEqual(['Edit', 'Set as Default', 'Delete'])
+    expect(offered(cal())).toEqual(['Edit', 'Set as default', 'Delete'])
   })
 })

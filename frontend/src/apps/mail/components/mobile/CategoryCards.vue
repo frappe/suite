@@ -3,7 +3,7 @@
        the newest mail first, each naming who its newest mail is from. A category with unread mail
        reads darker, with a dot after its name; its newest mail's time ends the title line. A card is
        as wide as its title line needs, the senders filling what is there. In another category the
-       title names it and leads back to Primary (see MobileTitleHeader), so the line is not drawn.
+       title names it and leads back to Primary (see PhoneTitleHeader), so the line is not drawn.
        Until every category's mail has come (`ready`), the cards stand in outline, the size they will
        be. A tapped card sinks a little, as the bottom bar's tabs do. -->
   <div class="flex gap-2 overflow-x-auto px-3.5 py-3 [scrollbar-width:none]">

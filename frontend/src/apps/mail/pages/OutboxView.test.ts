@@ -67,7 +67,7 @@ const { none } = vi.hoisted(() => ({ none: () => ({ default: { render: () => nul
 vi.mock('@/apps/mail/components/HeaderActions.vue', none)
 vi.mock('@/apps/mail/components/OutboxFilters.vue', none)
 vi.mock('@/apps/mail/components/Modals/ScheduleSendModal.vue', none)
-vi.mock('@/apps/mail/components/mobile/MobileTitleHeader.vue', none)
+vi.mock('@/platform/phone-chrome/PhoneTitleHeader.vue', none)
 
 vi.mock('@/apps/mail/router', () => ({ default: {} }))
 vi.mock('@/apps/mail/stores/user', async (importOriginal) => ({

@@ -155,3 +155,12 @@ export const watchOnScreenKeyboard = () => {
   }
   return { up: readonly(up), sync, stop }
 }
+
+let shared: ReturnType<typeof watchOnScreenKeyboard> | undefined
+
+/**
+ * Whether the on-screen keyboard is up, one watcher for the whole page, for what steps aside for it:
+ * a phone's bottom bar, which the keyboard would otherwise carry up over the page or leave showing
+ * over it while typing (a search field is focused the whole time). Call it on a phone only.
+ */
+export const useOnScreenKeyboard = () => (shared ??= watchOnScreenKeyboard())

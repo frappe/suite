@@ -52,28 +52,17 @@
       />
     </SettingsDialogActions>
     <div v-if="signatures?.data?.length">
-      <div
+      <SettingsListRow
         v-for="signature in signatures?.data"
         :key="signature.name"
-        class="hover:bg-surface-gray-1 -mx-2 flex cursor-pointer items-center justify-between rounded-4 px-3 py-1 max-sm:-mx-4 max-sm:px-4 max-sm:py-1.5"
-        @click="editSignature(signature)"
+        :title="signature.signature_name"
+        :options="signatureOptions(signature)"
+        @open="editSignature(signature)"
       >
-        <span class="text-ink-gray-8 truncate text-base">{{ signature.signature_name }}</span>
-        <!-- .stop lives on the wrapper: AdaptiveDropdown's trigger opens via the click bubbling to
-             its own span, so stopping on the Button itself would keep its menu from opening. -->
-        <div class="flex max-sm:-mr-1.5" @click.stop>
-          <AdaptiveDropdown
-            :options="signatureOptions(signature)"
-            :title="signature.signature_name"
-          >
-            <Button variant="ghost" :aria-label="__('{0} options', [signature.signature_name])">
-              <template #icon>
-                <Ellipsis class="text-ink-gray-5 h-4 w-4" />
-              </template>
-            </Button>
-          </AdaptiveDropdown>
-        </div>
-      </div>
+        <span class="text-ink-gray-8 min-w-0 flex-1 truncate py-2 text-base max-sm:py-3">
+          {{ signature.signature_name }}
+        </span>
+      </SettingsListRow>
     </div>
 
     <SettingsEmptyList
@@ -88,7 +77,7 @@
 
 <script setup lang="ts">
 import { Button, ErrorMessage, FormControl, FormLabel } from 'frappe-ui'
-import { Edit2, Ellipsis, Trash2 } from 'lucide-vue-next'
+import { Edit2, Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { api, useMutation, useQuery, type OutputOf } from '@/api'
@@ -97,10 +86,10 @@ import { raiseToast } from '@/apps/mail/utils'
 import { useScreenSize } from '@/apps/mail/utils/composables'
 import { failureLine } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
-import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import SettingsDialogBack from '@/platform/settings/SettingsDialogBack.vue'
 import SettingsEmptyList from '@/platform/settings/SettingsEmptyList.vue'
+import SettingsListRow from '@/platform/settings/SettingsListRow.vue'
 import { translate as __ } from '@/platform/translation'
 
 type Signature = OutputOf<typeof api.mail.signatures.list>[number]

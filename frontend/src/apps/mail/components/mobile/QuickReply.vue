@@ -34,7 +34,7 @@
         ref="suggestions"
         class="bg-surface-elevation-2 pointer-events-auto mx-3.5 max-h-72 overflow-y-auto rounded-[24px] border py-1 shadow-xl [&:not(:has(li))]:hidden"
       />
-      <!-- Measured whole for the toasts, which rise above it (see phoneBarsAway). Positioned, so
+      <!-- Measured whole for the toasts, which rise above it (see liftToastsOver). Positioned, so
            the bar's offset is taken from here and not from the full-screen layer around it. -->
       <div ref="lift" class="relative">
         <div
@@ -146,11 +146,11 @@ import { computed, onMounted, onUnmounted, useTemplateRef, watch } from 'vue'
 
 import RecipientInput from '@/apps/mail/components/Controls/RecipientInput.vue'
 import type { PendingCompose } from '@/apps/mail/composables/composeHandoff'
-import { liftToastsOver } from '@/apps/mail/composables/phoneBarsAway'
 import { useComposeMail } from '@/apps/mail/composables/useComposeMail'
 import type { ComposeMailData, DraftRecipient } from '@/apps/mail/types'
 import { uploadFunction } from '@/apps/mail/utils/text-editor'
 import { useKeyboardInsets, useStillDocument } from '@/platform/keyboard-insets'
+import { liftToastsOver } from '@/platform/phone-chrome'
 import { translate as __ } from '@/platform/translation'
 
 const { mailDetails, reloadMails, showSent } = defineProps<{

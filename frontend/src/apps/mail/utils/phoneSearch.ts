@@ -62,13 +62,6 @@ export const dateRangeLabel = (query: { after?: string; before?: string }, today
     : __('After {0}', [day(held.single)])
 }
 
-/** A chip of a phone's search, as a Button's props: outlined, and filled while it is on. */
-export const searchChip = (on: boolean) => ({
-  size: 'md' as const,
-  variant: on ? ('subtle' as const) : ('outline' as const),
-  class: ['shrink-0 rounded-4', { 'border border-transparent !bg-surface-gray-3': on }],
-})
-
 // The word each filter goes by, as it would be typed in the palette.
 const OPERATORS = new Map([
   ['inMailbox', 'in'],

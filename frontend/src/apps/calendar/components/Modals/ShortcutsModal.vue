@@ -1,6 +1,6 @@
 <template>
   <!-- `size` falls through to the Dialog inside: the default 5xl is sized for three columns. -->
-  <KeyboardShortcutsDialog v-model:open="open" :title="__('Keyboard Shortcuts')" size="3xl">
+  <KeyboardShortcutsDialog v-model:open="open" :title="__('Keyboard shortcuts')" size="3xl">
     <template #default="{ groups }">
       <!-- Two columns, Calendar then Other: the default grid runs to three and orders
 			     groups by who registered first. -->

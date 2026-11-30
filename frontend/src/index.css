@@ -201,3 +201,11 @@ html[data-page-slide='back']::view-transition-new(root) {
 .bottom-sheet-content > :first-child > h2 {
   @apply text-lg-medium;
 }
+
+/* On a phone the toasts sit above an app's floating bar (`liftToastsOver`), not under it. */
+html.phone-bar [data-sonner-toaster][data-y-position='bottom'] {
+  bottom: calc(var(--phone-bar) + 0.75rem) !important;
+}
+[data-sonner-toaster][data-y-position='bottom'] {
+  transition: bottom 200ms ease-out;
+}

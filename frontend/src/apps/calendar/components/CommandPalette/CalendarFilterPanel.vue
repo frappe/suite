@@ -19,7 +19,7 @@
         <Select
           v-model="filter.calendar"
           v-model:open="calendarOpen"
-          :label="__('Look In')"
+          :label="__('Look in')"
           :options="calendarSelectOptions"
         >
           <template #item-prefix="{ item }">
@@ -44,7 +44,7 @@
           <DatePicker
             v-model="filter.after"
             v-model:open="afterOpen"
-            :label="__('From Date')"
+            :label="__('From date')"
             :placeholder="__('Any date')"
             class="w-full"
           />
@@ -53,7 +53,7 @@
           <DatePicker
             v-model="filter.before"
             v-model:open="beforeOpen"
-            :label="__('To Date')"
+            :label="__('To date')"
             :placeholder="__('Any date')"
             class="w-full"
           />

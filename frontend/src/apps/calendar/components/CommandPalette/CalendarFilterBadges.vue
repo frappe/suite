@@ -1,6 +1,5 @@
 <template>
-  <!-- What is narrowed, as badges, under the query line of the palette and the phone's page
-	     alike. The whole badge is the way back to the field that set it: the panel opens with
+  <!-- What is narrowed, as badges, under the query line of the palette. The whole badge is the way back to the field that set it: the panel opens with
 	     that field already open. The pill itself takes the press, so the hover ground is the
 	     shape the reader is pointing at rather than the words inside it — the ✕ stops the press
 	     from reaching here and removes instead.
@@ -10,8 +9,7 @@
 	     it and clipped its first letter. -->
   <div
     v-if="badges.length"
-    class="relative flex shrink-0 flex-wrap items-center gap-1.5 py-2"
-    :class="clearAsWord ? 'px-5' : 'px-4 pr-12'"
+    class="relative flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2 pr-12"
   >
     <span
       v-for="badge in badges"
@@ -36,17 +34,14 @@
         <span class="lucide-x size-3" aria-hidden="true" />
       </button>
     </span>
-    <!-- Clear-all: a word on the phone, in the row after the last chip, where there is no
-		     tooltip to say what an × does and chips wrap, so a corner is on one of their lines
-		     or none. In the palette, the × pinned to the corner that mail's own row pins it to. -->
+    <!-- Clear-all: the × pinned to the corner that mail's own row pins it to. -->
     <Button
       variant="ghost"
       size="sm"
-      :icon="clearAsWord ? undefined : 'lucide-x'"
-      :label="clearAsWord ? __('Clear') : undefined"
-      :class="clearAsWord ? '-ml-0.5' : 'absolute right-4 top-2 !size-7 !p-0'"
+      icon="lucide-x"
+      class="absolute right-4 top-2 !size-7 !p-0"
       :aria-label="__('Clear all filters')"
-      :tooltip="clearAsWord ? undefined : __('Clear filters')"
+      :tooltip="__('Clear filters')"
       @mousedown.prevent
       @click="emit('clear')"
     />
@@ -63,8 +58,6 @@ import type {
 
 defineProps<{
   badges: CalendarFilterBadge[]
-  /** The phone's page: clear-all as a word after the chips rather than an × in the corner. */
-  clearAsWord?: boolean
 }>()
 
 const emit = defineEmits<{

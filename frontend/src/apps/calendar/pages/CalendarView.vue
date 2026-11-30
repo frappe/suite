@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useNow } from '@vueuse/core'
-import { Button, Dialog, TabButtons, toast, useKeyboardShortcut, usePageMeta } from 'frappe-ui'
+import { Button, TabButtons, toast, useKeyboardShortcut, usePageMeta } from 'frappe-ui'
 import { Calendar, CalendarActiveEvent, calendarDaySpan } from 'frappe-ui/experimental'
 import {
   computed,
@@ -10,6 +10,7 @@ import {
   onScopeDispose,
   reactive,
   ref,
+  shallowRef,
   useTemplateRef,
   watch,
 } from 'vue'
@@ -50,6 +51,7 @@ import {
   viewForRoute,
   type MobileView,
 } from '@/apps/calendar/utils/mobileView'
+import { notifyActions } from '@/apps/calendar/utils/notifyActions'
 import { reanchoredRule } from '@/apps/calendar/utils/recurrence'
 import {
   isFirstOccurrence,
@@ -57,6 +59,7 @@ import {
   type RecurringScope,
 } from '@/apps/calendar/utils/recurringScope'
 import { useScreenSize } from '@/composables/useScreenSize'
+import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { LoadFailed } from '@/platform/load-failed'
 import { appPageMeta } from '@/platform/page-meta'
 import { userTimeZone } from '@/platform/time-zone'
@@ -403,7 +406,23 @@ async function retryEvents() {
   if (calendars.error) await calendars.refetch()
   await Promise.all([events.refetch(), todayEvents.refetch()])
 }
-const eventRows = computed(() => events.data?.map(transformEvent))
+// The window moves when a page lands on a new month, and the new one is a new read with nothing in
+// it until it answers: the events went blank for that moment, then came back. The last answer stands
+// in meanwhile; the window it answered reaches a month either side, so it already holds the period
+// just landed on. Not another account's, though: switching drops it.
+const heldRows = shallowRef<ReturnType<typeof transformEvent>[]>()
+watch(
+  () => events.data,
+  (data) => {
+    if (data) heldRows.value = data.map(transformEvent)
+  },
+  { immediate: true },
+)
+watch(
+  () => store.accountId,
+  () => (heldRows.value = undefined),
+)
+const eventRows = computed(() => heldRows.value)
 const todayEvents = useQuery(api.calendar.events.sharedWindow, () => {
   if (!store.accountId) return false
   const start = dayjs(now.value).startOf('day')
@@ -529,9 +548,6 @@ const searchRows = computed(() =>
 
 const setSearchText = (q: string) =>
   router.replace({ query: { ...route.query, q: q || undefined } })
-
-const searchCalendarLabel = (value: string) =>
-  store.calendarOptions.find((option) => option.value === value)?.label || value
 
 const visibleEvents = computed(
   () => eventRows.value?.filter(onVisibleCalendar.value).map(withCalendarColor) || [],
@@ -747,14 +763,14 @@ const calendarShortcut = (combo: string, description: string, handler: () => voi
   handler,
 })
 useKeyboardShortcut([
-  calendarShortcut('E', 'New Event', () => handleOpenEvent({ date: newEventDate() })),
-  calendarShortcut('T', 'Go to Today', () => calendarRef.value.setCalendarDate()),
+  calendarShortcut('E', 'New event', () => handleOpenEvent({ date: newEventDate() })),
+  calendarShortcut('T', 'Go to today', () => calendarRef.value.setCalendarDate()),
   calendarShortcut('ArrowLeft', 'Previous', () => calendarRef.value.decrement()),
   calendarShortcut('ArrowRight', 'Next', () => calendarRef.value.increment()),
-  calendarShortcut('D', 'Day View', () => (calendarRef.value.activeView = 'Day')),
-  calendarShortcut('W', 'Week View', () => (calendarRef.value.activeView = 'Week')),
-  calendarShortcut('M', 'Month View', () => (calendarRef.value.activeView = 'Month')),
-  calendarShortcut('A', 'Agenda View', () => (calendarRef.value.activeView = 'Agenda')),
+  calendarShortcut('D', 'Day view', () => (calendarRef.value.activeView = 'Day')),
+  calendarShortcut('W', 'Week view', () => (calendarRef.value.activeView = 'Week')),
+  calendarShortcut('M', 'Month view', () => (calendarRef.value.activeView = 'Month')),
+  calendarShortcut('A', 'Agenda view', () => (calendarRef.value.activeView = 'Agenda')),
 ])
 
 // A pill in the grid and a row in the sidebar's upcoming list toggle the open
@@ -1273,7 +1289,7 @@ const recurringScopeModalProps = computed(() => ({
 }))
 
 const NOTIFY_MODAL_OPTIONS = {
-  title: __('Notify Participants'),
+  title: __('Notify participants'),
   icon: 'lucide-bell',
   message: __('Send an email to let attendees know this event has been updated?'),
 }
@@ -1347,7 +1363,7 @@ const NOTIFY_MODAL_OPTIONS = {
                 <Button
                   variant="ghost"
                   :label="__('Today')"
-                  :tooltip="__('Go to Today (T)')"
+                  :tooltip="__('Go to today (T)')"
                   @click="setCalendarDate()"
                 />
                 <Button
@@ -1378,7 +1394,7 @@ const NOTIFY_MODAL_OPTIONS = {
                   variant="subtle"
                   icon-left="lucide-calendar-plus"
                   :label="__('Event')"
-                  :tooltip="__('New Event (E)')"
+                  :tooltip="__('New event (E)')"
                   @click="handleOpenEvent({ date: newEventDate() })"
                 />
               </div>
@@ -1433,13 +1449,11 @@ const NOTIFY_MODAL_OPTIONS = {
       :searching="!searchSettled"
       :asked="searchAsked"
       :filter="searchFilters.filter"
-      :badges="searchFilters.badges(searchCalendarLabel)"
       :account="store.accountId"
       :calendar-options="store.calendarOptions"
       :open-event="openEvent"
       @update:query="setSearchText"
-      @remove-filter="searchFilters.removeFilter"
-      @clear-filters="searchFilters.reset"
+      @set-filter="(patch) => Object.assign(searchFilters.filter, patch)"
       @select="openSearchResult"
     />
     <MobileCalendar
@@ -1470,14 +1484,9 @@ const NOTIFY_MODAL_OPTIONS = {
     v-bind="recurringScopeModalProps"
     @confirm="handleUpdateRecurringEvent"
   />
-  <Dialog v-model:open="showNotifyModal" v-bind="NOTIFY_MODAL_OPTIONS">
-    <template #actions>
-      <div class="flex justify-end space-x-2">
-        <Button variant="outline" @click="submitEvent(false)"> {{ __('Skip') }} </Button>
-        <Button variant="solid" @click="submitEvent(true)">
-          {{ __('Send Email') }}
-        </Button>
-      </div>
-    </template>
-  </Dialog>
+  <AdaptiveDialog
+    v-model:open="showNotifyModal"
+    v-bind="NOTIFY_MODAL_OPTIONS"
+    :actions="notifyActions(submitEvent, isMobile)"
+  />
 </template>

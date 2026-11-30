@@ -27,12 +27,13 @@
       content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <script>
-      // The boot mark is Mail's on Mail's pages at phone width (Mail's isMobile, under 640px),
-      // the Suite's everywhere else. After the viewport meta: before it, a phone reports a
-      // desktop-wide layout.
+      // The boot mark is an app's own on its pages at phone width (useScreenSize's isMobile, under
+      // 640px), where Mail and Calendar are apps of their own; the Suite's everywhere else. After
+      // the viewport meta: before it, a phone reports a desktop-wide layout.
       var path = location.pathname
-      if ((path === '/mail' || path.startsWith('/mail/')) && innerWidth < 640)
-        document.documentElement.dataset.bootApp = 'mail'
+      var app = path.split('/')[1]
+      if ((app === 'mail' || app === 'calendar') && innerWidth < 640)
+        document.documentElement.dataset.bootApp = app
     </script>
     <!-- Status-bar/browser-chrome color; kept in sync with the active scheme at
          runtime (see mail's MailLayout) so the bar never sits white over a dark app. -->
@@ -61,18 +62,24 @@
           suite-boot-pulse 1.6s ease-in-out 640ms infinite;
       }
       .suite-boot .suite-boot-mail,
-      :root[data-boot-app='mail'] .suite-boot .suite-boot-suite {
+      .suite-boot .suite-boot-calendar,
+      :root[data-boot-app] .suite-boot .suite-boot-suite {
         display: none;
       }
-      /* Mail's mark matches its iOS launch screen, which shows first: 30% of the screen's
-         short side (scripts/generate-pwa-assets.mjs), less mail.svg's 1-unit margin. It is
-         there from the start, so the launch screen hands over without a blink. */
-      :root[data-boot-app='mail'] .suite-boot .suite-boot-mail {
+      /* An app's mark matches its iOS launch screen, which shows first: 30% of the screen's
+         short side (scripts/generate-pwa-assets.mjs), less mail.svg's 1-unit margin (calendar.svg
+         has none). It is there from the start, so the launch screen hands over without a blink. */
+      :root[data-boot-app='mail'] .suite-boot .suite-boot-mail,
+      :root[data-boot-app='calendar'] .suite-boot .suite-boot-calendar {
         display: block;
         width: 29.7vmin;
         height: 29.7vmin;
         opacity: 1;
         animation: suite-boot-pulse 1.6s ease-in-out 640ms infinite;
+      }
+      :root[data-boot-app='calendar'] .suite-boot .suite-boot-calendar {
+        width: 30vmin;
+        height: 30vmin;
       }
       :root[data-theme='dark'] .suite-boot {
         background: #171717;
@@ -96,7 +103,7 @@
         .suite-boot svg {
           animation: suite-boot-in 0s linear 400ms forwards;
         }
-        :root[data-boot-app='mail'] .suite-boot .suite-boot-mail {
+        :root[data-boot-app] .suite-boot svg {
           animation: none;
         }
       }
@@ -126,6 +133,15 @@
             d="M22.2664 29.2622V34.5479L29.4092 40.3693L43.0521 51.4765C45.2306 53.2622 48.0164 54.2622 50.8378 54.2622C53.6592 54.2622 56.4449 53.2622 58.6235 51.4765L72.2664 40.3336V64.9408H29.4092V49.6194L22.2664 43.7979V63.1551C22.2664 68.0836 26.2664 72.0836 31.1949 72.0836H70.4807C75.4092 72.0836 79.4092 68.0836 79.4092 63.1551V29.2622H22.2664ZM54.1235 45.9408C52.2664 47.4408 49.4092 47.4408 47.5878 45.9408L35.8735 36.4051H65.8378L54.1235 45.9408Z"
             fill="white"
           />
+        </svg>
+        <svg class="suite-boot-calendar" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+          <rect width="44" height="44" fill="#08A7D5" rx="12.375" />
+          <path
+            stroke="#fff"
+            stroke-width="3.12"
+            d="M10.498 13.866h5.66m-4.127 5.64v9.227a3 3 0 0 0 3 3h14.658a3 3 0 0 0 3-3V13.866h-3.96m-12.57 0V8.97m0 4.895h12.57m0 0V8.97"
+          />
+          <path fill="#fff" d="M27.875 23.684h-3.12v3.12h3.12v-3.12Z" />
         </svg>
       </div>
     </div>

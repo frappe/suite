@@ -1,7 +1,8 @@
 <template>
-  <!-- Who a phone's search is from, or to: a name or an address typed in, the people it matches
-       under it, as a recipient field suggests them, and the people last mailed before anything is
-       typed. What is typed goes as it is when no one matches.
+  <!-- A person a phone's search asks for (Mail's From and To, Calendar's Organizer and Attendee):
+       a name or an address typed in, the people it matches under it, as a recipient field suggests
+       them, and the people last mailed before anything is typed. What is typed goes as it is when
+       no one matches.
        The sheet is tall from the start and stays so: sized to its matches, it grew and shrank with
        every letter typed, and the field at its top went up and down with it. The field stays at
        the top while the matches scroll under it. -->
@@ -50,7 +51,7 @@
         @click="pick(typed.trim())"
       >
         <span class="text-ink-gray-8 flex-1 truncate text-left">
-          {{ typedLabel }}
+          {{ typedLabel(typed.trim()) }}
         </span>
       </button>
     </div>
@@ -68,9 +69,12 @@ import ContactOption from '@/apps/mail/components/Controls/ContactOption.vue'
 import { userStore } from '@/apps/mail/stores/user'
 import { translate as __ } from '@/platform/translation'
 
-const { side, value } = defineProps<{
-  /** Which side of the mail the person is on. */
-  side: 'from' | 'to'
+const { title, typedLabel, account, value } = defineProps<{
+  title: string
+  /** The row that searches by what is typed as it is: "Mail from “dana”". */
+  typedLabel: (typed: string) => string
+  /** The account whose contacts are suggested; Mail's own by default. */
+  account?: string
   value?: string
 }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -80,16 +84,19 @@ const ROW =
   'active:bg-surface-gray-1 flex min-h-12 w-full items-center gap-3 rounded-6 px-3 py-2 text-base'
 
 const store = userStore()
+const contactsOf = computed(() => account ?? store.accountId)
 const field = useTemplateRef<HTMLInputElement>('field')
 const typed = ref('')
 const asked = refDebounced(typed, 300)
 const contactSearch = useQuery(api.mail.contacts.suggest, () =>
-  open.value && asked.value.trim() ? { account: store.accountId, text: asked.value.trim() } : false,
+  open.value && asked.value.trim()
+    ? { account: contactsOf.value, text: asked.value.trim() }
+    : false,
 )
 // With nothing typed, the people last mailed: one tap for the usual ones, and kept from one opening
 // to the next, so they are there as the sheet opens.
 const recent = useQuery(api.mail.contacts.suggest, () =>
-  open.value ? { account: store.accountId, text: '' } : false,
+  open.value ? { account: contactsOf.value, text: '' } : false,
 )
 // Matches for what is in the field now: reopened empty, the last search's matches are gone at
 // once rather than when the debounce catches up.
@@ -97,12 +104,6 @@ const contacts = computed(() => {
   if (!typed.value.trim()) return recent.data ?? []
   return asked.value.trim() ? (contactSearch.data ?? []) : []
 })
-const title = computed(() => (side === 'from' ? __('From') : __('To')))
-const typedLabel = computed(() =>
-  side === 'from'
-    ? __('Mail from “{0}”', [typed.value.trim()])
-    : __('Mail to “{0}”', [typed.value.trim()]),
-)
 const lookingUp = computed(() => typed.value !== asked.value || contactSearch.status === 'pending')
 
 // Opened afresh each time, with the caret in the field.

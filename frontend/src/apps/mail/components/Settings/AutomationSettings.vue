@@ -11,24 +11,18 @@
       <Button variant="solid" icon-left="lucide-plus" :label="__('New rule')" @click="addScript" />
     </SettingsDialogActions>
     <div v-if="filteredScripts.length">
-      <div
+      <SettingsListRow
         v-for="script in filteredScripts"
         :key="script.name"
-        class="hover:bg-surface-gray-1 -mx-2 flex cursor-pointer items-center justify-between rounded-4 px-3 py-1"
-        @click="editScript(script)"
+        :title="script._name"
+        :options="scriptOptions(script)"
+        @open="editScript(script)"
       >
-        <div class="flex items-center gap-2">
-          <span class="text-base">{{ script._name }}</span>
+        <span class="flex min-w-0 flex-1 items-center gap-2 py-2">
+          <span class="truncate text-base">{{ script._name }}</span>
           <Badge v-if="script.active" :label="__('On')" theme="blue" size="sm" />
-        </div>
-        <Dropdown :options="scriptOptions(script)">
-          <Button variant="ghost" :aria-label="__('{0} options', [script._name])" @click.stop>
-            <template #icon>
-              <Ellipsis class="text-ink-gray-5 h-4 w-4" />
-            </template>
-          </Button>
-        </Dropdown>
-      </div>
+        </span>
+      </SettingsListRow>
     </div>
 
     <SettingsEmptyList
@@ -60,8 +54,7 @@
 </template>
 
 <script setup lang="ts">
-import { Badge, Button, Dropdown } from 'frappe-ui'
-import { Ellipsis } from 'lucide-vue-next'
+import { Badge, Button } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
 import { api, useMutation, type InputOf } from '@/api'
@@ -73,6 +66,7 @@ import type { SieveScript } from '@/apps/mail/types'
 import { raiseToast } from '@/apps/mail/utils'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import SettingsEmptyList from '@/platform/settings/SettingsEmptyList.vue'
+import SettingsListRow from '@/platform/settings/SettingsListRow.vue'
 import { translate as __ } from '@/platform/translation'
 
 const store = userStore()
@@ -110,7 +104,13 @@ function switchLabel(script: SieveScript) {
   return __('Turn on')
 }
 
+// Edit first, where a phone's tap on the row lands
 const scriptOptions = (script: SieveScript) => [
+  {
+    label: __('Edit'),
+    icon: 'lucide-edit-2',
+    onClick: () => editScript(script),
+  },
   {
     label: switchLabel(script),
     icon: script.active ? 'eye-off' : 'eye',
@@ -118,11 +118,6 @@ const scriptOptions = (script: SieveScript) => [
       selectedScript.value = script
       showSetScriptAsActive.value = true
     },
-  },
-  {
-    label: __('Edit'),
-    icon: 'lucide-edit-2',
-    onClick: () => editScript(script),
   },
   {
     label: __('Delete'),

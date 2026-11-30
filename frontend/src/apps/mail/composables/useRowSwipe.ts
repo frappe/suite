@@ -9,7 +9,7 @@ import {
   type Ref,
 } from 'vue'
 
-import { COMMIT_SHARE, createSwipeGesture } from '@/apps/mail/utils/swipeGesture'
+import { COMMIT_SHARE, createSwipeGesture } from '@/platform/swipe-gesture'
 
 /** Which way the finger takes the row. */
 export type SwipeSide = 'left' | 'right'
@@ -43,7 +43,7 @@ let moving: symbol | null = null
  * first is what keeps the rows under it from jumping. If the list still has the row a while later (a
  * folder that keeps it), it opens up again and comes back. An action that asks first has the row
  * come back while it asks.
- * The drag and scroll lock and the threshold are the thread swipe's (see swipeGesture).
+ * The drag and scroll lock and the threshold are the thread swipe's (see platform/swipe-gesture).
  */
 export function useRowSwipe({
   el,

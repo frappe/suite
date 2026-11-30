@@ -1,7 +1,8 @@
-// The geometry behind swipe-to-page, kept apart from its Vue wiring: `useThreadSwipe` binds it to
-// touches and to the view, and the rule itself is worth being able to state, and test, without
-// them. The message iframe carries a copy of `LOCK_AT` (EmailContent builds its script as a string,
-// into a sandboxed document); keep the two in step.
+// The geometry behind a sideways swipe on a phone, kept apart from its Vue wiring: Mail binds it to
+// touches to page between threads (`useThreadSwipe`) and to swipe a row (`useRowSwipe`), and
+// Calendar to step its day, week or month. The rule itself is worth being able to state, and test,
+// without them. Mail's message iframe carries a copy of `LOCK_AT` (EmailContent builds its script as
+// a string, into a sandboxed document); keep the two in step.
 
 /** Travel that settles what a gesture is: a sideways drag of the page, or a scroll, for good. */
 export const LOCK_AT = 10
@@ -29,6 +30,13 @@ interface Point {
   y: number
   t: number
 }
+
+/**
+ * Where a page dragged `dx` would go if let go now, slowly: on past `COMMIT_SHARE` of the width, or
+ * back. What a header names mid-drag, so it reads the period a release lands on.
+ */
+export const dragHeading = (dx: number, width: number): SwipeOffset | 0 =>
+  Math.abs(dx) < width * COMMIT_SHARE ? 0 : dx < 0 ? 1 : -1
 
 export const createSwipeGesture = () => {
   let origin: Point | null = null
@@ -72,11 +80,11 @@ export const createSwipeGesture = () => {
       const fast = Math.abs(speed) >= FLING_SPEED
       // Thrown back the way it came, the page goes back, however far it was taken
       if (fast && Math.sign(speed) !== Math.sign(dragged)) return null
-      if (!fast && Math.abs(dragged) < width * COMMIT_SHARE) return null
-      return dragged < 0 ? 1 : -1
+      if (fast) return dragged < 0 ? 1 : -1
+      return dragHeading(dragged, width) || null
     },
 
-    /** Drops the gesture: nothing it does afterwards can page the thread. */
+    /** Drops the gesture: nothing it does afterwards can page. */
     cancel() {
       origin = null
       phase = 'pending'

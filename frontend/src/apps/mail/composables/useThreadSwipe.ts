@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, reactive, readonly, shallowReactive, watch } from 'vue'
 
-import { createSwipeGesture, type SwipeOffset } from '@/apps/mail/utils/swipeGesture'
+import { createSwipeGesture, type SwipeOffset } from '@/platform/swipe-gesture'
 
 /** Where an open thread stands under the finger: how far it is pulled sideways, and whether it is on
  * its way to rest. */

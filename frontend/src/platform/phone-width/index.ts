@@ -7,3 +7,9 @@ import { useMediaQuery } from '@vueuse/core'
  * moved into the desktop layout before the shell had drawn it.
  */
 export const isPhoneWidth = useMediaQuery('(max-width: 767px)')
+
+/**
+ * Whether the app mounted its phone tree, decided once at load (below 640px). What a dialog or a
+ * sheet follows, as the adaptive ones in feedback do; not for sizing (see useScreenSize).
+ */
+export { useScreenSize } from '@/composables/useScreenSize'

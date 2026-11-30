@@ -9,7 +9,7 @@
        room for (see phoneBar), where the mail is filed
        (any `extraOptions`; one with `options` of its own opens them as a sheet chained from More),
        and what keeps it to come back to (Snooze, Pin, Star). It slides away while the list scrolls
-       down (`phoneBarsAway`). -->
+       down (`hidePhoneBarsOnScroll`). -->
   <Teleport :to="overlayLayer ?? 'body'">
     <div
       v-if="open"
@@ -99,9 +99,9 @@ import { usePortalTarget } from 'frappe-ui'
 import { Ellipsis, SquareCheck, X } from 'lucide-vue-next'
 import { computed, ref, watch, type Component } from 'vue'
 
-import { liftToastsOver, usePhoneBarsAway } from '@/apps/mail/composables/phoneBarsAway'
 import { PHONE_BAR_BUTTONS, phoneBar, type SelectAction } from '@/apps/mail/utils/selectActions'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
+import { liftToastsOver, usePhoneBarsAway } from '@/platform/phone-chrome'
 
 type MenuOption = {
   label: string

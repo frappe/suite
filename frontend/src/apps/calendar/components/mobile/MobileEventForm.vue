@@ -665,7 +665,7 @@ const offsetAlert = (number: number, unit: string) => ({
   relative_to: 'Start',
 })
 
-/** The desktop's "On Specific Date": a real date and time. */
+/** The desktop's "On specific date": a real date and time. */
 const absoluteAlert = () => ({
   type: 'AbsoluteTrigger',
   action: 'Display',

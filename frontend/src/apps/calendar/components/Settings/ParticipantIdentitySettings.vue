@@ -1,132 +1,165 @@
 <template>
-  <!-- One address, edited in place of the list: the arrow goes back to it -->
-  <div v-if="draft" class="flex flex-col gap-4">
-    <SettingsDialogBack
-      :title="draft.identity.email"
-      :label="__('Back to addresses')"
-      @back="showList"
-    />
-    <FormControl v-model="draft.name" :label="__('Display name')" variant="outline" />
-    <FormControl
-      v-model="draft.email"
-      :label="__('Email address')"
-      type="email"
-      variant="outline"
-    />
-    <ErrorMessage :message="saveError" />
-    <SettingsDialogActions>
-      <!-- At the dialog's other end from Save, so neither is pressed for the other -->
+  <!-- A tab of its own: the list, and its one action, New, in the page's header (the bar on a
+       phone), as every list tab has it. While an address is open on a computer, the page is
+       that address, and New waits for the list. -->
+  <SettingsPage
+    :title="__('Invite addresses')"
+    :description="__('The addresses you organize and attend events as.')"
+  >
+    <template v-if="isMobile || (!draft && !newAddress)" #actions>
       <Button
-        :label="__('Delete')"
-        theme="red"
-        class="me-auto"
-        @click="askToDelete(draft.identity)"
-      />
-      <Button
-        :label="__('Save')"
-        variant="solid"
-        :disabled="isSaveBlocked"
-        :loading="updateIdentity.isPending"
-        @click="save"
-      />
-    </SettingsDialogActions>
-  </div>
-  <div v-else-if="newAddress" class="flex flex-col gap-4">
-    <SettingsDialogBack
-      :title="__('New address')"
-      :label="__('Back to addresses')"
-      @back="showList"
-    />
-    <FormControl
-      v-model="newAddress.email"
-      :label="__('Email address')"
-      placeholder="johndoe@example.com"
-      type="email"
-      variant="outline"
-      :required="true"
-      :error="emailError"
-    />
-    <FormControl
-      v-model="newAddress.name"
-      :label="__('Display name')"
-      placeholder="John Doe"
-      variant="outline"
-    />
-    <SettingsDialogActions>
-      <Button
-        :label="__('Save')"
-        variant="solid"
-        :disabled="isCreateBlocked"
-        :loading="addIdentity.isPending"
-        @click="createAddress"
-      />
-    </SettingsDialogActions>
-  </div>
-  <div v-else class="flex flex-col gap-3">
-    <SettingsDialogActions>
-      <Button
-        variant="solid"
         icon-left="lucide-plus"
-        :label="__('New address')"
+        :label="isMobile ? __('New') : __('New address')"
+        :aria-label="__('New address')"
+        :variant="isMobile ? 'ghost' : 'subtle'"
+        :size="isMobile ? 'md' : 'sm'"
         @click="addAddress"
       />
-    </SettingsDialogActions>
-    <div v-if="participantIdentities.data?.length">
-      <div
-        v-for="identity in participantIdentities.data"
-        :key="identity.name"
-        class="hover:bg-surface-gray-1 -mx-2 flex items-center rounded-4 px-3 max-sm:-mx-4 max-sm:px-4"
-      >
-        <button
-          type="button"
-          class="flex min-w-0 flex-1 items-baseline gap-2 py-2 text-left text-base"
-          @click="editAddress(identity)"
-        >
-          <span class="text-ink-gray-8 truncate">{{ titleOf(identity) }}</span>
-          <span v-if="identity._name" class="text-ink-gray-5 truncate">{{ identity.email }}</span>
-          <Badge v-if="identity.default" :label="__('Default')" size="sm" class="self-center" />
-        </button>
-        <AdaptiveDropdown :options="addressOptions(identity)" :title="titleOf(identity)">
-          <Button variant="ghost" :aria-label="__('More for {0}', [identity.email])">
-            <template #icon>
-              <Ellipsis class="text-ink-gray-5 h-4 w-4" />
-            </template>
-          </Button>
-        </AdaptiveDropdown>
+    </template>
+    <!-- One address, saved or new, edited in place of the list on a computer, where the arrow goes
+         back to it; on a phone, in a sheet over the list, as Mail's send-as addresses are. -->
+    <component
+      :is="isMobile ? AdaptiveDialog : 'div'"
+      v-if="draft"
+      v-bind="isMobile ? draftSheet : {}"
+    >
+      <div class="flex flex-col gap-4">
+        <SettingsDialogBack
+          v-if="!isMobile"
+          :title="draft.identity.email"
+          :label="__('Back to addresses')"
+          @back="showList"
+        />
+        <FormControl v-model="draft.name" :label="__('Display name')" variant="outline" />
+        <FormControl
+          v-model="draft.email"
+          :label="__('Email address')"
+          type="email"
+          variant="outline"
+        />
+        <ErrorMessage :message="saveError" />
+        <div v-if="!isMobile" class="flex items-center justify-end gap-2">
+          <!-- At the row's other end from Save, so neither is pressed for the other -->
+          <Button
+            v-if="!draft.identity.default"
+            :label="__('Delete')"
+            theme="red"
+            class="me-auto"
+            @click="askToDelete(draft.identity)"
+          />
+          <Button
+            :label="__('Save')"
+            variant="solid"
+            :disabled="isSaveBlocked"
+            :loading="updateIdentity.isPending"
+            @click="save"
+          />
+        </div>
       </div>
+    </component>
+    <component
+      :is="isMobile ? AdaptiveDialog : 'div'"
+      v-else-if="newAddress"
+      v-bind="isMobile ? newSheet : {}"
+    >
+      <div class="flex flex-col gap-4">
+        <SettingsDialogBack
+          v-if="!isMobile"
+          :title="__('New address')"
+          :label="__('Back to addresses')"
+          @back="showList"
+        />
+        <FormControl
+          v-model="newAddress.email"
+          :label="__('Email address')"
+          placeholder="johndoe@example.com"
+          type="email"
+          variant="outline"
+          :required="true"
+          :error="emailError"
+        />
+        <FormControl
+          v-model="newAddress.name"
+          :label="__('Display name')"
+          placeholder="John Doe"
+          variant="outline"
+        />
+        <div v-if="!isMobile" class="flex items-center justify-end gap-2">
+          <Button
+            :label="__('Save')"
+            variant="solid"
+            :disabled="isCreateBlocked"
+            :loading="addIdentity.isPending"
+            @click="createAddress"
+          />
+        </div>
+      </div>
+    </component>
+    <!-- On a phone the list stays under an address's sheet -->
+    <div v-if="isMobile || (!draft && !newAddress)" class="flex flex-col gap-3">
+      <div v-if="participantIdentities.data?.length">
+        <SettingsListRow
+          v-for="identity in participantIdentities.data"
+          :key="identity.name"
+          :title="identity.email"
+          :options="addressOptions(identity)"
+          :menu-label="__('More for {0}', [identity.email])"
+          @open="editAddress(identity)"
+        >
+          <!-- On a phone the address goes under the name, as a contact's does, so neither is cut
+               short -->
+          <span
+            class="flex min-w-0 flex-1 items-baseline gap-2 py-2 text-base max-sm:flex-col max-sm:items-start max-sm:gap-0.5 max-sm:py-2.5"
+          >
+            <span class="flex min-w-0 max-w-full items-center gap-2">
+              <span class="text-ink-gray-8 truncate">{{ titleOf(identity) }}</span>
+              <Badge v-if="identity.default" :label="__('Default')" size="sm" class="sm:hidden" />
+            </span>
+            <span v-if="identity._name" class="text-ink-gray-5 max-w-full truncate">
+              {{ identity.email }}
+            </span>
+            <Badge
+              v-if="identity.default"
+              :label="__('Default')"
+              size="sm"
+              class="self-center max-sm:hidden"
+            />
+          </span>
+        </SettingsListRow>
+      </div>
+      <SettingsEmptyList
+        v-else-if="isListRead"
+        :title="__('No invite addresses yet')"
+        :description="
+          __(
+            'Invite addresses are the addresses you organize and attend calendar events as. Create one to get started.',
+          )
+        "
+      />
     </div>
-    <SettingsEmptyList
-      v-else-if="isListRead"
-      :title="__('No invite addresses yet')"
-      :description="
-        __(
-          'Invite addresses are the addresses you organize and attend calendar events as. Create one to get started.',
-        )
-      "
+    <!-- Outside the pages above: the list and an open address both ask it -->
+    <AdaptiveDialog
+      v-model:open="showDeleteDialog"
+      v-bind="{
+        title: __('Delete this invite address?'),
+        message: __('This cannot be undone.'),
+        actions: [
+          {
+            label: __('Delete invite address'),
+            variant: 'solid' as const,
+            theme: 'red' as const,
+            loading: deleteIdentity.isPending,
+            onClick: () => removeIdentity(),
+          },
+        ],
+      }"
     />
-  </div>
-  <!-- Outside the pages above: the list and an open address both ask it -->
-  <AdaptiveDialog
-    v-model:open="showDeleteDialog"
-    v-bind="{
-      title: __('Delete this invite address?'),
-      message: __('This cannot be undone.'),
-      actions: [
-        {
-          label: __('Delete invite address'),
-          variant: 'solid' as const,
-          theme: 'red' as const,
-          loading: deleteIdentity.isPending,
-          onClick: () => removeIdentity(),
-        },
-      ],
-    }"
-  />
+  </SettingsPage>
 </template>
 
 <script setup lang="ts">
 import { Badge, Button, ErrorMessage, FormControl } from 'frappe-ui'
-import { Edit2, Ellipsis, Pin, Trash2 } from 'lucide-vue-next'
+import { Edit2, Pin, Trash2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 
 import { api, useMutation, type OutputOf } from '@/api'
@@ -134,14 +167,16 @@ import { userStore } from '@/apps/calendar/stores/user'
 import { isEmail, raiseToast } from '@/apps/calendar/utils'
 import { failureLine } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
-import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
-import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
+import { useScreenSize } from '@/platform/phone-width'
 import SettingsDialogBack from '@/platform/settings/SettingsDialogBack.vue'
 import SettingsEmptyList from '@/platform/settings/SettingsEmptyList.vue'
+import SettingsListRow from '@/platform/settings/SettingsListRow.vue'
+import SettingsPage from '@/platform/settings/SettingsPage.vue'
 import { translate as __ } from '@/platform/translation'
 
 const store = userStore()
 const { participantIdentities } = store
+const { isMobile } = useScreenSize()
 
 type InviteAddress = OutputOf<typeof api.mail.participantIdentities.list>[number]
 
@@ -154,15 +189,21 @@ interface Draft {
 
 // Unset, the list shows
 const draft = ref<Draft>()
+// Each clears the other: on a phone the last one's sheet may still be sliding away, and the form
+// shown is the draft's while there is one.
 function editAddress(identity: InviteAddress) {
+  newAddress.value = undefined
   draft.value = { identity, name: identity._name, email: identity.email }
   updateIdentity.reset()
+  isSheetOpen.value = true
 }
 
 const newAddress = ref<{ email: string; name: string }>()
 function addAddress() {
+  draft.value = undefined
   newAddress.value = { email: '', name: '' }
   triedEmail.value = undefined
+  isSheetOpen.value = true
 }
 
 function titleOf(identity: InviteAddress) {
@@ -174,6 +215,46 @@ function showList() {
   draft.value = undefined
   newAddress.value = undefined
 }
+
+// A phone's sheets: Save under the fields, the width of the sheet. Delete is on the row's menu.
+// A sheet slides away before its form goes: the form is cleared once it is out of sight.
+const isSheetOpen = ref(false)
+function closeForm() {
+  if (isMobile.value) isSheetOpen.value = false
+  else showList()
+}
+const sheet = (
+  title: string,
+  save: { disabled: boolean; loading: boolean; run: () => unknown },
+) => ({
+  open: isSheetOpen.value,
+  title,
+  'onUpdate:open': (open: boolean) => !open && closeForm(),
+  onAfterLeave: showList,
+  actions: [
+    {
+      label: __('Save'),
+      variant: 'solid' as const,
+      disabled: save.disabled,
+      loading: save.loading,
+      onClick: () => save.run(),
+    },
+  ],
+})
+const draftSheet = computed(() =>
+  sheet(draft.value?.identity.email ?? '', {
+    disabled: isSaveBlocked.value,
+    loading: updateIdentity.isPending,
+    run: save,
+  }),
+)
+const newSheet = computed(() =>
+  sheet(__('New address'), {
+    disabled: isCreateBlocked.value,
+    loading: addIdentity.isPending,
+    run: createAddress,
+  }),
+)
 
 // Nothing to save until the form differs from the address as it was read
 const isSaveBlocked = computed(() => {
@@ -199,7 +280,7 @@ async function save() {
   raiseToast(__('Invite address updated'))
   // A slow save can end after another page was opened, and that page stays
   if (draft.value === form) {
-    showList()
+    closeForm()
   }
 }
 
@@ -234,7 +315,7 @@ async function createAddress() {
   await addIdentity.run({ account: store.accountId, ...form })
   raiseToast(__('Invite address created'))
   if (newAddress.value === form) {
-    showList()
+    closeForm()
   }
 }
 
@@ -264,11 +345,16 @@ async function removeIdentity() {
   raiseToast(__('Invite address deleted'))
   showDeleteDialog.value = false
   // Deleted from its own page, the address has no page left to show
-  showList()
+  closeForm()
 }
 
 function addressOptions(identity: InviteAddress) {
   return [
+    {
+      label: __('Edit'),
+      icon: Edit2,
+      onClick: () => editAddress(identity),
+    },
     {
       label: __('Set as default'),
       icon: Pin,
@@ -276,14 +362,12 @@ function addressOptions(identity: InviteAddress) {
       onClick: () => setAsDefault(identity),
     },
     {
-      label: __('Edit'),
-      icon: Edit2,
-      onClick: () => editAddress(identity),
-    },
-    {
       label: __('Delete'),
       icon: Trash2,
       theme: 'red' as const,
+      // New events are organized as the default, and with none left they could not be made. Another
+      // is made the default first, as a calendar is.
+      condition: () => !identity.default,
       onClick: () => askToDelete(identity),
     },
   ]
