@@ -1,6 +1,7 @@
 """Ordinary-user scene access and stale-save protection against real Drive grants."""
 
 import json
+from unittest import skipIf
 from unittest.mock import patch
 
 import frappe
@@ -78,6 +79,7 @@ class TestDrawingDocuments(IntegrationTestCase):
 
         self.assertEqual(draw.get_drawing(self.node)["content"], self.body["content"])
 
+    @skipIf(frappe.conf.db_type == "sqlite", "SQLite does not support row locks")
     def test_save_locks_the_drive_node_before_the_drawing_row(self):
         statements = []
         original_sql = frappe.db.sql
