@@ -16,7 +16,7 @@ import { MOBILE_VIEWPORT } from "../../helpers/shell";
 
 /** Stage 9: the Drive share dialog (unified spec §7), opened from a /d/ surface. */
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "default" });
 // Exercise end-of-day conversion in a timezone with a non-hour UTC offset.
 test.use({ timezoneId: "Asia/Kolkata" });
 

@@ -15,7 +15,7 @@ import {
 
 /** Tickets 006 and 009: New actions, node-kind routing and the document host. */
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "default" });
 
 let api: APIRequestContext;
 let home: DriveNode;

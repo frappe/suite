@@ -18,7 +18,7 @@ import {
 
 /** Stage 10: uploads, restore and batch outcomes (spec §6). Empty trash is in `empty-trash.spec.ts`. */
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "default" });
 
 const CHUNK_ROUTE = `**${DRIVE}/uploads/*/chunk*`;
 

@@ -4,7 +4,7 @@ import { adminApi, createFolder, getNode, purge, roots, runTag, type DriveNode }
 
 /** Ticket 006: selection, the two-action bulk bar and mixed batch outcomes. */
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "default" });
 
 let api: APIRequestContext;
 let home: DriveNode;

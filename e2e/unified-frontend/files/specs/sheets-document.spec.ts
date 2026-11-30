@@ -16,7 +16,7 @@ import {
 
 /** Stage 11: the Sheets document on `/d/<id>`, through Drive and Suite routes only. */
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "default" });
 
 let api: APIRequestContext;
 let home: DriveNode;
