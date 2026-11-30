@@ -30,6 +30,7 @@ from suite.drive._core.nodes import NODE_FIELDS
 from suite.drive._core.principals import Principals
 from suite.drive._core.roles import UPLOAD
 from suite.drive._core.roots import personal_root_for
+from suite.drive._core.title_collation import title_collation
 from suite.drive.webdav import DAV_PREFIX
 from suite.drive.webdav.context import validate_segments
 from suite.drive.webdav.errors import BadGateway, BadRequest, Conflict, Forbidden
@@ -227,15 +228,21 @@ def _child(parent_name: str, segment: str) -> frappe._dict | None:
     base = f"SELECT {NODE_FIELDS} FROM `tabDrive Node` WHERE parent_node = %(parent_node)s AND {_VISIBLE}"
     values = {"parent_node": parent_name, "segment": segment}
 
+    exact = (
+        "title COLLATE BINARY = %(segment)s"
+        if frappe.db.db_type == "sqlite"
+        else "title = BINARY %(segment)s"
+    )
     rows = frappe.db.sql(
-        base + " AND title = BINARY %(segment)s ORDER BY creation ASC LIMIT 1",
+        base + f" AND {exact} ORDER BY creation ASC LIMIT 1",
         values=values,
         as_dict=True,
     )
     if not rows:
         # tolerate case-sloppy clients, but only when unambiguous
+        collation = title_collation()
         rows = frappe.db.sql(
-            base + " AND title = %(segment)s ORDER BY creation ASC LIMIT 2",
+            base + f" AND title{collation} = %(segment)s ORDER BY creation ASC LIMIT 2",
             values=values,
             as_dict=True,
         )

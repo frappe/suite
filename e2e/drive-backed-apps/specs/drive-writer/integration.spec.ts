@@ -51,7 +51,7 @@ test("a Writer document is renamed, moved, trashed, restored and reopened from D
 	const { page } = owner;
 	const title = uniqueWriterTitle(run.run_id, "lifecycle");
 	const renamedTitle = `${title} renamed`;
-	const content = `Writer lifecycle content ${run.run_id}`;
+	const content = "Writer lifecycle content survives the move";
 	// A 16 px PNG: an embed is a picture or a video.
 	const embedPicture = Buffer.from(
 		"iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR4nGP4z8BAEhrVMKphVMOohlENQ1UDAOWw/wF6FG3VAAAAAElFTkSuQmCC",

@@ -36,6 +36,10 @@ on:
       - ".github/workflows/suite-ci.yml"
   workflow_dispatch:
     inputs:
+      sqlite_backend_only:
+        description: Run only the Pilot SQLite backend tests
+        type: boolean
+        default: false
       run_recorder_integration:
         description: Run the recorder integration scenarios
         type: boolean
@@ -49,13 +53,15 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     name: Backend
-    timeout-minutes: 30
+    timeout-minutes: ${{ github.event_name == 'schedule' && 30 || 60 }}
+    env:
+      DB_ENGINE: ${{ github.event_name == 'schedule' && 'mariadb' || 'sqlite' }}
 
     # Pilot runs with --ci, so it provisions no database server of its own;
     # the bench points at this container instead (see Setup Pilot).
     services:
       mariadb:
-        image: mariadb:11.8
+        image: ${{ github.event_name == 'schedule' && 'mariadb:11.8' || '' }}
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:
@@ -68,43 +74,25 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
 
-      - name: Check changes
+      - name: Check backend changes
         id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          # node server suites are exercised by the node-servers job; changes
-          # confined to them do not need the bench
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "schedule" ]; then
-            run_backend=1
-            run_stalwart=1
-            run_rehearsal=1
-          else
-            if [ "${{ github.event_name }}" = "pull_request" ]; then
-              changed_files="$(bash .github/scripts/pr-changed-files.sh "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")"
-            else
-              if [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
-                changed_files="$(git diff --name-only HEAD~1 HEAD)"
-              else
-                changed_files="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")"
-              fi
-            fi
-            backend_paths="$(printf '%s\n' "$changed_files" \
-              | grep -Ev '^(suite/meet/sfu-server/|suite/meet/recorder-server/|suite/meet/types/)' \
-              | grep -E '^(suite/|pyproject\.toml|\.coveragerc$|\.github/scripts/|\.github/workflows/suite-ci\.yml)' || true)"
-            [ -n "$backend_paths" ] && run_backend=1 || run_backend=0
-            printf '%s\n' "$backend_paths" | grep -qvxF -e '' -e .coveragerc && run_rehearsal=1 || run_rehearsal=0
-            printf '%s\n' "$changed_files" | grep -Eq '^(suite/mail/|suite/calendar/|pyproject\.toml|\.github/scripts/|\.github/workflows/suite-ci\.yml)' && run_stalwart=1 || run_stalwart=0
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "backend=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed_files="$(bash .github/scripts/pr-changed-files.sh "$BASE_SHA" "$GITHUB_SHA")"
+          backend_paths="$(printf '%s\n' "$changed_files" \
+            | grep -Ev '^(suite/meet/sfu-server/|suite/meet/recorder-server/|suite/meet/types/)' \
+            | grep -E '^(suite/|pyproject\.toml|\.coveragerc$|\.github/scripts/|\.github/workflows/suite-ci\.yml)' || true)"
+          if [ -n "$backend_paths" ]; then
+            echo "backend=1" >> "$GITHUB_OUTPUT"
           fi
 
-          if [ "$run_backend" = 1 ] || [ "$run_stalwart" = 1 ] || [ "$run_rehearsal" = 1 ]; then run_bench=1; else run_bench=0; fi
-          echo "backend=$run_backend" >> $GITHUB_OUTPUT
-          echo "stalwart=$run_stalwart" >> $GITHUB_OUTPUT
-          echo "rehearsal=$run_rehearsal" >> $GITHUB_OUTPUT
-          echo "bench=$run_bench" >> $GITHUB_OUTPUT
-          echo "Run backend tests: $run_backend"
-          echo "Validate Sieve on Stalwart: $run_stalwart"
-
       - name: Start Stalwart
-        if: steps.changes.outputs.stalwart == '1'
+        if: ${{ env.DB_ENGINE == 'mariadb' && steps.changes.outputs.backend == '1' }}
         run: |
           # The JMAP session advertises URLs at https://mail.example.test (the bootstrap
           # serverHostname), which must resolve to the local container.
@@ -117,20 +105,20 @@ jobs:
           STALWART_ADMIN_PASSWORD: admin
 
       - name: Setup Python
-        if: steps.changes.outputs.bench == '1'
+        if: steps.changes.outputs.backend == '1'
         uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
       - name: Setup Node
-        if: steps.changes.outputs.bench == '1'
+        if: steps.changes.outputs.backend == '1'
         uses: actions/setup-node@v7
         with:
           node-version: 24
           check-latest: true
 
       - name: Cache pip
-        if: steps.changes.outputs.bench == '1'
+        if: steps.changes.outputs.backend == '1'
         uses: actions/cache@v6
         with:
           path: |
@@ -142,28 +130,33 @@ jobs:
             ${{ runner.os }}-
 
       - name: Setup Pilot
-        if: steps.changes.outputs.bench == '1'
+        if: steps.changes.outputs.backend == '1'
         run: |
           curl -fsSL https://raw.githubusercontent.com/frappe/pilot/develop/install.sh | sh -s -- --ci
           export PATH="$HOME/pilot/bin:$HOME/.local/bin:$PATH"
           printf '%s\n' "$HOME/pilot/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
-          pilot new frappe-bench --frappe-branch develop
+          echo "Backend database: $DB_ENGINE"
+          pilot new frappe-bench --frappe-branch develop --database "$DB_ENGINE"
           pilot -b frappe-bench set-bench-config admin_allow_site_to_pilot_communication false
-          pilot -b frappe-bench set-bench-config mariadb_existing true
-          pilot -b frappe-bench set-bench-config mariadb_host 127.0.0.1
-          pilot -b frappe-bench set-bench-config mariadb_port 3306
-          pilot -b frappe-bench set-bench-config mariadb_admin_user root
-          pilot -b frappe-bench set-bench-config mariadb_password root
+          if [ "$DB_ENGINE" = mariadb ]; then
+            pilot -b frappe-bench set-bench-config mariadb_existing true
+            pilot -b frappe-bench set-bench-config mariadb_host 127.0.0.1
+            pilot -b frappe-bench set-bench-config mariadb_port 3306
+            pilot -b frappe-bench set-bench-config mariadb_admin_user root
+            pilot -b frappe-bench set-bench-config mariadb_password root
+          fi
           pilot -b frappe-bench init --skip-frontend
-          # The external MariaDB service has no utf8mb4 defaults; Frappe needs them.
-          printf '[client]\nskip-ssl\n' > ~/.my.cnf
-          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
-          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
-          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL innodb_snapshot_isolation = OFF"
+          if [ "$DB_ENGINE" = mariadb ]; then
+            # The external MariaDB service has no utf8mb4 defaults; Frappe needs them.
+            printf '[client]\nskip-ssl\n' > ~/.my.cnf
+            mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
+            mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
+            mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL innodb_snapshot_isolation = OFF"
+          fi
 
       - name: Install Suite
         id: install-suite
-        if: steps.changes.outputs.bench == '1'
+        if: steps.changes.outputs.backend == '1'
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           uv pip install --python env/bin/python -e "apps/frappe[test]"
@@ -190,15 +183,37 @@ jobs:
 
       - name: Start Pilot
         id: start-pilot
-        if: steps.changes.outputs.bench == '1'
+        if: ${{ env.DB_ENGINE == 'mariadb' && steps.changes.outputs.backend == '1' }}
         run: |
           pilot -b frappe-bench start > "$RUNNER_TEMP/pilot.log" 2>&1 &
           curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 \
             http://127.0.0.1:7000/api/v1/health
 
+      - name: Start Redis and create SQLite test site
+        if: ${{ env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1' }}
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        run: |
+          for service in cache queue; do
+            redis-server "config/redis_$service.conf" > "$RUNNER_TEMP/redis-$service.log" 2>&1 &
+            url=$(jq -r ".redis_$service" sites/common_site_config.json)
+            timeout 15 bash -c 'until redis-cli -u "$1" ping | grep -qx PONG; do sleep 1; done' _ "$url"
+          done
+          pilot new-site test_site --admin-password admin --apps frappe suite --skip-assets
+          ./env/bin/python -c 'import json; assert json.load(open("sites/test_site/site_config.json"))["db_type"] == "sqlite"'
+          pilot frappe --site test_site disable-scheduler
+          pilot frappe --site test_site set-config allow_tests true
+          pilot frappe --site test_site set-config throttle_user_limit 1000 --parse
+
+      - name: Check Collab Compaction With Yjs
+        if: ${{ env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1' }}
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        run: |
+          ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
+          node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
+
       - name: Create Test Site and Compare Collab Compaction With Yjs
         id: create-site
-        if: ${{ !cancelled() && ((success() && steps.changes.outputs.bench == '1') || (steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success')) }}
+        if: ${{ env.DB_ENGINE == 'mariadb' && !cancelled() && ((success() && steps.changes.outputs.backend == '1') || (steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success')) }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         env:
           CREATE_TEST_SITE: ${{ job.status == 'success' }}
@@ -245,7 +260,17 @@ jobs:
           mypy
 
       - name: Run Backend Tests
-        if: steps.changes.outputs.backend == '1'
+        if: ${{ env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1' }}
+        shell: bash
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        env:
+          CI: "Yes"
+          COVERAGE_RCFILE: ${{ github.workspace }}/.coveragerc
+        run: |
+          pilot frappe --site test_site run-parallel-tests --app suite --total-builds 1 --with-coverage 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
+
+      - name: Run MariaDB backend tests
+        if: ${{ env.DB_ENGINE == 'mariadb' && steps.changes.outputs.backend == '1' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           mkdir -p "$GITHUB_WORKSPACE/test-results/backend"
@@ -265,7 +290,7 @@ jobs:
           TYPE: server
 
       - name: Check Collab Compaction Result
-        if: ${{ !cancelled() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success' }}
+        if: ${{ env.DB_ENGINE == 'mariadb' && !cancelled() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success' }}
         env:
           COMPACTION_RESULT: ${{ steps.create-site.outputs.compaction }}
         run: |
@@ -275,7 +300,7 @@ jobs:
           fi
 
       - name: Check Background Worker
-        if: always() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success'
+        if: ${{ env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           marker=/home/runner/pilot/benches/frappe-bench/sites/test_site/private/suite-ci-worker-ready
@@ -286,12 +311,12 @@ jobs:
 
       - name: Create Rehearsal Site
         id: create-rehearsal-site
-        if: ${{ !cancelled() && steps.changes.outputs.rehearsal == '1' && steps.start-pilot.outcome == 'success' }}
+        if: ${{ env.DB_ENGINE == 'mariadb' && !cancelled() && steps.changes.outputs.backend == '1' && steps.start-pilot.outcome == 'success' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: pilot new-site rehearsal_site --admin-password admin --apps frappe suite --skip-assets
 
       - name: Run Drive Migration Rehearsal
-        if: ${{ !cancelled() && steps.create-rehearsal-site.outcome == 'success' }}
+        if: ${{ env.DB_ENGINE == 'mariadb' && !cancelled() && steps.create-rehearsal-site.outcome == 'success' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           mkdir -p "$GITHUB_WORKSPACE/test-results/drive-migration"
@@ -311,7 +336,7 @@ jobs:
           TYPE: server
 
       - name: Upload Drive Migration Evidence
-        if: always() && steps.changes.outputs.rehearsal == '1'
+        if: ${{ env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' }}
         uses: actions/upload-artifact@v7
         with:
           name: suite-drive-migration-evidence
@@ -321,13 +346,13 @@ jobs:
 
       # Last, since it swaps Node for the oldest one the converter supports (suite/content/convert.py NODE_MIN)
       - name: Setup Node 22.13
-        if: always() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success'
+        if: ${{ env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success' }}
         uses: actions/setup-node@v7
         with:
           node-version: 22.13.0
 
       - name: Run Converter Tests On Node 22.13
-        if: always() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success'
+        if: ${{ env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' && steps.install-suite.outcome == 'success' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           test "$(node --version)" = v22.13.0
@@ -336,7 +361,7 @@ jobs:
       # provision mail accounts require a Suite Cloud-managed server.
       - name: Connect Site to Stalwart
         id: connect-stalwart
-        if: ${{ !cancelled() && steps.changes.outputs.stalwart == '1' && steps.create-site.outcome == 'success' }}
+        if: ${{ env.DB_ENGINE == 'mariadb' && !cancelled() && steps.changes.outputs.backend == '1' && steps.create-site.outcome == 'success' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           # Invite/OTP flows send transactional emails; with mute_emails set, frappe
@@ -349,7 +374,7 @@ jobs:
           pilot frappe --site test_site clear-cache
 
       - name: Validate Sieve on Stalwart
-        if: ${{ !cancelled() && steps.connect-stalwart.outcome == 'success' }}
+        if: ${{ env.DB_ENGINE == 'mariadb' && !cancelled() && steps.connect-stalwart.outcome == 'success' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           results="$GITHUB_WORKSPACE/test-results/mail"
@@ -364,20 +389,20 @@ jobs:
           TYPE: server
 
       - name: Collect Pilot Logs
-        if: always() && steps.start-pilot.outcome == 'success'
+        if: ${{ env.DB_ENGINE == 'mariadb' && always() && steps.start-pilot.outcome == 'success' }}
         run: |
           mkdir -p test-results
           cp "$RUNNER_TEMP/pilot.log" test-results/pilot.log
 
       - name: Collect Backend Coverage
-        if: always() && steps.changes.outputs.backend == '1'
+        if: ${{ env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' }}
         run: |
           if [ -f /home/runner/pilot/benches/frappe-bench/sites/coverage.xml ]; then
             cp /home/runner/pilot/benches/frappe-bench/sites/coverage.xml test-results/backend/coverage.xml
           fi
 
       - name: Upload Evidence
-        if: always() && steps.changes.outputs.bench == '1'
+        if: ${{ env.DB_ENGINE == 'mariadb' && always() && steps.changes.outputs.backend == '1' }}
         uses: actions/upload-artifact@v7
         with:
           name: suite-backend-evidence
@@ -387,16 +412,26 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Upload SQLite test results
+        if: ${{ env.DB_ENGINE == 'sqlite' && always() && steps.changes.outputs.backend == '1' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: suite-sqlite-backend
+          path: |
+            ${{ runner.temp }}/suite-sqlite-tests.log
+            ${{ runner.temp }}/redis-*.log
+
       - name: Upload Backend Coverage
-        if: always() && steps.changes.outputs.backend == '1' && (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule')
+        if: always() && steps.changes.outputs.backend == '1' && github.event_name != 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
           name: suite-backend-coverage
-          path: test-results/backend/coverage.xml
+          path: /home/runner/pilot/benches/frappe-bench/sites/coverage.xml
           if-no-files-found: warn
           retention-days: 7
 
   node-servers:
+    if: ${{ !inputs.sqlite_backend_only }}
     runs-on: ubuntu-latest
     name: Node Servers
     timeout-minutes: 30
@@ -504,6 +539,7 @@ jobs:
           retention-days: 30
 
   frontend:
+    if: ${{ !inputs.sqlite_backend_only }}
     runs-on: ubuntu-latest
     name: Frontend
     timeout-minutes: 15
@@ -634,6 +670,7 @@ jobs:
           retention-days: 7
 
   unified-e2e:
+    if: ${{ !inputs.sqlite_backend_only }}
     name: Unified Frontend E2E
     runs-on: suite-e2e-drive
     timeout-minutes: 60
