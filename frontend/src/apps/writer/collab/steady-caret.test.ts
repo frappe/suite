@@ -26,7 +26,6 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-// Like thread highlights, answers every doc change with a transaction of its own
 const Echo = Extension.create({
   name: 'echo',
   addProseMirrorPlugins() {
@@ -44,7 +43,6 @@ const Echo = Extension.create({
   },
 })
 
-// jsdom has no layout, so each paragraph is one line and the scroller is as tall as its content
 async function openEditor(scrollTop: number, line = LINE) {
   const scroller = document.createElement('div')
   scroller.style.overflowY = 'auto'
@@ -64,7 +62,6 @@ async function openEditor(scrollTop: number, line = LINE) {
   }
 
   view.coordsAtPos = coordsAtPos
-  // Like a browser at one device pixel per CSS pixel, the scroller keeps whole pixels
   let scrolled = scrollTop
   Object.defineProperty(scroller, 'scrollTop', {
     get: () => scrolled,

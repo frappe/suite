@@ -30,7 +30,6 @@ describe('planRowRefit', () => {
       before: { 0: 54 },
       after: { 0: 24 },
     })
-    // Nothing left in the row at all: back to the default height
     expect(planRowRefit([0], new Map(), view({ 0: 54 }), DEFAULT)).toEqual({
       before: { 0: 54 },
       after: { 0: 24 },

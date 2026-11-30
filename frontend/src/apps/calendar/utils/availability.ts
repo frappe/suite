@@ -1,20 +1,14 @@
-/**
- * Whether the writer's own time is already taken, from their events. See
- * specs/calendar/002-availability.md.
- */
 import dayjs from '@/apps/calendar/utils/dayjs'
 import { isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { userTimeZone } from '@/platform/time-zone'
 
 type Dayjs = ReturnType<typeof dayjs>
 
-/** A stretch of time, from its first instant up to (not including) its last. */
 export interface Span {
   start: Dayjs
   end: Dayjs
 }
 
-/** What the conflict check reads off an event as the server sends it. */
 export interface BusyCandidate {
   uid?: string | null
   account: string
@@ -29,13 +23,11 @@ export interface BusyCandidate {
   calendars?: { calendar: string }[] | null
 }
 
-/** What the conflict check reads off a calendar. */
 export interface AvailabilityCalendar {
   name: string
   include_in_availability?: 'All' | 'Attending' | 'None'
 }
 
-/** The times a form holds, as `EventForm` has them. */
 export interface FormTimes {
   isAllDay?: boolean
   startDate?: string
@@ -46,10 +38,6 @@ export interface FormTimes {
 
 const address = (email?: string | null) => (email ?? '').replace(/^mailto:/i, '').toLowerCase()
 
-/**
- * The time the form describes, in `zone`. An all-day event runs to the start of the day after
- * its last. Null while the form holds no valid range.
- */
 export function formSpan(form: FormTimes, zone = userTimeZone()): Span | null {
   if (!form.startDate || !form.endDate) return null
   if (form.isAllDay) {
@@ -63,10 +51,6 @@ export function formSpan(form: FormTimes, zone = userTimeZone()): Span | null {
   return start.isValid() && end.isAfter(start) ? { start, end } : null
 }
 
-/**
- * When an event takes place. A timed event is read in its own zone; an all-day event, or a
- * floating one, on the reader's own days.
- */
 export function eventSpan(event: BusyCandidate, zone = userTimeZone()): Span {
   const allDay = isAllDayEvent({ ...event, show_without_time: !!event.show_without_time })
   const wallClock = allDay ? event.start.slice(0, 10) : event.start
@@ -74,7 +58,6 @@ export function eventSpan(event: BusyCandidate, zone = userTimeZone()): Span {
   return { start, end: start.add(dayjs.duration(event.duration || 'PT0S')) }
 }
 
-/** One starts before the other ends: two that only touch do not overlap. */
 export const overlaps = (a: Span, b: Span) =>
   a.start.valueOf() < b.end.valueOf() && b.start.valueOf() < a.end.valueOf()
 
@@ -87,7 +70,6 @@ const declinedBy = (event: BusyCandidate, emails: Set<string>) =>
     (p) => p.participation_status === 'DECLINED' && emails.has(address(p.email)),
   )
 
-/** Whether its calendar lets the event count, by the calendar's `includeInAvailability`. */
 function countedByCalendar(
   event: BusyCandidate,
   calendars: Map<string, AvailabilityCalendar>,
@@ -102,29 +84,23 @@ function countedByCalendar(
 }
 
 export interface OwnBusyContext {
-  /** The account the form writes to: only its own calendars are the writer's. */
   account: string
-  /** The writer's addresses, which say what they declined and what they are on. */
   ownEmails: string[]
   calendars: AvailabilityCalendar[]
-  /** The event being edited, which never conflicts with itself or its other occurrences. */
   uid?: string | null
 }
 
-/** Whether an event makes the writer busy, wherever it falls. */
 export function makesBusy(event: BusyCandidate, context: OwnBusyContext): boolean {
   const emails = new Set(context.ownEmails.map(address))
   const calendars = new Map(context.calendars.map((cal) => [cal.name, cal]))
   if (event.account !== context.account) return false
   if (context.uid && event.uid === context.uid) return false
   if (event.status === 'Cancelled') return false
-  // JMAP reads an event that does not say as busy.
   if (event.free_busy_status === 'Free') return false
   if (declinedBy(event, emails)) return false
   return countedByCalendar(event, calendars, emails)
 }
 
-/** The writer's events that take up any of `span`, earliest first. */
 export function ownConflicts<T extends BusyCandidate>(
   events: T[],
   span: Span,
@@ -139,8 +115,4 @@ export function ownConflicts<T extends BusyCandidate>(
   return found.map(({ event }) => event)
 }
 
-/**
- * The Availability a new event starts with: a day marked on the calendar does not take the day,
- * a meeting takes its time.
- */
 export const defaultFreeBusy = (isAllDay?: boolean) => (isAllDay ? 'Free' : 'Busy')

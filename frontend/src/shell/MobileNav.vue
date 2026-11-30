@@ -18,7 +18,6 @@
         <AreaProgressDot :progress="progressOf(item.id)" :label="item.label" />
       </span>
     </FrappeMobileNavItem>
-    <!-- The bell's place on a phone, which has no rail; composition draws it. -->
     <slot name="bell-tab" />
     <FrappeMobileNavItem :label="__('Account')" @click="$emit('open-account')">
       <Avatar :image="session.user.value?.avatar ?? undefined" :label="accountLabel" size="md" />
@@ -63,11 +62,6 @@ function progressOf(area: string) {
   return areaProgress?.progress(area) ?? null
 }
 
-/**
- * One tap does one thing. With progress, the tap opens the area with its
- * progress view (spec §6.3: the indicator opens Drive with the tracker open),
- * and never the sidebar. Without one, the active area's tap opens its sidebar.
- */
 function select(item: MobileNavItemDefinition) {
   if (progressOf(item.id)) {
     areaProgress?.open(item.id)

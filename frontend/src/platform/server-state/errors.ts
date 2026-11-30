@@ -4,7 +4,6 @@ import { TransportError } from '@/platform/transport'
 
 const handledMutations = new WeakSet<TransportError>()
 
-/** Install after error tracking so unexpected failures still reach its handler. */
 export function installApiErrorHandler(app: App): void {
   const report = app.config.errorHandler
   app.config.errorHandler = (error, instance, info) => {
@@ -21,7 +20,6 @@ export function installApiErrorHandler(app: App): void {
   }
 }
 
-/** Feedback or a silent caller owns this refusal; recording it does not consume rejection. */
 export function recordMutationFailure(error: unknown): void {
   if (error instanceof TransportError) handledMutations.add(error)
 }

@@ -1,5 +1,4 @@
 // @vitest-environment node
-// No DOM, as in the Node child the server runs: the schema has to load without one
 import { judge } from '@suite/collab-client'
 import { getSchema } from '@tiptap/core'
 import { prosemirrorToYXmlFragment } from '@tiptap/y-tiptap'
@@ -16,7 +15,6 @@ vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' 
 const schema = getSchema(extensions)
 const FRAME = { left: 10, top: 10, width: 100, height: 50 }
 
-// A deck a tab would write: a text element with a marked hard break, an image and a line
 function goodDeck() {
   const doc = new Y.Doc()
   const slide = addSlide(doc, { background: '#fff' })
@@ -34,7 +32,6 @@ function goodDeck() {
   return { doc, slide, textElement }
 }
 
-// The doc as the server's checker sees it: rebuilt from its update alone
 function rebuilt(doc: Y.Doc) {
   const copy = new Y.Doc()
   Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc))

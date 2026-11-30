@@ -1,6 +1,4 @@
 <template>
-  <!-- A phone settings page scrolls as a whole, so the body is plain padded
-       flow. The dialog keeps frappe-ui's scrolling body. -->
   <div v-if="phonePage" class="px-4 pb-8 pt-4">
     <slot />
   </div>

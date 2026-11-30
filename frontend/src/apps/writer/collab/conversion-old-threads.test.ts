@@ -37,13 +37,11 @@ function html(body: string) {
   return { content: null, html: body, collab: 0, ycomments: null }
 }
 
-// Each paragraph's words under a 2023 comment mark, as the old editor saved them
 function markedHtml(...pieces: [string, string][]) {
   const blocks = pieces.map(([text, json]) => `<p><span data-comment='${json}'>${text}</span></p>`)
   return html(blocks.join(''))
 }
 
-// A code block, where the editor draws no marks, its words holding `attributes`
 function yCode(text: string, attributes: Record<string, unknown>) {
   const content = new XmlText()
   content.insert(0, text, attributes)

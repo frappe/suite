@@ -21,12 +21,6 @@ import {
 } from './records'
 import { FolderReadError } from './sources'
 
-// An in-memory Drive server behind `fetch`, installed before any import so the
-// platform transport sends every request here. It follows the upload contract
-// of Drive §8.4 and the framework's chunk rules: sessions, chunks at an offset
-// no later than what the server holds, and finish. With `direct` on, create
-// answers an S3 presigned POST and a fake XHR plays the bucket.
-// The fixture factory runs before static imports, so load its typed builders first.
 const { fromAny, fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const drive = vi.hoisted(() => {
@@ -44,26 +38,17 @@ const drive = vi.hoisted(() => {
     nodes: new Map<string, Node>(),
     sessions: new Map<string, Session>(),
     usage: { used: 0, quota: 0 },
-    /** A limit only `POST /uploads` knows, as when usage is stale. */
     createLimit: Infinity,
-    /** The site's per-file limit, which refuses one file and not the root. */
     fileLimit: Infinity,
     chunkOffsets: fromPartial<number[]>([]),
     finished: fromPartial<Array<Record<string, unknown>>>([]),
-    /** Create answers a direct target instead of a chunked session. */
     direct: false,
-    /** Each form the bucket received: its field names in order, and the file size. */
     posts: fromPartial<Array<{ url: string; fields: string[]; size: number }>>([]),
     creates: 0,
-    /** Runs before the server answers, as time passing between requests. */
     before: fromPartial<((method: string, path: string) => Promise<void> | void) | null>(null),
-    /** A proxy in front: a larger body gets its bare 413. */
     bodyLimit: Infinity,
-    /** Answers a request with a network failure or a status instead of the server. */
     drop: fromPartial<((method: string, path: string) => 'network' | number | null) | null>(null),
-    /** The connection to the bucket goes after `sent` bytes, when this answers a number. */
     bucketDrop: fromPartial<(() => number | null) | null>(null),
-    /** Runs after the server handled a request, before its reply leaves. */
     lose: fromPartial<((method: string, path: string) => boolean) | null>(null),
     nextId: 0,
   }
@@ -83,7 +68,6 @@ const drive = vi.hoisted(() => {
     is_template: 0,
     owner: { id: 'owner@example.com', full_name: 'Owner', user_image: null },
     creation: null,
-    // Unique, and a real time, as the lost-finish check compares it.
     modified: new Date(Date.now() + state.nextId++).toISOString(),
     content_modified: null,
     access: { role: 40, via_link: null },
@@ -229,7 +213,6 @@ const drive = vi.hoisted(() => {
     return refuse(404, { type: 'NotFound', message: `${method} ${path}` })
   }
 
-  // The bucket: a presigned POST with the policy fields first and the file last.
   type UploadProgressTarget = { onprogress: ((event: { loaded: number }) => void) | null }
   class FakeXHR {
     status = 0
@@ -320,7 +303,6 @@ function memoryRecords(): UploadRecords & { all: Map<string, UploadRecord> } {
   }
 }
 
-/** A record as a reload left it. */
 const stored = (upload_id: string, size: number, fields: Partial<UploadRecord> = {}) => ({
   upload_id,
   mode: 'chunked' as const,
@@ -543,7 +525,6 @@ describe('Drive upload queue', () => {
     await queue.uploadFiles([{ file: file('video.mp4', 16 * drive.MiB + 5) }], target)
     await settled(queue)
 
-    // Chunks of 2, 4 and 8 MiB, then the rest.
     expect(drive.state.chunkOffsets).toEqual([0, 2, 6, 14].map((mib) => mib * drive.MiB))
     expect(drive.titlesIn('folder')).toEqual(['video.mp4'])
   })
@@ -556,7 +537,6 @@ describe('Drive upload queue', () => {
     await queue.uploadFiles([{ file: file('video.mp4', 8 * drive.MiB) }], target)
     await settled(queue)
 
-    // 2 MiB passes, 4 MiB is refused and goes again as 2 MiB, which then stays.
     expect(drive.state.chunkOffsets).toEqual([0, 2, 4, 6].map((mib) => mib * drive.MiB))
     expect(queue.entries.value[0]!.state).toBe('done')
     expect(queue.state.halted).toBeNull()
@@ -773,7 +753,6 @@ describe('Drive upload queue', () => {
   it('raises the red dot for a failure only while the tracker is closed', async () => {
     const queue = createUploadQueue({ records: memoryRecords() })
     queue.setPrompts(prompts())
-    // An empty file fails at finish; it does not halt the queue.
     queue.setTrackerMounted(true)
     queue.openTracker()
     await queue.uploadFiles([{ file: new File([], '') }], target)
@@ -816,7 +795,6 @@ describe('Drive upload queue', () => {
     drive.state.direct = true
     const queue = createUploadQueue({ records: memoryRecords() })
     queue.setPrompts(prompts())
-    // The title is free at create and taken by the time the bytes arrive.
     drive.state.before = (_method, path) => {
       if (path.endsWith('/finish') && !drive.titlesIn('folder').includes('late.txt')) {
         drive.add({ title: 'late.txt', kind: 'file', parent: 'folder', size: 1 })
@@ -1003,7 +981,6 @@ describe('Cancel and reconnect', () => {
       posts += 1
       if (posts === 1) return 0
       if (posts > 2) return null
-      // The restarted request runs for longer than the retry window, then the connection blips.
       clock += RETRY_FOR_MS + 1
       return 20
     }
@@ -1024,7 +1001,6 @@ describe('Cancel and reconnect', () => {
     let offline = false
     let dropped = false
     vi.spyOn(navigator, 'onLine', 'get').mockImplementation(() => !offline)
-    // The network goes during the first chunk.
     drive.state.before = (method) => {
       if (PUT(method) && !dropped) offline = dropped = true
     }
@@ -1128,7 +1104,6 @@ describe('Leaving and coming back', () => {
   it('raises the red dot for a failure while the open tracker is not on screen', async () => {
     const queue = createUploadQueue({ records: memoryRecords() })
     queue.setPrompts(prompts())
-    // Open in Drive, then the user went to another area.
     queue.openTracker()
     queue.setTrackerMounted(false)
 
@@ -1290,11 +1265,9 @@ describe('Upload targets', () => {
   it('takes uploads only into an Active folder or root where the caller has UPLOAD', () => {
     expect(uploadTargetOf(folder('folder', 30))).toEqual({ parent: 'f1', root: 'r1' })
     expect(uploadTargetOf(folder('root', 50))).toEqual({ parent: 'f1', root: 'r1' })
-    // A comment-only link reader, a file row, and a folder not loaded yet take none.
     expect(uploadTargetOf(folder('folder', 20))).toBeNull()
     expect(uploadTargetOf(folder('file', 50))).toBeNull()
     expect(uploadTargetOf(undefined)).toBeNull()
-    // The server creates files only below an Active container.
     expect(uploadTargetOf(folder('folder', 50, 'Trashed'))).toBeNull()
   })
 })

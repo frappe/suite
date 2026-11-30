@@ -20,7 +20,6 @@ function elementAt(id: string, left: string, top: string, width = 400) {
   const div = document.createElement('div')
   div.style.left = left
   div.style.top = top
-  // its size on the slide
   Object.defineProperty(div, 'offsetWidth', { value: width })
   Object.defineProperty(div, 'offsetHeight', { value: 100 })
   registerElementDiv(id, div)
@@ -39,7 +38,6 @@ function room(peers: Peer[]) {
     awareness.states.set(pid, { cursor: { elements, count: elements.length } })
     awareness.emit('change', [{ added: [], updated: [pid], removed: [] }, 'test'])
   }
-  // a tab with nothing selected and no caret shares no position at all
   function deselect(pid: number) {
     awareness.states.set(pid, { cursor: null })
     awareness.emit('change', [{ added: [], updated: [pid], removed: [] }, 'test'])
@@ -129,7 +127,6 @@ describe('PeerOutlines', () => {
     const layer = host.querySelector<HTMLElement>('[data-peer-layer]')!
     const line = host.querySelector('[data-peer-line]')!
     const tabLine = nameIn(host)!.querySelector('path[stroke]')!
-    // the slide's zoom times the layer's
     const onScreen = 0.5 * scaleOf(layer)
     expect(Number(line.getAttribute('stroke-width')) * onScreen).toBe(1.5)
     expect(Number(tabLine.getAttribute('stroke-width')) * onScreen).toBe(1.5)
@@ -189,7 +186,6 @@ describe('PeerOutlines', () => {
     vi.advanceTimersByTime(2)
     await nextTick()
     expect(nameIn(host)).toBeNull()
-    // still there, so it can shrink into the dot rather than vanish
     expect(host.querySelector('[data-peer-name][data-shrunk]')).not.toBeNull()
 
     host

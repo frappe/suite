@@ -4,7 +4,6 @@ import * as Y from 'yjs'
 import { docToHtml } from './html'
 import { addSheet, axis, cellKey, initDoc, roots } from './schema'
 
-// A doc as the glue writes it: `cells` are { A1-style position: typed input }.
 function docWith(sheets: Record<string, Record<string, string>>): Y.Doc {
   const doc = new Y.Doc()
   initDoc(doc)
@@ -24,7 +23,6 @@ function docWith(sheets: Record<string, Record<string, string>>): Y.Doc {
   return doc
 }
 
-// The copy's tables as plain text grids, read back by the browser's own parser.
 function tables(html: string): { caption: string; rows: string[][] }[] {
   const page = new DOMParser().parseFromString(html, 'text/html')
   return [...page.querySelectorAll('table')].map((table) => ({
@@ -75,7 +73,6 @@ describe('docToHtml: the readable copy', () => {
     const sheetId = roots(doc).sheets.get(0)
     const goneRow = axis(doc, sheetId, 'rows').idAt(1)!
     const colId = axis(doc, sheetId, 'cols').idAt(0)!
-    // Only the id goes, as when another tab deleted the row at the same moment (#46)
     roots(doc).rows.get(sheetId)!.delete(1, 1)
     expect(roots(doc).inputs.has(cellKey(sheetId, goneRow, colId))).toBe(true)
     expect(tables(docToHtml(doc))[0]!.rows).toEqual([

@@ -19,7 +19,6 @@ import { translate as __ } from '@/platform/translation'
 const props = withDefaults(
   defineProps<{
     picker?: typeof Picker
-    /** Puts the cursor in the search box. A phone shows its keyboard for it, over the grid. */
     autoFocus?: boolean
   }>(),
   { autoFocus: true },

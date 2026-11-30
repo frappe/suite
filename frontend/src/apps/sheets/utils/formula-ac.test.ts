@@ -65,7 +65,7 @@ describe('describeSignature', () => {
     expect(d.params[d.active]).toBe('table')
   })
   it('keeps the repeating param active past the last index', () => {
-    const d = describeSignature('SUM', 3) // SUM(number1, ...)
+    const d = describeSignature('SUM', 3)
     expect(d.params[d.active]).toBe('number1')
   })
   it('returns no active param past a fixed arg list', () => {
@@ -109,24 +109,22 @@ describe('shouldSuggestRange', () => {
 })
 
 describe('detectAdjacentRange', () => {
-  // Grid of numeric cells keyed "r,c"; everything else is blank.
   const grid = (cells) => (r, c) => cells.has(`${r},${c}`)
 
   it('walks up a contiguous column above the active cell', () => {
-    const numeric = grid(new Set(['0,0', '1,0', '2,0'])) // A1:A3 filled, active A4
+    const numeric = grid(new Set(['0,0', '1,0', '2,0']))
     expect(detectAdjacentRange(3, 0, numeric)).toEqual({ r0: 0, c0: 0, r1: 2, c1: 0 })
   })
   it('stops at a blank gap', () => {
-    const numeric = grid(new Set(['0,0', '2,0'])) // A2 blank, active A4
-    // Only A3 (row 2) abuts A4 → single cell, below the 2-cell floor.
+    const numeric = grid(new Set(['0,0', '2,0']))
     expect(detectAdjacentRange(3, 0, numeric)).toBeNull()
   })
   it('falls back to the row on the left when nothing is above', () => {
-    const numeric = grid(new Set(['3,0', '3,1', '3,2'])) // A4:C4 filled, active D4
+    const numeric = grid(new Set(['3,0', '3,1', '3,2']))
     expect(detectAdjacentRange(3, 3, numeric)).toEqual({ r0: 3, c0: 0, r1: 3, c1: 2 })
   })
   it('prefers the column above over the row to the left', () => {
-    const numeric = grid(new Set(['1,3', '2,3', '3,0', '3,1', '3,2'])) // above D2:D3, left A4:C4
+    const numeric = grid(new Set(['1,3', '2,3', '3,0', '3,1', '3,2']))
     expect(detectAdjacentRange(3, 3, numeric)).toEqual({ r0: 1, c0: 3, r1: 2, c1: 3 })
   })
   it('returns null with no adjacent numbers', () => {

@@ -1,10 +1,3 @@
-// Named-sequence detector — day names, month names, both full and short.
-//
-// The detector matches each source value to a known sequence, classifies the
-// step (forward N positions), and extrapolates with wrap-around.  Case is
-// preserved per cell so dragging "monday, tuesday" produces lowercase output
-// and "Mon, Tue" produces title-case.
-
 import type { Detector } from './types.js'
 
 interface NamedSequence {
@@ -60,16 +53,13 @@ function _indexOf(seq: NamedSequence, value: string): number {
 }
 
 function _classify(seq: NamedSequence, indices: readonly number[]): { step: number } | null {
-  if (indices.length === 1) return { step: 1 } // single value → step 1
+  if (indices.length === 1) return { step: 1 }
   const len = seq.items.length
-  // Allow wrap-around: difference can be (next - cur) or +len for forward.
   const first = ((indices[1] ?? 0) - (indices[0] ?? 0) + len) % len || len
   for (let i = 2; i < indices.length; i++) {
     const d = ((indices[i] ?? 0) - (indices[i - 1] ?? 0) + len) % len || len
     if (d !== first) return null
   }
-  // Negative-step detection — if every actual diff < 0 in raw terms,
-  // invert to a backward step.  Otherwise forward.
   const rawDiff = (indices[1] ?? 0) - (indices[0] ?? 0)
   if (rawDiff < 0 && Math.abs(rawDiff) < len / 2) {
     return { step: rawDiff }
@@ -77,11 +67,9 @@ function _classify(seq: NamedSequence, indices: readonly number[]): { step: numb
   return { step: first }
 }
 
-// Preserve the case shape of the source value when emitting a sequence item.
 function _matchCase(template: string, value: string): string {
   if (template === template.toUpperCase()) return value.toUpperCase()
   if (template === template.toLowerCase()) return value.toLowerCase()
-  // Title case is the dictionary form — return as-is.
   return value
 }
 

@@ -34,7 +34,6 @@ vi.mock('frappe-ui', () => ({
 }))
 
 let app: ReturnType<typeof createApp>
-/** Mail's Import and export page; gives back the open dialogs' titles. */
 function showPage() {
   const root = document.createElement('div')
   app = createApp({
@@ -90,7 +89,6 @@ it('opens no section when Settings is opened on a tab alone', () => {
 })
 
 describe('on a phone', () => {
-  // The phone's Settings page, as the shell marks it, with one row.
   function showPhonePage() {
     const root = document.body.appendChild(document.createElement('div'))
     app = createApp({
@@ -112,7 +110,6 @@ describe('on a phone', () => {
     await nextTick()
     expect(root.querySelector('[role="region"]')?.getAttribute('aria-label')).toBe('Rules')
     root.querySelector<HTMLElement>('[aria-label="Back"]')!.click()
-    // Gone once it has slid away.
     await vi.waitFor(() => expect(root.querySelector('[role="region"]')).toBeNull())
   })
 

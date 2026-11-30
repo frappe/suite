@@ -48,7 +48,6 @@ def without_blanks(data: Any) -> Any:
     return data
 
 
-# Desk's frappe.call form-encodes a list as a JSON string; frappe-ui sends it as JSON.
 type JSONList[T] = Annotated[list[T], BeforeValidator(loads_if_str)]
 
 
@@ -57,8 +56,6 @@ def _throw(error: ValidationError, label: str | None) -> NoReturn:
 
 
 def _describe(error: dict, label: str | None) -> str:
-    # Messages render as HTML and can carry the caller's own values and dict keys. Quotes are
-    # left alone: pydantic quotes the values it expects, and nothing here lands in an attribute.
     location = ".".join(str(part) for part in (label, *error["loc"]) if part not in (None, ""))
     message = escape(error["msg"], quote=False)
     return f"{escape(location, quote=False)}: {message}" if location else message

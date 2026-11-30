@@ -1,12 +1,4 @@
 <template>
-  <!-- What is narrowed, as badges, under the query line of the palette. The whole badge is the way back to the field that set it: the panel opens with
-	     that field already open. The pill itself takes the press, so the hover ground is the
-	     shape the reader is pointing at rather than the words inside it — the ✕ stops the press
-	     from reaching here and removes instead.
-
-	     A <span> rather than a <button>, for the reason mail's badge gives: a button brings its
-	     own box and centres what is in it, which laid the label out unlike the plain text beside
-	     it and clipped its first letter. -->
   <div
     v-if="badges.length"
     class="relative flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2 pr-12"
@@ -34,7 +26,6 @@
         <span class="lucide-x size-3" aria-hidden="true" />
       </button>
     </span>
-    <!-- Clear-all: the × pinned to the corner that mail's own row pins it to. -->
     <Button
       variant="ghost"
       size="sm"

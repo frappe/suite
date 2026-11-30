@@ -23,7 +23,6 @@ from suite.sheets.content.conversion import (
 from suite.sheets.content.readable_copy import is_html_complete, render
 
 APP = "sheets"
-# Every root schema.ts `ROOT` names: `sheets` is the tab order, every other root a map
 PART_MAP = {
     "meta": pycrdt.Map,
     "sheets": pycrdt.Array,
@@ -44,18 +43,10 @@ PART_MAP = {
     "sheetState": pycrdt.Map,
     "tails": pycrdt.Map,
 }
-# The Node checker `bench build` makes, which judges suspect documents with the browsers' Yjs and schema.ts
 CHECKER_BUILD = Path(__file__).with_name("dist") / "checker.cjs"
-# The Node converter `bench build` makes, which turns an old sheet into a collaborative one
 CONVERTER_BUILD = Path(__file__).with_name("dist") / "converter.cjs"
 CONVERTER_VERSION = json.loads(Path(__file__).with_name("converter-version.json").read_text())["version"]
 DECLARED = json.loads(Path(__file__).with_name("schema.json").read_text())
-# The glue writes only GC, deleted, type and any content: ids, inputs and JSON values are `any`, and the
-# only nested shared type is each sheet's row and column id list, a Y.Array. `features` declares the
-# roots and the one fixed key (`meta.schemaVersion`). Every map root but `meta` is open: its keys are made
-# at runtime (sheet, row and column ids, cell keys, item ids, defined names), each fitting
-# `suite.content.ingest.OPEN_KEY`
-# Opening a root loosens the push key check, so a new root is opened here by name, never by default
 OPEN_ROOTS = frozenset(
     {
         "sheetMeta",
@@ -86,7 +77,6 @@ SCHEMA = content.EditorSchema(
     open_roots=OPEN_ROOTS,
 )
 
-# Built apart from EDITOR, whose bare `Conversion` would hide the body bounds from mypy
 CONVERSION: content.Conversion[OldSheet, CheckedSheet] = content.Conversion(
     build=CONVERTER_BUILD,
     version=CONVERTER_VERSION,

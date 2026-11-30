@@ -1,4 +1,3 @@
-/** The exported contract's JSON schema subset, shared by lazy owner validators. */
 export interface Schema {
   title?: string
   description?: string

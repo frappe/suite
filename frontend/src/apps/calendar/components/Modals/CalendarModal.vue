@@ -60,10 +60,8 @@ import { translate as __ } from '@/platform/translation'
 
 const show = defineModel<boolean>()
 
-/** The calendar to edit; none to create one. */
 const { calendar } = defineProps<{ calendar?: CalendarRow }>()
 const emit = defineEmits<{
-  /** Delete was pressed on the calendar being edited. The caller asks whether that is meant. */
   delete: []
 }>()
 
@@ -73,7 +71,6 @@ const isNew = computed(() => !calendar)
 
 const form = reactive({ name: '', color: '', default: false })
 
-// The default stays the default until another calendar takes over, so it has nothing to tick
 const canBeDefault = computed(() => !!calendar && !calendar.default)
 
 const COLOR_LABELS = () =>
@@ -89,7 +86,6 @@ const COLOR_LABELS = () =>
     }),
   )
 
-// A colour set in another client is kept as it is, and offered back as itself.
 const colorOptions = computed(() => {
   const palette = CALENDAR_COLORS.map(({ name, hex }) => ({
     label: COLOR_LABELS().get(name),
@@ -101,8 +97,6 @@ const colorOptions = computed(() => {
     : palette
 })
 
-// The list colours an uncoloured calendar by position, so the form starts on that colour
-// rather than on one the calendar does not wear. A new calendar's position is the end.
 const startingColor = () => {
   if (calendar?.color) return calendar.color
   const calendars = store.calendars.data ?? []
@@ -115,7 +109,6 @@ const startingColor = () => {
 watch(show, (open) => {
   if (!open) return
 
-  // What the last visit was refused is not said on this one
   createCalendar.reset()
   editCalendar.reset()
   form.name = calendar?._name ?? ''
@@ -134,7 +127,6 @@ const onSaved = (message: string) => {
   store.calendars.refetch().catch(() => {})
 }
 
-// A refused save is said under the name, where the eyes are, so no toast says it too
 const createCalendar = useMutation(api.calendar.calendars.create, { silent: true })
 const editCalendar = useMutation(api.calendar.calendars.update, { silent: true })
 const saveError = computed(() => failureLine(createCalendar.error ?? editCalendar.error))
@@ -167,7 +159,6 @@ const actions = computed(() => {
     return [saveAction]
   }
 
-  // Set apart at the start of the row, as Delete is on every form in Settings
   const deleteAction: DialogAction & { class: string } = {
     label: __('Delete'),
     theme: 'red',

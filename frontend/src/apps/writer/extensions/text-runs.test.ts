@@ -81,7 +81,6 @@ function block(tab: Tab, index = 0) {
   return fromPartial<yjs.XmlElement>(tab.ydoc.getXmlFragment(BODY_FIELD).get(index))
 }
 
-// What each Yjs text in the block holds
 function pieces(tab: Tab, index = 0) {
   return block(tab, index)
     .toArray()
@@ -348,7 +347,6 @@ describe('a thread across neighbouring texts', () => {
 })
 
 describe('typing cost over neighbouring texts', () => {
-  // Keystrokes alternate between the two, so load from other test files slows both alike
   function typingTimes(whole: Tab, split: Tab, at: (tab: Tab) => number) {
     const times: [number[], number[]] = [[], []]
     for (let i = 0; i < 31; i++) {
@@ -396,7 +394,6 @@ describe('typing cost over neighbouring texts', () => {
   })
 })
 
-// A seeded generator, so a failing run repeats
 function generator(seed: number) {
   let state = seed
   return (below: number) => {
@@ -415,7 +412,6 @@ function fuzzBase(isSplit: boolean) {
   return stored(element('paragraph'))
 }
 
-// Odd seeds start from stored text split over three texts, even ones from an empty block every tab types into first
 function fuzz(tabCount: number, isThroughServer: boolean, seed: number) {
   const random = generator(seed)
   const isSplit = seed % 2 === 1

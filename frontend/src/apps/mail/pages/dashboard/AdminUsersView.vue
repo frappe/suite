@@ -73,13 +73,10 @@ const FailedCreationActions = defineAsyncComponent(
   () => import('@/apps/mail/pages/dashboard/FailedCreationActions.vue'),
 )
 
-// Suite composition supplies its preserved-identity directory; Mail owns invitations (§4.3).
-// `tabs` switches between the two and leads each page's filter row.
 defineSlots<{ users: () => unknown; tabs: () => unknown }>()
 
 const route = useRoute()
 const router = useRouter()
-// The tab is the URL: /admin/users or /admin/users/invitations.
 const tab = computed({
   get: () => (route.path.endsWith('/invitations') ? 'invitations' : 'users'),
   set: (value: string) =>
@@ -94,7 +91,6 @@ const failedUsers = computed(() =>
     (user) => user.setup_status === 'Setup failed' || user.setup_status === 'Deletion failed',
   ),
 )
-// An Admin's direct creation that did not finish; Retry and Remove settle it from its user's alert.
 const failedCreations = useQuery(api.mail.admin.invites.list, () => ({
   status: 'Setup failed' as const,
   start: 0,
@@ -107,7 +103,6 @@ const reloadUsers = () => Promise.all([users.refetch(), failedCreations.refetch(
 const adding = ref(false)
 useAddOnArrival(adding)
 const invitations = useTemplateRef('invitations')
-// An invitation waits under Invitations; an account created directly, set up or not, is a user.
 async function reload(invited: boolean) {
   if (!invited) {
     tab.value = 'users'

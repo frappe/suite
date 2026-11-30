@@ -403,7 +403,6 @@ describe('a comment kept from the old Drive', () => {
     ],
   })
 
-  // Each person shown, by their photo or, with none, their initials
   function avatars(host: Element) {
     return [...host.querySelectorAll('[data-avatar], [data-initials]')].map((avatar) =>
       avatar.hasAttribute('data-initials')

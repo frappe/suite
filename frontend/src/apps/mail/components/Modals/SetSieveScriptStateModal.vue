@@ -26,7 +26,6 @@ const store = userStore()
 const { sieveScripts } = store
 const activeScript = computed(() => sieveScripts.data?.find((s) => s.active)?._name)
 
-/** Every line of the question, as it is said of folder automation. */
 function folderAutomationWords() {
   return {
     askOn: __('Turn on folder automation?'),
@@ -40,7 +39,6 @@ function folderAutomationWords() {
   }
 }
 
-/** Every line of the question, as it is said of a rule of the user's own. */
 function ruleWords(name: string) {
   return {
     askOn: __('Turn on “{0}”?', [name]),
@@ -84,7 +82,6 @@ const message = computed(() => {
     return words.value.starts
   }
 
-  // The mail server runs one script at a time, so this one takes the place of the one running
   return __('{0} Only one of auto-reply, folder automation and your rules can be on at a time.', [
     turnsOffLine(activeScript.value),
   ])

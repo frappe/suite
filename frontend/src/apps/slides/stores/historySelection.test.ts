@@ -28,7 +28,6 @@ describe('selection after an element disappears', () => {
 
     expect(activeElementIds.value).toEqual(['1'])
 
-    // adding a text element focuses it, which its own editor teardown covers
     focusElementId.value = '1'
 
     await history.undo()

@@ -102,7 +102,6 @@ describe('Mail and Calendar read contracts', () => {
       slug: 'inbox',
       subscribed: true,
     }
-    // The colours Mailbox Settings offers.
     const rows = ['Gray', 'Blue', 'Green', 'Amber', 'Red', 'Purple'].map((color) => ({
       ...mailbox,
       id: color,

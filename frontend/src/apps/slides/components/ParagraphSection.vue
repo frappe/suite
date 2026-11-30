@@ -65,7 +65,6 @@ const listStyle = computed(() =>
   editorStyles.orderedList ? 'ordered' : editorStyles.bulletList ? 'bullet' : 'none',
 )
 
-// a list wraps the block the caret is in, and a table selected as a whole has no caret
 const showListStyle = computed(
   () =>
     activeElements.value.every((el) => el.type !== 'table') ||

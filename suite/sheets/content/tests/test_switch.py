@@ -22,7 +22,6 @@ def rows() -> list[tuple[str, str]]:
 
 
 def remove_sheets_row() -> None:
-    # Straight from the table, since saving Settings refuses it
     frappe.db.delete("Suite Collab App", {"parent": "Suite Collab Settings", "app": APP})
     frappe.clear_document_cache("Suite Collab Settings", "Suite Collab Settings")
 
@@ -52,7 +51,6 @@ class TestSheetsSwitch(IntegrationTestCase):
     def test_a_fresh_install_turns_sheets_on(self):
         remove_sheets_row()
 
-        # Only Sheets' step: the other products' steps already ran on this site
         def sheets_step_only(label, func, *args, **kwargs):
             if label == "sheets.turn_on":
                 return func(*args, **kwargs)

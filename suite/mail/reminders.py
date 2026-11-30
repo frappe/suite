@@ -63,21 +63,15 @@ from suite.utils import user_context
 SNOOZE = "Snooze"
 NO_REPLY = "No Reply"
 WAITING = "Waiting"
-# A snooze's row once it brought its conversation back, kept only to say when (see add_return_times).
 RETURNED = "Returned"
-# How long one stays if never cleared, as on mail archived or deleted since.
 KEEP_RETURNED_DAYS = 90
 
-# How many rows are fetched at a time.
 BATCH = 200
-# How long one run keeps going, inside the default queue's 300 seconds. What is left is for the next.
 RUN_SECONDS = 240
-# A row that keeps failing is logged this often rather than every minute.
 LOG_EVERY = 60 * 60
 
 DOCTYPE = "Mail Reminder"
 EMAIL_PROPERTIES = ["id", "threadId", "mailboxIds", "keywords", "receivedAt", "subject"]
-# What says whether a message answers yours: who it is from, and whether a person wrote it (RFC 3834).
 AUTO_SUBMITTED = "header:Auto-Submitted:asText"
 REPLY_PROPERTIES = [*EMAIL_PROPERTIES, "from", AUTO_SUBMITTED]
 
@@ -103,8 +97,6 @@ def snooze(account: str, ids: list[str], until: str) -> Filed:
         frappe.throw(_("Choose a time in the future."))
 
     emails = _emails(account, ids)
-    # The rows first, in this request's transaction: a filing that fails takes them back with it.
-    # One that lands with its commit lost is left for the daily sweep.
     for thread_id in {email["threadId"] for email in emails}:
         _set_row(account, thread_id, due_at)
 
@@ -208,7 +200,6 @@ def remind_no_reply(account: str, ids: list[str], remind_at: str) -> str:
     if not yours:
         frappe.throw(_("Only mail you sent can be followed up."))
     anchor = max(yours, key=lambda email: email.get("receivedAt") or "")
-    # One that already came back is done with: its mark comes off now, not on the new date.
     _take_marks_off(account, emails)
     _set_no_reply(account, anchor["threadId"], due_at, anchor["id"])
     return to_utc_z(due_at)
@@ -285,7 +276,6 @@ def wake_on_reply(account: str, messages: list[dict]) -> None:
     """Wakes the snoozed conversations these newly arrived messages reply to. Only one that reached the
     Inbox wakes it: a reply a rule filed elsewhere, or Junk, is not asking to be read now."""
 
-    # The rows first: most mail arrives in no snoozed conversation, and then nothing else is asked.
     threads = {message["thread_id"] for message in messages if not message["draft"]}
     if not threads:
         return
@@ -404,11 +394,9 @@ def _work(name: str) -> dict | None:
         as_dict=True,
         for_update=True,
     )
-    # Another run got here first, or the row was set to a later time.
     if not row or row.status != WAITING or get_datetime(row.due_at) > now_datetime():
         return None
 
-    # Whoever set it may have lost the account since; its owner can still bring the mail back.
     acting = _acting_user(row)
     if not acting:
         frappe.db.delete(DOCTYPE, {"name": name})
@@ -442,8 +430,6 @@ def _return(row: dict) -> dict | None:
         frappe.db.delete(DOCTYPE, {"name": row.name})
         return None
 
-    # Marked before it moves: whichever step fails, it is still in Snoozed for the next run to finish,
-    # rather than back in the Inbox with no mark and no alert.
     _mark_returned(row.account, waiting, unread=True)
     file_messages(row.account, [email["id"] for email in waiting], "wake")
     frappe.db.set_value(DOCTYPE, row.name, "status", RETURNED)
@@ -506,7 +492,6 @@ def _answers(email: dict, anchor: dict, account: str, roles: dict) -> bool:
         or roles["junk"] in email.get("mailboxIds", {})
     ):
         return False
-    # An out-of-office or other automatic reply is no answer (RFC 3834: absent or "no" means a person).
     if (email.get(AUTO_SUBMITTED) or "no").strip().lower() != "no":
         return False
     senders = [(sender.get("email") or "").lower() for sender in email.get("from") or []]
@@ -567,7 +552,6 @@ def _set_row(
     if status == WAITING:
         frappe.db.set_value(DOCTYPE, name, values)
         return
-    # Kept from the last time it came back: this one starts afresh, so `creation` says when.
     if status:
         frappe.db.delete(DOCTYPE, {"name": name})
     frappe.get_doc(

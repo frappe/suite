@@ -36,7 +36,6 @@ vi.mock('frappe-ui', async (importOriginal) => ({
 vi.mock('@/apps/writer/utils', () => ({ insertTemplate: () => {} }))
 vi.mock('@/apps/writer/resources', () => ({ getTemplates: {} }))
 
-// jsdom has no layout; a paste scrolls the caret into view.
 Range.prototype.getClientRects = () => fromPartial<DOMRectList>({ length: 0, item: () => null })
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 
@@ -57,7 +56,6 @@ function typeInto(where: HTMLElement, text: string) {
   view!.editor!.commands.insertContent(text)
 }
 
-/** The document's own editor: a shared Y.Doc that may already hold text. */
 async function openLive(node: string, existing = '') {
   const ydoc = new Y.Doc()
   if (existing) {
@@ -85,7 +83,6 @@ it('keeps what was typed while the document opened, once, with the caret after i
   const first = place()
   placeOpeningEditor('doc-1', first)
   typeInto(first, 'Hello')
-  // The page moves the opening editor as the document loads.
   const second = place()
   placeOpeningEditor('doc-1', second)
   typeInto(second, ' world')
@@ -139,7 +136,6 @@ it('asks about the new document for its mention menu, not the one open before it
   expect(vi.mocked(client.query).mock.lastCall?.[1]).toEqual({ node: 'doc-new' })
 })
 
-/** Pastes into the editor in `where` the way a browser does: a paste event carrying clipboard data. */
 function pasteInto(where: HTMLElement, data: { text?: string; files?: File[] }) {
   const view = where.querySelector<HTMLElement & { editor?: Editor }>('.ProseMirror')!
   const event = new Event('paste', { bubbles: true, cancelable: true })

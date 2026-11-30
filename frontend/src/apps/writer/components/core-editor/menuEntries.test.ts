@@ -77,7 +77,6 @@ describe('marks', () => {
   })
 })
 
-/** An editor that records the chained commands it is asked to run. */
 function recordingEditor(commands: string[]) {
   const calls: string[] = []
   const chain = new Proxy(fromPartial<ReturnType<Editor['chain']>>({}), {

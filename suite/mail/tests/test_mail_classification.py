@@ -35,7 +35,6 @@ class TestMailClassification(StalwartIntegrationTestCase):
     def test_received_mail_is_categorised_on_the_server(self):
         thread = self.deliver_mail(self.sender, self.receiver)
 
-        # Reading the inbox is what fetched it. A colleague's mail has nothing bulk about it.
         self.assertTrue(
             self._server_keywords(self.receiver, "inbox", thread["subject"]).get("category_primary")
         )

@@ -11,10 +11,8 @@ import { translate as __ } from '@/platform/translation'
 
 const MAX_SHOWN = 6
 
-// The suggestion plugin passes all its props; only these two are the menu's
 defineOptions({ inheritAttrs: false })
 
-/** The document's `@` menu: the people the comment box offers, ranked for this document. */
 const props = defineProps<{ query: string; command: (person: MentionUser) => void }>()
 
 const { users, answeredQuery } = useUsers()
@@ -40,7 +38,6 @@ async function move(step: number) {
   })
 }
 
-/** The editor's keys while the menu is open; true when the key was the menu's. */
 function onKeyDown({ event }: { event: KeyboardEvent }) {
   if (!offered.value.length) return false
   const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0

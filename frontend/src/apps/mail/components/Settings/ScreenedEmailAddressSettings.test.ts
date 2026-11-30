@@ -3,7 +3,6 @@ import { createApp, h, nextTick, type PropType, type SetupContext } from 'vue'
 
 import ScreenedEmailAddressSettings from './ScreenedEmailAddressSettings.vue'
 
-// The screened senders on a phone's page, where a tap on a sender acts on that sender alone.
 const state = vi.hoisted(() => ({ save: vi.fn() }))
 vi.mock('@/apps/mail/stores/user', () => ({
   userStore: () => ({
@@ -31,7 +30,6 @@ vi.mock('@/api', async () => {
       fakeMutation((input) => state.save(reference.id, input), vi.fn()),
   }
 })
-// The row shows its part in place, as a phone's page does
 vi.mock('@/platform/settings/SettingsDialogRow.vue', () => ({
   default: {
     setup:
@@ -41,7 +39,6 @@ vi.mock('@/platform/settings/SettingsDialogRow.vue', () => ({
   },
 }))
 vi.mock('@/platform/settings/SettingsEmptyList.vue', () => ({ default: { render: () => null } }))
-// A sheet's or a dialog's choices, as buttons while it is open
 interface Choice {
   label: string
   onClick?: () => void

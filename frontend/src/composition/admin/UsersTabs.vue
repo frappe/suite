@@ -11,7 +11,6 @@ import { translate as __ } from '@/platform/translation'
 
 const route = useRoute()
 const router = useRouter()
-// The tab is the URL: /admin/users or /admin/users/invitations.
 const tab = computed({
   get: () => (route.path.endsWith('/invitations') ? 'invitations' : 'users'),
   set: (value) =>

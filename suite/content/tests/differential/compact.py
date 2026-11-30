@@ -23,7 +23,6 @@ def roots_of(parts: list[bytes]) -> dict:
     try:
         return SLIDES_ROOTS if "slides" in load_doc(parts).keys() else WRITER_ROOTS
     except Exception:
-        # the compaction reports what it cannot read
         return WRITER_ROOTS
 
 

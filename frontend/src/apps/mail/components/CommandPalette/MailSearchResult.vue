@@ -44,7 +44,6 @@ import type { MailSearchResult } from './types'
 
 const props = defineProps<{
   result: MailSearchResult
-  /** The words it was found by, to mark where they fall. */
   term?: string
 }>()
 

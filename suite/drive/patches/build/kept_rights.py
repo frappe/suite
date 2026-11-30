@@ -58,12 +58,8 @@ from suite.drive.patches.build.mapping import ANONYMOUS, GENERAL, GROUP_PREFIX, 
 
 FLAGS = ("read", "comment", "upload", "write", "share")
 
-# Inside one folder, legacy read a person's own row first, then their
-# groups', then `$GENERAL`, then the public row.
 USER_TIER, GROUP_TIER, GENERAL_TIER, ANONYMOUS_TIER = range(4)
 
-# The user a class of alike people is resolved as. No grant can name it:
-# a principal is an address or starts with `$`.
 STAND_IN = "\x00alike"
 
 Kind = Literal["raise", "person", "pin"]
@@ -132,27 +128,13 @@ class KeptRightsResult:
     """
 
     rights: list[KeptRight] = field(default_factory=list)
-    # Group or `$GENERAL` grants not raised because a deny row for a group
-    # or a person sits on a path they decide. Their people got own grants.
     raises_skipped: int = 0
-    # Below legacy, held there by a deny the engine keeps on purpose.
     behind_deny: int = 0
-    # Above legacy after this pass. Build's own mapping put them there.
     exceeded: int = 0
-    # The part of `exceeded` a public deny explains: legacy let it take a
-    # right from everyone, the engine lets it bind only people with no
-    # grant of their own.
     exceeded_by_public_deny: int = 0
-    # Lifted by this pass from below UPLOAD to EDIT although legacy had not
-    # granted upload (`_ladder`).
     upload_added: int = 0
-    # Legacy granted `share` without `write`. The ladder has no role for it
-    # below MANAGE, which would add edit, so it is lost (§14.5's table).
     share_lost: int = 0
-    # Person grants whose role came in part from a group or `$GENERAL` row.
-    # Unlike the group row, they stay when the person leaves the group.
     from_groups: int = 0
-    # Pins that would have denied a person outright, not written.
     pins_refused: int = 0
 
 
@@ -230,10 +212,6 @@ def rights_to_keep(
             had = max(_ladder(flags), _shared_role(legacy, name, tiers))
             acc = _engine(chain, working, principals)
             denied_on_path = any(node in named_denies for node in chain)
-            # Only a grant that came from a legacy row: every holder of the
-            # principal then meets it here, so `decided` sees every node it
-            # decides for anyone. A root anchor or a creator grant has no
-            # such row, and raising one could reach a node nobody compared.
             for shared in _shared_winners(chain, working, principals, acc):
                 if shared[0] in by_principal.get(shared[1], ()):
                     decided[shared] = min(decided.get(shared, had), had)
@@ -287,10 +265,6 @@ def _keep_for_class(
         elif holds > max(entry.had, entry.base) > NONE:
             own[entry.name], kind = max(entry.had, entry.base), PIN
         elif holds > max(entry.had, entry.base):
-            # A pin at NONE would be a total deny on a person who holds no
-            # deny row there, so no pin denies, wherever it would sit. Build's
-            # own grants never ask for one; the person keeps `holds` and is
-            # counted.
             result.pins_refused += len(members)
         final = own[entry.name] if kind else holds
         if kind:
@@ -459,8 +433,6 @@ def _engine(
     for depth, name in enumerate(chain):
         here = grants.get(name)
         if here:
-            # A busy folder holds grants for many people; ask only for this
-            # person's own principals rather than offering every row.
             for principal in principals.all():
                 role = here.get(principal)
                 if role is not None:

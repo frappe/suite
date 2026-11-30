@@ -5,17 +5,9 @@ import process from 'node:process'
 
 import { appRoot, compareBaseline } from './baseline.mjs'
 
-// Type-checks the unified frontend: the folders `tsconfig.typecheck.json`
-// includes. The compiler also reads every legacy file those folders import,
-// and reports errors there too. Any error inside the included folders fails
-// the check. Errors outside them are counted per file against the shrinking
-// baseline in `baselines/typecheck.json`, so legacy code can move to strict
-// types one file at a time and never gain an error unnoticed.
-
 const configName = 'tsconfig.typecheck.json'
 const config = JSON.parse(fs.readFileSync(path.join(appRoot, configName), 'utf8'))
 
-// "frontend/src/apps/*/surface/**/*.vue" -> /^frontend\/src\/apps\/[^/]+\/surface\//
 const scope = config.include.map((pattern) => {
   const folder = pattern.split('/**')[0]
   const source = folder
@@ -25,7 +17,6 @@ const scope = config.include.map((pattern) => {
   return new RegExp(`^${source}${pattern.includes('/**') ? '/' : '$'}`)
 })
 
-// The whole program no longer fits in Node's default 2 GB heap.
 const run = spawnSync('pnpm', ['exec', 'vue-tsc', '-p', configName, '--pretty', 'false'], {
   cwd: appRoot,
   encoding: 'utf8',
@@ -37,14 +28,9 @@ const run = spawnSync('pnpm', ['exec', 'vue-tsc', '-p', configName, '--pretty', 
 })
 if (run.error) throw run.error
 
-// The compiler exits 0 when it reports nothing, and 1 or 2 when it reports
-// diagnostics. Anything else means it did not finish: a signal, a crash, or
-// a tool error. Its partial output proves nothing, so the check fails even
-// when every error it printed was outside the scope.
 if (run.signal) abort(`vue-tsc was terminated by ${run.signal}.`)
 if (![0, 1, 2].includes(run.status)) abort(`vue-tsc exited with status ${run.status}.`)
 
-// Each error starts on an unindented line; its detail lines are indented.
 const errors = []
 for (const line of `${run.stdout}${run.stderr}`.split('\n')) {
   if (!line.trim()) continue
@@ -58,12 +44,10 @@ if (run.status !== 0 && !errors.some((error) => diagnostic.test(error[0]))) {
 }
 
 const fileOf = (error) => error[0].match(diagnostic)?.[1]?.replaceAll('\\', '/')
-// Output that is not a file diagnostic (a config error, say) is always in scope.
 const inScope = []
 const outside = new Map()
 for (const error of errors) {
   const file = fileOf(error)
-  // Syntax errors stop semantic checking for the entire program. Never baseline them.
   if (!file || /: error TS1\d{3}:/.test(error[0]) || scope.some((pattern) => pattern.test(file))) {
     inScope.push(error)
     continue
@@ -80,7 +64,6 @@ if (inScope.length) {
 console.log('Typecheck passed (0 errors in scope).')
 if (compareBaseline('out-of-scope type error', outside, 'typecheck.json')) process.exit(1)
 
-// Fails the check when vue-tsc did not finish, with the end of what it printed.
 function abort(message) {
   const output = `${run.stdout}${run.stderr}`.trim()
   if (output) console.error(output.split('\n').slice(-20).join('\n'))

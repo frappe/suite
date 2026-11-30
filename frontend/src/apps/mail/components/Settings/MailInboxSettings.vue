@@ -1,12 +1,8 @@
 <template>
   <AppSettingsHeader :title="__('Incoming')" />
   <AppSettingsBody>
-    <!-- Shown once the preferences are read, so the row that needs them comes with the rest. Hidden,
-         not left out, so every part starts reading as the page opens. -->
     <div v-show="settled" class="flex flex-col gap-10">
       <InboxCategorySettings />
-      <!-- Who may reach the Inbox and what they may load as you read: the Screener's senders, and
-           remote images, which trusted senders' mail shows. -->
       <SettingsSection :title="__('Senders')">
         <div class="divide-y divide-outline-gray-1">
           <ScreenedEmailAddressSettings />

@@ -20,11 +20,7 @@ import { CloudOff } from 'lucide-vue-next'
 
 import { useShellPhoneChrome } from '@/platform/phone-chrome'
 
-// This view replaces Mail's layout, which asks for the shell's bottom nav itself. Asked
-// for here too, so the user can still switch areas during an outage.
 useShellPhoneChrome()
 
-// A reload re-runs the boot fetches from scratch — if the server is back, the app
-// comes up normally; if not, the failing fetches land right back on this view.
 const reloadPage = () => window.location.reload()
 </script>

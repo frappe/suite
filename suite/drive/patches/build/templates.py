@@ -21,11 +21,7 @@ from suite.drive.patches.build.titles import SiblingTitles
 from suite.drive.patches.build.writer_bodies import convert_template_body
 
 ADMINISTRATOR = "Administrator"
-# `Writer Document.content`'s own default: one empty Yjs update, base64. A
-# legacy template has only HTML.
 EMPTY_BODY = "AAA="
-# The counters this phase owns. Every other value in `ContentConversion`
-# belongs to the links or slides phase and must survive a template rerun.
 TEMPLATE_FIELDS = (
     "template_nodes_created",
     "template_nodes_adopted",
@@ -116,16 +112,10 @@ def convert_templates(env, *, batch_size: int = BUILD_BATCH_SIZE, result=None) -
         if kind == "presentation":
             stored = _adoptable_node(target, row)
             if stored is not None:
-                # An adopted deck keeps the node and the title §14.4 gave it,
-                # so it claims no title under `Templates` and a later sibling
-                # is not pushed to ` (2)` by a name nothing occupies.
                 adopted += _adopt_presentation_template(env, row, stored, result)
                 target.commit()
                 env.state.put_content(result)
                 continue
-        # `Presentation.title` is `reqd=0`, so NULL is a real source value and
-        # `SiblingTitles.claim` would subscript it. Plan §6 falls back to the
-        # source id for a content document with no title.
         source_title = row.title or row.name
         title = titles.claim(source_title)
         renamed += int(title != source_title)
@@ -236,9 +226,6 @@ def _writer_template(env, place, row, title, result) -> int:
         "is_template": 1,
         **standard_fields(row),
     }
-    # The source body with every borrowed picture pointed at a copy under the
-    # template node (§14.7). It is what a stored document must match, so a
-    # rerun that finds the copies derives the same body and passes.
     source = WriterBody(content=EMPTY_BODY, html=row.content or "")
     body, copies = convert_template_body(env, result, row, node, source)
     document = {
@@ -254,9 +241,6 @@ def _writer_template(env, place, row, title, result) -> int:
     found_node = target.nodes((row.name,)).get(row.name)
     repair = ""
     if found_doc:
-        # Plan §10: repair a blank reciprocal link once both rows match, and
-        # refuse a link that names anything else. The Presentation path already
-        # does this, so a stopped run must not strand the Writer path.
         repair = row.name if not found_doc.get("node") else ""
         fields = tuple(name for name in WRITER_FIELDS if name != "node") if repair else WRITER_FIELDS
         exact_fields(found_doc, document, fields, f"Writer template document {row.name}")
@@ -269,7 +253,6 @@ def _writer_template(env, place, row, title, result) -> int:
         grants,
         link=repair,
     )
-    # In the caller's commit, with the document that names them.
     target.insert_nodes(copies)
     result.template_media_copied += len(copies)
     result.template_bodies_rewritten += int(body != source)
@@ -297,8 +280,6 @@ def _presentation_template(env, place, row, title) -> int:
     if row.node and row.node != row.name:
         raise InvalidLegacyContent(f"Presentation template {row.name} links another node")
 
-    # The old hook read every template deck to Guest, and without a `File` row
-    # this deck has no guest row of its own to carry that across
     grants = _missing_template_grants(env, row.name, row.owner) + missing_public_grant(env, row.name)
     target.write_presentation_template(row.name, None if found else node, grants)
     return 1
@@ -320,8 +301,6 @@ def _adoptable_node(target, row) -> dict | None:
     """
     nodes = target.content_nodes("Presentation", row.name)
     if len(nodes) > 1:
-        # `history._document_node`'s refusal, raised where the second node
-        # would be minted instead of one step later with no way back.
         raise InvalidLegacyContent(f"Presentation {row.name} has multiple target nodes")
     if not nodes or nodes[0]["name"] == row.name:
         return None
@@ -384,11 +363,6 @@ def hold_template_decks_read_only(
     env: BuildEnvironment, result: ContentConversion, batch_size: int = BUILD_BATCH_SIZE
 ) -> None:
     """Lower every grant above read on a template deck and its media, but the owner's."""
-    # The old `Presentation` hook answered read for everyone but the deck's
-    # owner, whatever `Drive Permission` or `DocShare` rows it held. Those rows
-    # still become grants, so this runs after the share mapper, the last step
-    # that writes one. A rerun finds nothing left to lower, so each count is
-    # kept as a cumulative issue
     source, target = _ports(env)
     for row in (row for kind, row in _template_rows(source, batch_size) if kind == "presentation"):
         lowered = lower_to_read(target, row)
@@ -401,7 +375,6 @@ def hold_template_decks_read_only(
                 cumulative=True,
             )
             result.templates_lowered.append(row.name)
-            # first: the other order loses the issue line to a stop between the two
             env.state.put_content(result)
 
         if lowered or capped:
@@ -424,9 +397,6 @@ def lower_to_read(target: ContentTarget, row: ContentRow) -> int:
 
 def cap_inherited_links(env: BuildEnvironment, row: ContentRow) -> int:
     """Stop a link on a folder above giving more than read, and answer how many decks needed it."""
-    # The deepest open grant decides the open side, so `$PUBLIC` read on the deck
-    # holds every link above it to read. `$GENERAL` read, already on the deck, does
-    # the same for shares above it
     target = env.content_target
     capped = 0
     for deck in target.content_nodes("Presentation", row.name):

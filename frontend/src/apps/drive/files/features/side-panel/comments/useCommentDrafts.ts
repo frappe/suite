@@ -19,7 +19,6 @@ import {
 import { showError } from './errors'
 import { WHOLE_DOCUMENT, type CommentAnchors } from './places'
 
-/** A draft on screen; posting lasts while its text saves and Drive answers. */
 export interface ShownDraft extends CommentDraft {
   isPosting: boolean
 }
@@ -29,7 +28,6 @@ interface DraftOptions {
   user: string
   room: () => CollabRoom | null
   refreshThreads: () => Promise<void>
-  /** Where the app's comments point; whole-document comments only when left out. */
   anchors?: CommentAnchors
 }
 
@@ -51,7 +49,6 @@ function keepShownDraft(
   keepDraft(user, node, { clientId, anchor, text, isSent })
 }
 
-// The drafts on screen, each change kept on the device as it is made
 function deviceDrafts(user: string, node: string) {
   const kept = readDrafts(user, node).map((draft) => ({ ...draft, isPosting: false }))
   const drafts = ref<ShownDraft[]>(kept)
@@ -79,7 +76,6 @@ function deviceDrafts(user: string, node: string) {
   }
 }
 
-// Drops the drafts another tab posted or discarded, and takes on none it starts
 function followOtherTabs(user: string, node: string, drafts: Ref<ShownDraft[]>) {
   useEventListener(window, 'storage', (event) => {
     const removed = removedElsewhere(user, node, event)
@@ -87,7 +83,6 @@ function followOtherTabs(user: string, node: string, drafts: Ref<ShownDraft[]>) 
   })
 }
 
-// Whether the server holds the commented text, telling the person when it doesn't
 async function hasSavedText(current: CollabRoom | null, items: ID[]) {
   if (current && !isInCopy(current.doc, items)) {
     toast.error(__("Comment not posted, as its text wasn't saved"))
@@ -103,13 +98,11 @@ async function hasSavedText(current: CollabRoom | null, items: ID[]) {
   return true
 }
 
-// Read from the device now, as another tab's discard may not have reached this one yet
 function isDraftKept(shown: ShownDraft[], user: string, node: string, draft: ShownDraft) {
   const isShown = shown.some((kept) => kept.clientId === draft.clientId)
   return isShown && !isDiscarded(user, node, draft.clientId)
 }
 
-/** Comments from being written to being posted, kept on this device until Drive takes them. */
 export function useCommentDrafts({
   session,
   user,
@@ -118,12 +111,10 @@ export function useCommentDrafts({
   anchors = WHOLE_DOCUMENT,
 }: DraftOptions) {
   const list = deviceDrafts(user, session.nodeId)
-  // The thread Drive made, or null with the draft kept, its words as first sent
   async function post(draft: ShownDraft, authorName?: string) {
     list.send(draft)
     draft.isPosting = true
     const thread = await postOnceSaved(draft, authorName)
-    // Its row stays until the thread is in the list, so the comment never leaves the screen
     if (thread) {
       await refreshThreads()
       list.discard(draft)
@@ -149,7 +140,6 @@ export function useCommentDrafts({
   return { ...list, post, quoteOf: anchors.quote, isWholeDocumentOnly: anchors === WHOLE_DOCUMENT }
 }
 
-// The thread Drive made or answered; a resend with the same client id never posts twice
 async function sendDraft(session: DraftOptions['session'], draft: ShownDraft, authorName?: string) {
   try {
     const thread = await session.comments.create(
@@ -170,15 +160,12 @@ async function sendDraft(session: DraftOptions['session'], draft: ShownDraft, au
   }
 }
 
-// Whether this copy holds the commented text, saved or still waiting to be sent
 function isInCopy(doc: Doc, items: ID[]) {
   return items.every((id) => getState(doc.store, id.client) > id.clock)
 }
 
-// Whether the server came to hold the commented text; false once this tab can't save it
 function whenSaved(room: CollabRoom | null, items: ID[]) {
   return new Promise<boolean>((resolve) => {
-    // With no room, only a comment on no text is saved
     if (!room) {
       resolve(!items.length)
       return

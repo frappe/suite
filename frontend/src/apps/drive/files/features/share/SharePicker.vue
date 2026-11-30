@@ -1,6 +1,5 @@
 <template>
   <div class="flex flex-col gap-3">
-    <!-- People picked wait below the field as chips, so the access list stays in view (§7.8). -->
     <Combobox
       ref="combobox"
       v-model:query="query"
@@ -111,16 +110,12 @@ import type { PickedPerson } from './shareModel'
 
 type Person = PeopleGetOutput['rows'][number]
 
-/** The people picker: users and groups from `GET /api/suite/people`, or any email (unified spec §7.8). */
 const props = defineProps<{
   nodeKind: string
   disabled?: boolean
-  /** Focus the search field once it shows. */
   autofocus?: boolean
-  /** Adds everyone picked. Resolves with those it could not add, who stay picked. */
   share: (people: PickedPerson[], role: number, notify: boolean) => Promise<PickedPerson[]>
 }>()
-/** How many people wait to be added, so the dialog can step its own actions back. */
 const picked = defineModel<number>('picked', { default: 0 })
 
 const combobox = useTemplateRef<{ focus: (options?: FocusOptions) => void }>('combobox')
@@ -129,7 +124,6 @@ const query = ref('')
 const rows = ref<Person[]>([])
 const loading = ref(false)
 const role = ref<number>(DRIVE_ROLES.read)
-// Notify is on by default for people added (§7.8).
 const notify = ref(true)
 const staged = ref<PickedPerson[]>([])
 let request = 0
@@ -142,7 +136,6 @@ onUnmounted(() => {
   picked.value = 0
 })
 
-// An outside address gets a share link, which gives at most Edit (Drive spec §5.9).
 const inviting = computed(() => staged.value.some((person) => person.kind === 'email'))
 const roleChoices = computed(() => [
   roleMenu(
@@ -154,7 +147,6 @@ const roleChoices = computed(() => [
 ])
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-// An email address of someone not listed gets a share link, which a root cannot hold.
 const fieldLabel = computed(() =>
   props.nodeKind === 'root' ? __('Add people or groups') : __('Add people, groups or emails'),
 )
@@ -172,7 +164,6 @@ const options = computed(() => [
     .map((person) => ({
       type: 'custom' as const,
       key: person.kind === 'user' ? `user:${person.email}` : `group:${person.name}`,
-      // Name and email or member count share one line (`#item-person`).
       slot: 'person',
       label: person.kind === 'user' ? person.full_name || person.email : person.name,
       kind: person.kind,
@@ -185,20 +176,17 @@ const options = computed(() => [
             : __('{0} members', [person.member_count]),
       onClick: () => pick(person.kind === 'user' ? `user:${person.email}` : `group:${person.name}`),
     })),
-  // Someone not listed is added as an address; on Share they get a link by email (§7.8).
   {
     type: 'custom' as const,
     key: 'invite',
     slot: 'person',
     kind: 'email',
     label: query.value.trim(),
-    // A share link gives at most Edit (Drive spec §5.9).
     disabled: role.value > DRIVE_ROLES.edit,
     description:
       role.value > DRIVE_ROLES.edit
         ? __('A link gives at most Edit')
         : __('Gets a link by email when you share'),
-    // A root holds no links (Drive spec §4.9).
     condition: ({ query: typed }: { query: string }) =>
       props.nodeKind !== 'root' &&
       EMAIL.test(typed.trim()) &&
@@ -236,7 +224,6 @@ async function search(text: string, id: number) {
 }
 
 const searchLater = useDebounceFn((text: string, id: number) => void search(text, id), 250)
-// Invalidate in-flight results as soon as the query changes, before the debounce.
 watch(
   () => query.value.trim(),
   (text) => {
@@ -267,7 +254,6 @@ function pick(value: string | number | null | undefined) {
   if (!staged.value.some((entry) => entry.principal === picked.principal)) {
     staged.value = [...staged.value, picked]
   }
-  // The list closes so the person picked shows; focus returns to the search for the next one.
   void nextTick(() => {
     query.value = ''
     combobox.value?.focus()
@@ -279,7 +265,6 @@ function unstage(principal: string) {
   void nextTick(() => combobox.value?.focus())
 }
 
-/** Backspace in an empty search moves to the last chip, as in Mail; another Backspace removes it. */
 function focusLastChip(event: KeyboardEvent) {
   if (query.value || event.key !== 'Backspace') return
   const last = chips.value?.querySelector<HTMLButtonElement>('li:last-child button')
@@ -295,7 +280,6 @@ function cancel() {
 
 async function submit() {
   staged.value = await props.share(staged.value, role.value, notify.value)
-  // Once everyone is added the Share button goes away, so focus returns to the people field.
   combobox.value?.focus()
 }
 </script>

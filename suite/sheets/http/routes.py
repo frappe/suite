@@ -34,7 +34,6 @@ class SheetBody(TypedDict):
 
 class SheetConversion(TypedDict):
     state: Literal["converted", "pending", "refused"]
-    # A refused sheet's outcome code, such as `too_large`
     outcome: NotRequired[str]
     reason: NotRequired[str]
 
@@ -83,7 +82,6 @@ class LinkFailure(TypedDict):
     error: Literal[True]
 
 
-# A cell's value as an agent sends it: null leaves the cell, and "" clears it
 Value = str | int | float | bool | None
 
 
@@ -111,9 +109,7 @@ class AppendRows(TypedDict):
 
 class RowHeights(TypedDict):
     sheet: str
-    # The first row's number, from 1
     start: int
-    # Each row's height in pixels; null leaves its row
     heights: list[float | None]
 
 
@@ -134,17 +130,12 @@ class SpreadsheetCells(TypedDict):
 
 WRITE_REFUSALS = (agent.SheetsRefused, agent.WriteRefused, agent.WriteBusy)
 
-# As in Drive's handlers, a body field is annotated to take anything and checked in the handler: a narrow
-# annotation refuses a wrong type before the handler runs, with no message
 Given = str | int | float | bool | list | dict | None
-# Each write and read takes the site's one converter, so a loop gone wrong stops here
 WRITES_A_MINUTE = 30
 write_limit = rate_limit(limit=WRITES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
-# A 10,000-cell write of short values is well under it; Frappe's own cap is the 25 MB of an upload
 BODY_MAX = 1024 * 1024
 READS_A_MINUTE = 60
 read_limit = rate_limit(limit=READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
-# A values read builds the whole workbook in IronCalc, up to a second or more of the converter
 VALUES_A_MINUTE = 10
 values_limit = rate_limit(limit=VALUES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
@@ -169,7 +160,6 @@ def bounded(handler: Callable) -> Callable:
 
     @functools.wraps(handler)
     def checked(*args: object, **kwargs: object) -> object:
-        # Frappe has read and kept the body to parse it
         if frappe.request and len(frappe.request.get_data()) > BODY_MAX:
             raise agent.SheetsRefused(_("A write's body is over 1 MB. Send it in smaller writes."))
 
@@ -275,7 +265,6 @@ def unknown() -> None:
 
 
 SHEETS_ERRORS = (
-    # A field that is missing or wrong, which `refusing` answers as Drive does
     drive.DriveError,
     frappe.RateLimitExceededError,
     drive.DriveNotFound,

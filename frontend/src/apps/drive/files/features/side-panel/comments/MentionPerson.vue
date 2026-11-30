@@ -5,7 +5,6 @@ import { translate as __ } from '@/platform/translation'
 
 import type { MentionUser } from './people'
 
-/** One person in an `@` list: avatar, name, email, and whether they can open the document. */
 defineProps<{ person: MentionUser }>()
 </script>
 

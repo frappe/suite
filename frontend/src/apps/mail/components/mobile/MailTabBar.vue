@@ -1,9 +1,4 @@
 <template>
-  <!-- Mail's own bottom bar on a phone, where Mail is an app of its own (ticket 047): the
-       folder you are in, Search, and your profile. No other apps here: each is its own.
-       Profile is Mail's own page: the accounts to switch between, the settings, and Log Out.
-       Compose is the round button over the island. It gives the bottom over to the selection bar
-       while mail is selected. -->
   <PhoneTabBar
     :label="__('Mail')"
     :tabs
@@ -61,12 +56,9 @@ const onProfile = computed(() => route.name === 'mail-profile')
 const inFolder = computed(() => !searching.value && !onProfile.value)
 const openProfile = () =>
   void router.push({ name: 'mail-profile', params: { accountId: store.accountId } })
-// The Settings tab's page loads while Mail is idle, so the tab opens without waiting for its code.
-// The route loads the same module, so it is fetched once. A failed load is tried again on the tap.
 onMounted(() =>
   whenIdle(() => void import('@/apps/mail/pages/ProfileView.vue').catch(() => undefined), 3000),
 )
-// The folder the list shows: the tab takes its icon and name, as develop's did.
 const current = computed(() => {
   const param = route.params.mailbox
   if (!param || param === 'search') return undefined
@@ -74,7 +66,6 @@ const current = computed(() => {
   return store.mailboxes.data?.find((m) => m.id === id)
 })
 const starred = computed(() => route.params.mailbox === STARRED_FOLDER)
-// A folder merged across the accounts, by its slug.
 const unified = computed(() =>
   [UNIFIED_ROUTE, UNIFIED_THREAD_ROUTE].includes(String(route.name))
     ? String(route.params.folder)
@@ -91,8 +82,6 @@ const folderIcon = computed(() => {
   return current.value ? getIcon(current.value) : 'inbox'
 })
 
-// Tapped from a folder, it opens the folders; from anywhere else (Search, Profile), it goes back to
-// the Inbox: every account's, for a reader who chose All accounts and still has more than one.
 const openFolders = () => {
   if (current.value || unified.value || starred.value) return openAreaSidebar('mail')
   const accounts = store.userResource?.data?.accounts?.length ?? 0

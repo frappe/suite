@@ -2,9 +2,6 @@
   <Dialog v-model:open="cfDialog.open" title="Conditional formatting" size="sm">
     <template #default>
       <div class="sn-form-stack">
-        <!-- Existing rules — click to edit, ✕ to delete. Only shown when
-         the active sheet has any rules; otherwise we jump straight to
-         the editor for the new rule. -->
         <div v-if="cfRulesForSheet.length" class="sn-cf-rule-list">
           <div class="sn-cf-rule-list-title">Rules on this sheet</div>
           <div
@@ -35,7 +32,6 @@
           :options="CF_KIND_OPTIONS"
         />
 
-        <!-- Classic single-colour rule (the original feature). -->
         <template v-if="cfDialog.kind === 'classic'">
           <FormControl
             v-model="cfDialog.condType"
@@ -106,7 +102,6 @@
           </div>
         </template>
 
-        <!-- Colour scale: 2- or 3-stop gradient mapped across the range's min/max. -->
         <template v-else-if="cfDialog.kind === 'color-scale'">
           <FormControl
             v-model="cfDialog.scaleVariant"
@@ -152,7 +147,6 @@
           <span class="sn-cf-fmt-label">Apply to range: {{ cfRangeLabel }}</span>
         </template>
 
-        <!-- Data bars: horizontal bar inside each cell, proportional to value. -->
         <template v-else-if="cfDialog.kind === 'data-bar'">
           <div class="sn-cf-stop">
             <span>Bar colour</span>
@@ -173,7 +167,6 @@
           <span class="sn-cf-fmt-label">Apply to range: {{ cfRangeLabel }}</span>
         </template>
 
-        <!-- Icon sets: small icons at the start of each cell based on bucket. -->
         <template v-else-if="cfDialog.kind === 'icon-set'">
           <FormControl
             v-model="cfDialog.iconSet"
@@ -204,11 +197,6 @@ import { computed, reactive } from 'vue'
 import { colLabel } from '../../utils/cells.js'
 import ColorPicker from './ColorPicker.vue'
 
-// The conditional-formatting dialog: the rule list for the open sheet and
-// the editor for one rule. The editor opens it with open(ruleId, selection).
-// Every change to the rules is bracketed by `before-change` and `changed`, so
-// the editor can record an undo step on each side.
-/** A 0-based cell rect. */
 interface CfRange {
   r0: number
   c0: number
@@ -216,7 +204,6 @@ interface CfRange {
   c1: number
 }
 
-/** A rule as `engine/cond-format.js` stores it. */
 interface CfRule {
   id: number
   range: CfRange
@@ -228,7 +215,6 @@ interface CfRule {
   icons?: { set?: string }
 }
 
-/** The part of the conditional-format engine the dialog uses. */
 interface CondFormatEngine {
   getRules(sheet: string): CfRule[]
   addRule(rule: Omit<CfRule, 'id'>, sheet: string): unknown
@@ -240,7 +226,6 @@ const props = withDefaults(
   defineProps<{
     condFormat: CondFormatEngine
     currentSheet?: string
-    // Ticks on every canvas render; the rule list re-reads on it.
     renderVersion?: number
   }>(),
   { currentSheet: '', renderVersion: 0 },
@@ -249,8 +234,7 @@ const emit = defineEmits<{ 'before-change': []; changed: [] }>()
 
 const cfDialog = reactive({
   open: false,
-  // SAFETY: The empty default is a member of the numeric-id-or-null state;
-  // widening it lets subsequent typed edits select a rule id.
+  // SAFETY: The empty default is a member of the numeric-id-or-null state; widening it lets subsequent typed edits select a rule id.
   editId: null as number | null,
   range: {
     r0: 0,
@@ -258,15 +242,12 @@ const cfDialog = reactive({
     r1: 0,
     c1: 0,
   },
-  // 'classic' = one-off condition (the original feature).
-  // 'color-scale' / 'data-bar' / 'icon-set' = range-scoped scales.
   kind: 'classic',
   condType: 'gt',
   condValue: '',
   condValue2: '',
   fmtColor: '',
   fmtBg: '',
-  // Scale-rule state (read only when `kind` is non-classic).
   scaleVariant: '2color',
   scaleMin: '#FFFFFF',
   scaleMid: '#FFEB3B',
@@ -368,16 +349,10 @@ const cfRangeLabel = computed(() => {
   return `${colLabel(c0)}${r0 + 1}:${colLabel(c1)}${r1 + 1}`
 })
 
-// `<input type="color">` rejects anything that isn't a literal #rrggbb.
-// Old rules may have been saved with CSS-var values back when the dialog
-// defaulted to `var(--surface-red-1)`; coerce those to '' so the input
-// falls back to its default rather than throwing a DOMException.
 function _coerceHex(v: unknown): string {
   if (typeof v !== 'string') return ''
   return /^#[0-9a-fA-F]{6}$/.test(v) ? v : ''
 }
-// Opens the dialog for a new rule on `selection` (existingId null), or to
-// edit the rule `existingId`. A click in the rule list keeps the range.
 function openRule(existingId: number | null, selection: CfRange | null = cfDialog.range) {
   const sel = selection || {
     r0: 0,
@@ -394,8 +369,6 @@ function openRule(existingId: number | null, selection: CfRange | null = cfDialo
   cfDialog.condValue = ''
   cfDialog.condValue2 = ''
   cfDialog.fmtColor = ''
-  // `<input type="color">` rejects CSS-var values — it requires a literal
-  // #rrggbb. Use the resolved hex for --surface-red-1 instead.
   cfDialog.fmtBg = '#FEE2E2'
   cfDialog.scaleVariant = '2color'
   cfDialog.scaleMin = '#FFFFFF'
@@ -404,8 +377,6 @@ function openRule(existingId: number | null, selection: CfRange | null = cfDialo
   cfDialog.barColor = '#0E7490'
   cfDialog.iconSet = 'arrows3'
 
-  // If we're editing an existing rule, hydrate the dialog state from it so
-  // the user sees their previous selections instead of the blank defaults.
   if (existingId !== null) {
     const existing = props.condFormat.getRules(props.currentSheet).find((r) => r.id === existingId)
     if (existing) {
@@ -479,7 +450,6 @@ function _buildCfRule() {
       },
     }
   }
-  // Classic single-colour rule.
   const format: NonNullable<CfRule['format']> = {}
   if (cfDialog.fmtColor) format.color = cfDialog.fmtColor
   if (cfDialog.fmtBg && cfDialog.fmtBg !== '#ffffff') format.backgroundColor = cfDialog.fmtBg
@@ -506,15 +476,12 @@ function deleteCfRule() {
   emit('changed')
 }
 
-// Inline delete from the "existing rules" list — no need to open the dialog
-// in edit mode first. Same history bracketing as deleteCfRule.
 function deleteCfRuleById(id: number) {
   emit('before-change')
   props.condFormat.removeRule(id, props.currentSheet)
   emit('changed')
 }
 
-// Pretty label for the rule list. Mirrors CF_KIND_OPTIONS / CF_COND_OPTIONS.
 function cfRuleLabel(rule: CfRule): string {
   const r = rule.range
   const range = `${colLabel(r.c0)}${r.r0 + 1}:${colLabel(r.c1)}${r.r1 + 1}`
@@ -532,16 +499,13 @@ function cfRuleLabel(rule: CfRule): string {
   return `${range} · ${summary}`
 }
 
-// Existing rules for the active sheet.
 const cfRulesForSheet = computed(() => {
-  // Touch renderVersion so the list re-evaluates when rules are mutated.
   void props.renderVersion
   return props.condFormat.getRules(props.currentSheet)
 })
 </script>
 
 <style scoped>
-/* Colour-picker trigger buttons, as in the toolbar (SheetEditor.css). */
 .sn-swatch-btn {
   position: relative;
   height: 28px;
@@ -578,7 +542,6 @@ const cfRulesForSheet = computed(() => {
   border: 1px solid var(--outline-gray-2);
 }
 
-/* Conditional format dialog rows */
 .sn-form-stack {
   display: flex;
   flex-direction: column;
@@ -602,7 +565,6 @@ const cfRulesForSheet = computed(() => {
   line-height: 1.4;
 }
 
-/* Colour-scale stop pickers + gradient preview strip */
 .sn-cf-scale {
   display: flex;
   gap: 12px;
@@ -630,7 +592,6 @@ const cfRulesForSheet = computed(() => {
   border: 1px solid var(--outline-gray-2);
 }
 
-/* Data-bar preview rows — three bars at sample widths so users can sanity-check the colour. */
 .sn-cf-bar-preview {
   display: flex;
   flex-direction: column;
@@ -651,7 +612,6 @@ const cfRulesForSheet = computed(() => {
   opacity: 0.55;
 }
 
-/* Existing-rules list at the top of the CF dialog. */
 .sn-cf-rule-list {
   display: flex;
   flex-direction: column;

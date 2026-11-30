@@ -10,29 +10,23 @@ import PreviewFallback from './PreviewFallback.vue'
 import { loadTextContent, TEXT_PREVIEW_LIMIT, type TextContent } from './textContent'
 
 const props = defineProps<{
-  /** Where the file's bytes are. */
   src: string
-  /** The link that saves the file, offered when the text cannot be shown. */
   download: string
   size: number
   language: TextLanguage
   title: string
-  /** Shows a Markdown file rendered, not as its source. */
   rendered?: boolean
 }>()
 
 const content = ref<TextContent | null>(null)
-/** The indicator shows only when loading takes a while, so a quick load does not flash it. */
 const slow = refDebounced(
   computed(() => content.value === null),
   300,
 )
-/** The rendered Markdown, cleaned. Set only while `rendered`. */
 const html = ref<string | null>(null)
 const host = ref<HTMLElement | null>(null)
 let view: CodeView | null = null
 let controller: AbortController | null = null
-/** Counts each `show`, so a slower earlier one never replaces what a later one shows. */
 let showing = 0
 
 const LIMIT_MB = TEXT_PREVIEW_LIMIT / 1024 / 1024
@@ -50,7 +44,6 @@ async function load() {
   if (!own.signal.aborted) content.value = loaded
 }
 
-/** Shows the loaded text as source in the editor, or as rendered Markdown. */
 async function show() {
   const own = ++showing
   view?.destroy()
@@ -58,14 +51,12 @@ async function show() {
   html.value = null
   const loaded = content.value
   if (loaded?.status !== 'ready') return
-  // The renderer and the editor load only when a file needs them.
   if (props.rendered) {
     const { renderMarkdown } = await import('./markdown')
     if (own === showing) html.value = renderMarkdown(loaded.text)
     return
   }
   const { mountCodeView } = await import('./codeView')
-  // Wait for the host element, which renders once the content is ready.
   await nextTick()
   if (own !== showing || !host.value) return
   const mounted = await mountCodeView(host.value, {
@@ -86,10 +77,6 @@ onBeforeUnmount(() => {
   view?.destroy()
 })
 
-/**
- * A link to a place in the file scrolls to its heading. The browser's own jump
- * would put the heading's id in the address, which the app's router reads.
- */
 async function openPlace(event: MouseEvent) {
   const link = event.target instanceof Element ? event.target.closest("a[href^='#']") : null
   const article = event.currentTarget
@@ -99,9 +86,6 @@ async function openPlace(event: MouseEvent) {
   placeFor(article, link.getAttribute('href') ?? '')?.scrollIntoView({ block: 'start' })
 }
 
-// The browser's find sees only the lines on screen, so Cmd+F opens the
-// editor's own find bar, which searches the whole file. It leaves the key
-// alone when something else, such as the title field, has focus.
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if (!view || view.hasFocus() || event.defaultPrevented) return
   if (
@@ -119,11 +103,6 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 
 <template>
   <div v-if="content?.status === 'ready' && rendered" class="min-h-0 flex-1 overflow-auto">
-    <!--
-      `renderMarkdown` cleans the HTML: no script, event handler or raw HTML from the file.
-      `prose-v3` gives paragraphs no margin, because the editor spaces them with
-      empty paragraphs. Markdown has none, so paragraphs in a row get a gap.
-    -->
     <article
       v-if="html !== null"
       class="prose prose-v3 mx-auto max-w-3xl px-5 py-6 sm:px-8 sm:py-10 [&_p+p]:mt-[0.75em]"

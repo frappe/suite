@@ -27,7 +27,6 @@
               <span class="w-20 shrink-0 text-center">{{ __('Enabled') }}</span>
               <span class="w-8 shrink-0" />
             </div>
-            <!-- An address row with its display name beneath is two lines tall. -->
             <DashboardRowsSkeleton
               :rows="1"
               row-class="flex h-[3.875rem] items-center border-b px-5 last:border-b-0"
@@ -60,7 +59,6 @@
       </DashboardDetailHeader>
 
       <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <!-- The description is already under the title in the header. -->
         <DashboardCard :title="__('General information')">
           <div>
             <InformationField
@@ -71,7 +69,6 @@
           </div>
         </DashboardCard>
 
-        <!-- Quota Usage -->
         <DashboardCard :title="__('Mail storage usage')">
           <p class="p-5 text-base text-ink-gray-7">
             {{
@@ -84,7 +81,6 @@
           </p>
         </DashboardCard>
 
-        <!-- Email Addresses -->
         <DashboardCard
           :title="__('Email addresses')"
           :button-label="__('Add')"
@@ -110,7 +106,6 @@
                   :disabled="!entry.is_primary"
                 >
                   <div class="flex w-full items-center">
-                    <!-- The address gets the whole width; its display name sits beneath. -->
                     <span class="min-w-0 flex-1">
                       <span class="block truncate">{{ entry.email }}</span>
                       <span v-if="entry.description" class="text-ink-gray-5 block truncate text-sm">
@@ -146,7 +141,6 @@
           </div>
         </DashboardCard>
 
-        <!-- Members -->
         <DashboardCard
           :title="__('Members')"
           :button-label="__('Add')"
@@ -271,7 +265,6 @@ const showAddEmail = ref(false)
 const showAddMembers = ref(false)
 const memberSearch = ref('')
 
-// Named `member` so the quota/card markup mirrors AccountView.vue one-to-one.
 const deleting = ref(false)
 const member = useQuery(api.mail.admin.groups.get, () => ({
   group_id: groupId,
@@ -281,8 +274,6 @@ usePageMeta(() => appPageMeta((member.data as GroupData | undefined)?.email || g
 watch(
   () => member.error,
   (error) => {
-    // Once a delete is under way, the refetch of the record it removed fails with "not found";
-    // that is the delete working, not an error to show over its own toast.
     if (!error || deleting.value) return
     raiseError(error)
     router.replace({

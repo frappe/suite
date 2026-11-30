@@ -34,7 +34,6 @@ const event = (overrides: Partial<BusyCandidate> = {}): BusyCandidate & { title:
   ...overrides,
 })
 
-// 14:00–15:00 on 24 November, where the writer is.
 const span = formSpan(
   { startDate: '2026-11-24', startTime: '14:00', endDate: '2026-11-24', endTime: '15:00' },
   ZONE,
@@ -53,10 +52,8 @@ describe('ownConflicts', () => {
   })
 
   it('reads a timed event in its own zone', () => {
-    // 10:00 in Vienna is 14:30 in Kolkata in November.
     const vienna = event({ start: '2026-11-24T10:00:00', time_zone: 'Europe/Vienna' })
     expect(conflicts([vienna])).toEqual([vienna])
-    // 08:00 in Vienna is 12:30 in Kolkata: over before the writer's time starts.
     expect(
       conflicts([event({ start: '2026-11-24T08:00:00', time_zone: 'Europe/Vienna' })]),
     ).toEqual([])
@@ -77,7 +74,6 @@ describe('ownConflicts', () => {
         event({
           participants: [{ email: `mailto:${ME.toUpperCase()}`, participation_status: 'DECLINED' }],
         }),
-        // Someone else's calendar shared with the writer, and the site's own holiday calendar.
         event({ account: 'a2', calendars: [{ calendar: 'a2|cal' }] }),
         event({ account: 'external', calendars: [{ calendar: 'external|holidays' }] }),
         event({ calendars: [{ calendar: 'a1|quiet' }] }),

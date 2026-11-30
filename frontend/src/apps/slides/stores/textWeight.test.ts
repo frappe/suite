@@ -6,7 +6,6 @@ vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' 
 
 const { extensions, oldBodyHTML } = await import('./tiptapSetup')
 
-// What HTML coming in, pasted or converted, saves as
 function marksOf(html: string) {
   const [paragraph] = generateJSON(html, extensions).content
   return paragraph.content[0].marks ?? []

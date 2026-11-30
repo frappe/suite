@@ -16,7 +16,6 @@ from suite.tests.utils import ensure_user
 class TestCollabSelfTest(IntegrationTestCase):
     def setUp(self):
         super().setUp()
-        # The self-test commits its record, so the site's own last result is put back afterwards
         fields = ("self_test_at", "self_test_passed", "self_test_report")
         previous_settings: dict[str, object] = {}
         for field in fields:
@@ -58,7 +57,6 @@ class TestCollabSelfTest(IntegrationTestCase):
     def test_a_job_run_in_the_site_process_is_recorded_as_not_forked(self):
         job = Job.create(selftest.self_test, connection=get_redis_conn())
 
-        # As Pilot's lite runner runs jobs: no fork, no no-fork switch, a horse's id left in the environment
         with patch.dict(os.environ, RQ_JOB_ID="an-earlier-job"):
             os.environ.pop("FRAPPE_BACKGROUND_WORKERS_NOFORK", None)
             job.perform()

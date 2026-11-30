@@ -42,15 +42,12 @@ const REFUSED = 'refused'
 
 const offlineCopyProgress = ref({ running: false, done: 0, total: 0, failed: [] })
 
-// a save or a visit's refresh: { id, node, controller, previous, done, settle }
 let run = null
 
-// nodes refused since their last save; nothing more is stored for them
 const forgotten = new Set()
 
 const recordKey = (id) => `${RECORD_PREFIX}${id}`
 
-// the record is the ledger: every key in `slides-pinned` is listed by a record
 const readRecord = (id) => {
   try {
     const record = JSON.parse(localStorage.getItem(recordKey(id)))
@@ -80,7 +77,6 @@ const readAllRecords = () => {
   return records
 }
 
-// the pictures; every other key is the start-up copy, which a visit replaces whole
 function isMediaKey(key) {
   return canonicalMediaKey(key) === key
 }
@@ -89,7 +85,6 @@ function startupKeys(record) {
   return record?.keys.filter((key) => !isMediaKey(key)) ?? []
 }
 
-// keys no copy other than `id` lists
 const unsharedKeys = (id, keys) => {
   const records = readAllRecords()
   delete records[id]
@@ -97,7 +92,6 @@ const unsharedKeys = (id, keys) => {
   return keys.filter((key) => !shared.has(key))
 }
 
-// one entry per canonical key
 const getMediaTargets = () => {
   const targets = new Map()
   for (const { slideIndex, src } of collectMediaSources(slides.value)) {
@@ -119,7 +113,6 @@ function hasRefusedMedia() {
   return mediaNodeIds().some(isMediaRefused)
 }
 
-// one entry per node Drive never signed
 function unsignedSources(ids) {
   const sources = new Map()
   for (const source of collectMediaSources(slides.value)) {
@@ -135,7 +128,6 @@ const openPinnedCache = () => caches.open(PINNED_CACHE_NAME)
 
 const isMediaResponse = (response) => response.status === 200 && isMediaContentType(response)
 
-// a server error is as transient as a dropped connection
 const fetchWithRetries = async (url, signal) => {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -150,7 +142,6 @@ const fetchWithRetries = async (url, signal) => {
   }
 }
 
-// the body streams into the cache, never into memory
 const pinTarget = async (cache, target, signal) => {
   const response = await fetchWithRetries(target.url, signal)
   if (!isMediaResponse(response)) {
@@ -161,7 +152,6 @@ const pinTarget = async (cache, target, signal) => {
   return { ok: true }
 }
 
-// the status a picture failed with, or null once it is stored and listed
 async function storeTarget(cache, id, record, target, signal) {
   const result = await pinTarget(cache, target, signal).catch(async (err) => {
     await clearVisitedOnQuota(err)
@@ -189,17 +179,14 @@ function getLoadOptions() {
   return { readonly: viewOnly.value, composite: !!presentationDoc.value?.is_composite }
 }
 
-// what opening /d/<node> offline reads, under the keys the worker looks them up by
 async function fetchStartup(node, id, pinned, loadOptions, signal) {
   const shell = await fetchShell(node, signal)
   const html = await shell.clone().text()
   const assets = [...new Set([...entryAssets(html), ...loadedAssets()])]
-  // content-hashed, so a pinned asset is already current
   const kept = assets.filter((asset) => pinned.has(asset))
   const requests = [
     ...startupUrls(node, id, loadOptions).map((url) => [url, 'api']),
     ...assets.flatMap((asset) => (!pinned.has(asset) ? [[asset, 'asset']] : [])),
-    // stable names, so a pinned one may be old; offline, text would draw in a fallback without them
     ...bundledFontFiles.map((font) => [font, 'asset']),
   ]
   const { responses, missing } = await fetchAllCacheable(requests, signal)
@@ -218,7 +205,6 @@ function deleteUnshared(cache, id, keys) {
   return Promise.all(unsharedKeys(id, keys).map((key) => cache.delete(key)))
 }
 
-// a pin comes before any visited copy
 async function clearVisitedOnQuota(err) {
   if (!isOutOfSpace(err)) {
     throw err
@@ -242,13 +228,11 @@ async function firstFailedPut(cache, entries) {
   return (await Promise.allSettled(puts)).find((put) => put.status === 'rejected')
 }
 
-// the puts land before the record lists them, so a failed put leaves the old record whole
 async function putStartup(cache, id, record, startup, previous, signal) {
   if (signal.aborted) {
     return
   }
 
-  // the shell goes last, so a failed put never leaves it naming assets the rollback deletes
   const shellKey = `/d/${record.node}`
   const others = [...startup.responses].filter(([key]) => key !== shellKey)
   const failure =
@@ -263,7 +247,6 @@ async function putStartup(cache, id, record, startup, previous, signal) {
     throw failure.reason
   }
 
-  // a run stopped by an unpin finds its record gone, even once a re-pin has cleared the tombstone
   if (forgotten.has(record.node) || (signal.aborted && !readRecord(id))) {
     await deleteUnshared(cache, id, startup.keys)
     return
@@ -283,8 +266,6 @@ async function pinnedPaths(cache) {
 
 function orphanKeys(id) {
   const record = readRecord(id)
-  // a picture with no signed url has no key, so its bytes would pass for orphans, and
-  // refused may only mean an expired session; the next open tries again
   if (!record || id !== presentationId.value || !mediaNodeIds().every(isMediaReady)) {
     return []
   }
@@ -296,8 +277,6 @@ function orphanKeys(id) {
   )
 }
 
-// the worker serves the pinned document first, so it must stop naming the bytes before they go;
-// the deletes hold the run slot, so no save or visit writes back a list read before them
 async function pruneOfflineCopy(id) {
   if (!readRecord(id)) {
     return
@@ -336,7 +315,6 @@ async function pruneOfflineCopy(id) {
   }
 }
 
-// a save and a visit's refresh share one slot; a later run stops the one before and waits for it
 function claimRun(id, node) {
   run?.controller.abort()
   let settle
@@ -357,7 +335,6 @@ function releaseRun(current) {
 const saveOfflineCopy = async (id) => {
   if (offlineCopyProgress.value.running) return null
   const node = presentationDoc.value?.node
-  // read now, as leaving during the run blanks what they come from
   const loadOptions = getLoadOptions()
   forgotten.delete(node)
   const current = claimRun(id, node)
@@ -373,10 +350,8 @@ const saveOfflineCopy = async (id) => {
       return { ok: false, uncontrolled: true, registered }
     }
     await warmAssets()
-    // a node-id picture has no url until Drive signs it
     const unsigned = unsignedSources(await mediaSettled(mediaNodeIds(), signal))
     const refused = unsignedSources(mediaNodeIds().filter(isMediaRefused))
-    // the slides on screen may now be another presentation's
     if (signal.aborted || presentationDoc.value?.node !== node) {
       return null
     }
@@ -397,7 +372,6 @@ const saveOfflineCopy = async (id) => {
 
     const previous = startupKeys(readRecord(id))
     const media = targets.map((target) => target.key).filter((key) => pinned.has(key))
-    // only an open deletes, so what the presentation no longer shows stays listed until then
     const held = readRecord(id)?.keys.filter(isMediaKey) ?? []
     const record = { node, keys: [...new Set([...startup.keys, ...media, ...held])] }
     await putStartup(cache, id, record, startup, previous, signal)
@@ -422,7 +396,6 @@ const saveOfflineCopy = async (id) => {
         }
 
         if (isOutOfSpace(err)) {
-          // every later put fails the same way
           recordFailure(progress, target, QUOTA)
           controller.abort(QUOTA)
           return
@@ -433,7 +406,6 @@ const saveOfflineCopy = async (id) => {
       progress.done += 1
     })
 
-    // the ledger is current, so a cancelled run needs no report
     if (signal.aborted && signal.reason !== QUOTA) return null
 
     const count = targets.length + unsigned.length + refused.length
@@ -466,7 +438,6 @@ function forget(node) {
   }
 }
 
-// the record outlives the bytes it lists
 const removeOfflineCopy = async (id) => {
   const record = readRecord(id)
   const node = record?.node ?? (run?.id === id && run.node)
@@ -486,8 +457,6 @@ async function holdsRows(cache, key) {
   return Array.isArray(body?.message?.slides)
 }
 
-// Q18′: a copy saved before the presentation went live would open its rows offline in place of the room;
-// the owner's refresh replaces them, and anyone else's copy goes
 async function removeRowedOfflineCopy(id) {
   if (!readRecord(id)) {
     return
@@ -498,7 +467,6 @@ async function removeRowedOfflineCopy(id) {
   }
 }
 
-// every copy of the node, found by the node because a refused open never learns the docname
 async function removeNodeOfflineCopy(node) {
   forget(node)
   await forgetVisitedNode(node)
@@ -510,10 +478,8 @@ async function removeNodeOfflineCopy(node) {
   }
 }
 
-// the media ids each presentation's start-up copy was last refreshed with
 const refreshed = new Map()
 
-// a picture added since then has no row in the media list that copy holds
 function needsRefresh(id) {
   const known = refreshed.get(id)
   return !known || mediaNodeIds().some((nodeId) => !known.has(nodeId))
@@ -528,7 +494,6 @@ async function refreshStartup(id, record, loadOptions, signal) {
   await putStartup(cache, id, { ...record, keys }, startup, startupKeys(record), signal)
 }
 
-// an online visit replaces the start-up copy, so after a deploy it holds the new build
 async function warmOfflineCopyAssets(id) {
   const record = readRecord(id)
   if (!record?.node || !navigator.onLine || !needsRefresh(id)) return
@@ -552,24 +517,19 @@ async function warmOfflineCopyAssets(id) {
   }
 }
 
-// the ledger says what is pinned; the cache is only walked when a copy is saved
 const getOfflineStatus = (id) => {
   if (id !== presentationId.value) return 'none'
   const record = readRecord(id)
   if (!record) return 'none'
 
-  // the surface loads a composite from its group reads, and a copy holds none of them
   if (presentationDoc.value?.is_composite) {
     return 'unusable'
   }
 
-  // offline, no row means the list this copy holds predates the picture; online it
-  // means Drive won't give it to this user as of this read, so no update could add it
   if (!navigator.onLine && hasRefusedMedia()) {
     return 'outdated'
   }
 
-  // with no key for this picture, nothing shows the copy holds it
   if (mediaNodeIds().some(isMediaUnanswered)) {
     return 'outdated'
   }
@@ -589,7 +549,6 @@ function refreshOfflineStatus(id) {
     return
   }
 
-  // a picture still loading has no key yet, so the answer above left it out
   stopFollowingMedia = onMediaStatusChange(mediaNodeIds(), () => {
     if (id === presentationId.value) {
       offlineCopyStatus.value = getOfflineStatus(id)

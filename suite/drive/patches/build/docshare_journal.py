@@ -33,9 +33,6 @@ from tempfile import mkstemp
 
 JOURNAL_VERSION = 1
 
-# Every `DocShare` column a `§14.11` rollback has to put back. `name` is the
-# primary key, the five rights and `everyone` are the decision, and the four
-# standard stamps are what makes the restored row the row that was there.
 DOCSHARE_COLUMNS = (
     "name",
     "share_doctype",
@@ -211,8 +208,6 @@ class DocSharePreimageJournal:
                 file.flush()
                 os.fsync(file.fileno())
             try:
-                # A hard link publishes the complete file atomically. Unlike
-                # os.replace, it cannot overwrite a concurrent record.
                 os.link(temp, path)
             except FileExistsError:
                 return self._reuse_existing(path, preimage)
@@ -241,9 +236,6 @@ class DocSharePreimageJournal:
         return tuple(record.columns() for record in self.preimages())
 
     def _directory(self, name: str) -> Path:
-        # Sharded on the record name, so a site with two hundred thousand
-        # shared documents does not put two hundred thousand files in one
-        # directory and make every append pay for the listing.
         return self.root / name_hash(name)[:2]
 
     def _ensure_directory(self, directory: Path) -> None:
@@ -262,8 +254,6 @@ class DocSharePreimageJournal:
             raise JournalConflictError(
                 f"DocShare {expected.name} already has a preimage holding different columns"
             )
-        # A prior run can stop after publication but before the directory
-        # fsync. Repeat both barriers before the caller deletes the row.
         _sync_file(path)
         _sync_directory(path.parent)
         return actual

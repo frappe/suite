@@ -65,13 +65,10 @@ class BoundaryCase(UnitTestCase):
     def setUp(self):
         frappe.local.response_headers = {}
         frappe.local.message_log = []
-        # The parsed request body. A handler reads it only to tell an omitted
-        # key from an explicit JSON null.
         frappe.local.form_dict = frappe._dict()
         self.principals = patch.object(routes, "_principals", return_value=SOMEONE)
         self.principals.start()
         self.addCleanup(self.principals.stop)
-        # Shapes name people. The `User` lookup is not what these tests prove.
         self.people = patch.object(routes.shapes, "people", side_effect=fake_people)
         self.people.start()
         self.addCleanup(self.people.stop)
@@ -99,9 +96,6 @@ class TestRefusalMapping(BoundaryCase):
                 self.assertEqual(str(caught.exception), "refused")
 
     def test_a_refusal_carries_a_message_the_envelope_can_publish(self):
-        # `report_error` copies a message onto the error body only when
-        # `msgprint` stamped an id onto the exception. A bare `raise` in a
-        # workflow does not, which is why the boundary throws it again.
         with patch.object(routes.node_core, "get", side_effect=DriveNotFound("gone")):
             with self.assertRaises(DriveNotFound) as caught:
                 routes.node_get(node="n1")
@@ -115,8 +109,6 @@ class TestRefusalMapping(BoundaryCase):
         )
 
     def test_a_plain_validation_error_becomes_a_bad_request(self):
-        # The framework scores a bare ValidationError 417. §11.6 has one code
-        # for a malformed request, and it is DriveError at 400.
         with patch.object(routes.node_core, "get", side_effect=frappe.ValidationError("bad")):
             with self.assertRaises(DriveError) as caught:
                 routes.node_get(node="n1")
@@ -145,7 +137,6 @@ class TestRefusalMapping(BoundaryCase):
         self.assertEqual(frappe.local.response_headers["WWW-Authenticate"], 'DriveLink realm="drive"')
 
     def test_an_unrefused_error_is_not_flattened_into_a_drive_error(self):
-        # A defect must abort the request, not be reported as a client fault.
         with patch.object(routes.node_core, "get", side_effect=KeyError("boom")):
             with self.assertRaises(KeyError):
                 routes.node_get(node="n1")
@@ -200,9 +191,6 @@ class TestBatchIsolation(BoundaryCase):
         self.assertEqual(self.db.release_savepoint.call_count, 0)
 
     def test_the_rollback_names_the_failing_node_s_own_savepoint(self):
-        # A bare `frappe.db.rollback()` here would undo every node in the
-        # batch, which is the one thing §11.5 forbids. Counting calls does not
-        # tell the two apart; naming the savepoint does.
         outcomes = {"a": None, "b": DriveForbidden("no")}
 
         def update(_principals, node, **_kwargs):
@@ -300,9 +288,6 @@ class TestPageEnvelope(BoundaryCase):
         self.assertEqual(listed.call_args.kwargs["listing_types"], ("folder", "pdf"))
 
     def test_a_cursor_seeking_past_the_bound_is_a_bad_request_not_a_query(self):
-        # MariaDB parses OFFSET as an unsigned bigint and fails the statement
-        # on a larger literal, which is a 500 with a traceback rather than one
-        # of §11.6's classes.
         forged = node_core.encode_cursor(node_core.MAX_PAGE_OFFSET + 1)
         with self.assertRaises(frappe.ValidationError):
             node_core.decode_cursor(forged)
@@ -352,9 +337,6 @@ class TestViewProjection(BoundaryCase):
     VIEWS = ("SHARED_SQL", "TRASH_SQL", "TEMPLATES_SQL", "SEARCH_SQL")
 
     def test_every_node_view_selects_every_base_field(self):
-        # A view that selected a subset published a node whose `state`, `url`,
-        # or `creation` was silently null, because `node_shape` reads each key
-        # with `.get`.
         for name in self.VIEWS:
             statement = getattr(node_core, name)
             for field in node_core.NODE_FIELD_NAMES:
@@ -372,14 +354,11 @@ class TestSubjectPrincipals(BoundaryCase):
     """§4.4 and §6.5: who `?principal=` names, and what they hold."""
 
     def test_every_open_spelling_also_holds_public(self):
-        # §6.5: every session holds `$PUBLIC`, Guest included. Withholding it
-        # would report "no access" for a group that reads a published ancestor.
         for principal in ("$GENERAL", "$GROUP:Sales", "$LINK:" + "a" * 22, "$PUBLIC"):
             with self.subTest(principal=principal):
                 self.assertIn("$PUBLIC", framework.principals_for_principal(principal).open)
 
     def test_a_link_subject_carries_no_unlock_ticket(self):
-        # §4.8: a password link explains as locked, like every other surface.
         subject = framework.principals_for_principal("$LINK:" + "a" * 22)
         self.assertEqual(subject.link_tickets, ())
         self.assertEqual(subject.own, ())
@@ -390,8 +369,6 @@ class TestSubjectPrincipals(BoundaryCase):
                 self.assertEqual(framework.principals_for_principal(principal).own, (principal,))
 
     def test_a_spelling_no_grant_can_hold_is_refused(self):
-        # `grant` takes an address, so a User docname that is not one - and an
-        # invented `$` word - name nobody a grant row could ever mention.
         for principal in ("Administrator", "Guest", "$WHAT", "$", "not an address", "", "  "):
             with self.subTest(principal=principal):
                 with self.assertRaises(frappe.ValidationError):
@@ -402,8 +379,6 @@ class TestShareLinkPage(BoundaryCase):
     """§6.2: `/l/<token>` answers which node, never whether."""
 
     def context_for(self, token, **patched):
-        # `node_url` is stubbed, so no case reads a node row. `test_drive_link`
-        # covers the address per kind.
         frappe.local.form_dict = frappe._dict({"token": token})
         frappe.flags.redirect_location = None
         with (
@@ -519,16 +494,11 @@ class TestContentAnswer(BoundaryCase):
                 routes.node_get_content(node="n1")
 
     def test_a_title_wsgi_cannot_encode_is_carried_in_filename_star(self):
-        # A WSGI header is latin-1. Werkzeug quotes a filename but does not
-        # encode one, so a Cyrillic title kills the response after the status
-        # line unless RFC 5987 carries it.
         names = routes._disposition_names("Отчёт.html")
         self.assertEqual(names["filename*"], "UTF-8''%D0%9E%D1%82%D1%87%D1%91%D1%82.html")
         names["filename"].encode("latin-1")
 
     def test_a_title_holding_a_newline_never_reaches_a_header(self):
-        # Werkzeug raises ValueError on a header newline, and ValueError is not
-        # a frappe.ValidationError, so it would escape the §11.6 mapping.
         self.assertEqual(routes._disposition_names("a\nb.html"), {"filename": "ab.html"})
 
     def test_a_title_with_nothing_printable_still_names_the_download(self):
@@ -571,7 +541,6 @@ class TestDownloadRoutes(BoundaryCase):
         self.assertEqual(answer.get_data(), b"zip")
 
     def test_a_refused_zip_answers_a_page_that_says_why(self):
-        # A browser opens this URL itself, so a JSON envelope would replace the app.
         refusal = DriveNotFound("This download has expired. Download the items again.")
         navigation = Request(EnvironBuilder(path="/api/suite/drive/downloads/d1/content").get_environ())
         with local_attribute("request", navigation):
@@ -649,9 +618,6 @@ class TestChunkBody(BoundaryCase):
         self.assertEqual(caught.exception.http_status_code, 400)
 
     def test_the_session_is_authorized_before_the_body_is_read(self):
-        # Python evaluates every argument first, so a body read written inline
-        # in the call to `upload_chunk` would buffer 16 MiB for a session that
-        # does not exist. The refusal has to arrive before the read.
         request = self.request_with(b"z" * 64)
         with patch.object(
             routes.upload_core, "authorize_chunk", side_effect=DriveNotFound("no such session")
@@ -663,7 +629,6 @@ class TestChunkBody(BoundaryCase):
         self.assertEqual(request.stream.read(4), b"zzzz")
 
     def test_the_coerced_offset_is_the_one_storage_is_given(self):
-        # `?offset=` is the only argument that says where the bytes land.
         self.request_with(b"payload")
         with patch.object(routes.upload_core, "authorize_chunk", return_value={"parent_node": "f1"}):
             with patch.object(routes.upload_core, "upload_chunk", return_value={}) as written:
@@ -685,7 +650,6 @@ class TestGrantRoutes(BoundaryCase):
         self.assertIsNone(workflow.call_args.kwargs["resolve_subject"])
         resolved.assert_not_called()
         self.assertEqual(set(answer), {"grants", "owner"})
-        # The owner and every user grant are published as people (B2).
         self.assertEqual(answer["owner"], person("o@example.com", None, None))
         self.assertEqual(answer["grants"][0]["person"], person("a@example.com", None, None))
 
@@ -700,10 +664,6 @@ class TestGrantRoutes(BoundaryCase):
         self.assertEqual(answer["explain"], {"role": 40, "source": "grant", "rows": []})
 
     def test_the_named_principal_is_not_resolved_before_the_workflow_gates_it(self):
-        # §11.2: MANAGE on the target is required before another principal is
-        # evaluated. `principals_for_principal` refuses an address that names
-        # no User, so resolving it at the boundary would answer a caller with
-        # no right to ask anything about this node - a user-directory oracle.
         with patch.object(routes.access, "grants_for", side_effect=DriveNotFound("gone")) as workflow:
             with patch.object(routes.framework, "principals_for_principal") as resolved:
                 with self.assertRaises(DriveNotFound):
@@ -717,8 +677,6 @@ class TestGrantRoutes(BoundaryCase):
         self.assertIsNone(workflow.call_args.kwargs["password"])
 
     def test_an_omitted_password_keeps_the_stored_one_and_null_clears_it(self):
-        # D20: §5.9 step 3 patches the password. Omitted keeps the hash, null
-        # and blank clear it, and a string sets it.
         with patch.object(routes.access, "grant", return_value={"name": "g1"}) as workflow:
             routes.node_put_grant(node="n1", principal="$LINK", role=20)
             self.assertIs(workflow.call_args.kwargs["password"], routes.access.KEEP)
@@ -729,8 +687,6 @@ class TestGrantRoutes(BoundaryCase):
             self.assertEqual(workflow.call_args.kwargs["password"], "secret")
 
     def test_a_grant_patch_addresses_the_row_and_reads_the_password_the_same_way(self):
-        # A5: an existing link is changed by its grant id. The three fields
-        # are read exactly as `PUT` reads them.
         with patch.object(routes.access, "update_grant", return_value={"name": "g1"}) as workflow:
             routes.grant_patch(grant="g1", role="20")
             self.assertEqual(workflow.call_args.args, ("g1", SOMEONE))
@@ -758,8 +714,6 @@ class TestGrantRoutes(BoundaryCase):
         workflow.assert_called_once_with("g1", SOMEONE)
 
     def test_a_link_token_in_a_grant_path_is_refused_before_any_workflow(self):
-        # The token is the credential. An address is what proxies and
-        # browsers log, so a link is only ever addressed by its grant id.
         with patch.object(routes.access, "grant") as write:
             with patch.object(routes.access, "revoke") as remove:
                 for handler, kwargs in (
@@ -785,16 +739,12 @@ class TestGrantRoutes(BoundaryCase):
             self.assertEqual(workflow.call_args.kwargs["send_to"], "c@example.com")
 
     def test_a_blank_role_is_refused_and_never_reaches_the_workflow_as_a_deny(self):
-        # `shapes.whole` reads "" as its default, and the default a role would
-        # take is 0, which is §5.10's explicit deny.
         with patch.object(routes.access, "grant") as workflow:
             with self.assertRaises(DriveError):
                 routes.node_put_grant(node="n1", principal="a@example.com", role="")
         workflow.assert_not_called()
 
     def test_a_published_grant_row_never_carries_the_stored_password(self):
-        # §11.2 publishes `has_password`, which says a password exists. The
-        # hash itself is what the link is unlocked against.
         row = {
             "name": "g1",
             "node": "n1",
@@ -816,16 +766,12 @@ class TestGrantRoutes(BoundaryCase):
         workflow.assert_not_called()
 
     def test_role_zero_reaches_the_workflow_as_zero_and_not_as_an_absent_role(self):
-        # §5.9: `role: 0` is the explicit deny, and it is the only way to
-        # write one. Treating it as absent would erase the gesture.
         with patch.object(routes.access, "grant", return_value={"name": "g1", "role": 0}) as workflow:
             routes.node_put_grant(node="n1", principal="b@example.com", role=0)
         self.assertEqual(workflow.call_args.args[:3], ("n1", "b@example.com", 0))
         self.assertIs(workflow.call_args.args[3], SOMEONE)
 
     def test_the_role_and_the_principal_are_forwarded_as_they_arrived(self):
-        # §11.3: the expiry arrives as RFC 3339 with its offset and reaches the
-        # workflow as the site-naive instant the column stores.
         with (
             patch("suite.drive._core.times.site_zone", return_value=ZoneInfo("Asia/Kolkata")),
             patch.object(routes.access, "grant", return_value={"name": "g1"}) as workflow,
@@ -871,8 +817,6 @@ class TestGrantRoutes(BoundaryCase):
         self.assertEqual(answer, {"count": 7})
 
     def test_a_delete_never_writes_a_deny(self):
-        # §5.10 keeps removal and denial apart. Only PUT with `role: 0` denies,
-        # so this route may not reach the grant workflow on either path.
         with patch.object(routes.access, "grant") as write:
             with patch.object(routes.access, "revoke"):
                 routes.node_delete_grant(node="n1", principal="$PUBLIC")
@@ -881,8 +825,6 @@ class TestGrantRoutes(BoundaryCase):
         write.assert_not_called()
 
     def test_rotation_addresses_the_grant_row_and_forwards_its_id(self):
-        # §5.11: the address is the `Drive Grant` id. Naming the old token
-        # would put the secret being replaced into the access log.
         rotated = {"name": "g1", "node": "n1", "principal": "$LINK:new", "url": "/l/new"}
         with patch.object(routes.access, "rotate_link", return_value=rotated) as workflow:
             answer = routes.grant_rotate(grant="g1")
@@ -897,8 +839,6 @@ class TestGrantRoutes(BoundaryCase):
         workflow.assert_not_called()
 
     def test_a_locked_out_token_keeps_its_own_class_and_status(self):
-        # §6.3 locks a token out for fifteen minutes after five wrong
-        # passwords. Flattening that to 400 would hide it among bad arguments.
         with patch.object(
             routes.access, "unlock_link", side_effect=frappe.RateLimitExceededError("locked out")
         ):
@@ -972,8 +912,6 @@ class TestViewRoutes(BoundaryCase):
         self.workflow.assert_not_called()
 
     def test_archived_roots_rows_are_root_metadata_and_never_node_shapes(self):
-        # §5.5 answers root rows here, so a node shape would drop the archive
-        # state and the quota counters the view exists to show.
         root = frappe._dict({"name": "r1", "state": "Archived", "quota_bytes": 10, "used_bytes": 4})
         self.workflow.return_value = {"rows": [root], "next_cursor": None}
         with patch.object(routes.shapes, "node_shapes") as shaped:
@@ -1011,7 +949,6 @@ class TestViewRoutes(BoundaryCase):
                     routes.view_list(view=name, type="folder")
 
     def test_recents_publish_the_visit_time_beside_the_base_node(self):
-        # Stored site-naive (IST here), published as UTC `Z` like every time (§11.3).
         self.row.opened_at = "2026-09-15 12:30:00"
         with patch("suite.drive._core.times.site_zone", return_value=ZoneInfo("Asia/Kolkata")):
             answer = routes.view_list(view="recents")
@@ -1053,7 +990,6 @@ class TestVersionRoutes(BoundaryCase):
         self.assertEqual(workflow.call_args.kwargs["limit"], 10)
 
     def test_an_unnamed_version_kind_is_an_automatic_one(self):
-        # A3: a write answers the version it made, as the list would show it.
         with patch.object(routes.versions, "take_version", return_value=4) as workflow:
             with patch.object(routes.versions, "get_version", return_value=version_row(4)) as read:
                 answer = routes.node_version_create(node="n1")
@@ -1082,8 +1018,6 @@ class TestVersionRoutes(BoundaryCase):
         self.assertEqual((answer["seq"], answer["label"], answer["pinned"]), (3, "Q3", 1))
 
     def test_a_field_the_request_did_not_name_is_not_forwarded(self):
-        # §9.1 makes `pinned` a retention exemption, so a rename that defaulted
-        # it to false would silently hand a milestone to the daily thinner.
         with patch.object(routes.versions, "label_version", return_value=version_row(3)) as workflow:
             routes.node_version_patch(node="n1", seq="3", label="Q3")
         self.assertEqual(workflow.call_args.kwargs, {"label": "Q3"})
@@ -1116,8 +1050,6 @@ class TestVersionRoutes(BoundaryCase):
         self.assertEqual(answer.headers["Cache-Control"], "private, no-store")
 
     def test_a_restore_publishes_the_version_it_took_first(self):
-        # §9.1: restore captures the current state before it writes, and that
-        # capture is the sequence a client needs to undo the restore.
         with patch.object(routes.versions, "restore_version", return_value=9) as workflow:
             with patch.object(routes.versions, "get_version", return_value=version_row(9)) as read:
                 answer = routes.node_version_restore(node="n1", seq="3")
@@ -1126,7 +1058,6 @@ class TestVersionRoutes(BoundaryCase):
         self.assertEqual(answer["seq"], 9)
 
     def test_a_restore_that_captured_nothing_answers_null(self):
-        # An empty head has no bytes to keep, and there is no version to name.
         with patch.object(routes.versions, "restore_version", return_value=0):
             with patch.object(routes.versions, "get_version") as read:
                 answer = routes.node_version_restore(node="n1", seq="3")
@@ -1134,8 +1065,6 @@ class TestVersionRoutes(BoundaryCase):
         self.assertIsNone(answer)
 
     def test_sequence_zero_and_an_absent_sequence_name_no_version(self):
-        # A sequence starts at 1, so 0 is a malformed address rather than the
-        # first version.
         addressed = (
             (routes.node_version_patch, "label_version"),
             (routes.node_version_delete, "delete_version"),
@@ -1156,8 +1085,6 @@ class TestRecordRoutes(BoundaryCase):
     """§9.3 to §9.5: threads, comments, history, and the caller's own lists."""
 
     def test_an_absent_resolved_filter_is_a_different_question_from_false(self):
-        # `resolved=None` lists every thread. `resolved=false` lists the open
-        # ones. An unasked filter must not become the second question.
         for asked, forwarded in ((None, None), ("false", False), ("true", True)):
             with self.subTest(resolved=asked):
                 with patch.object(routes.comments, "threads", return_value=[]) as workflow:
@@ -1165,7 +1092,6 @@ class TestRecordRoutes(BoundaryCase):
                 self.assertIs(workflow.call_args.kwargs["resolved"], forwarded)
 
     def test_a_new_thread_publishes_the_thread_the_workflow_returned(self):
-        # A3: the answer is the thread as the list shows it, first comment inside.
         comment = frappe._dict(
             {"name": "c1", "thread": "t1", "node": "n1", "content": "hello", "mentions": []}
         )
@@ -1258,7 +1184,6 @@ class TestRecordRoutes(BoundaryCase):
         workflow.assert_not_called()
 
     def test_an_empty_list_marks_nothing_and_is_not_the_all_flag(self):
-        # Clearing an already empty badge is the answer 0, never a refusal.
         with patch.object(routes.activity_core, "mark_read", return_value=0) as workflow:
             answer = routes.notifications_read(notifications=[])
         self.assertEqual(workflow.call_args.args, (SOMEONE, ()))

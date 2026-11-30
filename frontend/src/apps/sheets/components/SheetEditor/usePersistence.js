@@ -7,23 +7,7 @@ import { decodeFromDownload, isDecompressionSupported } from '../../utils/compre
 import { applyLegacyPlan, planLegacySheet } from '../../utils/legacy-sheet'
 import { isRefusal } from '../../utils/relay.js'
 
-// The sheet's old body (`sheets_data`), read-only. The live room saves every
-// edit (useCollabRoom.ts); this only shows a sheet the room can't open — a
-// guest's, one still waiting for its conversion, or one the converter
-// refused — and builds the whole workbook as JSON for the surface's recovery
-// copy.
-//
-// `merge` and the view-state getters/setters are optional — they were missing
-// from earlier versions and their absence caused merged cells / column widths /
-// freeze panes / hidden cols/rows to silently disappear on load.
-//
-// Options, all optional:
-//   - `requestContext` — use the open document's Drive access scope. The `/d/`
-//     surface passes the Drive session's, which adds its link credentials.
 export function usePersistence({
-  // IronCalc: start(bytes | null) builds the workbook, toBytes() reads it back,
-  // client() is the running workbook client, syncDefinedNames() sends it the
-  // named ranges.
   engine,
   formats,
   merge,
@@ -41,12 +25,7 @@ export function usePersistence({
   currentTitle,
   requestContext,
 }) {
-  // Surfaces "couldn't open this sheet" cases (404 / 403 / network) to the
-  // editor so it can render a proper error screen instead of mounting a
-  // blank canvas. Shape: { kind: 'denied' | 'missing' | 'other', message }.
   const loadError = ref(null)
-  // The tab a body last saved by the develop editor had open; null for any
-  // other sheet.
   const legacyCurrent = ref(null)
   const sideStores = [
     merge,
@@ -95,15 +74,9 @@ export function usePersistence({
     }
   }
 
-  // Builds the workbook from one old body (`sheets_data`, parsed): the sheet's
-  // own, or a stored version of it. `inDrive`: Drive keeps the sheet's
-  // comments, so a develop body's are not restored.
   async function loadBody(saved, { inDrive }) {
     if (saved.formats) formats.restore(saved.formats)
     await _startEngine(saved)
-    // A sheet last saved by the develop editor: its cells are typed into
-    // IronCalc here (utils/legacy-sheet.ts); the side stores below restore
-    // from its old shapes as they are.
     const plan = saved.engine ? null : planLegacySheet(saved.sheet)
     const converted = plan ? await applyLegacyPlan(engine.client(), plan) : null
     if (converted && !converted.ok)
@@ -111,9 +84,6 @@ export function usePersistence({
     const renamed = converted?.ok ? Object.entries(plan.renamed) : []
     if (renamed.length && saved.view) saved.view = _renameKeys(saved.view, plan.renamed)
     if (saved.merge && merge?.restore) merge.restore(saved.merge)
-    // Drive owns a develop sheet's comments: the migration made them Drive
-    // threads and stripped them from the body. A develop body that still has
-    // them is an old version restored; restoring them would show each twice.
     const commentsInDrive = plan && inDrive
     if (saved.comments && comments?.restore && !commentsInDrive) comments.restore(saved.comments)
     if (saved.validation && validation?.restore) validation.restore(saved.validation)
@@ -129,30 +99,19 @@ export function usePersistence({
       for (const store of [formats, ...sideStores]) store?.renameSheet?.(from, to)
     }
     if (saved.namedRanges && namedRanges?.restore) {
-      // A name on a sheet the file no longer has (saved before ISSUES #77)
-      // is #REF!, as if that sheet were deleted now: a sheet added later
-      // under its name doesn't bring it back. Checked after a develop
-      // sheet's renames; skipped when its conversion failed (IronCalc then
-      // holds none of its sheets).
       const sheets = engine.client?.()?.sheets
       if (sheets && namedRanges.deleteSheet && converted?.ok !== false) {
         const have = new Set(sheets.map((s) => s.toLowerCase()))
         for (const e of namedRanges.list())
           if (e.sheet && !have.has(e.sheet.toLowerCase())) namedRanges.deleteSheet(e.sheet)
       }
-      // IronCalc started before the names were back, and its saved names
-      // can be out of date (one whose cells were deleted: ISSUES #74).
       engine.syncDefinedNames?.()
     } else if (converted?.ok) {
-      // A formula naming a defined name shows #NAME? until IronCalc has the names.
       engine.syncDefinedNames?.()
     }
     legacyCurrent.value = plan?.current ?? null
   }
 
-  // IronCalc's bytes carry no version of their own, and one IronCalc may not
-  // read another's (0.9.0 cannot read 0.8.4's). When a body saved by another
-  // version fails to open, say so instead of IronCalc's "bitcode error".
   async function _startEngine(saved) {
     try {
       await engine.start(saved.engine ? base64ToBytes(saved.engine) : null)
@@ -166,18 +125,12 @@ export function usePersistence({
     }
   }
 
-  // The saved per-sheet view under the converted sheet names. A legacy flat
-  // view (one sheet's, no names) stays as it is.
   function _renameKeys(view, renamed) {
     if (typeof view !== 'object' || 'colW' in view || 'rowH' in view || 'freezeRows' in view)
       return view
     return Object.fromEntries(Object.entries(view).map(([k, v]) => [renamed[k] ?? k, v]))
   }
 
-  // The whole workbook as the JSON `sheets_data` held. The surface keeps it
-  // as the local recovery copy when access narrows. `draft` is a cell edit
-  // still in progress ({ sheet, cell, value }); it is kept next to the
-  // workbook, which is not changed.
   async function workbookJson(draft = null) {
     const bytes = await engine.toBytes()
     const snapshot = {

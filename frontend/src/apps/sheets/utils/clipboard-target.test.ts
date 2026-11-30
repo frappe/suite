@@ -5,17 +5,14 @@ import { isCanvasClipboardTarget } from './clipboard-target.js'
 describe('isCanvasClipboardTarget', () => {
   const canvasEl = { tag: 'canvas' }
   const formulaEl = { tag: 'fx-input' }
-  const inner = { tag: 'overlay-textarea' } // lives inside the grid wrapper
+  const inner = { tag: 'overlay-textarea' }
   const outside = { tag: 'somewhere-else' }
   const gridWrap = { contains: (el: unknown) => el === canvasEl || el === inner }
 
   const base = { canvasEl, formulaEl, gridWrap }
 
   it('is false while a cell is being edited, even when the overlay is focused', () => {
-    // The open inline editor lives inside gridWrap, so contains() is true —
-    // but editing must win so the paste reaches the textarea.
     expect(isCanvasClipboardTarget({ ...base, activeEl: inner, editing: true })).toBe(false)
-    // ...and true regardless of which element holds focus.
     expect(isCanvasClipboardTarget({ ...base, activeEl: canvasEl, editing: true })).toBe(false)
   })
 

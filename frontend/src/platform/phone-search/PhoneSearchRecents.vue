@@ -1,6 +1,4 @@
 <template>
-  <!-- A phone's search before anything is asked: the searches run last, each a tap from running
-       again. With none, a word on what search looks through. -->
   <div v-if="searches.length" class="pb-24">
     <div class="flex items-center justify-between pb-1 pl-4 pr-3 pt-2">
       <span class="text-ink-gray-5 text-sm">{{ __('Recent searches') }}</span>
@@ -37,7 +35,6 @@ import { translate as __ } from '@/platform/translation'
 
 defineProps<{
   searches: readonly T[]
-  /** What search looks through, said while there is no recent search. */
   hint: string
 }>()
 const emit = defineEmits<{ run: [search: T]; forget: [search: T]; clear: [] }>()

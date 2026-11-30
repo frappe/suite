@@ -50,7 +50,6 @@ const areas: AreaDefinition[] = [
   },
 ]
 
-/** The rows a person sees, group by group, as the menu leaves out a row whose condition fails. */
 function rows(options: DropdownOptions) {
   return options.map((item) =>
     'group' in item

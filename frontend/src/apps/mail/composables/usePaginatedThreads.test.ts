@@ -6,7 +6,6 @@ import { usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads
 import type { Thread } from '@/apps/mail/types'
 import { draftInList, forgetDraftInList, showDraftInList } from '@/apps/mail/utils/draftsInList'
 
-// The server's side of the list: each read is out until `answer` brings it in with `rows`.
 const listOnServer = () => {
   const pending: (() => void)[] = []
   const rows: Thread[] = []
@@ -33,7 +32,6 @@ const listOnServer = () => {
   return { query, answer }
 }
 
-// Every promise chained on an answer, through.
 const settle = () => new Promise((resolve) => setTimeout(resolve))
 
 const mountList = (
@@ -75,7 +73,6 @@ describe('usePaginatedThreads reads the list again', () => {
     list.refresh()
     expect(server.query.reads).toBe(1)
 
-    // Mail changed elsewhere while the first read was out, twice over.
     list.refresh()
     list.refresh()
     expect(server.query.reads).toBe(1)
@@ -95,7 +92,6 @@ describe('usePaginatedThreads reads the list again', () => {
     let settled = false
     void list.refresh().then(() => (settled = true))
 
-    // The read under way went out before this refresh was asked: it doesn't answer it.
     await server.answer()
     await settle()
     expect(settled).toBe(false)
@@ -137,7 +133,6 @@ describe('usePaginatedThreads at the end of what is loaded', () => {
       })
     }
     const opened: string[] = []
-    // The last loaded thread is open, so the next window is already on its way
     const { list, unmount } = mountList(server, {
       open: 't2',
       onEdgeThread: (id) => opened.push(id),
@@ -158,7 +153,6 @@ describe('usePaginatedThreads with a list shorter than its view', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('asks for the window after the one that just landed, while the end of the list is still in view', async () => {
-    // The end of the list is in view from the start, and stays there: nothing scrolls it back in.
     let inView!: (entries: Partial<IntersectionObserverEntry>[]) => void
     vi.stubGlobal(
       'IntersectionObserver',
@@ -183,7 +177,6 @@ describe('usePaginatedThreads with a list shorter than its view', () => {
         land = () => {
           server.query.rows = [...server.query.rows, thread(`w${windows}`)]
           server.query.isFetching = false
-          // The page looks again as its rows change, before the read itself is done with.
           list.topUpIfShort()
           resolve()
         }

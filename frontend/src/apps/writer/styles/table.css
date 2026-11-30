@@ -1,14 +1,10 @@
-/* Tables: a rounded card ruled inside, the header row in medium weight. The frame is an outline, not a
-   border, so the cells' offsets, which the selection overlay measures from, stay the same. */
 .prose-v3.ProseMirror .tableWrapper {
   border-radius: 12px;
-  /* The bottom leaves room for the add row button, so it does not sit on the next line */
   margin: 16px 0 32px;
   outline: 1px solid var(--outline-gray-1);
   outline-offset: -1px;
 }
 
-/* A table too wide for the page scrolls in its card and dims the side with more to see */
 .prose-v3.ProseMirror .tableWrapper:is(.has-more-before, .has-more-after) {
   mask-image: linear-gradient(
     to right,
@@ -29,7 +25,6 @@
   --table-fade-end: rgb(0 0 0 / 0.4);
 }
 
-/* Body text at the document's size; prose shrinks a table's text by default */
 .prose-v3.ProseMirror table {
   border-collapse: separate;
   border-spacing: 0;
@@ -58,7 +53,6 @@
   border-bottom: 0;
 }
 
-/* The header row: body-size text in medium weight, so the headers lead the rows below them */
 .prose-v3.ProseMirror th {
   color: var(--ink-gray-8);
   font-weight: 500;
@@ -68,17 +62,12 @@
   color: var(--ink-gray-8);
 }
 
-/* The selection: a 1px line around the cell or the run of cells, over a light tint, so it is clear
-   which cells a merge or a colour will take. A cell's ring lies on the rules around it. On the
-   card's edge it lies on the frame, and in a corner it takes the frame's radius, or the rounded card
-   would clip it. selectionRing.ts fits the run's box the same way. */
 .prose-v3.ProseMirror .selectedCell::after,
 .prose-v3.ProseMirror .table-selection-box {
   border-radius: 0;
   box-shadow: inset 0 0 0 1px var(--ink-blue-5);
 }
 
-/* The text selection's blue, light enough to read the cell through */
 .prose-v3.ProseMirror .selectedCell::after {
   background-color: color-mix(in srgb, var(--ink-blue-5) 14%, transparent);
   inset: -1px;
@@ -116,12 +105,10 @@
   border-bottom-right-radius: 12px;
 }
 
-/* Selected cells show as the ring. The unfocused editor's text highlight would mark only part of them */
 .prose-v3.ProseMirror .selectedCell .selection {
   background: transparent;
 }
 
-/* A run of cells draws one box, not a ring per cell */
 .prose-v3.ProseMirror.table-cell-range .selectedCell::after {
   box-shadow: none;
 }
@@ -137,8 +124,6 @@
   z-index: 2;
 }
 
-/* The table controls (components/core-editor/table). A grip is a small pill with dots on the
-   table's rule, ringed in the page's ground. It darkens under the pointer or while its menu is open. */
 .writer-table-anchor {
   pointer-events: none;
   position: absolute;
@@ -161,7 +146,6 @@
     color 120ms;
 }
 
-/* The cell menu's button sits inside the selected cell's corner, a chevron rather than dots */
 .writer-table-grip.is-cell {
   border-radius: 6px;
 }
@@ -171,7 +155,6 @@
   color: var(--surface-base);
 }
 
-/* The strips that add a column at the right and a row beneath: the plus alone, no ground */
 .writer-table-add {
   align-items: center;
   border-radius: 6px;
@@ -187,7 +170,6 @@
   color: var(--ink-gray-7);
 }
 
-/* No fill: a slash, so it does not read as gray */
 .writer-swatch.is-none {
   background-image: linear-gradient(
     to top right,

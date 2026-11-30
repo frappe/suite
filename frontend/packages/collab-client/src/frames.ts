@@ -3,10 +3,8 @@ import type { Held } from './types'
 const UINT32_BYTES = 4
 const UINT64_BYTES = 8
 
-// `disabled`: collaboration is off on this site. `unconverted`: the document is not collaborative
 export type OpenState = 'live' | 'disabled' | 'unconverted'
 
-// The sizes the server checks a change against: the most one change may be, and how full the document is
 export interface Limits {
   fragment: number
   edit_max: number
@@ -15,7 +13,6 @@ export interface Limits {
   tail_bound: number
 }
 
-// The realtime rooms a document's rows go out on: this epoch's and the next
 export interface RoomKeys {
   epoch: number
   keys: string[]
@@ -23,17 +20,13 @@ export interface RoomKeys {
   server_time: number
 }
 
-// What both an open and a pull answer carry about the document
 interface DocumentHeader {
   proto: number
   q_epoch?: number
-  // The highest editor schema the document's rows were written with
   schema?: number
   limits?: Limits
   rooms?: RoomKeys
-  // The rev of the last restored version; work made before it is refused
   restore_rev?: number
-  // How long a restore under way still holds the document
   restoring_ms?: number
 }
 
@@ -42,7 +35,6 @@ export interface LiveOpenHeader extends DocumentHeader {
   lineage: string
   can_write?: boolean
   pace_ms?: number
-  // The rev the checkpoint covers; rows follow it
   base?: number
 }
 
@@ -53,18 +45,13 @@ interface UnavailableOpenHeader extends DocumentHeader {
 export type OpenHeader = LiveOpenHeader | UnavailableOpenHeader
 
 export interface PullHeader extends DocumentHeader {
-  // Who ran the last restore and what it brought back, for a reader who may see the versions
   restored?: Record<string, unknown>
-  // `rebuild`: the tab may hold a change quarantined since
   state: 'live' | 'rebuild'
-  // Rises with every verdict on a suspect document; `verdict` is the last one
   judged?: number
   verdict?: string
-  // The document waits for an admin: `change` for one change, `bad_checkpoint` for its saved content
   held?: unknown
 }
 
-// Any held reason other than `bad_checkpoint` is a held change
 export function parseHeld(held: unknown): Held | null {
   if (!held) {
     return null
@@ -73,7 +60,6 @@ export function parseHeld(held: unknown): Held | null {
   return held === 'bad_checkpoint' ? 'bad_checkpoint' : 'change'
 }
 
-// One session's seqs `from` through `to`, as one change
 export interface PushHeader {
   proto: number
   lineage: string
@@ -85,19 +71,14 @@ export interface PushHeader {
   cid: number
   seen_rev: number
   shas: string[]
-  // The tab is hiding or closing, so the server may compact now
   final: boolean
-  // Names the staged pieces that hold the change, which then travels empty
   stage_id?: string
-  // The restore fence's token, on the push that lands the restore
   restore?: string
 }
 
-// What places a staged piece: a push's seq range, or the rev and quarantine epoch a render was made at
 export type PiecePlace = Pick<PushHeader, 'lineage' | 'expected_user' | 'sid'> &
   (Pick<PushHeader, 'from' | 'to'> | { purpose: 'render'; rev: number; q_epoch: number })
 
-// One staged piece, with the length and sha the whole is checked against
 export type PieceHeader = PiecePlace & {
   total_len: number
   sha_total: string
@@ -142,7 +123,6 @@ class FrameReader {
   }
 }
 
-// `u32 hlen | header JSON | u32 checkpoint len | checkpoint | u32 n | (u64 rev | u32 len | bytes)*`
 interface DecodedFrame<Header> {
   header: Header
   checkpoint: Uint8Array | null

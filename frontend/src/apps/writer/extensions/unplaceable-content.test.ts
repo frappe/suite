@@ -263,7 +263,6 @@ function blockTexts(tab: Tab) {
   return texts
 }
 
-// Whether every given Yjs type is still in the document, under the same parent, untouched
 function isKept(kept: yjs.XmlElement[], strings: string[]) {
   return kept.every((one, i) => !one._item!.deleted && one.toString() === strings[i])
 }
@@ -273,7 +272,6 @@ function keep(...kept: yjs.XmlElement[]) {
   return () => isKept(kept, strings)
 }
 
-// The body's element names, `-` for a hidden one
 function shape(tab: Tab, parent: yjs.XmlFragment = tab.ydoc.getXmlFragment(BODY_FIELD)) {
   const { hidden } = syncState(tab).binding
   function nameOf(child: yjs.XmlElement | yjs.XmlText) {
@@ -746,7 +744,6 @@ describe('building a document from Yjs', () => {
   })
 })
 
-// Two tabs typing into one empty block at once each make a text in it, and every tab keeps both
 describe('two texts side by side in one block', () => {
   const base = stored(element('paragraph'))
 
@@ -831,7 +828,6 @@ describe('typing next to many hidden leftovers', () => {
     return times[7]
   }
 
-  // Another tab types into the middle paragraph; this one renders each keystroke from Yjs
   function remoteTypingTime(state: Uint8Array) {
     const tab = open(state)
     const source = new yjs.Doc()
@@ -981,7 +977,6 @@ describe('the judge and the editor', () => {
   })
 })
 
-// ReceivedContentGuard is what keeps fixTables from padding the row on open or after an edit elsewhere
 describe('a table row with no cells', () => {
   it.each([
     { name: 'beside a row with cells', table: tableWithEmptyRow, texts: ['a', 'x'] },

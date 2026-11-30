@@ -122,7 +122,6 @@ def copied(legacy_key: str, size: int = 10, *, destination: str | None = None, b
     )
 
 
-# One key of every production layout, with `root_folder = "drive"`.
 ONE_OF_EACH = (
     copied("/abc/leading.pdf", 100),
     copied("bare.pdf", 20),
@@ -188,7 +187,7 @@ class TestDryRun(unittest.TestCase):
         report = run_delete(site.environment(), confirm=False)
 
         self.assertEqual(site.bucket.deletes, [])
-        self.assertEqual(site.bucket.heads, [])  # a dry run never touches the bucket
+        self.assertEqual(site.bucket.heads, [])
         self.assertFalse(site.deleted.path.exists())
 
         self.assertEqual(report.shapes[LEADING_SLASH].deletable, 1)
@@ -216,8 +215,6 @@ class TestConfirmedDelete(unittest.TestCase):
         self.path = Path(self.tmp.name)
 
     def test_keys_the_command_must_not_delete_are_reported_as_kept_with_a_reason(self):
-        # Every real canonical copy is under a framework root; this one is spelled
-        # elsewhere so the own-destination rule is exercised on its own.
         canonical = "drive/same.pdf"
         site = DeleteFixture(
             self.path,
@@ -269,8 +266,6 @@ class TestConfirmedDelete(unittest.TestCase):
                     blob_keys=blob_keys,
                 )
                 site.bucket = TrimmingBucket(site.bucket.sizes)
-                # One key per batch: the slashed key and its bare name are
-                # looked up in different batches.
                 report = run_delete(site.environment(), confirm=True, batch_size=1)
 
                 self.assertEqual(site.bucket.deleted_keys, ["team/plain"])
@@ -310,8 +305,6 @@ class TestConfirmedDelete(unittest.TestCase):
             run_delete(site.environment(), confirm=True, batch_size=2)
 
         self.assertIn("a/3.pdf", str(caught.exception))
-        # The first batch went; the batch holding the unverified copy, and
-        # everything after it, did not. The record matches what happened.
         self.assertEqual(site.bucket.deleted_keys, ["a/1.pdf", "a/2.pdf"])
         self.assertIn("a/3.pdf", site.bucket.sizes)
         self.assertIn("a/4.pdf", site.bucket.sizes)
@@ -331,8 +324,6 @@ class TestConfirmedDelete(unittest.TestCase):
 
     def test_a_rerun_skips_recorded_keys_and_counts_an_already_gone_key_as_done(self):
         site = DeleteFixture(self.path)
-        # One legacy object was deleted by an earlier run that died before
-        # recording it: the rerun must find it gone and not call it an error.
         del site.bucket.sizes["bare.pdf"]
 
         first = run_delete(site.environment(), confirm=True)

@@ -59,8 +59,6 @@ class TestPredicateAgreement(IntegrationTestCase):
         super().setUp()
         frappe.set_user("Administrator")
         self.addCleanup(self._remove_rows)
-        # `ensure_user` provisions a Personal root for a new user; this module
-        # wants a root it controls, so start from none.
         drop_personal_root(OWNER)
         self.root = create_root(kind="Personal", title="Predicate Root", user=OWNER)
         frappe.db.commit()
@@ -69,8 +67,6 @@ class TestPredicateAgreement(IntegrationTestCase):
         frappe.set_user("Administrator")
         drop_personal_root(OWNER)
         frappe.db.commit()
-
-    # fixture
 
     def _seed_tree(self, rng: random.Random) -> tuple[list[frappe._dict], list[frappe._dict]]:
         """Insert one random tree under the root with random grants on it.
@@ -122,7 +118,6 @@ class TestPredicateAgreement(IntegrationTestCase):
                 role = rng.choice(ROLES)
             elif flavour == "public":
                 principal = "$PUBLIC"
-                # `grant()` caps $PUBLIC at READ and keeps a deny legal.
                 role = rng.choice((0, READ))
             else:
                 principal = f"$LINK:{_token(rng)}"
@@ -173,14 +168,11 @@ class TestPredicateAgreement(IntegrationTestCase):
             ("member with links", Principals(VIEWER, OWN_PRINCIPALS, ("$PUBLIC", *links))),
             ("guest", Principals("Guest", (), ("$PUBLIC",))),
             ("guest with links", Principals("Guest", (), ("$PUBLIC", *links))),
-            # Unlocked: the one caller the SQL is documented to refuse more than.
             (
                 "member with unlocked links",
                 Principals(VIEWER, OWN_PRINCIPALS, ("$PUBLIC", *links), link_tickets=tickets),
             ),
         ]
-
-    # the two sides
 
     def _admitted_by_sql(self, principals: Principals) -> set[str]:
         with patch("suite.drive.framework.principals_for", return_value=principals):
@@ -220,8 +212,6 @@ class TestPredicateAgreement(IntegrationTestCase):
         tiers = {own_tier(row.principal, principals.user) for row in rows if chain.index(row.node) == deepest}
         return len(tiers) > 1
 
-    # tests
-
     def test_the_sql_never_admits_what_the_engine_refuses_and_agrees_elsewhere(self):
         rng = random.Random(20261003)
         compared = admitted = 0
@@ -251,7 +241,6 @@ class TestPredicateAgreement(IntegrationTestCase):
             drop_personal_root(OWNER)
             self.root = create_root(kind="Personal", title="Predicate Root", user=OWNER)
             frappe.db.commit()
-        # The run is not vacuous: plenty of nodes were compared and some were readable.
         self.assertGreater(compared, 200)
         self.assertGreater(admitted, 20)
 
@@ -333,7 +322,6 @@ class TestPredicateAgreement(IntegrationTestCase):
         self.assertTrue(all(effective_role(node, system) == MANAGE for node in nodes))
 
     def test_a_suite_admin_is_filtered_by_their_grants(self):
-        # ADR 0001: the admin override is Manage alone, never a read of every row.
         admin = Principals("admin@example.com", ("admin@example.com",), (), is_admin=True)
         with patch("suite.drive.framework.principals_for", return_value=admin):
             self.assertIn("EXISTS", framework._list_predicate(NODE_COLUMN, admin.user))

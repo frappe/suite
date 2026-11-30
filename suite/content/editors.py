@@ -14,7 +14,6 @@ from suite import drive
 from suite.content.ingest import EditorSchema
 
 if TYPE_CHECKING:
-    # convert.py imports this module
     from suite.content.convert import Converted
 
 
@@ -46,7 +45,6 @@ class HtmlCopy:
 
     field: str
     is_html_complete: Callable[[bytes, str, str], bool]
-    # Renders a state where no tab does, for a write on the server; None when only a tab can render
     render: Callable[[bytes], str] | None = None
 
     def read(self, doctype: str, docname: str) -> Mapping[str, str]:
@@ -154,11 +152,8 @@ class EditorSpec:
     conversion: Conversion | None = None
 
 
-# Short enough that every table name the layer makes from it fits MariaDB's 64 characters
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
-# The specs this process has checked, by hook path
 checked: dict[str, EditorSpec] = {}
-# The Drive content types `with_content` has wrapped in this process
 wrapped: set[str] = set()
 
 
@@ -193,7 +188,6 @@ def load(path: str) -> EditorSpec:
         wrong_names = ", ".join(wrong)
         raise ValueError(f"The editor {path} ({spec.app}) declares {wrong_names} wrongly")
 
-    # node_field imports the app's spec, which registers it in wrapped
     drive.node_field(spec.doctype)
     if spec.doctype not in wrapped:
         raise ValueError(
@@ -241,7 +235,6 @@ def wrong_declarations(spec: EditorSpec) -> list[str]:
 
 def open_roots_right(schema: object, part_map: object) -> bool:
     """Whether each open root of an editor's schema is a Map in its `part_map`."""
-    # A wrong schema or part_map is named as itself
     if not isinstance(schema, EditorSchema) or not isinstance(part_map, Mapping):
         return True
 

@@ -8,11 +8,8 @@ import {
   isComposeWindowOpen,
 } from './useComposeWindow'
 
-// The window is module state shared by every composer, so each test has to leave it empty for the
-// next one — the same reason the composable has to release on dispose at all.
 const scopes: EffectScope[] = []
 
-/** A composer, mounted open or closed the way SendMail's `show` arrives. */
 const composer = (open: boolean, draftId?: string) => {
   const show = ref<boolean | undefined>(open)
   const scope = effectScope()
@@ -27,8 +24,6 @@ afterEach(() => {
 
 describe('claimComposeWindow', () => {
   it('claims the window when it mounts already open', () => {
-    // Compose bumps its key and sets `show` in one tick, so the instance is created with the
-    // composer already showing; a watcher that only fired on change would miss it.
     composer(true)
     expect(isComposeWindowOpen()).toBe(true)
   })
@@ -56,8 +51,6 @@ describe('claimComposeWindow', () => {
   })
 
   it('releases the window when an open composer unmounts', () => {
-    // A draft popped out of a thread goes away with the thread. Left holding the window, it would
-    // keep a thread that is no longer on screen from ever taking a draft back.
     composer(true).unmount()
     expect(isComposeWindowOpen()).toBe(false)
   })
@@ -88,7 +81,6 @@ describe('closeComposeWindow', () => {
   })
 
   it('gives the window up, so the thread can take the draft', () => {
-    // Opening the same draft from the list must not leave a second editor on it.
     const only = composer(true, 'draft-7')
 
     expect(closeComposeWindow()).toBe(true)

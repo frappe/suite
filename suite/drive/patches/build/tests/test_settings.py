@@ -132,8 +132,6 @@ class SiteQuotaTest(SettingsCase):
         self.run_settings()
         commits = self.target.commits
         self.run_settings()
-        # The site quota write is one statement, so a rerun that skipped it
-        # makes exactly the batch commits the two loops end with.
         self.assertEqual(self.target.commits - commits, 2)
 
 
@@ -181,8 +179,6 @@ class UserQuotaTest(SettingsCase):
     def test_a_root_whose_metadata_names_another_user_is_refused(self):
         self.drive.root_rows[self.OWNER_ROOT]["user"] = FRIEND
         self.settings.user_quota_rows = [UserQuotaRow("s1", OWNER, 5)]
-        # `active_roots` reads the same metadata, so the mismatch has to be
-        # planted where the resolver still finds the root.
         self.content_target.root_rows[self.OWNER_ROOT]["user"] = FRIEND
         result = self.run_settings()
         self.assertEqual(result.user_quotas_without_root, 1)
@@ -196,7 +192,6 @@ class ReservationTest(SettingsCase):
         result = self.run_settings()
         row = self.reservation("v1")
         self.assertEqual(row.root, self.OWNER_ROOT)
-        # The doctype allows a root or an owner, never both.
         self.assertIsNone(row.storage_owner)
         self.assertEqual(result.reservations_bound, 1)
         self.assertEqual(result.personal_roots_created_for_reservations, 0)
@@ -260,7 +255,6 @@ class ReservationLedgerTest(SettingsCase):
 
     def test_a_rolled_back_pair_is_counted_once_after_the_resume(self):
         self.kill_before_the_commit()
-        # The kill rolled the uncommitted pair back with its batch.
         self.target.rollback()
         result = self.run_settings(env=self.env)
         self.assertEqual(result.personal_roots_created_for_reservations, 1)
@@ -269,8 +263,6 @@ class ReservationLedgerTest(SettingsCase):
 
     def test_a_committed_pair_is_counted_once_after_the_resume(self):
         self.kill_before_the_commit()
-        # The other side of the same kill: the pair landed, and only the
-        # cumulative counter was still owed.
         self.drive.commit()
         landed = self.env.state.settings().pending_reservation_roots[0]
         result = self.run_settings(env=self.env)

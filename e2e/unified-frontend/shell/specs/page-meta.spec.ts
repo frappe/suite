@@ -2,12 +2,6 @@ import { expect, test } from "@playwright/test";
 
 import { adminApi, createDocument, purge, roots, runTag } from "../../helpers/drive";
 
-/**
- * Ticket 002: every route sets its own page title. The favicon is the Suite
- * logo on every route, so a journey asserts it stays that way.
- */
-
-// The source file under Vite's dev server, the hashed asset in a production build.
 const SUITE_FAVICON = /^\/(src\/platform\/brand\/suite|assets\/suite\/frontend\/assets\/suite-[\w-]+)\.svg$/;
 
 function favicon(page: import("@playwright/test").Page) {
@@ -40,8 +34,6 @@ test("client-side navigation updates the title", async ({ page }) => {
 });
 
 test("a hosted document sets the page title to the document title", async ({ page, baseURL }) => {
-	// DocumentHost.vue registers usePageTitle() with the session title, so the
-	// static route title "Opening…" only shows while the session opens.
 	const api = await adminApi(baseURL!);
 	const discovered = await roots(api);
 	const title = runTag("w4-title");

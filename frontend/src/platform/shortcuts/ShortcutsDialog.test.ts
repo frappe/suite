@@ -19,7 +19,6 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/** Opens the dialog over a page that registered Suite's, Drive's and frappe-ui's kinds of shortcut. */
 const FUNCTION_KEYS = [
   'F1',
   'F2',
@@ -50,7 +49,6 @@ async function openDialog(platform: string, filler = 0) {
           { combo: 'Mod+Backspace', description: 'Delete selected items', group: 'Files', handler },
           { combo: 'Escape', description: 'Clear selection', group: 'Files', handler },
           { combo: 'Mod+End', description: 'Last item', group: 'Files', handler },
-          // frappe-ui's Settings dialog registers its toggle with no group.
           { combo: 'Mod+Shift+Comma', description: 'Toggle settings', handler },
           ...Array.from({ length: filler }, (_, index) => {
             const combo = FILLER_COMBOS[index]
@@ -78,7 +76,6 @@ async function openDialog(platform: string, filler = 0) {
   await nextTick()
 }
 
-/** Each group's rows as the reader sees them: description, then the keycaps in order. */
 function listing(): Record<string, Record<string, string[]>> {
   const groups = [...document.querySelectorAll('section')].map((section) => {
     const rows = [...section.querySelectorAll('h3 ~ div')].map((row) => [

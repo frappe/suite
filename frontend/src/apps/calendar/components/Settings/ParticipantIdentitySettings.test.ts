@@ -11,7 +11,6 @@ interface MenuOption {
   onClick: () => void
 }
 
-/** What the page's fakes share with the tests. */
 interface Fakes {
   save: Mock
   failureToast: Mock
@@ -51,7 +50,6 @@ vi.mock('@/apps/calendar/utils', async (original) => ({
   ...(await original<typeof import('@/apps/calendar/utils')>()),
   raiseToast: vi.fn(),
 }))
-// Lists what the menu offers beside its button, as the real one does once opened
 vi.mock('@/platform/feedback', () => ({
   Dropdown: defineComponent(
     (props: { options: MenuOption[] }, { slots }) =>
@@ -91,7 +89,6 @@ vi.mock('frappe-ui', () => ({
       return () => props.message && h('p', { role: 'alert' }, props.message)
     },
   }),
-  // The page's header carries its one action, New address
   SettingsHeader: defineComponent({
     setup(_, { slots }) {
       return () => h('header', slots.actions?.())
@@ -108,7 +105,6 @@ vi.mock('frappe-ui', () => ({
       return () => h('button', props.label)
     },
   }),
-  // A dialog's own buttons, such as a small form's Save, follow what is in it
   Dialog: defineComponent({
     props: {
       open: Boolean,
@@ -149,9 +145,7 @@ vi.mock('frappe-ui', () => ({
   }),
 }))
 
-/** The words as they are shown, with what they name filled in. */
 function shown(message: string, named?: unknown) {
-  // What is named comes as a list, or as nothing
   const values = [named].flat()
 
   return message.replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)]))
@@ -167,7 +161,6 @@ function mount() {
   return root
 }
 
-/** Presses the button called `label` in `within`. */
 async function press(within: HTMLElement, label: string) {
   const button = Array.from(within.querySelectorAll('button')).find(
     (candidate) => candidate.textContent === label,
@@ -176,18 +169,15 @@ async function press(within: HTMLElement, label: string) {
   await nextTick()
 }
 
-/** Opens Invite addresses: its own settings page, the list first. */
 async function openAddresses(root: HTMLElement) {
   await nextTick()
   return root
 }
 
-/** The fields of what is open in Invite addresses. */
 function fields(dialog: HTMLElement) {
   return Array.from(dialog.querySelectorAll('input')).map((input) => input.ariaLabel)
 }
 
-/** Types `value` into the field called `label`. */
 async function type(dialog: HTMLElement, label: string, value: string) {
   const field = requireTestElement(
     dialog.querySelector(`input[aria-label="${label}"]`),
@@ -199,13 +189,11 @@ async function type(dialog: HTMLElement, label: string, value: string) {
   return field
 }
 
-/** Presses Save on the page that is open, and waits for the answer. */
 async function save(dialog: HTMLElement) {
   await press(dialog, 'Save')
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** Opens Maya's address from the list, types a new name, then presses Save. */
 async function saveNewName(root: HTMLElement) {
   const dialog = await openAddresses(root)
   const maya = Array.from(dialog.querySelectorAll('button')).find((button) =>
@@ -218,20 +206,17 @@ async function saveNewName(root: HTMLElement) {
   return dialog
 }
 
-/** Opens Invite addresses, then its page for a new address. */
 async function openNewAddress(root: HTMLElement) {
   const dialog = await openAddresses(root)
   await press(dialog, 'New address')
   return dialog
 }
 
-/** The lines of the “…” menu of the address `email`, as the list shows them. */
 function menuOf(dialog: HTMLElement, email: string) {
   const more = dialog.querySelector(`button[aria-label="More for ${email}"]`)
   return Array.from(requireTestElement(more?.closest('menu'), HTMLElement).querySelectorAll('li'))
 }
 
-/** Picks `label` from the “…” menu of the address `email`. */
 async function pick(dialog: HTMLElement, email: string, label: string) {
   const line = menuOf(dialog, email).find((each) => each.textContent === label)
   requireTestElement(line, HTMLElement).click()
@@ -329,7 +314,6 @@ it('asks before it deletes an invite address, then deletes the one that was pick
   })
   expect(dialog.querySelector('dialog')).toBeNull()
 })
-// Its menu offers no Delete either: see the default test above.
 it('offers no Delete on the default invite address, which new events are organized as', async () => {
   const page = await openAddresses(mount())
   const maya = Array.from(page.querySelectorAll('button')).find((button) =>

@@ -2,18 +2,13 @@ import { onBeforeUnmount, ref, type Ref } from 'vue'
 
 import { boxBetween, marqueeSelection, type Box, type MarqueeItem, type Point } from './marquee'
 
-/** Items carry this attribute, with their node name as its value. */
 export const LISTING_ITEM = 'data-listing-item'
 
-/** Movement, in pixels, before a press becomes a drag. Less is a click. */
 const THRESHOLD = 4
-/** Distance from the scroll container's top or bottom edge where the drag scrolls it. */
 const EDGE = 48
-/** Scroll per frame with the pointer at or past the edge. */
 const MAX_SPEED = 20
 const INTERACTIVE =
   'button, a[href], input, select, textarea, [role="checkbox"], [role="button"], [role="menuitem"], [contenteditable="true"]'
-/** Controls inside an item that keep their own press, such as its menu button and checkbox. */
 const ITEM_CONTROLS = '[aria-haspopup], [role="checkbox"]'
 
 interface Gesture {
@@ -26,26 +21,13 @@ interface Gesture {
   scroller: HTMLElement
 }
 
-/**
- * Drag to select in a listing, with a mouse. A press that moves less than
- * `THRESHOLD` stays a click. A drag selects the items its rectangle touches,
- * scrolls the container near its edges, and swallows the click that ends it.
- *
- * A drag may start on an item, because list rows fill the listing's width and
- * leave little empty space. A press on an item's drag handle (its name in a list, its card in a grid) moves it instead; the
- * listing hands that press to `useDragMove` and never starts a marquee for it.
- */
 export function useMarquee(options: {
-  /** The listing. Item boxes and the rectangle are relative to it. */
   area: Ref<HTMLElement | null>
   selection: () => readonly string[]
   select: (ids: string[]) => void
-  /** The press became a drag. */
   onStart?: () => void
-  /** A press on empty space ended without a drag. */
   onEmptyClick?: () => void
 }) {
-  /** The rectangle to draw, while a drag is on. */
   const box = ref<Box | null>(null)
   let gesture: Gesture | null = null
   let frame = 0
@@ -58,7 +40,6 @@ export function useMarquee(options: {
     if (!(target instanceof Element)) return
     const item = target.closest(`[${LISTING_ITEM}]`)
     const control = target.closest(INTERACTIVE)
-    // A control outside an item, or a menu button or checkbox inside one, keeps its press.
     if (control && !(item?.contains(control) && !control.matches(ITEM_CONTROLS))) return
     gesture = {
       start: toArea(area, event),
@@ -72,7 +53,6 @@ export function useMarquee(options: {
     window.addEventListener('pointermove', onPointermove)
     window.addEventListener('pointerup', onPointerup)
     window.addEventListener('pointercancel', stop)
-    // An image or link would start the browser's own drag and cancel the pointer.
     area.addEventListener('dragstart', preventDefault)
   }
 
@@ -100,7 +80,6 @@ export function useMarquee(options: {
     else if (!ended.onItem) options.onEmptyClick?.()
   }
 
-  /** One frame of an active drag: scroll near an edge, then redraw and reselect. */
   function tick() {
     const area = options.area.value
     if (!gesture?.active || !area) return
@@ -110,7 +89,6 @@ export function useMarquee(options: {
     const bounds = area.getBoundingClientRect()
     const end = toArea(area, { clientX: pointer.x, clientY: pointer.y })
     const drawn = boxBetween(gesture.start, end)
-    // Kept inside the listing, so it never covers the toolbar above.
     box.value = {
       left: Math.max(0, drawn.left),
       top: Math.max(0, drawn.top),
@@ -173,7 +151,6 @@ export function scrollParent(element: HTMLElement): HTMLElement {
   return root instanceof HTMLElement ? root : document.documentElement
 }
 
-/** One frame of scrolling while a drag holds the pointer near or past the scroller's top or bottom edge. */
 export function scrollNearEdge(scroller: HTMLElement, pointerY: number) {
   const view =
     scroller === document.scrollingElement
@@ -188,14 +165,12 @@ export function scrollNearEdge(scroller: HTMLElement, pointerY: number) {
   if (speed) scroller.scrollTop += speed
 }
 
-/** The click that ends a drag lands on whatever is under the pointer. It must not open or toggle it. */
 export function swallowNextClick() {
   const swallow = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
   }
   window.addEventListener('click', swallow, { capture: true, once: true })
-  // No click follows when the pointer is released outside the window.
   setTimeout(() => window.removeEventListener('click', swallow, { capture: true }))
 }
 

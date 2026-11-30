@@ -21,7 +21,6 @@ from suite.mail.utils.dt import from_utc_z
 from suite.mail.utils.logger import get_outbound_logger
 from suite.utils.rate_limiter import dynamic_rate_limit
 
-# A chunked upload whose last chunk hasn't come in this long is not coming.
 ABANDONED_UPLOAD_AGE = 24 * 60 * 60
 
 
@@ -155,7 +154,6 @@ def send_raw(
     logger.debug("send-raw-started", is_newsletter=is_newsletter, has_raw_message=bool(raw_message))
 
     try:
-        # Checked on the first chunk too, not only once the message is whole.
         get_user_personal_jmap_account(frappe.session.user, raise_exception=True)
 
         chunk_index = frappe.form_dict.get("chunk_index")
@@ -280,7 +278,7 @@ def clean_abandoned_chunked_uploads() -> None:
     cutoff = time.time() - ABANDONED_UPLOAD_AGE
     for entry in os.scandir(directory):
         if entry.is_file() and entry.stat().st_mtime < cutoff:
-            with suppress(FileNotFoundError):  # its last chunk came while we looked
+            with suppress(FileNotFoundError):
                 os.remove(entry.path)
 
 

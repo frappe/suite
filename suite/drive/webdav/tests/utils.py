@@ -168,9 +168,6 @@ def dispatch(*args, **kwargs) -> Response | None:
     """Run the before_request hook; return the DAV response, or None on passthrough."""
     from suite.drive.webdav import pathmap
 
-    # the same reset `make_ctx` does. The dispatcher clears the memo only after
-    # a mutating handler, so a raw fixture write before this call would
-    # otherwise be resolved from the previous request's map.
     pathmap.reset_memo()
     set_dav_request(*args, **kwargs)
     try:
@@ -188,11 +185,6 @@ def make_ctx(method: str, path: str, user: str, **kwargs):
     request = set_dav_request(method, path, **kwargs)
     frappe.set_user(user)
     return context.build(request, user)
-
-
-# --------------------------------------------------------------------------
-# Node fixtures
-# --------------------------------------------------------------------------
 
 
 def node_principals(user: str) -> Principals:

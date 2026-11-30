@@ -1,8 +1,4 @@
 <template>
-  <!-- The phone's search: a page of its own where the calendar would be, not the palette raised
-       over it, laid out as Mail's is: the round field, the filters as chips under it, and the
-       searches run last before anything is asked. The view owns the results and the sheet; this
-       owns the asking, and hands a tap on a row back up, so a result opens where it was found. -->
   <div class="flex min-h-0 flex-1 flex-col">
     <PhoneSearchField
       v-model="text"
@@ -11,7 +7,6 @@
       @clear="emit('update:query', '')"
     />
 
-    <!-- One row that scrolls sideways. Calendar and Date open a menu, the people a sheet. -->
     <div class="shrink-0 overflow-x-auto px-4 pb-2 pt-1 [scrollbar-width:none]">
       <div class="flex w-max items-center gap-1.5">
         <AdaptiveDropdown :options="calendarChoices" :title="__('Calendar')">
@@ -46,15 +41,11 @@
         @forget="forgetSearch"
         @clear="clearRecentSearches"
       />
-      <!-- Mounted whether or not it holds a message: a status region that appears with its first
-           message is announced by some readers and not by others. -->
       <div role="status">
         <p v-if="emptyMessage" class="text-ink-gray-5 text-p-sm px-8 pt-16 text-center">
           {{ emptyMessage }}
         </p>
       </div>
-      <!-- The row the palette lists a result as, with the row of the open sheet held on its
-           ground, so the reader can see which one they are reading about. -->
       <div v-if="asked" class="pb-24">
         <button
           v-for="row in rows"
@@ -112,13 +103,10 @@ import PhoneSearchRecents from '@/platform/phone-search/PhoneSearchRecents.vue'
 import { translate as __ } from '@/platform/translation'
 
 const props = defineProps<{
-  /** The words asked, as the URL carries them: the view owns them, so Back restores them. */
   query: string
   rows: any[]
   searching: boolean
-  /** Whether anything has been asked at all, words or a filter, so an empty list can say why. */
   asked: boolean
-  /** The filters, the view's own: a chip asks it to change them. */
   filter: CalendarSearchFilter
   account: string
   calendarOptions: { label: string; value: string; description?: string; color?: string }[]
@@ -127,7 +115,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:query': [string]
-  /** Filters changed by a chip, the rest left as they are. */
   setFilter: [Partial<CalendarSearchFilter>]
   select: [any]
 }>()
@@ -135,10 +122,6 @@ const setFilter = (patch: Partial<CalendarSearchFilter>) => emit('setFilter', pa
 
 hidePhoneBarsOnScroll(useTemplateRef<HTMLElement>('list'))
 
-// --- The field ---
-
-// What is typed, run a moment after typing stops. The URL writes it back, so a Back that restores
-// the search restores the field with it.
 const text = ref(props.query)
 watchDebounced(
   text,
@@ -154,16 +137,12 @@ watch(
   },
 )
 
-// --- The chips ---
-
 const calendarLabel = computed(() =>
   props.filter.calendar
     ? (props.calendarOptions.find((option) => option.value === props.filter.calendar)?.label ??
       __('Calendar'))
     : __('Calendar'),
 )
-// The dot the grid draws each calendar's events in, for the same reason the event form puts it
-// beside one: the colour is how the reader knows it.
 const dot = (color?: string) => () =>
   h('span', {
     class: 'm-1 size-2.5 shrink-0 rounded-full',
@@ -185,7 +164,6 @@ const calendarChoices = computed(() => [
 ])
 
 type PersonField = 'organizer' | 'attendee'
-// The field is kept after the sheet closes, so its title holds while it slides away.
 const personField = ref<PersonField>('organizer')
 const pickingPerson = ref(false)
 const pickPerson = (field: PersonField) => {
@@ -203,9 +181,6 @@ const people = computed(() => [
   },
 ])
 
-// The search takes a closed range, both days in: a series answers as its occurrences only between
-// two ends (see useCalendarSearchFilters). Events lie ahead as well as behind, so the presets look
-// both ways.
 const DAY = 'YYYY-MM-DD'
 const presets = computed(() => {
   const today = dayjs()
@@ -257,13 +232,10 @@ const dateChoices = computed(() => [
   },
 ])
 
-// --- Recent searches ---
-
 const { recentSearches, rememberSearch, forgetSearch, clearRecentSearches } =
   useRecentSearches<RecentSearch>('calendar-recent-searches')
 
 const FILTER_KEYS = ['calendar', 'organizer', 'attendee', 'after', 'before'] as const
-// A search as its row names it: the words, then each filter as it reads on its chip.
 const searchLabel = (words: string, filters: Record<string, string>) =>
   [
     words,
@@ -276,8 +248,6 @@ const searchLabel = (words: string, filters: Record<string, string>) =>
   ]
     .filter(Boolean)
     .join(' · ')
-// Kept when the search is committed to: the Search key, or opening a result. Not on every
-// keystroke, which would keep every prefix on the way to the word that was meant.
 const remember = () => {
   const filters = Object.fromEntries(
     FILTER_KEYS.flatMap((key) => (props.filter[key].trim() ? [[key, props.filter[key]]] : [])),
@@ -296,11 +266,8 @@ const select = (row: (typeof props.rows)[number]) => {
   emit('select', row)
 }
 
-/** Whether a row is the event the sheet is showing: see `sameEvent` for why not by row id. */
 const isOpen = (row: any) => sameEvent(props.openEvent, row)
 
-// What the list says when it has no rows: what is being searched for is quoted back, so "nothing"
-// is plainly about that and not about the calendar.
 const emptyMessage = computed(() => {
   if (!props.asked || props.rows.length) return ''
   if (props.searching) return __('Searching…')

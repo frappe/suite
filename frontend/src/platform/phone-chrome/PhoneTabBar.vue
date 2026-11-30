@@ -1,13 +1,3 @@
-<!--
-  A phone app's own bottom bar, where the app is one of its own (Mail, Calendar): an island over the
-  page, each tab named under its icon and the one you are on lit, and the app's round button (Mail's
-  Compose, Calendar's New event) over its right end, in the thumb zone. The island keeps its width
-  wherever the button steps aside. It sits in the app's overlay layer, so the shell's bar slot keeps
-  no height and the page runs to the bottom of the screen, under it. It slides away while a list
-  scrolls down (`hidePhoneBarsOnScroll`), and toasts stand above it (`liftToastsOver`). It steps
-  aside for the on-screen keyboard too, which would otherwise show it over the page while typing
-  (a search field), and comes back as the keyboard goes.
--->
 <template>
   <Teleport :to="overlayLayer ?? 'body'">
     <div
@@ -72,26 +62,17 @@ import { liftToastsOver, usePhoneBarsAway } from '@/platform/phone-chrome'
 export interface PhoneTab {
   key: string
   label: string
-  /** A `lucide-*` class, or an icon component. Left out for a tab drawn as a person (`avatar`). */
   icon?: string | Component
-  /** The signed-in person, for the Settings tab. */
   avatar?: { image?: string | null; label: string }
   active: boolean
   open: () => unknown
 }
 
 defineProps<{
-  /** The bar's name for a screen reader: the app's. */
   label: string
   tabs: readonly PhoneTab[]
-  /** The round button over the island; left out where it is not the task (Search, Settings). */
   action?: { label: string; icon: string; onClick: () => unknown }
-  /** Gives the bottom over to something else, such as Mail's selection bar. */
   hidden?: boolean
-  /**
-   * Held still through a page's slide under this name, drawn apart from the page. Left out while
-   * something covers the bar (Settings): drawn apart, it would ride over the page sliding in.
-   */
   transitionName?: string
 }>()
 
@@ -100,7 +81,6 @@ const away = usePhoneBarsAway()
 liftToastsOver(useTemplateRef<HTMLElement>('bar'))
 
 const keyboard = useOnScreenKeyboard()
-// A field torn down with its page fires no focusout, so the focus is read again on each new page.
 const route = useRoute()
 watch(
   () => route.fullPath,

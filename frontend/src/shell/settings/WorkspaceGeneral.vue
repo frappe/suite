@@ -2,8 +2,6 @@
   <div class="flex items-center gap-4">
     <WorkspaceLogoUploader v-model="logo" />
     <div class="flex min-w-0 flex-1 flex-col">
-      <!-- The hidden copy sizes the field to its text, so the pencil sits beside the name;
-      size="1" drops the input's default 20-character width, which would win otherwise. -->
       <div class="relative -ms-1.5 inline-grid max-w-full self-start">
         <span
           class="invisible col-start-1 row-start-1 whitespace-pre border border-transparent ps-1.5 pe-7 py-1 text-xl-semibold"

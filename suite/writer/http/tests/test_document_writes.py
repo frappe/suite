@@ -40,7 +40,6 @@ class TestDocumentWrites(DriveCallbackCase):
         super().setUp()
         if not checker.usable_node(convert.NODE_MIN) or not writer_content.CONVERTER_BUILD.is_file():
             reason = f"needs Node and the built bundle at {writer_content.CONVERTER_BUILD}; run bench build"
-            # A skip in CI would leave the job green with agents unable to write
             if os.environ.get("CI"):
                 self.fail(reason)
 
@@ -57,7 +56,6 @@ class TestDocumentWrites(DriveCallbackCase):
         return node
 
     def body_of(self, node: str) -> str:
-        # The body as a tab opening the document gets it
         frame = read_open(call_route(routes.document_get, node).get_data())
         doc: pycrdt.Doc = pycrdt.Doc()
         for payload in [frame.checkpoint, *(payload for _rev, payload in frame.rows)]:
@@ -67,21 +65,18 @@ class TestDocumentWrites(DriveCallbackCase):
         return str(doc.get("default", type=pycrdt.XmlFragment))
 
     def answer_of(self, refusal: Exception) -> dict:
-        # What the answer publishes of a refusal: the one message stamped with the error's id
         stamp = getattr(refusal, "__frappe_exc_id", None)
         self.assertTrue(stamp)
         (answer,) = (entry for entry in frappe.local.message_log if entry.get("__frappe_exc_id") == stamp)
         return answer
 
     def blocks_of(self, node: str) -> str:
-        # The body without the ids the editor gives headings
         return re.sub(r' (id|data-toc-id)="[^"]*"', "", self.body_of(node))
 
     def markdown_of(self, node: str) -> str:
         return exported(node, "markdown")
 
     def saved_of(self, node: str) -> dict:
-        # Every row a read could write: the log's control row, its projection row and the app's row
         control = self.doc_row(node)
         return {
             "control": control,
@@ -94,7 +89,6 @@ class TestDocumentWrites(DriveCallbackCase):
         }
 
     def elsewhere(self, work) -> list[Exception]:
-        # Run `work` as another request would, on a connection of its own
         site = frappe.local.site
         errors: list[Exception] = []
 
@@ -120,18 +114,15 @@ class TestDocumentWrites(DriveCallbackCase):
         return [row for row in drive.list_versions(node)["rows"] if row["kind"] == "milestone"]
 
     def version_blocks(self, node: str, seq: int) -> str:
-        # The body a version holds, as its stored bytes give it
         with drive.read_version(node, seq) as stream:
             state = gzip.decompress(base64.b64decode(json.loads(stream.read())["state"]))
 
         return self.text_of(state)
 
     def as_request(self, work) -> None:
-        # Run `work` inside a request, where a limit counts
         call_route(lambda _node: work(), "")
 
     def forget_limits(self) -> None:
-        # A minute's count outlives the test, and one an earlier run left would cut this one short
         frappe.cache.delete_keys("rl:suite.writer")
         self.addCleanup(frappe.cache.delete_keys, "rl:suite.writer")
 
@@ -139,7 +130,6 @@ class TestDocumentWrites(DriveCallbackCase):
         return frappe.db.get_value("Writer Document", {"node": node}, "html") or ""
 
     def age_copy(self, node: str) -> None:
-        # As a minute after the copy was written
         frappe.db.sql(
             "UPDATE `__writer_content_projection` SET `updated` = %s WHERE `doc_id` = %s",
             (now_datetime() - timedelta(seconds=61), self.doc_row(node).id),
@@ -147,7 +137,6 @@ class TestDocumentWrites(DriveCallbackCase):
         frappe.db.commit()
 
     def swept_renders(self, node: str) -> int:
-        # The copy jobs one sweep queues for the document
         with patch.object(scheduling, "enqueue") as enqueue:
             jobs.sweep()
 
@@ -155,7 +144,6 @@ class TestDocumentWrites(DriveCallbackCase):
         return [call.args for call in enqueue.call_args_list].count(job)
 
     def failing_converter(self, script: str):
-        # A bundle whose child fails as a real one does
         bundle = Path(self.enterContext(tempfile.TemporaryDirectory())) / "converter.cjs"
         bundle.write_text(script)
         return patch.object(converter, "CONVERTER_BUILD", bundle)
@@ -239,7 +227,6 @@ class TestDocumentWrites(DriveCallbackCase):
         for heading in re.findall(r"<heading [^>]*>", self.body_of(node)):
             ids.append(set(re.findall(r'(?:id|data-toc-id)="([^"]+)"', heading)))
 
-        # Each heading has one id, in both places the editor keeps it, as a typed heading does
         self.assertEqual([len(own) for own in ids], [1, 1])
         self.assertFalse(ids[0] & ids[1])
 
@@ -284,12 +271,10 @@ class TestDocumentWrites(DriveCallbackCase):
             ):
                 writer_routes.document_write(node, "Only this.", "replace")
 
-            # A version's file may be large or gone, so no replace reads one to know what it holds
             read_version.assert_not_called()
 
         self.assertEqual(len(self.kept_versions(node)), 1)
 
-        # A head that moved is kept again
         self.set_doc(node, state_bytes=room)
         self.push_edit(node, lambda body: body.children[0].children[0].insert(6, " Typed by hand."))
         writer_routes.document_write(node, "Only this.", "replace")
@@ -369,7 +354,6 @@ class TestDocumentWrites(DriveCallbackCase):
 
         self.assertIn("<p>First.</p>", self.copy_of(node))
         self.assertNotIn("Second.", self.copy_of(node))
-        # Not before the copy is a minute old
         self.assertEqual(self.swept_renders(node), 0)
 
         self.age_copy(node)
@@ -384,14 +368,12 @@ class TestDocumentWrites(DriveCallbackCase):
     def test_a_render_that_fails_at_the_write_is_left_to_the_sweep(self):
         node = self.create("First.")
         self.age_copy(node)
-        # Converted before the converter fails, so only the copy's render meets it
         body = body_state("Second.")
         logged = connection_for("Error Log").count("Error Log")
 
         with patch.object(converter, "run", side_effect=RuntimeError("no turn")):
             write_body(node, body, "append")
 
-        # The write landed, so the failure is the sweep's job to report
         self.assertEqual(connection_for("Error Log").count("Error Log"), logged)
         self.assertEqual(self.blocks_of(node), "<paragraph>First.</paragraph><paragraph>Second.</paragraph>")
         self.assertNotIn("Second.", self.copy_of(node))
@@ -406,14 +388,12 @@ class TestDocumentWrites(DriveCallbackCase):
         doc_id = self.doc_row(node).id
         self.assertNotIn("Second.", self.copy_of(node))
 
-        # A guest on the public link reads no older a document than the signed-in reader does
         frappe.set_user("Guest")
         with patch.object(scheduling, "enqueue") as enqueue:
             html = exported(node, "html")
 
         frappe.set_user(WRITER)
         self.assertEqual(html, "<p>First.</p><p>Second.</p>")
-        # The export saves nothing, so the job is asked for at once and not at the next sweep
         self.assertNotIn("Second.", self.copy_of(node))
         self.assertEqual(
             [call.args for call in enqueue.call_args_list],
@@ -464,7 +444,6 @@ class TestDocumentWrites(DriveCallbackCase):
         self.assertEqual(answers, ["<p>First.</p><p>Second.</p>"] * 2)
         self.assertEqual(tried, [f"suite-collab-copy-writer-{self.doc_row(node).id}"])
         self.assertEqual(connection_for("Error Log").count("Error Log", failed), logged + 1)
-        # Once the queue's rest ends, the sweep asks for the copy again
         self.age_copy(node)
         rest = scheduling.QUEUE_PAUSE.total_seconds() + 1
         clock = scheduling.time.monotonic
@@ -483,7 +462,6 @@ class TestDocumentWrites(DriveCallbackCase):
         ):
             exported(node, "html")
 
-        # The job is still asked for, as it is what reports a render that fails
         enqueue.assert_called_once()
         self.assertEqual(connection_for("Error Log").count("Error Log"), logged)
 
@@ -546,7 +524,6 @@ class TestDocumentWrites(DriveCallbackCase):
         self.age_copy(node)
         self.assertEqual(self.swept_renders(node), 1)
 
-        # A child that crashes or runs out of time may do so on every render, so it is not tried again
         with (
             patch.object(converter, "run", return_value=convert.Refused("child_crash")),
             self.assertRaisesRegex(RuntimeError, "rendered no copy: child_crash"),
@@ -619,7 +596,6 @@ class TestDocumentWrites(DriveCallbackCase):
     def test_a_mode_other_than_replace_or_append_writes_nothing(self):
         node = self.create("First.")
 
-        # By name, as a request's arguments come
         with self.assertRaisesRegex(drive.DriveError, "mode must be replace or append"):
             writer_routes.document_write(node=node, markdown="Second.", mode="prepend")
 
@@ -655,7 +631,6 @@ class TestDocumentWrites(DriveCallbackCase):
 
     def test_a_document_waiting_for_room_answers_busy_and_when_to_retry(self):
         node = self.create("First.")
-        # No room until a compaction folds the tail in, with none planned and none timed yet
         room = {"state_bytes": capacity.STATE_MAX - 1, "tail_rows": 1}
         self.set_doc(node, **room, next_compaction_at=None, last_compaction_ms=None)
 
@@ -680,7 +655,6 @@ class TestDocumentWrites(DriveCallbackCase):
 
         def read_then_restore(app: str, doc_id: str):
             snapshot = read(app, doc_id)
-            # The restore lands after the write read the document and before it pushes
             self.set_doc(node, restore_rev=snapshot.head_rev + 1)
             return snapshot
 
@@ -712,7 +686,6 @@ class TestDocumentWrites(DriveCallbackCase):
         self.forget_limits()
 
         def write():
-            # Refused for its mode, so the count is all it costs
             writer_routes.document_write("no node", "Second.", "prepend")
 
         for _write in range(30):
@@ -760,7 +733,6 @@ class TestDocumentWrites(DriveCallbackCase):
 
         def type_then_meet_the_append(fragment: pycrdt.XmlFragment) -> None:
             fragment.children[0].children[0].insert(6, " Typed.")
-            # The write lands after the tab read the document and before it pushes
             writer_routes.document_write(node, "Second.", "append")
 
         self.push_edit(node, type_then_meet_the_append)
@@ -863,7 +835,6 @@ class TestDocumentWrites(DriveCallbackCase):
 
         writer_routes.document_write(node, self.markdown_of(node), "replace")
 
-        # A block's attributes come back in any order, which parsed blocks don't mind
         self.assertEqual(
             BeautifulSoup(self.blocks_of(node), "html.parser"), BeautifulSoup(before, "html.parser")
         )
@@ -889,7 +860,6 @@ class TestDocumentWrites(DriveCallbackCase):
         node = self.create("First.")
         self.push_edit(node, lambda body: body.children[0].children[0].insert(6, " Typed."))
 
-        # The read's request stays open after it, so a lock it took would still be held
         self.markdown_of(node)
         refused = self.elsewhere(
             lambda: self.push_edit(node, lambda body: body.children[0].children[0].insert(0, "Now. "))
@@ -909,7 +879,6 @@ class TestDocumentWrites(DriveCallbackCase):
         with patch.object(scheduling, "enqueue") as enqueue, self.assertRaises(drive.DriveConflict):
             self.markdown_of(node)
 
-        # The read asks for the conversion it waits on
         self.assertEqual([queued.kwargs["node"] for queued in enqueue.call_args_list], [node])
 
     def test_a_read_the_document_changes_under_says_to_try_again(self):
@@ -924,7 +893,6 @@ class TestDocumentWrites(DriveCallbackCase):
     def test_a_user_past_the_read_limit_waits(self):
         self.forget_limits()
         node = self.create("Hello")
-        # A read of a document with no log is refused before the converter, so the count is all it costs
         self.delete_log(node)
 
         self.enterContext(patch.object(scheduling, "enqueue"))
@@ -944,7 +912,6 @@ class TestDocumentWrites(DriveCallbackCase):
         with self.assertRaises(drive.DriveForbidden):
             self.markdown_of(node)
 
-        # The link still reads the document, as its copy
         self.assertEqual(exported(node, "html"), "<p>Hello</p>")
 
     def test_a_converter_of_another_version_answers_busy_and_creates_nothing(self):
@@ -988,7 +955,6 @@ class TestDocumentWrites(DriveCallbackCase):
 
         def read_then_purge(app: str, doc_id: str):
             snapshot = read(app, doc_id)
-            # The purge lands after the write read the document and before it pushes
             self.set_doc(node, mode="purged")
             return snapshot
 

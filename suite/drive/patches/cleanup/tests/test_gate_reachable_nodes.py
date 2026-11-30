@@ -52,8 +52,6 @@ class TestGateReachableNodes(unittest.TestCase):
         check_gate_reachable_nodes(self.env(files))
 
     def test_an_unreachable_home_attachment_does_not_block(self):
-        # `Home` is frappe's own row, not Drive's: folder-less, and not one
-        # of the two pinned roots, so the climb settles it "outside".
         files = FakeFileTable().add("Drive").add("attachment", folder="Home", has_node=False)
         check_gate_reachable_nodes(self.env(files))
 
@@ -64,14 +62,10 @@ class TestGateReachableNodes(unittest.TestCase):
         self.assertEqual(samples, [])
 
     def test_a_broken_chain_does_not_block(self):
-        # `folder` names a row that is gone entirely: not reachable from any
-        # root, so it cannot be asserted "reachable and migrated".
         files = FakeFileTable().add("orphan", folder="does-not-exist", has_node=False)
         check_gate_reachable_nodes(self.env(files))
 
     def test_a_migrated_ancestor_short_circuits_the_climb(self):
-        # `mid` already has a node, so the climb never needs to read `Drive`
-        # itself for `leaf`'s chain.
         files = (
             FakeFileTable()
             .add("Drive")
@@ -80,16 +74,9 @@ class TestGateReachableNodes(unittest.TestCase):
         )
         with self.assertRaises(ReachableNodesGateError):
             check_gate_reachable_nodes(self.env(files))
-        # `mid` already has a node, so `_advance` never needs `chain_of` at
-        # all for `leaf`'s only hop: `unknown` is empty once `mid` is found
-        # in `nodes_of`, and an empty `unknown` calls `chain_of` on nothing.
         self.assertEqual(files.chain_calls, [])
 
     def test_a_stale_build_report_is_never_consulted(self):
-        # Nothing in this port set can even express Build's persisted state
-        # (`suite.drive.patches.build.state.BuildState`): gate 1 only reads
-        # `env.tree`/`env.drive`, so there is no attribute a stale report
-        # could occupy to change this answer.
         files = FakeFileTable().add("Drive").add("a", folder="Drive", has_node=False)
         env = self.env(files)
         self.assertFalse(hasattr(env, "build_state"))

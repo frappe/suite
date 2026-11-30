@@ -31,9 +31,6 @@ class TestBuildGate(unittest.TestCase):
         self.assertIn("storage_v2", str(caught.exception))
 
     def test_a_local_site_without_storage_v2_is_still_refused(self):
-        # The common case. Every other gate case has legacy S3 on, so a
-        # reordering that put the S3 branch first would let a local site
-        # through and start mutating it.
         env = self.env(
             storage=FakeStorage(enabled=False, driver="local", config={}),
             legacy_s3=LegacyS3Config(enabled=False),
@@ -43,7 +40,6 @@ class TestBuildGate(unittest.TestCase):
         self.assertIn("storage_v2", str(caught.exception))
 
     def test_local_site_with_s3_off_passes(self):
-        # No S3 to copy, so the driver is the framework's business, not Build's.
         env = self.env(
             storage=FakeStorage(driver="local", config={}),
             legacy_s3=LegacyS3Config(enabled=False),
@@ -65,8 +61,6 @@ class TestBuildGate(unittest.TestCase):
                 self.assertIn("storage_driver_config", str(caught.exception))
 
     def test_two_different_buckets_refuse(self):
-        # §14.2 step 3 copies server-side "in the same bucket". Two buckets
-        # would read nothing and report every Drive file as missing bytes.
         env = self.env(
             storage=FakeStorage(config={"bucket": "framework-bucket"}),
             legacy_s3=LegacyS3Config(enabled=True, bucket="drive-bucket"),
@@ -83,8 +77,6 @@ class TestBuildGate(unittest.TestCase):
         check_gate(env)
 
     def test_an_unnamed_legacy_bucket_refuses(self):
-        # Without it there is nothing to compare, and "the same bucket" is
-        # exactly the assumption the copy step cannot check for itself.
         env = self.env(
             storage=FakeStorage(config={"bucket": "drive-bucket"}),
             legacy_s3=LegacyS3Config(enabled=True, bucket=""),
@@ -94,8 +86,6 @@ class TestBuildGate(unittest.TestCase):
         self.assertIn("Drive Disk Settings.bucket", str(caught.exception))
 
     def test_one_bucket_name_reached_at_two_endpoints_refuses(self):
-        # A MinIO bucket and an AWS bucket can share a name. The copy would
-        # then read nothing and report every Drive file as missing bytes.
         env = self.env(
             storage=FakeStorage(config={"bucket": "drive", "endpoint_url": None}),
             legacy_s3=LegacyS3Config(enabled=True, bucket="drive", endpoint_url="https://minio.internal"),
@@ -144,9 +134,6 @@ class TestBuildGate(unittest.TestCase):
                 self.assertIn("Point both at one bucket", str(caught.exception))
 
     def test_a_bucket_it_cannot_read_refuses_before_the_backfill(self):
-        # Comparing two strings proves the settings agree, not that the
-        # credentials still work. Without a read, the first bucket call
-        # happens in step 3, after the backfill has committed.
         class Unreachable(FakeBucket):
             def size(self, key):
                 raise PermissionError("AccessDenied")
@@ -164,7 +151,6 @@ class TestBuildGate(unittest.TestCase):
         self.assertFalse(env.state.path.exists())
 
     def test_a_missing_key_is_what_a_healthy_bucket_answers(self):
-        # The probe key cannot exist, so `size` returning None is the pass.
         bucket = FakeBucket()
         check_gate(self.env(bucket=bucket))
         self.assertIsNone(bucket.size(PROBE_KEY))

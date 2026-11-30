@@ -1,8 +1,4 @@
 <template>
-  <!-- A phone's search field, at the top of its search screen: filled and round, as the reply
-       island and the compose page's fields are, with an ✕ that empties it once something is typed.
-       The header is every phone screen's 56px, with no line under it, and no Back: Search is a
-       tab, and the tab bar leads off it. -->
   <div class="flex h-14 shrink-0 items-center gap-2 px-4">
     <label
       class="bg-surface-gray-2 flex h-10 min-w-0 flex-1 items-center gap-3 rounded-full pl-3.5 pr-1"
@@ -40,14 +36,11 @@ import { useTemplateRef } from 'vue'
 import { translate as __ } from '@/platform/translation'
 
 defineProps<{
-  /** What is searched, as the field's placeholder and its name: "Search mail". */
   label: string
 }>()
 const text = defineModel<string>({ required: true })
 const emit = defineEmits<{
-  /** The Search key. The keyboard goes, so the results can be seen. */
   commit: []
-  /** The ✕: the field is empty, and keeps the caret for what is typed next. */
   clear: []
 }>()
 

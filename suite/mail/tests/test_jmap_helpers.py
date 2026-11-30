@@ -143,7 +143,6 @@ class Blobs(unittest.TestCase):
         self.server.intercept = lambda request: self.threads.append(threading.get_ident())
 
     def test_uploads_come_back_in_input_order_whatever_order_they_finish_in(self):
-        # The fake numbers blobs as they arrive: the first blob is held until the last is stored.
         store, storing, last_stored = self.server.store_blob, threading.Lock(), threading.Event()
 
         def store_first_blob_last(content: bytes, content_type: str) -> str:

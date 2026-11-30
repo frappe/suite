@@ -12,7 +12,6 @@ describe('autoCloseKey', () => {
   })
 
   it('wraps a selection when ( is typed over it and lands past the )', () => {
-    // caret span covers "A1" in "=A1"; caret ends after the inserted ')'
     expect(autoCloseKey('(', '=A1', 1, 3)).toEqual({ value: '=(A1)', caret: 5 })
   })
 

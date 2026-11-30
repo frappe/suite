@@ -8,7 +8,6 @@ import StackListItem from '@/apps/mail/components/StackListItem.vue'
 import type { Thread } from '@/apps/mail/types'
 import { translationPlugin } from '@/platform/translation'
 
-// The real Checkbox, so the name is read off the box a screen reader lands on.
 vi.mock('frappe-ui', async () => {
   const { defineComponent } = await import('vue')
   const passthrough = () =>
@@ -91,7 +90,6 @@ describe("a row's checkbox", () => {
     )
   })
 
-  // As the merged Sent and Drafts say their rows are outgoing.
   it('names who the mail is going to in Sent', async () => {
     const mail = thread('t1', {
       recipients: [

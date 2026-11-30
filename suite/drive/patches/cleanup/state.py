@@ -80,8 +80,6 @@ class PhaseResult:
 
     @classmethod
     def from_dict(cls, data: dict) -> PhaseResult:
-        # Unknown keys are dropped, so a state file written while Cleanup
-        # still had an `s3_prefix` phase (with its own counters) loads.
         known = cls.__dataclass_fields__
         return cls(**{key: value for key, value in (data or {}).items() if key in known})
 

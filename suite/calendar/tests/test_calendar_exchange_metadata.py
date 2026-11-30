@@ -29,9 +29,9 @@ class TestCalendarExchangeJSON(IntegrationTestCase):
 
     def test_malformed_metadata_is_refused(self):
         for metadata in (
-            '{"calendarIDs": {"work": true}}',  # misspelt, so events would go to the default calendar
+            '{"calendarIDs": {"work": true}}',
             '{"calendarIds": ["work"]}',
-            '{"calendarIds": {"work": True}}',  # Python, not JSON
+            '{"calendarIds": {"work": True}}',
         ):
             with self.subTest(metadata=metadata), self.assertRaises(frappe.ValidationError):
                 calendar_import(metadata).validate_import()

@@ -27,7 +27,6 @@ vi.mock('@/apps/drive', async () => {
   const { driveNodeRoute, openingLocation, opensFile } =
     await vi.importActual<typeof import('@/apps/drive')>('@/apps/drive')
   return {
-    // Stands in for the password form: a click is a right password.
     DriveUnlockScreen: define({
       emits: ['unlocked'],
       setup:
@@ -54,7 +53,6 @@ vi.mock('@/apps/drive', async () => {
   }
 })
 
-// The host's own request to the shell, as an open document's surface makes its own
 vi.mock('@/platform/rail', () => ({ useHideRail: testState.hideRail }))
 const asksToHideRail = () => toValue(testState.hideRail.mock.lastCall?.[0])
 
@@ -76,7 +74,6 @@ vi.mock('@/composition/documentRegistry', () => ({
   ],
 }))
 
-// The surfaces mark themselves, so a test can wait for the document to show.
 testState.surface.render = () => h('div', { 'data-surface': '' })
 testState.preview.render = function (this: { session: { title: { value: string } } }) {
   return h('div', { 'data-preview': '' }, this.session.title.value)
@@ -250,7 +247,6 @@ describe('DocumentHost', () => {
     })
     const uninstall = installPageMeta(router)
     await router.push({ path: '/d/node-1/q3', state: openingTitleState('Q3 plan') })
-    // Before the host mounts, the route already carries the opener's title.
     expect(document.title).toBe('Q3 plan')
     const root = document.createElement('div')
     document.body.append(root)
@@ -470,7 +466,6 @@ describe('DocumentHost', () => {
     app.unmount()
   })
 
-  // a device copy of a document the user lost access to goes (DESIGN-slides-offline §6)
   it.each([403, 404, 410])(
     'forgets the node on every type that keeps copies when the open is a %i',
     async (status) => {

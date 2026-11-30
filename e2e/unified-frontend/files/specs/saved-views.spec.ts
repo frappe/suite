@@ -15,8 +15,6 @@ import {
 } from "../../helpers/drive";
 import { PERSON, ensurePerson, personContext } from "../../helpers/person";
 
-/** Ticket 006: the saved views and the presentation keys they refuse. */
-
 let api: APIRequestContext;
 let home: DriveNode;
 let starred: DriveNode;
@@ -71,7 +69,6 @@ test("a reader of a shared folder sees it in Shared with me and opens it read-on
 	await expect(row).toBeVisible();
 	await expect(page.getByRole("button", { name: "New", exact: true })).toHaveCount(0);
 
-	// Ctrl on the name itself opens a new tab; the rest of the row selects.
 	await page.locator(`[data-node='${inside.name}']`).click({ modifiers: ["ControlOrMeta"] });
 	await expect(page.getByRole("button", { name: "Move", exact: true })).toBeDisabled();
 	await expect(page.getByRole("button", { name: "Move to trash" })).toBeDisabled();

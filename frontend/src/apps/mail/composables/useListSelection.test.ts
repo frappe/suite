@@ -3,7 +3,6 @@ import { createApp, defineComponent, h } from 'vue'
 
 import { useListSelection } from './useListSelection'
 
-// Two accounts sharing thread ids, as in the All accounts list: keys carry the account.
 const KEYS = ['a:1', 'b:1', 'a:2', 'b:2', 'a:3']
 const GROUPS = { today: ['a:1', 'b:1'], earlier: ['a:2', 'b:2', 'a:3'] } satisfies Record<
   string,
@@ -74,7 +73,6 @@ describe('useListSelection', () => {
     wrapper.unmount()
   })
 
-  // Shift+arrow, one row at a time: each step names the row it left and the row it reached.
   it('ticks a run from where Shift+arrow began, and unticks one row a step on turning back', () => {
     const { selection, wrapper } = mountSelection()
     selection.moveCursor(['b:1'], ['a:2'], true)
@@ -84,7 +82,6 @@ describe('useListSelection', () => {
     selection.moveCursor(['b:2'], ['a:2'], true)
     expect(selection.selections.value.sort()).toEqual(['a:2', 'b:1'])
 
-    // Past the anchor, the run turns round it.
     selection.moveCursor(['a:2'], ['b:1'], true)
     selection.moveCursor(['b:1'], ['a:1'], true)
     expect(selection.selections.value.sort()).toEqual(['a:1', 'b:1'])
@@ -105,7 +102,6 @@ describe('useListSelection', () => {
     selection.moveCursor(['a:1'], ['b:1'], true)
     selection.moveCursor(['b:1'], ['a:2'], true)
     selection.moveCursor(['a:2'], ['b:2'], true)
-    // Up past the last ticked row without Shift, then Shift+arrow up: the run shrinks toward a:1.
     selection.moveCursor(['b:2'], ['a:2'], false)
     selection.moveCursor(['a:2'], ['b:1'], true)
     expect(selection.selections.value.sort()).toEqual(['a:1', 'b:1'])
@@ -117,7 +113,6 @@ describe('useListSelection', () => {
     selection.moveCursor(['a:1'], ['b:1'], true)
     selection.toggleSelect(['b:2'], true)
     selection.moveCursor(['b:2'], ['a:3'], true)
-    // a:2 sits between the old run and the new one, and stays unticked.
     expect(selection.selections.value.sort()).toEqual(['a:1', 'a:3', 'b:1', 'b:2'])
     wrapper.unmount()
   })

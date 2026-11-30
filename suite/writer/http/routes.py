@@ -70,13 +70,11 @@ def document(name: str) -> WriterRow:
     doc.apply_fieldlevel_read_permissions()
     row = doc.as_dict()
     if frappe.session.user == "Guest" and not _may_comment(doc.node):
-        # A public reader sees the document, not its discussion
         row.pop("ycomments", None)
 
     if doc.node and not log.find(writer_content.APP, doc.node):
         row["conversion"] = conversion_status(writer_content.APP, doc.node)
 
-    # A save moves only the node's `content_modified`, never the row's `modified`
     saved = doc.node and frappe.db.get_value("Drive Node", doc.node, "content_modified")
     if saved:
         zone = ZoneInfo(get_system_timezone())
@@ -101,11 +99,8 @@ def document_settings(name: str, data: str) -> None:
 
 WRITE_REFUSALS = (markdown_body.MarkdownRefused, markdown_body.WriteRefused, markdown_body.WriteBusy)
 
-# As in Drive's handlers, a body field is annotated to take anything and checked in the handler: a narrow
-# annotation refuses a wrong type before the handler runs, with no message
 Given = str | int | float | bool | list | dict | None
 MODES: tuple[Literal["replace", "append"], ...] = ("replace", "append")
-# Each write takes the site's one converter, and a replace keeps a version, so a loop gone wrong stops here
 WRITES_A_MINUTE = 30
 write_limit = rate_limit(limit=WRITES_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 
@@ -174,7 +169,6 @@ def unknown() -> None:
 
 
 MARKDOWN_ERRORS = (
-    # A field that is missing or wrong, which `refusing` answers as Drive does
     drive.DriveError,
     frappe.RateLimitExceededError,
     drive.DriveNotFound,

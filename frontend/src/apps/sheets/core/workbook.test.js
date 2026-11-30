@@ -7,8 +7,6 @@ import { CommandTypes } from './commands.js'
 import { MAX_ROWS } from './limits.js'
 import { createWorkbook, WorkbookError } from './workbook.js'
 
-// Node has no fetch-based wasm loading for the web-target package; feed the
-// raw bytes to initSync instead.
 const require = createRequire(import.meta.url)
 initSync({ module: fs.readFileSync(require.resolve('@ironcalc/wasm/wasm_bg.wasm')) })
 
@@ -80,8 +78,6 @@ describe('workbook — formulas through commands', () => {
     expect(wb.getDisplayValue('Sheet1', 2, 2)).toBe('4')
   })
 
-  // Like Google Sheets: typed `1,000` is the number 1000 shown as `1,000`,
-  // not the text "1,000" (the old engines got this wrong).
   it('stores a number typed with thousands separators as a number', () => {
     const wb = createWorkbook()
     setInput(wb, 'Sheet1', 1, 3, '1,000')
@@ -95,15 +91,11 @@ describe('workbook — formulas through commands', () => {
     expect(wb.getDisplayValue('Sheet1', 1, 5)).toBe('2,000')
     expect(wb.getDisplayValue('Sheet1', 2, 5)).toBe('TRUE')
     expect(wb.getDisplayValue('Sheet1', 3, 5)).toBe('TRUE')
-    // Not a valid grouping: stays text, as in Google Sheets
     setInput(wb, 'Sheet1', 4, 3, '1,00')
     expect(wb.getInput('Sheet1', 4, 3)).toBe('1,00')
   })
 })
 
-// ISSUES #34: IronCalc gives a formula's result the format of its inputs,
-// but on purpose not for a percent times a plain number (=A1*2 over 50%
-// showed 1). Google Sheets shows 100%; so does the workbook now.
 describe('workbook — a percent times plain numbers stays a percent', () => {
   const shown = (formula, a1 = '50%') => {
     const wb = createWorkbook()
@@ -126,11 +118,11 @@ describe('workbook — a percent times plain numbers stays a percent', () => {
   })
 
   it('leaves everything else to IronCalc', () => {
-    expect(shown('=A1*A2')).toBe('100') // 50% of 200: a number
-    expect(shown('=2/A1')).toBe('4') // a percent below the line
+    expect(shown('=A1*A2')).toBe('100')
+    expect(shown('=2/A1')).toBe('4')
     expect(shown('=SUM(A1)*2')).toBe('1')
-    expect(shown('=A1+10%')).toBe('60%') // IronCalc's own rule
-    expect(shown('=A1*2', '0.5')).toBe('1') // not a percent
+    expect(shown('=A1+10%')).toBe('60%')
+    expect(shown('=A1*2', '0.5')).toBe('1')
   })
 
   it('keeps a format the cell already has', () => {
@@ -150,8 +142,6 @@ describe('workbook — a percent times plain numbers stays a percent', () => {
   })
 })
 
-// IronCalc gives a date minus a date the date format, so the days between
-// two dates showed as 1899-12-31. Google Sheets shows the number of days.
 describe('workbook — days between two dates are a number', () => {
   const shown = (formula) => {
     const wb = createWorkbook()
@@ -180,8 +170,6 @@ describe('workbook — days between two dates are a number', () => {
   })
 })
 
-// IronCalc reads `$` and `€` amounts as numbers but not `₹` or `£`, which
-// stayed text (and =A1*2 gave #VALUE!).
 describe('workbook — ₹ and £ amounts are numbers', () => {
   const typed = (input) => {
     const wb = createWorkbook()
@@ -211,9 +199,6 @@ describe('workbook — ₹ and £ amounts are numbers', () => {
   })
 })
 
-// Clear formatting stores a typed 15% as 0.15 (clearTypedFormats in
-// engine/typed-formats.ts). A tab that still shows the typed format gets that
-// input, and must show it plain, as a reload would.
 describe('workbook — the plain value typed over a typed format drops it', () => {
   it('shows a typed percent, amount or date plain', () => {
     const wb = createWorkbook()
@@ -304,8 +289,6 @@ describe('workbook — structure ops', () => {
   })
 })
 
-// ISSUES #9: IronCalc turns a range end inside the deleted rows into #REF!
-// (=SUM(#REF!:A9)). Like Excel and Google Sheets, the range should shrink.
 describe('workbook — deleting rows or columns shrinks the ranges that span them', () => {
   const tens = (wb, sheet = 'Sheet1') => {
     for (let r = 1; r <= 10; r++) setInput(wb, sheet, r, 1, String(r * 10))
@@ -390,7 +373,6 @@ describe('workbook — deleting rows or columns shrinks the ranges that span the
     expect(wb.getDisplayValue('Sheet1', 10, 2)).toBe('540')
   })
 
-  // IronCalc won't write over an array formula's cells; the rewrite clears it first.
   it('rewrites an array formula', () => {
     const wb = createWorkbook()
     tens(wb)
@@ -409,10 +391,7 @@ describe('workbook — deleting rows or columns shrinks the ranges that span the
     expect(wb.getDisplayValue('Sheet1', 4, 3)).toBe('20')
   })
 
-  // The formula scan stops at the lowest row a formula can be on (a bound
-  // the workbook keeps); each way a formula gets below it must still be seen.
   describe('finds every formula', () => {
-    // A1:A10 = 10..100, B20 = SUM(A1:A10); one delete makes the bound exact.
     const start = () => {
       const wb = createWorkbook()
       tens(wb)
@@ -445,7 +424,6 @@ describe('workbook — deleting rows or columns shrinks the ranges that span the
       deleteFirstRow(wb, 118)
     })
 
-    // Moving rows 25–34 up by 10 pushes rows 15–24 down by 10.
     it('pushed down by rows moved up past it', () => {
       const wb = start()
       wb.apply(cmd(CommandTypes.moveRows, { sheet: 'Sheet1', row: 25, count: 10, delta: -10 }))
@@ -558,7 +536,6 @@ describe('workbook — versioning and errors', () => {
     })
     expect(() => wb.apply(failing)).toThrow(WorkbookError)
     expect(wb.getVersion()).toBe(1)
-    // The first sub-command must not stick: the pre-batch snapshot wins.
     expect(wb.getDisplayValue('Sheet1', 1, 2)).toBe('')
     expect(wb.getDisplayValue('Sheet1', 3, 1)).toBe('3')
   })
@@ -573,14 +550,10 @@ describe('workbook — versioning and errors', () => {
     expect(wb.canRedo()).toBe(true)
     expect(wb.redo()).toEqual({ version: 3 })
     expect(wb.getDisplayValue('Sheet1', 1, 1)).toBe('hello')
-    // No-op when there is nothing left to redo.
     expect(wb.redo()).toEqual({ version: 3 })
   })
 })
 
-// usedCells and findInputs stop at the lowest row an input can be on (a bound
-// the workbook keeps, ISSUES #81), plus where a spill or array reaches below
-// it; each way a cell gets below the bound must still be listed.
 describe('workbook — the cell scans stop at the last used row', () => {
   const rowsOf = (cells) => cells.filter((_, i) => i % 2 === 0)
   const used = (wb, sheet = 'Sheet1') => rowsOf(wb.usedCells(sheet))
@@ -625,7 +598,6 @@ describe('workbook — the cell scans stop at the last used row', () => {
     expect(used(wb)).toEqual([1105])
   })
 
-  // Moving rows 11–20 up by 10 pushes rows 1–10 down by 10.
   it('pushed down by rows moved up past it', () => {
     const wb = createWorkbook()
     setInput(wb, 'Sheet1', 10, 1, 'a')
@@ -671,7 +643,6 @@ describe('workbook — the cell scans stop at the last used row', () => {
     expect(used(wb)).toEqual([1, 2, 3])
   })
 
-  // The spill grows when E1 changes, though nothing is typed below row 1.
   it('a spill, as it grows', () => {
     const wb = createWorkbook()
     setInput(wb, 'Sheet1', 1, 5, '3')
@@ -682,29 +653,22 @@ describe('workbook — the cell scans stop at the last used row', () => {
     expect(wb.findInputs('Sheet1', '4999', 10)).toEqual([{ row: 4999, col: 3, input: '4999' }])
   })
 
-  // The status bar's sum over a whole column (ISSUES #89).
   it('the range stats of a whole column', () => {
     const wb = createWorkbook()
     for (let r = 1; r <= 3; r++) setInput(wb, 'Sheet1', r, 1, String(r))
     const stats = () => wb.rangeStats('Sheet1', 1, 1, MAX_ROWS, 1)
-    // 3 rows to find where the cells end, then the 3 rows themselves.
     expect(rowReads(() => expect(stats()).toEqual({ count: 3, numCount: 3, sum: 6 }))).toBe(6)
   })
 
-  // C1 spills 1 … 5000; the range starts below C1, inside the spill.
   it('the range stats of a spill whose formula is above the range', () => {
     const wb = createWorkbook()
     setInput(wb, 'Sheet1', 1, 5, '5000')
     setInput(wb, 'Sheet1', 1, 3, '=SEQUENCE(E1)')
     const stats = () => wb.rangeStats('Sheet1', 4000, 3, MAX_ROWS, 3)
-    // 4000 + 4001 + … + 5000: 1001 numbers averaging 4500.
-    // Row 1 says where the spill ends, then rows 4000 … 5000 are read.
     const sum = 1001 * 4500
     expect(rowReads(() => expect(stats()).toEqual({ count: 1001, numCount: 1001, sum }))).toBe(1002)
   })
 
-  // A1:A3 is an array formula reaching below the bound (row 1); B1 is a date,
-  // counted but not added up (ISSUES #67).
   it('the range stats of whole columns with an array formula and a date', () => {
     const wb = createWorkbook()
     wb.apply(
@@ -721,12 +685,10 @@ describe('workbook — the cell scans stop at the last used row', () => {
     expect(wb.rangeStats('Sheet1', 1, 1, MAX_ROWS, 2)).toEqual({ count: 4, numCount: 3, sum: 6 })
   })
 
-  // A1 spills 1 … 100000, though only row 1 holds an input.
   it('the range stats of a few rows deep inside a long spill', () => {
     const wb = createWorkbook()
     setInput(wb, 'Sheet1', 1, 1, '=SEQUENCE(100000)')
     const stats = () => wb.rangeStats('Sheet1', 90000, 1, 90010, 1)
-    // 90000 … 90010: 11 numbers averaging 90005.
     const sum = 11 * 90005
     expect(rowReads(() => expect(stats()).toEqual({ count: 11, numCount: 11, sum }))).toBe(12)
   })
@@ -737,7 +699,6 @@ describe('workbook — the cell scans stop at the last used row', () => {
     expect(rowReads(() => expect(wb.rangeStats('Sheet1', 40, 1, 42, 1).sum).toBe(3))).toBe(3)
   })
 
-  // C1 spills 1 … 10; A100 keeps the range C5:C8 on its own rows.
   it('the range stats of a few rows inside a spill from above', () => {
     const wb = createWorkbook()
     setInput(wb, 'Sheet1', 100, 1, 'x')
@@ -767,8 +728,6 @@ describe('workbook — snapshots', () => {
   })
 })
 
-// ── Determinism / convergence ───────────────────────────────────────────────
-
 function mulberry32(seed) {
   let a = seed >>> 0
   return () => {
@@ -779,9 +738,6 @@ function mulberry32(seed) {
   }
 }
 
-// Seeded log of ~200 commands across values, formulas, styles, row/column
-// ops, sheet ops, and batches. The generator tracks live sheet names so
-// every command addresses an existing sheet.
 function generateLog(seed, n = 200) {
   const rand = mulberry32(seed)
   const int = (max) => 1 + Math.floor(rand() * max)
@@ -850,7 +806,6 @@ function generateLog(seed, n = 200) {
 }
 
 function applyLog(wb, log) {
-  // Failures must be deterministic too, so record them instead of throwing.
   return log.map((c) => {
     try {
       return `v${wb.apply(c).version}`
@@ -897,9 +852,6 @@ describe('workbook — determinism', () => {
     expect(applyLog(b, log)).toEqual(applyLog(a, log))
     expect(b.getSheets()).toEqual(a.getSheets())
     expect(snapshotState(b)).toEqual(snapshotState(a))
-    // toBytes() is NOT byte-deterministic: two models built from the same
-    // calls serialise differently (verified against @ironcalc/wasm 0.8.4),
-    // so convergence is asserted at the value level above.
   })
 
   it('a snapshot loaded from bytes matches the source workbook', () => {

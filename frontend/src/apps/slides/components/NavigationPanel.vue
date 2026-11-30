@@ -1,5 +1,4 @@
 <template>
-  <!-- Slide Navigation Panel -->
   <div :class="[panelClasses, attrs.class]" @click.stop>
     <div v-if="slidesLength" class="flex items-center justify-between px-4 pt-3">
       <span :class="labelClasses">Slide</span>
@@ -41,7 +40,6 @@
     </div>
   </div>
 
-  <!-- Slide Navigator Toggle -->
   <div v-if="!isNavigationPanelOpen" :class="toggleButtonClasses" @click="toggleNavigationPanel">
     <LucideChevronRight class="size-4 stroke-[1.5]" />
   </div>
@@ -87,7 +85,6 @@ const SLIDE_WIDTH = 960
 const SLIDE_ASPECT = 540 / 960
 const ROW_GAP = 8
 
-// keep in sync with the panel's w-56 width and its p-4 horizontal padding
 const PANEL_WIDTH = 224
 const PANEL_PADDING_X = 16
 const THUMBNAIL_WIDTH = PANEL_WIDTH - PANEL_PADDING_X * 2
@@ -116,7 +113,6 @@ const insertButtonClasses =
   'mb-10 flex aspect-video w-full cursor-pointer items-center justify-center gap-2 rounded-6 bg-surface-gray-2 text-ink-gray-5 hover:bg-surface-gray-3'
 
 const panelClasses = computed(() => {
-  // can't add it from parent attrs.class since attrs is not reactive
   const positionClass = isNavigationPanelOpen.value ? 'left-0' : '-left-56'
   const baseClasses = [
     'w-56',
@@ -212,7 +208,6 @@ const scrollToSlide = (index) => {
 
   const virtualItem = rowVirtualizer.value.getVirtualItems().find((v) => v.index === index)
   if (!virtualItem) {
-    // jump instantly; a smooth scroll here can stall on re-measurement during a reload
     return scrollToVirtualItem(index, 'auto')
   }
 
@@ -241,8 +236,6 @@ watch(
   },
 )
 
-// keep-alive detaches the panel and resets scrollTop, but the virtualizer keeps its cached
-// offset (no scroll event fires); dispatch one so it re-reads before repositioning
 onActivated(() => {
   nextTick(() => {
     const scrollElement = scrollableArea.value

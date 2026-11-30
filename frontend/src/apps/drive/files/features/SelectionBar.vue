@@ -1,9 +1,3 @@
-<!--
-  The toolbar while items are selected: the count first, then what the
-  selection allows, then Done. One selected item also gets its row menu
-  behind "…", so a card on a phone, which hides its own "…" while selecting,
-  still reaches Rename, Share and Details. A phone shows the actions as icons.
--->
 <template>
   <div class="flex min-w-0 items-center gap-2">
     <span class="shrink-0 whitespace-nowrap pr-1 text-base text-ink-gray-7 tabular-nums">{{
@@ -48,12 +42,9 @@ export interface SelectionAction {
 
 defineProps<{
   count: number
-  /** Words in place of "{count} selected", such as "Select items" while nothing is. */
   label?: string
   actions: readonly SelectionAction[]
-  /** The one selected item's own menu, or empty for several items. */
   menu: DropdownItem[]
-  /** Icons only, for a phone. */
   compact: boolean
 }>()
 const emit = defineEmits<{ done: [] }>()

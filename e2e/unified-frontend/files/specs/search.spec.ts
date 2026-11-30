@@ -2,8 +2,6 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 
 import { adminApi, children, createDocument, createFolder, purge, roots, runTag, type DriveNode } from "../../helpers/drive";
 
-/** Ticket 006: tree-wide search with a path beneath every result. */
-
 test.describe.configure({ mode: "serial" });
 
 let api: APIRequestContext;
@@ -32,7 +30,6 @@ test("the search field finds nodes across the tree and shows their path", async 
 
 	await expect(page).toHaveURL(new RegExp(`q=${term}-report`));
 	await expect(page.getByText(`${term}-report`, { exact: true })).toHaveCount(2);
-	// The path starts at the caller's root, named by its place.
 	await expect(page.getByText(`My files / ${term}-home`, { exact: true })).toBeVisible();
 	await expect(page.getByText(`My files / ${term}-home / ${term}-nested`, { exact: true })).toBeVisible();
 });
@@ -51,7 +48,6 @@ test("an empty search names its term and offers Clear search", async ({ page }) 
 	await page.goto(`/drive/f/${home.name}?q=${missing}`);
 	await expect(page.getByText(`No results for “${missing}”`, { exact: true })).toBeVisible();
 
-	// The field's own × button has the same name, but no text.
 	await page.getByRole("button", { name: "Clear search", exact: true }).filter({ hasText: "Clear search" }).click();
 	await expect(page).not.toHaveURL(/q=/);
 	await expect(page.getByText(`${term}-nested`, { exact: true })).toBeVisible();

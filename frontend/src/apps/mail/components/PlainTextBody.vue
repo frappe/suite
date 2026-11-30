@@ -2,7 +2,6 @@
   <div>
     <template v-for="(segment, index) in segments" :key="index">
       <template v-if="segment.kind === 'quote'">
-        <!-- A quiet outlined pill, as an HTML mail's quoted trail has (see EmailContent) -->
         <button
           type="button"
           class="border-outline-gray-2 text-ink-gray-5 hover:bg-surface-gray-2 active:bg-surface-gray-2 my-3 inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-sm [-webkit-tap-highlight-color:transparent] max-sm:h-8 max-sm:px-3 max-sm:text-base"
@@ -50,9 +49,6 @@ import type { NamedDate } from '@/apps/mail/utils/mailDates'
 import { groupPlainText, withoutQuoteLead } from '@/apps/mail/utils/plainTextBlocks'
 import LinkifiedText from '@/components/LinkifiedText.vue'
 
-// `term`: the words a search found the message by, marked in it. `sentAt`: when the mail was
-// sent; given it, the dates in the mail's own words are marked, read from then, and picking one
-// asks for an event at it (`pickDate`).
 const { text, term, sentAt } = defineProps<{
   text?: string | null
   term?: string
@@ -61,8 +57,6 @@ const { text, term, sentAt } = defineProps<{
 const emit = defineEmits<{ pickDate: [date: NamedDate] }>()
 const segments = computed(() => groupPlainText(text ?? ''))
 
-// The dates in each segment of the writer's own: not the signature, the quoted trail or the line
-// that leads into it.
 const mailDates = useMailDates()
 const dates = computed(() =>
   segments.value.map((segment, index) => {
@@ -74,7 +68,6 @@ const dates = computed(() =>
 )
 const expanded = ref(new Set<number>())
 
-// Opening another message reuses this component, and the indices mean something else there.
 watch(
   () => text,
   () => (expanded.value = new Set()),

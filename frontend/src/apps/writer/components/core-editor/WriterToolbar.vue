@@ -5,7 +5,6 @@
     :aria-label="__('Formatting')"
     @focusin="returnFocus"
   >
-    <!-- Groups that do not fit wrap onto rows that More shows -->
     <div
       ref="rows"
       class="relative flex min-w-0 flex-1 flex-wrap gap-x-0.5 overflow-hidden"
@@ -35,8 +34,6 @@
       <div class="writer-toolbar-group">
         <Dropdown :options="blockOptions">
           <ToolbarButton menu :label="__('Text style')">
-            <!-- Every name in one cell, so the select keeps the width of the longest. The whole-pixel
-               minimum keeps the controls after it on whole pixels, so their icons stay sharp -->
             <span class="grid min-w-[96px] justify-items-start text-base leading-4">
               <span
                 v-for="style in BLOCK_STYLES"
@@ -318,10 +315,8 @@ const rows = useTemplateRef<HTMLElement>('rows')
 const expanded = ref(false)
 const overflows = ref(false)
 
-// Runs again when More appears or the rows expand, as both resize the rows
 useResizeObserver(rows, layOutRows)
 
-/** Marks the groups that start a row, and makes the hidden rows unreachable. */
 function layOutRows() {
   const groups = [...(rows.value?.children ?? [])].filter(
     (child): child is HTMLElement => child instanceof HTMLElement,

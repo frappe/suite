@@ -1,8 +1,3 @@
-<!--
-  How much of the personal Drive's quota is used, as a thin bar and one line.
-  Pressing it opens the Storage tab (`account.storage`) in Settings. It keeps its space with a
-  skeleton while it loads, and shows a retry action when the read fails.
--->
 <template>
   <LoadFailed
     v-if="failed"
@@ -17,7 +12,6 @@
     :aria-label="__('Storage: {0}. Open storage settings.', [meter.label])"
     @click="openSettings('account.storage')"
   >
-    <!-- The track darkens with the hover background, so it stays visible on it. -->
     <span
       v-if="meter.percent !== null"
       class="h-1 w-full overflow-hidden rounded-full bg-surface-gray-3 transition-colors group-hover:bg-surface-gray-4"

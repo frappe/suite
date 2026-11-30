@@ -79,26 +79,20 @@ export const useShortcuts = (inReadonlyMode, inSlideShowMode) => {
     )
   }
 
-  // every editable field except the slide editor keeps its own text undo. this
-  // has to gate the shortcut rather than its handler: a matched shortcut is
-  // preventDefaulted before the handler runs, which would kill the native undo too
   const ownsNativeUndo = () => {
     const target = document.activeElement
     if (!target || target.closest('.ProseMirror')) return false
     return target.isContentEditable || target.tagName == 'INPUT' || target.tagName == 'TEXTAREA'
   }
 
-  // keys pressed in Drive's side panel, on its buttons or in its comment boxes, are the panel's own
   function isFocusInSidePanel() {
     return !!document.activeElement?.closest('[data-document-side-panel]')
   }
 
-  // only keyboard focus: a clicked button keeps focus while the canvas is in use
   const isControlFocused = () =>
     !!document.querySelector(':is(button, a[href], [role="button"]):focus-visible')
 
   const performHistory = (e, operation) => {
-    // an undo mid-composition destroys the IME node
     if (e.isComposing || activeEditor.value?.view.composing) return
 
     if (operation == 'undo') commandHistory.undo()
@@ -150,9 +144,6 @@ export const useShortcuts = (inReadonlyMode, inSlideShowMode) => {
     else deleteSlide()
   }
 
-  // A tool letter arms a placement tool; nothing is drawn until the next click.
-  // A key pressed within TYPING_GAP_MS of the one before is typing, not a command:
-  // it arms nothing, and it disarms a tool the previous key armed.
   const TYPING_GAP_MS = 1000
   let lastKeyAt = Number.NEGATIVE_INFINITY
   let typing = false
@@ -176,17 +167,13 @@ export const useShortcuts = (inReadonlyMode, inSlideShowMode) => {
     armedByLastKey = true
   }
 
-  // overlays dismiss on Escape only if the event wasn't defaultPrevented,
-  // and matching a shortcut always prevents — so don't match while one is open
   const hasOpenOverlay = () =>
     !!document.querySelector('[data-dismissable-layer][data-state="open"]')
 
-  // keys meant for an open list never reach the canvas behind it
   const skipInOverlay = (handler) => (e) => {
     if (!hasOpenOverlay()) handler(e)
   }
 
-  // menus and radio groups like TabButtons move between options with the arrows
   const isArrowNavActive = () =>
     hasOpenOverlay() || !!document.activeElement?.closest('[role="radiogroup"]')
 
@@ -203,7 +190,6 @@ export const useShortcuts = (inReadonlyMode, inSlideShowMode) => {
     !isSelectionLocked.value &&
     !hasOpenOverlay()
 
-  // capture phase, so single-letter tool shortcuts don't fire over an editable selection
   const handleTypeToEdit = (e) => {
     if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return
     if (e.key === '?') return

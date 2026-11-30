@@ -5,7 +5,6 @@ export interface Box {
   height: number
 }
 
-/** A box as the `left`, `top`, `width` and `height` of an absolutely placed element */
 export const boxStyle = ({ left, top, width, height }: Box) => ({
   left: `${left}px`,
   top: `${top}px`,
@@ -13,7 +12,6 @@ export const boxStyle = ({ left, top, width, height }: Box) => ({
   height: `${height}px`,
 })
 
-/** The smallest box around every element's rect */
 export function unionBox(elements: Iterable<Element>): Box | null {
   const rects = [...elements].map((element) => element.getBoundingClientRect())
   if (!rects.length) return null
@@ -26,12 +24,6 @@ export function unionBox(elements: Iterable<Element>): Box | null {
 
 const CARD_RADIUS = '12px'
 
-/**
- * frappe-ui draws a multi-cell selection as one box over the cells' border boxes. Inside the table
- * its left and top lines move out onto the neighbours' rules, as a single cell's ring does
- * (table.css). On the table's edge the box lies on the card's frame, and at a corner it takes the
- * frame's radius, so the rounded card does not clip it.
- */
 export function fitSelectionBox(wrapper: HTMLElement, selection: Box) {
   const ring = wrapper.querySelector<HTMLElement>('.table-selection-box')
   const table = wrapper.querySelector('table')?.getBoundingClientRect()

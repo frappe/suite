@@ -48,14 +48,14 @@ def changed_rows(query: QueryBuilder) -> int:
 def claim(query: QueryBuilder) -> bool:
     """Run a conditional UPDATE and commit; answers whether it changed a row."""
     changed = changed_rows(query)
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     return bool(changed)
 
 
 def alert(title: str, message: str) -> None:
     """Log an error for admins on the collab settings and commit it."""
     frappe.log_error(title=title, message=message, reference_doctype="Suite Collab Settings")
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def load_system_variable(name: str) -> str | int | None:
@@ -64,7 +64,6 @@ def load_system_variable(name: str) -> str | int | None:
         return frappe.db.sql("SELECT sqlite_version()")[0][0] if name == "version" else None
 
     try:
-        # Raw SQL: qb can't read a system variable
         [[value]] = frappe.db.sql(f"SELECT @@{name}")
     except frappe.db.OperationalError as error:
         if error.args[0] != ER.UNKNOWN_SYSTEM_VARIABLE:

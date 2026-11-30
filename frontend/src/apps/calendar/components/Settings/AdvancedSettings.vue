@@ -18,7 +18,6 @@
       >
         <ExportSettings />
       </SettingsDialogRow>
-      <!-- Only where the site has a CalDAV server to connect to. -->
       <SettingsDialogRow
         v-if="config.server_url"
         :title="__('Calendar client setup')"

@@ -1,22 +1,7 @@
-<!--
-  Frappe-styled colour picker, modelled on Gameplan's ColorPicker: a Popover
-  with a grid of round Tailwind-palette chips (one family per row, light→dark).
-  frappe-ui ships no reusable colour picker, so this replaces the bare
-  <input type="color"> (the OS dialog) everywhere in the editor.
-
-  Beyond Gameplan's grid we keep a Default/None reset and a hex + Custom row,
-  which a spreadsheet needs (clear text colour, no fill, arbitrary hex).
-
-  v-model is the colour as a literal #rrggbb, or '' for the default/unset state.
-  The trigger is a small swatch by default; pass a #trigger slot to supply your
-  own (the toolbar uses its glyph + underline button).
--->
 <template>
   <Popover bare side="bottom" align="start">
     <template #trigger="{ setOpen, open }">
       <slot name="trigger" :toggle="() => setOpen(!open)" :open :color="modelValue">
-        <!-- The Tooltip sits between reka's trigger and the button, so the
-             button opens the picker itself, as the custom triggers do. -->
         <Tooltip :text="title">
           <button
             type="button"
@@ -37,8 +22,6 @@
     </template>
     <template #default="{ close }">
       <div class="sn-cp-pop">
-        <!-- A native title, not a Tooltip: opening focuses the first chip,
-             and a focus tooltip there took the first Escape. -->
         <div class="sn-cp-grid">
           <button
             v-for="c in COLORS"
@@ -107,8 +90,6 @@ import { Popover, Tooltip } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { ref, watch } from 'vue'
 
-// Tailwind palette, one family per row (50→900), flattened in row order so the
-// grid reads as 9 columns × 8 families — same source palette Gameplan uses.
 const PALETTE = {
   gray: [
     '#f3f4f6',
@@ -218,7 +199,6 @@ const props = defineProps({
   defaultValue: { type: String, default: '' },
   defaultLabel: { type: String, default: 'Default' },
   title: { type: String, default: 'Colour' },
-  // The native picker needs a literal hex even when modelValue is unset.
   fallback: { type: String, default: '#000000' },
 })
 const emit = defineEmits(['update:modelValue'])
@@ -230,7 +210,6 @@ const norm = (s) => s.replace(/[^0-9a-fA-F]/g, '').slice(0, 6)
 const nativeValue = () =>
   isHex(props.modelValue) ? props.modelValue : isHex(props.fallback) ? props.fallback : '#000000'
 
-// Editable hex field, kept in sync with the model.
 const hexBody = ref(isHex(props.modelValue) ? props.modelValue.slice(1) : '')
 watch(
   () => props.modelValue,
@@ -257,7 +236,6 @@ function commitHex(close) {
   choose('#' + full.toLowerCase(), close)
 }
 
-// Readable ink for a chip background (dark on light, white on dark).
 function contrast(hex) {
   if (!isHex(hex)) return '#1F2937'
   const n = parseInt(hex.slice(1), 16)
@@ -292,8 +270,6 @@ function contrast(hex) {
   border: 1px solid var(--outline-gray-2);
 }
 
-/* Width pinned to the grid (9×20px chips + 8×6px gaps + 12px padding each side)
-   so the footer's hex input can't widen the popover past the swatches. */
 .sn-cp-pop {
   padding: 12px;
   width: 252px;

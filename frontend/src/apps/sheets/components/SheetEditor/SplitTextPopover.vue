@@ -84,11 +84,6 @@ const customValue = ref('')
 const customActive = ref(false)
 const customInputRef = ref(null)
 
-// Suppress the customValue watcher during programmatic clears (e.g. when
-// the user picks a named separator like "Comma" we wipe the custom field
-// to reset its UI state — without this flag the watcher would fire with
-// v='' and emit('choose','auto') a beat after our own emit, overriding
-// the user's actual pick.
 let _suppressCustomWatch = false
 function _clearCustomSilently() {
   _suppressCustomWatch = true
@@ -114,12 +109,6 @@ function onChoose(value) {
   emit('choose', value)
 }
 
-// Watch the bound ref directly instead of @input on the FormControl —
-// frappe-ui's FormControl emits `input` slightly before its v-model
-// flush, so reading customValue.value inside an @input handler can see
-// the *previous* value and silently fall through to the 'auto' branch.
-// The watcher fires AFTER customValue is up to date, so the dot the user
-// just typed always reaches `_previewSplit` as the custom separator.
 watch(customValue, (v) => {
   if (_suppressCustomWatch) return
   if (!v) {
@@ -216,8 +205,6 @@ const style = computed(() => {
   max-width: 130px;
 }
 
-/* Footer divider matches the menu's inner padding rhythm; ghost+solid Frappe
-   UI Buttons render in their canonical sizes — no custom button styles. */
 .sn-sp-actions {
   display: flex;
   justify-content: flex-end;

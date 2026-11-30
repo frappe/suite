@@ -53,7 +53,6 @@ function mount() {
   return root
 }
 
-// A category's check box, found by the card that names it
 function box(root: HTMLElement, category: string) {
   const card = Array.from(root.querySelectorAll('label')).find((label) =>
     label.textContent.includes(category),

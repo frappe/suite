@@ -34,10 +34,6 @@ class Sheet(drive.DriveContent, Document):
     # end: auto-generated types
 
     def validate(self):
-        # Defence in depth: anything that bypasses the whitelisted API (Desk
-        # form, fixture import, scripted insert) still gets these checks. The
-        # cap applies to the uncompressed workbook bytes; storage.py detects
-        # the envelope so both compressed and plain values are accepted.
         if not self.sheets_data:
             return
         if not isinstance(self.sheets_data, str):
@@ -57,11 +53,5 @@ class Sheet(drive.DriveContent, Document):
 
     def on_update(self):
         if self.flags.in_insert:
-            # `create_document` stamps the new node itself. Touching here would
-            # only add the row to the mixin's per-request debounce set, and the
-            # first real save of the same request would then be swallowed.
             return
-        # The body changed, so the node's `content_modified` moves with it
-        # (§8.11). It is the sheet's only stamp and the daily media sweep's
-        # cursor. Debounced to one write per request by the mixin.
         self.drive_touch()

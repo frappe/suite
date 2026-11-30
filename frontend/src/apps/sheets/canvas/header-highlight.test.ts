@@ -1,6 +1,3 @@
-// Every row and column header a selection covers is marked the same way, so
-// the selection reads in the headers even after a drag: a grey tint and a
-// dark semibold label. Headers outside the selection stay plain.
 import { cssVariables } from 'frappe-ui/tailwind/tokens'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -8,8 +5,6 @@ import { COL_HEADER_H, COLORS } from './constants.js'
 import { createHeaderPainter } from './painters/header-painter.js'
 import { createMockCtx, createMockGeo } from './painters/test-utils.js'
 
-// Paints rows 1–4 with B2:B3 selected; returns each row label's
-// tint, ink and font.
 function rowHeaders() {
   const ctx = createMockCtx()
   const tint: Record<string, string> = {}
@@ -47,8 +42,6 @@ describe('selection headers', () => {
   })
 })
 
-// Paints rows 1–4 and columns A–D with B2:C3 selected; returns the colour of
-// the separator after each header (the stroke that follows its label).
 function separators() {
   const ctx = createMockCtx()
   const rows: Record<string, string> = {}
@@ -68,10 +61,6 @@ function separators() {
   return { rows, cols }
 }
 
-// Puts frappe-ui's token values for a theme on <html>, the way its stylesheet
-// does: light on :root, dark over it. Without them every colour reads its hex
-// fallback, and the tint and separator fallbacks always differ, so the check
-// would pass without testing anything.
 const style = document.documentElement.style
 function applyTheme(theme: 'light' | 'dark'): void {
   const vars =
@@ -88,11 +77,7 @@ describe('the grid\u2019s quiet colours', () => {
     applyTheme(theme)
     const token = (name: string) => style.getPropertyValue(name).trim()
     expect(COLORS.headerBg).toBe(token('--surface-base'))
-    // One step darker than --outline-gray-1, so the grid reads as clearly
-    // as Writer's table borders.
     expect(COLORS.gridLine).toBe(token('--outline-gray-2'))
-    // The selected header keeps its dark label; the cells take Writer's
-    // body ink, a step lighter.
     expect(COLORS.activeHeaderText).toBe(token('--ink-gray-9'))
     expect(COLORS.cellText).toBe(token('--ink-gray-7'))
     expect(COLORS.activeHeader).toBe(token('--surface-gray-2'))
@@ -130,8 +115,6 @@ describe('separators between selected headers', () => {
   })
 })
 
-// A header's separator is drawn on the first pixel of the next header, so a
-// selected header's tint must start after it or it paints over the line.
 describe('selected header tint', () => {
   function tints() {
     const ctx = createMockCtx()
@@ -147,8 +130,6 @@ describe('selected header tint', () => {
   }
 
   it('leaves the separator on its left edge uncovered', () => {
-    // Columns B and C start at x 150 and 250 (their left separators' pixels);
-    // rows 2 and 3 start at y 48 and 72.
     const [b, c, row2, row3] = tints()
     expect([b[0], b[2]]).toEqual([151, 99])
     expect([c[0], c[2]]).toEqual([251, 99])

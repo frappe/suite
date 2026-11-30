@@ -1,10 +1,3 @@
-// Test kit: a content-layer server in memory, handing out fake rooms. A
-// room's own updates wait in its outbox until deliver(), which applies them to
-// every other room's doc as the client applies pulled rows. Each room's status
-// can be set, as the server's answers would set it.
-//
-// Imported by tests only.
-
 import { vi } from 'vitest'
 import * as Y from 'yjs'
 

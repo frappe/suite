@@ -68,7 +68,6 @@ class RoleFolders(UnitTestCase):
         )
 
     def test_a_folder_of_that_name_without_a_role_takes_the_role(self):
-        # Imported mail left an "Archive" with no role; a new "Archive" beside it would be refused.
         self.folders = FakeMailboxes(self.server, {"id": "i", "name": "Archive"})
 
         self.assertEqual(self.archive(), "i")

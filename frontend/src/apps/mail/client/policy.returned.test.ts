@@ -5,8 +5,6 @@ import type { Operation } from '@/platform/transport'
 
 import { registration } from './policy'
 
-// How clearing a returned mark changes a cached list before the server answers: the row is no longer
-// back, so it falls to its date, and nothing else moves.
 type Row = { thread_id: string; account?: string; returned: number; no_reply: number }
 
 const updateOf = () => {

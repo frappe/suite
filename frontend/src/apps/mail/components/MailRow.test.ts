@@ -17,7 +17,6 @@ vi.mock('@/apps/mail/utils/composables', async () => {
   return { useScreenSize: () => ({ isMobile: ref(false) }) }
 })
 
-// The wide layout: the reading pane off, on a desktop.
 const markup = (hasExtra: boolean) => {
   const el = document.createElement('div')
   const app = createApp({
@@ -65,8 +64,6 @@ describe('pills on their own line', () => {
   })
 })
 
-// A mail with no text to preview says so in a lighter gray than a real preview. Both classes on the
-// one line, the stylesheet's order would decide, and the darker one wins there.
 describe('the preview line', () => {
   const preview = (previewPlaceholder: boolean) => {
     const el = document.createElement('div')

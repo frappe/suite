@@ -26,7 +26,6 @@ describe('an event from a mail', () => {
   })
 
   it('has everyone on the mail as its people, and nobody who was only Bcc’d', () => {
-    // The reader too: which addresses are theirs is Calendar's to know.
     expect(eventFromMail(mail).participants).toEqual([
       { email: 'priya@example.com', name: 'Priya Nair' },
       { email: 'me@example.com', name: 'Me' },

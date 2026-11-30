@@ -1,7 +1,4 @@
 <template>
-  <!-- A tab of its own: the list, and its one action, New, in the page's header (the bar on a
-       phone), as every list tab has it. While an address is open on a computer, the page is
-       that address, and New waits for the list. -->
   <SettingsPage
     :title="__('Invite addresses')"
     :description="__('The addresses you organize and attend events as.')"
@@ -16,8 +13,6 @@
         @click="addAddress"
       />
     </template>
-    <!-- One address, saved or new, edited in place of the list on a computer, where the arrow goes
-         back to it; on a phone, in a sheet over the list, as Mail's send-as addresses are. -->
     <component
       :is="isMobile ? AdaptiveDialog : 'div'"
       v-if="draft"
@@ -39,7 +34,6 @@
         />
         <ErrorMessage :message="saveError" />
         <div v-if="!isMobile" class="flex items-center justify-end gap-2">
-          <!-- At the row's other end from Save, so neither is pressed for the other -->
           <Button
             v-if="!draft.identity.default"
             :label="__('Delete')"
@@ -95,7 +89,6 @@
         </div>
       </div>
     </component>
-    <!-- On a phone the list stays under an address's sheet -->
     <div v-if="isMobile || (!draft && !newAddress)" class="flex flex-col gap-3">
       <div v-if="participantIdentities.data?.length">
         <SettingsListRow
@@ -106,8 +99,6 @@
           :menu-label="__('More for {0}', [identity.email])"
           @open="editAddress(identity)"
         >
-          <!-- On a phone the address goes under the name, as a contact's does, so neither is cut
-               short -->
           <span
             class="flex min-w-0 flex-1 items-baseline gap-2 py-2 text-base max-sm:flex-col max-sm:items-start max-sm:gap-0.5 max-sm:py-2.5"
           >
@@ -137,7 +128,6 @@
         "
       />
     </div>
-    <!-- Outside the pages above: the list and an open address both ask it -->
     <AdaptiveDialog
       v-model:open="showDeleteDialog"
       v-bind="{
@@ -180,17 +170,13 @@ const { isMobile } = useScreenSize()
 
 type InviteAddress = OutputOf<typeof api.mail.participantIdentities.list>[number]
 
-/** The address that is open, and what its form holds. */
 interface Draft {
   identity: InviteAddress
   name: string
   email: string
 }
 
-// Unset, the list shows
 const draft = ref<Draft>()
-// Each clears the other: on a phone the last one's sheet may still be sliding away, and the form
-// shown is the draft's while there is one.
 function editAddress(identity: InviteAddress) {
   newAddress.value = undefined
   draft.value = { identity, name: identity._name, email: identity.email }
@@ -216,8 +202,6 @@ function showList() {
   newAddress.value = undefined
 }
 
-// A phone's sheets: Save under the fields, the width of the sheet. Delete is on the row's menu.
-// A sheet slides away before its form goes: the form is cleared once it is out of sight.
 const isSheetOpen = ref(false)
 function closeForm() {
   if (isMobile.value) isSheetOpen.value = false
@@ -256,7 +240,6 @@ const newSheet = computed(() =>
   }),
 )
 
-// Nothing to save until the form differs from the address as it was read
 const isSaveBlocked = computed(() => {
   const form = draft.value
   if (!form) {
@@ -266,7 +249,6 @@ const isSaveBlocked = computed(() => {
   return form.name === form.identity._name && form.email === form.identity.email
 })
 
-// A refused save is said on the page that was saved, where the eyes are, so no toast says it too
 const updateIdentity = useMutation(api.mail.participantIdentities.update, { silent: true })
 const saveError = computed(() => failureLine(updateIdentity.error))
 async function save() {
@@ -278,7 +260,6 @@ async function save() {
   const { account, id } = form.identity
   await updateIdentity.run({ account, id, name: form.name, email: form.email })
   raiseToast(__('Invite address updated'))
-  // A slow save can end after another page was opened, and that page stays
   if (draft.value === form) {
     closeForm()
   }
@@ -286,8 +267,6 @@ async function save() {
 
 const addIdentity = useMutation(api.mail.participantIdentities.create, { silent: true })
 const isCreateBlocked = computed(() => !newAddress.value?.email)
-// The email Save was last pressed on. What is wrong with it is said under its field until it is
-// changed: that it is no email address, or the reason the server refused it
 const triedEmail = ref<string>()
 const emailError = computed(() => {
   const email = newAddress.value?.email
@@ -319,7 +298,6 @@ async function createAddress() {
   }
 }
 
-// Asked from the list, which has no line of its own for a refusal, so a toast says it
 const makeDefault = useMutation(api.mail.participantIdentities.update)
 function setAsDefault(identity: InviteAddress) {
   const { account, id, _name: name, email } = identity
@@ -327,7 +305,6 @@ function setAsDefault(identity: InviteAddress) {
   return makeDefault.run({ account, id, name, email, default: true })
 }
 
-// The address the question "Delete this invite address?" is about
 const deleting = ref<InviteAddress>()
 const showDeleteDialog = ref(false)
 function askToDelete(identity: InviteAddress) {
@@ -344,7 +321,6 @@ async function removeIdentity() {
   await deleteIdentity.run({ names: [deleting.value.name] })
   raiseToast(__('Invite address deleted'))
   showDeleteDialog.value = false
-  // Deleted from its own page, the address has no page left to show
   closeForm()
 }
 
@@ -365,8 +341,6 @@ function addressOptions(identity: InviteAddress) {
       label: __('Delete'),
       icon: Trash2,
       theme: 'red' as const,
-      // New events are organized as the default, and with none left they could not be made. Another
-      // is made the default first, as a calendar is.
       condition: () => !identity.default,
       onClick: () => askToDelete(identity),
     },

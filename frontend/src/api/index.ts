@@ -1,4 +1,3 @@
-/** Ordinary Suite calls use a generated reference and one client or composable. */
 import { api, engine } from '@/composition/api'
 
 export { api }

@@ -29,7 +29,6 @@ it('stops offering Archive once the received mail is archived, whatever your rep
   expect(archivable([{ mailboxes: in_('inbox') }, reply], boxes)).toBe(true)
   expect(archivable([{ mailboxes: in_('archive', 'projects') }, reply], boxes)).toBe(false)
   expect(archivable([reply], boxes)).toBe(false)
-  // A reply an earlier move filed in the Inbox: Archive still has it to clear.
   expect(archivable([{ mailboxes: in_('sent', 'inbox') }], boxes)).toBe(true)
 })
 
@@ -40,7 +39,6 @@ it('offers Unarchive exactly where Archive has nothing left to do', () => {
   expect(unarchivable([{ mailboxes: in_('inbox') }, reply], boxes)).toBe(false)
   expect(unarchivable([{ mailboxes: in_('projects') }, reply], boxes)).toBe(false)
   expect(unarchivable([reply], boxes)).toBe(false)
-  // Your own mail that an earlier Archive filed away, with nothing received beside it.
   expect(unarchivable([{ mailboxes: in_('sent', 'archive') }], boxes)).toBe(true)
 })
 

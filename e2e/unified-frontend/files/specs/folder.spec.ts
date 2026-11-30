@@ -2,8 +2,6 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 
 import { adminApi, createFolder, purge, roots, runTag, type DriveNode } from "../../helpers/drive";
 
-/** Ticket 006: folder listing, breadcrumbs and the decorative slug. */
-
 const PARENT_TITLE = "W4 Fôlder Journey";
 const CHILD_TITLE = "W4 Child Folder";
 const PARENT_SLUG = "w4-fôlder-journey";
@@ -59,7 +57,6 @@ test("a stale slug is corrected to the current title", async ({ page }) => {
 test("breadcrumbs describe the open folder and navigate back", async ({ page }) => {
 	await page.goto(`/drive/f/${child.name}`);
 	const crumbs = page.locator("header").first();
-	// The caller's own root shows by its place, not its stored title.
 	await expect(crumbs.getByText("My files", { exact: true })).toBeVisible();
 	await expect(crumbs.getByText(parent.title, { exact: true })).toBeVisible();
 	await expect(crumbs.getByText(CHILD_TITLE, { exact: true })).toBeVisible();

@@ -1,4 +1,3 @@
-/** Mail-owned administration surfaces mounted by Suite Admin, never under /mail/dashboard. */
 import type { RouteRecordRaw } from 'vue-router'
 
 import '@/apps/mail/runtime'
@@ -71,7 +70,6 @@ export const routes: RouteRecordRaw[] = [
         props: true,
       },
       {
-        // Invitations live on the Users page; old links keep their ?status filter.
         path: 'invitations',
         name: 'mail-invites',
         redirect: (to) => ({ path: '/admin/users/invitations', query: to.query }),

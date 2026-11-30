@@ -14,7 +14,6 @@ class TestAddAttendee(StalwartIntegrationTestCase):
         super().setUpClass()
         cls.organizer = cls.create_member()
         cls.attendee = cls.create_member()
-        # Looking an account up once records it, as a person's first visit to Mail does.
         cls.personal_account(cls.organizer)
         cls.personal_account(cls.attendee)
 
@@ -34,7 +33,6 @@ class TestAddAttendee(StalwartIntegrationTestCase):
             event_id = calendar.add_event(title, datetime(2026, 12, 1, 10), "PT15M", time_zone="UTC")
 
         self.assertTrue(calendar.add_attendee(self.organizer.email, event_id, self.attendee.email))
-        # A second call, as when a welcome is retried, changes nothing.
         self.assertTrue(calendar.add_attendee(self.organizer.email, event_id, self.attendee.email))
 
         [organizers_copy] = self.events_titled(self.organizer, title)

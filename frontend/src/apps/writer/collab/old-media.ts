@@ -5,17 +5,13 @@ import { BODY_FIELD } from '@/apps/writer/collab/field'
 import { writerSchema } from '@/apps/writer/schema'
 
 const schema = getSchema(writerSchema())
-// The old editor's resizable image or video, which this editor has no node for
 const OLD_MEDIA = 'resizableMedia'
-// Drive's earlier image was a block, which this editor holds only among text
 const OLD_IMAGE = 'image'
 const OLD_FRAME = 'iframe'
 const SITE_VIDEO = /^\/files\/[^?#]+\.(?:mp4|webm|ogg|mov)$/i
-// What an old frame and a video both hold
 const FRAME_VIDEO_KEYS = ['src', 'width', 'height', 'align', 'title']
 const ALIGNMENTS = ['left', 'center', 'right']
 const FLOATS = ['left', 'right']
-// All the old editor's resizable media ever declared
 const OLD_MEDIA_KEYS = new Set([
   'src',
   'media-type',
@@ -27,12 +23,10 @@ const OLD_MEDIA_KEYS = new Set([
   'dataFloat',
 ])
 const OLD_MEDIA_KINDS = ['img', 'video']
-// A list item opens with a paragraph, so a video can't come first
 const LIST_ITEMS = ['listItem', 'taskItem']
 
 export type Parent = XmlFragment | XmlElement
 
-// An image at the top or in a part that holds blocks; a part the editor doesn't know is left alone
 function isBlockImage(type: XmlElement) {
   const { parent } = type
   if (!(parent instanceof XmlElement)) {
@@ -62,7 +56,6 @@ function pixels(value: unknown) {
   return null
 }
 
-/** Whether old media's layout is one the old editor wrote, each name unset or among its values. */
 export function isOldLayout(dataAlign: unknown, dataFloat: unknown) {
   const isAlignment = dataAlign == null || ALIGNMENTS.some((alignment) => alignment === dataAlign)
   return isAlignment && (dataFloat == null || FLOATS.some((placement) => placement === dataFloat))
@@ -72,7 +65,6 @@ interface OldLayoutResult {
   float?: string
 }
 
-/** Old media laid out as the old editor showed it: alignment over float, neither means left. */
 export function oldLayout(dataAlign: unknown, dataFloat: unknown): OldLayoutResult {
   if (ALIGNMENTS.some((alignment) => alignment === dataAlign)) {
     return { align: String(dataAlign) }
@@ -85,9 +77,6 @@ export function oldLayout(dataAlign: unknown, dataFloat: unknown): OldLayoutResu
   return { align: 'left' }
 }
 
-// A size in percent or 'auto' has no pixel form, so the editor measures the media instead. The old
-// editor stored an image's resized height as a number that isn't finite, so a pixel width stands on
-// its own
 interface LegacyMediaAttributes {
   align: string
   width?: number
@@ -118,7 +107,6 @@ function mediaAttributes(old: XmlElement) {
   return attributes
 }
 
-// A size the old editor wrote: unset, its default or pixels; a pixel height needs a pixel width
 function isOldSize({ width, height }: Record<string, unknown>) {
   const isWidth = width == null || width === '100%' || pixels(width) !== null
   if (pixels(height) !== null) {
@@ -148,12 +136,10 @@ function resizableMedia(body: XmlFragment) {
   return [...olds].filter((node) => node instanceof XmlElement)
 }
 
-/** Whether all old resizable media under `body` holds only what the old editor wrote. */
 export function isOldMediaMappable(body: XmlFragment) {
   return resizableMedia(body).every(isMappable)
 }
 
-/** Whether old resizable media under `body` sets both layouts, so its float isn't shown. */
 export function isFloatDropped(body: XmlFragment) {
   return resizableMedia(body).some(
     (old) => old.getAttribute('dataAlign') != null && old.getAttribute('dataFloat') != null,
@@ -163,8 +149,7 @@ export function isFloatDropped(body: XmlFragment) {
 function element(name: string, attributes: Record<string, unknown>, children: XmlElement[] = []) {
   const node = new XmlElement(name)
   for (const [key, value] of Object.entries(attributes)) {
-    // SAFETY: these media attributes include numeric dimensions, which Yjs preserves
-    // unchanged even though XmlElement's default attribute generic describes strings.
+    // SAFETY: these media attributes include numeric dimensions, which Yjs preserves unchanged even though XmlElement's default attribute generic describes strings.
     node.setAttribute(key, value as string)
   }
 
@@ -172,7 +157,6 @@ function element(name: string, attributes: Record<string, unknown>, children: Xm
   return node
 }
 
-// Drive's block image keeps all it stored; with no alignment it's at the left, as old media is
 function keptImage(old: XmlElement) {
   const stored: Record<string, unknown> = old.getAttributes()
   return element('image', { ...stored, align: stored.align ?? 'left' })
@@ -198,11 +182,8 @@ function converted(old: XmlElement, parent: Parent, index: number) {
   return [element('paragraph', {}), video]
 }
 
-// Whether an old frame only plays a video file on this site: anything else it sets beyond what a
-// video holds is the frame's own default, or a sandbox granting no more than the default does
 function isSiteVideoFrame(frame: XmlElement) {
-  // SAFETY: an old frame holds numbers and booleans too, which Yjs keeps unchanged even though
-  // XmlElement's default attribute generic describes strings
+  // SAFETY: an old frame holds numbers and booleans too, which Yjs keeps unchanged even though XmlElement's default attribute generic describes strings
   const { src, sandbox, ...stored } = frame.getAttributes() as Record<string, unknown>
   const defaults = schema.nodes.iframe.spec.attrs ?? {}
   const allowed = String(defaults.sandbox.default).split(' ')
@@ -228,7 +209,6 @@ function videoOfFrame(frame: XmlElement) {
   return element('video', Object.fromEntries(entries))
 }
 
-/** Reads each top-level old frame of a video on this site as that video, which the copy can keep. */
 export function readSiteVideoFrames(body: XmlFragment) {
   for (const [index, block] of body.toArray().entries()) {
     if (block instanceof XmlElement && block.nodeName === OLD_FRAME && isSiteVideoFrame(block)) {
@@ -239,7 +219,6 @@ export function readSiteVideoFrames(body: XmlFragment) {
   }
 }
 
-// Each old image becomes an image in its own paragraph, and each old video a video
 export function convertOldMedia(body: XmlFragment) {
   const olds = [...body.createTreeWalker(isOldMedia)].filter((node) => node instanceof XmlElement)
   for (const old of olds) {
@@ -253,13 +232,11 @@ export function convertOldMedia(body: XmlFragment) {
   }
 }
 
-// Fills `doc` with a stored version's state, its old media converted; every reader of a version opens it here
 export function loadVersion(doc: Doc, state: Uint8Array) {
   applyUpdate(doc, state)
   convertOldMedia(doc.getXmlFragment(BODY_FIELD))
 }
 
-// The body with its old media converted, on a copy, so the document itself is unchanged
 export function withOldMediaConverted(doc: Doc) {
   const body = doc.getXmlFragment(BODY_FIELD)
   const hasOldMedia = !body.createTreeWalker(isOldMedia).next().done

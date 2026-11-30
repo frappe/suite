@@ -12,7 +12,6 @@ const { default: RecoveryPage } = await import('./RecoveryPage.vue')
 
 const EMPTY = 'No recovery copies'
 
-// A type's section that lists `count` copies once its read is let through
 function typeKeeping(key: string) {
   let finishRead!: (count: number) => void
   const read = new Promise<number>((resolve) => {
@@ -48,7 +47,6 @@ async function openedPage(types: DocumentTypeDefinition[]) {
   return root
 }
 
-// Lets a section's read and the page's redraw settle
 async function settled() {
   await new Promise((resolve) => setTimeout(resolve, 0))
   await nextTick()

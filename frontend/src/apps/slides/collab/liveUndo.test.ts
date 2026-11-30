@@ -22,13 +22,11 @@ vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' 
 
 const CENTRED = 'translate(-50%, -50%)'
 
-// Two tabs whose changes only cross when the test says so, as on a slow connection
 function twoTabsApart() {
   const [one, other] = [new Y.Doc(), new Y.Doc()]
   return {
     one,
     other,
-    // Each side's changes leave before it hears the other's, as they do when they cross
     sync() {
       const [fromOne, fromOther] = [Y.encodeStateAsUpdate(one), Y.encodeStateAsUpdate(other)]
       Y.applyUpdate(other, fromOne, 'wire')
@@ -362,10 +360,8 @@ describe('undo after a delete', () => {
     const mine = tabOn(one)
     const theirs = tabOn(other)
 
-    // a new key on purpose: replacing one makes their undo hold the element, which hides this
     change(theirs, () => (theirs.element('a').rotation = 45))
     change(mine, () => mine.store.slides[0].elements.shift())
-    // the delete reaches them, and only then does their state reach this tab: cleaned of those values
     Y.applyUpdate(other, Y.encodeStateAsUpdate(one), 'wire')
     Y.applyUpdate(one, Y.encodeStateAsUpdate(other), 'wire')
     mine.deck.undo()
@@ -513,7 +509,6 @@ describe('undo after a delete', () => {
 
     change(mine, () => mine.store.slides[0].elements.shift())
     setElement(other, 'a', { opacity: 25 })
-    // sent after hearing of the delete, so the value has already been cleaned up there
     Y.applyUpdate(other, Y.encodeStateAsUpdate(one), 'wire')
     Y.applyUpdate(one, Y.encodeStateAsUpdate(other), 'wire')
     mine.deck.undo()
@@ -566,7 +561,6 @@ describe('what makes one step', () => {
     writeDeck(doc, [{ id: 's1', elements: [] }])
     const mine = tabOn(doc)
     const firstFrame = editAndDeleteMany(mine)
-    // Weak references stay alive until this job ends, even after all owners let go
     await new Promise((resolve) => setTimeout(resolve, 0))
     setFlagsFromString('--expose_gc')
     // SAFETY: V8 exposes a callable `gc` in new contexts while this flag is enabled
@@ -655,7 +649,6 @@ describe('what makes one step', () => {
       .flat()
       .flatMap((struct) => (struct instanceof Y.Item ? struct.content.getContent() : []))
       .filter((value) => value?.left !== undefined)
-    // one value replaced per step, and the current frames of the three elements
     expect(frames).toHaveLength(203)
 
     for (let press = 0; press < 201; press++) {
@@ -680,12 +673,10 @@ describe('what makes one step', () => {
           struct.content.getContent().some((value) => value?.left === left),
       )
     }
-    // two elements in turn, as Yjs joins repeat writes to one key into a single item
     for (let left = 1000; left < 1204; left++) {
       change(mine, () => (mine.element(left % 2 ? 'b' : 'a').left = left))
     }
 
-    // four steps fell off, and each held the value its write replaced
     expect(isHeld(1000)).toBe(false)
     expect(isHeld(1001)).toBe(false)
     expect(isHeld(1002)).toBe(true)
@@ -779,7 +770,6 @@ describe('where undo and redo land', () => {
 describe('undoing an insertion a co-editor has since built on', () => {
   function addedElement(tab: ReturnType<typeof tabOn>) {
     change(tab, () => tab.store.slides[1].elements.push({ id: 'new', type: 'image', left: 1 }))
-    // The push gives a new element the id it is saved under
     return tab.store.slides[1].elements.at(-1)!.id
   }
 
@@ -966,7 +956,6 @@ describe('after a restore', () => {
     sync()
 
     restoreEdit(one, version)
-    // the room counts the restore before its rows reach the tab
     restores = 1
     sync()
     sync()

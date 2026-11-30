@@ -1,13 +1,3 @@
-/**
- * SFU Meeting Manager
- * Orchestrates SFU connection, media, and participant management
- *
- * This is a thin facade that coordinates the focused managers:
- * - ParticipantConnection: Participant connection lifecycle and event handling
- * - SFUMediaManager: Producer/consumer operations
- * - SFURecoveryManager: ICE restart and recovery logic
- */
-
 import type { Producer } from 'mediasoup-client/types'
 
 import type { User } from '../composables/useCurrentUser'
@@ -428,7 +418,6 @@ export class SFUMeetingManager implements MediaAttachmentFacade {
     return this.connectionManager.reconcileExpectedMedia()
   }
 
-  /** Restarts playback, then reconciles expected media after browser resume. */
   async recoverBrowserLifecycle(): Promise<void> {
     await this.videoManager.retryPlayback()
     await this.reconcileExpectedMedia()
@@ -934,7 +923,6 @@ export class SFUMeetingManager implements MediaAttachmentFacade {
         })
       }
     } catch {
-      // Local producer cleanup remains authoritative if signaling fails.
     } finally {
       await this.transportManager.discardProducer(producer, metadata)
     }
@@ -1210,7 +1198,6 @@ export class SFUMeetingManager implements MediaAttachmentFacade {
         capturedAt: new Date().toISOString(),
         playback,
         transportReports: sample.transportReports,
-        // Device identifiers and constraints aren't needed to diagnose audio flow.
         streams: sample.streams
           .filter((stream) => stream.kind === 'audio')
           .map(({ trackSettings: _settings, ...stream }) => stream),
@@ -1234,9 +1221,7 @@ export class SFUMeetingManager implements MediaAttachmentFacade {
     let networkStats: ConnectionDiagnostics['networkStats'] = null
     try {
       networkStats = await this.transportManager.getNetworkStats()
-    } catch {
-      // Diagnostics should still open when a recovering transport disappears.
-    }
+    } catch {}
     return {
       audioSamples: [firstAudioSample, secondAudioSample],
       connectionStatus: this.sfuClient.getConnectionStatus(),

@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { plainTextToHtml } from '@/apps/mail/utils/html'
 
-// Quoting or forwarding a plain-text mail used to wrap it in a <pre>, which the composer's
-// editor parses as a code block. The recipient then got the sender's prose in monospace that
-// never wrapped. These pin the shape that replaced it.
 describe('plainTextToHtml', () => {
   it('turns newlines into breaks', () => {
     expect(plainTextToHtml('one\ntwo')).toBe('one<br>two')
@@ -23,8 +20,6 @@ describe('plainTextToHtml', () => {
   })
 
   it('keeps a bracketed address intact', () => {
-    // The bounce-notice case: unescaped, the parser reads this as a tag and the
-    // sanitizer deletes the address the notice is about.
     expect(plainTextToHtml('RCPT TO:<user@example.com>')).toContain('&lt;user@example.com&gt;')
   })
 
@@ -33,8 +28,6 @@ describe('plainTextToHtml', () => {
   })
 
   it('keeps leading indentation', () => {
-    // HTML collapses leading whitespace, and the editor drops the wrapper's style, so
-    // the indent has to be non-breaking to survive either.
     expect(plainTextToHtml('  indented')).toBe('&nbsp;&nbsp;indented')
   })
 

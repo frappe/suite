@@ -56,14 +56,11 @@ import { formatBytes } from '@/apps/mail/utils'
 
 const { quota } = defineProps<{ quota: QuotaUsage }>()
 
-// Donut geometry.
 const DONUT_SIZE = 140
 const DONUT_STROKE = 12
 const DONUT_RADIUS = (DONUT_SIZE - DONUT_STROKE) / 2
 const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS
 
-// Length of the "used" arc. Guarded against sub-pixel arcs (e.g. a few hundred bytes of a
-// multi-GB quota) that a round line cap would otherwise render as a misleading full dot.
 const usedDashArc = computed(() => {
   const arc = DONUT_CIRCUMFERENCE * ((quota.used_percentage || 0) / 100)
   return arc >= 1 ? arc : 0

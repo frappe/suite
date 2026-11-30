@@ -5,7 +5,6 @@ import { readCommentDrafts } from '@/apps/drive'
 import { anchorQuote } from '@/apps/writer/collab/anchors'
 import { useSession } from '@/platform/session'
 
-/** Comments this person wrote on the document and never posted, as kept on this device. */
 const props = defineProps<{ node: string }>()
 
 const { user } = useSession()

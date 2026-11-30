@@ -71,7 +71,6 @@ def _email(
         "textBody": [],
         "bodyValues": {},
         "attachments": [],
-        # Raw, as RFC 8621 gives them: the space after the colon is part of the value.
         "headers": [{"name": name, "value": f" {value}"} for name, value in (headers or {}).items()],
     }
 
@@ -143,7 +142,6 @@ class HeaderLayer(unittest.TestCase):
     def test_mail_from_a_social_network_is_social(self):
         self.assertEqual(self.category("messages-noreply@linkedin.com", NEWSLETTER), Category.SOCIAL)
         self.assertEqual(self.category("notification@facebookmail.com"), Category.SOCIAL)
-        # Networks send from subdomains as well.
         self.assertEqual(self.category("pinbot@explore.pinterest.com", NEWSLETTER), Category.SOCIAL)
 
     def test_a_domain_that_merely_ends_like_a_social_network_is_not_social(self):
@@ -163,13 +161,11 @@ class HeaderLayer(unittest.TestCase):
                 self.assertEqual(self.category(sender), Category.UPDATES)
 
     def test_an_automatic_reply_stays_with_the_conversation(self):
-        # A vacation reply and a bounce answer something the user sent.
         headers = {"Auto-Submitted": "auto-replied"}
         self.assertEqual(self.category("alice@example.org", headers), Category.PRIMARY)
         self.assertEqual(self.category("MAILER-DAEMON@mx.example.org", headers), Category.PRIMARY)
 
     def test_a_bounce_is_primary_though_generated_by_a_system(self):
-        # As Stalwart sends one: from MAILER-DAEMON, auto-generated, with no thread headers.
         headers = {
             "Auto-Submitted": "auto-generated",
             "Content-Type": 'multipart/report; report-type="delivery-status"; \r\n\tboundary="b1"',
@@ -207,7 +203,6 @@ class _Mail:
         self.emails = {email["id"]: email for email in emails}
         self.enabled = enabled
         self.refused: set[str] = set()
-        #: How many `Email/set` calls the server answers before it starts failing them; None for all.
         self.sets_before_failure: int | None = None
         self.cache: dict[str, dict] = {}
 
@@ -228,7 +223,6 @@ class _Mail:
             retry_policy=RetryPolicy(max_attempts=1),
         )
 
-        # No category this site wrote in an earlier test is still awaited.
         classification.take_echoes(ACCOUNT, list(self.emails))
 
     def _get(self, arguments: dict, _server: FakeJMAPServer) -> dict:
@@ -370,7 +364,6 @@ class ClassifyOnFetch(unittest.TestCase):
         self.assertEqual(_keywords(message), {"category_promotions": True})
 
     def test_mail_with_a_category_is_not_classified_again(self):
-        # Its headers say Promotions; the keyword it already carries is what stands.
         mail = _Mail(
             _email("e1", sender="hello@shop.example", headers=NEWSLETTER, keywords={"category_updates": True})
         )
@@ -421,7 +414,6 @@ class ClassifyOnFetch(unittest.TestCase):
         self.assertEqual(_keywords(message), {"category_promotions": True})
 
     def test_mail_cached_while_the_setting_was_off_is_classified_once_it_is_on(self):
-        # Every site this ships to: its cache was filled before there was any classification.
         mail = _Mail(_email("e1", sender="hello@shop.example", headers=NEWSLETTER), enabled=False)
         mail.fetch()
         mail.enabled = True
@@ -447,8 +439,6 @@ class ClassifyOnFetch(unittest.TestCase):
         self.assertEqual(mail.server.requests, [])
 
     def test_cached_mail_that_gets_no_category_is_not_fetched_again_for_one(self):
-        # Mail the user wrote, and mail the server would not mark: fetching either again would
-        # change nothing, every time it was shown.
         mail = _Mail(
             _email("e1", sender="hello@shop.example", headers=NEWSLETTER, mailbox="sent"),
             _email("e2", sender="hello@shop.example", headers=NEWSLETTER),
@@ -487,8 +477,6 @@ class ClassifyOnFetch(unittest.TestCase):
         self.assertNotIn("headers", off.calls("Email/get")[0]["properties"])
 
     def test_mail_the_server_will_not_mark_stays_unclassified(self):
-        # A shared mailbox the user may read but not change: the cache must not claim a category
-        # the server does not hold.
         mail = _Mail(
             _email("e1", sender="hello@shop.example", headers=NEWSLETTER),
             _email("e2", sender="noreply@bank.example"),
@@ -512,9 +500,6 @@ class ClassifyOnFetch(unittest.TestCase):
         log_mail_error.assert_called_once()
 
     def test_a_write_that_failed_is_tried_again_when_the_message_is_next_read(self):
-        # The server could not take the write just then. Cached as it is, the message would be
-        # left without a category - and out of every category's list - until something else
-        # changed it.
         mail = _Mail(_email("e1", sender="hello@shop.example", headers=NEWSLETTER))
         mail.server.fail("Email/set", "serverFail")
         with mock.patch.object(classification, "log_mail_error"):
@@ -528,7 +513,6 @@ class ClassifyOnFetch(unittest.TestCase):
         self.assertEqual(_keywords(mail.cache["e1"]), {"category_promotions": True})
 
     def test_a_write_the_server_declined_is_not_tried_again(self):
-        # Asked again it would decline again, at the cost of fetching the message each time.
         mail = _Mail(_email("e1", sender="hello@shop.example", headers=NEWSLETTER))
         mail.server.fail("Email/set", "forbidden")
         with mock.patch.object(classification, "log_mail_error"):
@@ -561,8 +545,6 @@ class ClassifyOnFetch(unittest.TestCase):
         self.assertEqual(_keywords(by_id["e2"]), {"category_updates": True})
 
     def test_mail_written_before_a_write_failed_part_way_carries_its_category(self):
-        # The write goes out a message at a time here, and the server takes only the first: what
-        # is fetched and cached must still say what the server now holds for that one.
         mail = _Mail(
             _email("e1", sender="hello@shop.example", headers=NEWSLETTER),
             _email("e2", sender="noreply@bank.example"),
@@ -594,7 +576,6 @@ class ClassificationEcho(unittest.TestCase):
         self.assertEqual(announced, [])
 
     def test_a_message_changed_elsewhere_as_well_is_evicted(self):
-        # Classified here and, before the changes were fetched, read on another device.
         mail = _Mail(_email("e1", sender="hello@shop.example", headers=NEWSLETTER))
         mail.fetch()
         mail.emails["e1"]["keywords"]["$seen"] = True
@@ -618,7 +599,6 @@ class ClassificationEcho(unittest.TestCase):
         mail.fetch()
         mail.sync("e1")
 
-        # Whatever changed it this time was not this site giving it a category.
         announced = mail.sync("e1")
 
         self.assertNotIn("e1", mail.cache)
@@ -751,7 +731,6 @@ class InboxTabs(unittest.TestCase):
         primary = self.tab_filter("primary")
 
         self.assertTrue(lists(primary, {"category_primary"}))
-        # Mail not classified yet has no category at all.
         self.assertTrue(lists(primary, set()))
         for tab in ("updates", "forums", "promotions", "social"):
             with self.subTest(tab=tab):
@@ -922,7 +901,6 @@ class ClearingAList(unittest.TestCase):
         ):
             returned = mail_api.clear_list("read", account=ACCOUNT, mailbox="inbox", category="updates")
 
-        # m3 stayed unread, so it isn't reported cleared, and Undo won't mark it unread.
         self.assertEqual(
             returned, {"cleared": [{"account": ACCOUNT, "ids": ["m1", "m2"]}], "failed": [ACCOUNT]}
         )
@@ -935,7 +913,6 @@ class ClearingAList(unittest.TestCase):
         self.assertFalse(lists(rest, {"category_promotions"}))
         move.assert_called_once_with(ACCOUNT, ["m1"], "archive")
         seen.assert_not_called()
-        # Undo puts each message back in every folder it was in, not only the Inbox.
         self.assertEqual(
             returned,
             {
@@ -977,7 +954,6 @@ class ClearingAList(unittest.TestCase):
         ):
             returned = mail_api.clear_list("archive", account=ACCOUNT, mailbox="inbox", category="updates")
 
-        # m3 was never moved, so Undo leaves it be; the account is reported as not finished.
         self.assertEqual(
             returned,
             {
@@ -1014,7 +990,6 @@ class ClearingAList(unittest.TestCase):
             "archive", ["m1"], category="social", filter_by="unscreened"
         )
 
-        # Social mail from a sender nobody has decided on goes; the rest of Social stays.
         rest = {"operator": "AND", "conditions": filter["conditions"][1:]}
         self.assertTrue(lists(rest, {"category_social", "unscreened"}))
         self.assertFalse(lists(rest, {"category_social"}))
@@ -1055,11 +1030,9 @@ class ClearingAList(unittest.TestCase):
                 raise MethodError("accountNotFound", "c0", {})
             return MAILBOXES
 
-        # Account b fails on its second batch, after its first was marked read.
         batches = {"a": iter([["a-1"], []]), "b": iter([["b-1"], ["b-2"]])}
 
         def mark(account, ids, _seen):
-            # b's second batch reads nothing before failing.
             return ([], False) if ids == ["b-2"] else (ids, True)
 
         with (

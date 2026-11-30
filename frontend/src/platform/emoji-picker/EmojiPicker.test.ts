@@ -7,8 +7,6 @@ import { translationPlugin } from '@/platform/translation'
 
 import { prepareEmojiPicker } from './prepareEmojiPicker'
 
-// The real popover: its trigger toggles on a press by itself, which is what opening on hover has to
-// work with. A stand-in without that passed while a tap did nothing at all.
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../node_modules/frappe-ui/src/components/Popover')),
   Button: defineComponent({

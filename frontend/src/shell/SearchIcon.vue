@@ -1,4 +1,3 @@
-<!-- Search's rail icon: a magnifier, its lens tinted like the area icons' bodies. -->
 <template>
   <DuotoneIcon>
     <circle data-tone="tint" cx="10.5" cy="10.5" r="6.5" />

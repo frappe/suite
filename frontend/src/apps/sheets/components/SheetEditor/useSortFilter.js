@@ -1,24 +1,9 @@
-// The sheet's filter: turning it on/off, the chevron + outline overlay
-// geometry, the filter panel's open state, and apply / clear / sort.
-// Extracted from SheetEditor/index.vue. The panel's form is FilterPanel.vue.
-//
-// Usage:
-//   const { filterPanel, showSortFilter, openFilterPanel, applyFilter, ... } =
-//     useSortFilter({ sortFilter, currentSheet, activeCell, renderVersion,
-//       gridWrapRef, history, getGrid, readRect, rectBlocked, pushEditOp,
-//       repopulateGrid, applyHiddenRows, markDirty, formats,
-//       captureFormatsRange, readEngineFormats, resetEngineFormats })
-
 import { computed, nextTick, reactive, watch } from 'vue'
 
 import { formatsAfterSort } from '../../engine/sortFilter.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { parseCellId } from '../../utils/cells.js'
 
-// The panel renders at FILTER_PANEL_W px outer width (260 content + 24 padding +
-// 2 border, content-box). clampFilterLeft keeps its full width inside the grid
-// wrap so chevrons on right-edge columns don't push the Apply/Close buttons
-// off-screen. Live positioning lives in the filterPanelStyle computed.
 const FILTER_PANEL_W = 286
 function clampFilterLeft(left, wrapWidth) {
   const GAP = 6
@@ -47,11 +32,6 @@ export function useSortFilter({
   sheetExtent,
   sortDialog,
 }) {
-  // Filter panel state. The form itself (mode, operator, checked values) lives
-  // in FilterPanel.vue, which is re-created on every open (`seq` is its key).
-  //   - allValues: distinct displayed values in the column's data range, read
-  //     once per open so the panel doesn't recompute on every keystroke.
-  //   - spec: the column's saved filter, which the panel starts from.
   const filterPanel = reactive({
     open: false,
     col: 0,
@@ -60,9 +40,6 @@ export function useSortFilter({
     seq: 0,
   })
 
-  // `showSortFilter` is the existing template/handler API; with ranged filters
-  // it's now derived from "does this sheet have a filter range?".  Writing true
-  // creates a filter on the current selection; writing false removes it.
   const showSortFilter = computed({
     get() {
       void renderVersion.value
@@ -74,16 +51,12 @@ export function useSortFilter({
     },
   })
 
-  // Re-render the canvas when the filter row is toggled so row-0 cells reserve
-  // (or release) right-padding for the chevron buttons.
   watch(showSortFilter, () => {
     getGrid()?.render?.()
   })
 
-  // ── Filter overlay geometry ───────────────────────────────────────────────────
-
   const filterConfig = computed(() => {
-    void renderVersion.value // re-eval when canvas re-renders (e.g. filter apply)
+    void renderVersion.value
     return sortFilter.getFilterConfig(currentSheet.value)
   })
   const filterRange = computed(() => {
@@ -91,8 +64,6 @@ export function useSortFilter({
     return sortFilter.getRange(currentSheet.value)
   })
 
-  // Chevron buttons appear only on the header row of the active filter range —
-  // at most one filter per sheet, scoped to its rectangle (Google-Sheets-style).
   const visibleFilterCols = computed(() => {
     void renderVersion.value
     const grid = getGrid()
@@ -112,11 +83,6 @@ export function useSortFilter({
     }))
   })
 
-  // Live position for the open filter panel. Recomputed on every canvas render
-  // (renderVersion) so the panel tracks its column as the grid scrolls, anchored
-  // to the column's chevron just like visibleFilterCols. Returns display:none when
-  // the column scrolls out of the visible header range so the panel hides instead
-  // of floating over unrelated columns; it reappears when scrolled back into view.
   const filterPanelStyle = computed(() => {
     void renderVersion.value
     const grid = getGrid()
@@ -139,26 +105,12 @@ export function useSortFilter({
     }
   })
 
-  // The active filter's range is outlined on the canvas, under the selection
-  // (canvas/painters/selection-painter.ts drawFilterOutline). The engine
-  // moves its range in place on row/column inserts, so the grid gets a copy
-  // after every paint; it ignores one that hasn't changed.
   watch(
     () => (showSortFilter.value && filterRange.value ? { ...filterRange.value } : null),
     (range) => getGrid()?.setFilterRange?.(range ?? null),
     { immediate: true },
   )
 
-  // ── Sort & Filter ─────────────────────────────────────────────────────────────
-
-  // Expand a single anchor cell to the contiguous non-empty data block around it
-  // (Google-Sheets Ctrl+A behaviour). If the anchor itself is empty, pivot to
-  // the adjacent cell down/right that has data — the empty anchor then becomes
-  // the header row/col of the resulting block. Returns null only when nothing
-  // adjacent has data either.
-  // The contiguous block of non-empty cells around (r, c), as a rect, or null
-  // when the anchor and its right/lower neighbours are empty. Reads a window
-  // around the anchor in one go and widens it while the block reaches its edge.
   async function detectContiguousBlock(r, c) {
     const sn = currentSheet.value
     for (let rows = 1000, cols = 26; ; rows *= 8, cols *= 8) {
@@ -203,14 +155,10 @@ export function useSortFilter({
     while (hasVal(r1 + 1, ac)) r1++
     while (c0 > 0 && hasVal(ar, c0 - 1)) c0--
     while (hasVal(ar, c1 + 1)) c1++
-    // Walk again from the new top-row left/right edges in case the block widens
-    // below; this matches Google Sheets' "smart" expansion well enough for now.
     for (let rr = r0; rr <= r1; rr++) {
       while (c0 > 0 && hasVal(rr, c0 - 1)) c0--
       while (hasVal(rr, c1 + 1)) c1++
     }
-    // If the original anchor sits exactly one row above (or one col left of)
-    // the detected block, fold it in as the header row/col.
     if (anchorEmpty && r === r0 - 1 && c >= c0 && c <= c1) r0 = r
     if (anchorEmpty && c === c0 - 1 && r >= r0 && r <= r1) c0 = c
     return {
@@ -221,13 +169,6 @@ export function useSortFilter({
     }
   }
 
-  // Create a filter on the user's current selection.  A selection that spans no
-  // data rows — a single cell, or a lone header row like A1:E1 — auto-expands to
-  // the contiguous data block around its top-left anchor (or refuses if that
-  // anchor is empty). Without this, toggling the filter on just the header row
-  // would produce a header-only range (r1 === r0): chevrons appear, but the
-  // value list scans zero data rows and comes up empty. A genuine multi-row
-  // block is taken verbatim.
   async function _createFilterOnSelection() {
     const grid = getGrid()
     if (!grid) return
@@ -273,9 +214,6 @@ export function useSortFilter({
     filterPanel.open = true
   }
 
-  // Alt+↓ on a canvas cell opens the filter panel for that cell's column. Forces
-  // the filter row visible first (so chevrons exist) and anchors the popover at
-  // the column's row-0 cell rather than at a click target.
   async function openQuickFilterForActive() {
     const id = activeCell.value
     const p = parseCellId(id)
@@ -289,14 +227,10 @@ export function useSortFilter({
       const colRect = rects.find((r) => r.c === p.col)
       const rowRect = grid?.getRowRect?.(range.r0)
       if (!colRect || !rowRect) return
-      // Position is derived live by the filterPanelStyle computed; we only need
-      // the column visible here so the panel has a valid anchor on open.
       openFilterPanel(p.col)
     })
   }
 
-  // `spec` comes from FilterPanel.vue; null means every value is checked, which
-  // is identical to no filter, so the column's entry is cleared instead.
   function applyFilter(spec) {
     const sn = currentSheet.value
     if (spec) sortFilter.setFilter(filterPanel.col, spec, sn)
@@ -317,8 +251,6 @@ export function useSortFilter({
   }
   async function doSort(colIdx, dir) {
     const sn = currentSheet.value
-    // Sorting permutes values across the filter range — refuse if it overlaps
-    // protection, matching Google Sheets (a protected range blocks the sort).
     const range = sortFilter.getRange(sn)
     if (range && rectBlocked(range, sn)) return
     filterPanel.open = false
@@ -327,10 +259,6 @@ export function useSortFilter({
     applyHiddenRows()
   }
 
-  // Formats travel with their rows (ISSUES #48). A typed $1.50 or date is
-  // formatted by IronCalc itself; copy that into the side store first so one
-  // map moves (and undoes) every row's look, then reset IronCalc's own
-  // format, which would otherwise stay with the position.
   async function _sortWithFormats(sn, rect, sort) {
     const moveFormats = rect && formats && captureFormatsRange && _rectCells(rect) <= 50000
     let beforeFmt = null
@@ -351,7 +279,7 @@ export function useSortFilter({
     if (beforeFmt) {
       const moved = formatsAfterSort(sorted.order, sorted.rect, beforeFmt)
       for (const [id, fmt] of Object.entries(moved)) {
-        formats.clear(id, sn) // set merges; a moved row replaces the look
+        formats.clear(id, sn)
         if (fmt) formats.set(id, fmt, sn)
       }
       if (engineIds.length) resetEngineFormats?.(engineIds, sn)
@@ -363,10 +291,6 @@ export function useSortFilter({
     return (rect.r1 - rect.r0 + 1) * (rect.c1 - rect.c0 + 1)
   }
 
-  // Sort A→Z / Z→A from the right-click menus, as Google Sheets' "Sort range".
-  // A selection of several rows sorts as it is, by the active cell's column.
-  // A single cell or row, or a whole column (`col`), sorts the data block
-  // around it; its header on top and its totals at the bottom stay there.
   async function sortRange(dir, col = null) {
     const target = await _sortTarget(col)
     if (!target) return
@@ -376,7 +300,6 @@ export function useSortFilter({
     await applySort({ rect: target.rect, col: target.col, dir, ...rows })
   }
 
-  // The same sort with the guesses shown first, so a wrong one can be changed.
   async function openSortDialog(col = null) {
     const target = await _sortTarget(col)
     if (!target) return
@@ -404,7 +327,6 @@ export function useSortFilter({
     return { rect, col: key, asSelected }
   }
 
-  // A column header sorts the first data block down that column, wherever it starts.
   async function _firstFilledRow(c) {
     const sn = currentSheet.value
     const extent = await sheetExtent(sn)

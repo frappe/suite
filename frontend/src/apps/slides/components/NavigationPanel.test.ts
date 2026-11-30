@@ -21,7 +21,6 @@ vi.mock('@tanstack/vue-virtual', () => ({
       scrollToIndex: () => {},
     })),
 }))
-// the read-only view never draws the menu
 vi.mock('frappe-ui', () => ({ ContextMenu: {} }))
 vi.mock('@/apps/slides/components/ThumbnailContainer.vue', () => ({
   default: defineComponent({ setup: () => () => h('div') }),

@@ -14,7 +14,6 @@ const {
   selectionBounds,
   updateSelectionBounds,
 } = await import('./slide')
-// the store types each slide's fields as unknown, and these tests read them
 const slides = fromAny<
   Ref<(Record<string, unknown> & { elements: Record<string, unknown>[] })[]>,
   unknown
@@ -49,7 +48,6 @@ describe('a held-key run of undos', () => {
     )
     await nextTick()
 
-    // the user clicks the other element before holding Cmd+Z
     activeElementIds.value = ['2']
 
     const runs = [history.undo(), history.undo(), history.undo()]
@@ -81,8 +79,6 @@ describe('a held-key run of undos', () => {
 
     activeElementIds.value = []
 
-    // the edit undo defers a selection of element 1; the undo after it removes
-    // element 2 and clears the selection, and it spoke last
     history.undo()
     history.undo()
 
@@ -108,7 +104,6 @@ describe('a held-key run of undos', () => {
     )
     await nextTick()
 
-    // the crop only defers when the selection already names the element
     activeElementIds.value = ['1']
 
     history.undo()
@@ -140,8 +135,6 @@ describe('a held-key run of undos', () => {
     activeElementIds.value = ['1']
     updateSelectionBounds({ left: 400, top: 400, width: 50, height: 50 })
 
-    // the edit undo defers a crop of element 1, which survives; the undo after
-    // it clears the selection, so the crop must not repaint the old box
     history.undo()
     history.undo()
 

@@ -72,11 +72,8 @@ class _Expansion:
         self.participants = participants
         self.index = index
         self.limit = limit
-        # Lists expanded on this pass, and every participant on the event, by uid.
         self.expanded = {p.get("uid") for p in participants if _email_of(p) in index}
         self.present = {p.get("uid") for p in participants if p.get("uid")}
-        # Entries an earlier expansion derived from a list, by address. A member still on the list
-        # keeps their entry, and with it the uid their RSVP is recorded against.
         self.derived = {_email_of(p): p for p in participants if p.get("member_of")}
         self.explicit = {_email_of(p) for p in participants if _email_of(p) not in index and self._kept(p)}
 
@@ -89,7 +86,6 @@ class _Expansion:
 
         for address, entry, is_member in self._slots():
             if address and address in seen:
-                # The same address through a second list: the one entry belongs to both.
                 if is_member and address in members:
                     members[address]["member_of"].update(entry["member_of"])
                 continue
@@ -104,7 +100,6 @@ class _Expansion:
             if is_member:
                 members[address] = entry
             expanded.append(entry)
-            # A list kept for display is not invited, so it does not use up the cap.
             if entry.get("schedule_agent") != "none":
                 invited += 1
 

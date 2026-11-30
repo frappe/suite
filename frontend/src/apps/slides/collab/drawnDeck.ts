@@ -1,6 +1,3 @@
-// The presentation in the form the slide store holds and its components draw: one
-// flat old-format element per element, stacked in `order`, with its rich text as HTML
-
 import { generateHTML, getSchema } from '@tiptap/core'
 import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap'
 import type * as Y from 'yjs'
@@ -42,12 +39,10 @@ function textOf(doc: Y.Doc, { id, type }: DeckItem, htmlById: Map<string, string
   return { content: htmlById.get(id) }
 }
 
-// `htmlById` keeps each element's HTML between calls; the caller drops the ones that change
 export function drawnSlides(doc: Y.Doc, htmlById = new Map<string, string>()): DrawnSlide[] {
   return readSlides(doc).map(({ id, elements, ...slide }, at) => ({
     ...slide,
     clientId: id,
-    // the thumbnail's number, as a row's idx gave it
     idx: at + 1,
     elements: elements.map((element, index) => {
       const {

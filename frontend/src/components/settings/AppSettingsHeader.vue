@@ -1,5 +1,4 @@
 <template>
-  <!-- Product tab bodies import this path; the shell header does the work. -->
   <SettingsTabHeader v-bind="$attrs">
     <template v-if="$slots.default" #default>
       <slot />

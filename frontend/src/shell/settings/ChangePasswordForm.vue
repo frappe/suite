@@ -1,9 +1,5 @@
 <template>
-  <!-- The password change, as a part of the profile's page (see SettingsDialogRow): a dialog on a
-       computer, a page of its own on a phone, where a sheet would sit under the keyboard. It is
-       built each time it opens, so it starts empty. -->
   <form class="space-y-4" @submit.prevent="changePassword">
-    <!-- Capture username here so Chrome doesn't fill profile last name -->
     <input
       type="text"
       name="username"

@@ -112,11 +112,6 @@ def create_scheduled_meeting(
     meeting_id = create_meeting(meeting_type=meeting_type, title=title)
     meet_url = meeting_url(meeting_id)
 
-    # The meet link is attached as a structured event link (see `links=` below), which is what
-    # the UI's "Join Frappe Meet" button, the invite email's Meet card, and the exported .ics URL
-    # all read from. So it is deliberately NOT injected into the description.
-    # An omitted organizer resolves to the account's default participant identity in the JMAP
-    # layer, same as a plain calendar event.
     event_id = add_calendar_event(
         account=account,
         organizer=organizer,

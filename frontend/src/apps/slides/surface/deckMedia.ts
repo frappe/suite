@@ -6,16 +6,8 @@ import type { ImperativeClient } from '@/platform/server-state/types'
 
 import type { CompositeItem } from './compositeGroups'
 
-/**
- * The media of an open deck. A composite shows the slides of the decks it
- * references, and each of those decks keeps its own pictures as Drive
- * children, so a picture of a referenced slide is read through the deck that
- * holds it, with that deck's link credentials. Every other picture, and every
- * picture of an ordinary deck, is read through the deck's own session.
- */
 export interface DeckMedia {
   readonly media: DocumentMedia
-  /** Records which readable reference holds each picture its slides show. */
   addReferences(items: readonly CompositeItem[]): void
   dispose(): void
 }
@@ -26,7 +18,6 @@ export function createDeckMedia(
   client: ImperativeClient,
 ): DeckMedia {
   const readers = new Map<string, MediaReader>()
-  // reactive, so a picture drawn before its reference answered follows it there
   const holders = shallowReactive(new Map<string, MediaReader>())
 
   function readerOf(node: string): MediaReader {
@@ -59,7 +50,6 @@ export function createDeckMedia(
   }
 }
 
-/** A slide's pictures by media node id: element pictures and posters, and its background. */
 function slideMediaIds(slide: unknown): string[] {
   if (!isRecord(slide)) return []
 
@@ -69,7 +59,6 @@ function slideMediaIds(slide: unknown): string[] {
   )
 }
 
-// A slide row keeps its elements as JSON text; a saved state's slide keeps a list
 function listOf(value: unknown): unknown[] {
   if (Array.isArray(value)) return value
   if (typeof value !== 'string') return []

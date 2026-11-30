@@ -22,7 +22,6 @@ function isListContinuation(node: Node, parent: Node | null, index: number) {
   return isList(previousSibling) && previousSibling.sameMarkup(node)
 }
 
-// Joinable list boundaries next to `editedRanges`, back to front so earlier ones stay valid
 function boundariesNear(doc: Node, editedRanges: Range[]) {
   const boundaries: number[] = []
   function collectBoundary(node: Node, pos: number, parent: Node | null, index: number) {
@@ -57,9 +56,6 @@ function joinEditedBoundaries(transactions: readonly Transaction[], newState: Ed
   return tr
 }
 
-// The stock repair on view creation would write the opened document back to
-// Yjs, and the stock edit hook joins every pair in the document, which an
-// untidy spot elsewhere would make the received content guard refuse
 export const ListJoin = StockListJoin.extend({
   addProseMirrorPlugins() {
     const stock = stockPlugin(this.parent)

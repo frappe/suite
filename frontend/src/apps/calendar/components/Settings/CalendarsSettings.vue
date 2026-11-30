@@ -1,6 +1,4 @@
 <template>
-  <!-- The page's one action, New, sits in its header, or in the bar on a phone, as every list
-       tab's does (Mail's Folders). -->
   <SettingsPage :title="__('Calendars')">
     <template #actions>
       <Button
@@ -11,12 +9,8 @@
         @click="create"
       />
     </template>
-    <!-- The account's own calendars, then those shared with it, as the sidebar lists them -->
     <div class="flex flex-col gap-8">
       <SettingsSection v-for="group in groups" :key="group.key" :title="group.title">
-        <!-- Rows as tall as a phone's other settings rows there, so each is an easy tap. Show or
-             Hide is on every row's menu, read-only ones included: the sidebar does it on a tap of
-             the row, and this page is the phone's other way in. -->
         <div v-if="group.calendars.length" class="mt-2">
           <SettingsListRow
             v-for="calendar in group.calendars"
@@ -27,7 +21,6 @@
             @open="edit(calendar)"
           >
             <span class="flex min-w-0 flex-1 items-center gap-2 py-2 max-sm:gap-3 max-sm:py-3">
-              <!-- Dimmed when its events aren't drawn, as the sidebar dims it -->
               <span
                 class="size-2.5 shrink-0 rounded-full"
                 :class="!calendar.visible && 'opacity-30'"
@@ -39,8 +32,6 @@
               >
                 {{ calendar._name }}
               </span>
-              <!-- Beside the name, where every list in Settings keeps what it says of a row. Not
-                   Read-only: most of what is shared is, and the section already says whose it is. -->
               <Badge v-if="calendar.default" :label="__('Default')" size="sm" class="shrink-0" />
               <Badge v-if="!calendar.visible" :label="__('Hidden')" size="sm" class="shrink-0" />
             </span>
@@ -72,7 +63,6 @@ import { translate as __ } from '@/platform/translation'
 
 const store = userStore()
 const { calendars } = store
-// Shared only when something is: an empty section would say nothing.
 const groups = computed(() => {
   const { own, shared } = calendarsByOwner(calendars.data ?? [], store.accountId)
   return [
@@ -85,6 +75,5 @@ const buttonSize = computed(() => (isMobile.value ? 'md' : 'sm'))
 const { selected, showEdit, showDelete, create, edit, canEdit, menuOptions, deleteSelected } =
   useCalendarActions()
 
-// Edit first, where a phone's tap on the row lands, then Show or Hide, then the rest
 const rowOptions = (calendar: CalendarRow) => menuOptions(calendar, { visibility: true })
 </script>

@@ -11,21 +11,8 @@ import type {
   GetScreenedAddressesOutput,
 } from '../client/generated'
 
-/**
- * The account a thread pane acts as. The merged All Inboxes view opens threads from
- * any account without switching the active one — switching flipped the whole sidebar,
- * refetched five per-account resources and stranded the reader in another account —
- * so everything account-scoped inside the pane resolves through this scope instead:
- * mailbox ids for the folder menus, identities for reply addresses, screened senders
- * for the blocked/trusted banners.
- *
- * A pane on the active account reuses the store's live resources. Other accounts get
- * their own instances, fetched on first use and kept for the session — folder menus
- * and identities don't need the poll-fresh counts the active list does.
- */
 interface AccountScope {
   accountId: ComputedRef<string>
-  /** The account's record off the user resource (default_outgoing_email, block_remote_images, …). */
   account: ComputedRef<UserAccount | undefined>
   mailboxes: ComputedRef<QueryState<GetMailboxesOutput>>
   mailboxIds: ComputedRef<Record<MailboxRole, string>>
@@ -54,13 +41,11 @@ export const useAccountScope = (owner?: () => string | undefined): AccountScope 
 
 const ACCOUNT_SCOPE: InjectionKey<AccountScope> = Symbol('mail-account-scope')
 
-/** Called by the pane root (MailThread); everything below it resolves this scope. */
 export const provideAccountScope = (owner: () => string | undefined): AccountScope => {
   const scope = useAccountScope(owner)
   provide(ACCOUNT_SCOPE, scope)
   return scope
 }
 
-/** The enclosing pane's scope, or the active account for components outside one. */
 export const injectAccountScope = (): AccountScope =>
   inject(ACCOUNT_SCOPE, () => useAccountScope(), true)

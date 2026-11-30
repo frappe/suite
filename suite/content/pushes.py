@@ -35,7 +35,6 @@ from suite.content.snapshot import start_clocks
 from suite.content.tables import table
 from suite.content.wire import PACE_MS, PushHeader, busy_refusal
 
-# A push stamped by a newer build than this server waits out the deploy
 UPGRADING_RETRY_MS = 30_000
 SUSPECT_RETRY_MS = 5 * 60_000
 FINAL_PUSH_WAIT_S = 2
@@ -81,7 +80,6 @@ def replay(app: str, doc_id: str, header: PushHeader, acked_seq: int, head_rev: 
     if header.seq_to > acked_seq:
         return None
 
-    # Every seq from `from` through `last_seq` matched a stored row, so `last_seq` has one
     last_row = stored_seqs[last_seq][1]
     return {
         "dup": True,
@@ -102,7 +100,6 @@ def lock_clause(app: str, doc_id: str, final: bool) -> Iterator[str]:
 
     key = f"suite:collab:final-wait:{frappe.local.site}:{app}:{doc_id}"
     token = secrets.token_hex(16)
-    # Without Redis the push still goes, only without waiting
     try:
         redis = get_redis_conn()
         taken = redis.set(key, token, nx=True, ex=FINAL_PUSH_WAIT_S + 1)
@@ -116,7 +113,6 @@ def lock_clause(app: str, doc_id: str, final: bool) -> Iterator[str]:
     try:
         yield f"WAIT {FINAL_PUSH_WAIT_S}"
     finally:
-        # A key left behind expires by itself
         with contextlib.suppress(RedisError):
             redis.eval(admission.RELEASE_SCRIPT, 1, key, token)
 
@@ -180,7 +176,6 @@ def locked_doc(app: str, doc_id: str, is_final: bool) -> frappe._dict:
             if sqlite:
                 frappe.db.set_execution_timeout(FINAL_PUSH_WAIT_S if lock.startswith("WAIT") else 0)
                 frappe.db.commit()
-            # Raw SQL: qb has no FOR UPDATE WAIT
             locked_rows = frappe.db.sql(
                 f"""SELECT `lineage`, `head_rev`, `head_chain`, `mode`, `start_clocks`, `schema_steps`, `suspect_held`,
                 `state_bytes`, `tail_rows`, `tail_bound`, `next_compaction_at`, `last_compaction_ms`,
@@ -214,21 +209,17 @@ def check_doc_open(doc: frappe._dict, header: PushHeader) -> None:
     if header.lineage != doc.lineage:
         raise Refusal(409, "lineage")
 
-    # A tab that read a newer editor's rows would write its older reading of them back
     if header.schema < schema_through(json.loads(doc.schema_steps), header.seen_rev):
         raise Refusal(409, "schema")
 
-    # The rows stay on the device until an admin reviews the document
     if doc.suspect_held:
         raise Refusal(423, "paused", reason="suspect", retry_ms=SUSPECT_RETRY_MS)
 
     if header.restore is not None:
         restores.check_landing(doc, header.restore, header.seen_rev, now_datetime())
-    # The rows wait on the device until the restore lands, then go to recovery
     elif restores.fenced(doc, now_datetime()):
         raise Refusal(423, "paused", reason="restoring", retry_ms=restores.RESTORING_RETRY_MS)
 
-    # Work made before a restore would write the text it replaced back
     if header.seen_rev < int(doc.restore_rev):
         raise Refusal(409, "restored", restore_rev=int(doc.restore_rev))
 
@@ -433,7 +424,7 @@ def commit_row(
     if header.restore is not None:
         restores.landed(app, doc_id, rev, now)
 
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     return rev, chain
 
 

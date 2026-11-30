@@ -11,7 +11,6 @@ vi.mock('@/composables/useScreenSize', async () => {
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   return {
-    // The phone's menu: drawn while open, its rows as buttons
     BottomSheet: defineComponent({
       props: { open: Boolean },
       setup:
@@ -29,7 +28,6 @@ vi.mock('frappe-ui', async () => {
     Switch: { render: () => null },
   }
 })
-// The computer's menu: its trigger, the "…"
 vi.mock('@/platform/feedback', () => ({
   Dropdown: defineComponent({
     setup:

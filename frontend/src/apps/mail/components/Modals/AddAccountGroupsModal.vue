@@ -48,7 +48,6 @@ const groups = useQuery(api.mail.admin.groups.list, () => ({
   page_length: 500,
 }))
 
-// Exclude groups the member already belongs to.
 const options = computed(() =>
   (groups.data?.items || [])
     .filter((g: { id: string }) => !currentIds.includes(g.id))

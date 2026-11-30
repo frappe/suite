@@ -36,17 +36,14 @@ describe('adjustFormula — in-bounds shifts', () => {
 
 describe('adjustFormula — refs that move off the sheet become #REF! (ISSUES #151)', () => {
   it('a range with an end above row 1 becomes #REF!', () => {
-    // A6 =SUM(A1:A5) pasted into H2.
     expect(adjustFormula('=SUM(A1:A5)', -4, 7)).toBe('=SUM(#REF!)')
   })
 
   it('a single ref above row 1 becomes #REF!', () => {
-    // I5 =I1*3 pasted into I2.
     expect(adjustFormula('=I1*3', -3, 0)).toBe('=#REF!*3')
   })
 
   it('a ref left of column A becomes #REF!', () => {
-    // B1 =A1 pasted into A1.
     expect(adjustFormula('=A1', 0, -1)).toBe('=#REF!')
   })
 

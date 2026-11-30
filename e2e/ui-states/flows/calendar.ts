@@ -82,14 +82,6 @@ type Event =
 	| { type: "PHONE_SEARCH_MISS" }
 	| { type: "PROFILE_TAB" };
 
-/**
- * Calendar: one mail account's calendars and events. In the code the view is
- * the route (`calendar-month`, `-week`, `-day`, `-agenda`); the open event is
- * read from the `?event=` query, `railOpen` and `cardAnchor` together; and
- * every dialog is its own boolean on `CalendarView` or `EventModal`
- * (`showEditEvent`, `showRecurringEventModal`, `showNotifyModal`,
- * `showDiscardModal`, `showRepeatSettings`, ...).
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "calendar",
 	initial: "month",
@@ -350,7 +342,6 @@ const machine = setupFlow<Event>().createMachine({
 
 interface CalendarContext {
 	account: string;
-	/** The browser's pinned "today"; see `seedWednesday`. */
 	today: Date;
 }
 
@@ -361,27 +352,18 @@ const viewPath = (scene: BaseScene, view: string, date?: string) =>
 
 const EVENTS = "**/api/method/suite.calendar.api.get_calendar_events_with_shared";
 
-/** The event card, the dialog whose heading is the event's title. */
 function card(scene: BaseScene, title: string): Locator {
 	return scene.page.getByRole("dialog").filter({ has: scene.page.getByRole("heading", { name: title, exact: true }) });
 }
 
-/** The event form. frappe-ui's dialog gives it no accessible name; its description is unique. */
 function eventForm(scene: BaseScene): Locator {
 	return scene.page.getByRole("dialog").filter({ hasText: /Create a calendar event\.|Edit this calendar event\./ });
 }
 
-/**
- * A dialog raised over another one (the event form or the card). reka marks
- * everything outside the newest modal `aria-hidden`, and these stacked
- * dialogs end up hidden from the accessibility tree too, so they are found
- * by their text, and their controls with `includeHidden`.
- */
 function stacked(scene: BaseScene, title: string): Locator {
 	return scene.page.locator('[role="dialog"]').filter({ has: scene.page.getByText(title, { exact: true }) });
 }
 
-/** Opens the card of the pill titled `title` in the current grid. */
 async function openCard(scene: BaseScene, title: string): Promise<void> {
 	await scene.page.getByText(title, { exact: true }).first().click();
 	await expect(card(scene, title)).toBeVisible();
@@ -392,7 +374,6 @@ async function cardMenu(scene: BaseScene, title: string): Promise<void> {
 	await expect(scene.page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
 }
 
-/** Removes events titled `titles` from Maya's and Leo's accounts when the path ends. */
 function deferEvents(scene: BaseScene, ...titles: string[]): void {
 	const { account, today } = context.get(scene);
 	scene.defer(async () => {
@@ -405,13 +386,11 @@ function deferEvents(scene: BaseScene, ...titles: string[]): void {
 	});
 }
 
-/** A demo person as an event's participant names them. */
 function participant(person: DemoPerson, participation_status: Participant["participation_status"], expect_reply?: number): Participant {
 	const { email, name } = identityOf(person);
 	return { email, _name: name, participation_status, expect_reply };
 }
 
-/** Seeds an event Maya organizes, then reloads the week to show it. */
 async function seedOwn(scene: BaseScene, event: NewEvent): Promise<void> {
 	deferEvents(scene, event.title);
 	await createEvent(scene.api, context.get(scene).account, identityOf("maya").email, event);
@@ -419,7 +398,6 @@ async function seedOwn(scene: BaseScene, event: NewEvent): Promise<void> {
 	await expect(scene.page.getByText(event.title, { exact: true }).first()).toBeVisible();
 }
 
-/** Seeds an invitation from Leo to Maya and waits until Maya's copy shows in the week. */
 async function seedInvite(scene: BaseScene, event: Omit<NewEvent, "participants" | "invite">): Promise<void> {
 	deferEvents(scene, event.title);
 	const leo: APIRequestContext = await scene.as(demoUser("leo"));
@@ -434,12 +412,11 @@ async function seedInvite(scene: BaseScene, event: Omit<NewEvent, "participants"
 	}).toPass({ timeout: 30_000 });
 }
 
-/** Seeds a second calendar for Maya, so its menu offers Delete. */
 async function seedCalendar(scene: BaseScene): Promise<string> {
 	const { account } = context.get(scene);
 	const name = scene.name("Side projects");
 	scene.defer(() => removeCalendarsNamed(scene.api, account, name));
-	await createCalendar(scene.api, account, name, "#6846e3"); // Violet in the app palette
+	await createCalendar(scene.api, account, name, "#6846e3");
 	await scene.page.reload();
 	await expect(myCalendars(scene).getByRole("button", { name, exact: true })).toBeVisible();
 	return name;
@@ -449,7 +426,6 @@ function myCalendars(scene: BaseScene): Locator {
 	return scene.page.getByRole("group", { name: "My calendars" });
 }
 
-/** The options button on the sidebar row of the calendar called `name`. */
 function calendarOptions(scene: BaseScene, name: string): Locator {
 	const row = myCalendars(scene)
 		.locator("*")
@@ -465,14 +441,9 @@ async function pickView(scene: BaseScene, view: "Day" | "Week" | "Month" | "Agen
 	await expect(scene.page.getByText("Beacon standup").first()).toBeVisible();
 }
 
-/** The pinned today at `hour`, as the API's local wall time. */
 const todayAt = (scene: BaseScene, hour: number, days = 0) =>
 	`${localDate(context.get(scene).today, days)}T${String(hour).padStart(2, "0")}:00:00`;
 
-/**
- * Maya's seeded series have no end date, so every range on the demo site has events.
- * An empty range is shown by answering the events request with an empty list.
- */
 async function answerNoEvents(scene: BaseScene): Promise<void> {
 	await scene.page.route(EVENTS, (route) => route.fulfill({ json: { message: [] } }));
 }
@@ -489,7 +460,6 @@ export const calendar = defineFlow<Event, BaseScene>({
 		const account = await personalAccount(scene.api);
 		const today = await seedWednesday(scene.api, account);
 		context.set(scene, { account, today });
-		// The clock runs on from `today`, and starts there again on every path.
 		await scene.context.clock.install({ time: today });
 		await scene.goto(viewPath(scene, "month", localDate(today)));
 		await expect(scene.page.getByRole("radio", { name: "Month" })).toBeChecked();
@@ -516,7 +486,6 @@ export const calendar = defineFlow<Event, BaseScene>({
 		async AGENDA_SLOW(scene) {
 			await scene.hold(EVENTS);
 			await scene.page.reload();
-			// The boot splash also counts as loading; wait for the sidebar so the spinner is the agenda's.
 			await expect(scene.page.getByText("My calendars")).toBeVisible();
 			await expect(scene.page.getByRole("status", { name: "Loading" })).toBeVisible();
 		},

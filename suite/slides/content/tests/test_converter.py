@@ -46,7 +46,6 @@ class TestDeckJson(UnitTestCase):
         self.assertEqual(first["background"], "#112233")
         self.assertIn("<strong>Hi</strong>", first["elements"][0]["content"])
         self.assertEqual(first["elements"][1]["src"], "/private/files/cat.png")
-        # The row after the checkpoint counts
         self.assertEqual(
             second, {"id": "second", "transition": "fade", "background": "#445566", "elements": []}
         )

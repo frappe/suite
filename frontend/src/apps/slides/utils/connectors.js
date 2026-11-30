@@ -4,7 +4,6 @@ import { getPolygonVertices, isPolygonShape } from './shapeGeometry'
 
 export const SIDES = ['top', 'right', 'bottom', 'left']
 
-// outward direction of each side in the box's own (unrotated) frame
 const SIDE_NORMAL = {
   top: { x: 0, y: -1 },
   right: { x: 1, y: 0 },
@@ -12,7 +11,6 @@ const SIDE_NORMAL = {
   left: { x: -1, y: 0 },
 }
 
-// hysteresis around the diagonals so a target sliding along one doesn't flip sides
 const SIDE_HYSTERESIS_DEGREES = 2
 
 const addVectors = (a, b) => ({ x: a.x + b.x, y: a.y + b.y })
@@ -20,14 +18,12 @@ const subtractVectors = (a, b) => ({ x: a.x - b.x, y: a.y - b.y })
 
 const getBoxCenter = (box) => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 })
 
-// box-local (top-left relative) point to slide space, rotated about the centre
 const toSlideSpace = (box, localPoint) => {
   const center = getBoxCenter(box)
   const fromCenter = { x: localPoint.x - box.width / 2, y: localPoint.y - box.height / 2 }
   return addVectors(center, getRotatedVector(fromCenter, box.rotation || 0))
 }
 
-// slide-space point to box-local, unrotated
 const toLocalSpace = (box, point) => {
   const fromCenter = getRotatedVector(
     subtractVectors(point, getBoxCenter(box)),
@@ -41,7 +37,6 @@ export const containsPoint = (box, point) => {
   return local.x >= 0 && local.x <= box.width && local.y >= 0 && local.y <= box.height
 }
 
-// side whose port lies within `radius` of `point`, nearest first
 export const snapToPort = (box, point, radius) => {
   let nearest = null
   let best = radius
@@ -55,7 +50,6 @@ export const snapToPort = (box, point, radius) => {
   return nearest
 }
 
-// midpoint of a side of the (rotated) bounding box
 export const getAnchorPoint = (box, side) => {
   const normal = SIDE_NORMAL[side]
   return toSlideSpace(box, {
@@ -64,7 +58,6 @@ export const getAnchorPoint = (box, side) => {
   })
 }
 
-// closed local-space outline; ovals are analytic and return nothing
 const getLocalOutline = (box) => {
   const { width, height, shapeType } = box
   if (isPolygonShape(shapeType)) return getPolygonVertices(shapeType, width, height)
@@ -76,7 +69,6 @@ const getLocalOutline = (box) => {
   ]
 }
 
-// distance along the ray (origin + t·direction) at which it crosses the segment a→b
 const raySegmentDistance = (origin, direction, a, b) => {
   const edge = subtractVectors(b, a)
   const denominator = direction.x * edge.y - direction.y * edge.x
@@ -89,7 +81,6 @@ const raySegmentDistance = (origin, direction, a, b) => {
   return t
 }
 
-// where the centre→target ray leaves the outline; the centre when target sits on it
 export const clipToBoundary = (box, target) => {
   const center = { x: box.width / 2, y: box.height / 2 }
   const direction = subtractVectors(toLocalSpace(box, target), center)
@@ -116,7 +107,6 @@ export const clipToBoundary = (box, target) => {
   })
 }
 
-// fixed-side port: where the centre→side-midpoint ray leaves the outline
 export const getPort = (box, side) => clipToBoundary(box, getAnchorPoint(box, side))
 
 const SIDE_ANGLE = { right: 0, bottom: 90, left: 180, top: -90 }
@@ -126,7 +116,6 @@ const angleDifference = (a, b) => {
   return Math.abs(diff)
 }
 
-// side facing `target`, judged as if square; keeps `previousSide` inside the hysteresis band
 export const resolveAutoSide = (box, target, previousSide = null) => {
   const local = toLocalSpace(box, target)
   const direction = { x: local.x - box.width / 2, y: local.y - box.height / 2 }
@@ -148,7 +137,6 @@ export const resolveAutoSide = (box, target, previousSide = null) => {
   )
 }
 
-// a line's centre runs at top + strokeWidth / 2 whatever the stored height
 export const getLineEndpoints = (line) => {
   const center = { x: line.left + line.width / 2, y: line.top + line.strokeWidth / 2 }
   const halfSpan = getRotatedVector({ x: line.width / 2, y: 0 }, line.rotation || 0)
@@ -167,10 +155,8 @@ export const getLineBox = (start, end, strokeWidth) => {
   }
 }
 
-// last side each auto end settled on, so the hysteresis has something to hold
 const lastAutoSide = new Map()
 
-// `auto` takes the port of the side facing the other end's target
 const resolveSide = (key, box, anchor, aim) => {
   if (anchor !== 'auto') return anchor
   const side = resolveAutoSide(box, aim, lastAutoSide.get(key))
@@ -180,7 +166,6 @@ const resolveSide = (key, box, anchor, aim) => {
 
 const resolveEnd = (key, box, anchor, aim) => getPort(box, resolveSide(key, box, anchor, aim))
 
-// straight geometry on `startBox` / `endBox`; a null (free) end stays put
 export const routeConnector = (line, startBox, endBox) => {
   if (line.connector?.route === 'elbow') return routeElbow(line, startBox, endBox)
   const free = getConnectorEndpoints(line)
@@ -197,20 +182,17 @@ export const routeConnector = (line, startBox, endBox) => {
 
 const ELBOW_STUB = 24
 
-// free ends of a line, elbow or straight
 export const getConnectorEndpoints = (line) => {
   if (!line.points) return getLineEndpoints(line)
   const toSlide = (point) => ({ x: line.left + point.x, y: line.top + point.y })
   return { start: toSlide(line.points[0]), end: toSlide(line.points.at(-1)) }
 }
 
-// axis-aligned unit vector nearest to `vector`
 const snapToAxis = (vector) =>
   Math.abs(vector.x) >= Math.abs(vector.y)
     ? { x: Math.sign(vector.x) || 1, y: 0 }
     : { x: 0, y: Math.sign(vector.y) || 1 }
 
-// unrotated bounds enclosing a rotated box
 const getEnclosingBounds = (box) => {
   const corners = [
     { x: 0, y: 0 },
@@ -228,13 +210,11 @@ const getEnclosingBounds = (box) => {
   }
 }
 
-// separation between two bounds along each axis, negative when they overlap
 const getGap = (a, b) => ({
   x: Math.max(b.left - a.right, a.left - b.right),
   y: Math.max(b.top - a.bottom, a.top - b.bottom),
 })
 
-// an axis-aligned segment crosses the interior of `bounds` (touching the edge is fine)
 const crossesBounds = (a, b, bounds) => {
   const epsilon = 0.5
   const left = Math.min(a.x, b.x)
@@ -249,7 +229,6 @@ const crossesBounds = (a, b, bounds) => {
   )
 }
 
-// a path that turns 180° retraces itself
 const doublesBack = (points) =>
   points.some((point, i) => {
     if (i < 2) return false
@@ -260,7 +239,6 @@ const doublesBack = (points) =>
 
 const isSamePoint = (a, b) => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6
 
-// drops repeated points and the middle of every straight run
 const simplifyPath = (points) => {
   const path = []
   points.forEach((point) => {
@@ -282,13 +260,11 @@ const getPathLength = (path) =>
     0,
   )
 
-// stub → mid-line → stub over candidate lines; fewest bends, then shortest, clearing both boxes
 export const getElbowPath = ({ start, end, startNormal, endNormal, startBounds, endBounds }) => {
   const delta = subtractVectors(end, start)
   startNormal = startNormal ? snapToAxis(startNormal) : snapToAxis(delta)
   endNormal = endNormal ? snapToAxis(endNormal) : snapToAxis({ x: -delta.x, y: -delta.y })
 
-  // stubs shrink per axis when the boxes sit closer than two of them
   const room = (gap) => (gap > 0 ? Math.min(ELBOW_STUB, gap / 2) : ELBOW_STUB)
   let stub
   if (startBounds && endBounds) {
@@ -345,7 +321,6 @@ export const getElbowPath = ({ start, end, startNormal, endNormal, startBounds, 
   candidates.forEach((middle) => {
     const raw = [start, startStub, ...middle, endStub, end]
     if (doublesBack(raw)) return
-    // the stubs sit inside the clearance band by design, so only the run between them is judged
     const blocked = raw
       .slice(1, -2)
       .some((point, i) => clearance.some((c) => crossesBounds(point, raw[i + 2], c)))
@@ -363,7 +338,6 @@ export const getElbowPath = ({ start, end, startNormal, endNormal, startBounds, 
   return best ? best.path : simplifyPath([start, startStub, endStub, end])
 }
 
-// unrotated box around the route, points relative to its corner
 export const routeElbow = (line, startBox, endBox) => {
   const free = getConnectorEndpoints(line)
   const startAim = endBox ? getBoxCenter(endBox) : free.end
@@ -396,7 +370,6 @@ export const routeElbow = (line, startBox, endBox) => {
 
 const ELBOW_CORNER_RADIUS = 8
 
-// pulls `point` toward `toward` by `distance`, never past the midpoint
 const pullAlong = (point, toward, distance) => {
   const span = subtractVectors(toward, point)
   const length = Math.hypot(span.x, span.y)
@@ -405,7 +378,6 @@ const pullAlong = (point, toward, distance) => {
   return { x: point.x + span.x * t, y: point.y + span.y * t }
 }
 
-// rounded-corner path, ends pulled back by the marker insets
 export const getElbowPathData = (points, startInset = 0, endInset = 0) => {
   if (points.length < 2) return ''
   const path = [...points]
@@ -426,7 +398,6 @@ export const getElbowPathData = (points, startInset = 0, endInset = 0) => {
 export const getBoundTargetIds = (connector) =>
   [connector?.start, connector?.end].flatMap((end) => (end ? [end.elementId] : []))
 
-// a bound end that a gesture carries off its port lets go of its target
 export const detachMovedEnds = (line, box) => {
   const before = getConnectorEndpoints(line)
   const after = getConnectorEndpoints({ ...line, ...box })
@@ -441,7 +412,6 @@ export const detachMovedEnds = (line, box) => {
   return detached ? connector : null
 }
 
-// fresh ids for a copied set; bindings inside it follow the copies, the rest drop
 export const remapElementIds = (elements) => {
   const newIds = elements.map(() => generateUniqueId())
   const idMap = new Map(elements.map((element, i) => [element.id, newIds[i]]))

@@ -144,7 +144,6 @@ const boxShadow = useBoxShadow(element)
 const videoStyles = computed(() => {
   return {
     width: '100%',
-    // an explicit frame stays fixed, so the video must fit it, not overflow it
     height: element.value.height ? '100%' : 'auto',
     objectFit: 'cover',
     opacity: (element.value.opacity ?? 100) / 100,
@@ -169,7 +168,6 @@ const inViewerMode = computed(() => inReadonlyMode.value || inSlideShowMode.valu
 
 const isPlayable = computed(() => inViewerMode.value || isActive.value)
 
-// the shared view has no other play affordance
 const persistControls = computed(() => inReadonlyMode.value && !inSlideShowMode.value)
 
 const controlsVisible = computed(() => {
@@ -209,7 +207,6 @@ const togglePlaying = () => {
 
 const handleVideoClick = (e) => {
   if (!isPlayable.value) return
-  // in the editor only the play button toggles, the backdrop selects
   if (!inViewerMode.value && e.target === overlay.value) return
   e.stopPropagation()
   togglePlaying()

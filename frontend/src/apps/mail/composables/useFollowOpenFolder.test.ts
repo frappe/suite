@@ -7,7 +7,6 @@ import type { MailboxData } from '@/apps/mail/types'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
-// The active account and its folder list, as the user store holds them.
 interface StoreState {
   accountId: string
   mailboxes: { data?: MailboxData[] }
@@ -35,7 +34,6 @@ const routes = [
 let app: App | undefined
 afterEach(() => app?.unmount())
 
-// Mail's layout, open at `path` in the account `accountId` with its `folders`.
 const openAt = async (path: string, accountId: string, folders: MailboxData[]) => {
   store.current = reactive({ accountId, mailboxes: { data: folders } })
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -60,8 +58,6 @@ const openAt = async (path: string, accountId: string, folders: MailboxData[]) =
 }
 
 describe('the open folder in the URL', () => {
-  // A switch to another account turns the folder list over before the URL follows; the old
-  // account's folder is not in the new list, so it looks deleted.
   it("is left alone while the list turns to another account's", async () => {
     const settle = await openAt('/account/alice/mailbox/support/t7', 'alice', aliceFolders)
     store.current.accountId = 'bob'

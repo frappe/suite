@@ -25,8 +25,6 @@ import { cellId, parseCellId } from '../../utils/cells.js'
 import { dateSerialFromShown, parseNumberFmt } from '../../utils/format-number.js'
 import { indexRuns, isPrintable, printedGrid, printHtml } from './printView'
 
-// ── private helpers ────────────────────────────────────────────────────────────
-
 function _parseCSV(text) {
   const rows = []
   const s = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
@@ -36,7 +34,6 @@ function _parseCSV(text) {
     const row = []
     while (true) {
       if (s[i] === '"') {
-        // Quoted field — may contain commas and newlines
         i++
         let cell = ''
         while (i < s.length) {
@@ -50,7 +47,6 @@ function _parseCSV(text) {
         }
         row.push(cell)
       } else {
-        // Unquoted field — ends at ',' or newline
         const start = i
         while (i < s.length && s[i] !== ',' && s[i] !== '\n') i++
         row.push(s.slice(start, i))
@@ -59,34 +55,28 @@ function _parseCSV(text) {
         i++
         break
       }
-      i++ // skip ','
+      i++
     }
     rows.push(row)
   }
   return rows
 }
 
-// The Excel code of one of our date, time or datetime formats, else null.
 function _dateZ(fmt) {
   return ['date', 'time', 'datetime'].includes(parseNumberFmt(fmt).type) ? numFmtToZ(fmt) : null
 }
 
-// ExcelJS, loaded on the first export or import (it is ~250 kB gzipped).
 async function _excel() {
   const mod = await import('exceljs')
   return mod.default ?? mod
 }
 
-// An .xls or .ods file as .xlsx bytes, through SheetJS.
 async function _toXlsx(buf) {
   const { read, write } = await import('xlsx')
-  // No cellDates: see fromXlsxCell (ISSUES #58).
   const wb = read(buf, { type: 'array', cellFormula: true, cellNF: true })
   return write(wb, { type: 'array', bookType: 'xlsx' })
 }
 
-// Each worksheet's hand-set rows (customHeightRows) by sheet name, read from
-// the file's XML (ExcelJS drops customHeight); null when it can't be read.
 async function _customHeights(zip) {
   try {
     const out = new Map()
@@ -98,8 +88,6 @@ async function _customHeights(zip) {
   }
 }
 
-// The .xlsx as a JSZip, for what ExcelJS neither reads nor writes (charts,
-// customHeight); null when it can't be opened.
 async function _zip(buf) {
   try {
     const mod = await import('jszip')
@@ -109,7 +97,6 @@ async function _zip(buf) {
   }
 }
 
-// A cell format as an ExcelJS style, its number format included.
 function _xStyle(fmt) {
   const style = styleToXlsx(fmt)
   const z = numFmtToZ(fmt?.numberFormat)
@@ -117,31 +104,23 @@ function _xStyle(fmt) {
   return style
 }
 
-// An imported format with its number format, or null when it has neither.
 function _withNumFmt(fmt, numberFormat) {
   const out = numberFormat ? { ...fmt, numberFormat } : fmt
   return Object.keys(out).length ? out : null
 }
 
-// An ExcelJS cell as the SheetJS-shaped cell fromXlsxCell reads. A Date
-// (what ExcelJS makes of a number under a date code, in UTC) goes back to
-// its day serial.
 function _cellIn(cell) {
   let v = cell.value
   if (v && typeof v === 'object' && !(v instanceof Date)) {
     if ('formula' in v || 'sharedFormula' in v || 'result' in v) v = v.result
     else if (v.richText) v = v.richText.map((r) => r.text).join('')
-    // A hyperlink keeps its text.
     else if ('text' in v) v = v.text
     else if ('error' in v) v = v.error
   }
   if (v instanceof Date) v = v.getTime() / 86400000 + 25569
   const t = typeof v === 'boolean' ? 'b' : typeof v === 'number' ? 'n' : 's'
-  // .formula is a shared formula translated to this cell.
   return { t, v, f: cell.formula, z: cell.numFmt }
 }
-
-// ── composable ────────────────────────────────────────────────────────────────
 
 /**
  * @param {object} opts
@@ -179,8 +158,6 @@ export function useExportImport({
   recordUndoStep,
   isDirty,
 }) {
-  // ── exports ──────────────────────────────────────────────────────────────────
-
   function _download(blob, ext) {
     const a = Object.assign(document.createElement('a'), {
       href: URL.createObjectURL(blob),
@@ -206,15 +183,8 @@ export function useExportImport({
     _download(new Blob([csv], { type: 'text/csv' }), 'csv')
   }
 
-  // Fill an ExcelJS worksheet from one sub-sheet: value types, formulas (with
-  // their computed value), number formats, cell/column/row formats, sizes,
-  // hides, merges and conditional formats. The freeze is set on creation.
   async function _buildWorksheet(ws, sn, { formats, merge, condFormat, view }) {
-    // numFmts: IronCalc's own format of a typed $1.50 or 15%, used where
-    // the side store has none.
     const { inputs, displays, numFmts } = await cells.readSheet(sn, { numFmts: true })
-    // Column and row formats first: ExcelJS copies them onto the cells made
-    // after, and each cell below then gets its whole resolved format.
     const layers = formats?.snapshot?.()?.[sn]
     for (const [c, fmt] of Object.entries(layers?.cols || {}))
       ws.getColumn(Number(c) + 1).style = _xStyle(fmt)
@@ -229,9 +199,6 @@ export function useExportImport({
         const own = formats?.get(id, sn)
         const ours = own?.numberFormat
         const engineCode = numFmts?.[r]?.[c]
-        // A date IronCalc formatted (a typed 2025-12-09, =TODAY()) goes out
-        // as its day serial with IronCalc's code, which is Excel's grammar,
-        // or with ours when the toolbar gave it a date format.
         const oursZ = ours ? _dateZ(ours) : null
         const serial = ours && !oursZ ? NaN : dateSerialFromShown(displays[r][c], engineCode)
         const cell = !isNaN(serial)
@@ -248,7 +215,6 @@ export function useExportImport({
         x.style = { ...styleToXlsx(own), ...(cell.z && { numFmt: cell.z }) }
       }),
     )
-    // Cells with a format and no value: a fill, a border.
     for (const id of Object.keys(layers?.cells || {})) {
       const p = parseCellId(id)
       if (!p || inputs[p.row]?.[p.col]) continue
@@ -263,9 +229,6 @@ export function useExportImport({
       if (cf) ws.addConditionalFormatting(cf)
     }
 
-    // ExcelJS gives a column it writes 9 characters unless told, and drops
-    // a row with no cells and no height, hidden or not: so every column and
-    // row written gets its size, ours or the default.
     const colW = view?.colW || {}
     const rowH = view?.rowH || {}
     for (const c of view?.hiddenCols || []) ws.getColumn(c + 1).hidden = true
@@ -278,7 +241,6 @@ export function useExportImport({
       ws.getRow(Number(r) + 1).height = rowHeightToXlsx(px)
   }
 
-  // The workbook as .xlsx bytes.
   async function buildXLSX() {
     const formats = getFormats?.()
     const merge = getMerge?.()
@@ -287,7 +249,6 @@ export function useExportImport({
     const ExcelJS = await _excel()
     const wb = new ExcelJS.Workbook()
     const used = new Set()
-    // Our name → its name in the file.
     const fileNames = new Map()
     for (const sn of sheetNames()) {
       const view = views[sn]
@@ -295,8 +256,6 @@ export function useExportImport({
       const cols = view?.freezeCols || 0
       fileNames.set(sn, _excelSheetName(sn, used))
       const ws = wb.addWorksheet(fileNames.get(sn), {
-        // Our default sizes, so an unsized column fits what fits here
-        // (Excel's 8.43 showed ######## in every amount and date).
         properties: {
           defaultColWidth: colWidthToXlsx(DEFAULT_COL_W),
           defaultRowHeight: rowHeightToXlsx(DEFAULT_ROW_H),
@@ -312,14 +271,11 @@ export function useExportImport({
     return (await _withCharts(buf, fileNames, views)) ?? buf
   }
 
-  // The file with each sheet's charts added (ExcelJS writes none), or null
-  // when there are none.
   async function _withCharts(buf, fileNames, views) {
     const all = getCharts?.()?.list() || []
     if (!all.length) return null
     const zip = await _zip(buf)
     if (!zip) return null
-    // Overlay px → px from A1's top-left.
     const sheets = [...fileNames].map(([sn, name]) => ({
       name,
       layout: views[sn],
@@ -342,8 +298,6 @@ export function useExportImport({
     _download(new Blob([await buildXLSX()], { type }), 'xlsx')
   }
 
-  // Excel caps sheet names at 31 chars, bans []:*?/\ and duplicates. Coerce to
-  // a safe, unique name so addWorksheet never throws mid-export.
   function _excelSheetName(name, used) {
     let base =
       String(name || 'Sheet')
@@ -360,11 +314,7 @@ export function useExportImport({
     return out
   }
 
-  // The print view of the open sheet (`scope` 'sheet') or of every sheet
-  // ('all'), in a new window, with the browser's print dialog open.
   async function print(scope) {
-    // Open the window before the read: a popup opened after an await is no
-    // longer tied to the click, and browsers block it.
     const win = window.open('', '_blank', 'width=900,height=700')
     if (!win) {
       toast.error(__('Allow pop-ups for this site to print'))
@@ -404,7 +354,6 @@ export function useExportImport({
     }
   }
 
-  // One read per block of neighbouring printed rows and columns.
   async function _readPrinted(name, rows, cols) {
     const shown = new Map()
     const numbers = new Set()
@@ -422,13 +371,6 @@ export function useExportImport({
     return { shown, numbers }
   }
 
-  // ── imports ──────────────────────────────────────────────────────────────────
-  //
-  // Large imports (50 MB CSV, 100k+ rows) must not freeze the page:
-  //   1) Cells go to the worker as batch commands of WRITE_CHUNK cells, each
-  //      one recalculation, so no single message or apply is huge.
-  //   2) Building the cell map yields to the event loop every CHUNK_ROWS rows.
-  //   3) An import is one undo step, as in Google Sheets.
   const CHUNK_ROWS = 2000
   const WRITE_CHUNK = 50_000
 
@@ -436,8 +378,6 @@ export function useExportImport({
     return new Promise((r) => setTimeout(r, 0))
   }
 
-  // Collects {cellId: input} and hands it to cells.write every WRITE_CHUNK
-  // cells.
   function _writer(sn) {
     let map = {}
     let n = 0
@@ -459,32 +399,20 @@ export function useExportImport({
     try {
       const ExcelJS = await _excel()
       let buf = await file.arrayBuffer()
-      // The picker takes .xls and .ods too, which only SheetJS reads: they
-      // come in through the .xlsx it writes of them (values, formulas,
-      // number formats and merges; no styles).
       if (!/\.xls[xm]$/i.test(file.name || 'book.xlsx')) buf = await _toXlsx(buf)
       const wb = new ExcelJS.Workbook()
-      // A number under a date code comes in as a UTC Date, which _cellIn
-      // turns back into its day serial: no local-time shift (ISSUES #58).
       await wb.xlsx.load(buf)
       await _ingestWorkbook(wb, await _zip(buf))
     } finally {
-      e.target.value = '' // always reset so re-picking the same file re-fires
+      e.target.value = ''
     }
   }
 
-  // Import every worksheet as a NEW sub-sheet — non-destructive, so the user's
-  // current sheets are untouched. Each cell carries its value/formula, number
-  // format and style, and each sheet its sizes, hides, freeze, merges and
-  // conditional formats, and the charts on it. A new file's one blank sheet
-  // becomes the first imported sheet instead of staying in front of them.
-  // zip: the file's zip (JSZip), for what ExcelJS doesn't read; may be null.
   async function _ingestWorkbook(wb, zip) {
     const stores = {
       formats: getFormats?.(),
       merge: getMerge?.(),
       condFormat: getCondFormat?.(),
-      // ExcelJS keeps the file's theme only as its XML.
       theme: themePalette(wb._themes?.theme1),
     }
     const heights = zip && (await _customHeights(zip))
@@ -494,26 +422,18 @@ export function useExportImport({
         .filter((n) => n !== blank)
         .map((n) => n.toLowerCase()),
     )
-    // Every tab's name first: a formula may name a sheet later in the file,
-    // and must follow it when it gets a new name (`Sales` → `Sales (2)`).
     const renames = {}
     for (const ws of wb.worksheets) {
       renames[ws.name] = _uniqueSheetName(ws.name, existing)
-      // The blank `Sheet1` taking the file's `sheet1` keeps its spelling:
-      // no rename by case alone.
       if (ws === wb.worksheets[0] && blank?.toLowerCase() === renames[ws.name].toLowerCase())
         renames[ws.name] = blank
       existing.add(renames[ws.name].toLowerCase())
     }
     const views = {}
     let firstAdded = null
-    // finally: even if a worksheet throws mid-import, resync the tab bar so the
-    // engine and UI never disagree about which sheets exist, and surface what
-    // was already ingested.
     try {
       for (const ws of wb.worksheets) {
         const name = renames[ws.name]
-        // The blank sheet takes the first one's name (a no-op when it has it).
         if (!blank || !renameSheet(blank, name)) cells.addSheet(name)
         blank = null
         if (!firstAdded) firstAdded = name
@@ -521,12 +441,8 @@ export function useExportImport({
       }
       if (zip) await _ingestCharts(zip, renames, views)
     } finally {
-      // The tab list is the engine's as of its last apply, so wait for the
-      // adds. Only dirty the doc when a sheet was actually added (an empty
-      // workbook, or a throw before the first add, must not mark it dirty).
       await cells.idle().catch(() => {})
       syncNames?.()
-      // Before the switch, which applies the first new sheet's view.
       if (setViews && Object.keys(views).length) setViews({ ...getViews?.(), ...views })
       if (firstAdded) {
         switchSheet?.(firstAdded)
@@ -539,9 +455,6 @@ export function useExportImport({
     }
   }
 
-  // The workbook's only sheet when nothing is on it (no cells, formats,
-  // merges, rules, charts, notes, validation, protection, slicers): a new
-  // file's Sheet1. Else null.
   async function _blankSheet() {
     const names = sheetNames()
     if (!renameSheet || !cells.extent || names.length !== 1) return null
@@ -559,13 +472,9 @@ export function useExportImport({
     return (await cells.extent(sn)) ? null : sn
   }
 
-  // Adds the file's charts on the sheets they came in as, and says how many
-  // it left out (types and layouts we can't draw: xlsx-charts.ts, or data
-  // on a sheet that isn't in the file).
   async function _ingestCharts(zip, renames, views) {
     const charts = getCharts?.()
     if (!charts) return
-    // A sheet named in a ref matches its tab whatever the case.
     const named = new Map(Object.entries(renames).map(([k, v]) => [k.toLowerCase(), v]))
     const as = (sheet) => named.get(String(sheet).toLowerCase())
     const read = await readCharts(zip, (sheet) => views[as(sheet)])
@@ -602,8 +511,6 @@ export function useExportImport({
     }
   }
 
-  // Ingests one worksheet and returns its view (sizes, hides, freeze).
-  // custom: its hand-set rows, or undefined when unknown (all count as set).
   async function _ingestWorksheet(
     ws,
     { formats, merge, condFormat, theme },
@@ -620,27 +527,19 @@ export function useExportImport({
       hiddenCols: [],
       manualRows: [],
     }
-    // includeEmpty: a filled cell with no value still carries a format.
     const all = []
     ws.eachRow({ includeEmpty: true }, (row) => {
       const r = row.number - 1
-      // A default height reads as none (we write it on hidden rows), and a
-      // hidden row squashed to nothing keeps ours.
       const h = row.height && rowHeightFromXlsx(row.height)
       if (h && h !== DEFAULT_ROW_H && !(row.hidden && h < MIN_ROW_H)) {
         view.rowH[r] = Math.max(MIN_ROW_H, h)
-        // Set by hand: kept from auto-fitting. One Excel fitted to its text
-        // refits here as well.
         if (!custom || custom.has(r)) view.manualRows.push(r)
       }
       if (row.hidden) view.hiddenRows.push(r)
-      // A merged cell reads as its top-left cell (value, formula, style), so
-      // only the top-left one is the merge's own.
       row.eachCell({ includeEmpty: true }, (cell) => {
         if (!cell.isMerged || cell.master === cell) all.push(cell)
       })
     })
-    // The font most cells use reads as no font (Google writes Arial 10).
     const opts = { theme, font: commonFont(all.map((c) => c.style)) }
 
     const out = _writer(name)
@@ -656,11 +555,7 @@ export function useExportImport({
     }
     out.flush()
 
-    // Column and row formats before the cells' own, which win over them.
     ;(ws.columns || []).forEach((col, c) => {
-      // isCustomWidth: ExcelJS reads a <col> with no width as 9 characters.
-      // A hidden column squashed to nothing keeps ours; a visible one is no
-      // narrower than one can be dragged to.
       const w = col.isCustomWidth && colWidthFromXlsx(col.width)
       if (w && w !== DEFAULT_COL_W && !(col.hidden && w < MIN_COL_W))
         view.colW[c] = Math.max(MIN_COL_W, w)
@@ -687,7 +582,6 @@ export function useExportImport({
       view.freezeRows = frozen.ySplit || 0
       view.freezeCols = frozen.xSplit || 0
     }
-    // ExcelJS keeps merges only privately, keyed by their top-left cell.
     if (merge)
       for (const m of Object.values(ws._merges || {}))
         for (const { r0, c0, r1, c1 } of refToRects(m.range)) merge.merge(r0, c0, r1, c1, name)
@@ -697,7 +591,6 @@ export function useExportImport({
     return view
   }
 
-  // Ensure an imported worksheet name doesn't collide with an existing sheet.
   function _uniqueSheetName(name, existing) {
     const base = String(name || 'Sheet').trim() || 'Sheet'
     let out = base,
@@ -718,10 +611,9 @@ export function useExportImport({
     e.target.value = ''
   }
 
-  // A CSV replaces the open sheet's cells.
   async function _ingestRows(rows) {
     const sn = currentSheet.value
-    await cells.clear(sn) // dispatches before the writes below, so it can't erase them
+    await cells.clear(sn)
     const out = _writer(sn)
     for (let r = 0; r < rows.length; r++) {
       const row = rows[r]
@@ -733,7 +625,6 @@ export function useExportImport({
       if ((r + 1) % CHUNK_ROWS === 0) await _yield()
     }
     out.flush()
-    // The undo step snapshots the workbook, so the writes must have applied.
     await cells.idle().catch(() => {})
     recordUndoStep?.()
     syncFlags()

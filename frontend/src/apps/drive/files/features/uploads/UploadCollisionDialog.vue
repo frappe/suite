@@ -49,11 +49,6 @@ import { translate as __ } from '@/platform/translation'
 
 import type { CollisionChoice } from './queue'
 
-/**
- * Asks what to do with a file whose title is taken (spec §6.4). Replace shows
- * only with EDIT on the file there. "Apply to all" does not carry a rename.
- * Skip is only a button, and the name field shows for Rename.
- */
 const props = defineProps<{
   title: string
   freeTitle: string
@@ -77,7 +72,6 @@ const submitLabel = computed(() => {
   return __('Keep both')
 })
 
-// The name is ready to type over, its extension kept.
 watch(action, async (next) => {
   if (next !== 'rename') return
   await nextTick()

@@ -5,11 +5,9 @@ import { hex, randomHex } from './bytes'
 import { encodePush, type PieceHeader, type PiecePlace, type PushHeader } from './frames'
 import type { CollabEndpoints } from './types'
 
-// The most update bytes one request carries; a larger change is staged in pieces of exactly this size, the last one shorter
 export const PIECE_BYTES = 256 * 1024
 const STAGE_ID_BYTES = 16
 
-// A resent change goes to the stage it went to before, so pieces the server already holds cost nothing
 export interface Staging {
   key: string
   id: string
@@ -32,7 +30,6 @@ function pieceHeaderFor(place: PiecePlace, update: Uint8Array): PieceHeader {
   }
 }
 
-// Stages every piece of `update`; the answer that stopped it, or null once the stage may be named
 export async function putPieces(
   endpoints: CollabEndpoints,
   stageId: string,
@@ -53,7 +50,6 @@ export async function putPieces(
       return reply
     }
 
-    // The server already committed the change, and says so again to the push
     if (reply.dup) {
       return null
     }

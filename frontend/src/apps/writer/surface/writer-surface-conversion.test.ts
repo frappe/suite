@@ -74,7 +74,6 @@ function paragraph(text: string) {
   return block
 }
 
-// An old collaborative document's body as its row stores it, waiting on `conversion`
 function oldDocument(text: string, conversion: NonNullable<typeof stored.conversion>) {
   const old = new Doc()
   old.getXmlFragment('default').insert(0, [paragraph(text)])
@@ -98,7 +97,6 @@ function canSaveVersion(root: Element) {
 
 const REFUSED = "This document couldn't be upgraded, so it stays read-only."
 
-// The rooms the server names for telling a waiting document's tabs its outcome
 function told(keys: string[]) {
   return { epoch: 1, keys, epoch_seconds: 150, server_time: 150 }
 }
@@ -107,7 +105,6 @@ function joined() {
   return [...realtime.socket.joined]
 }
 
-// Lets each poll a fake interval ran finish its reload
 async function pollsSettled() {
   await new Promise((resolve) => setTimeout(resolve, 50))
 }

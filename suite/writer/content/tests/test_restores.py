@@ -55,7 +55,6 @@ class TestRestoreFence(CheckpointCase):
         rows = drive.list_versions(self.node)["rows"]
         return next(row["seq"] for row in rows if row["kind"] == "milestone")
 
-    # The document state a version holds, as its stored bytes give it
     def version_state(self, seq: int) -> bytes:
         owner = Principals(WRITER, (WRITER, "$GENERAL"), ("$PUBLIC",))
         with read_version(owner, self.node, seq) as stream:
@@ -327,7 +326,6 @@ class TestRestoreFence(CheckpointCase):
         body = self.open_tab().doc.get("default", type=pycrdt.XmlFragment)
         self.assertEqual((status, str(body)), (200, "one two"))
 
-    # A tab opened on the document now, holding every row through the head
     def open_tab(self) -> frappe._dict:
         sid = uuid.uuid4().hex
         session = call_route(routes.sessions_post, self.node, body=json.dumps({"sid": sid}).encode())
@@ -343,13 +341,11 @@ class TestRestoreFence(CheckpointCase):
 
         return frappe._dict(sid=sid, doc=doc, header=frame.header, seen_rev=seen_rev, seq=0)
 
-    # The tab types `word` at the start and sends it
     def push_word(self, tab: frappe._dict, word: str, *, restore: str | None = None) -> tuple[int, dict]:
         seen = tab.doc.get_state()
         tab.doc.get("default", type=pycrdt.XmlFragment).children[0].insert(0, word)
         return self.send(tab, seen, restore=restore)
 
-    # The tab writes the text `state` holds in place of its own, as the restoring tab does, and sends it
     def push_restore(self, tab: frappe._dict, state: bytes, token: str) -> tuple[int, dict]:
         seen = tab.doc.get_state()
         body = tab.doc.get("default", type=pycrdt.XmlFragment)
@@ -357,7 +353,6 @@ class TestRestoreFence(CheckpointCase):
         body.children.append(pycrdt.XmlText(self.text_of(state)))
         return self.send(tab, seen, restore=token)
 
-    # The tab's edits since `seen`, sent as its next push
     def send(self, tab: frappe._dict, seen: bytes, *, restore: str | None) -> tuple[int, dict]:
         tab.seq += 1
         lineage = tab.header["lineage"]
@@ -367,7 +362,6 @@ class TestRestoreFence(CheckpointCase):
         response = call_route(routes.updates_post, self.node, body=body)
         return response.status_code, answer(response)
 
-    # How the server answers another tab's push of one word; None when it goes in
     def refused_push(self) -> tuple[int, dict] | None:
         status, refusal = self.push_word(self.open_tab(), "late")
         if status == HTTPStatus.OK:

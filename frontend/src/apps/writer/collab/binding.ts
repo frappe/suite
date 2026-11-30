@@ -8,8 +8,6 @@ import type { CollabRoom } from '@/platform/collab'
 import { Carets } from '@/platform/collab/carets'
 import { UndoSteps } from '@/platform/collab/undo-steps'
 
-// Ties the editor to a room's document and draws its peers. `onFrozen` hears when the document
-// holds content the editor can't show, after which the editor takes no edits
 export function writerBinding(room: CollabRoom, onFrozen: () => void): AnyExtension[] {
   return [
     Collaboration.configure({

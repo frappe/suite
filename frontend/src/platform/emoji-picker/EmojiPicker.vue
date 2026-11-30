@@ -67,7 +67,6 @@ const reaction = defineModel<boolean>('reaction')
 const OPEN_DELAY_MS = 150
 const CLOSE_DELAY_MS = 300
 
-// Opening on hover is for a mouse. A touch has no hover to end, so it still goes by tapping.
 const isMouse = (event: PointerEvent) => event.pointerType === 'mouse'
 
 const isOpen = ref(false)
@@ -87,22 +86,17 @@ const scheduleOpen = (event: PointerEvent) => {
   hoverTimer = setTimeout(() => (isOpen.value = true), OPEN_DELAY_MS)
 }
 
-// Crossing the gap from the button to the palette is what the delay is for. The full list stays
-// open: it has a search box to type in, and is dismissed by clicking away.
 const scheduleClose = (event: PointerEvent) => {
   if (!openOnHover || !isMouse(event)) return
   clearTimeout(hoverTimer)
   if (reaction.value) hoverTimer = setTimeout(() => setPickerOpen(false), CLOSE_DELAY_MS)
 }
 
-// The popover's own trigger toggles on a press, which is right for a tap or a key. A mouse that
-// hovered and then clicks wants what it already sees, so it is held open against that toggle.
 const press = (event: PointerEvent) => {
   clearTimeout(hoverTimer)
   if (openOnHover && isMouse(event)) isOpen.value = true
 }
 
-// It opens on the short palette each time, whichever view it was left on.
 watch(isOpen, (open) => {
   if (open && openOnHover) reaction.value = true
 })

@@ -21,7 +21,6 @@ const drawing = vi.hoisted(() => ({
   opened: fromPartial<Opened | null>(null),
   route: vi.fn(),
   navigationFailure: Symbol('navigation failure'),
-  // What the surface last told the shared header, null while it shows none
   header: fromPartial<Record<string, unknown> | null>(null),
 }))
 

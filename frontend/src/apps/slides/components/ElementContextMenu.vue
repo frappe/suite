@@ -1,6 +1,5 @@
 <template>
   <ContextMenu :options="contextMenuOptions">
-    <!-- the trigger has to cover the slide, or a blank-canvas right-click never reaches it -->
     <div data-slide-surface class="absolute inset-0">
       <slot />
     </div>
@@ -57,10 +56,8 @@ const isEditingTable = computed(
   () => activeElement.value?.type === 'table' && focusElementId.value == activeElement.value.id,
 )
 
-// the underlying trigger opens the menu unless the event is defaultPrevented
 const handleContextMenu = (e) => {
   if (e.target?.isContentEditable) {
-    // a table trades the native menu for the ops that need a caret to mean anything
     if (!isEditingTable.value) return e.stopPropagation()
     contextMenuOptions.value = buildTableContextOptions()
     return
@@ -155,7 +152,6 @@ const buildElementContextOptions = () => {
       })
     }
 
-    // mirroring a line only swaps its heads around; nothing else is visible
     const isOnlyLines = activeElements.value.every((el) => el.shapeType === 'line')
     if (!isOnlyLines) {
       transformOptions.push(

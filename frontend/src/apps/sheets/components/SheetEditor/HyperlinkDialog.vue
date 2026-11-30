@@ -1,5 +1,4 @@
 <template>
-  <!-- Hyperlink dialog (Ctrl+L) — stores fmt.hyperlink on the active cell -->
   <Dialog v-model:open="show" title="Insert hyperlink" size="sm">
     <template #default>
       <div class="sn-form-stack">
@@ -23,9 +22,6 @@
 </template>
 
 <script setup lang="ts">
-// The hyperlink form, extracted from SheetEditor/index.vue. The editor opens
-// it with the cell's text and link, and applies what it hands back (the text
-// and the link are one undo step there).
 import { Button, Dialog, FormControl } from 'frappe-ui'
 import { ref } from 'vue'
 
@@ -54,7 +50,6 @@ defineExpose({ open })
 </script>
 
 <style scoped>
-/* Dialog form rows, as in SheetEditor.css. */
 .sn-form-stack {
   display: flex;
   flex-direction: column;

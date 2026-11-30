@@ -35,8 +35,8 @@ _FIELDS = ["token", "entity", "scope", "depth", "owner_user", "owner_xml", "expi
 class LockInfo:
     token: str
     entity: str
-    scope: str  # "Exclusive" | "Shared"
-    depth: str  # "0" | "infinity"
+    scope: str
+    depth: str
     owner_user: str
     owner_xml: str | None
     expires_at: datetime
@@ -49,9 +49,6 @@ class LockInfo:
     @property
     def remaining(self) -> int:
         return max(0, int((self.expires_at - frappe.utils.now_datetime()).total_seconds()))
-
-
-# --- enforcement (what every mutating handler calls) ---
 
 
 def enforce(
@@ -109,9 +106,6 @@ def parsed_if(ctx: DavContext) -> IfHeader:
 
 def _conditional_gate(ctx: DavContext, submitted: IfHeader) -> None:
     def readable(resolved: pathmap.ResolvedPath) -> str | None:
-        # a resource the user cannot read evaluates exactly like an absent one:
-        # the observable 412 would otherwise disclose its existence, ETag and
-        # lock state to anyone who can name its URL in a tagged If list
         row = resolved.node
         if row is None or effective_role(row, ctx.principals) < READ:
             return None
@@ -134,7 +128,6 @@ def _conditional_gate(ctx: DavContext, submitted: IfHeader) -> None:
                 ]
             )
         except BadRequest, UnicodeDecodeError:
-            # an href the URL namespace itself would refuse is simply unmapped
             return None
         return readable(pathmap.resolve(segments, ctx.user))
 
@@ -156,8 +149,6 @@ def _coverage(entity: str | None, membership_parent: str | None, check_descendan
         row = pathmap.fetch(target)
         if row is None:
             return
-        # §3.1 materialises the ancestry on the row, so the chain costs nothing
-        # beyond the row itself - the legacy adapter walked it with a CTE.
         ancestors = set(chain_ids(row)) - {target}
         for lock in _fetch_locks({target, *ancestors}):
             if lock.entity == target or (lock.entity in ancestors and lock.depth == "infinity"):
@@ -166,7 +157,6 @@ def _coverage(entity: str | None, membership_parent: str | None, check_descendan
     if entity:
         add_chain(entity)
     if membership_parent:
-        # RFC 4918 §7.4: even a depth-0 lock on a collection protects its member list
         add_chain(membership_parent)
     if entity and check_descendants:
         for lock in _fetch_locks_by_token(_locks_over_subtree(entity)):
@@ -225,9 +215,6 @@ def _locks_over_subtree(subtree_root: str) -> list[str]:
         },
     )
     return [entry[0] for entry in rows]
-
-
-# --- lifecycle ---
 
 
 def create_lock(
@@ -334,9 +321,6 @@ def parse_timeout_header(value: str | None) -> int:
     return DEFAULT_LOCK_TIMEOUT
 
 
-# --- XML payloads (shared with PROPFIND) ---
-
-
 def supportedlock_xml() -> etree._Element:
     supported = dav_element("supportedlock")
     for scope in ("exclusive", "shared"):
@@ -371,9 +355,6 @@ def lockdiscovery_xml(locks: list[LockInfo], viewer: str | None = None) -> etree
         root = etree.SubElement(active, dav("lockroot"))
         etree.SubElement(root, dav("href")).text = lock.lock_root
     return discovery
-
-
-# --- internals ---
 
 
 def _fetch_locks(entity_names: set[str]) -> list[LockInfo]:

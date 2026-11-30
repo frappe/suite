@@ -44,7 +44,6 @@ class TestHandlers(UnitTestCase):
 
 class TestInviteRefusals(UnitTestCase):
     def setUp(self):
-        # These cases are about the invitation; the storage lock taken first is not.
         locked = patch("suite.suite_core.storage.state")
         locked.start()
         self.addCleanup(locked.stop)

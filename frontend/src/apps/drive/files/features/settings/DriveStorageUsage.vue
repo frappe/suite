@@ -1,9 +1,3 @@
-<!--
-  How much the caller's personal Drive holds, against its quota, and what
-  those bytes are: totals by type and the largest items, both named as a
-  Drive listing shows them. One request answers all three, so the section loads
-  once, and every state shares one layout. It is Drive's part of the Storage tab.
--->
 <template>
   <div>
     <LoadFailed
@@ -16,17 +10,12 @@
       <div class="flex flex-col gap-2">
         <Progress :value="percent" size="md" :aria-label="__('Storage used')" />
         <p class="text-base text-ink-gray-7">{{ summary }}</p>
-        <!-- The server folds a document's media into the document, so every listed item is one
-             Drive shows. This says so: those bytes are real. -->
         <p class="text-p-sm text-ink-gray-5">
           {{ __('Pictures and videos inside a document count towards that document.') }}
         </p>
       </div>
 
       <div class="grid gap-6 border-t pt-6 sm:grid-cols-2">
-        <!-- Each list has a fixed box, the height of the largest-files cap,
-             so loading, loaded, empty and failed all take the same space and
-             no heading moves between them. -->
         <section class="flex min-w-0 flex-col gap-2">
           <h3 class="text-base font-semibold text-ink-gray-8">{{ __('By type') }}</h3>
           <div class="h-80 overflow-y-auto">
@@ -114,8 +103,6 @@ const data = computed(() => usage.data)
 const byType = computed(() => data.value?.by_type ?? [])
 const largest = computed(() => data.value?.largest ?? [])
 
-// Used bytes with no active file behind them are trash and versions, which
-// still count towards storage.
 const emptyText = computed(() =>
   (data.value?.used_bytes ?? 0) > 0
     ? __('No active files. Files in the trash and their versions still count towards storage.')
@@ -129,7 +116,6 @@ const percent = computed(() => {
 })
 
 const summary = computed(() => {
-  // One line in every state, so nothing moves when the totals arrive.
   const answer = data.value
   if (!answer) return __('Loading…')
   const used = formatBytes(answer.used_bytes)

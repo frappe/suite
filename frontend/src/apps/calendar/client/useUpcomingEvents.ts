@@ -1,4 +1,3 @@
-/** Keep upcoming events visible across refreshes while the query revalidates them. */
 import { useSessionStorage } from '@vueuse/core'
 import { computed, onScopeDispose, watch } from 'vue'
 
@@ -17,7 +16,6 @@ interface Snapshot {
   events: CalendarEvent[]
 }
 
-/** Call in setup. A snapshot belongs to one signed-in user and one event window. */
 export function useUpcomingEvents(input: () => InputOf<typeof api.calendar.events.list>) {
   const session = useSession()
   const empty: Snapshot = { user: '', from: '', to: '', events: [] }

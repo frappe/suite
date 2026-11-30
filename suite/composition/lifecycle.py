@@ -66,10 +66,7 @@ def after_install():
     _run("slides.turn_on", turn_slides_on)
     _run("suite_core.set_default_max_file_size", set_default_max_file_size)
     _run("drive.index_group_membership", index_group_membership)
-    # A fresh install never migrates, so it needs the same boot validation.
     _run("drive.validate_content_registry", validate_content_registry)
-    # The shipped template decks are Drive documents, so they are seeded after
-    # the registry is known to be sound rather than synced as a fixture.
     _run("slides.seed_system_templates", seed_system_templates)
 
 

@@ -24,8 +24,6 @@ class BuildHistoryError(RuntimeError):
     """History cannot be copied without changing its meaning."""
 
 
-# The counters this phase owns. Every other value in `ContentConversion`
-# belongs to the links or slides phase and must survive a history rerun.
 HISTORY_FIELDS = (
     "history_completed",
     "history_existing_complete",
@@ -65,21 +63,8 @@ def convert_history_and_comments(env, *, batch_size: int = BUILD_BATCH_SIZE, all
     """Implement §14.2 step 7 and return the durable outcome."""
     _require_ticket27(env)
     source, target = _ports(env)
-    # Steps 7 to 10 read legacy rows one document at a time, and this is the
-    # first of them. The index DDL commits, which is safe here: steps 1 to 6
-    # are durable and this step has written nothing yet.
     source.index_document_reads()
     content = env.state.content()
-    # The census the last complete pass froze its `report_at` against. New
-    # source history has to invalidate that timestamp (plan §8), and the source
-    # version count is what says whether any arrived.
-    #
-    # `history_completed` is what makes the stored count comparable. A pass that
-    # died partway leaves a partial `versions_seen` beside the earlier pass's
-    # `report_at`, because the record is written per document. Comparing that
-    # partial count would read "new history arrived", re-mint `report_at` to
-    # today, and sweep every version live users wrote since the frozen census
-    # into the thinning count.
     counted = content.versions_seen if content.report_at and content.history_completed else None
     content.begin_phase("history", HISTORY_FIELDS)
 
@@ -87,8 +72,6 @@ def convert_history_and_comments(env, *, batch_size: int = BUILD_BATCH_SIZE, all
     if residual:
         _fail(env, content, residual[0], "residual Writer Doc Version rows remain")
 
-    # Plan §4: leave true orphan history pending without storing an unbounded
-    # id list. One id is the bounded evidence; the count is exact.
     deferred = 0
     first_pending = ""
     for doctype in ("Writer Document", "Sheet"):
@@ -98,10 +81,6 @@ def convert_history_and_comments(env, *, batch_size: int = BUILD_BATCH_SIZE, all
             if not rows:
                 break
             for document in rows:
-                # `_document_node` refuses a broken or multiply claimed File,
-                # and that refusal owes the same bounded evidence as any other:
-                # it fails completion, it does not crash the run with a bare
-                # exception and an unwritten state file.
                 try:
                     node = _document_node(source, target, document)
                     if node is None:
@@ -119,10 +98,6 @@ def convert_history_and_comments(env, *, batch_size: int = BUILD_BATCH_SIZE, all
                             env, content, document, node, batch_size=batch_size
                         )
                 except RemovedLegacyFile:
-                    # No node, and none is coming: §14.4 skipped the File row.
-                    # Not deferred, so the phase can still complete, and not
-                    # counted here, because step 10 walks all three content
-                    # doctypes and owns the one census.
                     pass
                 except (InvalidLegacyContent, ValueError) as error:
                     _fail(env, content, f"{doctype}:{document.name}", str(error))
@@ -137,10 +112,6 @@ def convert_history_and_comments(env, *, batch_size: int = BUILD_BATCH_SIZE, all
         _fail(env, content, first_pending, f"{deferred} content documents still have no node")
     content.history_completed = not deferred
     if content.history_completed:
-        # Only now. Every document that owns a legacy `Drive Comment` row has
-        # had its Yjs entries written, so what is still legacy is a row no
-        # Yjs entry claims. Run it while documents are deferred and a later
-        # pass would meet a thread it did not write.
         from suite.drive.patches.build.comments import port_legacy_comments
 
         try:
@@ -158,10 +129,6 @@ def convert_history_and_comments(env, *, batch_size: int = BUILD_BATCH_SIZE, all
 
 
 def _writer_versions(env, content, document, node: str, batch_size: int, pictures: DocumentPictures) -> None:
-    # The source page is the keyset the port orders by, so the running index is
-    # the target `seq`: position 1 is the oldest `(creation, name)`. The bytes
-    # are the source HTML with each borrowed picture pointed at the
-    # document's copy (§14.6), so a rerun derives the same bytes and checksum.
     expected = []
     target_batch = max(1, batch_size // 2)
     by_seq = env.content_target.version_seqs(node)
@@ -201,9 +168,6 @@ def _writer_versions(env, content, document, node: str, batch_size: int, picture
 
 
 def _sheet_versions(env, content, document, node: str, batch_size: int) -> None:
-    # One `sheets_data` reaches 75 MB, so the source is paged. The port orders
-    # by `(seq, name)`, so a duplicate sequence is always adjacent and the
-    # uniqueness check needs only the previous row, not the whole set.
     head = document.head_snapshot
     head_plan = None
     expected = []
@@ -216,9 +180,6 @@ def _sheet_versions(env, content, document, node: str, batch_size: int) -> None:
         if not rows:
             break
         for row in rows:
-            # `int(None)` raises `TypeError`, which no caller catches. Zero
-            # fails the bound below and is reported like any other unusable
-            # sequence.
             seq = int(row.seq or 0)
             if seq < 1 or seq > MAX_VERSION_SEQ:
                 raise InvalidLegacyContent("Sheet Snapshot sequence does not fit the target positive Int")
@@ -250,8 +211,6 @@ def _sheet_versions(env, content, document, node: str, batch_size: int) -> None:
     _write_versions(env, content, node, expected, by_seq, batch_size)
 
     if head:
-        # §14.6 records absent source heads and keeps the live workbook. A
-        # source snapshot that exists still owes an exact migrated version.
         if not head_plan and not env.content.sheet_snapshot_exists(document.name, head):
             content.record_missing_sheet_snapshot(document.name, head)
             return
@@ -270,9 +229,6 @@ def _version_row(env, row, *, node, seq, kind, label, pinned, actor, raw, filena
         blob = env.content_target.blob(stored.get("blob"))
         if not blob or blob.status != "Ready" or not blob.is_private or blob.file_size != len(raw):
             raise InvalidLegacyContent(f"version {row.name} has unavailable target bytes")
-        # Compare checksums, not bytes: reading every stored version back
-        # from the bucket would make a rerun over a finished site as slow as
-        # the first run, and the framework already hashed what it stored.
         if blob.checksum != hashlib.sha256(raw).hexdigest():
             raise InvalidLegacyContent(f"version {row.name} target bytes differ from the source")
         blob_name = blob.name
@@ -298,7 +254,6 @@ def _version_row(env, row, *, node, seq, kind, label, pinned, actor, raw, filena
 def _write_versions(env, content, node: str, expected: list[dict], by_seq: dict, batch_size: int) -> None:
     by_name = env.content_target.version_names(tuple(row["name"] for row in expected))
     fresh = []
-    # A new version can also create one File Blob in this transaction.
     target_batch = max(1, batch_size // 2)
     for planned in expected:
         content.versions_seen += 1

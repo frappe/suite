@@ -9,8 +9,6 @@
           :aria-label="__('Open navigation')"
           @click="openAreaSidebar(sidebarArea)"
         />
-        <!-- Lines the title's text up with the body's left edge; the crumb's own 2px padding is pulled
-           back on desktop, and the phone keeps a gap after its menu button. -->
         <Breadcrumbs :items="breadcrumbs" class="mr-2" :class="isMobile ? 'ml-2' : '-ml-0.5'" />
         <Badge v-if="badgeLabel && !loading" :label="badgeLabel" :theme="badgeTheme" />
       </div>
@@ -25,15 +23,11 @@
         </slot>
       </div>
     </PageHeader>
-    <!-- min-h-0 lets the body shrink to the viewport and scroll itself, which is what the
-		     sticky list footer relies on; without it the body grows and the outer page scrolls. -->
     <div
       class="flex min-h-0 flex-1 flex-col overflow-y-auto"
       :aria-busy="loading"
       :class="{ 'space-y-5 px-3 py-5 sm:px-5': !removeSpacing }"
     >
-      <!-- While the page resource loads, keep the chrome (header, breadcrumbs)
-			     and show a placeholder body instead of a blank pane. -->
       <slot v-if="loading" name="loading">
         <DashboardListSkeleton />
       </slot>
@@ -58,7 +52,6 @@ const {
   removeSpacing = false,
   loading = false,
 } = defineProps<{
-  /** The area whose sidebar the phone's menu button opens. */
   area: string
   breadcrumbs: { label: string; route?: string }[]
   buttonLabel?: string

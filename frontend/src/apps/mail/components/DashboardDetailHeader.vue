@@ -16,7 +16,6 @@
         v-if="metaItems.length || $slots.meta"
         class="text-ink-gray-5 mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm"
       >
-        <!-- The meta slot replaces the plain items when a page needs tooltips or badges. -->
         <slot name="meta">
           <template v-for="(item, index) in metaItems" :key="index">
             <span v-if="index" class="text-ink-gray-4">·</span>
@@ -37,8 +36,6 @@ import { computed } from 'vue'
 
 const { title, meta = [] } = defineProps<{
   title: string
-  // Short facts shown under the title, separated by dots. Falsy entries are
-  // dropped so callers can pass optional fields without guarding each one.
   meta?: (string | undefined | null)[]
   badgeLabel?: string
   badgeTheme?: 'green' | 'red' | 'gray' | 'amber' | 'blue' | 'violet'

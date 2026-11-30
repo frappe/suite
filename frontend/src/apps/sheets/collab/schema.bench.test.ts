@@ -1,7 +1,3 @@
-// Size and speed of the collab doc on 100k cells. Skipped in normal runs; run with
-//   SHEETS_BENCH=1 pnpm test frontend/src/apps/sheets/collab/schema.bench.test.ts --silent=false
-// Numbers go into COLLAB-DESIGN (Q11 load time, Q14 size limit).
-
 /// <reference types="node" />
 
 import { gzipSync } from 'node:zlib'
@@ -10,26 +6,23 @@ import * as Y from 'yjs'
 
 import { addSheet, axis, cellKey, parseCellKey, roots } from './schema'
 
-const LIMIT = 16 * 1024 * 1024 // max_state in the Sheets registration (Q14)
+const LIMIT = 16 * 1024 * 1024
 
 interface Shape {
   name: string
   rows: number
   cols: number
-  /** Typed input for the cell at (r, c). */
   input: (r: number, c: number) => string
-  /** Format object for the cell, if any. */
   format?: (r: number, c: number) => Record<string, unknown> | undefined
-  /** One transaction per row (people typing) instead of one for the whole sheet (a converter). */
   perRow?: boolean
 }
 
 const colLetter = (c: number) => String.fromCharCode(65 + (c % 26))
 const mixed = (r: number, c: number) => {
   const k = (r * 31 + c * 17) % 20
-  if (k < 12) return String((r * 7919 + c * 104729) % 1000000) // 60% numbers, up to 6 digits
-  if (k < 17) return `Customer ${r}-${c}` // 25% text
-  return `=SUM(${colLetter(c)}${Math.max(1, r - 9)}:${colLetter(c)}${r + 1})` // 15% formulas
+  if (k < 12) return String((r * 7919 + c * 104729) % 1000000)
+  if (k < 17) return `Customer ${r}-${c}`
+  return `=SUM(${colLetter(c)}${Math.max(1, r - 9)}:${colLetter(c)}${r + 1})`
 }
 const someFormats = (r: number, c: number) => {
   const k = (r + c * 3) % 10
@@ -83,7 +76,6 @@ function build(shape: Shape): BuildResult {
   return { doc, sid }
 }
 
-/** What a tab does on open: apply the doc, then read every cell back as (row, col, input). */
 function load(update: Uint8Array): number {
   const doc = new Y.Doc()
   Y.applyUpdate(doc, update)
@@ -129,7 +121,6 @@ describe.skipIf(!process.env.SHEETS_BENCH)('collab doc benchmark (100k cells)', 
         lines.push(
           `  structural on 100k cells: insert row ${ms(insertMs)}, delete row ${ms(removeMs)}, delete 1,000 rows ${ms(removeManyMs)}`,
         )
-        // Churn: every cell retyped 3 times. Overwritten values become tombstones.
         const r = roots(doc)
         doc.transact(() => {
           for (let round = 1; round <= 3; round++) {

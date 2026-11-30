@@ -13,7 +13,6 @@ const shown = (when: string, label: string) =>
   snoozeChoices(at(when)).find((choice) => choice.label === label)
 
 describe('snooze times', () => {
-  // 2026-11-04 is a Wednesday.
   it('leads with later today, six in the evening until mid-afternoon', () => {
     const first = snoozeChoices(at('2026-11-04T10:00:00Z'))[0]
     expect(first.label).toBe('Later today')
@@ -77,7 +76,6 @@ describe('the strip over a thread nobody has replied to', () => {
   afterEach(() => {
     zone.name = 'UTC'
   })
-  // 09:30 on Monday 9 November in Kolkata.
   const now = new Date('2026-11-09T04:00:00Z')
   const since = (sentAt: string) => {
     zone.name = 'Asia/Kolkata'
@@ -93,7 +91,6 @@ describe('the strip over a thread nobody has replied to', () => {
   })
 
   it('goes by the user zone where the day differs from UTC', () => {
-    // Still the 8th in UTC, past midnight on the 9th in Kolkata.
     expect(since('2026-11-08T19:00:00Z')).toBe('No reply since 12:30 AM')
   })
 })

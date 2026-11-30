@@ -21,11 +21,11 @@ describe('detectHyperlink', () => {
   })
 
   it('rejects non-URL cell values', () => {
-    expect(detectHyperlink('hello world')).toBe(null) // spaces
-    expect(detectHyperlink('see frappe.io today')).toBe(null) // not whole-cell
+    expect(detectHyperlink('hello world')).toBe(null)
+    expect(detectHyperlink('see frappe.io today')).toBe(null)
     expect(detectHyperlink('=HYPERLINK("https://x.com")')).toBe(null)
-    expect(detectHyperlink('3.14')).toBe(null) // numeric
-    expect(detectHyperlink('file.txt')).toBe(null) // uncommon TLD
+    expect(detectHyperlink('3.14')).toBe(null)
+    expect(detectHyperlink('file.txt')).toBe(null)
     expect(detectHyperlink('v1.2.3')).toBe(null)
     expect(detectHyperlink('')).toBe(null)
     expect(detectHyperlink(42)).toBe(null)

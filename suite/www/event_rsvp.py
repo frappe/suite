@@ -15,7 +15,6 @@ from suite.calendar.api.rsvp import resolve_rsvp
 
 no_cache = 1
 
-# Confirmation page auto-close countdown on success (seconds; 0 disables).
 AUTO_CLOSE_SECONDS = 10
 
 

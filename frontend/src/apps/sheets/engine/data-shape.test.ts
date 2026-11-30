@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { columnShapes, guessEncoding, guessHasHeader } from './data-shape'
 
 const FRUIT = ['Apple', 'Banana', 'Cherry', 'Date', 'Elder']
-// ISSUES #153: A1:A5 = 10..50, B1:B5 = Apple..Elder, no header row.
 const headerless = FRUIT.map((f, i) => [String((i + 1) * 10), f])
 const withHeader = [['Score', 'Fruit'], ...headerless]
 
@@ -21,7 +20,6 @@ describe('guessHasHeader', () => {
   })
 
   it('is false when the text first row has no number column under it', () => {
-    // Data with a gap in the first row: no column turns from text to numbers.
     expect(
       guessHasHeader([
         ['Apple', ''],

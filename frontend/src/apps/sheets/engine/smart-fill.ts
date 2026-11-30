@@ -1,30 +1,3 @@
-// Heuristic "Smart Fill" — pattern detection over 1-2 example rows + adjacent
-// source columns. Sister feature to Excel's Flash Fill / Sheets' Smart Fill,
-// without an LLM in the loop.
-//
-// API
-// ───
-//   detectPattern(examples)
-//     examples: Array<{ target: any, sources: any[] }>
-//     returns: a `Pattern` object or null (no pattern found)
-//
-//   applyPattern(pattern, sources)
-//     sources: any[] — values from one row's source columns
-//     returns: the inferred target value, or null if not applicable
-//
-// Detected pattern kinds (in priority order, most-specific first):
-//   * literal       — every target identical
-//   * case          — target = UPPER/LOWER/PROPER of one source column
-//   * word          — target = first/last/Nth whitespace-separated word
-//   * email-part    — target = local-part or domain-part of an email
-//   * substring     — target = LEFT(src, n) / RIGHT(src, n) / MID(src, s, l)
-//   * concat        — target = sources joined with a consistent separator
-//   * column-copy   — target = one source column verbatim
-//
-// We sample only the first 4 examples (Sheets uses a similar shallow window).
-// Adding more rarely changes the detection and slows things down on big sheets.
-
-/** One example row: the value the user typed and that row's source cells. */
 export interface SmartFillExample {
   target: unknown
   sources?: unknown[]
@@ -56,7 +29,6 @@ export function detectPattern(
     .slice(0, MAX_SAMPLES)
   if (!sample.length) return null
 
-  // Try detectors in order of specificity.
   return (
     _detectLiteral(sample) ||
     _detectColumnCopy(sample) ||
@@ -68,11 +40,6 @@ export function detectPattern(
   )
 }
 
-/**
- * Apply a previously-detected pattern to a fresh row of source values.
- * Returns `null` if the pattern's prerequisites aren't satisfied (e.g. a
- * required source column is empty); callers treat null as "skip this row".
- */
 export function applyPattern(pattern: Pattern | null | undefined, sources: unknown) {
   if (!pattern) return null
   switch (pattern.type) {
@@ -100,10 +67,6 @@ export function applyPattern(pattern: Pattern | null | undefined, sources: unkno
   }
 }
 
-// ── Detectors ────────────────────────────────────────────────────────────────
-// Every detector gets a non-empty sample (detectPattern returns early
-// otherwise), so `samples[0]` is always there.
-
 function _first(samples: readonly SmartFillExample[]) {
   const first = samples[0]
   if (!first) throw new Error('Pattern detection needs a sample')
@@ -118,8 +81,6 @@ function _detectLiteral(samples: readonly SmartFillExample[]): Pattern | null {
   return null
 }
 
-// "Just copy column N verbatim". Used when only one source equals the target
-// across all examples and no other pattern would explain it.
 function _detectColumnCopy(samples: readonly SmartFillExample[]): Pattern | null {
   const ncols = _first(samples).sources?.length || 0
   for (let c = 0; c < ncols; c++) {
@@ -148,7 +109,6 @@ function _detectCase(samples: readonly SmartFillExample[]): Pattern | null {
 function _detectWord(samples: readonly SmartFillExample[]): Pattern | null {
   const ncols = _first(samples).sources?.length || 0
   for (let c = 0; c < ncols; c++) {
-    // `first` / `last` are the common cases; also try Nth for n in 0..3.
     for (const position of ['first', 'last', 0, 1, 2, 3] as const) {
       const ok = samples.every((s) => {
         const v = _applyWord(_safeGet(s.sources, c), position)
@@ -175,17 +135,14 @@ function _detectEmailPart(samples: readonly SmartFillExample[]): Pattern | null 
   return null
 }
 
-// LEFT(src, n) / RIGHT(src, n) / MID(src, start, len). We try the
-// shortest-fixed-position interpretation that's consistent across examples.
 function _detectSubstring(samples: readonly SmartFillExample[]): Pattern | null {
   const ncols = _first(samples).sources?.length || 0
   for (let c = 0; c < ncols; c++) {
     const firstSrc = String(_safeGet(_first(samples).sources, c) ?? '')
     const firstTgt = String(_first(samples).target)
     if (!firstSrc || !firstTgt) continue
-    // Try LEFT(_, n) for n in [1 .. firstSrc.length]
     for (let n = 1; n <= firstSrc.length; n++) {
-      if (firstSrc.slice(0, n) !== firstTgt.slice(0, n)) break // diverges → bail
+      if (firstSrc.slice(0, n) !== firstTgt.slice(0, n)) break
       if (firstSrc.slice(0, n) === firstTgt) {
         const ok = samples.every((s) => {
           const src = String(_safeGet(s.sources, c) ?? '')
@@ -194,7 +151,6 @@ function _detectSubstring(samples: readonly SmartFillExample[]): Pattern | null 
         if (ok) return { type: 'substring', col: c, from: 'left', start: 0, length: n }
       }
     }
-    // Try RIGHT(_, n)
     for (let n = 1; n <= firstSrc.length; n++) {
       if (firstSrc.slice(-n) === firstTgt) {
         const ok = samples.every((s) => {
@@ -208,15 +164,11 @@ function _detectSubstring(samples: readonly SmartFillExample[]): Pattern | null 
   return null
 }
 
-// Concatenation across multiple source columns. Search the small set of
-// common separators — exhaustive sep discovery is brittle and Sheets follows
-// the same shortlist.
 const _SEP_CANDIDATES = ['', ' ', ', ', ',', '-', '_', '|', ' / ', '/', '.', ' & ']
 
 function _detectConcat(samples: readonly SmartFillExample[]): Pattern | null {
   const ncols = _first(samples).sources?.length || 0
   if (ncols < 2) return null
-  // Try every pair of columns (col i + col j) and every separator.
   for (let i = 0; i < ncols; i++) {
     for (let j = i + 1; j < ncols; j++) {
       for (const sep of _SEP_CANDIDATES) {
@@ -229,7 +181,6 @@ function _detectConcat(samples: readonly SmartFillExample[]): Pattern | null {
       }
     }
   }
-  // Three-column concat — same separator everywhere.
   if (ncols >= 3) {
     for (const sep of _SEP_CANDIDATES) {
       const cols = [...Array(ncols).keys()]
@@ -242,8 +193,6 @@ function _detectConcat(samples: readonly SmartFillExample[]): Pattern | null {
   }
   return null
 }
-
-// ── Appliers ────────────────────────────────────────────────────────────────
 
 function _applyCase(v: unknown, transform: CaseTransform) {
   if (v == null) return null
@@ -280,8 +229,6 @@ function _applySubstring(v: unknown, start: number, length: number, from: 'left'
 function _applyConcat(sources: unknown, cols: readonly number[], sep: string) {
   return cols.map((c) => String(_safeGet(sources, c) ?? '')).join(sep)
 }
-
-// ── Helpers ─────────────────────────────────────────────────────────────────
 
 function _safeGet<Value>(
   arr: Value,

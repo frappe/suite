@@ -43,9 +43,6 @@ def provision(user: str, address: str, *, password: str, operation: str, **optio
         address, secrets.token_urlsafe(48), operation=operation, disk_quota_gb=0, **options
     )
     if options.get("disable_receiving") and not account.get("disable_receiving"):
-        # A Suite Cloud older than the option drops it unseen and hands back an ordinary mailbox,
-        # which would take the very mail this account was asked not to receive. It is this
-        # operation's own account, so removing it is safe.
         from suite.mail.directory import delete_account_by_email
 
         delete_account_by_email(address)
@@ -56,15 +53,10 @@ def provision(user: str, address: str, *, password: str, operation: str, **optio
         settings = frappe.get_doc("User Settings", {"user": user})
         settings.username = address
         settings.app_password = account["app_password"]
-        # A failed save never clears the cache, and a client would sign in with the address it holds.
         frappe.clear_document_cache("User Settings", settings.name)
-        # Saving sets up the new account's folders and filters as the user, who stays
-        # disabled while an Admin recreates their Mail account (§4.3).
         with provisioning(user):
             settings.save(ignore_permissions=True)
     except Exception:
-        # Error Log rows outlive a rollback, which accepting an invitation does on failure. Recreation
-        # shows the admin only a fixed message, so this may be the one trace left.
         log_mail_error(f"Account setup failed for {address}", frappe.get_traceback())
         raise
     finally:
@@ -90,8 +82,6 @@ def replace_temporary_password(user: str) -> dict:
     current = read(user)
     if not current.get("account") or current.get("status") in ("Deleted", "Deletion failed", "Setup failed"):
         frappe.throw(_("Complete Mail account setup before issuing credentials"))
-    # Lock and revoke first: no client may use old credentials while the new
-    # Suite-only password awaits replacement. Incoming Mail remains enabled.
     set_account_enabled(user, False)
     temporary = secrets.token_urlsafe(32)
     set_local_password(user, temporary)
@@ -115,7 +105,7 @@ def recreate(user: str, address: str) -> dict:
         frappe.throw(
             _("A business Admin cannot replace a technical manager's credentials"), frappe.PermissionError
         )
-    state(lock=True)  # Serialize address claims with invitations/direct creation.
+    state(lock=True)
     frappe.db.get_value("User", user, "name", for_update=True)
     if frappe.db.get_value("User", user, "enabled") != 0:
         frappe.throw(_("Keep the Suite user disabled while recreating its Mail account"))
@@ -138,8 +128,6 @@ def recreate(user: str, address: str) -> dict:
         else uuid4().hex
     )
     write(user, account=address, operation=operation, status="Setup failed")
-    # Return failure as a workflow outcome so the retry identity persists. Do
-    # not turn an uncertain provider response into permission to delete/reclaim.
     try:
         provision(user, address, password=secrets.token_urlsafe(48), operation=operation)
     except Exception:
@@ -160,7 +148,6 @@ def recreate(user: str, address: str) -> dict:
 def invalidate_measurements(user: str, address: str) -> None:
     doc, _policy, measurements = state(lock=True)
     measurements.get("entries", {}).pop(address, None)
-    # None, not removed: a user the refresh doesn't list has no mailbox (`personal_mail_usage`).
     measurements.get("personal", {})[user] = None
     measurements.update(site_mail=None, stale=True)
     doc.measurements = json.dumps(measurements)
@@ -178,7 +165,6 @@ def complete_password_change(user: str, password: str, *, allow_expired: bool = 
 
         require_temporary_valid(user)
     update_password(user, new_password=password)
-    # Disabled users can reset their password without being reactivated.
     if frappe.db.get_value("User", user, "enabled"):
         set_account_enabled(user, True)
     write(user, must_change_password=0, temporary_expires_at=None, status="Active")
@@ -289,7 +275,6 @@ def onboarding_options() -> dict:
 
     require_admin()
     user = frappe.session.user
-    # Where a forgotten password's reset link goes: the email the Admin signed up with.
     backup_email = get_backup_email(user)
     if not is_suite_cloud_configured():
         return {
@@ -301,8 +286,6 @@ def onboarding_options() -> dict:
             "backup_email": backup_email,
         }
     get_client().call("tenant.ping")
-    # Suite Cloud creates the supplied domain with the site, before an Admin can add their own,
-    # so it is the oldest. Ordered by age, the supplied one comes first, as the default.
     active = [domain for domain in get_domains() if domain.get("enabled") and domain.get("is_verified")]
     domains = [
         domain["domain"] for domain in sorted(active, key=lambda domain: domain.get("created_at") or "")

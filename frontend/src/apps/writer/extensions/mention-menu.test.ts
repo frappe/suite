@@ -21,7 +21,6 @@ vi.mock('@/platform/session', async (importOriginal) => {
   return { ...original, useSession: () => ({ ...original.useSession(), user }) }
 })
 
-// The people route answers with users whose name holds the query
 vi.mock('@/api', async (importOriginal) => {
   function person(name: string, fullName: string, hasAccess: boolean) {
     return {
@@ -52,7 +51,6 @@ vi.mock('@/api', async (importOriginal) => {
   }
 })
 
-// jsdom measures no text; the editor scrolls to the caret and the menu places itself at it
 Range.prototype.getClientRects = () => fromPartial<DOMRectList>({ length: 0, item: () => null })
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 

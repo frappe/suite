@@ -29,8 +29,6 @@ from suite.drive.webdav.tests.utils import enable_user_webdav
 LITMUS_USER = "litmus@example.com"
 LITMUS_PASSWORD = "litmus-ci-password"
 
-# the collection litmus creates below the URL it is given, before it runs a
-# single case. `begin` MKCOLs it in every one of the five groups.
 LITMUS_COLLECTION = "litmus"
 
 

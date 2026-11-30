@@ -1,10 +1,5 @@
 <template>
-  <!-- Edit, View, Insert, Format, Data: every action that has no button
-  in the toolbar, labelled in words. -->
   <nav ref="nav" class="sn-menubar" :aria-label="__('Spreadsheet menus')">
-    <!-- A narrow row folds the five into one menu, each a submenu. A container
-    query on the row swaps the two bars, so nothing moves on load. They are
-    separate bars so the arrow keys never land on the hidden one. -->
     <MenubarRoot v-for="bar in bars" :key="bar.class" v-model="openMenu" loop :class="bar.class">
       <MenubarMenu v-for="menu in bar.menus" :key="menu.key" :value="menu.key">
         <MenubarTrigger as-child>
@@ -57,8 +52,6 @@ import { computed, h, mergeProps, ref, type FunctionalComponent } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
-// The rows of every frappe-ui Dropdown, Writer's included. frappe-ui does not
-// export them, and a copy of them would drift from Dropdown's look.
 import Menu from '../../../../../../node_modules/frappe-ui/src/components/Menu/Menu.vue'
 import {
   menuClasses,
@@ -69,11 +62,9 @@ export type SheetMenu = { key: string; label: string; icon?: string; options: Dr
 
 const props = defineProps<{
   menus: SheetMenu[]
-  /** Opens the surface's comments panel; the editor alone has none. */
   openComments?: (() => void) | null
 }>()
 const emit = defineEmits<{
-  /** An item ran and its menu has closed: focus is the editor's to place. */
   itemRan: []
 }>()
 
@@ -83,7 +74,6 @@ const commentGroup = computed(() => ({
   options: [{ label: __('Comment'), icon: 'lucide-messages-square', onClick: props.openComments! }],
 }))
 
-/** The editor's menus, plus Insert → Comment where the surface has comments. */
 const shown = computed<SheetMenu[]>(() => {
   if (!props.openComments) return props.menus
   if (!props.menus.some((m) => m.key === 'insert')) {
@@ -101,7 +91,6 @@ const folded = computed<DropdownOptions>(() =>
   shown.value.map((m) => ({ label: m.label, submenu: m.options })),
 )
 
-/** Each menu by its key; empty while they are all closed. One bar, one open menu. */
 const openMenu = ref('')
 const closeMenu = () => {
   openMenu.value = ''
@@ -117,11 +106,8 @@ const bars = computed(() => [
 
 const portalTarget = usePortalTarget()
 
-/** The room a panel leaves between itself and the edge of the window. */
 const WINDOW_MARGIN = 8
 
-// A panel's rows sit 6px inside it (p-1.5) and a submenu is placed from its row. So
-// it moves up 6px to start level with that row, and out 8px to clear the panel by 2.
 const SubContent: FunctionalComponent = (_, { attrs, slots }) =>
   h(
     MenubarSubContent,
@@ -129,13 +115,6 @@ const SubContent: FunctionalComponent = (_, { attrs, slots }) =>
     slots,
   )
 
-// A menu hands focus back to its label when it closes (reka does it while the
-// menu unmounts, and a preventDefault does not stop it). That is right after
-// Escape, but after an item has run the label kept it, so typed keys, arrows
-// and Ctrl+C/V went nowhere until a click on the grid (ISSUES #150). So an
-// item marks that it ran, and once the close has settled the label lets go of
-// focus and the editor is told, which takes it unless something else has it.
-// A dialog or note box the item opened focuses after the label, so it keeps it.
 const nav = ref<HTMLElement | null>(null)
 let itemRan = false
 const Item: FunctionalComponent = (_, { attrs, slots }) =>
@@ -184,7 +163,6 @@ const primitives = {
 .sn-menubar-narrow {
   display: none;
 }
-/* The menu row on /d/ (SheetsSurface.vue) is an `sn-topbar` container. */
 @container sn-topbar (max-width: 640px) {
   .sn-menubar-wide {
     display: none;

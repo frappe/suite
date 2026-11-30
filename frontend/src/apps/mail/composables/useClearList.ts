@@ -4,21 +4,14 @@ import { afterUndoing, raiseOptimisticToast, raiseToast } from '@/apps/mail/util
 import { useUndo } from '@/apps/mail/utils/composables'
 import { translate as __ } from '@/platform/translation'
 
-/** Where a list is being cleared: an account's mailbox, or a folder across every account. */
 export type ClearTarget = { account: string; mailbox: string } | { folder: string }
 
-/**
- * What the list's menu clears: an Inbox tab, or a whole folder (no `category`: another folder, or an
- * Inbox not split into tabs), as far as the list's filter shows it; and its name, for the toasts.
- */
 export type ClearScope = {
   category?: InboxCategory
   name: string
-  /** The list's filter (`filter_by`): only what it shows is cleared. */
   filter?: string | null
 }
 
-/** A list's scope: its open Inbox tab, else the whole folder (`folder`, its name), with its filter. */
 export const listScope = (
   tab: InboxCategory | undefined,
   folder: string,
@@ -27,8 +20,6 @@ export const listScope = (
 
 type ClearAction = 'read' | 'archive' | 'trash'
 
-/** What a clearing takes, as its toasts name it: the scope's mail, as far as the list's filter shows.
- *  Filters combine (comma-joined); more than one is just "Filtered mail", not spelled out. */
 const mailOf = ({ name, filter }: ClearScope) => {
   if (filter?.includes(',')) return __('Filtered mail')
   switch (filter) {
@@ -53,14 +44,6 @@ const said = (action: ClearAction, mail: string) =>
         __('{0} moved back', [mail]),
       ]
 
-/**
- * Clearing a list in one go, on the server, and the list's menu for it. Mark all as read anywhere;
- * Archive all and Move all to Trash only on an Inbox tab of bulk mail, never Primary or a whole
- * folder. Each says so with Undo (its toast's button or Cmd/Ctrl+Z), which puts back exactly what it
- * changed: marked unread again, or each message back in every folder it was in, as undoing any move
- * does. An account can fail part way: what it cleared first is still undone, and the clearing says
- * it didn't finish.
- */
 export const useClearList = (target: () => ClearTarget) => {
   const { setUndoAction, undo } = useUndo()
 
@@ -75,15 +58,13 @@ export const useClearList = (target: () => ClearTarget) => {
     })
     if (cleared.length) {
       const [done, undone] = said(action, mail)
-      // Undone is said once it lands: the list fills again only then.
       setUndoAction(() =>
         raiseOptimisticToast(
           Promise.all(
             cleared.map(({ account, ids, mails }) =>
               action === 'read'
                 ? client.mutation(api.mail.messages.seen, { account, ids, seen: false })
-                : // Behind any Undo's inverse still to be sent, which would overturn it.
-                  afterUndoing(() =>
+                : afterUndoing(() =>
                     client.mutation(api.mail.messages.setFolders, { account, mails: mails ?? [] }),
                   ),
             ),

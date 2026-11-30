@@ -2,7 +2,6 @@ import { reactive, ref } from 'vue'
 
 import { slideBounds } from '@/apps/slides/stores/slide'
 
-// Shared rect-drawing logic used by MarqueeOverlay and ShapeDrawOverlay
 export function useDrawRect() {
   const isDrawing = ref(false)
   const isShiftLocked = ref(false)

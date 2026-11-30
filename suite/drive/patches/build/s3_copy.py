@@ -86,12 +86,8 @@ from suite.drive.patches.build.legacy import S3_URL_PREFIX, storage_key
 from suite.drive.patches.build.ports import REMOVED, ClaimedBlob, LegacyRow
 from suite.drive.patches.build.state import MissingBytes, StoragePreparation
 
-# Read size while hashing a legacy object. Big enough that a multi-GB object
-# is not a million round trips through botocore's stream.
 READ_CHUNK = 1024 * 1024
 
-# What `sniff_mime` looks at. Held aside from the hashing loop so the object
-# is still read exactly once.
 SNIFF_BYTES = 8192
 
 
@@ -113,8 +109,6 @@ def copy_legacy_s3_objects(env, prep: StoragePreparation, *, batch_size: int = B
             rows = env.files.s3_rows_without_blob(after, batch_size)
             if not rows:
                 return
-            # Two identical pages mean the cursor stopped moving, and a
-            # migration that hangs is worse than one that stops.
             if rows[0].name == previous_page:
                 raise RuntimeError(f"the File cursor stalled at {rows[0].name!r}; refusing to loop")
             previous_page = rows[0].name
@@ -126,7 +120,6 @@ def copy_legacy_s3_objects(env, prep: StoragePreparation, *, batch_size: int = B
             if len(rows) < batch_size:
                 return
     finally:
-        # A failed page must not wait for the rest of its queued reads.
         pool.shutdown(wait=True, cancel_futures=True)
 
 
@@ -179,10 +172,6 @@ class _Placement:
         found = self.first
         size = found.digest.size
         if self.claimed:
-            # The row survives the object: GC deletes the bytes first and the
-            # row second (`frappe/storage/gc.py`), and a failed row delete
-            # leaves a Ready blob with nothing behind it. Linking to that
-            # would hand Cleanup a File pointing at no bytes at all.
             destination = private_key(self.claimed.key)
             _place_object(bucket, found.legacy_key, destination, size)
             return destination
@@ -207,7 +196,6 @@ def _copy_page(env, bucket, pool: ThreadPoolExecutor, prep: StoragePreparation, 
         if checksum not in placements:
             placements[checksum] = _Placement(item, env.storage.claim_blob(checksum))
     key_prefix = env.storage.key_prefix()
-    # Every object is placed and verified before the first row is recorded.
     destinations = dict(
         zip(
             placements,
@@ -307,9 +295,6 @@ def _place_new_object(
 
 def _copy_verified(bucket, legacy_key: str, destination: str, size: int) -> None:
     copy_in_bucket(bucket, legacy_key, destination, size)
-    # Verify by size, as the legacy backend's own copies did. A Ready blob over a
-    # truncated object is worse than a stopped Build: nothing downstream
-    # would ever look at those bytes again.
     if bucket.size(destination) != size:
         raise OSError(f"copy of {legacy_key} to {destination} did not verify")
 

@@ -1,5 +1,4 @@
 <template>
-  <!-- The page's one action sits in its header, or in the bar on a phone, as every list tab's does. -->
   <SettingsPage :title="__('Folders')">
     <template #actions>
       <Button
@@ -10,7 +9,6 @@
         @click="editMailbox()"
       />
     </template>
-    <!-- Rows as tall as a phone's other settings rows there, so each is an easy tap. -->
     <div v-if="managedMailboxes.length">
       <SettingsListRow
         v-for="mailbox in managedMailboxes"
@@ -74,7 +72,6 @@ const editMailbox = (mailbox?: MailboxData) => {
   showFolderModal.value = true
 }
 const updateFolder = useMutation(api.mail.mailboxes.subscribe)
-// Hide for a folder that shows in the Mail sidebar, Show for one that is hidden
 function visibilityOption(mailbox: MailboxData) {
   const { name } = mailbox
   if (mailbox.subscribed) {
@@ -96,7 +93,6 @@ function mailboxOptions(mailbox: MailboxData) {
       label: __('Delete'),
       icon: Trash2,
       theme: 'red' as const,
-      // A built-in folder, such as Inbox or Sent, has a role, and the server keeps it
       condition: () => !mailbox.role,
       onClick: () => {
         selectedMailbox.value = mailbox
@@ -106,7 +102,6 @@ function mailboxOptions(mailbox: MailboxData) {
   ]
 }
 
-// A hidden folder stays out of the Mail sidebar
 function isHidden(mailbox: MailboxData) {
   return !mailbox.subscribed
 }

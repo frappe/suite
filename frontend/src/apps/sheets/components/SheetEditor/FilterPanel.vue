@@ -1,6 +1,4 @@
 <template>
-  <!-- Inline filter panel — sort + condition + Google-Sheets-style
-     "Filter by values" checklist with search and Select all/Clear. -->
   <div class="sn-filter-panel">
     <div class="sn-fp-title">Column {{ colLabel(col) }}</div>
     <div class="sn-fp-row">
@@ -22,11 +20,6 @@
       />
     </div>
 
-    <!-- Mode toggle: condition vs values. Labels are short ("Values" /
-       "Condition") so both fit inside the 260 px panel at the default
-       Button text-base size — the full "Filter by …" wording overflowed
-       at this width. Both modes share the Apply/Clear actions at the
-       bottom, so the user can flip between modes before committing. -->
     <div class="sn-fp-mode" role="tablist" aria-label="Filter mode">
       <Button
         class="sn-fp-grow"
@@ -44,12 +37,7 @@
       />
     </div>
 
-    <!-- Filter by values -->
     <template v-if="panel.mode === 'values'">
-      <!-- When a search is active these act on the *shown* matches only
-         (Google-Sheets behaviour). Relabel so it's obvious — otherwise
-         "Clear" during a search reads as "clear everything" and silently
-         leaves the hidden values checked. -->
       <div class="sn-fp-vlinks">
         <Button
           variant="ghost"
@@ -89,7 +77,6 @@
       </div>
     </template>
 
-    <!-- Filter by condition -->
     <template v-else>
       <FormControl
         v-model="panel.operator"
@@ -117,10 +104,6 @@
 </template>
 
 <script setup lang="ts">
-// The filter panel's form, extracted from SheetEditor/index.vue. The editor
-// (useSortFilter.js) owns where it sits and whether it's open, and re-creates
-// it on every open, so the form starts from `spec` each time. It hands back a
-// filter spec on Apply, or null when every value is checked (= no filter).
 import { Button, Checkbox, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, onBeforeUnmount, onMounted, reactive } from 'vue'
@@ -168,11 +151,6 @@ const FILTER_OPERATOR_OPTIONS = [
   },
 ]
 
-// Form state.
-//   - mode: 'values' (Google-Sheets-style checklist) or 'condition' (operator
-//     + value). Default to 'values' since that's the more discoverable path.
-//   - valueSet: which distinct displayed values are currently checked. Stored
-//     as a real Set for O(1) toggles; serialised to an array when applied.
 const panel = reactive({
   mode: 'values',
   operator: 'contains',
@@ -180,9 +158,6 @@ const panel = reactive({
   valueSet: new Set<string>(),
   valueSearch: '',
 })
-// Decide initial mode + state from the existing spec (if any). `inSet`
-// → values mode with the saved selection; condition-style ops → condition
-// mode; nothing saved → default values mode with every value checked.
 const existing = props.spec
 if (existing?.operator === 'inSet') {
   panel.valueSet = new Set(existing.values || [])
@@ -201,16 +176,12 @@ const filteredFilterValues = computed(() => {
   return props.allValues.filter((v) => String(v).toLowerCase().includes(q))
 })
 
-// True while the value search box narrows the list — Select all / Clear then
-// act on the shown subset, so their labels change to say so.
 const valueSearchActive = computed(() => panel.valueSearch.trim() !== '')
 function toggleFilterValue(v: string) {
   if (panel.valueSet.has(v)) panel.valueSet.delete(v)
   else panel.valueSet.add(v)
 }
 function selectAllFilterValues() {
-  // Only the values currently visible under the search filter — matches
-  // Google Sheets behaviour where "Select all" respects the search box.
   for (const v of filteredFilterValues.value) panel.valueSet.add(v)
 }
 function clearAllFilterValues() {
@@ -219,8 +190,6 @@ function clearAllFilterValues() {
 
 function applyFilter() {
   if (panel.mode === 'values') {
-    // No-op safety: an all-checked selection is identical to no filter at
-    // all, so clear the column entry instead of saving every value.
     if (panel.valueSet.size === props.allValues.length) emit('apply', null)
     else emit('apply', { operator: 'inSet', values: [...panel.valueSet] })
   } else {
@@ -228,27 +197,14 @@ function applyFilter() {
   }
 }
 
-// Auto-close the filter popover on any click outside its body or the
-// chevron that opened it. Mirrors how Google Sheets handles this — users
-// shouldn't have to remember to hit "Close" before editing a cell.
 function _filterPanelOutsideClick(e: MouseEvent) {
   const t = e.target
   if (!t || !(t instanceof Element)) return
-  if (t.closest('.sn-filter-panel')) return // click inside the popover itself
-  if (t.closest('.sn-filter-btn')) return // click on a chevron toggles its own panel
-  // Frappe UI's Select/Combobox/Dropdown render their dropdown into a portal
-  // (SelectPortal → body), so the listbox options live OUTSIDE the panel's
-  // DOM subtree. Without this exemption, clicking "Equals" / "Greater than"
-  // on the condition-mode operator picker fired the outside-click handler
-  // and slammed the whole panel shut. The portaled content is tagged with
-  // data-slot="content" on the wrapper, so an ancestor match catches every
-  // descendant click (items, scroll viewport, etc.).
+  if (t.closest('.sn-filter-panel')) return
+  if (t.closest('.sn-filter-btn')) return
   if (t.closest('[data-slot="content"]')) return
   emit('close')
 }
-// `mousedown` (not click) so the close fires before any other component
-// gets the focus/selection event — keeps the panel from leaving stale
-// state behind when the user just clicks elsewhere in the sheet.
 onMounted(() => document.addEventListener('mousedown', _filterPanelOutsideClick, true))
 onBeforeUnmount(() => document.removeEventListener('mousedown', _filterPanelOutsideClick, true))
 </script>
@@ -297,9 +253,6 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', _filterPanelOuts
   flex: 1;
 }
 
-/* "Filter by values" mode — every interactive element is a Frappe UI primitive
-   (Button, Checkbox, FormControl), so the per-class rules here only handle
-   layout and the value-list row chrome. */
 .sn-fp-vlinks {
   display: flex;
   align-items: center;

@@ -5,7 +5,6 @@ import { requireTestElement } from '@/platform/testing/dom'
 import { createAutocomplete, type AutocompleteOptions } from './autocomplete.js'
 import type { PickRect } from './range-picker.js'
 
-// The editor sits at A3; A1 and A2 hold numbers, so =SUM( suggests A1:A2.
 function setup(over: Partial<AutocompleteOptions> = {}) {
   const parent = document.createElement('div')
   const input = document.createElement('textarea')
@@ -91,7 +90,7 @@ describe('autocomplete', () => {
       { kind: 'range', name: 'A1:A2', rect: { r0: 0, c0: 0, r1: 1, c1: 0 } },
     ])
     expect(shown).toHaveLength(1)
-    expect(key('Enter')).toBe(false) // Enter still commits the formula
+    expect(key('Enter')).toBe(false)
     expect(key('Tab')).toBe(true)
     expect(input.value).toBe('=SUM(A1:A2')
     expect(picker.acceptSuggestion).toHaveBeenCalledWith({ r0: 0, c0: 0, r1: 1, c1: 0 })

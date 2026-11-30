@@ -37,8 +37,6 @@ class TestMailContacts(StalwartIntegrationTestCase):
             return {b["_name"]: b for b in get_address_books(self.account)}
 
     def _default_book(self) -> str:
-        # With several books present the server may stop flagging any as default;
-        # fall back to the first book so later tests stay order-independent.
         books = list(self._books().values())
         return next((b["id"] for b in books if b["default"]), books[0]["id"])
 
@@ -85,7 +83,6 @@ class TestMailContacts(StalwartIntegrationTestCase):
             contacts = get_contacts(self.account, {"text": contact_name})
             self.assertIn(contact_email, [c["email"] for c in contacts])
 
-            # Rename.
             update_contact_card(
                 self.account,
                 card_id,
@@ -101,7 +98,6 @@ class TestMailContacts(StalwartIntegrationTestCase):
                 message="Contact rename did not stick.",
             )
 
-            # Move it through a second address book.
             other_book = add_address_book(self.account, unique_name("book"))
             count_before = get_address_book_contact_count(self.account, other_book)
 
@@ -164,7 +160,6 @@ class TestMailContacts(StalwartIntegrationTestCase):
             )
             self.assertEqual(len(cards), 2)
 
-            # move_to replaces the card's whole address-book membership.
             target_book = add_address_book(self.account, unique_name("book"))
             contact_card_move_to_address_book(self.account, [c["id"] for c in cards], target_book)
             self.wait_until(

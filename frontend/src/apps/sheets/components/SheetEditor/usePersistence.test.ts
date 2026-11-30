@@ -70,7 +70,6 @@ function persistence(options: Record<string, unknown> = {}) {
   })
 }
 
-// Every call that isn't the one read: loading the old body never writes.
 const writes = () => server.calls.filter((call) => call.method !== 'suite.sheets.api.get_sheet')
 
 beforeEach(() => {
@@ -90,7 +89,6 @@ beforeEach(() => {
 })
 
 describe('Sheets old body', () => {
-  // The /d/ surface's Drive session records the visit.
   it('only reads the sheet: it records no Drive visit', async () => {
     await persistence().loadSheet('sheet-1')
     expect(server.calls.map((call) => call.method)).toEqual(['suite.sheets.api.get_sheet'])
@@ -119,8 +117,6 @@ describe('Sheets old body', () => {
     expect(started).toEqual([new Uint8Array([7]), null])
   })
 
-  // IronCalc starts before the names are restored, and its saved names can be
-  // out of date (ISSUES #74: a name whose cells were deleted).
   it('sends IronCalc the saved names once they are restored', async () => {
     const order: string[] = []
     const entries = { REVENUE: { name: 'Revenue', sheet: 'Sheet1', range: 'A1:A9' } }
@@ -140,9 +136,6 @@ describe('Sheets old body', () => {
     expect(order).toEqual(['restore', 'sync'])
   })
 
-  // Saved before ISSUES #77: a name still points at a sheet the file no longer
-  // has. It is #REF! as if that sheet were deleted now, so a sheet added later
-  // under the same name (often the default "Sheet2") doesn't revive it.
   it('loads a name on a missing sheet as #REF!, before the names are sent', async () => {
     const entries = {
       REVENUE: { name: 'Revenue', sheet: 'Sheet1', range: 'A1:A9' },
@@ -192,7 +185,6 @@ describe('Sheets old body', () => {
       ),
     })
 
-    // Same version: the body itself is damaged; say what IronCalc said.
     const same = failing(ENGINE_VERSION)
     await same.loadSheet('s')
     expect(same.loadError.value).toEqual({
@@ -220,8 +212,6 @@ describe('Sheets old body', () => {
   })
 })
 
-// A sheet last saved by the develop editor: its cells in `sheet` (the packed
-// shape from utils/sheet-codec.ts), no IronCalc `engine`.
 const DEVELOP_BODY = {
   sheet: {
     v: 2,
@@ -247,7 +237,6 @@ function developSheet(overrides: Record<string, unknown> = {}) {
   }
 }
 
-// Runs the real IronCalc host in-process, as core/client.test.js does.
 function fakePort() {
   const host = createWorkerHost()
   const port = {
@@ -339,15 +328,11 @@ describe('Sheets old body: a develop sheet', () => {
 
     expect(formats.renameSheet).toHaveBeenCalledWith('Q1/Q2', 'Q1_Q2')
     expect(charts.renameSheet).toHaveBeenCalledWith('Q1/Q2', 'Q1_Q2')
-    // Renamed before names on missing sheets turn #REF! (ISSUES #77).
     expect(namedRanges.get('Rev')).toEqual({ name: 'Rev', sheet: 'Q1_Q2', range: 'A1' })
     expect(applyViewState).toHaveBeenCalledWith({ Q1_Q2: { colW: { 0: 90 } } })
   })
 
   it('leaves develop comments to Drive once Drive owns the sheet', async () => {
-    // The Drive migration turned sheets_data.comments into Drive threads and
-    // stripped the live body, but an old version restored later still carries
-    // them. Restoring them here would show every comment twice.
     const thread = { G2: { resolved: false, thread: [{ text: 'hi' }] } }
     const body = { sheet: { sheets: { Sheet1: { A1: '1' } } }, comments: { Sheet1: thread } }
     const comments = { restore: vi.fn() }
@@ -356,7 +341,6 @@ describe('Sheets old body: a develop sheet', () => {
     await persistence({ engine: realEngine(), comments }).loadSheet('old-1')
     expect(comments.restore).not.toHaveBeenCalled()
 
-    // A develop sheet Drive never adopted has nowhere else to keep them.
     answerWith(developSheet({ node: null, sheets_data: JSON.stringify(body) }))
     await persistence({ engine: realEngine(), comments }).loadSheet('old-1')
     expect(comments.restore).toHaveBeenCalledWith({ Sheet1: thread })

@@ -3,7 +3,6 @@ import { effectScope, nextTick, ref } from 'vue'
 
 import { hidePhoneBarsOnScroll, liftToastsOver, usePhoneBarsAway } from '@/platform/phone-chrome'
 
-// A list 2000px tall in a 600px window.
 const setUp = (showOn = ref(false)) => {
   const el = document.createElement('div')
   let top = 0
@@ -64,7 +63,6 @@ describe('the phone bars while a list scrolls', () => {
 })
 
 describe('the phone bars over a view that keeps its own scroller', () => {
-  // A box around a calendar's own scroller, 2000px tall in 600px, as the library draws it.
   const setUpBox = () => {
     const box = document.createElement('div')
     const scroller = box.appendChild(document.createElement('div'))
@@ -85,7 +83,6 @@ describe('the phone bars over a view that keeps its own scroller', () => {
 
   it('stay while the view scrolls itself as it opens, and go once the person scrolls down', () => {
     const { box, scrollTo, scope, away } = setUpBox()
-    // To the hour now, on opening.
     scrollTo(800)
     expect(away.value).toBe(false)
     box.dispatchEvent(new Event('touchstart'))
@@ -102,7 +99,6 @@ describe('toasts on a phone', () => {
     const bar = ref<HTMLElement | null>(null)
     const barScope = effectScope()
     barScope.run(() => liftToastsOver(bar))
-    // A 136px bar: Compose on top, and the island 68px from the top.
     const el = document.createElement('div')
     const island = document.createElement('nav')
     el.append(document.createElement('button'), island)
@@ -127,7 +123,6 @@ describe('toasts on a phone', () => {
   })
 })
 
-// A ResizeObserver as browsers have it: padding alone resizes the border box, not the content box.
 class PaddingAwareObserver {
   static watching: { el: Element; box?: string; call: () => void }[] = []
   constructor(private call: () => void) {}
@@ -156,7 +151,6 @@ describe('toasts over a bar whose safe area changes', () => {
     bar.value = el
     await nextTick()
 
-    // Android's inset under the bar grows as the keyboard goes.
     height = 90
     PaddingAwareObserver.padded(el)
     await nextTick()

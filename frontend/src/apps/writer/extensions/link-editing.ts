@@ -10,7 +10,6 @@ import {
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     linkEditing: {
-      /** Leaves the link editor without changing the link. */
       closeLinkEditor: () => ReturnType
     }
   }
@@ -18,23 +17,19 @@ declare module '@tiptap/core' {
 
 const linkEditingKey = new PluginKey<boolean>('linkEditing')
 
-/** The plugin keys of the link popover's and the selection's bubble menus. */
 export const LINK_POPOVER = 'linkPopover'
 export const SELECTION_MENU = 'selectionMenu'
 
-/** Whether the link editor is open over the selection. */
 export function isEditingLink(state: EditorState): boolean {
   return linkEditingKey.getState(state) ?? false
 }
 
-/** The link the caret is in, or the selection. */
 export function linkRange(state: EditorState): Range | null {
   const { selection, schema } = state
   if (!selection.empty) return { from: selection.from, to: selection.to }
   return getMarkRange(selection.$from, schema.marks.link) ?? null
 }
 
-/** Links the selection to `href`. With only a caret, inserts `href` as linked text. */
 export function applyLink(editor: Editor, href: string): boolean {
   const { to, empty } = editor.state.selection
   const chain = editor.chain().focus()
@@ -50,7 +45,6 @@ export function applyLink(editor: Editor, href: string): boolean {
     .run()
 }
 
-/** Removes the link the caret is in, or the links in the selection, and keeps the selection. */
 export function removeLink(editor: Editor): boolean {
   const { from, to } = editor.state.selection
   return editor
@@ -66,10 +60,6 @@ export function removeLink(editor: Editor): boolean {
     .run()
 }
 
-/**
- * A link the editor accepts: http(s), mail and phone links, and paths in this site. A typed
- * scheme takes any host, such as `http://intranet`; without one a host needs a dot.
- */
 export function normalizeHref(value: string): string | null {
   const href = value.trim()
   if (/^[/#]/.test(href)) return href
@@ -86,10 +76,6 @@ export function normalizeHref(value: string): string | null {
   return hasScheme || url.hostname === 'localhost' || url.hostname.includes('.') ? withScheme : null
 }
 
-/**
- * Opens Writer's link popover in place of frappe-ui's link popup, for the toolbar, the bubble
- * menu, the slash menu and Mod-k. Tiptap's Link runs first, so this `openLinkEditor` wins.
- */
 export const LinkEditing = Extension.create({
   name: 'linkEditing',
 
@@ -129,7 +115,6 @@ export const LinkEditing = Extension.create({
   },
 })
 
-/** Bubble menus only look again when the selection or document changes, so tell them. */
 function setEditing(tr: Transaction, editing: boolean) {
   const { selection, doc } = tr
   const inLink = selection.empty && !!getMarkRange(selection.$from, doc.type.schema.marks.link)

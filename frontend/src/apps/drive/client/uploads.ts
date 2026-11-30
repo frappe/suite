@@ -1,4 +1,3 @@
-/** Drive's transfer protocol: session, resume, bytes, finish, and progress stay together. */
 import { api, client, type InputOf } from '@/api'
 import type { TransferContext } from '@/platform/server-state'
 import { transport, TransportError, type Transport } from '@/platform/transport'
@@ -11,7 +10,6 @@ const MiB = 1024 * 1024
 export const MAX_CHUNK_BYTES = 16 * MiB
 const MIN_CHUNK_BYTES = MiB
 const FIRST_CHUNK_BYTES = 2 * MiB
-/** A chunk faster than this doubles the next one; slower than `SLOW_CHUNK_MS` halves it. */
 const FAST_CHUNK_MS = 2000
 const SLOW_CHUNK_MS = 8000
 export type UploadSession =
@@ -90,12 +88,6 @@ export async function transfer(
   return node
 }
 
-/**
- * The chunks from `offset` on, one after another. The server takes a chunk
- * again at any offset up to what it holds, so the size may change between
- * chunks. A bare 413 is a proxy's body limit, not a full Drive: the chunk
- * goes again at half the size.
- */
 async function sendChunks(
   file: Blob,
   uploadId: string,
@@ -133,22 +125,15 @@ async function sendChunks(
   }
 }
 
-/**
- * The next chunk's size. Chunks start small and follow the link's speed, so
- * progress moves on a slow link and a lost chunk costs seconds.
- */
 class ChunkSize {
   bytes = FIRST_CHUNK_BYTES
-  /** The largest size the way to the server accepts. */
   private ceiling = MAX_CHUNK_BYTES
 
-  /** After a chunk that took `ms`. */
   took(ms: number) {
     if (ms < FAST_CHUNK_MS) this.bytes = Math.min(this.bytes * 2, this.ceiling)
     else if (ms > SLOW_CHUNK_MS) this.bytes = Math.max(this.bytes / 2, MIN_CHUNK_BYTES)
   }
 
-  /** The chunk was too large for a proxy. `false` when it is already the smallest. */
   shrink(): boolean {
     if (this.bytes <= MIN_CHUNK_BYTES) return false
     this.bytes = this.ceiling = Math.max(this.bytes / 2, MIN_CHUNK_BYTES)
@@ -156,12 +141,10 @@ class ChunkSize {
   }
 }
 
-/** A 413 without Drive's own type: a proxy refused the body. */
 export function isProxyRefusal(cause: unknown): boolean {
   return cause instanceof TransportError && cause.status === 413 && cause.type !== 'DriveOverQuota'
 }
 
-// Raw chunk traffic is a byte protocol, so it does not join the ordinary write queue.
 function chunk(
   upload_id: string,
   parent: string,
@@ -174,16 +157,10 @@ function chunk(
   return wire.request(operation, { upload_id, offset, chunk }, { signal })
 }
 
-/** True when the server no longer knows the session: expired, finished or swept. */
 export function isSessionGone(error: { type: string; message: string }): boolean {
   return error.type === 'DriveNotFound' || /not found or expired|has no data/i.test(error.message)
 }
 
-/**
- * Sends a file to a direct session's storage target in one form POST.
- * `fetch` cannot report upload progress, so this uses XHR. The target is
- * another origin: it gets no cookies and no Drive headers.
- */
 export function sendDirect(
   session: Extract<UploadSession, { mode: 'direct' }>,
   file: Blob,
@@ -192,7 +169,6 @@ export function sendDirect(
 ): Promise<void> {
   const form = new FormData()
   for (const [key, value] of Object.entries(session.fields)) form.append(key, value)
-  // S3 reads every field before the file and ignores fields after it.
   form.append('file', file)
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest()
@@ -228,7 +204,6 @@ export function sendDirect(
   })
 }
 
-/** S3 answers an XML error. Its `<Message>` is the one readable part. */
 function storageMessage(body: string): string {
   const message = /<Message>([^<]*)<\/Message>/.exec(body)?.[1]
   return message ? `Storage refused the file: ${message}` : 'Storage refused the file.'

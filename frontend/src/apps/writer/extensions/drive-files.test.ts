@@ -14,7 +14,6 @@ const file = (name: string, title: string, mime: string | null, kind = 'file'): 
   mime,
 })
 
-// jsdom has no layout; inserting media scrolls it into view
 Element.prototype.scrollIntoView = vi.fn()
 
 let editor: Editor | undefined
@@ -44,7 +43,6 @@ function writerEditor(content: string, picked?: () => Promise<DriveFile | undefi
   return editor
 }
 
-/** Picks `picked` from Drive at the end of the first paragraph, and returns the saved HTML. */
 async function insertPicked(picked: DriveFile | undefined, content = '<p>See:</p>') {
   const writer = writerEditor(content, async () => picked)
   writer.commands.setTextSelection(writer.state.doc.firstChild!.nodeSize - 1)

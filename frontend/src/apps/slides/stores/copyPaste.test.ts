@@ -15,7 +15,6 @@ vi.mock('frappe-ui', () => ({
 const inReadonlyMode = ref(false)
 const presentationId = ref<string | null>('p1')
 let opening = 0
-// a foreign paste waits on the server to take its pictures over
 const adoption = vi.hoisted(() => ({ answer: Promise.resolve<unknown>(null) }))
 
 vi.mock('@/api', () => ({
@@ -69,7 +68,6 @@ const { duplicateElements } = await import('@/apps/slides/stores/element')
 const { toast } = await import('frappe-ui')
 const { setLiveSeat } = await import('@/apps/slides/stores/liveDeck')
 
-// assigned after, so the tests read clipboardData as the mocks, not a nullable DataTransfer
 const makeCopyEvent = (target: EventTarget | null) =>
   Object.assign(fromPartial<ClipboardEvent>({ target, preventDefault: vi.fn() }), {
     clipboardData: { setData: vi.fn(), getData: vi.fn(() => '') },
@@ -117,8 +115,6 @@ describe('handleCopy from editable targets', () => {
 
   it('lets native copy through from a contenteditable element', () => {
     const editor = document.createElement('div')
-    // jsdom does not implement contenteditable focus semantics, so declare
-    // the property the guard reads directly
     Object.defineProperty(editor, 'isContentEditable', { value: true })
     document.body.appendChild(editor)
     vi.spyOn(document, 'activeElement', 'get').mockReturnValue(editor)
@@ -321,7 +317,6 @@ describe('a paste from another presentation', () => {
   describe('whose pictures the server refuses', () => {
     const refusal = "Some pictures can't be copied here, so nothing was pasted."
 
-    // made in the test, so the rejection is awaited before it can count as unhandled
     function refused() {
       vi.mocked(toast.error).mockClear()
       adoption.answer = Promise.reject(

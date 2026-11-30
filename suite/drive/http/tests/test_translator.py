@@ -29,9 +29,6 @@ def setUpModule():
 
 V2 = "/api/v2/method/suite.drive.http.routes."
 
-# The Guest column of §11.2, stated once. A route that a share-link holder
-# reaches is heard from a caller with no session, because a link is presented
-# by a Guest. A route that only an owner or a Suite Admin reaches is not.
 GUEST_ROUTES = frozenset(
     {
         "node_create",
@@ -69,21 +66,6 @@ GUEST_ROUTES = frozenset(
         "unknown",
     }
 )
-# Four reasons a row is not heard without a session, and no fifth.
-#
-# MANAGE, which no open principal reaches: a link caps at EDIT and `$PUBLIC` at
-# READ (§5.9), so the grant routes, the version delete, and the root routes can
-# only ever refuse a Guest - after telling them the node exists.
-#
-# A personal record, which is keyed on the caller's email (§9.5). `Guest` is
-# one email for every anonymous visitor on the site, so a Guest recents list, a
-# Guest star, and a Guest inbox are all one shared list.
-#
-# A view, which is answered from the caller's own principals or from those same
-# personal lists (§5.4-5.7). A Guest has neither.
-#
-# A setting, which is the caller's own `Drive Settings` row or the site's. §11.2
-# says none of the settings and WebDAV routes admits a guest.
 SESSION_ONLY_ROUTES = frozenset(
     {
         "node_purge",
@@ -255,7 +237,6 @@ class TestTranslator(HttpConformanceMixin, UnitTestCase):
     def test_cached_url_properties_are_recomputed_after_the_rewrite(self):
         builder = EnvironBuilder(path="/api/suite/drive/nodes/n1?expand=access")
         request = Request(builder.get_environ())
-        # Read them first, so the rewrite has to invalidate a populated cache.
         self.assertTrue(request.full_path.startswith("/api/suite/drive/"))
         self.assertIn("/api/suite/drive/", request.url)
         frappe.local.request = request
@@ -334,8 +315,6 @@ class TestTranslator(HttpConformanceMixin, UnitTestCase):
                 self.assertEqual(handler_of(request), translator.UNKNOWN)
 
     def test_a_percent_encoded_slash_cannot_forge_a_segment(self):
-        # werkzeug decodes PATH_INFO, so `%2F` arrives as a real separator and
-        # must not let one segment become two.
         request, _form = translate("/api/suite/drive/nodes/n1%2Fchildren")
         self.assertEqual(handler_of(request), "node_children")
         request, _form = translate("/api/suite/drive/nodes/a%2Fb%2Fc")
@@ -381,7 +360,6 @@ class TestRouteTable(UnitTestCase):
         for name, methods in declared.items():
             with self.subTest(handler=name):
                 allowed = set(frappe.allowed_http_methods_for_whitelisted_func[getattr(routes, name)])
-                # `whitelist` adds QUERY alongside GET on its own.
                 self.assertEqual(allowed - {"QUERY"}, methods)
 
     def test_guest_access_matches_the_table(self):
@@ -414,9 +392,6 @@ class TestRouteTable(UnitTestCase):
                     self.assertIn(path_id, parameters)
 
     def test_every_handler_parameter_is_annotated(self):
-        # `require_type_annotated_api_methods` is on, and its refusal is raised
-        # outside the handler body where the Drive error mapping cannot reach
-        # it. Annotations must be present, and permissive.
         import inspect
 
         for name in GUEST_ROUTES | SESSION_ONLY_ROUTES:
@@ -427,11 +402,6 @@ class TestRouteTable(UnitTestCase):
                     self.assertIsNone(parameter.default)
 
     def test_only_the_one_declared_row_names_a_blob(self):
-        # §11.2 declares `blob` on one body only: `POST /nodes`. It hands it
-        # straight to a workflow that re-reads the blob row. The PATCH body is
-        # `{title} | {parent} | {state} | {parent, state} | {content_modified}`,
-        # so a head is replaced through `PUT /nodes/<id>/content`, which names
-        # an upload session instead of a blob.
         import inspect
 
         naming = set()
@@ -442,8 +412,6 @@ class TestRouteTable(UnitTestCase):
         self.assertEqual(naming, {"node_create"})
 
     def test_every_node_row_refuses_with_the_common_trio_first(self):
-        # Every `nodes/{node}` row resolves its node through `access.require`,
-        # so each can answer 404, 401 and 410. The table injects them once.
         for route in translator.ROUTES:
             if not route.path.startswith("nodes/{node}"):
                 continue
@@ -452,8 +420,6 @@ class TestRouteTable(UnitTestCase):
                 self.assertEqual(len(set(route.errors)), len(route.errors))
 
     def test_a_malformed_argument_is_never_a_declared_refusal(self):
-        # `DriveError` (400) is possible on every route, so listing it would
-        # say nothing. The error list is what a route adds.
         for route in translator.ROUTES:
             with self.subTest(row=f"{route.method} {route.path}"):
                 self.assertNotIn(DriveError, route.errors)
@@ -480,9 +446,6 @@ class TestRouteTable(UnitTestCase):
             self.assertEqual(get_args(member.__annotations__["kind"]), (member.__name__[6:].lower(),))
 
     def test_every_handler_parameter_is_declared_on_its_row_and_nothing_else(self):
-        # The declarations are what the client is generated from. A handler
-        # argument no shape names is unreachable from a typed client; a shape
-        # field no handler reads is a lie.
         import inspect
 
         for route in translator.ROUTES:
@@ -494,8 +457,6 @@ class TestRouteTable(UnitTestCase):
                 self.assertEqual(parameters, declared)
 
     def test_the_patch_body_is_exactly_the_five_declared_alternatives(self):
-        # §11.2's PATCH row, plus the folder a move may say it expects. `node`
-        # is the path id the translator writes in.
         import inspect
 
         parameters = set(inspect.signature(inspect.unwrap(routes.node_patch)).parameters)
@@ -504,8 +465,6 @@ class TestRouteTable(UnitTestCase):
         )
 
     def test_no_handler_takes_a_storage_key_or_a_bare_url(self):
-        # A blob id is checked against the stored row. These are not checkable
-        # at all: they would let a client name bytes the workflow never reads.
         import inspect
 
         forbidden = {"blob_key", "file_url", "file_name", "preview_id", "upload_key", "content_hash"}

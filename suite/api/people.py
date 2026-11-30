@@ -16,8 +16,6 @@ from suite import drive
 
 PAGE_SIZE = 20
 
-# A cursor is an offset. Nine digits is far past any real directory, and it
-# keeps a crafted cursor out of `int()` and out of the SQL OFFSET.
 _CURSOR_DIGITS = 9
 
 _DIRECTORY_USERS = f"""
@@ -49,8 +47,6 @@ _PEOPLE = f"""
 """
 
 
-# People a node names who are not in the directory above: Administrator as a
-# document's creator.
 _NAMED_USERS = f"""
     SELECT name, IF(IFNULL(full_name, '') = '', name, full_name) AS label
     FROM `tabUser`
@@ -72,9 +68,7 @@ class PersonUser(TypedDict):
     email: str
     full_name: str | None
     user_image: str | None
-    # Only with `node`: whether they can open it.
     has_access: NotRequired[bool]
-    # Only with `node`, for a manager: whether a deny naming them or their group keeps them out.
     is_blocked: NotRequired[bool]
 
 

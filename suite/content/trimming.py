@@ -138,7 +138,6 @@ def trim_bound(app: str, doc_id: str, now: datetime) -> tuple[int, int] | None:
         start = window_start(app, doc, now)
 
     body_rev = int(doc.body_rev)
-    # The row at `body_rev` stays, so the body's chain can be checked against it
     return body_rev, min(start - 1, body_rev - 1)
 
 
@@ -147,7 +146,6 @@ def window_start(app: str, doc: frappe._dict, now: datetime) -> int:
     window_bytes = max(WINDOW_BYTES, 2 * int(doc.state_bytes))
     cutoff = now - WINDOW_AGE
     update = Table(table(app, "update"))
-    # Bytes of the rows newer than each row, newest first
     newer = cast(WindowSum, WindowSum(Length(update.payload)).over().orderby(update.rev, order=Order.desc))
     covered = (
         frappe.qb.from_(update)
@@ -297,7 +295,7 @@ def check(chunk: Chunk, part_map: Mapping[str, type], bundle: Path) -> None:
 
 def delete(app: str, doc_id: str, chunk: Chunk) -> bool:
     """Delete the chunk's 'ok' rows under the control row's lock, if its body and trim point are unchanged."""
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     if not still_as_checked(app, doc_id, chunk):
         frappe.db.rollback()
         return False
@@ -314,7 +312,7 @@ def delete(app: str, doc_id: str, chunk: Chunk) -> bool:
         .run()
     )
     frappe.qb.update(doc).set(doc.trimmed_rev, chunk.through).where(doc.id == doc_id).run()
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     return True
 
 

@@ -13,7 +13,6 @@ import { computed } from 'vue'
 
 import FolderPicker from '../FolderPicker.vue'
 
-/** Picks where restored items go when their folder is gone. It stays in their root. */
 const props = defineProps<{ root: string; count: number }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ choose: [parent: string] }>()

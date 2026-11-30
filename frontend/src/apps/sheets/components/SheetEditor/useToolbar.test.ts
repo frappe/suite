@@ -3,8 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { createFormatsEngine } from '../../engine/formats.js'
 import { useToolbar } from './useToolbar.js'
 
-// A typed 50% or $1.50 is formatted by IronCalc, not the side store, so
-// Clear formatting left it as it was (and a 3 typed there later showed 300%).
 describe('clearFormatting', () => {
   function setup(engineFmts: Record<string, string>, scope?: unknown) {
     const formats = createFormatsEngine()
@@ -37,8 +35,6 @@ describe('clearFormatting', () => {
       expect(t.formats.getCellFormat(id, 'Sheet1') ?? {}).toEqual({})
   })
 
-  // A whole column clears the column's format, not each cell's: a typed
-  // format copied onto a cell would stay, in every tab.
   it('leaves no typed format on a cell of a cleared column', async () => {
     const t = setup(
       { A1: '#,##0%' },
@@ -48,8 +44,6 @@ describe('clearFormatting', () => {
     expect(t.formats.get('A1', 'Sheet1').numberFormat).toBeFalsy()
   })
 
-  // The plain inputs it writes must go into the action's commit (pushOp), or
-  // they would land in the next action's undo step.
   it("clears IronCalc's format before the action is committed", async () => {
     const t = setup({ A1: '#,##0%' })
     let pushed = false

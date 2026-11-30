@@ -19,9 +19,7 @@ QUOTE_CLASS = re.compile(
 CITE_PREFIX_CLASS = re.compile(r"^(?:x_)?moz-cite-prefix$")
 OUTLOOK_MARKER_ID = re.compile(r"^(?:x_)?appendonsend$")
 OUTLOOK_WEB_HEADER_ID = re.compile(r"^(?:x_)?divRplyFwdMsg$")
-# What our composer wraps a replied-to or forwarded mail in.
 CARRIED_OVER_CLASSES = ("frappe_mail_quote", "frappe_mail_fwd")
-# Link text a reader takes for an address: an optional http(s) scheme, a host, an optional path.
 HOST_LIKE_TEXT = re.compile(
     r"^(?:https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,63})(?::\d+)?(?:[/?#]\S*)?$", re.IGNORECASE
 )

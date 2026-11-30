@@ -53,7 +53,6 @@ const { groupId, currentIds } = defineProps<{
 const emit = defineEmits(['reload'])
 const accountIds = ref<string[]>([])
 
-// Accounts already in the group are not offered again.
 const picker = useAccountPicker(accountIds, () => currentIds)
 watch(show, () => {
   if (show.value) {

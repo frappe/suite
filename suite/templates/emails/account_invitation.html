@@ -1,6 +1,3 @@
-{#- A Suite invitation from an organisation. Follows drive_invitation.html: explicit colours on
-    every surface, images embedded as CID parts through frappe.sendmail's inline_images. The
-    organisation's logo leads when it has one; Suite's mark stands in otherwise. -#}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #f3f3f3; margin: 0; padding: 0;">
 	<tr>
 		<td align="center" style="padding: 32px 16px;">
@@ -21,7 +18,6 @@
 					<td align="center" style="background-color: #ffffff; border: 1px solid #ededed; border-radius: 16px; padding: 36px; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;">
 						<h2 style="margin: 0 0 10px; font-size: 19px; color: #171717;">{{ heading | e }}</h2>
 						<p style="font-size: 14px; line-height: 1.5; color: #444444; max-width: 400px; margin: 0 auto 24px;">{{ description | e }}</p>
-						{#- .btn exempts the anchor from frappe's `.email-body a:not(.btn)` restyle. -#}
 						<a class="btn" href="{{ link }}" style="display: inline-block; padding: 12px 24px; font-size: 14px; color: #ffffff; background-color: #171717; text-decoration: none; border-radius: 8px; border: 0; margin: 0;">{{ button | e }}</a>
 						<p style="font-size: 12px; color: #888888; margin: 24px 0 0;">{{ note | e }}</p>
 					</td>

@@ -1,9 +1,3 @@
-<!--
-  A practice copy of Suite's command menu for the onboarding step that teaches
-  it. It looks like "Search Suite" and lists the commands a new workspace has,
-  but picking one only reports the pick: nothing is created and the wizard
-  stays where it is.
--->
 <script setup lang="ts">
 import { Dialog, TextInput } from 'frappe-ui'
 import { computed, ref, useId, watch } from 'vue'

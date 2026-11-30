@@ -2,11 +2,6 @@ import type { DialogAction } from 'frappe-ui'
 
 import { translate as __ } from '@/platform/translation'
 
-/**
- * The two answers to "Notify participants?", as the actions of an AdaptiveDialog. A computer's
- * dialog reads them left to right and ends on the one to press, Send Email; a phone's sheet stacks
- * them, with Send Email on top under the thumb and Cancel last.
- */
 export const notifyActions = (
   answer: (notify: boolean) => unknown,
   phone: boolean,

@@ -11,7 +11,6 @@ def create_deck(parent: str, title: str, slides: list[list[dict]]) -> str:
     this transaction, so they must be starter text elements
     (`suite.slides.content.starter`).
     """
-    # Local: Slides' own DocTypes import this package, so it loads nothing from Drive up front.
     from suite import content, drive
     from suite.content import checkpoints
     from suite.slides.content import APP, SCHEMA, starter

@@ -11,7 +11,6 @@ from suite.utils import enqueue_job
 
 BYTES_PER_MB = 1024 * 1024
 
-# Records per read or write, bounding memory and how long the LMDB writer lock is held.
 _BATCH_SIZE = 500
 
 _ACCOUNTS_PER_JOB = 25
@@ -81,8 +80,6 @@ class MessageCacheQuota:
         """Drop stale stamps and evict down to `quota_mb`, where 0 means no limit. Returns how many
         messages went."""
 
-        # Stamps first: a message is cached before it is stamped, so any stamp without a message
-        # in the later read really has lost its message.
         stamps = self.store.scan(Entity.EMAIL_ACCESS)
         sizes = self.store.get_value_sizes(Entity.EMAIL)
         self.store.delete_many(Entity.EMAIL_ACCESS, [id for id in stamps if id not in sizes])

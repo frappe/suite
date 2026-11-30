@@ -1,20 +1,11 @@
-/**
- * Turns what the user picked or dropped into files and folder trees
- * (spec §6.6, §6.7).
- */
-
-/** One file, with the handle Chromium gives for a picker or a drop. */
 export interface PickedFile {
   file: File
   handle?: FileSystemFileHandle
 }
 
-/** One folder to create, with everything below it. */
 export interface FolderUpload {
   title: string
-  /** Paths below the top folder, parents before children: `a`, `a/b`. */
   folders: string[]
-  /** Each file with the path of its folder below the top folder; `''` is the top folder. */
   files: Array<{ folder: string; file: File }>
 }
 
@@ -23,7 +14,6 @@ export interface UploadSelection {
   folders: FolderUpload[]
 }
 
-/** Folder trees from an `<input webkitdirectory>` selection, by `webkitRelativePath`. */
 export function foldersFromInput(files: readonly File[]): FolderUpload[] {
   const trees = new Map<
     string,
@@ -48,13 +38,10 @@ export function foldersFromInput(files: readonly File[]): FolderUpload[] {
 }
 export interface CapturedDrop {
   hasFiles: boolean
-  /** The names of the dropped folders. */
   folders: string[]
-  /** Walks the dropped folders; `onFound` runs once per file found in them. */
   read(onFound?: () => void): Promise<UploadSelection>
 }
 
-/** A dropped folder whose tree the browser would not read. */
 export class FolderReadError extends Error {
   constructor(
     readonly folder: string,
@@ -64,11 +51,6 @@ export class FolderReadError extends Error {
   }
 }
 
-/**
- * What a drop carries, read while the drop event is live. The browser empties
- * `DataTransfer` once the handler returns, so call this synchronously and
- * await `read()` afterwards.
- */
 export function captureDrop(transfer: DataTransfer): CapturedDrop {
   const captured = [...transfer.items].flatMap((item: HandleItem) =>
     item.kind === 'file'
@@ -108,7 +90,6 @@ export function captureDrop(transfer: DataTransfer): CapturedDrop {
   }
 }
 
-/** The images a paste carries, such as a screenshot. Other pasted files and text are left alone. */
 export function pastedImages(transfer: DataTransfer | null): PickedFile[] {
   return [...(transfer?.items ?? [])]
     .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
@@ -118,7 +99,6 @@ export function pastedImages(transfer: DataTransfer | null): PickedFile[] {
     })
 }
 
-/** True while a drag carries files from outside the page, not text or a row. */
 export function dragHasFiles(event: DragEvent): boolean {
   return [...(event.dataTransfer?.types ?? [])].includes('Files')
 }
@@ -161,7 +141,6 @@ async function readDirectory(
   return { title: root.name, folders: orderFolders(folders), files }
 }
 
-/** `readEntries` answers in batches; an empty batch is the end. */
 async function readEntries(directory: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
   const reader = directory.createReader()
   const all: FileSystemEntry[] = []

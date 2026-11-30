@@ -1,7 +1,3 @@
-<!--
-  WebDAV access to Drive. A Drive admin turns it on for the site. Each user
-  then turns it on for their own files and reads the connection details.
--->
 <template>
   <SettingsPage
     :title="__('External access')"
@@ -9,7 +5,6 @@
   >
     <div class="flex flex-col gap-10">
       <div v-if="connection">
-        <!-- The DAV mount is the caller's Personal root only (`suite/drive/webdav/pathmap.py`) -->
         <SettingsRow
           :title="__('Connect file apps')"
           :description="
@@ -23,8 +18,6 @@
             @update:model-value="setUserEnabled"
           />
         </SettingsRow>
-        <!-- No use until the switch is on, so they stay back until then. The row's own space
-             below is all that parts them from it -->
         <div v-if="userEnabled" class="flex flex-col gap-4">
           <CopyField :label="__('Server URL')" :value="connection.server_url" />
           <CopyField :label="__('Username')" :value="connection.username" />
@@ -44,7 +37,6 @@
         </div>
       </div>
 
-      <!-- Below a user's own switch: it is set once for the site, and only an admin sees it -->
       <SettingsSection v-if="answer.is_admin" :title="__('Workspace')">
         <SettingsRow
           :title="__('Let everyone connect file apps')"
@@ -99,12 +91,10 @@ function isConnection(answer: WebdavGetOutput): answer is Connection {
   return 'server_url' in answer
 }
 
-// A failed write reports itself through the platform error toast.
 const saveSite = useMutation(api.drive.siteSettings.update)
 const saveUser = useMutation(api.drive.settings.update)
 const generate = useMutation(api.suite.account.generateKeys)
 
-// The owner policy updates these reads immediately and rolls back refused writes.
 const siteEnabled = computed(() => answer.value.globally_enabled === true)
 const userEnabled = computed(() => answer.value.enabled_for_user === true)
 
@@ -116,7 +106,6 @@ async function setUserEnabled(value: boolean) {
   await saveUser.run({ webdav_enabled: value })
 }
 
-// With two-factor on, a WebDAV client can't sign in with the password
 const passwordHint = computed(() => {
   const hasKey = !!connection.value?.api_key
 
@@ -153,7 +142,6 @@ async function generateKeys() {
   showSecret.value = true
 }
 
-// The secret shows once. Drop it when the dialog closes.
 watch(showSecret, (open) => {
   if (!open) keys.value = null
 })

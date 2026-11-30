@@ -1,5 +1,3 @@
-// The font families the toolbar offers. A cell's `fontFamily` holds the CSS
-// stack, which the canvas draws with as-is.
 export const FONT_FAMILY_STACK = {
   inter: 'InterVar, Inter, ui-sans-serif, system-ui, sans-serif',
   serif: 'ui-serif, Georgia, "Times New Roman", serif',

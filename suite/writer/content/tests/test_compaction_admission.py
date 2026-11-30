@@ -64,7 +64,6 @@ class TestCompactionAdmission(CompactionCase):
     def test_a_job_that_outlived_its_lease_frees_nothing_of_the_next(self):
         self.addCleanup(self.release_places)
         stale = admission.take_place("writer", "doc-a")
-        # The lease ran out
         self.release_places()
         current = admission.take_place("writer", "doc-a")
 
@@ -83,7 +82,6 @@ class TestCompactionAdmission(CompactionCase):
         with open(f"{cgroup}/memory.max", "w") as limit_file:
             limit_file.write(f"{one_gib}\n")
 
-        # Two places at 240 MB each on top of what the container already holds must leave a fifth free
         for anon, compacts in ((400 * 2**20, False), (200 * 2**20, True)):
             with open(f"{cgroup}/memory.stat", "w") as stat_file:
                 stat_file.write(f"file 999\nanon {anon}\n")
@@ -105,7 +103,6 @@ class TestCompactionAdmission(CompactionCase):
         size_kb = 2**30
         status = io.StringIO(f"VmSize:\t{size_kb} kB\n")
 
-        # As frappe's runner runs jobs: on a thread of the site process
         with (
             patch.object(admission, "open", create=True, return_value=status),
             patch.object(resource, "setrlimit") as setrlimit,
@@ -120,7 +117,6 @@ class TestCompactionAdmission(CompactionCase):
         size_kb = 2**30
         status = io.StringIO(f"VmSize:\t{size_kb} kB\n")
 
-        # As RQ leaves the horse it forked for a job
         with (
             patch.dict(os.environ, RQ_JOB_ID=job.id),
             patch.object(admission, "open", create=True, return_value=status),
@@ -137,7 +133,6 @@ class TestCompactionAdmission(CompactionCase):
         size_kb = 2**30
         status = io.StringIO(f"VmSize:\t{size_kb} kB\n")
 
-        # RQ sets RQ_JOB_ID in the forking worker too, so a process can carry the id of a horse it forked earlier
         with (
             patch.dict(os.environ, RQ_JOB_ID="an-earlier-job"),
             patch.object(admission, "open", create=True, return_value=status),
@@ -152,7 +147,6 @@ class TestCompactionAdmission(CompactionCase):
         size_kb = 2**30
         status = io.StringIO(f"VmSize:\t{size_kb} kB\n")
 
-        # As a web request runs it, with no RQ job but a horse's id left in the environment
         with (
             patch.dict(os.environ, RQ_JOB_ID="an-earlier-job"),
             patch.object(admission, "open", create=True, return_value=status),

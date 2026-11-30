@@ -43,7 +43,6 @@ class TestChecker(UnitTestCase):
     def setUp(self):
         if not checker.usable_node() or not BUNDLE.is_file():
             reason = f"needs Node {checker.NODE_MAJOR}+ and the built bundle at {BUNDLE}; run bench build"
-            # A skip in CI would leave the job green with suspect documents never judged
             if os.environ.get("CI"):
                 self.fail(reason)
 
@@ -111,7 +110,6 @@ class TestChecker(UnitTestCase):
                 body.children.append(added)
                 del body.children[row * 13].children[0][3:5]
 
-            # Each row carries the document's whole delete set, as one made against a state vector does
             rows.append(doc.get_update(before))
 
         self.assertGreater(min(map(len, rows)), 1000)
@@ -147,7 +145,6 @@ class TestChecker(UnitTestCase):
         self.assertIsNone(checker.judge(BUNDLE.with_name("missing.cjs"), None, typed_rows(table_cell())))
 
     def test_runs_the_child_with_no_environment_files_or_processes(self):
-        # macOS adds __CF_USER_TEXT_ENCODING to every process
         probe = """
         const tried = (run) => { try { run(); return 'allowed' } catch (error) { return error.code === 'ERR_ACCESS_DENIED' ? 'denied' : error.code } }
         const env = Object.keys(process.env).filter((key) => key !== '__CF_USER_TEXT_ENCODING')

@@ -8,9 +8,6 @@ import { CustomParagraphExtension, mailEditorKit } from './text-editor'
 
 vi.mock('frappe-ui', () => ({ useFileUpload: () => ({}), toast: { error: vi.fn() } }))
 
-// The composer as wired: the body goes in as the editor's `content`, each change comes back out
-// through `fromEditor`, and frappe-ui's editor resets itself whenever `content` differs from
-// what it holds.
 const composer = (body: string) => {
   const editorBody = createEditorBody()
   const state = { body }
@@ -37,9 +34,8 @@ const QUOTE =
 
 describe('the composer body', () => {
   it('keeps a reply where it is typed, above an unfolded quote', () => {
-    // Unfolded the way the composer's Show quoted text does it: a blank line, then the quote.
     const { editor, state } = composer(`<div>Yes</div><div><br></div>${QUOTE}`)
-    editor.commands.setTextSelection(4) // after "Yes"
+    editor.commands.setTextSelection(4)
     editor.commands.insertContent(',')
     editor.commands.insertContent(' on Friday.')
     expect(state.body).toContain(`<div>Yes, on Friday.</div><div><br></div>${QUOTE}`)
@@ -54,8 +50,6 @@ describe('the composer body', () => {
     editor.destroy()
   })
 
-  // A browser draws a <br> that ends a block as nothing, and an empty block as no height at all:
-  // each line the editor draws as blank has to leave holding something a reader draws.
   const blankLinesDrawn = (html: string) => {
     const host = document.createElement('div')
     host.innerHTML = html

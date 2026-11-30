@@ -3,9 +3,6 @@ from frappe.utils import now
 
 ROLE = "Suite User"
 
-# Non-virtual Mail/Calendar doctypes whose access moved to the owner-scoped "Suite User"
-# role via Frappe's `if_owner`. `if_owner` keys off the standard `owner` field, so existing
-# records must have `owner` aligned with their `user` field (see `suite.utils.permissions`).
 OWNER_SCOPED_DOCTYPES = (
     "Mail Exchange",
     "Mail Queue",

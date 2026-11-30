@@ -27,7 +27,6 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/TextInput')),
 }))
 
-// My files holds Projects and Archive. Projects holds Launch, where the report is, and Launch holds Assets.
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const net = vi.hoisted(() => {
@@ -82,7 +81,6 @@ const net = vi.hoisted(() => {
       { ...folder('brief', 'Brief.pdf', 'launch', []), kind: 'file', mime: 'application/pdf' },
     ],
   ])
-  // What moving into each folder gives: Archive is shared with the Design group.
   const previews = new Map<string, NodeMovePreviewOutput>([
     [
       'archive',
@@ -96,7 +94,6 @@ const net = vi.hoisted(() => {
   ])
   const json = (data: unknown, status = 200) =>
     new Response(JSON.stringify(status === 200 ? { data } : data), { status })
-  /** The folders the picker created, in order. */
   const created: Array<{ kind: string; parent_node: string; title: string }> = []
   globalThis.fetch = async (url: RequestInfo | URL, init?: RequestInit) => {
     const { pathname, searchParams } = new URL(String(url), 'http://drive.test')
@@ -227,7 +224,6 @@ describe('Folder picker', () => {
     }
   }
 
-  /** The folder the picker shows, by the label of its folder list. */
   function shownFolder(): string | undefined {
     return document
       .querySelector('ul[aria-label^="Folders in "]')
@@ -401,7 +397,6 @@ describe('Moving into a folder that widens access', () => {
 describe('move access change', () => {
   const person = { id: 'theo@example.com', full_name: 'Theo Park', user_image: null }
 
-  /** The change for moving one item per answer, with the server giving that answer for its item. */
   function moveAccessChange(answers: NodeMovePreviewOutput[], workspace: string) {
     const items = answers.map((answer, index) => {
       net.previews.set(`item-${index}>target`, answer)
@@ -515,7 +510,6 @@ describe('New folder in the picker', () => {
     name.dispatchEvent(new Event('input'))
     name.form?.requestSubmit()
 
-    // Launch is where the report is already, so Move here turns on only in the new folder.
     const moveHere = await vi.waitFor(() => {
       const found = [...document.querySelectorAll('button')].find(
         (candidate) => candidate.textContent?.trim() === 'Move here' && !candidate.disabled,

@@ -3,22 +3,18 @@ import type { DocumentSession } from '@/apps/drive'
 
 const MANAGE = 50
 
-/** An image a version shows that the file no longer has. */
 export interface MissingImage {
   id: string
   name: string
   isBinned: boolean
-  /** Whether this person may take it out of the bin; only a binned image can be */
   canRestore: boolean
 }
 
-/** An image a version shows, by its media node id, with its alt text. */
 export interface VersionImage {
   id: string
   alt: string
 }
 
-/** The version's images that are in the bin or deleted, and whether this person may bring each back. */
 export async function missingImages(
   session: DocumentSession,
   images: VersionImage[],
@@ -50,7 +46,6 @@ async function imageState(
       return null
     }
 
-    // Only a trash root comes out alone, and the weekly sweep bins as an admin, so MANAGE is the rule
     const canRestore = node.trash_root === node.name && (node.access?.role ?? 0) >= MANAGE
     return { id: image.id, name: node.title, isBinned: true, canRestore }
   } catch (error) {
@@ -67,7 +62,6 @@ async function imageState(
   }
 }
 
-/** Takes the images out of the bin; one that can't come out stays and shows broken. */
 export async function restoreImages(
   session: DocumentSession,
   images: MissingImage[],
@@ -82,11 +76,9 @@ export async function restoreImages(
     { nodes, patch: { state: 'Active' } },
     { context: session.credentials.context },
   )
-  // The preview marked them refused, and the session reads its media together
   await session.media(nodes[0]).refresh()
 }
 
-/** What the restore dialog says about the version's missing images. */
 export function imagesNotice(images: MissingImage[]): string {
   const back = images.flatMap((image) => (image.canRestore ? [nameOf(image)] : []))
   const broken = images.flatMap((image) => (!image.canRestore ? [brokenName(image)] : []))

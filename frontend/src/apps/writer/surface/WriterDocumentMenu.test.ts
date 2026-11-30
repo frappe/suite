@@ -15,8 +15,6 @@ interface MenuEntry {
   submenu?: MenuEntry[]
 }
 
-// The menu's own rendering is frappe-ui's. This stand-in lists every item a
-// person could reach, submenus included.
 vi.mock('frappe-ui', () => {
   function items(entries: MenuEntry[]): MenuEntry[] {
     const reachable = entries.flatMap((entry) => [
@@ -59,7 +57,6 @@ vi.mock('@/platform/feedback', () => ({
 
 const canStar = ref(true)
 const setStarred = vi.fn(async () => {})
-// A document shared with someone who views it, in a folder they cannot see
 const session = fromPartial<DocumentSession>({
   nodeId: 'doc-1',
   title: ref('Plan'),
@@ -114,7 +111,6 @@ function mountMenu(
   return [...host.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)
 }
 
-// The menu's button, here disabled for want of an editor, takes focus as reka gives it back
 function focusMenuButton() {
   host!.querySelector('button')!.dispatchEvent(new FocusEvent('focus'))
 }
@@ -124,7 +120,6 @@ function pick(label: string) {
   items.find((item) => item.textContent === label)!.click()
 }
 
-// Picks Save version, and the menu closes, handing focus back to its button
 function pickSaveVersion() {
   pick('Save version')
   focusMenuButton()
@@ -180,7 +175,6 @@ describe('Writer document menu', () => {
     ])
   })
 
-  // The editor prints the open tab with the saved header and footer, as Cmd+P does
   it('prints the document from the menu', () => {
     const print = vi.fn()
     emitter.on('print-file', print)

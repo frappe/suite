@@ -6,7 +6,6 @@ import frappe
 
 from suite.drive._core.nodes import child_path
 
-# One range of the `node_subtree` index for each folder: every node under it.
 FOLDER_SIZE_SQL = """
 SELECT %(folder_{index})s AS folder, COALESCE(SUM(size), 0) AS size
 FROM `tabDrive Node`

@@ -1,4 +1,3 @@
-<!-- A read-only value with a copy button, for connection details. -->
 <template>
   <div class="flex flex-col gap-1.5">
     <label :for="id" class="block text-sm text-ink-gray-6">{{ label }}</label>

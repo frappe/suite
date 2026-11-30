@@ -9,8 +9,6 @@ const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehor
 
 const calls = vi.hoisted(() => ({ sheets: fromPartial<string[]>([]) }))
 
-// Unit tests alias frappe-ui to a stub; the island lands on the body, as it does without the app's
-// overlay layer.
 vi.mock('frappe-ui', async (original) => {
   const { defineComponent, h } = await import('vue')
   return {

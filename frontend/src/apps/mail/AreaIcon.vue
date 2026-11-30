@@ -1,4 +1,3 @@
-<!-- Mail's area icon: an envelope, with its flap as a second layer. -->
 <template>
   <DuotoneIcon>
     <rect data-tone="tint" x="3" y="5" width="18" height="14" rx="2.5" />

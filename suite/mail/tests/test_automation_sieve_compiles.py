@@ -105,5 +105,4 @@ class TestAutomationSieveCompiles(IntegrationTestCase):
         self.assertIsNone(self.validate(script), script)
 
     def test_a_script_missing_a_require_does_not(self):
-        # Keeps the check above honest: `:flags` needs the `imap4flags` extension declared.
         self.assertIsNotNone(self.validate('require ["fileinto"];\nkeep :flags "unscreened";\n'))

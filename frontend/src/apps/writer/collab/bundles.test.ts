@@ -7,9 +7,6 @@ import path from 'node:path'
 import { fromPartial } from '@total-typescript/shoehorn'
 import { afterAll, describe, expect, it } from 'vitest'
 
-// The server's Node children, built fresh and run as the server runs them
-// (suite/content/checker.py `node_command`): allowed to read only themselves, so a
-// bundle that splits into chunks or reaches for browser UI fails here first.
 const APP_ROOT = path.resolve(__dirname, '../../../../..')
 const VITE = path.join(
   path.dirname(createRequire(import.meta.url).resolve('vite/package.json')),
@@ -46,7 +43,6 @@ function build(mode: 'checker' | 'converter') {
   return outDir
 }
 
-// checker.py `framed`: each part after its length in 4 little-endian bytes
 function framed(parts: Uint8Array[]) {
   return Buffer.concat(
     parts.flatMap((part) => {

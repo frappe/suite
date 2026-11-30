@@ -12,7 +12,6 @@ import { addElement, addSlide, ELEMENT_KEYS, elementText, ROOT, SLIDE_KEYS } fro
 
 vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' }))
 
-// The bytes are compared whole, so every id they hold must come out the same each run
 vi.mock('@/platform/random-id', () => {
   let made = 0
 
@@ -32,10 +31,8 @@ interface Features {
   marks: string[]
 }
 
-// The server refuses a row naming anything this file does not declare at or below the row's schema
 const FEATURES_PATH = resolve(__dirname, '../../../../../suite/slides/content/schema.json')
 const declared = fromPartial<Features>(JSON.parse(readFileSync(FEATURES_PATH, 'utf8')))
-// Python reads these bytes back and pushes them through the layer's own admission
 const FIXTURE_PATH = resolve(__dirname, '../../../../../suite/slides/content/tests/deck_state.b64')
 
 const FRAME = { left: 10, top: 10, width: 100, height: 50 }
@@ -126,7 +123,6 @@ function writeBody(doc: Y.Doc, elementId: string, body: Record<string, unknown>)
   prosemirrorToYXmlFragment(node, elementText(doc, elementId)!)
 }
 
-// One of every element type, holding every field the deck keeps and every name the editor can write
 function fullDeck() {
   const doc = new Y.Doc()
   doc.clientID = 7
@@ -239,7 +235,6 @@ describe('slides collab features', () => {
 
   it('lists the names the server takes as elements and as marks', () => {
     const schema = getSchema(extensions)
-    // The binding makes no element for the document or for text
     const nodes = Object.keys(schema.nodes).filter((name) => name !== 'doc' && name !== 'text')
     expect(declared.nodes).toEqual(nodes.sort())
     expect(declared.marks).toEqual(Object.keys(schema.marks).sort())
@@ -257,7 +252,6 @@ describe('slides collab features', () => {
     expect(Math.max(...versions)).toBeLessThanOrEqual(declared.schema)
   })
 
-  // Run with -u to refresh the bytes, and test_registration.py then proves the server takes them
   it('carries the bytes the deck writes today to the server tests', async () => {
     const state = Y.encodeStateAsUpdate(fullDeck())
     await expect(Buffer.from(state).toString('base64')).toMatchFileSnapshot(FIXTURE_PATH)

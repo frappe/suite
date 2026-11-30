@@ -22,7 +22,6 @@ const router = useRouter()
 const store = userStore()
 const { recentSearches, forgetSearch, clearRecentSearches } = useRecentMailSearches()
 
-// As it ran, but for a folder from another account: a folder's id names one account's folder.
 const runAgain = (recent: MailRecentSearch) => {
   const { inMailbox, ...query } = recent.filters
   if (inMailbox && recent.account === store.accountId) query.inMailbox = inMailbox

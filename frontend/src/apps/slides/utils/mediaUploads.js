@@ -11,17 +11,12 @@ import { MEDIA_PROXY_PATH, SLIDES_MEDIA_PARAM } from './slidesRequests'
 
 export const fileUploadHandler = new FileUploadHandler()
 
-// Stores the file as a Drive media node below the deck and answers its node id as
-// `file_url` (§10.7). Drive signs that node's url for every reader of the deck,
-// a public-link guest included; a `/private/files/` url only opens for signed-in readers.
 export const MEDIA_UPLOAD_ENDPOINT = '/api/method/suite.slides.api.media.add'
 
-// these users read a file straight from /private/files; everyone else goes through the proxy
 export function isMediaOwner(owner, user) {
   return !!user && (owner === user || user === 'Administrator')
 }
 
-// Pass targetElement to swap that element's media instead of adding a new element.
 const performPostUploadActions = async (
   fileDoc,
   fileType,
@@ -114,14 +109,10 @@ export const handleUploadedMedia = (files, targetElement) => {
 export const getAttachmentUrl = (fileUrl, sourcePresentation) => {
   if (!fileUrl) return ''
 
-  // if starts with data: or /assets return as it is
   if (fileUrl.startsWith('data:') || fileUrl.startsWith('/assets')) return fileUrl
 
-  // a bare node id names one of the deck's media nodes (spec §14.7, what Build
-  // writes for a migrated deck); Drive signs its url through the deck session
   if (isMediaNodeId(fileUrl)) return mediaNodeUrl(fileUrl)
 
-  // if it starts with /files add /private prefix
   if (fileUrl.startsWith('/files')) fileUrl = `/private${fileUrl}`
 
   if (fileUrl.startsWith('/private')) {
@@ -130,11 +121,7 @@ export const getAttachmentUrl = (fileUrl, sourcePresentation) => {
     const user = useSession().user.value?.id
 
     if (isMediaOwner(owner, user)) {
-      // a duplicate borrows its source's thumbnail url, so the proxy can't serve it
       if (sourcePresentation) return fileUrl
-      // Tag the request so the slides service worker can cache it without
-      // touching other apps' /private/files/ traffic (Drive, Mail, ...).
-      // Non-owner media already goes through the slides-namespaced proxy below.
       return `${fileUrl}${fileUrl.includes('?') ? '&' : '?'}${SLIDES_MEDIA_PARAM}=1`
     }
     if (!name) return fileUrl
@@ -144,8 +131,6 @@ export const getAttachmentUrl = (fileUrl, sourcePresentation) => {
   return fileUrl
 }
 
-// The file name a media reference shows in the panel. A media node's signed url ends
-// in its name (`/private/files/<blob>/<name>?…`); a legacy url ends in its own.
 export const mediaFileName = (src) => {
   if (!src) return ''
   const url = isMediaNodeId(src) ? mediaNodeUrl(src) : src
@@ -153,7 +138,6 @@ export const mediaFileName = (src) => {
   try {
     return decodeURIComponent(name)
   } catch {
-    // a legacy name like `100%.png` was never encoded
     return name
   }
 }

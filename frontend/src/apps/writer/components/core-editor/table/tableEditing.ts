@@ -9,14 +9,9 @@ const INSERT = {
   column: { before: 'addColumnBefore', after: 'addColumnAfter' },
 } as const
 
-/**
- * The table controls' edits to one table, found through the position of one of its cells. Every
- * edit is one ProseMirror transaction, so it syncs through Yjs and undoes in one step.
- */
 export class TableEditing {
   constructor(
     private readonly editor: Editor,
-    /** The position of a cell in the table */
     private readonly cell: number,
   ) {}
 
@@ -24,13 +19,11 @@ export class TableEditing {
     return TableShape.at(this.editor.state.doc, this.cell)
   }
 
-  /** Selects a line without focusing the editor, which would close a menu opening beside it */
   selectLine(axis: Axis, index: number) {
     const { tr } = this.editor.state
     if (selectLine(tr, this.cell, axis, index)) this.editor.view.dispatch(tr)
   }
 
-  /** Inserts a line beside line `index` and puts the caret in it, so typing fills the new line */
   insertLine(axis: Axis, index: number, side: 'before' | 'after') {
     this.run((chain) => {
       const inserted = this.caretIn(chain, axis, index)[INSERT[axis][side]]()
@@ -72,7 +65,6 @@ export class TableEditing {
     if (shape) this.clearCells(shape.lineCells(axis, index))
   }
 
-  /** Empties the selected cells, or the caret's cell */
   clearSelection() {
     const { selection } = this.editor.state
     const cells: number[] = []
@@ -81,7 +73,6 @@ export class TableEditing {
     this.clearCells(cells)
   }
 
-  /** Deletes a line and puts the caret in the line that takes its place, in the same row or column */
   deleteLine(axis: Axis, index: number) {
     const shape = this.shape
     if (!shape) return
@@ -101,7 +92,6 @@ export class TableEditing {
     })
   }
 
-  /** Colours a line's cells, or with no line the selected cells; null takes the colour off */
   setBackground(name: string | null, line?: { axis: Axis; index: number }) {
     this.run((chain) => {
       const at = line
@@ -115,7 +105,6 @@ export class TableEditing {
     this.run((chain) => this.caretIn(chain, 'row', 0).toggleHeaderRow())
   }
 
-  /** Focuses the editor with the caret at the end of the cell */
   focusCell() {
     this.run((chain) =>
       chain.command(({ tr }) => {
@@ -152,7 +141,6 @@ export class TableEditing {
     )
   }
 
-  /** Puts the caret in the first cell of a line, which table commands act from */
   private caretIn(chain: ChainedCommands, axis: Axis, index: number) {
     return chain.command(({ tr }) => {
       const shape = TableShape.at(tr.doc, this.cell)

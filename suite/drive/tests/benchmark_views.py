@@ -120,8 +120,6 @@ WHERE `root` = %(root)s
             "writes": _measure_writes(iterations),
         }
     finally:
-        # Frappe treats every DROP as a possible implicit commit after DML, while
-        # MariaDB's DROP TEMPORARY TABLE neither commits nor touches persistent schema.
         frappe.db._cursor.execute(f"DROP TEMPORARY TABLE IF EXISTS `{TEMP_TABLE}`")
         frappe.db._cursor.execute(f"DROP TEMPORARY TABLE IF EXISTS `{TEMP_GRANT_TABLE}`")
 
@@ -281,8 +279,6 @@ def _populate_grants() -> int:
     for index, root in enumerate(ROOTS):
         add(f"bgroot{index:04d}", root, "benchmark@example.com", 10)
 
-    # Sparse direct and group grants in the measured windows exercise DENY and
-    # direct-over-group precedence without making every child grant-heavy.
     for index in range(0, 120, 9):
         add(
             f"bgtarget{index:04d}",

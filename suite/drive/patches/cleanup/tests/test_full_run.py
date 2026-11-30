@@ -76,8 +76,6 @@ def _full_environment(tmp_path, *, accept_skips=False):
             },
         },
     )
-    # Build deleted the governed `DocShare` rows, so Cleanup only verifies
-    # they are gone. A site that still had one never ran that Build.
     content = FakeContent(docshares=(), sheets_with_comments=3)
     thumbnails = FakeThumbnails(existing={"a", "trash", "unrelated-home-file"})
     return cleanup_environment(
@@ -103,45 +101,29 @@ class TestFullOrderedRun(unittest.TestCase):
         results = run_cleanup(env)
         self.assertTrue(all(phase["completed"] for phase in results.values()))
 
-        # Step 1: every Drive-owned/root/Removed row is gone; the unrelated
-        # Home attachment plan was never even part of this fixture's rows.
         self.assertEqual(set(env.files.rows), set())
 
-        # Step 2/3: the named custom fields, property setters, and step-3
-        # doctypes are gone.
         self.assertEqual(env.schema.custom_fields, set())
         self.assertEqual(env.schema.property_setters, set())
         for doctype in RETAINED_DOCTYPES_STEP_3:
             self.assertNotIn(doctype, env.schema.doctypes)
         self.assertEqual(env.schema.columns["Drive Notification"], {"activity", "to_user", "read"})
 
-        # Step 4: history doctypes gone, no governed share left,
-        # sheet comments stripped
         for doctype in RETAINED_DOCTYPES_STEP_4:
             self.assertNotIn(doctype, env.schema.doctypes)
         self.assertEqual(env.schema.doctypes, set())
         self.assertEqual(env.content.docshares, frozenset())
         self.assertEqual(env.content.sheets_with_comments, 0)
 
-        # Step 5: title/trashed/settings columns gone, all ten §3.13 fields
-        # among them; unrelated columns on the same doctypes survive.
         self.assertEqual(env.schema.columns["Presentation"], {"body"})
         self.assertEqual(env.schema.columns["Sheet"], {"sheets_data"})
         self.assertEqual(env.schema.columns["Drive Settings"], {"webdav_enabled"})
         self.assertEqual(env.schema.columns["Drive Storage Reservation"], {"reserved_bytes"})
-        # All ten §3.13 fields drop as `tabSingles` rows, never as DDL against
-        # a table a Single doctype does not have.
         self.assertEqual(env.schema.singles["Drive Disk Settings"], set())
         self.assertNotIn("Drive Disk Settings", env.schema.columns)
 
-        # Step 7: only the Drive-owned sidecars (`a`, the Removed `trash`
-        # row) are gone; a Home attachment's sidecar was never touched.
         self.assertEqual(env.thumbnails.existing, {"unrelated-home-file"})
 
-        # The persisted census/settings snapshot step 7 and the manual
-        # legacy-object delete read from is still there afterwards, for
-        # inspection or a later resume no-op, and so is the backup the
-        # operator named.
         self.assertEqual(set(env.state.get_census()), {"Drive", "Users", "a", "trash"})
         self.assertFalse(env.state.get_settings_snapshot()["enabled"])
         self.assertEqual(env.state.get_backup(), "s3://backups/2026-09-09")
@@ -156,14 +138,11 @@ class TestFullOrderedRun(unittest.TestCase):
         results = run_cleanup(env)
 
         self.assertTrue(all(phase["completed"] for phase in results.values()))
-        # The sidecar store was handed the snapshot, not a live read: step 5
-        # already dropped the fields the live read would need.
         last_call = env.thumbnails.delete_calls[-1]
         self.assertTrue(last_call[1]["enabled"])
         self.assertEqual(last_call[1]["root_folder"], "team")
         self.assertEqual(env.thumbnails.existing, {"a", "trash", "unrelated-home-file"})
         self.assertEqual(results["thumbnails"]["sidecars_deleted"], 0)
-        # The snapshot the manual delete reads `root_folder` from survives.
         self.assertEqual(env.state.get_settings_snapshot()["root_folder"], "team")
 
     def test_rows_build_was_allowed_to_skip_do_not_stop_cleanup(self):

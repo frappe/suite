@@ -25,8 +25,6 @@ vi.mock('@/api', async () => {
       fakeMutation((input) => state.save(reference.id, input), state.failureToast, options),
   }
 })
-// Plain stand-ins: a field is a native input named by its label, with what is wrong with it said
-// under it, and the dialog's own buttons follow what is in it
 vi.mock('frappe-ui', () => ({
   Dialog: defineComponent({
     props: {
@@ -58,7 +56,6 @@ vi.mock('frappe-ui', () => ({
     },
     emits: ['update:modelValue'],
     setup(props, { emit }) {
-      // A tick box hands back that it was ticked, and any other field what was typed
       function field() {
         if (props.type === 'checkbox') {
           return h('input', {
@@ -86,7 +83,6 @@ let root: HTMLElement
 const show = ref(false)
 const edited = shallowRef<CalendarRow>()
 const askedToDelete = vi.fn()
-/** Opens the form: for a new calendar, as New on the Calendars page does, or to edit `calendar`. */
 async function open(calendar?: CalendarRow) {
   edited.value = calendar
   show.value = true
@@ -130,7 +126,6 @@ beforeEach(async () => {
 })
 afterEach(() => app.unmount())
 
-/** What is said under the Name field, when something is. */
 function underName() {
   const said = root.querySelector('input[aria-label="Name"]')?.nextElementSibling
   if (said?.getAttribute('role') !== 'alert') {
@@ -144,7 +139,6 @@ function buttons() {
   return Array.from(root.querySelectorAll('button'))
 }
 
-/** Shuts the form, then opens it to edit `calendar`, or for a new one. */
 async function reopen(calendar?: CalendarRow) {
   show.value = false
   await nextTick()

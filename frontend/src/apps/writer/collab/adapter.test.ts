@@ -30,7 +30,6 @@ function element(name: string, text: string) {
   return node
 }
 
-// A room whose body holds `blocks`
 function roomWith(...blocks: yjs.XmlElement[]) {
   const doc = new yjs.Doc()
   doc.getXmlFragment(BODY_FIELD).insert(0, blocks)
@@ -52,7 +51,6 @@ function openEditor(room: CollabRoom, onFrozen: () => void) {
   return editor
 }
 
-// The editor Writer opens, so a node that absorbs unknown blocks would show here
 function openWriter(room: CollabRoom, onFrozen: () => void) {
   const host = document.createElement('div')
   document.body.append(host)

@@ -1,4 +1,3 @@
-<!-- Shows stored usage and reservations separately, with storage-only remediation beside the breakdown. -->
 <script setup lang="ts">
 import { Alert } from 'frappe-ui'
 import { computed } from 'vue'
@@ -31,8 +30,6 @@ const segments = computed(() => [
 const knownCharge = computed(() =>
   segments.value.reduce((total, segment) => total + (segment.value ?? 0), 0),
 )
-// Scale over-limit and uncapped sites to their actual charge so no segment
-// disappears. An unknown Mail value stays unknown in the legend and total.
 const scale = computed(() => Math.max(props.report.allowance_bytes ?? 0, knownCharge.value, 1))
 const summary = computed(() => {
   const report = props.report
@@ -90,7 +87,6 @@ const alerts = computed(() => {
     class="space-y-4 rounded-5 border border-outline-gray-2 p-4 sm:p-5"
     :aria-label="__('Site storage')"
   >
-    <!-- The total heads the card; the bar and legend below say where it goes. -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p v-if="summary" class="text-xl font-semibold tabular-nums tracking-tight text-ink-gray-9">
         {{ summary }}

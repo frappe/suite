@@ -22,7 +22,6 @@ class CacheMessages(unittest.TestCase):
         """Cache `messages`; returns the store, index, error log and rebuild, all mocked."""
 
         store = mock.Mock()
-        # Whatever the store reports as new is what the batch is judged by.
         store.set_many.return_value = set(messages) if new_ids is None else new_ids
         store.get_many.return_value = {}
         store.delete_many.side_effect = rollback_error
@@ -52,7 +51,6 @@ class CacheMessages(unittest.TestCase):
         self.assertEqual(addresses, [{"name": "Jane Doe", "email": "jane@example.com"}])
 
     def test_a_message_the_cache_already_held_is_not_indexed_again(self):
-        # The re-cache a flag change causes: harmless to index again, but a needless index write.
         _store, index, _log, _rebuild = self.cache(
             {"m1": self.message("m1", "jane@example.com")}, new_ids=set()
         )
@@ -75,8 +73,6 @@ class CacheMessages(unittest.TestCase):
         _store.delete_many.assert_not_called()
 
     def test_a_message_that_failed_to_index_is_uncached(self):
-        # Being cached is what marks a message indexed. Left cached, it would never be offered as
-        # new again and jane@example.com would be missing from suggestions until a manual rebuild.
         store, _index, log_error, _rebuild = self.cache(
             {"m1": self.message("m1", "jane@example.com")}, index_error=RuntimeError("index is down")
         )
@@ -94,7 +90,6 @@ class CacheMessages(unittest.TestCase):
         store.delete_many.assert_called_once_with(Entity.EMAIL, keys=["m2"])
 
     def test_indexing_failure_never_reaches_the_caller(self):
-        # Caching is the caller's business; a search index that is down is not their problem.
         _store, _index, log_error, _rebuild = self.cache(
             {"m1": self.message("m1", "jane@example.com")}, index_error=RuntimeError("boom")
         )
@@ -102,20 +97,15 @@ class CacheMessages(unittest.TestCase):
         log_error.assert_called_once()
 
     def test_a_rollback_that_fails_is_swallowed_too(self):
-        # Same reason: whatever the store does here, caching must not raise at the caller.
         _store, _index, log_error, _rebuild = self.cache(
             {"m1": self.message("m1", "jane@example.com")},
             index_error=RuntimeError("boom"),
             rollback_error=RuntimeError("store is down"),
         )
 
-        # Both failures are on the record: the index write, and the uncaching meant to undo it.
         self.assertEqual(log_error.call_count, 2)
 
     def test_a_rollback_that_fails_hands_the_account_to_a_rebuild(self):
-        # Nothing local can fix this one: the message stays cached, so it will never be offered as
-        # new again, and its addresses would go unindexed until someone noticed. A rebuild
-        # reconciles the whole index against the cache, and dedupes per account.
         _store, _index, _log, rebuild = self.cache(
             {"m1": self.message("m1", "jane@example.com")},
             index_error=RuntimeError("boom"),
@@ -125,7 +115,6 @@ class CacheMessages(unittest.TestCase):
         rebuild.assert_called_once_with("account")
 
     def test_a_rollback_that_works_needs_no_rebuild(self):
-        # The next fetch retries this one on its own; a rebuild would be a lot of work for nothing.
         _store, _index, _log, rebuild = self.cache(
             {"m1": self.message("m1", "jane@example.com")}, index_error=RuntimeError("boom")
         )
@@ -133,7 +122,6 @@ class CacheMessages(unittest.TestCase):
         rebuild.assert_not_called()
 
     def test_a_rebuild_that_cannot_be_queued_still_does_not_reach_the_caller(self):
-        # Redis down on top of the rest. The failures are logged; caching does not raise.
         store = mock.Mock()
         store.set_many.return_value = {"m1"}
         store.get_many.return_value = {}
@@ -174,7 +162,7 @@ class MessageAddresses(unittest.TestCase):
         return mail_message._message_addresses([message], {"me@example.com"})
 
     def test_recipients_of_sent_mail_carry_when_it_was_sent(self):
-        sent_at = 1792490400  # 2026-10-20T10:00:00Z
+        sent_at = 1792490400
         self.assertEqual(
             self.addresses(self.message("Me@Example.com")),
             [
@@ -230,18 +218,12 @@ class RollbackAgainstAConcurrentUpdate(unittest.TestCase):
             mail_message._cache_messages("account", {"m1": message})
 
     def test_the_newer_copy_is_dropped_along_with_the_rest(self):
-        # Deliberate, and the reason is the other request: it found the id already cached, so it
-        # skipped indexing on the same grounds this one did. Keeping its copy would leave the
-        # message cached with no one left to index it, and nothing brings it back through here
-        # except a cache miss — so the addresses on it would never be indexed at all. The copy is a
-        # mirror of the server, so dropping it costs a re-fetch; keeping it would cost the index.
         message = {"id": "m1", "from_name": "Jane Doe", "from_email": "jane@example.com"}
         self.cache_with_a_competing_write_during_indexing(message, {**message, "seen": 1})
 
         self.assertFalse(self.store.exists(Entity.EMAIL, "m1"))
 
     def test_the_next_fetch_of_it_is_new_again(self):
-        # Which is what makes the drop recoverable: the retry indexes the addresses that were lost.
         message = {"id": "m1", "from_name": "Jane Doe", "from_email": "jane@example.com"}
         self.cache_with_a_competing_write_during_indexing(message, {**message, "seen": 1})
 

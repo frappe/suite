@@ -81,42 +81,28 @@ from suite.drive.patches.build.legacy import KEY_SHAPES, S3_URL_PREFIX, key_shap
 from suite.drive.patches.build.legacy_bytes import LOCAL_PREFIXES, handled_prefixes, names_no_bytes
 from suite.drive.patches.build.ports import REMOVED
 
-# Objects headed per key shape. Enough to catch a layout the bucket no longer
-# serves; few enough that a check against a 150 GB bucket finishes in seconds.
 SAMPLE_PER_SHAPE = 25
 
-# How many unreachable rows and empty-path rows are printed. The counts
-# above them stay exact.
 ROWS_LISTED = 20
 
 GO = "GO"
 NO_GO = "NO-GO"
 
-# Site config key naming the operator's list of accepted known defects.
 ACCEPTED_DEFECTS_CONFIG_KEY = "drive_preflight_accepted_defects"
 
-# What can be wrong with one legacy object.
 MISSING = "missing"
 SIZE_DIFFERS = "size_differs"
 NO_OBJECT_PATH = "no_object_path"
 DEFECT_KINDS = (MISSING, SIZE_DIFFERS, NO_OBJECT_PATH)
 
-# What a defect means for the verdict.
 BLOCKING = "blocking"
 ACCEPTED = "accepted"
 NOT_MIGRATED = "not_migrated"
 
 MIB = 1024**2
 
-# Build inserts rows larger than MariaDB's default packet limit, Writer bodies
-# among them, and the server refuses a statement past it. The rehearsals ran
-# with this limit (`rehearsal-runbook.md`, step 12).
 PACKET_MIN = 64 * MIB
 
-# The oldest Node the document converter runs on once the migration is done.
-# The same floor as `NODE_MIN` in the content layer's converter (`convert.py`),
-# repeated because Drive may not import the content layer
-# (`suite/tests/test_architecture.py`).
 NODE_MIN = (22, 13)
 
 
@@ -139,8 +125,6 @@ class DiskSettings:
 
         from suite.drive.patches.build.ports import legacy_single_value
 
-        # Plain `tabSingles` reads, as `LegacyS3Config.for_site` does: the
-        # meta no longer declares these fields.
         return cls(
             root_folder=legacy_single_value("Drive Disk Settings", "root_folder") or "",
             flat=bool(cint(legacy_single_value("Drive Disk Settings", "flat"))),
@@ -161,8 +145,6 @@ class ServerFacts:
 
     @classmethod
     def for_site(cls) -> ServerFacts:
-        # The global value: the migrate opens its own connection, which
-        # takes the global value at connect time.
         [[packet]] = frappe.db.sql("SELECT @@global.max_allowed_packet")
         return cls(
             max_allowed_packet=int(packet) if packet is not None else None, node_version=_node_version()
@@ -260,9 +242,6 @@ class BloblessRows:
     no_bytes: int = 0
     unreachable: int = 0
     unreachable_rows: list[tuple[str, str]] = field(default_factory=list)
-    # S3 rows whose fetch URL decodes to an empty key. Build records each as
-    # missing bytes (`s3_copy._copy_one`); each is also a `no_object_path`
-    # defect.
     empty_path: int = 0
 
 
@@ -276,7 +255,6 @@ class PreflightReport:
     blobless: BloblessRows
     sample_size: int | None
     defects: list[Defect] = field(default_factory=list)
-    # Entries of the accepted list that no examined object matches.
     stale: list[AcceptedDefect] = field(default_factory=list)
     accepted_list: str = ""
 
@@ -450,7 +428,6 @@ def preflight(
     shapes, examined = _sample_shapes(env, by_shape, sample_size, listed, checks, headable=checks[0].ok)
     defects = [_defect(row, size, accepted) for row, size in examined + empty_paths]
     found = [defect for defect in defects if defect is not None]
-    # Only a pass that headed every listed row can say an entry is stale.
     headed = all(check.ok for check in checks if check.name == SAMPLE_CHECK)
     seen = {(defect.file, defect.key, defect.kind) for defect in found}
     stale = [entry for identity, entry in accepted.items() if identity not in seen] if headed else []
@@ -477,8 +454,6 @@ def check(every_object: bool = False) -> None:
     try:
         env = BuildEnvironment.for_site()
     except BuildGateError as refusal:
-        # `for_site` refuses a site below the upgrade floor before it wires
-        # a port, so there is no environment to check further.
         print(f"Drive Build preflight: {NO_GO}\n\n  [FAILED] upgrade floor\n         {refusal}")
         return
     if not legacy_schema_present():
@@ -542,7 +517,6 @@ def load_accepted_defects(path: Path) -> list[AcceptedDefect]:
     return entries
 
 
-# Printed by both read-only commands when the rows they read no longer exist.
 MIGRATED_ALREADY = (
     "  [FAILED] legacy schema\n"
     "         `tabFile` has no `mime_type` column or `tabDrive Permission` is gone: this site has\n"
@@ -578,7 +552,7 @@ def _gate_check(env) -> Check:
         check_gate(env)
     except BuildGateError as refusal:
         return Check(name, False, str(refusal))
-    except Exception as error:  # a diagnostic tool reports, it does not crash
+    except Exception as error:
         return Check(name, False, f"{type(error).__name__}: {error}")
     return Check(name, True)
 
@@ -668,7 +642,6 @@ def _classify_blobless_rows(env, root_folder: str, batch_size: int):
     after = ""
     previous_page = None
     while True:
-        # An empty prefix tuple matches every blobless non-folder row.
         page = env.files.rows_outside((), after, batch_size)
         if not page:
             break
@@ -739,7 +712,7 @@ def _sample_shapes(env, by_shape: dict, sample_size: int | None, listed: set[str
             for candidate in rows:
                 if candidate.name in listed and candidate.name not in picked:
                     examined.append((candidate, head(candidate)))
-    except Exception as error:  # a diagnostic tool reports, it does not crash
+    except Exception as error:
         checks.append(Check(SAMPLE_CHECK, False, f"HEAD raised {type(error).__name__}: {error}"))
     return shapes, examined
 
@@ -749,7 +722,6 @@ def _defect_kind(candidate: _Candidate, size: int | None) -> str | None:
         return NO_OBJECT_PATH
     if size is None:
         return MISSING
-    # A row with no recorded size has nothing to be measured against.
     if candidate.file_size is not None and int(candidate.file_size) != size:
         return SIZE_DIFFERS
     return None

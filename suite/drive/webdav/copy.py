@@ -52,9 +52,6 @@ def handle(ctx: DavContext) -> Response:
     overwrote = _clear_destination(ctx, destination, source)
 
     if source.is_collection and depth == "0":
-        # a shallow collection copy is a create; §8.9's primitive has no
-        # members-excluded form, and inventing one would put a second copy
-        # rule beside the one every other caller uses
         created = node_core.create_folder(ctx.principals, dest_parent.name, dest_name)
         deadprops.copy_props(row.name, created)
     else:
@@ -76,14 +73,9 @@ def _clear_destination(ctx: DavContext, destination: pathmap.ResolvedPath, sourc
         return False
     if target.name == source.node.name:
         raise Forbidden("Source and destination are the same resource.")
-    # §12.1: the read gate runs first. `require` raises DriveNotFound below
-    # READ, so a destination the caller cannot see answers 404 rather than
-    # being confirmed by the 412 or the 423 below.
     require(target, READ, ctx.principals)
     if not ctx.overwrite:
         raise PreconditionFailed("Destination exists and Overwrite is F.")
-    # §12.1 gives COPY no role on the destination beyond UPLOAD on its parent,
-    # but overwriting is destroying what is there, and DELETE needs EDIT
     require(target, EDIT, ctx.principals)
     locks.enforce(ctx, entity=target.name, check_descendants=destination.is_collection)
     node_core.update(ctx.principals, target.name, state="Trashed")

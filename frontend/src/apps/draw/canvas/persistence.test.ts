@@ -105,7 +105,6 @@ it('keeps newer text drafts when an older scene save is acknowledged', async () 
   expect(drafts[0]!.value.baseModified).toBe('saved')
 })
 
-/** Saves `edit` from a tab that reloads before the server's answer arrives. */
 async function reloadDuringSave(edit: typeof scene): Promise<string> {
   const empty = { rectangles: [], lines: [] }
   const first = await editor(empty)

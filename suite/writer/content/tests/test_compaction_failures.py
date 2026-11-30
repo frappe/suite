@@ -45,7 +45,6 @@ def compact_killed_after_writing(site: str, doc_id: str) -> NoReturn:
 
 class TestCompactionFailures(CompactionCase):
     def test_a_work_horse_killed_mid_compaction_leaves_every_row_and_commits_nothing(self):
-        # A crash, the worker's timeout kill and a memory abort all end the horse with a signal
         for kill_signal in (signal.SIGSEGV, signal.SIGKILL, signal.SIGABRT):
             with self.subTest(signal=kill_signal):
                 node = self.new_document()

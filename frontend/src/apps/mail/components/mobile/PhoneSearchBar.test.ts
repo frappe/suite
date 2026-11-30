@@ -7,7 +7,6 @@ import PhoneSearchRecents from '@/apps/mail/components/mobile/PhoneSearchRecents
 import dayjs from '@/apps/mail/utils/dayjs'
 import { translationPlugin } from '@/platform/translation'
 
-// A phone's search screen, on a router of its own: the route is the search the list below runs.
 vi.mock('@/apps/mail/stores/user', () => ({
   userStore: () => ({
     accountId: 'a',
@@ -31,9 +30,7 @@ vi.mock('@/platform/session', async (original) => {
   }
   return { ...(await original<object>()), useSession: () => session }
 })
-// A folder's icon is the Move to menu's, which needs the whole of a thread's actions.
 vi.mock('@/apps/mail/utils/useThreadActions', () => ({ folderIcon: () => null }))
-// The sheets and menus are frappe-ui's and the platform's; here each option is a button.
 vi.mock('@/platform/feedback/AdaptiveDropdown.vue', async () => {
   const { defineComponent, h } = await import('vue')
   type Option = { label: string; onClick: () => void }
@@ -53,7 +50,6 @@ vi.mock('@/platform/feedback/AdaptiveDropdown.vue', async () => {
     }),
   }
 })
-// The people sheet, open: someone picked from it, as a tap on a suggestion picks them.
 vi.mock('@/apps/mail/components/mobile/SearchPersonSheet.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
@@ -96,7 +92,6 @@ async function mountSearch(path: string, component: Component = PhoneSearchBar) 
     root.remove()
   }
   const query = () => router.currentRoute.value.query
-  // frappe-ui's Button says its label; the stub here carries it as an attribute.
   const buttons = (label: string) =>
     [...document.querySelectorAll('button')].filter(
       (b) => (b.getAttribute('label') ?? b.textContent?.trim()) === label,
@@ -151,7 +146,6 @@ describe("a phone's search screen", () => {
 
     const weekAgo = dayjs().subtract(7, 'day').format('YYYY-MM-DD')
     await vi.waitFor(() => expect(query()).toEqual({ text: 'invoice', before: weekAgo }))
-    // The chip, and the option it was picked from.
     await vi.waitFor(() => expect(buttons('Older than a week')).toHaveLength(2))
   })
 

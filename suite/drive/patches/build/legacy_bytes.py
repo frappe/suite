@@ -35,14 +35,7 @@ def prepare_legacy_bytes(env, *, batch_size: int = BUILD_BATCH_SIZE) -> StorageP
     prep = env.state.storage()
     prep.begin_run()
 
-    # The framework backfill is idempotent and links local bytes in place:
-    # it never rewrites `file_url` and never moves a file. It runs over the
-    # whole `File` table, so framework attachments outside the Drive trees
-    # get a blob too, and every one of them keeps working from the same
-    # path it was already served from.
     stats = env.storage.run_backfill(BACKFILL_BATCH_SIZE) or {}
-    # Cumulative: the backfill skips rows that already have a blob, so a
-    # second run links nothing and would otherwise report zero.
     prep.backfill_linked += stats.get("linked", 0)
     prep.backfill_blobs_created += stats.get("blobs_created", 0)
     for entry in unreadable_local_rows(stats):
@@ -86,9 +79,6 @@ def record_unreachable_rows(env, prep: StoragePreparation, *, batch_size: int = 
         rows = env.files.rows_outside(prefixes, after, batch_size)
         if not rows:
             return
-        # Nothing here links a row, so every row stays in the query and the
-        # keyset cursor is the only thing that ends the loop. A migration
-        # that hangs is worse than one that stops.
         if rows[0].name == previous_page:
             raise RuntimeError(f"the File cursor stalled at {rows[0].name!r}; refusing to loop")
         previous_page = rows[0].name
@@ -108,8 +98,6 @@ def record_unreachable_rows(env, prep: StoragePreparation, *, batch_size: int = 
             return
 
 
-# A File row pointing into the app bundle names a shipped asset, not stored
-# bytes, so there is nothing for Build to carry across.
 ASSET_PREFIX = "/assets/"
 
 

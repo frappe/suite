@@ -34,14 +34,6 @@ type Event =
 	| { type: "OPEN_AS_VIEWER" }
 	| { type: "PHONE" };
 
-/**
- * A drawing opened at /d/:node. Draw keeps its own header (`App.vue`) with the
- * tool rail and a save status; `DrawSurface.vue` adds the recovery banner and
- * the view-only row; `InfiniteCanvas.vue` holds the tool, the selection, the
- * property bar, zoom and history. Load and save are separate flags in
- * `canvas/persistence.ts` (`drawingLoading`, `loadError`, `saving`, `error`,
- * `conflict`), not one status.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "draw",
 	initial: "canvas",
@@ -160,7 +152,6 @@ const machine = setupFlow<Event>().createMachine({
 	},
 });
 
-/** The flowchart every path starts from, centred on the canvas's origin. */
 const FLOWCHART = {
 	rectangles: [
 		{ id: "rectangle-brief", x: -400, y: -5, width: 200, height: 110, rotation: 0, cornerRadius: 8, order: 1, label: "Brief" },
@@ -192,9 +183,7 @@ const FLOWCHART_OBJECTS = 6;
 const DOCUMENTS = /\/api\/suite\/draw\/documents\//;
 const LEO = demoUser("leo");
 
-/** Free canvas below the flowchart, in the 1440 × 900 viewport. */
 const FREE = { x: 460, y: 640 };
-/** The left border of the Brief rectangle; a click inside lands on its label. */
 const BRIEF_EDGE = { x: 321, y: 524 };
 
 const drawings = perScene<DriveNode>("draw: drawing");
@@ -255,7 +244,6 @@ async function drawStroke(page: Page): Promise<void> {
 	await page.mouse.up();
 }
 
-/** Keeps the pointer moving while the screenshot is taken, so the laser trail has not faded. */
 function keepPointing(page: Page): void {
 	void (async () => {
 		for (let step = 0; step < 40; step++) {
@@ -266,7 +254,6 @@ function keepPointing(page: Page): void {
 	})().catch(() => undefined);
 }
 
-/** Holds Draw's document writes while reads pass, then fails them on demand. */
 async function gateWrites(page: Page): Promise<{ fail(): Promise<void> }> {
 	const held: Route[] = [];
 	let failing = false;
@@ -348,7 +335,6 @@ export const draw = defineFlow<Event, BaseScene>({
 			await page.mouse.move(FREE.x - 20, FREE.y + 40);
 			await page.mouse.down();
 			await page.mouse.move(FREE.x + 320, FREE.y + 50, { steps: 12 });
-			// The button stays down: the stroke is only marked until release.
 			await expect(page.getByRole("option")).toHaveCount(FLOWCHART_OBJECTS + 1);
 		},
 		async RELEASE(scene) {
@@ -437,7 +423,6 @@ export const draw = defineFlow<Event, BaseScene>({
 		async OTHER_EDITS(scene) {
 			const leo = await openAs(scene, ROLE.EDIT);
 			await expectSaved(leo);
-			// The header reads clean before the drawing has loaded
 			await expect(objects(leo, 0, FLOWCHART_OBJECTS)).toBeAttached({ timeout: 20_000 });
 			const saved = leo.waitForResponse(
 				(response) => DOCUMENTS.test(response.url()) && response.request().method() === "PUT" && response.ok(),

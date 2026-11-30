@@ -3,11 +3,9 @@ import { nextTick, ref } from 'vue'
 
 import { useMailCommandPaletteSearch } from './useMailCommandPaletteSearch'
 
-// The two accounts a test can be given; a test that wants one account empties this first.
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const accounts = vi.hoisted(() => ({ value: ['work', 'personal'] }))
-// Every payload the search endpoint was submitted with, oldest first.
 const searches = vi.hoisted(() => fromPartial<Record<string, unknown>[]>([]))
 
 const answer = vi.hoisted(() => ({ value: async (_rows?: unknown[], _matched?: number) => {} }))
@@ -55,7 +53,6 @@ vi.mock('@/api', async () => {
 async function settle() {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
-// Who is signed in: the platform session's user, which another sign-in replaces.
 const signedIn = vi.hoisted(() => ({ id: 'ada@example.com' }))
 vi.mock('@/platform/session', async (original) => ({
   ...(await original<object>()),
@@ -107,8 +104,6 @@ describe('opening the filter panel', () => {
     })
   })
 
-  // The parser does not know `in:` — a folder's name has to become its id, which only the
-  // composable can do — so it must be taken off the line before the parser sees it.
   it('restores a folder from its name, as an edited folder chip leaves it', () => {
     const search = openSearch()
     search.query.value = 'budget in:Inbox'
@@ -141,8 +136,6 @@ describe('opening the filter panel', () => {
 })
 
 describe('what a badge says', () => {
-  // However a filter arrived, the badge reads as the query that would fetch it again — so the row
-  // speaks one language, and reading it teaches the operators.
   it('shows every filter as the query it stands for', () => {
     const search = openSearch()
     search.setFilters({
@@ -224,7 +217,6 @@ describe('asking for an operator', () => {
 })
 
 describe('editing a filter', () => {
-  // What the caller selects in the input, read back off the query it was given.
   const selected = (query: string, range: { start: number; end: number } | null) =>
     range ? query.slice(range.start, range.end) : null
 
@@ -417,8 +409,6 @@ describe('whether the results are the answer', () => {
     expect(search.pending.value).toBe(true)
   })
 
-  // The previous request is aborted and reset on every keystroke, which stops its loading
-  // without answering anything — the flicker that read "No results" mid-word.
   it('stays pending while a request is replaced rather than answered', async () => {
     const search = openSearch()
     search.query.value = 'invoice'
@@ -430,7 +420,6 @@ describe('whether the results are the answer', () => {
     expect(search.pending.value).toBe(true)
   })
 
-  // Opening the filter panel and closing it again re-runs the watcher with the search unchanged.
   it('does not ask the same question twice, so the answer stays on screen', async () => {
     const search = openSearch()
     search.query.value = 'invoice'
@@ -445,8 +434,6 @@ describe('whether the results are the answer', () => {
     expect(searches.length).toBe(asked)
   })
 
-  // The palette clears its query as it closes, which resets the resource; reopened over the
-  // same results, it asks the same question — and should get the same answer, not a request.
   it('hands back the answer it already has when the same search is asked again after a reset', async () => {
     const search = openSearch()
     search.query.value = 'invoice'
@@ -609,8 +596,6 @@ describe('searching every account', () => {
 })
 
 describe('recent searches', () => {
-  // Committed to, not typed: `rememberSearch` is what the palette calls when a result is
-  // opened or the results page reached, so a test says so explicitly rather than typing.
   it('keeps the words as typed and the badges as applied, and says what it read as', () => {
     const search = openSearch()
     search.query.value = 'budget'
@@ -687,13 +672,11 @@ describe('recent searches', () => {
     search.query.value = ''
     search.setFilters({})
 
-    // Another account: its folders are other folders, and this id names none of them.
     search.search('', 'personal')
     search.restoreSearch(search.recentSearches.value[0])
     expect(search.query.value).toBe('budget')
     expect(search.filterValues.value).toEqual({ isRead: 'false' })
 
-    // Back on the account it ran against, the folder comes back with it.
     search.search('', 'work')
     search.restoreSearch(search.recentSearches.value[0])
     expect(search.filterValues.value).toEqual({ inMailbox: 'mailbox-1', isRead: 'false' })
@@ -727,9 +710,6 @@ describe('recent searches', () => {
     expect(search.recentSearches.value).toEqual([])
   })
 
-  // The whole point: they are there the next time the page opens, which is a new composable.
-  // After a tick, since `useStorage` writes the browser on the next flush rather than as the
-  // ref is set — the way it would have long since done by the time a page is reopened.
   it('outlives the search that made it', async () => {
     const first = openSearch()
     first.query.value = 'budget'

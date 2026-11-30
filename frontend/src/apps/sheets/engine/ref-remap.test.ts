@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { deleteMap, insertMap, moveMap, remapRefs } from './ref-remap.js'
 
-// Convenience: apply a col map to a formula on 'Sheet1' as its own sheet.
 const R = (formula, mapCol, opts = {}) =>
   remapRefs(formula, { sheetOfFormula: 'Sheet1', opSheet: 'Sheet1', mapCol, ...opts })
 
@@ -10,22 +9,18 @@ describe('index-map builders', () => {
   const apply = (fn, n) => Array.from({ length: n }, (_, i) => fn(i))
 
   it('moveMap moves a single column left', () => {
-    // [A,B,C,D,E] move D(3)→before B(1) ⇒ [A,D,B,C,E]
     expect(apply(moveMap(3, 1, 1), 5)).toEqual([0, 2, 3, 1, 4])
   })
 
   it('moveMap moves a single column right', () => {
-    // move B(1)→before E(4) ⇒ [A,C,D,B,E]
     expect(apply(moveMap(1, 4, 1), 5)).toEqual([0, 3, 1, 2, 4])
   })
 
   it('moveMap moves a multi-column block', () => {
-    // move [B,C](1,2)→before E(4) ⇒ [A,D,B,C,E]
     expect(apply(moveMap(1, 4, 2), 5)).toEqual([0, 2, 3, 1, 4])
   })
 
   it('moveMap to the far right', () => {
-    // move B(1)→end(5) ⇒ [A,C,D,E,B]
     expect(apply(moveMap(1, 5, 1), 5)).toEqual([0, 4, 1, 2, 3])
   })
 
@@ -46,7 +41,6 @@ describe('index-map builders', () => {
 })
 
 describe('remapRefs — relative refs follow a column move', () => {
-  // move D(3)→before B(1): col map B→C, C→D, D→B
   const m = moveMap(3, 1, 1)
 
   it('rewrites a single cell ref that moved', () => {
@@ -74,7 +68,6 @@ describe('remapRefs — relative refs follow a column move', () => {
 
 describe('remapRefs — ranges', () => {
   it('remaps both endpoints and re-normalises order', () => {
-    // move D→before B; SUM(B1:D3): B→C, D→B ⇒ endpoints {C,B} normalise to B1:C3
     expect(R('=SUM(B1:D3)', moveMap(3, 1, 1))).toBe('=SUM(B1:D3)')
   })
 
@@ -102,13 +95,12 @@ describe('remapRefs — insert / delete parity', () => {
   })
 
   it('delete clamps a range whose endpoint was removed', () => {
-    // delete C: SUM(B1:C3) ⇒ endpoint C gone, clamp to B ⇒ B1:B3
     expect(R('=SUM(B1:C3)', deleteMap(2, 1))).toBe('=SUM(B1:B3)')
   })
 })
 
 describe('remapRefs — sheet scoping', () => {
-  const m = insertMap(1, 1) // insert col at B on the op sheet
+  const m = insertMap(1, 1)
 
   it('rewrites bare refs only when the formula lives on the op sheet', () => {
     expect(remapRefs('=B1', { sheetOfFormula: 'Sheet1', opSheet: 'Sheet1', mapCol: m })).toBe('=C1')
@@ -148,7 +140,6 @@ describe('remapRefs — anchors and multi-letter columns', () => {
   })
 
   it('remaps multi-letter columns', () => {
-    // insert one col at A: Z(25)→AA(26), AA(26)→AB(27)
     expect(R('=Z1', insertMap(0, 1))).toBe('=AA1')
     expect(R('=AA1', insertMap(0, 1))).toBe('=AB1')
   })

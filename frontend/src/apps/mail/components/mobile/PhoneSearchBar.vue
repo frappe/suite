@@ -1,8 +1,4 @@
 <template>
-  <!-- A phone's search, on the search route itself: the field, and the filters under it as the
-       Inbox has its own. What is typed runs as it is typed, into the list below; the Search key
-       only puts the keyboard away. While typing, the keyboard covers the tab bar; putting the
-       keyboard away brings it back. -->
   <div class="shrink-0">
     <PhoneSearchField
       v-model="text"
@@ -11,8 +7,6 @@
       @clear="runSearch({ ...query, text: undefined })"
     />
 
-    <!-- The Inbox's chips, a size up for a thumb, in one row that scrolls sideways. Folder, From,
-         To and Date open a sheet; Unread and Has attachments switch, as the Inbox's do. -->
     <div class="overflow-x-auto px-4 pb-2 pt-1 [scrollbar-width:none]">
       <div class="flex w-max items-center gap-1.5">
         <AdaptiveDropdown :options="folderOptions" :title="__('Folder')">
@@ -20,7 +14,6 @@
             <template #suffix><ChevronDown class="size-4" /></template>
           </Button>
         </AdaptiveDropdown>
-        <!-- Who it is from, and to: the chip says the address picked, cut short to keep the row a row. -->
         <Button
           v-for="person in people"
           :key="person.key"
@@ -46,8 +39,6 @@
           :label="__('Has attachments')"
           @click="toggle('hasAttachment', 'true')"
         />
-        <!-- Filters a phone has no chip for, set on a desktop and carried here by a recent search
-             or a link: said as they are, and a tap takes them off. -->
         <Button
           v-for="extra in extraFilters"
           :key="extra.key"
@@ -60,8 +51,6 @@
         </Button>
       </div>
     </div>
-    <!-- How many the search found, its line held by a bar while it looks, so the list does not
-         move down when the number comes. -->
     <p v-if="count !== undefined" class="text-ink-gray-5 flex h-6 items-center px-4 text-sm">
       <span v-if="count === null" class="bg-surface-gray-3 h-3 w-20 animate-pulse rounded-4" />
       <template v-else>{{ count }}</template>
@@ -106,7 +95,6 @@ import { searchChip } from '@/platform/phone-search'
 import PhoneSearchField from '@/platform/phone-search/PhoneSearchField.vue'
 import { translate as __ } from '@/platform/translation'
 
-/** How many the list under it holds ("12 results"); null while searching, left out when none. */
 defineProps<{ count?: string | null }>()
 
 const route = useRoute()
@@ -114,7 +102,6 @@ const router = useRouter()
 const store = userStore()
 const { rememberSearch } = useRecentMailSearches()
 
-// The search as the route holds it, every value a string: what the list below reads.
 const query = computed<Record<string, string>>(() =>
   Object.fromEntries(
     Object.entries(route.query).flatMap(([key, value]) => {
@@ -123,7 +110,6 @@ const query = computed<Record<string, string>>(() =>
     }),
   ),
 )
-// In place: a phone's Back leaves the search, not each word and filter on the way to it.
 const runSearch = (next: Record<string, string | undefined>) => {
   const kept = Object.fromEntries(
     Object.entries(next).filter((entry): entry is [string, string] => !!entry[1]),
@@ -135,9 +121,6 @@ const setFilter = (key: string, value: string | undefined) =>
 const toggle = (key: string, value: string) =>
   setFilter(key, query.value[key] === value ? undefined : value)
 
-// --- The field ---
-
-// What is typed, run a moment after typing stops, as the list's own search is.
 const text = ref(query.value.text ?? '')
 watchDebounced(
   text,
@@ -147,7 +130,6 @@ watchDebounced(
   },
   { debounce: 300 },
 )
-// Changed from elsewhere (a recent search taken up, a filter cleared): the field follows.
 watch(
   () => query.value.text ?? '',
   (asked) => {
@@ -164,8 +146,6 @@ const remember = () =>
     account: store.accountId,
   })
 defineExpose({ remember })
-
-// --- The chips ---
 
 const folderName = (id: string) =>
   store.mailboxes.data?.find((mailbox: MailboxData) => mailbox.id === id)?._name ?? id
@@ -212,7 +192,6 @@ const dateOptions = computed(() => [
   },
 ])
 
-// The field is kept after the sheet closes, so its title holds while it slides away.
 const personField = ref<'from' | 'to'>('from')
 const pickingPerson = ref(false)
 const pickPerson = (field: 'from' | 'to') => {
@@ -227,7 +206,6 @@ const people = computed(() => [
   { key: 'to' as const, label: query.value.to ? __('To {0}', [query.value.to]) : __('To') },
 ])
 
-// The ones the chips above do not stand for.
 const EXTRA_LABELS = [
   ['cc', __('cc')],
   ['bcc', __('bcc')],

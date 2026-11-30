@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 
 import { writerSchema } from '@/apps/writer/schema'
 
-// The indent the editor reads from a pasted paragraph and heading with this left margin
 function indentsOf(margin: string) {
   const style = `style="margin-left: ${margin}"`
   const json = generateJSON(`<p ${style}>one</p><h2 ${style}>Two</h2>`, writerSchema())

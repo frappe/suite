@@ -1,21 +1,8 @@
-<!--
-  The first Admin's setup wizard (spec 001 §4.1). Welcome, then one step at a
-  time: workspace, Mail and an own domain (Suite Cloud only), the team,
-  the command menu, and a summary. Reaching the summary completes onboarding,
-  so closing the tab there does not send the Admin through the wizard again.
-
-  A first Admin who was invited (Suite Cloud invites the person who signed up)
-  opens it from their invitation, signed out. Their account comes right after
-  the welcome, and it creates their mailbox, so the Mail step is left out.
--->
 <script lang="ts">
 export interface SetupInvitation {
   requestKey: string
-  /** The work email the account gets. */
   account: string
-  /** Where the invitation arrived, and where a reset link goes. */
   backupEmail: string
-  /** The site's name, which a signed-out page has only from the invitation. */
   workspaceName: string
 }
 </script>
@@ -45,7 +32,6 @@ type Step =
   'welcome' | 'account' | 'workspace' | 'mail' | 'domain' | 'invite' | 'shortcut' | 'ready'
 
 const { invitation } = defineProps<{
-  /** The first Admin's invitation, when they arrive from it and still need an account. */
   invitation?: SetupInvitation
 }>()
 
@@ -54,7 +40,6 @@ const { workspaceName, setWorkspace } = useWorkspace()
 const mailOnboarding = useQuery(api.suite.site.mailOnboarding, () =>
   session.status.value === 'authenticated' ? {} : false,
 )
-// Invitations come from the mail provider, so an invited first Admin is on Suite Cloud.
 const cloud = computed(() => !!invitation || mailOnboarding.data?.cloud === true)
 const order = computed<Step[]>(() => {
   if (invitation)
@@ -110,25 +95,21 @@ function back(): void {
   if (previous) step.value = previous
 }
 
-// The account, for an invited first Admin
 const account = reactive({ fullName: '', password: '' })
 const accountStep = useTemplateRef<InstanceType<typeof AccountSetupStep>>('accountStep')
 const accountState = computed(() => accountStep.value?.state ?? 'idle')
 const retryingAccount = computed(() => ['failed', 'signin-failed'].includes(accountState.value))
 
-/** Signed in now: the workspace's name and logo, which a signed-out page does not get. */
 async function onAccountReady(): Promise<void> {
   const site = await client.query(api.suite.site.get).catch(() => null)
   if (site) setWorkspace(site)
   next()
 }
 
-// Workspace
 const workspaceForm = useTemplateRef<InstanceType<typeof WorkspaceBrandingForm>>('workspaceForm')
 const timezone = ref(detectTimezone())
 const { timezoneOptions } = useTimezones()
 
-// Mail and the domain
 const mailStep = useTemplateRef<InstanceType<typeof MailStep>>('mailStep')
 const ownDomain = ref('')
 const ownDomainId = ref('')
@@ -140,7 +121,6 @@ async function onMailReady(): Promise<void> {
 }
 
 async function onDomainContinue(): Promise<void> {
-  // A verified domain becomes one people can be invited on.
   if (domainState.value === 'verified') await mailOnboarding.refetch()
   next()
 }
@@ -151,7 +131,6 @@ const domainSummary = computed(() => {
   return __('Not connected')
 })
 
-// Team
 const invitePeople = useTemplateRef<InstanceType<typeof InvitePeople>>('invitePeople')
 const sentSummary = ref('')
 const teamSummary = computed(() => sentSummary.value || __('Working solo for now'))
@@ -166,10 +145,8 @@ function skipInvites(): void {
   next()
 }
 
-// The command menu
 const learnedPalette = ref(false)
 
-// Completion
 const markOnboarded = useMutation(api.suite.site.completeOnboarding, { silent: true })
 let onboarding: Promise<unknown> | undefined
 const opening = ref(false)
@@ -183,7 +160,6 @@ function finish(): void {
 async function openSuite(): Promise<void> {
   opening.value = true
   try {
-    // Completion ran on reaching this step; run it again only if it failed.
     if (!onboarding || markOnboarded.error)
       onboarding = markOnboarded.run({ is_onboarded: true, timezone: timezone.value })
     await onboarding
@@ -191,7 +167,6 @@ async function openSuite(): Promise<void> {
     opening.value = false
     return
   }
-  // A full load, so the router reads the finished onboarding state.
   window.location.href = '/home'
 }
 
@@ -204,7 +179,6 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- Welcome: centred, with the mark as the hero and one action. -->
   <div
     v-if="step === 'welcome'"
     class="flex h-full flex-col items-center justify-center overflow-auto bg-surface-base px-4 pb-16"

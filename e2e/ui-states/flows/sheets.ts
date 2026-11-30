@@ -54,13 +54,6 @@ type Event =
 	| { type: "GO_OFFLINE" }
 	| { type: "PHONE" };
 
-/**
- * A spreadsheet from `/d/:node`: the host's opening, the grid's load, cell
- * editing, the menus, dialogs and side panels. In the code the grid is
- * `SheetEditor/index.vue`, which decides its screen from `loadError` (a
- * `kind` union), `isInitialLoad`, and a dozen independent `*.open` flags for
- * its overlays; `SheetsSurface.vue` adds `panel` and `preview`.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "sheets",
 	initial: "ready",
@@ -279,7 +272,6 @@ async function openMenu(page: Page, name: string, item: string): Promise<void> {
 	await expect(page.getByRole("menuitem", { name: item }).first()).toBeVisible();
 }
 
-/** The rows of the Versions panel: Current version first, then each saved one, newest first. */
 function versionRows(page: Page): Locator {
 	return page.getByRole("complementary", { name: "Versions" }).locator("button[aria-pressed]");
 }
@@ -493,7 +485,6 @@ export const sheets = defineFlow<Event, BaseScene>({
 		async PHONE(scene) {
 			await scene.page.setViewportSize({ width: 390, height: 844 });
 			await expect(scene.page.getByRole("navigation", { name: "Spreadsheet menus" }).getByRole("menuitem", { name: "Menu" })).toBeVisible();
-			// Crossing to phone width opens the grid again; wait until it is back.
 			await expect(scene.page.getByText("View only", { exact: true })).toBeHidden({ timeout: 20_000 });
 			await expect(scene.page.locator(".sn-canvas-loading")).toHaveCount(0);
 			await expectPollingBanner(scene.page);

@@ -18,13 +18,6 @@ export interface PaletteCommandGroup {
   commands: PaletteCommand[]
 }
 
-/**
- * Root suite store: cross-app UI state that the shell and every app share
- * (active app id, global theme, command-palette open state, etc.).
- *
- * Per-app stores live under src/apps/<app>/stores/ and are namespaced; this
- * root store only holds what the shell itself needs.
- */
 export const useRootStore = defineStore('suite-root', () => {
   const theme = ref<'light' | 'dark'>('light')
   const paletteOpen = ref(false)

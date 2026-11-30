@@ -5,15 +5,12 @@ import { registration } from '@/apps/mail/client/policy'
 import { createApiClient } from '@/platform/server-state'
 import { createTransport } from '@/platform/transport'
 
-// The provider, as far as its region: what it has saved, and the saves it has not answered yet
 const provider = vi.hoisted(() => ({
   saved: { locale: 'en-US', time_zone: 'UTC' },
-  // Reads asked for while `isSlow` wait here, each answered by calling it
   isSlow: false,
   reads: new Array<() => void>(),
   saves: new Array<{ asked: unknown; take: () => void; refuse: () => void }>(),
 }))
-// The cache of each test, the newest last
 const caches = vi.hoisted(() => new Array<ReturnType<typeof createApiClient>>())
 
 function json(data: unknown) {
@@ -49,7 +46,6 @@ function answer(_url: unknown, init?: RequestInit) {
   })
 }
 
-/** The real cache and Mail's own rules for it, over the provider above. */
 function newCache() {
   return createApiClient(
     { mail: () => Promise.resolve(registration) },
@@ -85,7 +81,6 @@ vi.mock('@/apps/mail/stores/user', () => ({
 }))
 
 let page: ReturnType<typeof effectScope>
-/** Shows the page that holds the region, once its first read has been asked for. */
 async function showPage() {
   const { useRegionalPreferences } = await import('./useRegionalPreferences')
   page = effectScope()
@@ -97,20 +92,17 @@ async function showPage() {
   return preferences
 }
 
-/** The save the provider has been asked for and has not answered: there is only ever one. */
 async function askedSave() {
   await vi.waitFor(() => expect(provider.saves).toHaveLength(1))
   const [save] = provider.saves.splice(0)
   return save
 }
 
-/** Lets the answers already given reach the page. */
 function settle() {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
 beforeEach(() => {
-  // Each test gets its own cache, and its own page memory
   caches.push(newCache())
   vi.resetModules()
   provider.saved = { locale: 'en-US', time_zone: 'UTC' }
@@ -131,7 +123,6 @@ it('builds the next choice on one the provider took while its page was away', as
   page.stop()
   save.take()
   await settle()
-  // Back before any newer read has landed
   provider.isSlow = true
   const back = await showPage()
   expect(back.region.value).toEqual({ locale: 'fr-FR', time_zone: 'UTC' })

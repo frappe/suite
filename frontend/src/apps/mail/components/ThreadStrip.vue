@@ -1,5 +1,4 @@
 <template>
-  <!-- Under the subject: what it says is about the conversation, not one message in it. -->
   <div
     class="bg-surface-gray-1 text-ink-gray-8 text-p-sm flex items-center gap-2 rounded-5 px-3 py-1.5 max-sm:mx-3.5 max-sm:mb-2"
   >

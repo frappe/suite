@@ -27,16 +27,12 @@ from suite.slides.drive import docname_for_node, readable_templates
 
 SLIDES_MAX = 256 * 1024
 SLIDE_KEYS = {"id", "elements"} | set(SLIDE_COLUMNS.values())
-# A part of the layer's open key, so an id is a key the deck's roots take
 ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
-# A hex colour alone, since an export binds a background as the CSS shorthand, which can load a URL
 COLOUR = re.compile(r"#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})")
-# Tiptap's isAllowedUri: the editor drops a link whose href it doesn't match, leaving its words
 LINK_SCHEMES = ("http", "https", "ftp", "ftps", "mailto", "tel", "callto", "sms", "cid", "xmpp")
 SCHEMES = "|".join(LINK_SCHEMES)
 KEPT_HREF = re.compile(rf"(?:(?:{SCHEMES}):|[^a-z]|[a-z0-9+.\-]+(?:[^a-z+.\-:]|$))", re.I)
 HREF_SPACE = re.compile(r"[\x00-\x20\xa0\u1680\u180e\u2000-\u2029\u205f\u3000]")
-# The tags the guide's HTML lists, so a refused text can name the first other one
 GUIDE_TAGS = {
     "p",
     "strong",
@@ -55,37 +51,27 @@ GUIDE_TAGS = {
     "tbody",
 }
 GUIDE_TAGS |= {"tr", "th", "td"}
-# A table's rows and cells, which hold no table of their own in a form the editor keeps: each
-# opening tag, by the names still looked for, as its name and attributes, and each name's end tag
 ROW = r"<({})(\s*)>"
 CELL = r"<({})\b([^>]*)>"
 END_TAGS = {name: re.compile(rf"</{name}\s*>", re.I) for name in ("tr", "td", "th")}
 SPAN = re.compile(r"\b(colspan|rowspan)\s*=\s*[\"']?\s*([^\"'\s>]*)", re.I)
 DIGITS = re.compile(r"\d*")
-# All a plain table holds around its rows: its own bare tags
 TABLE_FRAME = re.compile(r"(?:[ \t\n\r\f]|</?(?:table|thead|tbody|tfoot)\s*>)*", re.I)
 TABLE_PART = re.compile(r"</?(?:table|caption|colgroup|col|thead|tbody|tfoot|tr|td|th)\b", re.I)
 CELL_PART = re.compile(r"</?t[rdh]\b", re.I)
 HTML_SPACE = " \t\n\r\f"
 BLOCK = re.compile(r"\s*<(p|ul|ol)\b", re.I)
-# A Drive title is a Data field, which holds this many characters
 TITLE_MAX = 140
 PICTURE_KEYS = ("src", "poster")
 MEDIA_TYPES = ("image", "video")
-# A layout slide names its layout by place, and takes the words and picture to fill it with
 LAYOUT_FIELDS = ("layout", "texts", "picture")
-# A layout element's id is made again for each slide, and a picture's old File name is dropped as Build drops it
 LAYOUT_DROPS = {"id", "attachmentName"}
 DEFAULT_TEMPLATE = "Light"
-# A layout text's first paragraph, or its first list item when it is a list, is the form each line takes
 BLOCK_STARTS = {tag: re.compile(rf"<{tag}[\s>]") for tag in ("li", "p")}
 TAG = re.compile(r"(<[^>]*>)")
 ROOTS = ("slides", "elements")
-# deck.ts's order digits, so an order a write gives sorts as a tab's does
 ORDER_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 FIRST_ORDER = "V"
-# The layer's refusals that pass by themselves: another push holds the deck, a compaction makes room,
-# or a restore is landing or landed under the write
 PASSING = ("busy", "compacting", "restoring", "restored")
 PLAIN_DETAILS = {
     "element_type": "an element's type must be text, shape, table, image or video",
@@ -95,7 +81,6 @@ PLAIN_DETAILS = {
     "magic_move": "a table's id is another item's; give it its own or leave it out",
     "setting": "an element or slide holds a field, or a value of one, the editor has no place for",
 }
-# What the converter refuses in one element, so the refusal can name the element by converting less
 ELEMENT_REFUSALS = {
     "element_type": "its type must be text, shape, table, image or video",
     "html": "its HTML holds what the editor can't keep",
@@ -146,13 +131,11 @@ def create(parent: str, title: str, slides: object, template: str | None = None)
     if len(title) > TITLE_MAX:
         raise frappe.ValidationError(_("title must be {0} characters or fewer").format(TITLE_MAX))
 
-    # Before the converter runs, so a user who can't add here takes none of its turn
     drive.check(parent, drive.UPLOAD)
     theme = template_named(template)
     deck = deck_state(slides, lambda: theme)
     node = drive.create_document(parent, title, content_doctype=EDITOR.doctype)
     if theme:
-        # The template a tab's "Add slide" takes its layouts from, as a presentation made in a tab has
         frappe.db.set_value(
             EDITOR.doctype, docname_for_node(node), "theme", theme["name"], update_modified=False
         )
@@ -168,9 +151,7 @@ def write(node: str, slides: object, mode: Literal["replace", "append"]) -> int:
         held = item_ids(current_doc(node))
         return push(node, appending(adopted(node, deck_state(slides, theme, held))))
 
-    # Before the version, so a refused picture keeps none
     source = adopted(node, deck_state(slides, theme))
-    # A presentation with no log refuses the write below, so it keeps no version
     if content.find(APP, node):
         keep_version(node)
 
@@ -188,7 +169,6 @@ def write_slide(node: str, slide_id: str, slide: object) -> int:
         raise SlidesRefused(_("The slide's id must be the one the path names, or left out"))
 
     if "elements" not in slide and "layout" not in slide:
-        # A slide sent for its fields alone would lose its elements, and this write keeps no version
         raise SlidesRefused(
             _(
                 'Send the whole slide with its elements: the slide keeps only what is sent, and "elements": [] empties it'
@@ -199,7 +179,6 @@ def write_slide(node: str, slide_id: str, slide: object) -> int:
     if slide_id not in doc.get("slides", type=pycrdt.Map):
         raise drive.DriveNotFound(_("That slide was not found"))
 
-    # The slide's own elements keep their ids, and one another slide holds gets a new one
     held = item_ids(doc) - {slide_id} - set(elements_on(doc, slide_id))
     deck = deck_state([{**slide, "id": slide_id}], functools.partial(theme_of, node), held, slide_id)
     return push(node, rewriting(slide_id, adopted(node, deck)))
@@ -217,7 +196,6 @@ def read(node: str) -> dict:
     try:
         return converter.deck_json(checkpoint, rows)
     except checker.CheckerFailed:
-        # Busy, out of time or crashed: the presentation is not at fault, so the same read works later
         raise WriteBusy(_("The converter gave no answer. Try again in a moment.")) from None
 
 
@@ -227,7 +205,6 @@ def logged_parts(node: str) -> tuple[bytes | None, list[bytes]]:
     try:
         snapshot = log and content.read(APP, log.id)
     except ChainBroken:
-        # A push or a compaction landed between the read's queries, twice; the next read finds the rows whole
         raise WriteBusy(_("The presentation changed during the read. Try again.")) from None
 
     if not snapshot:
@@ -240,7 +217,6 @@ def logged_parts(node: str) -> tuple[bytes | None, list[bytes]]:
 def current_doc(node: str) -> pycrdt.Doc:
     """Answer the presentation's document as its log stands."""
     checkpoint, rows = logged_parts(node)
-    # A quarantined row reads empty
     return compaction.load_doc([part for part in (checkpoint, *rows) if part])
 
 
@@ -273,24 +249,19 @@ def is_combined(node: str) -> bool:
 def keep_version(node: str) -> None:
     """Nothing is replaced without a version of the head first, as nothing is restored without one."""
     try:
-        # A milestone, as a restore's: an automatic version thins with age, and a named one is a person's
         drive.take_version(node, kind="milestone", label=_("Before a replace from JSON"))
     except drive.DriveConflict as away:
-        # The versions are away while the log changes or waits to be compacted, so the same call works later
         raise WriteBusy(_("No version could be kept before the replace: {0}").format(away)) from None
     except drive.DriveError as error:
         raise WriteRefused(_("No version could be kept before the replace: {0}").format(error)) from None
 
-    # The write reads in a transaction of its own, so the version is saved before the slides go
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def deck_state(
     slides: object, theme: Theme, held: frozenset[str] = frozenset(), slide_id: str | None = None
 ) -> Deck:
     """Convert `slides` to the state of a presentation that holds all of them, with no id in `held`."""
-    # A refusal names a slide by its place in the call, or by `slide_id` in a one-slide write, and a slide
-    # that names a layout takes it from the template `theme` answers
     labels = slide_labels(slides, slide_id)
     layouts = functools.cache(lambda: template_slides(theme()))
     rows, pictures = slide_rows(slides, labels, layouts)
@@ -414,7 +385,6 @@ def filled(elements: list[dict], texts: Iterator[object], picture: object) -> li
 
 def filled_element(element: dict, texts: Iterator[object], picture: object) -> dict | None:
     """Answer the layout's `element` holding the next of `texts` or the picture, or None when it gets neither."""
-    # So no placeholder's words or picture are ever written
     own = {name: value for name, value in element.items() if name not in LAYOUT_DROPS}
     if element.get("type") == "text":
         lines = lines_of(next(texts, None))
@@ -459,7 +429,6 @@ def with_words(markup: str, lines: list[str]) -> str:
     if block is None:
         return "".join(worded("<p></p>", line) for line in lines)
 
-    # What wraps the blocks, as a list's <ul>, stays, and the blocks after the first go
     start, end = block
     closing = f"</{tag}>"
     after = markup.rindex(closing) + len(closing)
@@ -473,7 +442,6 @@ def first_block(markup: str, tag: str) -> tuple[int, int] | None:
     if first is None:
         return None
 
-    # When the first opening tag has no end tag after it, no later one does
     closing = f"</{tag}>"
     end = markup.find(closing, first.end())
     if end < 0:
@@ -484,11 +452,9 @@ def first_block(markup: str, tag: str) -> tuple[int, int] | None:
 
 def worded(block: str, words: str) -> str:
     """Answer `block` holding `words` alone, in its innermost tag, its tags and styles kept."""
-    # A tag ends at a `>`, so the split stops at the last one and what follows is text
     tags_end = block.rfind(">") + 1
     parts = TAG.split(block[:tags_end])
     parts[-1] += block[tags_end:]
-    # The split puts the text between tags at the even places, and the words go before the first closing tag
     place = next(at for at, part in enumerate(parts) if part.startswith("</")) - 1
     for at in range(0, len(parts), 2):
         parts[at] = ""
@@ -599,7 +565,6 @@ def checked_element(place: str, element: dict) -> dict:
 
 def in_table_form(place: str, element: dict) -> dict:
     """Answer a plain table in the editor's form, its columns sharing the element's width; refuse rows it would change, or no width to share."""
-    # A table that holds more than rows of cells is left as sent, for the converter to keep or refuse
     markup = element.get("content")
     width = element.get("width")
     if element.get("type") != "table" or not isinstance(markup, str):
@@ -610,7 +575,6 @@ def in_table_form(place: str, element: dict) -> dict:
         return element
 
     if not rows:
-        # A table frame with no rows has no editor form; markup that isn't a table goes on as sent
         if markup.strip(HTML_SPACE) and TABLE_FRAME.fullmatch(markup):
             raise SlidesRefused(_("{0}: its table holds no rows. Give it a row of cells").format(place))
 
@@ -667,7 +631,6 @@ def pairs(text: str, start: str, names: tuple[str, ...]) -> Iterator[tuple[re.Ma
     """Yield each opening tag of `names` and the first end tag after it, left to right, reading `text` once."""
     looked_for = list(names)
     at = 0
-    # An opening tag ends at a `>`, so none is looked for past the last one
     tags_end = text.rfind(">") + 1
     while looked_for:
         opened = re.compile(start.format("|".join(looked_for)), re.I).search(text, at, tags_end)
@@ -677,7 +640,6 @@ def pairs(text: str, start: str, names: tuple[str, ...]) -> Iterator[tuple[re.Ma
         name = opened[1].lower()
         closed = END_TAGS[name].search(text, opened.end())
         if closed is None:
-            # No later opening tag of this name has an end tag after it either
             looked_for.remove(name)
             at = opened.start() + 1
             continue
@@ -695,7 +657,6 @@ def check_rows(place: str, spans: list[list[tuple[int, int]]]) -> None:
 
     lengths: set[int] = set()
     for row in spans:
-        # A cell that spans rows leaves the rows under it short, as the editor's merged cells do
         if any(down != 1 for _across, down in row):
             return
 
@@ -724,7 +685,6 @@ def is_plain(markup: str, rows: list[list[tuple[str, str, str]]]) -> bool:
 def editor_table(rows: list[list[tuple[str, str, str]]], width: int) -> str:
     """Answer a plain table's `rows` in the editor's form, its columns sharing `width`."""
     columns = len(rows[0])
-    # The first columns take a pixel each of what doesn't divide evenly, so the table keeps the whole width
     each, wider = divmod(width, columns)
     widths = [each + 1] * wider + [each] * (columns - wider)
     cols = "".join(f'<col style="width: {column}px">' for column in widths)
@@ -753,7 +713,6 @@ def table_cell(cell: tuple[str, str, str], width: int) -> str:
 
 def is_kept_href(href: str) -> bool:
     """Answer whether the editor keeps a link to `href`, as Tiptap's link reads one: a href its isAllowedUri allows."""
-    # The editor drops an empty href before it asks
     return KEPT_HREF.match(HREF_SPACE.sub("", href)) is not None
 
 
@@ -858,14 +817,12 @@ def adopted_id(node: str, picture: str, place: str) -> dict[str, str]:
     try:
         mapping = drive.adopt_media(node, [picture])
     except drive.DriveConflict:
-        # Drive adopts only a file another presentation or document holds
         raise SlidesRefused(
             _("{0} names {1}, a Drive file no presentation holds: upload it to this presentation").format(
                 place, picture
             )
         ) from None
 
-    # Drive leaves out a file the user can't read and one that isn't there alike
     if picture not in mapping:
         raise SlidesRefused(
             _("{0} names {1}, a file that isn't there or that you can't read").format(place, picture)
@@ -900,13 +857,11 @@ def run(
     try:
         return converter.run({**legacy_deck(frappe.generate_hash(), rows, held), "collab": 0})
     except (checker.CheckerBusy, convert.ConverterChanged):
-        # Another child held the site's one turn, or a deploy changed the bundle under the request
         return None
 
 
 def located(rows: list[frappe._dict], labels: list[str], detail: str) -> str | None:
     """Name the element, or the slide, the converter refuses for `detail`, found by converting less of the call."""
-    # A refusal one element alone doesn't make, or a converter that stops answering, finds none
 
     def refuses(part: list[frappe._dict]) -> bool:
         answer = run(part)
@@ -953,7 +908,6 @@ def element_refusal(place: str, element: dict, detail: str, refused: Callable[[d
 def named_at_fault(element: dict, detail: str, refused: Callable[[dict], bool]) -> str | None:
     """Name the field, or the HTML tag, the converter refuses in `element` for `detail`, when one alone is at fault."""
     if detail == "setting":
-        # The element keeps its type, so a part of it is refused for its fields alone
         fields = [name for name in element if name != "type"]
         count = least(0, len(fields), lambda count: refused(part_of(element, fields[:count])))
         if not count:
@@ -969,7 +923,6 @@ def named_at_fault(element: dict, detail: str, refused: Callable[[dict], bool]) 
     if unlisted is None:
         return None
 
-    # Named only when the HTML is kept with that tag gone; a tag ends at a `>`, so none is looked for past the last one
     tags_end = markup.rfind(">") + 1
     name = re.escape(unlisted)
     pattern = rf"</?{name}\b[^>]*>"
@@ -977,7 +930,6 @@ def named_at_fault(element: dict, detail: str, refused: Callable[[dict], bool]) 
     if refused({**element, "content": unwrapped}):
         return None
 
-    # Named in words, since a tag in brackets is cleaned out of the answer's message
     return _("the {0} tag").format(unlisted)
 
 
@@ -1019,7 +971,6 @@ def appending(source: pycrdt.Doc) -> Callable[[pycrdt.Doc], None]:
     def change(state: pycrdt.Doc) -> None:
         slides = state.get("slides", type=pycrdt.Map)
         if not item_ids(source).isdisjoint(item_ids(state)):
-            # A tab made an item with an id the slides took after the ids were read
             raise WriteBusy(_("The presentation changed during the write. Try again."))
 
         order = max((order_of(slide) for slide in slides.values()), default="")
@@ -1042,7 +993,6 @@ def rewriting(slide_id: str, source: pycrdt.Doc) -> Callable[[pycrdt.Doc], None]
         slides = state.get("slides", type=pycrdt.Map)
         elements = state.get("elements", type=pycrdt.Map)
         if slide_id not in slides:
-            # A tab removed the slide after the ids were read
             raise drive.DriveNotFound(_("That slide was not found"))
 
         own = elements_on(state, slide_id)
@@ -1100,7 +1050,6 @@ def push(node: str, change: Callable[[pycrdt.Doc], None]) -> int:
     except content.Refusal as refusal:
         reason = refusal.body["collab"]
         if reason == "not_found":
-            # The presentation went away after the access check
             raise drive.DriveNotFound(_("That presentation was not found")) from None
 
         if reason == "paused" and refusal.body.get("reason") == "restoring":

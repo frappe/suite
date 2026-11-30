@@ -14,15 +14,10 @@ import hashlib
 
 from frappe.storage.blob import key_filename
 
-# S3 `CopyObject` refuses a source above this size, so anything larger goes
-# through the boto3 managed multipart copy (§14.2 step 3, "5 GB").
 MULTIPART_COPY_THRESHOLD = 5 * 1024**3
 
-# `S3Driver.object_key` adds this to a blob's key: inside the site's storage
-# folder for `sites/<site>/storage/` keys, and in front of any older key.
 PRIVATE_NAMESPACE = "private/"
 
-# Changing this renames every blob a resumed run looks for.
 BLOB_NAME_NAMESPACE = b"suite-drive-build:"
 
 

@@ -1,15 +1,3 @@
-<!-- Calendar alarm ("upcoming event") email, restyled to the Frappe event-email family
-     (see _event_base.html / the "Calendar Event Emails" design, frame 4).
-
-     NOT a suite/Jinja template: this file is rendered by the Stalwart mail server, which
-     sends the alarm emails. Deploy by setting it as `template` on the CalendarAlarm
-     singleton (WebUI: Settings > Calendar & Contacts > Alarms) — an Enterprise Edition
-     feature. Placeholders are Stalwart's own double-brace variables and if/each blocks
-     (kept out of this comment: the server parses braces even here). `logo_cid` arrives
-     as a complete img src.
-
-     Deliberately absent: the stock footer ("log in to the self-service portal...") —
-     reminders are managed on the event in Frappe Calendar, so the line only misled. -->
 <!DOCTYPE html>
 <html lang="{{lang}}" dir="{{dir}}">
 <head>

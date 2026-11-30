@@ -73,14 +73,12 @@ describe('swiping the month on a phone', () => {
     touch('touchstart', 300)
     touch('touchmove', 250)
     await nextTick()
-    // A short drag would settle back: the header stays.
     expect(header(root)).toContain('November')
 
     touch('touchmove', 100)
     await nextTick()
     expect(header(root)).toContain('December')
 
-    // Brought back short of the line, it says where a release now would leave it.
     touch('touchmove', 260)
     await nextTick()
     expect(header(root)).toContain('November')

@@ -11,7 +11,6 @@ interface MenuOption {
   onClick: () => void
 }
 
-/** What the page's fakes share with the tests. */
 interface Fakes {
   calendars: Record<string, unknown>[]
 }
@@ -32,7 +31,6 @@ vi.mock('@/apps/calendar/utils', async (original) => ({
   raiseToast: vi.fn(),
 }))
 vi.mock('@/apps/calendar/utils/color', () => ({ eventColor: () => 'green' }))
-// Stands in for the edit dialog: says which calendar it is open on, and has its Delete button
 vi.mock('@/apps/calendar/components/Modals/CalendarModal.vue', () => ({
   default: defineComponent({
     props: { modelValue: Boolean, calendar: { type: Object, default: undefined } },
@@ -51,7 +49,6 @@ vi.mock('@/apps/calendar/components/Modals/CalendarModal.vue', () => ({
     },
   }),
 }))
-// Lists what the menu offers beside its button, as the real one does once opened
 vi.mock('@/platform/feedback', () => ({
   Dropdown: defineComponent(
     (props: { options: MenuOption[] }, { slots }) =>
@@ -66,7 +63,6 @@ vi.mock('@/platform/feedback', () => ({
   ),
   failureLine: (error: Error | null) => error?.message,
 }))
-// Stands in for the question asked before a calendar is deleted: says which calendar it asks about
 vi.mock('@/apps/calendar/components/Modals/DeleteCalendarModal.vue', () => ({
   default: defineComponent({
     props: { modelValue: Boolean, calendar: { type: Object, default: undefined } },
@@ -103,7 +99,6 @@ vi.mock('frappe-ui', () => ({
       return () => h('button', props.label)
     },
   }),
-  // A dialog's own buttons, such as a small form's Save, follow what is in it
   Dialog: defineComponent({
     props: {
       open: Boolean,
@@ -150,9 +145,7 @@ vi.mock('frappe-ui', () => ({
   }),
 }))
 
-/** The words as they are shown, with what they name filled in. */
 function shown(message: string, named?: unknown) {
-  // What is named comes as a list, or as nothing
   const values = [named].flat()
 
   return message.replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)]))
@@ -168,7 +161,6 @@ function mount() {
   return root
 }
 
-/** Presses the button called `label` in `within`. */
 async function press(within: HTMLElement, label: string) {
   const button = Array.from(within.querySelectorAll('button')).find(
     (candidate) => candidate.textContent === label,
@@ -177,20 +169,17 @@ async function press(within: HTMLElement, label: string) {
   await nextTick()
 }
 
-/** The row of the calendar called `name` in Your calendars. */
 function calendarRow(root: HTMLElement, name: string) {
   const title = Array.from(root.querySelectorAll('span')).find((span) => span.textContent === name)
   return requireTestElement(title?.parentElement?.parentElement, HTMLElement)
 }
 
-/** The row's own button, the whole of it but its menu: a tap edits the calendar. */
 function rowButton(row: HTMLElement) {
   return requireTestElement(row.querySelector('button'), HTMLButtonElement)
 }
 
 function listCalendars() {
   const own = { account: 'personal', color: null, visible: 1 }
-  // Reactive, as the store's list is: a calendar shown or hidden is drawn again
   state.calendars = reactive([
     {
       ...own,

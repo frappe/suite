@@ -72,7 +72,6 @@ class TestOrder(PrepareCase):
         self.assertEqual(prep.s3_rows_seen, 0)
 
     def test_the_backfill_result_is_saved_before_the_copy_starts(self):
-        # A run killed inside the S3 step still leaves the backfill's answer.
         storage = FakeStorage(backfill={"linked": 4, "blobs_created": 2})
         bucket = FakeBucket().put("team/f1", BYTES)
         bucket.fail_copy_at = 1
@@ -88,8 +87,6 @@ class TestOrder(PrepareCase):
 
 class TestPreservation(PrepareCase):
     def test_a_framework_attachment_outside_drive_is_left_alone(self):
-        # The backfill links local bytes in place: it never rewrites file_url
-        # and never moves a file, so an attachment under Home keeps working.
         files = FakeFiles().add("home-att", "/private/files/invoice.pdf", "invoice.pdf")
         files.link_blob("home-att", "blob-local")
         before = dict(files.rows["home-att"])
@@ -128,8 +125,6 @@ class TestMissingBytes(PrepareCase):
         self.assertEqual([m.file for m in prep.missing_bytes], ["f1"])
 
     def test_rows_that_never_named_local_bytes_are_not_missing_bytes(self):
-        # A Link node's file_url is an external URL (§14.4); a fetch URL is
-        # step 3's job; an asset was never Drive's. None lost bytes.
         prep = self.local_only(
             skipped("link", "https://example.test/page", "file_url is not a local files path"),
             skipped("fetch", get_s3_url("team/f1"), "file_url is not a local files path"),
@@ -209,7 +204,6 @@ class TestInterruptedRunResumes(PrepareCase):
         with self.assertRaises(InterruptedRun):
             prepare_legacy_bytes(self.fresh_env(), batch_size=2)
 
-        # The killed transaction rolls back; the first committed batch stands.
         self.files.rollback()
         self.assertEqual(
             [self.files.blob_of(f"f{i}") is not None for i in range(4)],
@@ -231,8 +225,6 @@ class TestInterruptedRunResumes(PrepareCase):
 
         self.assertTrue(all(self.files.blob_of(f"f{i}") for i in range(4)))
         self.assertTrue(prep.completed)
-        # f0 and f1 are already at their canonical keys, so the rerun copies
-        # only f2 (whose copy never landed) and f3.
         self.assertEqual(len(self.bucket.copies) - copies_before, 2)
         self.assertEqual(prep.s3_objects_copied, 4)
         self.assertEqual(prep.s3_bytes_copied, sum(len(f"team/f{i}".encode() * 8) for i in range(4)))
@@ -276,8 +268,6 @@ class TestDurableRecord(PrepareCase):
         json.loads((self.path / STATE_FILENAME).read_text())
 
     def test_an_unreadable_record_is_kept_aside_not_overwritten(self):
-        # The cumulative copy totals live only in this file, so losing it
-        # silently would make the report understate a migration that ran.
         for content in ("{not json", "[]", "3"):
             with self.subTest(content=content):
                 for stale in self.path.glob("*.corrupt-*"):
@@ -318,8 +308,6 @@ class TestUnreachableRows(PrepareCase):
         return prepare_legacy_bytes(self.env(files=files, bucket=bucket or FakeBucket(), legacy_s3=legacy))
 
     def test_a_bare_bucket_key_is_recorded(self):
-        # What a half-finished upload leaves: create_drive_file writes the
-        # disk path first and only converts it to a fetch URL on a second save.
         files = FakeFiles().add("f1", "/marketing/abc123", "deck.key")
 
         prep = self.prepare(files)
@@ -331,13 +319,11 @@ class TestUnreachableRows(PrepareCase):
         self.assertEqual(prep.missing_bytes_total, 1)
 
     def test_an_old_fetch_prefix_is_recorded(self):
-        # A site whose `migrate_s3_url_prefix` patch never ran.
         files = FakeFiles().add("f1", "/api/method/drive.api.s3.fetch?path=team/x", "x.bin")
 
         self.assertEqual([m.file for m in self.prepare(files).missing_bytes], ["f1"])
 
     def test_a_fetch_url_on_a_site_with_s3_off_is_recorded(self):
-        # Step 3 never runs, so those bytes are unreachable, not handled.
         files = FakeFiles.with_s3_files(("f1", "team/f1", "a.txt"))
 
         prep = self.prepare(files, s3=False)
@@ -363,8 +349,6 @@ class TestUnreachableRows(PrepareCase):
         self.assertEqual(self.prepare(files).missing_bytes, [])
 
     def test_it_pages_past_rows_it_can_never_link_and_writes_nothing(self):
-        # Every row here stays in the query, so only the cursor ends the
-        # loop. A batch smaller than the row count is what proves it moves.
         files = FakeFiles()
         for i in range(5):
             files.add(f"f{i}", f"/bare/{i}", f"{i}.bin")
@@ -444,9 +428,6 @@ class TestTheRecordCannotUnderstate(PrepareCase):
         self.assertEqual(prep.missing_bytes_total, MISSING_BYTES_KEPT + 25)
 
     def test_a_read_error_stops_the_run_instead_of_resetting_the_totals(self):
-        # The cumulative totals live only here. Quarantining on a transient
-        # EIO would make the report say zero for a migration that copied
-        # everything.
         state = BuildState(self.path / STATE_FILENAME)
         state.save({"storage": StoragePreparation(s3_objects_copied=9).as_dict()})
 
@@ -459,8 +440,6 @@ class TestTheRecordCannotUnderstate(PrepareCase):
         self.assertEqual(list(self.path.glob("*.corrupt-*")), [])
 
     def test_a_write_that_fails_leaves_the_previous_record_readable(self):
-        # The point of the temp file. Writing straight to the target would
-        # pass the "no .tmp left behind" check and still lose the totals.
         state = BuildState(self.path / STATE_FILENAME)
         state.save({"storage": StoragePreparation(s3_objects_copied=4).as_dict()})
 
@@ -471,7 +450,6 @@ class TestTheRecordCannotUnderstate(PrepareCase):
         self.assertEqual(state.storage().s3_objects_copied, 4)
 
     def test_the_record_keeps_its_version_and_its_other_sections(self):
-        # Tickets 27 to 29 write their own sections beside this one.
         state = BuildState(self.path / STATE_FILENAME)
         state.save({"tree": {"nodes": 3}})
 
@@ -482,8 +460,6 @@ class TestTheRecordCannotUnderstate(PrepareCase):
         self.assertEqual(saved["version"], STATE_VERSION)
 
     def test_the_write_leaves_no_temp_file_two_runs_could_share(self):
-        # A second process writing the same `.tmp` could interleave and have
-        # `os.replace` promote a half-written file.
         state = BuildState(self.path / STATE_FILENAME)
         state.save({"storage": StoragePreparation().as_dict()})
 

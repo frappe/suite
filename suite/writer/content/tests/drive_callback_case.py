@@ -40,7 +40,6 @@ def move_as_writer(node: str, folder: str) -> None:
 
 
 def exported(node: str, file_format: str) -> str:
-    # Drive's export for the reader its GET route finds, so the app's callback runs inside Drive's own guard
     stream, _mime, _filename = drive_core.content.export_document(principals_for_request(), node, file_format)
     return stream.read().decode()
 

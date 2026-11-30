@@ -1,6 +1,4 @@
 <template>
-  <!-- Mail's search by date: the phone's date sheet, no later than today, its days put the way
-       Mail's search route holds them. -->
   <DateRangeSheet v-model:open="open" :held="heldDates({ after, before })" past-only @pick="pick" />
 </template>
 

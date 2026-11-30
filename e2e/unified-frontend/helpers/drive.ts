@@ -18,14 +18,12 @@ export interface DriveRoots {
 	organization?: { node: string; title: string } | null;
 }
 
-/** An admin API context that shares the browser login. */
 export async function adminApi(baseURL: string): Promise<APIRequestContext> {
 	const api = await request.newContext({ baseURL });
 	await loginViaApi(api);
 	return api;
 }
 
-/** Retry a write once per 400 ms: parallel workers can deadlock the same root. */
 async function send(
 	api: APIRequestContext,
 	method: "get" | "post" | "patch" | "put" | "delete",
@@ -82,7 +80,6 @@ export function createLink(api: APIRequestContext, parent: string, title: string
 	return data<DriveNode>(api, "post", `${DRIVE}/nodes`, { parent_node: parent, title, kind: "link", url });
 }
 
-/** Upload one small file through the three upload routes. */
 export async function uploadFile(
 	api: APIRequestContext,
 	parent: string,
@@ -133,7 +130,6 @@ export async function patchNode(api: APIRequestContext, node: string, patch: Rec
 	await data(api, "patch", `${DRIVE}/nodes/${node}`, patch);
 }
 
-/** Gives `principal` `role` on `node` (10 is Read). */
 export async function grantRole(api: APIRequestContext, node: string, principal: string, role: number): Promise<void> {
 	await data(api, "put", `${DRIVE}/nodes/${node}/grants/${encodeURIComponent(principal)}`, { role });
 }
@@ -146,10 +142,6 @@ export function listView(
 	return data(api, "get", `${DRIVE}/views/${view}${query}`);
 }
 
-/**
- * Permanent removal. The server deletes only a trash root, so the node is
- * trashed first; a node already gone or already trashed is fine.
- */
 export async function purge(api: APIRequestContext, node: string): Promise<void> {
 	const trash = await send(api, "patch", `${DRIVE}/nodes/${node}`, { state: "Trashed" });
 	if (trash.status() === 404) return;
@@ -162,7 +154,6 @@ export async function purge(api: APIRequestContext, node: string): Promise<void>
 	}
 }
 
-/** A unique title fragment so parallel workers never collide. */
 export function runTag(prefix: string): string {
 	return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }

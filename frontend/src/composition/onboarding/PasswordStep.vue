@@ -1,8 +1,3 @@
-<!--
-  A person with a temporary password chooses their own, and may add a backup
-  email for resets. Right after signing in, the temporary password is still in
-  memory and is not asked for; after a reload it is.
--->
 <script setup lang="ts">
 import { ErrorMessage, FormControl } from 'frappe-ui'
 import { computed, reactive } from 'vue'
@@ -49,7 +44,6 @@ async function submit(): Promise<void> {
 
 defineExpose({
   canSubmit,
-  /** Whether the password change itself is in flight; the backup email comes after it. */
   changing: computed(() => changePassword.isPending),
   working: computed(() => changePassword.isPending || saveCredentials.isPending),
   submit,

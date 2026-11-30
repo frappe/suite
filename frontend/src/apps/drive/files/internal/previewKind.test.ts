@@ -9,12 +9,10 @@ describe('preview kind', () => {
   it('shows an HTML page as source text, never as a page', () => {
     expect(file('index.html', 'text/html')).toEqual({ kind: 'text', language: 'html' })
     expect(file('legacy.HTM', 'text/html')).toEqual({ kind: 'text', language: 'html' })
-    // A renamed page is still not rendered.
     expect(file('page', 'text/html')).toEqual({ kind: 'text', language: 'html' })
   })
 
   it('shows text formats Drive cannot sniff as text, by their extension', () => {
-    // Drive records `application/octet-stream` for text with no signature.
     const unsniffed = 'application/octet-stream'
     expect(file('README.md', unsniffed)).toEqual({ kind: 'text', language: 'markdown' })
     expect(file('notes.markdown', unsniffed)).toEqual({ kind: 'text', language: 'markdown' })
@@ -47,9 +45,7 @@ describe('preview kind', () => {
     expect(file('clip.webm', unsniffed)).toEqual({ kind: 'video' })
     expect(file('talk.mp4', unsniffed)).toEqual({ kind: 'video' })
     expect(file('memo.m4a', unsniffed)).toEqual({ kind: 'audio' })
-    // Every web image is sniffed, so an unsniffed one is not a picture.
     expect(file('photo.png', unsniffed)).toEqual({ kind: 'none' })
-    // A type Drive did sniff wins over the name.
     expect(file('renamed.pdf', 'application/zip')).toEqual({ kind: 'none' })
   })
 

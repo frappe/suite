@@ -10,11 +10,9 @@ const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehor
 
 const server = vi.hoisted(() => ({
   role: 50,
-  /** The node's kind and document type: a PDF file unless a test sets a document. */
   kind: 'file',
   contentDoctype: fromPartial<string | null>(null),
   requests: fromPartial<string[]>([]),
-  // An older Personal Root is titled with its owner's name.
   crumbs: [
     { name: 'root', title: 'Mira Shah', kind: 'root' },
     { name: 'reports', title: 'Reports', kind: 'folder' },
@@ -58,7 +56,6 @@ vi.mock('@/platform/transport', async (original) => ({
           grants: [
             grant('asha@example.com', { person: person('asha@example.com', 'Asha Rao') }),
             grant('$GROUP:Design'),
-            // Denied here, so the folder's grant to Ravi gives nothing.
             grant('ravi@example.com', { role: 0, person: person('ravi@example.com', 'Ravi K') }),
             grant('old@example.com', {
               expires_on: '2020-01-01T00:00:00Z',
@@ -122,7 +119,6 @@ function mount(node: string) {
   return root
 }
 
-/** The value the dialog shows beside `label`. */
 const field = (root: HTMLElement, label: string) =>
   [...root.querySelectorAll('dt')]
     .find((term) => term.textContent === label)

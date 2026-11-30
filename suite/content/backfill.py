@@ -69,4 +69,4 @@ def backfill_clocks(app: str) -> None:
             continue
 
         store_clocks(app, doc_id, clocks)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()

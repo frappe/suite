@@ -1,4 +1,3 @@
-/** Partitioned entities reconcile detail and list responses. They live only in memory. */
 import { del } from 'idb-keyval'
 import { reactive } from 'vue'
 
@@ -15,10 +14,6 @@ interface Entity {
 interface EntityReference {
   __suiteEntity: string
 }
-/**
- * Earlier builds saved entities, file titles included, under this IndexedDB key and
- * never showed them. Delete the leftover copy. Remove this after a few releases.
- */
 const RETIRED_STORAGE_KEY = 'suite-api-entities-v2'
 export function deleteRetiredEntityStore(): void {
   if (typeof indexedDB !== 'undefined') void del(RETIRED_STORAGE_KEY).catch(() => {})
@@ -91,7 +86,6 @@ export class Entities {
         if (stored) snapshots.push({ id, key, before, attempt: stored })
       }
     }
-    // Undoes every patch, or only those of the ids in `only`.
     return (only) => {
       for (const { id, key, before, attempt } of snapshots) {
         if (only && !only.includes(id)) continue

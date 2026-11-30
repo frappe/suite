@@ -2,8 +2,6 @@ import { expect, test } from "@playwright/test";
 
 import { DRIVE, adminApi, createFolder, listView, patchNode, roots, runTag, uploadFile } from "../../helpers/drive";
 
-/** Empty Trash is global: never run against a shared site. */
-
 test.skip(process.env.E2E_DISPOSABLE_SITE !== "1", "Requires an explicitly disposable test site");
 
 test("Empty trash deletes everything in the root's Trash", async ({ page, baseURL }) => {

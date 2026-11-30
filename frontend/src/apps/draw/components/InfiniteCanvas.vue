@@ -3073,7 +3073,6 @@ function eraseHit(shape: Shape, start: Point, end: Point): boolean {
   const object = root.value?.querySelector(`[data-shape-id="${CSS.escape(shape.id)}"]`)
   const geometry = object?.querySelectorAll<SVGGeometryElement>('path, rect, ellipse')
   if (!geometry) return false
-  // Sample the rendered outline so rounded corners and smoothed pen strokes match what is visible.
   for (const element of geometry) {
     const length = element.getTotalLength()
     const steps = Math.max(1, Math.ceil((length * viewport.scale) / 2))
@@ -4887,7 +4886,6 @@ onBeforeUnmount(() => {
   min-height: 28px;
   padding: 0 8px;
 }
-/* Select and Tooltip both use data-slot="content"; these rules are for Select's listbox only. */
 :global(
   body:has(.property-text-control--font[data-state='open']):not(
       :has(.property-text-control--size[data-state='open'])

@@ -109,7 +109,6 @@ class TestVersionLadder(UnitTestCase):
         self.assertEqual(commit.call_count, 2)
         rollback.assert_called_once_with()
         log_error.assert_called_once()
-        # One clock read for the whole pass: every node and the SQL cutoff share it.
         now.assert_called_once_with()
         self.assertEqual({call.args[1] for call in thin_one.call_args_list}, {now.return_value})
         self.assertEqual(
@@ -315,13 +314,9 @@ class TestVersionWorkflows(IntegrationTestCase):
         answered = label_version(self.admin, node, 1, label="Release", pinned=True)
         version = frappe.get_doc("Drive Node Version", rows[0].name)
         self.assertEqual((version.label, version.pinned), ("Release", 1))
-        # The answer is the version row with the change applied.
         self.assertEqual((answered.seq, answered.label, answered.pinned), (1, "Release", 1))
         self.assertEqual(answered.name, rows[0].name)
 
-        # A change that names one field leaves the other alone. §9.1 makes the
-        # pin a retention exemption, so a rename that cleared it would hand a
-        # milestone to the daily thinner.
         label_version(self.admin, node, 1, label="Renamed")
         version.reload()
         self.assertEqual((version.label, version.pinned), ("Renamed", 1))
@@ -543,8 +538,6 @@ class TestVersionWorkflows(IntegrationTestCase):
         admit(self.root.name, len(cases))
         used_before = frappe.db.get_value("Drive Root", self.root.name, "used_bytes")
 
-        # `thin` scans every node on the site and commits each one. Only this
-        # node is thinned for real, so the pass stays inside the test's data.
         visited = []
 
         def thin_this_node_only(candidate, *args):
@@ -577,14 +570,11 @@ class TestVersionWorkflows(IntegrationTestCase):
         used_before = frappe.db.get_value("Drive Root", self.root.name, "used_bytes")
 
         self.assertEqual([row.seq for row in list_versions(self.admin, node)["rows"]], [seq])
-        # §8.8 opens a trashed node read-only, so nothing may write its bytes.
         with self.assertRaises(DriveForbidden):
             take_version(self.admin, node)
         with self.assertRaises(DriveForbidden):
             restore_version(self.admin, node, seq)
 
-        # §9.1 gives label EDIT and delete MANAGE as their one condition, and
-        # §7.1 makes deleting a version the way to free its bytes.
         label_version(self.admin, node, seq, label="kept", pinned=True)
         self.assertEqual(
             frappe.db.get_value("Drive Node Version", {"node": node, "seq": seq}, "label"), "kept"

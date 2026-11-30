@@ -21,16 +21,10 @@ from suite.drive._core.roles import EDIT
 from suite.drive._core.roots import reject_illegal_root_operation
 
 PREVIEW_LONGEST_SIDE = 512
-# The range a `preview_size` may take, in pixels. A preview is a grid tile:
-# below 128 px it is blurry on a high-density screen, and above 2048 px it is
-# a full-size render, not a thumbnail. A PDF page at 2048 px is about 4 Mpx;
-# a stored value of 250000 asked pymupdf for a pixmap it refuses to make.
 MIN_PREVIEW_SIZE = 128
 MAX_PREVIEW_SIZE = 2048
 PREVIEW_TTL_SECONDS = 15 * 60
 PREVIEW_EXPIRY_STEP_SECONDS = 5 * 60
-# One ranged read of a video's source blob. PyAV reads 32 KB at a time; a
-# larger buffer turns those reads into a few requests, not hundreds.
 RANGE_READ_BYTES = 1024 * 1024
 
 
@@ -57,20 +51,11 @@ def _preview_longest_side() -> int:
     return value if is_plausible_preview_size(value) else PREVIEW_LONGEST_SIDE
 
 
-# A pushed preview is an app-rendered thumbnail, not a photograph, so the bound
-# is generous. It exists because `_encode_image` decodes before it thumbnails:
-# a 294 KB solid WebP of 13000x13000 is 169 megapixels, sits under Pillow's own
-# 178.9 Mpx bomb threshold, peaks at 2.6 GB of resident memory, and stores 542
-# bytes. A byte cap cannot see that; a pixel count can, from the header alone.
 MAX_PUSHED_PREVIEW_PIXELS = 25_000_000
-# One page of `MISSING_PREVIEW_SQL`. The daily sweep queues one page per run;
-# the backfill renders page after page until none is left.
 SWEEP_BATCH = 500
 SWEEP_CURSOR_KEY = "drive:preview-sweep-cursor"
 BACKFILL_CURSOR_KEY = "drive:preview-backfill-cursor"
 BACKFILL_JOB_ID = "drive-preview-backfill"
-# Long enough for a whole migrated site in one job. A job that runs out of
-# time keeps its cursor, and the next run continues from there.
 BACKFILL_TIMEOUT_SECONDS = 6 * 60 * 60
 
 IMAGE_MIMES = frozenset(
@@ -102,10 +87,6 @@ RENDERABLE_MIMES = tuple(sorted((*IMAGE_MIMES, *VIDEO_MIMES, PDF_MIME)))
 
 BackfillOutcome = Literal["made", "skipped", "failed"]
 
-# §9.2's sweep matches `pv.name IS NULL`. A row that survives a head change
-# is invisible to that filter, so every writer that repoints `Drive Node.blob`
-# has to remember the delete. The `source_blob` comparison closes that class:
-# any file whose preview no longer names its head is swept and re-rendered.
 MISSING_PREVIEW_SQL = """
 SELECT n.name, n.creation
 FROM `tabDrive Node` n
@@ -173,7 +154,6 @@ def render(node: str) -> None:
     if reused and _publish_rendered(node, source_blob, reused):
         return
     if reused and frappe.db.get_value("Drive Node", node, "blob") != source_blob:
-        # The head moved while this job ran. A newer job owns the node.
         return
 
     source = frappe.db.get_value(
@@ -207,9 +187,6 @@ def push_preview(principals: Principals, node: str, image_bytes: bytes, mime: st
     try:
         preview_bytes = _image_webp(io.BytesIO(image_bytes), _preview_longest_side())
     except OSError, ValueError:
-        # A header that parsed and a body that did not: Pillow raises
-        # `OSError` on truncated data, which is a malformed argument, not a
-        # server fault.
         frappe.throw(_("A supported preview image is required"), frappe.ValidationError)
     preview = put_blob(io.BytesIO(preview_bytes), is_private=True, filename=f"{node}.webp")
 
@@ -275,9 +252,7 @@ def preview_url(row: frappe._dict, expires: int) -> str:
     if url := cache.get_value(key):
         return url
     blob = frappe.get_doc("File Blob", row.blob)
-    # Frappe adds the lifetime to its own clock reading, so read the clock right before it.
     url = signed_url_for_blob(blob, f"{row.node}.webp", expires - int(time.time()))
-    # A later step asks for a later expiry, so nothing reads this key after one step.
     cache.set_value(key, url, expires_in_sec=PREVIEW_EXPIRY_STEP_SECONDS)
     return url
 
@@ -372,8 +347,6 @@ def _backfill_one(node: str) -> BackfillOutcome:
         return "failed"
     frappe.db.commit()
     head = frappe.db.get_value("Drive Node", node, "blob")
-    # `render` writes nothing when the file changed or left Active while the
-    # backfill ran; whoever changed it queued its own render.
     if head and frappe.db.exists("Drive Node Preview", {"node": node, "source_blob": head}):
         return "made"
     return "skipped"

@@ -5,7 +5,6 @@ import { defineComponent, h, useModel, type SlotsType } from 'vue'
 
 import { useMenuActions } from './menuActions'
 
-/** Preserve Frappe UI's menu contract while owning async action failures. */
 export default defineComponent(
   (props: DropdownProps, { attrs, slots }) => {
     const open = useModel(props, 'open')
@@ -39,8 +38,7 @@ export default defineComponent(
       'portalTo',
     ],
     emits: { 'update:open': (value: boolean) => typeof value === 'boolean' },
-    // SAFETY: Vue's SlotsType is a compile-time brand; Object is its runtime
-    // slot option, and setup forwards this Frappe UI slot contract unchanged.
+    // SAFETY: Vue's SlotsType is a compile-time brand; Object is its runtime slot option, and setup forwards this Frappe UI slot contract unchanged.
     slots: Object as SlotsType<DropdownSlots>,
   },
 )

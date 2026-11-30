@@ -4,7 +4,6 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import RailItem from './RailItem.vue'
 
-// Unit tests alias frappe-ui to a stub. The item is its icon, and the tooltip's second line.
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   return {

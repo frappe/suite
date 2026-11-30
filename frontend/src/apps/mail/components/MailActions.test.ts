@@ -5,12 +5,9 @@ import { createApp, h, ref, type App } from 'vue'
 import MailActions from '@/apps/mail/components/MailActions.vue'
 import type { BodyView, Mail } from '@/apps/mail/types'
 
-// Every label the menu is handed, whether or not it would show for this message.
 const handed = vi.hoisted(() => new Array<string>())
 const screen = vi.hoisted(() => ({ phone: false }))
 
-// The menu, drawn as one button per item it would show: a Dropdown leaves out an item whose
-// condition says no.
 vi.mock('@/platform/feedback', async () => {
   const { h } = await import('vue')
   interface Option {
@@ -34,7 +31,6 @@ vi.mock('@/platform/feedback', async () => {
 })
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
-  // A button beside the star, named as it is to a screen reader.
   return {
     Button: defineComponent({
       inheritAttrs: false,

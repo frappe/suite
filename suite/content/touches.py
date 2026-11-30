@@ -15,7 +15,6 @@ from suite.content.db import changed_rows
 from suite.content.log import Refusal
 from suite.content.tables import table
 
-# A push tells the app and takes a version at most this often; the sweep follows the edits after
 TOUCH_EVERY = timedelta(minutes=10)
 TOUCH_BATCH = 100
 
@@ -84,10 +83,9 @@ def follow(app: str, doc_id: str, follower: Follower) -> None:
 
     try:
         follower.hook(app, doc_id, claim)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
     except Exception:
         frappe.db.rollback()
-        # The edits are committed; the sweep retries once TOUCH_EVERY passes
         with suppress(Exception):
             give_back(app, doc_id, follower, claim)
 
@@ -123,7 +121,7 @@ def claimed(app: str, doc_id: str, follower: Follower) -> Claim | None:
         frappe.qb.update(doc).set(followed_at, now).set(followed_rev, doc.head_rev).where(due_condition)
     )
     ((node, claimed_rev),) = frappe.qb.from_(doc).select(doc.node, followed_rev).where(doc.id == doc_id).run()
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     if not claimed_count:
         return None
 
@@ -161,7 +159,7 @@ def give_back(app: str, doc_id: str, follower: Follower, claim: Claim) -> None:
         .where(followed_rev == claim.rev)
         .run()
     )
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def sweep(app: str) -> None:

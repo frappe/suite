@@ -9,16 +9,13 @@ interface Sent {
 const command = (type: string, payload: unknown): Sent => ({ type, payload })
 
 describe('clearTypedFormats', () => {
-  // A1 = 15% (shows 0.15 once reset), B1 = a formula, A2 = a date (shows
-  // its serial once reset). The read must see the cells after the reset.
   function setup() {
     const sent: Sent[] = []
     let reset = false
     const reads: Rect[] = []
     const deps = {
       dispatch: (cmd: unknown) => {
-        // SAFETY: every command here comes from `command` above, and
-        // clearTypedFormats dispatches only batches of them.
+        // SAFETY: every command here comes from `command` above, and clearTypedFormats dispatches only batches of them.
         const batch = cmd as { payload: { commands: Sent[] } }
         for (const sub of batch.payload.commands) {
           sent.push(sub)

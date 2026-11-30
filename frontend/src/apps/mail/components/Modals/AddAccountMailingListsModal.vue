@@ -48,7 +48,6 @@ const lists = useQuery(api.mail.admin.mailingLists.list, () => ({
   page_length: 500,
 }))
 
-// Exclude mailing lists the account is already a recipient of.
 const options = computed(() =>
   (lists.data?.items || [])
     .filter((ml: { id: string }) => !currentIds.includes(ml.id))

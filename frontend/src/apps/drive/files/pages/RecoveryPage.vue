@@ -44,7 +44,6 @@ import { DOCUMENT_TYPES_KEY } from '@/platform/contracts'
 import FilesPanel from './FilesPanel.vue'
 import { RECOVERY_COPIES_TITLE } from './recoveryCopies'
 
-/** Each document type's work kept on this device, listed by the type itself. */
 const documentTypes = inject(DOCUMENT_TYPES_KEY, [])
 const sections = documentTypes.flatMap((type) => {
   if (!type.loadUnsavedWork) {
@@ -53,7 +52,6 @@ const sections = documentTypes.flatMap((type) => {
 
   return [defineAsyncComponent(type.loadUnsavedWork)]
 })
-// Each section's count once it has read; the page is empty only when every type keeps none
 const counts = reactive<(number | null)[]>(sections.map(() => null))
 const hasNoCopies = computed(() => counts.every((count) => count === 0))
 </script>

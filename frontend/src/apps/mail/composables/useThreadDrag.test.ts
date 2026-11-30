@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useThreadDrag } from './useThreadDrag'
 
-// The composable is a single shared drag (one cursor, one gesture), so each test starts from rest.
 const drag = useThreadDrag()
 beforeEach(() => drag.end())
 
@@ -30,7 +29,6 @@ describe('useThreadDrag', () => {
     drag.drop('mb-archive')
 
     expect(move).toHaveBeenCalledWith({ 'mb-archive': ['t1', 't2'] })
-    // A drop is also the end of the gesture: nothing is left for the next one to pick up.
     expect(drag.threadIds.value).toEqual([])
     expect(drag.filedIn.value).toEqual([])
     drag.setMoveHandler(null)

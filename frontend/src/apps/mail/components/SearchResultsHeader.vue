@@ -1,6 +1,4 @@
 <template>
-  <!-- A desktop's search results header: the query, which reopens the palette to edit it, and the
-       filters as removable pills. A phone searches on a screen of its own (see PhoneSearchBar). -->
   <div class="flex flex-col gap-2.5 border-b px-3.5 py-3 sm:px-5">
     <FormControl
       type="text"
@@ -52,11 +50,6 @@ import type { MailboxData, UserResource } from '@/apps/mail/types'
 import { mailSearchRoute } from '@/apps/mail/utils/composables'
 import { useRootStore } from '@/stores/root'
 
-// The search view's own header: the query (click to edit) and the filters as removable pills.
-// It owns the whole search-query surface — every edit here re-runs the search by pushing a new route,
-// which is what the results below already read from. Editing any part of it — the query or a pill —
-// reopens the palette, which is where a mail search is composed; it reads this route back in.
-
 const route = useRoute()
 const router = useRouter()
 const user = inject<UserResource>('$user')
@@ -69,7 +62,6 @@ const showReadingPane = computed(() => !!user.data?.show_reading_pane)
 
 const openSearch = () => (root.paletteOpen = true)
 
-// Lower case, as the words read in a sentence — "from: akash@frappe.io" — not as field names.
 const SEARCH_FILTER_LABELS = {
   inMailbox: __('in'),
   subject: __('subject'),
@@ -103,7 +95,6 @@ const searchFilterChips = computed(() => {
       label: `${Object.entries(SEARCH_FILTER_LABELS).find(([name]) => name === key)?.[1] ?? key}: ${display}`,
     })
   }
-  // Attachment/read values ("Without Attachments", "Unread") are self-descriptive — show them on their own.
   if (query.hasAttachment)
     chips.push({
       key: 'hasAttachment',
@@ -114,8 +105,6 @@ const searchFilterChips = computed(() => {
   return chips
 })
 
-// Re-run the search with one filter (or all filters) dropped. When nothing is left to search, leave the
-// search view for the Inbox.
 const searchWith = (query: Record<string, string>) => {
   if (!Object.keys(query).length) return exitSearch()
   router.push(mailSearchRoute(store.accountId, query))

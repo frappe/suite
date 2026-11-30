@@ -161,7 +161,6 @@ class TestWriterCollabRowContent(CollabCase):
         sid, client_id = self.start_session(node)
 
         refused: list[Response] = []
-        # A Map, then a Text
         for shared in (1, 2):
             row = body_item_update(client_id, 7, encoded_uint(shared))
             body = push_body(lineage, sid, client_id, 1, 0, row)

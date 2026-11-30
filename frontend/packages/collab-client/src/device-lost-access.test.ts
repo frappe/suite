@@ -225,7 +225,6 @@ describe('collab room on a device', () => {
     void room.loseAccess('lost_edit')
 
     expect(seen).toEqual([false])
-    // Lets the shut end so the tab can close
     slow.release()
     await vi.advanceTimersByTimeAsync(3000)
   })

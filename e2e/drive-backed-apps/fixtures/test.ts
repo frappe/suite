@@ -17,10 +17,8 @@ const statePath = resolve(__dirname, "../.state/run.json");
 const userStatePath = (index: number) =>
 	resolve(__dirname, `../.state/user-${index}.json`);
 
-/** One row of `suite.drive.e2e_api.provision_users`. */
 interface ProvisionedUser extends Credentials {
 	user: string;
-	/** The user's Personal root node; inserting the user provisions it. */
 	personal_root: string | null;
 }
 
@@ -39,7 +37,6 @@ interface Fixtures {
 	owner: AuthenticatedPage;
 	collaborator: AuthenticatedPage;
 	guestPage: Page;
-	/** The owner's session against the server that serves `suite.drive.e2e_api` (see `testApiUrl`). */
 	testApi: APIRequestContext;
 }
 

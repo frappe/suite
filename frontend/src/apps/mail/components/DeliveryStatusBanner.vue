@@ -21,8 +21,6 @@
               >{{ serverResponse(recipient) }}</pre>
           </template>
         </div>
-        <!-- A bounce never joins the sent message's thread (it shares no subject or references
-             with it), so the card links back to it instead. -->
         <div v-if="sentRoute || submissionRoute" class="-ml-2 mt-2 flex flex-wrap gap-1">
           <Button
             v-if="sentRoute"
@@ -56,15 +54,12 @@ import {
   type DsnRecipient,
 } from '@/apps/mail/utils/deliveryStatus'
 
-// `emailId` is the bounce itself: the report's reasons are partly in its text.
 const { emailId, account, sentMailbox } = defineProps<{
   emailId: string
   account: string
   sentMailbox: string
 }>()
 
-// Tells the thread whether the card took over from the raw MAILER-DAEMON body — false when the
-// part yields no recipients (or can't be fetched), so the original text comes back as fallback.
 const emit = defineEmits<{ loaded: [rendered: boolean] }>()
 
 const dayjs = inject<typeof import('dayjs')>('$dayjs')

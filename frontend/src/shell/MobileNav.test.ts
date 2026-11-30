@@ -7,7 +7,6 @@ import type { AreaDefinition } from '@/platform/contracts'
 import { AREA_PROGRESS_KEY, type AreaProgressSource } from '@/shell/areaProgress'
 import MobileNav from '@/shell/MobileNav.vue'
 
-// A phone-width media query, before the platform reads it.
 vi.hoisted(() => {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
@@ -22,8 +21,6 @@ vi.hoisted(() => {
   })
 })
 
-// Unit tests alias frappe-ui to a stub. The bar, its items and the sheet are
-// the real components here, so a wrong prop name fails the test.
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   const passthrough = defineComponent({

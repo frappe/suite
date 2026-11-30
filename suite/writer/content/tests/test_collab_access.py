@@ -135,7 +135,6 @@ class TestWriterCollabAccess(CollabCase):
             ),
         )
 
-        # Slides now keeps Presentation, so only Writer is registered here to leave a type no app keeps.
         self.enterContext(
             patch.object(editors, "editors", return_value={writer_content.APP: writer_content.EDITOR})
         )

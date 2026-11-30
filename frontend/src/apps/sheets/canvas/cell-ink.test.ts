@@ -1,22 +1,12 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-// Regression harness for "conditional formatting in dark mode".
-//
-// A colour-scale rule interpolates literal hex stops, so its fills stay pale
-// whichever theme is on. The cell ink resolves `--ink-gray-7`, which dark mode
-// turns light grey. The two together painted white numbers on a white cell.
-//
-// Dark mode here is the real thing: the tokens the canvas reads are set on
-// <html> to their dark-theme values, exactly as frappe-ui does at runtime.
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { createCellPainter } from './painters/cell-painter.js'
 import { createMockCtx, createMockGeo } from './painters/test-utils.js'
 import type { CellFormat, CondFormat } from './types.js'
 
-// The default cell ink is --ink-gray-7, Writer's body text. --ink-gray-9
-// differs from it, so a painter that reads the wrong token fails.
 const DARK_TOKENS = {
-  '--ink-gray-7': '#b5b5b5', // light grey: dark mode's default cell ink
+  '--ink-gray-7': '#b5b5b5',
   '--ink-gray-9': '#f5f5f5',
   '--surface-base': '#1f1f1f',
 }
@@ -25,7 +15,6 @@ const LIGHT_TOKENS = {
   '--ink-gray-9': '#171717',
   '--surface-base': '#ffffff',
 }
-// Theme-independent inks the painter picks from when a cell carries a fill.
 const INK_ON_LIGHT = '#101010'
 const INK_ON_DARK = '#fafafa'
 
@@ -37,7 +26,6 @@ function setTheme(tokens: Record<string, string>) {
   root.style.setProperty('--gray-50', INK_ON_DARK)
 }
 
-// Paints one cell and reports the fill style in force when its text was drawn.
 function inkPaintedFor({
   value = '42',
   fmt = fromPartial<CellFormat>({}),
@@ -117,9 +105,6 @@ describe('cell text stays readable on a fill', () => {
   })
 })
 
-// Paints row 0 with `fmt` on column `col` (A = 0) and every other cell empty
-// and unfilled, text 400px wide (columns are 100px, column c starts at
-// 50 + 100c). Reports each text draw's ink and the x-range it was clipped to.
 function overflowDraws(fmt: CellFormat, col = 0) {
   const ctx = createMockCtx()
   ctx.measureText = () => ({ width: 400 })
@@ -155,14 +140,12 @@ describe('overflow text from a filled cell', () => {
     expect(draws).toHaveLength(2)
     const inside = draws.find((d) => d.ink === INK_ON_DARK)
     const spill = draws.find((d) => d.ink === LIGHT_TOKENS['--ink-gray-7'])
-    // A1 spans x 50..150; the spill starts at B1's left edge.
     expect(inside?.x1).toBeLessThanOrEqual(150)
     expect(spill?.x0).toBeGreaterThanOrEqual(150)
   })
 
   it('splits leftwards too for right-aligned text', () => {
     const draws = overflowDraws({ backgroundColor: '#262626', align: 'right' }, 4)
-    // E1 spans x 450..550; its text spills left over D1, C1, B1.
     const inside = draws.find((d) => d.ink === INK_ON_DARK)
     const spill = draws.find((d) => d.ink === LIGHT_TOKENS['--ink-gray-7'])
     expect(inside?.x0).toBeGreaterThanOrEqual(450)
