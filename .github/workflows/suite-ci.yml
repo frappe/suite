@@ -51,7 +51,7 @@ concurrency:
 
 jobs:
   backend:
-    if: ${{ !inputs.sqlite_backend_only }}
+    if: ${{ github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     name: Backend
     timeout-minutes: 30
@@ -73,40 +73,9 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
 
-      - name: Check changes
+      - name: Enable nightly backend checks
         id: changes
-        run: |
-          # node server suites are exercised by the node-servers job; changes
-          # confined to them do not need the bench
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ github.event_name }}" = "schedule" ]; then
-            run_backend=1
-            run_stalwart=1
-            run_rehearsal=1
-          else
-            if [ "${{ github.event_name }}" = "pull_request" ]; then
-              changed_files="$(bash .github/scripts/pr-changed-files.sh "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}")"
-            else
-              if [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ]; then
-                changed_files="$(git diff --name-only HEAD~1 HEAD)"
-              else
-                changed_files="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}")"
-              fi
-            fi
-            backend_paths="$(printf '%s\n' "$changed_files" \
-              | grep -Ev '^(suite/meet/sfu-server/|suite/meet/recorder-server/|suite/meet/types/)' \
-              | grep -E '^(suite/|pyproject\.toml|\.coveragerc$|\.github/scripts/|\.github/workflows/suite-ci\.yml)' || true)"
-            [ -n "$backend_paths" ] && run_backend=1 || run_backend=0
-            printf '%s\n' "$backend_paths" | grep -qvxF -e '' -e .coveragerc && run_rehearsal=1 || run_rehearsal=0
-            printf '%s\n' "$changed_files" | grep -Eq '^(suite/mail/|suite/calendar/|pyproject\.toml|\.github/scripts/|\.github/workflows/suite-ci\.yml)' && run_stalwart=1 || run_stalwart=0
-          fi
-
-          if [ "$run_backend" = 1 ] || [ "$run_stalwart" = 1 ] || [ "$run_rehearsal" = 1 ]; then run_bench=1; else run_bench=0; fi
-          echo "backend=$run_backend" >> $GITHUB_OUTPUT
-          echo "stalwart=$run_stalwart" >> $GITHUB_OUTPUT
-          echo "rehearsal=$run_rehearsal" >> $GITHUB_OUTPUT
-          echo "bench=$run_bench" >> $GITHUB_OUTPUT
-          echo "Run backend tests: $run_backend"
-          echo "Validate Sieve on Stalwart: $run_stalwart"
+        run: printf '%s\n' backend=1 stalwart=1 rehearsal=1 bench=1 >> "$GITHUB_OUTPUT"
 
       - name: Start Stalwart
         if: steps.changes.outputs.stalwart == '1'
@@ -402,7 +371,7 @@ jobs:
           retention-days: 7
 
   backend-sqlite:
-    if: ${{ inputs.sqlite_backend_only }}
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
     name: Backend (SQLite)
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -413,15 +382,39 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+
+      - name: Check backend changes
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "backend=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed_files="$(bash .github/scripts/pr-changed-files.sh "$BASE_SHA" "$GITHUB_SHA")"
+          backend_paths="$(printf '%s\n' "$changed_files" \
+            | grep -Ev '^(suite/meet/sfu-server/|suite/meet/recorder-server/|suite/meet/types/)' \
+            | grep -E '^(suite/|pyproject\.toml|\.coveragerc$|\.github/scripts/|\.github/workflows/suite-ci\.yml)' || true)"
+          if [ -n "$backend_paths" ]; then
+            echo "backend=1" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-python@v7
+        if: steps.changes.outputs.backend == '1'
         with:
           python-version: "3.14"
       - uses: actions/setup-node@v7
+        if: steps.changes.outputs.backend == '1'
         with:
           node-version: 24
       - uses: pnpm/action-setup@v6
+        if: steps.changes.outputs.backend == '1'
 
       - name: Set up Pilot
+        if: steps.changes.outputs.backend == '1'
         run: |
           curl -fsSL https://raw.githubusercontent.com/frappe/pilot/develop/install.sh | sh -s -- --ci
           export PATH="$HOME/pilot/bin:$HOME/.local/bin:$PATH"
@@ -431,12 +424,14 @@ jobs:
           pilot -b frappe-bench init --skip-frontend
 
       - name: Install Suite and Framework test dependencies
+        if: steps.changes.outputs.backend == '1'
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           uv pip install --python env/bin/python -e "apps/frappe[test]"
           pilot get-app "$GITHUB_WORKSPACE" --branch "$GITHUB_SHA" --skip-assets
 
       - name: Build backend content bundles
+        if: steps.changes.outputs.backend == '1'
         working-directory: /home/runner/pilot/benches/frappe-bench/apps/suite
         run: |
           pnpm install --frozen-lockfile
@@ -448,6 +443,7 @@ jobs:
           pnpm exec vite build --config vite.slides-checker.config.ts --mode converter
 
       - name: Start Redis and create SQLite test site
+        if: steps.changes.outputs.backend == '1'
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
           for service in cache queue; do
@@ -461,20 +457,53 @@ jobs:
           pilot frappe --site test_site set-config allow_tests true
           pilot frappe --site test_site set-config throttle_user_limit 1000 --parse
 
-      - name: Run Suite backend tests
-        shell: bash
+      - name: Check Collab Compaction With Yjs
+        if: steps.changes.outputs.backend == '1'
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
-          pilot frappe --site test_site run-parallel-tests --app suite --total-builds 1 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
+          ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
+          node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
+
+      - name: Check HTTP contract
+        if: steps.changes.outputs.backend == '1'
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        run: |
+          pilot frappe --site test_site execute suite.composition.contract.write_all
+          git -C apps/suite diff --exit-code --stat -- ':(glob)frontend/src/**/contract.json'
+
+      - name: Type-check Python
+        if: steps.changes.outputs.backend == '1'
+        working-directory: /home/runner/pilot/benches/frappe-bench/apps/suite
+        run: |
+          pip install "mypy~=2.4"
+          mypy
+
+      - name: Run Suite backend tests
+        if: steps.changes.outputs.backend == '1'
+        shell: bash
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        env:
+          COVERAGE_RCFILE: ${{ github.workspace }}/.coveragerc
+        run: |
+          pilot frappe --site test_site run-parallel-tests --app suite --total-builds 1 --with-coverage 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
 
       - name: Upload SQLite test results
-        if: always()
+        if: always() && steps.changes.outputs.backend == '1'
         uses: actions/upload-artifact@v7
         with:
           name: suite-sqlite-backend
           path: |
             ${{ runner.temp }}/suite-sqlite-tests.log
             ${{ runner.temp }}/redis-*.log
+
+      - name: Upload Backend Coverage
+        if: always() && steps.changes.outputs.backend == '1' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: suite-backend-coverage
+          path: /home/runner/pilot/benches/frappe-bench/sites/coverage.xml
+          if-no-files-found: warn
+          retention-days: 7
 
   node-servers:
     if: ${{ !inputs.sqlite_backend_only }}
