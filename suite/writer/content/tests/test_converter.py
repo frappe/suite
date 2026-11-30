@@ -16,7 +16,6 @@ from frappe.utils import CallbackManager
 from suite.content import checker, convert
 from suite.writer import content as writer_content
 
-# Node's own modules the bundle loads; a new one, above all a network one, should be seen in review
 BUILTINS = {
     *("crypto", "events", "fs", "os", "path", "stream", "url", "util", "vm", "zlib"),
     *("node:assert", "node:async_hooks", "node:buffer", "node:console", "node:crypto"),
@@ -53,7 +52,6 @@ class TestConverter(UnitTestCase):
         if not checker.usable_node(convert.NODE_MIN) or not writer_content.CONVERTER_BUILD.is_file():
             minimum = ".".join(map(str, convert.NODE_MIN))
             reason = f"needs Node {minimum}+ and the built bundle at {writer_content.CONVERTER_BUILD}; run bench build"
-            # A skip in CI would leave the job green with a converter that can't run
             if os.environ.get("CI"):
                 self.fail(reason)
 
@@ -155,7 +153,6 @@ class TestConverter(UnitTestCase):
 
         for name, html, refusal in (
             ("image", f'<p>a</p><img src="{url}">', None),
-            # Before any text the parser puts these in the head, where the editor never looks
             ("stylesheet in the head", f'<link rel="stylesheet" href="{url}"><p>a</p>', None),
             ("script in the head", f'<script src="{url}"></script><p>a</p>', None),
             ("stylesheet in the body", f'<p>a</p><link rel="stylesheet" href="{url}">', "check"),
@@ -165,7 +162,6 @@ class TestConverter(UnitTestCase):
                 result = converted(html=html)
                 self.assertEqual((getattr(result, "reason", None), connected(listener)), (refusal, False))
 
-        # The same listener sees a child that does connect, so the checks above can fail
         folder = self.enterContext(tempfile.TemporaryDirectory())
         bundle = Path(folder) / "connects.cjs"
         bundle.write_text(

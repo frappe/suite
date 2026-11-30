@@ -20,7 +20,6 @@ import {
 import type { CollabRoom } from '@/platform/collab'
 
 vi.mock('frappe-ui', () => ({ toast: { error: vi.fn() } }))
-// Ann is signed in; her mention menu's people answer none
 vi.mock('@/platform/session', async (importOriginal) => {
   const { computed } = await import('vue')
   const user = computed(() => ({ id: 'ann', fullName: 'Ann', avatar: null }))
@@ -38,7 +37,6 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-// An anchor on "hello" written into the doc, whose end characters the room below holds once saved
 function helloAnchor(doc: Doc) {
   const content = new XmlText()
   doc.getXmlFragment('default').insert(0, [content])
@@ -58,7 +56,6 @@ function keyOf(id: ID) {
   return `${id.client}:${id.clock}`
 }
 
-// A room that holds no text on the server until told to
 function fakeRoom() {
   const listeners = new Set<() => void>()
   const saved = new Set<string>()
@@ -120,7 +117,6 @@ function openDrafts(session: ReturnType<typeof driveComments>['session'], room: 
       anchors: { quote: anchorQuote, ends: anchorEnds },
     },
   )
-  // The first read of the threads comes with them; each later one is a refresh
   refreshThreads.mockClear()
   return { ...drafts, refreshThreads }
 }
@@ -356,7 +352,6 @@ describe('posting a comment on the whole document', () => {
 })
 
 describe('drafts in two tabs of the document', () => {
-  /** The other tab's own sessionStorage, while this tab's is in place. */
   let otherSession = new Map<string, string | null>()
 
   beforeEach(() => {
@@ -380,7 +375,6 @@ describe('drafts in two tabs of the document', () => {
     }
   }
 
-  // Runs as another tab, with its own sessionStorage and the shared localStorage
   function asOtherTab<T>(act: () => T) {
     const here = storedValues(sessionStorage)
     restore(otherSession)
@@ -390,7 +384,6 @@ describe('drafts in two tabs of the document', () => {
     return result
   }
 
-  // Makes a change as another tab, then tells of each value it changed as a browser tells the other tabs
   function inOtherTab<T>(change: () => T) {
     const before = storedValues()
     const result = asOtherTab(change)

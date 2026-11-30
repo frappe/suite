@@ -32,7 +32,6 @@ class TestWriterDocumentRow(DriveCallbackCase):
         fields = ("content", "html", "ycomments", "collab")
         before = frappe.db.get_value("Writer Document", name, fields)
 
-        # frappe.client.set_value, and a REST PUT, which updates the row and saves it
         for write in (
             lambda: frappe.client.set_value("Writer Document", name, "content", "AAA="),
             lambda: frappe.client.set_value("Writer Document", name, "html", "<p>older</p>"),
@@ -105,7 +104,6 @@ class TestWriterDocumentRow(DriveCallbackCase):
         with self.assertRaisesRegex(drive.DriveConflict, refresh):
             writer_drive.SPEC.export(self.docname_of(node), "html")
 
-        # A render of the blank head is no newer than no copy, and leaves no row for the export to read
         installed = copies.install(
             writer_content.APP,
             doc.id,
@@ -119,7 +117,6 @@ class TestWriterDocumentRow(DriveCallbackCase):
         with self.assertRaisesRegex(drive.DriveConflict, refresh):
             writer_drive.SPEC.export(self.docname_of(node), "html")
 
-        # A projection row left at rev 0 holds no hash to read the copy against
         frappe.db.sql("INSERT INTO `__writer_content_projection` (`doc_id`) VALUES (%s)", doc.id)
         with self.assertRaisesRegex(drive.DriveConflict, refresh):
             writer_drive.SPEC.export(self.docname_of(node), "html")

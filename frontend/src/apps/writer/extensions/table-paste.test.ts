@@ -46,7 +46,6 @@ function cellPos(instance: Editor, text: string) {
   return found
 }
 
-/** jsdom has no ClipboardEvent */
 function paste(instance: Editor, html: string) {
   instance.view.pasteHTML(html, fromPartial<ClipboardEvent>(new Event('paste')))
 }

@@ -274,7 +274,6 @@ class TestWriterCompactionTriggers(CheckpointCase):
         fresh = self.new_document()
         self.push_bytes(waited, [100])
         self.push_bytes(fresh, [100])
-        # Older than any tail other tests left, as a sweep takes the oldest first
         frappe.db.sql(
             "UPDATE `__writer_content_update` SET `created` = %s WHERE `doc_id` = %s",
             ("2000-01-01", self.doc_row(waited).id),
@@ -308,7 +307,6 @@ class TestWriterCompactionTriggers(CheckpointCase):
             patch.object(frappe, "enqueue", queue_down),
         ):
             for _ in range(50):
-                # Each request starts with an empty local cache
                 frappe.local.cache = {}
                 scheduling.request_compaction(writer_content.APP, "outage", "unused")
 
@@ -366,7 +364,6 @@ class TestWriterCompactionTriggers(CheckpointCase):
 
     def test_asking_again_for_a_waiting_job_queues_nothing_and_logs_nothing(self):
         job_id = f"suite-collab-test-{uuid.uuid4().hex}"
-        # Saved on no queue, so no live worker takes it
         waiting = Job.create(
             "frappe.ping",
             id=create_job_id(job_id),

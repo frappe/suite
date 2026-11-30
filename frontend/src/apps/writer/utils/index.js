@@ -37,9 +37,6 @@ export function printDoc(html, settings = {}) {
     nunito: 'var(--font-nunito)',
   }
   const fontFamily = fontMap[settings?.font_family]
-  // The print document reuses the editor stylesheet, so it needs the same
-  // custom properties the editor sets — otherwise paragraphs fall back to the
-  // prose defaults and print looser than what is on screen.
   const editorVars = [
     `--editor-font-size: ${settings?.font_size || 15}px`,
     `--editor-line-height: ${cssLineHeight(settings?.line_height)}`,
@@ -271,9 +268,6 @@ export function getRandomColor() {
 }
 
 function isApple() {
-  // Pattern borrowed from TinyKeys library.
-  // --
-  // https://github.com/jamiebuilds/tinykeys/blob/e0d23b4f248af59ffbbe52411505c3d681c73045/src/tinykeys.ts#L50-L54
   var macOsPattern = /Mac|iPod|iPhone|iPad/
 
   return macOsPattern.test(window.navigator.platform)

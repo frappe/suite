@@ -10,37 +10,25 @@ import {
 
 import { BODY_FIELD } from './field'
 
-/** Origin of the edit that puts a removed piece of text back. */
 export const TYPE_BACK = Symbol('writer-type-back')
 
-// Yjs exports no DeleteSet type
 type DeleteSet = ReturnType<typeof yjs.createDeleteSet>
 type DecodedRow = ReturnType<typeof yjs.decodeUpdate>
 type TextRemoval = Extract<Removal, { kind: 'text' }>
 
-// Shorter text can match in the wrong place, so it's reported instead
 const MIN_SEEN_LENGTH = 3
 
-/** Lost text at its offset in `seen`, with the formats it had. */
 export interface Run {
   offset: number
   text: string
   attrs: Record<string, unknown>
 }
 
-/** Rows wrote each client's clocks from `before` up to `after`. */
 export interface RowClocks {
   before: Map<number, number>
   after: Map<number, number>
 }
 
-/**
- * Something of mine a remote row removed without naming it, because the row
- * deleted the block around it. `seen` is the text the row deleted next to mine,
- * and each run sits at its offset in `seen`. `written` is what the rows that deleted
- * `seen` wrote, and `pulled` all that the same transaction wrote. `key`, on text the doc
- * never kept or lost since, names every lost character, so a loss reported again is known.
- */
 export type Removal =
   | {
       kind: 'text'
@@ -63,10 +51,6 @@ function reportIfAny(report: (removals: Removal[]) => void, removals: Removal[])
   }
 }
 
-/**
- * Types back what the room's pulled rows removed of its work, or hands it to `report`
- * when there's no single place or the room can't write. Returns a stop function.
- */
 export function watchRemovals(
   room: Pick<CollabRoom, 'doc' | 'ownClients' | 'onChange'> & WritingStatus,
   report: (removals: Removal[]) => void,
@@ -79,7 +63,6 @@ export function watchRemovals(
     }
   }
 
-  // The room tells its listeners after a pull's catch, so a suspect room can't write by then
   function placeOrReport() {
     reportIfAny(report, typeBackAll(room, found.splice(0)))
   }
@@ -89,12 +72,10 @@ export function watchRemovals(
   return () => {
     room.doc.off('afterTransaction', collect)
     stopListening()
-    // Removals the room never told of, as when it closed mid-adopt, can no longer be typed back
     reportIfAny(report, found.splice(0))
   }
 }
 
-// Returns the removals it couldn't type back
 function typeBackAll(room: Pick<CollabRoom, 'doc'> & WritingStatus, removals: Removal[]) {
   if (!room.status.canWrite) {
     return removals
@@ -130,12 +111,6 @@ function deletedNodes(deleted: yjs.Item[], named: DeleteSet) {
   return nodes
 }
 
-/**
- * Text and nodes of the clients in `mine` that `transaction` deleted though none of its
- * `updates` named them, or that its updates wrote into a block yjs had already collected.
- * An adopt also reports what of its work the doc already held and lost with its block since.
- * Call from afterTransaction: deleted text is collected right after it.
- */
 export function findRemovals(
   transaction: yjs.Transaction,
   updates: Uint8Array[],
@@ -164,7 +139,6 @@ export function findRemovals(
   return removals
 }
 
-// Splits items at the delete boundaries; yjs merges them back after afterTransaction
 function myDeletedItems(transaction: yjs.Transaction, mine: ReadonlySet<number>) {
   const myDeletes = yjs.createDeleteSet()
   for (const [client, ranges] of transaction.deleteSet.clients) {
@@ -236,7 +210,6 @@ function collectChars(
   }
 }
 
-// Reports must never be deduped against live text: the same words may be someone else's
 function textRemoval(
   text: yjs.AbstractType<unknown>,
   transaction: yjs.Transaction,
@@ -276,7 +249,6 @@ interface UnkeptContext {
   lostIds: Map<TextRemoval, yjs.ID[]>
 }
 
-// Yjs keeps what lands in a collected block only as a GC struct, so no deleteSet names it
 function unkeptWrites(context: UnkeptContext, merged: Uint8Array, mine: ReadonlySet<number>) {
   const chain: Chain = { lastId: null, attrs: {}, removal: null, run: null }
   for (const struct of yjs.decodeUpdate(merged).structs) {
@@ -290,7 +262,6 @@ function unkeptWrites(context: UnkeptContext, merged: Uint8Array, mine: Readonly
   }
 }
 
-// A client:clock+length per stretch of lost IDs in a row
 function keyOf(ids: yjs.ID[]) {
   const stretches: { client: number; clock: number; length: number }[] = []
   for (const { client, clock } of ids) {
@@ -306,7 +277,6 @@ function keyOf(ids: yjs.ID[]) {
   return stretches.map(({ client, clock, length }) => `${client}:${clock}+${length}`).join(',')
 }
 
-// Text typed in one go chains by origin, so a chain's formats and runs belong together
 function followChain(chain: Chain, item: yjs.Item, context: UnkeptContext) {
   if (!yjs.compareIDs(item.origin, chain.lastId)) {
     Object.assign(chain, { attrs: {}, removal: null, run: null })
@@ -325,7 +295,6 @@ function followChain(chain: Chain, item: yjs.Item, context: UnkeptContext) {
   }
 }
 
-// What the update deleted of its own text doesn't end the run around it
 function addUnkeptText(chain: Chain, item: yjs.Item, str: string, context: UnkeptContext) {
   for (let index = 0; index < item.length; index++) {
     const id = yjs.createID(item.id.client, item.id.clock + index)
@@ -377,8 +346,6 @@ function addUnkeptNode(
   }
 }
 
-// Written by this transaction, yet the doc holds only a GC struct there; or adopted work the doc
-// already held, pulled as another tab's, that has gone with its block since
 function isUnkept(id: yjs.ID, transaction: yjs.Transaction) {
   const pulled = { before: transaction.beforeState, after: transaction.afterState }
   if (wroteIn(pulled, id.client, id.clock)) {
@@ -399,7 +366,6 @@ function isGoneWithBlock(transaction: yjs.Transaction, id: yjs.ID) {
   return struct.deleted && parent instanceof yjs.AbstractType && !!parent._item?.deleted
 }
 
-// Only the rows that deleted the old text wrote its copy; rows pulled with them may write around it
 function clocksOf(rows: DecodedRow[]): RowClocks {
   const written: RowClocks = { before: new Map(), after: new Map() }
   for (const struct of rows.flatMap((row) => row.structs)) {
@@ -415,7 +381,6 @@ function clocksOf(rows: DecodedRow[]): RowClocks {
   return written
 }
 
-// Lost: deleted without the row naming it, mine or someone else's. Seen: deleted and named by the row
 function charState(
   id: yjs.ID,
   transaction: yjs.Transaction,
@@ -461,7 +426,6 @@ interface CharState {
   attrs: Record<string, unknown>
 }
 
-// Returns the run the next lost char joins; `gaps` gets the offsets of other clients' lost chars
 function addChar(
   removal: { seen: string; runs: Run[] },
   { gaps, seenIds }: SeenChars,
@@ -491,7 +455,6 @@ function addChar(
   return current
 }
 
-// getAttributes skips a deleted element's entries, so read the latest value of each key
 function rawAttrs(element: yjs.XmlElement) {
   const attrs: Record<string, unknown> = {}
   for (const [key, item] of element._map) {
@@ -502,12 +465,6 @@ function rawAttrs(element: yjs.XmlElement) {
   return attrs
 }
 
-/**
- * Puts a text removal back where exactly one run of text the rows that deleted `seen`
- * wrote equals it, past what other rows of the pull wrote inside it. Returns false when
- * there's no such place, or more than one, or when the row also removed someone else's
- * text at a run's offset without naming it.
- */
 export function typeBack(doc: yjs.Doc, removal: Removal) {
   if (removal.kind !== 'text' || removal.isUncertain || removal.seen.length < MIN_SEEN_LENGTH) {
     return false
@@ -524,7 +481,6 @@ export function typeBack(doc: yjs.Doc, removal: Removal) {
   const runs = [...removal.runs].reverse()
   doc.transact(() => {
     for (const run of runs) {
-      // A copy, since insert sets every format it isn't given to null on the object
       text.insert(liveIndexes[run.offset], run.text, { ...run.attrs })
     }
   }, TYPE_BACK)
@@ -545,7 +501,6 @@ function liveTexts(parent: yjs.XmlFragment | yjs.XmlElement): yjs.XmlText[] {
   })
 }
 
-// Each whole run of live chars the rows wrote that equals `seen`, with each char's live index and one past the last
 function placesIn(text: yjs.XmlText, seen: string, written: RowClocks, pulled: RowClocks) {
   const places: { text: yjs.XmlText; liveIndexes: number[] }[] = []
   for (const span of rowSpans(text, written, pulled)) {
@@ -558,7 +513,6 @@ function placesIn(text: yjs.XmlText, seen: string, written: RowClocks, pulled: R
   return places
 }
 
-// Other rows of the pull, like a type-back, may write inside the copy, so their chars don't end a span
 function rowSpans(text: yjs.XmlText, written: RowClocks, pulled: RowClocks) {
   const spans: { liveIndexes: number[]; text: string }[] = []
   let span: { liveIndexes: number[]; text: string } | null = null

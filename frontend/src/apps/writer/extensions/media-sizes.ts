@@ -71,8 +71,6 @@ function measureVideo(src: string) {
   return new Promise<Size>(loadMetadata)
 }
 
-// Undo, redo, a collaborator's change and content loaded without an update
-// event are not the person's edits, nor is anything appended to them
 function isOwnEdit(tr: Transaction) {
   if (!tr.docChanged) {
     return false
@@ -171,7 +169,6 @@ function fillOwedSizes(sizing: Sizing, view: EditorView) {
   }
 }
 
-// After every plugin view has seen the edit, so Yjs sends the edit and the sizes apart
 function fillScheduler(sizing: Sizing, view: EditorView) {
   let isFillScheduled = false
   function fill() {
@@ -207,12 +204,8 @@ function sizesView(sizing: Sizing, key: PluginKey<number>, view: EditorView) {
   }
 }
 
-// Sizes unsized media right after the person's own edit, in a transaction of
-// its own: both undo histories decide per transaction, so only that keeps the
-// sizes out of them. Opening or receiving a document writes nothing
 export function healSizes(nodeName: string, measure: (src: string) => Promise<Size>) {
   const key = new PluginKey<number>(`${nodeName}Sizes`)
-  // Outside the view: registering a plugin rebuilds every plugin view
   const sizing: Sizing = {
     nodeName,
     measure,
@@ -239,8 +232,6 @@ export function healSizes(nodeName: string, measure: (src: string) => Promise<Si
   return new Plugin(spec)
 }
 
-// The stock plugin sizes unsized media after any change, so opening a
-// document or receiving a collaborator's change would write
 function withoutBackfill(stock: Plugin) {
   const spec: PluginSpec<unknown> = {
     ...stock.spec,

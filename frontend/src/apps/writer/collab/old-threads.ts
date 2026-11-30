@@ -1,8 +1,6 @@
 import { isPlainObject } from '@/apps/writer/collab/inventory'
 import { randomId } from '@/platform/random-id'
 
-// What Drive stores for a comment: its text's bytes and blank as the server reads them, the
-// display name's length in code points and the last year a server time holds
 const MAX_COMMENT_BYTES = 65_535
 const NAME_LIMIT = 140
 const LAST_YEAR = 9999
@@ -13,7 +11,6 @@ const LAST_TIME = Date.UTC(LAST_YEAR + 1, 0, 1)
 const THREAD_KEYS = new Set(['uuid', 'comments'])
 const ENTRY_KEYS = new Set(['userName', 'userImage', 'time', 'content'])
 
-/** A comment of Drive's 2023 thread: its words, the name it showed and its time in ms */
 export interface OldComment {
   content: string
   authorName: string
@@ -69,7 +66,6 @@ function entryOf(value: unknown): Entry | null {
   return { content, authorName: userName, time, image: userImage }
 }
 
-// The old editor wrote its comment list as an array or as JSON text
 function listOf(comments: unknown) {
   if (typeof comments === 'string') {
     return parsed(comments)
@@ -111,7 +107,6 @@ function isStartOf(entries: Entry[], longest: Entry[]) {
   return entries.every((entry, index) => isSameEntry(entry, longest[index]))
 }
 
-// Each thread's lists by its id, and the id each mark's text names; null when one can't be read
 function listsOf(texts: string[]) {
   const lists = new Map<string, Entry[][]>()
   const uuids = new Map<string, string>()
@@ -130,18 +125,11 @@ function listsOf(texts: string[]) {
   return { lists, uuids }
 }
 
-// The list every other one starts, or null when two part ways
 function longestOf(lists: Entry[][]) {
   const longest = lists.reduce((kept, list) => (list.length > kept.length ? list : kept))
   return lists.every((list) => isStartOf(list, longest)) ? longest : null
 }
 
-/**
- * The threads Drive's 2023 comment marks held as JSON, each under a fresh key, and the key for
- * each mark's text. A reply rewrote only the marked words it was typed on, so one thread's marks
- * may hold the list up to an earlier comment; the longest holds them all. Null when a mark can't
- * be read or two of one thread's lists part ways.
- */
 export function readOldThreads(texts: string[]) {
   const found = listsOf(texts)
   if (!found) {

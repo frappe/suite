@@ -2,13 +2,10 @@ import { Extension } from '@tiptap/core'
 
 const PIXELS = /^(-?\d+)px$/
 
-// The blocks Drive stored an indent on
 export const INDENTED_BLOCKS = ['paragraph', 'heading']
 
-// Drive's default heading line height, which it never drew
 export const DRIVE_HEADING_LINE_HEIGHT = '100%'
 
-// Drive wrote an indent only as a px margin with priority; a pasted web margin isn't one
 function parseIndent(element: HTMLElement) {
   const found = PIXELS.exec(element.style.marginLeft)
   const isDrives = element.style.getPropertyPriority('margin-left') === 'important'
@@ -44,7 +41,6 @@ function renderLineHeight(attrs: Record<string, unknown>) {
   return { style: `line-height: ${attrs.lineHeight}` }
 }
 
-// Drive's indent on paragraphs and headings, and its heading line height, drawn as Drive drew them
 export const BlockLayout = Extension.create({
   name: 'blockLayout',
 

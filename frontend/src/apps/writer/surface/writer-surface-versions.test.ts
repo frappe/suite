@@ -79,7 +79,6 @@ function shownText(root: Element) {
   return root.querySelector('[data-editor] .ProseMirror')!.textContent
 }
 
-// A live room that lands any restore, whose saved version 3 reads `text`
 async function roomRestoring(text: string) {
   const room = Object.assign(liveRoom(), {
     lineage: 'one',
@@ -104,7 +103,6 @@ async function roomRestoring(text: string) {
   return room
 }
 
-// Opens version 3 and presses Restore on its bar
 async function restoreFromTheBar(versions: Versions) {
   const root = await openedSurface(versions)
   root.querySelector<HTMLElement>('[data-open-versions]')!.click()

@@ -4,7 +4,6 @@ import type { PictureFetch } from '@/apps/writer/utils/docxexporter'
 
 import { downloadDocx, toMarkdown } from './exports'
 
-/** What the DOCX converter was last asked to build, without building it. */
 const docxCalls: { filename: string; fetchPicture: PictureFetch | undefined }[] = []
 vi.mock('@/apps/writer/utils/docxexporter', () => ({
   downloadDocxFromHtml: async (
@@ -52,7 +51,6 @@ describe('Markdown export', () => {
 
   it('writes a table as a GitHub-flavoured table with the first row as its heading', async () => {
     const noMedia = async () => new Response(null, { status: 404 })
-    // The editor's own table markup: one paragraph per cell, a header row first.
     const html =
       '<p>Owners</p>' +
       '<table><tbody>' +

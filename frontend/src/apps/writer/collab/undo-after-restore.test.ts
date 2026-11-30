@@ -19,7 +19,6 @@ afterEach(() => {
   }
 })
 
-// A room whose restore rev the test moves, telling its listeners as a room does
 function fakeRoom() {
   const listeners = new Set<() => void>()
   const presence = {

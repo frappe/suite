@@ -8,13 +8,6 @@ import { isReceived } from '@/apps/writer/extensions/received-content-guard'
 
 const MEDIA = new Set(['image', 'video'])
 
-/**
- * Makes putting in a picture or video one step, as typing sees it and as undo sees it:
- * - The caret goes to an empty line after a video, which frappe-ui leaves selected,
- *   so the next key does not replace it.
- * - The upload writing its result into the placeholder stays out of undo, so one
- *   undo removes the whole video instead of bringing back an empty "0%" box.
- */
 export const MediaInsert = Extension.create({
   name: 'mediaInsert',
 
@@ -22,7 +15,6 @@ export const MediaInsert = Extension.create({
     return [
       new Plugin({
         key: new PluginKey('mediaInsert'),
-        // The only hook that runs before undo history reads the transaction.
         filterTransaction: (tr) => {
           if (isUploadWriteBack(tr)) tr.setMeta('addToHistory', false)
           return true
@@ -38,7 +30,6 @@ export const MediaInsert = Extension.create({
   },
 })
 
-/** True when every step swaps an uploading picture or video for its finished or failed self. */
 function isUploadWriteBack(tr: Transaction): boolean {
   return (
     tr.docChanged &&
@@ -57,7 +48,6 @@ function isUploadWriteBack(tr: Transaction): boolean {
   )
 }
 
-/** True when a local edit, not undo or an upload finishing, put in `node`. */
 function insertsNode(tr: Transaction, node: Node): boolean {
   const isUndo = tr.getMeta('history$') !== undefined
   if (!tr.docChanged || isReceived(tr) || isUndo || isUploadWriteBack(tr)) return false

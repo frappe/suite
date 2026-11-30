@@ -65,28 +65,24 @@ afterEach(resetSurface)
 
 const FROZEN = "Part of this document can't be shown here, so editing is paused to keep it safe."
 
-// A live room whose body holds text this editor can't show, so the editor freezes on open
 function frozenRoom() {
   const room = liveRoom()
   room.doc.getXmlFragment('default').insert(0, [unknownBlock()])
   return room
 }
 
-// A block of a kind Writer doesn't have, holding text
 function unknownBlock() {
   const block = new XmlElement('mystery')
   block.insert(0, [new XmlText('Kept')])
   return block
 }
 
-// A paragraph holding `text`
 function paragraph(text: string) {
   const block = new XmlElement('paragraph')
   block.insert(0, [new XmlText(text)])
   return block
 }
 
-// The old editor's body as the row stores it: collab 1, Yjs bytes in base64
 function storeOldBody(text: string) {
   const old = new Doc()
   old.getXmlFragment('default').insert(0, [paragraph(text)])
@@ -99,7 +95,6 @@ function editorText(root: Element) {
   return [...root.querySelectorAll('[data-editor] .ProseMirror')].map((body) => body.textContent)
 }
 
-// What the document menu offers: Save version, and Import DOCX, which writes the body
 function menuOffers(root: Element) {
   function isShown(selector: string) {
     return !root.querySelector<HTMLElement>(selector)!.hidden
@@ -114,7 +109,6 @@ function isEditorEditable(root: Element) {
 
 const { watchBuild } = await import('@/platform/build')
 
-// The server names `minBuilds` on a response, as it does on every request
 async function serverMinBuilds(minBuilds: Record<string, string>) {
   const headers = { 'X-Suite-Min-Builds': JSON.stringify(minBuilds) }
   vi.stubGlobal(

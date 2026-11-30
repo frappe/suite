@@ -5,13 +5,10 @@ import { BLOCK_STYLES } from './formatting'
 import { openTableSizePicker } from './table/tableSizePicker'
 
 export interface Insert {
-  /** English; translate it where it renders */
   label: string
   icon: string
-  /** English menu section */
   group: 'Media' | 'Blocks'
   isAvailable: (editor: Editor) => boolean
-  /** Inserts at the selection; media entries open a picker first */
   insert: (editor: Editor) => void
 }
 
@@ -27,7 +24,6 @@ type InsertCommand =
 const has = (command: string) => (editor: Editor) => command in editor.commands
 const always = () => true
 
-/** An insert that runs one command. Without `isAvailable`, it is offered when the command exists. */
 function command(
   label: string,
   icon: string,
@@ -56,7 +52,6 @@ function fromStyle(value: string): Insert {
   }
 }
 
-/** What the Insert menu and the slash menu add to a document, with one name each, in menu order. */
 export const INSERTS: readonly Insert[] = [
   command('Image', 'lucide-image', 'Media', 'selectAndUploadImage'),
   command('Video', 'lucide-video', 'Media', 'selectAndUploadVideo'),
@@ -73,7 +68,6 @@ export const INSERTS: readonly Insert[] = [
     label: 'Table',
     icon: 'lucide-table',
     group: 'Blocks',
-    // A table does not nest in a cell
     isAvailable: (editor) => !isInTable(editor.state),
     insert: (editor) => openTableSizePicker(editor),
   },

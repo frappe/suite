@@ -67,13 +67,11 @@ vi.mock('./VersionPreview.vue', async () =>
 afterEach(resetSurface)
 
 describe('commenting from the editor', () => {
-  // Drafts are kept in the tab and on the device between opens
   afterEach(() => {
     localStorage.clear()
     sessionStorage.clear()
   })
 
-  // The real collab editor over "hello world", with Drive holding `threads`
   async function openedOnText(threads: (doc: Doc) => DocumentThread[] = () => []) {
     realEditors.isOn = true
     const room = liveRoom()
@@ -163,7 +161,6 @@ describe('commenting from the editor', () => {
   })
 })
 
-// A thread on "world" in a document reading "hello world"
 function threadOnWorld(doc: Doc) {
   const text = fromPartial<XmlText>(
     fromPartial<XmlElement>(doc.getXmlFragment('default').get(0)).get(0),

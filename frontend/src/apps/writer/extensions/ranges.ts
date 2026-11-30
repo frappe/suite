@@ -21,8 +21,6 @@ export function mapRanges(ranges: Range[], mapping: Mappable) {
   return ranges.map(([from, to]): Range => [mapping.map(from, -1), mapping.map(to, 1)])
 }
 
-// Where `transactions` changed the document, in the last one's positions;
-// normalizers fix only there, or the guard refuses their whole transaction
 export function changedRanges(transactions: readonly Transaction[], ranges: Range[] = []) {
   let changed = ranges
   for (const tr of transactions) {

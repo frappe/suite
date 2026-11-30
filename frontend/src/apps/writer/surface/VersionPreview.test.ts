@@ -38,7 +38,6 @@ function storedVersion(html: string) {
   return JSON.stringify(stored)
 }
 
-// A version the old editor saved, holding an image of the kind only it had
 function oldImageVersion() {
   const ydoc = new Doc()
   const text = new XmlElement('paragraph')
@@ -50,7 +49,6 @@ function oldImageVersion() {
   return stateVersion(ydoc)
 }
 
-// A version the old editor saved while collaborating, its Yjs newer than its HTML
 function oldCollabVersion(ydoc: Doc, html: string) {
   const content = btoa(String.fromCharCode(...encodeStateAsUpdate(ydoc)))
   return JSON.stringify({ schema: 'writer-document/1', content, html, collab: 1 })
@@ -85,7 +83,6 @@ function deferred() {
   return { promise, resolve }
 }
 
-// A session whose every fetch waits until the test answers it from `requests`
 function heldSession(requests: ReturnType<typeof deferred>[]) {
   function fetchLater() {
     const request = deferred()

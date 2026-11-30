@@ -12,13 +12,7 @@ interface PageBreakRuleOptions {
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     pageBreak: {
-      /**
-       * Add a page break
-       */
       setPageBreak: () => ReturnType
-      /**
-       * Remove a page break
-       */
       unsetPageBreak: () => ReturnType
     }
   }
@@ -50,7 +44,6 @@ export const PageBreakExtension = Node.create<PageBreakRuleOptions>({
     return ['div', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes)]
   },
 
-  // The editor labels the break; saved and exported HTML keep the bare div
   addNodeView() {
     return () => {
       const dom = document.createElement('div')
@@ -87,7 +80,6 @@ export const PageBreakExtension = Node.create<PageBreakRuleOptions>({
   },
 })
 
-/** Where the page break the last step put in ends, or `null` without one. */
 function insertedBreakEnd(tr: Transaction, type: NodeType): number | null {
   let end: number | null = null
   tr.mapping.maps.at(-1)?.forEach((_oldStart, _oldEnd, newStart, newEnd) => {

@@ -6,11 +6,8 @@ from frappe.tests import IntegrationTestCase
 
 from suite.drive._core.errors import DriveConflict
 
-# On IntegrationTestCase, the doctype's schema is already installed by
-# the test runner. Use `self.get_doc` to access the document.
-
-EXTRA_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
-IGNORE_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
+EXTRA_TEST_RECORD_DEPENDENCIES = []
+IGNORE_TEST_RECORD_DEPENDENCIES = []
 
 
 class IntegrationTestWriterDocument(IntegrationTestCase):
@@ -32,8 +29,6 @@ class IntegrationTestWriterDocument(IntegrationTestCase):
             frappe.new_doc("Writer Document").save()
 
     def test_the_node_column_is_still_the_declared_one(self):
-        # `drive_node_field` names the column until the declaration does, and
-        # `_validate_mixin` refuses an activation where the two disagree.
         from suite.writer import drive as writer
         from suite.writer.doctype.writer_document.writer_document import WriterDocument
 

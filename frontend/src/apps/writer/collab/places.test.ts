@@ -40,7 +40,6 @@ function openEditor(doc = new yjs.Doc()) {
   return editor
 }
 
-// Writer's own schema, with the mention, tag and line break a quote has to read
 function openWriterEditor(content: string) {
   const editor = new Editor({
     element: document.createElement('div'),
@@ -67,7 +66,6 @@ function paragraphText(doc: yjs.Doc, index = 0) {
   )
 }
 
-// A thread on characters [start, end) of a paragraph, made the way a tab makes one
 function anchorOn(text: yjs.XmlText, start: number, end: number) {
   const from = yjs.createRelativePositionFromTypeIndex(text, start, 0)
   const to = yjs.createRelativePositionFromTypeIndex(text, end, -1)
@@ -176,7 +174,6 @@ describe('where a thread shows', () => {
   })
 })
 
-// Each pair of client ids, local then remote, so either one can win yjs's ordering
 const ORDERINGS = [
   [1, 2],
   [2, 1],
@@ -184,7 +181,6 @@ const ORDERINGS = [
   [7, 100],
 ]
 
-// A thread on "quick brown" made in a tab, and another tab's doc holding the same text
 function threadWithRemote([localClient, remoteClient]: number[]) {
   const local = new yjs.Doc()
   local.clientID = localClient
@@ -280,7 +276,6 @@ const LIST_ITEMS = {
 }
 const RULED = { content: '<p>aa bb</p><hr><p>cc dd</p>', from: 4, to: 11 }
 
-// A thread from "bb" to "cc", across two paragraphs, made in a tab
 function threadAcrossParagraphs({ content, from, to }: typeof PARAGRAPHS) {
   const local = new yjs.Doc()
   const editor = openEditor(local)
@@ -289,7 +284,6 @@ function threadAcrossParagraphs({ content, from, to }: typeof PARAGRAPHS) {
   return { local, editor, anchor: anchorSelection(editor.state)! }
 }
 
-// Where it shows after `edit` in the editing tab, a tab it reaches, and a doc opened after it
 function shownInEveryTab(edit: (editor: Editor) => void, paragraphs = PARAGRAPHS) {
   const { local, editor, anchor } = threadAcrossParagraphs(paragraphs)
   const remote = new yjs.Doc()

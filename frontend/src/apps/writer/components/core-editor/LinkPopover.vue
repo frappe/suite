@@ -10,7 +10,6 @@
     @focusout="onFocusOut"
     @keydown.esc.stop.prevent="close"
   >
-    <!-- Forked from frappe-ui's editor/extensions/link/LinkEditorPopup.vue -->
     <div
       class="flex min-w-60 max-w-80 items-center gap-0.5 rounded-5 border border-outline-gray-2 bg-surface-elevation-2 p-1 shadow-lg"
       role="dialog"
@@ -120,8 +119,6 @@ function openLink() {
   window.open(href.value, '_blank', 'noopener,noreferrer')
 }
 
-// Focus that leaves for somewhere other than the editor ends editing. Checked after the popover
-// re-renders, as a pressed Edit button leaves the page as the input takes focus.
 function onFocusOut(event: FocusEvent) {
   const checkedEventTarget = event.currentTarget
   if (!(checkedEventTarget instanceof HTMLElement)) return

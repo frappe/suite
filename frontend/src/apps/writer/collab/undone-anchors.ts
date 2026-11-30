@@ -8,16 +8,9 @@ import type { AnchoredThread } from './restoredAnchors'
 
 interface ThreadsAfterUndoOptions {
   threads: () => readonly AnchoredThread[]
-  // Told the new anchors, by thread, for Drive to keep
   moved: (anchors: Record<string, string>) => void
 }
 
-/**
- * Moves threads onto their text when Ctrl+Z or Ctrl+Y in this tab makes it again.
- * Yjs makes the text again as new characters and links the old ones to them in
- * this tab's memory only, so every other tab, and this one after a reload, would
- * see the thread's text as deleted.
- */
 export const ThreadsAfterUndo = Extension.create<ThreadsAfterUndoOptions>({
   name: 'threadsAfterUndo',
 
@@ -50,7 +43,6 @@ export const ThreadsAfterUndo = Extension.create<ThreadsAfterUndoOptions>({
   },
 })
 
-/** New anchors, by thread, for threads whose text an undo or redo in this tab made again. */
 export function undoneAnchors(doc: Y.Doc, threads: readonly AnchoredThread[]) {
   const anchors: Record<string, string> = {}
   for (const thread of threads) {
@@ -78,7 +70,6 @@ function undoneAnchor(doc: Y.Doc, anchor: string) {
   return encodeAnchor(start, end, read.quote)
 }
 
-// Whether the character a position holds was deleted and then made again by undo or redo here
 function isMadeAgain(doc: Y.Doc, position: Y.RelativePosition) {
   const id = position.item
   if (!id || Y.getState(doc.store, id.client) <= id.clock) {
@@ -89,7 +80,6 @@ function isMadeAgain(doc: Y.Doc, position: Y.RelativePosition) {
   return item instanceof Y.Item && item.deleted && item.redone !== null
 }
 
-// The same position, held by the character that now stands for the one it held
 function madeAgainAt(doc: Y.Doc, position: Y.RelativePosition) {
   const absolute = Y.createAbsolutePositionFromRelativePosition(position, doc)
   if (!absolute) {

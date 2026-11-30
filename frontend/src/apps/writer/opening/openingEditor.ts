@@ -16,19 +16,12 @@ interface Opening {
   element: HTMLElement
 }
 
-/** The editor a document just created shows while it opens; one at a time. */
 const opening = shallowRef<Opening | null>(null)
 
-/** Whether `node` still shows its opening editor, which its own editor has not taken over. */
 export function isOpening(node: string): boolean {
   return opening.value?.node === node
 }
 
-/**
- * Puts the opening editor of `node` in `place` and gives it focus. The first
- * call makes it; later calls move the same editor, so what was typed and the
- * caret stay.
- */
 export function placeOpeningEditor(node: string, place: HTMLElement): void {
   rankMentionsFor(node)
   if (opening.value?.node !== node) {
@@ -40,9 +33,7 @@ export function placeOpeningEditor(node: string, place: HTMLElement): void {
   editor.view.focus()
 }
 
-/** Closes the opening editor of `node` once no page shows it. */
 export function releaseOpeningEditor(node: string): void {
-  // A page that takes it over mounts in the same render, before this runs.
   queueMicrotask(() => {
     if (opening.value?.node === node && !opening.value.element.isConnected) closeOpeningEditor()
   })
@@ -53,11 +44,6 @@ export function closeOpeningEditor(): void {
   opening.value = null
 }
 
-/**
- * Moves what was typed in the opening editor of `node` into `editor`, the
- * document's own editor, with the caret where it was, and focuses it. Text
- * the document already holds stays first.
- */
 export function handOverOpeningEditor(node: string, editor: Editor): void {
   const current = opening.value
   if (current?.node !== node) return
@@ -109,18 +95,8 @@ function createOpening(node: string): Opening {
   return { node, editor, element }
 }
 
-/**
- * Refuses pasted and dropped files with a message. The opening editor cannot
- * upload, and an upload still running at handover would leave a picture stuck
- * loading in the document. Without this, frappe-ui's paste and drop handlers
- * take the file and drop it silently.
- */
 const NoFilesWhileOpening = Extension.create({
   name: 'noFilesWhileOpening',
-  // Runs after Writer's own paste handlers (priority 101 and above), so a paste
-  // as plain text still inserts its text. frappe-ui's paste and drop handlers
-  // share the default priority 100; this extension is last in the list, and
-  // TipTap puts the last of equal priorities first, so it runs before them.
   priority: 100,
 
   addProseMirrorPlugins() {
@@ -153,7 +129,6 @@ function styleText(style: Record<string, string | number | undefined>): string {
     .join('; ')
 }
 
-/** Takes over the opening editor of `node` once the document's own editor is ready. */
 export const OpeningHandover = Extension.create<{ node: string }>({
   name: 'openingHandover',
 
