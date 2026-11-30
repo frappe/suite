@@ -36,6 +36,7 @@ if [[ "$db_engine" == mariadb ]]; then
   "
 fi
 
+cat "$GITHUB_WORKSPACE/.github/scripts/unified-sql-profile.py" >> apps/frappe/frappe/app.py
 pilot start > "$RUNNER_TEMP/pilot.log" 2>&1 &
 curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 \
   http://127.0.0.1:7000/api/v1/health
