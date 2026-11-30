@@ -10,8 +10,8 @@ to draw for it, nothing else: it cannot be turned into another sender's picture 
 The picture is the one Mail shows for the sender: a site user's own image, when it is a public
 picture stored on this site, else the Gravatar image while Gravatar is on, else the sender's
 initial in a grey circle, drawn as frappe-ui's Avatar draws it in Mail's list: the first letter of
-the sender's name, or of the address when the name has none Inter can draw. Only a push with no sender address at all keeps
-Mail's icon. Only Chrome shows the picture; Safari and iOS always show the app's icon.
+the sender's name, or of the address when the name has none Inter can draw. Only a push with no
+sender address at all keeps Mail's icon. Only Chrome shows the picture; Safari and iOS always show the app's icon.
 
 LINK_LIFETIME is a week. A push service keeps a message for a device that is off or out of reach
 for up to four weeks, and the device fetches the icon only when the message arrives, so the link
@@ -101,9 +101,14 @@ def _initial(name: str | None, address: str) -> str | None:
         return None
     for source in (name or "", address.split("@", 1)[0]):
         letter = next((char.upper()[:1] for char in source if char.isalnum()), None)
-        if letter and _shape(letter, font) != _shape(_UNDRAWABLE, font):
+        if letter and _shape(letter, font) != _undrawable(font):
             return letter
     return None
+
+
+@cache
+def _undrawable(font: ImageFont.FreeTypeFont) -> bytes:
+    return _shape(_UNDRAWABLE, font)
 
 
 def _shape(letter: str, font: ImageFont.FreeTypeFont) -> bytes:

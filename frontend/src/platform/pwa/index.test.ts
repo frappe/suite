@@ -330,6 +330,36 @@ describe('Suite PWA', () => {
     expect(useDevicePush().enabled.value).toBe(true)
   })
 
+  it.each([
+    [
+      'turns on an app the move could not start once it starts',
+      false,
+      ['subscribe token-calendar to calendar'],
+    ],
+    ['leaves it off when notifications were turned off before then', true, []],
+  ])('%s', async (_, turnedOff, calls) => {
+    registrations = [
+      { scope: `${window.location.origin}/assets/suite/frontend/`, unregister: async () => true },
+    ]
+    localStorage.setItem(tokenKey('mail'), 'token-shared')
+    localStorage.setItem('firebase_token_apps_mail', '["mail","calendar"]')
+    localStorage.setItem(PUSH_OWNER_KEY, 'a@suite.test')
+    fcm.config = (app) => (app === 'calendar' ? new Error('no such project') : firebaseConfig(app))
+    await install('authenticated', 'a@suite.test')
+    expect(fcm.calls).toEqual([
+      'unsubscribe token-shared from mail',
+      'subscribe token-mail to mail',
+    ])
+    if (turnedOff) await (await import('@/platform/pwa')).useDevicePush().disable()
+
+    registrations = []
+    fcm.calls = []
+    fcm.config = firebaseConfig
+    vi.resetModules()
+    await install('authenticated', 'a@suite.test')
+    expect(fcm.calls).toEqual(calls)
+  })
+
   it("drops another user's tokens at sign-in when the logout did not go through the platform", async () => {
     localStorage.setItem(tokenKey('mail'), 'token-a')
     localStorage.setItem(tokenKey('calendar'), 'token-b')

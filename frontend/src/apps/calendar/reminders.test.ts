@@ -101,7 +101,7 @@ describe('event reminders', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/calendar/event/ev-1'))
   })
 
-  it('leave the OS notification to push on a device that has it, so the alert comes once', async () => {
+  it("leave the OS notification to Calendar's push where it has it, not Mail's", async () => {
     const notified = vi.fn()
     vi.stubGlobal(
       'Notification',
@@ -112,11 +112,11 @@ describe('event reminders', () => {
         { permission: 'granted' },
       ),
     )
-    const withPush = (subscribed: boolean) =>
+    const pushedTo = (app: string) =>
       vi.stubGlobal('navigator', {
         serviceWorker: {
-          getRegistration: async () => ({
-            pushManager: { getSubscription: async () => (subscribed ? {} : null) },
+          getRegistration: async (scope = '/mail') => ({
+            pushManager: { getSubscription: async () => (scope === `/${app}` ? {} : null) },
           }),
         },
       })
@@ -127,12 +127,12 @@ describe('event reminders', () => {
       connection: createRealtime({ io: () => server, siteName: 'suite.test', window }),
     })
 
-    withPush(true)
+    pushedTo('calendar')
     server.publish('calendar_alert', reminder)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(notified).not.toHaveBeenCalled()
 
-    withPush(false)
+    pushedTo('mail')
     server.publish('calendar_alert', reminder)
     await vi.waitFor(() => expect(notified).toHaveBeenCalledWith('Design review'))
   })

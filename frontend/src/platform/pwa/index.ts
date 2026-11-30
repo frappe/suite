@@ -43,6 +43,7 @@ export function installPwa(
       for (const push of (await pushClients) ?? []) await push.disableNotification()
       pushEnabled.value = false
       localStorage.removeItem(PUSH_OWNER_KEY)
+      localStorage.removeItem(PUSH_RESUME_KEY)
     },
     { whileSignedIn: true },
   )
@@ -150,7 +151,9 @@ export function useDevicePush() {
   }
   const disable = async () => {
     const clients = (await pushClients) ?? []
-    for (const push of chosenClients(clients)) await push.disableNotification()
+    const chosen = chosenClients(clients)
+    for (const push of chosen) await push.disableNotification()
+    stopResuming(pushApps())
     noteEnabled(clients)
   }
   return { available, enabled: readonly(pushEnabled), enable, disable }
@@ -222,6 +225,7 @@ const RETIRED_PUSH_SCOPE = '/assets/suite/frontend/'
 const RETIRED_TOKEN_KEY = 'firebase_token_mail'
 const RETIRED_APPS_KEY = 'firebase_token_apps_mail'
 const PUSH_APPS: readonly PushApp[] = ['mail', 'calendar']
+const PUSH_RESUME_KEY = 'suite_push_resume'
 
 export const PUSH_OWNER_KEY = 'suite_push_owner'
 
@@ -241,23 +245,29 @@ async function registerPushWorkers(user: string | null): Promise<PushClient[]> {
       const app = PUSH_APPS.find((each) => each === id)
       return app ? [{ scope, client: new FrappePushNotification(app, relayURL) }] : []
     })
-    const resumed = await retireSharedPushWorker(
+    await retireSharedPushWorker(
       workers.map(({ client }) => client),
       user,
     )
     const started = await startPushWorkers(workers)
     await claimPushTokens(started, user)
+    const resuming = resumingApps(user)
     for (const client of started) {
       if (client.isNotificationEnabled()) {
         await client
           .refreshToken()
           .catch((error) => console.error('Failed to refresh push token', error))
-      } else if (resumed.includes(client.projectName)) {
+      } else if (resuming.includes(client.projectName)) {
         await client
           .enableNotification()
           .catch((error) => console.error('Failed to move push token', error))
       }
     }
+    stopResuming(
+      started
+        .filter((client) => client.isNotificationEnabled())
+        .map((client) => client.projectName),
+    )
     noteEnabled(started)
     return started
   } catch (error) {
@@ -297,24 +307,41 @@ async function startPushWorkers(
 async function retireSharedPushWorker(
   clients: readonly PushClient[],
   user: string | null,
-): Promise<PushApp[]> {
+): Promise<void> {
   const scope = new URL(RETIRED_PUSH_SCOPE, window.location.origin).href
   const shared = (await navigator.serviceWorker.getRegistrations()).find(
     (registration) => registration.scope === scope,
   )
-  if (!shared) return []
+  if (!shared) return
   const token = localStorage.getItem(RETIRED_TOKEN_KEY)
   const apps = retiredApps()
   localStorage.removeItem(RETIRED_TOKEN_KEY)
   localStorage.removeItem(RETIRED_APPS_KEY)
   await shared.unregister()
   const owner = localStorage.getItem(PUSH_OWNER_KEY)
-  if (!token || !user || (owner && owner !== user)) return []
+  if (!token || !user || (owner && owner !== user)) return
   if (apps.includes('mail'))
     await clients.find((client) => client.projectName === 'mail')?.unregisterTokenHandler(token)
-  if (Notification.permission !== 'granted') return []
+  if (Notification.permission !== 'granted') return
   localStorage.setItem(PUSH_OWNER_KEY, user)
-  return apps
+  localStorage.setItem(PUSH_RESUME_KEY, JSON.stringify(apps))
+}
+
+function resumingApps(user: string | null): PushApp[] {
+  if (!user || localStorage.getItem(PUSH_OWNER_KEY) !== user) return []
+  if (Notification.permission !== 'granted') return []
+  try {
+    const apps: unknown = JSON.parse(localStorage.getItem(PUSH_RESUME_KEY) ?? '[]')
+    return Array.isArray(apps) ? PUSH_APPS.filter((app) => apps.includes(app)) : []
+  } catch {
+    return []
+  }
+}
+
+function stopResuming(apps: readonly string[]): void {
+  const left = resumingApps(signedInUser()).filter((app) => !apps.includes(app))
+  if (left.length) localStorage.setItem(PUSH_RESUME_KEY, JSON.stringify(left))
+  else localStorage.removeItem(PUSH_RESUME_KEY)
 }
 
 function retiredApps(): PushApp[] {
@@ -333,6 +360,7 @@ async function claimPushTokens(clients: readonly PushClient[], user: string | nu
   if (owner && owner !== user) {
     for (const client of enabled) await client.forgetToken()
     localStorage.removeItem(PUSH_OWNER_KEY)
+    localStorage.removeItem(PUSH_RESUME_KEY)
     return
   }
   localStorage.setItem(PUSH_OWNER_KEY, user)
