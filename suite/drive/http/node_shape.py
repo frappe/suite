@@ -13,6 +13,7 @@ from suite.drive._core.people import Person
 class AccessShape(TypedDict, total=False):
     role: int
     via_link: str | None
+    own_role: int
     source_node: str | None
     source_principal: str | None
     can_manage: bool
@@ -45,6 +46,7 @@ class NodeShape(TypedDict):
     root: str
     state: str
     trash_root: str | None
+    trashed_at: str | None
     size: int
     mime: str | None
     url: str | None

@@ -22,6 +22,7 @@ vi.hoisted(() => {
     root: 'mine',
     state: 'Active',
     trash_root: null,
+    trashed_at: null,
     size,
     mime: null,
     url: null,

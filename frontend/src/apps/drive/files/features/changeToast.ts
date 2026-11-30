@@ -17,6 +17,8 @@ export interface MovedItem extends ChangedItem {
 
 const UNDO_DURATION = 10_000
 
+export const ONE_LINE = { classes: { content: 'min-w-0', title: 'truncate' } }
+
 const changes = new Map<string, symbol[]>()
 
 const pendingUndos: { toast: string | number; run: () => void }[] = []
@@ -52,6 +54,7 @@ function announce<Item extends ChangedItem>(items: readonly Item[], change: Undo
     void takeBack(id, items, change)
   }
   const shown = toast.success(change.done, {
+    ...ONE_LINE,
     duration: UNDO_DURATION,
     onDismiss: forget,
     onAutoClose: forget,

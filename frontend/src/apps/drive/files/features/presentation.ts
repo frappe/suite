@@ -5,7 +5,7 @@ export type FilesSort = 'title' | 'owner' | 'modified' | 'kind' | 'size'
 export type FilesDirection = 'asc' | 'desc'
 export const FILES_COLUMNS = ['access', 'owner', 'modified', 'kind', 'size'] as const
 export type FilesColumn = (typeof FILES_COLUMNS)[number]
-export type FilesDateColumn = 'modified' | 'opened'
+export type FilesDateColumn = 'modified' | 'opened' | 'trashed'
 
 export interface PresentationState {
   view: FilesViewMode

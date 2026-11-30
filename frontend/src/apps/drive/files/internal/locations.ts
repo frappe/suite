@@ -43,6 +43,17 @@ export function locationOf(
     return 'organization'
   return 'shared'
 }
+export function openedFromLink(
+  folder: Pick<DriveNode, 'root' | 'access'>,
+  discovered: DriveRoots | null | undefined,
+): boolean {
+  return (
+    locationOf(folder, discovered) === 'shared' &&
+    !!folder.access?.via_link &&
+    folder.access.own_role === 0
+  )
+}
+
 interface TrashLocationResult {
   path: string
   query: Record<string, string>
