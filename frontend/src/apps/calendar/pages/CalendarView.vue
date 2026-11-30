@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useNow } from '@vueuse/core'
-import { Button, TabButtons, toast, useKeyboardShortcut, usePageMeta } from 'frappe-ui'
+import { Button, TabButtons, toast, useKeyboardShortcut } from 'frappe-ui'
 import { Calendar, CalendarActiveEvent, calendarDaySpan } from 'frappe-ui/experimental'
 import {
   computed,
@@ -61,7 +61,7 @@ import {
 import { useScreenSize } from '@/composables/useScreenSize'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { LoadFailed } from '@/platform/load-failed'
-import { appPageMeta } from '@/platform/page-meta'
+import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
@@ -112,7 +112,7 @@ const pageTitle = computed(() => {
   return calendarRef.value?.currentMonthYear || __('Frappe Calendar')
 })
 
-usePageMeta(() => appPageMeta(pageTitle.value, 'Calendar'))
+usePageTitle(() => appDocumentTitle(pageTitle.value, 'Calendar'))
 
 // The phone writes its day into the route the way the desktop calendar does, so
 // a deep link opens on it and Back walks the days visited. The view rides along,
