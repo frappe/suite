@@ -5,7 +5,6 @@ import { adminStatePath } from "../helpers/drive";
 
 const baseURL = process.env.BASE_URL ?? "http://slides.localhost:8086";
 const isCI = !!process.env.CI;
-const browser = { ...devices["Desktop Chrome"], channel: process.env.E2E_BROWSER_CHANNEL };
 
 export default defineConfig({
 	testDir: "./specs",
@@ -37,6 +36,6 @@ export default defineConfig({
 		actionTimeout: 15_000,
 		navigationTimeout: 30_000,
 	},
-	projects: [{ name: "chromium", use: browser }],
+	projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 	globalSetup: "../global-setup.ts",
 });
