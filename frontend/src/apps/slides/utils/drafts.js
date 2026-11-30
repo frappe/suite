@@ -3,7 +3,6 @@ import { DRAFTS_DB_NAME, draftsDbName } from '@/apps/slides/utils/slidesCaches'
 const DB_VERSION = 1
 const STORE = 'presentations'
 
-// set once the shared database is gone, so lookups don't create it again
 let legacyDbDeleted = false
 
 function requestResult(request) {
@@ -28,7 +27,6 @@ function draftsStore(db, mode) {
   return db.transaction(STORE, mode).objectStore(STORE)
 }
 
-// a newer draft already in the owner's database wins
 async function putUnlessNewer(db, record) {
   const lookup = draftsStore(db, 'readonly').get(record.id)
   const storedDraft = await requestResult(lookup)
@@ -57,9 +55,6 @@ async function adoptDraft(legacyDb, record, previousUser) {
   await requestResult(draftsStore(legacyDb, 'readwrite').delete(record.id))
 }
 
-// Drafts in the shared database go to the user who wrote them: the record names
-// them, or else they are the user this browser last held data for. Drafts with
-// no known owner stay until someone who can edit their presentation opens it
 export async function adoptLegacyDrafts(previousUser) {
   const legacyDb = await openDraftsDb(DRAFTS_DB_NAME)
   try {
@@ -78,7 +73,6 @@ export async function adoptLegacyDrafts(previousUser) {
   legacyDbDeleted = true
 }
 
-// Opens the shared database only if it is there, so a read never creates it again
 function openLegacyDb() {
   if (legacyDbDeleted) {
     return Promise.resolve(null)
@@ -89,8 +83,6 @@ function openLegacyDb() {
   return requestResult(request).catch(() => null)
 }
 
-// The shared database's dirty drafts that name no one, where they are; only an editor of the
-// presentation is shown one. No id reads every presentation's
 export async function unownedDrafts(id) {
   const legacyDb = await openLegacyDb()
   if (!legacyDb) {
@@ -102,7 +94,6 @@ export async function unownedDrafts(id) {
       return []
     }
 
-    // An undefined id is no query, so it reads them all
     const records = await requestResult(draftsStore(legacyDb, 'readonly').getAll(id))
     return records.filter((record) => record.dirty && !record.user)
   } finally {
@@ -110,7 +101,6 @@ export async function unownedDrafts(id) {
   }
 }
 
-// Deletes the shared draft only while it is still `shown`, as deleteDraft does
 export async function deleteUnownedDraft(shown) {
   const legacyDb = await openLegacyDb()
   if (!legacyDb) {
@@ -124,17 +114,12 @@ export async function deleteUnownedDraft(shown) {
   }
 }
 
-// Old drafts from before every presentation edited in its live room (Q16): a clean one is
-// deleted, and a dirty one stays where it is as a recovery copy. The check and the delete
-// share one transaction, so a dirty write between them can't be lost. `user` is null for a
-// guest, and a draft that names no one is theirs as the editor reads it
 export async function settleDrafts(user, id) {
   const db = await openDraftsDb(draftsDbName(user || 'Guest'))
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite')
       const kept = []
-      // No id opens every draft
       const request = tx.objectStore(STORE).openCursor(id)
       request.onsuccess = () => {
         const cursor = request.result
@@ -161,8 +146,6 @@ function settleDraft(cursor, user, kept) {
   }
 }
 
-// Deletes the draft only while it is still `shown`, by its stamp and its slides. One another
-// tab wrote since stays, as the check and the delete share one transaction
 export async function deleteDraft(user, shown) {
   const db = await openDraftsDb(draftsDbName(user || 'Guest'))
   try {
@@ -172,7 +155,6 @@ export async function deleteDraft(user, shown) {
   }
 }
 
-// `content` is the slides as JSON
 function deleteIfUnchanged(db, { id, updatedAt, content }) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite')

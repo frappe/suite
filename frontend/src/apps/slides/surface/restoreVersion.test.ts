@@ -26,8 +26,6 @@ async function storedVersion(doc: Y.Doc) {
   return new TextEncoder().encode(JSON.stringify(record))
 }
 
-// A room that takes the restore as the server would: the edit runs, and the restore lands
-// An old row version, as Slides stored them before collaboration
 const ROW_VERSION = new TextEncoder().encode(
   JSON.stringify({ schema: 'presentation/1', slides: [] }),
 )

@@ -4,7 +4,6 @@ import { createApp, h, nextTick, reactive, type App } from 'vue'
 vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' }))
 vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolve() } }))
 
-// element.js reaches back into useTextEditor, so it has to pull it in
 await import('@/apps/slides/stores/element')
 const { default: TableElement } = await import('./TableElement.vue')
 const { bindLiveText, noteTextEdited, noteTextReceived, setLiveSeat, unbindLiveText } =

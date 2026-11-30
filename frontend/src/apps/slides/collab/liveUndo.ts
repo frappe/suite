@@ -1,7 +1,3 @@
-// Undo on a converted presentation: one stack over its slides, elements and text,
-// holding only what this tab wrote (Q32, Q33). Yjs does the undoing. This adds what
-// it doesn't: one step per press, a limit, and which items each step changed
-
 import * as Y from 'yjs'
 
 import { ROOT } from './deck'
@@ -14,13 +10,9 @@ const ITEMS = 'items'
 type Kind = keyof typeof ROOT
 type Fields = Record<string, unknown>
 type DeepEvent = Y.YEvent<Y.AbstractType<unknown>>
-/** The ids a step changed, with what this tab last saw of those it could see. */
 type StepItems = Record<Kind, Map<string, Fields | null>>
-/** What this tab wrote last to each item, per key, while nobody has written over it. */
 type OwnValues = Record<Kind, Map<string, Fields>>
-/** What this tab had written to an item a co-editor deleted. */
 type HeldItem = { kind: Kind; id: string; fields: Fields }
-/** The ids a step will bring back, with the item each was when it was deleted. */
 type GoneItems = Map<string, Y.AbstractType<unknown> | null>
 
 type Step = Y.UndoManager['undoStack'][number]
@@ -31,7 +23,6 @@ function noItems(): StepItems {
   return { slides: new Map(), elements: new Map() }
 }
 
-// A nested type, the text, is restored by Yjs along with its item
 function plainFields(item: Y.Map<unknown>) {
   return Object.fromEntries([...item.entries()].filter(([, v]) => !(v instanceof Y.AbstractType)))
 }
@@ -44,13 +35,11 @@ function setMissing(item: Y.Map<unknown>, fields: Fields) {
   }
 }
 
-// Written under a deleted item an undo may bring back, so it can come back too (Q38)
 function isHeldForUndo(item: Y.Item) {
   const deletedParent = item.parent instanceof Y.AbstractType ? item.parent._item : null
   return !!deletedParent?.deleted && deletedParent.keep
 }
 
-// What another tab has written, at any depth, and not since removed
 function holdsOthersWork(
   type: Pick<Y.AbstractType<unknown>, '_map' | '_start'>,
   ownClient: number,
@@ -94,7 +83,6 @@ export function openLiveUndo(doc: Y.Doc, trackedOrigins: unknown[]) {
   let isTaking = false
   let shouldEndStep = false
 
-  /** Remembers these items as they are now, for the step the next write makes. */
   function keep(kind: Kind, ids: Iterable<string>) {
     for (const id of ids) {
       const item = roots[kind].get(id)
@@ -139,7 +127,6 @@ export function openLiveUndo(doc: Y.Doc, trackedOrigins: unknown[]) {
     }
   }
 
-  // A co-editor's delete can clean these values out of every copy before their undo (Q38)
   function holdDeleted(kind: Kind, event: DeepEvent, isOwn: boolean) {
     for (const [id, { action }] of event.changes.keys) {
       if (action !== 'delete') continue
@@ -194,7 +181,6 @@ export function openLiveUndo(doc: Y.Doc, trackedOrigins: unknown[]) {
     }
   }
 
-  // `clear` only stops holding what the step deleted, and Yjs cleans up only when told what
   function dropOldestStep() {
     const [oldest, ...kept] = manager.undoStack
     manager.undoStack = [oldest]
@@ -205,13 +191,11 @@ export function openLiveUndo(doc: Y.Doc, trackedOrigins: unknown[]) {
     manager.undoStack = kept
   }
 
-  /** The item as it was deleted. Null once its content has been cleaned up. */
   function deletedItem(kind: Kind, id: string) {
     const content = roots[kind]._map.get(id)?.content
     return content instanceof Y.ContentType ? content.type : null
   }
 
-  /** The newest value of each key whose latest write came from someone else. */
   function coEditorValues(deleted: Y.AbstractType<unknown> | null) {
     const values: Fields = {}
     deleted?._map.forEach((item, key) => {
@@ -228,7 +212,6 @@ export function openLiveUndo(doc: Y.Doc, trackedOrigins: unknown[]) {
   }
 
   function writeBackMissing(items: StepItems, wasGone: GoneItems) {
-    // no origin: this is no step of its own, and must leave the redo in place (Q38)
     doc.transact(() => {
       for (const kind of ['slides', 'elements'] as const) {
         items[kind].forEach((fields, id) => {
@@ -243,10 +226,8 @@ export function openLiveUndo(doc: Y.Doc, trackedOrigins: unknown[]) {
     })
   }
 
-  /** Puts this tab's values back on items a co-editor deleted and has brought back (Q38). */
   function writeBackOwn() {
     const stillGone: HeldItem[] = []
-    // no origin: this is no step of its own
     doc.transact(() => {
       for (const held of heldAfterDelete) {
         const item = roots[held.kind].get(held.id)
@@ -275,7 +256,6 @@ export function openLiveUndo(doc: Y.Doc, trackedOrigins: unknown[]) {
     return false
   }
 
-  /** Running this step would remove something it inserted that a co-editor has since built on (Q36). */
   function wouldRemoveOthersWork(step: Step, items: StepItems) {
     for (const kind of ['slides', 'elements'] as const) {
       for (const id of items[kind].keys()) {
@@ -297,7 +277,6 @@ export function openLiveUndo(doc: Y.Doc, trackedOrigins: unknown[]) {
     return false
   }
 
-  /** Takes one step off the stack. Null when there is none to take. */
   function take(direction: StepDirection) {
     const [from, to] =
       direction === 'undo'
@@ -329,9 +308,6 @@ export function openLiveUndo(doc: Y.Doc, trackedOrigins: unknown[]) {
       }
     }
 
-    // Yjs goes on past a step that did nothing and undoes the one before in the same
-    // press (Q36), so this step is alone on its stack while it runs. The others wait
-    // on the opposite stack, as Yjs reads both to tell this tab's changes from a co-editor's
     const waiting = manager[from].slice(0, -1)
     const opposite = manager[to]
     manager[from] = [top]
@@ -359,7 +335,6 @@ export function openLiveUndo(doc: Y.Doc, trackedOrigins: unknown[]) {
     }
   }
 
-  /** Makes the next write a step of its own, with nothing after it joining. */
   function endStep() {
     shouldEndStep = true
   }
@@ -377,7 +352,6 @@ export function openLiveUndo(doc: Y.Doc, trackedOrigins: unknown[]) {
     }
   }
 
-  /** Drops every step and held value, so nothing from before a restore comes back. */
   function forget() {
     manager.clear()
     ownValues.slides.clear()

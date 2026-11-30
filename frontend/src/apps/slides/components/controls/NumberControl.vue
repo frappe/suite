@@ -53,7 +53,6 @@ const props = defineProps({
     default: 1,
   },
   disabled: Boolean,
-  // a measured value rather than a stored one, dimmed so it reads as such
   derived: Boolean,
 })
 
@@ -138,8 +137,6 @@ const {
 } = useDragScrub({
   disabled: computed(() => props.disabled),
   onStart: () => {
-    // Blur flushes any pending typed edit into model before we snapshot the base, and
-    // must run before the first applyDelta so the whole scrub commits as one undo step.
     inputRef.value?.blur()
     scrubStartValue = Number(model.value) || 0
     emit('changeStart')
@@ -185,7 +182,6 @@ const inputWidth = computed(() => {
   }
   const text = String(current.value ?? '')
   const whole = text.split('.')[0]
-  // the sign is not a digit, so maxDigits must not spend a slot on it
   const sign = whole.startsWith('-') ? 1 : 0
   const wholeDigits = whole.length - sign || 1
   const capped = props.maxDigits ? Math.min(wholeDigits, props.maxDigits) : wholeDigits

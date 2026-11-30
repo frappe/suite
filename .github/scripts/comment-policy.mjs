@@ -222,11 +222,13 @@ function inventory(files) {
   })
 }
 
-function isMeetSource(path) {
-  return /^(?:frontend\/src\/apps|suite|e2e)\/meet\//.test(path)
+function strictApp(path) {
+  const match = /^(?:frontend\/src\/apps|suite|e2e)\/(meet|slides)\//.exec(path)
+  if (!match) return null
+  return match[1] === 'meet' ? 'Meet' : 'Slides'
 }
 
-function meetDirective(path, start, text) {
+function strictDirective(path, start, text) {
   const body = text.replace(/^(?:\/\/|#)\s*/, '')
   return (
     (start <= 2 &&
@@ -238,6 +240,11 @@ function meetDirective(path, start, text) {
         body,
       )) ||
     (/\.(?:[cm]?ts|tsx|vue)$/.test(path) && /^@ts-(?:expect-error|ignore)\b/.test(body)) ||
+    (/\.(?:[cm]?[jt]s|[jt]sx|vue)$/.test(path) &&
+      ((start <= 2 && /^@vitest-environment\s+\S/.test(body)) ||
+        /^eslint-disable(?:-line|-next-line)?\s+\S/.test(body) ||
+        (text.startsWith('/**') &&
+          /(?:^|\n)\s*\/?\*+\s*@(?:type|param|returns|typedef|template)\b/.test(text)))) ||
     (start === 1 && /^Generated from .*\. Do not edit\.$/.test(body))
   )
 }
@@ -260,7 +267,7 @@ const baseline = mode === 'check' ? git('merge-base', base, 'HEAD').trim() : und
 const changed =
   baseline && new Set(git('diff', '--no-renames', '--name-only', '-z', baseline).split('\0'))
 const currentFiles = paths
-  .filter((path) => !changed || changed.has(path) || isMeetSource(path))
+  .filter((path) => !changed || changed.has(path) || strictApp(path))
   .flatMap((path) => {
     try {
       return [[path, readFileSync(path, 'utf8')]]
@@ -282,28 +289,26 @@ if (mode === 'inventory') {
   const previous = new Map(
     inventory(
       currentFiles.flatMap(([path]) =>
-        !isMeetSource(path) && previousPaths.has(path)
+        !strictApp(path) && previousPaths.has(path)
           ? [[path, git('show', `${baseline}:${path}`)]]
           : [],
       ),
     ),
   )
   for (const [path, comments] of current) {
+    const app = strictApp(path)
     const existing = new Map()
     for (const [, , text] of previous.get(path) ?? []) {
       existing.set(text, (existing.get(text) ?? 0) + 1)
     }
     for (const [start, , text] of comments) {
-      if (
-        requiredComment(path, start, text) ||
-        (isMeetSource(path) && meetDirective(path, start, text))
-      )
+      if (requiredComment(path, start, text) || (app && strictDirective(path, start, text)))
         continue
       const count = existing.get(text) ?? 0
       if (count) existing.set(text, count - 1)
       else {
         console.error(
-          `${path}:${start}: ${isMeetSource(path) ? 'code comments are prohibited in Meet' : 'new code comment'}`,
+          `${path}:${start}: ${app ? `code comments are prohibited in ${app}` : 'new code comment'}`,
         )
         process.exitCode = 1
       }

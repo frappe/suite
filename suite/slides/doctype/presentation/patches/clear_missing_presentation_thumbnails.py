@@ -52,7 +52,6 @@ def execute():
     framework's attach hook then retries the missing blob on every save of those decks
     and logs "Error Attaching File" each time.
     """
-    # the field left the DocType (Q19'), so its column, where one is left, is reached by SQL
     if not frappe.db.has_column("Presentation", "thumbnail"):
         return
 

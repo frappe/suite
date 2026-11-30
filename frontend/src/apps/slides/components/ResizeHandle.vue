@@ -20,12 +20,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  // a held end that has found a port shows in the port colour until release
   snapping: {
     type: Boolean,
     default: false,
   },
-  // an elbow end's spot inside the selection box, in slide units
   position: {
     type: Object,
     default: null,

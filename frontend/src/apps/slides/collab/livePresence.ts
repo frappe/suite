@@ -1,6 +1,3 @@
-// What this tab shows others on a slide: its text caret and its selected elements,
-// sent together as one peer position. The caret plugin only ever sees the caret
-
 import type { Awareness } from 'y-protocols/awareness'
 
 import type { RoomPresence } from '@/platform/collab'
@@ -31,7 +28,6 @@ function caretOnly(state: PeerState): PeerState {
   return { ...state, [CURSOR]: caretOf(state[CURSOR]) }
 }
 
-/** Splits the room's one peer position into the caret and the selected elements. */
 export function sharedPresence(presence: RoomPresence) {
   const { awareness } = presence
   let caret: Caret | null = null
@@ -45,7 +41,6 @@ export function sharedPresence(presence: RoomPresence) {
     awareness.setLocalStateField(CURSOR, position)
   }
 
-  // the room's own awareness for everything but the caret, its events above all
   const caretAwareness: Awareness = Object.assign(Object.create(awareness), {
     getStates() {
       const states = new Map<number, PeerState>()
@@ -90,7 +85,6 @@ export function sharedPresence(presence: RoomPresence) {
   }
 }
 
-/** A peer's selected elements from the peer position it sent, or null. */
 export function selectionOf(cursor: unknown) {
   if (!cursor || typeof cursor !== 'object' || !('elements' in cursor) || !('count' in cursor)) {
     return null

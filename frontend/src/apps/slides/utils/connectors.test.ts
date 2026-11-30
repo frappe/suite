@@ -16,7 +16,6 @@ import {
   snapToPort,
 } from './connectors'
 
-// resize.js reaches mediaUploads via helpers.ts, which drags in the whole app
 vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' }))
 
 const box = (overrides = {}) => ({
@@ -45,7 +44,6 @@ describe('containsPoint', () => {
   it('tests against the rotated box', () => {
     expect(containsPoint(box(), { x: 150, y: 150 })).toBe(true)
     expect(containsPoint(box(), { x: 99, y: 150 })).toBe(false)
-    // a 90° box of 200×100 spans y 50..250 at its centre column
     expect(containsPoint(box({ rotation: 90 }), { x: 200, y: 60 })).toBe(true)
     expect(containsPoint(box({ rotation: 90 }), { x: 110, y: 110 })).toBe(false)
   })
@@ -72,8 +70,6 @@ describe('getPort', () => {
     const triangle = box({ shapeType: 'triangle', width: 200, height: 200 })
     closeTo(getPort(triangle, 'top'), { x: 200, y: 100 })
     closeTo(getPort(triangle, 'bottom'), { x: 200, y: 300 })
-    // left edge runs from the apex (200,100) to (100,300); the horizontal ray
-    // from the centre (200,200) meets it halfway
     closeTo(getPort(triangle, 'left'), { x: 150, y: 200 })
     closeTo(getPort(triangle, 'right'), { x: 250, y: 200 })
   })
@@ -95,7 +91,6 @@ describe('clipToBoundary', () => {
 
   it('honours rotation', () => {
     const rotated = box({ rotation: 90, width: 200, height: 100 })
-    // rotated 90°, the box spans x 150..250 and y 50..250
     closeTo(clipToBoundary(rotated, { x: 600, y: 150 }), { x: 250, y: 150 })
   })
 })
@@ -104,13 +99,10 @@ describe('resolveAutoSide', () => {
   it('picks the side the centre ray leaves through, box aspect included', () => {
     expect(resolveAutoSide(box(), { x: 600, y: 150 })).toBe('right')
     expect(resolveAutoSide(box(), { x: 200, y: -100 })).toBe('top')
-    // slightly above the diagonal of a wide box is still "right" by angle,
-    // but the ray leaves through the top edge
     expect(resolveAutoSide(box(), { x: 320, y: 30 })).toBe('top')
   })
 
   it('follows rotation', () => {
-    // rotated 90° clockwise the top side faces right
     expect(resolveAutoSide(box({ rotation: 90 }), { x: 600, y: 150 })).toBe('top')
   })
 
@@ -120,10 +112,8 @@ describe('resolveAutoSide', () => {
       x: 150 + Math.cos((degrees * Math.PI) / 180) * 100,
       y: 150 + Math.sin((degrees * Math.PI) / 180) * 100,
     })
-    // just past the bottom-right diagonal
     expect(resolveAutoSide(square, atAngle(46))).toBe('bottom')
     expect(resolveAutoSide(square, atAngle(46), 'right')).toBe('right')
-    // well past the band it switches
     expect(resolveAutoSide(square, atAngle(50), 'right')).toBe('bottom')
   })
 })

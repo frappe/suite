@@ -28,7 +28,6 @@ export const useResizer = () => {
   let lastY = 0
   let frame = null
 
-  // total cursor movement since press (viewport px), flushed once per frame
   const pointerDelta = ref({ x: 0, y: 0 })
 
   const startResize = (e, resizer) => {
@@ -60,7 +59,6 @@ export const useResizer = () => {
     isMetaHeld.value = e.metaKey || e.ctrlKey
   }
 
-  // modifiers can change without the pointer moving, so rerun the last delta
   const trackModifiers = (e) => {
     if (!['Shift', 'Alt', 'Meta', 'Control'].includes(e.key)) return
     setModifiers(e)
@@ -84,7 +82,6 @@ export const useResizer = () => {
     e.preventDefault()
     e.stopImmediatePropagation()
 
-    // flush movement still waiting on the next frame so the final size is exact
     if (frame) {
       cancelAnimationFrame(frame)
       flushResize()
@@ -92,8 +89,6 @@ export const useResizer = () => {
 
     isResizing.value = false
 
-    // the final flush is processed by a watcher after this task, which still
-    // needs to know which handle moved — clear it once that has run
     nextTick(() => {
       currentResizer.value = null
     })

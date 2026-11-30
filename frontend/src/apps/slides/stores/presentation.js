@@ -20,14 +20,12 @@ const presentationDoc = ref()
 /** @type {import('vue').Ref<string | null>} */
 const presentationId = ref(null)
 
-// the user may not write this presentation at all
 const viewOnly = ref(false)
 
 const inReadonlyMode = computed(() => viewOnly.value)
 
 const applyReverseTransition = ref(false)
 
-// The open surface binds its owner-selected access context to this deck.
 const documentContexts = new Map()
 function setDocumentContext(id, context) {
   const binding = { context }
@@ -40,9 +38,7 @@ const contextFor = (id) => documentContexts.get(id)?.context
 
 const HALF = 0.5
 
-// appended before the fonts are awaited: laying it out is what starts their download
 function placeForMeasuring(el) {
-  //render outside dom to get width
   const tempDiv = document.createElement('div')
   tempDiv.style.position = 'absolute'
   tempDiv.style.visibility = 'hidden'
@@ -122,8 +118,6 @@ const transformElements = async (elements) => {
   return newEls
 }
 
-// the same, for a live change that must be drawn at once. The fonts of text there when
-// the room opened were loaded through `transformElements`, later ones may still be loading
 function flattenNow(el, measure = measureNow) {
   if (el.type !== 'text') {
     return el
@@ -159,12 +153,10 @@ const parseElements = (value, slide) => {
 
   parsed = parsed.map((el) => {
     if (el.type === 'text' && el.editorMetadata?.lineHeight) {
-      // migrate legacy editorMetadata.lineHeight into element attribute
       const lh = el.editorMetadata.lineHeight
       el.lineHeight = lh
     }
     if (el.type === 'shape' && el.shapeType === 'circle') {
-      // 'circle' was renamed to 'oval' to match the display name
       el.shapeType = 'oval'
     }
     for (const key of ['fillColor', 'strokeColor', 'borderColor', 'shadowColor']) {
@@ -177,7 +169,6 @@ const parseElements = (value, slide) => {
   return normalizeZIndices(parsed)
 }
 
-// Rescue decks saved with duplicate client_ids.
 const ensureUniqueClientIds = (slides) => {
   const seen = new Set()
   for (const slide of slides) {
@@ -197,7 +188,6 @@ const normalizeSlideDoc = (doc) => {
     slide.fadeUnmatchedElements = slide.fade_unmatched_elements
     slide.advanceAfter = slide.advance_after
     delete slide.thumbnail
-    // remove the transition_duration field to avoid confusion
     delete slide.transition_duration
     delete slide.fade_unmatched_elements
     delete slide.advance_after
@@ -207,7 +197,6 @@ const normalizeSlideDoc = (doc) => {
   ensureUniqueClientIds(doc.slides || [])
 }
 
-/** Stored slide rows as the store draws them, as a presentation on its rows opens. Leaves `rows` alone. */
 export function rowSlides(rows) {
   const doc = { slides: JSON.parse(JSON.stringify(rows)) }
   normalizeSlideDoc(doc)
@@ -216,25 +205,20 @@ export function rowSlides(rows) {
 
 const slidesLength = ref(0)
 
-// only the latest load may commit; an older one lands on the presentation now open
 let latestLoad = 0
 
 const startLoad = () => ++latestLoad
 
 const isLatestLoad = (load) => load === latestLoad
 
-// bumped each time a presentation opens, so reopening one is a new opening
 let opening = 0
 
-// work that waited may land only in the opening it started in
 function currentOpening() {
   const id = presentationId.value
   const at = opening
   return () => id != null && presentationId.value === id && opening === at
 }
 
-// an offline copy warms exactly this url and param order (utils/pinTargets.ts).
-// Guest-reachable, so a share link's holder loads the deck to edit it too.
 const fetchDoc = (name) =>
   client.query(api.slides.documents.get, { name }, { context: contextFor(name) })
 
@@ -249,7 +233,6 @@ const fetchPresentation = async (name) => {
 }
 
 const showPresentation = (id, { doc, content }) => {
-  // a reload in place stays in the same opening
   if (presentationId.value !== id) {
     opening++
   }
@@ -267,7 +250,6 @@ const fetchReadonly = async (name, reference) => {
   return doc
 }
 
-// returns the committed doc, or null if a later load took over
 /** @returns {Promise<Record<string, unknown> | null>} */
 const initPresentationDoc = async (id, readonly = false, load = startLoad()) => {
   let loaded
@@ -286,7 +268,6 @@ const initPresentationDoc = async (id, readonly = false, load = startLoad()) => 
   if (!isLatestLoad(load)) return null
 
   showPresentation(id, loaded)
-  // on `/d/` the Drive document session records the visit when it opens
   if (!documentContexts.has(id) && loaded.doc.node) recordVisit(loaded.doc.node).catch(() => {})
   return loaded.doc
 }
@@ -308,7 +289,6 @@ const loadTemplates = async () => {
   }
 }
 
-// a presentation with no theme, or one the caller can't read, adds slides from Light
 const presentationTheme = computed(() => {
   const theme = presentationDoc.value?.theme
   if (templateList.value.some((template) => template.name === theme)) {
@@ -324,7 +304,6 @@ const pageTitle = () => {
 }
 
 const resetEditorState = () => {
-  // a load in flight would commit over the blank editor
   startLoad()
   presentationDoc.value = null
   slides.value = []

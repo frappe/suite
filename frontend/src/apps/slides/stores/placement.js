@@ -40,7 +40,6 @@ const alignElementsToEachOther = (direction) => {
   const start = isHorizontal ? selectionBounds.left : selectionBounds.top
   const extent = isHorizontal ? selectionBounds.width : selectionBounds.height
 
-  // bound connectors sit out and follow their targets
   const aligned = activeElements.value.filter(
     (element) => !getBoundTargetIds(element.connector).length,
   )
@@ -80,7 +79,6 @@ const alignElementsToEachOther = (direction) => {
   nextTick(() => cropSelectionToFitContent(activeElementIds.value))
 }
 
-// bounds mix fractional and integer measurements, so exact comparison flickers
 const getAlignedDirections = () => {
   const positions = getAlignmentPositions()
 
@@ -215,7 +213,6 @@ const getZIndexCommands = (updatedElements) => {
 const getPlacementUpdateCommands = (action) =>
   getZIndexCommands(getElementsWithUpdatedZIndices(action))
 
-// lifts `elementId` just above the topmost of `aboveIds`, nothing if already higher
 const getRaiseAboveCommands = (elementId, aboveIds) => {
   const elements = cloneObj(currentSlide.value.elements)
   const find = (id) => elements.find((el) => el.id == id)

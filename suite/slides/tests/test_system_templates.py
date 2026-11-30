@@ -33,8 +33,6 @@ from suite.tests.utils import ensure_user
 
 READER = "slides-template-reader@example.com"
 
-# Written from the picker's contract, not from the seed: a shipped deck's
-# layouts are drawn from the asset path keyed by its lowercased title.
 EXPECTED = {
     "Light": {"background": "#FFFFFFFF", "thumbnail": "/assets/suite/slides/frontend/images/layouts/light/"},
     "Dark": {"background": "#000000FF", "thumbnail": "/assets/suite/slides/frontend/images/layouts/dark/"},
@@ -59,7 +57,6 @@ class TestSystemTemplates(IntegrationTestCase):
         for template in shipped:
             with self.subTest(template=template["title"]):
                 expected = EXPECTED[template["title"]]
-                # A seeded deck lives in its log, so the picker reads its layouts from the saved slides
                 self.assertTrue(template["is_converted"])
                 self.assertEqual(
                     template["thumbnails"],
@@ -105,7 +102,6 @@ class TestSystemTemplates(IntegrationTestCase):
 
 
 SHIPPED_FILE = Path(frappe.get_app_path("suite", "slides", "templates", "system_templates.json"))
-# Each of the seven layouts the picker offers, as its elements' kinds and the lines they show
 LAYOUTS = [
     [],
     [("text", ["Title"])],
@@ -119,7 +115,6 @@ LAYOUTS = [
     [("text", ["Title"]), ("image", [])],
 ]
 PLACEHOLDER = "/assets/suite/slides/frontend/images/layouts/placeholder.webp"
-# The colour mark on each template's title text
 TITLE_COLOR = {"Light": 'color="#000000FF"', "Dark": 'color="#FFFFFFFF"'}
 
 
@@ -129,7 +124,6 @@ def shipped() -> dict[str, bytes]:
 
 
 def read_deck(state: bytes) -> list[dict]:
-    # each slide in order: its background and its elements' fields, in their order
     doc: pycrdt.Doc = pycrdt.Doc()
     doc.apply_update(state)
     slides = doc.get("slides", type=pycrdt.Map)
@@ -169,7 +163,6 @@ def keys_of(state: bytes) -> set[str]:
 
 
 def title_markup(deck: list[dict]) -> str:
-    # the second layout's one element is its title
     [title] = deck[1]["elements"]
     return str(title["text"])
 
@@ -213,8 +206,6 @@ class TestShippedTemplates(UnitTestCase):
 
 class TestSeedingWhileCollaborationIsOn(LoggedDeckCase):
     def test_a_seeded_template_starts_from_its_shipped_presentation(self):
-        # Seeding runs as Administrator, into its Personal root (§8.10), and
-        # shares each deck with everyone at the organization.
         frappe.set_user("Administrator")
         suffix = frappe.generate_hash(6)
         folder = drive.ensure_folder(_templates_folder(), f"Seeded {suffix}")

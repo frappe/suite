@@ -65,9 +65,6 @@ class CreatePresentationFromADuplicate(_CreatePresentationBase):
         self.assertEqual(result["name"], "PRES-1")
 
     def test_the_response_title_is_read_from_the_node(self):
-        # Drive owns the title and the deck keeps no copy of it (§10.2), so
-        # the caller-facing title has to come from the node the adapter just
-        # created.
         from suite.slides.doctype.presentation import presentation
 
         result = presentation.create_presentation(duplicate_from="PRES-source", parent="folder-1")
@@ -124,10 +121,6 @@ class CreatePresentationFromATemplate(_CreatePresentationBase):
         self.drive.create_document.assert_not_called()
 
     def test_a_linked_deck_that_is_not_a_template_does_not_exist(self):
-        # `is_template` lives on the node, never on the frozen legacy column
-        # (§8.10): a readable, non-template deck must still be refused, and
-        # the same "does not exist" throw covers an unreadable one so
-        # neither answer leaks whether it exists.
         from suite.slides.doctype.presentation import presentation
 
         self.slides_drive.node_is_template.return_value = False
@@ -184,8 +177,6 @@ class CreatePresentationWithNoParent(_CreatePresentationBase):
         )
 
     def test_refuses_when_the_caller_has_no_home_folder(self):
-        # Guest and Administrator both come back None from `ensure_personal_root`
-        # (§7: a Personal root belongs to an ordinary Suite user).
         from suite.slides.doctype.presentation import presentation
 
         self.drive.personal_root_for.return_value = None
@@ -205,10 +196,6 @@ class CreatePresentationRollsBackOnRefusal(_CreatePresentationBase):
         self.slides_drive.node_title_of.return_value = "Budget"
 
     def test_a_drive_refusal_propagates_without_reading_a_docname(self):
-        # `drive.create_document` runs the whole create in its own savepoint
-        # (node + deck + copied slides + copied media) and rolls it back on
-        # any failure; the adapter must not paper over that by still trying
-        # to resolve a docname for a create that never happened.
         from suite.slides.doctype.presentation import presentation
 
         class _Refused(Exception):
@@ -223,9 +210,6 @@ class CreatePresentationRollsBackOnRefusal(_CreatePresentationBase):
         self.frappe.get_doc.assert_not_called()
 
     def test_a_missing_reciprocal_link_is_never_silently_returned(self):
-        # Structurally shouldn't happen — `nodes._link_document` guarantees
-        # the reciprocal link before `create_document` returns — but the
-        # adapter must refuse loudly rather than hand the caller a null deck.
         from suite.slides.doctype.presentation import presentation
 
         self.slides_drive.docname_for_node.return_value = None

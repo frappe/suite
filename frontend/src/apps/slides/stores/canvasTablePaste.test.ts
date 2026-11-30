@@ -12,13 +12,11 @@ const { focusElementId } = await import('./element')
 await import('@/apps/slides/composables/useTextEditor')
 const { handlePaste } = await import('./copyPaste')
 const { slides: storeSlides, slideIndex, slideBounds } = await import('./slide')
-// the store types each slide's fields as unknown, and these tests read them
 const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
 const { useCommandHistory } = await import('@/apps/slides/composables/useCommandHistory')
 const { actionOrder, actions, setCommandHistory } = await import('./historyMeta')
 const { getTableSize, getTableWidth } = await import('@/apps/slides/utils/tableWidths')
 
-// the wrapper Sheets puts around every copied range
 const inSheetsWrapper = (rows: string, colgroup = '') =>
   `<meta charset='utf-8'><google-sheets-html-origin>` +
   `<style type="text/css"><!--td {border: 1px solid #cccccc;}--></style>` +
@@ -26,8 +24,6 @@ const inSheetsWrapper = (rows: string, colgroup = '') =>
 
 const row = (...cells: string[]) => `<tr>${cells.map((cell) => `<td>${cell}</td>`).join('')}</tr>`
 
-// A1:C2 exactly as Sheets put it on the clipboard: a filled A1, a bigger right-aligned
-// B1, a coloured C1, A2:B2 merged, a two-line C2
 const sheetsRange =
   `<meta charset='utf-8'><google-sheets-html-origin>` +
   `<style type="text/css"><!--td {border: 1px solid #cccccc;}br {mso-data-placement:same-cell;}--></style>` +
@@ -59,7 +55,6 @@ const paste = async (html: string) => {
   return elements()[0]
 }
 
-// header cells are th, so they never read back
 const readCells = (content: string) =>
   Array.from(new DOMParser().parseFromString(content, 'text/html').querySelectorAll('tr')).map(
     (tr) =>
@@ -76,7 +71,6 @@ const readSpans = (content: string) =>
 const readTds = (content: string) =>
   Array.from(new DOMParser().parseFromString(content, 'text/html').querySelectorAll('td'))
 
-// the editor writes colours as rgb()
 const textColorOf = (cell: HTMLTableCellElement) => cell.querySelector('span')!.style.color
 
 beforeEach(() => {
@@ -84,7 +78,6 @@ beforeEach(() => {
   setCommandHistory(history)
   slides.value = [{ clientId: 'c1', background: '#ffffff', elements: [] }]
   slideIndex.value = 0
-  // a pasted text box opens for editing, and a paste then goes into it
   focusElementId.value = null
   Object.assign(slideBounds, { width: 960, height: 540, scale: 1 })
 })
@@ -116,7 +109,6 @@ describe('pasting a spreadsheet range onto the canvas', () => {
     expect(qty.querySelector('p')!.style.textAlign).toBe('right')
     expect(textColorOf(red)).toBe('rgb(153, 0, 0)')
     expect(textColorOf(wide)).toBe('rgb(255, 255, 255)')
-    // a merged cell holds the widths of both its columns
     expect(wide.getAttribute('colwidth')).toBe('150,150')
   })
 
@@ -135,7 +127,6 @@ describe('pasting a spreadsheet range onto the canvas', () => {
     expect(readCells(table.content)[1]).toEqual([['two  spaces']])
     expect(tall.querySelector('strong')).not.toBeNull()
     expect(['em', 'u', 's'].map((tag) => marks.querySelector(tag))).not.toContain(null)
-    // 300 total shared 1:2
     expect(tall.getAttribute('colwidth')).toBe('100')
     expect(marks.getAttribute('colwidth')).toBe('200')
   })

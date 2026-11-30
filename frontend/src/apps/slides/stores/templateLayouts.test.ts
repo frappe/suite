@@ -10,14 +10,12 @@ import {
   templateMediaUrl,
 } from './templateLayouts'
 
-// what Drive lists as a node's media
 const mediaList = vi.hoisted(() => ({ query: vi.fn() }))
 vi.mock('@/api', () => ({
   api: { drive: { nodes: { media: 'nodes.media' } } },
   client: { query: mediaList.query },
 }))
 
-// the real drawing pulls in the editor's upload setup, so a saved presentation here is its slides
 vi.mock('@/apps/slides/collab/drawnDeck', () => ({
   drawnSlides: (saved: { slides: unknown[] }) => saved.slides,
 }))

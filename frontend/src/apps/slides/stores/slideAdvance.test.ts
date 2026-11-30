@@ -16,7 +16,6 @@ const { scheduleAdvance, cancelAdvance } = await import('./slideshow')
 
 const slideQueryOfLastReplace = () => replace.mock.lastCall?.[0]
 
-// the media state a test drives by hand; a real element's is read-only
 type FakeVideo = Omit<HTMLVideoElement, 'paused' | 'ended' | 'error'> & {
   paused: boolean
   ended: boolean

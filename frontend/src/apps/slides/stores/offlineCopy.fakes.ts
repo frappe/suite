@@ -44,7 +44,6 @@ export function recordOf(id: string) {
   return JSON.parse(localStorage.getItem(`slides-offline-copy:${id}`)!)
 }
 
-// the pictures the record lists; the shell, API and asset keys have tests of their own
 export const recordedKeys = (id: string) =>
   recordOf(id).keys.filter((key: string) => key.startsWith('/private/files/'))
 
@@ -110,7 +109,6 @@ export const ENTRY_ASSETS = [
   '/assets/suite/frontend/assets/index-c3.css',
 ]
 export const LAZY_CHUNK = '/assets/suite/frontend/assets/SlidesSurface-d4.js'
-// read from the stylesheet, so a font added there is one a pin must store
 export const DECLARED_FONTS = [
   ...readFileSync(resolve(__dirname, '../styles/fonts.css'), 'utf8').matchAll(/url\('([^']+)'\)/g),
 ].map(([, url]) => url)

@@ -75,13 +75,10 @@ const rectsOverlap = (cornersA, cornersB, axes) =>
     spansOverlap(getProjectedSpan(cornersA, axis), getProjectedSpan(cornersB, axis)),
   )
 
-// a rotated element's bounding box is mostly empty space, so test the marquee
-// against the element's actual rotated rectangle instead.
 const isRotatedElementWithinMarquee = (element, marqueeBounds) => {
   const div = getElementDiv(element.id)
   if (!div) return false
 
-  // the rotated rect shares its centre with the axis-aligned bounding box
   const boundingBox = getElementPosition(element.id)
   const center = {
     x: (boundingBox.left + boundingBox.right) / 2,
@@ -96,7 +93,6 @@ const isRotatedElementWithinMarquee = (element, marqueeBounds) => {
   )
   const marqueeCorners = getRectCorners(marqueeBounds)
 
-  // the marquee's edges run along x/y; the element's run along its rotated axes
   const radians = (element.rotation * Math.PI) / 180
   const elementAxis = { x: Math.cos(radians), y: Math.sin(radians) }
   const axes = [
@@ -109,7 +105,6 @@ const isRotatedElementWithinMarquee = (element, marqueeBounds) => {
   return rectsOverlap(elementCorners, marqueeCorners, axes)
 }
 
-// an elbow's box is mostly empty space too, so test its segments instead
 const isElbowWithinMarquee = (element, marqueeBounds) => {
   const points = element.points.map((point) => ({
     x: element.left + point.x,
@@ -160,7 +155,6 @@ let cancelSelectionIntent = null
 
 const watchForSelectionIntent = (downEvent) => {
   const detectSelection = (moveEvent) => {
-    // button already released (e.g. mouseup outside the window)
     if (!moveEvent.buttons) return cancelSelectionIntent?.()
 
     const dx = moveEvent.clientX - downEvent.clientX
@@ -169,7 +163,6 @@ const watchForSelectionIntent = (downEvent) => {
 
     cancelSelectionIntent?.()
 
-    // anchor the marquee at the press position
     initSelection(downEvent)
   }
 

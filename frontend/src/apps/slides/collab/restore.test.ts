@@ -17,7 +17,6 @@ function writeHTML(doc: Y.Doc, id: string, html: string) {
   })
 }
 
-// A presentation of two slides: a title and a picture on the first, a note on the second
 function presentation() {
   const doc = new Y.Doc()
   writeDeck(doc, [
@@ -36,7 +35,6 @@ function presentation() {
   return doc
 }
 
-// How the deck draws a plain paragraph: with its default line height
 function drawnParagraph(words: string) {
   return `<p style="line-height: 1.5;">${words}</p>`
 }

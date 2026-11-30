@@ -60,14 +60,11 @@ from suite.tests.utils import ensure_user
 
 USER = "slides-adoption-user@example.com"
 OTHER = "slides-adoption-other@example.com"
-# The words a refused paste shows, whatever the reason the picture cannot come
 PASTE_REFUSAL = "Some pictures can't be copied here, so nothing was pasted."
 
 DOCTYPE = "Presentation"
 SATELLITE = "Slide"
 
-# The five entries ticket 29 installed together, once Build had linked every
-# `Presentation` row. `suite/hooks.py` carries all of them.
 ACTIVATION = {
     "drive_content_types": ["suite.slides.drive.SPEC"],
     "has_permission": {
@@ -125,14 +122,10 @@ def video_with(src: str, poster) -> str:
 class TestSlidesDeclaration(UnitTestCase):
     """The declaration, the version envelope, and the body readers."""
 
-    # the declaration
-
     def test_slides_stays_hidden_over_dav_and_offers_no_export(self):
         self.assertIsNone(slides.SPEC.default_export, "no default export means invisible over DAV")
         self.assertEqual(slides.SPEC.export_formats, ())
         self.assertIsNone(slides.SPEC.export)
-
-    # activation
 
     def test_the_declaration_is_registered_and_all_four_hooks_moved(self):
         """README execution rules: stage the registry and the permission hooks
@@ -171,8 +164,6 @@ class TestSlidesDeclaration(UnitTestCase):
                     with self.subTest(hook=key, doctype=doctype):
                         self.assertEqual(wired[doctype], paths)
 
-    # the version envelope
-
     def test_a_version_envelope_round_trips_the_deck(self):
         payload = {
             "schema": slides.VERSION_SCHEMA,
@@ -188,8 +179,6 @@ class TestSlidesDeclaration(UnitTestCase):
         self.assertEqual(read["references"], ["a", "b"])
 
     def test_an_envelope_of_another_schema_or_shape_is_refused(self):
-        # §14.7 migrates no deck history, so nothing written before Drive can
-        # half-restore a deck.
         for raw in (
             b"<not json at all>",
             b"{}",
@@ -201,16 +190,12 @@ class TestSlidesDeclaration(UnitTestCase):
             with self.subTest(raw=raw), self.assertRaises(frappe.ValidationError):
                 slides._version_payload(raw)
 
-    # reading a media id out of a body
-
     def test_a_media_id_is_read_from_a_src_a_poster_and_a_background(self):
         row = {"background": "bg-node", "elements": video_with("src-node", "poster-node")}
         found = slides._value_ids(row["background"]) | slides._slide_element_ids(row)
         self.assertTrue({"bg-node", "src-node", "poster-node"} <= found)
 
     def test_a_dictionary_poster_is_walked_rather_than_skipped(self):
-        # §14.7: a legacy poster may be a dict. Losing it would let the daily
-        # sweep trash a picture the deck still shows.
         row = {"elements": video_with("src-node", {"url": "poster-node", "width": 640})}
         self.assertTrue({"src-node", "poster-node"} <= slides._slide_element_ids(row))
 
@@ -288,8 +273,6 @@ class TestSlidesDeclaration(UnitTestCase):
         self.assertIn("survivor-node", found)
 
     def test_an_unreadable_elements_column_refuses_a_rewrite(self):
-        # A copy whose pictures still point at the source's nodes is worse than
-        # a refused copy.
         with self.assertRaises(slides.UnreadableBody):
             slides._elements_or_refuse({"elements": "{not json"})
 
@@ -322,8 +305,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         super().setUpClass()
         ensure_user(USER)
         ensure_user(OTHER)
-        # A run killed between `setUp` and its cleanup leaves the fixture roots
-        # behind, and `create_root` then refuses every later run.
         _purge_fixture_roots()
         frappe.db.commit()
 
@@ -331,13 +312,9 @@ class TestSlidesInDrive(IntegrationTestCase):
         super().setUp()
         frappe.set_user("Administrator")
         self._blobs_before = set(frappe.get_all("File Blob", pluck="name"))
-        # Entered first, so its exit runs last: the fixture purge below is a
-        # Drive workflow and needs the registry it injects.
         activation = activated()
         activation.__enter__()
         self.addCleanup(activation.__exit__, None, None, None)
-        # Registered before the first row exists, so a `setUp` that dies half
-        # way still hands its roots back.
         self.addCleanup(self._remove_fixture_rows)
         self.root = create_root(kind="Personal", title="Slides Root", user=USER)
         self.other_root = create_root(kind="Personal", title="Slides Other", user=OTHER)
@@ -351,10 +328,7 @@ class TestSlidesInDrive(IntegrationTestCase):
             frappe.delete_doc("File Blob", blob, force=1, ignore_permissions=True, ignore_missing=True)
         frappe.db.commit()
 
-    # helpers
-
     def _deck(self, title="Deck", parent=None, **kwargs) -> str:
-        # Unconverted, as an old site's deck whose rows are its slides
         node = drive.create_document(parent or self.root.node, title, content_doctype=DOCTYPE, **kwargs)
         drop_log(node)
         return node
@@ -370,8 +344,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         docname = self._docname(node)
         row = slides._slide_rows(docname)[0]
         frappe.db.set_value(SATELLITE, row["name"], values, update_modified=False)
-        # `set_value` on a child row leaves the parent's document cache alone,
-        # and the composite read path uses `get_cached_doc`.
         frappe.clear_document_cache(DOCTYPE, docname)
         return row["name"]
 
@@ -397,8 +369,6 @@ class TestSlidesInDrive(IntegrationTestCase):
             paste()
 
         return str(refused.exception)
-
-    # creation, and the immutable link
 
     def test_a_new_deck_carries_its_node_and_its_node_carries_it(self):
         node = self._deck(title="Kickoff")
@@ -461,8 +431,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         node = self._deck(title="Quarterly")
         self.assertEqual(frappe.get_doc(DOCTYPE, self._docname(node)).node_title, "Quarterly")
 
-    # templates (§8.10: there is no template verb)
-
     def test_a_template_starts_a_new_deck_and_drops_the_template_flag(self):
         template = self._deck(title="Pitch template", is_template=True)
         self._write_slide(template, elements=elements_naming(), background="#101010ff")
@@ -475,8 +443,6 @@ class TestSlidesInDrive(IntegrationTestCase):
             frappe.db.get_value(DOCTYPE, self._docname(started), "is_template"),
             "the flag lives on the node, never on the deck",
         )
-
-    # copy, and the media it carries
 
     def test_a_copy_carries_the_slides_and_repoints_every_picture(self):
         node = self._deck(title="Illustrated")
@@ -538,8 +504,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         copied = drive.copy(node, self.root.node, title="Shared blob copy")
         copy_media = frappe.get_all("Drive Node", filters={"parent_node": copied}, pluck="name")[0]
         self.assertEqual(self._blob_of(copy_media), self._blob_of(picture))
-
-    # cross-deck paste (§8.9, ticket 16's upload-side handoff)
 
     def test_a_pasted_slide_brings_its_pictures_under_the_destination_deck(self):
         source = self._deck(title="Paste source")
@@ -617,7 +581,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         unreadable = self._deck(title="Not for them")
         picture = self._media(unreadable, "secret.png", png("black"))
         mine = self._deck(title="Mine")
-        # Edit on this one deck, and nothing on the deck holding the picture.
         grant(mine, OTHER, drive.EDIT, self.admin)
 
         self._as(OTHER)
@@ -642,8 +605,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Drive Node", element["src"], "parent_node"), mine)
 
     def test_a_paste_naming_a_picture_the_paster_cannot_read_is_refused_whole(self):
-        # a skipped picture pastes as a broken one, so Slides refuses the paste
-        # and keeps nothing, not even the pictures it could have brought along
         shared = self._deck(title="Shared with them")
         readable = self._media(shared, "shared.png", png("blue"))
         hidden = self._deck(title="Not for them")
@@ -675,7 +636,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         self.assertEqual(self._used_bytes(), before, "nothing was charged for the refused paste")
 
     def test_a_word_typed_as_an_old_slides_background_still_pastes(self):
-        # develop's picker saved the typed text, and "blu" is shaped like a node id
         source = self._deck(title="Typed background")
         picture = self._media(source, "kept.png", png("blue"))
         mine = self._deck(title="Pasted into")
@@ -689,8 +649,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Drive Node", element["src"], "parent_node"), mine)
 
     def test_an_unreadable_a_trashed_and_an_unknown_picture_get_one_refusal(self):
-        # §5.4: the refusal must not tell a paster whether a picture exists, so
-        # a picture trashed from their own presentation gets the very same words
         hidden = self._deck(title="Not for them")
         unreadable = self._media(hidden, "secret.png", png("black"))
         theirs = self._deck(title="Their source", parent=self.other_root.node)
@@ -719,10 +677,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         """§5.4 on the source side. A caller who owns one deck can put any id in
         a slide body, so the refusal must not separate "a folder you cannot see"
         from "no such node": that is an existence and kind oracle."""
-        # Under `self.root`, not `self.other_root`: a Personal root anchors a
-        # MANAGE grant to its own owner (`roots.py:280-283`), so a folder in
-        # OTHER's root is one OTHER can read, and the paste would reach the kind
-        # check instead of the read check this test is about.
         hidden = create_folder(self.admin, self.root.node, "Not yours")
         mine = self._deck(title="Probe", parent=self.root.node)
         grant(mine, OTHER, drive.EDIT, self.admin)
@@ -833,7 +787,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         frappe.set_user("Administrator")
         self.assertEqual([row["name"] for row in self._slide_rows(node)], before)
 
-        # Administrator skips permission hooks, so an editor tries the trashed deck.
         grant(node, OTHER, drive.EDIT, self.admin)
         self._as(OTHER)
         save()
@@ -845,8 +798,6 @@ class TestSlidesInDrive(IntegrationTestCase):
             save()
         frappe.set_user("Administrator")
         self.assertEqual([row["name"] for row in self._slide_rows(node)], before)
-
-    # history
 
     def test_a_version_round_trips_the_slides_the_theme_and_the_references(self):
         node = self._deck(title="Versioned")
@@ -898,8 +849,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         )
         self.assertEqual((row.kind, row.label, row.actor), ("named", "milestone", USER))
 
-    # purge
-
     def test_a_purge_removes_the_deck_its_slides_and_its_media(self):
         node = self._deck(title="Purged")
         docname = self._docname(node)
@@ -915,9 +864,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         self.assertFalse(frappe.db.exists(SATELLITE, slide))
 
     def test_a_purge_keeps_no_recoverable_copy_of_the_deck(self):
-        # `delete_doc` keeps the whole row as JSON in `Deleted Document` unless
-        # it is told not to, so a purge that forgets `delete_permanently` leaves
-        # every slide behind (§8.8: purge deletes).
         node = self._deck(title="Confidential")
         docname = self._docname(node)
         self._write_slide(node, elements=elements_naming("a-secret"))
@@ -930,8 +876,6 @@ class TestSlidesInDrive(IntegrationTestCase):
             "a purged deck must not survive as a recoverable row",
         )
 
-    # the media sweep's one question (§10.6)
-
     def test_the_deck_answers_only_the_pictures_it_still_names(self):
         """Drive owns the trashing itself, and the daily pass is not run here:
         it would sweep every document on the site, and a shared-site test never
@@ -942,11 +886,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         forgotten = self._media(node, "forgotten.png", png("black"))
         self._write_slide(node, background=kept, elements=video_with(kept, {"url": poster}))
 
-        # An equality is the wrong shape here. `used_nodes` over-reports on
-        # purpose: it walks the whole parsed body, so an element id and a type
-        # such as `"video"` come back too. Over-reporting only keeps media
-        # alive; under-reporting is what lets §10.6 trash a live picture. What
-        # matters is that the two named pictures are in and the third is out.
         answered = slides.SPEC.used_nodes(self._docname(node))
         self.assertLessEqual({kept, poster}, answered, "a named picture is never lost")
         self.assertNotIn(forgotten, answered, "and a picture nothing names is not kept alive")
@@ -961,8 +900,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         self.assertIn(kept, answered, "the colour must not hide the picture beside it")
         self.assertNotIn(gone, answered)
         self.assertNotIn("#00ff00ff", answered, "a colour carries a character an id cannot")
-
-    # previews (§9.2, [012 §8])
 
     def test_the_browser_capture_is_pushed_through_drive_and_not_onto_a_file(self):
         node = self._deck(title="Captured")
@@ -992,8 +929,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         drive.push_preview(node, webp_capture(), "image/webp")
         copied = drive.copy(node, self.root.node, title="Previewed copy")
         self.assertTrue(frappe.db.exists("Drive Node Preview", {"node": copied}))
-
-    # composites (§6.6)
 
     def test_a_composite_may_reference_only_what_the_saver_can_read(self):
         theirs = self._deck(title="Theirs", parent=self.other_root.node)
@@ -1079,8 +1014,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         deck.save(ignore_permissions=True)
         return node
 
-    # the satellite (§10.3)
-
     def test_a_slide_takes_its_rights_from_the_deck_node(self):
         node = self._deck(title="Satellite")
         slide = frappe.get_doc(SATELLITE, self._slide_rows(node)[0]["name"])
@@ -1103,9 +1036,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         self.assertIn(slide.name, self._slides_matching(satellite_query_conditions(USER, SATELLITE)))
 
     def test_the_slide_list_filter_names_the_parent_doctype_too(self):
-        # Names are unique per doctype, not across them: without `parenttype` a
-        # row under an unrelated parent whose name matches a readable deck would
-        # pass the filter.
         predicate = satellite_query_conditions(USER, SATELLITE)
         self.assertIn("`tabSlide`.`parenttype` = ", predicate)
 
@@ -1117,8 +1047,6 @@ class TestSlidesInDrive(IntegrationTestCase):
 
     def _all_slides(self) -> set[str]:
         return set(frappe.get_all(SATELLITE, pluck="name"))
-
-    # authorization on the deck itself
 
     def test_an_inherited_folder_grant_reaches_the_row_and_the_list(self):
         folder = create_folder(self.admin, self.root.node, "Shared folder")
@@ -1177,7 +1105,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         self.assertEqual(api.get_editor_access(docname), "view")
         frappe.set_user("Administrator")
 
-        # A composite is a live view over other decks: Edit still reads as view.
         grant(composite, OTHER, drive.MANAGE, self.admin)
         self._as(OTHER)
         self.assertEqual(api.get_editor_access(docname), "view", "its own body is not editable")
@@ -1239,7 +1166,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         with self.assertRaises(DriveForbidden):
             frappe.share.add(DOCTYPE, docname, OTHER, read=1)
 
-        # A row written before adoption is refused on the read side too.
         share = frappe.get_doc(
             {"doctype": "DocShare", "share_doctype": DOCTYPE, "share_name": docname, "read": 1, "user": OTHER}
         )
@@ -1253,8 +1179,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         self._as(OTHER)
         with self.assertRaises(DriveForbidden):
             frappe.has_permission(DOCTYPE, "read", docname)
-
-    # failure and rollback
 
     def test_a_failed_reference_rewrite_leaves_no_copy_and_no_charge(self):
         node = self._deck(title="Fragile")
@@ -1302,8 +1226,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         self.assertEqual(self._used_bytes(), bytes_before)
 
     def test_a_stranger_cannot_create_a_deck_in_somebody_elses_drive(self):
-        # A caller below Read never learns the node is there: `require` answers
-        # `DriveNotFound`, because an unreadable node is never a 403 (§5.4).
         nodes_before = frappe.db.count("Drive Node")
         decks_before = frappe.db.count(DOCTYPE)
         self._as(OTHER)
@@ -1314,9 +1236,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         self.assertEqual(frappe.db.count(DOCTYPE), decks_before)
 
     def test_a_save_stamps_the_node_and_never_the_deck_title(self):
-        # `create_document` stamps `content_modified` itself, so the creation
-        # stamp is the value the save must beat. Deleting `drive_touch` leaves
-        # the creation stamp in place and fails the comparison.
         node = self._deck(title="Stamped")
         created = get_datetime(frappe.db.get_value("Drive Node", node, "content_modified"))
         deck = frappe.get_doc(DOCTYPE, self._docname(node))
@@ -1337,8 +1256,6 @@ def _purge_fixture_roots() -> None:
     """
     admin = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
     roots = frappe.get_all("Drive Root", filters={"user": ["in", (USER, OTHER)]}, pluck="name")
-    # Purging a document node calls the app's `on_purge`, which Drive reads from
-    # the registry, so the purge runs registered even when the caller is not.
     with activated():
         for root in roots:
             if frappe.db.get_value("Drive Root", root, "state") == "Active":

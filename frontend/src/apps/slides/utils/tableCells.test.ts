@@ -26,7 +26,6 @@ afterEach(() => {
 })
 
 describe('setCellFill', () => {
-  // a table selected but not focused reads as a whole, the way typography does
   it('fills every cell of an uneditable table', () => {
     openTable(2, 2)
 

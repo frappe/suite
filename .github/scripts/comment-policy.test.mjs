@@ -122,7 +122,7 @@ test('ratchet allows interpreter and TypeScript safety comments', (t) => {
   assert.equal(result.status, 0, result.stderr)
 })
 
-test('Meet rejects pre-existing ordinary comments while preserving directives', (t) => {
+test('strict apps reject pre-existing ordinary comments while preserving directives', (t) => {
   const repo = repository(t, {
     'suite/meet/example.py':
       '# Copyright (c) 2026, Frappe and contributors\n# Existing prose\nx = 1\n',
@@ -131,6 +131,9 @@ test('Meet rejects pre-existing ordinary comments while preserving directives', 
     'e2e/meet/example.ts':
       '// @ts-expect-error External fixture has no types.\nimport "./fixture.mjs"\n',
     'suite/meet/links.py': 'sample = "а"  # noqa: RUF001\n',
+    'frontend/src/apps/slides/types.js':
+      '/** @type {number} */\nexport const count = 1\n// Existing Slides prose\n',
+    'frontend/src/apps/slides/example.test.ts': '// @vitest-environment node\nexport {}\n',
     'suite/other/example.py': '# Existing prose\nx = 1\n',
   })
 
@@ -138,10 +141,12 @@ test('Meet rejects pre-existing ordinary comments while preserving directives', 
   assert.equal(result.status, 1)
   assert.equal(
     result.stderr.trim(),
-    'suite/meet/example.py:2: code comments are prohibited in Meet',
+    'frontend/src/apps/slides/types.js:3: code comments are prohibited in Slides\n' +
+      'suite/meet/example.py:2: code comments are prohibited in Meet',
   )
 
   repo.write('suite/meet/example.py', '# Copyright (c) 2026, Frappe and contributors\nx = 1\n')
+  repo.write('frontend/src/apps/slides/types.js', '/** @type {number} */\nexport const count = 1\n')
   const clean = repo.run('check')
   assert.equal(clean.status, 0, clean.stderr)
 })

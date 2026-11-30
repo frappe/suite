@@ -24,7 +24,6 @@ KICKOFF = [
 
 
 def slide_row(elements: list[dict]) -> dict:
-    # A starter slide as a row held it: `elements` on a white background, with no transition
     return {
         "background": "#FFFFFFFF",
         "elements": json.dumps(elements),
@@ -69,7 +68,6 @@ def plain_text(fragment: pycrdt.XmlFragment) -> str:
 
 
 def deck_as_read(state: bytes) -> list[dict]:
-    # every slide in order, its fields and its elements' fields, without the ids a write picks
     doc: pycrdt.Doc = pycrdt.Doc()
     doc.apply_update(state)
     slides = doc.get("slides", type=pycrdt.Map)
@@ -153,7 +151,6 @@ class TestStarterMatchesTheConverter(LoggedDeckCase):
 
 
 HEADING = '<p><span style="font-family: Inter; font-size: 48px; color: #171717FF;">Company kickoff</span></p>'
-# Each a heading's content outside the one grammar a starter's text may take
 UNSUPPORTED_CONTENT = (
     HEADING.replace(';">', '; opacity: 0.5;">'),
     HEADING.replace(';">', '; line-height: 2;">'),

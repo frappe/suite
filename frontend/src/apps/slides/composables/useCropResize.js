@@ -9,7 +9,6 @@ import { getMinSizeForElement, getResizedBox, getRotatedVector } from '@/apps/sl
 const MIRROR_X = { left: 'right', right: 'left' }
 const MIRROR_Y = { top: 'bottom', bottom: 'top' }
 
-// the visual handle on a flipped image grabs the opposite logical edge
 const mirrorHandle = (handle, el) => {
   let parts = handle.split('-')
   if (el.invertX == -1) parts = parts.map((part) => MIRROR_X[part] ?? part)
@@ -17,12 +16,9 @@ const mirrorHandle = (handle, el) => {
   return parts.join('-')
 }
 
-// drag a crop handle: the frame follows the handle while the visible content
-// stays pinned. the frame goes into interactionOffset, the crop into the draft
 export const useCropResize = (borderInset) => {
   let resizeStart = null
 
-  // screen pixels to slide units, onto local axes, flip folded into the sign
   const screenDeltaToLocal = (e, el) => {
     const dx = (e.clientX - resizeStart.x) / slideBounds.scale
     const dy = (e.clientY - resizeStart.y) / slideBounds.scale
@@ -30,7 +26,6 @@ export const useCropResize = (borderInset) => {
     return { x: local.x * (el.invertX || 1), y: local.y * (el.invertY || 1) }
   }
 
-  // unfold the clamped delta and move the frame with it, verbatim
   const moveFrameBy = (localEdgeDelta, el) => {
     const { box, handle } = resizeStart
     const movement = getRotatedVector(
@@ -67,7 +62,6 @@ export const useCropResize = (borderInset) => {
     const el = cropElement.value
     const inset = borderInset.value
 
-    // each gesture starts from committed state plus earlier gestures' offset
     const box = {
       left: el.left + interactionOffset.left,
       top: el.top + interactionOffset.top,
@@ -77,7 +71,6 @@ export const useCropResize = (borderInset) => {
       type: el.type,
     }
 
-    // a border wider than the element leaves no content box to resize in
     if (box.width <= 2 * inset || box.height <= 2 * inset) return
 
     const minSize = getMinSizeForElement(el.type)
@@ -87,7 +80,6 @@ export const useCropResize = (borderInset) => {
       y: e.clientY,
       box,
       crop: { ...draftCrop.value },
-      // the crop maps to the content box, inside the border
       frame: { width: box.width - 2 * inset, height: box.height - 2 * inset },
       minFrame: {
         width: Math.max(1, minSize.width - 2 * inset),

@@ -1,13 +1,3 @@
-// prosemirror-tables measures a column drag in screen pixels and adds it straight
-// onto a layout-pixel column width, so every drag is off by 1/scale on the canvas.
-// The math sits in a closure the plugin exposes no way into, so the mousedown
-// handler that reaches it is copied from 1.8.5 with one division added; everything
-// else, including the plugin key and its state machine, is the stock plugin's own.
-//
-// The hover handlers are copied for a second reason: stock refuses to resize unless
-// the editor is editable, and a selected table is only editable once it is being
-// typed in. The condition they carry instead is the one this app actually means.
-
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin } from '@tiptap/pm/state'
 import {
@@ -31,9 +21,6 @@ function isScaledDragging(value: { startX: number; startWidth: number }): value 
   return 'scale' in value && typeof value.scale === 'number'
 }
 
-// stock renders the table inside a div.tableWrapper, which frappe-ui's global
-// editor stylesheets turn into a scroll box, and which the static v-html render
-// has no counterpart for. The table itself is the node view instead.
 class BareTableView {
   node: ProseMirrorNode
   defaultCellMinWidth: number
@@ -50,8 +37,6 @@ class BareTableView {
     this.contentDOM = this.dom.appendChild(document.createElement('tbody'))
   }
 
-  // hovering a column edge is an update of its own, so a redraw lands mid frame drag
-  // and writes the document's pixels over the preview
   update(node: ProseMirrorNode) {
     if (node.type != this.node.type) return false
     this.node = node
@@ -60,8 +45,6 @@ class BareTableView {
     return true
   }
 
-  // the drag preview writes widths straight to the DOM, and without this the
-  // editor reads them back as an edit and redraws over them
   ignoreMutation(record: ViewMutationRecord) {
     return (
       record.type == 'attributes' &&
@@ -70,15 +53,12 @@ class BareTableView {
   }
 }
 
-// the canvas is CSS-transformed, so a rendered pixel is `scale` layout pixels
 const getRenderedScale = (view: EditorView) => {
   const rendered = view.dom.getBoundingClientRect().width
   const layout = view.dom.offsetWidth
   return rendered && layout ? rendered / layout : 1
 }
 
-// the one delta from stock: the mouse offset is screen pixels, the width is layout,
-// and a fractional width can't survive the parseInt read of colwidth
 export const draggedWidth = (dragging: Dragging, clientX: number, resizeMinWidth: number) => {
   const offset = (clientX - dragging.startX) / (dragging.scale || 1)
   return Math.max(resizeMinWidth, Math.round(dragging.startWidth + offset))
@@ -156,12 +136,8 @@ const displayColumnWidth = (
   updateColumnsOnResize(table, colgroup, tableDOM, defaultCellMinWidth, col, width)
 }
 
-// stock's handle width, the distance from a cell edge that counts as a grab
 const handleWidth = 5
 
-// the host marks the editor when its element may be resized, which is what stock
-// reads view.editable for. A table is resizable while merely selected, and never
-// while it is locked or the presentation is open read only.
 const canResize = (view: EditorView) => Boolean(view.dom.closest('[data-resizable-columns]'))
 
 const setActiveHandle = (view: EditorView, cell: number) =>
@@ -174,7 +150,6 @@ const domCellAround = (target: EventTarget | null) => {
   return node
 }
 
-// a right edge is the cell's own column, a left edge belongs to the column before it
 const edgeCell = (view: EditorView, event: MouseEvent, side: 'left' | 'right') => {
   const offset = side == 'right' ? -handleWidth : handleWidth
   const found = view.posAtCoords({ left: event.clientX + offset, top: event.clientY })
@@ -212,8 +187,6 @@ const handleMouseLeave = (view: EditorView) => {
     setActiveHandle(view, -1)
 }
 
-// the element carries the drag, so it has to know one started rather than reading it
-// back off a width that has not moved yet
 export const isResizingColumn = (view?: EditorView) =>
   Boolean(view && columnResizingPluginKey.getState(view.state)?.dragging)
 
@@ -275,9 +248,6 @@ export const scaleAwareColumnResizing = (
   const { cellMinWidth = 25, defaultCellMinWidth = 100 } = options
   const stock = columnResizing({ ...options, View: BareTableView })
 
-  // the spread copies the reference to stock's `nodeViews` object, and stock's
-  // own state.init writes the table node view into that same object. A deep
-  // clone here would leave the table without a node view.
   return new Plugin({
     ...stock.spec,
     props: {

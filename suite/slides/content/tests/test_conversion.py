@@ -30,7 +30,6 @@ def text_element(element_id, **fields) -> dict:
 
 
 def table_element(element_id) -> dict:
-    # As the editor saves a one-cell table
     cell = '<td colspan="1" rowspan="1"><p>a</p></td>'
     body = f'<colgroup><col style="min-width: 25px"></colgroup><tbody><tr>{cell}</tr></tbody>'
     return {"id": element_id, "type": "table", "content": f'<table style="min-width: 25px">{body}</table>'}
@@ -45,7 +44,6 @@ def elements_by_left(elements: pycrdt.Map) -> dict:
 
 
 def magic_move_keys(elements: pycrdt.Map) -> dict:
-    # What the old view pairs elements across slides on, by each element's place
     return {left_of(elements[key]): elements[key].get("refId") or key for key in elements.keys()}
 
 
@@ -73,7 +71,6 @@ class ConversionCase(LoggedDeckCase):
         self.addCleanup(job.stop)
 
     def old_deck(self, *slides: list[dict], client_ids: list[str] | None = None) -> str:
-        # Held in Slide rows alone, as a deck from before collaboration is
         node = self.new_deck()
         delete_log(node)
         docname = slides_drive.docname_for_node(node)
@@ -119,7 +116,6 @@ class TestConversion(ConversionCase):
         self.assertEqual(self.convert(node), "converted")
 
     def test_each_common_list_converts_as_the_editor_saves_it(self):
-        # The editor puts each item's text in a paragraph, which the old view's marker is drawn on
         lists = {
             "bullets": "<ul><li><p>first point</p></li><li><p>second point</p></li></ul>",
             "numbers": "<ol><li><p>first point</p></li><li><p>second point</p></li></ol>",
@@ -195,7 +191,6 @@ class TestConversion(ConversionCase):
         start = line["connectorStart"]["elementId"]
         self.assertNotEqual(start, "same")
         self.assertEqual(elements[start]["parent"], other_slide)
-        # The end names an element on the first slide, whose id never changed
         self.assertEqual(line["connectorEnd"]["elementId"], "first")
 
     def test_a_magic_move_link_is_left_alone_when_an_id_is_repaired(self):
@@ -208,7 +203,6 @@ class TestConversion(ConversionCase):
         self.assertEqual({elements[key]["refId"] for key in elements.keys()}, {"link"})
 
     def test_a_connector_stays_on_the_element_the_old_view_drew_it_to(self):
-        # The old view takes the first element on the slide holding the id
         line = {"id": "line", "type": "shape", "connector": {"start": {"elementId": "dup"}, "end": None}}
         other = {**line, "id": "other", "connector": {"start": {"elementId": "twice"}, "end": None}}
         node = self.old_deck(
@@ -223,7 +217,6 @@ class TestConversion(ConversionCase):
         self.assertEqual(left_of(elements[elements["other"]["connectorStart"]["elementId"]]), 3)
 
     def test_a_magic_move_pair_made_by_id_alone_still_pairs(self):
-        # Magic Move pairs elements across slides on `refId || id`
         node = self.old_deck(
             [text_element("same", refId="same", left=1)],
             [text_element("same", left=2)],
@@ -237,7 +230,6 @@ class TestConversion(ConversionCase):
         self.assertEqual(keys[2], keys[4])
 
     def test_a_repaired_element_gets_no_pair_it_did_not_have(self):
-        # Two elements on one slide can't both be the element a pair tweens to
         node = self.old_deck([text_element("dup", left=1), text_element("dup", left=2)])
         self.assertEqual(self.convert(node), "converted")
 
@@ -301,7 +293,6 @@ class TestConversion(ConversionCase):
         self.assertNotIn("reason", conversions.conversion_status(APP, node))
 
     def test_a_table_that_would_lose_its_magic_move_key_is_refused(self):
-        # A table pairs on its id alone, so giving this one a new id would break the pair
         table = table_element("same")
         node = self.old_deck([table], [table])
 
@@ -467,7 +458,6 @@ class TestOldPathsOnAConvertedDeck(ConversionCase):
         before = self.named_rows(node)
         frappe.set_user(OWNER)
         deck = frappe.get_doc("Presentation", slides_drive.docname_for_node(node))
-        # The rename is refused on its own, so it stands in for one that got past the fence
         frappe.db.set_value("Slide", before[0], "name", f"{before[0]}-renamed")
         renamed = self.named_rows(node)
         deck.theme = None
@@ -644,7 +634,6 @@ class TestOldPathsOnAConvertedDeck(ConversionCase):
         deck.slides[0].elements = "[]"
         moved: list[str] = []
 
-        # A conversion that landed after this transaction's snapshot shows only to a locking read
         with (
             patch.object(content, "find", seen_only_by_a_locking_read(content.find)),
             patch.object(

@@ -47,7 +47,6 @@ beforeEach(() => {
   slides.value = [{ elements: [] }, { elements: [] }, { elements: [] }]
   slidesLength.value = 3
   slideIndex.value = 1
-  // jsdom has no fullscreen; the show only needs the request to succeed
   document.exitFullscreen = async () => {}
   document.documentElement.requestFullscreen = async () => {
     Object.defineProperty(document, 'fullscreenElement', {

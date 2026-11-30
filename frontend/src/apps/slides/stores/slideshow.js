@@ -16,17 +16,12 @@ const inSlideShowMode = ref(false)
 
 const onLoop = ref(false)
 
-// Q175: a slide a co-editor deletes while it is shown stays up until the presenter moves on;
-// the slide that took its place is at the shown index, so Next shows it
 const heldSlide = shallowRef(null)
 const shownSlide = computed(() => heldSlide.value ?? currentSlide.value)
-// a slide already held is the one shown
 function holdShownSlide(slide) {
   heldSlide.value ??= slide
 }
 
-// the click's user activation expires before the slideshow route finishes
-// loading, so fullscreen has to be requested here and not on the other side
 let pendingFullscreen = null
 
 const requestFullscreen = () => {
@@ -35,7 +30,6 @@ const requestFullscreen = () => {
   const el = document.documentElement
   if (!el.requestFullscreen) return Promise.resolve(false)
 
-  // a second request would consume the already-spent activation and reject
   pendingFullscreen = el
     .requestFullscreen()
     .then(() => true)
@@ -81,7 +75,6 @@ const startSlideShow = ({ loop = false, fromStart = false } = {}) => {
   router.replace({
     name: 'slides-slideshow',
     params: { node: router.currentRoute.value.params.node },
-    // a loop plays the whole presentation every time round
     query: { ...router.currentRoute.value.query, slide: fromStart || loop ? 1 : current },
   })
 }
@@ -113,13 +106,10 @@ const showSlideshowEndScreen = computed(() => {
 
 const prefetchedAssets = ref(new Set())
 
-// warm-ups exist only during a slideshow: the timers behind the call sites can
-// fire after it ended
 const prefetchNextSlide = () => {
   if (!inSlideShowMode.value) return
   const nextSlideIndex = slideIndex.value + 1
   if (nextSlideIndex >= slides.value.length) return
-  // a warm-up must not compete with a video the audience is watching
   const currentHasVideo = slides.value[slideIndex.value]?.elements?.some(
     (element) => element.type === 'video',
   )
@@ -136,13 +126,11 @@ const prefetchNextSlide = () => {
   releaseVideoWarmers(nextSlideIndex)
 }
 
-// buffers the opening of the next slide's video under the url its element uses
 const videoWarmers = new Map()
 
 const warmVideo = (src, forSlideIndex) => {
   const warmer = videoWarmers.get(src)
   if (warmer) {
-    // the same video on the next slide too keeps its warmer
     warmer.forSlideIndex = forSlideIndex
     return
   }
@@ -154,7 +142,6 @@ const warmVideo = (src, forSlideIndex) => {
   videoWarmers.set(src, { video, forSlideIndex })
 }
 
-// the current slide's rendered element does its own loading
 const releaseVideoWarmers = (keepSlideIndex = null) => {
   for (const [src, { video, forSlideIndex }] of videoWarmers) {
     if (forSlideIndex === keepSlideIndex) continue
@@ -170,7 +157,6 @@ const prefetchAsset = async (src, type) => {
 
   try {
     if (type === 'image') {
-      // Use link prefetch for images
       const link = document.createElement('link')
       link.rel = 'preload'
       link.href = getAttachmentUrl(src)
@@ -217,13 +203,10 @@ const isMagicMoveApplied = computed(() => {
   )
 })
 
-// the delay starts once the slide has come in: a Magic Move is the previous
-// slide's, the other transitions are the slide's own
 const entranceSeconds = () => {
   if (isMagicMoveApplied.value) {
     const previous = prevSlide.value
     if (previous?.transition != 'Magic Move') return 0
-    // unmatched elements fade in for 1s after the move and a 0.1s pause
     return (
       (parseFloat(previous.transitionDuration) || 0) + (previous.fadeUnmatchedElements ? 1.1 : 0)
     )
@@ -233,11 +216,8 @@ const entranceSeconds = () => {
   return parseFloat(transitionDuration) || 0
 }
 
-// a slide with a delay stays that long after it is done playing: a video that
-// ends is watched first, a looping one is background
 let advanceTimer = null
 
-// a video that ends early still waits out the entrance
 let entranceEnds = 0
 
 const scheduleAdvance = (hasEntrance = true) => {
@@ -255,7 +235,6 @@ const startWait = () => {
   document.addEventListener('error', restartWait, true)
 }
 
-// a video that fails is done playing as much as one that ends; a looping one never held the slide
 const restartWait = (event) => {
   if (event.target instanceof HTMLVideoElement && !event.target.loop) startWait()
 }
@@ -266,14 +245,12 @@ const cancelAdvance = () => {
   document.removeEventListener('error', restartWait, true)
 }
 
-// paused partway counts too: whoever paused it is still watching
 const unfinishedVideo = () =>
   [...document.querySelectorAll('video')].find(
     (video) =>
       (!video.paused || video.currentTime > 0) && !video.ended && !video.loop && !video.error,
   )
 
-// a looping video never ends, so starting one would only hold the slide longer
 const unstartedVideo = () =>
   [...document.querySelectorAll('video')].find(
     (video) => video.currentTime == 0 && video.paused && !video.loop,
@@ -283,16 +260,13 @@ const advance = () => {
   if (unfinishedVideo()) return
   const video = unstartedVideo()
   if (!video) return changeSlideInSlideshow(slideIndex.value + 1)
-  // a video the timer starts is watched like the rest, then the wait starts over
   startWait()
-  // one the browser refuses to play is skipped rather than waited on
   const index = slideIndex.value
   video.play().catch(() => {
     if (slideIndex.value == index) changeSlideInSlideshow(index + 1)
   })
 }
 
-// a single slide stays put, so nothing replays it on its own
 const replaySlide = () => {
   for (const video of document.querySelectorAll('video')) {
     video.currentTime = 0
@@ -326,7 +300,6 @@ const changeSlideInSlideshow = (index) => {
       query: { ...router.currentRoute.value.query, slide: index + 1 },
     })
 
-    // Prefetch next slide assets after navigation
     setTimeout(() => {
       prefetchNextSlide()
     }, 100)

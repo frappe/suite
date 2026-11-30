@@ -44,9 +44,7 @@ EDITOR = "slides-agent-editor@example.com"
 ATTRIBUTE = re.compile(r' \w+="[^"]*"')
 WORDS = re.compile(r">[^<]*<")
 PLACEHOLDER_WORDS = ("Title", "Subtitle", "Insert first point here")
-# An opening with no end, which a scan from each start to a missing end reads again and again
 UNCLOSED = ("<tr>", "<td>", "<td ", "<p>", "<")
-# Seconds the checks may take on such HTML; a scan from each start takes tens
 CHECK_SECONDS = 2
 
 
@@ -59,7 +57,6 @@ def on_slide(elements: pycrdt.Map, slide_id: str) -> list[tuple[str, pycrdt.Map]
 
 
 def element_fields(item: pycrdt.Map) -> dict:
-    # The text's attributes are left out, so a test reads the words and marks
     fields = {key: value for key, value in item.items() if key not in {"order", "parent"}}
     if "text" in fields:
         fields["text"] = ATTRIBUTE.sub("", str(fields["text"]))
@@ -113,7 +110,6 @@ def line_from_box() -> dict:
 
 
 def unworded(slide: dict) -> dict:
-    # A slide as a layout gives it: no ids, no words, and no picture in its frame
     elements: list[dict] = []
     for element in slide["elements"]:
         shape = {key: value for key, value in element.items() if key not in {"id", "src", "attachmentName"}}
@@ -126,7 +122,6 @@ def unworded(slide: dict) -> dict:
 
 
 def filled_in(layout: dict, picture: str) -> dict:
-    # Words for every text of the layout, a line for each of a list's points, and the picture
     filling: dict = {"texts": []}
     for element in layout["elements"]:
         if element["type"] == "image":
@@ -148,7 +143,6 @@ def every_layout(layouts: list[dict], picture: str) -> list[dict]:
 
 
 def long_html_slides(unit: str) -> dict[str, tuple[dict, str]]:
-    # About 250 KB of `unit` in each place an agent can send HTML, and what the element should then hold
     filler = unit * (250_000 // len(unit))
     in_row = f"<table><tr>{filler}</tr></table>"
     table = {"type": "table", "left": 80, "top": 120, "width": 400}
@@ -176,7 +170,6 @@ class TestPresentationWrites(LoggedDeckCase):
         super().setUp()
         if not checker.usable_node(convert.NODE_MIN) or not slides_content.CONVERTER_BUILD.is_file():
             reason = f"needs Node and the built bundle at {slides_content.CONVERTER_BUILD}; run bench build"
-            # A skip in CI would leave the job green with agents unable to write
             if os.environ.get("CI"):
                 self.fail(reason)
 
@@ -192,7 +185,6 @@ class TestPresentationWrites(LoggedDeckCase):
         return node
 
     def deck_of(self, node: str) -> list[dict]:
-        # The presentation a tab opens: each slide's fields and its elements' fields and text, in order
         _header, state = opened(node)
         return self.slides_in(state)
 
@@ -236,7 +228,6 @@ class TestPresentationWrites(LoggedDeckCase):
         return picture["src"]
 
     def layouts(self, title: str) -> list[dict]:
-        # The template's slides as a read gives them, converted first as opening it would
         (template,) = (row for row in readable_templates() if row["title"] == title)
         if not content.find(slides_content.APP, template["node"]):
             jobs.convert_one(slides_content.APP, template["node"])
@@ -249,7 +240,6 @@ class TestPresentationWrites(LoggedDeckCase):
         self.assertFalse(frappe.db.exists("Drive Node", {"parent_node": self.folder, "title": title}))
 
     def refusal_sent(self, path: str, body: dict) -> str:
-        # A whole request on its own connection, so the message is the one an agent reads after Frappe cleans it
         frappe.db.commit()
         sid = session_for(OWNER)
         kwargs = {"method": "POST", "headers": {"Cookie": f"sid={sid}"}, "json": body}
@@ -275,7 +265,6 @@ class TestPresentationWrites(LoggedDeckCase):
             (box["shapeType"], box["frame"]["width"], box["text"]),
             ("rectangle", 300, "<paragraph>Inside</paragraph>"),
         )
-        # The line's connector holds on to the box under the id it was given
         self.assertEqual(line["connectorStart"], {"elementId": "box", "anchor": "right"})
 
     def test_replace_overwrites_the_slides_and_returns_the_updated_presentation(self):
@@ -424,7 +413,6 @@ class TestPresentationWrites(LoggedDeckCase):
             self.texts_of(node),
             [[f"<paragraph>{word}</paragraph>"] for word in ("First", "Second", "Third", "Fourth")],
         )
-        # Nothing was removed, so nothing needs a version
         self.assertEqual(self.kept_versions(node), [])
 
     def test_append_lands_after_a_slide_a_tab_added_last(self):
@@ -454,9 +442,7 @@ class TestPresentationWrites(LoggedDeckCase):
         (copy_box, copy_line) = copy["elements"]
         self.assertEqual(box["id"], "box")
         self.assertNotIn(copy_box["id"], {"box", line["id"]})
-        # Magic Move pairs the copy's box with the box it copies
         self.assertEqual(copy_box["refId"], "box")
-        # Each line holds on to the box on its own slide
         self.assertEqual(line["connector"]["start"]["elementId"], "box")
         self.assertEqual(copy_line["connector"]["start"]["elementId"], copy_box["id"])
 
@@ -587,7 +573,6 @@ class TestPresentationWrites(LoggedDeckCase):
         self.addCleanup(frappe.cache.delete_keys, "rl:suite.slides")
 
         def write():
-            # Refused for its mode, so the count is all it costs
             slides_routes.presentation_write("no node", [title_slide()], "prepend")
 
         for _write in range(slides_routes.WRITES_A_MINUTE):
@@ -639,7 +624,6 @@ class TestPresentationWrites(LoggedDeckCase):
             element_ids |= {element["id"] for element in slide["elements"]}
 
         self.assertEqual(element_ids, set(doc.get("elements", type=pycrdt.Map).keys()))
-        # The line still holds on to the box by the id the write gave it
         _box, line = read[1]["elements"]
         self.assertEqual(line["connector"]["start"], {"elementId": "box", "anchor": "right"})
 
@@ -683,10 +667,8 @@ class TestPresentationWrites(LoggedDeckCase):
             slides_routes.presentation_read(node)
 
     def test_every_element_the_guide_shows_is_kept(self):
-        # An element's example is a block that opens on its id or type
         blocks = re.findall(r'```json\n(\{ "(?:id|type)".*?)```', slides_routes.AGENT_GUIDE.read_text(), re.S)
         node = self.create([title_slide()])
-        # The guide's placeholders stand for files uploaded to the presentation
         picture = self.stored_picture(node)
         video = self.stored_picture(node)
         filled = [block.replace("<picture id>", picture).replace("<video id>", video) for block in blocks]
@@ -740,7 +722,6 @@ class TestPresentationWrites(LoggedDeckCase):
         copied = self.picture_of(node)
         self.assertNotEqual(copied, picture)
         self.assertEqual(frappe.db.get_value("Drive Node", copied, "parent_node"), node)
-        # The other presentation keeps its own file
         self.assertEqual(frappe.db.get_value("Drive Node", picture, "parent_node"), other)
 
     def test_a_picture_named_by_a_link_writes_nothing(self):
@@ -760,7 +741,6 @@ class TestPresentationWrites(LoggedDeckCase):
         frappe.db.commit()
         frappe.set_user(EDITOR)
 
-        # A file kept from the writer answers as one that isn't there
         for src in (hidden, "no-such-file"):
             with (
                 self.subTest(src),
@@ -786,7 +766,6 @@ class TestPresentationWrites(LoggedDeckCase):
         with self.assertRaisesRegex(SlidesRefused, "no presentation holds"):
             slides_routes.presentation_create(self.folder, "Agent refused", [picture_slide(loose)])
 
-        # The refusal comes once the presentation is made, and the request rolls it back
         frappe.db.rollback()
         self.assert_created_nothing("Agent refused")
 
@@ -818,7 +797,6 @@ class TestPresentationWrites(LoggedDeckCase):
         frame = ("left", "top", "width", "height")
         self.assertEqual([image[key] for key in frame], [placeholder[key] for key in frame])
         self.assertEqual(image["src"], picture)
-        # With no picture the placeholder is never written
         self.assertEqual([element["type"] for element in without["elements"]], ["text"])
 
     def test_a_list_of_words_gives_a_point_each_in_the_first_points_style(self):
@@ -907,7 +885,6 @@ class TestPresentationWrites(LoggedDeckCase):
         )
         (slide,) = slides_routes.presentation_read(light)["slides"]
         self.assertEqual(slide["background"], "#FFFFFFFF")
-        # A tab's "Add slide" takes the same template
         self.assertEqual(
             frappe.db.get_value("Presentation", docname_for_node(dark), "theme"), templates["Dark"]
         )
@@ -929,7 +906,6 @@ class TestPresentationWrites(LoggedDeckCase):
         self.assertEqual(
             {**unworded(laid_out), "transition": title_layout["transition"]}, unworded(title_layout)
         )
-        # Each slide made from a layout gets element ids of its own
         self.assertNotEqual(laid_out["elements"][0]["id"], title_layout["elements"][0]["id"])
 
     def test_a_slide_write_from_a_layout_keeps_the_slides_id_and_place(self):
@@ -1224,7 +1200,6 @@ class TestPresentationWrites(LoggedDeckCase):
                 self.assert_not_rewritten(element)
 
     def assert_not_rewritten(self, element: dict) -> None:
-        # The converter keeps or refuses the table, but never as the agent's rewrite
         try:
             node = self.create([{"elements": [element]}])
         except SlidesRefused:
@@ -1234,7 +1209,6 @@ class TestPresentationWrites(LoggedDeckCase):
         self.assertNotIn('style="width: 400px"', slide["elements"][0]["content"])
 
     def test_long_unclosed_html_is_checked_at_once_and_left_for_the_converter(self):
-        # The checks before the converter, which read the HTML once; the converter's own time is not timed here
         layouts = self.layouts("Light")
         answers: dict[str, str] = {}
         for unit in UNCLOSED:
@@ -1336,7 +1310,6 @@ class TestPresentationWrites(LoggedDeckCase):
         ):
             slides_routes.presentation_write(node, slides, "replace")
 
-        # The answer carries the refusal alone, and none of a paste's words
         (logged,) = frappe.local.message_log
         self.assertIn("(image, id gone) names no-such-file", logged["message"])
         self.assertEqual(self.texts_of(node), [["<paragraph>First</paragraph>"]])
@@ -1431,7 +1404,6 @@ class TestPresentationWrites(LoggedDeckCase):
         self.assertEqual((slide["background"], words_of(text["content"])), ("#123456", "Kickoff"))
 
     def test_a_trashed_presentation_takes_no_write(self):
-        # Trashed here, so not through `create`, whose cleanup trashes it again
         node = slides_routes.presentation_create(self.folder, "Agent trashed", [title_slide("First")])["name"]
         self.addCleanup(delete_log, node)
         (slide,) = slides_routes.presentation_read(node)["slides"]

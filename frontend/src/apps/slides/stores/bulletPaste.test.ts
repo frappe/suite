@@ -15,7 +15,6 @@ const mountEditor = (content: string) => {
   return editor
 }
 
-// drives the editor's real handlePaste chain the way a browser paste does
 const pasteAs = (target: Editor, plain: string, html: string) => {
   const event: any = {
     clipboardData: {
@@ -28,7 +27,6 @@ const pasteAs = (target: Editor, plain: string, html: string) => {
     if (handled) return
     if (f(target.view, event)) handled = true
   })
-  // unclaimed pastes fall through to prosemirror's default rich paste
   if (!handled) target.view.pasteHTML(html, fromPartial<ClipboardEvent | undefined>({}))
   return handled
 }

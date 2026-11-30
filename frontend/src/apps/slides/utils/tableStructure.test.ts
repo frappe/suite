@@ -34,8 +34,6 @@ afterEach(() => {
   activeEditor.value = null
 })
 
-// the context menu only shows on a focused table, where the caret and any cell
-// selection are the editor's own
 const selectCells = (first: number, last: number) => {
   activeEditor.value.setEditable(true)
   activeEditor.value
@@ -70,8 +68,6 @@ const setColumnWidth = (column: number, width: number, columns: number) =>
     .run()
 
 describe('setRowCount', () => {
-  // the cursor of an editor nobody has typed in sits in the first cell, and the
-  // commands go by the cursor
   it('adds and removes rows at the trailing edge', () => {
     openTable(2, 2)
 
@@ -94,8 +90,6 @@ describe('setColumnCount', () => {
     expect(getTableSize(html())).toEqual({ rows: 2, columns: 1 })
   })
 
-  // without a width of its own the new column leaves the table unable to say how
-  // wide it is, and the frame around it stops following
   it('gives a new column the width the others carry', () => {
     openTable(2, 2)
 
@@ -104,7 +98,6 @@ describe('setColumnCount', () => {
     expect(getTableWidth(html())).toBe(450)
   })
 
-  // a mark needs text to sit on, so a bare new cell would read as unstyled
   it('seeds a new cell with the styles the panel edits', () => {
     openTable(2, 2)
 
@@ -113,8 +106,6 @@ describe('setColumnCount', () => {
     expect(html().match(/Inter/g)).toHaveLength(6)
   })
 
-  // a bare paragraph carries no alignment, which a header cell reads as the
-  // browser's centred default and the rest of the table reads as left
   it('seeds a new cell with the alignment the others carry', () => {
     openTable(2, 2)
     activeEditor.value.chain().selectAll().setTextAlign('center').run()
@@ -126,8 +117,6 @@ describe('setColumnCount', () => {
 })
 
 describe('mergeCells', () => {
-  // prosemirror zeroes the absorbed column's width and repairs it from the rows below,
-  // so the table forgets how wide it is if the merge leaves no row to repair from
   it('keeps the table width when cells merge', () => {
     openTable(2, 2)
     selectCells(0, 1)
@@ -137,8 +126,6 @@ describe('mergeCells', () => {
     expect(getTableWidth(html())).toBe(300)
   })
 
-  // prosemirror only drops a cell's content when the cell is truly empty, and a
-  // seeded one is not, so its paragraph used to land in the merge as a blank line
   it('leaves the merged cell a single paragraph', () => {
     openTable(2, 2)
     selectCells(0, 1)
@@ -161,7 +148,6 @@ describe('mergeCells', () => {
 })
 
 describe('distributeColumns', () => {
-  // the frame follows the columns, so evening them out must leave the total alone
   it('gives every column the same width', () => {
     openTable(2, 2)
     setColumnWidth(0, 250, 2)
@@ -175,7 +161,6 @@ describe('distributeColumns', () => {
 })
 
 describe('setTableHeaders', () => {
-  // a new table already comes with its first row as headers
   it('reaches every combination from any other', () => {
     openTable(2, 2)
     expect(getTableInfo(html()).headers).toEqual({ row: true, column: false })
@@ -201,8 +186,6 @@ describe('setTableHeaders', () => {
     expect(getTableWidth(html())).toBe(300)
   })
 
-  // prosemirror's toggles skip the corner cell, which on these tables is every cell
-  // they were given, so a header could neither be turned off nor named honestly
   it('turns the header off on a table one row deep', () => {
     openTable(1, 3)
     expect(getTableInfo(html()).headers).toEqual({ row: true, column: false })
@@ -212,8 +195,6 @@ describe('setTableHeaders', () => {
     expect(getTableInfo(html()).headers).toEqual({ row: false, column: false })
   })
 
-  // a merged cell covers column 0 from the row above, so the row below has no cell of
-  // its own there and the one it does have belongs to column 1
   it('reads a column of merged header cells as a column header', () => {
     openTable(2, 2)
     selectCells(0, 2)
