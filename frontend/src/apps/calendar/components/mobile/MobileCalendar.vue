@@ -94,12 +94,14 @@
           :aria-hidden="offset !== 0 || undefined"
         >
           <!-- The seam between two periods while one slides in: a rule on the edge the neighbour
-               meets this one by, drawn over it rather than beside it, so it takes no width. -->
+               meets this one by, drawn over it rather than beside it, so it takes no width. It
+               ends where the period does, not in the room left under it for the bottom bar. -->
           <span
             v-if="offset"
             aria-hidden="true"
-            class="pointer-events-none absolute inset-y-0 z-10 border-outline-gray-2"
+            class="pointer-events-none absolute top-0 z-10 border-outline-gray-2"
             :class="offset > 0 ? 'left-0 border-l' : 'right-0 border-r'"
+            :style="{ bottom: `${seamEnds[offset] ?? 0}px` }"
           />
           <Calendar
             :ref="(pane) => setPane(offset, pane)"
@@ -453,6 +455,26 @@ const alignNeighbours = () => {
   }
 }
 
+/**
+ * How far above each neighbour's foot its seam stops: by the room under its list's end that is on
+ * screen, which the list keeps for the bottom bar (`data-phone-scroller`), as the hours do at
+ * midnight. Read as a drag starts, once the neighbours have their hours in place.
+ */
+const seamEnds = reactive<Record<number, number>>({})
+const measureSeams = () => {
+  for (const offset of [-1, 1]) {
+    const pane = box.value?.querySelector<HTMLElement>(`[data-pane="${offset}"]`)
+    const list = scrollerOf(offset)
+    if (!pane || !list?.hasAttribute('data-phone-scroller')) {
+      seamEnds[offset] = 0
+      continue
+    }
+    const room = parseFloat(getComputedStyle(list).paddingBottom) || 0
+    const end = list.getBoundingClientRect().top + list.scrollHeight - room - list.scrollTop
+    seamEnds[offset] = Math.max(0, pane.getBoundingClientRect().bottom - end)
+  }
+}
+
 const onTouchStart = (e: TouchEvent) => {
   if (slide.moving || swapping) return gesture.cancel()
   const touch = e.touches[0]
@@ -463,7 +485,10 @@ const onTouchMove = (e: TouchEvent) => {
   if (!touch) return
   const { phase, dx } = gesture.move(touch.screenX, touch.screenY, performance.now())
   if (phase !== 'drag') return
-  if (!slide.dx) alignNeighbours()
+  if (!slide.dx) {
+    alignNeighbours()
+    measureSeams()
+  }
   slide.dx = dx
   heading.value = dragHeading(dx, box.value?.clientWidth ?? window.innerWidth)
   // The drag is the page's now: the hours under it do not scroll as well.
