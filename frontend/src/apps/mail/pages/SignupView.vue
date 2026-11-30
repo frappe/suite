@@ -124,7 +124,6 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { sessionStore } from '@/apps/mail/stores/session'
-import { translate as __ } from '@/platform/translation'
 
 const router = useRouter()
 const route = useRoute()

@@ -44,7 +44,6 @@ import {
 } from '@/platform/page-meta'
 import { useHideRail } from '@/platform/rail'
 import { getCookieSessionUser } from '@/platform/session'
-import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
 const route = useRoute()

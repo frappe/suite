@@ -102,7 +102,6 @@ import { defaultDocumentTitle } from '@/apps/drive/client/nodes'
 import type { DriveNode } from '@/apps/drive/client/types'
 import { DOCUMENT_TYPES_KEY } from '@/platform/contracts'
 import { LoadFailed } from '@/platform/load-failed'
-import { translate as __ } from '@/platform/translation'
 
 import { nodeIcon, nodeIconTint } from '../internal/icons'
 import { useOpenedKey } from '../internal/openedKey'

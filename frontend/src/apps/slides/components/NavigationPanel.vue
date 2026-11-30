@@ -62,7 +62,6 @@ import { presentationDoc, slidesLength } from '@/apps/slides/stores/presentation
 import { focusedSlide, slideIndex, slides } from '@/apps/slides/stores/slide'
 import { labelClasses } from '@/apps/slides/utils/constants'
 import { buildSlideContextOptions } from '@/apps/slides/utils/slideMenu'
-import { translate as __ } from '@/platform/translation'
 
 const attrs = useAttrs()
 

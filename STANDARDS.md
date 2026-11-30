@@ -347,7 +347,8 @@ frontend/src/
 - Icons are Lucide, as `lucide-<name>` classes or `~icons/lucide/<name>`.
 - Interactive elements carry an accessible name (`:aria-label="__('Select all')"`);
   tests select by it.
-- Wrap user-facing strings in `__()`. In scripts, import
+- Wrap user-facing strings in `__()`. Vue templates in the main app get
+  `__()` from the translation plugin. In scripts, import
   `translate as __` from `@/platform/translation`. Use placeholders for
   dynamic values so translators can reorder the message.
 - `pnpm check:untranslated` rejects bare Vue template text and literal strings

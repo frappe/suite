@@ -51,8 +51,6 @@
 import { Button, FormControl } from 'frappe-ui'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 const props = defineProps({
   sheet: { type: String, required: true },
   find: { type: Function, required: true },

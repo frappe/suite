@@ -35,8 +35,6 @@
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
 
-import { translate as __ } from '@/platform/translation'
-
 defineProps<{
   menu: { x: number; bottom: number }
   locked: boolean

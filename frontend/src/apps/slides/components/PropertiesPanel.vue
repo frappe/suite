@@ -85,7 +85,6 @@ import {
 } from '@/apps/slides/stores/element'
 import { currentSlide } from '@/apps/slides/stores/slide'
 import { labelClasses } from '@/apps/slides/utils/constants'
-import { translate as __ } from '@/platform/translation'
 
 import AppearanceSection from './AppearanceSection.vue'
 import ArrangeSection from './ArrangeSection.vue'

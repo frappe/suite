@@ -51,8 +51,6 @@
 <script setup lang="ts">
 import { Button, KeyboardShortcut } from 'frappe-ui'
 
-import { translate as __ } from '@/platform/translation'
-
 type Note = { sheet: string; id: string; text: string; resolved: boolean }
 
 defineProps<{

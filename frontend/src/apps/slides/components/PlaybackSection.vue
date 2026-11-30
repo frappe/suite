@@ -41,7 +41,6 @@ import Section from '@/apps/slides/components/controls/Section.vue'
 import { setElementProperty, useElementProperty } from '@/apps/slides/composables/editProperty'
 import { activeElement } from '@/apps/slides/stores/element'
 import { handleUploadedMedia, mediaFileName } from '@/apps/slides/utils/mediaUploads'
-import { translate as __ } from '@/platform/translation'
 
 const setAutoplay = (value) => setElementProperty('autoplay', value)
 const setLoop = (value) => setElementProperty('loop', value)

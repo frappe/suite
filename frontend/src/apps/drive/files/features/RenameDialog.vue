@@ -22,7 +22,6 @@ import { nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
 import type { DriveNode } from '@/apps/drive/client/types'
-import { translate as __ } from '@/platform/translation'
 
 import { selectStem } from '../internal/filename'
 

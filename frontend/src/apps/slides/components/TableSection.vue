@@ -64,7 +64,6 @@ import { getDefaultBandColor } from '@/apps/slides/utils/color'
 import { chevronClasses } from '@/apps/slides/utils/constants'
 import { setColumnCount, setRowCount, setTableHeaders } from '@/apps/slides/utils/tableStructure'
 import { getTableInfo } from '@/apps/slides/utils/tableWidths'
-import { translate as __ } from '@/platform/translation'
 
 const table = computed(() => getTableInfo(activeElement.value.content))
 

@@ -3,8 +3,6 @@ import { refDebounced, useEventListener } from '@vueuse/core'
 import { Spinner } from 'frappe-ui'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 import type { TextLanguage } from '../../internal/previewKind'
 import type { CodeView } from './codeView'
 import PreviewFailed from './PreviewFailed.vue'

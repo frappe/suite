@@ -2,6 +2,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter, type LocationQueryRaw } from 'vue-router'
 
+import { translationPlugin } from '@/platform/translation'
+
 import {
   FILES_COLUMNS,
   readPresentationPreference,
@@ -86,6 +88,7 @@ async function mountPanel({
   document.body.append(root)
   const app = createApp(Harness)
   app.use(router)
+  app.use(translationPlugin)
   app.mount(root)
   unmount = () => app.unmount()
   await settle()

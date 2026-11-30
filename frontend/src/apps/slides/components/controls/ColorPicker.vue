@@ -105,7 +105,6 @@ import { computed, ref, unref, useTemplateRef, watch } from 'vue'
 import opacityCheckered from '@/apps/slides/assets/opacityCheckered.png'
 import EyeDropper from '@/apps/slides/icons/EyeDropper.vue'
 import { copyToClipboard } from '@/apps/slides/stores/copyPaste'
-import { translate as __ } from '@/platform/translation'
 
 const shadeSlider = useTemplateRef('shadeSlider')
 const colorSlider = useTemplateRef('colorSlider')

@@ -43,8 +43,6 @@ import { Popover } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 const props = defineProps({
   fields: { type: Array, required: true },
 })

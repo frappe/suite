@@ -40,7 +40,6 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 import { createNode, type CreateNodeInput } from '@/apps/drive/client/nodes'
 import type { DriveNode } from '@/apps/drive/client/types'
-import { translate as __ } from '@/platform/translation'
 
 export interface CreateRequest {
   parent: string

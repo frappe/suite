@@ -46,7 +46,6 @@ import type {
   CalendarFilterBadge,
   CalendarSearchFilter,
 } from '@/apps/calendar/composables/useCalendarSearchFilters'
-import { translate as __ } from '@/platform/translation'
 
 defineProps<{
   badges: CalendarFilterBadge[]

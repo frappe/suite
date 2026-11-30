@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 
+import { translationPlugin } from '@/platform/translation'
+
 import { buildOption } from '../../engine/chart-data'
 import ChartDialog from './ChartDialog.vue'
 
@@ -68,6 +70,7 @@ async function openDialog(displays: string[][]) {
         onConfirm: (c: Record<string, unknown>) => confirmed.push(c),
       }),
   })
+  app.use(translationPlugin)
   app.mount(root)
   cleanup = () => {
     app.unmount()

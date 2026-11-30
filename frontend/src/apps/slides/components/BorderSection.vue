@@ -53,7 +53,6 @@ import Section from '@/apps/slides/components/controls/Section.vue'
 import { useElementProperty } from '@/apps/slides/composables/editProperty'
 import { firstEditableElement } from '@/apps/slides/stores/element'
 import { defaultBorderColor, MAX_BORDER_RADIUS } from '@/apps/slides/utils/constants'
-import { translate as __ } from '@/platform/translation'
 
 const defaultBorderWidth = 1
 

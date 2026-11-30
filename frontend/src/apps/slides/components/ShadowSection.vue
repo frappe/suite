@@ -69,7 +69,6 @@ import Section from '@/apps/slides/components/controls/Section.vue'
 import { useElementProperty } from '@/apps/slides/composables/editProperty'
 import { firstEditableElement } from '@/apps/slides/stores/element'
 import { defaultShadowColor } from '@/apps/slides/utils/constants'
-import { translate as __ } from '@/platform/translation'
 
 const defaultShadowBlur = 10
 

@@ -234,8 +234,6 @@ import { Button, Combobox, Dialog, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 import {
   CHART_AGGREGATIONS,
   CHART_PALETTES,

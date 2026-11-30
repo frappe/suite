@@ -70,7 +70,6 @@ import { commitInteraction, rotationDelta } from '@/apps/slides/stores/interacti
 import { selectionBounds } from '@/apps/slides/stores/slide'
 import { normalizeRotation } from '@/apps/slides/utils/helpers'
 import { isAspectLocked } from '@/apps/slides/utils/resize'
-import { translate as __ } from '@/platform/translation'
 
 const isMultiSelect = computed(() => activeElementIds.value?.length > 1)
 

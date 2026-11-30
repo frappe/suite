@@ -40,7 +40,6 @@ import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { api, useMutation } from '@/api'
-import { translate as __ } from '@/platform/translation'
 
 const route = useRoute()
 

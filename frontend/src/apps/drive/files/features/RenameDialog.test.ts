@@ -4,6 +4,7 @@ import { createApp, h, nextTick, ref } from 'vue'
 
 import type { DriveNode } from '@/apps/drive/client/types'
 import { createApiClient, installApiErrorHandler } from '@/platform/server-state'
+import { translationPlugin } from '@/platform/translation'
 import { createTransport } from '@/platform/transport'
 
 import RenameDialog from './RenameDialog.vue'
@@ -58,6 +59,7 @@ async function openRename(node: DriveNode) {
   })
   app.config.errorHandler = diagnostics
   installApiErrorHandler(app)
+  app.use(translationPlugin)
   app.mount(root)
   cleanup = () => {
     app.unmount()

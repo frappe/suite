@@ -26,7 +26,6 @@ import { h } from 'vue'
 
 import { chevronClasses } from '@/apps/slides/utils/constants'
 import { getMarkerShape, MARKER_STYLES } from '@/apps/slides/utils/lineMarkers'
-import { translate as __ } from '@/platform/translation'
 
 defineProps({
   modelValue: { type: String, default: 'none' },

@@ -22,8 +22,6 @@
 </template>
 
 <script setup lang="ts">
-import { translate as __ } from '@/platform/translation'
-
 defineProps<{
   title?: string
   location?: string

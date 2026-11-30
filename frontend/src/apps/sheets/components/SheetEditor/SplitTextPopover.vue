@@ -64,8 +64,6 @@
 import { Button, FormControl } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 const props = defineProps({
   open: { type: Boolean, default: false },
   anchor: { type: Object, default: null },

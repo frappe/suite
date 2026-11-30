@@ -187,8 +187,6 @@ import { Button, Dialog, Dropdown, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, ref, watch } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 import { guessHasHeader } from '../../engine/data-shape.js'
 import {
   AGG_OPTIONS,

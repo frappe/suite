@@ -26,8 +26,6 @@
 <script setup>
 import { Button } from 'frappe-ui'
 
-import { translate as __ } from '@/platform/translation'
-
 const emit = defineEmits(['restartSlideShow'])
 </script>
 

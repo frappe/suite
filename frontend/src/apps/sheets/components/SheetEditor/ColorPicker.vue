@@ -90,8 +90,6 @@ import { Popover, Tooltip } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { ref, watch } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 const PALETTE = {
   gray: [
     '#f3f4f6',

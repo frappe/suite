@@ -37,7 +37,6 @@ import { ref } from 'vue'
 
 import { api, useQuery } from '@/api'
 import { sessionStore } from '@/apps/mail/stores/session'
-import { translate as __ } from '@/platform/translation'
 
 const session = sessionStore()
 const { login } = session

@@ -65,8 +65,6 @@
 import { Button, Popover, Select, TabButtons, type SelectOption } from 'frappe-ui'
 import { computed, useId } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 import {
   nextSort,
   type FilesColumn,

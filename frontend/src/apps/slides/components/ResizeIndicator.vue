@@ -14,7 +14,6 @@ import { computed } from 'vue'
 
 import { currentSlide } from '@/apps/slides/stores/slide'
 import { isBackgroundColorDark } from '@/apps/slides/utils/color'
-import { translate as __ } from '@/platform/translation'
 
 const props = defineProps({
   type: {

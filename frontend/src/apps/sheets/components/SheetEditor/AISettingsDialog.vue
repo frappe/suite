@@ -85,7 +85,6 @@ import { Badge, Button, Dialog, FormControl, Spinner, Switch } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
 import { api, client } from '@/api'
-import { translate as __ } from '@/platform/translation'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

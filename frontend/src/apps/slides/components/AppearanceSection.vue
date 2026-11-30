@@ -35,7 +35,6 @@ import Section from '@/apps/slides/components/controls/Section.vue'
 import { useElementProperty } from '@/apps/slides/composables/editProperty'
 import { useTextEditor } from '@/apps/slides/composables/useTextEditor'
 import { firstEditableElement, isMultiSelection } from '@/apps/slides/stores/element'
-import { translate as __ } from '@/platform/translation'
 
 const { editorStyles, updateProperty } = useTextEditor()
 

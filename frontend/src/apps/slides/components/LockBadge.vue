@@ -22,7 +22,6 @@ import { computed } from 'vue'
 import { toggleLock } from '@/apps/slides/stores/element'
 import { slideBounds } from '@/apps/slides/stores/slide'
 import { getStemHandleStyles, lockColor } from '@/apps/slides/utils/constants'
-import { translate as __ } from '@/platform/translation'
 
 defineProps({
   rotation: {

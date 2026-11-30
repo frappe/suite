@@ -51,8 +51,6 @@
 import { Button, Checkbox, Dropdown } from 'frappe-ui'
 import { computed } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 type Slicer = {
   id: number
   col: number

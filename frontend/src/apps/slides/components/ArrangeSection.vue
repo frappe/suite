@@ -44,7 +44,6 @@ import SendToBack from '@/apps/slides/icons/SendToBack.vue'
 import { activeElementIds, activeElements, flipElements } from '@/apps/slides/stores/element'
 import { alignElement, arrangeElements, getAlignedDirections } from '@/apps/slides/stores/placement'
 import { guideVisibilityMap } from '@/apps/slides/stores/slide'
-import { translate as __ } from '@/platform/translation'
 
 const orderOptions = [
   { value: 'front', label: 'Bring to front', icon: BringToFront },

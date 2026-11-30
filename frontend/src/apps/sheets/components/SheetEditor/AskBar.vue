@@ -64,8 +64,6 @@
 import { Badge, Spinner } from 'frappe-ui'
 import { nextTick, onMounted, ref } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 defineProps({
   busy: { type: Boolean, default: false },
   selectionLabel: { type: String, default: '' },

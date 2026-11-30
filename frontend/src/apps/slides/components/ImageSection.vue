@@ -29,7 +29,6 @@ import { activeElement, activeElementIds } from '@/apps/slides/stores/element'
 import { resetImageCrop, startCrop } from '@/apps/slides/stores/imageCrop'
 import { allowedImageFileTypes } from '@/apps/slides/utils/constants'
 import { handleUploadedMedia, mediaFileName } from '@/apps/slides/utils/mediaUploads'
-import { translate as __ } from '@/platform/translation'
 
 const cropOptions = computed(() => [
   { value: 'crop', label: 'Crop image', icon: LucideCrop },

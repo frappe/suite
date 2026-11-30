@@ -31,7 +31,6 @@ import Section from '@/apps/slides/components/controls/Section.vue'
 import { useElementProperty } from '@/apps/slides/composables/editProperty'
 import { activeElement } from '@/apps/slides/stores/element'
 import { getDefaultGridColor } from '@/apps/slides/utils/color'
-import { translate as __ } from '@/platform/translation'
 
 const gridColor = useElementProperty('gridColor')
 

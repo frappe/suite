@@ -33,8 +33,6 @@ import {
   watch,
 } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 import { buildOption } from '../../engine/chart-data.js'
 
 const _toCssDim = (v) => (v === 'auto' || v == null ? '100%' : typeof v === 'number' ? v + 'px' : v)

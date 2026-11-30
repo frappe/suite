@@ -45,7 +45,6 @@ import PropertyRow from '@/apps/slides/components/controls/PropertyRow.vue'
 import Section from '@/apps/slides/components/controls/Section.vue'
 import { useTextEditor } from '@/apps/slides/composables/useTextEditor'
 import { activeElement, activeElements, focusElementId } from '@/apps/slides/stores/element'
-import { translate as __ } from '@/platform/translation'
 
 const { editorStyles, updateProperty } = useTextEditor()
 

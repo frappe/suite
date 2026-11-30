@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
 
-import { translate as __ } from '@/platform/translation'
-
 defineProps<{ title: string; message: string; download?: string }>()
 </script>
 

@@ -14,8 +14,6 @@
 </template>
 
 <script setup lang="ts">
-import { translate as __ } from '@/platform/translation'
-
 import type { DropZone } from './drop'
 
 defineProps<{ zone: DropZone | null }>()

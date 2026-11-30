@@ -116,8 +116,6 @@ import { Button, Checkbox, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, onBeforeUnmount, onMounted, reactive } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 import { colLabel } from '../../utils/cells.js'
 
 type FilterSpec = { operator: string; value?: string; values?: string[] }

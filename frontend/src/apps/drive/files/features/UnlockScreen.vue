@@ -50,8 +50,6 @@
 import { Button, FormControl } from 'frappe-ui'
 import { onMounted, useTemplateRef } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 import { useUnlockForm } from './unlockForm'
 
 const props = defineProps<{ node: string }>()

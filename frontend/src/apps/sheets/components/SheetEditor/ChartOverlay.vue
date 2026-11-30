@@ -50,8 +50,6 @@
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, defineAsyncComponent, ref } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 const ChartView = defineAsyncComponent(() => import('./ChartView.vue'))
 
 const props = defineProps({

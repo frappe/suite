@@ -3,7 +3,6 @@ import { Button, ErrorMessage, Select, TextInput } from 'frappe-ui'
 import { computed, reactive, watch } from 'vue'
 
 import { api, useMutation } from '@/api'
-import { translate as __ } from '@/platform/translation'
 
 import { isEmail, mailboxName } from './onboarding'
 

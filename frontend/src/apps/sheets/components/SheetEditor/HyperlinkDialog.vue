@@ -25,8 +25,6 @@
 import { Button, Dialog, FormControl } from 'frappe-ui'
 import { ref } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 defineProps<{ hasLink: boolean }>()
 const emit = defineEmits<{ apply: [link: { text: string; url: string }]; remove: [] }>()
 

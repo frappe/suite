@@ -101,7 +101,6 @@ import { routeConnector } from '@/apps/slides/utils/connectors'
 import { MAX_BORDER_RADIUS } from '@/apps/slides/utils/constants'
 import { normalizeMarker } from '@/apps/slides/utils/lineMarkers'
 import { setStrokeWidthInPlace } from '@/apps/slides/utils/shapeGeometry'
-import { translate as __ } from '@/platform/translation'
 
 const strokeStyleOptions = [
   { label: 'Solid', value: 'solid' },

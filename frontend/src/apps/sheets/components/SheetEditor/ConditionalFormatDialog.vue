@@ -198,8 +198,6 @@ import { Button, Dialog, FormControl } from 'frappe-ui'
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, reactive } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 import { colLabel } from '../../utils/cells.js'
 import ColorPicker from './ColorPicker.vue'
 

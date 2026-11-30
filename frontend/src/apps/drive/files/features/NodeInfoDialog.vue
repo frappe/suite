@@ -39,7 +39,6 @@ import { computed } from 'vue'
 import { api, useQuery } from '@/api'
 import { grantListOf } from '@/apps/drive/client/grants'
 import { canManage } from '@/apps/drive/client/types'
-import { translate as __ } from '@/platform/translation'
 import { useWorkspace } from '@/platform/workspace'
 
 import { formatBytes, formatDate } from '../internal/format'

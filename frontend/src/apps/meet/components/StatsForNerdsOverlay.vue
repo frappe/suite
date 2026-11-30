@@ -134,8 +134,6 @@ import LucideX from '~icons/lucide/x'
 import { Tooltip } from 'frappe-ui'
 import { computed, defineComponent, h, ref } from 'vue'
 
-import { translate as __ } from '@/platform/translation'
-
 import { useConnectionState } from '../composables/useConnectionState'
 import { useE2EEState } from '../composables/useE2EEState'
 import { useParticipantConnectionState } from '../composables/useParticipantConnectionState'

@@ -22,7 +22,6 @@ import SlidePreview from '@/apps/slides/components/SlidePreview.vue'
 import { presentationTheme, templateList } from '@/apps/slides/stores/presentation'
 import { templateMediaUrl } from '@/apps/slides/stores/templateLayouts'
 import { getThumbnailCardStyles } from '@/apps/slides/utils/helpers'
-import { translate as __ } from '@/platform/translation'
 
 const LAYOUT_PREVIEW_SCALE = 800 / 3 / 960
 

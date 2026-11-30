@@ -24,7 +24,6 @@
 import { Select } from 'frappe-ui'
 
 import { chevronClasses } from '@/apps/slides/utils/constants'
-import { translate as __ } from '@/platform/translation'
 
 defineProps({
   modelValue: { type: String, default: 'solid' },
