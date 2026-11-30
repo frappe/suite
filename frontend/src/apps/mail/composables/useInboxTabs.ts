@@ -106,6 +106,7 @@ export const useInboxTabs = (
 const CHOOSABLE: Exclude<InboxCategory, 'primary'>[] = ['updates', 'forums', 'promotions', 'social']
 
 const pendingTabs = shallowRef<InboxCategory[] | null>(null)
+const pendingNotify = shallowRef<Exclude<InboxCategory, 'primary'>[] | null>(null)
 
 export const useTabChoice = () => {
   const store = userStore()
@@ -211,7 +212,9 @@ export const useNotificationChoice = () => {
 
   const classified = computed(() => !!store.userResource.data?.email_classification)
   const primary = { label: TAB_LOOK.primary.label(), icon: TAB_LOOK.primary.icon }
-  const chosen = computed(() => store.userResource.data?.notify_categories ?? [])
+  const chosen = computed(
+    () => pendingNotify.value ?? store.userResource.data?.notify_categories ?? [],
+  )
   const choices = computed(() =>
     CHOOSABLE.map((category) => {
       const tab = store.inboxTabs.includes(category)
@@ -229,13 +232,18 @@ export const useNotificationChoice = () => {
   )
   const unknownSenders = computed(() => !!store.userResource.data?.notify_unknown_senders)
 
-  const setCategory = (category: Exclude<InboxCategory, 'primary'>, on: boolean) =>
-    save({
-      notify_categories: [
-        ...chosen.value.filter((chosenCategory) => chosenCategory !== category),
-        ...(on ? [category] : []),
-      ],
-    })
+  const setCategory = async (category: Exclude<InboxCategory, 'primary'>, on: boolean) => {
+    const categories = [
+      ...chosen.value.filter((chosenCategory) => chosenCategory !== category),
+      ...(on ? [category] : []),
+    ]
+    pendingNotify.value = categories
+    try {
+      await save({ notify_categories: categories })
+    } finally {
+      if (pendingNotify.value === categories) pendingNotify.value = null
+    }
+  }
   const setUnknownSenders = (on: boolean) => save({ notify_unknown_senders: on ? 1 : 0 })
 
   return { classified, primary, choices, screening, unknownSenders, setCategory, setUnknownSenders }

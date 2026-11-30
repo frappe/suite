@@ -100,3 +100,19 @@ it('holds a category without its own tab on, as part of Primary', () => {
   expect(social.checked).toBe(true)
   expect(social.disabled).toBe(true)
 })
+it('builds a second switch on the first while the first is still saving', async () => {
+  let release = () => {}
+  state.save.mockReturnValueOnce(new Promise<void>((resolve) => (release = resolve)))
+  const root = mount()
+  const forums = box(root, 'Forums')
+  forums.checked = true
+  forums.dispatchEvent(new Event('change'))
+  const promotions = box(root, 'Promotions')
+  promotions.checked = true
+  promotions.dispatchEvent(new Event('change'))
+  release()
+
+  expect(state.save).toHaveBeenLastCalledWith('update_preferences', {
+    notify_categories: ['updates', 'forums', 'promotions'],
+  })
+})
