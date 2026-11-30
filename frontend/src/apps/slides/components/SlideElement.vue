@@ -5,7 +5,6 @@
       :key="getElementKey(element)"
       :element="element"
       :mode="mode"
-      :transition-styles="transitionStyles"
     />
   </div>
 </template>
@@ -36,10 +35,6 @@ const props = defineProps({
   highlight: {
     type: Boolean,
     default: false,
-  },
-  transitionStyles: {
-    type: Object,
-    default: () => ({}),
   },
 })
 

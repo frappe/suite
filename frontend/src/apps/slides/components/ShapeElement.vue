@@ -156,10 +156,6 @@ import { getMarkerShape, getMarkerSize, normalizeMarker } from '@/apps/slides/ut
 import { getPolygonVertices, isPolygonShape } from '@/apps/slides/utils/shapeGeometry'
 
 const props = defineProps({
-  transitionStyles: {
-    type: Object,
-    default: () => ({}),
-  },
   mode: {
     type: String,
     default: 'editor',
@@ -309,9 +305,6 @@ const shapeStyles = computed(() => {
       ? ''
       : `scale(${element.value?.invertX || 1}, ${element.value?.invertY || 1})`,
   }
-  return {
-    ...styles,
-    ...props.transitionStyles,
-  }
+  return styles
 })
 </script>

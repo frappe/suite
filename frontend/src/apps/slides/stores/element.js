@@ -22,6 +22,7 @@ import { guessShapeColorsFromBackground, guessTextColorFromBackground } from '..
 import { getBoundTargetIds, getLineBox, remapElementIds } from '../utils/connectors'
 import { getBorderInset, getCoverCrop, isFullRect } from '../utils/cropGeometry'
 import { cloneObj, generateUniqueId } from '../utils/helpers'
+import { keepOrigins } from '../utils/magicMove'
 import { fileUploadHandler, getAttachmentUrl, MEDIA_UPLOAD_ENDPOINT } from '../utils/mediaUploads'
 import { getMinSizeForElement } from '../utils/resize'
 import { shareTableWidth } from '../utils/tableWidths'
@@ -37,11 +38,7 @@ import {
   slides,
   updateSelectionBounds,
 } from './slide'
-import {
-  getCommandsToInitElementRefId,
-  getCommandsToUpdateElementRefId,
-  getTransitionKey,
-} from './transition'
+import { getTransitionKey } from './transition'
 
 const findSlideElement = (id) => currentSlide.value?.elements.find((el) => el.id === id)
 
@@ -381,14 +378,11 @@ const addShapeElement = async (shapeType, bounds = null, overrides = {}) => {
     ...overrides,
   }
 
-  const refCommands = getCommandsToUpdateElementRefId(element) || []
-
   const commands = [
     addElementCommand({
       slideId: currentSlide.value.clientId,
       element: element,
     }),
-    ...refCommands,
   ]
 
   commandHistory.execute(
@@ -461,14 +455,11 @@ const addTextElement = async (text, position, contentHTML = null) => {
     lineHeight: elementPresets.lineHeight,
   }
 
-  const refCommands = getCommandsToUpdateElementRefId(element) || []
-
   const commands = [
     addElementCommand({
       slideId: currentSlide.value.clientId,
       element: element,
     }),
-    ...refCommands,
   ]
 
   commandHistory.execute(
@@ -514,14 +505,11 @@ const addTableElement = async (cells, columnRatios) => {
     content: getInitialTableContent(cells, columnWidths, cellStyles),
   }
 
-  const refCommands = getCommandsToUpdateElementRefId(element) || []
-
   const commands = [
     addElementCommand({
       slideId: currentSlide.value.clientId,
       element: element,
     }),
-    ...refCommands,
   ]
 
   commandHistory.execute(
@@ -758,14 +746,11 @@ const addMediaElement = async (file, type, targetSlide, localFile) => {
     }
   }
 
-  const refCommands = getCommandsToUpdateElementRefId(element, slideIdx) || []
-
   const commands = [
     addElementCommand({
       slideId: targetSlide.clientId,
       element: element,
     }),
-    ...refCommands,
   ]
 
   commandHistory.execute(
@@ -855,8 +840,6 @@ const replaceMediaElement = async (element, fileDoc, localFile) => {
     pushEdit('attachmentName', element.attachmentName, fileDoc.name)
   }
 
-  commands = commands.concat(getCommandsToUpdateElementRefId(element, slideIdx) || [])
-
   if (commands.length) {
     commandHistory.execute(
       batchCommand({
@@ -885,7 +868,7 @@ const duplicateElements = async (e, elements, srcSlide, toDisplace = true) => {
   const slideKeys = new Set(currentSlide.value.elements.map(getTransitionKey))
   const sortedElements = [...elements].sort((a, b) => (a.zIndex || 1) - (b.zIndex || 1))
   const copies = remapElementIds(
-    sortedElements.map((element) => JSON.parse(JSON.stringify(element))),
+    keepOrigins(sortedElements.map((element) => JSON.parse(JSON.stringify(element)))),
   )
 
   sortedElements.forEach((element, index) => {
@@ -907,8 +890,6 @@ const duplicateElements = async (e, elements, srcSlide, toDisplace = true) => {
         element: newElement,
       }),
     )
-
-    commands = commands.concat(getCommandsToInitElementRefId(newElement, element, srcSlide))
 
     newSelection.push(newElement.id)
   })
@@ -1209,18 +1190,6 @@ const updateElementContent = (element) => {
   const currentText = activeEditor.value.getText()
 
   if (editorOldText == currentText && element.content == updatedHTML) return
-
-  const refCommands = getCommandsToUpdateElementRefId(element) || []
-  if (refCommands.length) {
-    commandHistory.execute(
-      batchCommand({
-        slideId: currentSlide.value.clientId,
-        elementIds: [element.id],
-        commands: refCommands,
-        skipJumpOnExecute: true,
-      }),
-    )
-  }
 
   element.content = updatedHTML
   editorOldText = currentText

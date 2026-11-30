@@ -81,7 +81,7 @@ const hasTransition = computed(
 
 const setSlideTransition = (option) => {
   pushSlideCommands(
-    getCommandsToSetTransition(currentSlide.value, slideIndex.value, {
+    getCommandsToSetTransition(currentSlide.value, {
       transition: option,
       transitionDuration: option == 'None' ? 0 : 1,
       fadeUnmatchedElements: option == 'Magic Move',
@@ -108,7 +108,7 @@ const applyTransitionToAllSlides = () => {
   slides.value.forEach((slide, index) => {
     if (index === slideIndex.value) return
     commands.push(
-      ...getCommandsToSetTransition(slide, index, {
+      ...getCommandsToSetTransition(slide, {
         transition: sourceSlide.transition,
         transitionDuration: sourceSlide.transitionDuration,
         fadeUnmatchedElements: sourceSlide.fadeUnmatchedElements,

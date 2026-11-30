@@ -9,7 +9,7 @@ const findSlide = (state, slideId) => state.find((s) => s.clientId === slideId)
 const findElement = (state, slideId, elementId) =>
   findSlide(state, slideId)?.elements.find((el) => el.id === elementId)
 
-const LOCK_EXEMPT_PROPERTIES = ['locked', 'zIndex', 'refId']
+const LOCK_EXEMPT_PROPERTIES = ['locked', 'zIndex']
 
 const isBlockedByLock = (command, state) => {
   if (command.key === 'batch') return command.commands.some((c) => isBlockedByLock(c, state))
