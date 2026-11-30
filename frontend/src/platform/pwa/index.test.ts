@@ -63,6 +63,7 @@ vi.mock('@/platform/pwa/frappe-push-notification', () => ({
 const WORKER_URL = '/assets/suite/frontend/sw.js'
 
 let register: ReturnType<typeof vi.fn>
+let workerMessages: Array<(event: MessageEvent) => void>
 let showNotification: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
@@ -82,9 +83,15 @@ beforeEach(() => {
     scope: 'http://suite.test/assets/suite/frontend/',
     showNotification,
   }))
+  workerMessages = []
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
-    value: { register },
+    value: {
+      register,
+      addEventListener: (type: string, listener: (event: MessageEvent) => void) => {
+        if (type === 'message') workerMessages.push(listener)
+      },
+    },
   })
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -118,11 +125,13 @@ const APPS = [
   { id: 'calendar', scope: '/calendar' },
 ]
 const path = ref('/home')
+const opened: string[] = []
 
 async function install(status: SessionStatus, user: string | null = 'a@suite.test') {
   const { installPwa } = await import('@/platform/pwa')
   const session = fakeSession(status, user)
-  installPwa(session, { path: () => path.value, apps: APPS })
+  opened.length = 0
+  installPwa(session, { path: () => path.value, open: (to) => opened.push(to), apps: APPS })
   await settle()
   return session
 }
@@ -423,10 +432,37 @@ describe('moving between apps on an iPhone', () => {
 
 describe('push notification click', () => {
   const origin = 'https://suite.test'
-  const clientsWith = (urls: string[]) => {
-    const windows = urls.map((url) => ({ url, focus: vi.fn(async () => {}) }))
-    return { windows, matchAll: vi.fn(async () => windows), openWindow: vi.fn(async () => null) }
+  const target = `${origin}/mail/account/a/mailbox/inbox/t1`
+
+  const page = (url: string, answers = true) => {
+    const asked: unknown[] = []
+    return {
+      url,
+      asked,
+      focus: vi.fn(async () => {}),
+      postMessage(message: unknown, [port]: Transferable[]) {
+        asked.push(message)
+        if (answers && port instanceof MessagePort) port.postMessage('moving')
+      },
+    }
   }
+  type Page = ReturnType<typeof page>
+  const browser = (windows: Page[], opens: (url: string) => Page | null = () => null) => {
+    const clients = {
+      windows,
+      matchAll: vi.fn(async () => clients.windows),
+      openWindow: vi.fn(async (url: string) => opens(url)),
+    }
+    return clients
+  }
+  const asksToShow = (url: string) => expect.objectContaining({ url })
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
   it('gives every browser the target in the notification data, not only Chrome', () => {
     const [, options] = pushNotification({
@@ -435,16 +471,95 @@ describe('push notification click', () => {
     expect(options.data).toEqual({ url: '/mail/inbox' })
   })
 
-  it('focuses a Suite tab that already shows the target', async () => {
-    const clients = clientsWith([`${origin}/home`, `${origin}/mail/inbox`])
-    await openNotificationTarget(clients, origin, { url: '/mail/inbox' })
+  it('brings forward a window that already shows the target', async () => {
+    const clients = browser([page(`${origin}/home`), page(target)])
+    await openNotificationTarget(clients, origin, { url: target })
     expect(clients.windows[1]!.focus).toHaveBeenCalled()
+    expect(clients.windows[1]!.asked).toEqual([])
     expect(clients.openWindow).not.toHaveBeenCalled()
   })
 
-  it('opens the target when no tab shows it', async () => {
-    const clients = clientsWith([`${origin}/home`])
-    await openNotificationTarget(clients, origin, { url: '/mail/inbox' })
-    expect(clients.openWindow).toHaveBeenCalledWith(`${origin}/mail/inbox`)
+  it('moves the Suite window in use to the target instead of opening the app again', async () => {
+    const clients = browser([page(`${origin}/mail/inbox`), page(`${origin}/calendar`)])
+    await openNotificationTarget(clients, origin, { url: target })
+    expect(clients.windows[0]!.focus).toHaveBeenCalled()
+    expect(clients.windows[0]!.asked).toEqual([asksToShow(target)])
+    expect(clients.openWindow).not.toHaveBeenCalled()
+  })
+
+  it('opens the target when the only window open is not a Suite page', async () => {
+    const clients = browser([page(`${origin}/app/todo`, false)], (url) => page(url))
+    const done = openNotificationTarget(clients, origin, { url: target })
+    await vi.advanceTimersByTimeAsync(1000)
+    await done
+    expect(clients.openWindow).toHaveBeenCalledWith(target)
+  })
+
+  it('opens the target when no window is open', async () => {
+    const clients = browser([], (url) => page(url))
+    await openNotificationTarget(clients, origin, { url: target })
+    expect(clients.openWindow).toHaveBeenCalledWith(target)
+  })
+
+  it('moves an app the browser opened at its start page to the target once it loads', async () => {
+    const clients = browser([])
+    const done = openNotificationTarget(clients, origin, { url: target })
+    await vi.advanceTimersByTimeAsync(2000)
+    const started = page(`${origin}/mail`)
+    clients.windows = [started]
+    await vi.advanceTimersByTimeAsync(1000)
+    await done
+    expect(started.asked).toEqual([asksToShow(target)])
+  })
+
+  it('moves the page to the target a tapped notification asks for, once per tap', async () => {
+    vi.useRealTimers()
+    await install('authenticated')
+    const { onNotificationOpened } = await import('@/platform/pwa')
+    const told: string[] = []
+    onNotificationOpened((path) => told.push(path))
+    const answers: unknown[] = []
+    const ask = (url: string, id: string) => {
+      const data = { type: 'suite:open-notification-target', id, url }
+      const port = { postMessage: (answer: unknown) => answers.push(answer) }
+      for (const listener of workerMessages)
+        listener(fromPartial<MessageEvent>({ data, ports: [fromPartial<MessagePort>(port)] }))
+    }
+    const path = '/mail/account/a/mailbox/inbox/t1'
+
+    ask(`${window.location.origin}${path}?x=1`, 'tap-1')
+    ask(`${window.location.origin}${path}?x=1`, 'tap-1')
+    ask(`https://elsewhere.test${path}`, 'tap-2')
+
+    expect(opened).toEqual([`${path}?x=1`])
+    expect(told).toEqual([`${path}?x=1`])
+    expect(answers).toHaveLength(2)
+  })
+})
+
+describe('closing notifications once read', () => {
+  function showing(...urls: string[]) {
+    const shown = urls.map((url) => ({ data: { url }, close: vi.fn() }))
+    Object.assign(navigator.serviceWorker, {
+      getRegistration: async (scope: string) =>
+        scope === '/assets/suite/frontend/' ? { getNotifications: async () => shown } : undefined,
+    })
+    return shown
+  }
+
+  it('closes the notifications of this site that point to a page read here', async () => {
+    const { closeNotifications } = await import('@/platform/pwa')
+    const origin = window.location.origin
+    const [read, unread, elsewhere] = showing(
+      `${origin}/mail/account/a/mailbox/inbox/t1`,
+      `${origin}/mail/account/a/mailbox/inbox/t2`,
+      'https://elsewhere.test/mail/account/a/mailbox/inbox/t1',
+    )
+
+    await closeNotifications((path) => path.endsWith('/t1'))
+
+    expect(read!.close).toHaveBeenCalled()
+    expect(unread!.close).not.toHaveBeenCalled()
+    expect(elsewhere!.close).not.toHaveBeenCalled()
   })
 })
