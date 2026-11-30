@@ -130,7 +130,10 @@ describe('presenting from the navbar', () => {
       currentTime: { value: 10, writable: true },
       play: { value: play },
     })
-    document.body.appendChild(video)
+    const show = document.createElement('div')
+    show.dataset.slideshow = ''
+    show.appendChild(video)
+    document.body.appendChild(show)
     startSlideShow({ loop: true })
     scheduleAdvance()
 
@@ -141,7 +144,8 @@ describe('presenting from the navbar', () => {
       expect(video.currentTime).toBe(0)
       video.currentTime = 10
     }
-    video.remove()
+
+    show.remove()
   })
 
   it('opens on the current slide, or on the first when asked', () => {

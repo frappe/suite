@@ -12,7 +12,7 @@ vi.mock('@/apps/slides/router', () => ({
 }))
 
 const { slides, slideIndex } = await import('./slide')
-const { scheduleAdvance, cancelAdvance, playStep } = await import('./slideshow')
+const { scheduleAdvance, cancelAdvance, performNextStep, playStep } = await import('./slideshow')
 
 const slideQueryOfLastReplace = () => replace.mock.lastCall?.[0]
 
@@ -28,11 +28,14 @@ const addVideo = ({
   loop = false,
   currentTime = 1,
   playable = true,
+  isInEditor = false,
 }: {
   paused: boolean
   loop?: boolean
   currentTime?: number
   playable?: boolean
+  // the editor's canvas behind the show draws the slide's videos too
+  isInEditor?: boolean
 }) => {
   const video = document.createElement('video')
   Object.defineProperties(video, {
@@ -49,7 +52,15 @@ const addVideo = ({
       }),
     },
   })
-  document.body.appendChild(video)
+  const show = document.querySelector('[data-slideshow]') ?? document.createElement('div')
+  show.setAttribute('data-slideshow', '')
+  document.body.appendChild(show)
+  if (isInEditor) {
+    document.body.appendChild(video)
+  } else {
+    show.appendChild(video)
+  }
+
   return fromAny<FakeVideo, HTMLVideoElement>(video)
 }
 
@@ -256,6 +267,25 @@ describe('a slide that advances on its own', () => {
 
     vi.advanceTimersByTime(1)
     await nextTick()
+    expect(slideQueryOfLastReplace()).toMatchObject({ query: { slide: 2 } })
+  })
+
+  it('moves on past a video in the editor behind the show', async () => {
+    const video = addVideo({ paused: true, currentTime: 0, isInEditor: true })
+    scheduleAdvance()
+
+    vi.advanceTimersByTime(2000)
+    await nextTick()
+    expect(video.play).not.toHaveBeenCalled()
+    expect(slideQueryOfLastReplace()).toMatchObject({ query: { slide: 2 } })
+  })
+
+  it('moves on at the first press past a video in the editor behind the show', async () => {
+    const video = addVideo({ paused: true, currentTime: 0, isInEditor: true })
+
+    performNextStep()
+    await nextTick()
+    expect(video.play).not.toHaveBeenCalled()
     expect(slideQueryOfLastReplace()).toMatchObject({ query: { slide: 2 } })
   })
 

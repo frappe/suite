@@ -193,8 +193,13 @@ const prefetchAsset = async (src, type) => {
   }
 }
 
+// the editor's canvas behind the show has its own copies of the slide's videos
+function shownVideos() {
+  return [...document.querySelectorAll('[data-slideshow] video')]
+}
+
 const performPreviousStep = () => {
-  const videoEl = document.querySelector('video')
+  const [videoEl] = shownVideos()
   if (videoEl && videoEl.currentTime > 0) {
     videoEl.currentTime = 0
     videoEl.pause()
@@ -204,9 +209,7 @@ const performPreviousStep = () => {
 }
 
 const performNextStep = () => {
-  const videoEls = document.querySelectorAll('video')
-
-  for (const videoEl of videoEls) {
+  for (const videoEl of shownVideos()) {
     if (videoEl && videoEl.currentTime == 0 && videoEl.paused) {
       videoEl.play()
       return
@@ -421,16 +424,14 @@ const cancelAdvance = () => {
 
 // paused partway counts too: whoever paused it is still watching
 const unfinishedVideo = () =>
-  [...document.querySelectorAll('video')].find(
+  shownVideos().find(
     (video) =>
       (!video.paused || video.currentTime > 0) && !video.ended && !video.loop && !video.error,
   )
 
 // a looping video never ends, so starting one would only hold the slide longer
 const unstartedVideo = () =>
-  [...document.querySelectorAll('video')].find(
-    (video) => video.currentTime == 0 && video.paused && !video.loop,
-  )
+  shownVideos().find((video) => video.currentTime == 0 && video.paused && !video.loop)
 
 const advance = () => {
   if (unfinishedVideo()) return
@@ -447,7 +448,7 @@ const advance = () => {
 
 // a single slide stays put, so nothing replays it on its own
 const replaySlide = () => {
-  for (const video of document.querySelectorAll('video')) {
+  for (const video of shownVideos()) {
     video.currentTime = 0
     if (video.autoplay) video.play().catch(() => {})
   }
