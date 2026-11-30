@@ -14,7 +14,7 @@ import {
 
 /** Ticket 006: single-row mutations keep the server authoritative. */
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "default" });
 
 let api: APIRequestContext;
 let home: DriveNode;
