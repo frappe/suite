@@ -37,7 +37,6 @@ def duplicate(source_docname: str, node: str) -> str:
 
 def version_bytes(docname: str) -> tuple[io.BytesIO, str]:
     """Return a bounded scene envelope for Drive's immutable version store."""
-    # Capture legacy scenes as-is so users can restore a valid version.
     content = frappe.get_doc(DOCTYPE, docname).content
     if isinstance(content, str):
         if len(content.encode("utf-8")) > MAX_CONTENT_BYTES:

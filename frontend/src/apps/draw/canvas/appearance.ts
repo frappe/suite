@@ -1,9 +1,7 @@
-/** Keep automatic text and shortcut labels legible against the colors Draw renders. */
 import { paletteColor } from './palette'
 
 const defaultInk = 'var(--draw-ink, var(--ink-gray-9))'
 const themeInks = ['var(--ink-base)', 'var(--ink-gray-9)'] as const
-// The theme cache only holds Draw's dark palette and the two ink tokens.
 const darkLuminances = new Map<string, number>()
 let colorSample: CanvasRenderingContext2D | null | undefined
 
@@ -62,7 +60,6 @@ function sampleLuminance(color: string): number | undefined {
   }
   if (!colorSample) return undefined
 
-  // Let the browser convert OKLCH tokens and relative colors to displayable sRGB.
   colorSample.clearRect(0, 0, 1, 1)
   colorSample.fillStyle = color
   colorSample.fillRect(0, 0, 1, 1)

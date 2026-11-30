@@ -104,7 +104,6 @@ class TestDrawingDocuments(IntegrationTestCase):
         with storage_v2():
             draw.save_drawing(self.node, EDITED_SCENE, self.body["modified"])
             valid_version = drive.list_versions(self.node)["rows"][0]["seq"]
-            # Represent a scene stored before Draw validated editor metadata.
             frappe.db.set_value("Drawing", self.body["name"], "content", json.dumps(legacy_scene))
             legacy_version = node_version_restore(self.node, valid_version)
             self.assertIsNotNone(legacy_version)

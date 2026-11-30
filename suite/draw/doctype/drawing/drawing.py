@@ -66,7 +66,6 @@ def _valid_optional_fields(shape: dict, is_line: bool) -> bool:
     opacity = shape.get("opacity", 1)
     return (
         (stroke is None or isinstance(stroke, str))
-        # The editor counts link length in UTF-16 code units.
         and len(shape.get("link", "").encode("utf-16-le")) <= 4096
         and _positive_number(shape.get("strokeWidth", 1))
         and shape.get("strokeStyle", "solid") in ("solid", "dashed", "dotted")

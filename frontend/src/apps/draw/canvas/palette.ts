@@ -18,7 +18,6 @@ const families: [name: string, base: string, ...shades: string[]][] = [
 
 export const DRAW_PALETTE = families.map(([name, base, ...shades]) => ({ name, base, shades }))
 
-// These families do not have corresponding surface tokens.
 const customFamilies = new Set(['Lime', 'Brown', 'Rose'])
 const surfaceSteps = [2, 4, 6, 8, 10]
 
