@@ -126,7 +126,6 @@ describe('feedback', () => {
   })
 
   describe('failureText', () => {
-    // Real failures from the real transport, so what the server sends decides the text.
     const failWith = (fetch: typeof globalThis.fetch) =>
       createTransport({ fetch })
         .request(PROBE, {})

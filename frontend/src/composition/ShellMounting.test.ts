@@ -71,8 +71,6 @@ describe.each([1280, 390])('shell mount seam at %ipx', (width) => {
     )
     expect(content.querySelector('[data-self-scroll]')?.className).toContain('overflow-auto')
 
-    // An open document is an ordinary in-shell route that owns its scrolling
-    // and draws no sidebar. It gets the same content box, full size.
     const documentPane = mount(
       defineComponent({
         setup: () => () =>

@@ -10,10 +10,8 @@ from frappe.query_builder import Table
 from suite.content import updates
 from suite.content.tables import table
 
-# ContentJSON, ContentBinary and ContentDoc: no collab app writes them
 REFUSED_KINDS = {2, 3, 9}
 SKIP_KIND = 10
-# What an open root's direct key may be. Frozen: a wider rule would let older rows gain keys
 OPEN_KEY = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 
 
@@ -78,7 +76,6 @@ class EditorSchema:
 @dataclass
 class Row:
     update: updates.Update
-    # The writer's clocks the row adds, `[clock_from, clock_to)`; equal for a delete-only row
     clock_from: int
     clock_to: int
 
@@ -133,7 +130,6 @@ def check_closed(app: str, doc_id: str, row: Row, client_id: int, start_clocks: 
 
 def require_known_refs(struct: updates.Struct, known_clocks: dict[int, int]) -> None:
     """Refuse `struct` when it follows a clock that isn't known yet."""
-    # A struct can only follow what is committed or earlier in the row, never itself or a later struct
     for dependency in struct.refs():
         if dependency[1] >= known_clocks.get(dependency[0], 0):
             raise Unclosed("missing_dep", client=dependency[0], clock=dependency[1])

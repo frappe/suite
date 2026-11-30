@@ -1,7 +1,3 @@
-<!--
-  One tab's body, loaded on the tab's first open. Until the chunk arrives, a
-  loading state fills the same box, so nothing moves when the body shows.
--->
 <template>
   <component :is="body" />
 </template>
@@ -42,8 +38,6 @@ const Failed = defineComponent({
     ),
 })
 
-// One async component per tab for the whole session: a second open reuses
-// the loaded chunk and shows no loading state. A list loads its tabs' chunks early (tabBodies).
 const bodies = new Map<string, Component>()
 
 function bodyOf(tab: SettingsTab): Component {

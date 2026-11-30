@@ -16,8 +16,6 @@ def after_insert(doc, method: str | None = None) -> None:
 
 
 def before_insert(doc, method: str | None = None) -> None:
-    # Frappe starts every account on Light. Suite follows the person's system instead, and setup
-    # does not ask: the theme can be changed any time in Settings.
     if doc.desk_theme in (None, "", "Light"):
         doc.desk_theme = "Automatic"
 

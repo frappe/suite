@@ -42,7 +42,6 @@ def body_row(app: str, node: str, *, lock: bool = False) -> frappe._dict | None:
     try:
         row.body = base64.b64decode(row.body or "", validate=True)
     except ValueError:
-        # Answered as a body no stamp matches
         row.body = b""
 
     return row

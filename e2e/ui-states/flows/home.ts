@@ -23,13 +23,6 @@ type Event =
 	| { type: "HIDE_FAILS" }
 	| { type: "ADD_PHOTO" };
 
-/**
- * Home, in `HomePage.vue` and `GetStarted.vue`. Every panel picks its look from
- * its query alone: `status` plus whether rows are cached (skeleton, failed,
- * empty, rows, rows with a refresh banner). Get started stays out of the page
- * until each query it uses has loaded, and its `hidden` ref starts from the
- * session and flips before the save.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "home",
 	initial: "adminHome",
@@ -125,12 +118,7 @@ async function openTask(scene: BaseScene, title: string): Promise<void> {
 	await expect(scene.dialog(title)).toBeVisible();
 }
 
-/**
- * Upcoming keeps its last events in session storage and shows them at once on
- * a reload, so a first load is a reload with that copy gone.
- */
 async function reloadWithoutCache(scene: BaseScene): Promise<void> {
-	// Cleared on every load of this page, before the app reads it.
 	await scene.page.addInitScript(() => sessionStorage.removeItem("suite-calendar-upcoming-v1"));
 	await scene.page.reload();
 }
@@ -170,7 +158,6 @@ export const home = defineFlow<Event, BaseScene>({
 			await expect(scene.page.getByTestId("upcoming-error")).toBeVisible({ timeout: 20_000 });
 		},
 		async REFRESH_FAILS(scene) {
-			// A read is fetched again on return only once it is 30 seconds old (`staleTime` in reads.ts).
 			await scene.page.waitForTimeout(31_000);
 			await (await scene.hold(RECENTS)).abort(500);
 			await (await scene.hold(UPCOMING)).abort(500);

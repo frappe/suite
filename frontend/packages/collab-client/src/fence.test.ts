@@ -17,7 +17,6 @@ function type(room: CollabRoom, word: string) {
 describe('collab room restore fence', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  // Before the pull a live tab spreads after any notice could run
   const HEARD_MS = 10
 
   it('a live tab stops editing the moment a restore begins and edits again once it lands', async () => {

@@ -5,13 +5,6 @@ const PYTHON = `${BENCH}/env/bin/python`;
 const SITES = `${BENCH}/sites`;
 const SITE = process.env.BENCH_SITE ?? "slides.localhost";
 
-/**
- * Notification fixtures, written straight to the site.
- *
- * Nothing creates a Drive Notification over HTTP yet: sharing is ticket 008.
- * The bell journey therefore seeds real rows through the bench interpreter,
- * reads them back, and removes them again.
- */
 const PROGRAM = `
 import json, sys
 import frappe
@@ -90,7 +83,6 @@ function call(action: string, payload: string): string {
 	return line.slice("RESULT ".length).trim();
 }
 
-/** Seed two unread notifications that point at one existing node. */
 export function seedNotifications(node: string): string[] {
 	// SAFETY: PROGRAM in this module emits the RESULT JSON projection for this exact action; call rejects missing RESULT output.
 	return JSON.parse(call("seed", node)) as string[];
@@ -105,13 +97,11 @@ export function dropNotifications(names: string[]): void {
 	call("drop", JSON.stringify(names));
 }
 
-/** The account's unread rows before a journey seeds its own. */
 export function unreadNotificationNames(): string[] {
 	// SAFETY: PROGRAM in this module emits the RESULT JSON projection for this exact action; call rejects missing RESULT output.
 	return JSON.parse(call("unread", "")) as string[];
 }
 
-/** Put the account's own unread rows back the way the journey found them. */
 export function restoreUnread(names: string[]): void {
 	call("restore", JSON.stringify(names));
 }

@@ -2,8 +2,6 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 
 import { adminApi, createFolder, getNode, purge, roots, runTag, type DriveNode } from "../../helpers/drive";
 
-/** Ticket 006: selection, the two-action bulk bar and mixed batch outcomes. */
-
 test.describe.configure({ mode: "serial" });
 
 let api: APIRequestContext;
@@ -61,8 +59,6 @@ test("Ctrl-click enters selection and the bulk bar carries two actions", async (
 	await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
 });
 
-// frappe-ui's ListRow answers the click itself while the list is selectable,
-// so FilesListing takes shift-clicks in the capture phase (fixed here).
 test("Shift-click takes the loaded visible range", async ({ page }) => {
 	await page.goto(`/drive/f/${home.name}?view=list&sort=title&dir=asc`);
 	const listRows = page.locator("[data-node]");
@@ -94,8 +90,6 @@ test("changing the destination clears the selection", async ({ page }) => {
 });
 
 test("a mixed bulk move reports both halves and keeps the failures selected", async ({ page }) => {
-	// row-a already exists inside the destination, so moving it must conflict
-	// while row-b moves cleanly.
 	const clash = await createFolder(api, destination.name, "row-a");
 
 	await page.goto(`/drive/f/${home.name}?view=list&sort=title&dir=asc`);
@@ -111,7 +105,6 @@ test("a mixed bulk move reports both halves and keeps the failures selected", as
 	await dialog.getByRole("button", { name: destination.title }).click();
 	await dialog.getByRole("button", { name: "Move here", exact: true }).click();
 
-	// One failure names the item and says why, with no Details.
 	await expect(page.getByText("“row-a” could not be moved")).toBeVisible();
 	await expect(page.getByText("That name is taken in this folder.")).toBeVisible();
 	await expect(page.getByText("1 selected")).toBeVisible();
@@ -134,7 +127,6 @@ test("a clean bulk move to trash empties the selection", async ({ page }) => {
 		.getByRole("dialog", { name: "Move 2 items to trash?" })
 		.getByRole("button", { name: "Move to trash" })
 		.click();
-	// Success is a toast; the outcome alert shows only when some items failed.
 	await expect(page.getByText("Moved 2 items to Trash")).toBeVisible();
 	await expect(page.getByText(/moved to trash · \d+ failed/)).toHaveCount(0);
 	await expect(page.getByText("selected")).toHaveCount(0);

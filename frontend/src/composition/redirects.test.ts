@@ -6,10 +6,6 @@ import { redirectOldPath } from './redirects'
 
 const Page = defineComponent({ setup: () => () => h('div') })
 
-/**
- * A router with a catch-all page and the redirect guard. It starts on `/home`
- * unless `firstLoad` is set, so each case is a click inside the app.
- */
 async function openPath(path: string, { firstLoad = false } = {}) {
   const loads: string[] = []
   const router = createRouter({

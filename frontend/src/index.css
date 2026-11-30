@@ -1,7 +1,3 @@
-/* frappe-ui/style.css already provides @tailwind base/components/utilities + Inter.
-   Suite design tokens (bg-surface-*, text-ink-*, border-outline-*) are frappe-ui
-   CSS-layer classes — use them in markup,
-   NOT via @apply (they are not registered Tailwind color utilities). */
 @import 'frappe-ui/style.css';
 
 html,
@@ -10,13 +6,11 @@ body,
   height: 100%;
 }
 
-/* setupTheme adds this for one frame so a theme switch doesn't animate. */
 html.theme-switching,
 html.theme-switching * {
   transition: none !important;
 }
 
-/* Lets the UA theme scrollbars, form controls and canvas backgrounds. */
 :root[data-theme='light'] {
   color-scheme: light;
 }
@@ -29,20 +23,11 @@ html.theme-switching * {
   scrollbar-width: thin;
 }
 
-/* The page behind every area follows the theme. It shows in the phone's safe-area
-   strips, in iOS rubber-band overscroll, and through translucent bars. */
 body {
   margin: 0;
   background-color: var(--surface-base);
 }
 
-/* The Cursor preference (platform/cursor). Normal, the default, shows the
-   arrow on controls and in-app links, and the hand only on external links.
-   Pointer (`data-cursor='pointer'`) keeps each component's own cursor.
-
-   These two rules undo the hand that the browser gives links and that
-   Tailwind's preflight gives buttons. They sit in the base layer, so a cursor
-   utility on the element, such as `cursor-not-allowed`, still wins. */
 @layer base {
   :where(:root:not([data-cursor='pointer'])) :where(a[href]),
   :where(:root:not([data-cursor='pointer'])) button,
@@ -51,26 +36,15 @@ body {
   }
 }
 
-/* After the utilities, so it overrides `cursor-pointer` but not a variant
-   such as `disabled:cursor-not-allowed`. */
 :where(:root:not([data-cursor='pointer'])) .cursor-pointer {
   cursor: default;
 }
 
-/* A link is external when its href is an absolute URL: it names a scheme
-   (http, https, mailto, tel) or starts with `//`. In-app links are paths, so
-   they keep the arrow, even with `target="_blank"`. */
 :where(:root:not([data-cursor='pointer']))
   :is(a[href^='http:'], a[href^='https:'], a[href^='//'], a[href^='mailto:'], a[href^='tel:']) {
   cursor: pointer;
 }
 
-/* A control smaller than a fingertip still takes one. On a touch screen its hit area grows to at
-   least 44px square around it (Apple's HIG; WCAG 2.5.5), and it looks as it did. Neighbours set
-   closer than 44px, centre to centre, overlap by the difference, and the later one, drawn on top,
-   takes a tap there, even on the edge of the earlier one's own box. So in a row of controls every
-   one takes the class, or its neighbours' areas cover it. A control positioned already keeps its
-   own position. */
 @media (pointer: coarse) {
   .touch-target:where(:not(.absolute, .fixed, .sticky)) {
     position: relative;
@@ -86,12 +60,6 @@ body {
   }
 }
 
-/* A row in a list of rows, such as the sidebar's folders, sits closer than 44px to the next one, so
-   an area grown over its neighbours would take their taps. Its link or button takes the hit area
-   beneath the boxes around it instead: a tap on a row, or on the list between rows, goes where it
-   did, and the area takes only taps past the ends of the list. So the first and last rows reach
-   out, and the rows between keep their own box. The list must be `isolate`, or the area sinks
-   beneath the page around it and takes nothing. */
 @media (pointer: coarse) {
   .touch-target-row > :is(a, button) {
     position: relative;
@@ -107,18 +75,10 @@ body {
   }
 }
 
-/* A tooltip's text keeps the line breaks it is given. The rail's Mail item puts each account with
-   unread mail on a line of its own. `bubble` is the hook frappe-ui offers for styling its tooltips;
-   text without a line break looks as it did. */
 [data-slot='bubble'] {
   white-space: pre-line;
 }
 
-/* frappe-ui's toast centres its icon on the whole message, so a two-line message
-   leaves the icon between its lines. The icon and message start at the top
-   instead, so the icon sits on the first line. The margin centres one text line
-   within the height of the h-7 action button, so a one-line message lines up with
-   the button. */
 [data-sonner-toast] > [data-icon],
 [data-sonner-toast] > [data-content] {
   @apply text-p-base;
@@ -132,24 +92,14 @@ body {
   height: 1lh;
 }
 
-/* frappe-ui's off switch puts a thumb the colour of the page on a dark track, which is
-   about 1.8:1 in dark mode. A light thumb reads as a control. */
 :root[data-theme='dark'] [role='switch'][data-state='unchecked'] > span {
   background-color: var(--ink-gray-7);
 }
 
-/* frappe-ui's settings row makes its title a label as wide as the row, so the empty space
-   after the words lit up the row's switch and toggled it on a click. The label ends with
-   its words. */
 .min-w-0.flex-1 > label[for].text-base-medium.block {
   width: fit-content;
 }
 
-/* A phone's page pushed over the one it came from, and popped off it (platform/page-slide):
-   the new page slides in from the right while the old one gives way a little to the left, and
-   back the other way. Each image is drawn as it is, not blended, since both are opaque. Whatever
-   carries its own view-transition-name (the tab bar) stays where it is. */
-/* The curve every phone page push moves on: a thread opening (ThreadPane) and a category (below). */
 :root {
   --page-slide-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -194,10 +144,6 @@ html[data-page-slide='back']::view-transition-new(root) {
   }
 }
 
-/* One size for every sheet's title. frappe-ui sets it at 20px semibold, but Mail's own h2 rule
-   brought the sheets inside Mail down to 16px medium, so a sheet opened outside Mail (Mail's
-   Settings pages, Calendar) had a bigger title than one opened inside it. The title is the h2 in
-   the sheet's grab handle, its first child. */
 .bottom-sheet-content > :first-child > h2 {
   @apply text-lg-medium;
 }

@@ -33,7 +33,6 @@ def list_users() -> list[dict]:
     )
     lifecycle_by_user = account_state.read_all()
     for row in rows:
-        # Rows written without User.validate have no full name; publish the id, as Drive's Person does.
         row["full_name"] = row["full_name"] or row["name"]
         row["is_admin"] = row["name"] in admins
         row["enabled"] = bool(row["enabled"])
@@ -49,7 +48,6 @@ def guard_user_change(user: str, *, is_admin: bool | None = None, enabled: bool 
     caller = require_admin()
     if user in ("Administrator", "Guest"):
         frappe.throw(_("Recovery accounts cannot be changed here"), frappe.PermissionError)
-    # Lock in one order before counting: concurrent admins cannot both remove the last one.
     rows = frappe.db.sql(
         "SELECT name, enabled FROM `tabUser` WHERE name NOT IN ('Administrator', 'Guest') ORDER BY name FOR UPDATE",
         as_dict=True,
@@ -59,8 +57,6 @@ def guard_user_change(user: str, *, is_admin: bool | None = None, enabled: bool 
         frappe.throw(_("User does not exist"), frappe.DoesNotExistError)
     if enabled is False and user == caller:
         frappe.throw(_("You cannot disable your own account"), frappe.ValidationError)
-    # A previous read in this request may have established an older InnoDB
-    # snapshot. Count current roles, not that snapshot, after acquiring User locks.
     admins = {row[0] for row in frappe.db.sql(ADMIN_ROLES_SQL)}
     removing = is_admin is False or enabled is False
     active = {row.name for row in rows if row.enabled and row.name in admins and row.name != "Administrator"}
@@ -86,8 +82,6 @@ def update_user(
             doc.set("roles", [row for row in doc.roles if row.role != "Suite Admin"])
     if enabled is not None:
         doc.enabled = int(enabled)
-    # The business workflow above authorizes this exact change; ordinary users cannot
-    # obtain generic User write permission through the dashboard.
     doc.save(ignore_permissions=True)
     from suite.api.account import forget_logged_in_users
 
@@ -96,7 +90,5 @@ def update_user(
 
     record("users.update", user, "completed")
     if user == frappe.session.user and is_admin is False:
-        # A permitted self-demotion ends dashboard access. Do not perform a
-        # newly unauthorized read that would roll back the completed change.
         return []
     return list_users()

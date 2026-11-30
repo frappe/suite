@@ -1,10 +1,5 @@
-<!--
-  The top line of a page inside a row dialog, such as one signature out of the list: an arrow back
-  to the list, then the page's title.
--->
 <template>
   <div class="flex items-center gap-2">
-    <!-- Pulled out by its own padding, so the arrow starts on the line the fields start on -->
     <Button
       variant="ghost"
       icon="lucide-arrow-left"
@@ -21,7 +16,6 @@ import { Button } from 'frappe-ui'
 
 defineProps<{
   title: string
-  /** The arrow's name, such as "Back to signatures". */
   label: string
 }>()
 const emit = defineEmits<{ back: [] }>()

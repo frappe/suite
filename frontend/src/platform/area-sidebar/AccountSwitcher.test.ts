@@ -3,7 +3,6 @@ import { createApp, h } from 'vue'
 
 import AccountSwitcher from './AccountSwitcher.vue'
 
-// Unit tests alias frappe-ui to a stub. The button is its label and what it leads with.
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   const wrap = (attrs: Record<string, string> = {}) =>
@@ -51,14 +50,11 @@ function mount(props: InstanceType<typeof AccountSwitcher>['$props']) {
   return {
     root,
     label: () => button().dataset.button,
-    // The account whose avatar the button shows; none while it shows the every-account mark.
     avatar: () => button().querySelector<HTMLElement>('[data-avatar]')?.dataset.avatar,
   }
 }
 
 describe('AccountSwitcher', () => {
-  // Calendar names the reader's own account by the reader, not by its address. The avatar stays
-  // the account's, so it is the one its row in the menu shows.
   it("shows the account's avatar whatever the app calls the account", () => {
     const view = mount({ accounts, activeId: 'one', label: 'Reader Name' })
     expect(view.label()).toBe('Reader Name')
@@ -78,9 +74,6 @@ describe('AccountSwitcher', () => {
     expect(fixed.root.querySelector('[data-menu]')).toBeNull()
   })
 
-  // jsdom lays nothing out, so it can't hit-test a tap. What it can see is that the row asks for
-  // the hit area that grows only where no other row is (touch-target-row, in index.css), inside
-  // a section isolated so that area can take taps.
   it('takes the touch hit area that yields to the rows below it', () => {
     const view = mount({ accounts, activeId: 'one', label: 'one@example.com' })
     const button = view.root.querySelector<HTMLElement>('[data-button]')!

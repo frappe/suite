@@ -49,7 +49,6 @@ const boundaryDebtGroups = [
   },
 ]
 
-// Exact entries only. Each group names its owner and removal condition.
 const moduleGraphDebtGroups = [
   {
     owner: 'Calendar frontend owner',
@@ -240,8 +239,6 @@ const unstableFrappeUIDebtGroups = [
   },
   {
     owner: 'People frontend owner',
-    // Moved from Mail with the contact pages. frappe-ui's ListView family stays
-    // experimental until `frappe-ui/list` reaches parity.
     removal: 'Remove each entry when the owner migrates it to a stable frappe-ui export.',
     entries: [
       'people/components/Modals/AddAddressBookContactsModal.vue|frappe-ui/experimental',
@@ -277,15 +274,7 @@ const unstableFrappeUIDebtGroups = [
   },
 ]
 
-// Legacy Drive calls (ticket 017, Drive §11.7). The legacy Drive UI and its
-// `suite.drive.api` methods are deleted; this scan keeps any call from coming
-// back. The baseline is empty and only ever shrinks: an entry would be
-// `<file>|<dotted name>`. Test files send no request and are not scanned.
 const legacyCallDebtGroups = []
-// A plain substring scan over the whole source text, comments included, so a
-// template string such as `suite.drive.api.${name}` is caught too. The dotted
-// name that follows, when there is one, makes the baseline key readable. A name
-// split across a concatenation ('suite.drive.' + 'api') is out of scope.
 const LEGACY_CALL = /suite\.drive\.api(?:\.[A-Za-z_]\w*)*/g
 
 function buildBaseline(groups, label) {
@@ -495,7 +484,6 @@ function scan() {
 
 const isTestFile = (relative) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(relative)
 
-/** Legacy calls in one file. `relative` is under `src`, or `suite/public/js/...` for Desk code. */
 function legacyCallsInSource(relative, source) {
   if (isTestFile(relative)) return []
   const found = []

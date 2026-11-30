@@ -81,7 +81,6 @@ class TestSpamScanWithoutMailAccount(UnitTestCase):
 
 class TestSuspendedSite(SuiteCloudTestCase):
     def setUp(self):
-        # Logging in commits, which would keep the Suite Cloud settings past the test's rollback
         self.enterContext(patch.object(frappe.db, "commit"))
         super().setUp()
         frappe.cache.delete_value("suite:provider_suspended")
@@ -117,7 +116,6 @@ class TestUnreadableSecret(IntegrationTestCase):
     PASSWORD = "a-strong-password-9"
 
     def setUp(self):
-        # Logging in commits, which would keep the changes past the test's rollback
         self.enterContext(patch.object(frappe.db, "commit"))
         super().setUp()
         frappe.db.savepoint("unreadable_secret_test")

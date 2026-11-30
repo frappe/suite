@@ -8,13 +8,11 @@ const passthrough = (tag = 'div') =>
     },
   })
 
-/** The Mod combos' registry. Letter shortcuts go through Suite's own listener. */
 export const useKeyboardShortcut = () => {}
 
 export const Button = passthrough('button')
 export const Dropdown = passthrough()
 export const toast = { error: (message: string) => console.error(message) }
-/** The trigger alone: the bubble is frappe-ui's to draw. */
 export const Tooltip = defineComponent({
   setup:
     (_props, { slots }) =>
@@ -80,5 +78,4 @@ export const debounce = <T extends (...args: never[]) => void>(fn: T, wait: numb
     timer = setTimeout(() => fn(...args), wait)
   }
 }
-// No app shell is mounted here, so there is no shell scroll region.
 export const shellScrollContainer = computed<HTMLElement | null>(() => null)

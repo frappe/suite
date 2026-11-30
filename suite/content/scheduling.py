@@ -188,7 +188,6 @@ def sweep(
 
 def enqueue(method: str, job_id: str, *, timeout: int = TIMEOUT, **kwargs: object) -> None:
     """Queue a collaboration job, once per `job_id`, on the compaction queue where the bench has one."""
-    # Frappe's own dedupe logs an error each time it skips, so a job already waiting or running returns here
     if is_job_enqueued(job_id):
         return
 
@@ -211,7 +210,6 @@ def request_job(method: str, job_id: str, failed_title: str, app: str, doc_id: s
     try:
         enqueue(method, job_id, app=app, doc_id=doc_id)
     except Exception:
-        # A request is only a hint, so the call that made it carries on and this process rests a while
         paused_until = time.monotonic() + QUEUE_PAUSE.total_seconds()
         traceback = frappe.get_traceback()
         frappe.log_error(

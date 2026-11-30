@@ -30,7 +30,6 @@ def acquire_lock(
     lock_key = frappe.cache.make_key(f"lock:{lockname}")
 
     if acquire_timeout == 0:
-        # nosemgrep: frappe-semgrep-rules.rules.frappe-cache-breaks-multitenancy
         if frappe.cache.set(lock_key, identifier, ex=lock_timeout, nx=True):
             return identifier
         else:
@@ -38,7 +37,6 @@ def acquire_lock(
 
     end = time.time() + acquire_timeout
     while time.time() < end:
-        # nosemgrep: frappe-semgrep-rules.rules.frappe-cache-breaks-multitenancy
         if frappe.cache.set(lock_key, identifier, ex=lock_timeout, nx=True):
             return identifier
         time.sleep(0.001)

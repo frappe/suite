@@ -3,8 +3,6 @@
     <div class="h-13 py-auto flex shrink-0 items-center justify-between border-b px-4">
       <h2>{{ title }}</h2>
       <slot name="actions">
-        <!-- Default action renders only when the parent listens for @action,
-				     so read-only cards get a plain header with no extra markup. -->
         <Button
           v-if="hasActionListener"
           variant="ghost"

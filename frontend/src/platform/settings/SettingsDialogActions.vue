@@ -1,9 +1,3 @@
-<!--
-  Moves its content to the bottom of the `<SettingsDialogRow>` dialog it renders in, so a part's
-  own buttons are the dialog's actions. With `bar`, a button for the whole page, such as adding to
-  a list, goes by the title instead: in the dialog's header, or the bar of the part's page on a
-  phone. Outside a row dialog the content stays where it is.
--->
 <template>
   <Teleport :to="target" :disabled="isInPlace">
     <slot />

@@ -13,8 +13,6 @@
   <p v-else-if="!shown.length" class="h-[20vh] py-8 text-center text-sm text-ink-gray-5">
     {{ __('No shortcuts match your search.') }}
   </p>
-  <!-- Columns, not a grid: a short group sits under the one before it
-       instead of leaving a row of empty cells beside it. -->
   <div v-else class="max-h-[70vh] columns-1 gap-x-10 overflow-y-auto pr-1 md:columns-2">
     <section v-for="group in shown" :key="group.name" class="mb-8 break-inside-avoid space-y-1">
       <h3 class="mb-3 text-base-medium text-ink-gray-8">{{ group.name }}</h3>
@@ -55,24 +53,14 @@ import { translate as __ } from '@/platform/translation'
 import { comboKeycaps, isMacPlatform, letterKeycap, type KeyStroke } from './keycaps'
 import { liveKeySequences } from './keySequences'
 
-/**
- * Every shortcut on the page, from frappe-ui's registry and from the key
- * sequences, in two packed columns with one search over both. frappe-ui files a
- * shortcut registered without a group, such as its Settings dialog's toggle,
- * under "General"; Suite lists those with its own under "Suite". Mounted fresh
- * each time the dialog opens, so the search starts empty.
- */
 const SUITE_GROUP = 'Suite'
 const FRAPPE_UI_DEFAULT_GROUP = 'General'
-/** frappe-ui's own threshold: a short list is read, not searched. */
 const SEARCH_THRESHOLD = 20
 
-/** Strokes pressed one after the other: `[⌘ K]`, or `[G] then [H]`. */
 type KeySequence = readonly KeyStroke[]
 
 interface ShortcutRow {
   description: string
-  /** Equivalent ways to press it. */
   sequences: readonly KeySequence[]
 }
 
@@ -108,7 +96,6 @@ const searchable = computed(
   () => groups.value.reduce((total, group) => total + group.rows.length, 0) > SEARCH_THRESHOLD,
 )
 
-/** A group whose name matches keeps every row; otherwise a row matches on its label or its keys. */
 const shown = computed<ListedGroup[]>(() => {
   const wanted = query.value.trim().toLowerCase()
   if (!searchable.value || !wanted) return groups.value

@@ -13,7 +13,6 @@ import {
 } from './test-support'
 import type { CollabRoom } from './types'
 
-// The update another tab's restore sends: the document as the server holds it, made `version`
 function restoreTo(server: FakeServer, version: string) {
   const doc = new yjs.Doc()
   yjs.applyUpdate(doc, yjs.mergeUpdates(server.rows.map((row) => row.bytes)))
@@ -56,7 +55,6 @@ describe('work from before a restore', () => {
     await vi.advanceTimersByTimeAsync(200)
     vi.spyOn(Math, 'random').mockReturnValue(0.99)
     server.landRestore(restoreTo(server, 'old'))
-    // Before the pull a notice spreads, and before the paused push is tried again
     await vi.advanceTimersByTimeAsync(10)
     await idle()
 
@@ -184,7 +182,6 @@ describe('work from before a restore', () => {
   })
 })
 
-// The edit that makes the room's document `version`
 function becomes(room: CollabRoom, version: string) {
   return () => {
     const body = room.doc.getText('t')
@@ -353,7 +350,6 @@ describe("this tab's restore", () => {
   })
 })
 
-// Long enough, in a room this small, for the pull a control message sets off
 const PULL_SPREAD_MS = 2_000
 
 describe("another tab's restore", () => {

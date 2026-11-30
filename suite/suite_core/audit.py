@@ -14,5 +14,4 @@ def record(action: str, target: str | None, outcome: str) -> None:
             }
         )
     except Exception:
-        # Logging failure must not undo an external credential revocation.
         pass

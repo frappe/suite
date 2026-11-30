@@ -127,7 +127,6 @@
         </ListRow>
       </ListRows>
       <ListRows v-else v-slot="{ item: user }" :items="filtered" row-key="name">
-        <!-- Phones stack the address under the name; a setup note under the status needs room too. -->
         <ListRow
           :value="user.name"
           :class="setupNote(user) ? '[--_list-row-height:auto] py-2' : undefined"
@@ -145,7 +144,6 @@
                   />
                 </Tooltip>
               </div>
-              <!-- On a phone the address sits under the name; on desktop it has its own column. -->
               <p class="truncate text-p-sm text-ink-gray-5 sm:hidden">
                 {{ user.account || user.email }}
               </p>
@@ -608,9 +606,7 @@ const loading = computed(
 )
 const SKELETON_ROWS = Array.from({ length: 8 }, (_, index) => ({ name: `skeleton-${index}` }))
 const storage = useQuery(api.suite.storage.get)
-// Every user change runs inside a dialog that shows its own error, so none of them also toasts.
 const change = useMutation(api.suite.users.update, { silent: true })
-// `lead` starts the filter row, e.g. the Users / Invitations switch.
 defineSlots<{ lead?: () => unknown }>()
 const search = ref('')
 const roleFilter = ref('all')
@@ -645,7 +641,6 @@ async function runLifecycle() {
     : [...selectedUsers.value]
   const enabled = lifecycleEnabled.value
   lifecyclePending.value = true
-  // One change per user, so one refusal (the last Admin, your own account) keeps the others.
   try {
     for (const user of targets) {
       let result: LifecycleResult
@@ -687,7 +682,6 @@ function setupNote(user: User): string | undefined {
   return user.setup_status
 }
 
-// — invite —
 const inviting = ref(false)
 const inviteStep = useTemplateRef<InstanceType<typeof InviteStep>>('inviteStep')
 function onInvitesSent(summary: string) {
@@ -695,7 +689,6 @@ function onInvitesSent(summary: string) {
   toast.success(summary)
 }
 
-// — profile —
 const editingProfile = ref('')
 const profileName = ref('')
 const profileOpen = computed({
@@ -709,7 +702,6 @@ async function saveProfile() {
   editingProfile.value = ''
 }
 
-// — temporary credentials —
 const credential = ref('')
 const replacePassword = useMutation(api.suite.users.replaceTemporaryPassword, { silent: true })
 const credentialOpen = computed({
@@ -727,7 +719,6 @@ async function replaceCredential(user: string) {
   credential.value = result.temporary_password
 }
 
-// — Mail account recreation —
 const recreatingUser = ref('')
 const recreatedAddress = ref('')
 const retryingSetup = ref(false)
@@ -775,9 +766,7 @@ async function deleteAccount() {
   if (result.success) deletingUser.value = undefined
 }
 
-// — retained Drive transfer —
 const transferUser = ref('')
-/** A person's email, or `drive:` and a shared Drive's id. */
 const transferTarget = ref<string | null>(null)
 const sharedDrives = useQuery(api.suite.admin.sharedDrives.list, () =>
   transferUser.value ? {} : false,
@@ -810,7 +799,6 @@ const transferPreview = ref<OutputOf<typeof api.suite.users.previewTransfer>>()
 const transferResults = ref<OutputOf<typeof api.suite.users.transferDrive>>()
 const transfer = useMutation(api.suite.users.transferDrive)
 const previewPending = ref(false)
-/** Where the last batch went, kept after the preview clears so the result can name it. */
 const movedTo = ref('')
 const previewError = ref('')
 const transferOpen = computed({
@@ -847,7 +835,6 @@ watch(
 
 const bytes = formatStorage
 
-/** How many top-level items one transfer request moves (`transfer_user_drive`). */
 const TRANSFER_BATCH = 50
 const me = computed(() => useSession().user.value?.id)
 function personName(email: string) {
@@ -962,14 +949,12 @@ function userActions(user: User) {
     {
       label: user.is_admin ? __('Demote to member') : __('Make Admin'),
       icon: 'lucide-shield',
-      // The last active Admin cannot step down; a disabled user is made Admin after reactivation.
       condition: () => (user.is_admin || !!user.enabled) && !lastAdmin(user),
       onClick: () => confirmUserChange(user, 'role'),
     },
     {
       label: user.enabled ? __('Disable user') : __('Reactivate user'),
       icon: user.enabled ? 'lucide-circle-off' : 'lucide-circle-play',
-      // No one can disable their own account.
       condition: () => user.name !== me.value,
       theme: user.enabled ? ('red' as const) : ('gray' as const),
       onClick: () => confirmUserChange(user, 'enabled'),

@@ -2,8 +2,6 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 
 import { adminApi } from "../../helpers/drive";
 
-/** Ticket 002: the theme is a platform concern and persists to User.desk_theme. */
-
 async function readDeskTheme(api: APIRequestContext): Promise<string> {
 	const response = await api.post("/api/v2/method/frappe.client.get_value", {
 		data: { doctype: "User", fieldname: "desk_theme", filters: "Administrator" },

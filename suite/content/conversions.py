@@ -38,13 +38,9 @@ from suite.content.db import changed_rows, insert_into
 from suite.content.editors import CheckedBody, Conversion, OldBody, spec_of
 from suite.content.tables import table
 
-# How many runs fail on a body under one converter version before it is recorded `crashed`
 FAILURES = 3
-# How many times a row that changes under the converter is read again before the next run takes it
 ATTEMPTS = 3
-# An attempt this old with no outcome is one whose worker died on it, past the job's 1500 s timeout
 STALE_ATTEMPT = timedelta(seconds=1500)
-# Child failures that can clear up by themselves, so they count as failures rather than end the attempt
 PASSING = frozenset({"child_timeout", "child_crash"})
 CHANGED = "changed"
 LOGGED = "logged"
@@ -145,7 +141,6 @@ def convert_node(app: str, node: str, *, opened: bool = False) -> bool:
 
     `opened` is for a document someone opened, which converts while the app's conversion is paused.
     """
-    # Locks the app row before read_old's document row; run_converter's or mark_checked's commit releases it
     if not convert.may_convert(app, lock=True, opened=opened):
         return False
 
@@ -191,7 +186,6 @@ def convert_document(app: str, node: str, *, opened: bool = False) -> str | None
         if outcome != CHANGED:
             return outcome
 
-        # drop_attempt's commit let go of the app row, so an off-save may have landed since
         if not convert.may_convert(app, lock=True, opened=opened):
             return None
 
@@ -206,7 +200,7 @@ def refused_outcome(
         return count_failure(app, node, fingerprint, reason)
 
     record(app, node, fingerprint, started, reason, detail)
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     live.publish_conversion(app, node, "refused")
     return reason
 
@@ -217,7 +211,7 @@ def crashed_outcome(app: str, node: str, fingerprint: str, held: frappe._dict, n
         return None
 
     record(app, node, fingerprint, held.started, "crashed")
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     live.publish_conversion(app, node, "refused")
     return "crashed"
 
@@ -264,7 +258,7 @@ def install_conversion(
     except ConversionRefused as refused:
         frappe.db.rollback()
         record(app, node, old.fingerprint, started, refused.outcome, refused.reason)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         live.publish_conversion(app, node, "refused")
         return refused.outcome
     except Exception as error:
@@ -284,7 +278,7 @@ def install_conversion(
         return outcome
 
     record(app, node, old.fingerprint, started, "converted", dropped=dropped)
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     live.publish_conversion(app, node, "converted")
     return "converted"
 
@@ -372,7 +366,6 @@ def conversion_started(app: str) -> bool:
     if conversion_table not in frappe.db.get_tables(cached=False):
         return False
 
-    # Raw SQL: qb has no LOCK IN SHARE MODE
     return bool(frappe.db.sql(f"SELECT 1 FROM `{conversion_table}` LIMIT 1 LOCK IN SHARE MODE"))
 
 
@@ -409,7 +402,7 @@ def start_attempt(app: str, node: str, fingerprint: str, started: datetime, retr
         row = {"node": node, "fingerprint": fingerprint, "converter_version": version, "started": started}
         insert_into(table(app, "conversion"), row).run()  # type: ignore[operator]  # frappe adds run() at runtime
 
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def count_failure(app: str, node: str, fingerprint: str, outcome: str) -> str | None:
@@ -430,7 +423,7 @@ def count_failure(app: str, node: str, fingerprint: str, outcome: str) -> str | 
         .where(conversion.failures >= FAILURES)
         .run()
     )
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     held = held_attempt(app, node, fingerprint)
     if held and held.outcome:
         live.publish_conversion(app, node, "refused")
@@ -448,7 +441,7 @@ def drop_attempt(app: str, node: str, fingerprint: str) -> None:
     frappe.qb.update(conversion).set(conversion.finished, now_datetime()).where(
         open_attempt(conversion, *key)
     ).run()
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def mark_checked(app: str, node: str, fingerprint: str, checked: datetime) -> None:
@@ -462,7 +455,7 @@ def mark_checked(app: str, node: str, fingerprint: str, checked: datetime) -> No
         .where(conversion.converter_version == conversion_of(app).version)
         .run()
     )
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def retry_over_quota(app: str) -> int:
@@ -474,7 +467,7 @@ def retry_over_quota(app: str) -> int:
         .where(conversion.outcome == "over_quota")
         .where(conversion.converter_version == conversion_of(app).version)
     )
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     return cleared
 
 

@@ -511,7 +511,6 @@ describe('Suite API references and shared client', () => {
     expect(JSON.parse(String(sent?.body))).not.toHaveProperty('node')
   })
 
-  /** What a read through a share link shows while a grant write refetches it. */
   async function linkReadDuringGrantWrite(): Promise<string | undefined> {
     const refetch = deferred<Response>()
     let reads = 0
@@ -670,7 +669,6 @@ describe('Suite API references and shared client', () => {
       await flush()
     }
 
-    // Clicking back out of a mail's frame gives the window focus.
     window.dispatchEvent(new Event('focus'))
     await leaveFor(5_000)
     expect(fetches()).toBe(before)

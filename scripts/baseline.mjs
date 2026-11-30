@@ -1,12 +1,3 @@
-// A shrinking count baseline, shared by lint.mjs, check-untranslated.mjs and
-// typecheck.mjs. Each check keeps a JSON object of key -> count under
-// `baselines/`; a key is a file, or `file|rule`. The check fails when a key
-// gains findings or appears without an entry, and also when a key has fewer
-// findings than its entry, so a fix must shrink the baseline in the same
-// change. `--update-baseline` rewrites the file from the current findings.
-// Owners: the product folder that contains the file. Removal: the entry goes
-// when the file is clean.
-
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
@@ -16,13 +7,6 @@ export const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 
 const updating = process.argv.includes('--update-baseline')
 
-/**
- * Compares findings to the baseline in `baselines/<name>` and reports.
- * `actual` maps a key to one detail line per finding. With `files` (relative
- * paths), only baseline entries for those files take part, for a check that
- * ran on a subset of the tree; `--update-baseline` needs a whole-tree run and
- * is refused otherwise. Returns true when the check failed.
- */
 export function compareBaseline(label, actual, name, files) {
   const file = path.join(appRoot, 'baselines', name)
   const counts = new Map([...actual].map(([key, details]) => [key, details.length]))

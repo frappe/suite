@@ -42,7 +42,6 @@ class TestAdminEditorRefusals(IntegrationTestCase):
         sheet = self._commentable_document("Sheet", "Budget")
         frappe.set_user(self.admin)
         self.assertFalse(sheets_api.get_sheet(sheet)["can_write"])
-        # A sheet saves only through its room, and a push there needs EDIT on the node
         node = frappe.db.get_value("Sheet", sheet, "node")
         with self.assertRaises(content.Refusal):
             authorize_node(node, drive.EDIT, self.admin)
@@ -56,7 +55,6 @@ class TestAdminEditorRefusals(IntegrationTestCase):
     def test_a_slides_save_is_refused(self):
         deck = self._commentable_document("Presentation", "Pitch")
         frappe.set_user(self.admin)
-        # A presentation saves only through its room, and a push there needs EDIT on the node
         node = frappe.db.get_value("Presentation", deck, "node")
         with self.assertRaises(content.Refusal):
             authorize_node(node, drive.EDIT, self.admin)

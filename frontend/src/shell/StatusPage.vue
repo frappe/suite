@@ -1,7 +1,3 @@
-<!--
-  A whole page that says why there is nothing to show, and where to go from there: the load-error
-  and not-found pages. Kept quiet: a title, a line, and the ways on.
--->
 <template>
   <section
     class="flex h-full flex-col items-center justify-center px-6 py-16 text-center"

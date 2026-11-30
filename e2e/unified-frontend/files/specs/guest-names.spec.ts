@@ -11,17 +11,10 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-/**
- * Stage 11 follow-up: guests sign their comments (spec §10.5, ticket 011).
- *
- * A guest opens each document through a comment link.
- */
-
 const SIGNED_OUT = { cookies: [], origins: [] };
 const PHONE = { width: 390, height: 844 };
 const RLO = "\u202E";
 
-// `start` names the line a product shows in place of its comment box until it is clicked
 interface Product {
 	label: string;
 	doctype: string;
@@ -74,7 +67,6 @@ test.afterAll(async () => {
 	await api.dispose();
 });
 
-/** Makes a comment link on a node and answers its token. */
 async function commentLink(node: string): Promise<string> {
 	const response = await api.put(`${DRIVE}/nodes/${node}/grants/${encodeURIComponent("$LINK")}`, {
 		data: { role: 20 },
@@ -85,7 +77,6 @@ async function commentLink(node: string): Promise<string> {
 	return data.url.split("/").pop()!;
 }
 
-/** The authors the server stored on a node's comments. */
 async function storedAuthors(node: string): Promise<Array<{ author: string; author_name: string | null }>> {
 	const response = await api.get(`${DRIVE}/nodes/${node}/threads`);
 	expect(response.ok()).toBe(true);
@@ -97,7 +88,6 @@ async function storedAuthors(node: string): Promise<Array<{ author: string; auth
 }
 
 async function openComments(page: Page, product: Product): Promise<Locator> {
-	// The product's own title bar holds the way to Comments. The body may still load behind it.
 	await page.getByRole("button", { name: "More actions" }).click({ timeout: 20_000 });
 	await page.getByRole("menuitem", { name: "Comments" }).click();
 	const panel = page.getByRole("complementary", { name: "Comments" });
@@ -125,7 +115,6 @@ test.describe("a guest with a comment link", () => {
 			await expect(name).toHaveValue("");
 			await expect(name).toHaveAttribute("maxlength", "140");
 
-			// Focus goes from the name to the comment.
 			await name.fill("  Ravi (Acme)  ");
 			await page.keyboard.press("Tab");
 			await expect(comment).toBeFocused();
@@ -165,7 +154,6 @@ test.describe("a guest with a comment link", () => {
 				marker.boundingBox(),
 				panel.boundingBox(),
 			]);
-			// The override stays inside the name: the marker follows it and stays in the panel.
 			expect(nameBox!.x + nameBox!.width).toBeLessThanOrEqual(markerBox!.x);
 			expect(markerBox!.x + markerBox!.width).toBeLessThanOrEqual(panelBox!.x + panelBox!.width);
 		});

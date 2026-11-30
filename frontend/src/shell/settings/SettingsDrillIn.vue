@@ -1,15 +1,3 @@
-<!--
-  Settings on a phone: a full-screen list of headings and rows. A row opens
-  its tab as a full-screen page over the list.
-
-  It is a modal dialog: focus stays inside it, and the page behind it is
-  hidden from assistive technology.
-
-  Each level owns one browser history entry, so the back gesture goes tab,
-  then list, then closed; opened at a tab, it goes tab, then closed. The on-screen back arrows and Escape call
-  history.back() and take the same path. Every entry carries the id of the
-  open it belongs to, so an entry from an earlier open closes Settings.
--->
 <template>
   <DialogRoot :open="open" @update:open="(value) => !value && back()">
     <DialogPortal>
@@ -20,8 +8,6 @@
         @pointer-down-outside.prevent
         @focus-outside.prevent
       >
-        <!-- Each level's bar is a phone page's: the round 40px Back where a list's menu button
-             stands, the page's title at a list's title size, and no line under it. -->
         <div :class="BAR">
           <button type="button" :class="BACK" :aria-label="__('Close settings')" @click="back">
             <ChevronLeft class="size-5" />
@@ -41,7 +27,6 @@
 
         <SettingsPhonePage :open="!!page" :title="page?.label() ?? ''" @back="back">
           <template #actions>
-            <!-- Tab header actions teleport here, so they leave with the page. -->
             <div :id="SETTINGS_PAGE_ACTIONS_ID" class="flex items-center gap-2" />
           </template>
           <SettingsTabBody v-if="page" :tab="page" />
@@ -72,7 +57,6 @@ import SettingsTabBody from '@/shell/settings/SettingsTabBody.vue'
 
 const props = defineProps<{
   groups: readonly VisibleSettingsGroup[]
-  /** The tab to open over the list once it shows: its condition may still wait on the server. */
   tab?: string
 }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -88,19 +72,13 @@ type Level = 'list' | 'tab'
 interface EntryState {
   suiteSettings?: Level
   suiteSettingsTab?: string
-  /** The open this entry belongs to. */
   suiteSettingsOpen?: string
 }
 
 const page = shallowRef<SettingsTab | null>(null)
-// The history entries this open pushed and has not yet left.
 let depth = 0
-// A new id each time Settings opens.
 let openId = ''
-// A tab asked for before it showed.
 let pendingTab: string | undefined
-// Opened at a tab (from a page that lists the settings itself, such as an app's Profile): back from
-// the tab closes Settings rather than showing a list the page already showed.
 let openedAtTab = false
 
 function findTab(id: string | undefined): SettingsTab | undefined {
@@ -108,8 +86,6 @@ function findTab(id: string | undefined): SettingsTab | undefined {
 }
 
 function push(state: EntryState) {
-  // Keep the router's own state, so vue-router sees the same position and
-  // treats a pop between these entries as a no-op.
   history.pushState(
     {
       ...(history.state && typeof history.state === 'object' ? history.state : null),
@@ -128,7 +104,6 @@ function openTab(tab: SettingsTab) {
 
 function openPending() {
   const tab = findTab(pendingTab)
-  // One not shown yet, as its condition waits on the server, is opened once it shows
   if (!tab) return
   pendingTab = undefined
   openTab(tab)
@@ -159,8 +134,6 @@ function onPopState(event: PopStateEvent) {
     page.value = findTab(suiteSettingsTab) ?? null
   } else if (suiteSettingsOpen === openId && suiteSettings === 'list') {
     depth = 1
-    // Opened at a tab from a page, back pops the tab off it as the page slid in, and closing drops
-    // the list's own entry, as a close from outside does.
     if (openedAtTab)
       void slideChange('back', () => {
         page.value = null
@@ -171,7 +144,6 @@ function onPopState(event: PopStateEvent) {
         page.value = null
       })
   } else {
-    // Below the list, or an entry an earlier open left behind.
     depth = 0
     page.value = null
     open.value = false
@@ -192,9 +164,6 @@ watch(
       page.value = null
       pendingTab = undefined
       openedAtTab = false
-      // Closed from outside the drill-in: drop the entries it pushed. The
-      // pops arrive while closed, so onPopState ignores them.
-      // A part page open on the tab took a step of its own.
       const steps = depth + settingsPartEntries()
       if (steps > 0) history.go(-steps)
       depth = 0
@@ -210,7 +179,6 @@ watch(
   },
 )
 
-// A page on screen, for a slide into it to picture (see openSettingsPage).
 watch(page, (shown) => shown && void nextTick(settingsPageShown), { flush: 'post' })
 
 onMounted(() => {

@@ -1,8 +1,3 @@
-<!--
-  The notifications feed: loading, failed, empty, the rows, and Load more. The bell's popover and
-  the Notifications page show it under their own headers. A tap on a row marks it read and opens
-  its item; `navigate` fires just before the route changes, so the popover can close.
--->
 <template>
   <div
     v-if="feed.status === 'pending' && !feed.rows.length"
@@ -31,7 +26,6 @@
       class="flex w-full items-start gap-3 border-b border-outline-gray-1 px-3 py-3 text-left hover:bg-surface-gray-2"
       @click="openNotification(notification)"
     >
-      <!-- Who acted, with what kind of item on their badge; a download shows its own icon. -->
       <span class="relative mt-0.5 shrink-0">
         <Avatar
           v-if="'activity' in notification"
@@ -119,7 +113,6 @@ import { translate as __ } from '@/platform/translation'
 import { isRefusal } from '@/platform/transport'
 
 const props = defineProps<{
-  /** Loads the feed while true: the popover loads it only while open. */
   enabled: boolean
 }>()
 const emit = defineEmits<{ navigate: [] }>()
@@ -142,7 +135,6 @@ async function openNotification(notification: DriveNotification) {
     return
   }
   if ('download' in notification) {
-    // A failed or expired download has nothing to open; reading it is enough.
     if (!notification.download.url || isDownloadExpired(notification.download)) return
     emit('navigate')
     window.location.assign(notification.download.url)
@@ -160,7 +152,6 @@ async function openNotification(notification: DriveNotification) {
       return
     }
 
-    // Someone mentioned without access can't load the node. The page they land on says whom to ask.
     mentionedBy = notification.actor.full_name
     node = {
       name: notification.activity.node,

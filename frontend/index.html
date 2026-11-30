@@ -15,35 +15,19 @@
     <meta charset="UTF-8" />
     <title>Frappe Suite</title>
     <link rel="icon" type="image/svg+xml" href="/src/platform/brand/suite.svg" />
-    <!-- viewport-fit=cover: draw edge-to-edge in iOS standalone — required for the
-         env(safe-area-inset-*) paddings to be non-zero at all.
-
-         interactive-widget=resizes-content: the on-screen keyboard shrinks the layout viewport
-         instead of leaving it full-height and sliding the visible part around underneath. Without
-         it a full-screen pane runs on under the keyboard, and iOS pans the whole page to reveal a
-         focused field — the compose sheet jumping on every focus change. -->
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <script>
-      // The boot mark is Mail's on Mail's pages at phone width (Mail's isMobile, under 640px),
-      // the Suite's everywhere else. After the viewport meta: before it, a phone reports a
-      // desktop-wide layout.
       var path = location.pathname
       if ((path === '/mail' || path.startsWith('/mail/')) && innerWidth < 640)
         document.documentElement.dataset.bootApp = 'mail'
     </script>
-    <!-- Status-bar/browser-chrome color; kept in sync with the active scheme at
-         runtime (see mail's MailLayout) so the bar never sits white over a dark app. -->
     <meta
       name="theme-color"
       content="{{ '#171717' if desk_theme and desk_theme.lower() == 'dark' else '#ffffff' }}"
     />
-    <!-- The manifest and standalone metas are not here: the platform attaches
-         them at boot, on every route (see src/platform/pwa setPwaTags). -->
-    <!-- The boot placeholder below is plain CSS: the app's styles load with it.
-         Dark follows data-theme, or the system when the theme is not set. -->
     <style>
       .suite-boot {
         position: fixed;
@@ -64,9 +48,6 @@
       :root[data-boot-app='mail'] .suite-boot .suite-boot-suite {
         display: none;
       }
-      /* Mail's mark matches its iOS launch screen, which shows first: 30% of the screen's
-         short side (scripts/generate-pwa-assets.mjs), less mail.svg's 1-unit margin. It is
-         there from the start, so the launch screen hands over without a blink. */
       :root[data-boot-app='mail'] .suite-boot .suite-boot-mail {
         display: block;
         width: 29.7vmin;
@@ -104,8 +85,6 @@
   </head>
   <body>
     <div id="app" class="h-screen">
-      <!-- Shown until the app mounts, which replaces it. The mark fades in only
-           when loading takes longer than 400 ms. -->
       <div class="suite-boot" role="status" aria-label="Loading Frappe Suite">
         <svg class="suite-boot-suite" viewBox="0 0 36 36" fill="none" aria-hidden="true">
           <path

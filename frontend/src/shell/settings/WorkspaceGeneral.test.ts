@@ -26,7 +26,6 @@ const server = vi.hoisted(() => {
 
 vi.mock('frappe-ui', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
-  // The real uploader needs a file dialog; only its slot matters here.
   FileUploader: {
     setup:
       (_: unknown, { slots }: { slots: Slots }) =>

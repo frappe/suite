@@ -9,7 +9,6 @@ export function useTimezones() {
   return { timezones, timezoneOptions }
 }
 
-// Browsers report legacy CLDR zone names; the framework list carries the renamed IDs.
 const RENAMED_ZONES = new Map<string, string>(
   Object.entries({
     'Asia/Calcutta': 'Asia/Kolkata',

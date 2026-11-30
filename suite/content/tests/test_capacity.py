@@ -67,7 +67,6 @@ class TestBound(UnitTestCase):
         self.assertEqual(row_bound(payload), len(payload) + 64)
 
     def test_deleting_a_whole_word_splits_nothing_inside_it_but_still_names_its_ends(self):
-        # The ends of a struct are positions other structs may have been cut at, so both still count
         payload = edit_payload(written_doc("abc"), 6, lambda text: text.__delitem__(slice(0, 3)))
 
         self.assertEqual(row_bound(payload), len(payload) + 64)
@@ -159,5 +158,4 @@ class TestEditMax(UnitTestCase):
         self.assertEqual(self.edit_max(64 * 2**20), 4 * 2**20)
 
     def test_a_small_packet_allows_half_of_what_is_left_after_a_mebibyte(self):
-        # Escaping can double a change's bytes, and the statement around them needs room too
         self.assertEqual(self.edit_max(4 * 2**20), 1536 * 2**10)

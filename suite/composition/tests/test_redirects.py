@@ -23,9 +23,7 @@ class TestRedirectTable(DriveHTTPCase):
     def setUpClass(cls):
         super().setUpClass()
         cls.addClassCleanup(cls.remove_old_rows)
-        cls.remove_old_rows()  # a killed run leaves them behind
-        # Raw rows: the lookups read one column, and a controller insert would
-        # mint a second node through Drive.
+        cls.remove_old_rows()
         frappe.get_doc(
             {"doctype": "Sheet", "name": SHEET, "title": "Old sheet", "node": cls.document}
         ).db_insert()
@@ -34,8 +32,6 @@ class TestRedirectTable(DriveHTTPCase):
         ).db_insert()
         add_legacy_route(TEAM, cls.folder)
         frappe.db.commit()
-        # The fixtures sit in the owner's Personal root: the owner may read
-        # every node, and the stranger and a guest may read none.
         cls.owner_sid = cls.session_for(OWNER)
         cls.stranger_sid = cls.session_for(STRANGER)
 
@@ -142,7 +138,6 @@ class TestRedirectTable(DriveHTTPCase):
             for _row, old in cases:
                 with self.subTest(caller=caller, old=old):
                     self.assertFallsThrough(self.open(old, sid=sid))
-        # The rows that need no node still answer anybody.
         self.assertRedirect(self.open("/sheets/new", sid=self.GUEST), "/home")
 
     def test_an_encoded_separator_falls_through(self):

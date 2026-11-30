@@ -9,7 +9,6 @@ export interface SessionUser {
   id: string
   fullName: string
   avatar: string | null
-  /** The User's Settings time zone; null when unset. */
   timeZone: string | null
   email?: string
   [key: string]: unknown
@@ -28,19 +27,9 @@ export interface Session {
   user: Readonly<Ref<SessionUser | null>>
   capabilities: Readonly<Ref<SessionCapabilities>>
   login(email: string, password: string): Promise<void>
-  /** Ends the server session, then runs every logout cleanup before it resolves. */
   logout(): Promise<void>
   refresh(): Promise<void>
-  /** Clears an expired local identity before another account can reuse cached state. */
   expire(): void
-  /**
-   * Runs `cleanup` on every later logout, after the server ends the session.
-   * Use it for data a browser keeps per user, so the next user never sees it.
-   * With `whileSignedIn`, it runs before the server ends the session, for a
-   * cleanup that needs the user's session (a server-side unsubscribe).
-   * A cleanup that fails does not stop the logout. Returns a function that
-   * removes the cleanup.
-   */
   onLogout(cleanup: () => Promise<void> | void, options?: { whileSignedIn?: boolean }): () => void
 }
 
@@ -59,7 +48,6 @@ type AccountResponse = Record<string, unknown> & {
 }
 
 export const ACCOUNT_REQUEST_PATH = '/api/suite/account'
-// Composition installs the shared account reader after the identity bootstrap.
 let accountReader: (() => Promise<AccountResponse | null>) | undefined
 export function registerAccountReader(reader: () => Promise<AccountResponse | null>): void {
   accountReader = reader
@@ -70,9 +58,6 @@ export function createSession(client: Transport = defaultTransport): Session {
   const cookieId = sessionIdFromCookies(cookies)
   const status = ref<SessionStatus>(cookieId ? 'loading' : 'guest')
   const user = ref<SessionUser | null>(cookieId ? cookieUser(cookieId, cookies) : null)
-  // The account route is the only source of capabilities [T021]. The
-  // `system_user` cookie marks anyone with a Desk role, System Manager or not,
-  // so boot grants none.
   const capabilities = ref<SessionCapabilities>({ jmap: false, systemManager: false })
   let refreshPromise: Promise<void> | null = null
   let generation = 0
@@ -85,8 +70,6 @@ export function createSession(client: Transport = defaultTransport): Session {
       status.value = 'guest'
       return
     }
-    // Reading again who is signed in keeps them signed in meanwhile: the shell draws itself only
-    // for a signed-in user, and a name saved in Profile would blank it for the length of the read.
     if (status.value !== 'authenticated') status.value = 'loading'
     const refreshGeneration = generation
     const read: Promise<AccountResponse | null> =

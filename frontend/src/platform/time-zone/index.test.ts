@@ -6,7 +6,6 @@ import { nextTick } from 'vue'
 import { createSession } from '@/platform/session'
 import type { Transport } from '@/platform/transport'
 
-// Reaches past the alias on purpose: under test `frappe-ui` is a stub that keeps no time zone
 import { dayjsLocal } from '../../../../node_modules/frappe-ui/src/utils/dayjs'
 import { installUserTimeZone, userTimeZone } from './index'
 

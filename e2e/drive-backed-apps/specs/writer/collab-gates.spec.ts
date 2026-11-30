@@ -38,7 +38,6 @@ test.describe("Writer collaboration", () => {
 		collaborator,
 		testApi,
 	}) => {
-		// Only this tab is told its build is too old; the site setting would reach every spec
 		async function askForNewerBuild(route: Route) {
 			const response = await route.fetch();
 			const headers = {
@@ -75,7 +74,6 @@ test.describe("Writer collaboration", () => {
 		testApi,
 	}) => {
 		test.setTimeout(300_000);
-		// Only this browser fails to read one character, as an older browser might
 		function failOnSectionSign() {
 			const originalDecode = TextDecoder.prototype.decode;
 			TextDecoder.prototype.decode = function (
@@ -98,7 +96,6 @@ test.describe("Writer collaboration", () => {
 		await typeParagraph(collaborator.page, "Marked \u00a7 here");
 		await expectSaved(collaborator.page);
 
-		// Each failed open asks again, a minute apart, until three clean verdicts stop this tab
 		await expect(
 			owner.page.getByText("This document can't be edited in this browser version."),
 		).toBeVisible({ timeout: 240_000 });
@@ -161,7 +158,6 @@ test.describe("Writer collaboration", () => {
 		await expectSaved(collaborator.page);
 		await expect(writerEditor(owner.page)).toContainText("Bad line");
 
-		// Held pulls let the collaborator's next push be the one that learns its session was closed
 		let letPullsThrough = () => {};
 
 		const pullsHeld = new Promise<void>((resolve) => {
@@ -201,7 +197,6 @@ test.describe("Writer collaboration", () => {
 		await expectSaved(owner.page);
 
 		await writeNewerSchema(testApi, node);
-		// The hook writes no row to hear live, so the tab pulls as it does on coming back online
 		await owner.page.evaluate(() => window.dispatchEvent(new Event("online")));
 		await expect(owner.page.getByText(banner)).toBeVisible();
 		await expect(writerEditor(owner.page)).toHaveAttribute("contenteditable", "false");

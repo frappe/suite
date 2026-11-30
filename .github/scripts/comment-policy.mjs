@@ -9,7 +9,11 @@ import ts from 'typescript'
 import { parse as parseVue } from 'vue/compiler-sfc'
 
 const scriptExtensions = new Set(['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'])
-const supported = (path) => scriptExtensions.has(extname(path)) || /\.(py|vue|html|css)$/.test(path)
+const generatedOrVendored =
+  /^(?:frontend\/packages\/collab-prosemirror\/dist\/|tools\/oxlint\/anti-slop\/vendor\/|suite\/public\/mail\/css\/email\.css$)/
+const supported = (path) =>
+  !generatedOrVendored.test(path) &&
+  (scriptExtensions.has(extname(path)) || /\.(py|vue|html|css)$/.test(path))
 
 function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
@@ -222,61 +226,56 @@ function inventory(files) {
   })
 }
 
-function strictApp(path) {
-  const match = /^(?:frontend\/src\/apps|suite|e2e)\/(meet|slides|calendar)\//.exec(path)
-  if (!match) return null
-  const app = match[1]
-  return app[0].toUpperCase() + app.slice(1)
-}
-
-function strictDirective(path, start, text) {
-  const body = text.replace(/^(?:\/\/|#)\s*/, '')
-  return (
-    (start <= 2 &&
-      /^(?:Copyright \(c\) |(?:For license information, please see|See) license\.txt)/.test(
-        body,
-      )) ||
-    (path.endsWith('.py') &&
-      /^(?:type: |noqa(?:: [A-Z0-9, ]+)?$|(?:begin|end): auto-generated types$|This code is auto-generated\. Do not modify anything in this block\.$)/.test(
-        body,
-      )) ||
-    (/\.(?:[cm]?ts|tsx|vue)$/.test(path) && /^@ts-(?:expect-error|ignore)\b/.test(body)) ||
-    (/\.(?:[cm]?[jt]s|[jt]sx|vue)$/.test(path) &&
-      ((start <= 2 && /^@vitest-environment\s+\S/.test(body)) ||
-        /^eslint-disable(?:-line|-next-line)?\s+\S/.test(body) ||
-        (text.startsWith('/**') &&
-          /(?:^|\n)\s*\/?\*+\s*@(?:type|param|returns|typedef|template)\b/.test(text)))) ||
-    (start === 1 && /^Generated from .*\. Do not edit\.$/.test(body))
-  )
-}
-
 function requiredComment(path, start, text) {
+  if (start === 1 && text.startsWith('#!')) return true
+  if (
+    /^<!--\s*(?:\[if\b|<!\[endif\]|\[endif\]|app-html\b|app-head\b|preload-links\b)/i.test(text)
+  ) {
+    return true
+  }
+  if (text.startsWith('/*!') || /@license\b|SPDX-License-Identifier:/.test(text)) return true
+  const body = text.replace(/^(?:\/\/|#|\/\*+)[ \t]*/, '')
+  if (/^(?:Copyright \(c\) |(?:For license information, please see|See) license\.txt)/.test(body)) {
+    return true
+  }
+  if (start === 1 && /^Generated from .*\. Do not edit\.$/.test(body)) return true
+  if (path.endsWith('.py')) {
+    return /^(?:type:\s|noqa\b|fmt:|isort:|coding[:=]|(?:begin|end): auto-generated types$|This code is auto-generated\.)/.test(
+      body,
+    )
+  }
+  if (/^\/\/\/\s*<reference\s/.test(text)) return true
+  if (start <= 2 && /^@vitest-environment\b/.test(body)) return true
+  if (
+    /^(?:SAFETY:\s*\S|@ts-(?:expect-error|ignore|check|nocheck)\b|eslint-(?:disable(?:-line|-next-line)?|enable)\b|eslint\s|biome-ignore\b|prettier-ignore\b|[#@]__PURE__\b|@vite-ignore\b|[#@]\s*sourceMappingURL=)/.test(
+      body,
+    )
+  ) {
+    return true
+  }
   return (
-    (path.endsWith('.py') && start === 1 && text.startsWith('#!')) ||
-    (/\.(?:[cm]?ts|tsx|vue)$/.test(path) && /^(?:\/\/|\/\*)[ \t]*SAFETY:[ \t]*\S/.test(text))
+    text.startsWith('/**') &&
+    /(?:^|\n)\s*\/?\*+\s*@(?:type|param|returns?|typedef|template|satisfies|implements|extends|overload|this|import|enum|constructor|deprecated)\b/.test(
+      text,
+    )
   )
 }
 
-const [mode, base = 'HEAD'] = process.argv.slice(2)
+const [mode] = process.argv.slice(2)
 if (mode !== 'inventory' && mode !== 'check') {
-  console.error('Usage: node .github/scripts/comment-policy.mjs inventory | check [base-ref]')
+  console.error('Usage: node .github/scripts/comment-policy.mjs inventory | check')
   process.exit(2)
 }
 
 const paths = [...new Set(git('ls-files', '-z', '--cached').split('\0'))].filter(supported)
-const baseline = mode === 'check' ? git('merge-base', base, 'HEAD').trim() : undefined
-const changed =
-  baseline && new Set(git('diff', '--no-renames', '--name-only', '-z', baseline).split('\0'))
-const currentFiles = paths
-  .filter((path) => !changed || changed.has(path) || strictApp(path))
-  .flatMap((path) => {
-    try {
-      return [[path, readFileSync(path, 'utf8')]]
-    } catch (error) {
-      if (error.code === 'ENOENT') return []
-      throw error
-    }
-  })
+const currentFiles = paths.flatMap((path) => {
+  try {
+    return [[path, readFileSync(path, 'utf8')]]
+  } catch (error) {
+    if (error.code === 'ENOENT') return []
+    throw error
+  }
+})
 
 const current = inventory(currentFiles)
 if (mode === 'inventory') {
@@ -286,31 +285,10 @@ if (mode === 'inventory') {
     }
   }
 } else {
-  const previousPaths = new Set(git('ls-tree', '-r', '--name-only', '-z', baseline).split('\0'))
-  const previous = new Map(
-    inventory(
-      currentFiles.flatMap(([path]) =>
-        !strictApp(path) && previousPaths.has(path)
-          ? [[path, git('show', `${baseline}:${path}`)]]
-          : [],
-      ),
-    ),
-  )
   for (const [path, comments] of current) {
-    const app = strictApp(path)
-    const existing = new Map()
-    for (const [, , text] of previous.get(path) ?? []) {
-      existing.set(text, (existing.get(text) ?? 0) + 1)
-    }
     for (const [start, , text] of comments) {
-      if (requiredComment(path, start, text) || (app && strictDirective(path, start, text)))
-        continue
-      const count = existing.get(text) ?? 0
-      if (count) existing.set(text, count - 1)
-      else {
-        console.error(
-          `${path}:${start}: ${app ? `code comments are prohibited in ${app}` : 'new code comment'}`,
-        )
+      if (!requiredComment(path, start, text)) {
+        console.error(path + ':' + start + ': ordinary code comments are prohibited')
         process.exitCode = 1
       }
     }

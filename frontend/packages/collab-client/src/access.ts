@@ -9,7 +9,6 @@ import {
 } from './answers'
 import { isRecoverable, type Blocked, type LostAccess, type OpenOptions } from './types'
 
-/** What a refusal changes on the room. */
 export interface AccessRoom {
   blocked: Blocked | null
   writable: boolean
@@ -24,12 +23,10 @@ function isLostAccess(reason: Blocked) {
   return reason === 'lost_edit' || reason === 'lost_read'
 }
 
-// The app's collaboration was switched off, so no request of this room will be taken again
 export function isDisabled(reply: Reply) {
   return reply.status === HTTP_CONFLICT && reply.collab === 'disabled'
 }
 
-// Losing edit access can still turn out to be losing read access or a switched account
 function replaces(next: Blocked, current: Blocked) {
   return (
     isRecoverable(current) ||
@@ -37,7 +34,6 @@ function replaces(next: Blocked, current: Blocked) {
   )
 }
 
-// A lost right keeps the unsent work only as a recovery copy; another person's or a stale sign-in leaves it for a later tab
 export function block(room: AccessRoom, reason: Blocked) {
   const sameReason = room.blocked === reason
   const outranked = !!room.blocked && !replaces(reason, room.blocked)
@@ -58,7 +54,6 @@ export function block(room: AccessRoom, reason: Blocked) {
   room.notifyListeners()
 }
 
-// A refusal about who is asking, or a lost right once the signed-in person is confirmed unchanged
 export function classifyRefusal(
   room: AccessRoom,
   reply: Reply,

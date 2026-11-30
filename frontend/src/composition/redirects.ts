@@ -2,33 +2,6 @@ import { START_LOCATION, type RouteLocationNormalized, type RouteLocationRaw } f
 
 import table from './redirects.json'
 
-/**
- * Sends old page URLs clicked inside the app to their new routes (spec §14.3).
- *
- * The server owns the table (`suite/composition/redirects.py`) and answers
- * every cold load. `redirects.json` is its client copy, for old links that
- * never reach the server: an old link in a stored notification, say. The guard
- * reads the same rows by the same rules:
- *
- * - A `:name` segment matches one path segment. Exact rows match before
- *   parameter rows.
- * - A trailing `/<slug>` and a trailing `/` are dropped. A slug is tried only
- *   when no row matches the whole path.
- * - The query passes through. A target with its own query keeps it, and the
- *   old query's other keys follow.
- * - A row with neither a target nor a lookup is a stop: the path stays.
- * - A path with an encoded `/` or `\`, in any case, stays. The server
- *   refuses it too, so `a%2Fb` never reads as two segments.
- *
- * The client never guesses a node. A row that needs a lookup, and every
- * Sheets or Slides row, does a full page load of the old URL, so the server
- * reads the node and answers. `/l/<token>` is a server page too.
- *
- * On the first navigation the server has already answered this URL. A lookup
- * that found no node fell through to the app, so loading the URL again would
- * loop. The guard then leaves the path to normal routing.
- */
-
 interface Row {
   old: string
   new: string | null
@@ -36,9 +9,7 @@ interface Row {
 }
 
 export interface OldPathAnswer {
-  /** The new address when the path alone decides it, or `null` for a lookup. */
   address: string | null
-  /** Whether the server must answer this URL on a full page load. */
   serverLoad: boolean
 }
 
@@ -51,7 +22,6 @@ for (const row of [...table.rows].sort((a, b) => Number(!isExact(a)) - Number(!i
   rowsByLength.set(length, [...(rowsByLength.get(length) ?? []), row])
 }
 
-/** The table's answer for an old `path` and raw `query`, or `null` to stay. */
 export function resolveOldPath(path: string, query = ''): OldPathAnswer | null {
   if (ENCODED_SEPARATOR.test(path)) return null
   const segments = segmentsOf(path)
@@ -65,10 +35,6 @@ export function resolveOldPath(path: string, query = ''): OldPathAnswer | null {
   return null
 }
 
-/**
- * The router guard. `null` lets the navigation go on, a location redirects it
- * in the app, and `false` stops it for a full page load.
- */
 export function redirectOldPath(
   to: Pick<RouteLocationNormalized, 'path' | 'fullPath' | 'hash'>,
   from: RouteLocationNormalized,

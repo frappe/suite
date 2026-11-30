@@ -1,9 +1,6 @@
 <template>
-  <!-- A visitor without a session sees the same page in the guest frame (spec §10.3). -->
   <GuestSurface v-if="showGuestSurface" :scroll="scrollOwner">
     <slot />
-    <!-- The guest's Uploads button: the area's background work, opening its own view (spec §10.6).
-         The slot stays while the button comes and goes, so Sign in never moves. -->
     <template v-if="guestProgressSlot" #uploads>
       <Button
         v-if="guestProgress"
@@ -63,10 +60,7 @@
         :badges="badges"
       />
       <template v-if="!pageOwnsPhoneChrome" #nav>
-        <!-- Everything under the page, measured: what floats over the page (a compose button)
-             stands on it through --suite-phone-nav-height, whatever it holds. -->
         <div ref="phoneNav">
-          <!-- An unavailable area's own tabs lead only back to its unavailable page. -->
           <component :is="activeArea.phoneNav" v-if="activeArea?.phoneNav && !unavailable" />
           <MobileNav
             v-else
@@ -83,21 +77,15 @@
 
   <slot v-else-if="resolvedFrame === 'none'" />
 
-  <!-- Settings and its Cmd+Shift+, shortcut are for signed-in people only: a
-       guest has no account or workspace to set. -->
   <SuiteSettingsDialog
     v-if="session.status.value === 'authenticated' && !route.meta.onboarding"
     v-model:open="showSettings"
     v-model:tab="settingsTab"
   />
-  <!-- Search, commands and app switching (Cmd+K, then `>`), over every frame,
-       with the suite's theme shortcut. Signed in only: every search it runs
-       needs a session. -->
   <SuiteCommandPalette
     v-if="session.status.value === 'authenticated' && !route.meta.onboarding"
     :areas="areas"
   />
-  <!-- The shortcuts list for pages whose area draws none of its own. -->
   <ShortcutsDialog v-model:open="shellShortcutsOpen" />
 </template>
 
@@ -135,9 +123,7 @@ const props = defineProps<{
 
 defineSlots<{
   default?: () => unknown
-  /** The notifications bell, on the desktop rail. */
   bell?: () => unknown
-  /** The notifications tab, in the phone bottom bar. */
   'bell-tab'?: () => unknown
 }>()
 
@@ -166,9 +152,6 @@ const showGuestSurface = computed(
     typeof route.meta.area === 'string',
 )
 const areaProgress = useAreaProgress()
-// A document route's guest header holds only the Suite mark and Sign in
-// (spec §10.3). No route meta names the route kind; a document route is the
-// guest route that scrolls its content, a folder route scrolls the shell.
 const guestProgressSlot = computed(() => showGuestSurface.value && route.meta.scroll !== 'content')
 const guestProgress = computed(() => {
   const area = route.meta.area
@@ -188,11 +171,6 @@ const resolvedFrame = computed<ShellFrame | null>(() => {
 const scrollOwner = computed<ScrollOwner>(() =>
   route.meta.scroll === 'content' ? 'content' : 'shell',
 )
-// A page with its own phone chrome gets neither the bottom nav nor the top
-// inset from the shell, so the inset applies once. The unavailable surface
-// replaces that page and its chrome, so the shell draws its own again; so does
-// a page that asks for it.
-// The height of what sits under the page on a phone: the bottom bar. A button floating over the page stands on it (see the compose buttons).
 const phoneNav = useTemplateRef<HTMLElement>('phoneNav')
 const setPhoneNavHeight = (height: number | null) =>
   height === null
@@ -216,22 +194,16 @@ const pageOwnsPhoneChrome = computed(
 )
 
 const accountSheetOpen = ref(false)
-// Close on navigation, and when the phone layout unmounts. Left open, the
-// sheet reopens without input when the layout comes back to phone width.
 watch([() => route.fullPath, isMobile], () => {
   accountSheetOpen.value = false
 })
 </script>
 
 <style scoped>
-/* frappe-ui's MobileShell pads its header target (its first child) by the top
-   safe-area inset in an installed app. A page that owns its phone chrome
-   applies that inset itself. */
 .suite-page-phone-chrome > :deep(div:first-child) {
   padding-top: 0;
 }
 
-/* ScrollArea's content wrapper must stretch for short pages to fill the viewport. */
 .suite-area-shell
   :deep(
     [data-slot='desktop-shell-content']

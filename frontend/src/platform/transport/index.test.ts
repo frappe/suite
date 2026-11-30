@@ -323,7 +323,6 @@ describe('transport', () => {
         validateOutput: () => {},
       }),
     }
-    // Deliberately send an extra property to exercise runtime input validation.
     const malformed = { node: 'n1', role: 'user' }
     const request = createTransport({ fetch: fetcher }).request(strict, malformed)
 

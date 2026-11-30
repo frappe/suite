@@ -12,10 +12,6 @@ import type { AreaBadge, AreaDefinition } from '@/platform/contracts'
 import { hasCapabilities, useSession, type Session } from '@/platform/session'
 import type { AreaProgressSource } from '@/shell/areaProgress'
 
-/**
- * Every area, in rail order. Launch surfaces list only available areas
- * (spec §3.2); direct URLs still resolve here to show what an area needs.
- */
 export const areaDefinitions: readonly AreaDefinition[] = [
   homeArea,
   filesArea,
@@ -48,17 +44,10 @@ export function useAppRegistry(session: Session = useSession()): AppRegistry {
 }
 
 export interface AreaWork {
-  /** What the rail and the phone nav draw for each area. */
   progress: AreaProgressSource
-  /** Drive's upload tracker shows in the Drive area while the queue has work (spec §6.3). */
   showUploadTracker: Readonly<Ref<boolean>>
 }
 
-/**
- * The background work each area runs. Drive's upload queue is the one source
- * (spec §6.3). Call it once in the app root's setup: App.vue provides
- * `progress` under `AREA_PROGRESS_KEY` and mounts the tracker.
- */
 export function useAreaWork(): AreaWork {
   const drive = driveUploadProgress()
   const route = useRoute()
@@ -79,11 +68,6 @@ interface AreaBadges {
   readonly [area: string]: AreaBadge | undefined
 }
 
-/**
- * Mail's badge counts every account's unread Inbox. It is quiet while none of that is in the
- * reader's own account: mail to a shared account is someone's to read, not theirs alone. With more
- * than one account, it says which accounts the count is in.
- */
 export function deriveAreaBadges(
   inbox: InboxSummary | undefined,
   upcoming?: { upcoming: number },

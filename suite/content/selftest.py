@@ -19,7 +19,6 @@ from suite.content import admission, compaction, db
 from suite.content.scheduling import enqueue
 
 PART_MAP = {"default": pycrdt.XmlFragment, "meta": pycrdt.Map}
-# Two people edit one paragraph at once; one renames the first tab
 EXPECTED_TEXT = "<paragraph>Oh, Hello there 😀</paragraph>"
 EXPECTED_CLOCKS = {1: 22, 2: 4}
 EXPECTED_DELETED = {1: [(8, 5)]}
@@ -61,7 +60,7 @@ def self_test() -> dict:
         "self_test_report": json.dumps(report, indent=1, ensure_ascii=False),
     }
     frappe.db.set_single_value("Suite Collab Settings", settings)
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     return report
 
 

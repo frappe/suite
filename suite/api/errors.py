@@ -9,7 +9,6 @@ from suite.composition.http import Route
 
 Source = Literal["component", "script", "promise"]
 
-# The Error Log title field holds 140 characters.
 TITLE_LENGTH = 140
 STACK_LENGTH = 20_000
 
@@ -31,7 +30,6 @@ def errors_post(source: Source, title: str, stack: str, route: str) -> None:
     """
 
     user_agent = frappe.get_request_header("User-Agent") or ""
-    # frappe.log_error swaps title and message when the title has a newline.
     one_line_title = " ".join(title.split())
     frappe.log_error(
         title=f"Browser: {one_line_title}"[:TITLE_LENGTH],

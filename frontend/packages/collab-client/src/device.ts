@@ -1,12 +1,10 @@
 import type { DeviceCopy, DeviceStore, StoredEntry, StoredSession } from './store'
 import type { DeviceDoc } from './types'
 
-// One document in the device store. A write that fails is let go: the room carries on from what it holds in memory
 export class Device {
   readonly store: DeviceStore
   readonly doc: string
   private readonly title?: () => string
-  // Tells this document's other tabs on the device that its stored work changed; a hint, as each tab reads the store
   private notices: BroadcastChannel | null = null
 
   constructor({ store, doc, title }: DeviceDoc) {
@@ -50,7 +48,6 @@ export class Device {
     return this.store.commit(this.doc, copy, bytes).catch(() => {})
   }
 
-  // `state` is the whole document holding the work, so the copy reads on its own. Resolves whether it was written
   async recover(sids: string[], reason: string, extra?: StoredEntry[], state?: Uint8Array) {
     const snapshot = state && { state, title: this.title?.() }
     try {
@@ -68,7 +65,6 @@ export class Device {
     this.changed()
   }
 
-  // Entries the sessions not in `held` keep on the device, which their tabs have yet to see committed
   async othersUnsent(held: string[]) {
     const sessions = await this.sessions()
     const others = sessions.filter((session) => !held.includes(session.sid))
@@ -82,7 +78,6 @@ export class Device {
     this.notices?.postMessage(null)
   }
 
-  // Returns the function that stops listening
   onChanged(listener: () => void) {
     const notices = this.notices
     notices?.addEventListener('message', listener)

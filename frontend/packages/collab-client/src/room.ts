@@ -33,13 +33,10 @@ import { SuspectReport } from './verdict'
 
 const PERSIST_AFTER_MS = 60_000
 const POLL_MS = 5000
-// Without live updates a tab pulls every tick while others are editing or work waits, and every sixth tick otherwise
 const QUIET_TICKS = 6
 const CO_EDITING_MS = 60_000
-// The server's pace and one answer; a retry waits longer, so it is cut off
 const LOST_ACCESS_FLUSH_MS = 3000
 
-// Each collaborator below reads and changes this state through its own narrow interface
 export class Room implements CollabRoom {
   readonly doc: yjs.Doc
   blocked: Blocked | null = null
@@ -47,13 +44,9 @@ export class Room implements CollabRoom {
   held: Held | null = null
   newerSchema = false
   appliedThrough = 0
-  // The rev of the last restore this tab heard of
   restoreRev = 0
-  // The fence's token while this tab's own restore is on its way
   private restoreToken: string | null = null
-  // This tab's last restore, so its own notice isn't told as another tab's
   private ownRestoreRev = 0
-  // Another tab's restore whose notice, if this reader may see it, comes with a pull
   private noticeAwaited: number | null = null
   limits: Limits | null = null
   needsRebuild = false
@@ -63,22 +56,16 @@ export class Room implements CollabRoom {
   bound: boolean
   readonly ownOutbox: Outbox
   readonly ownClients: Set<number>
-  // Tabs' leftovers come first and this tab's own stays last
   outboxes: Outbox[]
   closed = false
-  // Set once this tab's work can never be committed; the reason it was kept as a recovery copy
   stopReason: string | null = null
-  // Waits for the device write of that copy, whatever stopped the tab; no lock may be released before it
   private recovering: Promise<boolean> | null = null
-  // Waits for the bounded flush after the app shut the tab for a lost right; closing waits on it too
   private losingAccess: Promise<void> | null = null
   copiesKept = 0
   copyFailed = false
-  // Typing after the stop that no device copy holds
   private lateTypingKeptNowhere = 0
   failed = false
   unheard = false
-  // Changes other tabs of this document keep on the device and have yet to see committed
   othersUnsent = 0
   device: Device | null
   realtime: Live | null = null
@@ -88,11 +75,8 @@ export class Room implements CollabRoom {
   readonly copier = new Copier(this)
   readonly fence = new RestoreFence(() => this.notifyListeners())
   private connecting: Promise<void> | null = null
-  // Each writer's next clock in what the server committed, as heard here; what adopted work is checked against
   readonly committed: Map<number, number>
-  // Sessions a claim with no answer left on the device
   unclaimed: ReadonlySet<string> = new Set()
-  // Adoption and the claims made offline run one at a time, so no box is adopted between a claim and the bind
   private adopting: Promise<unknown> = Promise.resolve()
   private unsentSince = 0
   private pollTimer: ReturnType<typeof setInterval> | null = null
@@ -113,7 +97,6 @@ export class Room implements CollabRoom {
     this.epoch = init.epoch
     this.writable = init.canWrite
     this.bound = init.bound
-    // Offline, the device copy: only rows the server sent
     this.committed = yjs.decodeStateVector(yjs.encodeStateVector(init.doc))
     this.device = null
     if (options.device) {
@@ -189,7 +172,6 @@ export class Room implements CollabRoom {
     return this.writable && !this.suspect.isJudging && !this.held && !this.restoring
   }
 
-  // Typing before the restore's row is applied would be made against what it replaced
   private get holdsRestore() {
     return this.appliedThrough >= this.restoreRev
   }
@@ -250,7 +232,6 @@ export class Room implements CollabRoom {
     return pending + this.lateTypingKeptNowhere
   }
 
-  // A stopped tab stays failed while it holds work; once a refusal leaves nothing unsent there is nothing to fail
   get saveState(): SaveState {
     const refusedWithNothingUnsent = !!this.blocked && !this.unsent
     if (this.failed && !refusedWithNothingUnsent) {
@@ -290,7 +271,6 @@ export class Room implements CollabRoom {
       return this.claimAndBind()
     }
 
-    // A claim with no answer is asked again before anyone else's rows are taken
     if (this.unclaimed.size) {
       this.connecting ??= this.retryClaims().finally(() => {
         this.connecting = null
@@ -318,7 +298,6 @@ export class Room implements CollabRoom {
     return this.serially(() => adoptLeftovers(this, only))
   }
 
-  // Waits out each retry delay rather than pushing again at once
   async flush() {
     while (this.canFlush) {
       await (this.sender.inFlight ?? this.sender.retrying ?? this.sender.send())
@@ -362,7 +341,6 @@ export class Room implements CollabRoom {
     this.device?.close()
   }
 
-  // The work this tab holds can never be committed: keep it as a recovery copy and stop
   async stopForGood(reason: string) {
     this.writable = false
     this.failed = true
@@ -380,7 +358,6 @@ export class Room implements CollabRoom {
     this.stopReason = reason
     if (!this.device) return
 
-    // One copy for the tab, under its own session, holding what it adopted too
     const boxes = [this.ownOutbox, ...this.outboxes.filter((box) => box !== this.ownOutbox)]
     const sids = boxes.map((box) => box.sid)
     const doc = this.device.doc
@@ -389,7 +366,6 @@ export class Room implements CollabRoom {
     await this.recovering
   }
 
-  // A push still on its way when the bound ends may land after the copy, so its work is both saved and kept
   async loseAccess(lostAccess: LostAccess) {
     if (!this.writable && !this.losingAccess) return
 
@@ -403,7 +379,6 @@ export class Room implements CollabRoom {
     }
   }
 
-  // A tab shut with nothing left unsent takes edits again, along with the leftovers it held back while shut
   async regainAccess(mayEdit: () => boolean) {
     if (!this.losingAccess) return
 
@@ -432,7 +407,6 @@ export class Room implements CollabRoom {
   private async keepCopy(device: Device, sids: string[], reason: string, stored: StoredEntry[]) {
     const isKept = await device.recover(sids, reason, stored, yjs.encodeStateAsUpdate(this.doc))
     this.copyFailed = !isKept
-    // A tab with nothing unsent writes no copy, so none is counted
     if (isKept && stored.length) {
       this.copiesKept++
     }
@@ -441,7 +415,6 @@ export class Room implements CollabRoom {
     return isKept
   }
 
-  // Without a device store nothing typed offline would survive the tab, so editing stops until the server answers
   onUnreachable() {
     this.unheard = true
     if (this.device) {
@@ -475,8 +448,6 @@ export class Room implements CollabRoom {
     this.notifyListeners()
   }
 
-  // An editor older than the document's rows may drop what it can't show; nothing it does from now on is sent
-  // but work typed before still goes out, as the server takes older schemas
   follow(schema = 0) {
     if (this.newerSchema) {
       return false
@@ -509,7 +480,6 @@ export class Room implements CollabRoom {
     }
   }
 
-  // The control message names no one, as public readers hear it; the pull it sets off does, to those allowed
   noticeHeard(notice: Record<string, unknown> | undefined) {
     if (notice && notice.restore_rev === this.noticeAwaited) {
       this.noticeAwaited = null
@@ -517,8 +487,6 @@ export class Room implements CollabRoom {
     }
   }
 
-  // A restore this tab's unsent work predates stops it: the work becomes a recovery copy and
-  // the tab is rebuilt from the server. False when it stopped the tab
   followRestore(rev: unknown) {
     if (typeof rev !== 'number' || rev <= this.restoreRev) {
       return true
@@ -538,8 +506,6 @@ export class Room implements CollabRoom {
     this.markNeedsRebuild()
   }
 
-  // Makes `edit` this tab's restore under the fence `token` and sends it alone. Editing stays
-  // locked until the server answers, so nothing is typed against a document it may not take
   async restore(token: string, edit: () => void): Promise<RestoreOutcome> {
     if (this.unsent || this.sender.inFlight) {
       return 'unsent'
@@ -587,7 +553,6 @@ export class Room implements CollabRoom {
       outcome = await this.restore(reply.token, edit)
     } finally {
       if (outcome !== 'landed') {
-        // A fence nobody calls off lapses at its deadline
         endpoints.cancelRestore(reply.token).catch(() => null)
       }
     }
@@ -595,8 +560,6 @@ export class Room implements CollabRoom {
     return { outcome }
   }
 
-  // This tab held every row before its restore, so the restore's row is the next it applies;
-  // the fence went with it, whether or not the notice comes
   restoreLanded(rev: number, bytes: Uint8Array) {
     this.ownRestoreRev = rev
     this.restoreRev = Math.max(this.restoreRev, rev)
@@ -604,15 +567,12 @@ export class Room implements CollabRoom {
     this.fence.lift()
   }
 
-  // The fence lifted, lapsed or was taken over first: the restore changes nothing,
-  // and the tab is opened again from the server
   async restoreLost() {
     this.ownOutbox.dropRestore()
     await this.stopForGood('restore_lost')
     this.markNeedsRebuild()
   }
 
-  // A held document's pushes wait minutes between tries, so its release sends at once
   setHeld(held: Held | null) {
     if (this.held === held) return
 
@@ -624,7 +584,6 @@ export class Room implements CollabRoom {
     }
   }
 
-  // Work held while the server was out of reach goes out on the first answer, not after the retry wait
   onServerHeard() {
     const wasUnheard = this.unheard
     this.unheard = false
@@ -645,7 +604,6 @@ export class Room implements CollabRoom {
     return items.every((id) => this.isCommittedItem(id))
   }
 
-  // In this copy, and not waiting to be sent by this tab or one it adopted
   private isCommittedItem(id: yjs.ID) {
     const isHere = yjs.getState(this.doc.store, id.client) > id.clock
     return isHere && !this.outboxes.some((box) => box.holds(id))
@@ -701,7 +659,6 @@ export class Room implements CollabRoom {
       this.requestPersistentStorage()
     }
 
-    // Rows come live, but a claim with no answer is asked again every tick
     if (this.realtime?.live) {
       if (this.unclaimed.size) {
         void this.pull()
@@ -713,14 +670,12 @@ export class Room implements CollabRoom {
     this.realtime?.reconnect()
     const coEditing =
       document.visibilityState === 'visible' && Date.now() - this.lastRemoteAt < CO_EDITING_MS
-    // Work held while the server is out of reach goes out on the first tick that reaches it
     const hasWorkWaiting = this.unsent || this.unheard || !this.bound || this.unclaimed.size > 0
     if (coEditing || hasWorkWaiting || ++this.ticks % QUIET_TICKS === 0) {
       void this.pull()
     }
   }
 
-  // Claim the clientIDs chosen offline, send what was typed, and only then take anyone else's rows
   private claimAndBind(): Promise<void> {
     this.connecting ??= this.bindAndSend().finally(() => {
       this.connecting = null
@@ -737,7 +692,6 @@ export class Room implements CollabRoom {
     await this.puller.pullNow()
   }
 
-  // Adopted clientIDs oldest first; false once one gets no answer or is refused
   private async claimAdopted() {
     for (let box = this.awaitingBox(); box; box = this.awaitingBox()) {
       const answer = await claimClientId(this, box)
@@ -746,7 +700,6 @@ export class Room implements CollabRoom {
       }
 
       if (answer !== 'ok') {
-        // This tab's own work may sit on the adopted work, so none of it goes
         await this.stopForGood(lostReason(answer))
         return false
       }
@@ -757,7 +710,6 @@ export class Room implements CollabRoom {
     return true
   }
 
-  // The adopted clientIDs, then this tab's own; no answer leaves the room unbound for the next tick
   private async claimEach() {
     if (!(await this.claimAdopted())) {
       return false
@@ -769,7 +721,6 @@ export class Room implements CollabRoom {
     }
 
     if (answer !== 'ok') {
-      // Other tabs' work never used this clientID, so a later tab can still send it
       for (const box of this.outboxes.filter((other) => other.adopted)) {
         box.release()
       }
@@ -815,7 +766,6 @@ export class Room implements CollabRoom {
     const fromElsewhere = origin === REMOTE || origin === ADOPT
     if (fromElsewhere || this.closed) return
 
-    // The editor turns read-only a moment after the verdict, so typing can still arrive
     if (this.stopReason) {
       void this.recoverLateTyping(update, this.stopReason)
       return
@@ -832,7 +782,6 @@ export class Room implements CollabRoom {
     this.queueOwnUpdate(update)
   }
 
-  // Late typing no device copy holds lives only in the editor, so it counts as unsent and fails the tab
   private async recoverLateTyping(update: Uint8Array, reason: string) {
     if (this.device) {
       const entry = this.ownOutbox.createEntry(update, this.appliedThrough)
@@ -866,7 +815,6 @@ export class Room implements CollabRoom {
     device.changed()
   }
 
-  // Other tabs' work counts as unsent here too, so no tab shows Saved over it (spec I1). One read at a time
   private refreshDevice() {
     this.deviceStale = true
     this.deviceRead ??= this.readDeviceUntilFresh().finally(() => {
@@ -881,7 +829,6 @@ export class Room implements CollabRoom {
     }
   }
 
-  // Work a tab left when it closed is free to take on, and goes out from here
   private async readDevice(device: Device) {
     if (this.writable && hasLocks()) {
       await this.adopt()

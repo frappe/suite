@@ -1,4 +1,3 @@
-// Web Locks only cut duplicate sends between tabs; where they are missing, every session counts as free
 export function holdLock(name: string): Promise<(() => void) | null> {
   const locks = globalThis.navigator?.locks
   function releaseNothing() {}
@@ -9,7 +8,6 @@ export function holdLock(name: string): Promise<(() => void) | null> {
 
   return new Promise((resolve) => {
     const options: LockOptions = { ifAvailable: true }
-    // The lock is held until the promise it returns settles, which is when the caller releases it
     function holdUntilReleased(lock: Lock | null) {
       if (!lock) {
         resolve(null)
@@ -27,7 +25,6 @@ export function holdLock(name: string): Promise<(() => void) | null> {
   })
 }
 
-// Without Web Locks every session counts as free, including those of tabs still open
 export function hasLocks() {
   return !!globalThis.navigator?.locks
 }

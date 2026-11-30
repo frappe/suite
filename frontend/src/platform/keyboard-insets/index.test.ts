@@ -3,10 +3,8 @@ import { createApp, defineComponent, h, type App } from 'vue'
 
 import { useKeyboardInsets, watchOnScreenKeyboard } from '.'
 
-// iPhone 17 Pro in Safari: the layout viewport stays 714 tall whatever the keyboard does.
 const LAYOUT_HEIGHT = 714
 
-/** The visible area, as iOS reports it: resized by the keyboard, scrolled by a pan. */
 class VisibleArea extends EventTarget {
   height = LAYOUT_HEIGHT
   offsetTop = 0
@@ -78,8 +76,6 @@ describe('useKeyboardInsets', () => {
 })
 
 describe('watchOnScreenKeyboard', () => {
-  // A phone 412 wide and 900 tall. `visible` is what is left of it to see: iOS shrinks only that
-  // under its keyboard, Android the window as well.
   const screen = (window: number, visible = window) => {
     vi.stubGlobal('innerWidth', 412)
     vi.stubGlobal('innerHeight', window)

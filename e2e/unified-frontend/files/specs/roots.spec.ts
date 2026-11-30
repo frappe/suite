@@ -2,11 +2,6 @@ import { expect, test } from "@playwright/test";
 
 import { adminApi, createFolder, purge, roots, runTag } from "../../helpers/drive";
 
-/** Ticket 006: Locations and Views, both roots on a business site. */
-
-// Only a business site has an Organization root, and nothing in the app creates
-// one on a fresh site (a migrated legacy Drive team does). Those journeys skip
-// without it; the personal-only journey stubs the roots instead.
 const NO_ORGANIZATION = "needs a business site with an Organization root";
 
 async function hasOrganizationRoot(baseURL: string): Promise<boolean> {
@@ -66,7 +61,6 @@ test("a personal-only site hides Organization files and its Trash tabs", async (
 	await expect(locations.getByRole("link", { name: "Organization files" })).toHaveCount(0);
 
 	await page.goto("/drive/trash");
-	// Other parallel journeys may have items in Trash; only the root controls matter here.
 	await expect(page.getByRole("button", { name: "Empty trash", exact: true })).toBeVisible();
 	await expect(page.getByRole("radio", { name: "Organization files" })).toHaveCount(0);
 });

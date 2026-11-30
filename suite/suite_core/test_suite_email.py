@@ -105,7 +105,7 @@ class TestSuiteEmail(IntegrationTestCase):
         for connected, email_id, kept in (
             (True, "notification@acme.example.test", False),
             (True, "alerts@acme.example.test", True),
-            (False, "notification@acme.example.test", True),  # the site's own: Suite Cloud never set it up
+            (False, "notification@acme.example.test", True),
         ):
             with self.subTest(email_id=email_id, connected=connected):
                 self.connect(connected)

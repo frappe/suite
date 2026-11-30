@@ -1,4 +1,3 @@
-/** Vue observers follow arguments and access partitions and detach on scope disposal. */
 import {
   computed,
   getCurrentScope,
@@ -33,8 +32,7 @@ export function observe<I, O>(
   let disposed = false
   let stopped = false
 
-  // SAFETY: useQuery/useInfiniteQuery expose ObserveArgs<I>, which permits omitted
-  // source only when an empty input satisfies I; false is kept as the disabled state.
+  // SAFETY: useQuery/useInfiniteQuery expose ObserveArgs<I>, which permits omitted source only when an empty input satisfies I; false is kept as the disabled state.
   const input = () => toValue(source) ?? ({} as I)
   async function refresh(): Promise<unknown> {
     if (disposed || input() === false) return undefined
@@ -111,11 +109,8 @@ export function observe<I, O>(
       detach()
     })
 
-  // A row can read the same query many times. Materialize once per reactive change,
-  // while still tracking normalized entities so detail writes update list observers.
   const data = computed(() => {
-    // SAFETY: this observer attaches only to the read record for reference; its output
-    // validators run in transport before normalization, and materialization reverses normalization.
+    // SAFETY: this observer attaches only to the read record for reference; its output validators run in transport before normalization, and materialization reverses normalization.
     return current.value ? (reads.entities.materialize(current.value.value) as O) : undefined
   })
   const query: QueryState<O> = shallowReactive({
@@ -144,7 +139,6 @@ export function observe<I, O>(
   function materializedPages() {
     return (current.value?.pages ?? []).map((value) => reads.entities.materialize(value))
   }
-  /** Every row the loaded pages hold. Offset paging counts these. */
   function loadedRows(): unknown[] {
     const definition = page.page
     if (!definition) return []
@@ -165,8 +159,6 @@ export function observe<I, O>(
     },
     get rows() {
       const rows = loadedRows()
-      // A row a pending write took out of the listing hides at once. The pages keep it,
-      // so paging still counts it and a rollback shows it in its place.
       const record = current.value
       const member = record?.policy.member
       if (!record || !member) return rows
@@ -197,8 +189,6 @@ export function observe<I, O>(
       return current.value?.fetchingNext ?? false
     },
     get error() {
-      // Revalidating loaded pages must not erase a failed continuation.
-      // Only explicitly fetching that window again clears its retry state.
       return current.value?.nextError ?? query.error
     },
     async fetchNext() {

@@ -1,6 +1,4 @@
-<!-- The phone bottom bar's Notifications tab: the bell's place on a phone, with the same count. -->
 <template>
-  <!-- Active by its route: the page is in no area, so the bar's areas leave it out. -->
   <MobileNavItem
     :label="__('Notifications')"
     route="/notifications"

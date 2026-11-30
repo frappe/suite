@@ -1,9 +1,3 @@
-<!--
-  The first Admin's business mailbox (Suite Cloud only). The mailbox and the
-  password come first, before anyone is invited, so invitations go out from a
-  working address. A forgotten password is reset through the email the Admin
-  signed up with, so the step names it.
--->
 <script setup lang="ts">
 import { Button, ErrorMessage, FormControl, Select } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
@@ -43,7 +37,6 @@ function suggestedMailbox(): string {
   return first.toLowerCase().replace(/[^a-z0-9._-]/g, '')
 }
 
-/** Creates the mailbox, or moves on when it is ready already. */
 async function submit(): Promise<void> {
   if (options.ready) {
     emit('ready')
@@ -131,7 +124,6 @@ defineExpose({
       </p>
     </div>
     <ErrorMessage :message="failure || setupMail.error?.message" />
-    <!-- Enter submits; the wizard's own button does the same. -->
     <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
   </form>
 </template>

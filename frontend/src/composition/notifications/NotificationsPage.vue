@@ -1,7 +1,3 @@
-<!--
-  The Notifications page, /notifications: the bell's list as a page. The phone bottom bar opens
-  it, as a phone has no rail and so no bell; on desktop it opens by URL.
--->
 <template>
   <div class="flex h-full min-h-0 flex-col">
     <PageHeader v-if="!isMobile">

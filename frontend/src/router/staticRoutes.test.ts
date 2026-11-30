@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RouteLocationNormalized } from 'vue-router'
 
-// The router reads the onboarding state from the server boot when it is present,
-// so no request is needed. The session is a stand-in whose status each test sets.
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const state = vi.hoisted(() => {
@@ -50,11 +48,6 @@ vi.mock('@/apps/drive', async (importOriginal) => ({
 const { default: router, preloadPage } = await import('./index')
 const { findArea } = await import('@/composition/appRegistry')
 
-/**
- * Where a navigation settles once the router's own guard has passed it. The
- * probe guard runs after the router's guard and stops the navigation there,
- * so no page component is loaded. A redirect to login never reaches it.
- */
 async function settle(path: string): Promise<RouteLocationNormalized | undefined> {
   let settled: RouteLocationNormalized | undefined
   const remove = router.beforeEach((to) => {
@@ -69,7 +62,6 @@ async function settle(path: string): Promise<RouteLocationNormalized | undefined
   return settled
 }
 
-// Before the route-table tests: their navigations register the Drive routes.
 describe('first page preload', () => {
   it('fetches the code of the page opened, and nothing for a path outside an area', async () => {
     const recent = vi.fn(async () => ({ default: {} }))
@@ -102,8 +94,6 @@ describe('suite route table', () => {
     state.jmap = true
   })
 
-  // Each area's routes load on its first visit. Before that, a placeholder
-  // holds the area's entry URLs, so no area URL falls through to Not Found.
   it.each([
     ['/drive', 'files'],
     ['/drive/f/node-1/slug', 'files'],
@@ -142,7 +132,6 @@ describe('suite route table', () => {
     expect(redirectOf(router, name)).toBe('/home')
   })
 
-  // Mail-backed areas open too; the shell says on the page what they need.
   it('lets a user without a Mail account into every area', async () => {
     state.user = { setup_required: true }
     state.jmap = false
@@ -204,7 +193,6 @@ describe('share links and shared items', () => {
   })
 })
 
-// resolve() reports the record, not where its redirect leads; ask the redirect.
 function redirectOf(target: typeof router, name: string): unknown {
   const record = target.getRoutes().find((route) => route.name === name)!
   return record.redirect

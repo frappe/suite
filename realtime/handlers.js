@@ -48,7 +48,6 @@ const suite_handlers = (socket) => {
 		}
 	});
 
-	// A fault in collab must not keep Meet's handlers from loading
 	try {
 		require("./collab")(socket);
 	} catch (error) {

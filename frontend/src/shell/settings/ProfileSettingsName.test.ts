@@ -3,8 +3,6 @@ import { createApp, defineComponent, h, nextTick, type VNode } from 'vue'
 
 import ProfileSettings from './ProfileSettings.vue'
 
-// The name, saved as each field is left: a phone moves from one field to the next while the first
-// one saves.
 const state = vi.hoisted(() => ({
   user: { data: { first_name: 'Maya', last_name: 'Kim', email: 'maya@example.com' } },
   // SAFETY: an empty array, typed for the saves the mock pushes later.
@@ -22,7 +20,6 @@ vi.mock('@/api', async () => {
     useQuery: () => user,
     useMutation: () => reactive({ isPending: false, error: null, run: async () => {} }),
     client: {
-      // Held until the test lets it through; then the server has the name, and so does the page.
       mutation: (_: unknown, input: Record<string, string>) =>
         new Promise<void>((resolve) =>
           state.saves.push({

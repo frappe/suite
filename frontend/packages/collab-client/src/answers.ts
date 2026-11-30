@@ -10,7 +10,6 @@ export const HTTP_CONFLICT = 409
 export const HTTP_TOO_LARGE = 413
 export const HTTP_LOCKED = 423
 
-// What the server's JSON answers carry: `collab` names a refusal, the rest is per route
 export interface ReplyBody {
   collab?: string
   exc_type?: string
@@ -18,24 +17,20 @@ export interface ReplyBody {
   claim?: string
   dup?: boolean
   acked?: number
-  // The rev a push was committed as
   rev?: number
   head?: number
   reason?: string
   retry_ms?: number
   pace_ms?: number
-  // The readable copy lags, so a push asks this tab for a render
   copy?: boolean
   judged?: number
   verdict?: string
-  // The fence a restore begins under, and how long to wait when one just ran
   token?: string
   retry_s?: number
 }
 
 export type Reply = ReplyBody & { status: number }
 
-// An answer that is not JSON reads as a bare status
 export function readReply(answer: Answer): Reply {
   try {
     const text = new TextDecoder().decode(answer.bytes)
@@ -50,7 +45,6 @@ export function readReply(answer: Answer): Reply {
   }
 }
 
-// Frappe refuses a token from before the browser signed in again; only a reload brings the new one
 export function isStaleSession(reply: Reply) {
   return reply.status === HTTP_BAD_REQUEST && reply.exc_type === 'CSRFTokenError'
 }
@@ -66,7 +60,6 @@ export class CollabOpenError extends Error {
   }
 }
 
-// A refusal can mean the tab's user signed out or changed since it opened
 export function signInChange(options: OpenOptions): 'signed_out' | 'other_user' | null {
   const signedIn = options.signedIn()
   if (signedIn === 'Guest') {
@@ -103,7 +96,6 @@ export function toOpenError(answer: Answer, options: OpenOptions) {
   return new CollabOpenError(reply.status, reason)
 }
 
-// A `restored` notice's restorer and version; what it lacks or misspells reads as unknown
 export function readRestored(heard: Record<string, unknown>): VersionRestored {
   const by = typeof heard.by === 'string' ? heard.by : null
   const wire = heard.version

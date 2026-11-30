@@ -20,10 +20,6 @@ class OwnerFromUser:
         if getattr(self, "user", None):
             self.owner = self.user
 
-        # Cooperative multiple inheritance: forward to any before_insert further down the
-        # MRO (e.g. another mixin ordered after this one). Frappe resolves before_insert via
-        # a single getattr, so a mixin that swallows the call would silently skip the rest of
-        # the chain. Document defines none, so the call is guarded.
         super_before_insert = getattr(super(), "before_insert", None)
         if callable(super_before_insert):
             super_before_insert()

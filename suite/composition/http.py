@@ -45,7 +45,6 @@ def refusals_as_bad_request[F: Callable[..., Any]](handler: F) -> F:
 
 def refuse(kind: type[Exception], message: str, **fields: object) -> NoReturn:
     """Throw `kind` so the v2 envelope carries its message, and each of `fields` that has a value."""
-    # A refusal is an answer, not a crash, so it carries no server traceback
     frappe.local.flags.disable_traceback = True
     extra = {name: value for name, value in fields.items() if value is not None}
     try:
@@ -53,8 +52,6 @@ def refuse(kind: type[Exception], message: str, **fields: object) -> NoReturn:
     except kind as thrown:
         refusal = thrown
 
-    # The envelope merges the message stamped with the error's id, so the fields go on that one;
-    # a muted throw stamps nothing, and matches no message
     stamp = getattr(refusal, "__frappe_exc_id", object())
     stamped = [entry for entry in frappe.local.message_log if entry.get("__frappe_exc_id") == stamp]
     for entry in stamped:
@@ -101,7 +98,6 @@ class HttpOwner:
     routes: tuple[Route, ...]
     unknown: str = "unknown"
     strip_owner: bool = True
-    # Existing Framework endpoints have contracts without new resource aliases.
     contract_routes: tuple[Route, ...] = ()
 
 

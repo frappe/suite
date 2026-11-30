@@ -23,7 +23,6 @@ test("uploads, previews and downloads a text file", async ({ owner, run }) => {
 	await expect(page.getByRole("textbox", { name: "File name" })).toHaveValue(fileName);
 	await expect(page.getByText(fixtureContent)).toBeVisible();
 
-	// Download is a plain link to the content endpoint, opened in a new tab; fetch what it points at.
 	const href = await page.getByRole("link", { name: "Download", exact: true }).getAttribute("href");
 	expect(href).toContain(`/nodes/${file.name}/content`);
 	if (!href) throw new Error("Expected a download URL");

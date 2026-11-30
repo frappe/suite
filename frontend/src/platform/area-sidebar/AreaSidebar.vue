@@ -1,16 +1,3 @@
-<!--
-  An area page's own sidebar [T010]. The page renders it, so a page may draw no
-  sidebar, one, or one on a single child route.
-
-  Desktop: the sidebar teleports into the shell's sidebar slot, beside the page
-  header rather than under it. Its width is fixed, so an area switch never moves
-  the content pane. Phone: the same body opens in a bottom sheet when the
-  shell's bottom nav or the page header sends `openAreaSidebar(area)`.
-
-  Content inside `<AreaSidebarFooter>` sits below the body. On desktop it stays
-  pinned to the bottom while the body scrolls. The `actions` slot sits beside
-  the title on desktop, for the area's own menu.
--->
 <template>
   <Teleport v-if="!isPhone" defer :to="`#${AREA_SIDEBAR_TARGET_ID}`">
     <Sidebar
@@ -45,8 +32,6 @@
     </Sidebar>
   </Teleport>
 
-  <!-- The sheet's rows are sized for a thumb (see the style below). A steady sheet keeps one
-       height, so a section opening or folding scrolls inside it instead of moving its top edge. -->
   <BottomSheet v-else v-model:open="sheetOpen" :title="sheetTitle ? title : undefined">
     <div
       :data-area-sidebar="area"
@@ -91,17 +76,11 @@ import {
 
 const props = withDefaults(
   defineProps<{
-    /** The area id the shell's bottom nav names in `openAreaSidebar`. */
     area: string
-    /** Visible title, sheet title and landmark name. */
     title: string
-    /** Shows the fixed-size skeleton in place of the body. */
     loading?: boolean
-    /** Whether the phone's sheet shows the title above the body. */
     sheetTitle?: boolean
-    /** The phone's sheet keeps one height, whatever its sections show. */
     steadySheet?: boolean
-    /** The phone's sheet leaves the body's top to the body, as a row of tiles spaces its own. */
     sheetFlush?: boolean
   }>(),
   { loading: false, sheetTitle: true, steadySheet: false, sheetFlush: false },
@@ -130,14 +109,10 @@ function onOpenRequest(event: Event) {
 onMounted(() => window.addEventListener(OPEN_AREA_SIDEBAR_EVENT, onOpenRequest))
 onBeforeUnmount(() => window.removeEventListener(OPEN_AREA_SIDEBAR_EVENT, onOpenRequest))
 
-// The sheet exists only on a phone. Close it when the layout leaves the phone
-// width, or it reopens without input when the layout comes back.
 watch(isPhone, (phone) => {
   if (!phone) sheetOpen.value = false
 })
 
-// A destination chosen inside the sheet navigates. Close the sheet with it, or
-// it covers the page the person just asked for.
 watch(
   () => route.fullPath,
   () => {
@@ -145,13 +120,10 @@ watch(
   },
 )
 
-// Settings opens over the page without navigating. Close the sheet, or it
-// stays on top of Settings.
 watch(showSettings, (open) => {
   if (open) sheetOpen.value = false
 })
 
-// Fades show that the body scrolls past either edge.
 type ScrollAreaInstance = ComponentPublicInstance & { viewportElement?: HTMLElement | null }
 const scrollArea = ref<ScrollAreaInstance | null>(null)
 const fadeTop = ref(false)
@@ -193,15 +165,9 @@ onBeforeUnmount(() => bindViewport(null))
 </script>
 
 <style scoped>
-/* On a phone the sidebar's rows are a sheet's, sized as develop's folders sheet was (measured
-   against it): 38px rows (10px above and below a body-size label), the icon 24px in from the
-   sheet's edge, the label 12px after it, and 18px icons. The sheet is white, so the open row is
-   the gray of a pressed one, in bold, not the sidebar's raised white card, which read as nothing
-   selected. */
 .area-sidebar-sheet :deep([data-slot='sidebar-item']) {
   @apply h-auto rounded-6 py-2.5 pr-1;
 }
-/* Headings start where the icons do. */
 .area-sidebar-sheet :deep([data-slot='sidebar-section'] > .px-2) {
   @apply px-3;
 }
@@ -221,7 +187,6 @@ onBeforeUnmount(() => bindViewport(null))
 .area-sidebar-sheet :deep([data-slot='sidebar-item'][data-state='active']) {
   @apply bg-surface-gray-2 shadow-none;
 }
-/* The label's text style sets its own weight, so the bold goes on the label itself. */
 .area-sidebar-sheet :deep([data-slot='sidebar-item'][data-state='active'] .text-sm) {
   @apply font-semibold;
 }

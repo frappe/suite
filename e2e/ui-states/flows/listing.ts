@@ -19,13 +19,6 @@ type Event =
 	| { type: "SETTLES" }
 	| { type: "OPEN_EMPTY" };
 
-/**
- * A folder listing from the first paint to its empty, failed, searched,
- * filtered and re-sorted forms. In the code this is spread over
- * `FilesListing.vue`'s v-if chain (`isBlank`, error, empty, rows),
- * `heldWhileRearranging`, `useSkeletonDelay`, `emptyState()` and the `q` and
- * `type` route queries.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "listing",
 	initial: "blank",
@@ -105,7 +98,6 @@ export const listing = defineFlow<Event>({
 		await scene.goto(folderPath(scene.folder));
 	},
 	settle: {
-		// The shell's own boot splash comes first; the skeleton is the listing's.
 		async skeleton(scene) {
 			await expect(scene.page.getByRole("searchbox", { name: "Search all files" })).toBeVisible();
 		},
@@ -134,7 +126,6 @@ export const listing = defineFlow<Event>({
 			await expect(scene.page.getByText("No results for “zxqv”")).toBeVisible();
 		},
 		async CLEAR_SEARCH(scene) {
-			// With no results the empty state has its own Clear search, after the field's.
 			await scene.page.getByRole("button", { name: "Clear search" }).last().click();
 			await expectRows(scene);
 		},

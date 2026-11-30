@@ -34,12 +34,6 @@ type Event =
 	| { type: "LOWER_OWN" }
 	| { type: "CONFIRM" };
 
-/**
- * The share dialog from its first paint to every row, picker, link and
- * inherited form. In the code this is `ShareBody.vue`'s v-if chain over
- * `useShare.ts` refs (`node`, `loadError`, `canManage`), the picker's `staged`
- * list, `creatingLink`, the inline `editing` form and per-row `errors`.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "share",
 	initial: "loading",
@@ -154,7 +148,6 @@ const managers = perScene<Page>("share: manager page");
 const MANAGER_STATES = new Set(["managerReady", "lowerOwnAccessConfirm", "managerLostManage"]);
 
 const GRANTS = "**/api/suite/drive/nodes/*/grants*";
-/** One principal's grant write; the grants list and explain reads carry no principal path. */
 const GRANT_WRITE = /\/api\/suite\/drive\/nodes\/[^/]+\/grants\/[^?]+/;
 
 function dialog(page: Page): Locator {
@@ -193,7 +186,6 @@ export const share = defineFlow<Event>({
 		const launch = await createFolder(api, "Launch plan", scene.folder.name);
 		await grantAccess(api, launch.name, people.peer.email, ROLE.EDIT);
 		const agency = await createFolder(api, "Agency", scene.folder.name);
-		// The org's row sits nearer than the owner's root grant and would win (§5.3), so the owner holds Manage here too.
 		await grantAccess(api, agency.name, people.actor.email, ROLE.MANAGE);
 		await grantAccess(api, agency.name, "$GENERAL", ROLE.READ);
 		await grantAccess(api, agency.name, people.fresh.email, ROLE.READ);

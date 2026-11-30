@@ -43,13 +43,11 @@ to a baseline.
 5. **YAGNI.** No seam without two real adapters. No helper for one caller. No
    `utils`, `common`, `helpers` or `shared` module as a home for code without
    an owner. Similar code stays duplicated when the domain rules differ.
-6. **Keep rationale in ADRs.** CI rejects new comments in Python, JavaScript,
-   TypeScript, Vue, HTML, and CSS. Existing comments can be removed
-   incrementally. Meet, Slides, and Calendar require zero ordinary comments in
-   these formats.
-   Interpreter shebangs and TypeScript `SAFETY:` comments
-   required by the type-assertion lint rule are allowed. These apps also preserve
-   license notices, generated markers, and type-checking directives.
+6. **Keep rationale in ADRs.** Run `pnpm check:comments` to check tracked
+   Python, JavaScript, TypeScript, Vue, HTML, and CSS for ordinary comments.
+   Keep license notices, generated markers, and directives consumed by tools
+   or renderers. Checked-in third-party and generated bundles retain their
+   upstream contents.
 7. **The server decides.** Permissions, quota and validation are enforced in a
    workflow on the server. The client hides what the server would refuse, and
    nothing more.

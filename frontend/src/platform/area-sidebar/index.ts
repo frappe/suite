@@ -1,8 +1,3 @@
-/**
- * The platform's area sidebar [T010]. Pages render `<AreaSidebar>`; the shell
- * renders `<AreaSidebarTarget>` once, in its desktop sidebar slot. Content in
- * the sidebar's body may render `<AreaSidebarFooter>` to sit below the body.
- */
 export { default as AccountSwitcher } from './AccountSwitcher.vue'
 export { accountUnreadLabel, type AccountUnread } from './accountSubmenu'
 export { default as AreaSidebar } from './AreaSidebar.vue'
