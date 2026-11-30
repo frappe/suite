@@ -18,10 +18,6 @@
     @switch-account="onSwitchAccount"
     @switch-to-all="onSwitchToAll"
   >
-    <!-- The title bar every tab of Mail's opens on (Inbox, Search): no line under it. -->
-    <template #header>
-      <MobileTitleHeader :title="__('Settings')" />
-    </template>
     <template #account>
       <MailStorageCard />
     </template>
@@ -33,7 +29,6 @@ import { computed, onMounted, ref } from 'vue'
 
 import { api, client } from '@/api'
 import MailStorageCard from '@/apps/mail/components/mobile/MailStorageCard.vue'
-import MobileTitleHeader from '@/apps/mail/components/mobile/MobileTitleHeader.vue'
 import { sessionStore } from '@/apps/mail/stores/session'
 import { userStore } from '@/apps/mail/stores/user'
 import { useAccountSwitch } from '@/apps/mail/utils/composables'

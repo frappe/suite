@@ -116,7 +116,7 @@ vi.mock('@/apps/mail/components/MailThread.vue', async () => {
 })
 vi.mock('@/apps/mail/components/SnoozeMenu.vue', none)
 vi.mock('@/apps/mail/components/ListSelection/MobileSelectionBar.vue', none)
-vi.mock('@/apps/mail/components/mobile/MobileTitleHeader.vue', none)
+vi.mock('@/platform/phone-chrome/PhoneTitleHeader.vue', none)
 
 // The suite router, which the real store reaches for; these pages get their own.
 vi.mock('@/apps/mail/router', () => ({ default: {} }))

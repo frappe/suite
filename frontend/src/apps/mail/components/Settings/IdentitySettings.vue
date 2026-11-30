@@ -105,17 +105,16 @@
       />
     </SettingsDialogActions>
     <div v-if="identities.data?.length">
-      <div
+      <SettingsListRow
         v-for="identity in identities.data"
         :key="identity.name"
-        class="hover:bg-surface-gray-1 -mx-2 flex items-center rounded-4 px-3 max-sm:-mx-4 max-sm:px-4"
+        :title="identity.email"
+        :options="addressOptions(identity)"
+        :menu-label="__('More for {0}', [identity.email])"
+        @open="editAddress(identity)"
       >
         <!-- The address goes under the name, as a contact's does, so neither is cut short -->
-        <button
-          type="button"
-          class="flex min-w-0 flex-1 flex-col items-start gap-0.5 py-2.5 text-left text-base"
-          @click="editAddress(identity)"
-        >
+        <span class="flex min-w-0 flex-1 flex-col items-start gap-0.5 py-2.5 text-base">
           <span class="flex min-w-0 max-w-full items-center gap-2">
             <span class="text-ink-gray-8 truncate">{{ titleOf(identity) }}</span>
             <Badge v-if="isDefault(identity)" :label="__('Default')" size="sm" />
@@ -123,15 +122,8 @@
           <span v-if="identity._name" class="text-ink-gray-5 max-w-full truncate">
             {{ identity.email }}
           </span>
-        </button>
-        <AdaptiveDropdown :options="addressOptions(identity)" :title="identity.email">
-          <Button variant="ghost" :aria-label="__('More for {0}', [identity.email])">
-            <template #icon>
-              <Ellipsis class="text-ink-gray-5 h-4 w-4" />
-            </template>
-          </Button>
-        </AdaptiveDropdown>
-      </div>
+        </span>
+      </SettingsListRow>
     </div>
     <SettingsEmptyList
       v-else-if="isListRead"
@@ -162,7 +154,7 @@
 
 <script setup lang="ts">
 import { Badge, Button, ErrorMessage, FormControl } from 'frappe-ui'
-import { Edit2, Ellipsis, Pin, Trash2 } from 'lucide-vue-next'
+import { Edit2, Pin, Trash2 } from 'lucide-vue-next'
 import { computed, reactive, ref } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
@@ -175,10 +167,10 @@ import { isEmail, raiseToast } from '@/apps/mail/utils'
 import { useScreenSize } from '@/apps/mail/utils/composables'
 import { failureLine } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
-import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
 import SettingsDialogBack from '@/platform/settings/SettingsDialogBack.vue'
 import SettingsEmptyList from '@/platform/settings/SettingsEmptyList.vue'
+import SettingsListRow from '@/platform/settings/SettingsListRow.vue'
 import { translate as __ } from '@/platform/translation'
 
 const store = userStore()
@@ -493,17 +485,18 @@ async function deleteIdentitySubmit() {
 
 function addressOptions(identity: Identity) {
   return [
+    // Edit first, where a phone's tap on the row lands
+    {
+      label: __('Edit'),
+      icon: Edit2,
+      onClick: () => editAddress(identity),
+    },
     {
       label: __('Set as default'),
       icon: Pin,
       // Not offered until the default is read: there is none to move, and nothing would be saved
       condition: () => !!defaultEmail.value && !isDefault(identity),
       onClick: () => change({ default_outgoing_email: identity.email }),
-    },
-    {
-      label: __('Edit'),
-      icon: Edit2,
-      onClick: () => editAddress(identity),
     },
     {
       label: __('Delete'),

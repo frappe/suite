@@ -1325,7 +1325,7 @@ onScopeDispose(() => {
   }
 
   /* A flat 56px — the height every mobile header in the product stands at (see mail's
-	   MobileTitleHeader and the calendar's search page) — rather than a row that is whatever
+	   PhoneTitleHeader and the calendar's search page) — rather than a row that is whatever
 	   its padding adds up to. It used to be 16px of padding either side of 14px type, which
 	   came to 48 and left this the one row on a phone 8px shorter than its neighbours. The
 	   search page's own header is the same 56px, so dismissing the editor onto it still swaps

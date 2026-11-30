@@ -106,7 +106,7 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
   )
 
   // When the organizer deletes an event with other participants, offer to email a
-  // cancellation (mirrors the "Notify Participants" prompt shown when creating/editing).
+  // cancellation (mirrors the "Notify participants" prompt shown when creating/editing).
   const isOrganizer = computed(
     () =>
       participantIdentities.data?.some(
@@ -209,7 +209,7 @@ export function useEventDelete(getEvent: () => DeletableEvent | undefined, onDel
   }))
 
   const NOTIFY_DELETE_OPTIONS = {
-    title: __('Notify Participants'),
+    title: __('Notify participants'),
     icon: 'lucide-bell',
     message: __('Send a cancellation email to let attendees know this event was deleted?'),
   }

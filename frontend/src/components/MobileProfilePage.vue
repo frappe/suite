@@ -6,11 +6,8 @@
 	  draw the same page; what differs between them is handed in.
 	-->
   <div class="relative flex h-full min-h-0 flex-col">
-    <slot name="header">
-      <header class="flex h-14 shrink-0 items-center border-b px-4">
-        <h1 class="text-xl font-medium text-ink-gray-9">{{ __('Settings') }}</h1>
-      </header>
-    </slot>
+    <!-- The title bar every tab of a phone app opens on (Mail's Inbox, Search): no line under it. -->
+    <PhoneTitleHeader :title="__('Settings')" class="shrink-0" />
 
     <!-- space-y, not a flex column with a gap: flex items in a scroller compress to
 		     fit before the scroller ever scrolls. -->
@@ -159,7 +156,7 @@
 <script setup lang="ts">
 import { Avatar, BottomSheet, Switch } from 'frappe-ui'
 import { ArrowLeftRight, Bell, Check, ChevronRight, LogOut } from 'lucide-vue-next'
-import { computed, inject, onMounted, ref, useSlots } from 'vue'
+import { computed, inject, onMounted, ref } from 'vue'
 
 // The two shells are mail's: a settings card and its rows. They carry no mail in them.
 import MobileSettingsCard from '@/apps/mail/components/mobile/MobileSettingsCard.vue'
@@ -167,6 +164,7 @@ import MobileSettingsRow from '@/apps/mail/components/mobile/MobileSettingsRow.v
 import { accountUnreadLabel, type AccountUnread } from '@/platform/area-sidebar'
 import { toast } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
 import { useDevicePush } from '@/platform/pwa'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
@@ -209,11 +207,10 @@ const orderedAccounts = computed(() =>
 )
 
 // A group's tabs share its app's prefix (`mail.inbox`, `account.profile`)
-// The identity card stands for Profile; an app that shows its own storage on the page (Mail) leaves
-// out the Storage tab that would say it again.
-const slots = useSlots()
+// The identity card stands for Profile. Storage is what Drive and Mail hold: an app's own page leaves
+// it out, and says what the app holds itself where it has any (Mail's storage card).
 const excluded = computed(() =>
-  slots.account ? ['account.profile', 'account.storage'] : ['account.profile'],
+  props.app ? ['account.profile', 'account.storage'] : ['account.profile'],
 )
 
 const ownGroups = computed(() => {

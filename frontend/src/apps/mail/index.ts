@@ -137,3 +137,11 @@ export const MailStorageUsage = defineAsyncComponent(
 export const MailRegionSettings = defineAsyncComponent(
   () => import('@/apps/mail/components/Settings/MailRegionSettings.vue'),
 )
+
+/**
+ * A phone search's person sheet: a name or address typed in, with the account's contacts suggested
+ * under it, for another app's search by person (Calendar's Organizer and Attendee).
+ */
+export const SearchPersonSheet = defineAsyncComponent(
+  () => import('@/apps/mail/components/mobile/SearchPersonSheet.vue'),
+)

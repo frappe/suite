@@ -18,6 +18,19 @@ export type CalendarRow = {
   may_delete: 0 | 1
 }
 
+/**
+ * The account's own calendars, then those shared with it from other accounts, as the sidebar and
+ * Settings both list them. Shared is whose it is, not what may be done with it: a calendar shared
+ * with write access is still someone else's.
+ */
+export const calendarsByOwner = <T extends Pick<CalendarRow, 'account'>>(
+  calendars: readonly T[],
+  account: string,
+) => ({
+  own: calendars.filter((calendar) => calendar.account === account),
+  shared: calendars.filter((calendar) => calendar.account !== account),
+})
+
 /** The `account` of a calendar this site keeps itself rather than the mail server. */
 export const EXTERNAL_ACCOUNT = 'external'
 

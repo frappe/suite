@@ -30,13 +30,19 @@ export const calendarSettings = {
       icon: 'lucide-calendar-days',
       body: scoped(() => import('@/apps/calendar/components/Settings/CalendarsSettings.vue')),
       sections: [
-        { id: 'your-calendars', label: () => __('Your calendars') },
-        {
-          id: 'invite-addresses',
-          label: () => __('Invite addresses'),
-          description: () => __('The addresses you organize and attend events as.'),
-        },
+        { id: 'my-calendars', label: () => __('My calendars') },
+        { id: 'shared-calendars', label: () => __('Shared calendars') },
       ],
+    },
+    // A list of its own, with its own New: a page beside the calendars, not a part under them.
+    {
+      id: 'calendar.invite-addresses',
+      label: () => __('Invite addresses'),
+      icon: 'lucide-at-sign',
+      description: () => __('The addresses you organize and attend events as.'),
+      body: scoped(
+        () => import('@/apps/calendar/components/Settings/ParticipantIdentitySettings.vue'),
+      ),
     },
     {
       id: 'calendar.advanced',

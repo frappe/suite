@@ -103,7 +103,7 @@ const monthlyRepeatOnOptions = computed(() => {
   const options = [{ label: __('{0} of Month', [date.format('Do')]), value: 'day_of_month' }]
 
   if (date.date() === daysInMonth)
-    options.push({ label: __('Last Day of Month'), value: 'last_day_of_month' })
+    options.push({ label: __('Last day of month'), value: 'last_day_of_month' })
 
   options.push({
     label: __('{0} {1} of Month', [ordinals[startWeekNumber.value - 1], dayName]),
@@ -158,8 +158,8 @@ const FREQUENCIES = [
 
 const END_OPTIONS = [
   { label: __('Never'), value: ' ' },
-  { label: __('On Date'), value: 'On Date' },
-  { label: __('After Occurrences'), value: 'After Occurrences' },
+  { label: __('On date'), value: 'On Date' },
+  { label: __('After occurrences'), value: 'After Occurrences' },
 ]
 
 const { isMobile } = useScreenSize()
@@ -196,7 +196,7 @@ const removeRepeat = () => {
       >
         <!-- Interval + segmented frequency -->
         <div>
-          <label class="mb-1.5 block text-xs text-ink-gray-5">{{ __('Repeat Every') }}</label>
+          <label class="mb-1.5 block text-xs text-ink-gray-5">{{ __('Repeat every') }}</label>
           <div class="flex gap-2.5">
             <FormControl v-model.number="repeat.interval" type="number" class="w-14 shrink-0" />
             <TabButtons
@@ -292,14 +292,14 @@ const removeRepeat = () => {
         <!-- On a phone the actions travel with the fields: a sheet has no actions
 				     slot of its own, and a full-width pair is what a thumb reaches anyway. -->
         <div v-if="isMobile" class="flex gap-2 pt-1">
-          <Button class="flex-1" :label="__('Remove Repeat')" @click="removeRepeat" />
+          <Button class="flex-1" :label="__('Remove repeat')" @click="removeRepeat" />
           <Button class="flex-1" :label="__('Apply')" variant="solid" @click="apply" />
         </div>
       </div>
     </template>
     <template v-if="!isMobile" #actions>
       <div class="flex justify-end gap-2">
-        <Button :label="__('Remove Repeat')" @click="removeRepeat" />
+        <Button :label="__('Remove repeat')" @click="removeRepeat" />
         <Button :label="__('Apply')" variant="solid" @click="apply" />
       </div>
     </template>

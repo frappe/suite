@@ -1,38 +1,15 @@
 <template>
   <!-- A phone's search, on the search route itself: the field, and the filters under it as the
        Inbox has its own. What is typed runs as it is typed, into the list below; the Search key
-       only puts the keyboard away. The header is every phone screen's 56px, with no line under it,
-       and no Back: Search is a tab, and the tab bar under the list leads off it. While typing, the
-       keyboard covers the tab bar; putting the keyboard away brings it back. -->
+       only puts the keyboard away. While typing, the keyboard covers the tab bar; putting the
+       keyboard away brings it back. -->
   <div class="shrink-0">
-    <div class="flex h-14 items-center gap-2 px-4">
-      <!-- Filled and round, as the reply island and the compose page's fields are. -->
-      <label
-        class="bg-surface-gray-2 flex h-10 min-w-0 flex-1 items-center gap-3 rounded-full pl-3.5 pr-1"
-      >
-        <Search class="text-ink-gray-5 size-4 shrink-0" />
-        <input
-          ref="field"
-          v-model="text"
-          type="search"
-          enterkeyhint="search"
-          :placeholder="__('Search mail')"
-          :aria-label="__('Search mail')"
-          class="text-ink-gray-8 placeholder-ink-gray-4 min-w-0 flex-1 border-none bg-transparent p-0 text-lg focus:ring-0 [&::-webkit-search-cancel-button]:hidden"
-          @keydown.enter.prevent="commit"
-        />
-        <button
-          v-if="text"
-          type="button"
-          :aria-label="__('Clear')"
-          class="text-ink-gray-5 active:bg-surface-gray-3 flex size-8 shrink-0 items-center justify-center rounded-full"
-          @mousedown.prevent
-          @click="clearText"
-        >
-          <X class="size-4" />
-        </button>
-      </label>
-    </div>
+    <PhoneSearchField
+      v-model="text"
+      :label="__('Search mail')"
+      @commit="remember"
+      @clear="runSearch({ ...query, text: undefined })"
+    />
 
     <!-- The Inbox's chips, a size up for a thumb, in one row that scrolls sideways. Folder, From,
          To and Date open a sheet; Unread and Has attachments switch, as the Inbox's do. -->
@@ -98,7 +75,11 @@
     />
     <SearchPersonSheet
       v-model:open="pickingPerson"
-      :side="personField"
+      :title="personField === 'from' ? __('From') : __('To')"
+      :typed-label="
+        (typed) =>
+          personField === 'from' ? __('Mail from “{0}”', [typed]) : __('Mail to “{0}”', [typed])
+      "
       :value="query[personField]"
       @pick="(person) => setFilter(personField, person)"
     />
@@ -108,8 +89,8 @@
 <script setup lang="ts">
 import { watchDebounced } from '@vueuse/core'
 import { Button } from 'frappe-ui'
-import { ChevronDown, Search, X } from 'lucide-vue-next'
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { ChevronDown, X } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import SearchDateRangeSheet from '@/apps/mail/components/mobile/SearchDateRangeSheet.vue'
@@ -118,14 +99,11 @@ import { useRecentMailSearches } from '@/apps/mail/composables/recentMailSearche
 import { userStore } from '@/apps/mail/stores/user'
 import type { MailboxData } from '@/apps/mail/types'
 import { mailSearchRoute } from '@/apps/mail/utils/composables'
-import {
-  dateRangeLabel,
-  searchChip,
-  searchDatePresets,
-  searchLabel,
-} from '@/apps/mail/utils/phoneSearch'
+import { dateRangeLabel, searchDatePresets, searchLabel } from '@/apps/mail/utils/phoneSearch'
 import { folderIcon } from '@/apps/mail/utils/useThreadActions'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
+import { searchChip } from '@/platform/phone-search'
+import PhoneSearchField from '@/platform/phone-search/PhoneSearchField.vue'
 import { translate as __ } from '@/platform/translation'
 
 /** How many the list under it holds ("12 results"); null while searching, left out when none. */
@@ -134,7 +112,6 @@ defineProps<{ count?: string | null }>()
 const route = useRoute()
 const router = useRouter()
 const store = userStore()
-const field = useTemplateRef<HTMLInputElement>('field')
 const { rememberSearch } = useRecentMailSearches()
 
 // The search as the route holds it, every value a string: what the list below reads.
@@ -177,16 +154,6 @@ watch(
     if (asked !== text.value.trim()) text.value = asked
   },
 )
-const clearText = () => {
-  text.value = ''
-  void runSearch({ ...query.value, text: undefined })
-  field.value?.focus()
-}
-// The Search key: the search is what is on screen, and the keyboard goes so the results can be seen.
-const commit = () => {
-  field.value?.blur()
-  remember()
-}
 const remember = () =>
   rememberSearch({
     text: query.value.text ?? '',
