@@ -53,7 +53,6 @@ jobs:
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           REPO: ${{ github.repository }}
         run: |
-          # The commit endpoint can omit fork PRs even when their head SHA matches.
           matches="$(gh api --method GET "repos/${REPO}/pulls" --paginate \
             -f state=open -f head="${HEAD_REPO%%/*}:${HEAD_BRANCH}" -F per_page=100 |
             jq -s --arg sha "$HEAD_SHA" --arg repo "$HEAD_REPO" '
