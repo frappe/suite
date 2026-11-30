@@ -124,6 +124,7 @@ beforeEach(() => {
   identity.arrive?.(undefined)
 })
 afterEach(() => {
+  vi.useRealTimers()
   for (const app of apps.splice(0)) app.unmount()
   document.body.innerHTML = ''
 })
@@ -288,23 +289,13 @@ describe('leaving the compose page', () => {
   })
 
   it('saves nothing while it stays open with nothing written, so a reload leaves no blank draft', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await openSigned()
 
     // Past the two seconds an edit waits before it saves: the signature arriving was one.
-    await new Promise((resolve) => setTimeout(resolve, 2500))
+    await vi.advanceTimersByTimeAsync(2_500)
 
     expect(server.asked).not.toContain('create_mail')
-  })
-
-  it('keeps what was written as a draft', async () => {
-    await openSigned()
-    const subject = document.querySelector<HTMLInputElement>('input[aria-label="Subject"]')!
-    subject.value = 'Brief'
-    subject.dispatchEvent(new Event('input'))
-
-    await close()
-
-    await vi.waitFor(() => expect(server.asked).toContain('create_mail'))
   })
 
   it('has the list it goes back to show the draft it kept, once it is saved', async () => {
@@ -333,6 +324,7 @@ describe('leaving the compose page', () => {
     await close()
 
     await vi.waitFor(() => expect(listReloadRequest.value).toBeGreaterThan(before))
+    expect(server.asked).toContain('create_mail')
   })
 })
 
@@ -425,17 +417,10 @@ describe('closing the compose page', () => {
 })
 
 describe("the compose page's reminder", () => {
-  it('asks when to be reminded', async () => {
-    await openComposePage()
-
-    await openSheet('Remind me if no reply')
-
-    expect(sheetRows()).toContain('Pick a date and time…')
-  })
-
   it('says when it is set for, opened again, and offers to change or remove it', async () => {
     await openComposePage()
     await openSheet('Remind me if no reply')
+    expect(sheetRows()).toContain('Pick a date and time…')
     document.querySelector<HTMLElement>('[role="dialog"] button')!.click()
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
 

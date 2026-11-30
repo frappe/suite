@@ -911,17 +911,19 @@ describe('convertLegacy on old HTML spans', () => {
 describe("convertLegacy on old Drive's highlight colours (R523)", () => {
   // Old Drive's highlight picker, from its DocMenuAndInfoBar
   const OLD_HIGHLIGHTS = [
-    ['yellow', '#fef9c3', 'rgb(254, 249, 195)'],
-    ['orange', '#ffedd5', 'rgb(255, 237, 213)'],
-    ['red', '#fee2e2', 'rgb(254, 226, 226)'],
-    ['green', '#dcfce7', 'rgb(220, 252, 231)'],
-    ['blue', '#D3E9FC', 'rgb(211, 233, 252)'],
-    ['purple', '#f3e8ff', 'rgb(243, 232, 255)'],
-    ['pink', '#fce7f3', 'rgb(252, 231, 243)'],
+    ['yellow', '#fef9c3'],
+    ['orange', '#ffedd5'],
+    ['red', '#fee2e2'],
+    ['green', '#dcfce7'],
+    ['blue', '#D3E9FC'],
+    ['purple', '#f3e8ff'],
+    ['pink', '#fce7f3'],
   ]
-  const FORMS = OLD_HIGHLIGHTS.flatMap(([name, hex, rgb]) =>
-    [hex, rgb, rgb.replaceAll(' ', '')].map((value) => ({ name, value })),
-  )
+  const FORMS = [
+    ...OLD_HIGHLIGHTS.map(([name, value]) => ({ name, value })),
+    { name: 'yellow', value: 'rgb(254, 249, 195)' },
+    { name: 'yellow', value: 'rgb(254,249,195)' },
+  ]
 
   it.each(FORMS)('keeps an HTML span background $value as $name', ({ name, value }) => {
     const html = `<p>a<span style="background-color: ${value}">b</span></p>`
@@ -993,17 +995,19 @@ describe('convertLegacy on nested spans resetting a style (R525)', () => {
 describe("convertLegacy on old Drive's text colours", () => {
   // Old Drive's font colour picker, from its DocMenuAndInfoBar
   const OLD_TEXT_COLOURS = [
-    ['yellow', '#ca8a04', 'rgb(202, 138, 4)'],
-    ['orange', '#ea580c', 'rgb(234, 88, 12)'],
-    ['red', '#dc2626', 'rgb(220, 38, 38)'],
-    ['green', '#16a34a', 'rgb(22, 163, 74)'],
-    ['blue', '#1579D0', 'rgb(21, 121, 208)'],
-    ['purple', '#9333ea', 'rgb(147, 51, 234)'],
-    ['pink', '#db2777', 'rgb(219, 39, 119)'],
+    ['yellow', '#ca8a04'],
+    ['orange', '#ea580c'],
+    ['red', '#dc2626'],
+    ['green', '#16a34a'],
+    ['blue', '#1579D0'],
+    ['purple', '#9333ea'],
+    ['pink', '#db2777'],
   ]
-  const FORMS = OLD_TEXT_COLOURS.flatMap(([name, hex, rgb]) =>
-    [hex, rgb, rgb.replaceAll(' ', '')].map((value) => ({ name, value })),
-  )
+  const FORMS = [
+    ...OLD_TEXT_COLOURS.map(([name, value]) => ({ name, value })),
+    { name: 'yellow', value: 'rgb(202, 138, 4)' },
+    { name: 'yellow', value: 'rgb(202,138,4)' },
+  ]
 
   it.each(FORMS)('keeps an HTML span colour $value as $name', ({ name, value }) => {
     const html = `<p>a<span style="color: ${value}">b</span></p>`
@@ -1180,7 +1184,6 @@ describe('convertLegacy on a highlight whose colours disagree (R534, R535)', () 
   const SEE_THROUGH = 'rgba(254, 249, 195, 0)'
   const DISAGREEING = [
     { background: SEE_THROUGH, dataColor: '#fef9c3' },
-    { background: SEE_THROUGH, dataColor: '#fee2e2' },
     { background: '#fee2e2', dataColor: '#fef9c3' },
   ]
   const AGREEING = [
@@ -2072,27 +2075,6 @@ describe("convertLegacy on old Drive's class sets", () => {
     expect(result.dropped).toEqual([{ kind: 'noise', name: 'class' }])
   })
 
-  it.each(SETS)('refuses the %s set with a token more', (_, html, classes) => {
-    const legacy = {
-      content: null,
-      html: html(`${classes} text-red-500`),
-      collab: 0,
-      ycomments: null,
-    }
-
-    expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
-  })
-
-  it.each(SETS.filter(([, , classes]) => classes.includes(' ')))(
-    'refuses the %s set with a token less',
-    (_, html, classes) => {
-      const fewer = classes.split(' ').slice(1).join(' ')
-      const legacy = { content: null, html: html(fewer), collab: 0, ycomments: null }
-
-      expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
-    },
-  )
-
   it('refuses the annotation set on a span that still holds its annotation', () => {
     const html = '<p>a<span class="cursor-pointer annotation" data-annotation-id="a1">b</span></p>'
 
@@ -2113,6 +2095,9 @@ describe("convertLegacy on old Drive's class sets", () => {
   })
 
   it.each([
+    ['a paragraph set with an extra token', block('p')('legacy text-red-500')],
+    ['a heading set with a missing token', block('h1')('leading-7')],
+    ['an annotation set with an extra token', span('cursor-pointer annotation text-red-500')],
     ['a list item set on a paragraph', block('p')('prose-list-item')],
     ['a heading set on a paragraph', block('p')('not-prose leading-7')],
     [

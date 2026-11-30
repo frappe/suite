@@ -32,20 +32,16 @@ async function expectConverged(a: Tab, b: Tab) {
 }
 
 describe('glue: cells', { timeout: GLUE_TIMEOUT }, () => {
-  it("a tab's typing reaches the other tab, which recalculates", async () => {
+  it('writes inputs to the doc and sends them to the other tab, which recalculates', async () => {
     const [a, b] = await twoTabs()
     await type(a, 'Sheet1', 'B4', '500')
     await type(a, 'Sheet1', 'C1', '=B4*2')
+    expect([...roots(a.doc).inputs.values()]).toEqual(['500', '=B4*2'])
+
     await sync(a, b)
+
     expect(await inputs(b)).toEqual({ 'Sheet1!B4': '500', 'Sheet1!C1': '=B4*2' })
     expect((await displays(b))['Sheet1!C1']).toBe('1000')
-  })
-
-  it('writes typed inputs to the doc by row and column id, never results', async () => {
-    const [a] = await twoTabs()
-    await type(a, 'Sheet1', 'A2', '=1+1')
-    const values = [...roots(a.doc).inputs.values()]
-    expect(values).toEqual(['=1+1'])
   })
 
   it('one user action is one doc update', async () => {

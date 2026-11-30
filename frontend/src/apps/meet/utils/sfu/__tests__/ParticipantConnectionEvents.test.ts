@@ -737,6 +737,25 @@ describe('ParticipantConnection', () => {
     )
     expect(onRoomRejoined).not.toHaveBeenCalled()
 
+    sfuClient.getExistingProducers.mockResolvedValue([
+      {
+        id: 'producer-1',
+        participantId: 'remote-1',
+        kind: 'audio',
+        isScreen: false,
+      },
+    ])
+
+    mediaManager.subscribeToRemoteProducer.mockImplementation(async () => {
+      mediaManager.consumerManager.getConsumersByParticipant.mockReturnValue([
+        {
+          producerId: 'producer-1',
+          kind: 'audio',
+          consumer: { closed: false, producerId: 'producer-1' },
+        },
+      ])
+    })
+
     await manager.rejoinAfterSignalingReconnect()
 
     expect(sfuClient.disconnect).toHaveBeenCalledOnce()
@@ -754,7 +773,13 @@ describe('ParticipantConnection', () => {
     expect(transportManager.createReceiveTransport).toHaveBeenCalledTimes(1)
     expect(mediaManager.rebuildSendSide).toHaveBeenCalledTimes(1)
     expect(recoveryManager.setupTransportEventHandlers).toHaveBeenCalledTimes(1)
+    expect(manager.state).toBe('ready')
     expect(onRoomRejoined).toHaveBeenCalledTimes(1)
+    expect(mediaManager.subscribeToRemoteProducer).toHaveBeenCalledWith({
+      producerId: 'producer-1',
+      participantId: 'remote-1',
+      isScreen: false,
+    })
   })
 
   it('does not notify room rejoin when the join request fails', async () => {
@@ -769,31 +794,6 @@ describe('ParticipantConnection', () => {
 
     await manager.rejoinAfterSignalingReconnect()
     expect(onRoomRejoined).not.toHaveBeenCalled()
-  })
-
-  it('resubscribes expected remote media on a fresh Participant Connection', async () => {
-    const { manager, mediaManager, sfuClient } = createManager()
-    manager.initialize('meeting-1', { user_id: 'me' })
-    await manager.joinRoom(
-      { name: 'Me', userId: 'me' },
-      { audio_enabled: true, video_enabled: true },
-    )
-    sfuClient.getExistingProducers.mockResolvedValue([
-      {
-        id: 'producer-1',
-        participantId: 'remote-1',
-        kind: 'audio',
-        isScreen: false,
-      },
-    ])
-
-    await manager.rejoinAfterSignalingReconnect()
-
-    expect(mediaManager.subscribeToRemoteProducer).toHaveBeenCalledWith({
-      producerId: 'producer-1',
-      participantId: 'remote-1',
-      isScreen: false,
-    })
   })
 
   it('uses current live tracks for rejoin media state', async () => {
