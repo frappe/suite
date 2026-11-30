@@ -87,7 +87,6 @@ vi.mock('frappe-ui', async () => {
     Dropdown,
     FormControl: passthrough,
     PageHeader: passthrough,
-    PageHeaderMobile: passthrough,
     PageHeaderTitle: passthrough,
     ScrollArea: passthrough,
     SidebarItem: passthrough,
@@ -131,13 +130,6 @@ vi.mock('vue-router', async () => {
     }),
   }
 })
-vi.mock('@/shell/useIsMobile', async () => {
-  const { ref } = await import('vue')
-  return {
-    isMobile: ref(false),
-  }
-})
-
 vi.mock('@/platform/session', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/platform/session')>()
   return {
