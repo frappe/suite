@@ -57,6 +57,10 @@ function trackModules(page: Page): Set<string> {
 	return served;
 }
 
+test.afterEach(async ({ page }) => {
+	await page.unrouteAll({ behavior: "wait" });
+});
+
 test.describe("desktop", () => {
 	test("each heading opens its first tab", async ({ page }) => {
 		await patchAccount(page, FULL_ACCOUNT);

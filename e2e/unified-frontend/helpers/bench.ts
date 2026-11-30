@@ -23,6 +23,7 @@ if sqlite_write:
     frappe.utils.set_request(method="POST")
 frappe.connect()
 if sqlite_write:
+    frappe.db.connect()
     frappe.local.request = None
 
 if action == "seed":
