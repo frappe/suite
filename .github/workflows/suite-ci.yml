@@ -669,9 +669,13 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  unified-e2e:
+  unified-e2e-suites:
     if: ${{ !inputs.sqlite_backend_only }}
-    name: Unified Frontend E2E
+    name: Unified Frontend E2E (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["shell","files","home"]') }}
     runs-on: suite-e2e-drive
     timeout-minutes: 60
     permissions:
@@ -749,11 +753,16 @@ jobs:
         run: |
           yarn typecheck
           status=0
-          for suite in shell files home; do
+          suites=(shell files home)
+          if [[ "$TEST_SUITE" != all ]]; then
+            suites=("$TEST_SUITE")
+          fi
+          for suite in "${suites[@]}"; do
             yarn "test:unified-$suite" || status=1
           done
           exit $status
         env:
+          TEST_SUITE: ${{ matrix.suite }}
           BASE_URL: http://unified.test:8000
           BENCH_WEB_URL: http://unified.test:8000
           BENCH_PATH: /home/runner/pilot/benches/frappe-bench
@@ -764,10 +773,21 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
-          name: unified-e2e-playwright-report
+          name: unified-e2e-playwright-report-${{ matrix.suite }}
           path: |
             e2e/unified-frontend/*/playwright-report/
             e2e/unified-frontend/*/test-results/
             ${{ runner.temp }}/pilot.log
           compression-level: 1
           retention-days: 14
+
+  unified-e2e:
+    if: ${{ always() && !inputs.sqlite_backend_only }}
+    name: Unified Frontend E2E
+    needs: unified-e2e-suites
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check suite results
+        env:
+          RESULT: ${{ needs.unified-e2e-suites.result }}
+        run: test "$RESULT" = success
