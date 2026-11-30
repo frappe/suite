@@ -167,8 +167,7 @@ function validateLabels(shape: Shape) {
 
 export function parseScene(value: unknown): Scene {
   if (!value || typeof value !== 'object') throw new Error(__('Invalid drawing'))
-  // SAFETY: this view is local to the parser: every shape's identity, geometry,
-  // discriminator and kind-specific fields are checked below before the Scene can escape.
+  // SAFETY: the parser validates shape identity, geometry, discriminator, and kind-specific fields before returning the scene.
   const scene = JSON.parse(JSON.stringify(value)) as Scene
   if (
     !Array.isArray(scene.rectangles) ||

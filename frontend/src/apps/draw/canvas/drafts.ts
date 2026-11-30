@@ -1,4 +1,3 @@
-/** Independent editor drafts, with conditional removal of acknowledged recovery. */
 import type { Scene } from './selection'
 
 export interface DrawingDraft {

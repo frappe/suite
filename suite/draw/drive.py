@@ -20,7 +20,6 @@ VERSION_SCHEMA = "drawing/1"
 MAX_CONTENT_BYTES = 64 * 1024 * 1024
 MAX_VERSION_BYTES = MAX_CONTENT_BYTES + 1024
 
-# Generic document requests cannot acquire the authority of a Drive callback.
 _operation: ContextVar[tuple[str, str] | None] = ContextVar("draw_drive_operation", default=None)
 
 
