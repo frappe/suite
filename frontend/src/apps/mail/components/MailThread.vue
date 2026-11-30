@@ -969,13 +969,22 @@ import {
   onUnmounted,
   reactive,
   ref,
+  shallowRef,
   useTemplateRef,
   watch,
   watchEffect,
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { api, useMutation, useQuery, writesSettled, type InputOf } from '@/api'
+import {
+  api,
+  client,
+  useMutation,
+  useQuery,
+  writesSettled,
+  type InputOf,
+  type OutputOf,
+} from '@/api'
 import { useNewEventDialog } from '@/apps/calendar'
 import AttachmentCapsule from '@/apps/mail/components/AttachmentCapsule.vue'
 import AttachmentViewer from '@/apps/mail/components/AttachmentViewer.vue'
@@ -1370,6 +1379,26 @@ const openInput = (): OpenInput | false =>
       }
     : false
 const conversation = useQuery(api.mail.threads.open, openInput)
+type Opened = OutputOf<typeof api.mail.threads.open>
+// The conversation as last read: as it opened, or read again since (see readAgain), whichever came
+// in last. What the pane is built from.
+const latest = shallowRef<Opened>()
+watch(
+  () => conversation.data,
+  (opened) => (latest.value = opened),
+  { immediate: true },
+)
+// Read the conversation again while it is open, as the list is (a push, a poll, a write): its index,
+// without the content of the messages it opens on, which the reader holds already. A message new
+// since has its content read as it shows (see readBodies). Sent in full each time, that was up to
+// 2 MB of bodies a push.
+const readAgain = async (): Promise<Opened | undefined> => {
+  const input = openInput()
+  if (!input) return undefined
+  const fresh = await client.query(api.mail.threads.open, { ...input, contents: false })
+  if (fresh.thread_id === threadID) latest.value = fresh
+  return fresh
+}
 const folderNames = computed(
   () =>
     new Map<string, string>(
@@ -1377,9 +1406,9 @@ const folderNames = computed(
     ),
 )
 watch(
-  () => [conversation.data, conversation.error],
+  () => [latest.value, conversation.error],
   () => {
-    const opened = conversation.data
+    const opened = latest.value
     if (opened) keepContents(scopeAccountId.value, opened.messages)
     // A thread that is gone, its mail deleted or moved out of reach, has nothing to show: back to
     // the list, which drops its row. One that could not be fetched stays, to say so (loadFailed).
@@ -1398,7 +1427,7 @@ watch(
 const loadFailed = computed(() => !!conversation.error && !thread.value.length)
 const retryThread = () => void conversation.refetch().catch(() => {})
 const threadSubject = computed(() => {
-  const opened = conversation.data
+  const opened = latest.value
   return opened && opened.thread_id === threadID
     ? (opened.subject ?? '')
     : (thread.value[0]?.subject ?? '')
@@ -1529,7 +1558,7 @@ const transformThreadMails = (mails: Mail[]) =>
 // The conversation's messages, built from its index and what content is held (matched to the
 // current thread so a stale read from a previously opened thread is ignored).
 const sourceMessages = (): Mail[] | undefined => {
-  const opened = conversation.data
+  const opened = latest.value
   if (!opened || opened.thread_id !== threadID) return undefined
   // Its open messages' content first, so they are built whole rather than filled in after.
   keepContents(scopeAccountId.value, opened.messages)
@@ -2111,7 +2140,7 @@ watch(
     threadID &&
     !beside &&
     void writesSettled()
-      .then(() => conversation.refetch())
+      .then(readAgain)
       .catch(() => {}),
 )
 watch(foldersIn, (landed) => {

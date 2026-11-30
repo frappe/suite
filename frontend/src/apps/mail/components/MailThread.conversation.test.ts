@@ -103,6 +103,8 @@ const server = await vi.hoisted(async () =>
     recipients: new Map<string, { type: string; email: string; display_name: string }[]>(),
     // Whether reads of content fail, as when the network drops.
     failing: false,
+    // Every read of the open conversation again, as asked.
+    rereads: new Array<{ contents?: boolean }>(),
   }),
 )
 vi.mock('@/api', async (original) => {
@@ -119,7 +121,15 @@ vi.mock('@/api', async (original) => {
   }
   return {
     ...actual,
-    client: { ...actual.client, query: (_reference: unknown, input: never) => read(input) },
+    client: {
+      ...actual.client,
+      // The conversation read again while open answers its index alone (contents: false).
+      query: (reference: unknown, input: never) => {
+        if (reference !== actual.api.mail.threads.open) return read(input)
+        server.rereads.push(input)
+        return Promise.resolve({ ...(server.opened as object), messages: [] })
+      },
+    },
     useQuery: (reference: unknown) =>
       reference === actual.api.mail.threads.open
         ? reactive({
@@ -200,6 +210,7 @@ beforeEach(() => {
   server.holding = undefined
   server.recipients.clear()
   server.failing = false
+  server.rereads.length = 0
 })
 afterEach(() => {
   contents.clear()
@@ -219,6 +230,9 @@ const entry = (id: string, at: number, fields: Record<string, unknown> = {}) => 
   ...fields,
 })
 
+// The list's row for the open conversation, handed to the pane: a new one is the list read again.
+const listed = await vi.hoisted(async () => (await import('vue')).shallowRef<object>({ thread_id: 'one' }))
+
 /** Conversation `one`: `index` its messages, the content of `open` sent with it, as the server does. */
 const openConversation = async (index: ReturnType<typeof entry>[], open: string[]) => {
   server.opened = {
@@ -237,7 +251,13 @@ const openConversation = async (index: ReturnType<typeof entry>[], open: string[
   await router.push('/mail/inbox/one')
   app = createApp({
     setup: () => () =>
-      h(MailThread, { mailbox: 'inbox', threadID: 'one', threads: [], marksSeen: false }),
+      h(MailThread, {
+        mailbox: 'inbox',
+        threadID: 'one',
+        threads: [],
+        marksSeen: false,
+        listed: listed.value,
+      }),
   })
   app.config.globalProperties.__ = window.__
   app.use(router)
@@ -391,4 +411,25 @@ it('keeps saying where the new messages begin once they are read', async () => {
   await settle()
 
   expect(root.textContent).toContain('2 new messages')
+})
+
+it('reads again without the content it holds, and reads the content of what arrived', async () => {
+  await openConversation([entry('m0', 0, { seen: 1 }), entry('m1', 10, { seen: 1 })], ['m0', 'm1'])
+  server.reads.length = 0
+
+  // Mail arrives; the list, read again, hands the pane a new row, and the pane reads the
+  // conversation again: its index, the content of m0 and m1 not sent again.
+  server.opened = {
+    thread_id: 'one',
+    subject: 'Release',
+    index: [entry('m0', 0, { seen: 1 }), entry('m1', 10, { seen: 1 }), entry('m2', 20)],
+    messages: ['m0', 'm1'].map((id) => content(id, `<p>${id}</p>`)),
+  }
+  server.rereads.length = 0
+  listed.value = { thread_id: 'one' }
+  await settle()
+
+  expect(server.rereads).toEqual([expect.objectContaining({ thread_id: 'one', contents: false })])
+  expect(cards()).toEqual(['m0', 'm1', 'm2'])
+  expect(server.reads).toEqual([{ ids: ['m2'], full: false }])
 })

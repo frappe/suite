@@ -33,6 +33,8 @@ class OpenInput(ThreadInput):
     # The folder it is opened from, or "search"; and for a search, the message it was found by.
     view: NotRequired[str | None]
     match: NotRequired[str | None]
+    # False to leave out the content of the messages it opens on, for a conversation read again.
+    contents: NotRequired[bool]
 
 
 class ReadInput(AccountInput):

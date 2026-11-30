@@ -5941,6 +5941,7 @@ export type OpenConversationInput = {
   thread_id: string
   view?: string | null
   match?: string | null
+  contents?: boolean
 }
 
 export type OpenConversationOutput = {

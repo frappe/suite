@@ -18101,6 +18101,10 @@
               }
             ],
             "title": "Match"
+          },
+          "contents": {
+            "title": "Contents",
+            "type": "boolean"
           }
         },
         "required": [

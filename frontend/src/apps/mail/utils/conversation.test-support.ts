@@ -116,3 +116,18 @@ export const conversationQuery = (
   })
   return query
 }
+
+/**
+ * `client.query` for the conversation read again while open (see MailThread's readAgain), answered
+ * as `conversationQuery`'s refetch is: with what `reread` hands back, or the rows as they stand.
+ */
+export const conversationReread =
+  (rows: () => RowsQuery, reread?: () => Promise<unknown>) =>
+  async (input: { thread_id?: string }) => {
+    const fresh = reread ? await reread() : undefined
+    if (Array.isArray(fresh) && fresh.length) rows().data = fresh
+    else await rows().refetch()
+    const list = rows().data
+    // SAFETY: a test's rows are the messages it hands the pane, as partial mails.
+    return openedFrom(Array.isArray(list) ? (list as Partial<Mail>[]) : [], input.thread_id)
+  }

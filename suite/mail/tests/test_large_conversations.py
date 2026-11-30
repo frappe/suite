@@ -392,6 +392,19 @@ class SearchRows(FixtureTestCase):
         self.assertEqual(row["match_id"], "s030")
         self.assertEqual((row["seen"], row["flagged"]), (1, 1))
 
+    def test_a_search_row_offers_what_archiving_the_message_it_found_would_do(self):
+        # Found in a message already archived, its conversation's other mail still in the Inbox.
+        self.server.emails["s030"].text = "The quarterly numbers"
+        self.server.emails["s030"].mailbox_ids = {"archive": True}
+
+        (row,) = [
+            row
+            for row in mail_api.search_threads(ACCOUNT, {"text": "quarterly"}, 0, 20)[0]
+            if row["thread_id"] == "S03"
+        ]
+
+        self.assertEqual((row["can_archive"], row["can_unarchive"]), (0, 1))
+
 
 class ListCostScales(UnitTestCase):
     def bytes_for(self, size: int) -> int:
@@ -469,6 +482,12 @@ class OpeningConversations(FixtureTestCase):
 
     def test_a_conversation_shows_nothing_from_a_view_that_holds_none_of_it(self):
         self.assertEqual(self.open("S03", view="trash")["index"], [])
+
+    def test_read_again_while_open_it_sends_its_index_without_the_content(self):
+        again = mail_api.open_conversation(ACCOUNT, "S03", view="inbox", contents=False)
+
+        self.assertEqual([entry["id"] for entry in again["index"]], ["s030", "s031", "s032"])
+        self.assertEqual(again["messages"], [])
 
     def test_the_index_carries_what_changes_and_the_content_what_never_does(self):
         opened = self.open("S03")

@@ -1474,7 +1474,11 @@ def read_contents(account: str, ids: list[str], *, full: bool = False) -> list[d
     lambda opened: {"messages": len(opened["index"]), "heads": len(opened["messages"])},
 )
 def open_conversation(
-    account: str, thread_id: str, view: str | None = None, match: str | None = None
+    account: str,
+    thread_id: str,
+    view: str | None = None,
+    match: str | None = None,
+    contents: bool = True,
 ) -> dict:
     """A conversation as a view opens it: an index of every message it shows, oldest first, and the
     content of those it opens on (`open_ids`).
@@ -1500,7 +1504,10 @@ def open_conversation(
         "thread_id": thread_id,
         "subject": written_messages(skeletons)[0]["subject"],
         "index": index,
-        "messages": read_contents(account, conversations.open_ids(index, match)),
+        # Read again while open, the reader holds the content already (`contents` false).
+        "messages": read_contents(account, conversations.open_ids(index, match))
+        if cint(contents) or str(contents).lower() == "true"
+        else [],
     }
 
 
@@ -2480,6 +2487,10 @@ def search_threads(account: str, filter: dict, start: int, limit: int) -> tuple[
         row["match_id"] = match["id"]
         row["seen"] = cint(any(m.get("seen") for m in copies or [match]))
         row["flagged"] = cint(any(m.get("flagged") for m in copies or [match]))
+        # What Archive and Unarchive would do to that message, which is all they reach.
+        roles = {"sent": ids_by_role.get("sent"), **ids_by_role}
+        row["can_archive"] = cint(row_summary.can_archive(copies or [match], roles))
+        row["can_unarchive"] = cint(row_summary.can_unarchive(copies or [match], roles))
         rows.append(row)
 
     add_user_images_to_emails(account, rows, is_thread=False)

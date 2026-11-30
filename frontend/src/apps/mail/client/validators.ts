@@ -8141,6 +8141,7 @@ export const operationOpenConversation: Validators<OpenConversationInput, OpenCo
             thread_id: { title: 'Thread Id', type: 'string' },
             view: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'View' },
             match: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Match' },
+            contents: { title: 'Contents', type: 'boolean' },
           },
           required: ['account', 'thread_id'],
           additionalProperties: false,

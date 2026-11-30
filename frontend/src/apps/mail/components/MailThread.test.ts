@@ -23,6 +23,7 @@ import { applyRouteMeta } from '@/platform/page-meta'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
+const rereads = vi.hoisted(() => new Array<{ thread_id?: string; contents?: boolean }>())
 const writes = vi.hoisted(() => ({ settled: Promise.resolve() as Promise<void> }))
 const query = vi.hoisted(() => ({
   current: {
@@ -40,9 +41,21 @@ const listed = vi.hoisted(() => ({ messages: undefined as unknown }))
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
   const { watch } = await import('vue')
-  const { conversationQuery } = await import('@/apps/mail/utils/conversation.test-support')
+  const { conversationQuery, conversationReread } = await import(
+    '@/apps/mail/utils/conversation.test-support'
+  )
+  const reread = conversationReread(() => query.current)
   return {
     ...actual,
+    // The conversation read again while open (see readAgain), each ask kept for a test to read.
+    client: {
+      ...actual.client,
+      query: (reference: unknown, input: { thread_id?: string; contents?: boolean }) => {
+        if (reference !== actual.api.mail.threads.open) return actual.client.query(reference as never, input as never)
+        rereads.push(input)
+        return reread(input)
+      },
+    },
     useQuery: (reference: unknown, input: () => { thread_id?: string } | false) => {
       if (reference !== actual.api.mail.threads.open) return query.current
       watch(
@@ -338,9 +351,11 @@ describe('a thread the list may not hold', () => {
       refetch,
     })
 
+    rereads.length = 0
     // The list read again hands the pane a new row for the same conversation.
     list.row = { thread_id: 'one' }
-    await vi.waitFor(() => expect(refetch).toHaveBeenCalled())
+    // Without the content the reader holds already.
+    await vi.waitFor(() => expect(rereads).toEqual([expect.objectContaining({ thread_id: 'one', contents: false })]))
   })
 
   it('reads the conversation again only once the writes on their way are in', async () => {
@@ -354,13 +369,14 @@ describe('a thread the list may not hold', () => {
     let land!: () => void
     writes.settled = new Promise<void>((resolve) => (land = resolve))
 
+    rereads.length = 0
     // A star set from the pane patches its row before the write reaches the server.
     list.row = { thread_id: 'one' }
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(refetch).not.toHaveBeenCalled()
+    expect(rereads).toEqual([])
 
     land()
-    await vi.waitFor(() => expect(refetch).toHaveBeenCalled())
+    await vi.waitFor(() => expect(rereads).toHaveLength(1))
     writes.settled = Promise.resolve()
   })
 })
