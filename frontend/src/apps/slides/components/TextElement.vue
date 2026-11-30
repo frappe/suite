@@ -39,8 +39,6 @@ const props = defineProps({
     type: String,
     default: 'editor',
   },
-  // When true (inside a shape), the editor mounts only when this element is
-  // explicitly focused for text editing — not just when it's selected.
   embedded: {
     type: Boolean,
     default: false,
@@ -121,8 +119,6 @@ onBeforeMount(() => normalizeContent())
   outline: none;
 }
 
-/* match prosemirror's own .ProseMirror rule, else Inter's contextual alternates
-   raise punctuation (+ : - =) on the static render but not in the editor */
 .textElement,
 .textElement .ProseMirror {
   font-variant-ligatures: none;
@@ -146,7 +142,6 @@ onBeforeMount(() => normalizeContent())
   padding-left: 0.8em;
 }
 
-/* inline on the first line, so the marker keeps that line's baseline and alignment */
 .tiptap ul > li > p:first-child::before,
 .textElement ul > li > p:first-child::before,
 .tableElement ul > li > p:first-child::before {
@@ -211,13 +206,10 @@ onBeforeMount(() => normalizeContent())
   overflow-wrap: break-word;
 }
 
-/* the browser's own stop is 8 characters, which on a slide reads as a gap */
 .textElement {
   tab-size: 4;
 }
 
-/* use CSS variable set on container to apply legacy element line-height without
-   mutating inner HTML. Inline styles on <p> will still take precedence. */
 .textElement p,
 .textElement li {
   line-height: var(--el-line-height, 1.5);

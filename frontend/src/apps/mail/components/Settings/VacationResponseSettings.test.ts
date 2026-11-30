@@ -9,7 +9,6 @@ const saved = vi.hoisted<{ value: Record<string, unknown> | null }>(() => ({ val
 const run = vi.hoisted(() => vi.fn())
 const reported = vi.hoisted(() => vi.fn())
 const failureToast = vi.hoisted(() => vi.fn())
-// The scripts on the mail server, of which one runs at a time
 const scripts = vi.hoisted<{ value: { _name: string; active: number }[] }>(() => ({ value: [] }))
 
 type Answer = { label: string; onClick: () => void }
@@ -30,7 +29,6 @@ vi.mock('frappe-ui', async () => {
         return () => props.message && h('p', { role: 'alert' }, props.message)
       },
     }),
-    // An open dialog asks its question and offers its answers
     Dialog: defineComponent(
       (props: { open?: boolean; title?: string; message?: string; actions?: Answer[] }) => () => {
         if (!props.open) {
@@ -48,7 +46,6 @@ vi.mock('frappe-ui', async () => {
     SettingsBody: passthrough,
     SettingsHeader: passthrough,
     SettingsRow: passthrough,
-    // Pressed, the switch turns the responder on
     Switch: defineComponent({
       emits: ['update:modelValue'],
       setup:
@@ -56,7 +53,6 @@ vi.mock('frappe-ui', async () => {
         () =>
           h('button', { 'data-switch': '', onClick: () => emit('update:modelValue', true) }),
     }),
-    // A field shows what it was handed, its label and its value, and hands back what is typed
     FormControl: defineComponent({
       inheritAttrs: false,
       emits: ['update:modelValue'],
@@ -85,7 +81,6 @@ vi.mock('@/api', async () => {
 vi.mock('@/platform/feedback', () => ({
   failureLine: (error: Error | null) => error?.message,
 }))
-// The zone the dates are read and typed in
 vi.mock('@/platform/session', () => ({
   useSession: () => ({ user: { value: { timeZone: 'Asia/Kolkata' } } }),
 }))
@@ -103,7 +98,6 @@ vi.mock('@/apps/mail/components/Controls/MailRichTextField.vue', () => ({
   }),
 }))
 
-/** The words as they are shown, with what they name filled in. */
 function shown(message: string, named: unknown[] = []) {
   return message.replace(/\{(\d+)\}/g, (_, index) => String(named[Number(index)]))
 }
@@ -208,7 +202,6 @@ it('says why a save was refused on the form, in place of a toast', async () => {
 it('saves a picked time as UTC, and a date left alone as it was read', async () => {
   const { root, field } = await mount(1, AHEAD)
   const starts = requireTestElement(field('Starts'), HTMLInputElement)
-  // What the date and time picker hands back: a clock reading, here in Kolkata, 5:30 ahead of UTC
   starts.value = '2099-07-01 09:00:00'
   starts.dispatchEvent(new Event('input'))
   await nextTick()

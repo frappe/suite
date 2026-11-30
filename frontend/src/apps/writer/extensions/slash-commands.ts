@@ -9,10 +9,6 @@ import {
 import { INSERTS, type Insert } from '@/apps/writer/components/core-editor/inserts'
 import { translate as __ } from '@/platform/translation/translate'
 
-/**
- * The slash menu, with the names and blocks the toolbar's style select and Insert menu use.
- * The stock menu's embed shortcuts for known sites (YouTube and others) follow Embed.
- */
 export const WriterSlashCommands = SlashCommands.extend({
   addOptions() {
     const stock = this.parent?.()
@@ -33,7 +29,6 @@ export const WriterSlashCommands = SlashCommands.extend({
   },
 })
 
-/** The slash menu's items for `query`, in menu order. */
 export function writerSlashItems(
   editor: Editor,
   siteEmbeds: CommandItem[],

@@ -12,7 +12,6 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Checkbox')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Combobox')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Select')),
-  // The menu's items show beside its trigger, so a test can choose one.
   Dropdown: defineComponent({
     props: {
       options: {
@@ -72,7 +71,6 @@ beforeEach(() => directoryRequest.mockReset().mockResolvedValue(directory))
 
 let cleanup: (() => void) | undefined
 afterEach(() => cleanup?.())
-// jsdom has no scrolling; the list scrolls the highlighted row into view.
 beforeAll(() => {
   Element.prototype.scrollIntoView = () => {}
   return () => delete fromPartial<Partial<Element>>(Element.prototype).scrollIntoView
@@ -110,7 +108,6 @@ async function type(input: HTMLInputElement, text: string) {
   })
 }
 
-/** A pointer pick: the browser moves focus to the row before the click lands. */
 function clickRow(options: HTMLElement[], label: string) {
   const row = options.find((option) => option.textContent?.includes(label))!
   row.tabIndex = -1
@@ -236,7 +233,6 @@ describe('Share picker', () => {
     await vi.waitFor(() => expect(finishOld).toBeDefined())
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(2)
 
-    // Resolve the old request before the next debounced request starts.
     await type(input, 'latest')
     finishOld?.({ rows: [], next_cursor: null })
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -260,7 +256,6 @@ describe('Share picker', () => {
     await vi.waitFor(() => expect(staged()).toEqual(['Maya Fernandes', 'guest@acme.com']))
     expect(share).not.toHaveBeenCalled()
 
-    // A link gives at most Edit, so Manage is not offered while an address waits.
     const menu = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
     expect(menu.map((item) => item.textContent)).toEqual(['View', 'Comment', 'Edit'])
     menu.find((item) => item.textContent === 'Comment')!.click()

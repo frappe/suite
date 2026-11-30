@@ -113,7 +113,6 @@ describe('a device too full to note a discard or a download', () => {
     vi.clearAllMocks()
     localStorage.clear()
     document.cookie = 'user_id=me%40example.com'
-    // a copy in the older single list, which only a mark can hide
     localStorage.setItem(
       'suite:slides-recovery:me@example.com:n',
       JSON.stringify([{ savedAt: '2026-09-30T10:00:00.000Z', slides: [{ clientId: 'old' }] }]),
@@ -146,7 +145,6 @@ describe('a device too full to note a discard or a download', () => {
 })
 
 describe('the copy the live room kept on the device', () => {
-  // as the room keeps its unsent work when it stops: a record in the device store
   async function keptByRoom(words: string) {
     const store = (await openSignedInDeviceStore('slides'))!
     const doc = new Y.Doc()
@@ -227,7 +225,6 @@ describe('the copy the live room kept on the device', () => {
     vi.mocked(keepRecovery).mockImplementation(stored.keepRecovery)
     await keptByRoom('the same words')
     const [copy] = await roomCopies('n')
-    // as the store holds it: its elements changed in place, so their fields sit in another order
     slides.value = JSON.parse(JSON.stringify(copy!.slides), (_key, value: unknown) =>
       value && typeof value === 'object' && !Array.isArray(value)
         ? Object.fromEntries(Object.entries(value).reverse())

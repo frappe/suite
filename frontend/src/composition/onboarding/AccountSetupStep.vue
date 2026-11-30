@@ -1,9 +1,3 @@
-<!--
-  The account an invited person creates: their name and password, then one
-  request that makes their Drive, their mailbox and their account, and a sign-in.
-  The name and password are models, so going back a step keeps them. The join
-  flow and the first Admin's wizard both use it.
--->
 <script setup lang="ts">
 import { ErrorMessage, FormControl } from 'frappe-ui'
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
@@ -16,9 +10,7 @@ import { browserAccountDefaults, firstName, splitName, type AccountSetupState } 
 
 const { requestKey, email, backupEmail, inviter, workspaceName } = defineProps<{
   requestKey: string
-  /** The work email the Admin chose. */
   email: string
-  /** Where the invitation arrived, and where a reset link goes. */
   backupEmail: string
   inviter: string
   workspaceName: string
@@ -32,7 +24,6 @@ const session = useSession()
 type SetupStage = 'drive' | 'mailbox' | 'account'
 type RowState = 'waiting' | 'working' | 'done' | 'failed'
 const STAGES: readonly SetupStage[] = ['drive', 'mailbox', 'account']
-/** The stage a setup error names, or nothing for an error before setup began. */
 function failedStage(type: string): SetupStage | undefined {
   if (type === 'DriveSetupFailed') return 'drive'
   if (type === 'MailboxSetupFailed') return 'mailbox'
@@ -47,7 +38,6 @@ const rows = reactive<Record<SetupStage, RowState>>({
 })
 const accountError = ref('')
 const createAccount = useMutation(api.mail.public.createAccount, { silent: true })
-// Signing in refetches queries, and the used invitation then reads as expired, so stop once set up.
 const accountOptions = useQuery(api.mail.public.accountOptions, () =>
   ['idle', 'working', 'failed'].includes(setupState.value) ? { request_key: requestKey } : false,
 )
@@ -55,10 +45,6 @@ const canSubmit = computed(() => !!fullName.value.trim() && password.value.lengt
 let pacing: ReturnType<typeof setTimeout> | undefined
 onBeforeUnmount(() => clearTimeout(pacing))
 
-/**
- * The whole setup is one request, so the rows advance on a timer while it runs.
- * The last row waits for the answer, and a failure marks the stage that failed.
- */
 function paceRows(from: number): void {
   STAGES.forEach((stage, position) => {
     if (position >= from) rows[stage] = position === from ? 'working' : 'waiting'
@@ -90,7 +76,6 @@ async function createAndSignIn(): Promise<void> {
     clearTimeout(pacing)
     const failed = error instanceof TransportError ? failedStage(error.type) : undefined
     if (!failed) {
-      // A refusal of what was typed, such as a weak password: back to the form.
       setupState.value = 'idle'
       for (const stage of STAGES) rows[stage] = 'waiting'
       accountError.value = error instanceof Error ? error.message : String(error)
@@ -114,7 +99,6 @@ async function signIn(): Promise<void> {
   try {
     await session.login(email, password.value)
   } catch (error) {
-    // The invitation is used now, so creating the account again would fail: retry the sign-in only.
     accountError.value = error instanceof Error ? error.message : String(error)
     setupState.value = 'signin-failed'
     return

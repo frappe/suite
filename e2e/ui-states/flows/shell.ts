@@ -32,14 +32,6 @@ type Event =
 	| { type: "NARROW" }
 	| { type: "OPEN_ACCOUNT_SHEET" };
 
-/**
- * The frame around every app. `ShellLayout.vue` picks the frame from
- * `showGuestSurface`, `unavailable`, `resolvedFrame` and `isMobile`, read in
- * that order; the rail draws badges from `deriveAreaBadges` and progress from
- * `useAreaWork`; the command palette's message comes from `emptyMessage`, a
- * chain over `navigationMode`, the query length, `contextSearchLabel` and
- * `isSearching`; the router sends a failed page load to `app-load-error`.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "shell",
 	initial: "home",
@@ -188,7 +180,6 @@ async function openHome(page: Page): Promise<void> {
 	await expect(bell(page)).toBeVisible();
 }
 
-/** A page for someone other than Maya, on Home, closed with the scene. */
 async function openAs(scene: BaseScene, email: string, password: string): Promise<Page> {
 	const page = await scene.pageAs({ email, password });
 	other.set(scene, page);
@@ -209,7 +200,6 @@ async function typeInPalette(scene: BaseScene, text: string): Promise<Locator> {
 	return dialog;
 }
 
-/** Starts an upload in Drive whose first request is held or failed, then goes Home. */
 async function uploadThenLeave(scene: BaseScene, fail: boolean): Promise<void> {
 	const hold = await scene.hold(UPLOAD_CREATE);
 	await scene.page.goto("/drive");
@@ -221,8 +211,6 @@ async function uploadThenLeave(scene: BaseScene, fail: boolean): Promise<void> {
 	]);
 	await rail(scene.page).getByRole("link", { name: /^Home/ }).click();
 	await expect(scene.page.getByText("Recent", { exact: true })).toBeVisible();
-	// A failure while Drive's tracker is mounted counts as seen (queue.ts `fail`), and a
-	// server error is retried, so the upload is refused only once the tracker is gone.
 	await expect(scene.page.locator('[data-slot="upload-tracker"]')).toHaveCount(0);
 	if (fail) await hold.abort(417);
 }
@@ -237,7 +225,6 @@ export const shell = defineFlow<Event, BaseScene>({
 		await openHome(scene.page);
 	},
 	settle: {
-		// Home's first paint is skeletons; its seeded file and meeting mark the loaded page.
 		async home(scene) {
 			await expect(scene.page.getByText("Welcome to Northwind", { exact: true })).toBeVisible();
 			await expect(scene.page.getByText("Beacon standup", { exact: true })).toBeVisible();
@@ -348,7 +335,6 @@ export const shell = defineFlow<Event, BaseScene>({
 			await expect(scene.page.getByRole("link", { name: "Back to Home" })).toBeVisible();
 		},
 		async PAGE_CODE_FAILS(scene) {
-			// The automatic reload is spent, so the next failure opens the error page.
 			await scene.page.evaluate((key) => sessionStorage.setItem(key, "1"), LOAD_RETRY_KEY);
 			const hold = await scene.hold(/\/assets\/.*\.js(\?|$)/);
 			await hold.abort(503);

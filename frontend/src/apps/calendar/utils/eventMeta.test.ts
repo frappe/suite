@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { eventDescription, eventPeople, eventRowDescription } from './eventMeta'
 
-// The formatter calls the global `__()` the translation boot installs at app start.
 vi.stubGlobal('__', (text: string, args?: string[]) =>
   args ? text.replace('{0}', args[0]!) : text,
 )
@@ -36,7 +35,6 @@ describe('eventDescription', () => {
     expect(line.endsWith(' · Hall 2')).toBe(true)
   })
 
-  // The count stands at the row's far end, not on this line.
   it('leaves who is coming to the count', () => {
     expect(
       eventDescription({
@@ -63,7 +61,6 @@ describe('eventRowDescription', () => {
 })
 
 describe('eventPeople', () => {
-  // One other person is not worth counting out loud; a crowd is.
   it('counts the crowd, but only once there is one', () => {
     const of = (n: number) => ({
       participants: Array.from({ length: n }, () => ({ participation_status: 'ACCEPTED' })),

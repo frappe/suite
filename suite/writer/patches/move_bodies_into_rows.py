@@ -59,7 +59,6 @@ def keep_recovery_copy(doc_id: str, log_row: frappe._dict, row: frappe._dict, bo
     try:
         insert_recovery_copy(doc_id, log_row, owner, payload)
     except Exception as error:
-        # The owner already has a copy of this exact text
         if not frappe.db.is_duplicate_entry(error):
             raise
 
@@ -70,13 +69,12 @@ def keep_recovery_copy(doc_id: str, log_row: frappe._dict, row: frappe._dict, bo
 
 def mark_checkpoint_unchecked(doc_id: str, node: str, through_rev: int) -> str:
     """Mark a checkpoint that fails its sha unchecked, and answer the outcome."""
-    # Kept for inspection, but no longer claimed as checked, so no open starts from it
     frappe.db.sql(
         f"""UPDATE `{CHECKPOINT_TABLE}` SET `integrated` = 0
         WHERE `doc_id` = %s AND `through_rev` = %s""",
         (doc_id, through_rev),
     )
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     print(f"Writer body not moved, its checkpoint does not match its sha and is marked unchecked: {node}")
     return "bad_checkpoint"
 
@@ -170,12 +168,12 @@ def drop_moved_checkpoints(doc_id: str, moved_through: int) -> None:
         WHERE `doc_id` = %s AND `integrated` = 1 AND `through_rev` <= %s""",
         (doc_id, moved_through),
     )
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def move_body(doc_id: str) -> str:
     """Move one document's newest checked checkpoint into its row, and answer the outcome."""
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     log_row = load_log_row(doc_id)
     if log_row.mode == "purged":
         frappe.db.rollback()
@@ -195,7 +193,7 @@ def move_body(doc_id: str) -> str:
     if outcome == "bad_checkpoint":
         return outcome
 
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
     moved_through = int(log_row.body_rev)
     if checkpoint is not None:
@@ -223,7 +221,7 @@ def execute() -> None:
         outcome = move_body(doc_id)
         counts[outcome] = counts.get(outcome, 0) + 1
 
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
     for column in OLD_COLUMNS:
         frappe.db.sql_ddl(f"ALTER TABLE `{DOC_TABLE}` DROP COLUMN IF EXISTS `{column}`")

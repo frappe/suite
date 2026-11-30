@@ -195,7 +195,6 @@ def convert_now(node: str) -> str | None:
     """Convert `node`'s old body in this request, as the queued conversion would; answer the outcome."""
     job = getattr(frappe.local, "job", None)
     try:
-        # As a job, so it waits for the converter's turn as the queued conversion does
         frappe.local.job = frappe._dict(job_name="e2e convert_now", after_job=CallbackManager())
         return conversions.convert_document(writer_content.APP, node)
     finally:
@@ -287,7 +286,6 @@ def log_id(node: str) -> str:
 def log_rows(log: str) -> dict:
     """How many rows each collab table holds for the log `log`, its control row included."""
     counts: dict[str, int] = {}
-    # The conversion record is the node's, not the log's
     for kind in (kind for kind in KINDS if kind != "conversion"):
         key_column = "id" if kind == "doc" else "doc_id"
         kind_table = Table(table(writer_content.APP, kind))

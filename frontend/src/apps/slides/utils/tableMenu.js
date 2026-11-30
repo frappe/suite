@@ -2,7 +2,6 @@ import { activeEditor } from '@/apps/slides/composables/useTextEditor'
 import { distributeColumns, mergeCells, runTableCommand } from '@/apps/slides/utils/tableStructure'
 import { getTableSize } from '@/apps/slides/utils/tableWidths'
 
-// the delete options go with the last row or column, matching the panel's count of 1
 export const buildTableContextOptions = () => {
   const { rows, columns } = getTableSize(activeEditor.value.getHTML())
 

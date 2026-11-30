@@ -29,7 +29,6 @@ interface ServerState {
   settings: ReturnType<typeof vi.fn>
 }
 
-// What the server says, per query, for the person viewing Home.
 const server = vi.hoisted<ServerState>(() => ({
   admin: true,
   cloud: true,
@@ -75,7 +74,6 @@ vi.mock('@/api', async () => {
     useQuery: (reference: { id: string }, params?: () => unknown) => {
       const enabled = typeof params !== 'function' || params() !== false
       return reactive({
-        // A query that is turned off reads as pending, as the real one does.
         status: enabled ? 'success' : 'pending',
         data: enabled ? data.get(reference.id)?.() : undefined,
         refetch: vi.fn(),
@@ -177,7 +175,6 @@ describe('Get started on Home', () => {
     expect(server.settings).toHaveBeenCalledWith('mail.import-export', 'import')
   })
 
-  // Import and export is not among a phone's settings pages, so the task would open nothing.
   it('leaves the old mail task out on a phone', () => {
     server.admin = false
     phone.isMobile.value = true

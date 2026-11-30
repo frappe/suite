@@ -1,10 +1,3 @@
-<!--
-  The Suite mark: a black glass tile lit from the top left, with a flat white
-  glyph. The tile is drawn in SVG with Figma's smooth corner, so the fill, the
-  rim light and the shadow all follow one shape. Below 24px it is a flat tile,
-  since the effects blur together. `hero` adds an entrance, a light sweep and a
-  halo, for the one place the mark stands alone.
--->
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 
@@ -14,18 +7,12 @@ const id = `suite-mark-${useId()}`
 const small = computed(() => size < 24)
 const shape = computed(() => smoothSquare(size, size * 0.26, 0.6))
 
-// The shadow falls away from the top-left light. `drop-shadow` follows the
-// smooth corner, where `box-shadow` would follow a plain rounded box.
 const shadow = computed(() =>
   small.value
     ? undefined
     : `drop-shadow(0.5px 1px 0.5px rgb(0 0 0 / 0.12)) drop-shadow(${size * 0.03}px ${size * 0.06}px ${size * 0.1}px var(--mark-shadow))`,
 )
 
-/**
- * Figma's smooth corner for a square of `side`, as the corne.rs and Lisse
- * write it. Smoothing 0.6 is the value Figma calls "iOS".
- */
 function smoothSquare(side: number, radius: number, smoothing: number): string {
   const rad = (deg: number) => (deg * Math.PI) / 180
   const budget = side / 2
@@ -81,7 +68,6 @@ function smoothSquare(side: number, radius: number, smoothing: number): string {
             <stop offset="0.38" stop-color="#fff" stop-opacity="0.025" />
             <stop offset="0.52" stop-color="#fff" stop-opacity="0" />
           </linearGradient>
-          <!-- The glass rim: bright where the light hits, faint on the far edge. -->
           <linearGradient :id="`${id}-rim`" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" class="rim-0" />
             <stop offset="0.5" class="rim-1" />
@@ -98,7 +84,6 @@ function smoothSquare(side: number, radius: number, smoothing: number): string {
           <path :d="shape" :fill="small ? undefined : `url(#${id}-fill)`" class="base" />
           <template v-if="!small">
             <path :d="shape" :fill="`url(#${id}-sheen)`" />
-            <!-- A 2px stroke clipped to the shape leaves a 1px inner rim. -->
             <path :d="shape" fill="none" :stroke="`url(#${id}-rim)`" stroke-width="2" />
             <rect
               v-if="hero"

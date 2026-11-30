@@ -9,7 +9,6 @@ import {
   singleDayQuery,
 } from '@/apps/mail/utils/phoneSearch'
 
-// The search takes mail from `after` on and from before `before`: a range's last day is in it.
 describe("a phone search's custom date range", () => {
   it('keeps mail from the last day picked', () => {
     expect(dateRangeQuery('2026-11-03', '2026-11-09')).toEqual({

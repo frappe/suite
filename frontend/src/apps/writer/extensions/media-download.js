@@ -23,13 +23,11 @@ export default Extension.create({
           let currentHeadingCount = 0
 
           state.doc.descendants((node) => {
-            // If it's a heading, remember its text
             if (node.type.name === 'heading') {
               currentHeadingCount = 0
               currentHeading = node.textContent.trim()
             }
 
-            // If it's an image, pair it with the last heading
             if ((node.type.name === 'image' || node.type.name === 'video') && node.attrs.src) {
               results.push({
                 title: currentHeading + (currentHeadingCount ? ` (${currentHeadingCount})` : ''),

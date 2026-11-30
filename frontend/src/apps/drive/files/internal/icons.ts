@@ -8,10 +8,6 @@ import { previewKind, type TextLanguage } from './previewKind'
 
 import './icons.css'
 
-/**
- * What Drive draws a node as. Each type has one icon, `file-icon-<type>`, and
- * one ink colour.
- */
 export type FileType =
   | 'folder'
   | 'doc'
@@ -29,10 +25,6 @@ export type FileType =
   | 'file'
   | 'link'
 
-/**
- * What the type reads from. The title is required: a text file often has no
- * telling MIME type, so its extension decides what it is.
- */
 type TypedNode = Pick<DriveNode, 'kind' | 'title' | 'mime' | 'content_doctype'>
 
 interface StoredFile {
@@ -43,8 +35,6 @@ interface StoredFile {
 const CONTENT_TYPES = new Map<string, FileType>(
   Object.entries({
     'Writer Document': 'doc',
-    // The Sheets surface registers 'Sheet'; 'Spreadsheet' is the older name and
-    // still reaches rows created before it changed.
     Sheet: 'sheet',
     Spreadsheet: 'sheet',
     Presentation: 'slides',
@@ -52,7 +42,6 @@ const CONTENT_TYPES = new Map<string, FileType>(
   }),
 )
 
-/** Drive's own documents, PDFs and media each have a colour; everything else is gray. */
 const TINTS: Record<FileType, string> = {
   folder: 'text-ink-gray-6',
   doc: 'text-ink-blue-6',
@@ -71,7 +60,6 @@ const TINTS: Record<FileType, string> = {
   link: 'text-ink-gray-6',
 }
 
-/** Each language the text preview knows, by its usual name. */
 const TEXT_TYPES: Record<TextLanguage, StoredFile> = {
   html: { label: 'HTML', type: 'code' },
   markdown: { label: 'Markdown', type: 'text' },
@@ -87,14 +75,6 @@ const TEXT_TYPES: Record<TextLanguage, StoredFile> = {
   plain: { label: 'Text', type: 'text' },
 }
 
-/**
- * A stored file's type. Drive records the MIME type it sniffs from the bytes,
- * and most text formats have no signature, so a Markdown or JSON file often
- * arrives as `application/octet-stream`; so does a PDF or video the sniffer
- * misses. The preview's classifier reads the name's extension for those, and
- * the listing asks it too, so the listing and the preview agree on what a
- * file is. Any other file is just a file.
- */
 function storedFile({ title, mime }: TypedNode): StoredFile {
   const type = (mime ?? '').toLowerCase()
   const preview = previewKind({ title, mime, hasPreview: false })
@@ -122,12 +102,10 @@ export function fileType(node: TypedNode): FileType {
   return storedFile(node).type
 }
 
-/** The icon class for a type. */
 export function fileTypeIcon(type: FileType): string {
   return `file-icon-${type}`
 }
 
-/** The ink class for a type. */
 export function fileTypeTint(type: FileType): string {
   return TINTS[type]
 }
@@ -140,16 +118,11 @@ export function nodeIconTint(node: TypedNode): string {
   return fileTypeTint(fileType(node))
 }
 
-/** A document type's icon and ink, as Drive draws its documents. */
 export function documentIcon(contentDoctype: string) {
   const type = CONTENT_TYPES.get(contentDoctype) ?? 'file'
   return [fileTypeIcon(type), fileTypeTint(type)]
 }
 
-/**
- * The type's name. A document takes its New menu name, such as "Spreadsheet"
- * for a Sheet; an unknown doctype keeps its own name.
- */
 function nodeTypeLabel(node: TypedNode, documentTypes: readonly DocumentTypeDefinition[]): string {
   if (node.kind === 'folder') return 'Folder'
   if (node.kind === 'link') return 'Link'
@@ -163,7 +136,6 @@ function nodeTypeLabel(node: TypedNode, documentTypes: readonly DocumentTypeDefi
   return storedFile(node).label
 }
 
-/** `nodeTypeLabel` with the app's document types. Call it in a component's setup. */
 export function useNodeTypeLabel(): (node: TypedNode) => string {
   const documentTypes = inject(DOCUMENT_TYPES_KEY, [])
   return (node) => nodeTypeLabel(node, documentTypes)

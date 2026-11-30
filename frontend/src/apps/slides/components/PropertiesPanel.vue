@@ -3,7 +3,6 @@
     class="flex h-full w-72 flex-col border-l border-outline-elevation-1 bg-surface-elevation-1"
     @mousedown="keepEditorFocus"
   >
-    <!-- outside every Section, so locking can never disable the way back out -->
     <template v-if="activeElementIds.length">
       <div class="flex shrink-0 items-center justify-between px-4 py-3">
         <span :class="labelClasses">{{ selectionLabel }}</span>
@@ -125,7 +124,6 @@ const selectionLabel = computed(() => {
   return type ? type[0].toUpperCase() + type.slice(1) : ''
 })
 
-// size-6 keeps the hit area equal to the p-1 icon buttons in ButtonGroup
 const lockClasses = computed(() => [
   'flex size-6 cursor-pointer items-center justify-center rounded-4 hover:bg-surface-gray-3',
   isSelectionLocked.value ? 'bg-surface-gray-3 text-ink-gray-7' : 'text-ink-gray-6',

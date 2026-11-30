@@ -1,11 +1,4 @@
 <template>
-  <!-- A phone's Inbox categories over Primary: the others as cards in a line that scrolls sideways,
-       the newest mail first, each naming who its newest mail is from. A category with unread mail
-       reads darker, with a dot after its name; its newest mail's time ends the title line. A card is
-       as wide as its title line needs, the senders filling what is there. In another category the
-       title names it and leads back to Primary (see MobileTitleHeader), so the line is not drawn.
-       Until every category's mail has come (`ready`), the cards stand in outline, the size they will
-       be. A tapped card sinks a little, as the bottom bar's tabs do. -->
   <div class="flex gap-2 overflow-x-auto px-3.5 py-3 [scrollbar-width:none]">
     <template v-if="!ready">
       <div
@@ -17,7 +10,6 @@
           i ? { 'aria-hidden': 'true' } : { role: 'status', 'aria-label': __('Loading categories') }
         "
       >
-        <!-- Each line carries its card line's type classes, so it is that line's height. -->
         <div class="flex items-center gap-2">
           <div class="bg-surface-gray-3 size-4 shrink-0 rounded-full" />
           <span class="text-base"><span :class="BAR" class="bg-surface-gray-3 w-20" /></span>
@@ -48,7 +40,6 @@
             role="img"
             :aria-label="__('Unread')"
           />
-          <!-- When its newest mail came, as a list row dates it. -->
           <span v-if="card.latest" class="ml-auto shrink-0">
             <MailDate :datetime="card.latest" format="list" />
           </span>

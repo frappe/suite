@@ -1,4 +1,3 @@
-<!-- People's area icon: a person, with a second one behind their shoulder. -->
 <template>
   <DuotoneIcon>
     <circle data-tone="tint" cx="10" cy="8" r="3.5" />

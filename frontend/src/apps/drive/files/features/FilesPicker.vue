@@ -1,7 +1,4 @@
 <template>
-  <!-- Picks files out of Drive for another product to copy, such as mail attachments. Only files
-       can be picked; documents and links are shown, greyed, so a folder doesn't look emptier
-       than it is. FilePicker.vue picks one file or document instead. -->
   <Dialog v-model:open="open" :title="title ?? __('Choose files')" size="lg">
     <div class="flex flex-col gap-4">
       <DriveBrowser
@@ -75,15 +72,12 @@ import { nodeIcon, nodeIconTint } from '../internal/icons'
 import DriveBrowser from './DriveBrowser.vue'
 
 defineProps<{
-  /** The dialog's title; "Choose files" by default. */
   title?: string
-  /** The button that takes the picked files, naming what is done with them. */
   action?: string
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ picked: [nodes: DriveNode[]] }>()
 
-// Kept across folders and roots: picking from two folders is one choice.
 const picked = ref<DriveNode[]>([])
 watch(open, () => (picked.value = []))
 

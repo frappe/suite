@@ -6,7 +6,6 @@ vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' 
 vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolve() } }))
 
 const { slides: storeSlides, slideIndex } = await import('@/apps/slides/stores/slide')
-// the store types each slide's fields as unknown, and these tests read them
 const slides = fromAny<
   Ref<(Record<string, unknown> & { elements: Record<string, unknown>[] })[]>,
   unknown
@@ -42,8 +41,6 @@ afterEach(() => {
   slides.value = []
 })
 
-// prosemirror's default parse drops a line's leading spaces, so indentation only
-// lasted until the element was read back into an editor
 describe('indentation through a parse', () => {
   it('keeps the leading spaces of a line the editor opens on', async () => {
     await editText(indented)
@@ -66,8 +63,6 @@ describe('indentation through a parse', () => {
     expect(activeEditor.value!.getHTML()).toContain('    return 1')
   })
 
-  // a line left holding only its indent reads as empty to patchEmptyParagraphs, and
-  // the placeholder it writes must not read back as a change and reset the editor
   it('holds the caret where it was when a line is erased down to its indent', async () => {
     await editText('<p><span style="font-size: 20px">a</span></p>' + indentedLine)
 
@@ -79,8 +74,6 @@ describe('indentation through a parse', () => {
     expect(slides.value[0].elements[0].content).toContain('<span style="font-size: 20px;">')
   })
 
-  // a cell's static render collapses whitespace the way the browser lays out any
-  // table, so keeping it in the editor would draw the two differently
   it('leaves the whitespace in a table cell collapsed', async () => {
     slides.value = [
       {

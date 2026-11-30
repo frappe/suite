@@ -128,8 +128,6 @@ describe('pinned media', () => {
   })
 })
 
-// The shell document is the whole suite's. A stored copy would keep serving old
-// code after a flip or a deploy (unified frontend spec §14.9).
 describe('a signed picture the page stored', () => {
   const SIGNED = `${location.origin}/private/files/blob1/logo.png?e=2&s=second`
 
@@ -211,14 +209,12 @@ describe('the shell document', () => {
   })
 })
 
-// offline, any same-origin GET the user pinned is answered from the pin, so a
 describe('a warmed font file', () => {
   const FONT = `${location.origin}/assets/suite/slides/fonts/Anton/Anton-Regular-latin.woff2`
 
   async function fetchFont() {
     let responded: Promise<Response> | undefined
     const writes: Promise<unknown>[] = []
-    // a plain fetch, as the warm-up sends: no font destination
     listeners.get('fetch')!({
       request: { url: FONT, method: 'GET', mode: 'cors', headers: new Headers(), referrer: '' },
       clientId: 'c1',
@@ -244,7 +240,6 @@ describe('a warmed font file', () => {
   })
 })
 
-// pinned presentation opens at /d/<node> without the network
 describe('a pinned presentation offline', () => {
   type FakeRequest = Pick<Request, 'url' | 'method' | 'mode' | 'headers' | 'referrer'>
 
@@ -380,7 +375,6 @@ describe('a pinned presentation offline', () => {
     expect(await (await dispatch(get(API)))!.text()).toBe('network')
   })
 
-  // a browser on Wi-Fi with no internet, or a worker that emulation never reached, says online
   describe('while the worker says online and the network fails', () => {
     const SLIDES_API =
       '/api/method/suite.slides.doctype.presentation.presentation.get_public_presentation?name=p1'
@@ -464,7 +458,6 @@ describe('a pinned presentation offline', () => {
   })
 })
 
-// DESIGN-slides-visited-offline §7: read offline only, after the pins
 describe('a presentation opened online, offline', () => {
   type FakeRequest = Pick<Request, 'url' | 'method' | 'mode' | 'headers' | 'referrer'>
 
@@ -678,7 +671,6 @@ describe('a presentation opened online, offline', () => {
         signal.addEventListener('abort', () => stop(new DOMException('aborted', 'AbortError')))
       }
 
-      // what a browser's cache.put does: it reads the body before the entry exists
       function serverStalls(answer: (signal: AbortSignal) => Promise<Response>) {
         vi.stubGlobal('fetch', (_url: string, init: { signal: AbortSignal }) => answer(init.signal))
         vi.stubGlobal('caches', {

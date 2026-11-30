@@ -29,12 +29,6 @@ from suite import drive
 
 no_cache = 1
 
-# The token rides the fragment, not the query string. A fragment is never sent
-# to a server, so it stays out of the reverse proxy's access log, out of
-# Frappe's, and out of the `Referer` on every outbound link and third-party
-# subresource the SPA loads. It is a bearer capability with no expiry unless
-# the grant sets one (§6.1), and a query string would publish it to all three.
-# The SPA reads it from `location.hash` and stores it as §6.2 describes.
 TOKEN_PARAM = "link"
 
 

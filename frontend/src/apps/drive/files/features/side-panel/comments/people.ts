@@ -1,14 +1,9 @@
-/**
- * The people a comment's mention box offers and checks, from `/api/suite/people`.
- * A question about a document carries its share link.
- */
 import type { MentionSuggestionItem } from 'frappe-ui/editor'
 
 import { api, client } from '@/api'
 import { documentCredentials } from '@/apps/drive/client/session'
 import type { PeopleLookupOutputPersonUser } from '@/platform/transport/generated'
 
-/** A person on this site, in the shape the mention menu reads. */
 export interface MentionUser extends MentionSuggestionItem {
   name: string
   email: string
@@ -16,7 +11,6 @@ export interface MentionUser extends MentionSuggestionItem {
   user_image: string | null
   value: string
   label: string
-  /** Asked about a document: whether they can open it. */
   has_access?: boolean
   is_blocked?: boolean
 }
@@ -34,15 +28,6 @@ function mentionUser(person: PeopleLookupOutputPersonUser): MentionUser {
   }
 }
 
-/**
- * The first page of people who match `query`, from `GET /api/suite/people`,
- * which any Suite user may call. With no query it is the first page of
- * everyone. With `node`, people who can open that document come first, the
- * caller is left out, and each person says whether they can open it. The route
- * pages users and groups together, so groups are dropped. A question about a
- * document carries its share link, as the server reads a link commenter's role
- * from it.
- */
 export async function searchUsers(query: string, node?: string | null): Promise<MentionUser[]> {
   const q = query.trim()
   const page = await client.query(
@@ -53,11 +38,6 @@ export async function searchUsers(query: string, node?: string | null): Promise<
   return page.rows.flatMap((row) => (row.kind === 'user' ? [mentionUser(row)] : []))
 }
 
-/**
- * The people among `users` who can't open `node`, as the mention menu marks
- * them. The lookup carries the share link, as a search on the document does. A
- * failed lookup counts nobody, so it never stops a comment.
- */
 export async function peopleWithoutAccess(
   node: string,
   users: readonly string[],

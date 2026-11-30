@@ -21,13 +21,6 @@ type Event =
 	| { type: "PHONE" }
 	| { type: "PHONE_OPEN_THREAD" };
 
-/**
- * Maya's Inbox and the thread pane beside it. In the code the list's screen is
- * `MailboxView.vue`'s v-if chain: `isLoading` (seven conditions read in order),
- * then rows or `filter` or `inboxTab`, else the no-mail page. The pane is
- * `MailThread.vue`, where a reply or forward is a local draft spliced into the
- * thread (`createLocalDraft`).
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "mail",
 	initial: "inbox",
@@ -119,7 +112,6 @@ function row(page: Page, subject: string): Locator {
 	return page.getByRole("link", { name: subject });
 }
 
-/** The open thread: the column under the pane's subject heading. */
 function pane(page: Page): Locator {
 	return page.locator("[data-mail-name]").last();
 }
@@ -216,7 +208,6 @@ export const mail = defineFlow<Event, BaseScene>({
 		async PHONE_OPEN_THREAD(scene) {
 			await row(scene.page, ATTACHMENT_SUBJECT).click();
 			await expect(scene.page.getByRole("heading", { level: 1, name: ATTACHMENT_SUBJECT })).toBeVisible();
-			// The list stays mounted under the thread, so check the thread's own foot.
 			await expect(scene.page.getByRole("button", { name: "Forward", exact: true }).last()).toBeInViewport();
 		},
 	},

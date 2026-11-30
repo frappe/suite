@@ -1,5 +1,4 @@
 <template>
-  <!-- A short ranked table: who or what sent the mail, how much, and how much of it passed. -->
   <DashboardRowsSkeleton
     v-if="loading"
     :rows="3"

@@ -9,8 +9,6 @@ import { translate } from '@/platform/translation'
 
 import ComposeView from './ComposeView.vue'
 
-// The phone's full-page composer, mounted whole as its own route at phone width, against a small
-// Frappe that answers each call as the test tells it to.
 const server = vi.hoisted<{
   asked: string[]
   answer: (method: string) => Promise<Response> | Response
@@ -26,9 +24,6 @@ vi.hoisted(() => {
 const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-// The real frappe-ui pieces the page is built from (tests otherwise get the recorder's stand-ins).
-// Its dialogs stay shut, so they render nothing; its bottom sheet is the real one, since that is
-// what a phone's menus open as. Its toasts are recorded.
 const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
 vi.mock('frappe-ui', async () => {
   const { defineComponent } = await import('vue')
@@ -49,17 +44,13 @@ vi.mock('frappe-ui', async () => {
     toast: { ...toasts, dismiss: vi.fn(), warning: vi.fn(), info: vi.fn() },
   }
 })
-// The draft the navigation to the page carries (see composeHandoff): none, unless a test says.
 const handoff = vi.hoisted<{ draft?: object; startAt?: 'to' }>(() => ({}))
 vi.mock('@/apps/mail/composables/composeHandoff', () => ({
   takePendingCompose: () => ({ draft: handoff.draft, startAt: handoff.startAt }),
 }))
-// A phone: the page is only ever reached at that width, and its menus open as bottom sheets there.
-// Set before anything loads, since the app reads the width once, at load.
 vi.hoisted(() => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
 })
-// The time picker for a scheduled send, open on one choice the test taps for the user.
 vi.mock('@/apps/mail/components/Modals/ScheduleSendModal.vue', async () => {
   const { defineComponent, h: render } = await import('vue')
   return {
@@ -72,24 +63,17 @@ vi.mock('@/apps/mail/components/Modals/ScheduleSendModal.vue', async () => {
     }),
   }
 })
-// Drive's own file picker, which opens over the page in a dialog of its own: the test picks for the
-// user.
 const pickFiles = vi.hoisted(() => vi.fn())
 vi.mock('@/apps/drive', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/apps/drive')>()),
   useDriveDialogs: () => ({ pickFiles }),
 }))
-// The upload to the server, which the browser makes outside fetch: it answers with the File
-// document it would have stored.
 const upload = vi.hoisted(() => vi.fn())
 vi.mock('@/apps/mail/utils/text-editor', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/apps/mail/utils/text-editor')>()),
   uploadFunction: upload,
 }))
-// The suite router, which the mail composables import; the page gets its own.
 vi.mock('@/apps/mail/router', () => ({ default: {} }))
-// The sending identity's signature: none, unless a test has it arrive, as it does once the
-// identities load after the page has opened.
 const identity = vi.hoisted<{ arrive?: (signature?: string) => void }>(() => ({}))
 vi.mock('@/apps/mail/utils/accountScope', async () => {
   const { computed, ref } = await import('vue')
@@ -106,7 +90,6 @@ vi.mock('@/apps/mail/utils/accountScope', async () => {
   return { injectAccountScope: scope, provideAccountScope: scope }
 })
 
-// jsdom lays nothing out; the editor scrolls to its caret.
 Element.prototype.scrollIntoView = () => {}
 Range.prototype.getClientRects = () => fromPartial<DOMRectList>({ length: 0, item: () => null })
 Range.prototype.getBoundingClientRect = () => new DOMRect()
@@ -129,10 +112,6 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/**
- * The compose page, open on a new mail, reached from `from` (the folder, unless a test says), or
- * opened at its own address with no page behind it (`from` null). Its router, for where it went.
- */
 async function openComposePage(from: string | null = '/mail') {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -148,7 +127,6 @@ async function openComposePage(from: string | null = '/mail') {
   if (from === null) await router.push('/mail/compose')
   else {
     await router.push(from)
-    // The page it came from, as a browser's history records it (memory history records nothing).
     await router.push({ path: '/mail/compose', state: { back: from } })
   }
   const app = createApp({ render: () => h(RouterView) })
@@ -165,7 +143,6 @@ const button = (name: string) =>
   [...document.querySelectorAll('button')].find(
     (b) => b.getAttribute('aria-label') === name || b.textContent?.trim() === name,
   ) ?? null
-// The open bottom sheet's rows, by what they read.
 const sheetRows = () =>
   [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].map((row) =>
     row.textContent?.trim(),
@@ -178,7 +155,6 @@ const openSheet = async (trigger: string) => {
   button(trigger)!.click()
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeNull())
 }
-// The browser shows its file chooser when a file input is clicked: each one clicked, in order.
 const watchFileChooser = () => {
   const clicked: HTMLInputElement[] = []
   const record = (event: Event) => {
@@ -216,7 +192,6 @@ describe("the compose page's paperclip", () => {
     expect(chooserOpened).toHaveLength(1)
     expect(pickFiles).not.toHaveBeenCalled()
 
-    // The person picks a file in the chooser.
     const chooser = chooserOpened[0]
     const report = new File(['%PDF'], 'Report.pdf', { type: 'application/pdf' })
     Object.defineProperty(chooser, 'files', { value: [report], configurable: true })
@@ -266,7 +241,6 @@ describe("the compose page's More actions", () => {
 })
 
 describe('leaving the compose page', () => {
-  // A new mail, with the signature arrived in its body.
   const openSigned = async () => {
     await openComposePage()
     identity.arrive!('<p>Maya, Northwind</p>')
@@ -292,7 +266,6 @@ describe('leaving the compose page', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await openSigned()
 
-    // Past the two seconds an edit waits before it saves: the signature arriving was one.
     await vi.advanceTimersByTimeAsync(2_500)
 
     expect(server.asked).not.toContain('create_mail')
@@ -393,14 +366,12 @@ describe("the compose page's Send, held", () => {
     await openComposePage()
     const send = button('Send')!
 
-    // A finger held on Send, then lifted: the lift ends in a click, as it does on a phone.
     send.dispatchEvent(new Event('pointerdown'))
     await new Promise((resolve) => setTimeout(resolve, 500))
     send.dispatchEvent(new Event('pointerup'))
     send.click()
 
     await vi.waitFor(() => expect(button('Monday 9 AM')).not.toBeNull())
-    // A send would be asked for by now (see the locking test below).
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(server.asked).not.toContain('update_draft_mail')
   })
@@ -438,12 +409,10 @@ describe("the compose page's reminder", () => {
 })
 
 describe('sending from the compose page', () => {
-  // jsdom does not keep the focus or the taps out of an inert element; a phone's browser does.
   it('locks the page from Send until the answer, and gives it back on a refusal', async () => {
     let answer!: (response: Response) => void
     const held = new Promise<Response>((resolve) => (answer = resolve))
     server.answer = (method) => (method === 'update_draft_mail' ? held : reply({ message: [] }))
-    // A reply to Dana, saved as a draft: it opens with the caret in its body.
     handoff.draft = {
       id: 'draft-1',
       to: [{ email: 'dana@brightwave.example' }],
@@ -459,7 +428,6 @@ describe('sending from the compose page', () => {
     button('Send')!.click()
     await vi.waitFor(() => expect(server.asked).toContain('update_draft_mail'))
     expect(body.closest('[inert]')).not.toBeNull()
-    // The locked page gives up the focus (a browser does this for `inert`; jsdom does not).
     body.blur()
 
     answer(
@@ -484,8 +452,6 @@ describe('sending from the compose page', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(body))
   })
 
-  // A reply written on the compose page, opened from its thread: Send answers that it went, held
-  // for the undo window.
   const sendReply = async (from: string) => {
     handoff.draft = {
       id: 'draft-1',
@@ -534,7 +500,6 @@ describe('sending from the compose page', () => {
   it('has the thread it goes back to rebuilt once sent, and again once the send is undone', async () => {
     const { threadReloadRequest } = useThreadReload()
     await sendReply('/mail/account/acc/mailbox/inbox/brief')
-    // Sent: the thread drops the draft's card for the reply when it is back on screen.
     expect(threadReloadRequest.value?.threadId).toBe('brief')
     threadReloadRequest.value = undefined
 
@@ -560,7 +525,6 @@ describe('where the compose page starts', () => {
 
     await openComposePage()
 
-    // With Cc and Bcc folded away, the page's only typing fields are To and Subject.
     const to = [...document.querySelectorAll('input')].find(
       (input) => input.type !== 'file' && input.getAttribute('aria-label') !== 'Subject',
     )

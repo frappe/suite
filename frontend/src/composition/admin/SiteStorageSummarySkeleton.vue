@@ -1,4 +1,3 @@
-<!-- Placeholder with the same frame as SiteStorageSummary: total, bar and legend. -->
 <script setup lang="ts">
 import { Skeleton } from 'frappe-ui'
 

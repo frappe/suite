@@ -3,13 +3,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { adminApi } from "../../helpers/drive";
 import { MOBILE_VIEWPORT, patchAccount } from "../../helpers/shell";
 
-/** Stage 5 (spec section 9, ticket 018): Mail, Calendar and Meet in the shell. */
-
 test.afterEach(async ({ page }) => {
 	await page.unrouteAll({ behavior: "wait" });
 });
 
-// Mail and Calendar need a mail account, so every area shows on the rail.
 const MAIL_ACCOUNT = { is_jmap_configured: true, capabilities: { jmap: true, systemManager: true } };
 
 const rail = (page: Page) => page.getByRole("navigation", { name: "Areas" });
@@ -27,7 +24,6 @@ test.describe("Meet in the shell", () => {
 		await page.goto("/meet");
 		await expect(meetHome(page)).toBeVisible();
 
-		// The rail labels carry the Mail unread count, so read each label's first word.
 		const items = rail(page).getByRole("link");
 		await expect(items).toHaveCount(5);
 		const labels = await items.evaluateAll((links) =>
@@ -60,7 +56,6 @@ test.describe("Meet in the shell", () => {
 		try {
 			const page = await context.newPage();
 			await page.goto(`/meet/${code}`);
-			// The guest lobby asks for a name. A login redirect would never show it.
 			await expect(page.getByText("Ready to join?")).toBeVisible();
 			await expect(page.getByPlaceholder("Your name").or(page.getByLabel("Your name"))).toBeVisible();
 			await expect(page).toHaveURL(new RegExp(`/meet/${code}$`));
@@ -101,7 +96,6 @@ test.describe("Calendar in the shell", () => {
 
 	test("the rail marks Calendar active and the header menu drops the standalone chrome", async ({ page }) => {
 		await page.goto("/calendar");
-		// Calendar's route guard (`beforeEnter` in its routes) expands the shortcut to the account's view.
 		await expect(page).toHaveURL(/\/calendar\/account\/[^/]+\//);
 		await expect(rail(page)).toBeVisible();
 		await expect(rail(page).getByRole("link", { name: "Calendar" })).toHaveAttribute("aria-current", "page");

@@ -1,4 +1,3 @@
-<!-- Placeholder for one stat tile: label, value, then a note or a bar. -->
 <template>
   <div class="flex flex-col gap-1 rounded-4 border p-4" aria-hidden="true">
     <DashboardSkeletonText class="text-sm" width="55%" />

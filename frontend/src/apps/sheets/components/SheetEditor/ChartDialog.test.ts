@@ -4,8 +4,6 @@ import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 import { buildOption } from '../../engine/chart-data'
 import ChartDialog from './ChartDialog.vue'
 
-// Plain stand-ins for the frappe-ui controls: the test drives the dialog's
-// own logic, not frappe-ui's popovers.
 vi.mock('frappe-ui', () => ({
   Dialog: defineComponent({
     props: { open: Boolean },
@@ -50,7 +48,6 @@ let cleanup: (() => void) | undefined
 afterEach(() => cleanup?.())
 
 const FRUIT = ['Apple', 'Banana', 'Cherry', 'Date', 'Elder']
-// ISSUES #153: A1:A5 = 10..50, B1:B5 = Apple..Elder.
 const HEADERLESS = FRUIT.map((f, i) => [String((i + 1) * 10), f])
 const WITH_HEADER = [['Score', 'Fruit'], ...HEADERLESS]
 
@@ -104,7 +101,6 @@ describe('a new chart guesses the shape of its data', () => {
     expect(d.xAxis()).toBe('1')
     const config = d.insert()
     expect(config).toMatchObject({ hasHeader: false, encoding: { x: 1, y: [0] } })
-    // Five bars, one per fruit.
     expect(buildOption(config, HEADERLESS)).toMatchObject({
       xAxis: { data: FRUIT },
       series: [{ data: [10, 20, 30, 40, 50] }],

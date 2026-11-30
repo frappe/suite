@@ -1,4 +1,3 @@
-<!-- The share dialog's Copy link and Done, with who the link opens for. Holds its place while the item is unknown. -->
 <template>
   <div class="flex items-center gap-3">
     <p v-if="address" class="min-w-0 flex-1 text-p-xs text-ink-gray-5">{{ caption }}</p>

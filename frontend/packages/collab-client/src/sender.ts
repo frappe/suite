@@ -25,7 +25,6 @@ import { PIECE_BYTES, putPieces, stageFor, type Staging } from './pieces'
 import { isRecoverable, type Held, type SaveState } from './types'
 import type { SuspectReport } from './verdict'
 
-/** What sending this tab's work reads and changes on the room. */
 export interface SenderRoom extends AccessRoom {
   readonly lineage: string
   readonly bound: boolean
@@ -50,24 +49,19 @@ export interface SenderRoom extends AccessRoom {
   onUnreachable(): void
 }
 
-// The gap between pushes until the server names its own
 const DEFAULT_PACE_MS = 500
 const MAX_PACE_MS = 10_000
-// The server is busy or holds the document; the push is asked again
 export const BUSY_RETRY_MS = 1000
 const KEEPALIVE_PAIR_SIZE = 2
 
-// The seqs of one session a push carries, through `to`
 interface PushRange {
   box: Outbox
   to: number
 }
-// A keepalive push ready to send, with the seqs it carries
 interface KeepalivePush {
   header: { from: number; to: number }
   body: Uint8Array<ArrayBuffer>
 }
-// A push ready to send; a large one goes as staged pieces first
 interface PreparedPush {
   box: Outbox
   header: PushHeader
@@ -75,7 +69,6 @@ interface PreparedPush {
   pieces?: { stage: string; update: Uint8Array }
 }
 
-// A server pace that is missing or not a number falls back to the default; one out of range is held to it
 function paceWithinRange(paceMs: unknown) {
   if (typeof paceMs !== 'number' || !Number.isFinite(paceMs)) {
     return DEFAULT_PACE_MS
@@ -84,7 +77,6 @@ function paceWithinRange(paceMs: unknown) {
   return Math.min(Math.max(paceMs, 0), MAX_PACE_MS)
 }
 
-// The restore a push carries, read before its ack takes the entries away
 function restoreIn(box: Outbox, header: PushHeader) {
   const landed = box.pending.filter((entry) => entry.restore && entry.seq <= header.to)
   if (!header.restore || !landed.length) {
@@ -94,7 +86,6 @@ function restoreIn(box: Outbox, header: PushHeader) {
   return yjs.mergeUpdates(landed.map((entry) => entry.bytes))
 }
 
-// Pushes the room's unsent work one push at a time, at the server's pace, and settles each answer
 export class Sender {
   inFlight: Promise<void> | null = null
   retrying: Promise<void> | null = null
@@ -108,11 +99,8 @@ export class Sender {
 
   constructor(private readonly room: SenderRoom) {}
 
-  // A hidden or departing page may never run its send timer, its retry, or hear back from a save on its way
   sendNow = () => {
     this.cancelQueuedSend()
-    // The push on its way may have landed unanswered, which only what follows it continues,
-    // or never reached the server, which only all of it covers
     if (this.inFlight) {
       this.sendKeepalivePair()
       return
@@ -122,7 +110,6 @@ export class Sender {
     void this.send({ keepalive: true })
   }
 
-  // The first edit after a quiet spell goes out at once; later ones wait out the server's pace and go together
   scheduleSend() {
     if (this.sendTimer) return
 
@@ -136,7 +123,6 @@ export class Sender {
     this.sendTimer = setTimeout(sendQueued, wait)
   }
 
-  // Typing already waiting goes out by the new pace
   setPace(paceMs: unknown) {
     this.paceMs = paceWithinRange(paceMs)
     if (this.sendTimer) {
@@ -145,7 +131,6 @@ export class Sender {
     }
   }
 
-  // A retry waiting out its delay goes now
   retryNow() {
     if (!this.retrying) return
 
@@ -168,7 +153,6 @@ export class Sender {
       return Promise.resolve()
     }
 
-    // What was queued goes in this push
     this.cancelQueuedSend()
     this.lastPushStartedAt = Date.now()
 
@@ -212,12 +196,10 @@ export class Sender {
     this.room.notifyListeners()
   }
 
-  // Both are in flight at once, so they share the browser's keepalive quota
   private sendKeepalivePair() {
     const pending = this.inFlightRange?.box.pending ?? []
     const lastUnsent = pending[pending.length - 1]?.seq
     const overlapAlone = this.keepalivePush(null, KEEPALIVE_QUOTA)
-    // The server stores only what it lacks, so an overlap that carries all the unsent work goes alone
     if (overlapAlone && overlapAlone.header.to === lastUnsent) {
       this.sendKeepalive(overlapAlone.body)
       return
@@ -231,7 +213,6 @@ export class Sender {
       return
     }
 
-    // When only one fits, the overlap holds the most
     const alone = overlapAlone ?? this.keepalivePush(this.inFlightRange, KEEPALIVE_QUOTA)
     if (alone) {
       this.sendKeepalive(alone.body)
@@ -242,7 +223,6 @@ export class Sender {
     void this.room.options.endpoints.push(body, { keepalive: true }).catch(() => {})
   }
 
-  // Null when there is nothing to send or not even one entry fits in `quota`
   private keepalivePush(
     after: PushRange | null,
     quota: number,
@@ -262,7 +242,6 @@ export class Sender {
       return null
     }
 
-    // The header can outgrow its allowance, so fewer entries may fit
     return this.keepalivePush(after, quota, maxBytes - overshoot)
   }
 
@@ -293,13 +272,11 @@ export class Sender {
     return this.stagedPush(batch.box, header, update)
   }
 
-  // The unsent entries that go next, from the first session holding any; null when none can go now
   private nextBatch(after: PushRange | null, maxBytes: number) {
     const room = this.room
     const box = after?.box ?? room.outboxes.find((other) => other.pending.length) ?? room.ownOutbox
     const cannotSend =
       room.closed || !room.bound || room.suspect.isJudging || room.saveState === 'failed'
-    // A box whose claim hasn't come back holds every box behind it, which may sit on its work
     if (!box.pending.length || cannotSend || box.awaitsClaim) {
       return null
     }
@@ -334,7 +311,6 @@ export class Sender {
     return header
   }
 
-  // Staged pieces take several requests, which a departing page can't count on
   private stagedPush(box: Outbox, header: PushHeader, update: Uint8Array): PreparedPush {
     this.staging = stageFor(this.staging, header)
     const staged: PushHeader = { ...header, final: false, stage_id: this.staging.id }
@@ -360,7 +336,6 @@ export class Sender {
       return this.onSeqConflict(box, reply.acked)
     }
 
-    // Pieces the server dropped or never got are staged again; a stage it refused is replaced
     const stageFailed = reply.collab === 'stage_conflict' || reply.collab === 'stage_incomplete'
     if (reply.status === HTTP_CONFLICT && stageFailed) {
       return this.restage(reply.collab === 'stage_conflict')
@@ -374,7 +349,6 @@ export class Sender {
   }
 
   private onSeqConflict(box: Outbox, acked: number) {
-    // The server lost seqs it already acknowledged, so resending can't restore them
     if (acked < box.acked) {
       return this.room.stopForGood('seq')
     }
@@ -397,7 +371,6 @@ export class Sender {
 
   private async onBusy(reply: Reply) {
     const room = this.room
-    // A change that adds content to a full document is never taken, so it waits in a recovery copy
     if (reply.collab === 'doc_full') {
       await room.stopForGood('document_full')
       return room.markNeedsRebuild()
@@ -423,7 +396,6 @@ export class Sender {
     }
 
     if (!reply.collab) {
-      // Only a proxy refuses a body without a reason; the change stays here until uploads get through
       if (reply.status === HTTP_TOO_LARGE) {
         room.setPaused('upload_refused')
       }
@@ -436,7 +408,6 @@ export class Sender {
     }
 
     await room.stopForGood(reply.collab)
-    // The server quarantined a change of this session, or holds a restore this copy predates
     if (reply.collab === 'client_closed' || reply.collab === 'restored') {
       room.markNeedsRebuild()
     }
@@ -451,7 +422,6 @@ export class Sender {
     }
 
     const head = reply.head ?? 0
-    // A repeat answer doesn't name the rev the work went in at, which the head covers
     let committedRev = head
     if (!reply.dup && typeof reply.rev === 'number') {
       committedRev = reply.rev
@@ -459,7 +429,6 @@ export class Sender {
 
     room.copier.committed(committedRev, reply.copy)
     const rowsAhead = head > room.appliedThrough
-    // Live, the rows come over the socket; one still missing in a second is pulled
     if (rowsAhead && room.realtime?.live) {
       room.realtime.pullHoleLater(() => room.appliedThrough < head)
     } else if (rowsAhead) {
@@ -471,7 +440,6 @@ export class Sender {
     }
   }
 
-  // A restore's entries leave the outbox with the ack, so they are read first
   private acknowledge(reply: Reply, box: Outbox, header: PushHeader) {
     const restore = restoreIn(box, header)
     let ackedThrough = header.to
@@ -480,7 +448,6 @@ export class Sender {
     }
 
     this.room.acknowledge(box, ackedThrough)
-    // The server answers a repeated restore with the rev it first landed at
     if (restore && typeof reply.rev === 'number') {
       this.room.restoreLanded(reply.rev, restore)
     }

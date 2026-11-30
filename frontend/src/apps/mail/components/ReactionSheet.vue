@@ -1,10 +1,3 @@
-<!--
-  A phone's reactions to one message, as a sheet: emoji to react with, then who reacted with each.
-  A computer says who in a chip's tooltip, which a touch has no way to reach. The grid starts with
-  the desktop's palette; its last cell trades this sheet for one of every emoji, at that list's own
-  height. A message that can't be reacted to says why in the grid's place, and still lists who
-  reacted. A read-only view lists who reacted alone.
--->
 <template>
   <BottomSheet v-model:open="open" :title="__('Reactions')">
     <div class="px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
@@ -12,7 +5,6 @@
         <p v-if="refusal" class="text-p-base text-ink-gray-6 px-2 pb-2 text-center">
           {{ refusal }}
         </p>
-        <!-- Its first emoji starts where the full list's first one does -->
         <div v-else class="grid grid-cols-[repeat(5,3rem)] justify-between gap-y-3">
           <button
             v-for="emoji in PHONE_REACTIONS"
@@ -35,7 +27,6 @@
           </button>
         </div>
       </template>
-      <!-- Each row's emoji and count sit under the grid's first and last columns -->
       <ul v-if="groups.length" class="space-y-3" :class="{ 'mt-4 border-t pt-4': !readonly }">
         <li v-for="group in groups" :key="group.emoji" class="flex items-baseline">
           <span class="w-12 shrink-0 text-center text-3xl" aria-hidden="true">
@@ -79,12 +70,10 @@ const { groups, readonly, refusal } = defineProps<{
 }>()
 const emit = defineEmits<{ pick: [emoji: string] }>()
 
-// Two rows of five, the last cell More
 const PHONE_REACTIONS = [...QUICK_REACTIONS, '🎉', '🔥', '👏']
 
 const mine = computed(() => new Set(groups.filter((g) => g.mine).map((g) => emojiKey(g.emoji))))
 
-// Every emoji, in a sheet of its own once More has loaded them. A failed load says so there.
 const picker = shallowRef<typeof Picker>()
 const everyOpen = ref(false)
 let request = 0

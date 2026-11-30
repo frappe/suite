@@ -7,7 +7,6 @@ from frappe.model.document import Document
 from suite import content, drive
 from suite.writer.content import APP
 
-# A document with a log keeps these through it, so nothing else writes them
 LOGGED_FIELDS = ("content", "html", "ycomments", "collab")
 
 
@@ -26,7 +25,6 @@ class WriterDocument(drive.DriveContent, Document):
     @frappe.whitelist(methods=["POST"])
     def update_settings(self, data: str):
         self.drive_check(drive.EDIT)
-        # settings only; save() would rewrite the logged body
         self.db_set("settings", data)
 
     def validate(self) -> None:

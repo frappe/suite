@@ -59,7 +59,6 @@ describe('presenting from the navbar', () => {
       query: { slide: 2 },
     })
 
-    // the page follows the query
     slideIndex.value = 1
     endSlideShow()
     expect(replace).toHaveBeenLastCalledWith({

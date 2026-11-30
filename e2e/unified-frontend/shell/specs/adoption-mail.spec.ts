@@ -2,19 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { MOBILE_VIEWPORT, patchAccount } from "../../helpers/shell";
 
-/**
- * Stage 5 (spec section 9, ticket 018): Mail in the shell.
- *
- * Administrator has the mail account `administrator@suite.test` on the local
- * Stalwart server, so the inbox journeys use the real account and run only
- * with `E2E_MAIL` set.
- */
-
 const MAILBOX_URL = /\/mail\/account\/[^/]+\/mailbox\/[^/]+$/;
 
 const rail = (page: Page) => page.getByRole("navigation", { name: "Areas" });
 const mailHeader = (page: Page) => page.locator("[data-slot='sidebar-header'] button", { hasText: "Mail" });
-// On a phone only the shell frame draws frappe-ui's mobile shell around the page.
 const mobileShell = (page: Page) => page.locator("[data-slot='mobile-shell']");
 const unavailable = (page: Page) => page.getByRole("heading", { name: /Mail is unavailable/i });
 const inboxLink = (page: Page) => page.locator("#sidebar").getByRole("link", { name: /^Inbox/ });
@@ -37,7 +28,6 @@ test.describe("Mail in the shell", () => {
 		await expect(inboxLink(page)).toBeVisible();
 
 		await expect(rail(page).getByRole("link", { name: /^Mail/ })).toHaveAttribute("aria-current", "page");
-		// The header row shows the active mail account and no logo.
 		await expect(mailHeader(page)).toContainText("administrator@suite.test");
 
 		const menu = await openHeaderMenu(page);
@@ -74,8 +64,6 @@ test.describe("Mail in the shell", () => {
 });
 
 test.describe("Mail pages that need no mail account", () => {
-	// A signed-in user whose account has no mailbox: the platform session and Mail's own user
-	// answer both say so.
 	async function withoutMailbox(page: Page, mailUser: Record<string, unknown> = {}) {
 		await patchAccount(page, { is_jmap_configured: false, capabilities: { jmap: false } });
 		await page.route("**/api/method/suite.mail.api.account.get_user_info*", async (route) => {
@@ -114,7 +102,6 @@ test.describe("Mail pages that need no mail account", () => {
 		await expect(unavailable(page)).toHaveCount(0);
 		await expect(rail(page)).toHaveCount(0);
 
-		// Mail's routes are loaded now. Another Mail page still answers with the unavailable page.
 		await page.evaluate(() => {
 			history.pushState({}, "", "/mail");
 			dispatchEvent(new PopStateEvent("popstate"));

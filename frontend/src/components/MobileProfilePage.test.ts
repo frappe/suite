@@ -48,7 +48,6 @@ vi.mock('@/shell/settings/useSettingsDialog', () => ({
   useSettingsGroups: () => ({ groups: ref([]), refresh: vi.fn() }),
 }))
 
-// The accounts sheet, drawn in place while it is open.
 vi.mock('frappe-ui', async (original) => {
   const { defineComponent, h } = await import('vue')
   return {
@@ -64,7 +63,6 @@ vi.mock('frappe-ui', async (original) => {
 })
 
 let cleanup: (() => void) | undefined
-// A button by the name it shows, within `scope`: the page, or the open accounts sheet.
 const buttonIn = (scope: ParentNode | null | undefined, label: string) =>
   [...(scope?.querySelectorAll('button') ?? [])].find((item) =>
     [...item.querySelectorAll('span')].some((span) => span.textContent?.trim() === label),
@@ -104,10 +102,8 @@ for (const appName of ['mail', 'calendar']) {
         app.unmount()
         root.remove()
       }
-      // The page's one Switch account row, which opens the sheet.
       const row = () => buttonIn(root, 'Switch account')
 
-      // Empty while loading, then a loaded account: neither state offers a choice.
       expect(row()).toBeUndefined()
       accounts.value = [{ id: 'one', _name: 'First account' }]
       await nextTick()
@@ -116,14 +112,12 @@ for (const appName of ['mail', 'calendar']) {
 
       accounts.value.push({ id: 'two', _name: 'Second account' })
       await nextTick()
-      // Named for the account in use: every account at once, as Mail is mocked to prefer.
       expect(row()?.textContent).toContain(appName === 'mail' ? 'All accounts' : 'First account')
       row()!.click()
       await nextTick()
       expect(buttonIn(sheet(), 'First account')).toBeDefined()
       buttonIn(sheet(), 'Second account')!.click()
       expect(switchAccount).toHaveBeenCalledWith('two')
-      // The sheet goes as the switch is made.
       await nextTick()
       expect(sheet()).toBeNull()
       row()!.click()
@@ -142,8 +136,6 @@ for (const appName of ['mail', 'calendar']) {
   })
 }
 
-// The accounts the reader is not in say what is unread there, as the sidebar's account menu does:
-// that is what tells them to switch.
 describe('mail account unread counts', () => {
   const mountProfile = () => {
     const root = document.createElement('div')
@@ -156,7 +148,6 @@ describe('mail account unread counts', () => {
       app.unmount()
       root.remove()
     }
-    // What a row of the accounts sheet ends with, after its name.
     return (label: string) => {
       const parts = [...(sheet()?.querySelectorAll('button') ?? [])].flatMap((item) => [
         ...item.children,
@@ -180,7 +171,6 @@ describe('mail account unread counts', () => {
       { slug: 'sent', unread_threads: 7, unread_by_account: { one: 7 } },
       { slug: 'inbox', unread_threads: 203, unread_by_account: { one: 3, two: 200, three: 0 } },
     ]
-    // prefersUnified is mocked on, so All accounts is what is in use: its row has no count.
     const row = mountProfile()
     await nextTick()
     buttonIn(document.body, 'All accounts')!.click()

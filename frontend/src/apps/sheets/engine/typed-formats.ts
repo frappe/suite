@@ -1,12 +1,7 @@
-// The number format IronCalc gives a typed value (15%, $1.50, a date) is not
-// in the collab doc. Every tab, and a reload, infers it again from the typed
-// input. To drop such a format for good, the input itself must change.
-
 import { parseCellId } from '../utils/cells'
 
 type Command = (type: string, payload: unknown) => unknown
 
-/** 0-based, inclusive. */
 export interface Rect {
   r0: number
   c0: number
@@ -17,11 +12,9 @@ export interface Rect {
 export interface TypedFormatDeps {
   dispatch: (cmd: unknown) => void
   command: Command
-  /** IronCalc's input per cell of a rect, row by row. */
   readInputs: (sheet: string, rect: Rect) => Promise<string[][]>
 }
 
-/** Commands that set cells (by id) back to IronCalc's general format. Not synced. */
 export function resetFormatCommands(ids: string[], sheet: string, command: Command): unknown[] {
   const out = []
   for (const id of ids) {
@@ -33,11 +26,6 @@ export function resetFormatCommands(ids: string[], sheet: string, command: Comma
   return out
 }
 
-// Resets the cells' format, then stores each cell's plain value (0.15 for a
-// typed 15%, 1.5 for $1.50, the serial for a date) as its input. IronCalc
-// shows that value only after the reset, so the read comes between the two.
-// The input reaches other tabs, undo and reload; there, workbook.setInput
-// drops the typed format. Formulas keep their input.
 export async function clearTypedFormats(
   ids: string[],
   sheet: string,

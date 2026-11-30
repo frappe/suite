@@ -15,7 +15,6 @@ const {
   setEditableState,
 } = await import('./element')
 const { slides: storeSlides, slideIndex } = await import('./slide')
-// the store types each slide's fields as unknown, and these tests read them
 const slides = fromAny<
   Ref<(Record<string, unknown> & { elements: Record<string, unknown>[] })[]>,
   unknown
@@ -60,7 +59,6 @@ const selectCells = (from: number, to: number) => {
   view.dispatch(view.state.tr.setSelection(CellSelection.create(view.state.doc, from, to)))
 }
 
-// the bindings under test are Table's own, so the press has to reach the keymap
 const pressKey = (key: string) =>
   activeEditor.value!.view.someProp('handleKeyDown', (handler: any) =>
     handler(activeEditor.value!.view, new KeyboardEvent('keydown', { key })),
@@ -68,8 +66,6 @@ const pressKey = (key: string) =>
 
 const typedText = () => activeEditor.value!.state.doc.textContent.replaceAll(ZWSP, '')
 
-// the element store re-runs its editor lifecycle on a selection change, so build
-// the editor under test after those watchers settle
 const mountTable = async (content: string, editable = true) => {
   slides.value = [{ clientId: 'c1', elements: [{ id: '1', type: 'table', content }] }]
   slideIndex.value = 0
@@ -92,9 +88,6 @@ afterEach(() => {
   activeEditor.value = null
 })
 
-// frappe-ui's editor stylesheets are global in this bundle and scroll any
-// .ProseMirror .tableWrapper, so the editor must render the same bare table
-// the static v-html render does
 describe('how the editor draws a table', () => {
   it('renders no wrapper element around it', () => {
     initTextEditor('t1', filled, true)
@@ -126,8 +119,6 @@ describe('where Tab leaves the caret', () => {
     expect(activeEditor.value!.state.doc.textBetween(from, to)).toBe('two')
   })
 
-  // stock adds the row bare, and a cell with no alignment of its own reads the
-  // browser's centred default the moment it is made a header
   it('seeds the row it appends at the last cell', async () => {
     await mountTable(seeded())
     caretInCell(-1)
@@ -139,8 +130,6 @@ describe('where Tab leaves the caret', () => {
     expect(html.match(/font-size: 18px/g)).toHaveLength(6)
   })
 
-  // a range drawn across lines holds only the blank one's placeholder, and collapsing
-  // it hands the next styling the whole cell
   it('leaves a selection the user drew across two lines alone', async () => {
     await mountTable(
       `<table><tbody><tr><td><p>abc</p><p>${ZWSP}</p></td><td><p>two</p></td></tr></tbody></table>`,
@@ -154,7 +143,6 @@ describe('where Tab leaves the caret', () => {
 })
 
 describe('where undo leaves the caret', () => {
-  // the caret sat past the text the undo removed, so its old position names another cell
   it('keeps it where it was after undoing a run of typing', async () => {
     const history = useCommandHistory(slides, { actionOrder, actions })
     setCommandHistory(history)
@@ -173,7 +161,6 @@ describe('where undo leaves the caret', () => {
     expect(activeEditor.value!.state.selection.from).toBe(endOfFirstCell)
   })
 
-  // no caret is visible yet, so a selection parked at the end surfaces on the next entry
   it('keeps it there when the undo lands on an element nobody is editing', async () => {
     await mountTable(filled, false)
     const pos = caretInCell()
@@ -186,8 +173,6 @@ describe('where undo leaves the caret', () => {
     expect(activeEditor.value!.state.selection.from).toBe(pos)
   })
 
-  // cell selections end on the cells themselves, and putting one of those back as a
-  // text selection leaves a range the next keystroke resolves into some other cell
   it('leaves a position a caret can actually sit in when cells were selected', async () => {
     await mountTable(filled)
     const cells = cellPositions()
@@ -199,8 +184,6 @@ describe('where undo leaves the caret', () => {
     expect(activeEditor.value!.state.selection.$from.parent.inlineContent).toBe(true)
   })
 
-  // replacing only the differing range cuts mid-node, and prosemirror fits the pieces
-  // back by nesting a table inside a cell, which only shows up on redo
   it('puts the same table back on redo', async () => {
     const history = useCommandHistory(slides, { actionOrder, actions })
     setCommandHistory(history)
@@ -222,7 +205,6 @@ describe('where undo leaves the caret', () => {
     expect(activeEditor.value!.getHTML()).toBe(edited)
   })
 
-  // the row and column commands run on the last cell, borrowing the caret to get there
   it('puts it back in the cell the panel borrowed it from', async () => {
     await mountTable(filled)
     const pos = caretInCell()
@@ -233,7 +215,6 @@ describe('where undo leaves the caret', () => {
   })
 })
 
-// stock deletes the table once every cell is selected, leaving an empty paragraph
 describe('backspace over a whole table', () => {
   it('empties the cells and leaves the table standing', () => {
     initTextEditor('t1', filled, true)
@@ -267,8 +248,6 @@ describe('backspace over a whole table', () => {
     expect(typedText()).toBe('threefour')
   })
 
-  // with nothing for them to sit on the cell's marks go with the text, and every
-  // styling the panel does afterwards is a no-op
   it('leaves the cells something for their styles to sit on', () => {
     initTextEditor('t4', seeded(), true)
     const cells = cellPositions()
@@ -281,8 +260,6 @@ describe('backspace over a whole table', () => {
   })
 })
 
-// a width-less column leaves getTableWidth nothing to report, and the frame stops
-// following the table
 describe('what the table can still say about its own width', () => {
   it('stays measurable after a paste grows it by a column', () => {
     initTextEditor('t1', seeded(), true)
@@ -312,15 +289,12 @@ describe('what the table can still say about its own width', () => {
     expect(activeEditor.value!.getHTML()).not.toContain('colwidth')
   })
 
-  // a drag writes the width it was given on one column, and the other two are still
-  // meant to lay themselves out inside the frame
   it('leaves the other columns alone when one of them is dragged', () => {
     initTextEditor('t4', bareTable(2, 3), true)
     const cells = cellPositions()
 
     const { view } = activeEditor.value!
     const tr = view.state.tr
-    // what a drag on the middle column commits: that width on every cell in it
     ;[cells[1], cells[4]].forEach((pos) => tr.setNodeAttribute(pos, 'colwidth', [400]))
     view.dispatch(tr)
 

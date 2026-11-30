@@ -70,8 +70,6 @@ def assign_role(user: User, role_name: str) -> None:
     keys the new user's `user_type` off it, so leaving it out here would
     silently make the user a System User.
     """
-    # `before_insert` runs ahead of `set_new_name`, so `user.name` is still unset
-    # on a fresh User — fall back to the email it will be named after.
     identifier = user.name or user.email
     if not identifier or identifier in RESERVED_USERS:
         return

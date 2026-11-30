@@ -22,7 +22,6 @@ interface MenuContext {
 export const rowMenu = (context: MenuContext) => lineMenu('row', context)
 export const columnMenu = (context: MenuContext) => lineMenu('column', context)
 
-/** A row or column grip's menu */
 function lineMenu(axis: Axis, { table, target, editorElement }: MenuContext): DropdownOptions {
   const line = { axis, index: target[axis] }
   const labels: [string, string] =
@@ -30,7 +29,6 @@ function lineMenu(axis: Axis, { table, target, editorElement }: MenuContext): Dr
       ? [__('Insert above'), __('Insert below')]
       : [__('Insert left'), __('Insert right')]
   return [
-    // The table's first row, offered from every row so it is found from wherever the grip is
     ...(axis === 'row' ? [headerRowItem(table, target)] : []),
     colorItem(editorElement, (name) => table.setBackground(name, line)),
     ...insertItems(table, line, labels),
@@ -38,7 +36,6 @@ function lineMenu(axis: Axis, { table, target, editorElement }: MenuContext): Dr
   ]
 }
 
-/** The menu of a run of selected cells */
 export function cellMenu({ table, target, editorElement }: MenuContext): DropdownOptions {
   const merge: Option[] =
     target.cellCount > 1 ? [mergeItem(table, target)] : target.isMerged ? [splitItem(table)] : []
@@ -50,7 +47,6 @@ export function cellMenu({ table, target, editorElement }: MenuContext): Dropdow
   ]
 }
 
-/** The toolbar's Table menu while the selection is in a table: every table-wide action in one place */
 export function tableMenu({ table, target }: Omit<MenuContext, 'editorElement'>): DropdownOptions {
   return [
     headerRowItem(table, target),
@@ -71,7 +67,6 @@ export function tableMenu({ table, target }: Omit<MenuContext, 'editorElement'>)
     {
       group: 'cells',
       hideLabel: true,
-      // Shown while one cell is selected too, so it is clear that merging is done here
       options: [mergeItem(table, target), ...(target.isMerged ? [splitItem(table)] : [])],
     },
     deleteTableGroup(table),
@@ -83,7 +78,6 @@ const INSERT_ICONS = {
   column: ['lucide-arrow-left-to-line', 'lucide-arrow-right-to-line'],
 } as const
 
-/** Insert before and after a line, labelled for where they are offered */
 function insertItems(table: TableEditing, line: Line, labels: [string, string]): ActionOption[] {
   return (['before', 'after'] as const).map((side, i) => ({
     label: labels[i],

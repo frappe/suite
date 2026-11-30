@@ -1,10 +1,3 @@
-// Protected ranges and sheets: the write guards every user edit consults, and
-// the protect / unprotect menu actions. Extracted from SheetEditor/index.vue.
-//
-// Usage:
-//   const { protectionNotice, rectBlocked, cellBlocked, ... } = useProtection({
-//     protection, currentSheet, contextMenu, tabMenu, history, getGrid, markDirty })
-
 import { ref } from 'vue'
 
 import { parseCellId } from '../../utils/cells.js'
@@ -18,14 +11,6 @@ export function useProtection({
   getGrid,
   markDirty,
 }) {
-  // ── Protection enforcement ────────────────────────────────────────────────────
-  // The single gate every user-initiated write consults. Each helper returns true
-  // — and flashes a transient notice — when the target is protected, so callers
-  // bail with `if (…) return`. Programmatic paths (undo/restore/collab) never call
-  // these, so they can still rewrite protected cells.
-  //
-  // A dedicated notice ref — NOT saveError — so a "protected" message renders as a
-  // neutral badge and doesn't arm the save-error watchdog / retry affordance.
   const protectionNotice = ref('')
   function flashProtected(sn) {
     const msg = protection.isSheetLocked(sn)
@@ -56,10 +41,6 @@ export function useProtection({
     const p = parseCellId(id)
     return !!(p && protection.isProtected(p.row, p.col, sn))
   }
-  // A fill writes only the destination — the strip(s) of `total` outside `src`.
-  // Checking the whole extent would wrongly block a fill that merely *starts*
-  // from a protected cell (reading a protected source is fine; only writes are
-  // guarded). A fill extends in one direction, so at most one strip is non-empty.
   function fillDestBlocked(src, total, sn = currentSheet.value) {
     const strips = []
     if (total.r1 > src.r1)
@@ -95,7 +76,6 @@ export function useProtection({
     return true
   }
 
-  // ── Protection UI actions ─────────────────────────────────────────────────────
   function protectSelection() {
     contextMenu.open = false
     const sel = getGrid()?.getSelection?.()
@@ -110,7 +90,6 @@ export function useProtection({
     const sel = getGrid()?.getSelection?.()
     if (!sel) return
     const sn = currentSheet.value
-    // Drop every protected range that overlaps the selection.
     for (const r of [...protection.getRanges(sn)]) {
       if (sel.r0 <= r.r1 && sel.r1 >= r.r0 && sel.c0 <= r.c1 && sel.c1 >= r.c0) {
         protection.removeRange(r.id, sn)
@@ -127,12 +106,6 @@ export function useProtection({
     markDirty()
     getGrid()?.render?.()
   }
-  // Menu-label reads. These are plain functions (not computed) so the template
-  // re-evaluates them against the live selection each time the menu re-renders —
-  // a computed would cache a stale answer when neither dep happened to change.
-  // selectionHasProtectedRange looks only at ranges: the whole-sheet lock is a
-  // separate affordance in the tab menu, so "Remove protection" here never lies
-  // about a lock it can't clear.
   function selectionHasProtectedRange() {
     const sel = getGrid()?.getSelection?.()
     if (!sel) return false

@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { processInlineImages } from '@/apps/mail/utils'
 import { embeddedImagesIn, uploadEmbeddedImages } from '@/apps/mail/utils/embeddedImages'
 
-// A 1×1 transparent PNG, 68 bytes.
 const PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 const PNG = `data:image/png;base64,${PNG_BASE64}`
@@ -61,7 +60,6 @@ describe('uploadEmbeddedImages', () => {
     const bytes = Uint8Array.from({ length: 300_000 }, (_, index) => index % 251)
     let binary = ''
     for (const byte of bytes) binary += String.fromCharCode(byte)
-    // Unpadded, a space every 20 characters, and some characters percent-encoded: `A` and `k`.
     const loose = PNG_BASE64.replace(/=+$/, '')
       .replace(/(.{20})/g, '$1 ')
       .replace(/A/g, '%41')

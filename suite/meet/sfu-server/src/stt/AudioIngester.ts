@@ -27,7 +27,6 @@ import {
 import { SttDiagnostics } from './SttDiagnostics';
 
 interface AudioIngesterOptions {
-	/** Independent durable capture consumes decoded source PCM without an ASR connection. */
 	onPcm?: (pcm: Buffer) => void;
 	speechDetector?: SpeechDetector;
 	roomId: string;
@@ -42,14 +41,11 @@ interface AudioIngesterOptions {
 	onTranscript: (text: string, isFinal: boolean, durationMs: number) => void;
 }
 
-// ── VAD / Streaming Config ───────────────────────────────────────────────────
 const SAMPLE_RATE = 24000;
-const BYTES_PER_SAMPLE = 2; // s16le
-const OUTPUT_CHANNELS = 1; // ASR input is mono; Meet still publishes stereo Opus.
+const BYTES_PER_SAMPLE = 2;
+const OUTPUT_CHANNELS = 1;
 
-/** Duration of each decoded-audio speech check (ms) */
 const VAD_CHECK_MS = 100;
-/** Bytes of audio per VAD check */
 const BYTES_PER_CHECK = (SAMPLE_RATE * BYTES_PER_SAMPLE * VAD_CHECK_MS) / 1000;
 const MAX_UTTERANCE_BYTES =
 	(SAMPLE_RATE * BYTES_PER_SAMPLE * MAX_STT_UTTERANCE_MS) / 1000;
@@ -79,7 +75,6 @@ const SHORT_UTTERANCE_SILENCE_CHECKS = Math.max(
 	),
 );
 
-/** Captures one producer, decodes its audio, and streams VAD-delimited speech to STT. */
 export class AudioIngester {
 	private readonly onPcm?: (pcm: Buffer) => void;
 	private roomId: string;
@@ -107,7 +102,6 @@ export class AudioIngester {
 	private sdpPath = '';
 	private running = false;
 
-	// ── VAD state ──────────────────────────────────────────────────────────────
 	private vadQueue: Buffer[] = [];
 	private vadQueueBytes = 0;
 	private speechCheckCount = 0;
@@ -156,11 +150,9 @@ export class AudioIngester {
 	}
 
 	private get preRollChecks(): number {
-		// Preserve real soft onsets while the learned detector accumulates context.
 		return this.configuredPreRollChecks ?? 20;
 	}
 
-	/** Whether an ingester currently holds a stream; false between closure and recovery. */
 	hasRealtimeStream(): boolean {
 		return this.sttStream !== null;
 	}
@@ -325,18 +317,14 @@ export class AudioIngester {
 		if (consumer) {
 			try {
 				consumer.close();
-			} catch {
-				/* ignore */
-			}
+			} catch {}
 		}
 		const plainTransport = this.plainTransport;
 		this.plainTransport = null;
 		if (plainTransport) {
 			try {
 				plainTransport.close();
-			} catch {
-				/* ignore */
-			}
+			} catch {}
 		}
 		const ffmpeg = this.ffmpeg;
 		this.ffmpeg = null;
@@ -365,15 +353,11 @@ export class AudioIngester {
 		if (sdpPath) {
 			try {
 				fs.unlinkSync(sdpPath);
-			} catch {
-				/* ignore */
-			}
+			} catch {}
 		}
 
 		loggers.stt.info('AudioIngester stopped for %s', this.participantId);
 	}
-
-	// ── Mediasoup plumbing ─────────────────────────────────────────────────────
 
 	private async setupPlainTransport(generation: number): Promise<void> {
 		const transport = await this.router.createPlainTransport({
@@ -431,8 +415,6 @@ export class AudioIngester {
 		const args = [
 			'-protocol_whitelist',
 			'file,crypto,udp,rtp',
-			// Muted/DTX producers can stop sending RTP indefinitely. Keep the
-			// decoder ready for resumed audio instead of restarting the ingester.
 			'-listen_timeout',
 			'-1',
 			'-i',
@@ -530,8 +512,6 @@ export class AudioIngester {
 		void sample();
 	}
 
-	// ── VAD loop ───────────────────────────────────────────────────────────────
-
 	private startVadLoop(): void {
 		const generation = this.vadGeneration;
 		const run = () => {
@@ -605,8 +585,6 @@ export class AudioIngester {
 		generation: number,
 		stream: ISttStream | null,
 	): Promise<void> {
-		// DTX can stop PCM entirely: expire context and endpoint real buffered audio
-		// by elapsed inactivity, without synthesizing samples or leaking a server buffer.
 		if (
 			this.lastDecodedAudioAt === null ||
 			this.vadQueueBytes % BYTES_PER_SAMPLE !== 0
@@ -643,8 +621,6 @@ export class AudioIngester {
 		)
 			return;
 		if (this.streamedBytes < BYTES_PER_CHECK * MIN_TAIL_CHECKS) {
-			// Subminimum audio stays local, so discarding it leaves capture and
-			// the server stream intact for the next utterance.
 			this.diagnostics?.event('vad.idle-discard', {
 				bytes: this.pendingSpeechBytes,
 			});
@@ -662,7 +638,6 @@ export class AudioIngester {
 	}
 
 	private shouldFlush(): boolean {
-		// Flush on silence after enough speech
 		if (
 			this.isInSpeech &&
 			this.silenceCheckCount >= SILENCE_CHECKS_TO_FLUSH &&
@@ -670,8 +645,6 @@ export class AudioIngester {
 		) {
 			return true;
 		}
-		// Extended silence: flush whatever audio we have, even short utterances.
-		// Catches trailing words that didn't reach MIN_SPEECH_CHECKS.
 		if (
 			this.isInSpeech &&
 			this.silenceCheckCount >= SHORT_UTTERANCE_SILENCE_CHECKS &&
@@ -683,12 +656,8 @@ export class AudioIngester {
 	}
 
 	private sendFrame(frame: Buffer): void {
-		// Do not gate on the 800 ms speaker observer: short utterances can end
-		// before its first update. Each producer already has its own VAD stream.
 		const stream = this.sttStream;
 		if (!stream) return;
-		// Keep a candidate locally until it can be finalized. A tiny DTX fragment
-		// must not leave stale server audio or force a new transport/decoder.
 		this.pendingSpeechFrames.push(frame);
 		this.pendingSpeechBytes += frame.length;
 		if (
@@ -740,12 +709,6 @@ export class AudioIngester {
 		this.onUnexpectedStreamClose();
 	}
 
-	// ── Helpers ────────────────────────────────────────────────────────────────
-
-	/**
-	 * Read exactly `n` bytes from the front of the vad queue.
-	 * Handles partial buffers by splitting/consuming from the head.
-	 */
 	private dequeueBytes(n: number): Buffer {
 		const out = Buffer.alloc(n);
 		let written = 0;

@@ -11,7 +11,6 @@ interface Script {
   active: number
 }
 
-// The scripts on the mail server, of which one runs at a time
 const state = vi.hoisted<{ save: Mock; scripts: Script[] }>(() => ({ save: vi.fn(), scripts: [] }))
 
 interface Answer {
@@ -20,7 +19,6 @@ interface Answer {
 }
 vi.mock('frappe-ui', () => ({
   toast: { create: vi.fn() },
-  // An open dialog asks its question and offers its answers
   Dialog: defineComponent(
     (props: { open?: boolean; title?: string; message?: string; actions?: Answer[] }) => () => {
       if (!props.open) {
@@ -59,7 +57,6 @@ vi.mock('@/apps/mail/utils', async (original) => ({
   raiseToast: vi.fn(),
 }))
 
-/** The words as they are shown, with what they name filled in. */
 function shown(message: string, named: unknown[] = []) {
   return message.replace(/\{(\d+)\}/g, (_, index) => String(named[Number(index)]))
 }
@@ -69,7 +66,6 @@ const NEWSLETTERS = { _name: 'Newsletters', id: 'n' }
 const AUTO_REPLY = { _name: 'vacation', id: 'v' }
 
 let app: ReturnType<typeof createApp>
-/** Asks about `script`, with `running` the one script that is on. */
 function ask(script: Script, running?: Script, action?: () => void) {
   state.scripts = [script, running].filter((each) => each !== undefined)
   const root = document.createElement('div')

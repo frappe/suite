@@ -25,7 +25,6 @@ import {
 } from './recovery'
 
 export interface RetainOptions {
-  /** Past any later copy. By default only once edit access has gone. */
   sticky?: boolean
 }
 
@@ -33,26 +32,19 @@ interface RecoveryHost {
   isWritable: () => boolean
   isReadable: () => boolean
   load: () => Promise<void>
-  /** Shuts the live room for the lost right. True if it still holds unsent work. */
   loseAccess: (lost: LostAccess) => Promise<boolean>
-  /** Asks the live room to take edits again: `held` when reloading would drop unsent work. */
   regainAccess: () => Promise<'editing' | 'reload' | 'held'>
-  /** Whether the live room kept its unsent work as a copy on the device itself. */
   isKeptByRoom: () => boolean
-  /** A drawn element as the slide store holds it, centred text flattened to top-left. */
   flatten: (element: StoreItem) => StoreItem
 }
 
-/** What happens to unsent edits when access changes or the page goes away. */
 export function useUnsavedRecovery(
   session: DocumentSession,
   { isWritable, isReadable, load, loseAccess, regainAccess, isKeptByRoom, flatten }: RecoveryHost,
 ) {
   const hasRecovery = ref(readRecovery(session.nodeId).length > 0)
-  // What the live room kept on the device, newest first: this page keeps no second copy of it
   const roomKept = shallowRef<RecoveryCopy[]>([])
   const canDownloadChanges = computed(() => hasRecovery.value || roomKept.value.length > 0)
-  // Page copies kept while the room had kept none: its write may still be on the way
   const fallbacks: { id: string; slides: unknown[] }[] = []
   void syncRoomKept()
 
@@ -62,7 +54,6 @@ export function useUnsavedRecovery(
     const title = session.title.value
     const isUnsent = await loseAccess(isReadable() ? 'lost_edit' : 'lost_read')
     if (!isUnsent) {
-      // Access came back within the bound, so nothing turned view only
       if (!isWritable()) {
         toast.warning(__('This presentation is now view only'))
       }
@@ -108,7 +99,6 @@ export function useUnsavedRecovery(
     hasRecovery.value = true
   }
 
-  /** Keeps the slides as they are now, past any later copy. With no room, offers them as a download. */
   function retainStickyOrOffer() {
     const copy = liveSlides()
     try {
@@ -140,13 +130,11 @@ export function useUnsavedRecovery(
     hasRecovery.value = readRecovery(session.nodeId).length > 0
   }
 
-  /** Reads again what the live room kept, as it keeps a copy or one is discarded. */
   async function syncRoomKept() {
     roomKept.value = await roomCopies(session.nodeId)
     retireFallbacks()
   }
 
-  // Once the room's own copy holds the same slides, this page's copy of them is a twin
   function retireFallbacks() {
     if (!isKeptByRoom()) {
       return
@@ -166,7 +154,6 @@ export function useUnsavedRecovery(
     syncHasRecovery()
   }
 
-  // The room keeps centred text centred, where the store a page copy comes from holds it flattened
   function inStoreForm(drawn: unknown[]) {
     // SAFETY: the room's copies are read with `drawnSlides`, as `roomCopies` builds them
     return (drawn as DrawnSlide[]).map((slide) => ({
@@ -175,7 +162,6 @@ export function useUnsavedRecovery(
     }))
   }
 
-  // The room's newest copy, where no page copy is newer
   function newerRoomCopy() {
     const kept = roomKept.value[0]
     const page = newestRecovery(session.nodeId)
@@ -206,7 +192,6 @@ export function useUnsavedRecovery(
   }
 
   async function discardChanges() {
-    // the copy as it is while the person is asked, so one another tab writes meanwhile stays
     const kept = newerRoomCopy()
     const shown = kept ? undefined : newestRecovery(session.nodeId)
     if (!window.confirm(translate("Discard your kept changes? This can't be undone."))) {
@@ -226,7 +211,6 @@ export function useUnsavedRecovery(
 
     syncHasRecovery()
     await syncRoomKept()
-    // the edits on screen would go into a copy again on leaving
     if (!isWritable()) {
       await load()
     }
@@ -245,7 +229,6 @@ export function useUnsavedRecovery(
   }
 }
 
-// JSON with each object's keys sorted: the store changes elements in place, so its field order is its own
 function sortedJson(value: unknown) {
   return JSON.stringify(value, (_key, item: unknown) =>
     item && typeof item === 'object' && !Array.isArray(item)

@@ -1,6 +1,5 @@
 <template>
   <DashboardLayout area="mail" :breadcrumbs="[{ label: __('Overview') }]" :loading="!overview.data">
-    <!-- One glanceable number per section, each a link into it. -->
     <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
       <RouterLink
         v-for="stat in stats"
@@ -13,8 +12,6 @@
           {{ stat.label }}
         </span>
         <span class="text-ink-gray-9 text-xl font-semibold leading-7">{{ stat.value }}</span>
-        <!-- The line is amber only for what the admin must act on; an aside such as
-				     "1 not active" describes a deliberate state and stays muted. -->
         <span class="text-ink-gray-5 text-xs">
           <span :class="{ 'text-ink-amber-6': stat.warn }">{{ stat.sub || ' ' }}</span>
           <template v-if="stat.note"> · {{ stat.note }}</template>
@@ -31,9 +28,7 @@
 
     <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
       <div class="flex flex-col gap-5 lg:col-span-2">
-        <!-- What is not working yet, with the shortest path to fixing it. -->
         <DashboardCard :title="__('Needs Attention')">
-          <!-- Four rows tall like Quick Actions beside it; further rows scroll inside. -->
           <div v-if="attention.length" class="flex h-56 flex-col overflow-y-auto">
             <RouterLink
               v-for="item in attention"
@@ -131,9 +126,7 @@
           </div>
         </DashboardCard>
 
-        <!-- Where this site's mail lives, for the admin who has to answer "which server?". -->
         <DashboardCard :title="__('Mail Service')">
-          <!-- Plain rows at the same height as Recent Accounts beside it. -->
           <div class="flex flex-col">
             <div
               v-for="row in serviceRows"
@@ -245,14 +238,10 @@ const site = computed(() => data.value?.site || undefined)
 const recentAccounts = computed(() => data.value?.recent_accounts || [])
 const workspace = computed(() => data.value?.workspace || undefined)
 
-// A section whose backing store was unreachable reports null; show an em dash
-// rather than a fake zero.
 const count = (value: number | null | undefined) => (value == null ? '—' : String(value))
 
-// Suite Cloud caps how many of each the site may hold; 0 means no cap.
 const limitSub = (limit: number | undefined) => (limit ? __('of {0}', [String(limit)]) : '')
 
-// "1 disabled account" but "3 disabled accounts".
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : __(many, [String(n)]))
 
 const gb = formatGb
@@ -350,15 +339,11 @@ const stats = computed(() => {
 
 const attentionDomains = computed(() => data.value?.domains_needing_attention || [])
 
-// Unverified domains need the admin to act; disabled ones were switched off on purpose.
 const domainsPending = computed(
   () => attentionDomains.value.filter((d) => d.status !== 'Disabled').length,
 )
 const domainsDisabled = computed(() => attentionDomains.value.length - domainsPending.value)
 
-// Weighted by what the admin must do: unverified domains first (the most recently checked on
-// top), then domains switched off on purpose by name, then accounts that cannot sign in by
-// address, and only then invites going stale and quota pressure.
 const attention = computed(() => {
   const items = []
   const byNewestCheck = (a: AttentionDomain, b: AttentionDomain) =>
@@ -373,7 +358,6 @@ const attention = computed(() => {
     items.push({
       key: `domain:${domain.name}`,
       icon: Globe,
-      // Amber asks for action; a domain someone disabled on purpose is listed in grey.
       tone: off ? 'gray' : 'amber',
       title: domain.name,
       description: off

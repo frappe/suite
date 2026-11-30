@@ -31,11 +31,10 @@ class SiteConnectionTestCase(IntegrationTestCase):
         self.enterContext(
             self.change_settings("Suite Settings", **(SUITE_CLOUD if suite_cloud else NO_SUITE_CLOUD))
         )
-        # Neither may leak in from the site config of whoever runs the tests.
         self.enterContext(patch.dict(frappe.local.conf, {"mail": {}, **{key: None for key in SUITE_CLOUD}}))
         frappe.local.request_cache.clear()
         self.addCleanup(frappe.local.request_cache.clear)
-        forget_logged_in_users()  # kept for an hour otherwise, across tests too
+        forget_logged_in_users()
         self.addCleanup(forget_logged_in_users)
 
 
@@ -69,7 +68,7 @@ class TestMailAndCalendarNeedOnlyTheJmapServer(SiteConnectionTestCase):
         frappe.set_user("Administrator")
         with patch("suite.mail.utils.user.is_jmap_configured", return_value=True):
             self.connect(jmap=False, suite_cloud=False)
-            self.assertFalse(get_logged_in_user()["is_jmap_configured"])  # and now remembered
+            self.assertFalse(get_logged_in_user()["is_jmap_configured"])
 
             with self.change_settings("Mail Settings", server_url=JMAP_URL):
                 frappe.local.request_cache.clear()
@@ -131,7 +130,6 @@ class TestAdminDashboardNeedsSuiteCloud(SiteConnectionTestCase):
                 password="a-strong-password-9",
             )
             self.assertEqual((result["success"], result["status"]), (False, "Setup failed"))
-            # Refused before Suite Cloud was asked: nothing to create, nothing to clean up.
             self.assertNotIn("heidi@acme.test", fake.accounts)
             self.assertEqual([c for c in fake.calls if c[0] == "mail.accounts.create_account"], [])
 

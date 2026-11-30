@@ -1,8 +1,6 @@
 import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
 
-// The id counter lives at module level, so each test loads a fresh copy of
-// the module: that is the state a page reload starts from.
 async function freshEngine() {
   vi.resetModules()
   const { createCondFormatEngine } = await import('./cond-format.js')
@@ -60,8 +58,6 @@ describe('CondFormatEngine ids', () => {
   })
 })
 
-// The painter hands rules the display string. IronCalc shows a typed 1,000
-// as `1,000`, which parseFloat read as 1, so "greater than 100" missed it.
 describe('CondFormatEngine on formatted numbers', () => {
   it('compares the number a cell shows', async () => {
     const cf = await freshEngine()

@@ -5,7 +5,6 @@ import { loadedAssets, trackLoadedAssets } from '@/apps/slides/utils/loadedAsset
 
 const chunk = '/assets/suite/frontend/assets/chunk-abc123.js'
 
-// The browser calls the observer with each batch of resource entries it times
 function observeEntries(names: string[]) {
   let report: PerformanceObserverCallback = () => {}
   vi.stubGlobal(

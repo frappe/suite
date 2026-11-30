@@ -1,4 +1,3 @@
-<!-- Combined user storage with app details in a stock tooltip. Partial measurements show a known lower bound. -->
 <script setup lang="ts">
 import { Tooltip } from 'frappe-ui'
 import { computed } from 'vue'

@@ -1,12 +1,5 @@
-<!--
-  A product's settings tab: frappe-ui's header and body in the Settings dialog,
-  or plain page flow on a phone settings page. The shell provides the string key
-  and the actions target, so a product needs no shell import.
--->
 <template>
   <template v-if="phonePage">
-    <!-- defer: the phone page mounts as one new layer, so the bar's target
-         is not in the document yet while this page mounts. -->
     <Teleport v-if="$slots.actions" defer to="#app-settings-page-actions">
       <slot name="actions" />
     </Teleport>

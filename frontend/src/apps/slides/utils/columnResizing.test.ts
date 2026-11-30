@@ -16,7 +16,6 @@ describe('draggedWidth', () => {
     expect(draggedWidth(dragging(1), 150, 25)).toBe(250)
     expect(draggedWidth(dragging(0.5), 150, 25)).toBe(300)
     expect(draggedWidth(dragging(2), 150, 25)).toBe(225)
-    // a fractional width cannot survive the parseInt read of colwidth
     expect(draggedWidth(dragging(0.55), 150, 25)).toBe(291)
   })
 
@@ -24,7 +23,6 @@ describe('draggedWidth', () => {
     expect(draggedWidth(dragging(1), -1000, 25)).toBe(25)
   })
 
-  // an unrendered editor measures 0, and dividing by it would send the column to Infinity
   it('falls back to unscaled when the scale is unmeasurable', () => {
     expect(draggedWidth(dragging(0), 150, 25)).toBe(250)
   })
@@ -69,7 +67,6 @@ describe('the table node view', () => {
       update: (next) => update.call(built, next, [], DecorationSet.empty),
     }
 
-    // the cells the editor would fill the tbody with
     nodeView.contentDOM.innerHTML = `<tr>${widths
       .map((width) => `<td colwidth="${width}"><p>a</p></td>`)
       .join('')}</tr>`

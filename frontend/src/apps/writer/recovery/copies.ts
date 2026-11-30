@@ -9,13 +9,6 @@ import { writerSchema } from '@/apps/writer/schema'
 import { openSignedInDeviceStore, type DeviceStore, type RecoveryRecord } from '@/platform/collab'
 import { randomId } from '@/platform/random-id'
 
-/**
- * Writer's recovery copies: work kept on this device because it could not
- * reach the server, or because someone else's edit removed it. The live editor
- * keeps them in its device store; the old editor, and a browser without that
- * store, in this page's storage. A copy is never sent on its own and stays
- * until the person discards it.
- */
 export interface RecoveryCopy {
   key: string
   node: string
@@ -23,7 +16,6 @@ export interface RecoveryCopy {
   savedAt: Date
   html: string
   text: string
-  // The copy's size in bytes, as its HTML
   size: number
 }
 
@@ -36,7 +28,6 @@ interface PageCopy {
 
 const PAGE_PREFIX = 'suite:writer-recovery:'
 const STORE_PREFIX = 'store:'
-// One page copy per tab load, so a later tab never writes over an earlier tab's copy
 const PAGE_LOAD = String(Date.now() + Math.random())
 
 export function keepPageCopy(node: string, title: string, html: string, now = new Date()) {
@@ -54,7 +45,6 @@ async function storeRemovedWork(
   fresh: Removal[],
   blocks: yjs.XmlElement[],
 ): Promise<'kept' | 'unkept'> {
-  // A sid of its own, since recover() files the copy under it and forgets that session
   const id = randomId()
   const sid = `restructure-${id}`
   const keys = fresh.flatMap((removal) => removal.key ?? [])
@@ -68,13 +58,6 @@ async function storeRemovedWork(
   }
 }
 
-/**
- * Keeps what someone else's edit removed as a recovery copy of `node`: a paragraph per lost
- * run and the removed images and the like, never where they sat. A removal with a key is
- * kept once however often it is reported. Resolves to null when none of it reads on its own,
- * such as an empty paragraph, spaces or a line break, or all of it is kept already, else
- * whether the device kept it.
- */
 export async function keepRemovedWork(
   node: string,
   title: string,
@@ -100,7 +83,6 @@ export async function keepRemovedWork(
   return storeRemovedWork(store, node, title, fresh, blocks)
 }
 
-// The keys of the losses this device's copies hold; a copy that can't be read holds none
 function keptKeys(records: RecoveryRecord[]) {
   const restructures = records.filter((record) => record.reason === 'restructure')
   return new Set(restructures.flatMap(keysIn))
@@ -118,7 +100,6 @@ function keysIn(record: RecoveryRecord) {
   return doc.getArray<string>(KEPT_FIELD).toArray()
 }
 
-// The copy names the losses it holds beside its body, where no render reads
 function removedDoc(blocks: yjs.XmlElement[], keys: string[]) {
   const doc = new yjs.Doc()
   doc.getXmlFragment(BODY_FIELD).insert(0, blocks)
@@ -128,7 +109,6 @@ function removedDoc(blocks: yjs.XmlElement[], keys: string[]) {
 
 function blocksOf(removal: Removal) {
   if (removal.kind === 'text') {
-    // Spaces alone would open as a blank copy
     return removal.runs
       .filter((run) => run.text.trim())
       .map((run) => {
@@ -138,7 +118,6 @@ function blocksOf(removal: Removal) {
       })
   }
 
-  // A removed block's text comes as text removals, so only leaves like images are kept
   const type = schema.nodes[removal.name]
   if (!type?.isLeaf || removal.name === 'hardBreak') {
     return []
@@ -146,8 +125,7 @@ function blocksOf(removal: Removal) {
 
   const element = new yjs.XmlElement(removal.name)
   for (const [key, value] of Object.entries(removal.attrs)) {
-    // SAFETY: removed ProseMirror leaves keep structured/numeric Yjs attributes;
-    // Yjs preserves them unchanged despite XmlElement's default string generic.
+    // SAFETY: removed ProseMirror leaves keep structured/numeric Yjs attributes; Yjs preserves them unchanged despite XmlElement's default string generic.
     element.setAttribute(key, value as string)
   }
 
@@ -164,13 +142,11 @@ function inParagraph(child: yjs.XmlText | yjs.XmlElement) {
   return paragraph
 }
 
-/** This device's copies, newest first; of one document when `node` is given. */
 export async function listCopies(node?: string): Promise<RecoveryCopy[]> {
   const copies = [...(await storeCopies(node)), ...pageCopies(node)]
   return copies.sort((first, second) => second.savedAt.getTime() - first.savedAt.getTime())
 }
 
-/** Each copy's document, without rendering the copies; a page copy that can't be read counts as none. */
 export async function copyEntries() {
   const store = await openSignedInDeviceStore(writerAdapter.app)
   const records = (await store?.allRecovery().catch(() => [])) ?? []
@@ -207,7 +183,6 @@ async function storeCopies(node?: string) {
   return records.flatMap(readableCopy)
 }
 
-// A record that can't be read stays on the device, so the others still list
 function readableCopy(record: RecoveryRecord): RecoveryCopy[] {
   try {
     return [fromRecord(record)]
@@ -225,7 +200,6 @@ function recordsOf(store: DeviceStore, node?: string) {
 }
 
 function fromRecord(record: RecoveryRecord): RecoveryCopy {
-  // A copy without a snapshot shows what of its changes reads on its own
   const updates = record.entries.map((entry) => entry.bytes)
   const doc = new yjs.Doc()
   yjs.applyUpdate(doc, record.state ?? yjs.mergeUpdates(updates))
@@ -240,7 +214,6 @@ function pageCopies(node?: string) {
   return keys.map(readPageCopy).filter((copy): copy is RecoveryCopy => copy !== null)
 }
 
-// A browser that blocks site data throws on reading it, and keeps no page copies
 function pageKeys() {
   try {
     return Object.keys(localStorage).filter((key) => key.startsWith(PAGE_PREFIX))
@@ -249,7 +222,6 @@ function pageKeys() {
   }
 }
 
-// A copy from before page loads were told apart is keyed by its document alone
 function isPageCopyOf(key: string, node?: string) {
   if (node === undefined) {
     return key.startsWith(PAGE_PREFIX)
@@ -271,7 +243,6 @@ function storedPageCopy(key: string): (PageCopy & { node: string }) | null {
     return null
   }
 
-  // A copy from before page loads were told apart is keyed by its document alone
   const node = stored.node ?? key.slice(PAGE_PREFIX.length)
   return { node, title: stored.title, html: stored.html, savedAt: stored.savedAt }
 }
@@ -292,7 +263,6 @@ function sizeOf(html: string) {
   return new TextEncoder().encode(html).byteLength
 }
 
-/** The copy as a standalone HTML document, named after the document title. */
 export function recoveryFile(copy: Pick<RecoveryCopy, 'title' | 'savedAt' | 'html'>): File {
   const title = copy.title || 'Document'
   const name = title.replace(/[<>:"/\\|?*]/g, '').trim() || 'Document'
@@ -310,7 +280,6 @@ export function recoveryFile(copy: Pick<RecoveryCopy, 'title' | 'savedAt' | 'htm
   return new File([page], `${name} (recovered).html`, { type: 'text/html' })
 }
 
-/** Saves the copy through the browser. The copy stays on the device. */
 export function downloadCopy(copy: Pick<RecoveryCopy, 'title' | 'savedAt' | 'html'>) {
   const file = recoveryFile(copy)
   const url = URL.createObjectURL(file)
@@ -321,7 +290,6 @@ export function downloadCopy(copy: Pick<RecoveryCopy, 'title' | 'savedAt' | 'htm
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-/** Puts the copy on the clipboard, formatted where the browser allows. */
 export async function copyToClipboard(copy: RecoveryCopy) {
   if (typeof ClipboardItem === 'undefined') {
     await navigator.clipboard.writeText(copy.text)

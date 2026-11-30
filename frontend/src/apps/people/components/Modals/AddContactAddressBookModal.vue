@@ -38,9 +38,7 @@ const options = computed(() => ({
         try {
           await save(addressBook.value.split('|').at(-1) ?? addressBook.value)
           show.value = false
-        } catch {
-          /* The command reports the refusal. Keep the draft open. */
-        }
+        } catch {}
       },
     },
   ],

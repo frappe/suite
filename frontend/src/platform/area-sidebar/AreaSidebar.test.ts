@@ -9,8 +9,6 @@ import {
   hasAreaSidebar,
 } from '@/platform/area-sidebar'
 
-// Unit tests alias frappe-ui to a stub. The sidebar geometry comes from the
-// real components.
 vi.mock('frappe-ui', async () => ({
   BottomSheet: (
     await import('../../../../node_modules/frappe-ui/src/components/BottomSheet/BottomSheet.vue')

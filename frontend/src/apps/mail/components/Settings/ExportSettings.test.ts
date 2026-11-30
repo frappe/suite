@@ -7,7 +7,6 @@ import ExportSettings from './ExportSettings.vue'
 
 type Tab = { label: string; value: string }
 vi.mock('frappe-ui', () => ({
-  // Each tab is a button that picks it
   TabButtons: defineComponent(
     (props: { options?: Tab[] }, { emit }) =>
       () =>
@@ -17,7 +16,6 @@ vi.mock('frappe-ui', () => ({
     { props: ['options'], emits: ['update:modelValue'] },
   ),
 }))
-// A form says whether its buttons are the dialog's
 function form(name: string) {
   return {
     default: defineComponent({
@@ -39,7 +37,6 @@ function mount() {
   return root
 }
 
-/** The forms whose buttons the dialog shows. */
 function active(root: HTMLElement) {
   return Array.from(root.querySelectorAll<HTMLElement>('[data-active="true"]')).map(
     (shown) => shown.dataset.form,

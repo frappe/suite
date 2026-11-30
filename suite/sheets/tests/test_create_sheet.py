@@ -49,8 +49,6 @@ class CreateSheetWithAGivenParent(_CreateSheetBase):
         self.assertEqual(result, "SH-1")
 
     def test_does_not_look_up_a_home_folder(self):
-        # An explicit parent needs no personal-root fallback — Drive's own
-        # UPLOAD check on `parent` is the only authorization that runs.
         from suite.sheets import api
 
         api.create_sheet(title="Budget", parent="folder-1")
@@ -92,8 +90,6 @@ class CreateSheetWithNoParent(_CreateSheetBase):
         self.drive.create_document.assert_called_once_with("root-fresh", "Budget", content_doctype="Sheet")
 
     def test_refuses_when_the_caller_has_no_home_folder(self):
-        # Guest and Administrator both come back None from `ensure_personal_root`
-        # (§7: a Personal root belongs to an ordinary Suite user).
         from suite.sheets import api
 
         self.drive.personal_root_for.return_value = None
@@ -108,10 +104,6 @@ class CreateSheetWithNoParent(_CreateSheetBase):
 
 class CreateSheetRollsBackOnRefusal(_CreateSheetBase):
     def test_a_drive_refusal_propagates_without_reading_a_docname(self):
-        # drive.create_document runs the whole create in its own savepoint
-        # (node + Sheet + reciprocal link) and rolls it back on any failure;
-        # the adapter must not paper over that by still trying to resolve
-        # a docname for a create that never happened.
         from suite.sheets import api
 
         class _Refused(Exception):
@@ -125,9 +117,6 @@ class CreateSheetRollsBackOnRefusal(_CreateSheetBase):
         self.docname_for_node.assert_not_called()
 
     def test_a_missing_reciprocal_link_is_never_silently_returned(self):
-        # Structurally shouldn't happen — `nodes._link_document` guarantees the
-        # reciprocal link before `create_document` returns — but the adapter
-        # must refuse loudly rather than hand the caller a null sheet id.
         from suite.sheets import api
 
         self.docname_for_node.return_value = None

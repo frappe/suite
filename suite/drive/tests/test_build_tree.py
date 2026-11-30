@@ -89,8 +89,6 @@ class BuildTreeCase(IntegrationTestCase):
         frappe.db.delete("User", {"name": ("like", like)})
         super().tearDown()
 
-    # fixtures
-
     def name(self):
         return self.prefix + frappe.generate_hash(length=8)
 
@@ -99,9 +97,6 @@ class BuildTreeCase(IntegrationTestCase):
         email = f"{self.prefix}@example.invalid"
         user = frappe.new_doc("User")
         user.update({"email": email, "first_name": "Drive Build Test", "enabled": 1})
-        # The test needs only `SiteTree.user_enabled` and Link validity.
-        # `db_insert` supplies that row without firing Suite's provisioning
-        # hook, which would enqueue work and create another root fixture.
         user.db_insert()
         return user.name
 
@@ -122,7 +117,6 @@ class BuildTreeCase(IntegrationTestCase):
         return doc.name
 
     def permission_row(self, entity, user, **flags):
-        # Written with SQL: the doctype has no controller in the tree any more.
         return legacy_schema.insert_row("Drive Permission", self.name(), entity=entity, user=user, **flags)
 
     def environment(self):
@@ -135,7 +129,6 @@ class BuildTreeCase(IntegrationTestCase):
             open_bucket=lambda: None,
             tree=SiteTree(self.prefix),
             drive=SiteDrive(),
-            # Step 6's creator grants ask it which owned Files are presentation media.
             content=SiteContentSource(self.prefix),
             docshare_journal=self.docshare_journal,
         )
@@ -335,7 +328,9 @@ class TestTreeWiring(BuildTreeCase):
             "Drive Node", source, ["name", "creation", "owner", "parent_node", "path"], as_dict=True
         )
         self.assertEqual(stored.name, source)
-        self.assertEqual(stored.creation, before.creation)
+        self.assertEqual(
+            frappe.utils.get_datetime(stored.creation), frappe.utils.get_datetime(before.creation)
+        )
         self.assertEqual(stored.owner, before.owner)
         self.assertEqual(stored.parent_node, self.root)
         self.assertEqual(stored.path, "")
@@ -500,10 +495,6 @@ class TestGrantWiring(BuildTreeCase):
         with self.assertRaises(Exception) as caught:
             self.env.drive.insert_grants([row])
         frappe.db.rollback(save_point="drive_build_duplicate_grant")
-        # `bulk_insert` is raw SQL, so the driver's own integrity error comes
-        # through unmapped; `frappe.UniqueValidationError` belongs to the ORM
-        # path. `is_unique_key_violation` is how frappe recognises it, and
-        # every shipped backend answers it.
         self.assertTrue(frappe.db.is_unique_key_violation(caught.exception), caught.exception)
 
     def test_a_rerun_writes_nothing_twice(self):
@@ -586,7 +577,6 @@ class TestGrantWiring(BuildTreeCase):
         mine = self.permission_row(self.node, self.owner, read=1)
         outside_entity = "notbldtr" + frappe.generate_hash(length=8)
         outside = self.permission_row(outside_entity, self.owner, read=1)
-        # `tearDown` deletes by `entity`, so this row needs its own cleanup.
         self.addCleanup(frappe.db.delete, "Drive Permission", {"name": outside})
 
         names = [row.name for row in SiteTree(self.prefix).permissions(("", "", ""), 1000)]

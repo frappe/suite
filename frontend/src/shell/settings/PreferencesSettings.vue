@@ -1,7 +1,6 @@
 <template>
   <SettingsTabHeader :title="__('Preferences')" />
   <SettingsTabContent>
-    <!-- pt-2.5 + first row's py-3.5 = 24px, level with the profile tab's pt-6 -->
     <div class="divide-y divide-outline-gray-1 pt-2.5">
       <SettingsRow
         :title="__('Appearance')"
@@ -13,7 +12,6 @@
           @update:model-value="selectTheme"
         />
       </SettingsRow>
-      <!-- A phone has no pointer to show. -->
       <SettingsRow
         v-if="!phonePage"
         :title="__('Cursor')"
@@ -55,7 +53,6 @@
           @update:model-value="(value) => saveUserField('time_zone', value)"
         />
       </SettingsRow>
-      <!-- Rows an app adds beside the account's own, such as Mail's own locale and time zone. -->
       <slot />
     </div>
   </SettingsTabContent>
@@ -140,11 +137,8 @@ const SAVED_MESSAGES = {
   language: __('Language saved, reloading…'),
   time_zone: __('Time zone saved, reloading…'),
 }
-// Long enough to read the message before the page goes.
 const RELOAD_DELAY_MS = 1200
 
-// Language and time zone shape the whole session (translations, rendered
-// dates), so a full reload after save is the only way to apply them.
 async function saveUserField(fieldname: 'language' | 'time_zone', value?: string | number | null) {
   if (!user.data || saving.value) return
   if (typeof value !== 'string' || !value || value === user.data?.[fieldname]) return

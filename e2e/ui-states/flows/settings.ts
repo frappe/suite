@@ -17,19 +17,8 @@ type Event =
 	| { type: "OPEN_EXTERNAL_ACCESS" }
 	| { type: "GENERATE_KEYS" };
 
-/** Usage answers are whole bytes; the UI counts in base 1024. */
 const gigabytes = (count: number) => Math.round(count * 1024 ** 3);
 
-/**
- * The sidebar storage meter and Drive's two Settings tabs. In the code the
- * meter is `StorageMeter.vue` (`usage.data`, `failed`) and `storageMeter()`'s
- * `ok`/`near`/`full` levels; Statistics is `StatisticsSettings.vue`'s
- * `data`/`failed` pair; External access is `ExternalAccessSettings.vue`, whose
- * layout follows which of three shapes `webdav.get` answers, and whose tab
- * `settingsGroup.ts` hides when the answer is `{}`. This site sets no quota
- * and has WebDAV off, so quota levels and External access come from answers
- * the flow rewrites in the browser; the description of each such state says so.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "settings",
 	initial: "meterNoQuota",
@@ -107,10 +96,8 @@ function meter(scene: Scene): Locator {
 	return scene.page.getByRole("button", { name: /^Storage: / });
 }
 
-/** Rewrites the usage answer, then reloads so the meter reads it. */
 async function rewriteUsage(scene: Scene, usage: Partial<Usage> & Record<string, unknown>): Promise<void> {
 	await scene.page.route(USAGE, async (route: Route) => {
-		// The page can close while a rewrite is in flight; that request no longer matters.
 		const response = await route.fetch().catch(() => null);
 		if (!response) return;
 		// SAFETY: the Drive API's usage endpoint answers an object under `data`.

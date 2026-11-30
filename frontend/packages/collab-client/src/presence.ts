@@ -12,43 +12,30 @@ import {
 } from './payloads'
 import type { LiveSocket, Peer } from './types'
 
-// Carets go out trailing-edge, at most ten a second
 const SEND_MS = 100
-// A tab without input for five minutes is idle, and one hidden a minute counts as idle from when it was hidden;
-// a hidden tab sends nothing more, so its caret goes 30 s after it was hidden
 const IDLE_MS = 300_000
 const HIDDEN_IDLE_MS = 60_000
 const HIDDEN_CARET_MS = 30_000
 const INPUTS = ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart']
 
 export interface PresenceHooks {
-  // Whether a room is one of this document's
   isOwnRoom(room: string): boolean
-  // This tab's applied_through, sent with its caret so a peer that is behind pulls
   appliedThrough(): number
-  // Whether this tab may show its caret: writers only
   showsCaret(): boolean
-  // A peer's position as the app draws it, or null
   position(raw: unknown): object | null
-  // A peer has applied rows this tab has not
   peerAhead(peerAppliedThrough: number): void
 }
 
-// Another tab, by the user the realtime service verified and the rooms it shares with this one
 interface Member {
   user: string
   arrival: number | null
   rooms: Set<string>
-  // On this tab's clock, from the durations the tab last sent
   idleSince: number | null
   hiddenSince: number | null
 }
 
-// A peer's pid, its count and the state the cursor plugin draws
 type Clocked = [number, number, object]
 
-// Who else is in the document, from the realtime service's roster and caret batches. The awareness lives
-// over a scratch document whose clientID is 0, so no peer's pid or document clientID can be the local state
 export class Presence {
   readonly awareness: Awareness
   private readonly members = new Map<number, Member>()
@@ -88,7 +75,6 @@ export class Presence {
     this.armIdleTimer()
   }
 
-  // Everyone else in the document now, one entry per tab
   get peers(): Peer[] {
     const now = Date.now()
     return [...this.members].map(([pid, member]): Peer => ({
@@ -112,7 +98,6 @@ export class Presence {
     return () => this.listeners.delete(listener)
   }
 
-  // The answer to this socket's room set: who is already here, and their carets
   answered(answer: JoinAnswer | null, rooms: string[]) {
     if (!answer) {
       this.clear()
@@ -137,7 +122,6 @@ export class Presence {
     this.notifyListeners()
   }
 
-  // The socket dropped, and with it every room
   clear() {
     this.joinedRooms = []
     this.removeCarets([...this.members.keys()])
@@ -205,7 +189,6 @@ export class Presence {
     this.notifyListeners()
   }
 
-  // A roster entry or caret state naming one of this document's rooms
   private addMember(entry: unknown) {
     const heardMember = parseMember(entry)
     const isOtherTab = heardMember?.pid !== this.pid
@@ -254,7 +237,6 @@ export class Presence {
     return [pid, clock, shown]
   }
 
-  // One awareness update for the whole batch, clocked by the service's count
   private applyCarets(states: object[]) {
     const accepted: Clocked[] = []
     const carets = states.flatMap((state) => {
@@ -276,8 +258,6 @@ export class Presence {
     applyAwarenessUpdate(this.awareness, update, 'remote')
   }
 
-  // A hidden tab sends nothing more, so this tab wakes itself when one has been hidden long enough to lose its
-  // caret, and again when it turns idle
   private wakeWhenHiddenTurnsIdle() {
     if (this.wakeTimer) {
       clearTimeout(this.wakeTimer)
@@ -311,7 +291,6 @@ export class Presence {
     }
   }
 
-  // The cursor plugin moved this tab's caret, or the awareness renewed it
   private onLocalUpdate = (_: unknown, origin: unknown) => {
     if (origin !== 'local' || this.closed || this.sendTimer) return
 
@@ -330,7 +309,6 @@ export class Presence {
     this.sendState()
   }
 
-  // A tab that is away says so on joining, even one that shows no caret
   private announce() {
     if (this.isIdle || this.hiddenAt !== null) {
       this.sendState()
@@ -340,8 +318,6 @@ export class Presence {
     this.sendCaret()
   }
 
-  // Every tab, viewers and hidden tabs too, sends its state once when it goes idle or hidden and once when it
-  // comes back
   private sendState() {
     if (this.closed || !this.joinedRooms.length) return
 
@@ -415,7 +391,6 @@ export class Presence {
   }
 }
 
-// When a tab went idle: once its person stopped, or once it had been hidden a minute, counted from hiding
 function tabIdleSince({ idleSince, hiddenSince }: Member, now: number) {
   const starts = [idleSince]
   if (hiddenSince !== null && now - hiddenSince >= HIDDEN_IDLE_MS) {
@@ -450,7 +425,6 @@ function durationSince(start: number | null, now: number) {
   return now - start
 }
 
-// One awareness update carrying every accepted state
 function encodeStates(accepted: Clocked[]) {
   const encoder = encoding.createEncoder()
   encoding.writeVarUint(encoder, accepted.length)

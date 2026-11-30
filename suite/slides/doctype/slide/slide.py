@@ -33,6 +33,5 @@ class Slide(Document):
             places.append(frappe.db.get_value("Slide", name, ["parent", "parenttype"]) or (None, None))
 
         decks = {parent for parent, parenttype in places if parenttype == slides_drive.DOCTYPE}
-        # In one order, as a deck's lock comes before its rows'
         for deck in sorted(decks):
             slides_drive.refuse_row_write(frappe.db.get_value(slides_drive.DOCTYPE, deck, "node"))

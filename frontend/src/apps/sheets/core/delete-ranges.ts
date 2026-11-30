@@ -1,30 +1,11 @@
-// Workaround for an IronCalc bug (ISSUES #9, IronCalc 0.9.0): deleting rows
-// or columns turns a range end inside the deleted span into #REF!
-// (=SUM(A1:A10), delete row 1 → =SUM(#REF!:A9)), where Excel and Google
-// Sheets shrink the range (=SUM(A1:A9)). Before the delete, the workbook
-// moves each such end to the first row/column the delete keeps; IronCalc's
-// own shift then lands it in the right place. A range with both ends inside
-// the span is left to IronCalc (#REF!), as in Excel.
-//
-// Drop this once IronCalc shrinks ranges itself
-// (base/src/expressions/parser/stringify.rs, stringify_reference).
-
 export interface DeleteSpan {
-  /** The sheet the formula sits on (a range with no sheet name points here). */
   formulaSheet: string
-  /** The sheet losing rows or columns. */
   sheet: string
   axis: 'row' | 'col'
-  /** First deleted row or column, 1-based. */
   at: number
   count: number
 }
 
-// A string literal ("..." with "" for a quote), or a range: an optional sheet
-// name ('quoted' or bare: any letters or digits), then A1:B2, A:B or 1:2. The
-// lookbehind keeps a match from starting inside a name, or after a sheet name
-// the pattern didn't take (it must not fall back to the formula's sheet); the
-// lookahead keeps it from ending inside a name.
 const TOKEN = new RegExp(
   [
     '("(?:[^"]|"")*")',
@@ -54,8 +35,6 @@ function sheetOf(prefix: string | undefined, formulaSheet: string): string {
   return name.startsWith("'") ? name.slice(1, -1).replace(/''/g, "'") : name
 }
 
-// The two ends of a range along the deleted axis, moved off the span when
-// only one of them is in it.
 function shrink(a: number, b: number, first: number, last: number): [number, number] {
   const lo = Math.min(a, b)
   const hi = Math.max(a, b)
@@ -66,7 +45,6 @@ function shrink(a: number, b: number, first: number, last: number): [number, num
   return a <= b ? [newLo, newHi] : [newHi, newLo]
 }
 
-// '$A' or 'A' → [marker, number]; '$12' or '12' → [marker, number].
 function split(part: string, letters: boolean): [string, number] {
   const abs = part.startsWith('$') ? '$' : ''
   const body = part.slice(abs.length)
@@ -87,11 +65,6 @@ function shrinkPair(
   return [abs1 + show(m1), abs2 + show(m2)]
 }
 
-/**
- * The formula with every range that loses only its first or last rows
- * (columns) to the delete pulled in to the rows it keeps. Unchanged when
- * nothing needs it.
- */
 export function shrinkRangesForDelete(formula: string, span: DeleteSpan): string {
   const first = span.at
   const last = span.at + span.count - 1

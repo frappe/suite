@@ -127,7 +127,6 @@ class FavouriteTest(RecordCase):
         self.assertEqual(result.favourites_retargeted, 0)
 
     def test_a_second_row_for_one_pair_collapses(self):
-        # `fav_user_node` is unique; the legacy table has no such index.
         self.records.favourite_rows = [
             FavouriteRow("f1", OWNER, entity=self.MIGRATED),
             FavouriteRow("f2", OWNER, entity=self.MIGRATED),
@@ -177,8 +176,6 @@ class FavouriteTest(RecordCase):
         ]
         first = self.run_records().as_dict()
         second = self.run_records().as_dict()
-        # The first run filled `node`, so the second reports those rows as
-        # already linked rather than retargeting them again.
         self.assertEqual(second["favourites_seen"], first["favourites_seen"])
         self.assertEqual(second["favourites_retargeted"], 0)
         self.assertEqual(second["favourites_already_linked"], 1)
@@ -237,8 +234,6 @@ class ActivityVerbTest(RecordCase):
         self.assertEqual(written["action"], "trash")
 
     def test_a_missing_file_row_derives_delete(self):
-        # The node exists and its `File` does not, which is the one case the
-        # status table cannot answer.
         _result, written = self.convert(activity("a1", self.MIGRATED, "delete"))
         self.assertEqual(written["action"], "delete")
 
@@ -431,8 +426,6 @@ class BatchTest(RecordCase):
         self.target.fail_insert = "a3"
         with self.assertRaises(InterruptedRun):
             self.run_records(batch_size=2)
-        # What a killed connection leaves: everything since the last commit
-        # is gone, and the state file still holds the counters it wrote.
         self.target.rollback()
         partial = dict(self.target.activity_rows)
         self.target.fail_insert = None

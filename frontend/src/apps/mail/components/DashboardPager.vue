@@ -17,12 +17,8 @@ const {
 }>()
 const emit = defineEmits<{ loadMore: [] }>()
 
-// Infinite scroll: reaching the footer loads the next page. When a page
-// lands and the footer is still in view (a short page), the next one loads too.
 const footer = useTemplateRef<HTMLElement>('footer')
 const inView = ref(false)
-// The count when the last automatic load started. A load that adds nothing (it failed) stops
-// automatic loading until the footer leaves the view and comes back.
 let requestedAt: number | null = null
 useIntersectionObserver(
   footer,

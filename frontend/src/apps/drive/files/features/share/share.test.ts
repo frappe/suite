@@ -19,7 +19,6 @@ import { shareSections } from './shareModel'
 import { useShare } from './useShare'
 
 const NOW = new Date('2026-09-30T12:00:00')
-/** The server's RFC 3339 UTC form of the end of a day in this zone (Drive spec §11.3). */
 const endOfDay = (year: number, month: number, day: number) =>
   new Date(year, month - 1, day, 23, 59, 59).toISOString().replace('.000Z', 'Z')
 
@@ -60,7 +59,6 @@ interface Call {
   input: Record<string, unknown>
 }
 
-/** A fake server: answers by operation id and records every call. */
 function fakeServer(answer: (call: Call) => unknown) {
   const calls: Call[] = []
   const transport: Transport = {
@@ -225,7 +223,6 @@ describe('share sections (spec §7.3, §7.6, §7.9)', () => {
 
     expect(inFolder.owner).toEqual(owner)
     expect(inFolder.people.map((row) => row.grant.principal)).toEqual(['asha@example.com'])
-    // The root held only the owner's grant, so it folds away.
     expect(inFolder.inherited.map((part) => part.title)).toEqual(['Launch'])
 
     const onRoot = shareSections({ grants: [ownGrant('root')], inherited: [], owner }, 'root', NOW)
@@ -442,7 +439,6 @@ describe('share writes (spec §7.4, §7.7, §7.9)', () => {
 
     expect(share.errors.get('asha@example.com')).toBe('That user does not exist')
     expect(reads).toBe(2)
-    // Nothing changed, so the opener has nothing to refresh.
     expect(share.changed.value).toBe(false)
   })
 
@@ -615,16 +611,10 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
   })
 
   interface SetupOptions {
-    /** Where the caller's role comes from, as the explanation answers it. */
     source?: string
-    /** The caller's Personal root, when they have one in this test. */
     personalRoot?: string
   }
 
-  /**
-   * A node `doc` under `folder` under `root`, and a caller whose explanation is
-   * `rows`. `asked` records the role each confirm says the caller would keep.
-   */
   function setup(
     local: DriveGrant[],
     rows: ExplainRow[],
@@ -744,8 +734,6 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
   })
 
   it('still asks before removing the group that gives the caller Manage in their own Drive', async () => {
-    // A group the caller is in holds Manage here and everyone at the org holds
-    // View; Drive does not restore the caller's Manage when a row is removed.
     const { share, asked, writes } = setup(
       [grant('$GROUP:Leads', 50), grant('$GENERAL', 10)],
       [row('doc', 2, '$GROUP:Leads', 50), row('doc', 2, '$GENERAL', 10)],
@@ -786,7 +774,6 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
 
   it('drops what the page behind read only when a write takes away the caller’s own access', async () => {
     const invalidate = vi.spyOn(driveLinks, 'invalidateAccess')
-    /** Removes the caller's row; `loses` says whether the item is then gone for them. */
     const removeMine = async (loses: boolean) => {
       invalidate.mockClear()
       let removed = false
@@ -839,7 +826,6 @@ describe('share writes that touch the caller (spec §7.4, §7.9)', () => {
 })
 
 describe('opening the share dialog fast', () => {
-  /** A server whose answers wait until the test releases them, to see what is asked in parallel. */
   function heldServer() {
     const asked: string[] = []
     const release = new Map<string, () => void>()

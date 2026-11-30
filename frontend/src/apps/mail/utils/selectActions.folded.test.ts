@@ -6,7 +6,6 @@ import type { Thread } from '@/apps/mail/types'
 
 import { foldedToolbar, selectActions, type SelectHandlers } from './selectActions'
 
-// One read, unstarred, unpinned mail ticked in an Inbox, with both filing menus on offer.
 const folded = () => {
   const row = fromPartial<Thread>({
     messages: [],
@@ -26,8 +25,6 @@ const folded = () => {
 }
 const name = (entry: { label: string; shortLabel?: string }) => entry.shortLabel ?? entry.label
 
-// Beside a reading pane the toolbar's only buttons were Move To and Folders; reading, archiving,
-// junking and trashing, what a selection is most often ticked for, were in the menu.
 it('keeps what is done to the mail as buttons and files the rest in the menu, in the toolbar order', () => {
   const { buttons, menu } = folded()
   expect(buttons.map(name)).toEqual(['Unread', 'Archive', 'Junk', 'Trash'])

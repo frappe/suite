@@ -9,9 +9,6 @@ import type { Mail, MailCopy } from '@/apps/mail/types'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
-// The thread pane with its real template, as the reader sees it after the server answers: every
-// message's chrome left out but its actions, which are handed the mail they act on, and a reply's
-// composer, which is handed how to show its mail as sent.
 const actedOn = vi.hoisted(() => new Map<string, Mail>())
 const composers = vi.hoisted(() => new Map<string, () => Promise<void>>())
 
@@ -59,7 +56,6 @@ vi.mock('@/apps/mail/components/SenderCard.vue', empty)
 vi.mock('@/apps/mail/components/MessageReactions.vue', empty)
 vi.mock('@/apps/mail/components/MailDate.vue', empty)
 vi.mock('@/apps/mail/components/AttachmentViewer.vue', empty)
-// A message's body, drawn as plain text where the reader can see whether it is open.
 vi.mock('@/apps/mail/components/EmailContent.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
@@ -70,7 +66,6 @@ vi.mock('@/apps/mail/components/EmailContent.vue', async () => {
   }
 })
 
-// The thread's own fetch, which the pane falls back on when no list holds the thread.
 const query = vi.hoisted(() => ({
   current: {
     // SAFETY: widens the empty start; each test sets the rows it answers with.
@@ -79,7 +74,6 @@ const query = vi.hoisted(() => ({
     refetch: async () => {},
   },
 }))
-// The thread asked for on its own once a reply is sent, answered as the test says.
 const threadAsked = vi.hoisted(() => ({ answer: async (): Promise<unknown[]> => [] }))
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
@@ -152,7 +146,6 @@ afterEach(() => {
   root.remove()
 })
 
-// A message in thread `one` as get_thread hands it over: read, from Bob, in the Inbox, unless told.
 const message = (name: string, fields: Partial<Mail> = {}) => ({
   id: name,
   name,
@@ -170,9 +163,7 @@ const message = (name: string, fields: Partial<Mail> = {}) => ({
   ...fields,
 })
 
-// What the pane is opened on; the reader moves to another thread by changing it.
 const pane = reactive({ threadID: 'one' })
-/** Thread `one` open in `mailbox`, its messages whatever `query` holds. */
 const openThread = async (mailbox = 'inbox'): Promise<Router> => {
   pane.threadID = 'one'
   window.__ = (text: string) => text
@@ -198,10 +189,8 @@ const openThread = async (mailbox = 'inbox'): Promise<Router> => {
   await nextTick()
   return router
 }
-// A navigation, too, lands in a few turns.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-// The folders each copy of a shown message is in, by copy: what an Undo puts each one back into.
 const foldersOf = (mail: Mail) =>
   Object.fromEntries(
     [mail, ...(mail.duplicates ?? [])].map((copy: MailCopy) => [
@@ -223,7 +212,6 @@ it('keeps each copy of a reply to yourself in its own folders once its delivered
   })
   await openThread()
 
-  // Delivered: the server leads with the copy in the Inbox, the Sent one hanging off it.
   query.current.data = [
     message('bob'),
     {
@@ -241,7 +229,6 @@ it('keeps each copy of a reply to yourself in its own folders once its delivered
 })
 
 it('leaves the thread the reader moved to while the reply was being sent as it is', async () => {
-  // A draft opened from Drafts, the whole of its pane.
   query.current = reactive({
     data: [message('draft', { draft: 1, mailboxes: [{ mailbox_id: 'drafts', mailbox_name: '' }] })],
     status: 'success',
@@ -250,7 +237,6 @@ it('leaves the thread the reader moved to while the reply was being sent as it i
   const router = await openThread('drafts')
   const showSent = composers.get('draft')!
 
-  // On to another thread before the send's answer is back; its messages are on their way.
   pane.threadID = 'two'
   await settle()
   await showSent()
@@ -259,7 +245,6 @@ it('leaves the thread the reader moved to while the reply was being sent as it i
   expect(router.currentRoute.value.name).not.toBe('mail-mailbox')
 })
 
-// What the reader sees of the thread: the card of each message, and whether its body is open.
 const cards = () =>
   [...root.querySelectorAll<HTMLElement>('[data-mail-name]')].map((card) => card.dataset.mailName)
 const composerShown = () => root.querySelector('[data-composer]') !== null
@@ -308,7 +293,6 @@ it('puts a message that arrives while a reply is being written above the reply',
   })
   await openThread()
 
-  // Carol answers while the reply is still open at the bottom.
   query.current.data = [
     message('bob'),
     message('carol', { from_email: 'carol@example.com', received_at: '2026-10-30T09:45:00Z' }),
@@ -320,7 +304,6 @@ it('puts a message that arrives while a reply is being written above the reply',
 })
 
 it('puts the sent reply last when a draft left earlier in the thread is still there', async () => {
-  // A draft put aside before Carol wrote: it stays where it was written, above her mail.
   const earlier = message('earlier', {
     from_email: 'alice@example.com',
     draft: 1,
@@ -352,7 +335,6 @@ it('leaves the messages above the reply open as the reader had them', async () =
     refetch: async () => {},
   })
   await openThread()
-  // Read mail opens folded, but for the newest; the reader opens the first one too.
   expect(isOpen('first')).toBe(false)
   root.querySelector<HTMLElement>('[data-mail-name="first"]')!.click()
   await settle()
@@ -380,7 +362,6 @@ it('goes back to the folder when a draft that was the whole pane is sent off to 
   })
   const router = await openThread('drafts')
 
-  // A forward: the thread it was drafted in has nothing left in it.
   threadAsked.answer = async () => []
   await composers.get('draft')!()
   await settle()
@@ -398,7 +379,6 @@ it('rebuilds when its thread is asked to, so a send undone elsewhere comes back 
   await openThread()
   expect(composerShown()).toBe(false)
 
-  // Undone from the phone's compose page, which has gone: the reply is a draft on the server again.
   useThreadReload().requestThreadReload('one')
   await settle()
   query.current.data = [
@@ -411,7 +391,6 @@ it('rebuilds when its thread is asked to, so a send undone elsewhere comes back 
 })
 
 it('rebuilds from fresh rows when it comes back to a thread asked for while it was away', async () => {
-  // The phone's compose page sent the draft: the list the pane comes back to still has the draft.
   useThreadReload().requestThreadReload('one')
   query.current = reactive({
     data: [message('bob'), draftOfReply],

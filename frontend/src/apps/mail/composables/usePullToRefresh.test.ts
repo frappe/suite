@@ -3,11 +3,9 @@ import { effectScope, nextTick, ref } from 'vue'
 
 import { usePullToRefresh } from '@/apps/mail/composables/usePullToRefresh'
 
-// The mail server's changes, asked for before the list is read again.
 const sync = vi.hoisted(() => ({ now: (): Promise<void> => Promise.resolve() }))
 vi.mock('@/apps/mail/composables/useChangeSync', () => ({ useSyncNow: () => () => sync.now() }))
 
-// Never answers, as a request a phone left hanging when it put the app away.
 const never = () => new Promise<void>(() => {})
 
 let scope = effectScope()
@@ -30,7 +28,6 @@ const touch = (list: HTMLElement, type: string, y?: number) => {
   list.dispatchEvent(event)
 }
 
-// A list at its top, on the screen `screen` names; `again()` pulls it well past the mark and lets go.
 const pullDown = async (refresh: () => Promise<unknown>, screen = ref('/inbox')) => {
   const list = document.createElement('div')
   const pull = scope.run(() =>
@@ -75,7 +72,6 @@ describe('usePullToRefresh', () => {
   })
 
   it("lets the spinner go on another screen, and a later pull's spinner stays", async () => {
-    // A phone on a poor line: the Inbox's read is still out when Search opens in the same view.
     const screen = ref('/inbox')
     const pull = await pullDown(never, screen)
 
@@ -86,7 +82,6 @@ describe('usePullToRefresh', () => {
 
     await vi.advanceTimersByTimeAsync(10_000)
     pull.again()
-    // The Inbox's read gives up now; Search's own goes on.
     await vi.advanceTimersByTimeAsync(6_000)
 
     expect(pull.refreshing.value).toBe(true)

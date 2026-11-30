@@ -150,7 +150,6 @@ class TestDownloads(IntegrationTestCase):
     def test_a_guest_with_a_share_link_gets_the_zip_on_the_page_that_asked(self):
         link = self.share_link()
         with_header = Principals("Guest", (), ("$PUBLIC", link))
-        # A browser navigation carries the session, never the link header.
         navigation = Principals("Guest", (), ("$PUBLIC",))
 
         ready = self.prepare(self.folder, principals=with_header)
@@ -249,7 +248,6 @@ class TestDownloads(IntegrationTestCase):
         shape = download_shape(downloads.get(self.reader, stalled[0].name))
         self.assertEqual(shape["status"], "Failed")
         self.assertIn("too long", shape["error"])
-        # A job that only starts now, behind a long queue, does not turn it Ready.
         downloads.build(stalled[0].name, self.reader)
         self.assertEqual(downloads.get(self.reader, stalled[0].name).status, "Failed")
 

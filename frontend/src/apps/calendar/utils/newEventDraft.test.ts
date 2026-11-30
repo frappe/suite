@@ -19,7 +19,6 @@ const organizer = { email: 'me@example.com', participation_status: 'ACCEPTED' }
 const emails = (people: { email: string }[]) => people.map((person) => person.email)
 
 describe('when a new event filled in elsewhere runs', () => {
-  // The form was asked for from Wednesday's 07:30 slot; the draft names its own time.
   const slot = { date: '2026-11-18', time: '07:30', isAllDay: false }
 
   it('starts at the time it names, for the usual length', () => {
@@ -84,7 +83,6 @@ describe('the reader among the guests', () => {
   })
 
   it('is left out even with no organizer to seat', () => {
-    // The account has addresses but none it can organize from: no organizer row.
     const guests = withoutReader(draftGuests(draft), ['me@example.com', 'me+cal@example.com'])
     expect(emails(guests)).toEqual(['lena@example.com'])
   })

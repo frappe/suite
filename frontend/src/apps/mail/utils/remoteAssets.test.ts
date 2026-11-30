@@ -52,8 +52,6 @@ describe('remote content in a message’s CSS', () => {
     expect(analyzeRemoteAssets(html).hasRemote).toBe(true)
   })
 
-  // At the end of a stylesheet, the browser drops a lone backslash and closes the string there,
-  // so the import still loads.
   it('withholds an import whose string ends the stylesheet with a backslash', () => {
     const html = '<style>@import "https://evil.example/x.css\\</style><p>Hello</p>'
 
@@ -61,8 +59,6 @@ describe('remote content in a message’s CSS', () => {
     expect(analyzeRemoteAssets(html).hasRemote).toBe(true)
   })
 
-  // The browser drops a comment inside a bracket, quotes and all, so the rule below it still
-  // fetches. A quote there must not read as a string that runs past the bracket and hides it.
   it.each([
     [
       'a double quote in a selector',
@@ -83,9 +79,6 @@ describe('remote content in a message’s CSS', () => {
     expect(analyzeRemoteAssets(html).hasRemote).toBe(true)
   })
 
-  // The browser reads a backslash before CR LF as one line continuation, so the string closes at
-  // the next quote; reading the escape as backslash-CR would leave the LF breaking the string, and
-  // open a new one at the closing quote that hides the url() after it.
   it('withholds a url() after a string continued over a CR LF line break', () => {
     const html = `<div style='--x: [a="\\&#13;&#10;"]; background: url(https://evil.example/x.png)'>Hi</div>`
 
@@ -93,9 +86,6 @@ describe('remote content in a message’s CSS', () => {
     expect(analyzeRemoteAssets(html).hasRemote).toBe(true)
   })
 
-  // The browser drops a url() with a quote, space, `(` or comment in it as one bad url running to
-  // the next `)`, then fetches the url() after it. Ending the bad url early would leave its quote
-  // or comment opening something that hides that url().
   it.each([
     ['a double quote', `.a { --x: url(a"b); background: url(https://evil.example/x.png) } /*"*/`],
     ['a single quote', `.a { --x: url(a'b); background: url(https://evil.example/x.png) } /*'*/`],
@@ -127,7 +117,6 @@ describe('remote content in a message’s CSS', () => {
     expect(analyzeRemoteAssets(html).hasRemote).toBe(true)
   })
 
-  // A string broken by a newline ends just before it, and the browser reads on from there.
   it('withholds what follows a string broken by a newline', () => {
     const html = `<style>.a { --x: "b /*\n; background: url(https://evil.example/x.png) } /**/</style>`
 
@@ -135,8 +124,6 @@ describe('remote content in a message’s CSS', () => {
     expect(analyzeRemoteAssets(html).hasRemote).toBe(true)
   })
 
-  // Where `url(` ends a longer name, the browser reads a plain function, hash or at-keyword, and a
-  // quote after it opens a string. Taking it for a url() would read past that string's `)`.
   it.each([
     ['a function', `xurl(`],
     ['a hash', `#url(`],

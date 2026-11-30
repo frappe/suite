@@ -182,7 +182,6 @@ describe('old drafts as recovery copies (Q16)', () => {
     expect((await listCopies()).map((copy) => copy.slides)).toEqual([NEWER])
   })
 
-  // a stamp is the clock's millisecond, so two tabs can write the same one
   it('dismissing a copy keeps a draft another tab wrote at the same moment with other slides', async () => {
     await putDraft(draft('deck-plan'))
     const [shown] = await listCopies()
@@ -402,7 +401,6 @@ describe('page copies kept by several tabs', () => {
     copies.map((copy) => (copy.slides[0] as { words: string }).words)
   const at = (minute: number) => ({ now: new Date(Date.UTC(2026, 10, 12, 10, minute)) })
 
-  // Another tab of this browser: the same storage, its own page load
   async function otherTab() {
     vi.resetModules()
     return import('@/apps/slides/surface/recovery')

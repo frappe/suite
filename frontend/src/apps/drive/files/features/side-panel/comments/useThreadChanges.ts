@@ -12,7 +12,6 @@ type ThreadsChange = (threads: DocumentThread[]) => DocumentThread[]
 
 interface Change {
   apply: ThreadsChange
-  /** When Drive took it; null until then. */
   takenAt: number | null
 }
 
@@ -24,9 +23,7 @@ interface ReplyChange extends Change {
 
 interface ThreadChangeOptions {
   session: Pick<DocumentSession, 'comments'>
-  /** The threads as Drive last answered. */
   readThreads: Ref<DocumentThread[]>
-  /** When that read was sent. */
   readAt: Ref<number | null>
   refresh: () => Promise<void>
 }
@@ -51,7 +48,6 @@ function withComment(
     }))
 }
 
-// A thread with no comments left is gone, as Drive deletes it with its last comment
 const withoutComment =
   (name: string): ThreadsChange =>
   (threads) =>
@@ -62,16 +58,10 @@ const withoutComment =
       }))
       .filter((thread) => thread.comments.length)
 
-/**
- * The document's threads with the person's own changes already in them. A change shows at once
- * and stays until a read sent after Drive took it, so the list never steps back. A refused change
- * goes away and says why; a refused reply stays, marked, to send again or discard.
- */
 export function useThreadChanges({ session, readThreads, readAt, refresh }: ThreadChangeOptions) {
   const { comments } = session
   const { user } = useSession()
   const changes = shallowRef<Change[]>([])
-  // Changes reach Drive in the order they were made
   let lastSent: Promise<unknown> = Promise.resolve()
 
   const threads = computed(() =>
@@ -79,7 +69,6 @@ export function useThreadChanges({ session, readThreads, readAt, refresh }: Thre
   )
   const replies = computed(() => changes.value.filter(isReply))
 
-  // A failed read leaves `readAt` alone, so a change Drive took stays until a later read has it
   watch(
     readAt,
     (at) => {
@@ -150,7 +139,6 @@ export function useThreadChanges({ session, readThreads, readAt, refresh }: Thre
           },
         ],
       })),
-      // The same client id each time, so Drive posts it once
       send: async () => {
         change.isNotSent = false
         changes.value = [...changes.value]
@@ -175,11 +163,8 @@ export function useThreadChanges({ session, readThreads, readAt, refresh }: Thre
   return {
     threads,
     actions: {
-      /** Answers whether Drive took it; the reply shows meanwhile, and stays if refused. */
       reply,
-      /** Whether this comment is a reply Drive hasn't taken yet. */
       isUnsent: (comment: string) => !!findReply(comment),
-      /** Whether Drive refused this reply. */
       isNotSent: (comment: string) => !!findReply(comment)?.isNotSent,
       retryReply: (comment: string) => void findReply(comment)?.send(),
       discardReply(comment: string) {

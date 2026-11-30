@@ -103,8 +103,6 @@ def preview(user: str, to_user: str | None, to_drive: str | None, principals: Pr
         "complete": mail_bytes is not None,
         "blocker": blocker,
     }
-    # Destination inheritance is an explicit consequence, even where it gives
-    # fewer people access. Stable node/version/grant identities are preserved.
     grants = frappe.get_all(
         "Drive Grant",
         filters={"node": ["in", chain_ids(target)]},
@@ -163,16 +161,10 @@ def transfer(
         _check_combined(target_root.name, current["bytes"], lock=True, source_root=current["source_root"])
     else:
         preflight(target_root, current["bytes"])
-    # The admin holds no grant on what they move, so the move runs with Drive's
-    # own authority and records the admin as its actor (ADR 0001).
     acting = dataclasses.replace(principals, is_system=True)
-    # A stable system owner makes later batches reusable across administering users.
     folder_principals = dataclasses.replace(acting, user="Administrator")
     destination = ensure_folder(folder_principals, destination, current["folder_title"])
     results = []
-    # Bounded requests provide observable progress; each item uses Drive's own
-    # savepoint. A retry only lists what remains in the source, never copies an
-    # already moved node or double-counts versions/trash (§5).
     for item in current["items"][:50]:
         try:
             _move(

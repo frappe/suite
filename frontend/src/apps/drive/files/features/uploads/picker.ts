@@ -1,11 +1,5 @@
 import { translate as __ } from '@/platform/translation'
 
-/**
- * The native file picker, from a throwaway input. It resolves with the
- * chosen files, or none when the user cancels. A browser opens a picker
- * only inside a click; without one it opens nothing and fires no event, so
- * this rejects at once instead of waiting forever.
- */
 export function pickFiles({ multiple = false } = {}): Promise<File[]> {
   return new Promise((resolve, reject) => {
     if (navigator.userActivation && !navigator.userActivation.isActive) {

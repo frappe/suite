@@ -26,10 +26,8 @@ describe('getCroppedImageBox', () => {
     ]
     for (const crop of crops) {
       const box = getCroppedImageBox(crop, frame)
-      // the crop origin maps to the frame origin
       expect(box.left + crop.x * box.width).toBeCloseTo(0, 10)
       expect(box.top + crop.y * box.height).toBeCloseTo(0, 10)
-      // and the crop rect spans the frame exactly
       expect(crop.width * box.width).toBeCloseTo(frame.width, 10)
       expect(crop.height * box.height).toBeCloseTo(frame.height, 10)
     }
@@ -50,9 +48,7 @@ describe('isFullRect', () => {
 
 describe('getCoverCrop', () => {
   it('trims the axis where the image overbleeds the frame, centred', () => {
-    // a 2:1 image in a square frame: half the width shows
     expect(getCoverCrop(2, 1)).toEqual({ x: 0.25, y: 0, width: 0.5, height: 1 })
-    // a 1:2 image in a square frame: half the height shows
     expect(getCoverCrop(0.5, 1)).toEqual({ x: 0, y: 0.25, width: 1, height: 0.5 })
   })
 
@@ -69,11 +65,9 @@ describe('getCoverCrop', () => {
 })
 
 describe('panCrop', () => {
-  // image extent is frame / crop size: 400 wide, 400 tall
   const crop = { x: 0.25, y: 0.25, width: 0.5, height: 0.25 }
 
   it('slides the crop opposite the drag, in image fractions', () => {
-    // 50px of drag is 50/400 of the image on each axis
     const panned = panCrop(crop, { x: 50, y: -50 }, frame)
     expect(panned).toEqual({ x: 0.125, y: 0.375, width: 0.5, height: 0.25 })
   })
@@ -88,12 +82,10 @@ describe('panCrop', () => {
 })
 
 describe('resizeCrop', () => {
-  // image extent is frame / crop size: 400 wide, 200 tall
   const crop = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 }
   const minFrame = { width: 20, height: 40 }
 
   it('trades frame for crop at the image scale, from the grabbed edge only', () => {
-    // dragging the left edge 40px inward eats 40/400 = 0.1 of the image
     const left = resizeCrop(crop, frame, 'left', { x: 40, y: 33 }, minFrame)
     expect(left.crop).toEqual({ x: 0.35, y: 0.25, width: 0.4, height: 0.5 })
     expect(left.localEdgeDelta).toEqual({ x: 40, y: 0 })
@@ -124,7 +116,6 @@ describe('resizeCrop', () => {
   })
 
   it('returns a zero delta when float drift leaves no room at the image edge', () => {
-    // 0.9 + 0.1 is 1.0000000000000002 in doubles
     const drifted = { x: 0.9, y: 0.25, width: 0.1, height: 0.5 }
     const { crop: unchanged, localEdgeDelta } = resizeCrop(
       drifted,
@@ -145,7 +136,6 @@ describe('resizeCrop', () => {
       { x: 10000, y: 0 },
       minFrame,
     )
-    // the frame stops at 20px, so the delta stops at 180
     expect(localEdgeDelta).toEqual({ x: 180, y: 0 })
     expect(tiny.x).toBeCloseTo(0.7, 10)
     expect(tiny.width).toBeCloseTo(0.05, 10)

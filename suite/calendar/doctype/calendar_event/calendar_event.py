@@ -240,8 +240,6 @@ class CalendarEvent(Document):
     def delete(self) -> None:
         account, id = parse_calendar_event_name(self.name)
         if self.get("recurrence_id") and self.get("uid"):
-            # delete_instance needs the master event's JMAP id. uid is the iCalendar UID, which
-            # the server never resolves, so passing it made every instance delete raise.
             master_id = jmap_events.get_base_event_ids(get_account_client(account), [id]).get(id, id)
             delete_calendar_event_instance(account, master_id, self.recurrence_id)
         else:
@@ -259,7 +257,6 @@ class CalendarEvent(Document):
             frappe.msgprint(_("Please select an account to view calendar events."), alert=True)
             return []
 
-        # The API listens UTC: a naive filter value is read as UTC, not system time.
         after = normalize_utc_z(filters.get("after"))
         before = normalize_utc_z(filters.get("before"))
 
@@ -535,7 +532,6 @@ def update_calendar_event(
         previous_attendees, event["sequence"] = _previous_invite_state(account, id)
 
     client = get_account_client(account)
-    # Read before the write: moving a series moves the occurrences its overrides are keyed by.
     stored = (jmap_events.get_events(client, [id]) or [{}])[0]
     title = _("Calendar Event Update Error")
     try:
@@ -573,13 +569,6 @@ def _reanchor_overrides(
     if not overrides or not start or not stored.get("start"):
         return
 
-    # The stored rule is the server's own normalisation of what was sent — it drops "@type" and
-    # anything left at its default — so the two are compared on what they actually say.
-    #
-    # Not on their day selectors, though. Those are read off the start, so moving a Monday series
-    # to a Wednesday rewrites them to follow it: the rule reads differently while describing the
-    # same series, moved. What must not have changed is how far apart the occurrences are, since
-    # that is what makes one shift the answer for all of them.
     ignored = ("@type", "byDay", "byMonthDay")
 
     def spoken(value: dict | None) -> str:
@@ -651,8 +640,6 @@ def update_calendar_event_instance(
         frappe.throw(_(get_set_error_message(response, "update", master_id)), title=title)
 
     if use_custom_invites:
-        # Named, or the mail would be the series' own: its start is where the occurrence used to
-        # be, and the edit that just moved it lives on the occurrence alone.
         _enqueue_event_notification(account, "update", event_id=master_id, recurrence_id=recurrence_id)
 
 
@@ -665,14 +652,9 @@ def delete_calendar_events(account: str, ids: list[str], send_scheduling_message
 
     use_custom_invites = send_scheduling_messages and custom_event_invites_enabled()
 
-    # Snapshot organizer-owned events (with other participants) before deletion so we can send our
-    # own cancellations for them.
     snapshots = _cancellable_snapshots(account, client, ids) if use_custom_invites else []
     custom_ids = {snapshot["id"] for snapshot in snapshots}
 
-    # Suppress the JMAP server's own scheduling ONLY for the events we cancel ourselves. Anything
-    # the acting account does not organize keeps server scheduling on, so a non-organizer's delete
-    # still notifies the organizer instead of being silently dropped.
     try:
         if custom_ids:
             _raise_if_not_destroyed(
@@ -709,8 +691,6 @@ def delete_calendar_event_instance(
         if snapshots := _cancellable_snapshots(account, client, [master_id]):
             snapshot = snapshots[0]
 
-    # Suppress the server's own scheduling only when we send a custom cancel for this
-    # (organizer-owned) instance; otherwise let the server notify so nothing is dropped.
     title = _("Calendar Event Instance Deletion Error")
     try:
         response = jmap_events.delete_instance(
@@ -756,7 +736,6 @@ def format_calendar_event(account: str, calendar_map: dict, event: dict) -> dict
             "type": a.get("trigger", {}).get("@type", ""),
             "relative_to": (a.get("trigger", {}).get("relativeTo") or "start").title(),
             "offset": a.get("trigger", {}).get("offset", "").upper(),
-            # AbsoluteTrigger.when is a UTCDateTime; serve it in the canonical ``...Z`` form.
             "when": normalize_utc_z(a.get("trigger", {}).get("when")) or "",
         }
         for uid, a in event.get("alerts", {}).items()
@@ -802,9 +781,6 @@ def format_calendar_event(account: str, calendar_map: dict, event: dict) -> dict
         "id": event["id"],
         "uid": event["uid"],
         "recurrence_id": event.get("recurrenceId"),
-        # When the event behind this row was stored. An occurrence the server holds has one; one
-        # synthesised from a recurrence override does not, which is what tells the two apart when
-        # both come back for the same date.
         "created": event.get("created"),
         "organizer": organizer,
         "calendars": calendars,
@@ -883,14 +859,10 @@ def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = Non
         event = events[0]
         all_day = bool(event.get("showWithoutTime"))
 
-        # For a recurring event the alert's recurrenceId is the triggering instance's local
-        # start; a non-recurring event has none, so fall back to the event's own start.
         start_dt = None
         if start := recurrence_id or event.get("start"):
             start_dt = datetime.fromisoformat(start)
 
-        # LocalDate values carry no zone — they are local to the event's timeZone. Convert
-        # timed events to the user's time zone for display; all-day dates stay as-is.
         if start_dt and not all_day:
             try:
                 user_time_zone = frappe.db.get_value("User", user, "time_zone")
@@ -917,15 +889,12 @@ def send_event_alert_notification(user: str, alert: dict, ctx: dict | None = Non
 
         title = event.get("title") or _("[No title]")
 
-        # An open tab hears the alert over the socket whether or not device push is set
-        # up; the path is the link without the host, for the app's router.
         frappe.publish_realtime(
             "calendar_alert",
             {"title": title, "body": body, "path": link[len(url) :]},
             user=user,
         )
 
-        # To the devices subscribed for Calendar: an installed Calendar app, or a browser tab.
         if not notify(user, "calendar", title, body, link, f"{url}/assets/suite/calendar/images/logo.png"):
             logger.debug("push-notifications-disabled")
 

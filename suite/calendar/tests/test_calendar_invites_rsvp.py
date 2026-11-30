@@ -19,11 +19,6 @@ from suite.calendar.doctype.calendar_event.calendar_event import (
 )
 from suite.mail.tests.base import StalwartIntegrationTestCase, unique_name
 
-# NOTE: server-side iMIP scheduling (send_scheduling_messages materializing the event on the
-# attendee's server-side calendar) does not deliver on stock Stalwart v0.16.x - the app's
-# custom event invites + the mail-invite flow (test_calendar_mail_invites) cover how invites
-# actually reach participants. These tests exercise the RSVP machinery itself.
-
 
 class TestCalendarInvitesRsvp(StalwartIntegrationTestCase):
     @classmethod
@@ -67,14 +62,12 @@ class TestCalendarInvitesRsvp(StalwartIntegrationTestCase):
             self._participant(event_id, self.attendee.email)["participation_status"], "NEEDS-ACTION"
         )
 
-        # The organizer is a participant too and can RSVP on their own copy.
         with self.set_user(self.organizer.email):
             rsvp_calendar_event(self.organizer_account, event_id, "tentative")
         self.assertEqual(
             self._participant(event_id, self.organizer.email)["participation_status"], "TENTATIVE"
         )
 
-        # Invalid responses and accounts without a copy of the event are rejected.
         with self.set_user(self.organizer.email):
             self.assertRaisesRegex(
                 frappe.ValidationError,
@@ -89,7 +82,7 @@ class TestCalendarInvitesRsvp(StalwartIntegrationTestCase):
                 frappe.ValidationError,
                 rsvp_calendar_event,
                 self.attendee_account,
-                event_id,  # organizer-scoped id; the attendee has no such copy
+                event_id,
                 "accepted",
             )
 
@@ -110,7 +103,6 @@ class TestCalendarInvitesRsvp(StalwartIntegrationTestCase):
 
         token = parse_qs(urlparse(links["accept"]).query)["token"][0]
 
-        # The guest page records the response (its commit is stubbed to keep test isolation).
         with self.set_user("Guest"), patch.object(frappe.db, "commit"):
             result = resolve_rsvp(token)
         self.assertTrue(result["success"], result)
@@ -119,7 +111,6 @@ class TestCalendarInvitesRsvp(StalwartIntegrationTestCase):
 
         self.assertEqual(self._participant(event_id, self.attendee.email)["participation_status"], "ACCEPTED")
 
-        # Tampered, expired, and missing-expiry tokens are all rejected.
         with self.set_user("Guest"), patch.object(frappe.db, "commit"):
             self.assertFalse(resolve_rsvp(token[:-4] + "aaaa")["success"])
 
@@ -170,8 +161,6 @@ class TestCalendarInvitesRsvp(StalwartIntegrationTestCase):
         with self.mail_settings(custom_event_invites=1):
             event_id = self._create_invite(title)
 
-            # The invite job is enqueued after commit (which tests never do) - run it inline,
-            # then push the generated mail through the queue.
             with self.set_user(self.organizer.email):
                 notify_participants(self.organizer_account, "invite", event_id=event_id)
                 self._assert_sender_copy_destroyed(self.organizer_account)
@@ -193,11 +182,8 @@ class TestCalendarInvitesRsvp(StalwartIntegrationTestCase):
             message = invite_thread["messages"][-1]
             ics_attachments = [a for a in message["attachments"] if a["filename"].endswith(".ics")]
             self.assertTrue(ics_attachments, "Invite email carries no ICS attachment.")
-            # All three signed RSVP links are in the body.
             self.assertEqual(message["html_body"].count("token="), 3)
 
-            # The attendee adds the invite to their calendar and replies; the reply job goes
-            # through the same inline path and lands in the organizer's inbox.
             with self.set_user(self.attendee.email):
                 copy = add_invite_to_calendar(self.attendee_account, ics_attachments[0]["blob_id"])
                 notify_organizer_of_reply(self.attendee_account, copy["id"], self.attendee.email, "accepted")
@@ -253,7 +239,6 @@ class TestCalendarInvitesRsvp(StalwartIntegrationTestCase):
         with self.set_user(self.organizer.email):
             uid = get_events_by_ids(self.organizer_account, [event_id])[0]["uid"]
 
-        # Simulate the attendee having received the invite: a same-uid copy on their calendar.
         from suite.calendar import jmap_events
         from suite.mail.jmap import get_account_client
 
@@ -284,13 +269,11 @@ class TestCalendarInvitesRsvp(StalwartIntegrationTestCase):
             )
             copy_id = str(response.created["copy"].id)
 
-            # The sync locates the copy by uid on the server's async search index.
             self.wait_until(
                 lambda: jmap_events.get_master_ids(client, [uid]) or None,
                 message="The attendee's copy never became searchable by uid.",
             )
 
-        # Propagate a tentative response recorded on the organizer's copy.
         sync_response_to_participant_calendars(
             self.organizer_account, event_id, self.attendee.email, "tentative"
         )

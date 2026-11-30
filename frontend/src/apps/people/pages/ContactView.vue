@@ -267,9 +267,7 @@ const removeAddressBooksOptions = computed(() => ({
           })
           addressBooksList.value?.toggleAllRows()
           showRemoveAddressBooks.value = false
-        } catch {
-          /* Keep the dialog open after refusal. */
-        }
+        } catch {}
       },
     },
   ],
@@ -294,9 +292,7 @@ const removeEmailsOptions = computed(() => ({
           })
           emailsList.value?.toggleAllRows()
           showRemoveEmails.value = false
-        } catch {
-          /* Keep the dialog open after refusal. */
-        }
+        } catch {}
       },
     },
   ],
@@ -321,9 +317,7 @@ const removePhonesOptions = computed(() => ({
           })
           phonesList.value?.toggleAllRows()
           showRemovePhones.value = false
-        } catch {
-          /* Keep the dialog open after refusal. */
-        }
+        } catch {}
       },
     },
   ],
@@ -348,9 +342,7 @@ const removeAddressesOptions = computed(() => ({
           })
           addressesList.value?.toggleAllRows()
           showRemoveAddresses.value = false
-        } catch {
-          /* Keep the dialog open after refusal. */
-        }
+        } catch {}
       },
     },
   ],

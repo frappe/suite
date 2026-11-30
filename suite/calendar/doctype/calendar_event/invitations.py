@@ -41,33 +41,22 @@ from suite.suite_core import suite_email
 from suite.utils import log_error
 from suite.utils.dt import get_utc_now
 
-# RSVP links stay valid until this long after the event starts.
 RSVP_GRACE_DAYS = 1
 
-# Fallback lifetime (from send time) for events with no usable start, so a link can never live
-# forever and replay participation changes on the organizer's calendar.
 RSVP_FALLBACK_DAYS = 30
 
-# JSCalendar participationStatus -> (button label, pill state) for the organizer notification email.
 RESPONSE_DISPLAY: dict[str, tuple[str, str]] = {
     "accepted": ("Yes", "yes"),
     "tentative": ("Maybe", "maybe"),
     "declined": ("No", "no"),
 }
 
-# The invite/update/cancel mails embed the logo as a CID part (built by hand in `_build_mime`).
-# The organizer response goes through `frappe.sendmail`, which inlines images referenced by an
-# `embed="<name>"` attribute instead — this is that name.
 RESPONSE_LOGO_EMBED = "event-logo.png"
 
-# Shared font stack for the event email templates (passed into the render context).
 EMAIL_FONT = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 
-# RFC 5322 2.1.1: at most 998 characters in a line, without the CRLF.
 SMTP_MAX_LINE_LENGTH = 998
 
-# `strip_html_tags` only drops the tags, so the <style> block that carries the templates'
-# responsive rules would otherwise land in the text/plain part as raw CSS.
 STYLE_BLOCK_PATTERN = re.compile(r"<style\b[^>]*>.*?</style>", re.IGNORECASE | re.DOTALL)
 
 
@@ -157,8 +146,6 @@ def notify_organizer_of_response(account: str, event_id: str, participant_email:
     if not display:
         return
 
-    # The RSVP request is unauthenticated (Guest), so resolve the account owner while ignoring
-    # permissions — a plain lookup would reject Guest — then act as them to read the event.
     owner = get_user_for_jmap_account(account, ignore_permissions=True)
     if not owner:
         return
@@ -237,7 +224,6 @@ def notify_organizer_of_reply(
 
         organizer = (event.get("organizerCalendarAddress") or "").lower().replace("mailto:", "")
         responder_email = responder_email.lower()
-        # No organizer to tell, or the organizer responding on their own event.
         if not organizer or organizer == responder_email:
             return
 
@@ -250,8 +236,6 @@ def notify_organizer_of_reply(
             responder_email,
             responder_name or responder_email,
             display,
-            # Hand-built MIME embeds the logo as a CID part (attached by _build_mime), not
-            # frappe.sendmail's `embed=` mechanism.
             logo_src_attr='src="cid:eventlogo"',
         )
 
@@ -269,8 +253,6 @@ def notify_organizer_of_reply(
             raw_message=message,
             via_api=True,
             delivery_mode="Enqueue",
-            # The reply is a mechanical iTIP message, not correspondence — don't leave a copy
-            # in the attendee's Sent folder.
             destroy_after_submit=True,
         )
     except Exception:
@@ -292,7 +274,6 @@ def _plan(action: str, current: set[str], previous: set[str] | None) -> dict[str
     if action == "cancel":
         return {email: "cancel" for email in current}
 
-    # action == "update"
     if previous is None:
         return {email: "update" for email in current}
 
@@ -325,11 +306,8 @@ def _send(
         links = build_rsvp_links(account, event["id"], participant["uid"], email, expires_at)
 
     from_name = _organizer_name(account, event, organizer)
-    # The .ics above speaks for the series (or for the occurrence, where one is named); the body
-    # has no such machinery, so it is rendered from the occurrence's own view of the event.
     occurrence = _occurrence_view(event, recurrence_id)
     subject, html = _render(kind, occurrence, organizer, from_name, participant, links)
-    # The header may name the mailing list a member came through; the envelope stays theirs.
     to_header = participant["to"] if participant else email
     message = _build_mime(from_name, organizer, to_header, subject, html, ics, method)
 
@@ -342,8 +320,6 @@ def _send(
         raw_message=message,
         via_api=True,
         delivery_mode="Enqueue",
-        # Recipients get the email; the organizer's copy is destroyed after submission so
-        # invite blasts don't pile up in their Sent folder (the event itself is the record).
         destroy_after_submit=True,
     )
 
@@ -414,7 +390,6 @@ def _context(event, organizer, organizer_name, participant, links) -> dict:
         "font": EMAIL_FONT,
         "title": event.get("title") or "(No title)",
         "when": _format_when(event),
-        # Timezone shown on its own line under the date; omitted for all-day events.
         "timezone": "" if event.get("showWithoutTime") else (event.get("timeZone") or ""),
         "location": "; ".join(locations),
         "description": event.get("description") or "",
@@ -424,8 +399,6 @@ def _context(event, organizer, organizer_name, participant, links) -> dict:
         "attendee_name": (participant or {}).get("name") or "",
         "meet": _meet_link(event),
         "rsvp": links,
-        # Invite/update/cancel go out as hand-built MIME with a CID logo part; the response email
-        # (frappe.sendmail) overrides this with an `embed=` reference. See `_render_response`.
         "logo_src_attr": 'src="cid:eventlogo"',
     }
 
@@ -457,24 +430,18 @@ def _build_mime(from_name, organizer, to_email, subject, html, ics, method) -> s
     root["Subject"] = subject
     root["From"] = formataddr((from_name, organizer)) if from_name else organizer
     root["To"] = to_email
-    # usegmt keeps the header independent of the container's OS zone.
     root["Date"] = formatdate(usegmt=True)
-    # The default domain is the host name, which has no dot in a container (Rspamd MID_RHS_NOT_FQDN).
     root["Message-ID"] = make_msgid(domain=organizer.rpartition("@")[2])
 
     alternative = MIMEMultipart("alternative")
     alternative.attach(_text_part(_plain_text(html), "plain"))
     alternative.attach(_text_part(html, "html"))
 
-    # Inline calendar part carries the iTIP method so clients can offer native controls.
     inline_calendar = _text_part(ics, "calendar")
     inline_calendar.set_param("method", method)
     inline_calendar.set_param("component", "VEVENT")
     alternative.attach(inline_calendar)
 
-    # Wrap the body with any inline images the templates reference by CID. The Calendar logo
-    # (`cid:eventlogo`) leads every email; the Frappe Meet logo (`cid:meetlogo`) is attached only
-    # when the body actually shows the Meet card, so no orphan image rides along otherwise.
     inline_images = []
     if logo := _image_bytes("public", "calendar", "images", "logo.png"):
         inline_images.append(("eventlogo", logo))
@@ -493,14 +460,11 @@ def _build_mime(from_name, organizer, to_email, subject, html, ics, method) -> s
     else:
         root.attach(alternative)
 
-    # A downloadable copy so any calendar app can import the event.
     attachment = _text_part(ics, "calendar")
     attachment.set_param("method", method)
     attachment.add_header("Content-Disposition", "attachment", filename="invite.ics")
     root.attach(attachment)
 
-    # CRLF line endings, as RFC 5322 requires. Python's default is a bare LF, which a relay
-    # rewrites in transit: the DKIM body hash then fails and the invite lands in Junk.
     return root.as_string(policy=root.policy.clone(linesep="\r\n"))
 
 
@@ -598,8 +562,6 @@ def _format_when(event: dict) -> str:
     if event.get("showWithoutTime"):
         return start.strftime("%A, %d %b %Y")
 
-    # The timezone is surfaced separately (context["timezone"]) so the template can put it on
-    # its own line under the date, matching the design.
     return start.strftime("%A, %d %b %Y, %I:%M %p")
 
 
@@ -640,8 +602,6 @@ def _rsvp_expiry(event: dict) -> int:
     expires is a standing replay of participation-status changes on the organizer's calendar.
     """
 
-    # An event with a start but a blank/invalid timeZone would parse naive, and .timestamp()
-    # below would resolve it against the OS zone - fall back to the site's zone instead.
     start = _parse_local_datetime(event.get("start"), event.get("timeZone") or get_system_timezone())
     if start and start.tzinfo is None:
         start = start.replace(tzinfo=ZoneInfo(get_system_timezone()))
@@ -649,9 +609,6 @@ def _rsvp_expiry(event: dict) -> int:
     expiry = (
         add_to_date(start, days=RSVP_GRACE_DAYS)
         if start
-        # get_utc_now() is offset-aware, so the timestamp below is a true UTC epoch - matching the
-        # start-derived branch, which is aware too. A naive now_datetime() would be resolved
-        # against the OS timezone instead of the site's.
         else add_to_date(get_utc_now(), days=RSVP_FALLBACK_DAYS)
     )
 

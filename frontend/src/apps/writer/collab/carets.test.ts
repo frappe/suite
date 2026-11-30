@@ -38,7 +38,6 @@ afterEach(() => {
 
 const BEA: Peer = { pid: PEER_ID, user: 'bea@x.com', arrival: 5, idleSince: null }
 
-// An editor on its own document, or on a copy of another tab's
 function openEditor(from?: yjs.Doc) {
   const doc = new yjs.Doc()
   if (from) {
@@ -122,7 +121,6 @@ function tick() {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-// The text in front of the drawn caret, or null when none is drawn
 function caretAfter(editor: Editor) {
   const caret = editor.view.dom.querySelector('.collaboration-carets__caret')
   if (!caret) {
@@ -146,10 +144,8 @@ function caretColour(editor: Editor) {
   return caret?.style.getPropertyValue('--peer-light')
 }
 
-// Bea's colour when nobody else in the room has it
 const beaColour = assignColours([BEA.user]).get(BEA.user)!
 
-// Someone who arrived before Bea and whose own colour is hers
 function earlierRival() {
   for (let index = 0; ; index++) {
     const user = `rival${index}@x.com`
@@ -164,9 +160,6 @@ function isNamed(editor: Editor) {
   return !caret?.classList.contains('collaboration-carets__caret--quiet')
 }
 
-// Bea's caret is drawn at left 100, top 50, and her name is 48px wide, so her named flag spans 100 to 160
-// across and 35 to 51 down, its foot just over the top of her line; this tab's own caret sits on the line
-// above, under her flag, on her line just after her caret, or well clear of both
 const OWN_CARETS = {
   underFlag: { left: 120, right: 120, top: 30, bottom: 46 },
   afterHers: { left: 104, right: 104, top: 50, bottom: 66 },
@@ -200,7 +193,6 @@ function ownCaretAt(editor: Editor) {
   }
 }
 
-// A focused editor, its caret clear of every flag; the test page lays nothing out
 function focus(editor: Editor) {
   ownCaretAt(editor)('clear')
 }
@@ -242,7 +234,6 @@ describe('Writer carets', () => {
   it('keeps a peer’s caret where it was while their text is on its way, and drops it when they clear or leave', async () => {
     searchUsers.mockResolvedValue({ rows: [] })
     const { editor, awareness, doc } = openEditor()
-    // Their edit has this tab measure its own caret, and the test page lays nothing out
     vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue(OWN_CARETS.clear)
     const setPeerState = remotePeer(awareness)
     async function peerSays(state: Parameters<Awareness['setLocalState']>[0]) {
@@ -278,7 +269,6 @@ describe('Writer carets', () => {
     expect(caretAfter(editor)).toBeNull()
   })
 
-  // Ann types at her caret in one tab; the other tab has her words before her caret's next message
   async function typedBeforeTheirCaret(caret: number, typing: string, isBold = false) {
     searchUsers.mockResolvedValue({ rows: [] })
     const ann = openEditor()

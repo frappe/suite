@@ -52,7 +52,6 @@ describe('which element moves into which', () => {
     expect(pairs.get('c')).toBe('b')
   })
 
-  // the second rectangle must not take the partner the first one is closer to
   it('pairs look-alikes with the nearest one, each used once', () => {
     const pairs = matchElements(
       [rect('left', 0), rect('right', 800)],
@@ -75,7 +74,6 @@ describe('which element moves into which', () => {
     expect([...pairs]).toEqual([['a', 'c']])
   })
 
-  // a shared origin wins over a look-alike, so a rewritten copy keeps its own source
   it('gives a source to its copy before a look-alike', () => {
     const pairs = matchElements(
       [text('a', '<p>Hello</p>')],

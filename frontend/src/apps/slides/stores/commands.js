@@ -1,8 +1,6 @@
 import { slidesLength } from '@/apps/slides/stores/presentation'
 import { cloneObj } from '@/apps/slides/utils/helpers'
 
-// object values are cloned per assignment so elements never share one
-// reference, and a command's snapshots can't be mutated from outside
 const cloneValue = (value) =>
   typeof value === 'object' && value !== null ? cloneObj(value) : value
 
@@ -11,7 +9,6 @@ const findSlide = (state, slideId) => state.find((s) => s.clientId === slideId)
 const findElement = (state, slideId, elementId) =>
   findSlide(state, slideId)?.elements.find((el) => el.id === elementId)
 
-// lock protects the element, not the editor's bookkeeping
 const LOCK_EXEMPT_PROPERTIES = ['locked', 'zIndex']
 
 const isBlockedByLock = (command, state) => {
@@ -144,7 +141,6 @@ const addSlideCommand = ({ slide, index, slideIndex }) => ({
 
 const removeSlideCommand = ({ slide, index, slideIndex }) => ({
   key: 'removeSlide',
-  // the jump runs before the removal, so the new last index is one short of the current count
   jumpToSlideIndex: Math.min(index, slidesLength.value - 2),
   fromSlideIndex: slideIndex,
   debug: `Remove slide at index ${index}`,

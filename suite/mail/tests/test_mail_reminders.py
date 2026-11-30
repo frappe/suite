@@ -18,7 +18,6 @@ ACCOUNT = "reminder-test-account"
 USER = "Administrator"
 READER = "reminder-reader@example.test"
 SITE = "https://mail.example.test"
-# The thread's page, as the app's own route for an account's mailbox spells it.
 THREAD_PATH = f"/mail/account/{ACCOUNT}/mailbox/inbox/t1"
 REAL_TELL = reminders._tell
 ROLES = {
@@ -235,7 +234,6 @@ class TestSnooze(ReminderTestCase):
         self.assertEqual(self.told[0]["body"], "About t1")
         self.assertEqual(self.told[0]["user"], USER)
 
-        # Later runs find nothing more to say.
         reminders.run_due()
         self.assertEqual(len(self.told), 1)
 
@@ -593,7 +591,6 @@ class TestNoReply(ReminderTestCase):
 
     def setUp(self):
         super().setUp()
-        # A conversation they started, and your answer to it, which the reminder is about.
         self.server = Server()
         self.server.add("theirs", "t1", "inbox", **{"$seen": True})
         self.server.add("mine", "t1", "sent", sender="me@example.test", **{"$seen": True})
@@ -830,7 +827,6 @@ class TestNoReply(ReminderTestCase):
             ).insert(ignore_permissions=True)
         self.remind()
         frappe.set_user(stranger)
-        # Whose account it is is kept for the request, and here the request goes on as someone else.
         frappe.local.request_cache.clear()
         self.addCleanup(frappe.set_user, USER)
         for label, attempt in {

@@ -101,7 +101,6 @@ class TestPeopleOnANode(IntegrationTestCase):
 
         marks = {row["name"]: row["is_blocked"] for row in self.rows(self.owner)}
         self.assertEqual(marks, {COMMENTER: False, READER: False, STRANGER: True})
-        # Byte for byte the answer from before the block, in fields as well as values
         self.assertEqual(self.rows(self.commenter), before)
         self.assertFalse([row for row in before if "is_blocked" in row])
 

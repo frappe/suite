@@ -3,7 +3,6 @@ import { h, render } from 'vue'
 
 import { accountSubmenu } from './accountSubmenu'
 
-// A row's end as the menu draws it.
 const endOf = (row: { slots: { suffix: () => unknown } }) => {
   const el = document.createElement('div')
   render(
@@ -26,8 +25,6 @@ describe('accountSubmenu', () => {
     ])
   })
 
-  // The tick is the whole point: it answers "which account am I in" without
-  // filling the row, which on a list this short reads as a stuck hover.
   it('ticks the account in use, and only that one', () => {
     const ticked = accountSubmenu(accounts, 'two', () => {}).map((r) => !!r.slots.suffix())
     expect(ticked).toEqual([false, true])
@@ -95,8 +92,6 @@ describe('accountSubmenu with an all-accounts row', () => {
   })
 })
 
-// The count is the reason to switch, so it is on the accounts the reader is not in. The one in
-// use has its folders' counts in the sidebar, and its row's end is the tick.
 describe('accountSubmenu unread counts', () => {
   const all = (active: boolean, unread?: number) => ({
     label: 'All accounts',

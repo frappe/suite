@@ -1,7 +1,6 @@
 import tinycolor from 'tinycolor2'
 
 export const migrateShadow = (el) => {
-  // legacy px shadow (shadowSpread/shadowOffsetX/shadowOffsetY) -> size-relative model
   if (el.shadowOffset != null) return
   const hasLegacyShadow =
     el.shadowSpread != null || el.shadowOffsetX != null || el.shadowOffsetY != null

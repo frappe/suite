@@ -15,8 +15,6 @@ ICS = (
 )
 HTML = "<html><body><h1>{title}</h1><p>{description}</p></body></html>"
 
-# Python's own default for utf-8: base64 bodies. Frappe changes it to quoted-printable for the
-# whole process when it builds its first email, so the test sets it back.
 STDLIB_UTF8_CHARSET = {"utf-8": (email.charset.BASE64, email.charset.BASE64, None)}
 
 

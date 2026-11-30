@@ -4,7 +4,6 @@ import { imagePrintDocument } from '@/apps/mail/utils/html'
 
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html')
 
-// A filename can hold any characters, < and > among them. The page shows it as written.
 describe('imagePrintDocument', () => {
   it('shows a filename with angle brackets in it as the title, as written', () => {
     const filename = 'photo.png</title><b>notes</b>'

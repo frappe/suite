@@ -60,7 +60,6 @@ afterEach(resetSurface)
 
 const { watchBuild } = await import('@/platform/build')
 
-// The server names `minBuilds` on a response, as it does on every request
 async function serverMinBuilds(minBuilds: Record<string, string>) {
   const headers = { 'X-Suite-Min-Builds': JSON.stringify(minBuilds) }
   vi.stubGlobal(
@@ -71,7 +70,6 @@ async function serverMinBuilds(minBuilds: Record<string, string>) {
   await window.fetch('/api/method/ping')
 }
 
-// A live room that can be asked to pull, as going offline or online does
 function pullingRoom() {
   return Object.assign(liveRoom(), { pull: async () => {} })
 }

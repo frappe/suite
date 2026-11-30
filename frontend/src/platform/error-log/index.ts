@@ -7,19 +7,11 @@ import type { ErrorsPostInput } from '@/platform/transport/generated'
 
 type Source = ErrorsPostInput['source']
 
-/** Reports one page load may send; a render loop must not flood the log. */
 const MAX_REPORTS = 10
 const IGNORED_MESSAGES = ['Script error.', 'ResizeObserver loop']
 
 const reported = new Set<string>()
 
-/**
- * Record uncaught component, script and promise errors in the site's Error Log.
- * Worker errors that the worker does not handle arrive as window script errors.
- * Install after error tracking, which still runs, and before the API error
- * handler, which drops cancelled and already-handled requests first.
- * Returns a function that removes the window listeners.
- */
 export function installErrorLog(app: App): () => void {
   const previous = app.config.errorHandler
   app.config.errorHandler = (error, instance, info) => {
@@ -30,7 +22,6 @@ export function installErrorLog(app: App): () => void {
   const onError = (event: ErrorEvent) => {
     if (event.error) reportError(event.error, 'script')
     else
-      // No error object: a worker error, or a cross-origin script.
       reportError(
         event.message,
         'script',
@@ -46,7 +37,6 @@ export function installErrorLog(app: App): () => void {
   }
 }
 
-/** Record one error. Never throws: a failed report is dropped. */
 export function reportError(error: unknown, source: Source, context = ''): void {
   if (!isReportable(error) || useSession().status.value === 'guest') return
   const title = describe(error)
@@ -69,7 +59,6 @@ export function reportError(error: unknown, source: Source, context = ''): void 
     .catch(() => {})
 }
 
-/** Hide share-link codes and signed or secret query values in a string that may hold URLs. */
 export function redactUrlCredentials(value: string): string {
   return value
     .replace(/\/(?:drive\/)?l\/[^/?#\s"'<>]+/gi, '/l/[Filtered]')
@@ -78,7 +67,6 @@ export function redactUrlCredentials(value: string): string {
       try {
         decoded = decodeURIComponent(key).toLowerCase()
       } catch {
-        // Malformed keys cannot be classified safely; discard their value.
         return `${separator}[Filtered]=[Filtered]`
       }
       return /^(link|token|s|signature|access_token|auth|authorization|password|credential|x-amz-.+|x-goog-.+)$/.test(
@@ -89,7 +77,6 @@ export function redactUrlCredentials(value: string): string {
     })
 }
 
-/** Whether an error is the server refusing a request: an answer, not a bug. */
 export function isServerRefusal(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false
   const exceptionType =
@@ -99,7 +86,6 @@ export function isServerRefusal(error: unknown): boolean {
 }
 
 function isReportable(error: unknown): boolean {
-  // The server records its own failures.
   if (error instanceof TransportError) return false
   if (typeof error === 'string')
     return !IGNORED_MESSAGES.some((ignored) => error.startsWith(ignored))

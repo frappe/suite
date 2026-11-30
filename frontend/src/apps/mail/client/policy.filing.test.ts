@@ -5,8 +5,6 @@ import type { Operation } from '@/platform/transport'
 
 import { registration } from './policy'
 
-// How a filing changes a cached list before the server answers: the conversation's rows leave the
-// list it names as left, and every other list keeps them until it is read again.
 const updateOf = (id = 'file_mails', publicName = 'messages.file') => {
   const policy = registration.policy(fromPartial<Operation>({ id, kind: 'mutation', publicName }))
   if (!policy.effects || policy.effects === 'none' || !policy.effects.optimisticReads)

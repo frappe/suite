@@ -43,7 +43,6 @@ export {
   type VersionRestored,
 } from '@suite/collab-client'
 
-// The open document a room is for, as the app's file session gives it
 export interface CollabSession {
   nodeId: string
   credentials: { fetch: (url: string, init?: RequestInit) => Promise<Response> }
@@ -175,7 +174,6 @@ function restoreEndpoints(
   }
 }
 
-// Every request names who the tab expects to be, so the server can tell a lapsed sign-in from lost access
 function contentEndpoints(
   session: Pick<CollabSession, 'nodeId' | 'credentials'>,
   expectedUser: string,
@@ -197,7 +195,6 @@ function signedIn() {
   return getCookieSessionUser() ?? 'Guest'
 }
 
-// One store per app and person on this site; another person's stays untouched on the device
 const deviceStores = new Map<string, Promise<DeviceStore | null>>()
 
 function deviceStore(app: string, user: string) {
@@ -212,7 +209,6 @@ function deviceStore(app: string, user: string) {
   return store
 }
 
-// The signed-in person's store for `app` on this device, or null where the browser keeps none
 export function openSignedInDeviceStore(app: string) {
   return deviceStore(app, signedIn())
 }
@@ -228,18 +224,14 @@ async function roomDevice(session: CollabSession, app: string, user: string) {
   )
 }
 
-// Tells `onTold` once the server converts or refuses the document waiting in the rooms `keys` name
 export function watchConversion(keys: string[], onTold: () => void) {
   return watchRooms(getRealtimeSocket(), keys, 'suite_collab_converted', onTold)
 }
 
-// A document's saved state with no room, for a screen that only shows it: null when it isn't collaborative
 export function readSavedDocument(document: Pick<CollabSession, 'nodeId' | 'credentials'>) {
   return readSavedState(contentEndpoints(document, signedIn()).open)
 }
 
-// `onThreadsChanged` is told when the document's comment threads may have changed;
-// `onVersionRestored` when another tab's restore lands; `watch` gets the room before it applies anything
 export async function openCollabRoom({
   session,
   adapter,

@@ -54,7 +54,6 @@ class TestMailFlagsAndSearch(StalwartIntegrationTestCase):
         )
         self.assertTrue(starred[0]["flagged"])
 
-        # Unread filter shows it until it is marked seen.
         unread_subjects = [t["subject"] for t in self._threads(self.inbox, filter_by="unread")]
         self.assertIn(self.thread["subject"], unread_subjects)
 
@@ -85,7 +84,6 @@ class TestMailFlagsAndSearch(StalwartIntegrationTestCase):
             message="Mail did not move from Inbox to Archive.",
         )
 
-        # Label it back into the inbox without leaving the archive.
         with self.set_user(self.receiver.email):
             add_mails_to_mailbox(self.account, [self.mail_id], self.inbox)
         self.wait_until(
@@ -103,7 +101,6 @@ class TestMailFlagsAndSearch(StalwartIntegrationTestCase):
             message="Mail is still in Archive after removing the label.",
         )
 
-        # Exact restore (the undo path).
         with self.set_user(self.receiver.email):
             set_mails_mailboxes(self.account, [{"id": self.mail_id, "mailbox_ids": [archive], "junk": False}])
         self.wait_until(
@@ -127,7 +124,6 @@ class TestMailFlagsAndSearch(StalwartIntegrationTestCase):
             ),
             message="Junked mail is not confined to the Junk view.",
         )
-        # The sender got a Spam screening rule in the same call.
         self.assertEqual(
             frappe.db.get_value(
                 "Screened Email Address", {"account": self.account, "email": self.sender.email}, "action"
@@ -135,7 +131,6 @@ class TestMailFlagsAndSearch(StalwartIntegrationTestCase):
             "Spam",
         )
 
-        # Undo: not junk + re-accept the sender.
         with self.set_user(self.receiver.email):
             set_mails_spam_status(self.account, [self.mail_id], spam=False, screen_action="Accepted")
             move_mails(self.account, [self.mail_id], self.inbox)
@@ -186,11 +181,8 @@ class TestMailFlagsAndSearch(StalwartIntegrationTestCase):
                 lambda: subject in subjects() or None,
                 message="A conversation with the sender is missing from their recent threads.",
             )
-            # One row per conversation, however many of its messages match.
             self.assertEqual(subjects().count(subject), 1)
 
-        # Mail to them is not mail from them: a conversation of only your own mail to the sender is
-        # left out, once it is surely in the account to be found.
         outgoing = f"To the sender {unique_name('subject')}"
         assert self.send_mail(self.receiver, self.sender.email, subject=outgoing)["status"] == "Submitted"
         with self.set_user(self.receiver.email):
@@ -228,7 +220,6 @@ class TestMailFlagsAndSearch(StalwartIntegrationTestCase):
             )
             self.assertTrue(suggestions)
 
-            # Gravatar stays disabled, so the identicon branch renders a PNG.
             get_avatar(f"{unique_name('ghost')}@nowhere.example.test")
             self.assertEqual(frappe.local.response.mimetype, "image/png")
             self.assertTrue(frappe.local.response.filecontent.startswith(b"\x89PNG"))

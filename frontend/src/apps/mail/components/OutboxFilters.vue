@@ -1,7 +1,5 @@
 <template>
   <div class="flex items-center justify-between gap-2 border-b px-3 py-2 sm:px-5">
-    <!-- undoStatus is the filter everyone reaches for, so it lives in the bar; the
-		precise ones (identity, ids, date window) wait behind the Filter button. -->
     <TabButtons v-model="filters.undoStatus" :options="STATUS_TABS" />
 
     <Popover side="bottom" align="end">
@@ -52,8 +50,6 @@ import {
   type SubmissionFilters,
 } from '@/apps/mail/utils/submission'
 
-// The parent owns the reactive filters object (its list resource reads it and reloads on
-// change); this component only writes into it.
 const { filters } = defineProps<{ filters: SubmissionFilters }>()
 
 const store = userStore()
@@ -72,7 +68,6 @@ const identityOptions = computed(() => [
   })),
 ])
 
-// Only the popover's filters count toward the badge — the status tabs show their own state.
 const activeCount = computed(() => activeSubmissionFilterCount(filters))
 
 const clear = () =>

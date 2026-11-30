@@ -16,11 +16,8 @@ import { isCacheable, isMedia } from '@/apps/slides/utils/slidesRequests'
 import { runPool } from '@/apps/slides/utils/startupRequests'
 import { getCookieSessionUser } from '@/platform/session'
 
-// a page not yet controlled by the worker asks for its pictures past it, so the
-// page stores them itself; this open's tries and its stop: { controller, tried, listed, settled }
 let current = null
 
-// a request the worker sees as media finds its exact url; any other, as a signed one, its file path
 function keyFor(url) {
   try {
     const parsed = new URL(url, location.origin)
@@ -101,7 +98,6 @@ async function targetsOnceReady(open, user, isWanted) {
   return untriedTargets(open)
 }
 
-// one at a time, so an earlier answer can't land over a later one
 async function refreshListAfter(before, isWanted, signal) {
   await before
   await refreshVisitedMedia(isWanted, signal)
@@ -127,7 +123,6 @@ async function storePictures(targets, isWanted, signal) {
   }
 }
 
-// best effort: nothing else in the browser's storage is given up for a picture
 async function storeVisitedMedia(id) {
   if (!canStoreOpen()) {
     return

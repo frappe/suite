@@ -29,7 +29,6 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
         with cls.set_user(cls.member.email):
             cls.inbox = {(m["role"] or "").lower(): m["id"] for m in get_mailboxes(cls.account)}["inbox"]
 
-        # Seed the account with two delivered mails to give every export something to carry.
         cls.subjects = [f"Format seed {unique_name('subject')}" for _ in range(2)]
         for subject in cls.subjects:
             cls.deliver_mail(cls.peer, cls.member, subject=subject)
@@ -49,7 +48,6 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
             export.reload()
             self.assertEqual(export.status, "Completed", f"{format} export failed")
 
-            # eml/mbox/maildir imports require a target mailbox.
             mailbox = self.inbox if format in ("eml", "mbox", "maildir") else None
             create_mail_import(
                 self.account,
@@ -63,7 +61,6 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
             self.assertEqual(imported.status, "Completed", f"{format} import failed")
 
     def test_mail_format_round_trips(self):
-        # Formats x archive types, spread so zip/tgz/tar.gz extraction all run.
         for format, archive_type in (
             ("jmap", ".zip"),
             ("mbox", ".tgz"),
@@ -111,7 +108,6 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
                     imported.reload()
                     self.assertEqual(imported.status, "Completed", f"{format} import failed")
 
-            # The contact is still resolvable after the round-trips.
             self.wait_until(
                 lambda: contact_email
                 in [c["email"] for c in get_contacts(self.account, {"email": contact_email})],
@@ -130,7 +126,6 @@ class TestMailExchangeFormats(StalwartIntegrationTestCase):
             doc.reload()
             self.assertEqual(doc.status, "Failed")
 
-        # retry resets the exchange to Queued and re-enqueues the job (System Manager only).
         doc.retry()
         doc.reload()
         self.assertEqual(doc.status, "Queued")

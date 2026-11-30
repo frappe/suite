@@ -1,4 +1,3 @@
-<!-- One review/save workflow for individual and bulk combined storage limits. Failed targets retain the original request for retry. -->
 <script setup lang="ts">
 import { Alert, Button, Dialog, ErrorMessage, FormControl } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
@@ -30,7 +29,6 @@ const validCap = computed(() => {
 const previews = computed(() =>
   selectedUsers.value.map((user) => {
     const cap = validCap.value
-    // Every cap carries the same automatic 10% headroom as the site allowance (§6.2).
     const threshold = cap == null ? cap : cap + Math.floor(cap / 10)
     const charge = user.combined_bytes === null ? null : user.combined_bytes + user.reserved_bytes
     return { user, threshold, blocked: threshold != null && charge != null && charge > threshold }

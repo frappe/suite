@@ -46,8 +46,6 @@ const selectionBounds = reactive({
 /** @type {{ left?: number, top?: number, width?: number, height?: number, scale?: number }} */
 const slideBounds = reactive({})
 
-// an element measures zero in one axis while its text editor is swapped out, and
-// a selection box never legitimately collapses, so keep the last known size
 const updateSelectionBounds = (newBounds) => {
   if (newBounds.width === 0 || newBounds.height === 0) return
   Object.assign(selectionBounds, newBounds)
@@ -86,7 +84,6 @@ const getNewSlide = (toDuplicate = false, layoutObject, source = currentSlide.va
   let slide = {}
   if (layout) {
     slide = { ...layout }
-    // the same layout is inserted more than once, so its stored ids can't carry over
     const copies = layout.elements.map(cloneObj)
     if (toDuplicate) {
       keepOrigins(copies)
@@ -95,7 +92,6 @@ const getNewSlide = (toDuplicate = false, layoutObject, source = currentSlide.va
     slide.elements = remapElementIds(copies)
   }
 
-  // override metadata and generate unique IDs for elements
   slide.clientId = randomId()
   slide.parent = presentationId.value
   if (!toDuplicate) {
@@ -124,7 +120,6 @@ const changeSlide = (index, focus = true) => {
     focusedSlide.value = null
   }
 
-  // the query only mirrors the slide we already landed on, so nothing waits on it
   router.replace({
     query: { slide: index + 1 },
   })
@@ -138,11 +133,9 @@ const deleteSlide = (deleteActive, index) => {
   flushPendingBlur()
   resetFocus()
 
-  // if there is only one slide, reset the slide state instead of deleting
   const totalLength = slides.value.length
 
   if (totalLength == 1) {
-    // clearing the only slide's contents must go through history so it stays undoable
     const slide = slides.value[0]
     if (slide.elements.length)
       commandHistory.execute(
@@ -174,7 +167,6 @@ const changeEditorSlide = (index, focus = true) => {
   return changeSlide(index, focus)
 }
 
-// a layout's pictures belong to its template: the slide takes this presentation's own
 const adoptLayoutMedia = async (slide) => {
   if (isLive() && !navigator.onLine) {
     toast.error(__('Go online to add this slide'))
@@ -238,7 +230,6 @@ const addEmptySlide = async (event, index) => {
 }
 
 const handleInsertSlide = (index, layoutObj) => {
-  // TODO: support replacing the current slide (must route through command history)
   insertDuplicateSlide(index, layoutObj)
 }
 

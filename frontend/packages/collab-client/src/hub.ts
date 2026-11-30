@@ -1,10 +1,8 @@
 import { parseJoinAnswer, type JoinAnswer } from './payloads'
 import type { LiveSocket } from './types'
 
-// Must match ROOMS_MAX in realtime/collab.js, which refuses a larger set
 const ROOMS_MAX = 8
 
-// The calls a socket's hub makes on each document open on it
 export interface HubMember {
   currentKeys(): string[]
   connected(): void
@@ -12,7 +10,6 @@ export interface HubMember {
   answered(answer: JoinAnswer | null, rooms: string[]): void
 }
 
-// A socket's room set belongs to every document open on it, so it is sent whole
 export class Hub {
   private static hubs = new WeakMap<LiveSocket, Hub>()
   readonly members = new Set<HubMember>()
@@ -81,12 +78,10 @@ export class Hub {
   }
 }
 
-// A member that only joins rooms, with no room of its own to open or answer
 function roomsMember(currentKeys: () => string[]): HubMember {
   return { currentKeys, connected: () => {}, dropped: () => {}, answered: () => {} }
 }
 
-// Joins `keys` in the socket's room set until stopped, telling `onTold` of each `event` heard
 export function watchRooms(
   socket: LiveSocket,
   keys: string[],

@@ -160,7 +160,6 @@ class DavCase(UnitTestCase):
         self.bind("_webdav_path_memo", {})
         self.bind("response_headers", {})
         self.bind("session", frappe._dict(user=USER))
-        # `now_datetime` and the property timestamps both resolve the site zone
         self.start(patch("frappe.get_system_settings", return_value="UTC"))
 
     def bind(self, name, value):
@@ -181,12 +180,8 @@ class DavCase(UnitTestCase):
         request = Request(builder.get_environ())
         frappe.local.request = request
         ctx = context.build(request, USER)
-        # `principals` is a cached_property; seed it so no session lookup runs
         ctx.__dict__["principals"] = PRINCIPALS
         return ctx
-
-
-# --- A. the method table and the allow-list (§12.1) ---
 
 
 class TestMethodAllowList(DavCase):
@@ -195,8 +190,6 @@ class TestMethodAllowList(DavCase):
             return settings.allowed_webdav_methods()
 
     def test_an_unconfigured_site_offers_every_implemented_verb(self):
-        # ticket 25 relinked the write verbs, so an admin who narrows nothing
-        # gets the whole implemented surface, not a read-only subset
         for raw in (None, "", "   "):
             with self.subTest(raw=raw):
                 self.assertEqual(self.allowed(raw), ALLOWED_METHODS)
@@ -213,12 +206,9 @@ class TestMethodAllowList(DavCase):
 
     def test_a_garbage_setting_does_not_lock_the_site_to_options(self):
         self.assertEqual(self.allowed("FLOOP, BLARG"), ALLOWED_METHODS)
-        # a list with one real verb keeps that verb and drops the noise
         self.assertEqual(self.allowed("GET, FLOOP"), ("OPTIONS", "GET", "HEAD"))
 
     def test_a_list_of_write_verbs_alone_is_honoured_as_written(self):
-        # the fallback only rescues an unparseable setting; a list of known
-        # verbs is taken at its word, however unusual the mount it produces
         self.assertEqual(self.allowed("PUT, DELETE, MKCOL"), ("OPTIONS", "PUT", "DELETE", "MKCOL"))
 
     def test_the_allow_list_can_still_withdraw_a_relinked_write_verb(self):
@@ -310,7 +300,6 @@ class TestOptionsAdvertisement(DavCase):
         request = Request(EnvironBuilder(method="OPTIONS", path="/dav/").get_environ())
         self.assertEqual(options.handle(request).headers["DAV"], "1, 2, 3")
         self.assertEqual(settings.dav_compliance(ALLOWED_METHODS), "1, 2, 3")
-        # an admin who withdraws LOCK drops the class with it
         self.assertEqual(settings.dav_compliance(("OPTIONS", "GET", "HEAD", "PROPFIND")), "1, 3")
 
     def test_an_allow_list_without_propfind_claims_no_class_at_all(self):
@@ -360,9 +349,6 @@ class TestUnreadableIsNeverForbidden(DavCase):
 
         require.assert_called_once_with(target, READ, PRINCIPALS)
         self.assertEqual(errors.map_exception(refusal).status, 404)
-
-
-# --- B. one mount, the caller's Personal Root (§12) ---
 
 
 class TestSingleMount(DavCase):
@@ -425,11 +411,7 @@ class TestSingleMount(DavCase):
 
         self.assertFalse(answer.exists)
         self.assertTrue(answer.missing_intermediate)
-        # the leaf was never asked for
         self.assertEqual(self.db.sql.call_count, 2)
-
-
-# --- C. hidden content documents and their media (§12.2) ---
 
 
 class TestHiddenContent(DavCase):
@@ -512,7 +494,6 @@ class TestHiddenContent(DavCase):
                 get.handle(ctx)
 
     def test_media_under_a_document_is_unreachable_because_the_document_segment_404s(self):
-        # the `Deck` lookup finds nothing, so `cover.png` is never asked for
         self.db.sql.side_effect = [[root_node()], [], []]
         with patch.object(pathmap, "personal_root_for", return_value="root1"):
             answer = pathmap.resolve(["Deck", "cover.png"], USER)
@@ -533,8 +514,6 @@ class TestOneNamespace(DavCase):
             return pathmap.resolve([title], USER)
 
     def test_a_title_the_listing_drops_does_not_resolve(self):
-        # `\` survives `_VISIBLE`, survives the URL grammar as %5C, and used to
-        # answer 200 at a href no listing ever published
         row = node("file1", title="a\\b")
         self.assertFalse(pathmap.addressable(row))
         self.assertFalse(pathmap.visible(row))
@@ -549,8 +528,6 @@ class TestOneNamespace(DavCase):
         older = node("file1", title="dup.txt", blob="blob1", creation=STAMP)
         newer = node("file2", title="dup.txt", blob="blob2", creation=datetime(2026, 9, 6, 12, 0, 0))
 
-        # the row a GET of that href would answer from is the one published,
-        # whichever order the window returned them in
         for window in ([newer, older], [older, newer]):
             with self.subTest(window=[row.name for row in window]):
                 published = propfind._one_row_per_name(window)
@@ -561,16 +538,12 @@ class TestOneNamespace(DavCase):
         self.assertEqual([row.name for row in propfind._one_row_per_name(rows)], ["file1", "file2"])
 
 
-# --- D. the Depth 1 query budget (§5.3, §12.5) ---
-
-
 class TestDepthOneBudget(DavCase):
     def setUp(self):
         super().setUp()
         self.get_all = self.start(patch("frappe.get_all", side_effect=self.fake_get_all))
         self.doctype_calls: list[str] = []
         self.blob_checksum = hashlib.sha256(b"hello").hexdigest()
-        # False = the batched read answers for none of the page's blobs
         self.blobs_readable = True
         self.dead_props = self.start(
             patch.object(deadprops, "get_dead_props", wraps=deadprops.get_dead_props)
@@ -631,7 +604,6 @@ class TestDepthOneBudget(DavCase):
                 self.assertEqual(self.dead_props.call_count, 1)
                 self.assertEqual(self.fetch_locks.call_count, 1)
                 self.assertEqual(self.doctype_calls.count("File Blob"), 1)
-                # every child is still published; only the cost stayed flat
                 self.assertEqual(len(multistatus(response)), size + 1)
 
     def test_no_blob_read_at_all_when_no_child_holds_a_blob(self):
@@ -645,8 +617,6 @@ class TestDepthOneBudget(DavCase):
         self.assertNotIn("File Blob", self.doctype_calls)
 
     def test_a_page_of_unreadable_blobs_still_costs_one_blob_read(self):
-        # the batch looked and answered for nothing; the render loop must not
-        # go back per row, which cost 11 reads for these 10 children
         self.blobs_readable = False
         children = [node(f"file{i}", title=f"f{i}.txt", blob=f"blob{i}") for i in range(10)]
         response = self.run_depth_one(children)
@@ -665,25 +635,19 @@ class TestDepthOneBudget(DavCase):
         listed = multistatus(response)
 
         self.assertEqual(response.status_code, 207)
-        # the resource is still published, just without a validator
         self.assertIn("/dav/a.txt", listed)
         self.assertNotIn(dav("getetag"), listed["/dav/a.txt"][200])
         self.assertIn(dav("getcontentlength"), listed["/dav/a.txt"][200])
-        # the empty head beside it keeps the zero-bytes validator
         self.assertEqual(listed["/dav/b.txt"][200][dav("getetag")].text, f'"{EMPTY_BLOB_CHECKSUM}"')
 
     def test_a_folder_wider_than_one_window_pages_instead_of_truncating(self):
         children = [node(f"file{i}", title=f"f{i:04d}.txt") for i in range(MAX_PAGE_SIZE + 5)]
         response = self.run_depth_one(children, windows=2)
 
-        # three queries per window, and every child is published
         self.assertEqual(self.db.sql.call_count, 6)
         self.assertEqual(self.dead_props.call_count, 1)
         self.assertEqual(self.fetch_locks.call_count, 1)
         self.assertEqual(len(multistatus(response)), MAX_PAGE_SIZE + 6)
-
-
-# --- E. ETag, conditional requests and ranges (§12.4, §13.5) ---
 
 
 class LocalDriver:
@@ -764,7 +728,6 @@ class TestEtagScheme(DavCase):
         with patch.object(properties, "blob_checksums", return_value={"blob1": "aa" * 32}):
             answer = properties.checksums_for(rows)
 
-        # the key is the caller's proof that the batch already looked
         self.assertEqual(answer, {"file1": "aa" * 32, "file2": None})
         self.assertIn("file2", answer)
 
@@ -1095,9 +1058,6 @@ class TestGetResponseHeaders(DavCase):
         self.assertNotIn("Drive", answer.get_data(as_text=True))
 
 
-# --- F. quota properties (§7.9, §12.4) ---
-
-
 class QuotaCase(DavCase):
     def setUp(self):
         super().setUp()
@@ -1194,9 +1154,6 @@ class TestQuotaProperties(QuotaCase):
         self.assertEqual(entry.find(dav("status")).text, "HTTP/1.1 200 OK")
 
 
-# --- G. principals (§6.9, §12.4) ---
-
-
 class TestDavPrincipals(DavCase):
     LINK_TOKEN = "abcdefghijklmnopqrstuv"
 
@@ -1222,9 +1179,7 @@ class TestDavPrincipals(DavCase):
         ticket = f"{self.LINK_TOKEN}.4102444800.{'a' * 64}"
         ctx = self.build_ctx({"X-Drive-Links": ticket})
 
-        # the header really is on the request the handler will read
         self.assertEqual(ctx.request.headers.get("X-Drive-Links"), ticket)
-        # and the framework would have honoured it outside DAV
         unstripped = framework.principals_for(USER)
         self.assertIn(f"$LINK:{self.LINK_TOKEN}", unstripped.open)
         self.assertTrue(unstripped.link_tickets)
@@ -1260,7 +1215,6 @@ class TestDavPrincipals(DavCase):
             patch.object(dispatch, "_handler_for", return_value=handler),
             patch.object(log, "configured_level", return_value=None),
             patch("frappe.set_user"),
-            # Reading Suite Settings under DavCase's mocked database makes Frappe cache a wrong controller.
             patch("suite.composition.access.require_access") as gate,
             self.assertRaises(dispatch.DAVResponseException) as caught,
         ):
@@ -1278,7 +1232,6 @@ class TestDavPrincipals(DavCase):
         self.assertEqual(response.status_code, 207)
         self.assertIsNone(ctx.request.headers.get("X-Drive-Links"))
         self.assertNotIn("HTTP_X_DRIVE_LINKS", ctx.request.environ)
-        # the framework, asked directly mid-request, now finds nothing either
         self.assertEqual(framework.principals_for(USER).open, ("$PUBLIC",))
         self.assertEqual(framework.principals_for(USER).link_tickets, ())
 
@@ -1318,9 +1271,6 @@ class TestDavPrincipals(DavCase):
                 self.assertEqual(log[-1]["message"], expected)
 
 
-# --- H. refusal mapping ---
-
-
 class TestRefusalMapping(DavCase):
     def test_every_drive_refusal_maps_to_its_dav_status(self):
         expected = (
@@ -1341,7 +1291,6 @@ class TestRefusalMapping(DavCase):
         mapped = errors.map_exception(DriveNotFound("gone"))
         self.assertIsInstance(mapped, errors.NotFoundError)
         self.assertNotIsInstance(mapped, errors.Conflict)
-        # a plain frappe ValidationError is what the 409 branch is for
         self.assertEqual(errors.map_exception(frappe.ValidationError("nope")).status, 409)
 
     def test_a_dav_error_passes_through_unchanged(self):
@@ -1353,9 +1302,6 @@ class TestRefusalMapping(DavCase):
             with self.subTest(refusal=refusal.__name__):
                 mapped = errors.map_exception(refusal("secret node title"))
                 self.assertNotIn("secret", mapped.message)
-
-
-# --- N. the harness itself (§12) ---
 
 
 class TestDavFixtureQueueHygiene(DavCase):
@@ -1389,7 +1335,6 @@ class TestDavFixtureQueueHygiene(DavCase):
         self.assertEqual(node.name, "node-1")
         self.assertEqual(node.blob, "blob-1")
         enqueue.assert_not_called()
-        # the suppression is scoped to the fixture, not left on the module
         self.assertIs(previews.enqueue_render, before)
 
 
@@ -1409,11 +1354,9 @@ class TestLitmusHarness(DavCase):
         self.harness = litmus_setup
         held = frappe.flags.in_install
         self.addCleanup(lambda: frappe.flags.__setitem__("in_install", held))
-        # the real one reaches the shared redis cache; no unit case may write it
         self.clear_meta = self.start(patch.object(litmus_setup, "clear_meta_cache"))
 
     def test_the_block_makes_the_user_controller_run_its_job_inline(self):
-        # the expression core computes, with the test runner's flag taken away
         with patch("frappe.in_test", False):
             self.assertFalse(frappe.in_test or frappe.flags.in_install)
             with self.harness.inline_user_jobs():
@@ -1465,7 +1408,6 @@ class TestLitmusHarness(DavCase):
 
         self.assertTrue(seen["insert"])
         self.assertEqual(seen["url"], "http://site.test/dav/")
-        # and no wider: the rest of prepare runs on the site's own flags
         self.assertFalse(seen["ensure_mount"])
         self.assertFalse(frappe.flags.in_install)
 
@@ -1491,10 +1433,6 @@ class TestLitmusHarness(DavCase):
             with self.harness.inline_user_jobs():
                 raise frappe.QueueOverloaded("Too many queued background jobs")
         self.clear_meta.assert_called_once_with()
-
-    # ----------------------------------------------------------------------
-    # the mount postcondition
-    # ----------------------------------------------------------------------
 
     def mount(self, *, root="root-1", pair=None, parent="root-1", upload=None):
         """Patch the four site reads `mount_refusal` makes; return the mocks.
@@ -1528,7 +1466,6 @@ class TestLitmusHarness(DavCase):
 
         self.assertIn("no Active Personal Root", refusal)
         self.assertIn("litmus@example.com", refusal)
-        # and the reads below it are never made: there is nothing to read
         mocks.validate_root_pair.assert_not_called()
         mocks.resolve.assert_not_called()
 
@@ -1704,8 +1641,6 @@ class TestLitmusVerdict(UnitTestCase):
             lines.append("Could not create new collection `/dav/litmus/' for tests: 409 CONFLICT")
         return "\n".join(lines) + "\n"
 
-    # --- the gate run 6 report ---
-
     def test_a_run_that_aborts_in_begin_is_named_as_an_abort(self):
         status, out = self.rule(self.aborted())
 
@@ -1736,8 +1671,6 @@ class TestLitmusVerdict(UnitTestCase):
 
         self.assertEqual(status, 1)
         self.assertNotIn("all groups clean", out)
-
-    # --- the ledger ---
 
     def test_a_ledgered_warning_that_still_warns_is_clean(self):
         """The reason prose after the kind is prose. Reading it as part of the
@@ -1790,8 +1723,6 @@ class TestLitmusVerdict(UnitTestCase):
         self.assertEqual(status, 1)
         self.assertIn("UNLEDGERED FAIL: locks:init", out)
 
-    # --- lines that are not verdicts ---
-
     def test_prose_that_mentions_a_verdict_is_not_read_as_one(self):
         """`tr '\\r' '\\n'` in run_litmus.sh splits any CR inside an echoed
         response body into fresh lines, so arbitrary text reaches this parser."""
@@ -1809,8 +1740,6 @@ class TestLitmusVerdict(UnitTestCase):
 
         self.assertEqual(status, 1)
         self.assertIn("UNLEDGERED FAIL: basic:delete_fragment", out)
-
-    # --- the shipped ledger, against the run it was written from ---
 
     def shipped_ledger(self) -> str:
         from suite.drive.webdav.tests import litmus_setup

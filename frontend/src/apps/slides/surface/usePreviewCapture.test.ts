@@ -4,7 +4,6 @@ import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue'
 type PreviewPush = { node: string; image: string; mime: string }
 const pushedPreviews: PreviewPush[] = []
 
-// The network and the drawing library are the boundaries.
 vi.mock('@/api', async (original) => {
   const real = await original<typeof import('@/api')>()
   const mutation = async (operation: unknown, body: PreviewPush) => {
@@ -40,7 +39,6 @@ let frame: HTMLElement
 
 async function editAndSave(index = 0) {
   slides.value[index].background = `#${Math.random().toString(16).slice(2, 8)}ff`
-  // the surface asks once the room says the save landed
   preview?.captureAfterPause()
   await nextTick()
 }

@@ -3,9 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { newItemId, newItemNumber } from './item-id.js'
 
-// Two tabs share one document: an item one tab adds must never take the id of
-// an item another tab adds at the same moment. Each tab is its own page, so a
-// module-level counter starts at the same number in both.
 async function twoTabs<T>(path: string): Promise<[T, T]> {
   vi.resetModules()
   const a = fromPartial<T>(await import(path))

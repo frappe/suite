@@ -3,7 +3,6 @@ import type { Transaction } from '@tiptap/pm/state'
 import { ReplaceAroundStep, ReplaceStep, type Step } from '@tiptap/pm/transform'
 import { ySyncPluginKey, yUndoPluginKey } from '@tiptap/y-tiptap'
 
-// A new line, a list indent, a pasted or inserted block
 function isBlockStep(step: Step) {
   return (
     step instanceof ReplaceAroundStep ||
@@ -16,7 +15,6 @@ function isOwnBlockEdit(transaction: Transaction) {
   return isOwn && transaction.docChanged && transaction.steps.some(isBlockStep)
 }
 
-/** Starts a new undo step at each new block, so Ctrl+Z takes back one line at a time. */
 export const UndoSteps = Extension.create({
   name: 'undoSteps',
 

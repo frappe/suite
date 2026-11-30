@@ -23,7 +23,6 @@ import {
 import { writerSchema } from '@/apps/writer/schema'
 import { requireTestElement } from '@/platform/testing/dom'
 
-// Each block's tag, left margin with its priority, and line height, as the editor draws them
 function blockLayout(state: Uint8Array) {
   return [...openConverted(state).view.dom.children].map((element) => {
     const { style } = requireTestElement(element, HTMLElement)
@@ -32,7 +31,6 @@ function blockLayout(state: Uint8Array) {
   })
 }
 
-// Each block's alignment, as stored and as the editor draws it
 function alignments(state: Uint8Array) {
   const held = bodyOf(state).content.map((block: JSONContent) => block.attrs?.textAlign)
   const drawn = [...openConverted(state).view.dom.children].map(
@@ -909,7 +907,6 @@ describe('convertLegacy on old HTML spans', () => {
 })
 
 describe("convertLegacy on old Drive's highlight colours (R523)", () => {
-  // Old Drive's highlight picker, from its DocMenuAndInfoBar
   const OLD_HIGHLIGHTS = [
     ['yellow', '#fef9c3'],
     ['orange', '#ffedd5'],
@@ -993,7 +990,6 @@ describe('convertLegacy on nested spans resetting a style (R525)', () => {
 })
 
 describe("convertLegacy on old Drive's text colours", () => {
-  // Old Drive's font colour picker, from its DocMenuAndInfoBar
   const OLD_TEXT_COLOURS = [
     ['yellow', '#ca8a04'],
     ['orange', '#ea580c'],
@@ -1155,7 +1151,6 @@ describe('convertLegacy on highlight colours no one could see (R533)', () => {
 })
 
 describe("convertLegacy on old Drive's yellow at half alpha", () => {
-  // A see-through tone isn't the one old Drive's picker drew, so it goes by distance
   const HALF = 'rgba(254, 249, 195, 0.5)'
 
   it('keeps an HTML span background by distance, not as yellow', () => {
@@ -1455,7 +1450,6 @@ describe('convertLegacy on pasted HTML span colours, read as on the Yjs path', (
     expect(result.dropped).toEqual([])
   })
 
-  // The check splits the raw style on ';' with no quote handling (inventory.ts checkedStyle, isRebuilt)
   it('refuses an HTML span font family whose quotes hold a semicolon', () => {
     const html = '<p>a<span style="font-family: &quot;A;B&quot;; color: red">b</span></p>'
 
@@ -1465,7 +1459,6 @@ describe('convertLegacy on pasted HTML span colours, read as on the Yjs path', (
     })
   })
 
-  // jsdom's CSSOM read; the Chrome paste check is with the owner
   it('reads a pasted span font family whose quotes hold a semicolon as the editor does', () => {
     const html = '<p>a<span style="font-family: &quot;A;B&quot;; color: red">b</span></p>'
 
@@ -1494,7 +1487,6 @@ describe('convertLegacy on an HTML font family whose quote never closes', () => 
     return convertLegacy({ content: null, html, collab: 0, ycomments: null }, MAX_STATE)
   }
 
-  // Headless Chromium reads it as one family name to the end: no size (16px under 16px), a fallback face
   it('reads the declarations after it as never drawn, and the family as none', () => {
     const style = 'font-family: "; font-size: 12pt; color: var(--prose-color-blue)'
 
@@ -1753,8 +1745,6 @@ describe('convertLegacy on table cell styles', () => {
     })
   })
 
-  // frappe-ui's old table menu drew a width in the default border colour, #EDEDED; Writer's default
-  // border colour is outline-gray-2
   it.each([
     [{ borderWidth: '0px' }, 'border-width: 0px;'],
     [{ borderWidth: '1px' }, 'border-width: 1px;'],
@@ -2023,7 +2013,6 @@ describe("convertLegacy on old Drive's class sets", () => {
     return `<p>a<span class="${classes}">b</span></p>`
   }
 
-  // Each set as old Drive's DocEditor/TextEditor.vue wrote it
   const SETS: [string, (classes: string) => string, string][] = [
     ['listItem, 81496fa39:313', list, 'prose-list-item'],
     ['taskItem, d495bcef8:342', task, 'my-task-item'],

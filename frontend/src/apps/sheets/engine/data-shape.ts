@@ -1,7 +1,3 @@
-// Guesses a data block's shape for the chart and pivot dialogs: whether its
-// first row is a header, which columns hold numbers, and which column labels
-// the chart's X axis. Reads shown values (what readRange returns). Pure.
-
 import { displayNumber } from '../utils/format-number.js'
 
 type Row = unknown[]
@@ -11,15 +7,12 @@ export interface ColumnShape {
   isNumeric: boolean
 }
 
-// A column counts as numeric when at least this share of its sampled
-// non-empty cells reads as a number, so a stray text cell doesn't flip it.
 const NUMERIC_SHARE = 0.6
 const SAMPLE_ROWS = 20
 
 const _isEmpty = (v: unknown) => v === '' || v == null
 const _isNumber = (v: unknown) => !_isEmpty(v) && !isNaN(displayNumber(v))
 
-/** Which columns hold numbers, sampled from the rows from `bodyStart` on. */
 export function columnShapes(matrix: Row[], bodyStart: number): ColumnShape[] {
   const ncols = matrix[0]?.length || 0
   const end = Math.min(matrix.length, bodyStart + SAMPLE_ROWS)
@@ -38,13 +31,6 @@ export function columnShapes(matrix: Row[], bodyStart: number): ColumnShape[] {
   return shapes
 }
 
-/**
- * Whether the first row is a header. It is when it holds text and no numbers,
- * and some column turns from text in that row to numbers below it
- * (`Score` over 10, 20, 30). A first row with a number is data. When no
- * column holds numbers there is nothing to tell them apart, and a header is
- * the common case.
- */
 export function guessHasHeader(matrix: Row[]): boolean {
   if (matrix.length < 2) return false
   const first = matrix[0] || []
@@ -55,12 +41,6 @@ export function guessHasHeader(matrix: Row[]): boolean {
   return body.some((c) => c.isNumeric && !_isEmpty(first[c.idx]))
 }
 
-/**
- * The default chart encoding: the first text column labels the X axis and
- * the numeric columns are the series (at most `maxSeries`). With no text
- * column, the first column is X. With no numeric column, the first other
- * column is the one series.
- */
 export function guessEncoding(columns: ColumnShape[], maxSeries = 8) {
   const x = columns.find((c) => !c.isNumeric)?.idx ?? 0
   let y = columns

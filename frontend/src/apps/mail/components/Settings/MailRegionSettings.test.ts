@@ -40,7 +40,6 @@ vi.mock('@/api', async () => {
   }
 })
 vi.mock('frappe-ui', () => ({
-  // Declared props, so a mock reads its value however the page spells the binding
   Combobox: defineComponent({
     props: { modelValue: { type: String, default: '' } },
     emits: ['update:modelValue'],
@@ -96,7 +95,6 @@ function mount() {
   return root
 }
 
-/** The control of the row with this title. */
 function control<T extends HTMLElement>(root: HTMLElement, title: string, kind: new () => T) {
   const row = Array.from(root.querySelectorAll('label')).find((label) =>
     label.textContent.startsWith(title),

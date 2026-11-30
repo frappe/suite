@@ -35,11 +35,8 @@ import { TransportError } from '@/platform/transport'
 
 const { activeEditor } = useTextEditor()
 
-// Copy Handlers
-
 const isCopyTriggeredByButton = ref(false)
 
-// the source travels with the payload: a copy in one tab is pasted in another
 const getCopiedElementsJSON = (isCut = false) =>
   JSON.stringify({
     srcPresentation: presentationId.value,
@@ -67,8 +64,6 @@ const copyElements = (e, isCut = false) => {
 const handleCopy = (e) => {
   if (isCopyTriggeredByButton.value) return
 
-  // let native copy work in text fields (e.g. hex input in color picker,
-  // text editing) instead of hijacking it with element/slide JSON
   if (isInputElement(e.target)) return
 
   e.preventDefault()
@@ -107,13 +102,8 @@ const copyToClipboard = async (text) => {
   toast.success(__('Copied to clipboard'))
 }
 
-// Paste Handlers
-
 const handlePastedText = async (clipboardText, clipboardHTML = '') => {
   await resetFocus()
-  // a copied bullet block pasted onto the canvas has to arrive as a list,
-  // not as the plain lines its text/plain fallback holds. Clipboard markup
-  // is untrusted, so it is sanitized before measurement and persistence
   const listHTML = hasListMarkup(clipboardHTML) ? sanitizeSlideHTML(clipboardHTML) : null
   addTextElement(clipboardText, undefined, listHTML)
 }
@@ -131,7 +121,6 @@ const handlePastedJSON = async ({ srcPresentation, srcSlide, isCut, elements }) 
     focusElementId.value &&
     focusElementId.value != pastedArray[0].id
   ) {
-    // a body saved as a document is read the way the old view drew it
     let { content } = pastedArray[0]
     if (content && typeof content == 'object') {
       content = oldBodyHTML(content)
@@ -147,8 +136,6 @@ const handlePastedJSON = async ({ srcPresentation, srcSlide, isCut, elements }) 
   if (srcPresentation !== id) {
     if (cannotFetchPictures()) return
 
-    // if pasted elements are from a different presentation
-    // add file attachments correctly to current presentation + update docnames in json
     json = await adoptPictures(
       api.slides.media.adoptElements,
       { presentation: id, elements: pastedArray },
@@ -159,12 +146,10 @@ const handlePastedJSON = async ({ srcPresentation, srcSlide, isCut, elements }) 
     }
   }
 
-  // a foreign slide index means nothing here, and there is no original to displace from
   const sameSource = srcPresentation === id
   duplicateElements(null, json, sameSource ? srcSlide : null, sameSource && !isCut)
 }
 
-// a live presentation keeps working offline, but another presentation's pictures can't be copied in
 function cannotFetchPictures() {
   if (!isLive() || navigator.onLine) {
     return false
@@ -174,7 +159,6 @@ function cannotFetchPictures() {
   return true
 }
 
-// a refused adoption pastes nothing, and the server's message says why
 async function adoptPictures(mutation, input, id) {
   try {
     return await client.mutation(mutation, input, { context: contextFor(id) })
@@ -201,8 +185,6 @@ const handlePastedSlideJSON = async (slideJSON) => {
   if (slideJSON.parent != id) {
     if (cannotFetchPictures()) return
 
-    // if pasted slide is from a different presentation
-    // add file attachments correctly to current presentation + update docnames in json
     slideJSON = await adoptPictures(
       api.slides.media.adoptSlide,
       { parent: id, slide: slideJSON },
@@ -216,7 +198,6 @@ const handlePastedSlideJSON = async (slideJSON) => {
     }
   }
 
-  // Give each paste a fresh identity so repeated pastes don't share ids.
   slideJSON.clientId = randomId()
   slideJSON.elements = remapElementIds(keepOrigins(slideJSON.elements || []))
 
@@ -246,7 +227,6 @@ const handleClipboardJSON = async (clipboardJSON) => {
   const json = JSON.parse(clipboardJSON)
   if (json?.srcPresentation) return handlePastedJSON(json)
   if (json?.clientId) return handlePastedSlideJSON(json)
-  // a bare array is the pre-source payload: no origin known, so attach as if foreign
   if (Array.isArray(json)) return handlePastedJSON({ srcPresentation: null, elements: json })
 }
 
@@ -281,10 +261,8 @@ const handleClipboardTextHTML = (imgSrc) => {
 }
 
 const handlePaste = (e) => {
-  // do not override paste event if current element is input or content editable
   if (isInputElement()) return
 
-  // a paste would steal the selection from the crop session mid-interaction
   if (inCropMode.value) return
 
   if (inReadonlyMode.value) return

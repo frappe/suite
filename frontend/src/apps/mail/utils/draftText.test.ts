@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { writtenText } from './draftText'
 
-// A reply as the composer saves it: what was written, two blank lines, then the signature.
 const signature = '<p>Best,<br>Maya</p>'
 const saved = (written: string) =>
   `${written}<div><br></div><div><br></div><div class="frappe_mail_signature">${signature}</div>`

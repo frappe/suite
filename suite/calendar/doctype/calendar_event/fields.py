@@ -25,12 +25,10 @@ def _upper(value: Any) -> Any:
 
 
 def _blank_as_none(value: Any) -> Any:
-    # A stored event reports an unset privacy or free/busy status as "".
     return value or None
 
 
 def _rule(value: Any) -> Any:
-    # The stored event carries its rule as the JSON string the formatter emits.
     return loads_if_str(value) or None
 
 

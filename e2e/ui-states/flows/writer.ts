@@ -60,14 +60,6 @@ type Event =
 	| { type: "VIEW_COPY" }
 	| { type: "PHONE" };
 
-/**
- * A Writer document from `/d/:node`: the host's opening and refusals, the
- * editor's toolbar, inline menus and side panels, and what saving shows. In
- * the code this is `DocumentHost.vue`'s `loading`/`locked`/`error`/`refused`
- * chain, then `WriterSurface.vue`'s `hasLostReadAccess`/`hasFailedToOpen`/
- * `isLoading` chain over `useWriterCollab`'s `mode` ('opening' | 'readonly' |
- * 'unconverted' | 'live' | 'failed'), plus the `preview` union and `panel`.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "writer",
 	initial: "ready",
@@ -314,7 +306,6 @@ async function paste(page: Page, html: string): Promise<void> {
 	}, html);
 }
 
-/** Puts the caret at the end of the last paragraph. */
 async function caretAtEnd(page: Page): Promise<void> {
 	await editor(page).getByText("Questions go to the #beacon channel.").click();
 	await page.keyboard.press("End");

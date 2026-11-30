@@ -32,7 +32,6 @@ function thread(
 const FIRST = thread('first')
 const SECOND = thread('second')
 
-// The threads as this person sees them on this device, with one open or none
 function watchThreads(listed: DocumentThread[], readAt = ref<number | null>(1)) {
   const threads = shallowRef(listed)
   const open = ref<string | null>(null)

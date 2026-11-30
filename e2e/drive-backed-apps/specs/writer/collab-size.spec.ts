@@ -128,7 +128,6 @@ test.describe("Writer collaboration", () => {
 
 				proxy.liftLimit();
 
-				// The tab retries on its own backoff, up to half a minute
 				await expect(owner.page.locator('[data-save-state="clean"]')).toBeVisible({
 					timeout: 45_000,
 				});
@@ -141,7 +140,6 @@ test.describe("Writer collaboration", () => {
 	}
 
 	test("a document at the cap opens in under three seconds", async ({ owner, testApi }) => {
-		// The budget is set for the suite's own e2e runner; a GitHub-hosted one (a fork's pull request) is slower
 		test.skip(process.env.RUNNER_ENVIRONMENT === "github-hosted", "budget is for the suite's runner");
 		test.setTimeout(120_000);
 		const length = 4 * 2 ** 20 - 64 * 2 ** 10;
@@ -162,7 +160,6 @@ test.describe("Writer collaboration", () => {
 			.toContain(length);
 		const openMs = Date.now() - started;
 
-		// In the CI log on passing runs too, so a slow drift shows before the budget fails
 		console.log(`A document at the cap opened in ${openMs}ms`);
 		expect(openMs).toBeLessThan(3000);
 	});
@@ -198,7 +195,6 @@ test.describe("Writer collaboration", () => {
 		await expectSaved(owner.page);
 		expect(pieces.length).toBeGreaterThanOrEqual(3);
 		const log = await logId(testApi, node);
-		// The readable copy's pieces stay staged until the queued render check installs it
 		await expect
 			.poll(async () => (await logRowCounts(testApi, log)).stage, { timeout: 30_000 })
 			.toBe(0);
@@ -223,7 +219,6 @@ test.describe("Writer collaboration", () => {
 		await typeParagraph(owner.page, "Before the huge import");
 		await expectSaved(owner.page);
 
-		// One paragraph of 4.5 MiB of text, which zips to a few kilobytes
 		async function chooseImport() {
 			await documentMenuButton(owner.page).click();
 			await owner.page.getByRole("menuitem", { name: "Import DOCX" }).click();
@@ -248,7 +243,6 @@ test.describe("Writer collaboration", () => {
 		await typeParagraph(owner.page, "Delete me");
 		await expectSaved(owner.page);
 
-		// Held pulls keep the tab from learning the document is full before the paste reaches the server
 		let letPullsThrough = () => {};
 
 		const pullsHeld = new Promise<void>((release) => {
@@ -285,7 +279,6 @@ test.describe("Writer collaboration", () => {
 			.poll(async () => (await serverBlocks(testApi, node)).join(""))
 			.not.toContain("Delete me");
 		await expect(owner.page.getByText(banner)).toBeVisible();
-		// Checked at once, as typing that went in would also leave once its refusal rebuilds the tab
 		await owner.page.keyboard.type("Typed while full");
 		expect(await writerEditor(owner.page).innerText()).not.toContain("Typed while full");
 
@@ -321,7 +314,6 @@ test.describe("Writer collaboration", () => {
 		await expect
 			.poll(async () => (await serverBlocks(testApi, node)).join(""))
 			.not.toContain("Delete me");
-		// Pushes go out in order, so typing the tab had taken would be saved by now
 		expect((await serverBlocks(testApi, node)).join("")).not.toContain("typed while full");
 
 		await compactNow(testApi, node);
@@ -333,7 +325,6 @@ test.describe("Writer collaboration", () => {
 	});
 
 	test("a change the server finds too large stops saving and says to insert images as files", async ({ owner }) => {
-		// The paste guard keeps real changes under the cap, so the server's answer to a bigger one is played here
 		const tooLarge = {
 			status: 413,
 			contentType: "application/json",

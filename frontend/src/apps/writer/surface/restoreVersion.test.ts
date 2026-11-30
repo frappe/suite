@@ -21,7 +21,6 @@ import type { ConvertedVersion } from './versions'
 
 const schema = getSchema(writerSchema())
 
-// A room that runs the restore's edit and answers `result`
 function fakeRoom(result: RestoreResult) {
   return {
     doc: new Doc(),
@@ -39,7 +38,6 @@ function refuseConvert(): Promise<ConvertedVersion> {
   return Promise.resolve({ refused: null })
 }
 
-// An old version, which the server converts before it restores, whose stored HTML is out of date
 function oldVersion(collab = 0) {
   return encode({ schema: 'writer-document/1', content: 'AAA=', html: '<p>stale</p>', collab })
 }
@@ -59,7 +57,6 @@ function shown(doc: Doc) {
   return schema.nodeFromJSON(json).textContent
 }
 
-// A document of one paragraph, "hello world", whose text a thread on "world" holds
 function documentWithThread() {
   const paragraph = { type: 'paragraph', content: [{ type: 'text', text: 'hello world' }] }
   const doc = prosemirrorJSONToYDoc(schema, { type: 'doc', content: [paragraph] }, BODY_FIELD)
@@ -90,7 +87,6 @@ function encode(value: unknown) {
   return new TextEncoder().encode(JSON.stringify(value))
 }
 
-// The words an anchor covers in the document now
 function covered(doc: Doc, anchor: string) {
   const read = readAnchor(anchor)
   if (read.kind !== 'text') {
@@ -102,7 +98,6 @@ function covered(doc: Doc, anchor: string) {
   return fromPartial<XmlText>(from.type).toString().slice(from.index, to.index)
 }
 
-// A restore after "world" was deleted, in a room whose server holds what it is told to
 async function restoreLostWorld(result: RestoreResult, isSaved: boolean) {
   const { doc, threads } = documentWithThread()
   const bytes = await yjsVersion(doc)

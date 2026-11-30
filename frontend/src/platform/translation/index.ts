@@ -25,9 +25,7 @@ export function loadTranslations(): Promise<void> {
       setCatalog(messages ?? {})
       if (typeof window !== 'undefined') window.translatedMessages = messages ?? {}
     })
-    .catch(() => {
-      // Rendering source strings is the safe fallback when the catalog route is unavailable.
-    })
+    .catch(() => {})
   return loadPromise
 }
 
@@ -35,7 +33,6 @@ export const ready = loadTranslations()
 
 declare module 'vue' {
   interface ComponentCustomProperties {
-    /** Template translation helper that `translationPlugin` installs. */
     __: TranslationFunction
   }
 }

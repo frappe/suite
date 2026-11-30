@@ -50,9 +50,7 @@ export interface WriterEditorOptions {
   onAnchors: (anchors: unknown[]) => void
   scrollParent: () => HTMLElement | Window
   media: DocumentMedia | null
-  /** Opens Drive's file picker for "From Drive". Without it, the command is off. */
   pickDriveFile?: PickDriveFile
-  /** The `@` menu. Without it, `@` is plain text. */
   mentionMenu?: Component
 }
 

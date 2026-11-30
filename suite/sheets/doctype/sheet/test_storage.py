@@ -31,7 +31,6 @@ class EncodeDecodeRoundTrip(unittest.TestCase):
         self.assertEqual(decode_sheets_data(encode_sheets_data(original)), original)
 
     def test_large_payload_compresses_at_least_5x(self):
-        # Highly compressible: repeated cell values + format keys
         cells = {f"A{i}": "X" * 100 for i in range(2000)}
         original = json.dumps(cells)
         encoded = encode_sheets_data(original)
@@ -41,7 +40,6 @@ class EncodeDecodeRoundTrip(unittest.TestCase):
 
 class DecodeBackwardCompat(unittest.TestCase):
     def test_plain_json_passes_through(self):
-        # Pre-compression sheets: bare JSON should round-trip unchanged
         plain = '{"A1": "ok"}'
         self.assertEqual(decode_sheets_data(plain), plain)
 
@@ -52,12 +50,10 @@ class DecodeBackwardCompat(unittest.TestCase):
         self.assertEqual(decode_sheets_data(""), "{}")
 
     def test_non_envelope_dict_passes_through(self):
-        # A dict with a "data" key but no "_z" marker is not our envelope
         plain = '{"data": "looks like envelope but no marker"}'
         self.assertEqual(decode_sheets_data(plain), plain)
 
     def test_envelope_with_wrong_kind_passes_through(self):
-        # Future format mismatch — don't try to decode
         other = json.dumps({"_z": "brotli", "data": "abc"})
         self.assertEqual(decode_sheets_data(other), other)
 

@@ -47,8 +47,6 @@ from suite.drive._core.principals import Principals
 
 DOWNLOAD_TTL = timedelta(hours=24)
 BUILD_TIMEOUT_SECONDS = 60 * 60
-# A Preparing row older than this lost its job: a killed worker, or a fault
-# after the job's own error handling.
 STALLED_AFTER = timedelta(seconds=BUILD_TIMEOUT_SECONDS) + timedelta(minutes=15)
 MAX_PREPARING_DOWNLOADS = 3
 DOWNLOAD_FIELDS = (
@@ -66,7 +64,6 @@ DOWNLOAD_FIELDS = (
     "error",
     "creation",
 )
-# The kinds a person can select in a listing. A root is never a row.
 DOWNLOADABLE_KINDS = frozenset({"folder", "file", "document", "link"})
 
 MEMBERS_SQL = f"""
@@ -74,8 +71,6 @@ MEMBERS_SQL = f"""
     FROM `tabDrive Node` n
     WHERE n.name IN %(nodes)s AND n.state = 'Active'
 """
-# A folder's Active subtree, shallowest first, without the nodes inside a
-# document: those are the document's own media, and its export carries them.
 DESCENDANTS_SQL = f"""
     SELECT {node_core.NODE_FIELDS}
     FROM `tabDrive Node` n
@@ -83,17 +78,7 @@ DESCENDANTS_SQL = f"""
       AND n.state = 'Active'
       AND n.path LIKE %(prefix)s
       AND NOT EXISTS (
-          SELECT 1
-          FROM JSON_TABLE(
-              CASE WHEN COALESCE(n.path, '') = '' THEN '[]'
-                   ELSE CONCAT('[\"', REPLACE(TRIM(BOTH '/' FROM n.path), '/', '\",\"'), '\"]')
-              END,
-              '$[*]' COLUMNS (
-                  name VARCHAR(140) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci PATH '$'
-              )
-          ) AS ancestor_id
-          JOIN `tabDrive Node` document_ancestor ON document_ancestor.name = ancestor_id.name
-          WHERE document_ancestor.kind = 'document'
+          {{document_ancestor}}
       )
     ORDER BY CHAR_LENGTH(n.path), n.name
 """
@@ -176,7 +161,6 @@ def build(download: str, principals: Principals) -> None:
     and the notification together when the job returns.
     """
     row = frappe.db.get_value("Drive Download", download, DOWNLOAD_FIELDS, as_dict=True)
-    # A stalled row already answers Failed, so a job that starts late builds nothing.
     if not row or row.status != "Preparing" or is_stalled(row):
         return
     savepoint = f"drive_download_{uuid4().hex[:12]}"
@@ -330,7 +314,6 @@ def _reusable(principals: Principals, selection: str) -> frappe._dict | None:
     row = rows[0]
     if is_stalled(row):
         return None
-    # A ready zip whose member was unshared since would only be refused.
     if row.status == "Ready" and not _all_readable(principals, frappe.parse_json(row.members) or []):
         return None
     return row
@@ -392,7 +375,7 @@ def _members(principals: Principals, nodes: Sequence[str]) -> list[frappe._dict]
 
 def _descendants(principals: Principals, folder: frappe._dict) -> list[frappe._dict]:
     rows = frappe.db.sql(
-        DESCENDANTS_SQL,
+        DESCENDANTS_SQL.format(document_ancestor=node_core.document_ancestor_sql("n.path")),
         {"root": folder.root, "prefix": f"{folder.path or '/'}{folder.name}/%"},
         as_dict=True,
     )

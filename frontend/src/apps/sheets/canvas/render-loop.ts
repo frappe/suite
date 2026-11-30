@@ -1,12 +1,3 @@
-// Frame scheduling for the grid.
-//
-// scheduleRender() coalesces any number of requests into one paint on the
-// next animation frame. render() paints immediately. Listeners registered
-// with onRender() run after every paint, so DOM overlays (filter chevrons,
-// the fill-handle FAB, remote cursors) re-position against the new layout.
-//
-// What a paint draws is not this module's concern: the caller passes it in.
-
 export interface FrameScheduler {
   request(cb: () => void): number
   cancel(handle: number): void
@@ -18,13 +9,9 @@ export const browserFrames: FrameScheduler = {
 }
 
 export interface RenderLoop {
-  /** Paint now, then notify listeners. */
   render(): void
-  /** Paint once on the next frame, however often this is called before it. */
   scheduleRender(): void
-  /** Runs after every paint. Returns an unsubscribe function. */
   onRender(cb: () => void): () => void
-  /** Drops a pending frame; later calls still work. */
   cancel(): void
 }
 

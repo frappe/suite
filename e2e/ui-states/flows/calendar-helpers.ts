@@ -1,27 +1,11 @@
 import type { APIRequestContext } from "@playwright/test";
 import { callMethod } from "../../shared/frappe";
 
-/**
- * Seeds calendars and events on the demo site through the whitelisted methods
- * the Calendar app calls, for the `calendar` flow, and removes them again.
- */
-
-/** The zone the browser and the seeded events share: the runner's own. */
 export const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** Maya's one-off event on the Wednesday of the seed's week (`maya-focus` in `suite/composition/demo/agenda.py`). */
 const SEED_WEDNESDAY_EVENT = "Focus: launch checklist";
-/** Before Maya's first event that day, so all of them are still to come. */
 const PINNED_TIME = "08:30:00";
 
-/**
- * The calendar's "today", which the flow pins the browser's clock to: 8:30
- * on the Wednesday of the week the demo seed ran. The seed dates its events
- * by weeks from that one, so on this day the focus block overlaps the
- * standup, Launch check-in is tomorrow and the Collections retest is next
- * week, however long ago the site was seeded, and the screens stay the same
- * from one capture to the next.
- */
 export async function seedWednesday(api: APIRequestContext, account: string): Promise<Date> {
 	const [focus] = await callMethod<{ start: string }[]>(api, "suite.calendar.api.search_calendar_events_with_shared", {
 		account,
@@ -32,7 +16,6 @@ export async function seedWednesday(api: APIRequestContext, account: string): Pr
 	return new Date(`${focus.start.slice(0, 10)}T${PINNED_TIME}`);
 }
 
-/** The runner's calendar date `days` after `today`, as `YYYY-MM-DD`. */
 export function localDate(today: Date, days = 0): string {
 	const date = new Date(today);
 	date.setDate(date.getDate() + days);
@@ -59,7 +42,6 @@ export async function defaultCalendar(api: APIRequestContext, account: string): 
 	return found;
 }
 
-/** Creates a calendar and returns its bare id (the server answers `account|id`). */
 export async function createCalendar(api: APIRequestContext, account: string, name: string, color: string): Promise<string> {
 	const name_ = await callMethod<string>(api, "suite.calendar.api.create_calendar", { account, name, color });
 	return name_.split("|").pop() ?? name_;
@@ -69,7 +51,6 @@ export function setCalendarVisible(api: APIRequestContext, account: string, id: 
 	return callMethod(api, "suite.calendar.api.edit_calendar", { account, id, visible });
 }
 
-/** Deletes the account's calendars named `name`, if any are left. */
 export async function removeCalendarsNamed(api: APIRequestContext, account: string, name: string): Promise<void> {
 	for (const row of await calendars(api, account)) {
 		if (row.account === account && row._name === name) {
@@ -87,16 +68,13 @@ export interface Participant {
 
 export interface NewEvent {
 	title: string;
-	/** Local wall time, `YYYY-MM-DDTHH:mm:ss`. */
 	start: string;
 	duration?: string;
 	weekly?: boolean;
 	participants?: Participant[];
-	/** Whether the server delivers copies to the other participants. */
 	invite?: boolean;
 }
 
-/** Adds an event to the account's default calendar and returns its id. */
 export async function createEvent(api: APIRequestContext, account: string, organizer: string, event: NewEvent): Promise<string> {
 	const calendar = await defaultCalendar(api, account);
 	return callMethod(api, "suite.calendar.doctype.calendar_event.calendar_event.add_calendar_event", {
@@ -122,11 +100,6 @@ interface EventRow {
 	account: string;
 }
 
-/**
- * Deletes every event titled `title` in the account, a month either side of
- * `today`. Rows of a series are occurrences; the series is deleted through its
- * `master_id`, since the server refuses an occurrence's synthetic id.
- */
 export async function removeEventsTitled(api: APIRequestContext, account: string, title: string, today: Date): Promise<void> {
 	const rows = await callMethod<EventRow[]>(api, "suite.calendar.api.get_calendar_events_with_shared", {
 		account,

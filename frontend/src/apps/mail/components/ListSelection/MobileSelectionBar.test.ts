@@ -9,7 +9,6 @@ import MobileSelectionBar from './MobileSelectionBar.vue'
 vi.mock('frappe-ui', () => ({ usePortalTarget: () => undefined, toast: {} }))
 vi.mock('@/platform/feedback/AdaptiveDropdown.vue', () => ({ default: { render: () => null } }))
 
-// The bar over a phone's list while selecting, with the actions a list's own folder offers.
 const handlers = new Proxy({}, { get: () => () => {} })
 const mount = (folder: { drafts: boolean }) => {
   const app = createApp(MobileSelectionBar, {

@@ -9,7 +9,7 @@ from frappe.tests import UnitTestCase
 
 from suite.drive._core import times
 
-KOLKATA = ZoneInfo("Asia/Kolkata")  # +05:30, no DST: every expected value below is exact
+KOLKATA = ZoneInfo("Asia/Kolkata")
 
 
 class TestTimes(UnitTestCase):

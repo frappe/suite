@@ -42,7 +42,6 @@ import {
 import { presentationId } from '@/apps/slides/stores/presentation'
 import { translate as __, translate } from '@/platform/translation'
 
-/** Without its own button, a menu opens the dialog through `open`. */
 withDefaults(defineProps<{ trigger?: boolean }>(), { trigger: true })
 
 const showDialog = ref(false)

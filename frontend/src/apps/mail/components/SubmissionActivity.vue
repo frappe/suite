@@ -1,8 +1,6 @@
 <template>
   <ol class="flex flex-col">
     <li v-for="(entry, index) in entries" :key="entry.key" class="flex gap-3.5">
-      <!-- Dots take their colour from the text colour: filled for what happened, an
-			outline for what is still to come. -->
       <div class="flex w-3 shrink-0 flex-col items-center" :class="themeInkClass(entry.theme)">
         <span
           class="mt-1 h-2 w-2 shrink-0 rounded-full"
@@ -14,7 +12,6 @@
         />
       </div>
       <div class="flex min-w-0 flex-1 flex-col gap-1 pb-4">
-        <!-- The time leads on a phone and takes a right-hand lane on wider screens. -->
         <div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-3">
           <span
             v-if="entry.time"

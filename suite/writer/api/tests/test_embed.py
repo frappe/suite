@@ -94,8 +94,6 @@ class TestWriterEmbed(IntegrationTestCase):
         with storage_v2(), upload_request(content, filename):
             return embed.add(document)
 
-    # add
-
     def test_a_picture_added_to_a_linked_document_becomes_a_node_below_it(self):
         """§9.4: an embed is a media node under the document it is in. The
         answer is still the legacy `embed.get?id=` URL the editor writes into
@@ -173,8 +171,6 @@ class TestWriterEmbed(IntegrationTestCase):
         self.assertFalse(shown.headers.get("Content-Disposition", "").startswith("attachment"))
         self.assertEqual(shown.headers["X-Content-Type-Options"], "nosniff")
 
-        # An older embed can carry no stored type; the title still names one.
-        # Bytes Drive cannot recognise are stored that way.
         with storage_v2():
             untyped = drive.store_file(
                 self.document.name, f"{self.document.name} embed -photo.png", BytesIO(b"picture bytes")
@@ -193,8 +189,6 @@ class TestWriterEmbed(IntegrationTestCase):
         served = self.get(page)
         self.assertTrue(served.headers["Content-Disposition"].startswith("attachment"))
         self.assertEqual(served.headers["X-Content-Type-Options"], "nosniff")
-
-    # get
 
     def test_the_owner_reads_the_picture_back(self):
         """The bytes come back under the picture's own type, which is what an

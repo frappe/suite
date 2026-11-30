@@ -1,4 +1,3 @@
-<!-- Home's area icon: a house, with its door as the accent. -->
 <template>
   <DuotoneIcon>
     <path

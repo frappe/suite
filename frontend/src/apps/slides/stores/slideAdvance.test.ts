@@ -16,7 +16,6 @@ const { scheduleAdvance, cancelAdvance, performNextStep, playStep } = await impo
 
 const slideQueryOfLastReplace = () => replace.mock.lastCall?.[0]
 
-// the media state a test drives by hand; a real element's is read-only
 type FakeVideo = Omit<HTMLVideoElement, 'paused' | 'ended' | 'error'> & {
   paused: boolean
   ended: boolean
@@ -34,7 +33,6 @@ const addVideo = ({
   loop?: boolean
   currentTime?: number
   playable?: boolean
-  // the editor's canvas behind the show draws the slide's videos too
   isInEditor?: boolean
 }) => {
   const video = document.createElement('video')
@@ -64,7 +62,6 @@ const addVideo = ({
   return fromAny<FakeVideo, HTMLVideoElement>(video)
 }
 
-// a browser that morphs: the update runs at once and the morph is done when it ends
 function allowMorph() {
   const done = Promise.resolve()
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
@@ -390,7 +387,6 @@ describe('a slide that advances on its own', () => {
     })
     scheduleAdvance()
 
-    // the fade takes half the move
     vi.advanceTimersByTime(3499)
     await nextTick()
     expect(replace).not.toHaveBeenCalled()

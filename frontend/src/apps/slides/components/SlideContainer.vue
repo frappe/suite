@@ -1,6 +1,4 @@
 <template>
-  <!-- the slide's containing block, clipped so OverflowContentOverlay's mask stays on the canvas;
-	     clip, not hidden: a hidden box still scrolls when a caret lands past its edge -->
   <div ref="slideContainer" class="relative flex size-full overflow-clip" @dragenter="showOverlay">
     <div
       ref="slideRef"
@@ -144,7 +142,6 @@ import { getMinTableWidth } from '@/apps/slides/utils/tableWidths'
 import { translate } from '@/platform/translation'
 
 const props = defineProps({
-  // scale the slide to fit the container, centered, with pan and zoom off (the phone layout)
   fit: { type: Boolean, default: false },
 })
 
@@ -188,18 +185,13 @@ const { activeGuides, snapForDrag, snapForResize } = useSnapping(
   hasOngoingInteraction,
 )
 
-// Elements are stored in a fixed 960x540 coordinate space, so the slide keeps
-// that authored size and is only scaled for display — shrinking the authored
-// width instead would shift every existing element.
 const SLIDE_WIDTH = 960
 const SLIDE_HEIGHT = 540
 const MAX_EDIT_SCALE = 900 / SLIDE_WIDTH
 
 const FIT_MARGIN = 16
-// the editor also keeps clear of the floating toolbar below the slide
 const EDIT_MARGIN_X = 32
 const EDIT_MARGIN_Y = 80
-// the panels float over the canvas; keep in sync with NavigationPanel (w-56) and PropertiesPanel (w-72)
 const NAVIGATION_PANEL_WIDTH = 224
 const PROPERTIES_PANEL_WIDTH = 288
 
@@ -209,7 +201,6 @@ useResizeObserver(slideContainerRef, ([entry]) => {
   containerSize.value = { width: entry.contentRect.width, height: entry.contentRect.height }
 })
 
-// the part of the canvas the panels leave visible
 const visibleArea = computed(() => {
   const { width, height } = containerSize.value
   if (props.fit) return { left: 0, width, height }
@@ -228,7 +219,6 @@ const scaleToFit = (marginX, marginY) => {
 }
 
 const fitScale = computed(() => scaleToFit(FIT_MARGIN, FIT_MARGIN))
-// the editor fits the slide to the visible area, never past its usual 900px
 const editScale = computed(() => Math.min(scaleToFit(EDIT_MARGIN_X, EDIT_MARGIN_Y), MAX_EDIT_SCALE))
 
 const {
@@ -238,8 +228,6 @@ const {
   transformOrigin: pannedTransformOrigin,
 } = usePanAndZoom(slideContainerRef, slideRef, editScale)
 
-// `fit` alone decides pan and zoom; nothing else writes `allowPanAndZoom`, so
-// fit mode cannot be zoomed out of its centred layout.
 watch(
   () => props.fit,
   (fit) => {
@@ -253,7 +241,6 @@ const transform = computed(() =>
 )
 const transformOrigin = computed(() => (props.fit ? '0 0' : pannedTransformOrigin.value))
 
-// centred in the visible area at the scale the slide rests at
 const slidePosition = computed(() => {
   const scale = props.fit ? fitScale.value : baseScale.value
   const { left, width, height } = visibleArea.value
@@ -354,7 +341,6 @@ const triggerDrag = (e, id) => {
   const isMultiSelect = activeElementIds.value.length > 1
   const isNotInSelection = id && !activeElementIds.value.includes(id)
 
-  // prevent drag if multiple are selected and id isn't in the selection
   if (isMultiSelect && isNotInSelection) return
 
   if (notEditable || isMultiSelect) {
@@ -365,13 +351,9 @@ const triggerDrag = (e, id) => {
       activeElementIds.value = [id]
       focusElementId.value = null
 
-      // the selection watcher will crop async — too late for the drag
-      // anchor below, so fit the bounds to this element now
       cropSelectionToFitContent([id])
     }
 
-    // anchor synchronously: the drag math must never depend on watcher
-    // flush order or on a previous gesture's state
     dragStartBounds = {
       left: selectionBounds.left,
       top: selectionBounds.top,
@@ -388,7 +370,6 @@ const watchForDragIntent = (downEvent, id) => {
   }
 
   const detectDrag = (moveEvent) => {
-    // button already released (e.g. mouseup outside the window)
     if (!moveEvent.buttons) return cancelDragIntent()
 
     const dx = moveEvent.clientX - downEvent.clientX
@@ -397,8 +378,6 @@ const watchForDragIntent = (downEvent, id) => {
 
     cancelDragIntent()
 
-    // pass the original mousedown event so the drag measures
-    // from the press position and no movement is lost
     triggerDrag(downEvent, id)
   }
 
@@ -414,8 +393,6 @@ const duplicateAndDrag = (e, id) => {
   })
 }
 
-// the multi-selection box covers its whole bounding rect, so an unselected
-// element inside it never receives the press
 const findElementUnderPointer = (e) => {
   if (!e.target?.matches?.('[data-selection-box]')) return null
 
@@ -438,16 +415,12 @@ const handleMouseDown = (e, element) => {
 
   dragOccurred.value = false
 
-  // alt-drag duplicates the whole selection, so it ignores what is under the pointer
   if (e.altKey) return duplicateAndDrag(e, element?.id)
 
   const id = element?.id ?? findElementUnderPointer(e)
 
-  // start dragging once the pointer moves past a small threshold
   watchForDragIntent(e, id)
 
-  // if mouseup happens before the threshold is crossed
-  // then consider it a selection instead of dragging
   window.addEventListener('mouseup', () => handleMouseUp(e, id), { once: true })
 }
 
@@ -468,10 +441,6 @@ useResizeObserver(activeDiv, (entries) => {
   const entry = entries[0]
   const { width, height } = entry.contentRect
 
-  // fires on any size change: resize gestures, and property updates like
-  // font size / line height / letter spacing. every element type is
-  // layout-anchored — left/top derive from element state, so no
-  // forced-layout read is needed
   updateSelectionBounds({
     width: width,
     height: height,
@@ -480,7 +449,6 @@ useResizeObserver(activeDiv, (entries) => {
   })
 })
 
-// selection bounds at drag start — captured synchronously in triggerDrag
 let dragStartBounds = null
 
 const snapRotatedPosition = (target, rotation) => {
@@ -509,7 +477,6 @@ const handlePositionChange = (total) => {
   updateSelectionBounds({ left: desired.left, top: desired.top })
 }
 
-// the element's box + type when the resize began, captured synchronously like dragStartBounds
 let resizeStartBounds = null
 
 const startElementResize = (e, resizer) => {
@@ -522,8 +489,6 @@ const startElementResize = (e, resizer) => {
     height: selectionBounds.height,
     rotation: activeElement.value?.rotation || 0,
     type: activeElement.value?.type,
-    // a table's columns have minimums of their own, which the static size map
-    // has no way to express
     minWidth: Math.max(
       getMinSizeForElement(activeElement.value?.type).width,
       getMinTableWidth(activeElement.value?.content),
@@ -552,9 +517,6 @@ const resizeBox = (cursorMovement) => {
   if (!box) return
 
   const axes = isAspectLocked(resizeStartBounds.type) ? ['x'] : ['x', 'y']
-  // resize runs in the element's rotated local frame; the snap engine works on
-  // screen-axis-aligned boxes, so snapping a rotated resize isn't supported yet.
-  // snapping moves one edge, which would break a modifier-constrained resize
   const skipSnap = resizeStartBounds.rotation || keepAspect || fromCenter
   const snappedBox = skipSnap ? box : snapForResize(box, { axes })
   setOffsetFromBox(snappedBox)
@@ -564,7 +526,6 @@ const PORT_SNAP_RADIUS = 14
 
 const boxFor = (bound) => bound && getTargetBox(bound.elementId)
 
-// ⌘ keeps the end free; the other end's target is out, both ends on it would collapse the line
 const bindDraggedEnd = (line, end, cursor) => {
   const other = line.connector[end === 'start' ? 'end' : 'start']
   const target = isMetaHeld.value ? null : getBindableAt(cursor, [line.id, other?.elementId])
@@ -598,7 +559,6 @@ const routeDraggedEnd = (box, cursorMovement) => {
   )
 }
 
-// an elbow end moves as a point and the path re-routes around it
 const resizeElbowEnd = (cursorMovement) => {
   const line = activeElement.value
   const end = draggedEnd()
@@ -678,7 +638,6 @@ const updateSlideBounds = () => {
 }
 
 const handleSlideTransform = () => {
-  // wait for the new transform to render before updating dimensions
   nextTick(() => {
     updateSlideBounds()
   })
@@ -699,7 +658,6 @@ watch(
   },
 )
 
-// a panel opening or closing moves the slide without changing its transform
 watch(slidePosition, handleSlideTransform)
 
 watch(
@@ -767,8 +725,6 @@ const applyInteractionOffsets = () => {
 watch(
   () => hasOngoingInteraction.value,
   (newVal, oldVal) => {
-    // a gesture torn down before it commits leaves its offsets and its
-    // auto-to-fixed mark behind, and the next commit would record them as its own
     if (!oldVal && newVal) resetInteractionOffset()
     if (oldVal && !newVal) applyInteractionOffsets()
     emit('update:hasOngoingInteraction', newVal)

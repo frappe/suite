@@ -43,7 +43,6 @@ class TestEditedSignatureReachesLinkedIdentities(IntegrationTestCase):
         ensure_user(EMAIL)
         self.signature = saved_signature(EMAIL, OLD, ["acc|a"])
         frappe.set_user(EMAIL)
-        # b holds the same words as a but was never given this signature
         self.identities = [
             {"id": "a", "name": "Maya Chen", "replyTo": None, "bcc": None, "htmlSignature": OLD},
             {"id": "b", "name": "Maya at Sales", "replyTo": None, "bcc": None, "htmlSignature": OLD},

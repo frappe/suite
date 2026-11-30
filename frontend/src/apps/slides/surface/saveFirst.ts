@@ -1,14 +1,12 @@
 import type { CollabRoom, RoomStatus } from '@/platform/collab'
 import { translate as __ } from '@/platform/translation'
 
-// Copied from Writer's saveFirst, so a named version holds only saved edits; the longest a person waits
 const HOLD_UP_MS = 10_000
 
 type SavingRoom = Pick<CollabRoom, 'flush' | 'onChange'> & {
   readonly status: Pick<RoomStatus, 'saveState' | 'blockReason' | 'pauseReason'>
 }
 
-// Resolves whether every edit on this device was saved before the wait ran out
 function whenSaved(room: SavingRoom, waitMs: number) {
   return new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => finish(false), waitMs)
@@ -48,7 +46,6 @@ function notSavedReason(room: SavingRoom) {
   return __('No version was taken: your changes are still saving. Try again in a moment.')
 }
 
-/** Saves this tab's edits and waits for Saved; throws why when it can't. */
 export async function saveFirst(room: SavingRoom, waitMs = HOLD_UP_MS): Promise<void> {
   void room.flush()
   if (!(await whenSaved(room, waitMs))) {

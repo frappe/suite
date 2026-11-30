@@ -7,8 +7,6 @@ import { translate } from '@/platform/translation'
 
 import SendMail from './SendMail.vue'
 
-// The desktop composer window, mounted whole — window, editor, toolbar, recipient fields — against a
-// small Frappe that answers each call as the test tells it to.
 const server = vi.hoisted<{
   asked: string[]
   answer: (method: string) => Promise<Response> | Response
@@ -24,8 +22,6 @@ vi.hoisted(() => {
 const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-// The real frappe-ui pieces the composer is built from (tests otherwise get the recorder's
-// stand-ins). Its dialogs stay shut, so they render nothing; its toasts are recorded.
 const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
 vi.mock('frappe-ui', async () => {
   const { defineComponent } = await import('vue')
@@ -45,18 +41,14 @@ vi.mock('frappe-ui', async () => {
     toast: { ...toasts, dismiss: vi.fn(), warning: vi.fn(), info: vi.fn() },
   }
 })
-// The contact picker and Send later open over the composer, and neither is under test.
 const { none } = vi.hoisted(() => ({ none: () => ({ default: { render: () => null } }) }))
 vi.mock('@/apps/mail/components/Modals/ContactsModal.vue', none)
 vi.mock('@/apps/mail/components/Modals/ScheduleSendModal.vue', none)
-// Drive's own file picker, which opens over the composer in a dialog of its own: the test picks for
-// the user.
 const pickFiles = vi.hoisted(() => vi.fn())
 vi.mock('@/apps/drive', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/apps/drive')>()),
   useDriveDialogs: () => ({ pickFiles }),
 }))
-// The suite router, which the mail composables import; the composer gets its own.
 vi.mock('@/apps/mail/router', () => ({ default: {} }))
 vi.mock('@/apps/mail/utils/accountScope', async () => {
   const { computed } = await import('vue')
@@ -69,8 +61,6 @@ vi.mock('@/apps/mail/utils/accountScope', async () => {
   return { injectAccountScope: scope, provideAccountScope: scope }
 })
 
-// jsdom lays nothing out; the suggestion list scrolls its highlighted row into view, and the
-// editor its caret.
 Element.prototype.scrollIntoView = () => {}
 Range.prototype.getClientRects = () => fromPartial<DOMRectList>({ length: 0, item: () => null })
 Range.prototype.getBoundingClientRect = () => new DOMRect()
@@ -88,7 +78,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** The composer window open on a saved draft to Dana. */
 async function openComposer() {
   const show = ref(true)
   const router = createRouter({
@@ -131,7 +120,6 @@ const type = async (field: HTMLInputElement, text: string) => {
 
 describe('typing a recipient', () => {
   const toField = () => document.querySelector<HTMLInputElement>('[data-recipient-input] input')!
-  // A chip's name, without its avatar's initials.
   const chips = () =>
     [...document.querySelectorAll('[data-recipient-input] button .truncate')].map((name) =>
       name.textContent?.trim(),
@@ -181,7 +169,6 @@ describe('the Attach menu', () => {
     menuItem(item)!.click()
     await nextTick()
   }
-  // The browser shows its file chooser when a file input is clicked: each one clicked, in order.
   const watchFileChooser = () => {
     const clicked: HTMLInputElement[] = []
     const record = (event: Event) => {
@@ -231,10 +218,6 @@ describe('the Attach menu', () => {
   })
 })
 
-// Going while a save is out, with the composer still open: Mail's own window when the reader leaves
-// Mail, and a thread's reply when they move to another thread. Both stay as quiet as they always
-// were: the save that was out lands, and nothing more is saved or said. (Only the window over
-// another app's page closes as it goes; see useMailCompose.test.ts.)
 describe('leaving with the composer open while a save is out', () => {
   const saved = () =>
     reply({
@@ -252,7 +235,6 @@ describe('leaving with the composer open while a save is out', () => {
   const refused = () => reply({ exc_type: 'ValidationError', _server_messages: '[]' }, 417)
   const saves = () => server.asked.filter((method) => method === 'update_draft_mail')
 
-  /** Mail's own window, or a reply in a thread, open on a saved draft to Dana. */
   async function openOwn(where: 'window' | 'thread') {
     const router = createRouter({
       history: createMemoryHistory(),
@@ -310,7 +292,6 @@ describe('leaving with the composer open while a save is out', () => {
         return answer()
       }
       await type(subject, 'Brief, v2')
-      // The autosave goes out, and the server takes its time.
       await vi.advanceTimersByTimeAsync(2_000)
       expect(saves()).toHaveLength(1)
       await type(subject, 'Brief, v3')
@@ -320,7 +301,6 @@ describe('leaving with the composer open while a save is out', () => {
       await vi.advanceTimersByTimeAsync(2_000)
       expect(saves()).toHaveLength(1)
 
-      // Neither the Close's "Draft saved" nor its "Draft not saved" with Reopen.
       const said = [...toasts.success.mock.calls, ...toasts.error.mock.calls].map(
         ([message]) => message,
       )
@@ -330,7 +310,6 @@ describe('leaving with the composer open while a save is out', () => {
   )
 })
 
-// A reply in a thread, sent while the server takes its time over it.
 describe('sending a reply in a thread', () => {
   const answered = (error: string | null) =>
     reply({
@@ -346,11 +325,9 @@ describe('sending a reply in a thread', () => {
       },
     })
 
-  /** The reply open in a thread, its body focused, and Send pressed: the answer waits on `answer`. */
   async function sendHeld() {
     let answer!: (response: Response) => void
     const held = new Promise<Response>((resolve) => (answer = resolve))
-    // Answered in the end either way, so no send is left out for the next test's to queue behind.
     onTestFinished(() => answer(answered(null)))
     server.answer = (method) => (method === 'update_draft_mail' ? held : reply({ message: [] }))
     const router = createRouter({
@@ -385,7 +362,6 @@ describe('sending a reply in a thread', () => {
       expect(editable).not.toBeNull()
       return editable!
     })
-    // Where a reply opens (see ComposeMailEditor), and where Send is pressed from.
     await vi.waitFor(() => expect(document.activeElement).toBe(body))
     body.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, metaKey: true, bubbles: true }),
@@ -393,7 +369,6 @@ describe('sending a reply in a thread', () => {
     await vi.waitFor(() => expect(server.asked).toContain('update_draft_mail'))
     return { body, answer }
   }
-  // What the thread around the composer hears of a key: its shortcuts listen on the window.
   const heardByThePage = () => {
     const heard: string[] = []
     const listen = (e: KeyboardEvent) => heard.push(e.key)

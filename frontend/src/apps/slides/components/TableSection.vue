@@ -88,7 +88,6 @@ const setHeaderMode = (value) =>
     column: value === 'column' || value === 'both',
   })
 
-// the switch handles its own clicks; the rest of the row forwards to it
 const toggleFromRow = (e, toggle) => {
   if (!e.target.closest('button')) toggle()
 }

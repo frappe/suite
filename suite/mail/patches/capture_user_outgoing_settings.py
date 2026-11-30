@@ -14,7 +14,6 @@ def execute() -> None:
     """
 
     if not frappe.db.table_exists("User Settings"):
-        # Site never had the mail schema — nothing to capture.
         return
 
     if not frappe.db.has_column("User Settings", "default_outgoing_email"):

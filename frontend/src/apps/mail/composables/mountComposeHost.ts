@@ -7,17 +7,11 @@ import { userStore } from '@/apps/mail/stores/user'
 import type { MailRecipient } from '@/apps/mail/types'
 import { useComposeMail } from '@/apps/mail/utils/composables'
 
-/** Mail's composer on another app's page, as `useMailCompose` (the package root) mounts it. */
 export interface MountedComposeHost {
-  /**
-   * Opens the composer addressed to `to`, less every address that is the reader's own in Mail (see
-   * ComposeHost for where it opens).
-   */
   compose(to: readonly MailRecipient[]): Promise<void>
   unmount(): void
 }
 
-/** Every address that is the reader's in Mail: each account's own, and each of its identities. */
 async function ownAddresses(): Promise<Set<string>> {
   const accounts = userStore().userResource.data?.accounts ?? []
   const identities = await Promise.all(
@@ -35,11 +29,6 @@ async function ownAddresses(): Promise<Set<string>> {
   )
 }
 
-/**
- * Mounts Mail's `ComposeHost` in `context`, the calling app's, so its router, stores and providers
- * apply, inside `MailScope` for what Mail's layout gives it at home: the `$user` resource, and an
- * overlay layer that carries Mail's styles for the window to teleport into.
- */
 export function mountComposeHost(context: AppContext): MountedComposeHost {
   const container = document.createElement('div')
   const vnode = h(
@@ -54,12 +43,8 @@ export function mountComposeHost(context: AppContext): MountedComposeHost {
   const { requestCompose } = useComposeMail()
   return {
     async compose(to) {
-      // Mail may not have been opened this session: its user, and with it the active account,
-      // loads now.
       if (!store.userResource.data) await store.loadUser()
       const own = await ownAddresses()
-      // The page may have gone while that loaded: a request left now would open the window the
-      // next time Mail does.
       if (unmounted) return
       requestCompose({ to: to.filter(({ email }) => !own.has(email.toLowerCase())) })
     },

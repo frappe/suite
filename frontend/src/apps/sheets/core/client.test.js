@@ -11,8 +11,6 @@ import { createWorkerHost } from './worker.js'
 const require = createRequire(import.meta.url)
 initSync({ module: fs.readFileSync(require.resolve('@ironcalc/wasm/wasm_bg.wasm')) })
 
-// Stands in for a Worker: messages reach the real host asynchronously and
-// the reply comes back on a later task, as they would across threads.
 function fakePort() {
   const host = createWorkerHost()
   const port = {
@@ -60,7 +58,6 @@ describe('client — init and reads', () => {
     const wb = await createWorkbookClient({ port })
     wb.dispatch(setInput('Sheet1', 1, 1, 'x'))
     await Promise.resolve()
-    // The first apply is now in flight; this one waits in the queue.
     wb.dispatch(cmd(CommandTypes.addSheet, { name: 'New' }))
     const read = wb.readViewport({ sheet: 'New', r1: 1, c1: 1, r2: 1, c2: 1 })
     await expect(read).resolves.toEqual({ values: [['']] })
@@ -124,7 +121,7 @@ describe('client — dispatch', () => {
   it('keeps one apply in flight and batches what arrives meanwhile', async () => {
     const wb = await createWorkbookClient({ port })
     wb.dispatch(setInput('Sheet1', 1, 1, '1'))
-    await Promise.resolve() // let the first apply leave
+    await Promise.resolve()
     wb.dispatch(setInput('Sheet1', 2, 1, '2'))
     wb.dispatch(setInput('Sheet1', 3, 1, '3'))
     await wb.idle()
@@ -153,8 +150,6 @@ describe('client — dispatch', () => {
   })
 })
 
-// Wires a real DisplayCache the way the page will: echo in, clear on
-// every version bump, refill with readViewport.
 async function connected() {
   const cache = createDisplayCache()
   const wb = await createWorkbookClient({ port, echo: cache })
@@ -179,7 +174,6 @@ describe('client — optimistic echo', () => {
     expect(cache.get('Sheet1', 1, 1)).toEqual({ display: '=1+1', input: '=1+1', provisional: true })
 
     await wb.idle()
-    // Applied: the typed text stays painted (no blank) until the refill.
     expect(cache.get('Sheet1', 1, 1)).toEqual({ display: '=1+1', input: '=1+1' })
     await refill(1, 1, 1, 1)
     expect(cache.get('Sheet1', 1, 1)).toEqual({ display: '2' })
@@ -188,10 +182,10 @@ describe('client — optimistic echo', () => {
   it('keeps text typed during an in-flight apply across its version bump', async () => {
     const { wb, cache } = await connected()
     wb.dispatch(setInput('Sheet1', 1, 1, 'first'))
-    await Promise.resolve() // first apply leaves
+    await Promise.resolve()
     wb.dispatch(setInput('Sheet1', 2, 1, 'second'))
 
-    await new Promise((resolve) => wb.onVersion(resolve)) // first apply's bump
+    await new Promise((resolve) => wb.onVersion(resolve))
     expect(cache.get('Sheet1', 2, 1)).toEqual({
       display: 'second',
       input: 'second',
@@ -254,8 +248,8 @@ describe('client — restore', () => {
     const restored = wb.restore(bytes)
     wb.dispatch(setInput('Sheet1', 2, 1, 'after'))
     await restored
-    expect(await inputAt(wb, 1, 1)).toBe('saved') // 'changed' went first, then was replaced
-    expect(await inputAt(wb, 2, 1)).toBe('after') // dispatched later, applied on top
+    expect(await inputAt(wb, 1, 1)).toBe('saved')
+    expect(await inputAt(wb, 2, 1)).toBe('after')
   })
 
   it('keeps versions increasing, so cached values are dropped', async () => {
@@ -274,7 +268,7 @@ describe('client — restore', () => {
     wb.dispatch(setInput('Sheet1', 1, 1, 'before'))
     const snap = wb.snapshot()
     wb.dispatch(setInput('Sheet1', 2, 1, 'after'))
-    await wb.restore(snap) // takes the promise; it settles first
+    await wb.restore(snap)
     expect(await inputAt(wb, 1, 1)).toBe('before')
     expect(await inputAt(wb, 2, 1)).toBe('')
   })
@@ -289,7 +283,6 @@ describe('client — restore', () => {
     await wb.restore(a)
     expect(wb.snapshot()).not.toBe(b)
     await wb.idle()
-    // Bytes are copied to the worker, so one snapshot restores twice.
     await wb.restore(b)
     await wb.restore(b)
     expect(await inputAt(wb, 1, 1)).toBe('x')

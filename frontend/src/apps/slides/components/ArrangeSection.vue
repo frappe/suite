@@ -59,7 +59,6 @@ const alignVerticalOptions = [
   { value: 'bottom', label: 'Align bottom', icon: AlignBottom },
 ]
 
-// mirroring a line only swaps its heads around; nothing else is visible
 const isOnlyLines = computed(() => activeElements.value.every((el) => el.shapeType === 'line'))
 
 const flipOptions = [

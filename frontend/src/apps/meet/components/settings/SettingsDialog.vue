@@ -1,8 +1,3 @@
-<!--
-  The in-call and preview Settings dialog: Controls for a host, then Meet's
-  settings tabs. Meet has no group in the Suite Settings dialog, so this is
-  the only place these tabs live.
--->
 <template>
   <SettingsDialog v-model:open="open" v-model:tab="activeTab" size="5xl" :keyboard-shortcut="false">
     <template #title>{{ __('Meeting settings') }}</template>
@@ -66,7 +61,6 @@ import MeetingAccessSettingsTab from './MeetingAccessSettingsTab.vue'
 type MeetTabId = (typeof meetSettings.tabs)[number]['id']
 
 const CONTROLS_TAB = 'meeting-access'
-// The media tabs report a device switch, so the call can apply it.
 const DEVICE_TABS: readonly MeetTabId[] = ['meet.devices', 'meet.audio', 'meet.video']
 
 const props = defineProps<{
@@ -74,7 +68,6 @@ const props = defineProps<{
   isPreview?: boolean
 }>()
 
-// What DeviceSettingsTab emits when the person picks a device.
 type DeviceChange = { type: string; deviceId: string }
 
 const emit = defineEmits<{
@@ -90,13 +83,10 @@ const canManageMeeting = computed(
   () => !props.isPreview && Boolean(props.meetingId) && (isHost.value || isCohost.value),
 )
 
-// Layout arranges the call grid, so the preview has no use for it.
 const tabs = computed(() =>
   meetSettings.tabs.filter((tab) => !(props.isPreview && tab.id === 'meet.layout')),
 )
 
-// The same loading and error states as the Suite Settings tab bodies. Meet
-// may not import the shell, so they are drawn here.
 const Loading = defineComponent({
   name: 'MeetSettingsTabLoading',
   setup: () => () =>
@@ -137,7 +127,6 @@ const bodies = new Map<MeetTabId, Component>(
   ]),
 )
 
-// The props a tab body takes. Only the video tab and the device tabs take any.
 type TabBodyProps = {
   isVisible?: boolean
   onDeviceChanged?: (event: DeviceChange) => void

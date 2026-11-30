@@ -18,6 +18,7 @@ from suite.drive._core.roots import (
     validate_root_pair,
 )
 from suite.drive.tests.fixtures import ensure_rootless_user, skip_if_shared_root_exists
+from suite.tests.utils import begin_test_write
 
 
 class TestRootCreationContract(UnitTestCase):
@@ -482,8 +483,6 @@ class TestRootLifecycle(IntegrationTestCase):
             ORDER BY u.name
             LIMIT 1
             """,
-            # setUp inserts `self.user` without committing, and the race runs on
-            # fresh connections that cannot see it.
             (self.user,),
             pluck=True,
         )
@@ -498,8 +497,6 @@ class TestRootLifecycle(IntegrationTestCase):
     def _assert_concurrent_root(self, *, kind: str, user: str | None):
         """Two committed requests overlap; the identity-row lock admits exactly one."""
         site = frappe.local.site
-        # The test runner keeps a connection-wide transaction across methods. No fixture
-        # writes belong to this test, so end it before the two independent requests race.
         frappe.db.rollback()
         marker = f"Concurrent root {uuid4().hex}"
         barrier = Barrier(2)
@@ -510,6 +507,7 @@ class TestRootLifecycle(IntegrationTestCase):
             frappe.set_user("Administrator")
             try:
                 barrier.wait(timeout=10)
+                begin_test_write()
                 try:
                     created = create_root(kind=kind, title=marker, user=user)
                     frappe.db.commit()

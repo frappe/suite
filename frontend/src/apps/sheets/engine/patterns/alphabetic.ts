@@ -1,11 +1,3 @@
-// Alphabetic letter-sequence detector.
-//
-// Single or multi-letter "columns" like spreadsheet column labels:
-//   A, B, C, …, Z, AA, AB, …, AZ, BA, …
-//
-// Treated as a base-26 integer (A=1) so wrap-around past Z works.  Step >1
-// supported ("A, C" → "E").  Case preserved per source.
-
 import type { Detector } from './types.js'
 
 function _alphaIndex(s: string): number | null {
@@ -13,14 +5,13 @@ function _alphaIndex(s: string): number | null {
   let n = 0
   const upper = s.toUpperCase()
   for (let i = 0; i < upper.length; i++) {
-    const code = upper.charCodeAt(i) - 64 // 'A' → 1
+    const code = upper.charCodeAt(i) - 64
     n = n * 26 + code
   }
   return n
 }
 
 function _indexToAlpha(n: number): string {
-  // Inverse of _alphaIndex — spreadsheet-style A=1 base-26 (no zero).
   if (n <= 0) return ''
   let s = ''
   while (n > 0) {
@@ -34,7 +25,7 @@ function _indexToAlpha(n: number): string {
 function _matchCase(template: string, value: string): string {
   if (template === template.toLowerCase()) return value.toLowerCase()
   if (template === template.toUpperCase()) return value.toUpperCase()
-  return value // mixed or title-case → leave the canonical upper-case form
+  return value
 }
 
 function _stepFor(indices: readonly number[]): number | null {
@@ -48,9 +39,6 @@ function _stepFor(indices: readonly number[]): number | null {
 
 export const alphabeticDetector: Detector = {
   detect(values) {
-    // Only fire for short letter tokens (column-label / quarter-letter
-    // style).  3+ characters is almost always a word — "foo, bar" should
-    // fall through to copy, not produce nonsense like "wcr".
     if (values.some((v) => String(v).length > 2)) return null
     const idx: number[] = []
     for (const v of values) {
@@ -61,7 +49,6 @@ export const alphabeticDetector: Detector = {
     if (idx.length < 1) return null
     const step = _stepFor(idx)
     if (step === null) return null
-    // All-zero step means identical letters — copy mode is the right fallback.
     if (step === 0) return null
     const anchorFwd = { i: idx[idx.length - 1] ?? 0, src: String(values[values.length - 1]) }
     const anchorBack = { i: idx[0] ?? 0, src: String(values[0]) }

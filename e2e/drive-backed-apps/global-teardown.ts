@@ -13,7 +13,6 @@ export default function globalTeardown(config: FullConfig): Promise<void> {
 	return removeUsers(config, STATE_DIR);
 }
 
-/** Removes the users of the run kept in `stateDir`, then the directory. */
 export async function removeUsers(config: FullConfig, stateDir: string): Promise<void> {
 	const baseURL = config.projects[0]?.use.baseURL;
 	if (typeof baseURL !== "string") return;

@@ -13,8 +13,6 @@ import {
 } from './presentation'
 import ViewSettings from './ViewSettings.vue'
 
-// Tests resolve `frappe-ui` to a recorder stub. The panel needs the real
-// popover, segmented control and select, so these reach past the alias.
 vi.mock('frappe-ui', async () => ({
   Button: (
     await import('../../../../../../node_modules/frappe-ui/src/components/Button/Button.vue')
@@ -31,7 +29,6 @@ vi.mock('frappe-ui', async () => ({
 }))
 
 beforeAll(() => {
-  // jsdom lacks the pointer-capture and scrolling calls the select makes.
   Element.prototype.hasPointerCapture ??= () => false
   Element.prototype.releasePointerCapture ??= () => {}
   Element.prototype.scrollIntoView ??= () => {}
@@ -46,10 +43,6 @@ afterEach(() => {
   localStorage.clear()
 })
 
-/**
- * View settings wired the way the Files page wires it: the choice lives in the
- * URL and the saved preference, and the panel shows what they resolve to.
- */
 async function mountPanel({
   query = {},
   arrangeable = true,
@@ -141,7 +134,6 @@ function pills(): string[] {
   )
 }
 
-/** Opens the select labelled `label`, with the keyboard. */
 async function openSelect(label: string) {
   const field = [...panel()!.querySelectorAll('label')].find(
     (element) => element.textContent?.trim() === label,
@@ -158,7 +150,6 @@ function options(): string[] {
   )
 }
 
-/** Picks an option from the select labelled `label`, with the keyboard. */
 async function pick(label: string, option: string) {
   await openSelect(label)
   byRole('option', option).dispatchEvent(
@@ -252,7 +243,6 @@ describe('View settings panel', () => {
     expect(labels()).toEqual([])
     expect(pills()).toEqual(['Modified', 'Type', 'Size'])
 
-    // Recent's list heads its date column Opened, and the pill says the same.
     unmount?.()
     await mountPanel({
       query: { view: 'list' },

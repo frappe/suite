@@ -1,11 +1,3 @@
-// Keeps the slide store and a converted presentation's live document the same. The
-// old editing code keeps changing the store: a push finds what it changed and writes
-// only that. A change from anyone else is merged into the store in place, so what is
-// on screen keeps its identity and nothing goes back to the document
-//
-// The store holds centred text flattened to top-left, in memory only: the mirror
-// holds that form too, so opening writes nothing and the first edit saves top-left
-
 import { createDocument } from '@tiptap/core'
 import { prosemirrorToYXmlFragment, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { toRaw } from 'vue'
@@ -37,9 +29,7 @@ import { deckSchema, drawnSlides } from './drawnDeck'
 import { openLiveUndo, type StepDirection } from './liveUndo'
 
 const LIVE_ORIGIN = 'slides-live-store'
-// Opening an editor isn't an edit, so this write is no undo step
 const SEED_ORIGIN = 'slides-live-seed'
-// Taking back a fill another tab's fill beat isn't an edit either
 const GIVE_WAY_ORIGIN = 'slides-live-give-way'
 
 const LOCAL_ORIGINS = new Set<unknown>([LIVE_ORIGIN, SEED_ORIGIN, GIVE_WAY_ORIGIN, ySyncPluginKey])
@@ -55,31 +45,21 @@ export interface StoreSlide extends StoreItem {
   elements: StoreItem[]
 }
 
-/** What the live document needs from the page around it. */
 export interface LiveDeckHost {
   slides: () => StoreSlide[]
-  /** The element as this tab draws it: centred text comes back with a top-left position. */
   flatten: (element: StoreItem) => StoreItem
-  /** The element whose text a live editor holds. Its text never goes through the store. */
   boundElementId: () => string | null
-  /** Whether this tab has the slide or element selected. It is what a reorder just moved. */
   isSelected: (id: string) => boolean
-  /** Text the store set on that element from outside the editor: a column resize, say. */
   setBoundText: (html: string | null) => void
   canWrite: () => boolean
-  /** The room's count of restores so far. It moves before the restore's rows arrive. */
   restoreRev: () => number
-  /** A font the element's text draws in is still loading, so its `flatten` is only good for drawing. */
   fontsPending: (element: StoreItem) => boolean
   onRenamed: (renames: Map<string, string>) => void
-  /** The store took the room's slides; these were its slides before. */
   onMerged: (previousSlides: StoreSlide[]) => void
   onStep: (step: LiveStep) => void
-  /** Someone else deleted the element this tab is typing in. Its text is still in the store. */
   onBoundDeleted: (id: string) => void
 }
 
-/** What one press of undo or redo did, and where it should land. */
 export interface LiveStep {
   direction: StepDirection
   isBlocked: boolean
@@ -87,7 +67,6 @@ export interface LiveStep {
   elementIds: string[]
 }
 
-/** The store as last matched to the document, one JSON string per item. */
 interface Mirror {
   slides: Map<string, string>
   elements: Map<string, string>
@@ -107,7 +86,6 @@ function mirrorOf(slides: StoreSlide[]): Mirror {
     elementOrders: new Map(),
   }
 
-  // raw, as reading through Vue's proxies on every keystroke is slow on a long presentation
   for (const { clientId, elements, ...fields } of toRaw(slides).map(toRaw)) {
     mirror.slides.set(clientId, JSON.stringify(fields))
     mirror.slideOrder.push(clientId)
@@ -154,7 +132,6 @@ function changedFields(before: StoreItem, now: StoreItem) {
   return Object.fromEntries(changed)
 }
 
-// Diffs into the fragment, so a co-editor's letters in the same element stay (Q21)
 function writeText(doc: Y.Doc, id: string, html: string | null | undefined) {
   const fragment = elementText(doc, id)
   if (!fragment) {
@@ -172,7 +149,6 @@ function writeText(doc: Y.Doc, id: string, html: string | null | undefined) {
   )
 }
 
-// The most ids that are already in the right order, which then don't need a new order value
 function alreadyInOrder(wanted: string[], current: string[]) {
   const positions = new Map(current.map((id, at) => [id, at]))
   const longest = wanted.map(() => 1)
@@ -215,8 +191,6 @@ function placesAmong(order: string[], others: Set<string>) {
   return places
 }
 
-// Orders alone can't tell what moved. While the others keep their order, a selected item
-// moved (Q17) unless it still sits among the same others
 function itemsToKeep(present: string[], current: string[], isSelected: (id: string) => boolean) {
   const others = present.filter((id) => !isSelected(id))
   if (alreadyInOrder(others, current).size !== others.length) {
@@ -233,8 +207,6 @@ function itemsToKeep(present: string[], current: string[], isSelected: (id: stri
   return alreadyInOrder(settled, current)
 }
 
-// Nothing fits between two equal orders, so a tie with a moved item inside it can't all stay
-// The longest unbroken run of each value keeps it, which is the fewest extra writes
 function releaseSplitTies(staying: Set<string>, present: string[], orders: Map<string, string>) {
   const runs = new Map<string, string[][]>()
   let open: string | null = null
@@ -307,7 +279,6 @@ export function openLiveDeck(doc: Y.Doc, host: LiveDeckHost) {
   let mirror = mirrorOf(host.slides())
   let reportedGoneId: string | null = null
   let restoreRev = host.restoreRev()
-  // this tab's fill of the blank slide, and its elements as written
   let heldFill: {
     slideId: string
     status: ReturnType<typeof replaceSlide>
@@ -346,8 +317,6 @@ export function openLiveDeck(doc: Y.Doc, host: LiveDeckHost) {
     goneElements.forEach((id) => deleteElement(doc, id))
   }
 
-  // A new item is written bare and takes the id the write made. Its fields then
-  // go out as changes, so connector ends carry the new ids (Q3, Q28)
   function createNew(now: Mirror) {
     const renames = new Map<string, string>()
     for (const oldId of now.slideOrder) {
@@ -486,9 +455,6 @@ export function openLiveDeck(doc: Y.Doc, host: LiveDeckHost) {
     host.onMerged(previous)
   }
 
-  // Q1: of two tabs filling the blank slide at once, one slide map wins. The other tab takes back
-  // its fill's elements, all but any its user changed since, and those drop a pairing the slide
-  // already holds (Q4). A tab that can't write leaves its document as the room has it
   function giveWayIfBeaten() {
     const status = heldFill?.status()
     if (!heldFill || status === 'held') {
@@ -527,13 +493,11 @@ export function openLiveDeck(doc: Y.Doc, host: LiveDeckHost) {
     push()
     giveWayIfBeaten()
     merge()
-    // the one write a remote change can cause (Q27)
     if (host.canWrite()) {
       addBlankIfEmpty(doc)
     }
   }
 
-  // Before the merge takes the element out of the store, along with what was typed in it
   function reportBoundGone() {
     const boundId = host.boundElementId()
     if (!boundId || elementsRoot.has(boundId)) {
@@ -547,7 +511,6 @@ export function openLiveDeck(doc: Y.Doc, host: LiveDeckHost) {
     }
   }
 
-  // Undo never reaches past a restore (Q5). Checked as its rows arrive, before anything held goes back
   function forgetPastRestore() {
     const rev = host.restoreRev()
     if (rev !== restoreRev) {
@@ -563,7 +526,6 @@ export function openLiveDeck(doc: Y.Doc, host: LiveDeckHost) {
       return
     }
 
-    // Q38: an item that comes back whole, not a write of the remote change's own
     if (host.canWrite()) {
       steps.writeBackOwn()
     }
@@ -629,8 +591,6 @@ export function openLiveDeck(doc: Y.Doc, host: LiveDeckHost) {
     }
   }
 
-  // Checked and written in one transaction, so a co-editor's element can't land between them. The
-  // fields go in a new slide map: the store's push writes only what differs from the mirror
   function fillBlank(layout: StoreSlide) {
     if (!host.canWrite()) {
       return false
@@ -656,7 +616,6 @@ export function openLiveDeck(doc: Y.Doc, host: LiveDeckHost) {
     }, LIVE_ORIGIN)
     merge()
     if (isFilled) {
-      // the theme pick is how the presentation starts, not an edit to undo
       steps.forget()
     }
 
@@ -669,13 +628,9 @@ export function openLiveDeck(doc: Y.Doc, host: LiveDeckHost) {
   pull()
 
   return {
-    /** Sends whatever the store changed since the last push or merge. */
     push,
-    /** Draws the document again without writing to it. Send the store's changes first. */
     redraw: merge,
-    /** Sends the store's changes, then draws the document with the blank an emptied one needs. */
     pull,
-    /** Puts the layout on the presentation's one blank slide. False if it isn't blank any more. */
     fillBlank,
     holdsPosition: (id: string) => {
       const element = host
@@ -686,14 +641,10 @@ export function openLiveDeck(doc: Y.Doc, host: LiveDeckHost) {
     },
     undo: () => takeStep('undo'),
     redo: () => takeStep('redo'),
-    /** The change just made is one undo step, and nothing after it joins that step. */
     endStep: steps.endStep,
-    /** Forgets every undo step: the restoring tab's, before its restore writes. */
     forgetSteps: steps.forget,
-    /** Forgets every undo step once a restore has landed, which a restore that changed nothing here needs. */
     followRestore: forgetPastRestore,
     undoManager: steps.manager,
-    /** An element's first text, written when its editor opens. */
     seedText(id: string, html: string) {
       doc.transact(() => writeText(doc, id, html), SEED_ORIGIN)
     },

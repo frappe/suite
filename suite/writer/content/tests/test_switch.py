@@ -22,7 +22,6 @@ def rows() -> list[tuple[str, str]]:
 
 
 def remove_writers_row() -> None:
-    # Straight from the table, since saving Settings refuses it
     frappe.db.delete("Suite Collab App", {"parent": "Suite Collab Settings", "app": APP})
     frappe.clear_document_cache("Suite Collab Settings", "Suite Collab Settings")
 
@@ -52,7 +51,6 @@ class TestWriterSwitch(IntegrationTestCase):
     def test_a_fresh_install_turns_writer_on(self):
         remove_writers_row()
 
-        # The site already holds their rate limits, which they can't insert twice
         with (
             patch("suite.mail.install.after_install"),
             patch("suite.calendar.install.after_install"),

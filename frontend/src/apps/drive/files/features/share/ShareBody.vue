@@ -10,7 +10,6 @@
         __('You can no longer share this item. Only people who can manage it see who has access.')
       }}
     </p>
-    <!-- The loaded layout shows at once, with placeholders for what is still to come. -->
     <template v-else>
       <SharePicker
         v-if="node"
@@ -58,7 +57,6 @@
           />
         </div>
         <ul v-if="!sections" :aria-label="__('Loading who has access')">
-          <!-- Most items list at least the owner, the workspace and the public. -->
           <li v-for="index in 3" :key="index" :class="ROW_CLASS">
             <div class="flex h-[60px] items-center gap-3">
               <Skeleton class="size-8 shrink-0 rounded-full" />
@@ -137,7 +135,6 @@
                 </Dropdown>
               </template>
               <template v-else>
-                <!-- Set elsewhere, so the role is plain text; what can be done here sits in its own menu. -->
                 <span class="shrink-0 px-2 text-base text-ink-gray-6">{{ rowValue(row) }}</span>
                 <Dropdown v-if="hasMenu(row)" :options="rowOptions(row)" align="end">
                   <Button
@@ -236,19 +233,15 @@ import {
 import SharePicker from './SharePicker.vue'
 import { PICKER, UNDO_ROW, type ShareState } from './useShare'
 
-/** One ordered list of principals, with inherited grants in place by reach. */
 const props = defineProps<{ state: ShareState; autofocusPicker?: boolean }>()
 const picked = defineModel<number>('picked', { default: 0 })
 const node = computed(() => props.state.node.value)
 const sections = computed(() => props.state.sections.value)
 const creatingLink = ref(false)
-/** A row of the access list, with the divider that starts after its avatar. */
 const ROW_CLASS =
   'relative before:absolute before:left-11 before:right-0 before:top-0 before:border-t before:border-outline-gray-1 first:before:border-0'
 const publicFromAncestor = computed(() => !!sections.value && isPublicFromAncestor(sections.value))
 
-// Who put the node here (`node.owner`), when the Owner row does not already
-// name them: always in the Shared root, where no one is Owner.
 const addedBy = computed(() => {
   const owner = node.value?.owner
   return owner && sections.value && owner.id !== sections.value.owner?.id ? owner : null
@@ -385,12 +378,10 @@ function rowDescription(row: UnifiedRow): string {
   return details.join(' · ')
 }
 
-/** The role an open org or public row gives. */
 function generalRole(access: Extract<GeneralAccess, { state: 'local' | 'inherited' }>): number {
   return access.state === 'local' ? access.row.grant.role : access.entry.grant.role
 }
 
-/** The subtitle of the org and public rows: what the access lets people do. */
 function generalDescription(row: Extract<UnifiedRow, { type: 'general' }>): string {
   const access = row.access
   if (access.state === 'off') return row.kind === 'public' ? __('Not public') : __('Not shared')
@@ -400,7 +391,6 @@ function generalDescription(row: Extract<UnifiedRow, { type: 'general' }>): stri
   return abilityLabel(generalRole(access))
 }
 
-/** What public access reaches. Publishing a folder publishes everything in it. */
 function publicReach(): string {
   return node.value?.kind === 'folder'
     ? __('Anyone can view everything in it')
@@ -413,11 +403,6 @@ function expiredDescription(access: Extract<GeneralAccess, { state: 'expired' }>
   return __('{0} · {1} inherited', [expired, __(roleLabel(access.entry.grant.role))])
 }
 
-/**
- * The public row's control is its switch. The switch only publishes here or
- * removes that grant, so an item public through a parent folder, or blocked
- * here, gets a menu instead.
- */
 function showsPublicSwitch(access: GeneralAccess): boolean {
   return !publicFromAncestor.value && access.state !== 'denied'
 }
@@ -436,7 +421,6 @@ function rowValue(row: UnifiedRow): string {
   return __(roleLabel(row.grantRow.grant.role))
 }
 
-/** Only access that has run out is dimmed; access from a folder still works, so it reads in full. */
 function isMuted(row: UnifiedRow): boolean {
   return (
     (row.type === 'general' && row.access.state === 'expired') ||
@@ -444,7 +428,6 @@ function isMuted(row: UnifiedRow): boolean {
   )
 }
 
-/** Whether the row's own menu leads with its roles, so its control is the role itself. */
 function changesRole(row: UnifiedRow): boolean {
   if (row.type === 'local') return !row.grantRow.denied && !row.grantRow.expired
   return (
@@ -454,7 +437,6 @@ function changesRole(row: UnifiedRow): boolean {
   )
 }
 
-/** A live link's address, copied from its own row. */
 function linkUrl(row: UnifiedRow): string {
   return (row.type === 'local' && row.kind === 'link' && row.grantRow.grant.url) || ''
 }
@@ -483,7 +465,6 @@ function rowOptions(row: UnifiedRow): DropdownItem[] {
 
 function generalOptions(row: Extract<UnifiedRow, { type: 'general' }>): DropdownItem[] {
   const access = row.access
-  // A parent folder publishes the item: only an explicit deny unpublishes it here (§5.10).
   if (row.kind === 'public' && (access.state === 'inherited' || access.state === 'local'))
     return [
       {
@@ -564,7 +545,6 @@ function expiryOptions(row: Extract<UnifiedRow, { type: 'local' }>): DropdownOpt
   return options
 }
 
-/** A link row's own items, before Delete link. */
 function linkOptions(row: Extract<UnifiedRow, { type: 'local' }>): DropdownOption[] {
   const grantRow = row.grantRow
   const grant = grantRow.grant
@@ -617,10 +597,6 @@ function removalOptions(row: Extract<UnifiedRow, { type: 'local' }>): DropdownOp
   return options
 }
 
-/**
- * A live link's URL cannot come back, so deleting it asks first, as Get new
- * URL does (§7.4). An expired link deletes at once.
- */
 async function deleteLink(row: LocalRow) {
   if (
     !(await confirm({
@@ -634,7 +610,6 @@ async function deleteLink(row: LocalRow) {
   await props.state.remove(row)
 }
 
-/** Removing a person from everything inside has no Undo, so it asks first. */
 async function removeInside(row: Extract<UnifiedRow, { type: 'local' }>) {
   const name = rowName(row)
   if (
@@ -693,7 +668,6 @@ async function share(
   notify: boolean,
 ): Promise<PickedPerson[]> {
   for (const person of people) props.state.rememberName(person.principal, person.name)
-  // Outside addresses get a share link by email, with the same access (§7.8).
   const principals: string[] = []
   const invites: string[] = []
   for (const person of people)

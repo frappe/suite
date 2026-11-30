@@ -7,7 +7,6 @@ import { requireTestElement } from '@/platform/testing/dom'
 import AdvancedSettings from './AdvancedSettings.vue'
 
 const state = vi.hoisted(() => ({ config: { server_url: '', calendar_url: '', username: '' } }))
-// The parts this file doesn't open
 vi.mock('./ImportSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('./ExportSettings.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/api', () => ({

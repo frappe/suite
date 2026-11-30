@@ -145,7 +145,6 @@ class Index(unittest.TestCase):
             ]
         )
 
-        # Every candidate shares "example"; only the valid one was indexed.
         self.assertEqual(
             [hit["email"] for hit in self.index.get_email_address_hits("example")], ["valid@example.com"]
         )

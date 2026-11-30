@@ -6,10 +6,8 @@ import { translate as __ } from '@/platform/translation'
 
 import { versionByline, versionTitle, type VersionPreview } from './versions'
 
-/** The strip above a version shown read-only: what it is, its changed cells, and what can be done with it. */
 const props = defineProps<{
   preview: VersionPreview
-  /** The changed cell last stepped to; null before the first step. */
   step: number | null
   writable: boolean
   canCopy: boolean

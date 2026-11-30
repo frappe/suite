@@ -36,22 +36,18 @@ export function useSplitText({
   contextMenu,
   currentSheet,
   pushEditOp,
-  blockProtected, // (rect, sheet) => boolean — true (and flashes) if protected
+  blockProtected,
 }) {
-  // Reactive state consumed by SplitTextPopover.vue
   const splitText = reactive({
     open: false,
-    anchor: null, // { x, y } pixel position for the popover
-    range: null, // { r0, c0, r1, c1 } — user's selection
-    choice: 'auto', // active separator choice
-    original: null, // { id → input } before the first preview
-    writeRect: null, // widest rect any preview has written — needed for cancel
-    current: null, // { id → input } the preview now in the cells
+    anchor: null,
+    range: null,
+    choice: 'auto',
+    original: null,
+    writeRect: null,
+    current: null,
   })
-  // Only the newest preview may write; picking separators fast fires several.
   let _previewSeq = 0
-
-  // ── public entry-point ──────────────────────────────────────────────────────
 
   function doSplitTextToColumns() {
     contextMenu.open = false
@@ -81,21 +77,15 @@ export function useSplitText({
     }
     splitText.open = true
 
-    // Show a live preview immediately so the user can compare separators.
     _preview('auto')
   }
-
-  // ── separator-picker callbacks ──────────────────────────────────────────────
 
   function onSplitChoose(choice) {
     splitText.choice = typeof choice === 'string' ? choice : 'custom'
     _preview(choice)
   }
 
-  // ── commit / cancel ─────────────────────────────────────────────────────────
-
   function onSplitApply() {
-    // A preview still reading has not written anything yet: nothing to keep.
     _previewSeq++
     if (splitText.open && splitText.original && splitText.current) {
       const n = Object.keys(splitText.current).filter(
@@ -116,8 +106,6 @@ export function useSplitText({
     _closeSplit()
   }
 
-  // ── internal helpers ────────────────────────────────────────────────────────
-
   function _closeSplit() {
     splitText.open = false
     splitText.range = null
@@ -126,10 +114,6 @@ export function useSplitText({
     splitText.current = null
   }
 
-  /**
-   * Revert the live preview by writing the original inputs back.
-   * No op log, no history push — the user never committed to anything.
-   */
   function _revertSplitPreview() {
     _previewSeq++
     if (!splitText.original || !splitText.current) return
@@ -141,11 +125,6 @@ export function useSplitText({
     _previewSplit(choice).catch((e) => console.error('[sheets] split preview failed', e))
   }
 
-  /**
-   * Render a live (non-committed) split preview using `choice` as the
-   * separator hint. Always parses the original inputs, never a previous
-   * preview's output.
-   */
   async function _previewSplit(choice) {
     if (!splitText.range) return
     const mine = ++_previewSeq
@@ -159,7 +138,6 @@ export function useSplitText({
       splitText.writeRect = { ...selectionRange }
     }
 
-    // Collect source values for every cell in the selection, skipping formulas.
     const sourceCells = []
     for (let row = selectionRange.r0; row <= selectionRange.r1; row++) {
       for (let col = selectionRange.c0; col <= selectionRange.c1; col++) {
@@ -173,16 +151,11 @@ export function useSplitText({
       choice,
     )
 
-    // Split each source cell independently — first token replaces the source,
-    // remaining tokens overflow rightward.  This matches Google Sheets'
-    // multi-column behaviour: every selected cell becomes its own split.
     const splits = sourceCells.map((cell) => ({
       ...cell,
       tokens: cell.value == null ? null : parseRow(cell.value, separator),
     }))
 
-    // The write rect spans the selection plus any rightward overflow from the
-    // widest split.
     let maximumColumn = selectionRange.c1
     for (const split of splits) {
       if (split.tokens) {
@@ -196,16 +169,12 @@ export function useSplitText({
       c1: maximumColumn,
     }
 
-    // Refuse if the split (source + rightward overflow) touches a protected
-    // cell. Revert any prior preview and close so nothing is left half-written.
     if (blockProtected?.(newRect, subSheetName)) {
       _revertSplitPreview()
       _closeSplit()
       return
     }
 
-    // A wider split than any before: read the extra columns' originals. No
-    // preview has written there yet, so the cells still hold them.
     if (newRect.c1 > splitText.writeRect.c1) {
       const extra = await readInputs(
         { r0: newRect.r0, r1: newRect.r1, c0: splitText.writeRect.c1 + 1, c1: newRect.c1 },
@@ -216,11 +185,6 @@ export function useSplitText({
       splitText.writeRect.c1 = newRect.c1
     }
 
-    // The original everywhere any preview wrote, so a narrower split clears a
-    // wider one's tail, then the tokens left to right. When two selected cells
-    // in the same row collide (cell A's overflow lands on cell B's column),
-    // cell B's first token wins because it is processed second — same as
-    // Google Sheets.
     const next = { ...splitText.original }
     for (const split of splits) {
       if (split.tokens == null) continue

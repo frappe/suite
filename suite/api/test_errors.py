@@ -34,7 +34,6 @@ class TestBrowserErrors(IntegrationTestCase):
     def remove_fixtures(cls):
         frappe.set_user("Administrator")
         frappe.db.rollback()
-        # Error Log lives in the SQLite log database, so frappe.db.delete does not reach it.
         for log in frappe.get_all(
             "Error Log",
             or_filters={"method": ["like", f"%{MARK}%"], "error": ["like", f"%{MARK}%"]},

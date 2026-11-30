@@ -1,5 +1,3 @@
-// Who has which elements selected, and where each outline and name tab goes
-
 import { shallowRef, watch, type ShallowRef } from 'vue'
 
 import { MAX_SHARED_ELEMENTS, selectionOf } from '@/apps/slides/collab/livePresence'
@@ -24,13 +22,11 @@ export interface SelectingPerson {
   isIdle: boolean
 }
 
-// A co-editor's selection clears around the time their delete arrives, in either order
 const NAME_HOLDS_MS = 3000
 
 export interface PeerOutline {
   elementId: string
   person: SelectingPerson
-  /** What the name tab reads; null when this outline has no tab. */
   label: string | null
 }
 
@@ -42,7 +38,6 @@ function labelOf(person: SelectingPerson) {
   return person.name
 }
 
-/** One outline per element on this slide, and at most one name tab for each person. */
 export function outlinesOn(people: SelectingPerson[], shownIds: Set<string>): PeerOutline[] {
   const mostRecentFirst = [...people].sort((one, other) => other.actedAt - one.actedAt)
   const peopleOn = new Map<string, SelectingPerson[]>()
@@ -72,7 +67,6 @@ export function outlinesOn(people: SelectingPerson[], shownIds: Set<string>): Pe
   return [...outlines.values()]
 }
 
-/** Answers who has, or just had, an element selected: the best guess at who deleted it. */
 export function lastSelector(people: ShallowRef<SelectingPerson[]>) {
   const last = new Map<string, { name: string; lostAt: number | null }>()
 
@@ -115,7 +109,6 @@ function shownName(peer: Peer) {
   return name.split(' ')[0]
 }
 
-/** Everyone else with elements selected, one entry per person, kept up to date with the room. */
 export function usePeopleSelecting(presenceRef: ShallowRef<RoomPresence | null>) {
   const people = shallowRef<SelectingPerson[]>([])
   const lastActed = new Map<number, { cursor: string; at: number }>()
@@ -139,7 +132,6 @@ export function usePeopleSelecting(presenceRef: ShallowRef<RoomPresence | null>)
     const byPerson = new Map<string, SelectingPerson>()
     for (const peer of presence.peers) {
       const cursor = states.get(peer.pid)?.cursor
-      // a deselect is an act too, so a click back on the same element counts as new
       const at = actedAt(peer.pid, [cursor, states.get(peer.pid)?.typed ?? null])
       const selection = selectionOf(cursor)
       if (!selection) {

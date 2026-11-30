@@ -60,8 +60,6 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
         super().setUpClass()
         ensure_user_with_password(OWNER, PASSWORD)
         ensure_user_with_password(STRANGER, PASSWORD)
-        # a root of its own, so the quota case has a stated limit rather than
-        # whichever site default `Drive Disk Settings` happens to carry
         drop_dav_root(OWNER)
         cls.root = personal_dav_root(OWNER, quota_bytes=QUOTA)
         personal_dav_root(STRANGER)
@@ -74,16 +72,11 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
     def tearDown(self):
         frappe.set_user("Administrator")
         reset_dav_request()
-        # every node under this mount is this suite's fixture, and a case that
-        # denies `$GENERAL` on one cannot read it back to clean up by hand
         mine = frappe.get_all("Drive Node", filters={"root": self.root}, pluck="name")
         if mine:
-            # scoped to this mount: another module's lock rows are not ours to drop
             frappe.db.delete("Drive DAV Lock", {"entity": ["in", mine]})
         drop_nodes(mine)
         super().tearDown()
-
-    # --- helpers ---
 
     def _mkcol(self, path: str, user: str = OWNER, data: bytes = b"", headers: dict | None = None):
         return structure.handle_mkcol(make_ctx("MKCOL", path, user, data=data, headers=headers))
@@ -108,8 +101,6 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
 
     def _state(self, node: str) -> str | None:
         return frappe.db.get_value("Drive Node", node, "state")
-
-    # --- MKCOL ---
 
     def test_mkcol_creates_a_folder(self):
         """§8.1: MKCOL is `create_folder`, and 201 is the only success."""
@@ -201,7 +192,6 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
         restrict_owner(hidden, NONE)
         with self.assertRaises(Conflict) as unreadable:
             self._mkcol(f"/dav/{self.base_name}/Hidden/Intruder")
-        # and a parent that was never there says exactly the same thing
         with self.assertRaises(Conflict) as absent:
             self._mkcol(f"/dav/{self.base_name}/NeverThere/Intruder")
         self.assertEqual(str(unreadable.exception), str(absent.exception))
@@ -227,11 +217,7 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
 
         with self.assertRaises(DriveNotFound):
             self._mkcol(f"/dav/{self.base_name}/Concealed")
-        # the free name beside it still creates, so the two really would have
-        # been distinguishable
         self.assertEqual(self._mkcol(f"/dav/{self.base_name}/Plain").status_code, 201)
-
-    # --- DELETE ---
 
     def test_delete_trashes_rather_than_purges(self):
         """§8.4: DELETE is `update(state="Trashed")`, so the row survives."""
@@ -246,7 +232,6 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
         self.assertEqual(row.trash_root, victim.name)
         self.assertFalse(self._resolve("victim.txt").exists)
 
-        # recoverable through the same workflow the Drive web UI restores with
         node_core.update(node_principals(OWNER), victim.name, state="Active")
         self.assertEqual(self._state(victim.name), "Active")
         self.assertTrue(self._resolve("victim.txt").exists)
@@ -268,7 +253,6 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
         response = self._delete(f"/dav/{self.base_name}/Doomed", headers={"If": f"<{inner_url}> (<{token}>)"})
         self.assertEqual(response.status_code, 204)
 
-        # the bulk stamp trashes the subtree, not only the node the URL named
         self.assertEqual(self._state(doomed), "Trashed")
         self.assertEqual(self._state(inner.name), "Trashed")
         self.assertFalse(self._resolve("Doomed").exists)
@@ -349,12 +333,9 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
             self._delete(path, headers={"If-None-Match": "*"})
         self.assertEqual(self._state(victim.name), "Active")
 
-        # the strong validator PROPFIND and GET publish is the blob's checksum
         response = self._delete(path, headers={"If-Match": f'"{victim.checksum}"'})
         self.assertEqual(response.status_code, 204)
         self.assertEqual(self._state(victim.name), "Trashed")
-
-    # --- shared guards ---
 
     def test_a_foreign_depth_infinity_lock_refuses_mkcol_and_delete(self):
         """RFC 4918 §7.1: a lock covers the member list and the whole subtree.
@@ -365,14 +346,11 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
         victim = file_node(OWNER, self.base, "under-lock.txt", b"held")
         self._lock(self.base, STRANGER)
 
-        # MKCOL is guarded through `membership_parent`: adding a member changes
-        # the locked collection even though the collection itself is untouched
         with self.assertRaises(Locked) as caught:
             self._mkcol(f"/dav/{self.base_name}/Intruder")
         self.assertEqual(caught.exception.status, 423)
         self.assertFalse(self._resolve("Intruder").exists)
 
-        # DELETE is guarded through the node's own ancestor chain
         with self.assertRaises(Locked):
             self._delete(f"/dav/{self.base_name}/under-lock.txt")
         self.assertEqual(self._state(victim.name), "Active")
@@ -390,7 +368,6 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
             self._delete(f"/dav/{self.base_name}/Deck")
         with self.assertRaises(DriveConflict):
             self._mkcol(f"/dav/{self.base_name}/Deck")
-        # the walk cannot descend through it either
         with self.assertRaises(Conflict):
             self._mkcol(f"/dav/{self.base_name}/Deck/Slides")
 
@@ -423,7 +400,6 @@ class TestWebDAVMkcolDelete(IntegrationTestCase):
 
         response = self._delete(f"/dav/{self.base_name}/sized.bin")
         self.assertEqual(response.status_code, 204)
-        # the bytes are still recoverable, so they are still spent
         self.assertEqual(get_storage_usage(self.root).used_bytes, charged)
 
         node_core.purge(node_principals(OWNER), victim.name)

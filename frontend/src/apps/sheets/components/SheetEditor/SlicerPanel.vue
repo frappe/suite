@@ -1,5 +1,4 @@
 <template>
-  <!-- Slicer — a floating value-filter control bound to a filter column -->
   <div class="sn-slicer" :style="{ left: slicer.x + 'px', top: slicer.y + 'px' }">
     <div class="sn-slicer-head" @mousedown="emit('drag-start', $event)">
       <Dropdown :options="slicerColMenu" class="sn-slicer-colsel">
@@ -49,9 +48,6 @@
 </template>
 
 <script setup lang="ts">
-// One slicer panel, extracted from SheetEditor/index.vue. It renders the plain
-// snapshot useSlicers.js derives (label, column options, checked rows) and
-// reports clicks back; all filter state lives in the editor.
 import { Button, Checkbox, Dropdown } from 'frappe-ui'
 import { computed } from 'vue'
 
@@ -75,9 +71,6 @@ const emit = defineEmits<{
   toggle: [v: string]
 }>()
 
-// frappe-ui Dropdown options for a slicer's column picker — a styled, teleported
-// popover (not a native <select>, which overflowed the floating panel). The
-// current column is marked so the menu reads like a real selector.
 const slicerColMenu = computed(() =>
   props.slicer.options.map((o) => ({
     label: o.label,
@@ -88,7 +81,6 @@ const slicerColMenu = computed(() =>
 </script>
 
 <style scoped>
-/* Slicers — floating value-filter controls */
 .sn-slicer {
   position: fixed;
   z-index: 8400;
@@ -137,8 +129,6 @@ const slicerColMenu = computed(() =>
   background: var(--surface-base);
 }
 
-/* Shared with FilterPanel.vue (the slicer's actions and value rows use the
-   filter panel's classes). */
 .sn-fp-vlinks {
   display: flex;
   align-items: center;

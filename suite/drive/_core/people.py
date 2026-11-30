@@ -12,13 +12,8 @@ from typing import NotRequired, TypedDict
 
 import frappe
 
-# The most people one comment can name
 MAX_MENTIONS = 50
 
-# Who people search lists: a `tabUser` condition. The narrowest rule the tickets allow. A disabled
-# account and a user without the Suite User role cannot use Suite, so nobody picks them. The role is
-# the test, not `user_type`: it does not open Desk, so a Suite user is a Website User like any
-# signed-up visitor. Administrator and Guest are system identities, not people.
 IN_DIRECTORY_SQL = """
     enabled = 1
     AND EXISTS (
@@ -36,17 +31,13 @@ _ENABLED_PEOPLE = f"""
 
 
 class Person(TypedDict):
-    # The `User` id, the value stored in `owner`, `principal`, and `actor`.
     id: str
-    # Falls back to the id when the User row is gone.
     full_name: str
-    # `User.user_image` as stored: a `/files` or `/private/files` URL.
     user_image: str | None
 
 
 class PersonOnNode(TypedDict):
     has_access: bool
-    # Only to someone who manages the node: whether a deny naming them or their group keeps them out.
     is_blocked: NotRequired[bool]
 
 

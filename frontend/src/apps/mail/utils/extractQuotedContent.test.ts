@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { extractQuotedContent } from '@/apps/mail/utils'
 
-// Splitting a saved draft back into editable body + opaque quote. The quote wrapper must
-// never re-enter the editor (its schema would strip the original mail's formatting), so
-// both the reply wrapper and the forward wrapper have to be recognized here.
-
 describe('extractQuotedContent', () => {
   it('splits out a reply quote', () => {
     const { quoted_content, html_body } = extractQuotedContent(
@@ -24,7 +20,6 @@ describe('extractQuotedContent', () => {
 
     expect(html_body).toBe('<div>fyi</div>')
     expect(quoted_content).toContain('frappe_mail_fwd')
-    // the point of the split: the original's markup survives untouched
     expect(quoted_content).toContain('<td style="padding: 8px">original</td>')
   })
 

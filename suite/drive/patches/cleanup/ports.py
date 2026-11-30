@@ -20,20 +20,11 @@ ACTIVE = "Active"
 TRASHED = "Trashed"
 REMOVED = "Removed"
 
-# The two `File` rows whose `name` is literally these strings and whose
-# `folder` is NULL (`suite/drive/utils/__init__.py`). Same values as
-# `suite.drive.patches.build.ports`, re-declared rather than imported: gate 1
-# recomputes reachability independently of anything Build owns.
 DRIVE_ROOT_ROW = "Drive"
 USERS_ROW = "Users"
 
-# The framework S3 driver's own key space: canonical copies, `File Blob`
-# bytes and framework files all live under these. A legacy key here, or one
-# a store resolves to a name here, is never Drive's to delete.
 FRAMEWORK_ROOTS = ("private/", "public/", "sites/")
 
-# §3.13's complete dropped-field list for `Drive Disk Settings` (Single):
-# `quota`, `root_folder`, `thumbnail_prefix`, `flat`, and the six S3 fields.
 DISK_SETTINGS_FIELDS = (
     "quota",
     "root_folder",
@@ -47,11 +38,6 @@ DISK_SETTINGS_FIELDS = (
     "signature_version",
 )
 
-# The subset step 7 and the manual `delete_legacy_objects` command still
-# need after step 5 has dropped every one of them. `phase_file_rows`
-# snapshots these into the state file once, before step 5 runs; the
-# credentials stay out of that file on purpose, because the framework S3
-# driver supplies the client.
 SNAPSHOT_FIELDS = ("enabled", "root_folder", "thumbnail_prefix", "bucket")
 
 
@@ -232,9 +218,6 @@ class TransactionGateway(Protocol):
         """End the current phase's writes. Called after a phase's mutations
         succeed and before its checkpoint is written, so a checkpoint can
         never claim durability the database does not actually have."""
-
-
-# --- real site implementations, wired by CleanupEnvironment.for_site -------
 
 
 class SiteReachabilityTree:
@@ -480,11 +463,6 @@ class SiteSchemaGateway:
         return frozenset(row[0] for row in rows)
 
 
-# Mirrors `suite.drive.patches.build.content_mapping.decode_sheets_data` and
-# `suite.sheets.doctype.sheet.storage`'s wire format, duplicated rather than
-# imported: `suite/tests/test_architecture.py` forbids Drive from importing a
-# concrete content-product implementation, and Build already chose the same
-# duplication over that import for the identical reason.
 _SHEETS_DATA_BOUND = 75 * 1024 * 1024
 _GZ_MARKER = "_z"
 _GZ_KIND = "gzip"
@@ -742,7 +720,6 @@ class LegacyBucket:
     reachable through one client.
     """
 
-    # `DeleteObjects` takes at most this many keys per call.
     DELETE_BATCH = 1000
 
     def __init__(self, boto: BotoBucket):
@@ -841,4 +818,4 @@ class SiteTransactionGateway:
         import frappe
 
         if not frappe.flags.in_test:
-            frappe.db.commit()  # each phase's own unit of durability  # nosemgrep
+            frappe.db.commit()

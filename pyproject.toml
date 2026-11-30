@@ -33,11 +33,6 @@ dependencies = [
     "anthropic>=0.40",
 ]
 
-[deploy.dependencies.apt]
-packages = [
-    "ffmpeg",   # drive: video thumbnails/transcode
-]
-
 [build-system]
 requires = ["flit_core >=3.4,<4"]
 build-backend = "flit_core.buildapi"

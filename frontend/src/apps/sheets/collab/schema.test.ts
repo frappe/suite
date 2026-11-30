@@ -17,7 +17,6 @@ import {
   stateKey,
 } from './schema'
 
-/** Send every update each doc is missing to every other doc. */
 function sync(...docs: Y.Doc[]): void {
   for (const a of docs) {
     for (const b of docs) {
@@ -31,7 +30,6 @@ interface PairResult {
   sid: string
 }
 
-/** Two synced docs sharing one sheet. Fixed client ids, so a test can run both tie-break orders. */
 function pair(idA = 1, idB = 2): PairResult {
   const a = new Y.Doc()
   const b = new Y.Doc()
@@ -45,7 +43,6 @@ function pair(idA = 1, idB = 2): PairResult {
 
 const COL = 0
 
-/** Type `value` at (row, COL), growing the id lists like the glue will. */
 function write(doc: Y.Doc, sid: string, row: number, value: string): void {
   doc.transact(() => {
     const key = cellKey(sid, axis(doc, sid, 'rows').ensure(row), axis(doc, sid, 'cols').ensure(COL))
@@ -53,7 +50,6 @@ function write(doc: Y.Doc, sid: string, row: number, value: string): void {
   })
 }
 
-/** value → row position it shows at now (-1 = its row is gone). */
 function where(doc: Y.Doc, sid: string) {
   const rows = axis(doc, sid, 'rows')
   const out: Record<string, number> = {}
@@ -282,7 +278,7 @@ describe('axis: one sheet, one tab', () => {
     const rows = axis(doc, sid, 'rows')
     rows.ensure(1)
     const [mid] = rows.insert(1, 1)
-    rows.remove(2, 1) // the inserted row is now the last one
+    rows.remove(2, 1)
     expect(rows.ensure(3)).toBe(`${mid}.2`)
   })
 
@@ -292,7 +288,7 @@ describe('axis: one sheet, one tab', () => {
     const rows = axis(doc, sid, 'rows')
     const seen: [number, number][] = []
     roots(doc).rows.observeDeep(() => seen.push([rows.length, rows.posOf('e5')]))
-    rows.ensure(4) // on its own, not inside a caller's transaction
+    rows.ensure(4)
     expect(seen).toEqual([[5, 4]])
   })
 
@@ -376,7 +372,6 @@ describe.each(BOTH_ORDERS)('two tabs racing (client ids %i, %i)', (idA, idB) => 
     write(b, sid, 299, 'b300')
     sync(a, b)
     expect(axis(a, sid, 'rows').length).toBe(300)
-    // Same cell, same moment: one value wins, on row 300.
     const w = where(a, sid)
     expect(Object.keys(w)).toHaveLength(2)
     expect(w.a300 ?? w.b300).toBe(299)
@@ -400,12 +395,11 @@ describe.each(BOTH_ORDERS)('two tabs racing (client ids %i, %i)', (idA, idB) => 
     const { a, b, sid } = pair(idA, idB)
     write(a, sid, 199, 'x')
     sync(a, b)
-    axis(a, sid, 'rows').insert(5, 1) // A inserts near the top...
-    write(a, sid, 299, 'a300') // ...then types in row 300 (counted after the insert)
-    write(b, sid, 200, 'b201') // B hasn't seen the insert
+    axis(a, sid, 'rows').insert(5, 1)
+    write(a, sid, 299, 'a300')
+    write(b, sid, 200, 'b201')
     write(b, sid, 299, 'b300')
     sync(a, b)
-    // B's rows shift down by one; A's row 300 stays row 300.
     expect(where(a, sid)).toEqual({ x: 200, a300: 299, b201: 201, b300: 300 })
   })
 
@@ -479,7 +473,6 @@ describe('fuzz: three tabs, random edits, syncing often', () => {
     }
   }
 
-  // ~1 s alone; slower when the IronCalc glue tests run beside it.
   it('always converges, and rows anyone has seen never swap order', { timeout: 30_000 }, () => {
     for (let seed = 1; seed <= 40; seed++) {
       const rnd = mulberry32(seed)

@@ -14,8 +14,6 @@ from suite.sheets.doctype.sheet.cell_codec import cell_map
 
 class CellMapCompact(unittest.TestCase):
     def test_reads_compact_v2_slice(self):
-        # As the old editor saved it: rows keyed by 0-based row, value arrays by
-        # 0-based column.
         slice_ = {
             "v": 2,
             "current": "Sheet1",
@@ -27,7 +25,6 @@ class CellMapCompact(unittest.TestCase):
         )
 
     def test_column_labels_past_z(self):
-        # Column 26 -> "AA"; holes before it must not become cells.
         slice_ = {"v": 2, "sheets": {"S": {"rows": {"0": [None] * 26 + ["wide"]}}}}
         self.assertEqual(cell_map(slice_, "S"), {"AA1": "wide"})
 

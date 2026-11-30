@@ -11,16 +11,8 @@ import type { VersionBody } from '@/apps/writer/surface/versions'
 const schema = getSchema(writerSchema())
 const META = 'meta'
 
-/**
- * Makes `current` exactly the version, in one transaction of this tab.
- *
- * A version of the same lineage is matched by Yjs identity: blocks and characters
- * both hold are kept, so threads and carets on them stay put. Any other version
- * is matched by content.
- */
 export function restoreEdit(current: yjs.Doc, lineage: string, target: VersionBody) {
   const version = new yjs.Doc()
-  // A dry run first, so a restore that fails leaves the document as it was
   const copy = new yjs.Doc()
   try {
     if ('state' in target) {
@@ -76,7 +68,6 @@ function alignMeta(current: yjs.Map<unknown>, version: yjs.Map<unknown>) {
   }
 }
 
-// The id of the item at `index`, which Yjs keeps for as long as the item exists
 function idAt(type: Parent | yjs.XmlText, index: number): string {
   const item = yjs.createRelativePositionFromTypeIndex(type, index).item!
 
@@ -123,8 +114,7 @@ function alignAttributes(current: yjs.XmlElement, version: yjs.XmlElement) {
 
   for (const [key, value] of Object.entries(wanted)) {
     if (!sameValue(current.getAttribute(key), value)) {
-      // SAFETY: Yjs preserves own undefined attribute entries; restoring must keep
-      // both that value and the key, despite XmlElement's default string generic.
+      // SAFETY: Yjs preserves own undefined attribute entries; restoring must keep both that value and the key, despite XmlElement's default string generic.
       current.setAttribute(key, value as string)
     }
   }
@@ -132,7 +122,6 @@ function alignAttributes(current: yjs.XmlElement, version: yjs.XmlElement) {
 
 interface Character {
   id: string
-  // UTF-16 units: Yjs counts ids and indices in them, an emoji takes two
   index: number
   text: string
   attributes: Record<string, unknown>
@@ -176,7 +165,6 @@ function alignText(current: yjs.XmlText, version: yjs.XmlText) {
   alignFormatting(current, wanted)
 }
 
-// The characters now pair up in order; give each the version's formatting
 function alignFormatting(current: yjs.XmlText, wanted: Character[]) {
   const currentChars = characters(current)
   for (const [position, char] of wanted.entries()) {
@@ -191,7 +179,6 @@ function alignFormatting(current: yjs.XmlText, wanted: Character[]) {
   }
 }
 
-// Key order differs between two copies of the same attributes
 function sameValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(sorted(left)) === JSON.stringify(sorted(right))
 }

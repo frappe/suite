@@ -13,8 +13,6 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-/** Stage 11: the Writer document on `/d/<id>`, through Drive and Suite routes only. */
-
 test.describe.configure({ mode: "serial" });
 
 let api: APIRequestContext;
@@ -33,7 +31,6 @@ test.afterEach(async () => {
 	await api.dispose();
 });
 
-/** Every request the page sends, and every error it throws. */
 function watchPage(page: Page) {
 	const requests: string[] = [];
 	const errors: string[] = [];
@@ -111,14 +108,11 @@ test("losing edit access freezes the editor and cancels the pending save", async
 	await expect(editor).toHaveAttribute("contenteditable", "false");
 	await page.waitForTimeout(6_500);
 
-	// The room still sends its unsent work once, within a short bound; this test's route aborts it
-	// Drive's refusal on a trashed node is covered by test_content.py (test_a_trashed_node_refuses_a_write)
 	const writes = seen.requests
 		.slice(trashedAt)
 		.filter((line) => /\/method\/(save_doc|save_html|new_version|update_settings)/.test(line));
 	expect(writes).toEqual([]);
 
-	// The recovery copy has a way out: the toast's Download saves an HTML file of the unsaved work.
 	await expect(page.getByText("Can't edit now. Unsaved changes are kept on this device.")).toBeVisible();
 	const download = page.waitForEvent("download");
 	await page.getByRole("button", { name: "Download", exact: true }).click();
@@ -127,7 +121,6 @@ test("losing edit access freezes the editor and cancels the pending save", async
 	const saved = await file.path();
 	expect(readFileSync(saved, "utf8")).toContain("Typed before the document was trashed");
 
-	// A trashed document takes no new comments.
 	await page.getByRole("button", { name: "More actions" }).click();
 	await page.getByRole("menuitem", { name: "Comments" }).click();
 	await expect(page.getByRole("heading", { name: "Comments" })).toBeVisible();
@@ -163,7 +156,6 @@ test("a toolbar-only change is saved before leaving the document", async ({ page
 	});
 	await page.goBack();
 
-	// The save was still going when the page left, so the leave waits for it instead of asking
 	await expect(page).not.toHaveURL(new RegExp(`/d/${doc.name}`));
 	expect(asked).toBe("");
 	await expect.poll(storedHtml).toContain("<ul");

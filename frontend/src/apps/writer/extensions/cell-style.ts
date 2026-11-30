@@ -5,7 +5,6 @@ import { TableCell, TableCellColor, TableHeader } from 'frappe-ui/editor'
 
 import { isSameColour } from '@/apps/writer/utils/css-colour'
 
-// frappe-ui's highlightColorHexMap, which it doesn't export: the colour each highlight name is drawn from
 export const HIGHLIGHT_ANCHORS = new Map([
   ['red', '#fecaca'],
   ['orange', '#fed7aa'],
@@ -24,9 +23,6 @@ const BACKGROUND = 'background-color'
 const SIDES = ['top', 'right', 'bottom', 'left']
 const BORDER_PARTS = ['width', 'style', 'color']
 
-// The cell properties Writer keeps and draws, as the longhands a browser reads them into: the
-// border, padding, vertical alignment, overflow and background; overflow by its shorthand, which
-// jsdom doesn't split
 const KEPT_PROPERTIES = [
   ...SIDES.flatMap((side) => BORDER_PARTS.map((part) => `border-${side}-${part}`)),
   ...SIDES.map((side) => `padding-${side}`),
@@ -36,7 +32,6 @@ const KEPT_PROPERTIES = [
   BACKGROUND,
 ]
 
-// The same properties as style text may name them, shorthands included
 const KEPT_NAMES = new Set([
   ...KEPT_PROPERTIES,
   'border',
@@ -60,14 +55,11 @@ function propertyOf(piece: string) {
   return piece.slice(0, colon).trim().toLowerCase()
 }
 
-// A declaration naming a kept property with a value the browser reads
 function isKeptPiece(piece: string) {
   const name = propertyOf(piece)
   return KEPT_NAMES.has(name) && !!styleOf(piece).getPropertyValue(name)
 }
 
-// The highlight name a cell background is drawn as when it's exactly one: the editor's own variable or
-// a palette colour as frappe-ui defines it; null for any other colour, which the style keeps
 export function cellHighlightName(value: string) {
   const [, name = ''] = /^var\(--prose-highlight-([a-z]+)\)$/.exec(value.trim()) ?? []
   if (HIGHLIGHT_ANCHORS.has(name)) {
@@ -85,8 +77,6 @@ function isSameProperty(kept: CSSStyleDeclaration, source: CSSStyleDeclaration, 
   )
 }
 
-// The kept declarations of style text as written, so a shorthand reads back whole; rebuilt from the
-// longhands when a declaration left out had overridden a kept one. Null when it keeps none
 function keptStyle(text: string, leftOut = '') {
   const names = KEPT_PROPERTIES.filter((name) => name !== leftOut)
   const written = text
@@ -117,7 +107,6 @@ export function parseCellBackground(element: HTMLElement) {
   return cellHighlightName(element.style.getPropertyValue(BACKGROUND))
 }
 
-// A background the highlight name took is drawn by the name alone
 export function parseCellStyle(element: HTMLElement) {
   const leftOut = parseCellBackground(element) ? BACKGROUND : ''
   return keptStyle(element.getAttribute('style') ?? '', leftOut)
@@ -132,7 +121,6 @@ function renderCellStyle(attrs: Record<string, unknown>) {
   return { style }
 }
 
-// Read from the text, since jsdom drops the priority of a var() value
 export function isImportantBackground(text: string) {
   return text
     .split(';')
@@ -177,7 +165,6 @@ function selectedCells(state: EditorState) {
   return positions
 }
 
-// Takes a pasted background out of the selected cells' styles; whether one held any
 function dropStyleBackgrounds({ state, tr, dispatch }: CommandProps) {
   let isFound = false
   for (const position of selectedCells(state)) {
@@ -202,8 +189,6 @@ export const WriterTableCellColor = TableCellColor.extend({
     const commands = this.parent?.() ?? {}
     return {
       ...commands,
-      // Setting or clearing a cell's colour also drops a pasted one, so a clear shows none; the
-      // table's own command does nothing when the cell already holds the name
       setCellBackground: (name: string | null) => (props: CommandProps) => {
         const isSet = !!commands.setCellBackground?.(name)(props)
         const isPalette = name === null || HIGHLIGHT_ANCHORS.has(name)

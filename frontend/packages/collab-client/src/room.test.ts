@@ -139,7 +139,6 @@ describe('collab room', () => {
   })
 })
 
-// The items a comment on `word` would hang from: its first and its last character
 function endsOf(doc: yjs.Doc, word: string) {
   const typed = doc.getText('t')
   const at = typed.toString().indexOf(word)

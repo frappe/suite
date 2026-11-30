@@ -80,7 +80,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         return node
 
     def cells(self, node: str) -> dict[str, dict[str, str]]:
-        # What a tab opens: each sheet's inputs by A1 position
         _header, state = opened(node)
         return cells_of(state)
 
@@ -92,7 +91,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         return frappe.db.get_value("Sheet", docname, "html") or ""
 
     def age_copy(self, node: str) -> None:
-        # As a minute after the copy was written
         table = tables.table("sheets", "projection")
         doc_id = content.find(sheets_content.APP, node).id
         frappe.db.sql(
@@ -105,7 +103,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         self.assertFalse(frappe.db.exists("Drive Node", {"parent_node": self.folder, "title": title}))
 
     def tab_push(self, node: str, change: Callable[[pycrdt.Doc], None]) -> tuple[int, dict]:
-        # A tab's own edit, through the layer's push route
         sid = uuid.uuid4().hex
         session = call_route(routes.sessions_post, node, json.dumps({"sid": sid}).encode())
         client_id = json.loads(session.get_data())["client_id"]
@@ -131,7 +128,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         return response.status_code, json.loads(response.get_data())
 
     def sheet_state(self, node: str, store: str, value: dict) -> None:
-        # What a tab's merge or protection keeps for the first sheet (collab/stores.ts)
         def keep(doc: pycrdt.Doc) -> None:
             [sheet] = doc.get("sheets", type=pycrdt.Array).to_py()
             doc.get("sheetState", type=pycrdt.Map)[f"{sheet}:{store}"] = value
@@ -140,7 +136,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         self.assertEqual(status, 200, body)
 
     def view(self, node: str) -> dict | None:
-        # What a tab loads its first sheet's row heights from (collab/stores.ts)
         _header, state = opened(node)
         doc = pycrdt.Doc()
         doc.apply_update(state)
@@ -148,7 +143,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         return doc.get("sheetState", type=pycrdt.Map).to_py().get(f"{sheet}:view")
 
     def sent(self, method: str, path: str, body: dict | None, user: str | None = OWNER) -> Response:
-        # A whole request on its own connection, so the answer is the one an agent reads after Frappe cleans it
         frappe.db.commit()
         headers: dict[str, str] = {}
         if user:
@@ -214,7 +208,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         answer = sheets_routes.spreadsheet_cells_write(node, "data", "b1", [["B", None, ""], ["E"]])
 
         self.assertGreater(answer["rev"], before)
-        # null leaves C1, and "" in D1 clears a cell that held nothing
         self.assertEqual(
             self.cells(node), {"Data": {"A1": "a", "B1": "B", "C1": "c", "A2": "d", "B2": "E", "C2": "f"}}
         )
@@ -247,7 +240,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
             change = writing(write)
 
             def change_after_the_second(state: pycrdt.Doc) -> None:
-                # The first has read the spreadsheet and not pushed yet
                 with (
                     patch.object(agent, "writing", writing),
                     patch.object(agent, "TURN_WAIT_S", 0.1),
@@ -274,7 +266,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
     def test_a_write_over_a_megabyte_is_refused_before_the_converter_is_asked(self):
         node = self.create([{"name": "Data", "rows": [["a"]]}])
         before = self.head(node)
-        # Each cell under a cell's own limit, the whole over 1 MB
         rows = [["x" * 30_000] * 40]
         bodies = {
             "spreadsheets": {
@@ -287,7 +278,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
             f"spreadsheets/{node}/sheets": {"name": "More", "rows": rows},
         }
 
-        # A converter asked fails the request as a 500
         self.enterContext(patch.object(checker, "ask", side_effect=AssertionError("the converter was asked")))
         for path, body in bodies.items():
             with self.subTest(path):
@@ -305,7 +295,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         written = sheets_routes.spreadsheet_row_heights_set(node, "Data", 2, [60, None, 120.5])
         self.assertGreater(written["rev"], rev)
         self.assertEqual(written["name"], node)
-        # Rows from 0, each sized by hand as a tab's drag leaves it
         self.assertEqual(self.view(node), {"rowH": {"1": 60, "3": 120.5}, "manualRows": [1, 3]})
         self.assertEqual(self.cells(node), {"Data": {"A1": "a", "A2": "b"}})
 
@@ -374,7 +363,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         node = self.create([{"name": "Data", "rows": [["agent"]]}])
 
         def type_in_a2(doc: pycrdt.Doc) -> None:
-            # What a tab writes for a cell typed in A2, below the agent's A1 (collab/schema.ts)
             [sheet] = doc.get("sheets", type=pycrdt.Array).to_py()
             [col] = doc.get("cols", type=pycrdt.Map)[sheet].to_py()
             doc.get("rows", type=pycrdt.Map)[sheet].append("e2")
@@ -391,7 +379,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
     def test_the_readable_copy_follows_an_agent_write(self):
         node = self.create([{"name": "Budget", "rows": [["Rent", 1200]]}])
         doc_id = content.find(sheets_content.APP, node).id
-        # A new spreadsheet has no copy, so its first write renders one
         self.assertIn("Rent", self.copy_of(node))
         self.age_copy(node)
 
@@ -474,7 +461,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         self.assertEqual(sheets_routes.spreadsheet_read(node), typed)
 
     def test_a_values_read_over_50000_cells_with_a_value_is_refused_for_the_typed_read(self):
-        # Five full writes and one cell, each through the agent's own write
         block = [[1] * 100 for _ in range(100)]
         node = self.create([{"name": "Data", "rows": block}])
         for start in ("A101", "A201", "A301", "A401"):
@@ -506,7 +492,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
 
     def test_a_values_read_whose_child_exits_is_refused_and_a_busy_or_unreadable_one_is_not(self):
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        # As the child ends past its memory cap, and as one that answers what no read takes
         exits = folder / "exits.cjs"
         unreadable = folder / "unreadable.cjs"
         exits.write_text("process.exit(1)")
@@ -551,7 +536,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         merged = self.refusal_sent(
             f"spreadsheets/{node}/cells", {"sheet": "Data", "start": "A1", "rows": [["x", "y"]]}
         )
-        # A1 is the merge's own cell, so it would take "w", and the write keeps none of it
         locked = self.refusal_sent(
             f"spreadsheets/{node}/cells", {"sheet": "Data", "start": "A1", "rows": [["w"], ["z"]]}
         )
@@ -564,7 +548,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
     def test_a_reader_reads_but_cannot_write_and_an_outsider_finds_nothing(self):
         node = self.create([{"name": "Data", "rows": [["a"]]}])
         frappe.db.commit()
-        # Through Drive's own route, as an owner shares it
         sid = session_for(OWNER)
         kwargs = {"method": "PUT", "headers": {"Cookie": f"sid={sid}"}, "json": {"role": drive.READ}}
         shared = make_request(
@@ -632,7 +615,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         listed = "heights on Data must be a list of 1 to 10,000 heights"
         height = "A height on Data must be a number of pixels from 16 to 400, or null"
         heights = f"spreadsheets/{node}/row-heights"
-        # Each status from the guide's refusal table: a field that is not text is a DriveError
         bodies = (
             ("spreadsheets", {}, 400, "parent must be a string"),
             ("spreadsheets", {**new, "parent": 5}, 400, "parent must be a string"),
@@ -678,7 +660,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         self.assert_created_nothing("Agent wrong")
 
     def test_an_empty_title_is_refused_before_the_converter_is_asked(self):
-        # A converter asked fails the request as a 500
         self.enterContext(patch.object(checker, "ask", side_effect=AssertionError("the converter was asked")))
         for title in ("", "   "):
             with self.subTest(title=title):
@@ -740,7 +721,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         self.addCleanup(frappe.cache.delete_keys, "rl:suite.sheets")
 
         def write():
-            # Refused for its node, so the count is all it costs
             sheets_routes.spreadsheet_cells_write("no node", "Data", "A1", [["x"]])
 
         for _write in range(30):
@@ -768,7 +748,6 @@ class TestSpreadsheetWrites(IntegrationTestCase):
         with self.assertRaises(frappe.RateLimitExceededError):
             call_route(lambda _node: sized(), "")
 
-        # A cell write counts on its own
         with self.assertRaises(drive.DriveError):
             call_route(
                 lambda _node: sheets_routes.spreadsheet_cells_write("no node", "Data", "A1", [["x"]]), ""

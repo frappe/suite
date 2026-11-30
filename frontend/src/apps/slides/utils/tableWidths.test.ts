@@ -11,7 +11,6 @@ const {
   stretchColumnsToFrame,
 } = await import('./tableWidths')
 
-// what tiptap serializes: the widths on the cells, everything else derived from them
 const table = (widths: number[], total = widths.reduce((sum, width) => sum + width, 0)) =>
   `<table style="width: ${total}px;">` +
   `<colgroup>${widths.map((width) => `<col style="width: ${width}px;">`).join('')}</colgroup>` +
@@ -34,8 +33,6 @@ describe('rescaleColumnWidths', () => {
     expect(rescaled?.width).toBe(450)
   })
 
-  // the frame is recorded at the width the rounded columns actually reach, so the
-  // two never disagree by the rounding
   it('reports the width the scaled columns add up to', () => {
     const rescaled = rescaleColumnWidths(table([101, 101, 101]), 1.007)
 
@@ -49,8 +46,6 @@ describe('rescaleColumnWidths', () => {
     expect(getTableWidth(rescaled!.content)).toBe(50)
   })
 
-  // these lay themselves out evenly inside whatever width the frame gives them,
-  // in the editor and the static render alike
   it('skips a table whose columns carry no widths', () => {
     const content = '<table><tbody><tr><td><p>a</p></td></tr></tbody></table>'
 
@@ -131,7 +126,6 @@ describe('the smallest the counters go', () => {
     })
   })
 
-  // every cell is seeded with a zero-width space so the panel's marks have something to sit on
   it('reads a seeded cell as empty', () => {
     expect(
       getTableInfo(

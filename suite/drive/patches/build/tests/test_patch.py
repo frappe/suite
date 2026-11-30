@@ -48,7 +48,6 @@ OWNER = "owner@example.com"
 SOURCE_CREATION = "2020-01-01 00:00:00.000000"
 SOURCE_MODIFIED = "2020-01-02 00:00:00.000000"
 
-# Every step `patch.py` calls, in the order §14.2 numbers them.
 STEP_NAMES = (
     "prepare_legacy_bytes",
     "convert_root_pairs",
@@ -140,8 +139,6 @@ class ContentPassTest(OrderCase):
 
         def link(*_args, **_kwargs):
             self.calls.append("link_content_documents")
-            # The first link pass adopts a deck, so the slides record is
-            # still incomplete. The second finds nothing left to adopt.
             self.content.completed = self.calls.count("link_content_documents") > 1
             return self.content
 
@@ -149,7 +146,6 @@ class ContentPassTest(OrderCase):
             run_build(self.env)
         self.assertEqual(self.calls.count("convert_slides_and_templates"), 2)
         self.assertEqual(self.calls.count("link_content_documents"), 2)
-        # Step 9 stays where §14.2 puts it, whatever the content passes do.
         self.assertEqual(self.calls.count("convert_records"), 1)
 
     def test_a_record_that_never_completes_stops_the_migration(self):
@@ -323,10 +319,6 @@ class WholePatchTest(unittest.TestCase):
         nodes = dict(self.drive.node_rows)
         second = run_build(env)
         self.assertEqual(self.drive.node_rows, nodes)
-        # §14.9's own keys are decided from the source rows, so the rerun
-        # reports the same migration. The evidence block below them is not:
-        # `shared_anchors_written` counts writes, and the second run makes
-        # none.
         self.assertEqual(
             json.dumps({key: first[key] for key in REPORT_KEYS}, sort_keys=True),
             json.dumps({key: second[key] for key in REPORT_KEYS}, sort_keys=True),
@@ -350,8 +342,6 @@ class WholePatchTest(unittest.TestCase):
         with self.assertRaises(Exception):
             run_build(killed)
         self.drive.fail_pair = None
-        # The restore brings back the database from before the migrate. The
-        # record under `private/` still claims the storage step.
         self.drive.rollback()
         self.drive.markers.clear()
         nodes = dict(self.drive.node_rows)
@@ -430,14 +420,12 @@ class ReportCensusTest(unittest.TestCase):
             ),
         ):
             self.legacy.rows[row.name] = row
-        # §14.5: a `user = ""` row above read mints a link.
         self.legacy.permissions_rows = [
             PermissionRow(name="p1", entity=self.DOCUMENT, user="", read=1, write=1, creation=SOURCE_CREATION)
         ]
 
         self.records = FakeRecords()
         self.records.activity_rows = [
-            # §14.6 derives each of these from the `File.status` it names.
             self.deleted("a1", self.DOCUMENT),
             self.deleted("a2", self.TRASHED_ROW),
             self.deleted("a3", "missing0001"),
@@ -457,7 +445,6 @@ class ReportCensusTest(unittest.TestCase):
         self.records.notification_counts = (5, 5)
         self.records_target = FakeRecordsTarget(records=self.records, drive=self.drive)
 
-        # §14.8: an owner with no Personal Root gets one created in Build.
         self.settings = FakeSettings(
             quota_mb=10,
             user_quotas=[UserQuotaRow("s1", OWNER, 50)],
@@ -509,11 +496,9 @@ class ReportCensusTest(unittest.TestCase):
         clean = self.keys(run_build(self.make_env()))
 
         self.setUp()
-        # `a3` is dropped, so it is never inserted; `a4` is the last insert.
         self.records_target.fail_insert = "a4"
         with self.assertRaises(InterruptedRun):
             run_build(self.make_env(), batch_size=2)
-        # What a killed connection leaves behind.
         self.records_target.rollback()
         self.drive.rollback()
         self.records_target.fail_insert = None

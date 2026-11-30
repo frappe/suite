@@ -1,10 +1,3 @@
-// Command schema (v1) for the sheets core adapter.
-//
-// Commands are plain JSON objects: { id, actor, ts, type, payload }.
-// Rows and columns are 1-based to match IronCalc. Ranges are inclusive
-// { r1, c1, r2, c2 }. This module is dependency-free so the same
-// validation can run on the client and on the server.
-
 export const CommandTypes = Object.freeze({
   setInput: 'setInput',
   setArrayFormula: 'setArrayFormula',
@@ -31,7 +24,6 @@ export const CommandTypes = Object.freeze({
 
 export type CommandType = (typeof CommandTypes)[keyof typeof CommandTypes]
 
-/** Inclusive, 1-based cell range. */
 export interface CellRange {
   r1: number
   c1: number
@@ -39,13 +31,8 @@ export interface CellRange {
   c2: number
 }
 
-/** Scalar accepted by IronCalc's `updateRangeStyle(area, path, value)`. */
 export type StyleValue = string | number | boolean
 
-/**
- * Map of IronCalc style paths to scalar values, e.g.
- * `{ "font.b": true, "fill.color": "#FFEE00", "num_fmt": "0.00" }`.
- */
 export interface StylePatch {
   [path: string]: StyleValue
 }
@@ -56,8 +43,6 @@ export interface SetInputPayload {
   col: number
   input: string
 }
-// width/height are the fixed dimensions of the (CSE-style) array result;
-// both default to 1. Dynamic-array spills use setInput instead.
 export interface SetArrayFormulaPayload extends SetInputPayload {
   width?: number
   height?: number
@@ -114,18 +99,14 @@ export interface RenameSheetPayload {
   sheet: string
   name: string
 }
-// name: the copy's name. Without it IronCalc picks one.
 export interface DuplicateSheetPayload {
   sheet: string
   name?: string
 }
-// index: the sheet's new 0-based position among the tabs.
 export interface MoveSheetPayload {
   sheet: string
   index: number
 }
-// scope is a sheet name for sheet-scoped names, or null/absent for
-// workbook-global names.
 export interface SetDefinedNamePayload {
   name: string
   formula: string
@@ -180,7 +161,6 @@ const isPosInt = (n: unknown): n is number => typeof n === 'number' && Number.is
 const isNonNegInt = (n: unknown): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= 0
 
-// Unparsed JSON fields stay unknown until the command validator narrows them.
 function prop(o: Record<string, unknown>, key: string): unknown {
   return o[key]
 }
@@ -229,7 +209,6 @@ function reqOrder(
 ): void {
   const high = prop(p, hi)
   const low = prop(p, lo)
-  // Both fields have passed their integer validators before this order check.
   if (typeof high !== 'number' || typeof low !== 'number') fail(t, msg)
   if (high < low) fail(t, msg)
 }
@@ -396,8 +375,6 @@ export function validateCommand(cmd: unknown, { inBatch = false }: ValidateOptio
     throw new Error(`invalid ${type} command: "payload" must be a plain object`)
 
   if (type === CommandTypes.batch) {
-    // Nested batches are rejected: pauseEvaluation/resumeEvaluation do not
-    // nest, and a flat list keeps replay semantics obvious.
     if (inBatch) fail('batch', 'nested batch commands are not allowed')
     const subs = prop(p, 'commands')
     if (!Array.isArray(subs) || subs.length === 0)

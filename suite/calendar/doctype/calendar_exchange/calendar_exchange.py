@@ -67,7 +67,6 @@ class CalendarImportMetadata(BaseModel):
     calendar_ids: dict[str, bool] | None = Field(None, alias="calendarIds")
 
 
-# JSCalendar (RFC 8984) -> iCalendar (RFC 5545) value maps.
 STATUS_MAP: dict[str, str] = {
     "confirmed": "CONFIRMED",
     "tentative": "TENTATIVE",
@@ -112,8 +111,6 @@ WEEKDAY_MAP: dict[str, str] = {
     "su": "SU",
 }
 
-# A link URL carrying this path marks a Frappe Meet room. Used both for the RFC 7986 CONFERENCE
-# property (below) and the invite email's "Frappe Meet" card, so the two never drift apart.
 MEET_LINK_MARKER = "/meet/"
 CONFERENCE_LABEL = "Frappe Meet"
 
@@ -124,8 +121,6 @@ def is_conference_link(href: str | None) -> bool:
     return MEET_LINK_MARKER in (href or "")
 
 
-# Server-managed / computed properties that must be dropped before re-creating an event,
-# otherwise the JMAP server rejects the "set" call with invalidProperties.
 SERVER_MANAGED_KEYS = (
     "id",
     "blobId",
@@ -437,14 +432,9 @@ class CalendarExchange(OwnerFromUser, Document):
             if len(events) > self.max_import:
                 frappe.throw(_("Import limit exceeded."))
 
-            # Stage everything into one throwaway calendar first, then move it to the destination
-            # calendar(s). A failure before the move leaves nothing scattered across the account: the
-            # staging calendar and every event in it are deleted on rollback.
             staging_calendar_id = self._create_staging_calendar(client, logger)
             targets, skipped, failed = self._create_events(client, events, staging_calendar_id, logger)
 
-            # The server rejecting every event is a failure, not a successful zero-import, and must
-            # trigger a rollback.
             if not targets and failed > 0:
                 frappe.throw(_("Import failed: the server rejected all {0} event(s).").format(failed))
 
@@ -631,7 +621,6 @@ class CalendarExchange(OwnerFromUser, Document):
         recorded and the remaining batches continue, so a few malformed events do not abort the whole
         import."""
 
-        # Idempotency: skip events whose UID is already present in the account.
         uids = [e["uid"] for e in events if e.get("uid")]
         existing_uids: set[str] = set()
         if uids:
@@ -668,7 +657,6 @@ class CalendarExchange(OwnerFromUser, Document):
             payload: dict[str, dict] = {}
             creation_meta: dict[str, tuple[str, dict]] = {}
             for event in batch:
-                # Resolve the destination before overwriting calendarIds with the staging calendar.
                 destination = resolve_calendar_ids(event)
                 event = {k: v for k, v in event.items() if k not in SERVER_MANAGED_KEYS}
                 event["@type"] = "Event"
@@ -785,7 +773,6 @@ class CalendarExchange(OwnerFromUser, Document):
         file.attached_to_field = "file"
         file.insert()
 
-        # https://github.com/frappe/frappe/issues/26615
         frappe.db.set_value("File", file.name, {"file_url": url, "file_name": archive})
 
     def _notify_user(self, success: bool, action: Literal["Import", "Export"]) -> None:
@@ -877,7 +864,6 @@ class CalendarExportWriter:
                 "".join(c if c.isalnum() or c in (" ", "-", "_") else "_" for c in name).strip() or "calendar"
             )
 
-        # Group events by the calendars they belong to (an event can live in several).
         by_calendar: dict[str, list[dict]] = {}
         for event in events:
             calendar_ids = list((event.get("calendarIds") or {}).keys()) or ["__default__"]
@@ -899,8 +885,6 @@ class CalendarExportWriter:
                 for component in _build_components(event, categories):
                     cal.add_component(component)
 
-            # RFC 5545 requires a VTIMEZONE for every TZID referenced, or importers read the
-            # wall clock in their own zone.
             cal.add_missing_timezones()
 
             file_name = safe_name(calendar_name)
@@ -957,7 +941,6 @@ def _parse_duration(value: str | None, start: datetime | None) -> timedelta | No
     if isinstance(duration, timedelta):
         return duration
 
-    # isodate.Duration (carries months/years): resolve against the start when available.
     try:
         return duration.totimedelta(start=start or datetime(2000, 1, 1))
     except Exception:
@@ -979,9 +962,6 @@ def _build_recurrence_rule(rule: dict, time_zone: str | None = None, all_day: bo
     if count := rule.get("count"):
         recur["COUNT"] = [cint(count)]
     if until := rule.get("until"):
-        # RFC 5545 wants UNTIL's value type to match DTSTART's: a DATE for all-day series
-        # (whose DTSTART is a DATE), else UTC whenever DTSTART carries a TZID. A zoneless
-        # timed event keeps a floating UNTIL to match its floating DTSTART.
         parsed = _parse_local_datetime(until, time_zone)
         if parsed:
             if all_day:
@@ -1067,11 +1047,9 @@ def _add_participants(component, participants: dict) -> None:
             if mapped := PARTSTAT_MAP.get(partstat.lower()):
                 attendee.params["PARTSTAT"] = mapped
 
-        # A group nobody schedules (a mailing list kept for display) is never asked to reply.
         expects_reply = participant.get("expectReply") and participant.get("scheduleAgent") != "none"
         attendee.params["RSVP"] = "TRUE" if expects_reply else "FALSE"
 
-        # RFC 5545 3.2.11: the groups the attendee was invited through.
         if lists := _member_addresses(participants, participant):
             attendee.params["MEMBER"] = lists
 
@@ -1109,9 +1087,6 @@ def _add_alarms(component, alerts: dict) -> None:
         if trigger_type == "AbsoluteTrigger" and trigger.get("when"):
             when = _parse_local_datetime(trigger["when"], None)
             if when:
-                # JSCalendar AbsoluteTrigger.when is a UTCDateTime; a zoneless value that
-                # slipped in via another client would otherwise export a floating TRIGGER,
-                # which RFC 5545 forbids.
                 if when.tzinfo is None:
                     when = when.replace(tzinfo=UTC)
                 alarm.add("trigger", when)
@@ -1122,7 +1097,6 @@ def _add_alarms(component, alerts: dict) -> None:
             related = (trigger.get("relativeTo") or "start").upper()
             alarm.add("trigger", offset, parameters={"RELATED": related})
 
-        # DISPLAY/EMAIL alarms require a description per RFC 5545.
         alarm.add("description", component.get("summary") or "Reminder")
         if action == "EMAIL":
             alarm.add("summary", component.get("summary") or "Reminder")
@@ -1151,8 +1125,6 @@ def jscalendar_to_vevent(event: dict, categories: list[str] | None = None):
         None,
     )
 
-    # Google appends a "Join with Google Meet: ..." line to DESCRIPTION so text-only clients
-    # (and forwarded plain-text copies) keep a joinable link; same idea for the Meet link.
     description = event.get("description") or ""
     if meet_link and meet_link not in description:
         join_line = f"Join with {CONFERENCE_LABEL}: {meet_link}"
@@ -1170,9 +1142,6 @@ def jscalendar_to_vevent(event: dict, categories: list[str] | None = None):
 
     duration = _parse_duration(event.get("duration"), start)
     if duration is not None:
-        # DTEND over DURATION throughout: some clients (older Outlook/Exchange builds notably)
-        # mishandle DURATION in scheduling messages. All-day DTEND is DATE-valued and exclusive
-        # per RFC 5545.
         if event.get("showWithoutTime"):
             if start:
                 component.add("dtend", (start + (duration or timedelta(days=1))).date())
@@ -1190,14 +1159,11 @@ def jscalendar_to_vevent(event: dict, categories: list[str] | None = None):
 
     if organizer := event.get("organizerCalendarAddress"):
         address = vCalAddress(organizer)
-        # CN lets clients show "Invitation from <name>" instead of the bare address.
         if name := _participant_name(event.get("participants"), organizer):
             address.params["CN"] = name
         component.add("organizer", address, encode=0)
 
     locations = [l.get("name") for l in (event.get("locations") or {}).values() if l.get("name")]
-    # Google-style "Remote; https://...": many clients only surface LOCATION (CONFERENCE and
-    # URL get buried), so the Meet link rides along unless the location text already has it.
     if meet_link and not any(meet_link in name for name in locations):
         locations.append(meet_link)
     if locations:
@@ -1211,8 +1177,6 @@ def jscalendar_to_vevent(event: dict, categories: list[str] | None = None):
         if not url_added:
             component.add("url", href)
             url_added = True
-        # RFC 7986 CONFERENCE lets Google/Apple/Outlook render a native "Join" button for the
-        # video call; a plain URL property gets buried. Emitted alongside URL, not instead of it.
         if is_conference_link(href):
             component.add(
                 "conference",
@@ -1239,8 +1203,6 @@ def jscalendar_to_vevent(event: dict, categories: list[str] | None = None):
         component.add("last-modified", updated)
     component.add("dtstamp", updated or created or datetime.now(UTC))
 
-    # Always emitted: an explicit SEQUENCE:0 keeps clients that compare sequences across
-    # updates (Outlook notably) from misordering the first invite against later revisions.
     component.add("sequence", cint(event.get("sequence")))
 
     _add_participants(component, event.get("participants"))
@@ -1271,8 +1233,6 @@ def _build_components(event: dict, categories: list[str] | None = None) -> list:
             excluded.append(instance_dt.date() if event.get("showWithoutTime") else instance_dt)
             continue
 
-        # A modified instance: merge the master with the patch, drop the recurrence machinery,
-        # and tag it with RECURRENCE-ID so clients reconcile it against the series.
         merged = {k: v for k, v in event.items() if k not in ("recurrenceRule", "recurrenceOverrides")}
         merged.update(patch)
         override = jscalendar_to_vevent(merged, categories)
@@ -1302,9 +1262,6 @@ def retry_stuck_calendar_exchanges() -> None:
         .orderby(CE.queued_at, order=Order.asc)
     ).run(pluck="name")
 
-    # retry() throws for a document that no longer qualifies, and a scheduler job has no
-    # caller to surface that to - so isolate each one, or the first bad document silently
-    # strands every exchange queued behind it, run after run.
     for exchange in exchanges:
         try:
             frappe.get_doc("Calendar Exchange", exchange).retry()

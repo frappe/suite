@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { PALETTE } from './colours'
 
-// WCAG 2 relative luminance of a #rrggbb colour
 function luminance(hex: string) {
   const channels = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16) / 255)
   const linear = channels.map((channel) => {

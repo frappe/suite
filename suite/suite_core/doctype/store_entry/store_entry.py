@@ -25,14 +25,11 @@ DATA_STORE = "Data Store"
 BLOB_STORE = "Blob Store"
 SEARCH_STORE = "Search Store"
 
-# Short, filesystem-agnostic code embedded in a record name so it round-trips through the browser.
 _STORE_CODES = {DATA_STORE: "data", BLOB_STORE: "blob", SEARCH_STORE: "search"}
 _CODE_STORES = {code: store for store, code in _STORE_CODES.items()}
 
-# Stores that scope keys under an entity (``<entity>:<key>``); the blob store has no entity.
 _ENTITY_STORES = (DATA_STORE, SEARCH_STORE)
 
-# Cap the rendered value so browsing a huge cached record doesn't ship megabytes to the client.
 _VALUE_PREVIEW_LIMIT = 20_000
 
 
@@ -56,8 +53,6 @@ class StoreEntry(Document):
     def load_from_db(self) -> None:
         store, namespace, key_part = _parse_name(self.name)
 
-        # Guard before opening a store: instantiating one creates its namespace directory, so an
-        # unknown namespace must be rejected here rather than lazily conjured into existence.
         if not _namespace_exists(store, namespace):
             _not_found(self.name)
 
@@ -70,8 +65,6 @@ class StoreEntry(Document):
             record = _row(store, namespace, entity, key, entry["size"], value=_pretty(entry["value"]))
         elif store == SEARCH_STORE:
             entity, key = _split_search_key(namespace, key_part)
-            # A hand-crafted name can carry an entity the browser refuses; that is a missing
-            # record, not a server error.
             try:
                 index = _search_index(namespace, entity)
             except ValueError:
@@ -91,7 +84,6 @@ class StoreEntry(Document):
 
         super(Document, self).__init__(record)
 
-    # Store Entry is a read-only browser; block all writes.
     def db_insert(self, *args, **kwargs) -> None:
         frappe.throw(_("Store Entry is read-only."))
 

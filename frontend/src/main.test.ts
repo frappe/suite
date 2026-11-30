@@ -64,14 +64,12 @@ it(
     const started = import('./main')
     await vi.waitFor(() => expect(boot.installEventReminders).toHaveBeenCalled())
 
-    // The catalog is still on its way, so a page evaluated now would freeze English labels.
     expect(boot.preloadPage).not.toHaveBeenCalled()
 
     boot.release()
     await started
 
     expect(seen).toEqual(['function'])
-    // The app mounts after the sprite plugin's import, so nothing is left loading after the test.
     await vi.waitFor(() => expect(boot.rendered).toHaveBeenCalled(), { timeout: 25_000 })
   },
 )

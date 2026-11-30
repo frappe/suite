@@ -1,4 +1,3 @@
-/* Anton */
 @font-face {
   font-family: 'Anton';
   src: url('/assets/suite/slides/fonts/Anton/Anton-Regular-latin.woff2') format('woff2');
@@ -31,7 +30,6 @@
     U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
 }
 
-/* Courier Prime */
 @font-face {
   font-family: 'Courier Prime';
   src: url('/assets/suite/slides/fonts/Courier_Prime/CourierPrime-Regular-latin.woff2')

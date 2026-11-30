@@ -1,10 +1,3 @@
-// Test kit: editor-less tabs, each a real IronCalc (through a fake worker
-// port, as in core/client.test.js) plus real side stores plus a Y.Doc, glued
-// with createGlue. Tabs swap Y updates directly, only when a test calls
-// sync(), so anything done between two syncs is concurrent.
-//
-// Imported by tests only.
-
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { initSync } from '@ironcalc/wasm'
@@ -74,7 +67,6 @@ export interface Tab {
   client: WorkbookClient
   stores: Stores
   glue: Glue
-  /** Updates this tab made that the others haven't received yet. */
   outbox: Uint8Array[]
 }
 
@@ -83,12 +75,10 @@ export function cmd(type: string, payload: unknown) {
   return { id: `t${seq++}`, actor: 'test', ts: seq, type, payload }
 }
 
-/** A new, empty IronCalc workbook. */
 export function newClient(): Promise<WorkbookClient> {
   return createWorkbookClient({ port: fakePort() })
 }
 
-/** A tab. Given a doc, it opens that doc's current state; else it starts a new sheet. */
 export async function openTab(name: string, from?: Y.Doc): Promise<Tab> {
   const doc = new Y.Doc()
   if (from) Y.applyUpdate(doc, Y.encodeStateAsUpdate(from))
@@ -103,14 +93,12 @@ export async function openTab(name: string, from?: Y.Doc): Promise<Tab> {
   return { name, doc, client, stores, glue, outbox }
 }
 
-/** Two tabs on one new sheet. */
 export async function twoTabs(): Promise<[Tab, Tab]> {
   const a = await openTab('A')
   const b = await openTab('B', a.doc)
   return [a, b]
 }
 
-/** Deliver every waiting update to every other tab, until none is left. */
 export async function sync(...tabs: Tab[]): Promise<void> {
   for (let round = 0; round < 10; round++) {
     let sent = 0
@@ -125,19 +113,16 @@ export async function sync(...tabs: Tab[]): Promise<void> {
   throw new Error('tabs did not settle')
 }
 
-/** Type into a cell (A1 notation) and commit, as one user action. */
 export async function type(t: Tab, sheet: string, a1: string, input: string): Promise<void> {
   const p = parseCellId(a1)!
   t.glue.dispatch(cmd('setInput', { sheet, row: p.row + 1, col: p.col + 1, input }))
   await t.glue.commit()
 }
 
-/** Every cell's input, as { 'Sheet!A1': input }, read from the tab's IronCalc. */
 export async function inputs(t: Tab): Promise<Record<string, string>> {
   return readAll(t, 'input')
 }
 
-/** Every cell's shown value, as { 'Sheet!A1': display }. */
 export async function displays(t: Tab): Promise<Record<string, string>> {
   return readAll(t, 'display')
 }
@@ -156,7 +141,6 @@ async function readAll(t: Tab, what: 'input' | 'display'): Promise<Record<string
   return out
 }
 
-/** Every input as the tab's doc says it, as { 'Sheet!A1': input }: what its IronCalc must hold. */
 export function docInputs(t: Tab) {
   const out: Record<string, string> = {}
   const nameOf = new Map(docSheets(t.doc).map((s) => [s.id, s.name]))
@@ -171,7 +155,6 @@ export function docInputs(t: Tab) {
   return out
 }
 
-/** The side stores as sorted JSON entries: two tabs that converged print the same. */
 export function storeState(t: Tab): string[] {
   return storeEntries(t.stores)
     .map((e) => JSON.stringify(e))

@@ -1,6 +1,4 @@
 <template>
-  <!-- Notes side panel — Google-Sheets-style global list. Lives inside
-     sn-grid-wrap so it docks the same right edge as Version History. -->
   <aside class="sn-notes-panel" @click.stop>
     <header class="sn-notes-header">
       <div class="sn-notes-title">
@@ -50,8 +48,6 @@
 </template>
 
 <script setup lang="ts">
-// The notes side panel, extracted from SheetEditor/index.vue. It renders the
-// list useNotesPanel.js builds and reports clicks back.
 import { Button, KeyboardShortcut } from 'frappe-ui'
 
 type Note = { sheet: string; id: string; text: string; resolved: boolean }
@@ -66,8 +62,6 @@ const emit = defineEmits<{ close: []; add: []; jump: [note: Note] }>()
 </script>
 
 <style scoped>
-/* Notes side panel — docks the right edge of sn-grid-wrap, same dock as
-   Version History (only one of the two is open at a time). */
 .sn-notes-panel {
   position: absolute;
   top: 0;

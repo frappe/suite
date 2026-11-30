@@ -8,7 +8,6 @@ vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolv
 const { DOMParser } = await import('@tiptap/pm/model')
 const { Editor: HeadlessEditor } = await import('@tiptap/core')
 const { slides: storeSlides, slideIndex } = await import('@/apps/slides/stores/slide')
-// the store types each slide's fields as unknown, and these tests read them
 const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
 const { activeElementIds, focusElementId } = await import('@/apps/slides/stores/element')
 const historyMeta = await import('@/apps/slides/stores/historyMeta')
@@ -29,7 +28,6 @@ let history: ReturnType<typeof useCommandHistory>
 const frames: Array<() => void> = []
 const nextFrame = () => frames.splice(0).forEach((frame) => frame())
 
-// jsdom lays nothing out, so a measuring div is as wide as its font size times its text
 const measuredWidth = function (this: HTMLElement) {
   const fontSize = Number(this.innerHTML.match(/font-size: (\d+)px/)?.[1] ?? 10)
   return fromPartial<DOMRect>({ width: fontSize * (this.textContent?.length ?? 0), height: 0 })
@@ -37,7 +35,6 @@ const measuredWidth = function (this: HTMLElement) {
 
 const element = (id: string) => slides.value[0].elements.find((el: any) => el.id === id)
 
-// the serialiser's own form, so a same-value click compares like for like
 const line = (text: string, align = '') =>
   `<p style="${align && `text-align: ${align}; `}line-height: 1.5;">${text}</p>`
 
@@ -330,8 +327,6 @@ describe('a box that still carries a legacy line height', () => {
   })
 })
 
-// the scratch editor runs without ProseMirror plugins, so the cases a plugin could
-// have carried on the live editor are proven here
 describe('content the live editor leans on plugins for', () => {
   it('keeps an empty line between two styled lines styled, step after step', () => {
     const content = `${sized(20, 'one')}<p></p>${sized(20, 'two')}`

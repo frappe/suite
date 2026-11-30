@@ -100,7 +100,6 @@ describe('overlapping loads', () => {
 
   it('drops a load the editor moved past while it was in flight', async () => {
     const slow = initPresentationDoc('slow')
-    // the editor left for a blank one
     resetEditorState()
     releaseSlow()
 

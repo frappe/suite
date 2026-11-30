@@ -4,13 +4,10 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import { eventLastDay, formatEventWhen, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { translate } from '@/boot/translation'
 
-// The formatter calls the global `__()` the translation boot installs at app start.
 beforeAll(() => {
   window.__ = translate
 })
 
-// Fixed "today" so the Today / this-year branches assert something stable. In 2026 the 17th of
-// August is a Monday and the 9th of January 2027 a Saturday.
 const now = dayjs('2026-08-13T09:00:00')
 const when = (start: string, duration?: string, options = {}) =>
   formatEventWhen(dayjs(start), duration, { now, ...options })
@@ -22,7 +19,6 @@ describe('isAllDayEvent', () => {
     expect(
       isAllDayEvent({ start: '2026-08-17T00:00:00', duration: 'P1D', show_without_time: 1 }),
     ).toBe(true)
-    // Some senders flag an all-day event without normalising the wall clock to midnight.
     expect(
       isAllDayEvent({ start: '2026-08-17T09:00:00', duration: 'PT1H', show_without_time: true }),
     ).toBe(true)
@@ -35,14 +31,12 @@ describe('isAllDayEvent', () => {
 
   it('leaves timed events alone', () => {
     expect(isAllDayEvent({ start: '2026-08-17T15:00:00', duration: 'PT1H' })).toBe(false)
-    // Starts at midnight but stops short of the next one.
     expect(isAllDayEvent({ start: '2026-08-17T00:00:00', duration: 'PT12H' })).toBe(false)
     expect(isAllDayEvent({ start: '2026-08-17T00:00:00' })).toBe(false)
   })
 })
 
 describe('eventLastDay', () => {
-  // The strip draws a chip per end, so a wrong answer here shows up as a visible extra day.
   const lastDay = (start: string, duration?: string, allDay = false) => {
     const day = eventLastDay(dayjs(start), duration, allDay)
     return day && day.format('YYYY-MM-DD')
@@ -60,7 +54,6 @@ describe('eventLastDay', () => {
 
   it('refuses a second chip for an evening that merely runs past midnight', () => {
     expect(lastDay('2026-08-17T23:00:00', 'PT3H')).toBe(null)
-    // Still one sitting at the limit; a minute over and it is a span.
     expect(lastDay('2026-08-17T09:00:00', 'PT23H59M')).toBe(null)
     expect(lastDay('2026-08-17T09:00:00', 'PT24H1M')).toBe('2026-08-18')
   })
@@ -70,8 +63,6 @@ describe('eventLastDay', () => {
   })
 
   it('names every day an oddly shaped all-day event reaches into', () => {
-    // A show_without_time event need not sit on midnight or run in whole days; the last
-    // day is wherever its final moment falls, not a rounded count of days from its start.
     expect(lastDay('2026-08-17T14:00:00', 'PT12H', true)).toBe('2026-08-18')
     expect(lastDay('2026-08-17T14:00:00', 'P1DT10H', true)).toBe('2026-08-18')
     expect(lastDay('2026-08-17T14:00:00', 'PT0S', true)).toBe(null)
@@ -85,7 +76,6 @@ describe('formatEventWhen', () => {
   })
 
   it('counts a multi-day span from its inclusive last day', () => {
-    // Stored as 17 Aug → 20 Aug, an exclusive end: the event does not run into Thursday.
     expect(allDay('2026-08-17T00:00:00', 'P3D')).toBe('Mon, 17 – Wed, 19 Aug · 3 days')
   })
 
@@ -140,9 +130,6 @@ describe('formatEventWhen', () => {
     const compact = (start: string, duration?: string, options = {}) =>
       when(start, duration, { compact: true, ...options })
 
-    // Abbreviated, not spelled out — and deliberately in both places that compact, mail's
-    // invite strip as well as a search result. The chip beside the label has already said
-    // `AUG 17`; `Monday` was the one long word on a line whose whole job is to be short.
     it('leaves only the weekday when a date chip carries the rest', () => {
       expect(compact('2026-08-17T00:00:00', 'P1D', { allDay: true })).toBe('Mon · All day')
       expect(compact('2026-08-17T15:00:00', 'PT1H')).toBe('Mon · 3:00 – 4:00 pm · 1 hr')
@@ -150,7 +137,6 @@ describe('formatEventWhen', () => {
     })
 
     it('still spells out what a chip cannot carry', () => {
-      // A chip shows one date and no year, so a span and another year keep their full label.
       expect(compact('2026-08-17T00:00:00', 'P3D', { allDay: true })).toBe(
         'Mon, 17 – Wed, 19 Aug · 3 days',
       )
@@ -172,7 +158,6 @@ describe('formatEventWhen', () => {
     })
 
     it('keeps what says an event has no clock times at all', () => {
-      // Nothing else on the line would say so once the times are gone.
       expect(allDay('2026-08-17T00:00:00', 'P1D', { length: false })).toBe('Mon, 17 Aug · All day')
       expect(allDay('2026-08-17T00:00:00', 'P3D', { length: false })).toBe(
         'Mon, 17 – Wed, 19 Aug · 3 days',

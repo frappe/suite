@@ -45,20 +45,6 @@ PREFIX = "/api/suite/drive/"
 TARGET = "/api/v2/method/suite.drive.http.routes."
 UNKNOWN = "unknown"
 
-# Every row declares what travels: `body` on a POST, PUT or PATCH, `query`
-# where the query string carries arguments, `output` unless the answer is
-# bytes, and the refusals the route adds to the common ones. The verb here and
-# the verb on the handler's `@frappe.whitelist(methods=...)` are checked
-# against each other by `test_translator.py`: this table decides what is
-# reachable, and the decorator refuses the same call made directly at the v2
-# method URL.
-#
-# Errors list only what a row adds. `_node_routes` puts `DriveNotFound`,
-# `DriveLocked` and `DriveLinkExpired` on every `nodes/` row, because every one
-# of them resolves its node through `access.require`. `DriveError` (400) is
-# never listed: a malformed argument is possible on every route. A row whose
-# path names nothing (`roots`, `settings`) or that writes only the caller's
-# own rows (`views/recents`, `notifications/read`) may declare no refusal.
 _COMMON_NODE_ERRORS = (DriveNotFound, DriveLocked, DriveLinkExpired)
 
 _DECLARED = (
@@ -79,7 +65,6 @@ _DECLARED = (
         },
         entity={"tag": "DriveNode", "id": "name", "version": "modified"},
     ),
-    # A batch reports each node's refusal in its body (§11.5), so it adds none.
     Route(
         "POST",
         "nodes/batch",
@@ -128,7 +113,6 @@ _DECLARED = (
             "Stamp": "nodes.stamp",
         },
     ),
-    # A dry run of the move above: who it would give access to (UF §5.7).
     Route(
         "GET",
         "nodes/{node}/move-preview",
@@ -186,9 +170,6 @@ _DECLARED = (
         public_name="nodes.replaceContent",
         entity={"tag": "DriveNode", "id": "name", "version": "modified"},
     ),
-    # The signed URL `nodes/{node}/content` would redirect to, as JSON. A page
-    # opened through a link reads it with `X-Drive-Links`, then hands the URL
-    # to a frame, a media element or a download, which cannot send a header.
     Route(
         "GET",
         "nodes/{node}/content-url",
@@ -200,7 +181,6 @@ _DECLARED = (
         kind="query",
         public_name="nodes.contentUrl",
     ),
-    # A file answers a signed redirect; a document streams its export.
     Route(
         "GET",
         "nodes/{node}/content",
@@ -244,7 +224,6 @@ _DECLARED = (
         kind="mutation",
         public_name="uploads.create",
     ),
-    # The chunk is the raw request body, up to `upload.MAX_CHUNK_BYTES`.
     Route(
         "PUT",
         "uploads/{upload_id}/chunk",
@@ -319,11 +298,6 @@ _DECLARED = (
         kind="query",
         public_name="grants.list",
     ),
-    # The principal is the whole tail, not one segment. A `$GROUP:` names a
-    # `User Group`, whose docname may hold a slash; werkzeug has already
-    # decoded `%2F` by the time this runs, so `[^/]+` would 404 that group
-    # rather than answer it. Nothing follows the principal, so a greedy tail
-    # cannot swallow a segment another row claims.
     Route(
         "PUT",
         "nodes/{node}/grants/{principal:path}",
@@ -344,9 +318,6 @@ _DECLARED = (
         kind="mutation",
         public_name="grants.remove",
     ),
-    # A grant that exists is addressed by its id. This is the only way to
-    # change or remove a share link: its `$LINK:<token>` principal is the
-    # credential, and never belongs in a path.
     Route(
         "PATCH",
         "grants/{grant}",
@@ -376,7 +347,6 @@ _DECLARED = (
         kind="mutation",
         public_name="grants.rotate",
     ),
-    # The token travels in the body with the password: both are secrets.
     Route(
         "POST",
         "links/unlock",
@@ -388,8 +358,6 @@ _DECLARED = (
         kind="mutation",
         public_name="links.unlock",
     ),
-    # The literal leads the pattern that would also match it, the same guard
-    # `nodes/batch` gets above. A DELETE carries its arguments in the query.
     Route(
         "DELETE",
         "views/recents",
@@ -604,7 +572,6 @@ _DECLARED = (
         kind="query",
         public_name="downloads.get",
     ),
-    # A browser opens the zip itself, so its 404 is an HTML page, not an envelope.
     Route(
         "GET",
         "downloads/{download}/content",

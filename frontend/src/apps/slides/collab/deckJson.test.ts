@@ -16,7 +16,6 @@ const schema = getSchema(extensions)
 const TABLE = `<table style="width: 100px"><colgroup><col style="width: 40px"><col style="width: 60px"></colgroup><tbody><tr><td colspan="1" rowspan="1" colwidth="40"><p>a</p></td><td colspan="1" rowspan="1" colwidth="60"><p><strong>b</strong></p></td></tr></tbody></table>`
 const FRAME = { left: 10, top: 20, width: 300, height: 100 }
 
-// Every element in the form the deck already keeps, listed bottom first, with zIndex as its place
 const LEGACY: LegacyDeck = {
   slides: [
     {
@@ -104,7 +103,6 @@ function docOf(legacy: LegacyDeck) {
   return doc
 }
 
-// Each element's text body, by id, for the elements that hold one
 function bodies(doc: Doc) {
   const ids = readSlides(doc).flatMap(({ elements }) => elements.map(({ id }) => id))
   return ids.flatMap((id) => {
@@ -129,7 +127,6 @@ describe('a presentation read back as the old JSON', () => {
     const doc = docOf(LEGACY)
     const exported = deckJson(doc)
 
-    // A centred text element keeps its transform; the HTML is the editor's own serialization
     expect(withoutContent(exported)).toEqual(withoutContent(LEGACY))
     const again = docOf(exported)
     expect(readSlides(again)).toEqual(readSlides(doc))
@@ -154,7 +151,6 @@ describe('a presentation read back as the old JSON', () => {
     const [slide] = deckJson(docOf(old)).slides
 
     expect(slide.background).toBe('#ff0000ff')
-    // Stacked by zIndex and numbered from 1
     expect(slide.elements.map(({ id, zIndex }) => [id, zIndex])).toEqual([
       ['b', 1],
       ['c', 2],

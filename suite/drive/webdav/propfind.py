@@ -27,7 +27,6 @@ from suite.drive.webdav.errors import BadRequest, Forbidden, NotFoundError
 from suite.drive.webdav.properties import checksums_for, live_properties
 from suite.drive.webdav.xmlutil import XML_BODY_CAP, MultistatusBuilder, dav, parse_xml
 
-# RFC 4331 §2: quota properties SHOULD NOT be returned on allprop
 QUOTA_PROPS = frozenset({dav("quota-used-bytes"), dav("quota-available-bytes")})
 
 
@@ -37,7 +36,7 @@ class Resource:
     segments: list[str]
     is_collection: bool
     display_name: str
-    ancestors: list[str]  # for lockdiscovery inheritance
+    ancestors: list[str]
 
 
 def handle(ctx: DavContext) -> Response:
@@ -50,16 +49,12 @@ def handle(ctx: DavContext) -> Response:
 
     mode, requested = _parse_body(ctx)
     resources = _collect_resources(ctx, depth)
-    # quota lives on collections only, so a probe at a file pays nothing
     wants_quota = bool(QUOTA_PROPS & set(requested)) and any(resource.is_collection for resource in resources)
     quota = _mount_quota(resources[0].row) if wants_quota else None
 
     from suite.drive.webdav import deadprops, locks
 
     rows = [resource.row for resource in resources]
-    # the page's validators cost one read, and a client that did not ask for
-    # `getetag` should not pay it (§12.5). `propname` needs it to say which
-    # rows define the property at all.
     wants_etag = mode in ("allprop", "propname") or dav("getetag") in requested
     checksums = checksums_for(rows) if wants_etag else {}
     dead = deadprops.get_dead_props([row.name for row in rows])
@@ -103,8 +98,6 @@ def _parse_body(ctx: DavContext) -> tuple[str, list[str]]:
 def _collect_resources(ctx: DavContext, depth: str) -> list[Resource]:
     resolved = pathmap.resolve(ctx.segments, ctx.user)
     if not resolved.exists:
-        # a hidden document, a node in somebody else's root, and a name that
-        # was never there are one answer over DAV (§12.1, §12.2)
         raise NotFoundError("Resource not found.")
 
     principals = ctx.principals
@@ -113,8 +106,6 @@ def _collect_resources(ctx: DavContext, depth: str) -> list[Resource]:
     if depth == "1" and resolved.is_collection:
         row, children = _read_page(principals, row.name)
     else:
-        # `require` is the point check, and it raises DriveNotFound below READ,
-        # which the dispatcher's mapping turns into 404 rather than 403
         require(row, READ, principals)
         children = []
 
@@ -239,6 +230,4 @@ def _render(
     response.propstat(200, found)
     response.propstat(404, missing)
     if not found and not missing:
-        # RFC 4918 §14.24: a response is an href plus propstat or status, and
-        # an empty <D:prop/> body leaves no propstat to write
         response.status(200)

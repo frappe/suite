@@ -54,8 +54,7 @@ const outlineRow = ({ readingPane, ...props }: Setting) =>
     '[role=status] > div',
   )!
 
-// SAFETY: MailRow with no `to` renders the row as a div, the last child of the box it swipes in,
-// which is the mount point's only child.
+// SAFETY: MailRow with no `to` renders the row as a div, the last child of the box it swipes in, which is the mount point's only child.
 const mailRow = ({ readingPane, ...props }: Setting) =>
   mount(
     () =>
@@ -67,12 +66,9 @@ const mailRow = ({ readingPane, ...props }: Setting) =>
     readingPane,
   ).firstElementChild?.lastElementChild as HTMLElement
 
-// A row's height comes from its vertical padding; the outline must take the same.
 const padding = (el: HTMLElement) => [...el.classList].filter((c) => /(^|:|!)py-/.test(c)).sort()
 
-// What a row's leading column shows: a checkbox, an avatar, or no column at all.
 const leading = (row: HTMLElement) => {
-  // In the outline, a checkbox's place is a small square and an avatar's a circle.
   if (row.querySelector('input[type=checkbox], .h-4.w-4')) return 'checkbox'
   const avatar = row.querySelector<HTMLElement>('[data-avatar], .rounded-full')
   return avatar && avatar.style.display !== 'none' ? 'avatar' : 'none'
@@ -84,7 +80,6 @@ describe('a loading list takes the shape of its rows', () => {
     const row = mailRow({ readingPane: false })
 
     expect(padding(outline)).toEqual(padding(row))
-    // The date leaves the sender line for a column of its own at the row's end.
     expect(outline.children.length).toBe(row.children.length)
   })
 
@@ -142,7 +137,6 @@ describe('a loading list under date headers', () => {
       true,
     ).firstElementChild as HTMLElement
 
-  // What sets a header's height and the line under it.
   const box = (el: HTMLElement) =>
     [...el.classList].filter((c) => /^(h-|border|(sm:)?p[xy]?-)/.test(c)).sort()
 

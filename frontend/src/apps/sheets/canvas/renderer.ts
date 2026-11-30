@@ -8,7 +8,6 @@ import { createSelectionPainter } from './painters/selection-painter.js'
 import type { Cell, SelMode } from './selection.js'
 import type { CellBlock, CellProvider, CellValue } from './types.js'
 
-/** Everything one paint needs; the painters read the provider per cell. */
 export interface RenderOptions {
   cssW: number
   cssH: number
@@ -23,7 +22,6 @@ export interface RenderOptions {
   marchAnts: CellBlock | null
   marchPhase: number
   pickerRect: CellBlock | null
-  // The active filter's range, outlined under the selection.
   filterRect: CellBlock | null
   colDrag: ColDrag | null
   zoom: number
@@ -93,9 +91,6 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     const c1s = lastVisCol(c0s, cssW),
       r1s = lastVisRow(r0s, cssH)
     const range = _selRange(sel, selEnd)
-    // The fill spans the full width (row mode) / height (col mode) / both (all)
-    // while headers + anchor keep the literal `range`, so the active cell stays
-    // in the user's column even though the whole row/column is shaded.
     const fillRange = _fillRange(range, selMode)
 
     const state: RegionState = {
@@ -138,8 +133,6 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     ctx.restore()
   }
 
-  // Column drag affordance: shade the column(s) being moved and draw a thick
-  // insertion line at the drop boundary. Drawn last so it sits above everything.
   function _drawColDrag(fromCol: number, count: number, insertCol: number, cssH: number): void {
     const { colX, cw } = geometry
     ctx.save()
@@ -194,10 +187,6 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     cellPainter.drawRegionCells(r0, c0, r1, c1, getValue, cells, getDiffFor)
     cellPainter.drawRegionBorders(r0, c0, r1, c1, cells)
     if (filterRect) selPainter.drawFilterOutline(filterRect)
-    // The tint goes over the cells, see-through, so they show under it. Only
-    // cell mode frames the active cell, so only there can a lone cell skip it.
-    // The outline follows the same rule; in cell mode the active frame goes
-    // over it later.
     if (!editing) {
       const active = fillRange === range ? sel : null
       const getMergeInfo = (id: string) => cells.getMergeInfo?.(id)
@@ -209,10 +198,6 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     ctx.restore()
   }
 
-  // The headers' borders are painted after the cells, on column A's left
-  // gridline and row 1's top gridline, so they cover whatever selection or
-  // filter line the region drew on those pixels. Those lines are painted again
-  // on the two 1px strips, in the region's order; the active frame comes after.
   function _repaintHeaderEdges(state: RegionState): void {
     const { cssW, cssH, editing, sel, range, fillRange, filterRect, cells } = state
     const { marchAnts, marchPhase, pickerRect } = state
@@ -245,8 +230,6 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     }
   }
 
-  // Whole-line selections shade the full width/height regardless of where the
-  // anchor sits. Mirrors getSelRange()'s expansion in the grid module.
   function _fillRange(range: CellBlock, selMode: SelMode): CellBlock {
     if (!selMode || selMode === 'cell') return range
     const r = { ...range }

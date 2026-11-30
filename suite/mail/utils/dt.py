@@ -13,7 +13,6 @@ from frappe.utils import (
 
 from suite.utils.dt import convert_to_utc, parse_iso_datetime
 
-# The one timestamp shape the mail APIs accept and return, matching what Stalwart speaks.
 UTC_DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -85,9 +84,6 @@ def to_user_timezone(value: datetime | str) -> datetime:
 def parsedate_to_datetime(date_header: str) -> datetime:
     """Returns datetime object from parsed date header."""
 
-    # email.utils.parsedate_to_datetime raises ValueError on an unparsable header rather than
-    # returning None, so the guard below only works if we catch it - otherwise a malformed Date
-    # on an inbound or imported message escapes as a traceback instead of this validation error.
     try:
         utc_dt = parsedate(date_header)
     except ValueError:

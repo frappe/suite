@@ -38,9 +38,6 @@ class TestMailAccountIsolation(StalwartIntegrationTestCase):
 
     def test_mailboxes_are_not_readable_across_accounts(self):
         with self.set_user(self.other.email):
-            # The other member has an account of their own, so the endpoint's
-            # is_jmap_configured gate passes and only ownership stands between them and
-            # someone else's mailboxes.
             with self.assertRaises(frappe.ValidationError):
                 get_mailboxes(self.owner_account)
 

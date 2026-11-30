@@ -11,7 +11,6 @@ import { elementText } from './deck'
 vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' }))
 
 const MAX_STATE = 4 * 1024 * 1024
-// The shape the old editor saved: the same text style on the text and the break between it
 const MARKED_BREAK = '<p><span style="font-size: 24px; color: rgb(255, 0, 0)">one<br>two</span></p>'
 const editors: Editor[] = []
 
@@ -31,7 +30,6 @@ function convertedState() {
   return answer.state
 }
 
-// A tab with the real binding on one element's text
 function open(state: Uint8Array) {
   const doc = new Y.Doc()
   Y.applyUpdate(doc, state, 'remote')

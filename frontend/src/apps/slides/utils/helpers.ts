@@ -16,7 +16,6 @@ interface CardStyles {
 
 const getThumbnailCardStyles = (thumbnail: string) => {
   const styles: CardStyles = { backgroundSize: 'cover', backgroundPosition: 'center' }
-  // a layout with no picture is drawn instead: an empty url() is fetched and timed under no address
   if (thumbnail) {
     styles.backgroundImage = `url(${getAttachmentUrl(thumbnail)})`
   }
@@ -65,9 +64,6 @@ const isCmdOrCtrl = (e: KeyboardEvent | MouseEvent) => {
 
 const normalizeRotation = (deg: number) => ((deg % 360) + 360) % 360
 
-// runs the first call now and the latest of any that follow at the next frame.
-// A hoisted declaration: element.js calls useTextEditor() while it loads, and
-// this module can still be loading then (helpers -> mediaUploads -> element).
 function throttleToFrame(fn: (...args: any[]) => void) {
   let frame: number | null = null
   let latest: any[] | null = null

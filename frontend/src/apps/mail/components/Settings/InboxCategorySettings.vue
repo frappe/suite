@@ -1,8 +1,4 @@
 <template>
-  <!-- A part of the Inbox page: whether the Inbox is split into categories, and which; off, it is
-       one list, and the choice is kept for when it is on again. While it is split, whether the tabs
-       end with All mail, on a computer: a phone's Inbox has no tab row to end. Nothing where the site
-       doesn't sort mail into them. -->
   <SettingsSection v-if="offered" :title="__('Categories')">
     <SettingsRow
       :title="__('Split Inbox into categories')"
@@ -10,8 +6,6 @@
     >
       <Switch :model-value="split" @update:model-value="setSplit" />
     </SettingsRow>
-    <!-- Four of a kind, so they share one row of cards, all one size; a card is the label of its
-         check box -->
     <div v-if="split" class="grid auto-rows-fr grid-cols-2 gap-2 pb-4 sm:grid-cols-4">
       <label
         v-for="choice in choices"
@@ -54,21 +48,16 @@ import SettingsSection from '@/platform/settings/SettingsSection.vue'
 import { translate as __ } from '@/platform/translation'
 
 const { offered, split, allMail, choices, setTab, setSplit, setAllMail } = useTabChoice()
-// Read without importing the shell, as a product's settings body must.
 const phonePage = inject('app-settings-mobile-page', false)
 const onCount = computed(() => choices.value.filter((choice) => choice.on).length)
-// The last one on stays on: turning the split off is the way to one list
 function isLastOn(choice: { on: boolean }) {
   return choice.on && onCount.value === 1
 }
 
-// The check box says 1 and 0 as well as true and false
 function tick(category: InboxCategory, on?: boolean | 1 | 0) {
   setTab(category, Boolean(on))
 }
 
-// A category that is off reads as set aside: grey, and without its border. The last one on can't
-// be clicked off, and its card says so
 function cardLook(choice: { on: boolean }) {
   if (!choice.on) {
     return 'bg-surface-gray-1 text-ink-gray-5 cursor-pointer border-transparent'

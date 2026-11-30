@@ -1,10 +1,3 @@
-// Data validation engine — stores per-cell validation rules.
-// Rule shape: { type: 'list',        options: ['A','B','C'], message? }
-//             { type: 'number',      operator: 'between'|'gt'|'gte'|'lt'|'lte'|'eq'|'neq'|'not_between', min, max?, message? }
-//             { type: 'text_length', operator: 'between'|'gt'|'gte'|'lt'|'lte'|'eq'|'neq'|'not_between', min, max?, message? }
-//             { type: 'checkbox',    message? }  — cell holds TRUE / FALSE, painted as a tickbox
-// Pure state, no DOM dependency.
-
 import { colLabel, parseCellId } from '../utils/cells.js'
 import { deepClone } from '../utils/deep-clone.js'
 import { remapCellKeys } from './ref-remap.js'
@@ -12,18 +5,14 @@ import type { CellPos, IndexMap } from './types.js'
 
 export type RuleOperator = 'between' | 'not_between' | 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'neq'
 
-/** A data-validation rule on one cell. */
 export interface ValidationRule {
   type: 'list' | 'number' | 'text_length' | 'checkbox' | string
-  /** list: the allowed values, in order. */
   options?: string[]
-  /** list: a custom chip colour per option. */
   colors?: { [value: string]: string }
   operator?: RuleOperator
   min?: number
   max?: number
   message?: string
-  /** 'reject' (default) blocks the edit; 'warn' lets it through. */
   severity?: 'reject' | 'warn'
 }
 
@@ -33,15 +22,10 @@ export interface RuleResult {
   severity?: 'reject' | 'warn' | undefined
 }
 
-/** { sheetName: { cellId: rule } } */
 export type ValidationSnapshot = Record<string, Record<string, ValidationRule>>
 
 export type ValidationEngine = ReturnType<typeof createValidationEngine>
 
-// `min`/`max` can be missing (the dialog saves an empty value as undefined).
-// A comparison with undefined is false, so gt/gte/lt/lte/eq then reject every
-// value and not_between/neq accept every value; only 'between' treats a
-// missing bound as open. Number(undefined) keeps the other comparisons false.
 function _checkNumOp(
   n: number,
   op: RuleOperator | undefined,
@@ -72,13 +56,6 @@ function _checkNumOp(
   }
 }
 
-// Pure rule check — given a rule and a value, is the value allowed?
-// Shared by the engine's per-cell validate() and the canvas painter (which
-// needs to know validity to draw the invalid marker) so there's one source
-// of truth for what "valid" means. No state, no sheet lookup.
-//
-// `severity` echoes the rule's setting: 'reject' (default) blocks the edit,
-// 'warn' lets it through but flags the cell. Callers gate on it.
 export function checkRule(rule: ValidationRule | null | undefined, value: unknown): RuleResult {
   if (!rule) return { valid: true }
   const res = _evalRule(rule, value)
@@ -96,7 +73,6 @@ function _evalRule(rule: ValidationRule, value: unknown): RuleResult {
   }
 
   if (rule.type === 'number') {
-    // parseFloat stringifies whatever it's given.
     const n = parseFloat(`${value}`)
     if (isNaN(n)) return { valid: false, message: rule.message || 'Value must be a number' }
     const ok = _checkNumOp(n, rule.operator, rule.min, rule.max)
@@ -124,7 +100,6 @@ interface RuleEntry {
   rule: ValidationRule
 }
 
-// Each stored rule with its parsed position; ids that don't parse are skipped.
 function _entries(st: Record<string, ValidationRule>, pred: (p: CellPos) => boolean): RuleEntry[] {
   return Object.entries(st)
     .map(([id, rule]) => ({ id, p: parseCellId(id), rule }))

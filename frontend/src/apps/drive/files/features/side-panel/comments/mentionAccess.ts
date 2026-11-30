@@ -6,14 +6,11 @@ import { peopleWithoutAccess, type MentionUser } from './people'
 import type { CommentNoun } from './places'
 
 interface MentionAccessOptions {
-  /** Whether the writer manages the document, so Drive shares it with the people they mention. */
   canShare: boolean
-  /** The people the comment named before an edit; they were asked about already. */
   mentionedBefore?: readonly string[]
   noun: CommentNoun
 }
 
-// Whole sentences per noun, so each translates as one
 const LINES = {
   document: {
     unshared: (names: string) => __('{0} can’t open this document until it’s shared', [names]),
@@ -32,11 +29,6 @@ const LINES = {
   },
 }
 
-/**
- * Looks at the people a comment newly names who can't open the document. Drive enforces the rules
- * when the comment posts; this tells the writer. A blocked person is asked about first, and null
- * means the writer stopped. The function it answers says what the post did, once it has posted.
- */
 export async function confirmMentionAccess(
   node: string,
   text: string,

@@ -3,8 +3,6 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 import { adminApi, createFolder, purge, roots, runTag, type DriveNode } from "../../helpers/drive";
 import { MOBILE_VIEWPORT } from "../../helpers/shell";
 
-/** Ticket 006: mobile navigation, both sheet affordances, long-press selection. */
-
 test.describe.configure({ mode: "serial" });
 test.use({ viewport: MOBILE_VIEWPORT, hasTouch: true, isMobile: true });
 
@@ -24,11 +22,6 @@ test.afterAll(async () => {
 	await api.dispose();
 });
 
-/**
- * Holds a finger on the item. The listing selects on a touch press only (a
- * mouse selects with a drag or a modifier click), and Playwright's mouse sends
- * `pointerType: "mouse"`, so the press goes through Chromium's touch input.
- */
 async function longPress(locator: import("@playwright/test").Locator) {
 	const box = await locator.boundingBox();
 	if (!box) throw new Error("the row has no box");
@@ -55,7 +48,6 @@ test("the bottom-nav item and the header button open the same sheet", async ({ p
 	await expect(page.getByRole("dialog", { name: "Drive" })).toBeVisible();
 });
 
-// ShellLayout closes the sheet on every route change (fixed here).
 test("the sheet closes after a destination is chosen", async ({ page }) => {
 	await page.goto("/drive");
 	await page.locator("[data-slot='mobile-nav-item']").filter({ hasText: "Drive" }).click();
@@ -71,15 +63,11 @@ test("the mobile header shows the destination and a back control inside a folder
 	await expect(page.getByRole("button", { name: home.title })).toBeVisible();
 	await expect(page.getByRole("button", { name: "New" })).toBeVisible();
 
-	// The back control renders as a link because FilesPage passes `route` to
-	// PageHeaderBackButton, whose own prop is `to`; the component still runs its
-	// own history back on click.
 	await page.getByRole("link", { name: "Back" }).click();
 	await expect(page).toHaveURL(/\/drive/);
 	await expect(page.getByRole("button", { name: "My files" })).toBeVisible();
 });
 
-// The trailing click is swallowed after the press answers (fixed here).
 test("a long press on a grid tile enters selection mode", async ({ page }) => {
 	await page.goto(`/drive/f/${home.name}?view=grid`);
 	const tile = page.getByRole("listitem").first();
@@ -92,7 +80,6 @@ test("a long press on a grid tile enters selection mode", async ({ page }) => {
 	await expect(page.getByText("selected")).toHaveCount(0);
 });
 
-// A tile hides its own "…" while selecting, so the bar offers the item's menu.
 test("one selected grid tile reaches its row menu from the selection bar", async ({ page }) => {
 	await page.goto(`/drive/f/${home.name}?view=grid`);
 	const tile = page.getByRole("listitem").first();
@@ -104,7 +91,6 @@ test("one selected grid tile reaches its row menu from the selection bar", async
 	await expect(page.getByRole("dialog", { name: "Rename" })).toBeVisible();
 });
 
-// List rows bind the same pointer handlers as grid tiles (fixed here).
 test("a long press on a list row enters selection mode", async ({ page }) => {
 	await page.goto(`/drive/f/${home.name}?view=list`);
 	const row = page.locator("[data-node]").first();

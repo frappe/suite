@@ -42,7 +42,6 @@ function paragraph(text: string) {
   return element('paragraph', new XmlText(text))
 }
 
-// The old editor's Yjs store, base64 as the row keeps it
 function stored(...blocks: XmlElement[]) {
   const ydoc = new Doc()
   ydoc.getXmlFragment('default').insert(0, blocks)

@@ -32,12 +32,6 @@ type Event =
 	| { type: "PICK_TOO_MANY" }
 	| { type: "PICK_TOO_BIG" };
 
-/**
- * Uploads from the pick or drop to done, failed, paused and resumed. Each
- * entry has an explicit `UploadState` in `queue.ts`; what the tracker and the
- * rail dot show also turns on the queue's `trackerOpen`, `seen`, `halted`,
- * `preparing` and `showDone` flags and on the dialogs in `prompts.ts`.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "upload",
 	initial: "idle",
@@ -138,7 +132,6 @@ const machine = setupFlow<Event>().createMachine({
 	},
 });
 
-/** 24 MiB: the first 2 MiB chunk goes through, so a held second chunk shows real progress. */
 const LARGE = 24 * 1024 * 1024;
 const LATER_CHUNKS = /\/api\/suite\/drive\/uploads\/[^/]+\/chunk\?offset=[1-9]/;
 const FOLDER_CREATE = /\/api\/suite\/drive\/nodes(\?|$)/;
@@ -148,7 +141,6 @@ const LARGE_NAMES = ["Launch video.mp4", "Press kit.zip", "Brand assets.zip", "P
 const content = perScene<FolderContent>("upload: content");
 let scratch: string | null = null;
 
-/** Files on disk, so a Resume pick has the same name, size and modified time as the first pick. */
 function scratchDir(): string {
 	if (scratch) return scratch;
 	const dir = mkdtempSync(join(tmpdir(), "ui-states-upload-"));
@@ -184,10 +176,8 @@ async function pick(scene: Scene, files: Parameters<FileChooser["setFiles"]>[0])
 	await chooser.setFiles(files);
 }
 
-/** Usage that leaves `free` bytes in the root, so the advisory quota check asks first. */
 async function leaveFree(scene: Scene, free: number): Promise<void> {
 	await scene.page.route("**/api/suite/drive/roots/*/usage*", async (route) => {
-		// The scene may close while a usage read is on its way.
 		const response = await route.fetch().catch(() => null);
 		if (!response) return;
 		// SAFETY: the Drive API's usage endpoint answers these fields, or an error without `data`.
@@ -197,15 +187,12 @@ async function leaveFree(scene: Scene, free: number): Promise<void> {
 	});
 }
 
-/** Chunks grow to 16 MiB and can take a while on a busy bench. */
 const TRANSFER = { timeout: 45_000 };
 
 async function expectUploading(page: Page, count: number): Promise<void> {
-	// The tracker's summary line can read the same; the count is of the files' own rows.
 	await expect(tracker(page).locator('[data-slot="upload-entry"]').getByText(FIRST_CHUNK_SENT)).toHaveCount(count, TRANSFER);
 }
 
-/** Lets the held chunk go, then holds the next attempt again so the retry is seen mid-flight. */
 async function rehold(scene: Scene): Promise<void> {
 	await scene.lastHold.release();
 	await holdLaterChunks(scene);

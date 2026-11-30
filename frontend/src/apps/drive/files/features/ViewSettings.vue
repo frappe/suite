@@ -76,13 +76,9 @@ import {
 
 const props = defineProps<{
   presentation: PresentationState
-  /** Whether the place can be sorted. Search and the saved views keep the server's order. */
   arrangeable: boolean
-  /** The optional list columns this place offers. */
   columns: readonly FilesColumn[]
-  /** Names the date column's pill as the list heads it. */
   dateColumn?: FilesDateColumn
-  /** My files and its folders, where every item is the user's own, so Owner is no sort. */
   inOwnSpace?: boolean
 }>()
 
@@ -102,7 +98,6 @@ const SORT_LABELS: Record<FilesSort, string> = {
   kind: 'Type',
   size: 'Size',
 }
-/** The Sort by options, in the order the menu offers them. */
 const SORTS: FilesSort[] = ['title', 'modified', 'owner', 'kind', 'size']
 const COLUMN_LABELS: Record<FilesColumn, string> = {
   access: 'Access',
@@ -112,7 +107,6 @@ const COLUMN_LABELS: Record<FilesColumn, string> = {
   size: 'Size',
 }
 
-/** Each direction in the words of its field: `A to Z`, `Newest first`. */
 function orderLabel(sort: FilesSort, dir: FilesDirection): string {
   if (sort === 'modified') return dir === 'asc' ? 'Oldest first' : 'Newest first'
   if (sort === 'size') return dir === 'asc' ? 'Smallest first' : 'Largest first'
@@ -123,7 +117,6 @@ const sortId = useId()
 const orderId = useId()
 const columnsHeading = useId()
 
-/** One label-and-select row. `pick` only reports a value the row offers. */
 function row<T extends string>(
   id: string,
   label: string,

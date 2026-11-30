@@ -2,13 +2,10 @@ import type { Blocked, RoomStatus } from '@/platform/collab'
 import { describeFailure } from '@/platform/open-failure'
 import { translate as __ } from '@/platform/translation'
 
-// What the page tells the person when the room stops saving, or never opens
 export interface Banner {
   text: string
-  // Read in the middle of the sentence: `text`, then the link, then `after`
   link?: { label: string; href: string }
   after?: string
-  // Offers Reload beside the text
   canReload?: boolean
 }
 
@@ -25,25 +22,16 @@ export type BannerState = Pick<
   | 'unsentCount'
   | 'hasCopyFailed'
 > & {
-  // The person may edit the document in an editor that can show it
   canEdit: boolean
-  // Saving stopped with work unsent
   hasFailed: boolean
-  // The editor's HTML was kept in this browser as a recovery copy
   isRecoveryKept: boolean
-  // Why an earlier room of this page set its unsent work aside as a recovery copy
   setAside: string | null
-  // Someone else's edit removed text typed here, and whether this device kept it as a recovery copy
   removedWork: 'kept' | 'unkept' | null
-  // No live updates reach this tab, so it polls
   isPolling: boolean
-  // The newer-schema banner showed before this tab's last reload too
   isNewerAfterReload: boolean
-  // The editor met content it can't show and takes no edits
   isFrozen: boolean
 }
 
-// Functions, so each message is translated once the catalog has loaded
 const STOP_MESSAGES = {
   poison: () => __("This document can't hold a change made in this tab, so saving stopped."),
   browser: () => __("This document can't be edited in this browser version."),
@@ -59,10 +47,8 @@ const STOP_MESSAGES = {
     ),
   clock_gap: () => __('This tab fell out of step with the server, so saving stopped.'),
 } satisfies Record<string, () => string>
-// Stops a reload would only repeat
 const LASTING_STOPS = new Set(['browser'])
 
-// Waits that say why changes aren't saving yet; other pauses clear on their own too soon to mention
 const PAUSE_MESSAGES = {
   upload_refused: () =>
     __("Your network is refusing uploads, so your latest changes aren't saved."),
@@ -76,12 +62,10 @@ function recoveryNote(state: BannerState) {
   return ''
 }
 
-// The device store holds the unsent changes, unless its write failed
 export function isSafeOnDevice(status: Pick<RoomStatus, 'isKeptOnDevice' | 'hasCopyFailed'>) {
   return status.isKeptOnDevice && !status.hasCopyFailed
 }
 
-// The one ask for the tab to stay open, while its unsent work is kept nowhere
 function keepOpenAsk(state: BannerState) {
   if (!isKeptNowhere(state, state.isRecoveryKept)) {
     return ''
@@ -126,7 +110,6 @@ function removedWorkBanner(removedWork: 'kept' | 'unkept'): Banner {
   }
 }
 
-// While saving goes on: a full document, a rebuilt room whose old work went to a recovery copy, or polling
 function savingBanner(state: BannerState): Banner | null {
   if (state.isAtLimit) {
     const atLimit = __('This document is at its size limit.')
@@ -160,7 +143,6 @@ function newerSchemaBanner(state: BannerState): Banner {
     return { text: `${askAdmin}${keepOpen}` }
   }
 
-  // A reload that still loads this Writer can't help, so it isn't offered again
   if (state.isNewerAfterReload) {
     return {
       text: __(
@@ -289,8 +271,6 @@ const BLOCKED_BANNERS: Record<Blocked, (state: BannerState) => Banner> = {
   lost_read: lostReadBanner,
 }
 
-// Unsent work no device store or recovery copy holds, so a reload would lose it and no strip
-// offers one
 export function isKeptNowhere(
   status: Pick<RoomStatus, 'unsentCount' | 'isKeptOnDevice' | 'hasCopyFailed'>,
   isRecoveryKept: boolean,
@@ -300,7 +280,6 @@ export function isKeptNowhere(
   )
 }
 
-// A frozen tab freezes again after a reload, so its stop offers the reload for saving only
 function frozenStopBanner(state: BannerState, reason: string, isLasting: boolean): Banner {
   const recovery = recoveryNote(state)
   const paused = __("Part of this document can't be shown here, so editing stays paused.")
@@ -336,13 +315,10 @@ function stoppedBanner(state: BannerState): Banner {
   return { text: `${reason}${recovery}${reloadHint}` }
 }
 
-// A reload can only help once a newer Writer is live, which the newer-schema banner covers, so the
-// text promises nothing
 function frozenMessage() {
   return __("Part of this document can't be shown here, so editing is paused to keep it safe.")
 }
 
-// `keepOpen`: the ask for a tab whose unsent work a reload would lose
 export function frozenBanner(keepOpen = ''): Banner {
   const text = frozenMessage()
   if (keepOpen) {
@@ -356,13 +332,11 @@ function unreadableLine() {
   return ' ' + __("Its saved body couldn't be read, so this is its last saved copy.")
 }
 
-// Why every old document waits, as the server names it to System Managers
 const WAIT_REASONS = {
   node: () => __('the server has no Node 22.13 or newer'),
   scheduler: () => __('the scheduler is off'),
 } satisfies Record<string, () => string>
 
-// An old document the next conversion run makes collaborative, read-only until then
 export function upgradingBanner(reason: string | null, isUnreadable: boolean): Banner {
   const lastCopy = unreadableLine()
   const unreadable = isUnreadable ? lastCopy : ''
@@ -375,7 +349,6 @@ export function upgradingBanner(reason: string | null, isUnreadable: boolean): B
   return { text: `${text}${unreadable}` }
 }
 
-// Why the converter refused a document; the server sends `code` or `code: detail`
 const REFUSAL_REASONS = {
   check: () => __("the upgraded version didn't match the original"),
   too_large: () => __('it is too large to edit together'),
@@ -386,7 +359,6 @@ const REFUSAL_REASONS = {
   bad_answer: () => __('the upgrade gave an unreadable answer'),
 } satisfies Record<string, () => string>
 
-// An old document the converter refused; `reason` only reaches System Managers
 export function notUpgradedBanner(reason: string | null, isUnreadable: boolean): Banner {
   const lastCopy = unreadableLine()
   const unreadable = isUnreadable ? lastCopy : ''
@@ -399,7 +371,6 @@ export function notUpgradedBanner(reason: string | null, isUnreadable: boolean):
   return { text: `${text}${unreadable}` }
 }
 
-// The old editor's whole-body save, refused once the document saves as it is edited
 export function refusedSaveBanner(isRecoveryKept: boolean): Banner {
   const recoveryCopy = ' ' + __('Unsent changes were kept as a recovery copy.')
   const recovery = isRecoveryKept ? recoveryCopy : ''
@@ -429,7 +400,6 @@ function waitingBanner(state: BannerState): Banner | null {
   return null
 }
 
-// A refusal or a stop outranks a wait, since a wait ends on its own
 export function bannerFor(state: BannerState): Banner | null {
   if (state.blockReason) {
     return BLOCKED_BANNERS[state.blockReason](state)

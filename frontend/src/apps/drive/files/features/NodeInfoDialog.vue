@@ -46,12 +46,6 @@ import { nodeIcon, nodeIconTint, useNodeTypeLabel } from '../internal/icons'
 import { useLocationTitle } from '../internal/locations'
 import { sharedWith } from './share/shareModel'
 
-/**
- * Read-only facts about one node: its name and type (and size) on top, then
- * location, owner, dates and, for someone who may share it, who else can open
- * it. Reading grants takes MANAGE (Drive spec §11.2), so other callers see no
- * sharing line.
- */
 const props = defineProps<{ node: string }>()
 const open = defineModel<boolean>('open', { required: true })
 const detail = useQuery(api.drive.nodes.get, () =>

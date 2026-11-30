@@ -4,7 +4,6 @@ import { editSlideCommand } from './commands'
 
 const SETTINGS = ['transition', 'transitionDuration', 'fadeUnmatchedElements']
 
-// all three move together, so an undo restores the whole transition
 function getCommandsToSetTransition(slide, settings) {
   if (SETTINGS.every((property) => slide[property] == settings[property])) {
     return []

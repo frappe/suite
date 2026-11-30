@@ -4,21 +4,30 @@ FROM node:${NODE_VERSION} AS frontend
 WORKDIR /repo
 RUN corepack enable pnpm
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY frontend/packages ./frontend/packages
+COPY frontend/packages/collab-client/package.json ./frontend/packages/collab-client/
+COPY frontend/packages/collab-prosemirror/package.json ./frontend/packages/collab-prosemirror/
 RUN pnpm install --frozen-lockfile
 COPY vite.recorder.config.ts postcss.config.js tailwind.config.js tsconfig*.json ./
 COPY frontend ./frontend
 COPY suite/meet/types ./suite/meet/types
 RUN pnpm build:recorder
 
-FROM node:${NODE_VERSION} AS server
+FROM node:${NODE_VERSION} AS server-dependencies
 WORKDIR /repo/suite/meet/recorder-server
 RUN corepack enable && corepack prepare yarn@1.22.22 --activate
 COPY suite/meet/recorder-server/package.json suite/meet/recorder-server/yarn.lock ./
 RUN yarn install --frozen-lockfile
+
+FROM server-dependencies AS server
 COPY suite/meet/recorder-server/tsconfig.json ./
 COPY suite/meet/recorder-server/src ./src
-RUN yarn build && yarn install --frozen-lockfile --production --ignore-scripts --prefer-offline
+RUN yarn build
+
+FROM server-dependencies AS production-dependencies
+RUN yarn install --frozen-lockfile --production --ignore-scripts --prefer-offline
+
+FROM production-dependencies AS integration-dependencies
+RUN yarn install --frozen-lockfile --production=false --ignore-scripts --prefer-offline
 
 FROM node:${NODE_VERSION} AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -32,11 +41,7 @@ ENV NODE_ENV=production \
     RECORDER_LEDGER_PATH=/data/jobs.json \
     RECORDER_DATA_ROOT=/data/captures \
     RECORDER_SEGMENT_SECONDS=30
-COPY --from=server /repo/suite/meet/recorder-server/dist ./dist
-COPY --from=server /repo/suite/meet/recorder-server/node_modules ./node_modules
-COPY --from=server /repo/suite/meet/recorder-server/package.json ./package.json
-COPY --from=frontend /repo/frontend/dist-recorder /app/renderer
-RUN mkdir -p /data && chown -R node:node /app /data
+RUN mkdir -p /app/renderer /data && chown node:node /app /app/recorder-server /app/renderer /data
 VOLUME ["/data"]
 USER node
 EXPOSE 3010
@@ -46,12 +51,14 @@ CMD ["node", "dist/server.js"]
 
 FROM runtime AS integration
 ENV NODE_ENV=integration
-USER root
-COPY suite/meet/recorder-server/yarn.lock ./yarn.lock
-RUN corepack enable && corepack prepare yarn@1.22.22 --activate \
-  && yarn install --frozen-lockfile --production=false --ignore-scripts --prefer-offline \
-  && chown -R node:node /app/recorder-server
-USER node
+COPY --from=integration-dependencies --chown=node:node /repo/suite/meet/recorder-server/node_modules ./node_modules
+COPY --chown=node:node suite/meet/recorder-server/package.json suite/meet/recorder-server/yarn.lock ./
+COPY --from=server --chown=node:node /repo/suite/meet/recorder-server/dist ./dist
+COPY --from=frontend --chown=node:node /repo/frontend/dist-recorder /app/renderer
 CMD ["node", "dist/integration/CaptureWorker.integration.js"]
 
 FROM runtime AS production
+COPY --from=production-dependencies --chown=node:node /repo/suite/meet/recorder-server/node_modules ./node_modules
+COPY --chown=node:node suite/meet/recorder-server/package.json ./package.json
+COPY --from=server --chown=node:node /repo/suite/meet/recorder-server/dist ./dist
+COPY --from=frontend --chown=node:node /repo/frontend/dist-recorder /app/renderer

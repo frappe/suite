@@ -34,7 +34,6 @@ def apply(email: dict, update: dict) -> dict:
     return {**email, "mailboxIds": boxes}
 
 
-# A conversation: a question in the Inbox also filed in Projects, your reply, and a reply draft.
 QUESTION = email("q", "inbox", "projects")
 REPLY = email("r", "sent")
 DRAFT = email("d", "drafts", **{"$draft": True})
@@ -72,7 +71,6 @@ class TestArchive(UnitTestCase):
         )
 
     def test_takes_your_reply_out_of_the_inbox_without_archiving_it(self):
-        # Filed in the Inbox by an earlier move; Archive clears the Inbox of it all the same.
         self.assertEqual(
             plan("archive", [email("r", "sent", "inbox")], ROLES),
             {"r": {"mailboxIds/inbox": None}},
@@ -187,7 +185,6 @@ class TestSnooze(UnitTestCase):
         )
 
     def test_your_mail_waits_only_if_it_was_in_the_inbox_and_keeps_sent(self):
-        # In the Inbox because nobody replied to it (see suite.mail.reminders).
         chased = email("r", "sent", "inbox", returned=True, noreply=True)
         update = plan("snooze", [chased], ROLES)["r"]
 

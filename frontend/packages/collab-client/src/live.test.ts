@@ -250,7 +250,6 @@ describe('collab room live', () => {
   })
 
   describe('the pull after a control message', () => {
-    // Every tab draws the top of its range, so each pull comes as late as it can
     async function pullsAfterControl(
       server: ReturnType<typeof fakeServer>,
       socket: ReturnType<ReturnType<typeof fakeServer>['socket']>,
@@ -351,7 +350,6 @@ describe('collab room live', () => {
 
   it('a peer’s caret claiming rows that don’t exist makes the tab pull at most once in ten seconds', async () => {
     fakeTime()
-    // An epoch has just begun, so the room-key refresh pull comes long after the test ends
     vi.setSystemTime(1_800_000_000_000)
     const server = fakeServer()
     const socket = server.socket()

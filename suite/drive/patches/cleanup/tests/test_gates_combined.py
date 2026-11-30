@@ -47,8 +47,6 @@ class TestGatesCombined(unittest.TestCase):
             check_gates(env)
 
     def test_gate_one_failing_is_reported_even_when_gate_two_also_fails(self):
-        # `check_gates` runs gate 1 first: a site failing both gates at once
-        # must not have its worst-first message buried behind a later one.
         files = FakeFileTable().add("Drive").add("a", folder="Drive", has_node=False)
         env = _healthy_env(self.path, files=files, blob_columns=fake_blob_columns([]))
         with self.assertRaises(ReachableNodesGateError):
@@ -56,12 +54,11 @@ class TestGatesCombined(unittest.TestCase):
 
     def test_gates_passing_is_not_enough_without_a_backup_on_record(self):
         env = _healthy_env(self.path)
-        check_gates(env)  # both hold
+        check_gates(env)
         with self.assertRaises(CleanupAuthorizationError) as caught:
             require_backup(env)
         message = str(caught.exception)
         self.assertIn("backup", message.lower())
-        # The refusal tells the operator exactly what to run.
         self.assertIn('set-config drive_cleanup_backup "', message)
 
     def test_a_blank_backup_counts_as_none(self):

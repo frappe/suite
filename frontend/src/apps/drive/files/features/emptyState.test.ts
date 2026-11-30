@@ -7,7 +7,6 @@ import { emptyState, type EmptyStateInput } from './emptyState'
 const nameWorkspace = (workspace_name: string) =>
   useWorkspace().setWorkspace({ workspace_name, workspace_logo: '' })
 
-// No company name: the organization root keeps its generic copy.
 beforeEach(() => nameWorkspace(''))
 
 const state = (input: Partial<EmptyStateInput> = {}) =>

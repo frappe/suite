@@ -98,7 +98,6 @@ describe('openLoadError', () => {
     const router = makeRouter()
 
     openLoadError(router, options)
-    // Long enough for a navigation it started to finish.
     await new Promise((resolve) => setTimeout(resolve))
 
     expect(router.currentRoute.value.name).toBeUndefined()

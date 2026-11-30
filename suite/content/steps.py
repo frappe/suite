@@ -93,7 +93,6 @@ def pull_header(app: str, doc: frappe._dict, epoch: int) -> dict:
         header["verdict"] = doc.verdict
 
     if doc.suspect_held:
-        # Readers learn only whether one change or the document is in question; the cause is for admins
         header["held"] = "bad_checkpoint" if doc.suspect_held == "bad_checkpoint" else "change"
 
     return header
@@ -101,16 +100,13 @@ def pull_header(app: str, doc: frappe._dict, epoch: int) -> dict:
 
 def pull_rows(app: str, node: str, since_rev: str | None, q_epoch: str | None) -> bytes:
     """Answer the rows after `since_rev`, or a rebuild frame when the tab's copy can't continue."""
-    # The epoch is read before the rows, so a quarantine between them shows on the next pull
     doc = logged_doc(app, node)
     after_rev, seen_epoch = parsed_cursor(since_rev, q_epoch)
     epoch = int(doc.q_epoch)
     if seen_epoch is not None and seen_epoch < epoch:
-        # The tab may hold a row now quarantined
         return state_frame("rebuild", q_epoch=epoch)
 
     if after_rev < int(doc.trimmed_rev):
-        # Rows the tab still needs are gone; the body holds them
         return state_frame("rebuild", q_epoch=epoch)
 
     rows = rows_after(app, doc.id, max(after_rev, 0))
@@ -128,7 +124,6 @@ def push_rows(node: str, body: bytes, authorize: Callable[[object], str]) -> tup
 
 def write(app: str, node: str, change: Callable[[pycrdt.Doc], None]) -> int:
     """Push what `change` does to the document as the request's user, as a tab would, and answer its rev."""
-    # The caller has checked access
     doc = logged_doc(app, node)
     log_read = read(app, doc.id)
     if log_read is None:
@@ -147,7 +142,6 @@ def write(app: str, node: str, change: Callable[[pycrdt.Doc], None]) -> int:
         schema=spec_of(app).schema.version,
         shas=[hashlib.sha256(payload).digest()],
         stage_id=None,
-        # The session's only push, so it waits its turn and compaction can close the session
         is_final=True,
         restore=None,
         expected_user=None,
@@ -173,7 +167,6 @@ def own_update(log_read: Snapshot, client_id: int, change: Callable[[pycrdt.Doc]
         change(state)
 
     if len(updates) != 1:
-        # A change that does nothing makes no update
         raise log.Refusal(400, "malformed")
 
     return updates[0]
@@ -284,7 +277,7 @@ def take_milestone(app: str, doc_id: str, node: str, label: str, fence: dict) ->
     try:
         touches.version_body(node, "milestone", label)
         restores.milestone_taken(app, doc_id, fence["head_chain"])
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
     except Exception:
         frappe.db.rollback()
         restores.cancel(app, doc_id, fence["token"])

@@ -3,13 +3,11 @@ import { createApp, h, nextTick } from 'vue'
 
 import ColorPicker from './ColorPicker.vue'
 
-// The real reka-based Popover and Tooltip: the bugs live in how they nest.
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Popover')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tooltip')),
 }))
 
-// jsdom has none; the popover's positioning watches its size.
 vi.stubGlobal(
   'ResizeObserver',
   class {

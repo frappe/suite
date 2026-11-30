@@ -34,13 +34,6 @@ def upsert_calendar(
     wanted = {"calendar_name": calendar_name, "color": color, "site_wide": int(site_wide)}
 
     if not existing:
-        # The lookup above is not a guarantee — another writer can insert between it and this,
-        # and the table's unique index is what settles it. Theirs is as good as ours, so the
-        # loser reads it back rather than failing a run over which of two identical calendars
-        # was made first. A locking read, since a plain one answers from this transaction's
-        # snapshot, taken before the winner committed, and finds nothing. A server keeping
-        # snapshot isolation (MariaDB 11.6 on) refuses that read as a deadlock instead, and a
-        # background job is retried on one: the retry's lookup finds the winner's calendar.
         made = None
         with savepoint(catch=frappe.UniqueValidationError):
             calendar = frappe.new_doc("External Calendar")
@@ -86,8 +79,6 @@ def replace_events(calendar: str, events: list[dict]) -> dict:
             update_modified=False,
         )
     if removed:
-        # by key rather than by row name; an empty `not in` matches every row: nothing wanted is
-        # nothing kept
         frappe.db.delete("External Calendar Event", {"calendar": calendar, "uid": ("not in", list(wanted))})
 
     return {"created": len(created), "updated": len(changed), "removed": len(removed)}
@@ -102,7 +93,6 @@ def replace_assignments(calendar: str, users: Iterable[str]) -> int:
     stored = set(frappe.get_all("External Calendar Assignment", {"calendar": calendar}, pluck="user"))
 
     if stored - wanted:
-        # an empty `not in` matches every row: nobody named is nobody assigned
         frappe.db.delete(
             "External Calendar Assignment", {"calendar": calendar, "user": ("not in", list(wanted))}
         )
@@ -155,7 +145,6 @@ def _stored_values(event: dict) -> dict:
         "ends_on": get_datetime(event["ends_on"]) if event.get("ends_on") else starts_on,
         "all_day": 1 if event.get("all_day") else 0,
         "repeats": repeats,
-        # Worked out as the event's own validate does, since these rows are written past it.
         "month_day": month_day_of(starts_on, repeats, event.get("month_day")),
     }
 

@@ -16,8 +16,6 @@ from suite.utils.validation import parse
 
 class TestAddresses(UnitTestCase):
     def test_send_api_reply_to_reaches_jmap_with_its_name(self):
-        # The send API's Reply-To used to be stored under a key the queue never read, so every
-        # API send that named a Reply-To failed when it was processed.
         reply_to = parse(list[Address], format_reply_to("Ann Lee <ann@example.com>"))
 
         self.assertEqual([a.to_jmap() for a in reply_to], [{"name": "Ann Lee", "email": "ann@example.com"}])
@@ -34,7 +32,6 @@ class TestAddresses(UnitTestCase):
         )
 
     def test_an_incomplete_row_refuses_the_whole_list(self):
-        # Skipping it would send the mail to the others without someone the sender meant to reach.
         valid = {"type": "To", "email": "a@example.com"}
         for row in (
             {"email": "b@example.com"},
@@ -50,14 +47,12 @@ class TestAddresses(UnitTestCase):
         for row in (
             {"type": "Reply-To", "email": "a@example.com"},
             {"type": "To", "email": "not-an-address"},
-            {"type": "To", "email": "a@example.com", "name": "A"},  # the key is display_name
+            {"type": "To", "email": "a@example.com", "name": "A"},
         ):
             with self.subTest(row=row), self.assertRaises(frappe.ValidationError):
                 parse(Recipients, [row])
 
     def test_a_raw_message_header_with_a_stray_comma(self):
-        # Recipients read off a raw message's headers are split on commas; an empty piece is not
-        # an addressee.
         doc = frappe.new_doc("Mail Queue")
         doc.raw_message = "To: Ann <ann@example.com>,\nCc: , bob@example.com\nSubject: Hi\n\nHello"
         doc.validate_raw_message()
@@ -69,7 +64,6 @@ class TestAddresses(UnitTestCase):
 
 class TestAttachments(UnitTestCase):
     def test_compose_ui_rows_with_blank_keys(self):
-        # The compose UI sends every key, leaving the ones that don't apply "" or None.
         blob, file = parse(
             Attachments,
             [
@@ -107,9 +101,9 @@ class TestAttachments(UnitTestCase):
 
     def test_malformed_attachments_are_refused(self):
         for row in (
-            {"disposition": "attachment"},  # neither a blob nor a file
-            {"blob_id": "b1"},  # a blob with no type
-            {"file_url": "/etc/passwd"},  # not a site file
+            {"disposition": "attachment"},
+            {"blob_id": "b1"},
+            {"file_url": "/etc/passwd"},
             {"file_url": "/files/a.pdf", "disposition": "embedded"},
         ):
             with self.subTest(row=row), self.assertRaises(frappe.ValidationError):
@@ -131,7 +125,6 @@ class TestHeaders(UnitTestCase):
 
 class TestBulkRetryBoundary(UnitTestCase):
     def test_desk_sends_names_as_a_json_string(self):
-        # Iterated as a string, "[]" would look up a Mail Queue named "[" and fail.
         bulk_retry("[]")
 
         with self.assertRaises(FrappeTypeError):

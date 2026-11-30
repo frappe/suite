@@ -409,7 +409,6 @@ describe('collab room on a device', () => {
 
 type Kept = Awaited<ReturnType<typeof device>>
 
-// A device holding the server's copy, with the network then gone
 async function offlineDevice(server: FakeServer) {
   const kept = await device()
   await (await join(server.endpoints(), { device: kept })).close()
@@ -417,7 +416,6 @@ async function offlineDevice(server: FakeServer) {
   return kept
 }
 
-// A tab opened offline adds `word` at the end and closes, leaving it unsent; returns its clientID
 async function leaveOffline(server: FakeServer, kept: Kept, word: string) {
   const tab = await join(server.endpoints(), { device: kept })
   tab.doc.getText('t').insert(text(tab).length, word)
@@ -426,7 +424,6 @@ async function leaveOffline(server: FakeServer, kept: Kept, word: string) {
   return tab.doc.clientID
 }
 
-// Back online for three ticks of a 1000 ms poll, the device's writes landing between ticks, counting calls from there
 async function reconnect(server: FakeServer) {
   server.calls.length = 0
   server.access.online = true
@@ -436,7 +433,6 @@ async function reconnect(server: FakeServer) {
   }
 }
 
-// The `nth` claim made online gets no answer: it never reaches the server, or is taken and its answer lost
 function claimsLosing(server: FakeServer, nth: number, reached: boolean): CollabEndpoints {
   const endpoints = server.endpoints()
   let claims = 0
@@ -456,7 +452,6 @@ function claimsLosing(server: FakeServer, nth: number, reached: boolean): Collab
   }
 }
 
-// Claims made while `lost.on` get no answer: they never reach the server, or are taken with the answer lost
 function claimsUnanswered(server: FakeServer, reached: boolean) {
   const endpoints = server.endpoints()
   const lost = { on: true }
@@ -477,7 +472,6 @@ function claimsUnanswered(server: FakeServer, reached: boolean) {
   return { lost, endpoints: unanswered }
 }
 
-// What the recovery copy shows opened on its own
 function readsAs(record: RecoveryRecord) {
   const readable = new yjs.Doc()
   yjs.applyUpdate(readable, record.state!)
@@ -496,7 +490,6 @@ function fixtureEntry(sid: string, seq: number, bytes: Uint8Array) {
   return { doc: 'D', sid, seq, bytes, sha: `${sid}-${seq}`, seenRev: 0 }
 }
 
-// The update `word` typed at `index` makes
 function typed(doc: yjs.Doc, index: number, word: string) {
   let update = new Uint8Array()
   doc.once('update', (bytes: Uint8Array) => {

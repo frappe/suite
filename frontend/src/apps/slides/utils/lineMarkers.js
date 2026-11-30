@@ -1,16 +1,13 @@
 export const MARKER_STYLES = ['none', 'arrow', 'triangle', 'circle', 'diamond']
 
-// older lines stored booleans, where true meant the filled triangle
 export const normalizeMarker = (value) => {
   if (value === true) return 'triangle'
   if (typeof value === 'string' && value !== 'none') return value
   return null
 }
 
-// heads grow with the stroke but never vanish on thin lines
 export const getMarkerSize = (strokeWidth) => 8 + strokeWidth * 2.5
 
-// vertex at the origin pointing +x, tip at x = inset; the line pulls back by inset
 export const getMarkerShape = (style, strokeWidth) => {
   const size = getMarkerSize(strokeWidth)
   switch (style) {

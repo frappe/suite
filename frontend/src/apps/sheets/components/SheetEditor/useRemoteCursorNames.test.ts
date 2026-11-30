@@ -110,7 +110,6 @@ describe('a remote cursor name', () => {
     it('unfolds the name while the pointer is on the dot, in the wrapper’s own space', async () => {
       const { names, shown } = setup({ '7': solo('A1') })
       await wait(3000)
-      // The dot sits on the cell's corner, (100, 50) inside a wrapper at (10, 20).
       over(names, 110, 70)
       expect(names.isFolded(shown.value[0]!)).toBe(false)
       over(names, 130, 70)

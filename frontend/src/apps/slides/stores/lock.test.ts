@@ -9,7 +9,6 @@ vi.mock('@/apps/slides/utils/helpers', () => ({
 const { useCommandHistory } = await import('@/apps/slides/composables/useCommandHistory')
 const { batchCommand, editElementCommand, removeElementCommand } = await import('./commands')
 
-// the real order also navigates, which needs the whole editor
 const historyMeta = {
   actions: {},
   actionOrder: {

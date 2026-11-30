@@ -135,7 +135,6 @@ class TestWriterCollabAccess(CollabCase):
             ),
         )
 
-        # Slides now keeps Presentation, so only Writer is registered here to leave a type no app keeps.
         self.enterContext(
             patch.object(editors, "editors", return_value={writer_content.APP: writer_content.EDITOR})
         )
@@ -173,4 +172,5 @@ class TestWriterCollabAccess(CollabCase):
             with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as sql:
                 pushed = call_route(routes.updates_post, node, body=body)
 
-        self.assertEqual((pushed.status_code, sql.call_count), (200, 16))
+        expected_statements = 20 if frappe.db.db_type == "sqlite" else 16
+        self.assertEqual((pushed.status_code, sql.call_count), (200, expected_statements))

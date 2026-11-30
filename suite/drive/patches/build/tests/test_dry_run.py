@@ -82,14 +82,11 @@ def legacy_site():
         folder("u-alice", USERS_ROW, file_name=ALICE),
         folder("u-ghost", USERS_ROW, file_name=GHOST),
         folder("team", DRIVE_ROOT_ROW),
-        # One S3 file per key shape, one local file.
         *(row(f"s3-{index}", "team", file_url=get_s3_url(key)) for index, key in enumerate(S3_KEYS.values())),
         row("local", "team", file_url="/private/files/local.pdf"),
-        # A document, a template deck with a File row, a link.
         row("doc-file", "team", content_doctype="Writer Document", content_docname="doc-1"),
         row("deck-file", "team", content_doctype="Presentation", content_docname="deck-old"),
         row("link", "team", file_type="Link", file_url="https://example.com"),
-        # Two siblings share a title; a trashed sibling takes none.
         row("dup-a", "team", file_name="Same.txt", file_url="/private/files/a.txt"),
         row(
             "dup-b",
@@ -99,16 +96,13 @@ def legacy_site():
             creation="2021-01-01 00:00:00",
         ),
         row("binned", "team", status=TRASHED, file_modified=STAMP, file_url="/private/files/binned.txt"),
-        # A row whose parent is a file, a Removed subtree, a broken chain.
         row("under-a-file", "local", file_url="/private/files/under.txt"),
         folder("removed", "team", status=REMOVED),
         row("under-removed", "removed", file_url="/private/files/under-removed.txt"),
         row("dangling", "no-such-folder", file_url="/private/files/dangling.txt"),
-        # frappe's own attachments, which are not Drive's.
         folder("Home", None, file_name="Home", owner="Administrator"),
         row("attachment", "Home", file_url="/private/files/attachment.txt"),
     ]
-    # A chain one level past the cap, with a file below the refused folder.
     parent = "u-alice"
     for depth in range(1, DEPTH_CAP + 2):
         rows.append(folder(f"d{depth}", parent))
@@ -209,8 +203,6 @@ class Counts(DryRunCase):
                 "invalid_parent_skipped": 1,
                 "unsaveable_skipped": 0,
                 "roots_skipped": 0,
-                # Build counts a refused row itself here as well as under its
-                # own counter, and every row below it: d41, under-a-file, too-deep.
                 "unmigrated_reachable": 3,
             },
         )

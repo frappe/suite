@@ -18,7 +18,6 @@ vi.mock('frappe-ui', () => ui)
 vi.mock('./navigation', () => ({ useDocumentLeaveGuard: vi.fn() }))
 
 type Emit = (event: string, ...args: unknown[]) => void
-/** What the mocked children last rendered with, so a test can act as the person would. */
 const seen = vi.hoisted(() => ({
   menu: fromPartial<{ emit: Emit; props: Record<string, unknown> } | null>(null),
   panel: fromPartial<{ emit: Emit; props: Record<string, unknown> } | null>(null),
@@ -26,9 +25,7 @@ const seen = vi.hoisted(() => ({
   editors: fromPartial<
     { props: Record<string, unknown>; showChanges: unknown[]; goTo: string[]; exports: number }[]
   >([]),
-  /** How many times the side panel was made anew. */
   panelMounts: 0,
-  /** Set to hold every new editor's load open until the test lets it go. */
   loadGate: fromPartial<Promise<void> | null>(null),
 }))
 vi.mock('@/apps/drive', async () => {
@@ -64,7 +61,6 @@ function capture(key: 'menu' | 'panel' | 'bar') {
   }
 }
 vi.mock('./SheetVersionBar.vue', () => capture('bar'))
-// The side panel as the surface sees it: its two models, and a mark for where it sits on the page
 vi.mock('./SheetSidePanel.vue', () => ({
   default: defineComponent({
     inheritAttrs: false,
@@ -87,7 +83,6 @@ vi.mock('./SheetSidePanel.vue', () => ({
   }),
 }))
 
-/** The live sheet: A1 = "now". Version 3 held A1 = "then". */
 const docs = vi.hoisted(() => ({ live: fromPartial<Uint8Array | null>(null) }))
 vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
   default: defineComponent({
@@ -239,7 +234,6 @@ async function openVersions() {
 }
 const lastEditor = () => seen.editors.at(-1)!
 
-/** As a click on the version in the panel's list. */
 async function show(shown: DocumentVersion) {
   seen.panel!.emit('update:previewedVersion', shown)
   await settle()
@@ -343,7 +337,6 @@ describe('SheetsSurface version preview', () => {
     fetchVersion.mockReturnValueOnce(new Promise((resolve) => (send = resolve)))
 
     await show(newer)
-    // The panel hands a new name back only for the version it holds, so this rename stays with it
     expect(seen.panel!.props.previewedVersion).toMatchObject({ seq: 4 })
     send(new Response(stored))
     await settle()

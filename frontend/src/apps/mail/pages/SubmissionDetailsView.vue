@@ -1,8 +1,7 @@
 <template>
   <div class="flex h-full flex-col">
     <header class="flex items-center border-b px-3 py-2.5 max-sm:p-0 sm:px-5">
-      <!-- The subject heads the page itself, so the mobile bar names where back leads. -->
-      <MobileTitleHeader
+      <PhoneTitleHeader
         v-if="isMobile"
         class="min-w-0 flex-1"
         :title="__('Outbox')"
@@ -10,7 +9,6 @@
         compact
         @back="backToList"
       />
-      <!-- -ml-0.5 cancels the crumb's own padding so the title sits on the px-5 axis -->
       <Breadcrumbs
         v-else
         :items="[
@@ -21,9 +19,6 @@
       />
     </header>
 
-    <!-- One narrow column read top to bottom: where the send stands and what can be done
-		about it, its history, then the facts. max-sm:pb-20 keeps the last section clear of
-		the bottom nav and compose button, as the lists do. -->
     <div v-if="data" class="flex-1 overflow-y-auto px-3 py-4 max-sm:pb-20 sm:px-5 sm:py-6">
       <div class="mx-auto flex max-w-2xl flex-col gap-7">
         <div class="flex flex-col gap-2.5">
@@ -39,7 +34,6 @@
             <span class="text-ink-gray-4 max-sm:hidden">·</span>
             <span class="text-ink-gray-6 max-sm:basis-full">{{ summary }}</span>
           </div>
-          <!-- The state's first action leads; the rest stay visible but quiet. -->
           <div v-if="actions.length" class="flex flex-wrap gap-2 pt-1">
             <Button
               v-for="(action, index) in actions"
@@ -130,8 +124,6 @@
         <Button :label="__('Back to Outbox')" variant="ghost" @click="backToList" />
       </LoadError>
     </div>
-    <!-- Mirrors the settled layout so list → details (and details → replacement) transitions
-		without a blank frame. -->
     <div
       v-else
       class="flex-1 overflow-y-auto px-3 py-4 max-sm:pb-20 sm:px-5 sm:py-6"
@@ -182,7 +174,6 @@ import { api, useMutation, useQuery, type InputOf } from '@/api'
 import LedgerRow from '@/apps/mail/components/LedgerRow.vue'
 import LedgerSection from '@/apps/mail/components/LedgerSection.vue'
 import LoadError from '@/apps/mail/components/LoadError.vue'
-import MobileTitleHeader from '@/apps/mail/components/mobile/MobileTitleHeader.vue'
 import ScheduleSendModal from '@/apps/mail/components/Modals/ScheduleSendModal.vue'
 import SubmissionActivity from '@/apps/mail/components/SubmissionActivity.vue'
 import { userStore } from '@/apps/mail/stores/user'
@@ -201,6 +192,7 @@ import {
 import { activityEntries, statusSummary, themeInkClass } from '@/apps/mail/utils/submissionActivity'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { appPageMeta } from '@/platform/page-meta'
+import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
 import { translate as __ } from '@/platform/translation'
 
 const { accountId, submissionId } = defineProps<{
@@ -215,24 +207,18 @@ const showSendNow = ref(false)
 const showRetry = ref(false)
 const showCancel = ref(false)
 
-// An id change makes the loaded details another submission's answer, so the page drops to
-// the skeleton until the server responds — reload() alone would keep showing the previous
-// submission's content under the new URL. In-place refreshes (the actions below) keep the
-// content in place instead.
 const refetching = computed(() => submission.status === 'pending')
 const submission = useQuery(api.mail.scheduled.get, () => ({
   account: accountId,
   id: submissionId,
 }))
 
-// Actions that replace the submission land on the successor's id (see below).
 watch(
   () => submissionId,
   () => {
     submission.refetch().catch(() => {})
   },
 )
-// Refused with nothing to show; asking again shows the placeholder until it answers.
 const failed = computed(
   () => submission.status === 'error' && !submission.data && !submission.isFetching,
 )
@@ -240,15 +226,11 @@ const data = computed<SubmissionDetails | null>(() =>
   refetching.value || !submission.data ? null : submissionDetails(submission.data),
 )
 
-// The subject once known; until then the tab keeps saying "Outbox" (where the user came
-// from) and the breadcrumb renders no second crumb — a placeholder title would just flash
-// and be replaced.
 const title = computed(() => (data.value ? subjectLabel(data.value) : ''))
 usePageMeta(() => appPageMeta(title.value || __('Outbox'), 'Mail'))
 const summary = computed(() => (data.value ? statusSummary(data.value) : ''))
 const activity = computed(() => (data.value ? activityEntries(data.value) : []))
 
-// Opening the email is a link by the message, not one of the state's actions.
 const actions = computed(() => {
   if (!data.value) return []
   return submissionActions(data.value, {
@@ -262,7 +244,6 @@ const actions = computed(() => {
 const canOpenEmail = computed(
   () => !!data.value?.thread_id && !data.value.email_deleted && !!store.mailboxIds.sent,
 )
-// The newest bounce mailed back about this send; it lands in the Inbox.
 const canOpenReport = computed(() => !!data.value?.dsn_thread_id && !!store.mailboxIds.inbox)
 const fromLabel = computed(() => {
   if (!data.value) return undefined
@@ -296,7 +277,6 @@ const identifiers = computed(() => {
     .join(' · ')
 })
 
-// A held message sits in Sent until delivery, so its thread opens there.
 const openEmail = () => {
   if (!data.value?.thread_id || !store.mailboxIds.sent) return
   router.push({
@@ -323,7 +303,6 @@ const backToList = () =>
     },
   })
 
-/** Follow an action that replaced this submission to its successor's page. */
 const followReplacement = (id: string) =>
   router.replace({
     name: 'mail-submission',

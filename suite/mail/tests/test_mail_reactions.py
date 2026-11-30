@@ -20,7 +20,6 @@ from suite.mail.utils.reaction import (
     read_reactions,
 )
 
-# The fields of a message Gmail really sent when reacting with 😂, as Suite formats it.
 GMAIL_REACTION = {
     "in_reply_to": "original@frappe.io",
     "text_body": (
@@ -430,7 +429,6 @@ class WhenAReactionIsRefused(unittest.TestCase):
 
 class WhatCountsAsAMailingList(unittest.TestCase):
     def test_a_github_notification(self):
-        # The headers such a notification carries, as a list member receives them.
         email = {
             "header:List-Id:asText": "frappe/suite <suite.frappe.github.com>",
             "header:List-Unsubscribe:asText": "<mailto:unsub@reply.github.com>",

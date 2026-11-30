@@ -42,7 +42,6 @@ def storage_v2_on(**config):
     frappe.conf["storage_v2"] = 1
     frappe.conf.update(config)
     reset_file_controller()
-    # `get_driver` caches the S3 driver with the config it was built from.
     getattr(frappe.local, "storage_driver_instances", {}).pop("s3", None)
     try:
         yield
@@ -77,8 +76,6 @@ class ScopedStorage(SiteStorage):
 class TestBuildStoragePreparation(IntegrationTestCase):
     @classmethod
     def setUpClass(cls):
-        # The `File` columns the storage step reads are legacy; put them back
-        # for the class and drop them after.
         super().setUpClass()
         cls.legacy = legacy_schema.install()
 
@@ -99,8 +96,6 @@ class TestBuildStoragePreparation(IntegrationTestCase):
         frappe.db.delete("File", {"name": ("like", self.prefix + "%")})
         frappe.db.delete("File Blob", {"key": ("like", f"{self.prefix}%")})
         super().tearDown()
-
-    # fixtures
 
     def insert_row(self, file_url, file_name, is_private=1):
         doc = frappe.new_doc("File")
@@ -153,8 +148,6 @@ class TestBuildStoragePreparation(IntegrationTestCase):
     def environment(self, legacy_s3):
         return BuildEnvironment(
             storage=ScopedStorage(self.prefix),
-            # Narrowed to this test's own rows, the way `ScopedStorage`
-            # narrows the backfill: the residue pass reads the whole table.
             files=SiteFiles(S3_URL_PREFIX, [["name", "like", self.prefix + "%"]]),
             state=self.state,
             legacy_s3=legacy_s3,
@@ -170,13 +163,9 @@ class TestBuildStoragePreparation(IntegrationTestCase):
         with storage_v2_on(storage_driver="s3", storage_driver_config={"bucket": BUCKET}):
             return prepare_legacy_bytes(self.environment(LegacyS3Config(enabled=True, bucket=BUCKET)))
 
-    # the framework local backfill
-
     def test_local_bytes_are_linked_in_place_and_left_untouched(self):
         content = b"drive bytes for the build test"
         drive_row, drive_path = self.local_file(content)
-        # A framework attachment outside any Drive tree. Build must leave it
-        # working: the backfill links it in place, it is never moved.
         attachment, attachment_path = self.local_file(b"an unrelated attachment")
         before = {name: self.row(name) for name in (drive_row, attachment)}
 
@@ -230,8 +219,6 @@ class TestBuildStoragePreparation(IntegrationTestCase):
         self.assertFalse(SiteStorage().has_local_file("/private/files/../../site_config.json"))
 
     def test_a_row_that_never_named_bytes_is_not_a_missing_byte(self):
-        # A Link node's url is an external address and never named bytes
-        # (§14.4); an asset url names a shipped file, not stored bytes.
         self.insert_row("https://example.test/page", "a link")
         self.insert_row("/assets/suite/logo.png", "logo.png")
 
@@ -247,13 +234,9 @@ class TestBuildStoragePreparation(IntegrationTestCase):
         second = self.prepare_local()
 
         self.assertEqual(first.backfill_linked, 1)
-        # Cumulative: the backfill skips linked rows, so a rerun links
-        # nothing and must not report the first run's work as zero.
         self.assertEqual(second.backfill_linked, 1)
         self.assertEqual(second.backfill_blobs_created, first.backfill_blobs_created)
         self.assertEqual(frappe.db.count("File Blob", {"key": ("like", f"{self.prefix}%")}), blobs)
-
-    # the legacy S3 copy
 
     def test_a_legacy_s3_object_becomes_a_real_private_s3_blob(self):
         content = b"%PDF-1.4 legacy drive object"
@@ -268,7 +251,6 @@ class TestBuildStoragePreparation(IntegrationTestCase):
         blob = frappe.get_doc("File Blob", row.blob)
         self.drop_blob_later(blob.name)
         self.assertEqual(blob.name, blob_name(checksum))
-        # The framework's storage folder for this site.
         site_folder = f"sites/{frappe.local.site}/storage"
         self.assertEqual(blob.key, f"{site_folder}/{blob.name}/report.PDF")
         self.assertEqual(blob.checksum, checksum)
@@ -282,7 +264,6 @@ class TestBuildStoragePreparation(IntegrationTestCase):
         self.assertEqual(self.bucket.objects[destination], content)
         (copied,) = CopyLedger(Path(self.tmp.name) / LEDGER_FILENAME).entries()
         self.assertEqual((copied.legacy_key, copied.destination), (key, destination))
-        # The source object and its url are preserved until Cleanup (§14.10).
         self.assertEqual(self.bucket.objects[key], content)
         self.assertEqual(row.file_url, get_s3_url(key))
         self.assertEqual(prep.s3_objects_copied, 1)
@@ -293,9 +274,6 @@ class TestBuildStoragePreparation(IntegrationTestCase):
         key = f"{self.prefix}/team/resume.bin"
         name = self.s3_file(key, content)
         self.prepare_s3()
-        # Named through this test's own File row. Selecting File Blob by
-        # checksum could match a row the test did not create, and `force=1`
-        # skips the link checks.
         self.drop_blob_later(self.row(name).blob)
         self.bucket.opened.clear()
         self.bucket.copies.clear()
@@ -315,7 +293,7 @@ class TestBuildStoragePreparation(IntegrationTestCase):
         widening migrates, MariaDB refuses the value under a strict
         `sql_mode` and clamps it without one, and this test fails.
         """
-        size = 6 * 1024**3  # above the 5 GB single-part copy limit
+        size = 6 * 1024**3
         checksum = hashlib.sha256(self.prefix.encode()).hexdigest()
         name = self.insert_row(get_s3_url(f"{self.prefix}/team/movie.mov"), "movie.mov")
 
@@ -341,9 +319,6 @@ class TestBuildStoragePreparation(IntegrationTestCase):
         self.assertIn(name, {row.file for row in prep.missing_bytes})
 
     def test_a_row_build_cannot_reach_is_recorded_against_the_real_table(self):
-        # A bare bucket key: what a half-finished upload leaves behind. It
-        # matches neither the backfill's local prefixes nor the fetch prefix,
-        # so only the residue pass can see it.
         bare = self.insert_row(f"/{self.prefix}/team/orphan.bin", "orphan.bin")
         link = self.insert_row("https://example.test/page", "a link")
         frappe.db.set_value("File", link, "file_type", "Link", update_modified=False)
@@ -362,8 +337,6 @@ class TestBuildStoragePreparation(IntegrationTestCase):
         prep = self.prepare_local()
 
         self.assertIn(name, {row.file for row in prep.missing_bytes})
-
-    # where the record lives
 
     def test_the_record_is_saved_under_the_sites_private_directory(self):
         path = BuildState.for_site().path

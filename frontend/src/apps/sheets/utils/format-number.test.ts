@@ -93,9 +93,6 @@ describe('buildNumberFmt', () => {
 })
 
 describe('applyNumberFmt — backwards-compat baseline', () => {
-  // These pin the existing behaviour from before the grammar extension.
-  // New variant renderers land in subsequent commits — until then, an
-  // unknown variant just falls through to the default for that type.
   it('returns value unchanged when no format', () => {
     expect(applyNumberFmt('hello', '')).toBe('hello')
     expect(applyNumberFmt(42, null)).toBe(42)
@@ -113,7 +110,6 @@ describe('applyNumberFmt — backwards-compat baseline', () => {
   })
 
   it('currency defaults to USD with 2 decimals', () => {
-    // Locale-sensitive output; just assert it contains the USD symbol and the integer part.
     const out = applyNumberFmt(1234, 'currency')
     expect(out).toMatch(/\$/)
     expect(out).toContain('1,234')
@@ -135,8 +131,6 @@ describe('applyNumberFmt — backwards-compat baseline', () => {
 })
 
 describe('applyNumberFmt — currency variants', () => {
-  // Intl output is locale-data-dependent, so assertions check for the
-  // currency symbol + the grouped digits rather than exact glyph-for-glyph.
   it('USD uses $ with US grouping', () => {
     const out = applyNumberFmt(1234567.89, 'currency:USD:2')
     expect(out).toContain('$')
@@ -146,14 +140,12 @@ describe('applyNumberFmt — currency variants', () => {
   it('INR uses ₹ with Indian lakhs grouping', () => {
     const out = applyNumberFmt(1234567.89, 'currency:INR:2')
     expect(out).toContain('₹')
-    // en-IN groups as 12,34,567 — first group is 3, then 2s.
     expect(out).toContain('12,34,567')
   })
 
   it('EUR formats with € (de-DE conventions)', () => {
     const out = applyNumberFmt(1234.5, 'currency:EUR:2')
     expect(out).toContain('€')
-    // de-DE uses period as thousands sep: 1.234,50
     expect(out).toMatch(/1[.\s  ]234/)
   })
 
@@ -163,7 +155,6 @@ describe('applyNumberFmt — currency variants', () => {
 
   it('JPY defaults to 0 decimals', () => {
     const out = applyNumberFmt(12345, 'currency:JPY')
-    // ja-JP locale emits fullwidth yen (￥); en-* would emit halfwidth (¥).
     expect(out).toMatch(/[¥￥]/)
     expect(out).not.toContain('.')
   })
@@ -173,10 +164,6 @@ describe('applyNumberFmt — currency variants', () => {
   })
 })
 
-// The grid formats IronCalc's display string, which IronCalc has already
-// formatted for a typed `1,000`, `50%` or `$1.50`. Reading that with
-// parseFloat gave 1, 50 and NaN: `1,000` + the $ button showed $1.00 and
-// `50%` + the % button showed 5000.00%.
 describe('applyNumberFmt — reads the number back from a formatted display', () => {
   it('drops grouping commas', () => {
     expect(applyNumberFmt('1,000', 'currency')).toBe('$1,000.00')
@@ -209,12 +196,9 @@ describe('applyNumberFmt — reads the number back from a formatted display', ()
 })
 
 describe('applyNumberFmt — date variants', () => {
-  // Numbers are IronCalc/Google day serials: days since 1899-12-30, the
-  // fraction is the time of day. 45672 = 2025-01-15.
   const serial = 45672
 
   it('bare `date` defers to user locale (legacy)', () => {
-    // Just verify we get *some* date-like string, not the raw number.
     const out = applyNumberFmt(serial, 'date')
     expect(out).not.toBe(String(serial))
     expect(out).toMatch(/2025/)
@@ -244,12 +228,10 @@ describe('applyNumberFmt — date variants', () => {
     expect(applyNumberFmt(serial, 'date:xyz')).toMatch(/2025/)
   })
 
-  // ISSUES #39: a serial (what every IronCalc date function returns, shown
-  // as a bare number string) was read as Unix milliseconds → 1970.
   it('reads a number as a day serial, not epoch ms (not 1970)', () => {
     expect(applyNumberFmt(46000, 'date:dmy')).toBe('09/12/2025')
     expect(applyNumberFmt('46000', 'date:long')).toBe('9 Dec 2025')
-    expect(applyNumberFmt('46081', 'date:ymd')).toBe('2026-02-28') // an EOMONTH result
+    expect(applyNumberFmt('46081', 'date:ymd')).toBe('2026-02-28')
     expect(applyNumberFmt(1, 'date:ymd')).toBe('1899-12-31')
     expect(applyNumberFmt(0, 'date:ymd')).toBe('1899-12-30')
     expect(applyNumberFmt(-1, 'date:ymd')).toBe('1899-12-29')
@@ -267,8 +249,6 @@ describe('applyNumberFmt — date variants', () => {
     expect(applyNumberFmt('hello', 'date:dmy')).toBe('hello')
   })
 
-  // Regression: datetime *strings* (e.g. Frappe creation/modified columns)
-  // were parseFloat'd to a small int and rendered as 1970-01-01.
   it('parses a datetime string with microseconds (not 1970)', () => {
     expect(applyNumberFmt('2026-03-15 14:50:30.789345', 'date:ymd')).toBe('2026-03-15')
     expect(applyNumberFmt('2026-03-15 14:50:30.789345', 'date:dmy')).toBe('15/03/2026')
@@ -291,7 +271,6 @@ describe('applyNumberFmt — date variants', () => {
 })
 
 describe('applyNumberFmt — time variants', () => {
-  // The fraction of a day: 15:30:45 = 55845 s / 86400. Serial 45672 + that.
   const serial = 45672 + 55845 / 86400
 
   it('time:hm → HH:MM (24h)', () => {
@@ -310,8 +289,6 @@ describe('applyNumberFmt — time variants', () => {
     expect(applyNumberFmt(serial, 'time:hms12')).toBe('3:30:45 PM')
   })
 
-  // ISSUES #39: 0.5 (noon) was 1970-01-01 00:00:00.0005 UTC, i.e. the
-  // runner's UTC offset ("05:30" in India).
   it('a bare fraction is a time of day', () => {
     expect(applyNumberFmt(0.5, 'time:hm')).toBe('12:00')
     expect(applyNumberFmt('0.75', 'time:hm12')).toBe('6:00 PM')
@@ -319,7 +296,6 @@ describe('applyNumberFmt — time variants', () => {
   })
 
   it('rounds to the nearest second (float noise in the serial)', () => {
-    // 14:29:59.9999 in floating point is 14:30:00 in Sheets.
     expect(applyNumberFmt(0.6041666666, 'time:hms')).toBe('14:30:00')
   })
 
@@ -392,7 +368,7 @@ describe('applyCustomFmt — Excel-style patterns', () => {
     expect(f(12, '#,##0 "kg"')).toBe('12 kg')
   })
   it('escaped literal char', () => {
-    expect(f(5, '0\\%')).toBe('5%') // backslash-escaped % is literal, no scaling
+    expect(f(5, '0\\%')).toBe('5%')
   })
   it('negative gets a leading minus', () => {
     expect(f(-1234.5, '#,##0.00')).toBe('-1,234.50')

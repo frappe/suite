@@ -24,7 +24,6 @@ type Signature = (element: MovingElement) => unknown
 const BLOCKS = new Set(['P', 'LI', 'DIV', 'BR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6'])
 const HALF = 0.5
 
-// blocks read as spaces, so a rewrap or a styling change is still the same words
 function wordsOf(node: Node): string {
   if (node.nodeType == Node.TEXT_NODE) {
     return node.nodeValue ?? ''
@@ -42,7 +41,6 @@ function plainWords(content: unknown) {
   }
 
   const body = new DOMParser().parseFromString(content, 'text/html').body
-  // a blank line only grows its placeholder once something has edited it
   return wordsOf(body).replaceAll('​', '').replace(/\s+/g, ' ').trim()
 }
 
@@ -50,7 +48,6 @@ function nonEmpty(value: unknown) {
   return typeof value == 'string' && value ? value : null
 }
 
-// what makes two elements with no shared origin the same one; null for what never pairs
 function sameness(element: MovingElement) {
   if (element.type == 'text') {
     return nonEmpty(plainWords(element.content))
@@ -84,7 +81,6 @@ function distance(from: MovingElement, to: MovingElement) {
   return Math.hypot(start.x - end.x, start.y - end.y)
 }
 
-// a mark is worked out once per element: a text's words take a parse
 function candidatesFor(
   from: MovingElement,
   marks: ReadonlyMap<MovingElement, unknown>,
@@ -103,7 +99,6 @@ function candidatesFor(
   })
 }
 
-// nearest pairs first, each element used once; ties keep slide order
 function pairBy(
   from: readonly MovingElement[],
   to: readonly MovingElement[],
@@ -132,7 +127,6 @@ function isMovable(element: MovingElement) {
   return element.type != 'table'
 }
 
-/** Run before a copy takes fresh ids, so each copy moves from its source. A table never pairs. */
 export function keepOrigins<T extends { id: string; type?: unknown; refId?: unknown }>(
   elements: T[],
 ) {
@@ -145,11 +139,6 @@ export function keepOrigins<T extends { id: string; type?: unknown; refId?: unkn
   return elements
 }
 
-/**
- * Which element on `to` each element on `from` moves into, as from id → to id. A shared
- * origin (a copy, or a `refId` set by hand) pairs first, whatever the content became; then
- * the same words, file or shape kind. A table never pairs: its columns are pinned in pixels.
- */
 export function matchElements(
   from: readonly MovingElement[],
   to: readonly MovingElement[],

@@ -11,8 +11,6 @@ function computed(locator: ReturnType<Page["locator"]>, property: string) {
 	return locator.evaluate((node, prop) => getComputedStyle(node).getPropertyValue(prop), property);
 }
 
-// printDoc() renders into a hidden iframe and then prints it. Keep that iframe
-// around and inert so the test can measure what the print sheet would show.
 async function keepPrintFrame(page: Page) {
 	await page.addInitScript(() => {
 		const create = document.createElement.bind(document);
@@ -58,16 +56,12 @@ test("printing keeps the paragraph spacing shown in the editor", async ({ owner,
 		marginTop: await computed(editor.locator("p").nth(1), "margin-top"),
 		marginBottom: await computed(firstParagraph(page), "margin-bottom"),
 	};
-	// The editor gives paragraphs no margins of their own; only the settings do.
 	expect(editorSpacing.marginTop).toBe("0px");
 	expect(editorSpacing.marginBottom).toBe("0px");
 
 	await page.keyboard.press("ControlOrMeta+p");
 
-	// The print document used to miss the editor's prose classes and custom
-	// properties, so every paragraph picked up a ~1.14em margin instead.
 	const printed = page.frameLocator("#el-tiptap-iframe").locator(".ProseMirror p");
-	// The print iframe is deliberately 0x0, so wait on attachment, not visibility.
 	await printed.first().waitFor({ state: "attached" });
 	expect(await computed(printed.first(), "line-height")).toBe(editorSpacing.lineHeight);
 	expect(await computed(printed.first(), "margin-bottom")).toBe(editorSpacing.marginBottom);

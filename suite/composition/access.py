@@ -29,11 +29,7 @@ _PASSWORD_METHODS = frozenset(
         "frappe.core.doctype.user.user.update_password",
     }
 )
-# Products that run on the user's business Mail account. Drive, Writer and the
-# rest of Suite work without it.
 _MAIL_ACCOUNT_METHODS = ("suite.mail.", "mail.", "suite.calendar.")
-# Spam scanning scores a raw message and never reads the caller's mailbox. Its
-# callers are service users with an API key and no business Mail account.
 _SPAM_SCAN_METHODS = ("suite.mail.api.spamd.", "mail.api.spamd.")
 
 
@@ -70,8 +66,6 @@ def require_access(user: str, *, method: str = "", page: bool = False) -> None:
     failed = current.get("status") in ("Setup failed", "Deleted", "Deletion failed")
     account = frappe.db.get_value("User Settings", {"user": user}, "username")
     if failed or not account:
-        # Remediation is available to a business Admin without a Mail account.
-        # This is not a developer-mode or technical-role bypass.
         if is_suite_admin(user) and _mail_admin_method(method):
             return
         frappe.throw(_("Complete business Mail account setup before using Mail"), AccountSetupRequired)
@@ -83,8 +77,6 @@ def authenticated_request() -> None:
         return
     path = request.path
     method = frappe.form_dict.get("cmd") or path.removeprefix("/api/v2/method/").removeprefix("/api/method/")
-    # Public SPA HTML contains no product data. Its router uses the account
-    # access state to show the password or Mail setup screen; data requests stay gated.
     page = request.method == "GET" and not path.startswith(
         ("/api/", "/private/", "/files/", "/backups/", "/f/")
     )

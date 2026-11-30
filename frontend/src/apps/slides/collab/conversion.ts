@@ -1,11 +1,3 @@
-// The server's converter (converter-entry.ts): one old deck, as suite/slides/content/conversion.py reads
-// its rows with the duplicate ids already repaired, into one Yjs deck. It rewrites the old forms the rows
-// still hold and refuses anything else deck.ts has no place for. The rows stay the deck until the server
-// installs the answer
-//
-// A refusal names the rule only, never a key or a value: reasons reach System Managers and server logs,
-// and a key or value can be a person's data
-
 import { getSchema, type JSONContent } from '@tiptap/core'
 import { DOMSerializer, DOMParser as PMDOMParser, type Node as PMNode } from '@tiptap/pm/model'
 import { prosemirrorToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap'
@@ -57,9 +49,7 @@ export interface OldElement {
 
 export interface LegacyDeck {
   slides: OldSlide[]
-  // A row's elements didn't parse, which conversion.py can only say here
   isUnreadable?: boolean
-  // A table would need a new id, which is all Magic Move pairs it on
   isTableKeyLost?: boolean
 }
 
@@ -67,14 +57,10 @@ export type ConverterAnswer =
   | {
       kind: 'converted'
       state: Uint8Array
-      // convert.py takes "yjs" or "html" for where the state came from; a deck's rows are neither, and
-      // nothing reads it, so it answers "yjs"
       from: 'yjs'
       dropped: Dropped[]
-      // Writer's comment anchors and threads; a deck's comments are Drive's already
       anchors: Record<string, never>
       threads: never[]
-      // Rows stay the deck's readable copy, so the server asks for no HTML
       html: ''
     }
   | { kind: 'failed'; reason: 'too_large' }
@@ -99,15 +85,12 @@ function layerOf(element: OldElement) {
   return Number(element.zIndex) || 1
 }
 
-// As normalizeZIndices: no zIndex or a zero counts as 1, and ties keep their place in the array
 function stacked(elements: OldElement[]) {
   return [...elements].sort((one, other) => layerOf(one) - layerOf(other))
 }
 
 function frameOf({ left, top, width, height, transform, transformOrigin, type }: OldElement) {
   const placed = { left, top, width, height, transform, transformOrigin }
-  // A centred text element is copied as it is. No transform is the form transformElements gives an
-  // uncentred one, which only text elements draw from
   if (type === 'text' && transform === undefined) {
     placed.transform = 'none'
     placed.transformOrigin = 'top left'
@@ -156,7 +139,6 @@ function lineHeightFields(type: unknown, metadata: unknown): LineHeightFields {
   return { lineHeight }
 }
 
-// Held elsewhere in the deck's form, or gone with the old editor's shadow settings
 const REPLACED_KEYS = new Set([
   'id',
   'type',
@@ -180,7 +162,6 @@ function withoutUndefined(fields: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
 }
 
-// The old forms of an element's own settings, rewritten
 function rewritten(old: OldElement) {
   const element = { ...old }
   for (const key of COLOUR_KEYS) {
@@ -193,7 +174,6 @@ function rewritten(old: OldElement) {
     element.shapeType = 'oval'
   }
 
-  // an old video saved its poster as the object that captured it
   if (isLegacySettings(element.poster)) {
     if (typeof element.poster.posterURL !== 'string') {
       throw new Refused('setting')
@@ -220,7 +200,6 @@ function noteDropped({ type, content, defaultStyle }: OldElement, dropped: Set<D
   }
 }
 
-// An element's fields in the deck's form, with what it dropped
 function elementFields(old: OldElement, dropped: Set<DroppedKind>): DeckItem {
   const element = rewritten(old)
   const { id, type, connector, editorMetadata } = element
@@ -270,7 +249,6 @@ function withoutEmptyAttrs(mark: { type: string; attrs?: Record<string, unknown>
   return { ...mark, attrs: Object.fromEntries(attrs) }
 }
 
-// The editor's colour parser answers an empty string for a span with no colour, which no old HTML holds
 function withoutEmptyStyles(json: JSONContent): JSONContent {
   const { content, marks, ...rest } = json
   const cleaned: JSONContent = { ...rest }
@@ -295,7 +273,6 @@ function rulesOf(element: OldElement): DrawRules {
   return { lineHeight: String(drawn), isWhitespaceKept: true }
 }
 
-// An editor can save an element's body as the document itself; the old view turned it into HTML to draw it
 function oldHtml(content: unknown) {
   if (typeof content === 'object') {
     return oldBodyHTML(content)
@@ -312,10 +289,8 @@ function parsedNode(html: HTMLElement, rules: DrawRules) {
 }
 
 function parsedContent(element: OldElement, rules: DrawRules, dropped: Set<DroppedKind>) {
-  // The old view sets this as a `div`'s HTML; alone, the parser would drop leading whitespace it draws
   const html = oldHtml(element.content)
   const { body } = new DOMParser().parseFromString(`<body>${html}`, 'text/html')
-  // No screen draws one: the old view's sanitizer removes it and the schema has no place for it
   for (const rule of body.querySelectorAll('hr')) {
     if (isBesideBareText(rule)) {
       throw new Refused('html')
@@ -325,7 +300,6 @@ function parsedContent(element: OldElement, rules: DrawRules, dropped: Set<Dropp
     dropped.add('horizontal-rule')
   }
 
-  // Rules were all it held, so the old view draws an empty element
   if (!body.hasChildNodes()) {
     return null
   }
@@ -370,12 +344,10 @@ function filled(
 
     return parsed
   } catch {
-    // TipTap throws on a document its schema has no place for, and `holdItemLooks` on what no run holds
     throw new Refused('html')
   }
 }
 
-// The saved body in the HTML the slide components are given, by the same renderers as `drawnSlides`
 function savedBody(read: PMNode, document: Document) {
   const saved = document.createElement('body')
   saved.append(DOMSerializer.fromSchema(schema).serializeFragment(read.content, { document }))
@@ -442,7 +414,6 @@ function build(legacy: LegacyDeck) {
   return { doc, dropped: [...dropped].map((kind): Dropped => ({ kind })) }
 }
 
-/** Convert an old deck, or say which rule it breaks. Anything else that throws is a converter bug, which the server counts as a crash. */
 export function convertLegacy(legacy: LegacyDeck, maxState: number): ConverterAnswer {
   if (legacy.isUnreadable) {
     return { kind: 'failed', reason: 'check', detail: 'elements' }

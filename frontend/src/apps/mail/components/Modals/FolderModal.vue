@@ -16,11 +16,7 @@
     }"
   >
     <template #default>
-      <!-- One height for both tabs, so the dialog doesn't jump as they are switched; a longer
-           Automation tab scrolls inside it. -->
       <Tabs v-model="tab" class="flex h-96 flex-col">
-        <!-- On a phone the tabs share the sheet's width, words alone: a desktop's row of tabs with
-             icons, hugging the left, looked out of place there -->
         <TabButtons v-if="isMobile" v-model="tab" :options="PHONE_TABS" variant="underline" fluid />
         <TabList v-else>
           <TabTrigger
@@ -32,16 +28,10 @@
           />
         </TabList>
         <TabPanel v-for="panel in TABS" :key="panel.value" :value="panel.value">
-          <!-- px-0.5: the tab panel is an `overflow-auto` scroll container, and a focus ring
-					     is a box-shadow — which is clipped by an overflowing ancestor rather than
-					     scrolled to. A full-width control therefore had its ring shaved off both sides.
-					     Two pixels of inset gives it somewhere to draw. -->
           <div class="space-y-4 px-0.5 pt-4 sm:pt-6">
-            <!-- General -->
             <template v-if="panel.value === 'general'">
               <FormControl v-model="folder.name" :label="__('Name')" variant="outline" required />
               <div class="space-y-1.5">
-                <!-- The picker has no label of its own, so this one is set as a field's label is -->
                 <label class="text-ink-gray-6 leading-tighter block text-sm">
                   {{ __('Icon') }}
                 </label>
@@ -66,7 +56,6 @@
               </SettingsRow>
             </template>
 
-            <!-- Automation  -->
             <template v-else>
               <Alert
                 v-if="activeScript !== 'frappe_mail_automation'"
@@ -140,7 +129,6 @@
           </div>
         </TabPanel>
       </Tabs>
-      <!-- Under both tabs, as either one's fields can be what was refused -->
       <ErrorMessage :message="saveError" class="mt-4" />
     </template>
   </AdaptiveDialog>
@@ -195,7 +183,6 @@ const automationScript = computed(() =>
 const tab = ref('general')
 const { isMobile } = useScreenSize()
 
-// iconLeft, not icon: `icon` is Tabs' icon-only trigger — it drops the label.
 const TABS = [
   {
     value: 'general',
@@ -208,13 +195,11 @@ const TABS = [
     iconLeft: Zap,
   },
 ]
-// Words alone on a phone, where the two halves of a full-width control say enough
 const PHONE_TABS = TABS.map(({ value, label }) => ({ value, label }))
 const DEFAULT_FOLDER = {
   id: '',
   name: '',
-  // SAFETY: These empty defaults are valid nullable mailbox role/id values;
-  // the unions retain the types of later edits rather than the literal null.
+  // SAFETY: These empty defaults are valid nullable mailbox role/id values; the unions retain the types of later edits rather than the literal null.
   role: null as string | null,
   // SAFETY: A folder starts without a parent, then accepts a mailbox id or null.
   parent: null as string | null,
@@ -234,7 +219,6 @@ const isNotificationsDisabled = computed(
     !!mailbox?.role &&
     ['sent', 'drafts', 'junk', 'trash', 'archive'].includes(mailbox.role),
 )
-// The folder stores the opt-out; the switch says whether notifications come, so it is on by default
 const pushNotifications = computed({
   get: () => !folder.disable_push_notification,
   set: (on: boolean) => (folder.disable_push_notification = !on),
@@ -253,7 +237,6 @@ const isNotDirty = computed(() => {
     automationRules.match_if === originalAutomationRules.match_if
   return folderUnchanged && automationUnchanged
 })
-// A refused save is said in the form, where the eyes are, so no toast says it too
 const createFolder = useMutation(api.mail.mailboxes.create, { silent: true })
 async function createFolderSubmit() {
   const input: InputOf<typeof api.mail.mailboxes.create> = {
@@ -296,7 +279,6 @@ async function createAutomationScriptSubmit() {
 watch(show, (val) => {
   if (!val) return
   tab.value = 'general'
-  // What the last visit was refused is not said on this one
   createFolder.reset()
   updateFolder.reset()
   Object.assign(automationRules, DEFAULT_AUTOMATION_RULES)
@@ -314,8 +296,6 @@ watch(show, (val) => {
   folder.disable_push_notification = original.disable_push_notification =
     isNotificationsDisabled.value ? true : !!mailbox.disable_push_notification
 
-  // Rules come from the Mailbox Settings backup (mailbox.automation_rules), so they survive even if
-  // the sieve script was deleted by a third-party client.
   if (mailbox.automation_rules) {
     Object.assign(automationRules, {
       ...DEFAULT_AUTOMATION_RULES,

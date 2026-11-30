@@ -1,11 +1,5 @@
 <template>
   <div class="sn-root">
-    <!-- Load-time error state: the sheet doesn't exist, the caller lacks
-         access to it, or the request failed for some other reason. We
-         distinguish denied vs missing because the recovery is different
-         ("ask the owner to share" vs "broken link / deleted"). The user
-         can always click the brand mark or the "Back to home" button to
-         exit. -->
     <div v-if="loadError" class="sn-load-error">
       <div class="sn-load-error-icon">
         <svg width="56" height="56" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -48,8 +42,6 @@
     </div>
 
     <template v-else>
-      <!-- Bar 1 · Identity. The status chips and the app actions are defined once
-         and placed in either top bar. -->
       <DefineTopbarStatus>
         <span v-if="saveError" class="sn-save-error">
           <Badge class="max-w-full" theme="red" variant="subtle" size="sm" :tooltip="saveError">
@@ -92,9 +84,6 @@
         />
       </DefineTopbarActions>
 
-      <!-- On /d/ the surface draws the Drive document header: title and Share.
-         The editor fills its status, menus and actions, and hands over its
-         own items for the header's menu. -->
       <slot
         name="header"
         :view-only="readOnly"
@@ -104,10 +93,8 @@
         :menu-items="menuItems"
       />
 
-      <!-- The tools, the formula bar and the grid, with the surface's docked panel beside them -->
       <div class="sn-body">
         <div class="sn-main">
-          <!-- Row 2 · the tools (SheetToolbar.vue) -->
           <SheetToolbar
             v-model:show-sort-filter="showSortFilter"
             :read-only="readOnly"
@@ -144,10 +131,7 @@
             @insert-chart="openChartDialog()"
           />
 
-          <!-- Row 3 · the formula bar: name box, a divider, then fx and the cell's value -->
           <div class="sn-formula-row">
-            <!-- A fixed width; a long reference ends in an ellipsis, and the
-             tooltip and the focused box show all of it. -->
             <Tooltip :text="__('{0}: type a cell or range, then Enter', [nameBox])">
               <input
                 class="sn-cell-ref"
@@ -199,7 +183,6 @@
             </div>
           </div>
 
-          <!-- Saving, offline, full, lost access (collab/messages.ts), as Writer's strip -->
           <div
             v-if="collab.banner.value"
             class="flex min-h-[41px] shrink-0 items-center justify-between gap-3 border-b border-outline-gray-1 bg-surface-amber-2 px-5 py-1.5 text-sm text-ink-amber-7"
@@ -223,12 +206,8 @@
               @click="reloadPage"
             />
           </div>
-          <!-- The surface's version preview bar -->
           <slot name="banner" />
 
-          <!-- Canvas grid + filter overlay -->
-          <!-- wheel.capture: the link hover card is anchored to a cell's pixel rect,
-         which any scroll invalidates — hide it rather than let it float. -->
           <div
             ref="gridWrapRef"
             class="sn-grid-wrap"
@@ -239,21 +218,15 @@
           >
             <canvas ref="canvasRef" />
 
-            <!-- Initial-load shim. The canvas is mounted (so grid.resize / event
-           wiring works) but blank until the workbook has loaded —
-           without this overlay the first paint looks like a deleted sheet
-           for the first 100–500 ms on slow networks. -->
             <div v-if="isInitialLoad" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
             </div>
 
-            <!-- Non-blocking spinner while a large pivot aggregates in the background. -->
             <div v-if="pivotBuilding" class="sn-pivot-building" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
               <span>Building pivot…</span>
             </div>
 
-            <!-- Floating charts (filtered to current sub-sheet by the overlay). -->
             <ChartOverlay
               :charts="chartList"
               :current-sheet="currentSheet"
@@ -269,7 +242,6 @@
               @resize="onChartResize"
             />
 
-            <!-- Notes side panel (NotesPanel.vue) -->
             <NotesPanel
               v-if="notesPanel.open"
               :groups="notesGrouped"
@@ -305,7 +277,6 @@
               @replace="replaceLinkWithTitle"
             />
 
-            <!-- Filter chevrons on row 0 (the user's header row of data) -->
             <div v-if="showSortFilter" class="sn-filter-overlay">
               <button
                 v-for="col in visibleFilterCols"
@@ -320,10 +291,6 @@
               </button>
             </div>
 
-            <!-- Remote cursor overlays — one per peer on the same sub-sheet.
-           `data-moved` flips when the peer's (row,col) actually changes so
-           the CSS only animates left/top/width/height on real motion, not
-           on the local viewport scroll. -->
             <div
               v-for="cur in visibleRemoteCursors"
               :key="cur.user"
@@ -338,9 +305,6 @@
               <span v-if="cur.label" class="sn-remote-cursor-label">{{ cur.label }}</span>
             </div>
 
-            <!-- Pivot highlight overlay — thin coloured border drawn over the
-           pivot output range so users can tell it's a generated table.
-           pointer-events:none so the canvas keeps receiving clicks. -->
             <div
               v-if="activePivotConfig && pivotHighlightStyle"
               class="sn-pivot-highlight"
@@ -348,7 +312,6 @@
               aria-hidden="true"
             />
 
-            <!-- Pivot FAB — floats below the Grand Total row, like Google Sheets -->
             <Dropdown v-if="activePivotConfig && pivotFabStyle" :options="pivotBannerMenuOptions">
               <template #default="{ open }">
                 <button
@@ -362,7 +325,6 @@
               </template>
             </Dropdown>
 
-            <!-- Inline filter panel (FilterPanel.vue) -->
             <FilterPanel
               v-if="filterPanel.open"
               :key="filterPanel.seq"
@@ -377,7 +339,6 @@
             />
           </div>
 
-          <!-- Add-more-rows strip — only when the user has scrolled near the bottom -->
           <div v-if="showAddRows" class="sn-addrows">
             <span class="sn-addrows-label">Add</span>
             <input
@@ -399,7 +360,6 @@
             />
           </div>
 
-          <!-- Bottom · sheet tabs + selection stats (SheetTabsBar.vue) -->
           <SheetTabsBar
             ref="tabsBarRef"
             :read-only="readOnly"
@@ -425,7 +385,6 @@
         <slot name="aside" />
       </div>
 
-      <!-- Sheet-tab context menu (SheetTabMenu.vue) -->
       <SheetTabMenu
         v-if="tabMenu.open"
         :menu="tabMenu"
@@ -437,7 +396,6 @@
         @delete="doDeleteSheet(tabMenu.name)"
       />
 
-      <!-- Right-click context menu (SheetContextMenu.vue) -->
       <SheetContextMenu
         v-if="contextMenu.open"
         :menu="contextMenu"
@@ -486,7 +444,6 @@
         @slicer="insertSlicer()"
       />
 
-      <!-- Pivot dialog -->
       <PivotDialog
         v-model="pivotDialogOpen"
         :read-range="_readSourceRange"
@@ -498,7 +455,6 @@
         @confirm="onPivotConfirm"
       />
 
-      <!-- Chart dialog -->
       <ChartDialog
         v-model="chartDialogOpen"
         :read-range="_readChartDialogRange"
@@ -510,7 +466,6 @@
         @confirm="onChartConfirm"
       />
 
-      <!-- Named ranges dialog -->
       <NamedRangesDialog
         v-model="namedRangesDialogOpen"
         :named-ranges="namedRanges"
@@ -519,10 +474,8 @@
         @changed="_onNamedRangesChanged"
       />
 
-      <!-- AI Assist settings (in-app, never the desk form) -->
       <AISettingsDialog v-model="aiSettingsOpen" @saved="onAiSettingsSaved" />
 
-      <!-- AI Assist "Ask" command bar -->
       <AskBar
         v-if="askOpen"
         :busy="askBusy"
@@ -536,7 +489,6 @@
         @close="closeAskBar"
       />
 
-      <!-- Find & Replace panel -->
       <FindReplace
         v-if="showFindReplace"
         ref="findReplaceRef"
@@ -551,7 +503,6 @@
 
       <SortDialog ref="sortDialogRef" @apply="applySort" />
 
-      <!-- Hyperlink dialog (Ctrl+L) — HyperlinkDialog.vue -->
       <HyperlinkDialog
         ref="hyperlinkDialogRef"
         :has-link="hasActiveHyperlink"
@@ -559,14 +510,12 @@
         @remove="removeHyperlink"
       />
 
-      <!-- Data validation dialog -->
       <ValidationDialog
         ref="validationDialogRef"
         @apply="_applyValidation"
         @remove="removeValidation"
       />
 
-      <!-- Insert N rows / columns dialog -->
       <Dialog
         v-model:open="showInsertManyDialog"
         :title="insertMany.kind === 'row' ? 'Insert rows' : 'Insert columns'"
@@ -591,7 +540,6 @@
         </template>
       </Dialog>
 
-      <!-- Custom number-format dialog -->
       <Dialog
         v-model:open="customFormatDialog.open"
         title="Custom number format"
@@ -625,11 +573,8 @@
         </template>
       </Dialog>
 
-      <!-- Keyboard shortcut help — Suite's list of frappe-ui's shortcut registry,
-         populated by useShortcuts.js, so it can never drift from the handlers. -->
       <ShortcutsDialog v-model:open="showShortcutsHelp" />
 
-      <!-- Slicers — floating value-filter controls (SlicerPanel.vue) -->
       <SlicerPanel
         v-for="sl in activeSlicers"
         :key="sl.id"
@@ -642,7 +587,6 @@
         @toggle="(v) => toggleSlicerValue(sl, v)"
       />
 
-      <!-- Threaded comment panel (floating near cell) -->
       <div
         v-if="commentPanel.open"
         class="sn-comment-panel"
@@ -725,7 +669,6 @@
         </div>
       </div>
 
-      <!-- Validation dropdown panel -->
       <div
         v-if="dropdownPanel.open"
         class="sn-dropdown-panel"
@@ -763,7 +706,6 @@
         </div>
       </div>
 
-      <!-- Conditional formatting dialog -->
       <ConditionalFormatDialog
         ref="cfDialogRef"
         :cond-format="condFormat"
@@ -868,27 +810,19 @@ import { useToolbar } from './useToolbar.js'
 import { useWorkbook } from './useWorkbook.js'
 import ValidationDialog from './ValidationDialog.vue'
 
-// Mounted by the /d/ surface (SheetsSurface.vue). The surface fills the
-// `header` and `aside` slots, owns the title, sharing and the leave
-// guard, and its Drive session records the visit. The `header` slot receives
-// `viewOnly`, and the editor's `status`, `menus` and `actions` as components
-// to place; the save state is on the exposed handle.
 const props = defineProps({
   id: {
     type: String,
     default: '',
   },
-  // The surface's access verdict. False freezes the editor.
   writable: {
     type: Boolean,
     default: true,
   },
-  // The Drive title; it follows a rename.
   title: {
     type: String,
     default: null,
   },
-  // Opens the surface's comments panel; the editor alone has none.
   openComments: {
     type: Function,
     default: null,
@@ -897,32 +831,20 @@ const props = defineProps({
     type: Object,
     default: undefined,
   },
-  // The Drive session: the editor opens the sheet's live room
-  // with it (useCollabRoom.ts). Without one the sheet opens read-only.
   collabSession: {
     type: Object,
     default: null,
   },
-  // A stored version's bytes: the editor shows that version read-only
-  // instead of the sheet, and opens no room (the surface's version preview).
   version: {
     type: Uint8Array,
     default: null,
   },
 })
-// `notes-opened`: the notes panel took the right edge. `reopen`: the live
-// room asks for the editor to be opened again.
 const emit = defineEmits(['close', 'notes-opened', 'reopen'])
-// The top bar's status chips and app actions, handed to the surface's header.
 const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
 const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
 
-// ── Engine instances ──────────────────────────────────────────────────────────
-
-// The open tab. The editor owns it; IronCalc's sheet list sets it on load.
 const currentSheet = ref('Sheet1')
-// IronCalc holds every cell (see useWorkbook.js). Declared up here because
-// setup code (the sheet tabs) reads it.
 const {
   startEngine: _startEngine,
   stopEngine: _stopEngine,
@@ -952,7 +874,6 @@ const {
   clearSheet: _clearSheet,
 } = useWorkbook({
   currentSheet,
-  // Created below; read only once the engine runs.
   namedRanges: () => namedRanges,
   getGrid: () => grid,
   sheetNames: () => sheetNames.value,
@@ -966,7 +887,6 @@ const {
 const formats = createFormatsEngine()
 const merge = createMergeEngine()
 const sortFilter = createSortFilter({
-  // opts carries { numFmts }: sort and filter read dates by their format.
   read: (sn, rect, opts) => _readRect(sn, rect, opts),
   write: (sn, map) => _writeInputs(sn, map),
 })
@@ -985,25 +905,16 @@ const clipboard = createClipboard({
   condFormat,
   validation,
   protection,
-  // Late-bound to the pivot integration (declared below). Only invoked at
-  // copy/paste time, long after setup runs, so the forward reference is safe.
   getPivotAt: (sel, sn) => getPivotAt(sel, sn),
   createPivotFromPaste: (blob, anchorId, sn) => createPastedPivot(blob, anchorId, sn),
 })
 const pivot = createPivotEngine()
 const charts = createChartEngine()
-// Named ranges: the validator hook prevents users from defining names that
-// collide with the formula engine's built-in functions (SUM, VLOOKUP, etc.).
-// The functions autocomplete offers (each one IronCalc evaluates; see
-// core/function-catalog.test.js).
 const _builtinFns = new Set(AC_FUN_KEYS)
 const namedRanges = createNamedRanges({
   isBuiltinFunction: (n) => _builtinFns.has(n),
 })
 
-// Dialog state — toolbar / context-menu entries flip this open. Changes
-// inside the dialog (add/edit/delete) mark the workbook dirty and push a
-// history snapshot so undo/redo behaves predictably.
 const namedRangesDialogOpen = ref(false)
 function openNamedRangesDialog() {
   contextMenu.open = false
@@ -1011,18 +922,11 @@ function openNamedRangesDialog() {
 }
 function _onNamedRangesChanged() {
   _syncDefinedNames()
-  // The engine notifies via onChange too, but we explicitly push history
-  // here so each batched add/edit/delete becomes its own undoable event.
   history.push()
   isDirty.value = true
-  // Names that map to range references can affect cell display via the
-  // formula engine — repaint so any =Name cells refresh.
   _repopulateGrid()
 }
 
-// Smart Fill — Cmd/Ctrl+E. Looks at the user's example values in the
-// selected column, detects a heuristic transform (case / concat / word /
-// substring / email-part), and fills the rest.
 const { runSmartFill: _runSmartFill } = useSmartFill({
   readInputs: (rect, sn) => _readInputs(rect, sn),
   writeInputs: (sn, map) => _writeInputs(sn, map),
@@ -1034,7 +938,6 @@ const { runSmartFill: _runSmartFill } = useSmartFill({
 async function runSmartFill() {
   const result = await _runSmartFill()
   if (!result.ok) {
-    // Hint the user when there's nothing to fill — quiet failure feels broken.
     const hints = {
       'single-column-only': 'Smart Fill works on a single column at a time.',
       'no-examples': 'Fill in 1–2 example cells first, then select the range and press Cmd+E.',
@@ -1050,12 +953,6 @@ async function runSmartFill() {
   }
 }
 
-// ── Collaboration (collab v1) ─────────────────────────────────────────────────
-// The sheet's live room (useCollabRoom.ts): every edit is saved through it.
-// 'pending' until the load asks the server. A sheet the room can't open shows
-// its old body read-only: 'unconverted' until the server has converted it
-// (or while this converter refuses its body),
-// 'disabled' for a guest on a share link (the room takes signed-in people only).
 const collabState = ref(props.collabSession ? 'pending' : 'disabled')
 const collabOn = computed(() => collabState.value === 'live')
 const collab = useCollabRoom({
@@ -1076,7 +973,6 @@ const collab = useCollabRoom({
       { context: props.requestContext },
     ),
 })
-// The side stores a collab doc fills: the live room's, and a version's.
 function _glueStores() {
   return {
     formats,
@@ -1096,8 +992,6 @@ function _glueStores() {
     namedRanges,
   }
 }
-// Zoom is each person's own: the doc leaves it out, so a view from the doc
-// keeps the zoom this tab has.
 function _withLocalZoom(snap) {
   const mine = _sheetTabs?.viewSnapshot() ?? {}
   const out = { ...snap }
@@ -1107,18 +1001,13 @@ function _withLocalZoom(snap) {
   }
   return out
 }
-// Another tab's change (or this tab's undo) is in IronCalc and the stores.
-// IronCalc's version and sheet-list events already repaint the cells, the
-// formula bar, charts and the tabs (_onEngineVersion, syncNames).
 function _onRemoteChange(change) {
-  // Rows or columns moved under this tab's selection (and an open cell
-  // editor): it stays on its cells, as in Google Sheets.
   const moved = change.cells ? collab.followSelection() : null
   if (moved) {
     const editing = grid?.isEditing?.()
     const draft = formulaValue.value
     grid?.setSelection?.({ r0: moved.r0, c0: moved.c0, r1: moved.r1, c1: moved.c1 })
-    if (editing) formulaValue.value = draft // the bar keeps mirroring the editor
+    if (editing) formulaValue.value = draft
   }
   if (change.stores.includes('namedRanges')) _syncDefinedNames()
   if (change.stores.length) {
@@ -1130,9 +1019,6 @@ function _onRemoteChange(change) {
   }
   if (change.cells) _recomputeAllPivots()
 }
-// One after another: every pivot build shares one token, so a build started
-// while another runs cancels it (usePivotIntegration). Changes that arrive
-// during a rebuild make one more, not one each.
 let _pivotRebuild = null
 let _pivotRebuildAgain = false
 async function _recomputeAllPivots() {
@@ -1145,7 +1031,7 @@ async function _recomputeAllPivots() {
       _pivotRebuildAgain = false
       try {
         for (const sn of [...sheetNames.value]) {
-          if (!collabOn.value || _unmounted) return // the room closed
+          if (!collabOn.value || _unmounted) return
           await recomputePivotsForSheet(sn)
         }
       } catch (e) {
@@ -1157,9 +1043,6 @@ async function _recomputeAllPivots() {
   _pivotRebuild = null
 }
 
-// Every history.push()/pushOp() marks the end of a user action: the action is
-// committed to the doc, and that commit is the undo step (collab/undo.ts). The
-// op a caller passes is not kept.
 const history = {
   push: () => void collab.commit(),
   pushOp: () => void collab.commit(),
@@ -1172,8 +1055,6 @@ function undo() {
 function redo() {
   void _collabStep('redo')
 }
-// Selects what the step was made with (switching sheet if needed); the toast
-// for a refused step comes from useCollabRoom.
 async function _collabStep(which) {
   const result = await collab[which]()
   syncFlags()
@@ -1188,18 +1069,13 @@ async function _collabStep(which) {
 }
 watch([collab.canUndo, collab.canRedo], () => syncFlags())
 
-// ── Vue state ─────────────────────────────────────────────────────────────────
-
 const canvasRef = ref(null)
 const gridWrapRef = ref(null)
 const formulaInputRef = ref(null)
 const csvInputRef = ref(null)
 const xlsxInputRef = ref(null)
 const activeCell = ref('A1')
-// What the name box shows: the active cell, or the selected range.
 const nameBox = ref('A1')
-// What the person has typed into it, so the focused box grows to fit; null
-// when they are not typing.
 const nameBoxTyped = ref(null)
 const nameBoxText = computed(() => nameBoxTyped.value ?? nameBox.value)
 const formulaValue = ref('')
@@ -1208,17 +1084,9 @@ const canRedo = ref(false)
 const currentTitle = ref('Untitled Sheet')
 const activeNumberFormat = ref('')
 
-// Cross-sheet picker: when the user starts a `=…` edit in the top formula
-// bar then clicks another sheet's tab, we keep the in-progress formula alive
-// across the switch. These refs remember where to write the formula back on
-// commit; null when no cross-sheet edit is in flight.
 const editingHomeSheet = ref(null)
 const editingHomeCell = ref(null)
-// The cell the formula bar or the cell editor last took typed text for. Reset
-// when that edit is committed or cancelled, or the selection moves.
 let _typedCell = null
-// Dropdown reflects the *type* only ('number' / 'currency' / ...), so a stored
-// `number:3` still shows "Number" as selected.
 const activeNumberFormatType = computed(() => parseNumberFmt(activeNumberFormat.value).type)
 const showFindReplace = ref(false)
 const findReplaceRef = ref(null)
@@ -1240,9 +1108,6 @@ const insertMany = reactive({
 const hasActiveHyperlink = computed(() => !!activeFormat.value?.hyperlink)
 const showFormulas = ref(false)
 const selectionStats = ref(null)
-// The room saves as it goes, so the sheet is never dirty: an edit setting
-// `isDirty` is the end of a user action, and the action is committed
-// (useCollabRoom.ts).
 const isDirty = {
   get value() {
     return false
@@ -1253,7 +1118,6 @@ const isDirty = {
 }
 const isPaintingFormat = ref(false)
 
-// ── Comment UI state ──────────────────────────────────────────────────────────
 const commentPanel = reactive({
   open: false,
   id: '',
@@ -1264,7 +1128,6 @@ const commentPanel = reactive({
   draft: '',
 })
 
-// ── Dropdown (validation) UI state ────────────────────────────────────────────
 const dropdownPanel = reactive({
   open: false,
   id: '',
@@ -1280,9 +1143,6 @@ const borderStyle = ref('thin')
 const freezeRows = ref(0)
 const freezeCols = ref(0)
 
-// Short keys keep the select narrow; the full CSS stack lives in FONT_FAMILY_STACK
-// (utils/font-stacks.ts) so the persisted format value is still a complete
-// font-family string.
 const FONT_FAMILY_OPTIONS = [
   {
     label: 'Inter',
@@ -1301,11 +1161,7 @@ const FONT_FAMILY_OPTIONS = [
     value: 'system',
   },
 ]
-// `activeFontFamilyKey` is defined further down — after the useToolbar() call
-// that creates `activeFormat`. See "Composables" block.
 
-// Flat list driving the dropdown — groups give the menu its sectioned layout.
-// Each entry is a stored format string; clicking applies it as-is.
 const NUMBER_FORMAT_GROUPS = [
   {
     group: 'General',
@@ -1431,8 +1287,6 @@ const NUMBER_FORMAT_GROUPS = [
   },
 ]
 
-// Quick-pick currencies surfaced via the $ button. Click cycles to that
-// currency; clicking the active one toggles currency back off.
 const CURRENCY_QUICK_PICKS = [
   {
     label: 'USD ($)',
@@ -1460,7 +1314,6 @@ const CURRENCY_QUICK_PICKS = [
     symbol: '¥',
   },
 ]
-// The header's menu puts export and import in one group and Sheets' settings above Star
 const menuItems = computed(() => ({
   transfer: [
     {
@@ -1481,7 +1334,6 @@ const menuItems = computed(() => ({
         { label: __('All sheets'), onClick: () => print('all') },
       ],
     },
-    // Import writes cells — hide it for viewers (export/read stays available).
     ...(readOnly.value
       ? []
       : [
@@ -1497,8 +1349,6 @@ const menuItems = computed(() => ({
           },
         ]),
   ],
-  // Only shown to admins — gated server-side via the boot flag so non-admins
-  // never see a settings entry they can't use.
   settings: window.frappe?.boot?.ai_assist_can_configure
     ? [
         {
@@ -1512,8 +1362,6 @@ const menuItems = computed(() => ({
     : [],
 }))
 
-// ── AI Assist ─────────────────────────────────────────────────────────────────
-// The Ask bar and AI settings (see useAiAssist.js).
 const {
   aiEnabled,
   askOpen,
@@ -1537,7 +1385,6 @@ const {
   isDirty,
   syncFlags,
   undo,
-  // Defined further down (useToolbar, useProtection): resolved at call time.
   refreshActiveFormat: () => refreshActiveFormat(),
   readRect: _readRect,
   readIds: _readIds,
@@ -1547,18 +1394,11 @@ const {
   refitRowsFor: _refitRowsFor,
 })
 
-// After a write ({cellId: value}), the rows it touched fit their wrapped or
-// multi-line text unless sized by hand, like Google Sheets: they grow or
-// shrink with the new values. Returns the height change, which callers put on
-// their history op (beforeRowH / afterRowH). Row heights live in the open
-// sheet's canvas view, so a write to another sheet doesn't refit.
 function _refitRowsFor(sn, writes) {
   if (sn !== currentSheet.value) return null
   return grid?.refitRowsFor?.(writes) ?? null
 }
 
-// {cellId: IronCalc num_fmt} for a rect's formatted cells: the format a
-// typed `$1.50` or `15%` got from IronCalc, which fill carries along.
 async function _readEngineFormats(rect, sn) {
   const { numFmts } = await _readRect(sn, rect, { numFmts: true })
   const out = {}
@@ -1570,15 +1410,11 @@ async function _readEngineFormats(rect, sn) {
   return out
 }
 
-// Sets cells back to IronCalc's general number format, in this tab only
-// (Number format > General, sort).
 function _resetEngineFormats(ids, sn) {
   const commands = resetFormatCommands(ids, sn, _command)
   if (commands.length) _dispatch(_command('batch', { commands }))
 }
 
-// Clear formatting for the cells IronCalc formatted itself, for every tab
-// and reload (engine/typed-formats.ts).
 function _clearEngineFormats(ids, sn) {
   return clearTypedFormats(ids, sn, {
     dispatch: _dispatch,
@@ -1592,8 +1428,6 @@ const hAlignIcon = computed(() => {
   return 'lucide-align-left'
 })
 
-// The signed-in user: the author of new comment replies, and of the ones they
-// may delete.
 const { user: userEmail, fullName: userFullName } = useCurrentUser()
 
 const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport({
@@ -1607,7 +1441,6 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
     read: _readRect,
     idle: () => (_client() ? _client().idle() : Promise.resolve()),
   },
-  // Lazy: useSheetTabs defines sheetNames further down.
   sheetNames: () => sheetNames.value,
   currentSheet,
   getCurrentTitle: () => currentTitle.value,
@@ -1615,13 +1448,10 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   getMerge: () => merge,
   getCondFormat: () => condFormat,
   getCharts: () => charts,
-  // The other stores keyed by sheet name, for "is this sheet blank".
   getSheetStores: () => [comments, validation, protection, slicers],
-  // Every sheet's view; _sheetTabs is set by useSheetTabs further down.
   getViews: () => _sheetTabs?.viewSnapshot(),
   setViews: (views) => _sheetTabs?.viewRestore(views),
   repopulateGrid: _repopulateGrid,
-  // Defined later by useSheetTabs — lazy-wrapped so they resolve at call time.
   renameSheet: (from, to) => _renameSheet(from, to),
   syncNames: () => syncNames(),
   switchSheet: (n) => switchSheet(n),
@@ -1631,7 +1461,6 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
 })
 
 let grid = null
-// Undo, a sheet switch and the like set the active cell without a select.
 watch(activeCell, (id) => {
   const range = grid?.getSelection?.()
   nameBox.value = id.includes(':') || !range ? id : nameBoxLabel(range)
@@ -1649,16 +1478,6 @@ function selectionIds() {
   return ids
 }
 
-// ── Selection stats ───────────────────────────────────────────────────────────
-
-// Count / Sum / Avg in the status bar. Called from onSelect on every
-// selection change (arrow nav, click, drag-extend, Enter advancing), so
-// it has to be cheap.
-//
-// The worker adds the range up (rangeStats), visiting only rows that hold
-// data, so a whole-column selection costs the used rows. RAF-coalesced so a
-// drag-extend that fires onSelect 1000× still asks once per frame, and a
-// newer selection's token drops an older answer.
 let _statsRAF = null
 let _statsToken = 0
 function computeSelectionStats() {
@@ -1697,14 +1516,6 @@ async function _computeSelectionStatsAsync(token) {
         }
 }
 
-// ── Number format helpers ─────────────────────────────────────────────────────
-// Grammar + renderer live in utils/format-number.js so they can be unit-tested
-// in isolation. The toolbar wiring below is the only Vue-specific bit.
-
-// Bump decimal precision for the selection. Treats 'General' as 'number:1' on
-// first +, no-op on -. Numeric types pick a sensible default if no decimals
-// were previously set. A cell with no format of ours starts from the one
-// IronCalc gave a typed `$1.50` or `50%`, so the $ or % stays.
 async function adjustDecimals(delta) {
   const ids = selectionIds()
   const sh = currentSheet.value
@@ -1733,14 +1544,12 @@ async function adjustDecimals(delta) {
       )
     }
   })
-  grid?.render?.() // the grid applies number formats as it paints
+  grid?.render?.()
   _syncNumberFormat(activeCell.value)
   syncFlags()
   isDirty.value = true
   recordAction?.('adjustDecimals', [delta])
 }
-
-// ── Composables ───────────────────────────────────────────────────────────────
 
 const {
   activeFormat,
@@ -1767,9 +1576,6 @@ const {
   clearEngineFormats: _clearEngineFormats,
 })
 
-// Selection + grid bounds, so full-column / full-row / whole-sheet selections
-// format at the column/row level (one entry) instead of per cell. Null when
-// the grid isn't mounted yet → callers fall back to per-cell.
 function _selectionScope() {
   if (!grid) return null
   return {
@@ -1779,7 +1585,6 @@ function _selectionScope() {
   }
 }
 
-// Toolbar dropdown configs that don't depend on pivot composable.
 function toggleSortFilter() {
   showSortFilter.value = !showSortFilter.value
 }
@@ -1791,8 +1596,6 @@ const borderDropdownOptions = buildBorderOptions({
   applyBorder,
 })
 
-// Maps the current cell's font-family string back to a short key so the
-// toolbar select shows e.g. "Inter" instead of the full CSS stack.
 const activeFontFamilyKey = computed(() => {
   const f = activeFormat.value?.fontFamily
   if (!f) return 'inter'
@@ -1810,17 +1613,12 @@ const fontFamilyDropdownOptions = computed(() =>
   })),
 )
 
-// Maps the stored format string → human label shown on the dropdown trigger.
-// Falls back to the type when the exact format isn't a named preset (e.g.
-// the user bumped decimals on a currency format).
 const _FORMAT_LABELS = (() => {
   const m = new Map()
   for (const g of NUMBER_FORMAT_GROUPS) for (const it of g.options) m.set(it.value, it.label)
   return m
 })()
 
-// Custom number-format dialog. `pattern` is a raw Excel-style code; it's
-// stored as `custom:<pattern>` so the display path routes it to applyCustomFmt.
 const customFormatDialog = reactive({
   open: false,
   pattern: '',
@@ -1831,8 +1629,6 @@ function openCustomFormatDialog() {
   customFormatDialog.open = true
 }
 
-// Live preview against a representative value so the user sees the effect
-// before applying. Falls back to empty on a pattern that throws.
 const customFormatPreview = computed(() => {
   const p = customFormatDialog.pattern.trim()
   if (!p) return ''
@@ -1852,8 +1648,6 @@ const numberFormatLabel = computed(() => {
   if (_FORMAT_LABELS.has(cur)) return _FORMAT_LABELS.get(cur)
   const { type, variant } = parseNumberFmt(cur)
   if (!type) return 'General'
-  // Synthesise a label for variants that don't have a preset (e.g. user
-  // adjusted decimals on a known type+variant combo).
   if (type === 'currency') return `Currency · ${variant || 'USD'}`
   if (type === 'date') return variant ? `Date · ${variant}` : 'Date'
   if (type === 'time') return variant ? `Time · ${variant}` : 'Time'
@@ -1879,8 +1673,6 @@ const numberFormatDropdownOptions = computed(() => [
   },
 ])
 
-// Active currency code (for the $-button symbol). Defaults to $ when the cell
-// isn't a currency at all, so the button always says *something* clickable.
 const activeCurrencySymbol = computed(() => {
   const { type, variant } = parseNumberFmt(activeNumberFormat.value)
   if (type !== 'currency') return '$'
@@ -1914,9 +1706,6 @@ function repeatLast() {
   handlers[last.kind]?.(...last.args)
 }
 
-// Writes `textWrap` (overflow | clip | wrap) for the selection, then refits
-// its rows: they grow to show wrapped text, or shrink back when wrapping is
-// turned off. Rows sized by hand keep their height.
 function setTextWrap(mode) {
   formats.applyToRange(
     selectionIds(),
@@ -1934,8 +1723,6 @@ function setTextWrap(mode) {
   recordAction?.('setTextWrap', [mode])
 }
 
-// Kept for the repeat-last shortcut handler (which dispatches by action
-// name); rebound to setTextWrap('wrap') / 'overflow' toggle.
 function toggleWrap() {
   setTextWrap(activeTextWrap.value === 'wrap' ? 'overflow' : 'wrap')
 }
@@ -1966,13 +1753,8 @@ const textWrapDropdownOptions = computed(() => [
   },
 ])
 
-// ── Menu bar ──────────────────────────────────────────────────────────────────
-// File / Edit / View / Insert / Format / Data (menubar.config.js), drawn in the
-// header beside the title. The surface's header takes it as the `menus` slot.
 const [DefineTopbarMenus, ReuseTopbarMenus] = createReusableTemplate()
 
-// The right-click handlers act on contextMenu.target{Row,Col}; from the menu
-// bar they act on the active cell's row and column.
 function _atActiveCell(action) {
   return () => {
     const p = parseCellId(activeCell.value)
@@ -1982,8 +1764,6 @@ function _atActiveCell(action) {
     action()
   }
 }
-// Edit → Clear contents runs the grid's own Delete key, so protection and undo
-// behave exactly as they do from the keyboard.
 function _clearContents() {
   const canvas = canvasRef.value
   if (!canvas) return
@@ -2068,19 +1848,11 @@ const menuBar = computed(() =>
     askAi: aiEnabled.value ? () => openAskBar() : null,
   }),
 )
-/** The Format button at the end of row 2 opens the same Format menu. */
 const formatMenuOptions = computed(
   () => menuBar.value.find((m) => m.key === 'format')?.options ?? [],
 )
 
-// View state is now per-sheet (kept in useSheetTabs._viewBySheet) so freeze /
-// hidden rows / column widths / etc. follow each tab independently. usePersistence
-// is constructed before useSheetTabs, so the get/apply callbacks late-bind via
-// `_sheetTabs` once that hook returns its API. The `grid?.viewSnapshot/Restore`
-// fallbacks only cover the impossible window where someone reads the view
-// before useSheetTabs has finished initializing.
 let _sheetTabs = null
-// A notice in the top bar (a rejected value, a Smart Fill hint).
 const saveError = ref('')
 const { loadError, legacyCurrent, loadSheet, loadBody, workbookJson } = usePersistence({
   engine: {
@@ -2109,15 +1881,9 @@ const { loadError, legacyCurrent, loadSheet, loadBody, workbookJson } = usePersi
   requestContext: props.requestContext,
 })
 
-// View-only mode. Everything that mutates the doc keys off this — the grid
-// edit gate, the toolbar/formula-bar disable, the context menu. Only the live
-// room saves, so a sheet outside it (still loading, waiting for its
-// conversion, a guest's) is view only too, as is a viewer's or one the room
-// stopped taking edits for (offline too long, full, access lost).
 const readOnly = computed(
   () => !props.writable || !collabOn.value || collab.editingState.value !== 'editing',
 )
-// Where the workbook's edits are: clean, saving, unsaved or failed.
 const saveState = computed(() => collab.saveState.value ?? 'clean')
 watch(
   () => props.title,
@@ -2139,14 +1905,10 @@ _sheetTabs = useSheetTabs({
   showInput: (id) => _showInputInFormulaBar(id),
   refreshActiveFormat,
   onSwitch: () => {
-    filterPanel.open = false // close any open filter popover so it doesn't carry stale state
+    filterPanel.open = false
     _repopulateGrid()
-    // The cut/copy stays pending so it can be pasted on this tab; only its
-    // marching ants, drawn for the other tab, go.
     grid?.setMarchingAnts(null)
-    _applyHiddenRows() // refresh filter-driven row hides for the new sheet
-    // Re-mirror freeze / hidden refs into the Vue state so the context-menu
-    // predicates and toolbar reflect the new sheet's restored view.
+    _applyHiddenRows()
     _syncViewMirrors()
   },
 })
@@ -2161,14 +1923,12 @@ const {
   syncNames,
 } = _sheetTabs
 
-// Formula autocomplete — placed here because sheetNames comes from useSheetTabs above.
 const { acItems, acIdx, acUp, acVisible, updateAc, commitAc, closeAc } = useFormulaAutocomplete({
   formulaInputRef,
   formulaValue,
   sheetNames,
 })
 
-// Context menu — placed here because contextMenu is passed to usePivotIntegration below.
 const {
   contextMenu,
   tabMenu,
@@ -2179,27 +1939,18 @@ const {
   refocusGrid: () => _refocusGridAfterDialog(),
 })
 
-// The right-click menu is entirely mutation actions (insert/delete/freeze/
-// paste-special/…), so suppress it for viewers — the native browser menu still
-// offers copy. Defined here (after the alias) and wired at listener setup.
 function _onCanvasContextMenu(e) {
   if (readOnly.value) return
   onCanvasContextMenu(e)
 }
 
-// Same reasoning for the sheet-tab menu: every item (rename/duplicate/protect/
-// delete) mutates, so a viewer has nothing to do there. Suppress it entirely —
-// `.prevent` on the binding still eats the native menu — rather than open an
-// empty popover. Rename (dbl-click) and reorder (drag) are gated separately.
 function _onTabMenu(e, name) {
   if (readOnly.value) return
   openTabMenu(e, name)
 }
 
-// renderVersion is defined here because usePivotIntegration reads it at call time.
 const renderVersion = ref(0)
 
-// Pivot integration — placed here because switchSheet/syncNames come from useSheetTabs above.
 const {
   pivotDialogOpen,
   pivotInitialRange,
@@ -2219,7 +1970,6 @@ const {
   createPastedPivot,
 } = usePivotIntegration({
   pivot,
-  // Pivot output is rebuilt by every tab, so it never reaches the shared doc.
   localOnly: (fn) => collab.localOnly(fn),
   cells: {
     readRange: _readSourceRange,
@@ -2243,9 +1993,6 @@ const {
   repopulateGrid: _repopulateGrid,
 })
 
-// Chart integration — engine + dialog wiring. Charts float above the canvas
-// (ChartOverlay) and re-derive their source matrices reactively from the
-// sheet engine, so any cell edit propagates without explicit refresh calls.
 const {
   chartDialogOpen,
   chartInitialRange,
@@ -2274,13 +2021,9 @@ const {
   getGrid: () => grid,
   usedCellIds: () => _usedCellIds(),
 })
-// The chart dialog's preview: shown values and their number formats (a
-// scatter chart reads dates with them; the type can change after the read).
 const _readChartDialogRange = (sn, rect) => _readRect(sn, rect, { numFmts: true })
 
-// Who else is here and what they have selected (collab/presence.ts).
 const presentUsers = collab.users
-// The header's bar is the one Writer and Slides use, which reads a person by id and name
 const peopleHere = computed(() =>
   presentUsers.value.map((u) => ({
     id: u.user,
@@ -2295,7 +2038,6 @@ function broadcastCursor(row, col, subSheet, range) {
   collab.shareSelection({ sheet: subSheet, ...r })
 }
 
-// Split text — placed after currentSheet from useSheetTabs.
 const {
   splitText,
   doSplitTextToColumns,
@@ -2315,9 +2057,6 @@ const {
   blockProtected: (rect, sn) => _rectBlocked(rect, sn),
 })
 
-// Adding a sheet used to push a full-workbook snapshot (history.push deep-clones
-// every cell of every sheet — ~2s on a large workbook). The new sheet is empty,
-// so undo/redo only needs its name: a cheap structural op instead of a snapshot.
 function addSheet() {
   const name = _addSheet()
   history.pushOp({
@@ -2328,12 +2067,6 @@ function addSheet() {
   isDirty.value = true
 }
 
-// ── Sheet-tab click — cross-sheet picker support ──────────────────────────────
-// When the user is mid-edit in the formula bar (`=…` content + bar has focus),
-// clicking another tab should keep the edit alive instead of trashing it.
-// The trick is two-fold: prevent the default mousedown so focus stays on the
-// input, and call switchSheet with preserveEdit so activeCell + formulaValue
-// don't get clobbered by the switch.
 function _isEditingFormulaInBar() {
   return (
     document.activeElement === formulaInputRef.value &&
@@ -2348,10 +2081,6 @@ function _isEditingFormula() {
   return _isEditingFormulaInBar() || _isEditingFormulaInCell()
 }
 function onTabMousedown(e, _name) {
-  // Default mousedown on the tab button focuses it, which would blur the
-  // formula-bar input (or the in-cell overlay) before our click handler can
-  // snapshot the edit. Suppress only when an active formula edit needs the
-  // focused element to keep focus.
   if (_isEditingFormula()) e.preventDefault()
 }
 function onTabClick(name) {
@@ -2363,33 +2092,23 @@ function onTabClick(name) {
     switchSheet(name, {
       preserveEdit: true,
     })
-    // Re-focus whichever input was being edited — some Buttons steal focus
-    // on click despite mousedown preventDefault.
     nextTick(() => {
-      if (_isEditingFormulaInCell()) return // overlay handles its own focus
+      if (_isEditingFormulaInCell()) return
       formulaInputRef.value?.focus()
     })
   } else {
-    // Ctrl+click doesn't move focus to the tab, so commit an open cell edit
-    // here: after the switch it would land on the new sheet.
     document.activeElement?.blur?.()
     switchSheet(name)
   }
 }
 
-// ── Sheet-tab drag-to-reorder ─────────────────────────────────────────────────
 const tabDragName = ref(null)
 const tabDragOver = ref(null)
 
-// Reorder is a mutation. `:draggable="!readOnly"` stops a viewer starting a
-// drag, but dragover/drop still fire when *another* element is dragged onto a
-// tab — guard the whole lifecycle so the invariant "viewers can't reorder" is
-// explicit here, not just an emergent effect of the null tabDragName.
 function onTabDragStart(e, name) {
   if (readOnly.value) return
   tabDragName.value = name
   e.dataTransfer.effectAllowed = 'move'
-  // Some browsers require setData to allow the drag
   try {
     e.dataTransfer.setData('text/plain', name)
   } catch (_) {}
@@ -2421,13 +2140,8 @@ function onTabDragEnd() {
   tabDragOver.value = null
 }
 
-// ── Add more rows ─────────────────────────────────────────────────────────────
 const addRowsCount = ref(1000)
 
-// The strip is hidden until the viewport reaches the last ~10 rows, then
-// surfaces so the user can extend the sheet without scrolling past empty space.
-// `renderVersion` ticks on every canvas render, so this reactively updates with
-// scroll, resize, freeze, and expandRows.
 const showAddRows = computed(() => {
   renderVersion.value
   return grid?.isNearBottom?.(10) ?? false
@@ -2439,9 +2153,7 @@ function doAddMoreRows() {
   isDirty.value = true
 }
 
-// ── Sort & Filter ─────────────────────────────────────────────────────────────
 const sortDialogRef = ref(null)
-// The filter, its overlay geometry and the filter panel (see useSortFilter.js).
 const {
   filterPanel,
   showSortFilter,
@@ -2481,11 +2193,8 @@ const {
   resetEngineFormats: _resetEngineFormats,
 })
 
-// Per-sub-sheet peer dots — small colored circles next to each tab label
-// so you can see at a glance who's looking at which tab without having
-// to switch. Caps at 3 dots + "+N" overflow per tab.
 const peersBySubSheet = computed(() => {
-  const out = new Map() // name → Array<{user, colour, full_name}>
+  const out = new Map()
   for (const u of presentUsers.value) {
     if (!u.sub_sheet) continue
     if (!out.has(u.sub_sheet)) out.set(u.sub_sheet, [])
@@ -2494,27 +2203,16 @@ const peersBySubSheet = computed(() => {
   return out
 })
 
-// Per-user memory of the last-seen remote (row, col, subSheet) so we can
-// tell "the peer actually moved" from "the local viewport scrolled". The
-// CSS transition on `.sn-remote-cursor--moved` only fires on real motion.
-const _lastRemoteRC = new Map() // user → 'r:c:subSheet'
+const _lastRemoteRC = new Map()
 
-// Remote cursors for users on the same sheet — re-evaluated when the canvas renders
-// (renderVersion) or when remoteCursors updates.
 const visibleRemoteCursors = computed(() => {
   renderVersion.value
   if (!grid) return []
-  // Prune lastRC entries for peers that left so the Map doesn't grow
-  // unbounded as users come and go through a long session.
   for (const user of _lastRemoteRC.keys()) {
     if (!remoteCursors.value.has(user)) _lastRemoteRC.delete(user)
   }
   return [...remoteCursors.value.entries()].flatMap(([user, cursor]) => {
     if (cursor.subSheet !== currentSheet.value) return []
-    // Compute a single rect that covers the whole remote range. We pull
-    // the top-left cell rect for x/y and the bottom-right cell rect to
-    // sum the trailing width/height — handles non-uniform column widths
-    // / row heights correctly.
     const r = cursor.range || {
       r0: cursor.row,
       c0: cursor.col,
@@ -2526,11 +2224,6 @@ const visibleRemoteCursors = computed(() => {
     if (!tl || !br) return []
     const width = br.x + br.width - tl.x
     const height = br.y + br.height - tl.y
-    // Motion detection: the row/col/subSheet stamp is what determines
-    // whether the *peer* moved. If the stamp is unchanged but the pixel
-    // rect differs, that's a local scroll/resize — we leave justMoved
-    // false so the cursor teleports with the viewport rather than
-    // sliding under the user's mouse.
     const stamp = `${cursor.row}:${cursor.col}:${cursor.subSheet}`
     const prev = _lastRemoteRC.get(user)
     const justMoved = prev !== undefined && prev !== stamp
@@ -2557,29 +2250,13 @@ const visibleRemoteCursors = computed(() => {
 
 const remoteCursorNames = useRemoteCursorNames(remoteCursors, visibleRemoteCursors)
 
-// ── Lifecycle ─────────────────────────────────────────────────────────────────
-
-// ── Mount phases ─────────────────────────────────────────────────────────────
-
 function _setupGridInstance() {
   grid = createGrid(canvasRef.value, {
-    // What the grid reads about cells (CellProvider).
     cells: {
       getStyle: (id) => formats.get(id, currentSheet.value),
-      // Lazy render value source (Phase 1, off by default). Mirrors exactly what
-      // _repopulateGrid / onCellChanged bake into the grid's eager `data` cache,
-      // so the lazy and eager render paths produce identical pixels. When enabled
-      // (grid.setLazyValues(true)), the grid pulls this per visible cell instead
-      // of materialising every cell up front.
       getDisplay: _cellDisplay,
-      // The in-cell editor opens with the raw input (the formula, not its
-      // result), matching the formula bar set in onSelect.
       getEditValue: (id) => _inputAt(id) ?? (id === activeCell.value ? formulaValue.value : ''),
-      // Non-empty cell ids for the current sheet — the lazy path's source for
-      // cold-path scans (Cmd+A extent, autofit) that used to walk the grid's
-      // own `data` keys.
       getCellIds: () => _usedCellIds(),
-      // Formulas shown as text: let the painter guess from what it shows.
       isNumber: (id) => (showFormulas.value ? undefined : _isNumberAt(id)),
       getMergeInfo: (id) => merge.getMasterInfo(id, currentSheet.value),
       isSlave: (id) => merge.isSlave(id, currentSheet.value),
@@ -2588,25 +2265,19 @@ function _setupGridInstance() {
       getValidation: (id) => validation.get(id, currentSheet.value),
       getCondFormat: (id, val) =>
         condFormat.getFormatOverride(id, val, currentSheet.value, (cid) => _displayValue(cid)),
-      // A SPARKLINE formula evaluates to a spec object; the painter draws it.
-      // In show-formulas mode the cell shows its =SPARKLINE(...) text instead.
       getSparkline: (id) => (showFormulas.value ? null : _sparklineAt(id)),
       getRightInset: (id) => {
         const range = sortFilter.getRange(currentSheet.value)
         if (!range) return 0
         const p = parseCellId(id)
         if (!p) return 0
-        // Reserve 19px right-padding in the filter header row inside the active range.
         return p.row === range.r0 && p.col >= range.c0 && p.col <= range.c1 ? 19 : 0
       },
       isCellEditable: (r, c) => !protection.isProtected(r, c, currentSheet.value),
     },
-    // What the grid reports, and the app state it asks for (GridHost).
     host: {
       onSelect(id) {
         activeCell.value = id
-        // Row and column picks arrive labelled (3:3, B:B); a range shows both
-        // corners.
         const range = grid?.getSelection?.()
         nameBox.value = id.includes(':') || !range ? id : nameBoxLabel(range)
         _typedCell = null
@@ -2617,8 +2288,6 @@ function _setupGridInstance() {
         if (isPaintingFormat.value) _applyPaintedFormat()
         const p = parseCellId(id)
         if (p) {
-          // Send the full selection rect so peers can paint a range outline,
-          // not just a single anchor cell.
           const sel = grid?.getSelection?.()
           const range = sel
             ? {
@@ -2632,16 +2301,10 @@ function _setupGridInstance() {
         }
       },
       onCommit(id, value) {
-        // Cross-sheet path: in-cell overlay was editing on `homeSheet`, user
-        // hopped over to another sheet to pick a range, then pressed Enter.
-        // Write the formula back to the home sheet and snap the canvas there
-        // so the next-row move-down on Enter lands on the home sheet too.
         const homeSheet = editingHomeSheet.value
         const writeSheet =
           homeSheet && homeSheet !== currentSheet.value ? homeSheet : currentSheet.value
 
-        // Protection first — blocks writes AND clears (empty value) on a locked
-        // cell. Nothing was written, so repaint the pre-edit value and bail.
         if (_cellBlocked(id, writeSheet)) {
           grid?.render?.()
           editingHomeSheet.value = null
@@ -2651,25 +2314,15 @@ function _setupGridInstance() {
           return
         }
 
-        // Enforce data validation rules. The engine stores rules in the snapshot
-        // and the canvas paints a dropdown arrow for `list` rules, but until
-        // now nothing surfaced number / text_length rejection — so "between 1
-        // and 10" silently accepted any value. Skip the check for empty values
-        // so the user can always clear a cell (matches Google Sheets).
         const trimmed = String(value ?? '').trim()
         if (trimmed !== '') {
           const v = validation.validate(id, value, writeSheet)
-          // 'warn' rules let the value through but surface a transient notice;
-          // 'reject' (default) blocks the edit and repaints the pre-edit value.
           if (!v.valid && v.severity !== 'warn') {
-            // A toast, not the top bar's small badge, which went unseen (ISSUES #152).
             toast.error(
               v.message
                 ? __("This value isn't allowed. {0}", [v.message])
                 : __("This value isn't allowed"),
             )
-            // Force a re-render so the canvas repaints with the pre-edit value
-            // (we never called sheet.setCell so the engine still has it).
             grid?.render?.()
             editingHomeSheet.value = null
             editingHomeCell.value = null
@@ -2687,8 +2340,6 @@ function _setupGridInstance() {
         }
         const before = _inputAt(id, writeSheet) ?? ''
         _writeInputs(writeSheet, { [id]: value })
-        // Delete clears the cell in place; the selection doesn't move, so
-        // nothing else refreshes the formula bar.
         if (writeSheet === currentSheet.value && id === activeCell.value) formulaValue.value = value
         if (writeSheet !== currentSheet.value) {
           switchSheet(writeSheet, {
@@ -2707,7 +2358,6 @@ function _setupGridInstance() {
               [id]: value,
             },
           }
-          // The row refits to the edit (wrapped text, Cmd+Enter lines).
           const rowH = _refitRowsFor(writeSheet, { [id]: value })
           if (rowH) {
             op.beforeRowH = rowH.before
@@ -2715,8 +2365,6 @@ function _setupGridInstance() {
           }
           history.pushOp(op)
         }
-        // Outside the changed-guard: re-committing an unchanged URL text (e.g.
-        // pre-existing "frappe.io" data) still picks up its link.
         _maybeAutoLink(
           [
             {
@@ -2744,7 +2392,7 @@ function _setupGridInstance() {
       onCancel(id) {
         const homeSheet = editingHomeSheet.value
         if (homeSheet && homeSheet !== currentSheet.value) {
-          switchSheet(homeSheet) // full reset so canvas snaps back to home cell
+          switchSheet(homeSheet)
         }
         editingHomeSheet.value = null
         editingHomeCell.value = null
@@ -2767,9 +2415,6 @@ function _setupGridInstance() {
       getSheetNames() {
         return sheetNames.value
       },
-      // Cross-sheet picker — grid prefixes inserted refs with the current sheet
-      // when it differs from the edit's home sheet. Home is null outside of an
-      // active cross-sheet edit, in which case the prefix is omitted.
       getCurrentSheet() {
         return currentSheet.value
       },
@@ -2778,7 +2423,7 @@ function _setupGridInstance() {
       },
       onBlockedEdit: () => _flashProtected(currentSheet.value),
       onFill(src, total, { withModifier = false } = {}) {
-        if (_fillDestBlocked(src, total)) return // only the destination cells, not the source
+        if (_fillDestBlocked(src, total)) return
         _fillFromHandle(src, total, withModifier).catch((e) =>
           console.error('[sheets] fill failed', e),
         )
@@ -2790,7 +2435,6 @@ function _setupGridInstance() {
           currentSheet.value,
           Object.fromEntries(cells.map(({ id, value }) => [id, value])),
         )
-        // The formula bar shows the active cell; Delete may have just cleared it.
         const active = cells.find(({ id }) => id === activeCell.value)
         if (active) formulaValue.value = active.value
         if (refs.length) {
@@ -2802,7 +2446,6 @@ function _setupGridInstance() {
             after,
             summary: refs.length > 1 ? `Edited ${refs.length} cells` : '',
           }
-          // Delete clears wrapped text: its rows shrink back.
           const rowH = _refitRowsFor(currentSheet.value, after)
           if (rowH) {
             op.beforeRowH = rowH.before
@@ -2830,14 +2473,10 @@ function _setupGridInstance() {
         if (readOnly.value) return
         doMoveCol(fromCol, toCol, count)
       },
-      // Gate every in-canvas mutation (begin-edit, delete, fill, resize,
-      // checkbox/dropdown) on write permission. Read-only viewers keep
-      // selection, navigation and copy.
       canEdit: () => !readOnly.value,
     },
     lazyValues: true,
   })
-  // Keep DOM overlays (filter chevrons) in sync with canvas scroll/resize/freeze.
   grid.onRender(() => {
     renderVersion.value++
   })
@@ -2850,20 +2489,11 @@ function _pinGridWrapScroll() {
 }
 function _setupEventListeners() {
   canvasRef.value.addEventListener('contextmenu', _onCanvasContextMenu)
-  // computeSelectionStats fires from the grid's onSelect callback on every
-  // selection change (moveSel + extendSel both emit it). The redundant
-  // mouseup/keyup listeners that used to live here doubled the per-event
-  // cost — each keypress walked the cell scan twice. Drop them.
   ro = new ResizeObserver(([entry]) => {
     const { width, height } = entry.contentRect
     grid.resize(width, height)
   })
   ro.observe(gridWrapRef.value)
-  // Safety net: the grid-wrap must never scroll natively — all scrolling flows
-  // through the canvas + custom scrollbars, so its scrollTop/Left are meant to
-  // stay 0. An overlay taller/wider than the viewport can still give it
-  // scrollable overflow, and a stray focus/scrollIntoView then scrolls it,
-  // dragging the canvas off-position. Pin it back the instant that happens.
   gridWrapRef.value.addEventListener('scroll', _pinGridWrapScroll, {
     passive: true,
   })
@@ -2872,20 +2502,11 @@ function _setupEventListeners() {
   document.addEventListener('copy', onDocCopy)
   document.addEventListener('cut', onDocCut)
   document.addEventListener('mousedown', _onDocMouseDown)
-  // Re-arm the grid for paste when the user switches back to this window
-  // (copied from another app) or back to this tab, so Cmd+V works without a
-  // priming click. 'focus' covers app/window switches; 'visibilitychange'
-  // covers tab switches within the same window.
   window.addEventListener('focus', _refocusGridIfIdle)
   document.addEventListener('visibilitychange', _refocusGridIfIdle)
-  // Reload / tab close never unmount the editor, so onBeforeUnmount's save
-  // doesn't run for them. These two cover the page going away.
   window.addEventListener('beforeunload', _onBeforeUnload)
   document.addEventListener('visibilitychange', _saveWhenHidden)
 }
-// The tab each viewer had open, per document, kept in this browser only: a
-// convenience, so it never makes a save. Storage can be unavailable
-// (private windows, blocked site data), so every access is guarded.
 const _lastTabKey = () => `sheets:last-tab:${props.id}`
 function _lastTab() {
   try {
@@ -2894,21 +2515,14 @@ function _lastTab() {
     return null
   }
 }
-// Off until the load has reopened the saved tab, which loading could
-// otherwise overwrite with the first sheet.
 let _rememberTab = false
 watch(currentSheet, (sn) => {
   if (!_rememberTab || props.version) return
   try {
     localStorage.setItem(_lastTabKey(), sn)
-  } catch {
-    // not remembered; the first tab opens next time
-  }
+  } catch {}
 })
 
-// Opens the sheet's live room into a fresh workbook. False when the room
-// can't open it (a guest's, or one still waiting for its conversion): the
-// old body is shown read-only instead.
 async function _openCollab() {
   await _startEngine()
   let state
@@ -2928,38 +2542,23 @@ async function _openCollab() {
   _setRoute((cmd) => collab.dispatch(cmd))
   if (props.title != null) currentTitle.value = props.title
   _afterWorkbookLoaded()
-  // Pivot output is not in the doc: each tab writes it on open (Q8).
   void _recomputeAllPivots()
   return true
 }
 
-// The workbook is loaded (live room or read-only body): show it as it was left.
 function _afterWorkbookLoaded() {
-  // sheet.restore() now fires onCellsChanged → _repopulateGrid() as a
-  // single bulk pass, so the explicit call here was duplicating work
-  // (parseCellId + grid.setCell × every cell, on top of the per-cell
-  // notification cascade we already paid). The view-state catch-up below
-  // doesn't depend on the canvas being painted, so it's safe to skip.
   const restored = grid.viewSnapshot?.()
   if (restored) {
     freezeRows.value = restored.freezeRows || 0
     freezeCols.value = restored.freezeCols || 0
-    // Legacy docs (saved before filter hides were split out of the view)
-    // baked the active sheet's filter rows into hiddenRows. Strip the
-    // sheet's current filter rows so they aren't mistaken for manual hides
-    // and re-applied to every sheet. Harmless for clean docs.
     const filterHidden = new Set(sortFilter.computeHiddenRows(currentSheet.value))
     manualHiddenRows.clear()
     for (const r of restored.hiddenRows || []) if (!filterHidden.has(r)) manualHiddenRows.add(r)
     manualHiddenCols.clear()
     for (const c of restored.hiddenCols || []) manualHiddenCols.add(c)
   }
-  // The view now holds manual hides only; re-apply the active sheet's filter
-  // so a saved filter still shows its hidden rows on first load.
   _applyHiddenRows()
   syncNames()
-  // Reopen the tab this browser had open last (a develop body: the one that
-  // editor had open).
   const last = _lastTab() ?? legacyCurrent.value
   if (last && last !== currentSheet.value && sheetNames.value.includes(last)) switchSheet(last)
   _rememberTab = true
@@ -2970,8 +2569,6 @@ function _afterWorkbookLoaded() {
   syncFlags()
 }
 
-// A stored version, read-only: built from its Yjs state, or from its old body
-// for a version from before editing together. No room opens.
 async function _openVersion() {
   try {
     const stored = await readStoredVersion(props.version)
@@ -2996,7 +2593,6 @@ async function _buildFromState(state) {
     doc.destroy()
   }
 }
-// The version preview's changed cells, washed on the canvas; null clears them.
 function showChanges(cells) {
   grid?.setDiffOverlay(cells ? changedCellMap(cells) : null)
   grid?.setActiveDiffSheet(currentSheet.value)
@@ -3012,17 +2608,12 @@ async function _loadInitialData() {
     if (props.title != null) currentTitle.value = props.title
     _afterWorkbookLoaded()
   } else {
-    // No sheet: an empty workbook.
     await _startEngine()
     syncFlags()
     _rememberTab = true
   }
 }
 
-// Drives the canvas loading overlay (sn-canvas-loading). True until
-// _loadInitialData has either opened the workbook or surfaced a load error —
-// flipped in a finally so a thrown exception never strands the editor with a
-// permanent spinner.
 const isInitialLoad = ref(true)
 let _markLoaded
 const _loaded = new Promise((resolve) => (_markLoaded = resolve))
@@ -3035,17 +2626,11 @@ onMounted(async () => {
     isInitialLoad.value = false
     _markLoaded()
   }
-  // Focus the grid on open so arrow-key nav and Cmd+V work immediately, without
-  // a priming click. Idle-guarded so a load that opened a dialog keeps its focus.
   _refocusGridIfIdle()
 })
-// Set first thing on unmount: work queued behind the room (pivot rebuilds)
-// stops before the room has finished closing.
 let _unmounted = false
 onBeforeUnmount(() => {
   _unmounted = true
-  // The room sends what it can and keeps the rest on the device; the glue
-  // reads the workbook until then, so the engine stops only after.
   const closing = props.collabSession
     ? collab.close().then(() => (collabState.value = 'closed'))
     : null
@@ -3065,15 +2650,9 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', _saveWhenHidden)
 })
 
-// ── Save ──────────────────────────────────────────────────────────────────────
-// The live room saves every action as it is committed (useCollabRoom.ts).
-
 function hasUnsavedChanges() {
-  // Unsent work the browser keeps is sent on the next open.
   return saveState.value !== 'clean' && !collab.status.value?.isKeptOnDevice
 }
-// The IronCalc worker died. The cells lived in it, so nothing more reaches the
-// room: show the crash screen, whose Reload opens the room again.
 function _onEngineCrash(reason) {
   console.error('[sheets] IronCalc worker crashed:', reason)
   loadError.value = { kind: 'crashed', message: reason }
@@ -3081,29 +2660,19 @@ function _onEngineCrash(reason) {
 function reloadPage() {
   window.location.reload()
 }
-// Reload / tab close with unsent edits: send them now and ask the browser to
-// confirm leaving, so staying gives them time to land.
 function _onBeforeUnload(e) {
   if (!hasUnsavedChanges() || readOnly.value) return
   void flushSave().catch(() => {})
   e.preventDefault()
-  e.returnValue = '' // older browsers need it set to show the prompt
+  e.returnValue = ''
 }
-// Tab hidden (switch, minimise, phone backgrounded; also the start of a
-// close): send what is waiting now. On phones this is the last event that
-// reliably fires before the page is killed.
 function _saveWhenHidden() {
   if (document.visibilityState === 'hidden' && !readOnly.value) void flushSave().catch(() => {})
 }
-/** Every action so far committed and sent (or kept on the device). */
 function flushSave() {
   return collab.flush()
 }
 
-// Snapshot {id → format} for the rect. Used by paste/fill ops so undo
-// can revert the format changes too — without this the value-only op
-// shape would leave pasted formats stuck on undo, contradicting the
-// old snapshot-based history's full revert.
 function _captureFormatsRange(rect, sheetName) {
   const out = {}
   if (!rect) return out
@@ -3117,12 +2686,6 @@ function _captureFormatsRange(rect, sheetName) {
   return out
 }
 
-// Record a cell-level format change to `ids` as an op DIFF instead of a full
-// history.push() snapshot (the snapshot deep-clones every cell — ~2s on a
-// 2M-cell sheet, ×50 in the undo stack). Captures cell-LEVEL formats so undo
-// restores the cell layer without baking column/row formats into cells.
-// Used by handlers that must touch cells directly (number formats bake the
-// display string per cell). `mutate` runs between the before/after captures.
 function _recordFormatOp(ids, sn, mutate) {
   const beforeFormats = {}
   for (const id of ids) beforeFormats[id] = formats.getCellFormat(id, sn) || null
@@ -3137,11 +2700,6 @@ function _recordFormatOp(ids, sn, mutate) {
   })
 }
 
-// Scope-aware variant for VISUAL formats (font, size, painted format) that the
-// renderer resolves live via the column<row<cell cascade. Full-column /
-// full-row selections write one layer entry instead of per-cell records, so
-// "set font on the whole sheet" stays tiny and instant. `ops` supplies the
-// three mutation variants: { cols, rows, cells }.
 function _recordScopedFormatOp(ops) {
   const sn = currentSheet.value
   const info = _selectionScope()
@@ -3191,16 +2749,6 @@ function _captureValidationRange(rect, sheetName) {
   return out
 }
 
-// Every cell a paste can touch — used so the paste's before/after capture
-// (and thus undo) covers all of it:
-//   1. the destination selection (tiled pastes fill exactly this),
-//   2. the paste's output rect — anchor + buffer dimensions — so a single-cell
-//      selection still records the whole pasted block, and
-//   3. for a cut, the source range the paste vacates; its cells are cleared,
-//      and any outside the destination would otherwise be lost on undo.
-// Returns an array of rects; callers merge per-cell captures across them.
-// Must be called BEFORE clipboard.paste(), which consumes the cut buffer.
-// A cut from another sheet is covered by _cutSourceElsewhere instead.
 function _pasteAffectedRects(destSel) {
   const rects = destSel ? [destSel] : []
   const src = clipboard.getSourceSel()
@@ -3219,16 +2767,12 @@ function _pasteAffectedRects(destSel) {
   return rects
 }
 
-// A cut pasted onto another sheet clears its source on the sheet it came
-// from, so undo needs that sheet's cells too. Call before clipboard.paste().
 function _cutSourceElsewhere(sn) {
   const sheetName = clipboard.getSourceSheet()
   if (clipboard.getMode() !== 'cut' || !sheetName || sheetName === sn) return null
   return { sheet: sheetName, rect: clipboard.getSourceSel() }
 }
 
-// ── Protection ────────────────────────────────────────────────────────────────
-// Write guards and the protect/unprotect actions (see useProtection.js).
 const {
   protectionNotice,
   flashProtected: _flashProtected,
@@ -3254,8 +2798,6 @@ const {
   },
 })
 
-// Diff two id→value maps, returning the ids whose value changed.  Used to
-// trim noisy before/after pairs down to the cells that actually moved.
 function _diffRefs(before, after) {
   const ids = new Set([...Object.keys(before || {}), ...Object.keys(after || {})])
   return [...ids].filter((id) => before?.[id] !== after?.[id])
@@ -3264,8 +2806,6 @@ function _diffRefs(before, after) {
 function onSave() {
   void flushSave().catch(() => {})
 }
-
-// ── Formula bar ───────────────────────────────────────────────────────────────
 
 function onFormulaInput(e) {
   formulaValue.value = e.target.value
@@ -3291,13 +2831,12 @@ function onFormulaKey(e) {
       e.preventDefault()
       commitAc(acItems.value[acIdx.value])
       return
-    } // item obj
+    }
     if (e.key === 'Escape') {
       acItems.value = []
       return
     }
   }
-  // Auto-close parens in the formula bar, mirroring the in-cell editor.
   const ac = autoCloseKey(e.key, e.target.value, e.target.selectionStart, e.target.selectionEnd)
   if (ac) {
     e.preventDefault()
@@ -3318,15 +2857,11 @@ function onFormulaKey(e) {
   }
 }
 
-// Write the in-progress formula back to the cell it was started on, even if
-// the user wandered off to another sheet to pick a range. If there's no
-// cross-sheet edit, this collapses to the legacy "write to activeCell" path.
 function _commitFormulaBar() {
   const homeSheet = editingHomeSheet.value
   const homeCell = editingHomeCell.value
   const targetSheet = homeSheet || currentSheet.value
   const targetId = homeCell || activeCell.value
-  // Protected target — discard the edit and restore the bar to the cell value.
   if (_cellBlocked(targetId, targetSheet)) {
     editingHomeSheet.value = null
     editingHomeCell.value = null
@@ -3354,7 +2889,6 @@ function _commitFormulaBar() {
       after: { [targetId]: value },
       summary: 'Edit cell',
     }
-    // The row refits to the edit, as a commit in the cell does.
     const rowH = _refitRowsFor(targetSheet, { [targetId]: value })
     if (rowH) {
       op.beforeRowH = rowH.before
@@ -3379,9 +2913,6 @@ function _cancelFormulaBar() {
   const homeSheet = editingHomeSheet.value
   const homeCell = editingHomeCell.value
   if (homeSheet && homeSheet !== currentSheet.value) {
-    // Return to the home sheet *without* preserveEdit so activeCell snaps
-    // back to where the user started and formulaValue reflects the cell's
-    // committed contents (i.e. the edit is discarded cleanly).
     switchSheet(homeSheet)
     activeCell.value = homeCell
     _showInputInFormulaBar(homeCell, homeSheet)
@@ -3393,10 +2924,6 @@ function _cancelFormulaBar() {
   _typedCell = null
 }
 
-// ── Keyboard shortcuts ────────────────────────────────────────────────────────
-
-// ── Fill ──────────────────────────────────────────────────────────────────────
-// The drag fill handle and Ctrl+D / Ctrl+R (see useFill.js).
 const {
   fillFromHandle: _fillFromHandle,
   fillDown,
@@ -3422,16 +2949,8 @@ const {
   readEngineFormats: _readEngineFormats,
 })
 
-// Mirrors `clipboard.hasData()` reactively so the context menu can show /
-// hide its Paste-Special entries without polling.
 const clipboardHas = ref(false)
 
-// Keyboard-driven insert/delete of rows or columns (Ctrl+Alt+= / Ctrl+Alt+-).
-// The context-menu handlers key off contextMenu.target{Row,Col}, which only a
-// right-click normally populates — so seed it from the live selection first. A
-// whole-column selection acts on columns; anything else acts on rows (matching
-// Google Sheets). The delete/insert span (N selected lines) flows from the
-// selection the same way the right-click menu computes it.
 function _insertRowsColsFromSelection() {
   if (readOnly.value) return
   const s = grid?.getSelection?.()
@@ -3489,8 +3008,6 @@ const { onGlobalKey } = useShortcuts({
   readOnly: () => readOnly.value,
 })
 
-// ── Clipboard ─────────────────────────────────────────────────────────────────
-// Copy / cut / paste listeners and Paste special (see useClipboard.js).
 const {
   refocusGridIfIdle: _refocusGridIfIdle,
   onDocCopy,
@@ -3524,12 +3041,6 @@ const {
   refitRowsFor: _refitRowsFor,
 })
 
-// ── History ───────────────────────────────────────────────────────────────────
-
-// Re-mirror the canvas view state into the Vue refs that drive context-menu
-// predicates (freezeRows > 0, manualHiddenRows.size > 0, ...). Called every
-// time a snapshot lands — load, undo, redo — so the UI catches up with the
-// grid's restored state.
 function _syncViewMirrors() {
   const v = grid?.viewSnapshot?.()
   if (!v) return
@@ -3542,11 +3053,9 @@ function _syncViewMirrors() {
 }
 function _afterHistoryNavigate(id) {
   _repopulateGrid()
-  _applyHiddenRows() // filter state restored → re-apply to grid
+  _applyHiddenRows()
   _syncViewMirrors()
   syncNames()
-  // The comment panel holds a reference into the (now-replaced) engine thread —
-  // close it so a stale index can't delete the wrong reply after undo/redo.
   commentPanel.open = false
   activeCell.value = id
   _showInputInFormulaBar(id)
@@ -3556,16 +3065,9 @@ function _afterHistoryNavigate(id) {
   grid?.setMarchingAnts(null)
   clipboard.clear()
   clipboardHas.value = false
-  // An undo or redo changes the document like any edit, so it is saved.
   isDirty.value = true
 }
 
-// ── Number format ─────────────────────────────────────────────────────────────
-
-// The active cell's number format for the toolbar label and the $ / %
-// buttons: ours, else the one IronCalc gave a typed `$1.50`, `50%` or date
-// (ISSUES #49: the label said General for those). IronCalc's is read in the
-// background; a newer selection wins.
 let _numFmtSeq = 0
 function _syncNumberFormat(id) {
   const sn = currentSheet.value
@@ -3583,8 +3085,6 @@ function _syncNumberFormat(id) {
 function toggleNumberFmt(type) {
   onNumberFormatChange(activeNumberFormatType.value === type ? '' : type)
 }
-
-// ── Format painter ────────────────────────────────────────────────────────────
 
 let _copiedFormat = null
 function toggleFormatPainter() {
@@ -3611,9 +3111,6 @@ function _applyPaintedFormat() {
 async function onNumberFormatChange(value) {
   const sn = currentSheet.value
   const ids = selectionIds()
-  // General (or a pressed $ / % turned off) also drops the format IronCalc
-  // gave a typed value, or it would still show. Like Clear formatting, it
-  // goes into our store first, so undo brings it back.
   let engineIds = []
   if (!value) {
     const sel = grid?.getSelection()
@@ -3636,23 +3133,17 @@ async function onNumberFormatChange(value) {
     ),
   )
   if (engineIds.length) _resetEngineFormats(engineIds, sn)
-  grid?.render?.() // the grid applies number formats as it paints
+  grid?.render?.()
   _syncNumberFormat(activeCell.value)
   syncFlags()
   isDirty.value = true
 }
-
-// ── Comments ──────────────────────────────────────────────────────────────────
 
 function openCommentPanel() {
   if (!grid) return
   const id = activeCell.value
   const p = parseCellId(id)
   const cv = canvasRef.value?.getBoundingClientRect()
-  // Cell rect is canvas-local CSS coords (zoom already applied). The panel
-  // is position:fixed so we add the canvas's viewport offset. Prefer placing
-  // it just to the right of the cell so the cell stays visible while typing;
-  // flip left/up if it would overflow the viewport.
   const cell = p && grid.getCellRect ? grid.getCellRect(p.row, p.col) : null
   const PANEL_W = 260,
     PANEL_H = 200,
@@ -3678,21 +3169,16 @@ function openCommentPanel() {
   commentPanel.draft = ''
   _loadCommentThread()
   commentPanel.open = true
-  // Opened to write a note (Insert > Note, Shift+F2): the cursor goes in the
-  // box, not back on the menu that opened it (ISSUES #150).
   void nextTick(() => noteBoxRef.value?.focus())
 }
 const noteBoxRef = ref(null)
 
-// Mirror the engine's thread for `commentPanel.id` into the reactive panel.
 function _loadCommentThread() {
   const t = comments.getThread(commentPanel.id, currentSheet.value)
   commentPanel.thread = t ? t.thread : []
   commentPanel.resolved = t ? t.resolved : false
 }
 
-// Shared post-mutation: repaint, record for undo (comments ride the snapshot),
-// and flag dirty so autosave persists the change.
 function _afterCommentChange() {
   _loadCommentThread()
   notesPanel.rev++
@@ -3733,7 +3219,6 @@ function deleteComment() {
   isDirty.value = true
 }
 
-// "5m ago" style relative time for a reply's epoch-ms timestamp.
 function commentTime(ts) {
   if (!ts) return ''
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000))
@@ -3745,8 +3230,6 @@ function commentTime(ts) {
   return new Date(ts).toLocaleDateString()
 }
 
-// ── Notes side panel ──────────────────────────────────────────────────────────
-// The cross-sheet note list and its panel (see useNotesPanel.js).
 const { notesPanel, allNotes, notesGrouped, toggleNotesPanel, jumpToNote } = useNotesPanel({
   comments,
   sheetNames,
@@ -3758,8 +3241,6 @@ const { notesPanel, allNotes, notesGrouped, toggleNotesPanel, jumpToNote } = use
   onOpened: () => emit('notes-opened'),
 })
 
-// The /d/ surface's handle on the editor: where the cursor is, how to reach
-// a commented cell, and the save state its leave guard and restore act on.
 function goToCell(sheetName, id) {
   if (!grid || !sheetNames.value.includes(sheetName)) return false
   const p = parseCellId(id)
@@ -3772,9 +3253,6 @@ function goToCell(sheetName, id) {
   return true
 }
 
-// The text in the formula bar or the cell editor that is not committed yet.
-// Both mirror into `formulaValue`. A cross-sheet formula edit writes back to
-// its home cell; any other edit to the cell it was typed for.
 function _draftEdit() {
   const target = editingHomeCell.value
     ? {
@@ -3799,16 +3277,12 @@ defineExpose({
   get hasLoadError() {
     return loadError.value !== null
   },
-  /** True while the sheet is in a live room: versions restore through it. */
   get isCollab() {
     return collabOn.value
   },
   restoreVersion: restoreCollabVersion,
-  // Collab: when access goes, the room keeps unsent work on the device; when
-  // it is back, the room takes edits again.
   loseAccess: (lost) => collab.loseAccess(lost),
   regainAccess: (mayEdit) => collab.regainAccess(mayEdit),
-  // The workbook for a recovery copy, with the cell edit still in progress.
   workbookJson: () => workbookJson(_draftEdit()),
   hasDraft: () => _draftEdit() !== null,
   hasUnsentWork: () => collab.hasUnsent(),
@@ -3816,34 +3290,24 @@ defineExpose({
   closeNotes: () => {
     notesPanel.open = false
   },
-  /** Resolves once the workbook has loaded, or failed to. */
   whenLoaded: () => _loaded,
-  /** The live room's doc as one Yjs update; null outside a room. */
   docState: () => collab.docState(),
   showChanges,
   exportXLSX,
 })
-// Restores version `seq` through the live room (collab/restore.ts). Throws
-// with the message to show when it didn't land.
 async function restoreCollabVersion(seq, bytes) {
   const notice = await collab.restore(Number(seq), bytes)
   if (!notice.isRestored) throw new Error(notice.message)
   return notice.message
 }
 function addNoteFromPanel() {
-  // Convenience: same as topbar note button, but invoked from inside the panel.
   openCommentPanel()
 }
 
-// Runs a context-menu item's action after closing the menu.
 function fromContextMenu(action) {
   contextMenu.open = false
   action()
 }
-
-// ── Data validation ───────────────────────────────────────────────────────────
-// The rule form is ValidationDialog.vue; it hands back a rule, and this
-// applies it to the selection.
 
 const validationDialogRef = ref(null)
 function openValidationDialog() {
@@ -3859,9 +3323,6 @@ async function _applyValidation(rule) {
     isDirty.value = true
     return
   }
-  // Checkbox cells need a concrete value to render as unchecked and to feed
-  // formulas (SUM / COUNTIF) right away — fill blanks with FALSE, à la Sheets.
-  // The rule and these values are one op, so one undo reverts both.
   const inputs = await _readIds(ids, sn)
   const beforeValidation = {}
   const afterValidation = {}
@@ -3908,8 +3369,6 @@ function openDropdown(id, rule, pos = {}) {
   dropdownPanel.w = pos.w ?? 120
   dropdownPanel.open = true
 }
-// The picker belongs to its cell: it closes once the selection leaves it,
-// rather than staying open over the next cells (ISSUES #152).
 watch([activeCell, currentSheet], ([id], [, sheetBefore]) => {
   if (dropdownPanel.open && (id !== dropdownPanel.id || currentSheet.value !== sheetBefore))
     dropdownPanel.open = false
@@ -3926,8 +3385,6 @@ async function pickDropdownOption(opt) {
   recomputePivotsForSheet(sn)
 }
 
-// Clicking a checkbox cell's tickbox flips TRUE ↔ FALSE (empty → TRUE). Routed
-// through the same edit-op path as a dropdown pick so undo + collab match.
 async function toggleCheckbox(id) {
   const sn = currentSheet.value
   const before = { [id]: await _readInput(id, sn) }
@@ -3936,10 +3393,6 @@ async function toggleCheckbox(id) {
   _pushEditOp(sn, before, after, 'Toggle checkbox')
   recomputePivotsForSheet(sn)
 }
-
-// ── Conditional formatting ────────────────────────────────────────────────────
-// The dialog is ConditionalFormatDialog.vue; it brackets each rule change
-// with before-change / changed so undo gets a step on each side.
 
 const cfDialogRef = ref(null)
 function openCfDialog(existingId) {
@@ -3952,15 +3405,11 @@ function _onCfChanged() {
   isDirty.value = true
 }
 
-// ── Find & Replace ────────────────────────────────────────────────────────────
-
-// Cells on the open sheet whose input contains `query`, as [{ id, input }].
 async function _findCells(query, sheet) {
   if (!_client()) return []
   const { cells } = await _client().findCells({ sheet, query })
   return cells.map(({ row, col, input }) => ({ id: cellId(row - 1, col - 1), input }))
 }
-// Replacements as one write and one undo step.
 function _replaceCells(before, after, sn) {
   if (sn !== currentSheet.value) return
   _writeInputs(sn, after)
@@ -3977,8 +3426,6 @@ function onNavigateTo(id) {
   grid.moveTo(p.row, p.col)
 }
 
-// ── Slicers ────────────────────────────────────────────────────────────────
-// Floating value-filter controls (see useSlicers.js).
 const {
   slicerVersion,
   activeSlicers,
@@ -3997,7 +3444,6 @@ const {
   contextMenu,
   history,
   getGrid: () => grid,
-  // Slicers are fixed to the window; the grid's cell rects are canvas-local.
   getGridOrigin: () => canvasRef.value?.getBoundingClientRect() ?? null,
   usedCellIds: () => _usedCellIds(),
   detectContiguousBlock: _detectContiguousBlock,
@@ -4008,19 +3454,10 @@ const {
   },
 })
 
-// ── Context menu ──────────────────────────────────────────────────────────────
-
-// A closing dialog hands focus back to what had it before it opened (a tab
-// menu item, gone by then), so it lands on <body>: keys typed into the grid
-// right after a rename were lost (ISSUES #63). Once it has gone, the grid
-// takes focus back unless something else (a click, an editor) has it.
 function _refocusGridAfterDialog() {
   setTimeout(_refocusGridIfIdle)
 }
 
-// The name box takes a typed cell or range (k40, A1:B5, 3:5, B:D) and
-// jumps there, as in Excel and Google (ISSUES #66). Anything else is
-// dropped and the box shows the selection again.
 function onNameBoxEnter(e) {
   const range = grid && parseNameBox(e.target.value, grid.getTotalRows(), grid.getTotalCols())
   if (range) {
@@ -4042,8 +3479,6 @@ function startTabRename(name) {
 }
 function renameSheetInPlace(oldName, newName) {
   if (readOnly.value || !_renameSheet(oldName, newName)) return false
-  // Keep named-range bindings pointed at the renamed sheet — without this,
-  // `=Revenue` defined on "Sheet1" breaks after renaming Sheet1.
   namedRanges.renameSheet(oldName, newName)
   _syncDefinedNames()
   history.push()
@@ -4059,7 +3494,6 @@ function doDuplicateSheet(name) {
 function doDeleteSheet(name) {
   tabMenu.open = false
   if (_deleteSheet(name)) {
-    // Its named ranges become #REF! (`=Name` is an error), as in Excel.
     namedRanges.deleteSheet(name)
     _syncDefinedNames()
     history.push()
@@ -4067,9 +3501,6 @@ function doDeleteSheet(name) {
   }
 }
 function _onDocMouseDown(e) {
-  // Close context menus only when clicking OUTSIDE them. Never close on
-  // mousedown when clicking a button inside — that would remove the element
-  // before its click event fires, making every menu item a no-op.
   const menus = document.querySelectorAll(
     '.sn-ctx-menu, .sn-comment-panel, .sn-dropdown-panel, .sn-sp-pop',
   )
@@ -4083,8 +3514,6 @@ function _onDocMouseDown(e) {
     contextMenu.open = false
     tabMenu.open = false
     dropdownPanel.open = false
-    // Split-text outside-click is treated as Cancel — preview is reverted
-    // because the user never explicitly committed to the result.
     if (splitText.open) {
       _revertSplitPreview()
       _closeSplit()
@@ -4092,11 +3521,6 @@ function _onDocMouseDown(e) {
   }
 }
 
-// ── Row / column insert, delete, move ──────────────────────────────────────
-// IronCalc moves the cells and rewrites formulas pointing at them. Every side
-// engine remaps its own state with the same index map, as does the grid's
-// view metadata (sizes, hidden rows/cols). The glue writes the moved rows and
-// columns to the doc; undo is the room's (collab/undo.ts).
 function _structural(axis, map, forward) {
   const sn = currentSheet.value
   _dispatch(_command(forward.type, { sheet: sn, ...forward.payload }))
@@ -4116,7 +3540,6 @@ function _structural(axis, map, forward) {
     for (const e of engines) e.remapRows(map, sn)
     grid.remapRowsMeta(map)
   } else {
-    // Slicers are column-bound only.
     for (const e of [...engines, slicers]) e.remapCols(map, sn)
     grid.remapColsMeta(map)
   }
@@ -4142,7 +3565,6 @@ function doInsertRow(below = false, count = 1) {
   })
 }
 
-// ── Zoom ──────────────────────────────────────────────────────────────────────
 const zoomLevel = ref(1)
 function zoomBy(delta) {
   const next = Math.round(((grid?.getZoom() ?? 1) + delta) * 10) / 10
@@ -4154,10 +3576,7 @@ function resetZoom() {
   zoomLevel.value = 1
 }
 
-// ── Font size / family ────────────────────────────────────────────────────────
 function setFontFamily(keyOrStack) {
-  // Accept either a short key ('inter', 'mono', …) from the toolbar select or
-  // a raw CSS font-family stack (used by F4 replay). Normalize to the stack.
   const stack = FONT_FAMILY_STACK[keyOrStack] || keyOrStack
   _recordScopedFormatOp(
     _patchFmtOps({
@@ -4171,8 +3590,6 @@ function setFontFamily(keyOrStack) {
   isDirty.value = true
 }
 
-// Mutation triple ({ cols, rows, cells }) that applies a visual format patch at
-// whichever scope the selection implies.
 function _patchFmtOps(patch) {
   return {
     cols: (cols, sn) => formats.applyToColumns(cols, patch, sn),
@@ -4181,8 +3598,6 @@ function _patchFmtOps(patch) {
   }
 }
 const _clampFont = (v) => Math.max(8, Math.min(72, v))
-// A whole column/row also changes the cells in it with their own size
-// (fontSizeOps), so one undo step covers the layer and those cells.
 function adjustFontSize(delta) {
   _recordScopedFormatOp(fontSizeOps(formats, (size) => _clampFont(size + delta)))
   refreshActiveFormat()
@@ -4192,9 +3607,6 @@ function adjustFontSize(delta) {
   isDirty.value = true
 }
 
-// Set font size on the selection directly. Clamped to [8, 72] to match
-// adjustFontSize. Called from the toolbar's font-size field (a typed size on
-// Enter or blur) and its list of common sizes.
 function setFontSize(px) {
   const n = _clampFont(parseInt(px, 10) || 13)
   _recordScopedFormatOp(fontSizeOps(formats, () => n))
@@ -4205,16 +3617,6 @@ function setFontSize(px) {
   isDirty.value = true
 }
 
-// ── Hyperlink ─────────────────────────────────────────────────────────────────
-
-// Google-Sheets URL auto-detection: after a typed edit commits, a whole-cell
-// URL gets fmt.hyperlink set on it. Recorded as its OWN format op after the
-// edit op, so the first Ctrl+Z strips just the link and the second undoes the
-// text — matching Google's "undo removes the auto-link" behavior. The inverse
-// also runs: editing an auto-linked cell (text === its URL) to a non-URL
-// drops the stale link; custom display text set via Ctrl+L keeps it.
-
-// The hyperlink patch a committed edit implies for one cell, or null.
 function _autoLinkChange(id, value, before, sn) {
   const url = detectHyperlink(String(value ?? ''))
   const prev = formats.getCellFormat(id, sn).hyperlink || null
@@ -4233,8 +3635,6 @@ function _autoLinkChange(id, value, before, sn) {
     : null
 }
 
-// cells: [{ id, value, before }] — single-cell commits and Ctrl+Enter batch
-// commits share this; a batch records ONE format op so one undo strips all.
 function _maybeAutoLink(cells, sn) {
   const changes = cells.map((c) => _autoLinkChange(c.id, c.value, c.before, sn)).filter(Boolean)
   if (!changes.length) return
@@ -4256,8 +3656,6 @@ function _maybeAutoLink(cells, sn) {
   grid?.render()
   syncFlags()
 }
-// The form is HyperlinkDialog.vue; it hands back the text and the link, and
-// this applies them to the active cell.
 const hyperlinkDialogRef = ref(null)
 function openHyperlinkDialog() {
   const id = activeCell.value
@@ -4270,7 +3668,6 @@ async function confirmHyperlink({ text, url: rawUrl }) {
   const id = activeCell.value
   const sh = currentSheet.value
   if (_cellBlocked(id, sh)) return
-  // The text and the link are one undo step.
   const before = { [id]: await _readInput(id, sh) }
   const after = { [id]: text }
   const fmtOf = () => {
@@ -4312,15 +3709,13 @@ function removeHyperlink() {
     },
     sh,
   )
-  history.push() // post-mutate
+  history.push()
   refreshActiveFormat()
   grid?.render()
   syncFlags()
   isDirty.value = true
 }
 
-// ── Link hover card ───────────────────────────────────────────────────────────
-// The preview card over a linked cell and its actions (see useLinkCard.js).
 const {
   linkCard,
   onLinkHover: _onLinkHover,
@@ -4368,10 +3763,6 @@ function confirmInsertMany() {
 }
 function doDeleteRow() {
   contextMenu.open = false
-  // Same span logic as doDeleteCol: delete the whole selected row block when
-  // the right-clicked row falls inside it, else just the targeted row. Only a
-  // real row span counts — in 'col'/'all' selections getSelection() reports
-  // r1 = last row, which would otherwise delete every row below the target.
   const sel = grid.getSelection()
   const rowSpan = sel && (sel.mode === 'row' || sel.mode === 'cell')
   const within = rowSpan && contextMenu.targetRow >= sel.r0 && contextMenu.targetRow <= sel.r1
@@ -4393,10 +3784,6 @@ function doInsertCol(right = false, count = 1) {
 }
 function doDeleteCol() {
   contextMenu.open = false
-  // When the right-clicked column is inside a multi-column selection, delete
-  // every selected column; otherwise just the targeted one.
-  // Only a real column span counts — in 'row'/'all' selections getSelection()
-  // reports c1 = last col, which would otherwise delete every column to the right.
   const sel = grid.getSelection()
   const colSpan = sel && (sel.mode === 'col' || sel.mode === 'cell')
   const within = colSpan && contextMenu.targetCol >= sel.c0 && contextMenu.targetCol <= sel.c1
@@ -4408,8 +3795,6 @@ function doDeleteCol() {
   })
 }
 
-// Move a column block so its new start sits before column `toCol` (an index in
-// the pre-move space, the drop target). No-op when dropped inside its own span.
 function doMoveCol(fromCol, toCol, count = 1) {
   contextMenu.open = false
   if (toCol >= fromCol && toCol <= fromCol + count) return
@@ -4419,8 +3804,6 @@ function doMoveCol(fromCol, toCol, count = 1) {
     type: 'moveColumns',
     payload: { col: fromCol + 1, count, delta },
   })
-  // Keep the moved column(s) selected at their new home (Google behaviour), so
-  // the header highlight and the status-bar summary track the data that moved.
   grid.setSelection({
     r0: 0,
     c0: dest,
@@ -4430,9 +3813,6 @@ function doMoveCol(fromCol, toCol, count = 1) {
   })
 }
 
-// Menu / palette: nudge the targeted column one position. Left drops it before
-// its left neighbour; right drops it after its right neighbour (toCol is a
-// pre-move "insert before" index, so right is targetCol + 2).
 function doMoveColLeft() {
   const c = contextMenu.targetCol
   if (c > 0) doMoveCol(c, c - 1, 1)
@@ -4453,8 +3833,6 @@ function doAutoFitRow() {
   history.push()
   isDirty.value = true
 }
-
-// ── Borders ───────────────────────────────────────────────────────────────────
 
 function applyBorder(preset) {
   if (!grid) return
@@ -4512,40 +3890,26 @@ function applyBorder(preset) {
   grid.render()
 }
 
-// ── Merge ─────────────────────────────────────────────────────────────────────
-
 function toggleMerge() {
   if (!grid) return
   const sn = currentSheet.value
   const { r0, c0, r1, c1 } = grid.getSelection()
-  // Resolve the anchor cell to its master — clicking inside the merged
-  // region (slave or master) should target the existing merge so the
-  // user can unmerge by single-clicking and hitting the toolbar button.
   const anchor = colLabel(c0) + (r0 + 1)
   const masterId = merge.resolveId(anchor, sn)
   const wasMaster = merge.isMaster(masterId, sn)
   const beforeMerge = merge.snapshot()
   if (wasMaster) {
-    // Always allow unmerge, even on a 1×1 selection. Use the master's
-    // actual span rather than the user's selection — the selection is
-    // often just the master cell coords and would miss the slaves.
     const info = merge.getMasterInfo(masterId, sn)
     merge.unmerge(info.r, info.c, info.r + info.rowSpan - 1, info.c + info.colSpan - 1, sn)
   } else {
-    if (r0 === r1 && c0 === c1) return // nothing to merge in a single cell
+    if (r0 === r1 && c0 === c1) return
     merge.merge(r0, c0, r1, c1, sn)
   }
   const afterMerge = merge.snapshot()
-  // No structural change (rare — defensive) — skip the history entry.
   if (JSON.stringify(beforeMerge) === JSON.stringify(afterMerge)) {
     grid.render()
     return
   }
-  // Route through op-based history so undo restores the exact previous
-  // merge map. The merge engine's snapshot/restore round-trip is what
-  // revertOp/applyOp call when an op carries beforeMerge/afterMerge.
-  // Cell values aren't affected (merge.merge doesn't clobber them), so
-  // before/after for cell values are intentionally empty maps.
   const op = {
     opType: wasMaster ? 'unmerge' : 'merge',
     subSheet: sn,
@@ -4561,8 +3925,6 @@ function toggleMerge() {
   isDirty.value = true
   grid.render()
 }
-
-// ── Freeze ────────────────────────────────────────────────────────────────────
 
 function doFreezeRow() {
   contextMenu.open = false
@@ -4593,14 +3955,8 @@ function doUnfreezeCols() {
   isDirty.value = true
 }
 
-// ── Hide / unhide rows & cols ─────────────────────────────────────────────────
-
-// Manual hides kept in reactive state so the context menu can conditionally
-// render "Unhide all". Filter hides live in sortFilter; we merge both when
-// pushing to the canvas via _applyHiddenRows().
 const manualHiddenRows = reactive(new Set())
 const manualHiddenCols = reactive(new Set())
-// Re-reads the filter range's values, then repaints the hidden rows.
 function _applyHiddenRows() {
   const sn = currentSheet.value
   sortFilter
@@ -4614,11 +3970,7 @@ function _paintHiddenRows() {
   const filterHidden = sortFilter.computeHiddenRows(currentSheet.value)
   const union = new Set([...filterHidden, ...manualHiddenRows])
   grid?.setHiddenRows(union)
-  // Tag the filter subset so grid-painter can render those gaps with the
-  // regular gridline color instead of the bold "rows hidden here" stroke.
   grid?.setFilterHiddenRows(filterHidden)
-  // The filter state just changed (panel, sort, undo, sheet switch, or a
-  // slicer) — refresh any open slicer's checklist so both controls agree.
   slicerVersion.value++
 }
 function _applyHiddenCols() {
@@ -4657,10 +4009,6 @@ function doUnhideAllCols() {
   isDirty.value = true
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-// Returns { before, after, refs } for cells whose value actually changed.
-// Separating diff from mutation keeps onBatchCommit readable and testable.
 function diffCells(cells, getCell) {
   const before = {},
     after = {}
@@ -4678,18 +4026,12 @@ function diffCells(cells, getCell) {
   }
 }
 
-// Snapshot the undo history, sync undo/redo button state, and flag the doc dirty.
-// Called after every user mutation that should be undoable and trigger auto-save.
 function markEdited() {
   history.push()
   syncFlags()
   isDirty.value = true
 }
 
-// pushEditOp is the diff-and-record helper for cell-edit paths
-// (formula bar, Ctrl+D / Ctrl+R, cut, dropdown pick). Lives in
-// ./useEditOps.js so the contract is unit-testable in isolation;
-// see that file for the rationale on op-based vs snapshot history.
 const { pushEditOp: _pushEditOp } = useEditOps({
   currentSheet,
   history,
@@ -4698,17 +4040,8 @@ const { pushEditOp: _pushEditOp } = useEditOps({
   refitRowsFor: _refitRowsFor,
 })
 
-// ── Repopulate ────────────────────────────────────────────────────────────────
-
-// Display string for a single cell — the formatted value the canvas paints.
-// Single source of truth shared by the eager repopulate (below), the per-cell
-// onCellChanged repaint, and the lazy render path (grid `getDisplay`), so all
-// three render identical pixels. showFormulas mode paints raw formula text.
 function _cellDisplay(id) {
-  // The fresh input, or the last one painted while it is re-read (asking
-  // for it is what queues the read), so the mode doesn't flash blank.
   if (showFormulas.value) return _inputAt(id) ?? _paintedInput(id) ?? ''
-  // A sparkline paints a chart, not IronCalc's #NAME?.
   if (parseSparkline(_paintedInput(id))) return ''
   const sn = currentSheet.value
   const fmt = formats.get(id, sn)
@@ -4716,33 +4049,20 @@ function _cellDisplay(id) {
   return fmt.numberFormat ? applyNumberFmt(dv, fmt.numberFormat) : dv
 }
 
-// ── IronCalc ─────────────────────────────────────────────────────────────────
-// The workbook itself is in useWorkbook.js. What follows reacts to it: the
-// formula bar, the grid's extent and sparklines.
-
-// After every applied edit.
 function _onEngineVersion() {
-  // Range rules (colour scales, data bars) cache min/max, and charts
-  // cache their source matrix: both are stale after any edit.
   condFormat?.invalidate()
   chartDataVersion.value++
-  // After the grid's own read: the worker answers in order, and this
-  // whole-sheet scan would hold back the repaint that shows the edit
-  // (ISSUES #84). A task, not a microtask, so the repaint's read is sent first.
   setTimeout(_refreshUsedCells)
-  computeSelectionStats() // the selected cells' values may have changed
-  _refreshFormulaBar() // an import, pivot or undo may have changed the active cell
-  // Edits change the values a filter's lists show.
+  computeSelectionStats()
+  _refreshFormulaBar()
   const sn = currentSheet.value
   if (!sortFilter.hasFilter(sn)) return
   sortFilter
     .refresh(sn)
     .then(() => slicerVersion.value++)
-    .catch(() => {}) // the next filter action reads again
+    .catch(() => {})
 }
 
-// Shows a cell's input in the formula bar. A cell off screen (a jump to a far
-// cell) takes one round trip to the worker.
 function _showInputInFormulaBar(id, sn = currentSheet.value) {
   const known = _inputAt(id, sn)
   if (known !== undefined) {
@@ -4755,20 +4075,15 @@ function _showInputInFormulaBar(id, sn = currentSheet.value) {
   _client()
     .readCells({ sheet: sn, cells: [{ row: p.row + 1, col: p.col + 1 }], what: ['input'] })
     .then(({ cells }) => {
-      // Still the active cell, and nobody has started typing into it.
       if (activeCell.value === id && currentSheet.value === sn && !_typedCell) {
         formulaValue.value = cells[0]?.input ?? ''
       }
     })
     .catch((e) => {
-      // Stopping the engine (leaving the page) rejects reads still in flight.
       if (_client()) console.error('[sheets] readCells failed', e)
     })
 }
 
-// Re-reads the active cell's input after an edit that may have written it
-// (an import, a pivot, an undo). The bar changes only when the read lands, so
-// it never blanks in between, and never while someone is typing.
 function _refreshFormulaBar() {
   const id = activeCell.value
   const sn = currentSheet.value
@@ -4781,11 +4096,9 @@ function _refreshFormulaBar() {
         formulaValue.value = cells[0]?.input ?? ''
       }
     })
-    .catch(() => {}) // the next selection change shows it
+    .catch(() => {})
 }
 
-// Grow the grid's scrollable area to cover a sheet's used extent so the user
-// can scroll to their data. Shared by the eager and lazy repopulate paths.
 function _expandGridTo(maxCol, maxRow) {
   const neededCols = maxCol + 1
   const neededRows = maxRow + 1
@@ -4795,18 +4108,13 @@ function _expandGridTo(maxCol, maxRow) {
     grid.expandRows(neededRows - grid.getTotalRows())
 }
 
-// Repaints the grid and re-reads where the data is. The grid pulls each
-// visible cell's display on demand (lazy values), so nothing is copied in.
 function _repopulateGrid() {
   if (!grid) return
   grid.render?.()
   _refreshUsedCells()
 }
 
-// =SPARKLINE(...) cells: IronCalc has no such function (the cell computes to
-// #NAME?), so the editor reads the range itself and hands the painter the
-// spec. One read per cell per data version; the grid repaints when it lands.
-const _sparks = new Map() // 'sheet\0id' → { key, spec, reading }
+const _sparks = new Map()
 function _sparklineAt(id) {
   const sn = currentSheet.value
   const input = _paintedInput(id, sn)

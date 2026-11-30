@@ -33,7 +33,6 @@ vi.mock('@/apps/writer/utils', () => ({ insertTemplate: () => {} }))
 vi.mock('@/apps/writer/resources', () => ({ getTemplates: {} }))
 
 describe("work a tab takes on that the doc already held as another tab's (R310)", () => {
-  // A row that makes the old block a heading, from a tab that never saw the typing
   function unseenRestructure() {
     const other = docOf(threeParagraphs)
     const base = yjs.encodeStateVector(other)
@@ -41,8 +40,6 @@ describe("work a tab takes on that the doc already held as another tab's (R310)"
     return yjs.encodeStateAsUpdate(other, base)
   }
 
-  // The writer types into the old block, an update per edit as its outbox keeps them, the reader
-  // pulls that as another tab's row, `after` runs on the reader, then the reader takes the work on
   function adoptHeld(
     type: (old: yjs.XmlText) => void,
     after: (reader: yjs.Doc) => void,
@@ -117,7 +114,6 @@ describe("work a tab takes on that the doc already held as another tab's (R310)"
     ])
   })
 
-  // A restructure that saw the typing carries it into the heading, which no adopt can tell
   function carryIntoHeading(reader: yjs.Doc) {
     const words = oldBlockText(reader).toString()
     const heading = new yjs.XmlElement('heading')
@@ -204,7 +200,6 @@ describe("work a tab takes on that the doc already held as another tab's (R310)"
     expect(found).toEqual([{ kind: 'node', name: 'mention', attrs: {}, key: expect.any(String) }])
   })
 
-  // Endpoints whose pushes reach the server and whose answers never come back, as a closing page's keepalive
   function unansweredPushes(server: FakeServer) {
     const endpoints = { ...server.endpoints() }
     const push = endpoints.push

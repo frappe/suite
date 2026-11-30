@@ -33,7 +33,6 @@
                 >
                   <template #default="{ editor }">
                     <WriterBubbleMenu v-if="editor" :editor @comment="addComment" />
-                    <!-- Stays mounted: BubbleMenu detaches its root, which Vue cannot then remove or patch beside -->
                     <LinkPopover v-if="editor" :editor />
                     <TableControls v-if="editor && editable" :editor />
                     <EditorDropZone :editor :disabled="isReadOnly" class="grow flex flex-col">
@@ -118,7 +117,6 @@ const props = withDefaults(
     collaborative?: boolean
     extensions?: AnyExtension[]
     rawContent?: string
-    // Takes over the bubble menu's Comment, for editors that comment through Drive
     commentOnSelection?: (() => void) | null
   }>(),
   { extensions: () => [], commentOnSelection: null },
@@ -156,7 +154,6 @@ const anchors = ref<unknown[]>([])
 
 const scrollParent = computed(() => document.querySelector<HTMLElement>('#editor-scroll-container'))
 
-// The format painter keeps its flag in plain editor storage, which Vue does not track
 const { live } = useLiveEditorState(editor)
 const isPainting = live(() => !!editor.value?.storage.styleClipboard?.painting)
 const editorClass = computed(() => [EDITOR_TEXT_CLASS, isPainting.value && 'cursor-crosshair'])
@@ -213,8 +210,6 @@ function onBackgroundClick(event: MouseEvent) {
   }
 }
 
-// The owner of `edited` decides what counts as a change. This event also fires
-// when the stored body is first put into the editor, so it marks nothing.
 function handleEditorChange(value: Content) {
   emit('editor-change', value)
 }

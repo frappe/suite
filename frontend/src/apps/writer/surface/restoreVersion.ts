@@ -13,12 +13,10 @@ type RestoringRoom = Pick<
   'doc' | 'lineage' | 'flush' | 'restoreVersion' | 'isCommitted'
 >
 
-/** A restore's notice, with new anchors for threads whose text it brought back and the server holds. */
 export interface VersionRestore extends RestoreNotice {
   anchors: Record<string, string>
 }
 
-/** Restores version `seq` from its stored bytes, after this tab's edits are saved; `convert` upgrades an old one. */
 export async function restoreVersion(
   room: RestoringRoom,
   seq: number,
@@ -63,7 +61,6 @@ export async function restoreVersion(
   return { ...noticeFor(result, 'document'), anchors: savedAnchors(room, anchors) }
 }
 
-// Only anchors on text the server holds, so a thread never points at text it lacks
 function savedAnchors(room: RestoringRoom, anchors: Record<string, string>) {
   const saved: Record<string, string> = {}
   for (const [thread, anchor] of Object.entries(anchors)) {

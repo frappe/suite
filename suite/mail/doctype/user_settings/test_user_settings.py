@@ -42,11 +42,8 @@ def jmap_server_reporting(accounts: dict[str, dict]):
         yield
 
 
-# On IntegrationTestCase, the doctype test records and all
-# link-field test record dependencies are recursively loaded
-# Use these module variables to add/remove to/from that list
-EXTRA_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
-IGNORE_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
+EXTRA_TEST_RECORD_DEPENDENCIES = []
+IGNORE_TEST_RECORD_DEPENDENCIES = []
 
 
 class IntegrationTestUserSettings(IntegrationTestCase):
@@ -56,8 +53,6 @@ class IntegrationTestUserSettings(IntegrationTestCase):
     """
 
     def test_undo_send_period(self):
-        # Every user's plain Send is held for their own period. Anything off the list (no settings
-        # row yet, a direct DB edit) falls back to the default, so the hold is never 0 or unbounded.
         user = frappe.get_doc(
             doctype="User",
             email=f"undo-send-{frappe.generate_hash(length=6)}@example.test",
@@ -76,7 +71,6 @@ class IntegrationTestUserSettings(IntegrationTestCase):
 
         self.assertEqual(get_undo_send_period("nobody@example.test"), DEFAULT_UNDO_SEND_PERIOD)
 
-        # The form itself only offers the listed periods.
         doc = frappe.get_doc("User Settings", settings)
         doc.undo_send_period = "7"
         self.assertRaises(frappe.ValidationError, doc.save)
@@ -97,8 +91,6 @@ class IntegrationTestUserSettings(IntegrationTestCase):
             settings.sync_accounts()
 
     def test_sync_accounts_mirrors_the_servers_account_list(self):
-        # Syncing links the user to every account the server reports, creating the shared JMAP
-        # Account on first sight, and drops links to accounts the server no longer lists.
         user = make_user("sync")
         settings = frappe.get_doc("User Settings", {"user": user})
         account_id = frappe.generate_hash(length=8)

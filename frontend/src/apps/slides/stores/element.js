@@ -48,10 +48,8 @@ const activeElementIds = ref([])
 const focusElementId = ref(null)
 const pairElementId = ref(null)
 const pendingShapeType = ref(null)
-// markers / route picked from the toolbar, applied to the next drawn shape
 const pendingShapePreset = ref({})
 
-// true once a gesture crosses the drag threshold
 const dragOccurred = ref(false)
 
 const activeElements = computed(() => {
@@ -107,7 +105,6 @@ function setActiveElements(given) {
 }
 
 const setLocked = (elementIds, locked) => {
-  // the command carries one oldValue for the whole batch, so only pass ids that change
   const idsToSet = elementIds.filter((id) => {
     const element = findSlideElement(id)
     return element && !!element.locked !== locked
@@ -213,7 +210,6 @@ const getInitialTableContent = (cells, columnWidths, cellStyles) => {
     content: [
       {
         type: 'text',
-        // marks need text to sit on, so an empty line has nothing to style
         text: line || ZWSP,
         marks: getMarks(style),
       },
@@ -256,7 +252,6 @@ const getInitialShapeTextContent = (shapeElement) => {
   })
 }
 
-// arrows chosen on the last line / connector become the next one's default
 const lastMarkers = {
   line: { markerStart: 'none', markerEnd: 'none' },
   connector: { markerStart: 'none', markerEnd: 'arrow' },
@@ -402,7 +397,6 @@ const addShapeElement = async (shapeType, bounds = null, overrides = {}) => {
 const createMeasuringDiv = (html) => {
   const tempTextElement = document.createElement('div')
 
-  // the element's own markup and CSS, or the measurement drifts by sub-pixels
   tempTextElement.className = 'textElement text-auto-width'
   Object.assign(tempTextElement.style, {
     position: 'absolute',
@@ -413,12 +407,10 @@ const createMeasuringDiv = (html) => {
   return tempTextElement
 }
 
-// every rect read after every append, so the lot costs one layout
 const measureHTMLList = (htmls) => {
   const divs = htmls.map(createMeasuringDiv)
   divs.forEach((div) => document.body.appendChild(div))
 
-  // fractional, to agree with the selection bounds the resize observer writes
   const sizes = divs.map((div) => {
     const { width: elementWidth, height: elementHeight } = div.getBoundingClientRect()
     return { elementWidth, elementHeight }
@@ -484,8 +476,6 @@ const addTableElement = async (cells, columnRatios) => {
   const rows = cells.length
   const cols = cells[0].length
 
-  // a table states its own width, so one wider than the slide is placed hanging
-  // off both edges instead of being fitted to it
   const slideWidth = slideBounds.width / slideBounds.scale
   const columnWidths = shareTableWidth(
     cols * Math.min(150, Math.floor(slideWidth / cols)),
@@ -493,7 +483,6 @@ const addTableElement = async (cells, columnRatios) => {
   )
   const width = columnWidths.reduce((total, columnWidth) => total + columnWidth, 0)
 
-  // rows size themselves to their content, so this only places the new element
   const position = getLeftTopForCenteredElement(width, rows * 40)
 
   const cellStyles = {
@@ -523,7 +512,6 @@ const addTableElement = async (cells, columnRatios) => {
     }),
   ]
 
-  // tables open selected, not focused: editing starts on double-click
   commandHistory.execute(
     batchCommand({
       slideId: currentSlide.value.clientId,
@@ -533,8 +521,6 @@ const addTableElement = async (cells, columnRatios) => {
   )
 }
 
-// A poster is a frame the browser captured, uploaded like any other picture
-// and attached to the deck. Nothing on the server converts or stores base64.
 const savePoster = async (posterDataUrl) => {
   try {
     const blob = await (await fetch(posterDataUrl)).blob()
@@ -548,14 +534,11 @@ const savePoster = async (posterDataUrl) => {
     })
     return fileDoc.file_url
   } catch (error) {
-    // the media is worth keeping without a poster
     console.error(__('Could not save poster'), error)
     return null
   }
 }
 
-// a full bleed poster needs twice the 960px slide to stay sharp, and no more, so
-// encoding the frame at the media's own resolution only makes the upload slower
 const POSTER_MAX_EDGE = 1920
 const POSTER_QUALITY = 0.8
 
@@ -603,7 +586,6 @@ const getVideoElementClone = (videoUrl) => {
   return videoElement
 }
 
-// the frame is read locally, so how the element is sized never waits on the network
 const handleVideoCloneDataLoad = (videoClone, resolve, reject) => {
   try {
     resolve({
@@ -617,8 +599,6 @@ const handleVideoCloneDataLoad = (videoClone, resolve, reject) => {
   }
 }
 
-// reading the frame back off the server re-downloads the whole upload, so the
-// file still in hand is what gets probed
 const getProbeUrl = (src, localFile) =>
   localFile ? URL.createObjectURL(localFile) : getAttachmentUrl(src)
 
@@ -628,13 +608,9 @@ const revokeProbeUrl = (url) => {
 
 const captureVideoFrame = async (videoUrl) => {
   return new Promise((resolve, reject) => {
-    // create a clone of the video element to generate a poster
-    // without making the original video visible so there's no flicker
     const videoClone = getVideoElementClone(videoUrl)
     document.body.appendChild(videoClone)
 
-    // loadeddata fires before the first frame is decoded on a slow link, which
-    // captures an empty canvas; a completed seek guarantees the frame is there
     videoClone.addEventListener('loadeddata', () => (videoClone.currentTime = 0.05), {
       once: true,
     })
@@ -670,8 +646,6 @@ const getNaturalSize = async (dataURL) => {
     const img = new Image()
     img.onload = () =>
       resolve({
-        // the slide's usual display scale, not the current zoom, so the size
-        // a picture lands at does not depend on the window
         width: (img.naturalWidth / 2) * (900 / 960),
         aspectRatio: img.naturalWidth / img.naturalHeight,
       })
@@ -705,7 +679,6 @@ const addMediaElement = async (file, type, targetSlide, localFile) => {
   let imagePoster = null
 
   if (type == 'image') {
-    // measured from the local file: a media node's signed url is not there yet
     const imageUrl = getProbeUrl(src, localFile)
     try {
       const { width, aspectRatio } = await getNaturalSize(imageUrl)
@@ -724,7 +697,6 @@ const addMediaElement = async (file, type, targetSlide, localFile) => {
       elementHeight = elementWidth / aspectRatio
       videoPoster = await savePoster(frame)
     } catch {
-      // the video is worth keeping without a poster; it plays either way
       elementHeight = elementWidth * (9 / 16)
     } finally {
       revokeProbeUrl(videoUrl)
@@ -732,9 +704,6 @@ const addMediaElement = async (file, type, targetSlide, localFile) => {
     position = getLeftTopForCenteredElement(elementWidth, elementHeight)
   }
 
-  // a slow upload can outlive a slide switch, so the element goes back to the
-  // slide it was started from, not to whatever is on screen now
-  // a co-editor may have deleted that slide while the upload ran
   if (isLive() && !slides.value.includes(targetSlide)) {
     targetSlide = currentSlide.value
     toast.info(__('Its slide was deleted, so it was added here'))
@@ -801,7 +770,6 @@ const probeReplacementMedia = async (element, fileDoc, localFile) => {
       const { frame, aspectRatio } = await captureVideoFrame(videoUrl)
       return { poster: await savePoster(frame), aspect: aspectRatio }
     } catch {
-      // the old poster belongs to the video being replaced, so it goes either way
       return { poster: null }
     } finally {
       revokeProbeUrl(videoUrl)
@@ -819,7 +787,6 @@ const probeReplacementMedia = async (element, fileDoc, localFile) => {
   }
 }
 
-// the width stays put and the frame height refits the new video
 const pushVideoReplaceEdits = (element, { frameHeight, poster, aspect }, pushEdit) => {
   if (element.poster !== poster) pushEdit('poster', element.poster, poster)
 
@@ -830,14 +797,11 @@ const pushVideoReplaceEdits = (element, { frameHeight, poster, aspect }, pushEdi
   }
 }
 
-// the frame stays put and the new image is cover-cropped into it
 const pushImageReplaceEdits = (element, { frameHeight, newAspect, poster }, pushEdit) => {
   if (!element.height && frameHeight) pushEdit('height', element.height, frameHeight)
 
   const inset = getBorderInset(element)
 
-  // without a height the frame aspect is NaN and getCoverCrop falls back to
-  // the full rect, so a legacy element just keeps sizing itself
   const frameAspect = (element.width - 2 * inset) / (frameHeight - 2 * inset)
   const coverCrop = getCoverCrop(newAspect, frameAspect)
   const newCrop = isFullRect(coverCrop) ? undefined : coverCrop
@@ -848,15 +812,11 @@ const pushImageReplaceEdits = (element, { frameHeight, newAspect, poster }, push
 }
 
 const replaceMediaElement = async (element, fileDoc, localFile) => {
-  // measure while the old media is still rendered, before any await
   const frameHeight = element.height || getElementDiv(element.id)?.offsetHeight
 
   const srcChanged = element.src !== fileDoc.file_url
   const probes = srcChanged ? await probeReplacementMedia(element, fileDoc, localFile) : null
 
-  // a slow upload can outlive a slide switch or the element itself, and older
-  // presentations repeat one layout's element ids across slides, so only the
-  // element object itself names the slide to edit
   const slideIdx = slides.value.findIndex((s) => s.elements.includes(element))
   if (slideIdx === -1) return
   const slideId = slides.value[slideIdx].clientId
@@ -905,8 +865,6 @@ const duplicateElements = async (e, elements, srcSlide, toDisplace = true) => {
   let newSelection = []
 
   const baseZIndex = currentSlide.value.elements.length
-  // the show keys elements by their transition key, so no two on one slide share one. A cut's
-  // source is gone, so its paste keeps the pairing
   const slideKeys = new Set(currentSlide.value.elements.map(getTransitionKey))
   const sortedElements = [...elements].sort((a, b) => (a.zIndex || 1) - (b.zIndex || 1))
   const copies = remapElementIds(
@@ -945,7 +903,6 @@ const duplicateElements = async (e, elements, srcSlide, toDisplace = true) => {
   )
 }
 
-// a connector lets go of a deleted target, and goes along when all of them go
 const getDetachCommands = (idsToDelete) => {
   const commands = []
   const orphaned = []
@@ -1011,7 +968,6 @@ const deleteElements = (e, ids) => {
   let commands = [...detach.commands]
 
   idsToDelete.forEach((id) => {
-    // re-entrant: the focusElementId and activeElement watches both blur an empty text element
     const element = currentSlide.value.elements.find((el) => el.id === id)
     if (!element) return
     commands.push(
@@ -1050,7 +1006,6 @@ const deleteElements = (e, ids) => {
   )
 }
 
-// a selection skips locked elements, unless that would leave nothing to select
 const selectableIds = (ids) => {
   const unlocked = ids.filter((id) => !findSlideElement(id)?.locked)
   return unlocked.length ? unlocked : ids
@@ -1062,7 +1017,6 @@ const selectAllElements = (e) => {
 }
 
 const resetFocus = () => {
-  // a jump that empties the selection keeps a live caret, so the focus can outlast it
   focusElementId.value = null
   if (!activeElementIds.value.length) return
 
@@ -1070,8 +1024,6 @@ const resetFocus = () => {
   pairElementId.value = null
 }
 
-// exit text editing but keep the element selected; the focusElementId
-// watch tears down the editor
 const exitTextEditing = () => {
   focusElementId.value = null
 }
@@ -1098,12 +1050,9 @@ const getElementPosition = (elementId) => {
 const getElementLayoutPosition = (element) => {
   const elementDiv = getElementDiv(element.id)
 
-  // a gesture in flight rides on a transform, so the rendered position is
-  // left/top plus the offset, which is what SelectionBox subtracts back out
   const left = element.left + interactionOffset.left
   const top = element.top + interactionOffset.top
 
-  // no rendered node yet: fall back to the element's stored bounds
   if (!elementDiv) {
     return {
       left,
@@ -1142,7 +1091,6 @@ const getRenderedWidth = (elementId) => {
   return elementDiv.getBoundingClientRect().width / slideBounds.scale
 }
 
-// the gesture that triggered this records the conversion, so undo reaches auto
 const addFixedWidthToElement = () => {
   const width = getRenderedWidth(activeElement.value.id)
   if (width == null) return
@@ -1152,7 +1100,6 @@ const addFixedWidthToElement = () => {
   askLivePush()
 }
 
-// only centered and right-aligned text pays a width change out of its left
 const getAnchorFactor = (elementDiv) => {
   const blocks = [...elementDiv.querySelectorAll('p')]
   const aligns = new Set(blocks.map((block) => getComputedStyle(block).textAlign))
@@ -1201,8 +1148,6 @@ const setAutoWidth = async () => {
 
   const anchorFactor = elementDiv ? getAnchorFactor(elementDiv) : 0
   if (anchorFactor) {
-    // the auto width is only knowable from the element itself, so borrow it
-    // for a tick; the command below is what actually applies the change
     const left = element.left
     element.width = null
     await nextTick()
@@ -1224,7 +1169,6 @@ const setAutoWidth = async () => {
   await resetGrowthBaseline()
 }
 
-// the stored number equals what auto-height already renders, so no push
 const ensureExplicitHeight = (element) => {
   if (!element || !['image', 'video'].includes(element.type)) return
   if (element.height) return
@@ -1245,8 +1189,6 @@ const updateElementContent = (element) => {
   const { updatedHTML } = getEditorHTML()
   const currentText = activeEditor.value.getText()
 
-  // legacy content keeps needing the patch, so idempotence has to come from
-  // comparing against what is stored
   if (editorOldText == currentText && element.content == updatedHTML) return
 
   element.content = updatedHTML
@@ -1255,26 +1197,19 @@ const updateElementContent = (element) => {
   askLivePush()
 }
 
-// empty cells are still a table, only a deleted one leaves nothing to edit
 const isEditorEmpty = (element) => {
   if (element.type === 'table') return !hasTableNode(activeEditor.value.state.doc)
-  // indentation survives the parse now, so a box holding nothing else has to keep
-  // reading as the empty one it looks like. the line breaks stay, or a box of
-  // blank lines starts reading as empty too
   return !activeEditor.value.getText().replace(/[\u200B\t ]/g, '')
 }
 
 const blurAndSaveContent = (element) => {
   activeEditor.value.setEditable(false)
-  // blur() drops the window selection, including one this editor never held
   if (activeEditor.value.isFocused) activeEditor.value.commands.blur()
 
-  // a co-editor's change never comes back as this tab's write, and emptying it is theirs (Q6)
   if (isLive() && !isTextEditedHere()) return
 
   if (!isEditorEmpty(element)) return updateElementContent(element)
 
-  // text a co-editor just emptied is still theirs, whatever this tab typed before (Q6)
   if (isLive() && !wasLastTextChangeHere()) return
 
   if (element.type === 'shape') {
@@ -1287,8 +1222,6 @@ const blurAndSaveContent = (element) => {
   }
 }
 
-// the watches below only fire after the slide has already changed, so leaving
-// a slide has to save the open editor while its element is still reachable
 const flushPendingBlur = () => {
   const element = activeElement.value
   if (!activeEditor.value || !['text', 'table', 'shape'].includes(element?.type)) return
@@ -1299,7 +1232,6 @@ const setEditableState = () => {
   activeEditor.value.setEditable(true)
   activeEditor.value.commands.focus()
 
-  // selecting the whole doc of a table selects every cell
   if (activeElement.value?.type === 'table') return
 
   activeEditor.value.commands.setTextSelection({
@@ -1308,7 +1240,6 @@ const setEditableState = () => {
   })
 }
 
-// `text` replaces the content, like typing over a full selection
 const startTextEditing = (text = '') => {
   const element = activeElement.value
   focusElementId.value = element.id
@@ -1321,7 +1252,6 @@ const startTextEditing = (text = '') => {
   }
   if (!text) return
 
-  // a shape's editor is created on the next tick and selects all once mounted
   const stop = watch(activeEditor, (editor) => {
     if (!editor) return
     stop()
@@ -1340,8 +1270,6 @@ const initEditorForElement = (element) => {
   }
 }
 
-// dropping the old editor before the next render keeps EditorContent from
-// mounting onto an editor that is about to be destroyed
 const replaceEditor = (fn) => {
   activeEditor.value?.destroy()
   activeEditor.value = null
@@ -1367,14 +1295,10 @@ watch(
   },
 )
 
-// several boxes have no editor to refresh the panel from, so the first editable one is read instead
 watch([activeElementIds, () => firstEditableElement.value?.content, activeEditor], () => {
   if (!activeEditor.value && isMultiSelection.value) showFirstEditableStyles()
 })
 
-// focusElementId changing to a shape's id enters text-edit mode for that shape.
-// The activeElement watch won't fire then (same element object), so this handles it.
-// Also handles the inverse: focusElementId cleared while the element stays selected (Escape).
 watch(
   () => focusElementId.value,
   (id, oldId) => {
@@ -1392,8 +1316,6 @@ watch(
   },
 )
 
-// undo and redo can set locked underneath an element that is already being
-// edited, which no call-site guard covers
 watch(
   () => !!focusElementId.value && !!findSlideElement(focusElementId.value)?.locked,
   (locked) => {
@@ -1422,7 +1344,6 @@ const normalizeZIndices = (elements) => {
 }
 
 const cropSelectionToFitContent = (elementIds) => {
-  // every caller defers this, so the elements it names can be gone by now
   if (!elementIds.every((id) => findSlideElement(id))) return
 
   let l = 10000,
@@ -1430,17 +1351,14 @@ const cropSelectionToFitContent = (elementIds) => {
     r = 0,
     b = 0
 
-  // a connector whose ends both sit on selected targets adds nothing to the box
   const isRoutedWithin = (element) => {
     const boundIds = getBoundTargetIds(element.connector)
     return boundIds.length == 2 && boundIds.every((id) => elementIds.includes(id))
   }
   const boundedIds = elementIds.filter((id) => !isRoutedWithin(findSlideElement(id)))
 
-  // crop selection to selected element edges
   boundedIds.forEach((id) => {
     const element = currentSlide.value.elements.find((el) => el.id === id)
-    // same source the resize observer writes from, so the two never disagree by a sub-pixel
     const useLayoutBounds = boundedIds.length == 1
 
     const {

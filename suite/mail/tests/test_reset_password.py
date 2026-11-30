@@ -19,7 +19,6 @@ NEW_PASSWORD = "Another-strong-pw-9"
 
 class TestResetPassword(SuiteCloudTestCase):
     def setUp(self) -> None:
-        # Logging in commits, which would keep the Suite Cloud settings past the test's rollback.
         self.enterContext(patch.object(frappe.db, "commit"))
         super().setUp()
         throttle = patch("frappe.core.doctype.user.user.throttle_user_creation")
@@ -28,7 +27,6 @@ class TestResetPassword(SuiteCloudTestCase):
         self.email = f"reset-member@{DOMAIN}"
         frappe.delete_doc("User", self.email, force=True, ignore_permissions=True, ignore_missing=True)
         frappe.db.delete("Mail Account Request", {"account": self.email})
-        # Rate limiters key on the request IP once a request is set.
         frappe.local.request_ip = "127.0.0.1"
         admin.add_member(
             "reset-member",
@@ -39,7 +37,6 @@ class TestResetPassword(SuiteCloudTestCase):
             first_name="Reset",
             last_name="Member",
         )
-        # A new member starts on a generated one-time password, on the site and on Mail
         update_password(self.email, OLD_PASSWORD)
         self.mail_password = self.fake.passwords[self.email]
         set_request(path="/random")
@@ -84,7 +81,6 @@ class TestResetPassword(SuiteCloudTestCase):
         self.assertEqual(self.fake.passwords[self.email], self.mail_password)
 
     def test_a_reset_request_answers_the_same_for_an_unknown_address(self) -> None:
-        # Only the answer is under test here, not the hourly limit on the endpoint.
         self.enterContext(patch("suite.utils.rate_limiter.get_rate_limits", return_value=[]))
 
         sent_before = len(self.fake.emails)
@@ -94,7 +90,6 @@ class TestResetPassword(SuiteCloudTestCase):
 
         self.assertEqual(known, unknown)
         self.assertNotIn("backup.test", str(known))
-        # The real account still gets its link, at the backup address; the unknown one gets nothing.
         self.assertEqual(
             [email["recipient"] for email in self.fake.emails[sent_before:]], ["reset-member@backup.test"]
         )

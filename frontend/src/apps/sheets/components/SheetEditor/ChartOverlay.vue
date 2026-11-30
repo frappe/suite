@@ -1,10 +1,4 @@
 <template>
-  <!-- `suppressed` hides the whole overlay while the chart dialog is open
-       so the chart's selection ring + edit/refresh/delete toolbar can't
-       float over the dialog body. Using `visibility:hidden` (not v-show
-       /display:none) keeps the layer measurable — echarts' autoresize
-       sees a stable container size and doesn't collapse the chart to
-       zero on the way back. -->
   <div
     class="co-layer"
     :style="suppressed ? { visibility: 'hidden', pointerEvents: 'none' } : null"
@@ -27,7 +21,6 @@
         :height="chart.position?.height || 320"
       />
 
-      <!-- Action bar (visible while selected) -->
       <div v-if="selectedId === chart.id" class="co-actions" @mousedown.stop>
         <button class="co-action" title="Edit chart" @click="$emit('edit', chart.id)">
           <FeatherIcon name="pencil" class="co-action-icon" />
@@ -44,7 +37,6 @@
         </button>
       </div>
 
-      <!-- Resize handle (bottom-right corner only — keeps it simple) -->
       <div
         v-if="selectedId === chart.id"
         class="co-resize"
@@ -58,29 +50,14 @@
 import { Icon as FeatherIcon } from 'frappe-ui/experimental'
 import { computed, defineAsyncComponent, ref } from 'vue'
 
-// Lazy-load ChartView so ECharts (~600 KB) only enters the bundle when a
-// sheet actually has charts. Vite produces a separate chunk for the
-// component and all its transitive `echarts/*` imports.
 const ChartView = defineAsyncComponent(() => import('./ChartView.vue'))
 
 const props = defineProps({
-  // List of all chart configs across all sheets — the overlay filters down
-  // to the active sub-sheet itself.
   charts: { type: Array, default: () => [] },
   currentSheet: { type: String, required: true },
-  // (sourceSheet, sourceRange, { numFmts }) → { matrix, numFmts }: the 2D
-  // shown values, and their number formats when asked. Caller-owned so it
-  // can pull from the sheet engine and re-derive on cell edits.
   getSource: { type: Function, required: true },
-  // Bumps when the source data should be re-pulled — on refresh and on any
-  // sheet cell edit, but NOT on drag/resize/scroll. Part of the matrix cache
-  // key so position-only re-renders (drag/resize) reuse the cached matrix
-  // instead of re-materialising it every frame, while edits refresh the chart.
   dataVersion: { type: Number, default: 0 },
   selectedId: { type: String, default: '' },
-  // When true the whole overlay is hidden (e.g. while the chart dialog is
-  // open) — prevents the chart's z-indexed action toolbar from floating
-  // over the dialog body.
   suppressed: { type: Boolean, default: false },
 })
 const emit = defineEmits(['select', 'edit', 'delete', 'refresh', 'move', 'resize'])
@@ -98,13 +75,6 @@ function _hostStyle(chart) {
   }
 }
 
-// Cache the materialised matrix per chart, keyed by source + dataVersion. This
-// runs in the template, so it fires on every overlay re-render — including the
-// chartVersion bumps that move/resize trigger on each drag frame. Without the
-// cache, dragging a chart over a 100k-row source re-pulled the whole range
-// (and made ChartView rebuild the ECharts option) every mouse move.
-// Only a scatter chart reads the number formats (for dates in its X column),
-// so big bar and line sources skip the per-cell style read.
 const _sourceCache = new Map()
 function _sourceFor(chart) {
   const numFmts = chart.chartType === 'scatter'
@@ -115,8 +85,6 @@ function _sourceFor(chart) {
   _sourceCache.set(chart.id, { key, source })
   return source
 }
-
-// ── Drag (move) ──────────────────────────────────────────────────────────────
 
 let _drag = null
 
@@ -146,8 +114,6 @@ function _onDragEnd() {
   _drag = null
 }
 
-// ── Resize (BR handle) ──────────────────────────────────────────────────────
-
 let _resize = null
 
 function _startResize(chart, e) {
@@ -176,7 +142,6 @@ function _onResizeEnd() {
   _resize = null
 }
 
-// Click outside a chart deselects.
 function _onLayerMousedown(e) {
   if (e.target.closest('.co-host')) return
   emit('select', '')
@@ -187,11 +152,7 @@ function _onLayerMousedown(e) {
 .co-layer {
   position: absolute;
   inset: 0;
-  pointer-events: none; /* let canvas receive clicks; charts opt back in */
-  /* Above .sn-pivot-fab (z-20) and .sn-pivot-highlight (z-15) so a chart
-     dragged on top of a pivot table fully occludes both the pivot's edit
-     fab and its dotted output border — otherwise they punch through the
-     chart card and the visual reads as broken. */
+  pointer-events: none;
   z-index: 25;
 }
 .co-host {

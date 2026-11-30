@@ -4,15 +4,12 @@ import type { Browser, BrowserContext } from "@playwright/test";
 
 import { loginViaApi } from "../../shared/auth";
 
-// A System User the journeys create on the test site. Grants to it send no
-// email: the bench runs no worker, and the address is not a real mailbox.
 export const PERSON = "e2e-person@example.com";
 export const PERSON_NAME = "E2E Person";
 const PERSON_PASSWORD = "ShareJourney!2026";
 
 let ensured = false;
 
-/** Creates PERSON if missing, sets its password and ends its welcome, through the bench interpreter. */
 export function ensurePerson(): void {
 	if (ensured) return;
 	const bench = process.env.BENCH_PATH ?? "/home/faris/benches/suite-bench";
@@ -43,7 +40,6 @@ export function ensurePerson(): void {
 	ensured = true;
 }
 
-/** A browser context signed in as PERSON. The caller closes it. */
 export async function personContext(browser: Browser, baseURL: string): Promise<BrowserContext> {
 	ensurePerson();
 	const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });

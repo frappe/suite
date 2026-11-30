@@ -45,9 +45,6 @@ class CheckedDocument:
 
 def old_row(node: str, columns: Collection[str], *, lock: bool = False) -> frappe._dict | None:
     """Load `columns` of `node`'s row, the lowest name of any it has, or None when it has none."""
-    # Must order as app_row.body_row does, pinned by the tests
-    # test_writes_the_body_and_clears_the_comments_on_the_same_row_of_a_node_with_two_rows and
-    # test_fingerprints_the_row_the_body_is_written_to_on_a_node_with_two_rows
     writer_doc = frappe.qb.DocType(DOCTYPE)
     query = (
         frappe.qb.from_(writer_doc)
@@ -84,7 +81,6 @@ def read_old(node: str, *, lock: bool = False) -> OldDocument | None:
         return None
 
     if lock:
-        # Lock the node with no plain read before it, which would take a snapshot missing a thread made meanwhile
         drive_node = frappe.qb.DocType("Drive Node")
         frappe.qb.from_(drive_node).select(drive_node.name).where(drive_node.name == node).for_update().run()
 

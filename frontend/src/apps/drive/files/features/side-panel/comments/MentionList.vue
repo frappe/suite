@@ -4,10 +4,6 @@ import { translate as __ } from '@/platform/translation'
 import MentionPerson from './MentionPerson.vue'
 import type { MentionUser } from './people'
 
-/**
- * The people an `@` offers. Rows from an older query stay shown, faded, until the
- * answer to this one arrives. Option ids are `${id}-${index}`.
- */
 const props = defineProps<{
   id: string
   people: MentionUser[]

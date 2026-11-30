@@ -26,8 +26,6 @@ vi.mock('frappe-ui', () => ({
   }),
 }))
 
-// The server answers a reset key it does not know with null, and a reset request with null
-// whether or not the account exists.
 vi.hoisted(() => {
   globalThis.fetch = async () => new Response(JSON.stringify({ message: null }))
 })

@@ -84,15 +84,12 @@ describe('settings groups', () => {
     ])
     expect(resolveSettingsTab(suite, undefined, 'mail')).toBe('mail.general')
     expect(resolveSettingsTab(suite, undefined, 'files')).toBe('drive.statistics')
-    // A tab asked for by name wins over where the user is
     expect(resolveSettingsTab(suite, 'account.profile', 'mail')).toBe('account.profile')
-    // An app with no settings, or whose settings the user may not see
     expect(resolveSettingsTab(suite, undefined, 'people')).toBe('account.profile')
     expect(resolveSettingsTab(suite, undefined, 'calendar')).toBe('account.profile')
   })
 
   it('takes only the tab ids of the composition list', () => {
-    // Runs under the type check: each id below must stay a real tab id.
     const known = () => {
       openSettings('mail.inbox')
       openSettings('account.storage')

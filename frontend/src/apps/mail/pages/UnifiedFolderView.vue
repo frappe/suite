@@ -1,16 +1,11 @@
 <template>
-  <!-- Mobile title header. The toolbar below carries the bottom border, matching the
-	     mailbox structure. -->
-  <!-- In a category other than Primary the title names it and leads back to Primary. -->
-  <!-- A merged folder is named as one account's is: Inbox, Sent. -->
-  <MobileTitleHeader
+  <PhoneTitleHeader
     v-if="isMobile"
     :with-back="!!inboxTab && inboxTab !== 'primary'"
-    :with-menu="!inboxTab || inboxTab === 'primary'"
+    :menu-area="!inboxTab || inboxTab === 'primary' ? 'mail' : undefined"
     :title="inboxTab && inboxTab !== 'primary' ? tabName(inboxTab) : folderLabel"
     @back="router.push(routeForTab('primary'))"
   >
-    <!-- Actions on the list as a whole, such as clearing an Inbox tab. -->
     <template v-if="clearScope" #actions>
       <div class="mr-2.5 flex items-center">
         <ClearListMenu
@@ -21,25 +16,15 @@
         />
       </div>
     </template>
-  </MobileTitleHeader>
+  </PhoneTitleHeader>
 
-  <!-- Header -->
-  <!-- hidden on mobile: the title row carries the folder name, and the header's
-	     actions are the compose button and the sidebar sheet. Hidden (not v-if) so HeaderActions'
-	     modals stay mounted for the views' v-model bindings. -->
-  <!-- Stretched, the padding inside, so a split Inbox's tabs can run the header's full height and
-       underline on its border — as the mailbox list's header is. -->
   <PageHeader class="hidden sm:flex">
-    <!-- h-12: one height with or without the Inbox's tabs. The title's crumb stands a little taller
-         than the tabs and the actions, and the bar grew with it. -->
     <div class="flex h-12 min-w-0 flex-1 items-center space-x-2 py-2.5">
-      <!-- -ml-0.5 cancels the crumb's own padding so the title sits on the px-5 axis -->
       <Breadcrumbs
         v-if="!inboxTab"
         :items="[{ label: folderLabel, route: unifiedFolderRoute(folder) }]"
         class="-ml-0.5"
       />
-      <!-- A split Inbox's tabs stand in for its title. -->
       <InboxHeaderTabs
         v-else
         class="-my-2.5 min-w-0 self-stretch"
@@ -54,8 +39,6 @@
   </PageHeader>
 
   <div class="relative flex h-[calc(100dvh-3.05rem)] max-sm:min-h-0 max-sm:flex-1 max-sm:!h-auto">
-    <!-- The list in its frame, which is up while the list loads too. It shows its own empty and
-         refused states (see usePaginatedThreads); without the frame, those fill the view below. -->
     <template v-if="listFramed">
       <ThreadPane
         :thread-open="!!threadID"
@@ -65,7 +48,6 @@
         @touch-cancel="onThreadTouchCancel"
       >
         <template #list>
-          <!-- On a phone these scroll with the list, at its top. -->
           <PhoneListHead :into="listTop">
             <CategoryCards
               v-if="isMobile && inboxTab === 'primary'"
@@ -91,9 +73,6 @@
                   />
                 </div>
               </template>
-              <!-- The filters as chips, where the selector would go. -->
-              <!-- On a phone the chips stay while selecting: the selection bar floats at the bottom
-                 (MobileSelectionBar), so the list below doesn't move. -->
               <template v-if="isMobile || !selections.length" #filter>
                 <ListFilterChips
                   :filter-options="FILTER_OPTIONS"
@@ -117,7 +96,6 @@
             </MailListToolbar>
           </PhoneListHead>
 
-          <!-- The gap a pull to refresh opens above the list. -->
           <PullToRefreshIndicator
             v-if="isMobile"
             :offset="pull.offset"
@@ -125,7 +103,6 @@
             :pulling="pull.pulling"
             :refreshing="pull.refreshing"
           />
-          <!-- Mail list -->
           <div
             ref="mailList"
             class="h-full overflow-y-auto overscroll-contain max-sm:pb-[calc(9rem+env(safe-area-inset-bottom))]"
@@ -133,8 +110,6 @@
             @focusin="onListFocusIn"
           >
             <div ref="listTop" />
-            <!-- An empty tab keeps its tabs, and an empty filtered list its filter, to leave it by.
-                 While the list loads, its rows stand here in outline. -->
             <MailListSkeleton
               v-if="listState === 'loading'"
               :hide-avatar="!isMobile"
@@ -150,7 +125,6 @@
               v-else-if="listState === 'empty'"
               class="text-ink-gray-5 flex flex-col items-center px-3 py-10 text-center text-p-sm sm:px-5"
             >
-              <!-- Not in Split View, whose reading pane beside the list already shows it. -->
               <NoMails v-if="isMobile || !showReadingPane" class="text-ink-gray-2 mb-2 size-16" />
               <p>
                 {{
@@ -171,7 +145,6 @@
                 @toggle="toggleGroupCollapse(key)"
                 @clear="clearAllReturned"
               >
-                <!-- Mobile: group select ("all of Today") appears only in selection mode. -->
                 <template #lead="{ label }">
                   <div
                     v-if="!isMobile || mobileSelectionMode"
@@ -188,9 +161,6 @@
                 </template>
               </MailGroupHeader>
               <template v-if="isMobile || !collapsedGroups.includes(key)">
-                <!-- A stack row stands in for a run of look-alike threads; when expanded, its
-								     members follow it as ordinary (indented) rows — the same model as the
-								     mailbox list. -->
                 <template v-for="row in rows" :key="row.key">
                   <StackListItem
                     v-if="row.type === 'stack'"
@@ -246,25 +216,13 @@
                 </template>
               </template>
             </div>
-            <!-- Infinite-scroll sentinel: entering the viewport near the list bottom loads the next
-						     batch (appended, never refetching loaded rows). Sits after all groups. -->
             <div ref="loadMoreSentinel" class="h-px" />
-            <!-- On a phone, the pull to refresh spinner's size and band (PullToRefreshIndicator). -->
             <div v-if="loadingMore" class="flex justify-center py-4 sm:py-3">
               <LoaderCircle class="text-ink-gray-5 size-5 animate-spin sm:size-4" />
             </div>
           </div>
         </template>
 
-        <!-- Rendered with no thread open too so its own "Select an email" placeholder
-				     fills the pane, as in MailboxView. A deep link whose row isn't in the
-				     loaded window stays gated: the pane's action handlers act on the row.
-				     The owning account scopes the pane (folder menus, reply identities) —
-				     opening a cross-account thread does NOT switch the active account.
-				     set-seen passes `seen` as `silent` too: the pane only marks read silently
-				     (on open), while its explicit action is Mark as Unread — as in MailboxView. -->
-        <!-- On a phone, the threads either side of the open one too, ready for a swipe (see
-             ThreadSlot). Only the open one acts, so its handlers are the open row's. -->
         <template v-if="openRow || !threadID">
           <MailThread
             v-for="pane in threadPanes"
@@ -313,9 +271,6 @@
             @next-thread="stepOpenThread(1)"
           />
         </template>
-        <!-- The open thread's row is on its way with the list: the pane stands in outline until
-             it lands, not a blank half. Its toolbar is the thread's own, which outlines its buttons
-             while it has no thread. -->
         <div v-else-if="listState === 'loading'" class="flex h-full flex-col overflow-hidden">
           <ThreadHeader :thread="[]" :threads="[]" threads-loading />
           <MailThreadSkeleton />
@@ -331,7 +286,6 @@
       @retry="retryList"
     />
 
-    <!-- No mails -->
     <div v-else class="text-ink-gray-5 flex w-full flex-col items-center justify-center">
       <NoMails class="text-ink-gray-2 mb-2 h-16 w-16" />
       <p>{{ __('No mails in {0}.', [folderLabel]) }}</p>
@@ -388,14 +342,12 @@ import MailListToolbar from '@/apps/mail/components/MailListToolbar.vue'
 import MailThread from '@/apps/mail/components/MailThread.vue'
 import MailThreadSkeleton from '@/apps/mail/components/MailThreadSkeleton.vue'
 import CategoryCards from '@/apps/mail/components/mobile/CategoryCards.vue'
-import MobileTitleHeader from '@/apps/mail/components/mobile/MobileTitleHeader.vue'
 import PhoneListHead from '@/apps/mail/components/mobile/PhoneListHead.vue'
 import PullToRefreshIndicator from '@/apps/mail/components/PullToRefreshIndicator.vue'
 import SnoozeMenu from '@/apps/mail/components/SnoozeMenu.vue'
 import StackListItem from '@/apps/mail/components/StackListItem.vue'
 import ThreadHeader from '@/apps/mail/components/ThreadHeader.vue'
 import ThreadPane from '@/apps/mail/components/ThreadPane.vue'
-import { hidePhoneBarsOnScroll } from '@/apps/mail/composables/phoneBarsAway'
 import { byLatestMail, useCategoryCards } from '@/apps/mail/composables/useCategoryCards'
 import { listScope } from '@/apps/mail/composables/useClearList'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
@@ -429,6 +381,7 @@ import { useAccountScope } from '@/apps/mail/utils/accountScope'
 import {
   useDiscardingDrafts,
   useListReload,
+  useMobileSelection,
   useReadingPane,
   useScreenSize,
   useUndo,
@@ -465,24 +418,20 @@ import {
 import { deleteForeverOptions } from '@/apps/mail/utils/useThreadActions'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
+import { hidePhoneBarsOnScroll } from '@/platform/phone-chrome'
+import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
 import { translate as __ } from '@/platform/translation'
 
 const { isMobile } = useScreenSize()
 const { listReloadRequest, rowReloadRequest } = useListReload()
 const showReadingPane = useReadingPane()
 
-// Mail from a sender nobody has decided on yet is marked in the list, as in a single account's.
 const screener = useScreener()
 
-// The `mail-unified-mail` route carries the open thread's owning accountId and mailbox. The
-// mailbox falls through as a plain attribute — every row carries its own folder ids, which is what
-// the pane and its actions target — and this component (a fragment) cannot inherit attributes, so it
-// inherits nothing. accountId is read: it is half of the open thread's identity here (see openKey).
 defineOptions({
   inheritAttrs: false,
 })
 const { folder, accountId, threadID } = defineProps<{
-  // The folder's slug, the same in every account (see utils/unifiedFolders).
   folder: string
   accountId?: string
   threadID?: string
@@ -494,19 +443,12 @@ const store = userStore()
 
 const folderLabel = computed(() => unifiedFolderLabel(folder, store.unifiedFolders.data))
 
-// Read off the slug rather than any one account's mailbox ids, which differ from row to row.
 const isTrashFolder = computed(() => folder === 'trash')
 const isJunkFolder = computed(() => folder === 'junk')
 
-// Sent and Drafts are about who the mail is going to, so their rows name the recipients.
 const isOutgoingFolder = computed(() => folder === 'sent' || folder === 'drafts')
 
-// ── Infinite scroll ─────────────────────────────────────────────────────────────────────────────
-// The loaded list (threadRows.value) is the single source of truth; usePaginatedThreads owns everything
-// around it — the epochs, the refresh merge, the sentinel, the edge crossing. Rows are keyed by
-// account + thread_id since the same thread_id can recur across accounts in this merged view.
 const threadKey = (thread: Thread) => `${thread.account}:${thread.thread_id}`
-// The threads a row of the list stands for, by key: a stack's run, a day header's day.
 const rowKeys = (row: NavRow): string[] =>
   row.type === 'thread'
     ? [threadKey(row.thread)]
@@ -514,14 +456,6 @@ const rowKeys = (row: NavRow): string[] =>
       ? row.threads.map(threadKey)
       : (getGroupThreads(row.dateKey) ?? [])
 
-/**
- * The open thread's key, from the two route params that name it.
- *
- * A thread id is only unique within its account — they are short per-account counters, so two
- * inboxes of similar size hold the same ones — and this list spans accounts. Everything that
- * resolves or steps through threads works in key space for that reason: the row the pane is
- * showing, the cursor, the prev/next step, and the row a verdict moves on from.
- */
 const openKey = computed(() => (accountId && threadID ? `${accountId}:${threadID}` : undefined))
 const {
   listState,
@@ -540,22 +474,14 @@ const {
   query: () => threads,
   rows: () => threadRows.value,
   openThreadID: () => openKey.value,
-  // A step off the loaded edge opens the appended thread when the pane is showing, and otherwise
-  // just takes the cursor to it — onto whatever row stands for it (see rowForThread).
   onEdgeThread: (key, action) => (action === 'open' ? openThread(key) : focusOnThread(key)),
   threadKey,
-  // Deferred read — visibleThreadCount is declared below, with the rows it counts.
   fillProgress: () => visibleThreadCount.value,
-  // Deferred reads too, as in the mailbox list.
   framed: () => !!inboxTab.value || !!filter.value || filterChanged.value,
 })
-// The phone's floating bars step aside while the list scrolls down.
-hidePhoneBarsOnScroll(mailListRef)
-// Where the category cards and the filter chips move into on a phone (see PhoneListHead).
+hidePhoneBarsOnScroll(mailListRef, { showOn: useMobileSelection().isMobileSelectionActive })
 const listTop = ref<HTMLElement | null>(null)
 
-// The list's filters, their menu, and its title (see useListFilter) — all shared with the mailbox
-// list.
 const {
   filter,
   changed: filterChanged,
@@ -566,15 +492,11 @@ const {
 } = useListFilter({
   onChange: () => resetThreads(),
   starrable: () => folder !== STARRED_FOLDER && !isTrashFolder.value,
-  // The merged Inbox, when any of the accounts screens new senders.
   screenable: () =>
     folder === INBOX_FOLDER && !!store.userResource.data?.accounts?.some((a) => a.enable_screening),
   drafts: () => folder === 'drafts',
 })
 
-// The Inbox's category tabs, across every account; `inboxTab` is the open one, and undefined in any
-// other folder or when the Inbox isn't split. `inboxCategory` is what the list asks for: none in All
-// mail, the whole Inbox.
 const {
   tabs: inboxTabs,
   active: inboxTab,
@@ -583,22 +505,17 @@ const {
 } = useInboxTabs(
   () => folder === INBOX_FOLDER && 'unified',
   () => unifiedFolderRoute(folder),
-  // Another category is another list: it opens unfiltered, as another folder does.
   () => {
     reloadFilter()
     resetThreads()
   },
 )
-// What the list's menu clears (see listScope). Not offered where there is no folder to clear
-// (Starred), nothing unread to clear (Sent, Drafts), or nothing worth reading (Trash and Junk, on
-// their way out).
 const clearScope = computed(() =>
   folder === STARRED_FOLDER || isOutgoingFolder.value || isTrashFolder.value || isJunkFolder.value
     ? undefined
     : listScope(inboxCategory.value, folderLabel.value, filter.value),
 )
 
-// The engine owns loaded windows and refreshes their rows together.
 const threads = useInfiniteQuery(api.mail.unified.threads, () => ({
   folder,
   limit: PAGE_LENGTH,
@@ -606,22 +523,17 @@ const threads = useInfiniteQuery(api.mail.unified.threads, () => ({
   filter_by: filter.value,
   category: inboxCategory.value,
 }))
-// Drafts discarded but still inside their Undo window are off the list, not yet off the server.
-// Held by message id, so only a row made of those drafts goes: the conversation a reply draft
-// belongs to keeps its row in every other folder.
 const {
   isDiscarding: isDiscardingDraft,
   withoutHeldDrafts,
   holdDraft,
   releaseDraft,
 } = useDiscardingDrafts()
-// Filtered to unread mail, what is read here stays until the list changes (see useKeptRead).
 const keptRead = useKeptRead({
   filtering: () => !!filter.value?.split(',').includes('unread'),
   scope: () => [folder, filter.value, inboxTab.value],
   key: threadKey,
 })
-// Put back by an Undo before its inverse is sent, the server listing them again only after it.
 const restoredRows = useRestoredRows({
   key: threadKey,
   scope: () => [folder, filter.value, inboxTab.value],
@@ -638,58 +550,33 @@ const threadRows = computed(() =>
   ),
 )
 watch(threadRows, keptRead.keep)
-// Ask again for a list that failed to load, settling its drafts like any other read.
 const retryList = () => void refetchThreads()
 
-// After an action, and on the poll: every count the sidebar shows, the merged folders' included.
 const refreshCounts = () => void store.refreshCounts()
 
-// The row's account, by its short name: blank for the currently open account (only
-// the odd ones out get labelled), the local part otherwise, unless two accounts share one.
 const shortAccountLabel = (name?: string | null) =>
   name ? (store.accountShortNames[name] ?? name) : undefined
 
-// Filters and folder changes reset engine paging; reset the corresponding presentation state too.
 const resetThreads = () => {
-  // A reset replaces the list with a fresh first window, so any prior collapse or stack expansion no
-  // longer maps to what's shown — clear them (else a group collapsed under one filter stays collapsed
-  // and hides its threads).
   collapsedGroups.value = []
   expandedStacks.value = new Set()
-  // Ticked threads belong to the list they were ticked in; another folder or filter starts clear.
   resetSelections()
   void refetchThreads()
   refreshCounts()
 }
 
-// Refresh the loaded windows without changing the reader's selection.
 const refreshThreads = (reloadCounts = true) =>
   Promise.all([refreshList(), reloadCounts && store.refreshCounts()])
 
-// A verdict on a sender, from the pane or anywhere else, changes which rows are waiting: the
-// "Unknown sender" filter drops the ones decided.
 watch(useScreener().version, () => refreshThreads(false))
 
-// The layout's composer, announcing that it sent something (see useListReload). A refresh rather
-// than a reset, so the reader keeps their place in a list that spans every account.
 watch(listReloadRequest, () => refreshThreads())
-// A reply saved in a conversation the reader has left, when its row is here.
 watch(rowReloadRequest, (request) => {
   if (threadRows.value.some((row) => row.thread_id === request?.threadId)) refreshThreads()
 })
 
-// The pane asked for a reload (a reply was sent, a message deleted, …). The list refresh keeps
-// already-loaded rows to hold the reader's place (see usePaginatedThreads), so it never updates the
-// open row — refetch the thread directly, scoped to its owning account, and write it onto the row so
-// the pane re-derives from fresh messages. MailboxView resets its whole list instead; doing that here
-// would blank the pane for any row outside the first window (the pane only renders loaded rows).
 const reloadPaneThread = () => refreshThreads()
 
-// The rendered rows and the keyboard cursor: date groups, stacks, and the marker that walks them —
-// all shared with the mailbox list (see useListRows). Chatty senders stack here exactly as they do
-// there: buildListRows keys runs by account + day + sender, so a run never mixes accounts even in
-// this merged list. And not in the same folders: every row in Sent or Drafts is from the reader, and
-// Starred is curated by hand (see MailboxView's stackingEnabled).
 const {
   headersVisible,
   getGroupThreads,
@@ -712,8 +599,6 @@ const {
   revealThread,
 } = useListRows({
   threads: () => threadRows.value ?? [],
-  // Account-qualified, both of them: the cursor can be pointed straight at a thread, and it lands
-  // on the right account's row when two of them share a thread id.
   rowKey: threadKey,
   threadKey,
   stackingEnabled: () => !isOutgoingFolder.value && folder !== STARRED_FOLDER,
@@ -724,8 +609,6 @@ const {
   container: mailListRef,
 })
 
-// The ticked threads and the phone's selection mode, as in a single account's list (see
-// useListSelection). Ticked threads are named by key, since thread ids repeat across accounts.
 const {
   selections,
   isAllSelected,
@@ -741,8 +624,6 @@ const {
   groupKeys: (dateKey) => getGroupThreads(dateKey),
 })
 
-// A pull down from the top of the list, on a phone, refreshes it (see usePullToRefresh). Not while
-// rows are ticked, where the toolbar's refresh steps aside too.
 const pull = reactive(
   usePullToRefresh({
     scroller: () => mailListRef.value,
@@ -755,18 +636,12 @@ const selectedRows = computed(() =>
   (threadRows.value ?? []).filter((t: Thread) => selections.value.includes(threadKey(t))),
 )
 
-// ThreadHeader's prev/next arrows compare their list against the route's plain thread id, so they
-// get plain ids. Key space is for stepping and resolution — where landing on the wrong account's
-// duplicate actually shows the wrong mail; here it would only mis-grey an arrow.
 const headerThreadIDs = computed(() => (threadRows.value ?? []).map((t: Thread) => t.thread_id))
 
-// The loaded row the open thread belongs to. Every mutation reads its account/archive/trash
-// off the row, so the pane acts on the owning account without consulting the active one.
 const rowByKey = (key?: string) =>
   key ? (threadRows.value ?? []).find((t: Thread) => threadKey(t) === key) : undefined
 const openRow = computed(() => rowByKey(openKey.value))
 
-// Swipe on the open thread (mobile): left → next thread, right → previous.
 const {
   swipe: threadSwipe,
   slots: threadPanes,
@@ -786,28 +661,20 @@ const {
 const stepOpenThread = (offset: number) => {
   const next = threadByOffset(offset)
   if (next) return openThread(next)
-  // At the last loaded thread, stepping further loads the next window and opens what arrives.
   loadMoreThenOpenEdge(offset, 'open')
 }
 
-// Up/down/j/k walk the list, or the open thread when one is showing.
 const gPrefix = useGPrefix()
 
-// Thread shortcuts, acting on the open thread or — with none open — the row under the cursor.
-// Each one goes through the row handlers, which read the account and its folder ids off the row
-// itself, so a shortcut in the merged list targets the owning account like a click does.
-// Returns true when it consumed the key.
 const actionTarget = computed(() => {
   const key = openKey.value ?? focusedRowKey.value
   return (threadRows.value ?? []).find((t: Thread) => threadKey(t) === key)
 })
 const handleThreadActions = (e: KeyboardEvent, key: string) => {
-  // Ticked threads take the shortcut first, as in a single account's list.
   if (selections.value.length) return handleSelectionShortcut(e, key)
   const thread = actionTarget.value
   if (!thread) return false
 
-  // Backspace on Mac, Delete elsewhere.
   if (key === (isMac ? 'backspace' : 'delete')) {
     e.preventDefault()
     if (folder === 'drafts') confirmDelete([thread])
@@ -819,8 +686,6 @@ const handleThreadActions = (e: KeyboardEvent, key: string) => {
     handleSetSeen(thread, e.shiftKey)
     return true
   }
-  // Archive and Unarchive share a place, so E does whichever it shows, and nothing where neither
-  // has anything to do.
   const messages = thread.messages?.length ? thread.messages : [thread]
   if (key === 'e') {
     e.preventDefault()
@@ -829,7 +694,6 @@ const handleThreadActions = (e: KeyboardEvent, key: string) => {
     return true
   }
 
-  // Junk takes only mail you received; Not junk, in Junk, whatever is there.
   if (key === '!') {
     e.preventDefault()
     if (isJunkFolder.value) handleSetSpamStatus(false, thread)
@@ -843,7 +707,6 @@ const handleSelectionShortcut = (e: KeyboardEvent, key: string) => {
     [isMac ? 'backspace' : 'delete']:
       isTrashFolder.value || folder === 'drafts' ? deleteSelected : trashSelected,
     u: () => setThreadsSeen(takeSelected(), e.shiftKey),
-    // As on one thread: whichever of Archive and Unarchive the toolbar shows.
     e: () => {
       const rows = selectedRows.value
       const messagesOf = (t: Thread) => (t.messages?.length ? t.messages : [t])
@@ -858,7 +721,6 @@ const handleSelectionShortcut = (e: KeyboardEvent, key: string) => {
   return true
 }
 const handleKeyDown = (e: KeyboardEvent) => {
-  // Chrome fires a keydown with no key when it autofills a field.
   if (!e.key) return
   const key = e.key.toLowerCase()
   if ((e.metaKey || e.ctrlKey) && key === 'a' && !shouldIgnoreKeypress(e, true)) {
@@ -868,8 +730,6 @@ const handleKeyDown = (e: KeyboardEvent) => {
   }
   if (shouldIgnoreKeypress(e)) return
 
-  // Escape clears the selection, then backs out of the open thread, leaving the cursor's bar on its
-  // row (see showCursor), then lets go of the cursor, as in a single account's list.
   if (key === 'escape') {
     e.preventDefault()
     if (selections.value.length) return resetSelections()
@@ -886,7 +746,6 @@ const handleKeyDown = (e: KeyboardEvent) => {
     return activateFocusedRow()
   }
 
-  // `g g` to the top, `G` to the bottom of what is loaded.
   if (key === 'g') {
     e.preventDefault()
     const intent = gPrefix.press(e.shiftKey)
@@ -894,8 +753,6 @@ const handleKeyDown = (e: KeyboardEvent) => {
     if (intent === 'last') return goToEdge(-1)
     return
   }
-  // A letter after `g` is a mailbox jump, which MailLayout owns. Swallow it so `g j` doesn't
-  // also step the cursor — `j` is the one key in both that map and the navigation keys.
   if (gPrefix.armed.value) {
     gPrefix.disarm()
     return
@@ -912,9 +769,6 @@ const handleKeyDown = (e: KeyboardEvent) => {
     return
   }
 
-  // With no thread open the keys move the cursor without opening anything, as the mailbox list
-  // does — Enter opens what the marker is on, or folds the day. Shift ticks the run from where it
-  // began, as there (see moveCursor).
   const rows = navigableRows.value
   const next = stepFromKey(rows, focusedRowKey.value, offset)
   if (next) {
@@ -922,12 +776,9 @@ const handleKeyDown = (e: KeyboardEvent) => {
     moveCursor(from, rowKeys(next), e.shiftKey)
     return
   }
-  // Off the bottom of what is loaded: load the next window and take the cursor into it. Only from a
-  // row the cursor is actually on — a lost cursor restarts from the top instead (see stepFromKey).
   if (hasCursor(rows, focusedRowKey.value)) loadMoreThenOpenEdge(offset, 'focus')
 }
 
-// Enter opens a thread, toggles the stack, or folds the day the marker is sitting on.
 const activateFocusedRow = () => {
   const row = focusedRow.value
   if (!row) return
@@ -936,14 +787,10 @@ const activateFocusedRow = () => {
   if (!isLastGroup(row.dateKey)) toggleGroupCollapse(row.dateKey)
 }
 
-// The open thread keeps its row in view, as the mailbox list does: stepping prev/next or deep-linking
-// scrolls the merged list along, and the cursor follows so keyboard navigation resumes from it.
 watch(openKey, (key) => key && revealThread(key), {
   immediate: true,
 })
 
-// `at()` so -1 reads as the last loaded thread. With a thread open the jump opens the edge one;
-// otherwise it just moves the cursor there, mirroring the mailbox list.
 const goToEdge = (index: number) => {
   if (threadID) {
     const next = threadIDs.value.at(index)
@@ -956,39 +803,20 @@ const openThread = (key: string) => {
   if (!row) return
   return router.push({
     name: UNIFIED_THREAD_ROUTE,
-    // The row's own ids, which is what the key was made of — and what the pane, its actions and
-    // the URL all need in their plain form.
     params: { folder, accountId: row.account, threadID: row.thread_id },
     query: route.query,
   })
 }
 
-// Archive and Trash already have optimistic list removal; anything else is a plain move.
 const moveOpenThread = (mailboxId: string) => {
   const row = openRow.value
   if (row) fileThreads([row], 'move', { target: mailboxId })
 }
 
-// Keep infinite scroll alive while the rendered list is too short to scroll (see topUpIfShort). Must
-// stay below groupedRows: `watch` reads its source at setup.
 watch(groupedRows, topUpIfShort)
 
-// Per-item actions — each row carries its own account + that account's mailbox ids, so actions target
-// the correct JMAP account without touching the active-account state.
 const messageIds = (thread: Thread) => (thread.messages ?? []).map((m) => m.id)
 
-// Each invocation passes its row's account through the shared mutation queue.
-// The pane's remaining actions. Each names the row's own account rather than the active one — the
-// thread route carries accountId so the router has already switched, but passing it explicitly keeps
-// these correct if that ever stops being true. Mailbox ids come from the store, which is the row's
-// account for the same reason.
-// `account` must be captured by the caller BEFORE its optimistic update, not resolved here: the
-// removals take the row out of the list first, and openRow is derived from that list — so by the
-// time the request fires the row it names is already gone. Falling back to openRow only covers the
-// actions that leave the row in place.
-//
-// A deep-linked thread outside the loaded window has no account to act within either; refuse rather
-// than firing `account: undefined` at the server and having it fail silently.
 type PaneCommand =
   | {
       kind: 'add'
@@ -1008,7 +836,6 @@ type PaneCommand =
 function runPaneCommand(command: PaneCommand, account?: string) {
   const acting = account ?? openRow.value?.account
   if (!acting) return Promise.reject(new Error(__('Conversation is no longer in the list.')))
-  // Behind any Undo's inverse still to be sent (see afterUndoing).
   const input = { ...command.input, account: acting }
   return afterUndoing(() =>
     command.kind === 'add'
@@ -1018,7 +845,6 @@ function runPaneCommand(command: PaneCommand, account?: string) {
 }
 const messageIdsOf = (thread: Thread) => thread.messages?.flatMap(mailCopyIds) ?? [thread.id]
 
-// Marked unread from a message downwards: MailThread reports the ids, we mirror it in the list.
 const handleSyncUnseen = (ids: string[]) => {
   const thread = openRow.value
   if (!thread) return
@@ -1033,8 +859,6 @@ const handleSyncUnseen = (ids: string[]) => {
   refreshCounts()
 }
 
-// Folder membership shows as tags on the row and in the pane. Neither refetches, so both have to be
-// told — mirroring syncListMailboxMembership plus MailThread's own syncMailboxMembership.
 const syncFolderTag = (mailboxId: string, add: boolean) => {
   const mb = paneScope.mailboxes.value.data?.find((m: MailboxData) => m.id === mailboxId)
   const thread = openRow.value
@@ -1061,7 +885,6 @@ const syncFolderTag = (mailboxId: string, add: boolean) => {
 const handleAddToMailbox = (mailboxId: string) => {
   const thread = openRow.value
   if (!thread) return
-  // Not a draft, ever; and your own mail never into the Inbox or Archive (see filing.py).
   const ids = (thread.messages ?? [])
     .flatMap(mailCopies)
     .filter(
@@ -1088,8 +911,6 @@ const handleAddToMailbox = (mailboxId: string) => {
     syncFolderTag(mailboxId, false)
     throw error
   })
-  // Undo replays the exact membership rather than the inverse call: a mail that was already in
-  // the folder before an "add" must stay in it afterwards.
   const undoAction = afterLanding(forward, () => {
     syncFolderTag(mailboxId, false)
     raiseOptimisticToast(restoreMails(thread.account, snapshot), {
@@ -1129,7 +950,6 @@ const handleRemoveFromMailbox = (mailboxId: string) => {
     syncFolderTag(mailboxId, true)
     throw error
   })
-  // Undo replays the exact membership rather than the inverse call.
   const undoAction = afterLanding(forward, () => {
     syncFolderTag(mailboxId, true)
     raiseOptimisticToast(restoreMails(thread.account, snapshot), {
@@ -1149,22 +969,17 @@ const handleRemoveFromMailbox = (mailboxId: string) => {
 }
 const handleSetSpamStatus = (spam: boolean, target?: Thread) => {
   const thread = target ?? openRow.value
-  // Not junk accepts the sender, in the same request, as a single account's list does.
   if (thread)
     fileThreads([thread], spam ? 'junk' : 'not_junk', { screenAction: spam ? null : 'Accepted' })
 }
 
-// Per-message actions from a message's own menu, on the shared orchestration (see useMailRemoval).
-// Each row carries the mailbox it was listed from, which is what it is summarised and dated by.
 const { setUndoAction, retireUndoAction } = useUndo()
 const { runMailRemoval } = useMailRemoval({
   row: () => openRow.value,
   mailThreadRef: mailThread,
   onEmptied: () => closeThread(),
-  // Its last message gone, a conversation kept read on the list goes too; a failure keeps it again.
   removeRow: (_mail, thread) => {
     if (thread) keptRead.release([threadKey(thread)])
-    // Put back only on the list it left: another filter or folder since has rules of its own.
     const at = keptRead.current()
     return () => {
       if (thread) keptRead.restore([thread], at)
@@ -1175,22 +990,16 @@ const { runMailRemoval } = useMailRemoval({
   outgoing: () => isOutgoingFolder.value,
 })
 
-// The pane's folder menus are scoped to the thread's own account, so its ids have to be resolved
-// there too — the active account's list won't contain them for a thread from another account, and
-// the lookup silently failing meant no folder tag appeared until a reload.
 const paneScope = useAccountScope(() => openRow.value?.account)
 const folderName = (mailboxId: string) =>
   paneScope.mailboxes.value.data?.find((m: MailboxData) => m.id === mailboxId)?._name
 const undoMail = (mail: Mail, account: string | undefined, undoSuccess: string) => {
-  // Every copy, as filing moved them all (see fileMail).
   const snapshots = mailCopies(mail).map(mailSnapshot)
   return {
     undoReq: () => restoreMails(account!, snapshots),
     undoSuccess,
   }
 }
-// One message and its copies, by the same rules as a conversation (see fileThreads).
-// Behind any Undo's inverse still to be sent (see afterUndoing).
 const fileMail = (mail: Mail, account: string | undefined, action: Filing, target?: string) => {
   if (!account) return Promise.reject(new Error(__('Conversation is no longer in the list.')))
   const input = {
@@ -1218,7 +1027,6 @@ const handleMailSpam = (mail: Mail, spam: boolean) => {
     mail,
     () => fileMail(mail, account, spam ? 'junk' : 'not_junk'),
     spam ? __('Mail marked as Junk') : __('Mail marked as Not Junk'),
-    // Undo flips the junk status back — name the resulting state, like the forward toast does.
     undoMail(mail, account, __('Mail marked as {0}', [spam ? __('Not Junk') : __('Junk')])),
   )
 }
@@ -1236,8 +1044,6 @@ const closeThread = () =>
 const handleSetSeen = (thread: Thread, seen: boolean, silent = false) => {
   if (thread.seen === (seen ? 1 : 0)) return
 
-  // Marking the open thread unread means "come back to this later", so leave the pane — staying
-  // in it would just mark it read again. Same exit as useThreadActions does for the mailbox list.
   if (!seen && openKey.value === threadKey(thread)) closeThread()
   const applySeen = (value: 0 | 1) => {
     thread.seen = value
@@ -1252,29 +1058,20 @@ const handleSetSeen = (thread: Thread, seen: boolean, silent = false) => {
     })
     .then(refreshCounts)
     .catch((error) => {
-      applySeen(seen ? 0 : 1) // revert the optimistic update
+      applySeen(seen ? 0 : 1)
       throw error
     })
-  // The auto mark-as-read on opening a thread is silent (no toast); still roll back on failure.
   if (silent) return void request.catch(() => {})
   raiseOptimisticToast(request, {
     onClick: __('Conversation marked as {0}', [seen ? __('read') : __('unread')]),
   })
 }
 
-// Star/unstar, from a list row (which names no mails, so its own representative one) or from the
-// pane (which names the mails whose star was clicked — the whole thread from the header, one message
-// from its own star). The row's `flagged` drives the list star while the pane's stars read each
-// message, so BOTH have to be told: the pane's star stayed hollow when starring from the list, and
-// the list's star stayed hollow when starring from the pane. Only the ids actually sent to the
-// server are flipped locally, or a refetch would contradict whatever we lit up.
 const handleSetFlagged = (
   thread: Thread,
   flagged: boolean,
   ids: string[] = threadStarIds(thread, flagged),
 ) => {
-  // The row stands for its representative mail (see serialize_thread), so it takes the star only
-  // when that mail is one of the ones being starred.
   const rowChanged = ids.includes(thread.id)
   const applyRow = (value: 0 | 1) => {
     if (rowChanged) thread.flagged = value
@@ -1291,24 +1088,16 @@ const handleSetFlagged = (
       flagged,
     })
     .catch((error) => {
-      // revert the optimistic update
       applyRow(flagged ? 0 : 1)
       applyPane(!flagged)
       raiseError(error)
     })
 }
 
-// The row is already dropped optimistically by the caller, so move on the server directly. On success just
-// refresh counts (the row and its server row are both gone, so the append offset stays aligned and scroll is
-// preserved). On failure, restore the row in place via the passed closure; rethrow so the toast reports the error.
-// Acting on the open thread from the pane should leave you on the next one, not on a thread that
-// is no longer in the list. Resolved before the row is removed, so the index is still meaningful;
-// falls back to closing the pane at the end of the list. Mirrors MailboxView.
 const goToNextThreadOrClose = (moved: string | string[]) => {
   const movedKeys = new Set(Array.isArray(moved) ? moved : [moved])
   if (!openKey.value || !movedKeys.has(openKey.value)) return
   const keys = threadIDs.value
-  // Below first, then above — the same turn-around the mailbox makes at the end of the list.
   const next = neighbourAfterRemoval(
     keys,
     keys.indexOf(openKey.value),
@@ -1318,15 +1107,12 @@ const goToNextThreadOrClose = (moved: string | string[]) => {
   else closeThread()
 }
 
-// Undo restores each mail's exact mailbox set and junk flag rather than guessing an inverse: a
-// thread that sat in two folders has to come back to both, and un-junking is not the same as moving.
 const mailSnapshot = (mail: MailCopy) => ({
   id: mail.id,
   mailbox_ids: mail.mailboxes.map((m) => m.mailbox_id),
   junk: mail.junk,
 })
 const threadSnapshot = (thread: Thread) => (thread.messages ?? []).map(mailSnapshot)
-// `screenAction` takes back the sender verdict the action gave (Not junk's Accepted), with the mail.
 const restoreMails = (
   account: string,
   mails: ReturnType<typeof mailSnapshot>[],
@@ -1340,13 +1126,7 @@ const restoreMails = (
     })
     .then(refreshCounts)
 
-// Archive, Unarchive, Move, Junk, Not junk and Trash, on one thread or several, by the filing rules
-// (suite/mail/filing.py), as in a single account's list: mail you received goes where it is filed,
-// your sent mail never leaves Sent but by Trash, a draft is never filed. One request per account,
-// carrying every copy of every message; one Undo puts back exactly what each account's request moved.
 type Filing = 'archive' | 'unarchive' | 'move' | 'junk' | 'not_junk' | 'trash'
-// Whether the conversation leaves this folder's list. Sent and Starred keep it whatever is filed:
-// your sent mail stays, and so may the star.
 const leavesFolder = (action: Filing, thread: Thread, target?: string) => {
   if (action === 'trash') return !isTrashFolder.value
   if (folder === 'sent' || folder === STARRED_FOLDER) return false
@@ -1363,8 +1143,6 @@ const fileThreads = (
 ) => {
   if (!threads.length) return
   const leaves = leavesFolder(action, threads[0], target)
-  // The next thread is found on the list as it stands, the conversations still on it. Rows read in
-  // the Unread filter go back on that list on Undo, or if the action fails (see useKeptRead).
   const putBack = leaves ? leaveList(threads) : undefined
   if (action === 'trash' || action === 'junk') closeComposeWindowFor(copyIds(threads))
   const one = threads.length === 1
@@ -1388,8 +1166,6 @@ const fileThreads = (
         : __('Conversations moved to {0}', [folderOfTarget])
       : __('Conversation moved')
   }
-  // Said on the click, but for an archive from a list the rows stay on: only the answer says whether
-  // it left the Inbox or was only added to Archive.
   const done: ToastTiming<unknown[]> =
     action === 'archive' && !leaves
       ? {
@@ -1424,43 +1200,30 @@ const fileThreads = (
           leaves: leaves ? folder : null,
         })
         .then((filed) => {
-          // A list that keeps the rows reads them again for their new folders.
           if (!leaves) refreshThreads()
           return filed
         }),
     done,
-    // Rows that left come back on the Undo's click; a list that kept them reads them again.
     leaves ? { onClick: undone } : { onAnswer: undone },
     {
-      // Not junk accepted the senders; Undo puts them back as junk senders, as it puts the mail
-      // back in Junk.
       undoScreen:
         screenAction === 'Accepted' ? 'Spam' : screenAction === 'Spam' ? 'Accepted' : null,
       putBack,
     },
   )
 }
-// Snoozing, per account as filing is. Asked of what is already snoozed it only changes the time, and
-// the row stays. Undo, or a refusal, puts the mail back as filing's do; its row at the server then
-// comes due with nothing to return, and goes.
 const SNOOZED_FOLDER = 'snoozed'
 const canSnooze = computed(() => [INBOX_FOLDER, 'archive', SNOOZED_FOLDER].includes(folder))
-// Each button asks for the time in a menu of its own, and the folded More menu in a submenu; a
-// phone's selection bar has none to hang one off, so it asks in the list's sheet, as a time of the
-// reader's own is asked in its dialog, and what they asked about is held here meanwhile.
 const showSnooze = ref(false)
 const pickingSnooze = ref(false)
 const snoozing = ref<Thread[]>([])
 const snoozedUntilOf = (threads: Thread[]) =>
   (threads.length === 1 && threads[0].snoozed_until) || undefined
-// `own`: straight to a time of the reader's own, the choices already passed over.
 const askSnooze = (threads: Thread[], own = false) => {
   snoozing.value = threads
   if (own) pickingSnooze.value = true
   else showSnooze.value = true
 }
-// Takes the rows off the list, the open one's pane going on to the next, and returns how to put them
-// back: held until the Undo's inverse lands, where one is given, and read in the Unread filter.
 const leaveList = (threads: Thread[]) => {
   const at = keptRead.current()
   restoredRows.leaving(threads, threadRows.value)
@@ -1484,7 +1247,6 @@ const snoozeTo = (threads: Thread[], until: string) => {
         leaves: leaves ? folder : null,
       }),
     { onClick: snoozedMessage(threads.length, until) },
-    // Rows that left come back on the Undo's click; a list that kept them reads them again.
     leaves
       ? {
           onClick:
@@ -1522,9 +1284,6 @@ const handleArchive = (thread: Thread) => fileThreads([thread], 'archive')
 const handleUnarchive = (thread: Thread) => fileThreads([thread], 'unarchive')
 const handleTrash = (thread: Thread) => fileThreads([thread], 'trash')
 
-// Actions on several threads at once: a stack's run, or the ticked threads. They can span accounts,
-// so each runs once per account, with that account's own folder ids, and one Undo puts every
-// account's mail back as it was.
 const byAccount = (threads: Thread[]) => {
   const groups = new Map<string, Thread[]>()
   threads.forEach((t) => groups.set(t.account, [...(groups.get(t.account) ?? []), t]))
@@ -1535,17 +1294,11 @@ const perAccount = (
   request: (account: string, rows: Thread[]) => Promise<unknown>,
 ) => Promise.all(byAccount(threads).map(([account, rows]) => request(account, rows)))
 
-// The ids an action on several threads carries, and the state its Undo puts back: every copy of every
-// message (see mailCopies), so a twin in Sent goes and comes back with the rest.
 const copyIds = (threads: Thread[]) =>
   threads.flatMap((t) => t.messages?.flatMap(mailCopyIds) ?? [t.id])
 const copySnapshot = (threads: Thread[]) =>
   threads.flatMap((t) => (t.messages ?? []).flatMap(mailCopies)).map(mailSnapshot)
 
-// Runs `request` once per account, and arms an Undo that puts back exactly the accounts whose request
-// went through, as they were. The Undo waits for every account to answer (a restore that ran first
-// would be overwritten), so when one account fails the others can still be taken back: the error
-// toast offers the Undo too. The toast is timed as a single account's (see raisePerAccountToast).
 const actPerAccount = (
   threads: Thread[],
   request: (account: string, rows: Thread[]) => Promise<unknown>,
@@ -1556,19 +1309,13 @@ const actPerAccount = (
     putBack,
     restore,
   }: {
-    /** The sender verdict Undo gives, taking back the action's. */
     undoScreen?: string | null
-    /** Puts back on the list the given rows the action took off it, which the server won't list
-     * again: the action's on Undo, held until its inverse lands, or an account's whose action was
-     * refused. */
     putBack?: (rows: Thread[], inverted?: Promise<unknown>) => void
-    /** Undoes it in an account, where putting its mail back as it was would not. */
     restore?: (account: string) => Promise<unknown>
   } = {},
 ) => {
   const groups = byAccount(threads)
   const snapshots = groups.map(([account, rows]) => [account, copySnapshot(rows)] as const)
-  // Behind any Undo's inverse still to be sent (see afterUndoing).
   const settled = afterUndoing(() =>
     Promise.allSettled(groups.map(([account, rows]) => request(account, rows))),
   )
@@ -1576,8 +1323,6 @@ const actPerAccount = (
     groups.filter((_, i) => results[i].status === 'fulfilled').map(([account]) => account),
   )
   let undone = false
-  // The rows come back on the click. The mail is put back once every account has answered, and only
-  // where the action went through: a refused account's is already as it was.
   const undoAction = undoOnClick(
     landed,
     (inverted) => {
@@ -1596,7 +1341,6 @@ const actPerAccount = (
               ),
           ),
         )
-        // Rows that stayed on the list are read again for their folders; rows put back, by the hold.
         .then(() => {
           if (!putBack) return refreshThreads()
         }),
@@ -1604,8 +1348,6 @@ const actPerAccount = (
   setUndoAction(undoAction)
   void settled.then((results) => {
     refreshCounts()
-    // An account whose request was refused may have had some of its mail changed first: that is
-    // put back as it was, since its Undo is gone.
     const refused = snapshots.filter((_, i) => results[i].status === 'rejected')
     refused.forEach(([account, mails]) => void restoreMails(account, mails).catch(() => {}))
     if (!refused.length || undone) return
@@ -1630,7 +1372,7 @@ const setThreadsSeen = (threads: Thread[], seen: boolean) => {
     )
       .then(refreshCounts)
       .catch((error) => {
-        applySeen(seen ? 0 : 1) // revert the optimistic update
+        applySeen(seen ? 0 : 1)
         throw error
       }),
     { onClick: __('Conversations marked as {0}', [seen ? __('read') : __('unread')]) },
@@ -1649,7 +1391,7 @@ const setThreadsFlagged = (threads: Thread[], flagged: boolean) => {
       flagged,
     }),
   ).catch((error) => {
-    apply(flagged ? 0 : 1) // revert the optimistic update
+    apply(flagged ? 0 : 1)
     raiseError(error)
   })
 }
@@ -1657,12 +1399,10 @@ const setThreadsFlagged = (threads: Thread[], flagged: boolean) => {
 const setThreadsSpam = (threads: Thread[], spam: boolean) =>
   fileThreads(threads, spam ? 'junk' : 'not_junk', { screenAction: spam ? null : 'Accepted' })
 
-// Plurals of the single-thread messages, as the mailbox list does — it never prefixes a count.
 const archiveThreads = (threads: Thread[]) => fileThreads(threads, 'archive')
 const unarchiveThreads = (threads: Thread[]) => fileThreads(threads, 'unarchive')
 const trashThreads = (threads: Thread[]) => fileThreads(threads, 'trash')
 
-// The ticked threads, taken: an action on them clears the selection, as in a single account's list.
 const takeSelected = () => {
   const rows = selectedRows.value
   resetSelections()
@@ -1674,8 +1414,6 @@ const deleteSelected = () => confirmDelete(takeSelected())
 
 const { pinThreads, pinMails } = useThreadPin()
 
-// Back from waiting, the marks stay till the reader clears them, each row in its own account (see
-// useClearReturned).
 const { clearReturned } = useClearReturned()
 const clearAllReturned = () => clearReturned((threadRows.value ?? []).filter((row) => row.returned))
 
@@ -1722,9 +1460,6 @@ const selectActions = buildSelectActions(
   },
 )
 
-// Permanent delete, offered once the threads are already in Trash. Each row names its own account,
-// and a stack never mixes accounts, so one request covers each confirmation. Only the copies in Trash
-// go: the rest of the conversation lives on in the folders it was filed in.
 const showDelete = ref(false)
 const toDelete = ref<Thread[]>([])
 
@@ -1742,8 +1477,6 @@ const deleteOptions = computed(() =>
   }),
 )
 
-// The copies a removal takes from the folder on screen: in Trash the trashed ones, in Drafts the
-// drafts. The rest of the conversation lives on in the folders it was filed in.
 const copiesHere = (rows: Thread[]) =>
   rows.flatMap((thread) =>
     (thread.messages ?? [])
@@ -1752,14 +1485,11 @@ const copiesHere = (rows: Thread[]) =>
       .map((copy) => copy.name),
   )
 
-// Drafts are discarded with an Undo rather than a confirmation: hidden here at once, deleted once
-// the toast has passed. Nothing is sent before then, so Undo only has to show them again.
 const discardDrafts = (rows: Thread[]) => {
   const names = copiesHere(rows)
   const keys = rows.map(threadKey)
   goToNextThreadOrClose(keys)
   closeComposeWindowFor(rows.flatMap(messageIds))
-  // Only the drafts, as in a single account's list (see useThreadActions).
   const held = rows.flatMap((row) => row.messages.filter((m) => m.draft).map((m) => m.id))
   held.forEach(holdDraft)
   const show = () => held.forEach(releaseDraft)
@@ -1789,7 +1519,6 @@ const handleDelete = (rows: Thread[]) => {
   )
 }
 
-// Another folder reuses this component, so it starts over: unfiltered, from the top.
 watch(
   () => folder,
   () => {
@@ -1803,7 +1532,6 @@ const unreadCount = computed(
     store.unifiedFolders.data?.find((f: UnifiedFolder) => f.slug === folder)?.unread_threads ?? 0,
 )
 
-// The reader owns the open conversation's title, including messages fetched outside this list.
 usePageTitle(() =>
   threadID
     ? ''
@@ -1813,9 +1541,6 @@ usePageTitle(() =>
       ),
 )
 
-// Keep the merged list fresh: poll periodically and react to push events — new mail, or mail changed
-// on another device — which can arrive for any account. Either way the newest window is merged into
-// the list, preserving scroll.
 const reloadInterval = ref<ReturnType<typeof setInterval>>()
 const onNewMail = () => refreshThreads()
 onMounted(() => {
@@ -1831,7 +1556,6 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown)
 })
 
-// The categories other than Primary, the newest mail first: a phone's cards, and a desktop's tab order.
 const { cards: categoryCards, ready: categoryCardsReady } = useCategoryCards(
   () => folder === INBOX_FOLDER && 'unified',
   () => inboxTabs.value,

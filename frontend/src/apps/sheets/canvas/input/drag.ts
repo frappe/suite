@@ -1,22 +1,11 @@
-// Drags that start on a header and follow the pointer anywhere on the page:
-// resizing columns or rows, and moving columns. They listen on the document,
-// so they keep tracking when the pointer leaves the canvas.
-//
-// A press (mouse.ts) starts one; this module applies each move and finishes
-// it on release. Pixel deltas are divided by zoom, since widths and heights
-// are stored in logical px.
-
 import type { CanvasRect } from './hit-test.js'
 
-/** A column header press that may become a drag to move columns. */
 export interface ColDrag {
   fromCol: number
   count: number
   startX: number
   startY: number
-  /** Past the threshold: a real drag, not a click. */
   moved: boolean
-  /** The column the block would be dropped before. */
   insertCol: number | null
 }
 
@@ -32,22 +21,14 @@ export interface DragOptions {
 }
 
 export interface Drags {
-  /** Every listed column follows the dragged edge (Sheets / Excel). */
   startColResize(cols: number[], startX: number, startW: number): void
   startRowResize(rows: number[], startY: number, startH: number): void
-  /** Arm a column move; it starts once the pointer passes the threshold. */
   armColMove(fromCol: number, count: number, startX: number, startY: number): void
-  /** Which resize is in progress, if any. */
   resizing(): 'col' | 'row' | null
-  /** The column drag, armed or moving; null when none. */
   colDrag(): ColDrag | null
   destroy(): void
 }
 
-/**
- * The first and last column (or row) a resize applies to: the whole sheet,
- * the selected block when the dragged edge is inside it, or just the one.
- */
 export function resizeSpan(
   i: number,
   inBlock: boolean,
@@ -61,7 +42,6 @@ export function resizeSpan(
   return [i, i]
 }
 
-/** Every column (or row) a resize applies to, from first to last. */
 export function resizeTargets(...args: Parameters<typeof resizeSpan>): number[] {
   const [first, last] = resizeSpan(...args)
   return Array.from({ length: last - first + 1 }, (_, k) => first + k)

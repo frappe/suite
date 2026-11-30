@@ -12,8 +12,6 @@ export const useInteractionScrub = (properties, onBegin, options = {}) => {
 
   const begin = () => {
     if (startBounds) return
-    // the crop session owns interactionOffset; a keyboard scrub would
-    // clobber it and commit without the crop
     if (inCropMode.value) return
     onBegin?.()
     startBounds = {}

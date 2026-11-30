@@ -57,7 +57,6 @@ import { AreaSidebarFooter } from '@/platform/area-sidebar'
 import { translate as __ } from '@/platform/translation'
 
 const props = defineProps<{
-  /** Drag to move, while the page allows it: the roots and Trash take dropped items. */
   drag?: DragMove
 }>()
 const route = useRoute()
@@ -65,12 +64,10 @@ const discovered = useQuery(api.drive.roots.list, {})
 const folderId = computed(() =>
   route.name === 'files-folder' ? String(route.params.node ?? '') : '',
 )
-// The same read the folder page makes, so it costs no extra request.
 const folder = useQuery(api.drive.nodes.get, () =>
   folderId.value ? { node: folderId.value, expand: 'access,breadcrumbs' } : false,
 )
 
-/** The location whose item stays lit, also inside one of its folders. A trashed folder is reached from Trash. */
 const current = computed<FilesLocation | 'trash' | null>(() => {
   if (route.name === 'files') return 'personal'
   if (route.name === 'files-organization') return 'organization'
@@ -80,11 +77,6 @@ const current = computed<FilesLocation | 'trash' | null>(() => {
   return locationOf(folder.data, discovered.data)
 })
 
-/**
- * The marker goes to the item's link, which takes the pointer; the class lights the whole row.
- * Both keys are always there, unset without a drag: `SidebarItem` splits its attributes in a
- * computed that does not see a key added after its first render.
- */
 function dropAttrs(key: string | undefined) {
   const target = props.drag && key ? key : undefined
   return {

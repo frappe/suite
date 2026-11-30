@@ -1,8 +1,3 @@
-/**
- * Writer's downloads: the document as a Word file or as Markdown, and a
- * version as HTML. The
- * converters load on first use, so opening a document does not pay for them.
- */
 import type { Editor } from '@tiptap/core'
 
 import type { DocumentSession } from '@/apps/drive'
@@ -13,7 +8,6 @@ import type { PictureFetch } from '@/apps/writer/utils/docxexporter'
 
 type MediaFetch = DocumentSession['credentials']['fetch']
 
-/** Which part of a document a download takes. */
 export type ExportScope = 'document' | 'tab'
 
 const MEDIA_EXTENSIONS = new Map<string, string>(
@@ -30,7 +24,6 @@ const MEDIA_EXTENSIONS = new Map<string, string>(
 
 export interface MarkdownExport {
   markdown: string
-  /** The pictures the Markdown links, each at its relative path. */
   media: { path: string; blob: Blob }[]
 }
 
@@ -38,23 +31,16 @@ export function exportHTML(editor: Editor, scope: ExportScope): string {
   return scope === 'tab' ? currentTabHTML(editor) : editor.getHTML()
 }
 
-/** Saves `html` as `<name>.html`. */
 export async function downloadHTML(html: string, name: string): Promise<void> {
   const { saveAs } = await import('file-saver')
   const stem = fileStem(name)
   saveAs(new Blob([html], { type: 'text/html;charset=utf-8' }), `${stem}.html`)
 }
 
-/** A file name stem without the characters a file system refuses. */
 function fileStem(title: string): string {
   return title.replace(/[<>:"/\\|?*]/g, '').trim() || 'Document'
 }
 
-/**
- * Fetches the picture an `<img>` shows. A picture stored in Drive goes
- * through the session's credentials, so a share link's secret reaches Drive;
- * any other is fetched from its `src` as the browser would.
- */
 function pictureFetch(fetchMedia: MediaFetch): PictureFetch {
   return (image) => {
     const src = image.getAttribute('src') ?? ''
@@ -64,13 +50,7 @@ function pictureFetch(fetchMedia: MediaFetch): PictureFetch {
   }
 }
 
-/**
- * The document as Markdown. Each picture stored in Drive is fetched and saved
- * as `images/<n>.<ext>`, and the Markdown links it by that relative path. A
- * picture that cannot be fetched keeps its stored link.
- */
 export async function toMarkdown(html: string, fetchMedia: MediaFetch): Promise<MarkdownExport> {
-  // A parsed document is inert: its pictures do not start loading.
   const page = new DOMParser().parseFromString(html, 'text/html')
   const media: MarkdownExport['media'] = []
   const fetchPicture = pictureFetch(fetchMedia)
@@ -88,7 +68,6 @@ export async function toMarkdown(html: string, fetchMedia: MediaFetch): Promise<
   return { markdown: markdownOf(page.body), media }
 }
 
-/** Saves `<title>.md`, or `<title>.zip` with the Markdown and its pictures when it has any. */
 export async function downloadMarkdown(
   html: string,
   title: string,
@@ -111,11 +90,6 @@ export async function downloadMarkdown(
   saveAs(await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), `${stem}.zip`)
 }
 
-/**
- * Saves `<title>.docx`, laid out with the document's font and spacing
- * settings. Pictures stored in Drive are fetched with the session's
- * credentials, as the Markdown download does.
- */
 export async function downloadDocx(
   html: string,
   title: string,

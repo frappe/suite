@@ -44,7 +44,6 @@ describe('table pointer', () => {
 
   it('starts a new line in the cell on Enter, and the next keys go on that line', () => {
     const instance = mountEditor(table)
-    // The end of "Ann"
     instance.commands.setTextSelection(7)
     press(instance, 'Enter')
     instance.commands.insertContent('Kim')
@@ -57,7 +56,6 @@ describe('table pointer', () => {
 
   it('gives arrow keys, Tab and Escape to an open popup first', () => {
     const received: string[] = []
-    // Stands in for the @, / and : menus, which sit below TableNavigation
     const popup = Extension.create({
       name: 'popup',
       priority: 100,

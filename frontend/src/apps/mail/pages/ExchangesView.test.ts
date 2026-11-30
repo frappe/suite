@@ -7,7 +7,6 @@ import { translate } from '@/platform/translation'
 
 import ExchangesView from './ExchangesView.vue'
 
-// Each pending list request, waiting for the test to answer it with no jobs.
 const answers = vi.hoisted((): (() => void)[] => [])
 vi.hoisted(() => {
   globalThis.fetch = (input) =>
@@ -64,8 +63,6 @@ describe.each([
   ['contacts', 'No contacts exchanges found.'],
   ['calendar', 'No calendar exchanges found.'],
 ] as const)('%s exchanges list', (kind, emptyText) => {
-  // Before the list arrives the page must not claim there are none: it is busy, with no
-  // empty message. Once an empty answer lands, it says so.
   it('shows it is loading, not empty, until the list arrives', async () => {
     const element = await mount(kind)
     await vi.waitFor(() => expect(answers).toHaveLength(1))

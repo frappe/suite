@@ -7,7 +7,6 @@ import { DriveDocumentStrip as DocumentStrip } from '@/apps/drive'
 import { savedAtLabel, type RecoveryCopy } from './copies'
 import { useRecoveryCopies } from './useRecoveryCopies'
 
-/** The latest copy of this document kept on this device; older ones are listed on their own page. */
 const props = defineProps<{ node: string }>()
 defineEmits<{ view: [copy: RecoveryCopy] }>()
 

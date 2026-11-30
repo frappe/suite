@@ -62,7 +62,6 @@ const toSlideCoords = (e) => ({
   y: (e.clientY - slideBounds.top) / slideBounds.scale,
 })
 
-// ⌘ bypasses binding; a drag never binds both ends to one element
 const findBind = (e) => {
   if (e.metaKey || e.ctrlKey) return null
   const point = toSlideCoords(e)
@@ -159,7 +158,6 @@ const isLineLongEnough = (start, end) => Math.hypot(end.x - start.x, end.y - sta
 
 const isRectBigEnough = (rect) => rect.width >= MIN_SIZE && rect.height >= MIN_SIZE
 
-// a click (or a drag too small to mean anything) drops the default size centred on the cursor
 const getDefaultBounds = (point) => {
   const { width, height } = getShapeDefaults(pendingShapeType.value)
   if (isLine.value) {
@@ -168,7 +166,6 @@ const getDefaultBounds = (point) => {
   return { left: point.x - width / 2, top: point.y - height / 2, width, height }
 }
 
-// a click on a shape is not a connector; a drag between two shapes always is
 const addConnector = (start, end) => {
   const { strokeWidth } = getShapeDefaults('connector')
   const { box, connector } = routeDrawn(start, end, strokeWidth)
@@ -183,7 +180,6 @@ const presetOverrides = () => {
   return overrides
 }
 
-// the text tool places a box where the user clicks and starts editing it
 const placeText = (e) => {
   const point = toSlideCoords(e)
   pendingShapeType.value = null

@@ -1,9 +1,3 @@
-<!--
-  The settings list on a phone: one card per heading, one row per tab. The
-  Settings drill-in and the Mail and Calendar Profile pages show it, so both
-  lists stay the same. `flat` makes it one card with no headings, for a page with only its own
-  app's tabs and the account's, where a heading over each few rows says nothing.
--->
 <template>
   <section v-for="group in shown" :key="group.label" :aria-label="group.label">
     <div v-if="!flat" class="px-1 pb-1.5 text-sm text-ink-gray-5">{{ group.label }}</div>
@@ -44,7 +38,6 @@ const PROFILE_TAB = 'account.profile'
 
 const props = defineProps<{
   groups: readonly VisibleSettingsGroup[]
-  /** Tab ids to leave out, for example Profile under an identity card. */
   exclude?: readonly string[]
   flat?: boolean
 }>()
@@ -65,6 +58,5 @@ const shown = computed(() => {
   return [{ label: __('Settings'), tabs: groups.flatMap((group) => group.tabs) }]
 })
 
-// The rows' pages load while the list is idle on screen, so a row's page opens with its body.
 onMounted(() => preloadTabBodies(() => shown.value.flatMap((group) => group.tabs)))
 </script>

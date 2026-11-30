@@ -1,20 +1,6 @@
 <template>
-  <!-- Sticky rather than fixed: fixed positions against the layout viewport, which on iOS still spans
-	     the screen with the keyboard up, so the toolbar had to be chased into place with a JS-computed
-	     `bottom` — a frame behind every pan, which is what made it judder. Sticking to the bottom of the
-	     scroller needs no measuring: the scroller already ends at the keyboard. -->
   <div :class="{ 'bg-surface-base sticky bottom-0 z-20': isMobile }">
-    <!-- One line, always. Wrapping was decided on the groups' natural widths — nothing shrank
-		     first — so a container any narrower than the two of them together dropped Discard and
-		     Send onto a second row, and the docked composer's width was pinned to whatever kept that
-		     from happening. Held on one line, the editor buttons give up the space instead: their
-		     row is a scroller already. -->
     <div class="flex items-center gap-2 overflow-hidden pt-2.5" :class="{ 'pb-2.5': isMobile }">
-      <!-- Send leads and Discard stands alone at the far end, so the two are never side by side
-			     for a slip of the pointer. shrink-0 on both: whatever the line is short of comes off the
-			     scrolling button row between them, never off the two things the toolbar is for. -->
-      <!-- Split button: one pill, the word Send and the chevron that sends later, parted by a faint
-           line inside it, so it still reads as two targets rather than one menu. -->
       <div v-if="!isMobile" class="flex shrink-0 items-center">
         <Button
           variant="solid"
@@ -47,7 +33,6 @@
         />
         <div class="h-4 w-[2px] shrink-0 border-l" />
       </template>
-      <!-- Text editor buttons -->
       <div class="flex min-w-0 items-center gap-1 overflow-x-auto" :class="{ 'px-3': isMobile }">
         <EditorFixedMenu :items="menu" class="shrink-0" />
         <EmojiPicker v-if="!isMobile" @select="emit('appendEmoji', $event)">
@@ -79,7 +64,6 @@
         </ComposeAttachMenu>
       </div>
 
-      <!-- Stays until a save lands, so a refused save cannot pass for a kept draft. -->
       <Button
         v-if="saveFailed"
         variant="ghost"
@@ -119,10 +103,8 @@ import { prepareEmojiPicker } from '@/platform/emoji-picker/prepareEmojiPicker'
 const { isRecipientsEmpty, isUploading, isSending, saveFailed, remindAt } = defineProps<{
   isRecipientsEmpty: boolean
   isUploading?: boolean
-  /** A send is out: Send shows it, and the composer around this is locked. */
   isSending?: boolean
   saveFailed?: boolean
-  // When to be reminded if nobody replies, once asked for (see useComposeMail).
   remindAt?: string
 }>()
 
@@ -158,5 +140,3 @@ watch(
 )
 const menu = useEditorMenu(() => true)
 </script>
-
-<!-- todo: file upload -> discard race condition (draft saved) -->

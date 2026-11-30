@@ -14,17 +14,12 @@ type Transform = {
   }
 }
 
-/**
- * Wheel pan and pinch zoom for the slide. The slide starts at `initialScale` and
- * follows it, for example as the window resizes, until the user pans or zooms.
- */
 export const usePanAndZoom = (
   containerElement: any,
   targetElement: any,
   initialScale: MaybeRefOrGetter<number> = 1,
 ) => {
   const allowPanAndZoom = ref(true)
-  // the scale the slide rests at before any gesture; frozen by the first one
   const baseScale = ref(toValue(initialScale))
   let moved = false
 
@@ -47,7 +42,6 @@ export const usePanAndZoom = (
 
   const setOrigin = () => {
     if (!transformObj) return
-    // origin is the midpoint of the initial touch points
     origin = {
       x: transformObj.origin.x - initialX,
       y: transformObj.origin.y - initialY,
@@ -56,7 +50,6 @@ export const usePanAndZoom = (
 
   const startGesture = () => {
     moved = true
-    // the slide's untransformed corner: its offsets can change after pan and zoom were set up
     const container = containerElement.value.getBoundingClientRect()
     initialX = container.left + targetElement.value.offsetLeft
     initialY = container.top + targetElement.value.offsetTop
@@ -78,7 +71,6 @@ export const usePanAndZoom = (
     limitScale()
     limitTranslation()
     setGestureMatrix()
-    // while ending transform, apply the final transformation matrix
     initialMatrix = gestureMatrix
     applyMatrix()
     isPanningOrZooming.value = false
@@ -86,7 +78,6 @@ export const usePanAndZoom = (
 
   const limitScale = () => {
     if (!transformObj) return
-    // previous scale for transformation matrix is length of hypotenuse of x and y components
     let scale = Math.hypot(initialMatrix.a, initialMatrix.b)
     let currentScale = transformObj.scale * scale
 
@@ -102,14 +93,10 @@ export const usePanAndZoom = (
 
     let scale = Math.hypot(initialMatrix.a, initialMatrix.b)
 
-    // if target goes out of bounds from top or bottom
-    // reduce the translation on Y axis
     let ylimit = scale < 1 ? 500 * scale : 500
     if (nextY > ylimit) transformObj.translation.y = ylimit - initialMatrix.f
     else if (nextY < -ylimit) transformObj.translation.y = -ylimit - initialMatrix.f
 
-    // if target goes out of bounds from top or bottom
-    // reduce the translation on X axis
     let xlimit = scale < 1 ? 800 * scale : 800
     if (nextX > xlimit) transformObj.translation.x = xlimit - initialMatrix.e
     else if (nextX < -xlimit) transformObj.translation.x = -xlimit - initialMatrix.e
@@ -158,7 +145,6 @@ export const usePanAndZoom = (
   const handlePanAndZoom = (e: WheelEvent) => {
     e.preventDefault()
 
-    // initialize the transformObj
     if (!transformObj) {
       transformObj = {
         origin: { x: e.clientX, y: e.clientY },
@@ -174,12 +160,10 @@ export const usePanAndZoom = (
       setPanTransform(e)
     }
 
-    // incrementally update the transformObj
     updateGesture()
 
     if (wheelTimeout) window.clearTimeout(wheelTimeout)
     wheelTimeout = setTimeout(() => {
-      // apply the final transformation
       endGesture()
       transformObj = null
     }, 500)
@@ -197,7 +181,6 @@ export const usePanAndZoom = (
   const removePanAndZoom = () => {
     if (!containerElement.value) return
     if (wheelTimeout) window.clearTimeout(wheelTimeout)
-    // a gesture cut short must not carry its matrix into the next one
     transformObj = null
     isPanningOrZooming.value = false
     moved = false

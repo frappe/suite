@@ -1,4 +1,3 @@
-/** Lightweight Drive references: importing these loads no dialogs or sessions. */
 import type { TransferRef } from '@/platform/transport'
 import { coveredMutation } from '@/platform/transport/covered'
 

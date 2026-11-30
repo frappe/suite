@@ -15,22 +15,15 @@ import { userTimeZone } from '@/platform/time-zone'
 
 export interface AvailabilitySource {
   form: () => FormTimes
-  /** The account the form writes to. */
   account: () => string | undefined
-  /** The event being edited, which never conflicts with itself. */
   uid: () => string | undefined
   calendars: () => AvailabilityCalendar[] | undefined
   ownEmails: () => string[]
 }
 
-/**
- * The writer's own events in the time the event form holds. See
- * specs/calendar/002-availability.md.
- */
 export function useAvailability(source: AvailabilitySource) {
   const span = computed(() => formSpan(source.form()))
 
-  // Whole days around the time, so moving it within a day asks for nothing new.
   const ownWindow = computed(() => {
     const form = source.form()
     const account = source.account()
@@ -58,7 +51,6 @@ export function useAvailability(source: AvailabilitySource) {
   return { conflicts }
 }
 
-/** When a conflict is, on the writer's own clock: its hours, or "all day". */
 export function conflictWhen(event: BusyCandidate) {
   if (isAllDayEvent({ ...event, show_without_time: !!event.show_without_time }))
     return __('all day')

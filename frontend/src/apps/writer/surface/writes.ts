@@ -3,11 +3,9 @@ import { computed, reactive, ref, toRefs, watch, type Ref } from 'vue'
 import type { DocumentSession } from '@/apps/drive'
 
 const EDIT = 40
-/** The highest Drive role below EDIT. A refused write proves no more than this. */
 const BELOW_EDIT = 30
 const REFUSALS = new Set(['PermissionError', 'DriveForbidden', 'DriveNotFound'])
 
-/** One document write, as the editor calls it. */
 export interface DocumentWrite {
   readonly isPending: boolean
   readonly error: unknown
@@ -15,34 +13,14 @@ export interface DocumentWrite {
 }
 
 export interface WriteGate {
-  /** The session's Drive role, lowered to below EDIT once the server refuses a write. */
   readonly role: Readonly<Ref<number>>
-  /** True while this document takes writes: it is Active and the role is EDIT or more. */
   readonly writable: Readonly<Ref<boolean>>
-  /**
-   * The same document with each named write passed through the gate.
-   *
-   * While the gate is shut, a write rejects with `AbortError` and sends nothing. So a
-   * debounced autosave, the save on unmount, the automatic version and a
-   * settings change that were pending when access narrowed are cancelled.
-   */
   guard<Key extends string, D extends Record<Key, DocumentWrite>>(
     document: D,
     writes: readonly Key[],
   ): D
 }
 
-/**
- * Hold a Writer document's writes to the access Drive grants.
- *
- * Writer collaboration is peer to peer, so no server tells the editor that
- * access changed. The verdict comes from two places: the session's access
- * refresh, and a write the server refuses. A refusal is not lifted by a later
- * refresh; it holds until the document is opened again.
- *
- * `onClose` runs once each time the gate shuts; its synchronous part runs before any write the gate refuses.
- * `onOpen` runs each time it opens again.
- */
 export function createWriteGate(
   session: Pick<DocumentSession, 'state' | 'access' | 'refreshAccess'>,
   onClose: () => Promise<void> | void,
@@ -101,8 +79,7 @@ export function createWriteGate(
   ): D {
     const replaced: Partial<Record<string, DocumentWrite>> = {}
     for (const key of writes) replaced[key] = gated(document[key])
-    // SAFETY: selected keys are constrained to DocumentWrite; gated preserves
-    // that public surface and forwards run results. Vue unwraps the refs to all other D fields.
+    // SAFETY: selected keys are constrained to DocumentWrite; gated preserves that public surface and forwards run results. Vue unwraps the refs to all other D fields.
     return reactive({ ...toRefs(document), ...replaced }) as D
   }
 

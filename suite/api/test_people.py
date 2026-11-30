@@ -14,7 +14,6 @@ from frappe.utils import get_test_client
 
 from suite.api import people
 
-# Every fixture name carries this marker, so a search for it sees only them.
 MARK = "Qzpeople"
 DOMAIN = "qzp.example.com"
 CALLER = f"caller@{DOMAIN}"
@@ -173,6 +172,3 @@ class TestPeople(IntegrationTestCase):
                 response = self.get({"q": MARK}, auth=auth)
                 self.assertEqual(response.status_code, 403, response.get_data(as_text=True))
                 self.assertNotIn(ASHA, response.get_data(as_text=True))
-
-
-# Apart from the fixtures above, so neither class sees the other's people

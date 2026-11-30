@@ -1,8 +1,3 @@
-<!--
-  A file to pick, laid out as a frappe-ui field: its label, the button with the picked file's name
-  beside it, then the help line. The file is uploaded as it is picked, and a failed upload is said
-  under the field.
--->
 <template>
   <div class="space-y-1.5">
     <FormLabel :id="inputId" :label />
@@ -25,13 +20,9 @@ import { translate as __ } from '@/platform/translation'
 
 const props = defineProps<{
   label: string
-  /** The help line under the field, such as the file formats it takes. */
   description?: string
-  /** The file types the picker offers, as the `accept` of a file input. */
   accept?: string
-  /** Uploads the picked file. A rejection is said under the field. */
   upload: (file: File) => Promise<unknown>
-  /** How far the upload is, from 0 to 100. */
   progress?: number
 }>()
 
@@ -69,7 +60,6 @@ async function onPicked() {
     return
   }
 
-  // Emptied, so the same file can be picked again after a failed upload
   input.value.value = ''
   const uploadedName = fileName.value
   fileName.value = file.name
@@ -78,7 +68,6 @@ async function onPicked() {
   try {
     await props.upload(file)
   } catch (failure) {
-    // The file uploaded before this one is still the one that counts
     fileName.value = uploadedName
     error.value = reasonOf(failure)
   } finally {

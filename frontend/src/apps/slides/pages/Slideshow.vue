@@ -103,7 +103,6 @@ const clipPath = computed(() => {
 
 const getElementKey = (element) => getTransitionKey(element)
 
-// a pair shares a name across the two slides, so the browser morphs one into the other
 function morphStyle(element) {
   return {
     viewTransitionName: transitionNames.value.get(element.id),
@@ -114,7 +113,6 @@ function morphStyle(element) {
 const cursorHidden = ref(true)
 
 const slideStyles = computed(() => {
-  // scale slide to fit screen width while maintaining 16:9 aspect ratio
   const widthScale = windowWidth.value / 960
 
   const baseStyles = {
@@ -246,7 +244,6 @@ const handleFullScreenChange = () => {
   }
 }
 
-// the lock is dropped when the tab is hidden
 const handleVisibilityChange = () => {
   if (document.visibilityState === 'visible' && inSlideShowMode.value) requestWakeLock()
 }
@@ -255,7 +252,6 @@ const slideContainerStyles = computed(() => {
   return {
     clipPath: clipPath.value,
     backgroundColor: shownSlide.value?.background || '#ffffff',
-    // the slide's background fades as its own part of the morph
     viewTransitionName: 'slideshow-slide',
   }
 })
@@ -263,12 +259,9 @@ const slideContainerStyles = computed(() => {
 let active = false
 
 const initFullscreenMode = async () => {
-  // fullscreen is requested on the click that starts the slideshow, so the
-  // change event fires before this component is around to hear it
   const inFullscreen = Boolean(document.fullscreenElement) || (await requestFullscreen())
   if (!active) return exitFullscreen()
   if (!inFullscreen) {
-    // a load or a reload has no click to grant fullscreen, so the show fills the window
     inSlideShowMode.value = true
     requestWakeLock()
     return
@@ -277,22 +270,17 @@ const initFullscreenMode = async () => {
   handleFullScreenChange()
 }
 
-// a morph takes the page's clicks, which land on the root
 function clickThroughMorph(event) {
   if (event.target == document.documentElement) {
     changeSlideInSlideshow(slideIndex.value + 1)
   }
 }
 
-// the morph draws above the page, so it takes the show's clip
 watchEffect(() => document.documentElement.style.setProperty('--slideshow-clip', clipPath.value))
-// the page stays live under the morph, so the bars outside the clip keep their black
 document.documentElement.style.viewTransitionName = 'none'
 
 const takeFocus = () => root.value?.focus({ preventScroll: true })
 
-// a menu that started the show keeps focus until it closes, then hands it to its
-// trigger, which is inert under the show, so focus falls to the page
 const takeFocusBack = (event) => {
   if (!event.relatedTarget)
     setTimeout(() => document.activeElement === document.body && takeFocus())
@@ -303,7 +291,6 @@ const updateWindowSize = () => {
   windowHeight.value = window.innerHeight
 }
 
-// the title goes through the platform's page meta
 usePageTitle(pageTitle)
 usePageMeta(() => ({ icon: appPageMeta(pageTitle(), 'Slides').icon }))
 useBrowserZoomGuard()
@@ -312,7 +299,6 @@ onMounted(() => {
   active = true
   document.body.classList.add('slides-presenting')
   resetFocus()
-  // keys go to the show, not to whatever started it underneath
   takeFocus()
   document.addEventListener('focusout', takeFocusBack)
   document.documentElement.addEventListener('click', clickThroughMorph)
@@ -322,7 +308,6 @@ onMounted(() => {
   document.addEventListener('mousemove', resetCursorVisibility)
   window.addEventListener('resize', updateWindowSize)
 
-  // Initial prefetch of next slide
   setTimeout(() => {
     prefetchNextSlide()
   }, 500)
@@ -343,7 +328,6 @@ onUnmounted(() => {
   releaseWakeLock()
   releaseVideoWarmers()
 
-  // leaving by any route other than endSlideShow would strand the editor in fullscreen
   resetSlideShowState()
   exitFullscreen()
 })
@@ -353,7 +337,6 @@ watch(
   (index, previous) => {
     const from = previous && previous - 1
     playStep(from, index - 1, () => setSlideIndex(index))
-    // Prefetch next slide when current slide changes
     setTimeout(() => {
       prefetchNextSlide()
     }, 200)
@@ -361,8 +344,6 @@ watch(
   { immediate: true },
 )
 
-// any change of slide, by hand, by the timer, or by the load, restarts the wait
-// the slide the show opens on, or loads into, waits only its delay
 watch([shownSlide, inSlideShowMode], ([, presenting], [previous, wasPresenting]) => {
   if (presenting) scheduleAdvance(wasPresenting && Boolean(previous))
   else cancelAdvance()
@@ -410,7 +391,6 @@ useKeyboardShortcut([
     combo: 'Escape',
     description: 'End slideshow',
     group: 'Slideshow',
-    // in fullscreen, Esc leaves it and the change ends the show
     handler: () => {
       if (!document.fullscreenElement) {
         endSlideShow()
@@ -431,23 +411,19 @@ body.slides-presenting [data-sonner-toaster] {
   display: none;
 }
 
-/* the show covers the page, and a page still drawn under it slows the morph */
 body.slides-presenting #app {
   visibility: hidden;
 }
 
-/* has to beat the cursor elements set on themselves */
 .slideshow-hide-cursor,
 .slideshow-hide-cursor * {
   cursor: none !important;
 }
 
-/* the morph stays inside the slide, as the show clips it */
 ::view-transition {
   clip-path: var(--slideshow-clip, none);
 }
 
-/* a frame that changes shape stretches its picture with it; text keeps its proportions */
 ::view-transition-old(*.shape),
 ::view-transition-new(*.shape),
 ::view-transition-old(*.image),

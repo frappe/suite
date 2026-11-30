@@ -7,10 +7,6 @@ import { Plugin, PluginKey, type PluginSpec } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { nextTick } from 'vue'
 
-// Opening or watching a document must never write to it. Ids are assigned
-// only on the user's own edits; headings saved without one get an anchor drawn
-// at render time instead
-
 const HASH_MULTIPLIER = 31
 const ID_RADIX = 36
 
@@ -24,7 +20,6 @@ function renderedId(text: string, occurrence: number) {
   return `h-${hashText}-${occurrence}`
 }
 
-// Counts each heading text in document order, so repeated headings get ids of their own
 export function renderedIds() {
   const occurrencesByText = new Map<string, number>()
   return function nextRenderedId(text: string) {
@@ -59,8 +54,6 @@ function renderedAnchors(doc: Node) {
   return DecorationSet.create(doc, decorations)
 }
 
-// A heading is active once it passes a line a third of the way down the view,
-// so a section that fills the view is active before its heading reaches the top
 const ACTIVE_LINE = 1 / 3
 
 function viewOf(scrollParent: HTMLElement | Window) {
@@ -80,7 +73,6 @@ function viewOf(scrollParent: HTMLElement | Window) {
   }
 }
 
-// Headings in hidden tabs have no box, so they are never active
 function withActiveStates(anchors: TableOfContentData, scrollParent: HTMLElement | Window | null) {
   const view = scrollParent && viewOf(scrollParent)
   function withState(anchor: TableOfContentDataItem) {
@@ -135,7 +127,6 @@ export const HeadingAnchors = TableOfContents.extend({
     }
   },
 
-  // The stock onCreate writes ids into every heading, so its document changes are dropped
   onCreate(event) {
     const { view } = this.editor
     const originalDispatch = view.dispatch
@@ -151,8 +142,6 @@ export const HeadingAnchors = TableOfContents.extend({
       view.dispatch = originalDispatch
     }
 
-    // Opening at a tab, or changing tab, shows other headings with no scroll
-    // or edit; Vue applies it a tick later
     const remeasure = () => void nextTick(() => this.storage.scrollHandler())
     remeasure()
     view.dom.addEventListener('tab-changed', remeasure)

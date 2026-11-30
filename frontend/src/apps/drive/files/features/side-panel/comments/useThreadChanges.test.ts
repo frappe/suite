@@ -24,7 +24,6 @@ function thread(name: string, ...comments: [string, string][]) {
   })
 }
 
-// Drive answering by hand: each call waits until it is answered, in the order it was sent
 function drive(read: DocumentThread[]) {
   const sent: string[] = []
   const answers: { take(): void; refuse(reason: string): void }[] = []
@@ -55,7 +54,6 @@ function drive(read: DocumentThread[]) {
     readAt,
     refresh,
   })
-  // A read holding what Drive had when it was sent; by default, after everything so far
   function answerRead(threads: DocumentThread[], sentAt = Date.now() + 1) {
     readThreads.value = threads
     readAt.value = sentAt
@@ -107,7 +105,6 @@ describe('a change shows before Drive answers', () => {
     void actions.removeComment('c3')
 
     expect(threads.value[0].resolved).toBe(true)
-    // Deleting a thread's only comment takes the thread with it
     expect(shown(threads.value)).toEqual([['Reworded', 'Second']])
   })
 

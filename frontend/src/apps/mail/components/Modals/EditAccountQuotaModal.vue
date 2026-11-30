@@ -1,4 +1,3 @@
-<!-- Account details use the same limit review and outcome handling as Storage. -->
 <script setup lang="ts">
 import StorageLimitDialog from './StorageLimitDialog.vue'
 

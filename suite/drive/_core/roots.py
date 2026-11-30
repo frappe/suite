@@ -14,14 +14,9 @@ PERSONAL = "Personal"
 SHARED = "Shared"
 ACTIVE = "Active"
 ILLEGAL_ROOT_OPERATIONS = frozenset({"move", "copy", "trash", "restore", "purge", "version", "preview"})
-# The breakdown lists this many of a root's largest nodes. Every node still
-# counts towards its type's total.
 LARGEST_FILES = 10
-# Mimes that name no type. A browser sends one for a file it does not know,
-# such as Markdown, so the extension decides the type instead.
 GENERIC_MIMES = frozenset({"", "application/octet-stream", "binary/octet-stream"})
 
-# The storage types the usage report groups a file's bytes under, by mime.
 STORAGE_TYPES: dict[str, tuple[str, ...]] = {
     "Image": (
         "image/png",
@@ -189,8 +184,6 @@ def provision_personal_root(user: str, *, title: str = "My Drive") -> str | None
 def archive_personal_root(user: str) -> str | None:
     """Archive only root metadata during offboarding."""
     _lock_identity(PERSONAL, user)
-    # Found unlocked, then locked through its pair: the root node row before
-    # the Drive Root row, the order every tree write takes them in.
     root = active_root_for(kind=PERSONAL, user=user)
     if not root:
         return None
@@ -263,8 +256,6 @@ def usage_for(root: str, principals: Principals, *, breakdown: bool = False) -> 
     totals and is refused the breakdown with 403, the answer `require` gives
     a caller who can see the root but holds too low a role.
     """
-    # `quota` imports this module for `validate_root_pair`, so both stay
-    # function-local here, the same one-way break the purge path uses.
     from suite.drive._core.access import require
     from suite.drive._core.quota import get_storage_usage
 
@@ -519,8 +510,6 @@ def _insert_root_node(*, title: str, owner: str) -> frappe.model.document.Docume
     )
     node.flags.drive_root_lifecycle = True
     node.insert(ignore_permissions=True)
-    # Document.insert assigns the session user after construction. Root ownership is
-    # a domain value, not the identity of whichever request happened to provision it.
     frappe.db.set_value("Drive Node", node.name, "owner", owner, update_modified=False)
     node.owner = owner
     return node
@@ -589,8 +578,6 @@ def _root_shape(pair: frappe._dict) -> frappe._dict:
 def _locked_root_descendants(root: str) -> list[frappe._dict]:
     from suite.drive._core.nodes import NODE_FIELDS
 
-    # Same order as `_subtree`: shallowest path first, then id. Every Drive
-    # workflow that locks a tree walks it in this direction.
     return frappe.db.sql(
         f"""SELECT {NODE_FIELDS} FROM `tabDrive Node`
             WHERE root = %(root)s ORDER BY CHAR_LENGTH(path), name FOR UPDATE""",

@@ -36,7 +36,6 @@ function mount() {
   return root
 }
 
-/** Picks a file of this name in the field's file picker, and waits for its upload to end. */
 async function pick(root: HTMLElement, name: string) {
   const input = requireTestElement(root.querySelector('input[type="file"]'), HTMLInputElement)
   const file = new File(['mail'], name)

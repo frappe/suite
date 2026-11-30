@@ -14,12 +14,10 @@ interface Features {
   marks: string[]
 }
 
-// The server refuses a row naming anything this file does not declare at or below the row's schema
 const featuresPath = resolve(__dirname, '../../../../../suite/writer/content/schema.json')
 const featuresText = readFileSync(featuresPath, 'utf8')
 const declared = fromPartial<Features>(JSON.parse(featuresText))
 
-// The binding writes kept formatting back as the keys it was read from
 const KEPT_FORMATTING = 'keptFormatting'
 
 function editorNames() {
@@ -45,7 +43,6 @@ describe('writer collab features', () => {
 
   it('lists the names the server takes as elements and as marks', () => {
     const schema = getSchema(writerSchema())
-    // The binding makes no element for the document or for text
     const nodes = Object.keys(schema.nodes).filter((name) => name !== 'doc' && name !== 'text')
     expect(declared.nodes).toEqual(nodes.sort())
     const marks = Object.keys(schema.marks).filter((name) => name !== KEPT_FORMATTING)

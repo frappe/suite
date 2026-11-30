@@ -11,8 +11,6 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-/** Ticket 006: list and grid, default columns, server grouping. */
-
 test.describe.configure({ mode: "serial" });
 
 let api: APIRequestContext;
@@ -42,7 +40,6 @@ test("the initial presentation is list, no grouping, Name ascending", async ({ p
 	await page.goto(`/drive/f/${folder.name}`);
 
 	await expect(page.getByRole("columnheader", { name: "Name" })).toBeVisible();
-	// Owner is a default column, but a folder in My files leaves it out: every row there is the user's.
 	await expect(page.getByRole("columnheader", { name: "Owner" })).toHaveCount(0);
 	await expect(page.getByRole("columnheader", { name: "Modified" })).toBeVisible();
 	await expect(page.getByRole("columnheader", { name: "Size" })).toBeVisible();
@@ -73,7 +70,6 @@ test("the view settings menu switches between list and grid", async ({ page }) =
 	await expect(page).toHaveURL(/view=grid/);
 	await expect(page.getByRole("listitem")).toHaveCount(3);
 
-	// The panel stays open while settings change.
 	await page.getByRole("radio", { name: "List" }).click();
 	await expect(page).toHaveURL(/view=list/);
 	await expect(page.getByRole("columnheader", { name: "Name" })).toBeVisible();

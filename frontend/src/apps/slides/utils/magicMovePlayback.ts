@@ -1,17 +1,13 @@
 import { nextTick } from 'vue'
 
 export interface MagicMoveStep {
-  /** earlier slide's element id → the later slide's element it moves into */
   readonly pairs: ReadonlyMap<string, string>
-  /** each element's place in its slide's stack, by id, bottom first */
   readonly earlier: ReadonlyMap<string, number>
   readonly later: ReadonlyMap<string, number>
   readonly isReverse: boolean
   readonly moveSeconds: number
   readonly fadeSeconds: number
-  /** names each shown element's view transition, by element id */
   readonly setNames: (names: ReadonlyMap<string, string>) => void
-  /** shows the next slide and resolves once it has rendered */
   readonly update: () => Promise<void>
 }
 
@@ -22,7 +18,6 @@ interface Timing {
 
 type Role = 'move' | 'leave' | 'arrive'
 
-/** where a text's frame and its letters sit on screen */
 interface TextPlace {
   readonly frame: DOMRect
   readonly letters: DOMRect
@@ -35,17 +30,13 @@ const EARLIER_ONLY = 'mm-e-'
 const LATER_ONLY = 'mm-l-'
 const NO_NAMES: ReadonlyMap<string, string> = new Map()
 
-// the morph that owns the names; a newer one takes them over
 let running: object | null = null
 
-/** Whether this browser and viewer get the morph; otherwise each step cuts. */
 export function canMorphHere() {
   if (!('startViewTransition' in document)) {
     return false
   }
 
-  // Safari also draws the live slide under the morph, so each shape shows twice; only its
-  // engine has gesture events. Firefox cuts too, as only Chrome's morph has been checked
   if ('GestureEvent' in window || 'mozInnerScreenX' in window) {
     return false
   }
@@ -93,7 +84,6 @@ function sidesOf(step: MagicMoveStep) {
   return { beforeLayers: step.earlier, afterLayers: step.later }
 }
 
-// a group stacks as its element does on the slide it ends on, or the one it leaves
 function layersFor(
   step: MagicMoveStep,
   before: ReadonlyMap<string, string>,
@@ -112,7 +102,6 @@ function layersFor(
   return layers
 }
 
-// the browser stacks the groups in the old slide's paint order, with the new-only ones on top
 function stackStyle(layers: ReadonlyMap<string, number>) {
   const style = document.createElement('style')
   const rules = Array.from(layers, ([name, layer]) => {
@@ -134,7 +123,6 @@ function isTurned(element: HTMLElement) {
   return b != 0 || c != 0
 }
 
-// the box around a text's letters; its paragraphs span the whole frame
 function lettersOf(element: HTMLElement) {
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
   const range = document.createRange()
@@ -162,7 +150,6 @@ function union(first: DOMRect, second: DOMRect) {
   return new DOMRect(left, top, right - left, bottom - top)
 }
 
-// the shown texts that take part in the morph, by name; a turned one keeps the frame's morph
 function textPlaces() {
   const places = new Map<string, TextPlace>()
   for (const element of document.querySelectorAll<HTMLElement>('[data-index]')) {
@@ -181,7 +168,6 @@ function textPlaces() {
   return places
 }
 
-// draws a text's snapshot so its letters fill `target`, keeping their proportions
 function placed({ frame, letters }: TextPlace, target: DOMRect) {
   const scale = target.width / letters.width
   const centerX = letters.x + letters.width * HALF - frame.x
@@ -195,12 +181,9 @@ function placed({ frame, letters }: TextPlace, target: DOMRect) {
   }
 }
 
-// a text whose frame changes size or alignment would show its letters twice, so the
-// letters move instead: both snapshots slide and scale from the old letters to the new
 function moveLetters(name: string, from: TextPlace, to: TextPlace) {
   const root = document.documentElement
   const still = { transform: 'none', width: '0px', height: '0px' }
-  // held until retime gives them the move's timing
   const fill = 'both'
   root.animate([still, still], { pseudoElement: `::view-transition-group(${name})`, fill })
   const snapshots = [
@@ -213,7 +196,6 @@ function moveLetters(name: string, from: TextPlace, to: TextPlace) {
   }
 }
 
-// only a text on both sides of the move has letters to move
 function moveTexts(before: Map<string, TextPlace>, after: Map<string, TextPlace>) {
   for (const [name, from] of before) {
     const to = after.get(name)
@@ -223,7 +205,6 @@ function moveTexts(before: Map<string, TextPlace>, after: Map<string, TextPlace>
   }
 }
 
-// the slide's own group holds its background, which changes with the move
 function roleOf(name: string, step: MagicMoveStep): Role {
   if (name.startsWith(EARLIER_ONLY)) {
     return step.isReverse ? 'arrive' : 'leave'
@@ -236,18 +217,15 @@ function roleOf(name: string, step: MagicMoveStep): Role {
   return 'move'
 }
 
-// forward, the leavers fade with the move and the arrivals after it; backward plays that in reverse
 function timingsFor(step: MagicMoveStep): Record<Role, Timing> {
   const move = step.moveSeconds * MS
   const fade = step.fadeSeconds * MS
   if (step.isReverse) {
     const during = { delay: fade, duration: move }
-    // with no fade the forward cut them out, so they cut back in
     const arrive = { delay: fade, duration: fade && move }
     return { leave: { delay: 0, duration: fade }, move: during, arrive }
   }
 
-  // with no fade the unmatched come and go at once
   const arrive = { delay: fade && move, duration: fade }
   return {
     move: { delay: 0, duration: move },
@@ -271,11 +249,6 @@ function retime(step: MagicMoveStep) {
   }
 }
 
-/**
- * Morphs one slide into the next: each pair shares a view transition name, so its frame moves,
- * resizes and turns while its look cross-fades. A cut where the browser can't or the viewer asks
- * for less motion. A new step skips the running one to its end.
- */
 export async function playMagicMove(step: MagicMoveStep) {
   if (!canMorph(step)) {
     await step.update()
@@ -304,11 +277,9 @@ export async function playMagicMove(step: MagicMoveStep) {
   try {
     await transition.ready
     moveTexts(textsBefore, textsAfter)
-    // timed with the rest, as a move
     retime(step)
     await transition.finished
   } catch {
-    // a failed morph still ran its update; a skipped one gave way to the newer step
   } finally {
     stack.remove()
     if (running == token) {

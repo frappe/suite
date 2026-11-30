@@ -5,7 +5,6 @@ import { translate as __ } from '@/platform/translation'
 
 type BodyModule = { default: Component }
 
-/** Wraps a Mail tab body in the Mail injections, loaded with the body. */
 function scoped(load: () => Promise<BodyModule>, options: { socket?: boolean } = {}) {
   return async (): Promise<Component> => {
     const [{ default: Body }, { default: Scope }] = await Promise.all([
@@ -28,7 +27,6 @@ export const mailSettings = {
       id: 'mail.general',
       label: () => __('Layout'),
       icon: 'lucide-layout-panel-left',
-      // The list's layout is a computer's; a phone has one layout.
       onPhone: false,
       body: scoped(() => import('@/apps/mail/components/Settings/MailGeneralSettings.vue')),
       sections: [
@@ -152,9 +150,7 @@ export const mailSettings = {
       id: 'mail.import-export',
       label: () => __('Import and export'),
       icon: 'lucide-arrow-down-up',
-      // Moving a whole mailbox in or out is work for a computer, not a phone.
       onPhone: false,
-      // Import and export report their progress over the socket
       body: scoped(() => import('@/apps/mail/components/Settings/MailImportExportSettings.vue'), {
         socket: true,
       }),
@@ -176,7 +172,6 @@ export const mailSettings = {
       id: 'mail.advanced',
       label: () => __('Advanced'),
       icon: 'lucide-wrench',
-      // Keys, servers and scripts are set up from a computer, not a phone.
       onPhone: false,
       body: scoped(() => import('@/apps/mail/components/Settings/MailAdvancedSettings.vue')),
       sections: [

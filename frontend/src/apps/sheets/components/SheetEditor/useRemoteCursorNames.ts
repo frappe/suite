@@ -1,20 +1,10 @@
-// Which remote cursors show their person's name, the way Writer's carets do: a
-// name shows while its person moves and for three seconds after, then folds to
-// a dot, and hovering the dot brings it back.
-//
-// The grid takes its mouse input on the <canvas>, so anything over it that takes
-// pointer events is a spot of cells that can't be clicked. The dots stay inert;
-// the pointer's position decides which one is hovered.
-
 import { computed, onScopeDispose, reactive, shallowRef, watch, type Ref } from 'vue'
 
 import type { RemoteCursor } from '../../collab/presence'
 
 const NAME_SHOWN_MS = 3000
-// How far from a dot's centre the pointer counts as on it: the dot's 4px radius and 2px of slack.
 const DOT_REACH = 6
 
-/** A cursor as it's drawn; (x, y) is its top-left corner, where the dot sits, in the grid's space. */
 export interface DrawnCursor {
   user: string
   label: string | null
@@ -50,7 +40,6 @@ export function useRemoteCursorNames(
     )
   }
 
-  // Tracks every peer, not only those on this sheet, so someone arriving from another sheet is named.
   watch(
     cursors,
     (now) => {
@@ -72,7 +61,6 @@ export function useRemoteCursorNames(
 
   const pointer = shallowRef<{ x: number; y: number } | null>(null)
 
-  // Read from where the dots are now, so one that scrolls away from a still pointer folds.
   const hovered = computed(() => {
     const at = pointer.value
     if (!at) return null
@@ -83,7 +71,6 @@ export function useRemoteCursorNames(
     return dot?.user ?? null
   })
 
-  /** For the grid wrapper's mousemove: `drawn`'s coordinates are relative to it. */
   function trackPointer(event: MouseEvent) {
     if (!drawn.value.length) return
     if (!(event.currentTarget instanceof Element)) return
@@ -95,7 +82,6 @@ export function useRemoteCursorNames(
     pointer.value = null
   }
 
-  /** Whether this cursor's label is drawn as a dot. A shared label stays named while anyone on it moves. */
   function isFolded(cursor: DrawnCursor) {
     if (!cursor.label || hovered.value === cursor.user) return false
     return !cursor.labelPeers.some((peer) => named.has(peer))

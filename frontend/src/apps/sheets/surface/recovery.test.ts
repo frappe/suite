@@ -8,11 +8,9 @@ import { bytesToBase64 } from '../core/snapshot-codec'
 import { createWorkbook } from '../core/workbook'
 import { downloadRecovery, keepRecovery, readRecovery, recoveryFile } from './recovery'
 
-// Node cannot fetch the web-target WASM module. Initialize it from its bytes.
 const require = createRequire(import.meta.url)
 initSync({ module: fs.readFileSync(require.resolve('@ironcalc/wasm/wasm_bg.wasm')) })
 
-/** A workbook as `sheets_data` stores it: packed rows, 0-based. */
 const workbook = JSON.stringify({
   sheet: {
     v: 2,
@@ -111,7 +109,6 @@ describe('Sheets recovery copy', () => {
 
   it('hands the copy over once, then removes it', async () => {
     const saved: string[] = []
-    // jsdom has no object URLs.
     const url: {
       createObjectURL?: (blob: Blob) => string
       revokeObjectURL?: (href: string) => void

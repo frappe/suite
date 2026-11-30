@@ -11,8 +11,6 @@ const { isMagicMoveStep, playStep, resetSlideShowState } = await import('./slide
 
 const rect = { type: 'shape', shapeType: 'rect', left: 0, top: 0, width: 10, height: 10 }
 
-// the element as the slideshow draws it, with a video partway through; the editor's
-// canvas behind the show draws it too, still at the start
 function showVideo(id: string, currentTime: number) {
   const drawn = `<div data-index="${id}"><video></video></div>`
   document.body.innerHTML = `${drawn}<div data-slideshow>${drawn}</div>`
@@ -26,7 +24,6 @@ function showVideo(id: string, currentTime: number) {
 
 describe('a Magic Move step', () => {
   beforeEach(() => {
-    // jsdom has no CSS object
     vi.stubGlobal('CSS', { escape: (id: string) => id })
     applyReverseTransition.value = false
     slideIndex.value = 0
@@ -48,7 +45,6 @@ describe('a Magic Move step', () => {
         transitionDuration: '1',
         elements: [{ ...rect, id: 'a', type: 'video', src: 'clip.mp4' }],
       },
-      // a copy of the earlier video, so the two pair whatever file each plays
       { elements: [{ ...rect, id: 'b', refId: 'a', type: 'video', src: laterSrc }] },
     ]
     showVideo('a', 7)
@@ -80,7 +76,6 @@ describe('a Magic Move step', () => {
       slideIndex.value = 1
     })
     await vi.waitFor(() => expect(morph).toBeDefined())
-    // Escape before the browser runs the morph's update
     resetSlideShowState()
     await morph?.()
 

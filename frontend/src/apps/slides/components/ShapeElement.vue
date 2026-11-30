@@ -218,7 +218,6 @@ const textOverlayStyles = computed(() => ({
 
 const handleDoubleClick = (e) => {
   e.stopPropagation()
-  // don't enter edit mode when the gesture was a drag
   if (dragOccurred.value) return
   if (
     inSlideShowMode.value ||
@@ -259,7 +258,6 @@ const follower = computed(() =>
   props.mode == 'editor' ? followerGeometry.value[element.value?.id] : undefined,
 )
 
-// the stroke stops short of a head, but the two ends never cross
 const lineSpan = computed(() => {
   const isActiveInEditor = isActive.value && props.mode == 'editor'
   const length =
@@ -270,7 +268,6 @@ const lineSpan = computed(() => {
   return { x1: startInset, x2: length - endInset }
 })
 
-// live points while following a target or being end-dragged, stored ones otherwise
 const elbowPath = computed(() => {
   if (!isLine.value) return ''
   const isActiveInEditor = isActive.value && props.mode == 'editor'

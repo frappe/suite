@@ -32,7 +32,6 @@ function typeQQ(tab: Tab, word: string) {
     .run()
 }
 
-// Two people restructuring one block at once keep both copies of it (owner, 2026-10-14): nothing is lost
 describe('concurrent restructures of one block', () => {
   it('keeps both copies when both wrap the last block in a different list', async () => {
     const texts = await race(

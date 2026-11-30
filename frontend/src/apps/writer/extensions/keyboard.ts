@@ -4,21 +4,8 @@ import type { EditorView } from '@tiptap/pm/view'
 
 import { toggleHighlight } from '@/apps/writer/components/core-editor/formatting'
 
-/**
- * Writer's keyboard shortcuts that the stock editor lacks or drops:
- * - Enter on a code block's third empty line, or ArrowDown at its end, leaves it.
- *   frappe-ui's code block (`extensions/code-block/code-block.ts`) replaces
- *   Tiptap's code block shortcuts, so these are forked from
- *   `@tiptap/extension-code-block`.
- * - Mod-Enter checks or unchecks the selected checklist items.
- * - Mod-Shift-h highlights the selection, or removes its highlight.
- * - Mod-Enter and Mod-k read the selection the browser shows, which the editor
- *   has not caught up with when the key follows a selection change at once.
- */
 export const WriterKeyboard = Extension.create({
   name: 'writerKeyboard',
-  // Ahead of the stock keymaps, which add a code line on Enter and a line break on
-  // Mod-Enter, and of the link extension (priority 1000), which opens on Mod-k.
   priority: 1001,
 
   addKeyboardShortcuts() {
@@ -40,7 +27,6 @@ export const WriterKeyboard = Extension.create({
   },
 })
 
-/** The empty selection at the end of a code block, or `null`. */
 function codeBlockEnd(editor: Editor) {
   const { $from, empty } = editor.state.selection
   const isAtEnd = $from.parentOffset === $from.parent.content.size
@@ -75,7 +61,6 @@ function clearEmptyCodeBlock(editor: Editor): boolean {
   return editor.commands.clearNodes()
 }
 
-/** Checks every selected checklist item, or unchecks them when all are checked. */
 function toggleTaskItems(editor: Editor): boolean {
   const { doc, selection } = editor.state
   const items: number[] = []
@@ -92,7 +77,6 @@ function toggleTaskItems(editor: Editor): boolean {
   })
 }
 
-/** Brings the editor's selection in line with the browser's before a shortcut reads it. */
 export function syncSelectionFromDOM(view: EditorView): void {
   if (!(view.state.selection instanceof TextSelection)) return
   const { anchorNode, anchorOffset, focusNode, focusOffset } = document.getSelection() ?? {}

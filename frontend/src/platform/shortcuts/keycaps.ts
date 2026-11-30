@@ -4,23 +4,13 @@ import { translate as __ } from '@/platform/translation'
 
 import type { Letter } from './keySequences'
 
-/**
- * How the shortcuts dialog draws a key. On a Mac every modifier and special key
- * is the glyph printed on Apple keyboards, with modifiers in Apple's order
- * (⌃ ⌥ ⇧ ⌘). Elsewhere each one is a word, in Ctrl, Alt, Shift order. One rule
- * holds for every row, so a glyph never sits next to a word.
- */
 export interface Keycap {
-  /** What the cap shows: `⌘`, `Ctrl`, `K`. */
   label: string
-  /** What a screen reader says for it: `Command`, `Control`, `K`. */
   spoken: string
 }
 
-/** Keys pressed together. */
 export type KeyStroke = readonly Keycap[]
 
-/** Punctuation and digit key names in frappe-ui's combo grammar, as the character they type. */
 const CHARACTERS = new Map<string, string>(
   Object.entries({
     slash: '/',
@@ -38,7 +28,6 @@ const CHARACTERS = new Map<string, string>(
   }),
 )
 
-/** True on an Apple platform, where `Mod` is Command. Agrees with frappe-ui's matcher. */
 export function isMacPlatform(): boolean {
   if (typeof navigator === 'undefined') return false
   return (
@@ -47,7 +36,6 @@ export function isMacPlatform(): boolean {
   )
 }
 
-/** The caps for a frappe-ui combo such as `Mod+Shift+K`. `Shift+Slash` is drawn as `?`. */
 export function comboKeycaps(combo: KeyboardShortcutCombo, mac: boolean): KeyStroke {
   const parts = combo.split('+').map((part) => part.toLowerCase())
   const key = parts.pop() ?? ''
@@ -56,7 +44,6 @@ export function comboKeycaps(combo: KeyboardShortcutCombo, mac: boolean): KeyStr
   return [...modifierCaps(held, mac), keyCap(key, mac)]
 }
 
-/** The cap for one letter key. */
 export function letterKeycap(letter: Letter): Keycap {
   return plain(letter)
 }
@@ -70,7 +57,6 @@ function modifierCaps(held: ReadonlySet<string>, mac: boolean): Keycap[] {
     if (held.has('mod')) caps.push({ label: '⌘', spoken: __('Command') })
     return caps
   }
-  // `Mod` is Control off a Mac, so `Mod+Ctrl` is one key.
   if (held.has('mod') || held.has('ctrl')) caps.push({ label: __('Ctrl'), spoken: __('Control') })
   if (held.has('alt')) caps.push(plain(__('Alt')))
   if (held.has('shift')) caps.push(plain(__('Shift')))

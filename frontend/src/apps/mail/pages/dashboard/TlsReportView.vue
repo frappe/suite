@@ -52,7 +52,6 @@
         <TlsStatTiles :totals="report.data" />
 
         <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <!-- One row per kind of failure and receiving host, as the sender grouped them. -->
           <DashboardCard :title="__('Failures')" class="lg:col-span-2">
             <div v-if="report.data.failures.length" class="flex flex-col">
               <div
@@ -105,7 +104,6 @@
           </DashboardCard>
 
           <div class="flex flex-col gap-5">
-            <!-- The policy as the sender found it, so a stale or missing MTA-STS policy shows here. -->
             <DashboardCard :title="__('Policies applied')">
               <div v-if="report.data.policies.length" class="flex flex-col">
                 <div

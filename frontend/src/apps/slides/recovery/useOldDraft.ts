@@ -12,10 +12,6 @@ import {
   type RecoveryCopy,
 } from './copies'
 
-/**
- * A converted presentation's old drafts on this device, the newest shown until the person
- * dismisses it, then the next (Q16).
- */
 export function useOldDraft(session: DocumentSession, { isEditor }: { isEditor: () => boolean }) {
   const copy = shallowRef<RecoveryCopy | null>(null)
   const oldDraftNotice = computed(
@@ -56,7 +52,6 @@ export function useOldDraft(session: DocumentSession, { isEditor }: { isEditor: 
     }
 
     await discardCopy(kept)
-    // a newer draft another tab wrote meanwhile stays, and shows in its place
     await settleOldDraft()
   }
 

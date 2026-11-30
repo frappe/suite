@@ -6,11 +6,6 @@ import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { previewImage } from './imageCache'
 import PreviewFailed from './PreviewFailed.vue'
 
-/**
- * The preview's picture: the element the image cache keeps loaded. It fades
- * in, shows a spinner after a short wait, and offers Download when the
- * picture does not load.
- */
 const props = defineProps<{
   src: string
   alt: string
@@ -21,9 +16,7 @@ const host = useTemplateRef<HTMLElement>('host')
 const status = ref<'loading' | 'ready' | 'failed'>('loading')
 const slow = ref(false)
 const wait = useTimeoutFn(() => (slow.value = true), 300, { immediate: false })
-/** The element this preview shows, or waits for when `outgoing` is still up. */
 let shown: HTMLImageElement | null = null
-/** The loaded picture that stays up while a new address for the same file loads. */
 let outgoing: HTMLImageElement | null = null
 
 function show(src: string) {
@@ -35,7 +28,6 @@ function show(src: string) {
   image.style.transition = 'opacity 150ms ease-out'
   shown = image
   slow.value = false
-  // The cache lets go of a failed element, so a complete one has loaded.
   if (image.complete) return settle(image, 'ready')
   image.style.opacity = '0'
   image.addEventListener('load', () => settle(image, 'ready'), { once: true })
@@ -46,7 +38,6 @@ function show(src: string) {
   host.value?.append(image)
 }
 
-/** A kept element may finish after this preview moved on, so only the shown one counts. */
 function settle(image: HTMLImageElement, outcome: 'ready' | 'failed') {
   if (image !== shown) return
   wait.stop()

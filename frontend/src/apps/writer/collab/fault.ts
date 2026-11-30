@@ -7,7 +7,6 @@ import { writerSchema } from '@/apps/writer/schema'
 
 const schema = getSchema(writerSchema())
 
-// A body holding content the editor can't place, by the rule it freezes on
 export function writerFault(doc: Doc): string | null {
   const body = doc.getXmlFragment(BODY_FIELD)
   const { lost } = placeFragment(body, schema)

@@ -23,25 +23,14 @@ from suite.content import ChainBroken, checker, convert, jobs
 from suite.sheets.content import APP, CONVERTER_BUILD, EDITOR
 from suite.sheets.content.readable_copy import NEEDS_BUILD
 
-# A Drive title is a Data field, which holds this many characters
 TITLE_MAX = 140
-# The layer's refusals that pass by themselves: another push holds the spreadsheet, a compaction makes
-# room, or a restore is landing or landed under the write
 PASSING = ("busy", "compacting", "restoring", "restored")
-# Adding rows and adding a sheet pick their place from a read, so two at once would land rows on the same
-# row, or pass the sheet cap or both take one name, and setting row heights rewrites a sheet's view from a
-# read. They take turns on one lock for the site, as every write waits on its one converter anyway: one
-# waits this long for the turn, then answers busy
 TURN_LOCK = "sheets_agent_turn"
 TURN_WAIT_S = 10
 TURN_RETRY_MS = 1000
-# A values read holds the site's one converter this long at most; the typed read and writes keep the default
 VALUES_TIMEOUT_S = 10
-# A values read killed for time or ended by the child's memory cap fails the same way at the same rev, so
-# it is refused there without the converter for this long
 TOO_HEAVY_S = 3600
 TOO_HEAVY_KEY = "sheets_agent_too_heavy:{node}"
-# What agent.ts refuses, by its reason; `sheet` and `cell` name where
 REASONS = {
     "no_sheets": "sheets must list at least one sheet",
     "too_many_sheets": "A spreadsheet holds at most 200 sheets",
@@ -103,16 +92,13 @@ class Logged:
 def create(parent: str, title: str, sheets: object) -> tuple[str, int]:
     """Create a spreadsheet in the folder `parent` holding `sheets`, and answer its node and rev."""
     if not title.strip():
-        # Drive refuses it in these words too, but only after the converter's turn
         raise frappe.ValidationError(_("A Drive file title is required"))
 
     if len(title) > TITLE_MAX:
         raise frappe.ValidationError(_("title must be {0} characters or fewer").format(TITLE_MAX))
 
-    # Before the converter runs, so a user who can't add here takes none of its turn
     drive.check(parent, drive.UPLOAD)
     write = {"kind": "sheets", "sheets": sheets}
-    # On an empty doc first: the write's session commits the new node, so a refused one would stay
     answered({"write": write})
     node = drive.create_document(parent, title, content_doctype=EDITOR.doctype)
     return node, push(node, write)
@@ -144,7 +130,6 @@ def set_row_heights(node: str, sheet: str, start: object, heights: object) -> in
     """Size the rows of `sheet` from row `start` to `heights`, as a tab's drag does, and answer the rev."""
     writable(node)
     try:
-        # NaN or Infinity is a wrong height, which the converter can't be sent
         json.dumps(heights, allow_nan=False)
     except ValueError:
         raise SheetsRefused(_(REASONS["height"]).format(sheet=sheet)) from None
@@ -155,7 +140,6 @@ def set_row_heights(node: str, sheet: str, start: object, heights: object) -> in
 def in_turn(node: str, write: dict) -> int:
     """Push `write` while no other write that picks its place from a read runs, and answer its rev."""
     try:
-        # Around the whole write: its read starts a new snapshot, so it sees what the last one pushed
         with filelock(TURN_LOCK, timeout=TURN_WAIT_S):
             return push(node, write)
     except LockTimeoutError:
@@ -186,7 +170,6 @@ def values(node: str) -> dict:
         if not isinstance(failed.__cause__, subprocess.TimeoutExpired | subprocess.CalledProcessError):
             raise no_answer() from None
 
-        # Only the refusal is kept: a write moves the head, and the next read tries again
         frappe.cache.set_value(too_heavy, logged.head, expires_in_sec=TOO_HEAVY_S)
         raise SheetsRefused(_(REASONS["too_heavy"])) from None
 
@@ -213,7 +196,6 @@ def logged_parts(node: str) -> Logged:
     try:
         snapshot = log and content.read(APP, log.id)
     except ChainBroken:
-        # A push or a compaction landed between the read's queries, twice; the next read finds the rows whole
         raise WriteBusy(_("The spreadsheet changed during the read. Try again.")) from None
 
     if not snapshot:
@@ -228,7 +210,6 @@ def answered(header: dict, checkpoint: bytes | None = None, rows: Sequence[bytes
     try:
         return asked(header, checkpoint, rows)
     except checker.CheckerFailed:
-        # Busy, out of time or crashed: the spreadsheet is not at fault, so the same call works later
         raise no_answer() from None
 
 
@@ -242,7 +223,6 @@ def asked(
 ) -> dict:
     """Answer the converter child's reply to `header` on a doc's parts; its failure stays CheckerFailed."""
     try:
-        # The child's JSON.parse takes no NaN or Infinity, and a refusal names a bad value better than a crash
         json.dumps(header, allow_nan=False)
     except ValueError:
         raise SheetsRefused(_(REASONS["value"])) from None
@@ -266,7 +246,6 @@ def push(node: str, write: dict) -> int:
     try:
         return content.write(APP, node, writing(write))
     except Unchanged:
-        # A write sent again after a lost answer lands as nothing, and answers where the spreadsheet is
         log = content.find(APP, node)
         if not log:
             raise drive.DriveNotFound(_("That spreadsheet was not found")) from None
@@ -275,7 +254,6 @@ def push(node: str, write: dict) -> int:
     except content.Refusal as refusal:
         reason = refusal.body["collab"]
         if reason == "not_found":
-            # The spreadsheet went away after the access check
             raise drive.DriveNotFound(_("That spreadsheet was not found")) from None
 
         if reason == "paused" and refusal.body.get("reason") == "restoring":
@@ -294,7 +272,6 @@ def writing(write: dict) -> Callable[[pycrdt.Doc], None]:
     """Answer the change that applies the child's update for `write` to the doc as it stands."""
 
     def change(state: pycrdt.Doc) -> None:
-        # The child makes the update on the write's session, so it lands as that session's own
         update = answered({"write": write, "client": state.client_id}, state.get_update())["update"]
         if update is None:
             raise Unchanged

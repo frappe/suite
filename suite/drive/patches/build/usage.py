@@ -21,7 +21,6 @@ from suite.drive.patches.build.ports import ACTIVE
 from suite.drive.patches.build.root_pairs import ARCHIVED
 from suite.drive.patches.build.state import UsageConversion, UsageMismatch
 
-# §7.7 recomputes "every Active and Archived root". There is no third state.
 CHARGED_STATES = (ACTIVE, ARCHIVED)
 
 CHARGED_TABLES = ("nodes", "versions", "reserved")
@@ -39,9 +38,6 @@ def recompute_usage(env, *, batch_size: int = BUILD_BATCH_SIZE) -> UsageConversi
     result.begin_run()
     env.state.put_usage(result)
 
-    # Taken once, before the first write. Nothing this step writes appears in
-    # these sums - `used_bytes` is not one of the charged tables - so one
-    # pass is both cheaper and a fair comparison for every root.
     grouped = ledger.grouped_totals()
     charged = set(grouped)
 

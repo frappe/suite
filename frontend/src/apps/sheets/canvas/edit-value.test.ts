@@ -1,9 +1,3 @@
-// What the in-cell editor opens with when editing an existing cell.
-//
-// A formula cell displays its result but must open with its formula, as in
-// Google Sheets and Excel. Seeding the editor with the display value meant
-// double-click / F2 / Enter followed by a click away committed the result
-// over the formula.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createGrid } from './index.js'

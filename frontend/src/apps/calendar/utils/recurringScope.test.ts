@@ -2,8 +2,6 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { isFirstOccurrence, scopeOptions } from './recurringScope'
 
-// The app's translation helper is a global installed at boot; the labels are not what is
-// under test here, only which of them the list offers.
 beforeAll(() => {
   window.__ = (text: string) => text
 })
@@ -44,8 +42,6 @@ describe('scopeOptions', () => {
   })
 
   it('drops "this and following" at the head of a series', () => {
-    // There it reaches exactly what "all events" reaches, and a list does not ask the same
-    // question twice.
     expect(values(scopeOptions({ isFirst: true }))).toEqual(['instance', 'series'])
   })
 
@@ -59,7 +55,6 @@ describe('scopeOptions', () => {
   })
 
   it('leaves out an unavailable answer that is also redundant', () => {
-    // Greying out a row that would say the same thing as the one below it helps no one.
     expect(values(scopeOptions({ unavailable: ['following'], isFirst: true }))).toEqual([
       'instance',
       'series',

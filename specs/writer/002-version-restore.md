@@ -21,6 +21,10 @@ How a version restore behaves when other people have the document open. Findings
 - The restorer stays on the block they were reading in the preview (or in the editor, when no preview was open).
 - Other editors keep their place. Blocks the restore keeps stay in the page, so the browser keeps the scroll.
 
+## How restore preserves document identity
+
+Writer validates the restore on a copy of the current Yjs document before applying it in one transaction. For a version from the same document lineage, blocks and characters shared by the current and saved versions keep their Yjs identities. That lets threads and carets keep their anchors. Earlier HTML versions and versions from a different lineage are matched by content.
+
 ## Who a version names
 
 - An automatic version names the person who made most of the changes it holds, the latest on a tie. When no change names a person, it names the document's owner. It never names whoever's save or sweep happened to take it, such as Administrator.

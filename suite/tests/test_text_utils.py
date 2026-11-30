@@ -50,14 +50,12 @@ class TokensSurvive(unittest.TestCase):
 
 class ConvertHtmlToText(unittest.TestCase):
     def test_blocks_are_separated(self):
-        # The separator get_text is given, which is what makes the removed rule unnecessary.
         self.assertEqual(convert_html_to_text("<p>Hello.</p><p>World</p>"), "Hello. World")
 
     def test_adjacent_inline_nodes_are_separated(self):
         self.assertEqual(convert_html_to_text("<p><b>Bold.</b>Next</p>"), "Bold. Next")
 
     def test_anchor_text_is_kept_without_its_url(self):
-        # A preview wants the words, not the destination.
         html = '<p>Read <a href="https://example.com/spec">the spec</a>.</p>'
         self.assertEqual(convert_html_to_text(html), "Read the spec .")
 

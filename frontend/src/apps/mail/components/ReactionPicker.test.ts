@@ -17,7 +17,6 @@ vi.mock('frappe-ui', () => ({
     },
   }),
 }))
-// Stands in for the popover: the palette, there to be seen or not.
 vi.mock('@/platform/emoji-picker/EmojiPicker.vue', () => ({
   default: defineComponent({
     setup() {

@@ -96,15 +96,6 @@ const extensions = writerSchema()
 const schema = getSchema(extensions)
 const LINK_ATTRIBUTES = new Set(['href', 'target', 'rel'])
 
-/**
- * What the conversion couldn't carry over: Drive's table of contents, rebuilt from the headings, a
- * part holding nothing, a change Yjs held back, the words of an old comment's copy away from its
- * anchor, the place of an old comment whose words are gone, a Yjs body holding nothing, read past
- * for the HTML, a property or attribute on the noise list, the count of table cell spans set
- * to the span a browser drew, an old annotations list no screen draws, its threads kept by their
- * comment marks, the count of links with an empty address, their words kept, or the count of
- * table cell heights.
- */
 export type Dropped =
   | { kind: 'toc-hint' }
   | { kind: 'empty'; name: string }
@@ -118,7 +109,6 @@ export type Dropped =
   | { kind: 'empty-link'; count: number }
   | { kind: 'cell-height'; count: number }
 
-/** A thread Drive kept only in its 2023 comment marks, under a key its far copies name */
 export interface OldThread {
   key: string
   anchor: string
@@ -153,7 +143,6 @@ function nameOf(type: AbstractType<unknown>) {
   return 'text'
 }
 
-// What a held-back change adds besides text: a part, a mark or an embed
 function pendingPart(struct: AbstractStruct) {
   if (!(struct instanceof Item)) {
     return []
@@ -164,7 +153,6 @@ function pendingPart(struct: AbstractStruct) {
     return [nameOf(content.type)]
   }
 
-  // A mark's end is stored as the same key set to null
   if (content instanceof ContentFormat && content.value !== null) {
     return [`format ${content.key}`]
   }
@@ -183,7 +171,6 @@ function pendingPart(struct: AbstractStruct) {
   return ['other']
 }
 
-// Changes Yjs keeps waiting, in its V2 encoding, for earlier ones that were never stored
 function pendingDrop(doc: Doc): Dropped[] {
   const pending = doc.store.pendingStructs
   if (!pending) {
@@ -200,7 +187,6 @@ function pendingDrop(doc: Doc): Dropped[] {
   return [{ kind: 'pending', text, parts }]
 }
 
-// A lost part holds content when it, or anything in it, is text, an atom or a stored attribute
 function holdsContent(part: AbstractType<unknown>) {
   if (isContent(part)) {
     return true
@@ -221,7 +207,6 @@ function droppedPart(part: AbstractType<unknown>): Dropped {
   return { kind: 'empty', name: nameOf(part) }
 }
 
-// The id each heading's anchor already has when drawn, so links to it keep working
 function withHeadingIds(node: PMNode) {
   const nextRenderedId = renderedIds()
   const transform = new Transform(node)
@@ -235,7 +220,6 @@ function withHeadingIds(node: PMNode) {
   return transform.doc
 }
 
-// Where each image and video points, in order
 function mediaSources(body: XmlFragment) {
   const media = [
     ...body.createTreeWalker((type) => type instanceof XmlElement && MEDIA.has(type.nodeName)),
@@ -251,7 +235,6 @@ function elementsOf(body: XmlFragment) {
   )
 }
 
-// Drive stored its indent and heading line height at defaults it never drew
 function dropDriveDefaults(body: XmlFragment) {
   for (const element of elementsOf(body)) {
     const indent: unknown = element.getAttribute('indent')
@@ -266,7 +249,6 @@ function dropDriveDefaults(body: XmlFragment) {
   }
 }
 
-// An old mark holding no attributes may be stored as true, which the editor reads as that mark
 function readTrueRuns(text: XmlText) {
   let at = 0
   interface FormattingRun {
@@ -303,7 +285,6 @@ function readTrueMarks(body: XmlFragment) {
   }
 }
 
-// Drive stored an indent only as a whole number of pixels
 function hasWholeIndents(body: XmlFragment) {
   return elementsOf(body).every((element) => {
     const indent: unknown = element.getAttribute('indent')
@@ -311,7 +292,6 @@ function hasWholeIndents(body: XmlFragment) {
   })
 }
 
-// frappe-ui left its upload id on uploaded media, which opens the caption field where it's drawn
 function dropUploadIds(body: XmlFragment): Dropped[] {
   const marked = [
     ...body.createTreeWalker(
@@ -332,7 +312,6 @@ function dropUploadIds(body: XmlFragment): Dropped[] {
   return [{ kind: 'noise', name: 'uploadId' }]
 }
 
-// Drive's mention stored its author and kind, which it never drew; its words stay
 const UNDRAWN_MENTION_KEYS = ['author', 'type']
 
 function dropMentionData(body: XmlFragment): Dropped[] {
@@ -357,7 +336,6 @@ function isDeclaredAtomKey(name: string, key: string) {
   return Object.hasOwn(declared, key) || key.replace(OVERLAP_SUFFIX, '') in schema.marks
 }
 
-// A key on an atom naming neither its attribute nor a mark would be carried along and never drawn
 function hasDeclaredAtomKeys(body: XmlFragment) {
   return elementsOf(body)
     .filter(({ nodeName }) => isAtomName(nodeName))
@@ -368,7 +346,6 @@ function hasDeclaredAtomKeys(body: XmlFragment) {
     )
 }
 
-// The old editor showed old media's alignment over its float, so a float beside one goes
 function droppedFloats(body: XmlFragment): Dropped[] {
   if (!isFloatDropped(body)) {
     return []
@@ -393,17 +370,6 @@ function droppedAnnotations(ids: string[] | null): Dropped[] {
   return [{ kind: 'old-annotations', ids }]
 }
 
-// The check compares the old body with the fresh one as Yjs holds both. Between them: an old frame
-// of a video on the site, read as that video; convertOldMedia, checked on its own by where the media points and by old media holding only what
-// the old editor wrote; a float beside an alignment, dropped (recorded); Drive's defaults, dropped;
-// a mark stored as true where the mark holds no attributes, read as that mark; frappe-ui's upload
-// id on media, dropped (recorded); Drive's mention author and type, dropped (recorded); an atom key
-// Writer doesn't declare, or the check fails; old colours, read as palette names, or the check
-// fails; a font family ending in a ';', read before it; cell styles, read as pasted HTML is, or the
-// check fails; the parts the build set aside holding nothing, hidden or lost (recorded), and
-// Drive's table of contents holding only its hint, left out of the source, so a lost part with
-// content fails; and the extras the result may hold, being the filler the build adds, declared
-// defaults and heading ids
 function fromYjs(old: Doc) {
   const body = old.getXmlFragment(BODY_FIELD)
   const threads = markOldThreads(body, schema)
@@ -461,8 +427,6 @@ function fromYjs(old: Doc) {
   }
 }
 
-// The units each listed comment covers in the old body, read before anything rewrites it, then
-// placed on the same units of the fresh body; a mark wins over its listing
 function placeRanges(old: Doc, comments: ListedComment[]) {
   const body = old.getXmlFragment(BODY_FIELD)
   const marked = markedIds(body, schema)
@@ -497,8 +461,6 @@ function atomNameOf(element: Element) {
   return found?.name
 }
 
-// Whether a parent still sets a colour, which the editor would draw on Drive's ink inside it;
-// parents are stripped first, and inherit sets none
 function hasColouredAncestor(element: HTMLElement) {
   let parent = element.parentElement
   while (parent) {
@@ -513,15 +475,10 @@ function hasColouredAncestor(element: HTMLElement) {
   return false
 }
 
-// The id and look Drive wrote on every page break, which the editor draws by its data attribute
 const DRIVE_PAGE_BREAK_ID = 'page-break-div'
 const DRIVE_PAGE_BREAK_STYLE =
   'page-break-after: always; border: 2px dashed lightgray; margin: 25px 0px;'
 
-// Drive stored its indent and start alignment on paragraphs and headings, its heading line height
-// and its ink on default text, all at their defaults; a highlight also kept its colour in data-color, which the
-// editor reads from the style, so it goes only when it's the same colour; a video repeated its src
-// in a source; and a page break held Drive's id and look, which go only when written exactly so
 function dropDriveHtmlDefaults(body: HTMLElement) {
   for (const block of body.querySelectorAll<HTMLElement>('p, h1, h2, h3, h4, h5, h6')) {
     if (block.style.getPropertyValue('margin-left') === '0px') {
@@ -569,13 +526,9 @@ function dropDriveHtmlDefaults(body: HTMLElement) {
   }
 }
 
-// The old editor's resizable media, whose kind agrees with its tag and whose layout is under its own names
 const UNNAMED = ':not([data-align]):not([data-float])'
 const OLD_MEDIA = `img[media-type="img"]${UNNAMED}, video[media-type="video"]${UNNAMED}`
 
-// Old resizable media laid out as the old editor showed it, under the names the editor reads; its
-// kind goes, since the tag says it, so a disagreeing kind, a layout under both names or a layout
-// the old editor never wrote fails the check
 function mapOldMedia(body: HTMLElement) {
   const olds = [...body.querySelectorAll(OLD_MEDIA)].filter((old) =>
     isOldLayout(old.getAttribute('dataalign'), old.getAttribute('datafloat')),
@@ -595,7 +548,6 @@ function mapOldMedia(body: HTMLElement) {
   return olds.length > 0
 }
 
-// The old editor showed old media's alignment over its float, so a float beside one goes
 function droppedHtmlFloats(body: HTMLElement) {
   const olds = [...body.querySelectorAll(OLD_MEDIA)]
   if (!olds.some((old) => old.hasAttribute('dataalign') && old.hasAttribute('datafloat'))) {
@@ -605,11 +557,6 @@ function droppedHtmlFloats(body: HTMLElement) {
   return ['datafloat']
 }
 
-// The HTML the editor reads, its old media mapped and its colours and empty fonts read in place as
-// on the Yjs path; written back from the parse only when that, moving a span's background or the
-// caller changed it. Text goes first, so a mark whose text colour is see-through can unwrap
-// A link with an empty address goes nowhere the editor can hold, so it unwraps to its words; one
-// holding anything more than a link does is left to fail the check
 function dropEmptyLinks(body: HTMLElement) {
   const links = [...body.querySelectorAll('a[href=""]')].filter((link) =>
     [...link.attributes].every(({ name }) => LINK_ATTRIBUTES.has(name)),
@@ -635,8 +582,6 @@ function readableHtml(body: HTMLElement, html: string, isRewritten: boolean) {
   return readable.innerHTML
 }
 
-// frappe-ui wrote its upload marks on media but forced them to null when reading HTML, so no
-// reader drew them
 const UPLOAD_MARKS = ['uploadid', 'error']
 
 function dropUploadMarks(body: HTMLElement) {
@@ -651,8 +596,6 @@ function dropUploadMarks(body: HTMLElement) {
   return names
 }
 
-// Old Drive's mention wrote whom it named, a user or a group, over its data-type, which the editor
-// reads as mention (b5aa37a1 MentionExtension.ts:199-208, Document.vue:205/211)
 const DRIVE_MENTION_TYPES = ['User', 'User Group']
 
 function readOldMentions(body: HTMLElement) {
@@ -670,7 +613,6 @@ function readOldMentions(body: HTMLElement) {
   return ['type']
 }
 
-// Drive's mention held its author, which it never drew; its words stay
 function dropMentionAuthors(body: HTMLElement) {
   const mentions = [...body.querySelectorAll('[data-author]')].filter(
     (element) => atomNameOf(element) === 'mention',
@@ -686,33 +628,22 @@ function dropMentionAuthors(body: HTMLElement) {
   return ['author']
 }
 
-// The class sets old Drive's editor wrote on its nodes and never read back, each whole set by its
-// commit and line in DocEditor/TextEditor.vue
 const DRIVE_CLASSES = new Map<string, string[]>(
   Object.entries({
-    // listItem 81496fa39:313, taskItem d495bcef8:342
     li: ['prose-list-item', 'my-task-item'],
-    // paragraph 8b59604c7:450, 44ba54162^:450, d3dbf0f92:449
     p: ['legacy', 'not-prose', 'legacy-p'],
-    // heading not-prose on levels 1 to 3 d081e381d:310 and 1 to 4 637c3281d:316, not-prose leading-7
-    // on levels 1 to 4 802065431:351, legacy on levels 1 to 5 8b59604c7:456
     ...Object.fromEntries(
       ['h1', 'h2', 'h3', 'h4'].map((tag) => [tag, ['not-prose', 'not-prose leading-7', 'legacy']]),
     ),
     h5: ['legacy'],
-    // bulletList d081e381d:327, orderedList d081e381d:334, taskList d495bcef8:337
     ul: ['not-prose'],
     ol: ['not-prose'],
-    // blockquote f5936ffea:408
     blockquote: ['prose-quoteless text-black border-l-2 pl-2 border-gray-400 text-[0.9em]'],
-    // codeBlock c52d39e28:393, f5936ffea:402
     pre: [
       'not-prose my-5 px-4 py-2 text-[0.9em] font-mono text-black bg-gray-50 rounded border border-gray-300 overflow-x-auto',
       'not-prose my-5 px-4 pt-4 pb-2 text-[0.9em] font-mono text-black bg-gray-50 rounded border border-gray-300 overflow-x-scroll',
     ],
-    // code f5936ffea:414
     code: ['not-prose px-px font-mono bg-gray-50 text-[0.85em] rounded-sm border border-gray-300'],
-    // annotation e88592e0:517
     span: ['cursor-pointer annotation'],
   }),
 )
@@ -737,7 +668,6 @@ function dropDriveClasses(body: HTMLElement) {
   return ['class']
 }
 
-// The ids of the comment marks in HTML, read before the 2023 marks take their keys
 function markedHtmlIds(body: HTMLElement) {
   const ids = [...body.querySelectorAll('[data-comment-id]')].map((element) =>
     element.getAttribute('data-comment-id')!,
@@ -745,8 +675,6 @@ function markedHtmlIds(body: HTMLElement) {
   return new Set(ids.filter((id) => id.trim()))
 }
 
-// Drive's 2023 comment marks in HTML, read as comments under their thread's key; null when one
-// can't be read or also holds a thread id
 function markHtmlThreads(body: HTMLElement) {
   const spans = [...body.querySelectorAll('span[data-comment]')]
   const texts = spans.map((span) => span.getAttribute('data-comment')!)
@@ -763,7 +691,6 @@ function markHtmlThreads(body: HTMLElement) {
   return threads
 }
 
-// The pictures of the people who wrote Drive's 2023 comments, which the names stand for
 function droppedImages(threads: ReturnType<typeof readOldThreads>): Dropped[] {
   if (!threads?.hasImages) {
     return []
@@ -772,13 +699,11 @@ function droppedImages(threads: ReturnType<typeof readOldThreads>): Dropped[] {
   return [{ kind: 'noise', name: 'userImage' }]
 }
 
-// The fresh body as the editor draws it
 function drawn(fresh: XmlFragment) {
   const { content } = yXmlFragmentToProseMirrorRootNode(fresh, schema)
   return DOMSerializer.fromSchema(schema).serializeFragment(content)
 }
 
-// A noise attribute is dropped when a value the old HTML holds isn't drawn
 function valuesOf(root: ParentNode, name: string) {
   return [...root.querySelectorAll(`[${name}]`)].map((element) => element.getAttribute(name))
 }
@@ -790,12 +715,6 @@ function droppedNoise(source: ParentNode, result: ParentNode) {
   })
 }
 
-// The check compares the old HTML, its old media mapped, its colours and fonts read and a
-// float beside an alignment dropped (recorded), Drive's old mention type read (recorded),
-// frappe-ui's upload marks, Drive's mention author and its class sets dropped (recorded) and
-// Drive's defaults dropped, with the fresh body as the editor draws it; every property the raw
-// style text names must survive the parse, bar the noise list, and the whitespace the parser
-// folds isn't compared
 function fromHtml(html: string) {
   const { body } = new DOMParser().parseFromString(html, 'text/html')
   const marked = markedHtmlIds(body)
@@ -805,7 +724,6 @@ function fromHtml(html: string) {
   const mentionTypes = readOldMentions(body)
   const repairedSpans = repairHtmlCellSpans(body)
   const emptyLinks = dropEmptyLinks(body)
-  // Before the defaults go, since dropping one rewrites the style text from the parse
   const raw = rawStyles(body)
   const floats = droppedHtmlFloats(body)
   const cells = readHtmlCellStyles(body)
@@ -855,8 +773,6 @@ function fromHtml(html: string) {
   }
 }
 
-// The HTML read in place of a Yjs body holding nothing; the Yjs document's threads still refuse it
-// and its held-back changes are still recorded
 function fromHtmlOverYjs(old: Doc, html: string) {
   const parsed = fromHtml(html)
   return {
@@ -873,7 +789,6 @@ function isNotComment([key]: [string, unknown]) {
   return key !== 'comment'
 }
 
-// What a body holds apart from its old comment marks
 function withoutComments({ characters, elements }: Inventory): Inventory {
   return {
     characters: characters.map((character) => ({
@@ -884,8 +799,6 @@ function withoutComments({ characters, elements }: Inventory): Inventory {
   }
 }
 
-// Each old comment moves from its mark to an anchor; the body must then hold the same with no
-// comment mark, and no comment mark may lose its thread
 function moveComments(body: XmlFragment) {
   const { anchors, copies } = oldCommentAnchors(body, schema)
   const marked = withoutComments(inventory(body))
@@ -899,7 +812,6 @@ function moveComments(body: XmlFragment) {
   return { isMoved, anchors, dropped }
 }
 
-// An HTML read whose listed comments are found by their words; a mark wins over its listing
 function withWordAnchors(parsed: ReturnType<typeof fromHtml>, comments: ListedComment[]) {
   const listed = comments.filter(({ id }) => !parsed.marked.has(id))
   return {
@@ -911,7 +823,6 @@ function withWordAnchors(parsed: ReturnType<typeof fromHtml>, comments: ListedCo
 
 function read(choice: Exclude<LegacyRead, { case: 'unreadable-yjs' }>, comments: ListedComment[]) {
   if (choice.case === 'yjs') {
-    // Before fromYjs rewrites the old body
     const listed = placeRanges(choice.old, comments)
     return { ...fromYjs(choice.old), ...listed, from: 'yjs' as const }
   }
@@ -937,8 +848,6 @@ function deletedComment(id: string): Dropped {
   return { kind: 'comment-deleted', id }
 }
 
-// Every old comment, marked or listed, is anchored or recorded once as deleted; a listed comment
-// may not take a 2023 thread's key, and each 2023 thread must be anchored
 function placeComments(body: XmlFragment, listed: ListedComment[], comments: ReadComments) {
   const { threads, marked, placeListed } = comments
   const moved = moveComments(body)
@@ -961,7 +870,6 @@ function placeComments(body: XmlFragment, listed: ListedComment[], comments: Rea
   }
 }
 
-// The converted node as a fresh collaborative body, its headings given ids
 function freshBody(node: PMNode) {
   const fresh = new Doc()
   prosemirrorToYXmlFragment(withHeadingIds(node), fresh.getXmlFragment(BODY_FIELD))
@@ -992,14 +900,12 @@ function checkedBody(
   return { fresh, from, ...placed, dropped: [...dropped, ...noise, ...placed.dropped] }
 }
 
-// A tab opening the state must write nothing to it, show all of it and show each thread on its words
 function opensAsTab(state: Uint8Array, anchors: string[]) {
   const doc = new Doc()
   applyUpdate(doc, state)
   const before = snapshot(doc)
   const editor = tabEditor(doc)
   try {
-    // Stands in for the create-tick dispatch a real tab makes (Tabs onCreate)
     editor.view.dispatch(editor.state.tr)
     return (
       equalSnapshots(before, snapshot(doc)) &&
@@ -1011,7 +917,6 @@ function opensAsTab(state: Uint8Array, anchors: string[]) {
   }
 }
 
-/** The old document as a fresh collaborative body, checked to hold the old text, formatting and parts apart from what it drops. */
 export function convertLegacy(legacy: LegacyBody, maxState: number): Converted {
   let checked: ReturnType<typeof checkedBody>
   try {
