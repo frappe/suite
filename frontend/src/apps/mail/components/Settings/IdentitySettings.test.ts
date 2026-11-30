@@ -27,7 +27,6 @@ const state = vi.hoisted(() => {
     change: vi.fn(),
     addresses,
     savedDefault: '',
-    // Whether the account's preferences are read
     isRead: true,
   }
 })
@@ -43,8 +42,6 @@ interface Option {
   condition?: () => boolean
   onClick: () => void
 }
-// As the real menu once opened, in what the tests look at: its button, then a line for each option
-// whose condition holds
 vi.mock('@/platform/feedback', () => ({
   failureLine: (error: Error | null) => error?.message,
   Dropdown: defineComponent({
@@ -92,7 +89,6 @@ vi.mock('@/api', async () => {
         data: [
           { name: 'sig-1', signature_name: 'Work', html_body: '<p>Regards</p>', identities: [] },
           { name: 'sig-2', signature_name: 'Short', html_body: '<p>Thanks</p>', identities: [] },
-          // The same words as Short, given to the sales address
           {
             name: 'sig-3',
             signature_name: 'Short again',
@@ -155,7 +151,6 @@ vi.mock('frappe-ui', () => ({
 
         return [
           h('input', {
-            // A field without a label is named by the attribute, as a row's fields are
             'aria-label': props.label || attrs['aria-label'],
             value: props.modelValue,
             onInput: (event: Event) =>
@@ -166,8 +161,6 @@ vi.mock('frappe-ui', () => ({
       }
     },
   }),
-  // As the real one in what the tests look at: nothing while closed, the message and a button
-  // for each action while open
   Dialog: defineComponent({
     props: {
       open: Boolean,
@@ -245,14 +238,12 @@ async function type(label: string, value: string) {
   await nextTick()
 }
 
-/** The list of addresses under this label, such as "Reply-to". */
 function addressList(label: string) {
   const name = Array.from(root.querySelectorAll('p')).find((part) => part.textContent === label)
 
   return name?.parentElement ?? null
 }
 
-/** The rows of a list, each as its email and display name read. */
 function rows(label: string) {
   const fields = Array.from(addressList(label)?.querySelectorAll('input') ?? [])
   const emails = fields.filter((input) => input.getAttribute('aria-label') === 'Email address')
@@ -260,7 +251,6 @@ function rows(label: string) {
   return emails.map((email) => [email.value, fields[fields.indexOf(email) + 1].value])
 }
 
-/** Types into the last row of a list: its email, and its display name when one is given. */
 async function typeInRow(label: string, email: string, name?: string) {
   const fields = Array.from(addressList(label)?.querySelectorAll('input') ?? []).slice(-2)
   const typed = [email, name]
@@ -275,7 +265,6 @@ async function typeInRow(label: string, email: string, name?: string) {
   await nextTick()
 }
 
-/** Presses a button of a list, such as "Add address", found by its words or its label. */
 async function pressIn(label: string, name: string) {
   const button = Array.from(addressList(label)?.querySelectorAll('button') ?? []).find(
     (candidate) =>
@@ -285,7 +274,6 @@ async function pressIn(label: string, name: string) {
   await nextTick()
 }
 
-/** The signature picker's chosen words, such as "None". */
 function pickedSignature() {
   const picker = requireTestElement(root.querySelector('select'), HTMLSelectElement)
 
@@ -300,21 +288,18 @@ async function pickSignature(label: string) {
   await nextTick()
 }
 
-/** The lines of the list, each as the words a reader sees on it. */
 function lines() {
   return Array.from(root.querySelectorAll('button[type="button"]')).map((line) =>
     Array.from(line.querySelectorAll('span:not(:has(span))'), (part) => part.textContent).join(' '),
   )
 }
 
-/** The lines of an address's menu, the menu found by the button that opens it. */
 function menuLines(email: string) {
   const opener = root.querySelector(`button[aria-label="More for ${email}"]`)
 
   return Array.from(opener?.closest('menu')?.querySelectorAll('li') ?? [])
 }
 
-/** The words on an address's menu. */
 function menu(email: string) {
   return menuLines(email).map((line) => line.textContent)
 }
@@ -325,7 +310,6 @@ async function pressOnMenu(email: string, name: string) {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-/** Opens an address from the list, as a click on its line does. */
 async function openAddress(email: string) {
   const line = Array.from(root.querySelectorAll('button[type="button"]')).find((candidate) =>
     candidate.textContent.includes(email),
@@ -466,7 +450,6 @@ it('keeps Reply-to and Bcc each behind its own button until the address uses it'
 })
 it('puts the cursor in the email of the row just added, so it can be typed in at once', async () => {
   mount([me])
-  // Only a field on the page takes the cursor
   document.body.append(root)
   await openAddress('me@example.com')
   const lastEmail = (label: string) =>
@@ -693,7 +676,6 @@ it('keeps the question open when the delete is refused', async () => {
   expect(root.querySelector('dialog')?.getAttribute('aria-label')).toBe('Delete this address?')
   expect(state.toast).not.toHaveBeenCalled()
 })
-/** What the page says is wrong, as a reader with the page in front of them sees it. */
 function alertText() {
   return root.querySelector('[role="alert"]')?.textContent
 }

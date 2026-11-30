@@ -7,10 +7,7 @@ import { createTransport } from '@/platform/transport'
 
 import AddScreenedSenderModal from './AddScreenedSenderModal.vue'
 
-// Plain stand-ins: a field is a native input named by its label, with what is wrong with it said
-// under it. Everything between the form and `fetch` is the real request layer
 vi.mock('frappe-ui', () => ({
-  // Held by the app's own toast, which a refusal said in the form never reaches
   toast: {},
   Dialog: defineComponent({
     props: ['open', 'actions'],
@@ -87,11 +84,9 @@ beforeEach(async () => {
       }),
   })
   app.config.globalProperties.__ = (text: string) => text
-  // A refused save still rejects, and the app drops a refusal that was said already
   app.config.errorHandler = vi.fn()
   app.mount(root)
   cleanup = () => app.unmount()
-  // Opened after mounting, as the page does: opening is what clears the form
   show.value = true
   await nextTick()
 })
@@ -118,7 +113,6 @@ function addButton() {
   return requireTestElement(found, HTMLButtonElement)
 }
 
-/** What is said under the sender's field, when something is. */
 function underSender() {
   const said = sender().nextElementSibling
   if (said?.getAttribute('role') !== 'alert') {
@@ -138,7 +132,6 @@ it('says under the sender why the server refused it, in place of a toast', async
   await vi.waitFor(() => expect(underSender()).toBe('You cannot screen yourself'))
   expect(toasted).not.toHaveBeenCalled()
 
-  // The refusal was about the sender as it was typed
   await type('maya@example.org')
   expect(underSender()).toBeUndefined()
 })

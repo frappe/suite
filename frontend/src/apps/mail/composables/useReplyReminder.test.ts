@@ -51,7 +51,6 @@ describe('offering a reminder if nobody replies', () => {
   })
 })
 
-// The strip stays until the reminder is read again, so saying it is gone waits for the server.
 it('says a reminder is removed once the server has removed it', async () => {
   let land: (() => void) | undefined
   mutation.mockReturnValueOnce(

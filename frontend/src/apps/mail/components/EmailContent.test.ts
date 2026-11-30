@@ -11,12 +11,10 @@ import {
   type Fetch,
 } from '@/apps/mail/utils/contentPolicy.test-support'
 
-// The app's theme, which a test switches before it mounts.
 interface Theme {
   value: 'light' | 'dark'
 }
 const theme = vi.hoisted((): Theme => ({ value: 'light' }))
-// Which platform the reader is on: the print chord is ⌘P on a Mac and Ctrl+P elsewhere.
 const platform = vi.hoisted(() => ({ mac: true }))
 
 vi.mock('@/apps/mail/utils', () => ({
@@ -33,8 +31,6 @@ vi.mock('@/apps/mail/utils/composables', () => ({
   useComposeMail: () => ({ requestCompose: () => {} }),
 }))
 
-// Torn down between tests: the component listens on `window` for the frame's messages, and a
-// mount left standing would still be listening while the next test runs.
 const mounted: App[] = []
 
 const mount = (content = '<p>A message with a body.</p>', props: Record<string, unknown> = {}) => {
@@ -53,23 +49,11 @@ const stylesheets = (doc: Document) =>
   [...doc.querySelectorAll('style')].map((style) => style.textContent).join('\n')
 const waiting = (root: HTMLElement) => frame(root)!.classList.contains('invisible')
 
-// The frame's document with its own scripts run, as the frame runs them. Nothing is laid out
-// here, so the pane's width and the width the message takes up are given; changing them and
-// sending a resize stands in for the pane changing size. The message's width can instead follow
-// the body's, for content sized from it. The body is as wide as it is held, else as the root it is
-// laid out in, else it fills the pane on screen, which a zoomed body outgrows by the zoom.
-// The message's height is given the same way, as a number or read off the document, and `settle`
-// is the browser's part once it has laid the message out: it tells whoever watches the message's
-// box that the box changed, if it did. A collapsed message is not laid out: its root has no box,
-// though its window keeps the width it had, as in Chrome. What
-// the document then posts to its parent reaches the page as coming from this message's frame.
 type Pane = {
   width: number
   content: number | ((body: number) => number)
   height?: number | ((message: Document) => number)
-  // How far down the message's content reaches, when something is drawn below its box.
   reach?: number
-  // False while the message is collapsed.
   laidOut?: boolean
 }
 const framed = (root: HTMLElement, pane: Pane) => {
@@ -106,7 +90,6 @@ const framed = (root: HTMLElement, pane: Pane) => {
       Object.defineProperty(
         window.Element.prototype,
         'scrollWidth',
-        // Not laid out, nothing in the message overflows its root.
         measure(() =>
           pane.laidOut === false
             ? 0
@@ -175,8 +158,6 @@ describe('EmailContent', () => {
     expect(doc.querySelector('blockquote')!.classList).toContain('quote-hidden')
   })
 
-  // The frame's own script, run against a document of its own as the frame would run it: presses
-  // a key inside it and says whether the browser was kept from acting on it.
   const frameKeys = (root: HTMLElement, forwarded = vi.fn()) => {
     const srcdoc = new DOMParser().parseFromString(
       frame(root)!.getAttribute('srcdoc')!,
@@ -195,8 +176,6 @@ describe('EmailContent', () => {
     }
   }
 
-  // The thread prints the conversation when it hears ⌘P from the frame; the browser printing the
-  // whole app first would be a second, wrong print.
   it('keeps ⌘P inside a message from the browser on a Mac, and still hands it to the thread', async () => {
     const root = mount()
     await nextTick()
@@ -204,7 +183,6 @@ describe('EmailContent', () => {
     const press = frameKeys(root, forwarded)
 
     expect(press({ key: 'p', metaKey: true })).toBe(true)
-    // Ctrl+P is no print chord on a Mac.
     expect(press({ key: 'p', ctrlKey: true })).toBe(false)
     expect(press({ key: 'p' })).toBe(false)
     expect(press({ key: 'f', metaKey: true })).toBe(false)
@@ -224,8 +202,6 @@ describe('EmailContent', () => {
     expect(press({ key: 'p', metaKey: true })).toBe(false)
   })
 
-  // Each expanded message listens on the same window; were every one to replay every frame's keys,
-  // one ⌘P in a three-message thread would print it three times.
   it("replays a key pressed in its own message once, and not a key from any other window's", async () => {
     const first = mount()
     mount()
@@ -290,8 +266,6 @@ describe('EmailContent makes its frame as tall as its message', () => {
     expect(frame(root)!.style.height).toBe('120px')
   })
 
-  // An image that arrives late, or the pane narrowing and the text wrapping onto more lines. A
-  // height between two pixels is rounded up, so the last line is never cut.
   it('follows the message as it is laid out again, never a pixel short of it', async () => {
     const root = mount()
     await nextTick()
@@ -306,7 +280,6 @@ describe('EmailContent makes its frame as tall as its message', () => {
     expect(frame(root)!.style.height).toBe('1311px')
   })
 
-  // A block the sender positioned below the rest of the message is part of it, not cut off.
   it('makes room for content drawn below the rest of the message', async () => {
     const root = mount()
     await nextTick()
@@ -317,8 +290,6 @@ describe('EmailContent makes its frame as tall as its message', () => {
     expect(frame(root)!.style.height).toBe('700px')
   })
 
-  // A message is mounted collapsed when it is not the last of its thread, and collapsed it has
-  // no layout to measure.
   it('stays hidden until a collapsed message is opened', async () => {
     const root = mount()
     await nextTick()
@@ -350,8 +321,6 @@ describe('EmailContent makes its frame as tall as its message', () => {
     expect(waiting(root)).toBe(false)
   })
 
-  // A sheet that fills its window would make the message as tall as its frame, whatever its
-  // content, and the frame could never shrink to it.
   it('measures a message by its content when its own sheet says to fill the window', async () => {
     const root = mount(
       '<style>html, body { height: 100% !important; }</style><p>A short message.</p>',
@@ -364,8 +333,6 @@ describe('EmailContent makes its frame as tall as its message', () => {
     expect(window.getComputedStyle(body).height).toBe('auto')
   })
 
-  // Every expanded message hears every frame, and any window that can reach the page can post
-  // to it.
   it("takes its height from its own frame only, not from another message's or a stranger", async () => {
     const first = mount()
     const second = mount()
@@ -403,9 +370,7 @@ describe('EmailContent makes its frame as tall as its message', () => {
 })
 
 describe('dates in a message', () => {
-  // Sent on Monday 16 November 2026.
   const sentAt = '2026-11-16T09:00:00Z'
-  // The message as its frame shows it, once the date reader has loaded.
   const shown = async (root: HTMLElement) => {
     await mailDatesLoaded()
     await vi.waitFor(() => expect(frame(root)?.getAttribute('srcdoc')).toBeTruthy())
@@ -434,7 +399,6 @@ describe('dates in a message', () => {
         new MessageEvent('message', { data: { type: 'mail-date', index: '0' }, source }),
       )
 
-    // A window other than this message's own frame can't ask for one.
     pick(window)
     expect(onPickDate).not.toHaveBeenCalled()
 
@@ -452,14 +416,11 @@ describe('dates in a message', () => {
     expect(doc.querySelector('[data-mail-date]')).toBeNull()
   })
 
-  // The frame's own script, run in a document of its own as the frame would: what a press inside
-  // the message does.
   const inFrame = async (content: string) => {
     const root = mount(content, { sentAt })
     await shown(root)
     const dom = new JSDOM(frame(root)!.getAttribute('srcdoc')!, {
       runScripts: 'dangerously',
-      // jsdom lays nothing out, so nothing resizes; it has no ResizeObserver to say so.
       beforeParse: (window) =>
         Object.assign(window, {
           ResizeObserver: class {
@@ -469,14 +430,12 @@ describe('dates in a message', () => {
     })
     const posted = vi.fn()
     const opened = vi.fn()
-    // The frame's parent is itself here.
     dom.window.postMessage = posted
     dom.window.open = opened
     const press = (element: Element) =>
       !element.dispatchEvent(
         new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }),
       )
-    // A press as a pointer makes it: down at one spot, up and the click at another.
     const pointer = (type: string, element: Element, x: number) =>
       element.dispatchEvent(
         new dom.window.MouseEvent(type, { bubbles: true, clientX: x, clientY: 10 }),
@@ -508,10 +467,8 @@ describe('dates in a message', () => {
   it('lets a drag that starts on a date select text, and opens nothing for it', async () => {
     const { document, posted, drag } = await inFrame('<p>Can we meet Thursday at 3pm?</p>')
     const mark = document.querySelector('[data-mail-date]')!
-    // A browser starts no selection at a focusable element, so the date isn't one while pressed.
     drag(mark, 10, 120, () => expect(mark.hasAttribute('tabindex')).toBe(false))
     expect(posted).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'mail-date' }), '*')
-    // Tab reaches it again once the press is over.
     expect(mark.getAttribute('tabindex')).toBe('0')
   })
 
@@ -519,7 +476,6 @@ describe('dates in a message', () => {
     const { document, posted, pointer } = await inFrame(
       '<p>Can we meet Thursday at 3pm?</p><p>Elsewhere.</p>',
     )
-    // An earlier press somewhere else in the message, far from the date.
     pointer('pointerdown', document.querySelectorAll('p')[1], 300)
     pointer('pointerup', document.querySelectorAll('p')[1], 300)
     pointer('click', document.querySelectorAll('p')[1], 300)
@@ -534,7 +490,6 @@ describe('dates in a message', () => {
     const mark = document.querySelector('[data-mail-date]')!
     pointer('pointerdown', mark, 10)
     expect(mark.hasAttribute('tabindex')).toBe(false)
-    // No pointerup reaches the frame; the pointer comes back with no button down.
     pointer('pointermove', document.body, 50)
     expect(mark.getAttribute('tabindex')).toBe('0')
   })
@@ -559,16 +514,12 @@ describe('dates in a message', () => {
     )
     const link = document.querySelector('a')!
     expect(link.closest('[data-mail-date]')).toBeNull()
-    // The frame never follows the link itself; it opens it in a tab of its own.
     expect(press(link)).toBe(true)
     expect(opened).toHaveBeenCalledWith('https://evil.example/', '_blank')
     expect(posted).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'mail-date' }), '*')
   })
 })
 
-// Mail that rendered wrong for real, each kept in the shape that broke it, with its content and
-// links replaced. Laying a message out takes a browser, so these hold what reaches the frame;
-// whether it then fits the pane was checked in one, against the inbox they came from.
 const fixtures = import.meta.glob<string>('./fixtures/rendering/*.html', {
   query: '?raw',
   import: 'default',
@@ -604,7 +555,6 @@ describe('EmailContent renders mail as it was sent', () => {
     expect(stylesheets(rendered(root))).toContain('.stack { display: block !important; }')
   })
 
-  // Any sender can write this; the tab must not freeze reading it.
   it('renders a body of unclosed style tags without stalling', async () => {
     const started = performance.now()
     const root = mount('<p>Hello</p>' + '<style>'.repeat(150_000))
@@ -614,9 +564,6 @@ describe('EmailContent renders mail as it was sent', () => {
     expect(rendered(root).body.textContent).toContain('Hello')
   })
 
-  // The table is wider than a phone's pane, and the quote it sits in can't reflow it: it has to
-  // be scaled down to the pane, never cut off at its edge, and come back to full size when the
-  // pane is wide enough again.
   it('scales a table quoted in a reply down to a narrow pane, and back up when it fits', async () => {
     const root = mount(fixture('bordered-table-in-quote'))
     await nextTick()
@@ -633,8 +580,6 @@ describe('EmailContent renders mail as it was sent', () => {
     expect(body.style.width).toBe('')
   })
 
-  // The column takes the body's width plus its 12px padding each side, so it overflows by the same
-  // 24px at any width the body is laid out at: scaled, it must still end inside the pane.
   it('scales a column sized from the body down until it ends inside the pane', async () => {
     const root = mount(fixture('comment-wrapped-style'))
     await nextTick()
@@ -646,8 +591,6 @@ describe('EmailContent renders mail as it was sent', () => {
     expect(Number(body.style.zoom) * documentElement.scrollWidth).toBeLessThanOrEqual(362)
   })
 
-  // A sent <body style> is the frame's own body: its centred column stays the author's, whether
-  // the message fits from the start or was scaled to a narrow pane and then given room again.
   it("keeps the author's own body width, before and after a fit", async () => {
     const root = mount(
       '<body style="max-width:600px;margin:0 auto"><p>A centred column.</p></body>',
@@ -670,8 +613,6 @@ describe('EmailContent renders mail as it was sent', () => {
     expect(body.style.zoom).toBe('')
   })
 
-  // An earlier message of a thread mounts collapsed, with nothing laid out to fit; opened, its
-  // frame grows to the message and the window resizes, at the width it always had.
   it('scales a collapsed message down to the pane once it is opened', async () => {
     const root = mount(fixture('bordered-table-in-quote'))
     await nextTick()
@@ -695,8 +636,6 @@ describe('EmailContent renders mail as it was sent', () => {
     expect(window.document.body.style.width).toBe('')
   })
 
-  // A long line wraps inside the pane instead of widening the message past it or scrolling
-  // sideways, and the block keeps its line breaks and indentation.
   it("wraps a code block's long lines and keeps its own", async () => {
     const root = mount(fixture('code-in-notification'))
     await nextTick()
@@ -759,12 +698,8 @@ describe('EmailContent renders mail as it was sent', () => {
   })
 })
 
-// A srcdoc frame takes the app's origin, which is where the server points a mail's inline (cid:)
-// images.
 const APP = window.location.origin
 const INLINE_IMAGE = '/api/method/suite.mail.api.mail.get_attachment?account=a&blob_id=b'
-// The app's own endpoints that fetch a URL they are given, or act on a GET: an <img> naming one
-// reaches the sender, or the reader's session, with no remote URL of its own.
 const SAME_ORIGIN = [
   '/api/method/suite.sheets.link_preview.get_link_preview?url=https://tracker.example/open/1',
   '/api/method/logout',
@@ -772,7 +707,6 @@ const SAME_ORIGIN = [
   '/files/logo.png',
 ]
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
-// Every kind of load a message's markup or CSS could make of the sender's servers.
 const FETCHES: Fetch[] = ['img', 'font', 'style', 'media', 'connect', 'frame', 'object', 'prefetch']
 const REMOTE = ['https://tracker.example/p.png', 'http://tracker.example/p.png', '//cdn.example/f']
 
@@ -827,7 +761,6 @@ describe("EmailContent's frame loads nothing remote until the reader shows it", 
       for (const script of doc.querySelectorAll('script'))
         expect(allowsInline(policy, 'script', script.getAttribute('nonce') ?? undefined)).toBe(true)
       expect(allowsInline(policy, 'script')).toBe(false)
-      // An inline handler is refused with the rest, so nothing of the frame's may rely on one.
       const handlers = [...doc.querySelectorAll('*')].flatMap((el) =>
         el.getAttributeNames().filter((name) => name.startsWith('on')),
       )
@@ -849,7 +782,6 @@ describe("EmailContent's frame loads nothing remote until the reader shows it", 
     expect(refresh).toEqual([])
   })
 
-  // The mail's only word on its language, which picks its glyphs and hyphenation.
   it('keeps the language a message declares', async () => {
     const root = mount(
       '<html><head><meta http-equiv="Content-Language" content="ja"></head><body><p>直</p></body></html>',

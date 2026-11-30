@@ -23,7 +23,6 @@ URNS = (
     "urn:ietf:params:jmap:submission",
     "urn:ietf:params:jmap:sieve",
 )
-# The folders the server opens an account with, under the server's own names.
 DEFAULT_FOLDERS = {
     "inbox": "Inbox",
     "drafts": "Drafts",
@@ -31,7 +30,6 @@ DEFAULT_FOLDERS = {
     "junk": "Junk Mail",
     "trash": "Deleted Items",
 }
-# What the server sets on an object that the client does not send.
 SERVER_SET = {
     "Mailbox": {"parentId": None, "sortOrder": 0, "isSubscribed": True, "totalEmails": 0, "unreadEmails": 0},
     "SieveScript": {"isActive": False},
@@ -191,7 +189,6 @@ class TestAccountRecreation(IntegrationTestCase):
         frappe.db.set_single_value("Mail Settings", "server_url", SERVER_URL)
         frappe.clear_document_cache("Mail Settings")
         frappe.local.request_cache.clear()
-        # Suite Cloud is the Provider above, so every HTTP request left is one to the mail server.
         self.enterContext(
             patch.object(
                 httpx.HTTPTransport, "handle_request", lambda _transport, request: self.server.route(request)
@@ -205,7 +202,7 @@ class TestAccountRecreation(IntegrationTestCase):
         update_user(self.user, enabled=False)
         deleted = mail.administer_account("delete", user=self.user, confirmation=self.address)
         self.assertTrue(deleted["success"], deleted)
-        frappe.local.request_cache.clear()  # the recreation is a request of its own
+        frappe.local.request_cache.clear()
 
     def test_an_admin_recreates_a_deleted_mail_account_for_a_user_who_stays_disabled(self):
         account = self.server.open_account()
@@ -225,16 +222,15 @@ class TestAccountRecreation(IntegrationTestCase):
         self.assertTrue(frappe.db.exists("JMAP Account", account))
         self.assertNotIn("archive", self.roles(account))
 
-        shared = self.server.add_shared_account()  # first listed now, so the retry is what inserts its row
+        shared = self.server.add_shared_account()
         self.retry()
         self.assert_set_up(account)
-        # The setup reaches the user's own account only, not what they share with others.
         self.assertEqual(self.server.stored(shared, "Mailbox"), [])
         self.assertEqual(self.server.stored(shared, "SieveScript"), [])
 
     def test_a_retry_finishes_a_setup_that_stopped_halfway_without_repeating_it(self):
         account = self.server.open_account()
-        self.server.fail_folder_changes(after=1)  # the Archive folder is made, the renames are refused
+        self.server.fail_folder_changes(after=1)
 
         self.assert_setup_failed()
         self.assertIn("archive", self.roles(account))
@@ -269,7 +265,7 @@ class TestAccountRecreation(IntegrationTestCase):
         self.server.fail("SieveScript/set", "serverFail")
 
         self.assert_setup_failed()
-        frappe.db.rollback()  # accepting an invitation fails this way
+        frappe.db.rollback()
 
         logged = frappe.get_all(
             "Error Log", filters={"method": ["like", f"%{self.address}%"]}, fields=["name", "error"]
@@ -289,7 +285,7 @@ class TestAccountRecreation(IntegrationTestCase):
         self.assertEqual(result["status"], "Setup failed")
         request = frappe.db.get_value("Mail Account Request", {"account": result["user"]}, "name")
         self.server.recover()
-        frappe.local.request_cache.clear()  # a retry is a request of its own
+        frappe.local.request_cache.clear()
 
         retried = retry_account_creation(request)
 
@@ -325,7 +321,6 @@ class TestAccountRecreation(IntegrationTestCase):
         account = self.server.open_account()
         self.assertTrue(self.recreate()["success"])
 
-        # Still in the request that set the account up, asking as the setup asked.
         for attempt in (
             lambda: get_jmap_client(self.user, ignore_permissions=False, timeout=DEFAULT_TIMEOUT),
             lambda: get_account_client(account),
@@ -348,7 +343,7 @@ class TestAccountRecreation(IntegrationTestCase):
 
     def retry(self) -> None:
         self.server.recover()
-        frappe.local.request_cache.clear()  # a retry is a request of its own
+        frappe.local.request_cache.clear()
         result = self.recreate()
         self.assertTrue(result["success"], result)
 

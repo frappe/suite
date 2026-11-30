@@ -43,8 +43,6 @@ const show = defineModel<boolean>()
 
 const emit = defineEmits(['insert'])
 
-// Read store.accountId live in makeParams; destructuring would snapshot the
-// unwrapped value and miss account switches while this modal stays mounted.
 const store = userStore()
 const { addressBooks } = store
 

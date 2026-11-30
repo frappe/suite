@@ -29,7 +29,6 @@ vi.mock('frappe-ui/editor', async (importOriginal) => ({
 }))
 vi.mock('@/apps/mail/utils/mentionSuggestion', () => ({ createMentionSuggestion: () => ({}) }))
 vi.mock('@/apps/mail/resources', () => ({ getAttachmentUrl: vi.fn() }))
-// The suite router, which Mail's store imports.
 vi.mock('@/apps/mail/router', () => ({ default: {} }))
 vi.mock('@/api', async () => {
   const { getCurrentScope, onScopeDispose } = await import('vue')
@@ -42,7 +41,6 @@ vi.mock('@/api', async () => {
       },
     },
     client: { mutation: (reference: string, input: unknown) => server.mutation(reference, input) },
-    // As the real one does: the scope it was made in going away cancels what it has in flight.
     useMutation: (reference: 'create' | 'updateDraft') => {
       const cancels = new Set<() => void>()
       if (getCurrentScope()) onScopeDispose(() => cancels.forEach((cancel) => cancel()))
@@ -59,7 +57,6 @@ vi.mock('@/api', async () => {
 })
 vi.mock('@/apps/mail/utils', () => ({
   commitAfterUndo: vi.fn(),
-  // The body goes out with the quote below it, as the real one sends it.
   processInlineImages: (mail: ComposeMailData) => ({
     html_body: mail.html_body! + (mail.quoted_content ?? ''),
     attachments: mail.attachments,
@@ -76,7 +73,6 @@ interface TestIdentity {
   html_signature?: string
 }
 const mayaIdentities: TestIdentity[] = [{ email: 'maya@example.com', _name: 'Maya' }]
-// The account's identities as a composer opens (undefined: not loaded yet), and a way to load them.
 const scope = vi.hoisted<{
   identities?: TestIdentity[]
   mailboxIds: Record<string, string>
@@ -352,7 +348,6 @@ describe('saving a draft', () => {
     composer.mail.html_body = '<p>First. Second.</p>'
     open = false
     apps.splice(0).forEach((app) => app.unmount())
-    // The host's save on the way out, while the first is still out: done once what was typed since is.
     const onTheWayOut = composer.saveDraft()
     answer({ id: 'draft-2', status: 'Drafted', error: null })
     await onTheWayOut
@@ -388,7 +383,6 @@ describe('saving a draft', () => {
 })
 
 describe('an image held in the body as a data URL', () => {
-  // A 1×1 transparent PNG.
   const png =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
   const imagesOf = (html: string) =>
@@ -396,7 +390,6 @@ describe('an image held in the body as a data URL', () => {
       image.getAttribute('src'),
     )
   const savedBody = (call: number) => server.updateDraft.mock.calls[call][0].html_body
-  // An upload that waits until the test lets it through.
   const heldUpload = () => {
     let finish!: () => void
     const upload = vi.fn<Upload>(
@@ -469,12 +462,10 @@ describe('an image held in the body as a data URL', () => {
     await nextTick()
     server.updateDraft.mockResolvedValue({ id: 'draft-1', status: 'Drafted', error: null })
 
-    // The caret at the end of the first line, and an edit there to save.
     editor.commands.setTextSelection({ from: 9, to: 9 })
     editor.commands.insertContent(':')
     const saving = composer.saveDraft()
     await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce())
-    // Meanwhile another image is pasted, below the caret, and starts its own upload.
     editor
       .chain()
       .insertContentAt(
@@ -548,7 +539,6 @@ describe('an image held in the body as a data URL', () => {
     expect(imagesOf(savedBody(1))).toEqual(['/private/files/pasted.png'])
   })
 
-  // Gmail and Outlook block data URLs, and base64 can take a mail past the size limit.
   it('refuses a send whose upload failed, naming the image, and keeps the composer open', async () => {
     const upload = vi.fn<Upload>().mockRejectedValue(new Error('Server error'))
     const composer = compose({ upload })
@@ -577,7 +567,6 @@ describe('an image held in the body as a data URL', () => {
 
   it('is refused for its size only on Send, never on an autosave', async () => {
     const upload = vi.fn<Upload>()
-    // The image is 68 bytes.
     const composer = compose({ upload, maxAttachmentSize: 50 })
     server.updateDraft.mockResolvedValue({ id: 'draft-1', status: 'Drafted', error: null })
     composer.onEditorChange(`<div>See this:</div><img src="${png}">`)
@@ -586,7 +575,6 @@ describe('an image held in the body as a data URL', () => {
     composer.onEditorChange(`<div>See this, again:</div><img src="${png}">`)
     await composer.saveDraft()
     expect(server.updateDraft).toHaveBeenCalledTimes(2)
-    // The host's upload is where an editor upload over the limit is refused with a toast.
     expect(upload).not.toHaveBeenCalled()
     expect(raiseToast).not.toHaveBeenCalled()
 
@@ -639,8 +627,6 @@ describe('a reminder if nobody replies', () => {
     const sent = vi.mocked(raiseToast).mock.calls.find(([message]) => message === 'Message sent')
     sent?.[2]?.onClick()
 
-    // By path, which opens from another app before Mail's routes load; by slug, which the guard
-    // leaves alone, so the page the reader sent from stays in the history behind it.
     expect(routerPush).toHaveBeenCalledWith('/mail/account/account/mailbox/sent/thread-1')
   })
 
@@ -751,11 +737,9 @@ describe('a sent message', () => {
     composer.mail.html_body = '<p>Typed after Send.</p>'
     answer({ id: 'sent-1', status: 'Submitted', error: null })
     await sending
-    // The composer is closed by the send; the editor's save on the way out still runs.
     await composer.saveDraft()
     await new Promise((resolve) => setTimeout(resolve, 0))
 
-    // Only the send: a draft save on the sent message is refused as "not a draft".
     expect(server.updateDraft).toHaveBeenCalledOnce()
     expect(server.updateDraft.mock.calls[0][0]).toMatchObject({ id: 'draft-1', submit: true })
     expect(server.create).not.toHaveBeenCalled()
@@ -779,7 +763,6 @@ describe('a send the mail server refuses', () => {
     expect(open).toBe(true)
   })
 
-  // The schedule dialog shows a refusal itself, so it is not said twice.
   it('gives a scheduled send its reason, and raises no toast of its own', async () => {
     const composer = compose()
     const reason = 'invalidProperties: Invalid e-mail address "lena@harbor.example". (envelope)'
@@ -850,7 +833,6 @@ describe("a thread's reply, once sent", () => {
     expect(reloadMails).not.toHaveBeenCalled()
   })
 
-  // The server holds delivery for the undo window from the send, not from the thread's fetch.
   it('offers Undo the moment the send is answered, while the thread is still fetching it', async () => {
     let shown!: () => void
     const showSent = vi.fn(() => new Promise<void>((resolve) => (shown = resolve)))

@@ -1,6 +1,4 @@
 <template>
-  <!-- A phone's search before anything is asked: the searches run last, each a tap from running
-       again. With none, a word on what search looks through. -->
   <div v-if="recentSearches.length" class="pb-24">
     <div class="flex items-center justify-between pb-1 pl-4 pr-3 pt-2">
       <span class="text-ink-gray-5 text-sm">{{ __('Recent searches') }}</span>
@@ -45,7 +43,6 @@ const router = useRouter()
 const store = userStore()
 const { recentSearches, forgetSearch, clearRecentSearches } = useRecentMailSearches()
 
-// As it ran, but for a folder from another account: a folder's id names one account's folder.
 const runAgain = (recent: MailRecentSearch) => {
   const { inMailbox, ...query } = recent.filters
   if (inMailbox && recent.account === store.accountId) query.inMailbox = inMailbox

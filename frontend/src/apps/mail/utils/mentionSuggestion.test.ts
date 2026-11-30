@@ -14,7 +14,6 @@ vi.mock('@/api', () => ({
   api: { mail: { contacts: { suggest: 'suggest' } } },
   client: { query },
 }))
-// The list itself is real; only frappe-ui's row and avatar are reduced to plain elements.
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   return {
@@ -29,7 +28,6 @@ vi.mock('frappe-ui', async () => {
   }
 })
 
-// jsdom measures no text; the editor scrolls to the caret and the list places itself at it
 Range.prototype.getClientRects = () => fromPartial<DOMRectList>({ length: 0, item: () => null })
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 
@@ -39,7 +37,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// An editor on the page with the caret at the end of its line, as the composer has it.
 const setup = () => {
   const onSelect = vi.fn()
   const element = document.body.appendChild(document.createElement('div'))

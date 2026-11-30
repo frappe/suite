@@ -68,7 +68,6 @@ def measurements(previous: dict, *, refresh: bool = False) -> dict:
                 value = None
             _record(entries, email, value, now, result)
         inventory = emails + group_emails
-        # Remove deleted identities only after a successful full inventory fetch.
         entries = {email: entries[email] for email in inventory if email in entries}
         result["site_mail"] = (
             sum(entries[email]["bytes"] for email in inventory)
@@ -133,8 +132,6 @@ def queue_refresh() -> None:
 
 
 def _push_refresh() -> None:
-    # Pushed after the commit, not through `enqueue_after_commit`: a Redis failure inside the commit
-    # would fail a request whose account change is already saved. The hourly refresh still runs.
     try:
         frappe.enqueue("suite.mail.storage.refresh", queue="short")
     except Exception:

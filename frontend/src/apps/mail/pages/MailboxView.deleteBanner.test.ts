@@ -9,7 +9,6 @@ import { translate } from '@/platform/translation'
 
 import MailboxView from './MailboxView.vue'
 
-// A small Frappe with one mail in Spam, or none when `empty`. While `holding`, it keeps a list's reader waiting.
 const server = vi.hoisted(() => {
   const waiting: (() => void)[] = []
   return { holding: false, waiting, answered: 0, empty: false, saved: false, readsAfterSave: 0 }
@@ -104,12 +103,9 @@ vi.mock('frappe-ui', async () => {
   }
 })
 
-// The page's chrome and the reading pane are not under test.
 const { none } = vi.hoisted(() => ({ none: () => ({ default: { render: () => null } }) }))
 vi.mock('@/apps/mail/components/HeaderActions.vue', none)
-// A row is a mark in the list: what it shows is not under test.
 vi.mock('@/apps/mail/components/MailListItem.vue', none)
-// The reading pane's content: a mark where the thread, or the prompt to pick one, would stand.
 vi.mock('@/apps/mail/components/MailThread.vue', async () => {
   const { h } = await import('vue')
   return { default: { render: () => h('section', { 'data-reading-pane': '' }) } }
@@ -118,7 +114,6 @@ vi.mock('@/apps/mail/components/SnoozeMenu.vue', none)
 vi.mock('@/apps/mail/components/ListSelection/MobileSelectionBar.vue', none)
 vi.mock('@/apps/mail/components/mobile/MobileTitleHeader.vue', none)
 
-// The suite router, which the real store reaches for; these pages get their own.
 vi.mock('@/apps/mail/router', () => ({ default: {} }))
 vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
   const { reactive } = await import('vue')
@@ -160,7 +155,6 @@ afterEach(() => {
   server.readsAfterSave = 0
 })
 
-// Spam's record in the store, which says how much mail the folder holds.
 const spam = () => userStore().mailboxes.data!.find((m) => m.id === 'j')!
 
 async function open(path: string) {
@@ -192,9 +186,6 @@ async function open(path: string) {
 const banner = (element: HTMLElement) =>
   element.textContent?.includes('Items in this folder will be automatically deleted after 30 days.')
 
-// The banner is about the folder, not about the list's latest read. Reading the list again (after a
-// mail is read, on Refresh, on the poll) took it away until the answer came, and the list jumped by
-// its height each time.
 it("keeps Spam's banner up while the list is read again", async () => {
   const element = await open('/mail/account/acc/mailbox/j')
   await vi.waitFor(() => expect(banner(element)).toBe(true))
@@ -224,8 +215,6 @@ it('shows no banner in an empty Spam', async () => {
   expect(banner(element)).toBe(false)
 })
 
-// The phone's compose page saves its draft on its way back to Drafts, while the list it lands on is
-// already being read: that read went out before the draft was there, so the list reads again after.
 it('reads Drafts again for a draft saved while its list was being read', async () => {
   server.holding = true
   await open('/mail/account/acc/mailbox/d')
@@ -239,8 +228,6 @@ it('reads Drafts again for a draft saved while its list was being read', async (
   await vi.waitFor(() => expect(server.readsAfterSave).toBe(1))
 })
 
-// A reply saved in a conversation the reader has left (see MailThread's quick reply): the list that
-// holds its row reads again, and one that does not leaves itself be.
 it('reads the list again for a reply saved in a conversation whose row it holds', async () => {
   await open('/mail/account/acc/mailbox/j')
   await vi.waitFor(() => expect(server.answered).toBe(1))

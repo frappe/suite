@@ -22,7 +22,6 @@ class TestBuildEnvelope(unittest.TestCase):
         )
 
     def test_hold_until_is_rfc3339_utc(self):
-        # 1767270896 = 2026-01-01T12:34:56Z; epoch serialization ("1767270896") must not come back.
         parameters = self._envelope(hold_until=1767270896)["mailFrom"]["parameters"]
         self.assertEqual(parameters["HOLDUNTIL"], "2026-01-01T12:34:56Z")
 

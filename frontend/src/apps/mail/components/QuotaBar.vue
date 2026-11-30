@@ -1,7 +1,4 @@
 <template>
-  <!-- In the sidebar only once storage is critical — the meter arrives already
-	     red. Until then the number lives in Settings → Account, where "how much
-	     do I have?" is a question rather than a nag. -->
   <SidebarStorage
     v-if="isCritical"
     :used-percentage

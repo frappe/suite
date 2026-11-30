@@ -184,9 +184,6 @@ class EmailParser:
             result[f"{check}_pass"] = 0
             result[f"{check}_description"] = None
 
-        # Only the topmost header is trusted. Each hop prepends its own, so headers[0] is the one
-        # our receiving server wrote; anything below it came in with the message and is therefore
-        # attacker-controlled. Reading all of them let a sender forge a "dkim=pass" of their own.
         if headers := self.message.get_all("Authentication-Results"):
             for segment in headers[0].split(";"):
                 segment = remove_whitespace_characters(segment)

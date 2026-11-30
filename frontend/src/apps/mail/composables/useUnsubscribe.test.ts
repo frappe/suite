@@ -4,7 +4,6 @@ import { reactive } from 'vue'
 
 import type { Mail } from '@/apps/mail/types'
 
-// The look-up's answer, and the request held for Undo as commitAfterUndo would hold it.
 const answer = reactive<{ data: Record<string, unknown> | undefined }>({ data: undefined })
 const asked: unknown[] = []
 vi.mock('@/api', () => ({

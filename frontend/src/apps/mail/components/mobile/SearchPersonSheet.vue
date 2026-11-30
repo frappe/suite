@@ -1,10 +1,4 @@
 <template>
-  <!-- Who a phone's search is from, or to: a name or an address typed in, the people it matches
-       under it, as a recipient field suggests them, and the people last mailed before anything is
-       typed. What is typed goes as it is when no one matches.
-       The sheet is tall from the start and stays so: sized to its matches, it grew and shrank with
-       every letter typed, and the field at its top went up and down with it. The field stays at
-       the top while the matches scroll under it. -->
   <BottomSheet v-model:open="open" :title="title">
     <div class="min-h-[75dvh] px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
       <div class="bg-surface-base sticky top-0 z-10 px-1 pb-2">
@@ -69,7 +63,6 @@ import { userStore } from '@/apps/mail/stores/user'
 import { translate as __ } from '@/platform/translation'
 
 const { side, value } = defineProps<{
-  /** Which side of the mail the person is on. */
   side: 'from' | 'to'
   value?: string
 }>()
@@ -86,13 +79,9 @@ const asked = refDebounced(typed, 300)
 const contactSearch = useQuery(api.mail.contacts.suggest, () =>
   open.value && asked.value.trim() ? { account: store.accountId, text: asked.value.trim() } : false,
 )
-// With nothing typed, the people last mailed: one tap for the usual ones, and kept from one opening
-// to the next, so they are there as the sheet opens.
 const recent = useQuery(api.mail.contacts.suggest, () =>
   open.value ? { account: store.accountId, text: '' } : false,
 )
-// Matches for what is in the field now: reopened empty, the last search's matches are gone at
-// once rather than when the debounce catches up.
 const contacts = computed(() => {
   if (!typed.value.trim()) return recent.data ?? []
   return asked.value.trim() ? (contactSearch.data ?? []) : []
@@ -105,7 +94,6 @@ const typedLabel = computed(() =>
 )
 const lookingUp = computed(() => typed.value !== asked.value || contactSearch.status === 'pending')
 
-// Opened afresh each time, with the caret in the field.
 watch(open, async (isOpen) => {
   if (!isOpen) return
   typed.value = ''

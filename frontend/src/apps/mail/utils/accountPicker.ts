@@ -5,9 +5,6 @@ import { api, useQuery } from '@/api'
 
 export type AccountOption = { id: string; name: string; email: string }
 
-// Server-side search for the account pickers: a site may hold thousands of accounts, so the
-// dialog shows a short page matching what the admin typed. Rows already picked stay in the
-// options after the search moves on, or the MultiSelect could not show them as selected.
 export function useAccountPicker(selected: Ref<string[]>, exclude: () => string[] = () => []) {
   const query = ref('')
   const picked = ref<AccountOption[]>([])

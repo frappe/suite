@@ -59,7 +59,6 @@ class ScriptBlobs(unittest.TestCase):
             blob_id, _upload = _script_blob(client, b, SCRIPT)
             b.sieve.sieve_script.set(create={"c1": {"name": "bills", "blobId": blob_id}})
 
-        # One request: the upload, then the /set naming the blob it is about to create.
         (request,) = server.requests
         upload, create = request["methodCalls"][0], request["methodCalls"][1]
         self.assertEqual(upload[0], "Blob/upload")
@@ -95,7 +94,6 @@ class ScriptBlobs(unittest.TestCase):
             blob_id, _upload = _script_blob(client, b, SCRIPT)
             b.sieve.sieve_script.set(create={"c1": {"name": "bills", "blobId": blob_id}})
 
-        # The blob exists before the request is sent, and the /set names its real id.
         (request,) = server.requests
         (create,) = request["methodCalls"]
         self.assertEqual(create[0], "SieveScript/set")
@@ -150,8 +148,6 @@ class RefusedUpload(unittest.TestCase):
         self.assert_reports_the_upload(SieveScript._update_sieve_script, ACCOUNT, "s1", "bills", SCRIPT)
 
     def test_validating_a_script(self):
-        # Nothing is canned for the validate: its `blobId` points into an upload that created
-        # nothing, and the server answers that with invalidResultReference.
         self.assert_reports_the_upload(SieveScript._validate_sieve_script, ACCOUNT, SCRIPT)
 
     def test_an_upload_the_server_would_not_run(self):

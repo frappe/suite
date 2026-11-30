@@ -6,7 +6,6 @@ import { translationPlugin } from '@/platform/translation'
 
 const screen = vi.hoisted(() => ({ mobile: false }))
 
-// A button reads out as frappe-ui's does: its label as text, its icon as nothing.
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   return {
@@ -40,7 +39,6 @@ vi.mock('@/platform/emoji-picker/EmojiPicker.vue', async () => {
     }),
   }
 })
-// The Attach menu shows only its trigger here; its items are tested on their own.
 vi.mock('@/apps/mail/components/ComposeAttachMenu.vue', async () => {
   const { defineComponent } = await import('vue')
   return {

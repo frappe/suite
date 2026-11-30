@@ -4,7 +4,6 @@ import { findQuoteRoots } from './quotedContent'
 
 const parseDoc = (html: string) => new DOMParser().parseFromString(html, 'text/html')
 
-// What the reader shows once every root is hidden.
 const visibleText = (doc: Document) => {
   findQuoteRoots(doc).forEach((el) => el.remove())
   return doc.body.textContent!.replace(/\s+/g, ' ').trim()
@@ -48,8 +47,6 @@ describe('findQuoteRoots', () => {
   })
 
   it('finds the Outlook web header inside a forwarded message, and nothing above it', () => {
-    // A Suite forward of a message Outlook sent: the forwarded body must stay visible, only the
-    // trail Outlook appended under it collapses.
     const doc = parseDoc(
       '<div>The attachment is at the bottom.<br>---------- Forwarded message ---------</div>' +
         '<div class="frappe_mail_fwd"><div class="frappe_mail_embed">' +

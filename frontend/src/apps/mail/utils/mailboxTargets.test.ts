@@ -49,7 +49,6 @@ describe('canMoveToMailbox', () => {
   })
 
   it('still offers a folder that holds only part of the selection', () => {
-    // The intersection is empty, so the folder one of them sits in is somewhere the other can go.
     const filed = commonMailboxIds([trashed, archived])
     expect(canMoveToMailbox(ids.archive, filed, ids)).toBe(true)
   })

@@ -7,11 +7,6 @@ import {
   Users,
 } from 'lucide-vue-next'
 
-/**
- * Import and export jobs come in three kinds that share one list page and one detail page and
- * differ only in the doctype they read, their routes and their words. Each label stays a whole
- * sentence per kind so it translates on its own.
- */
 export const EXCHANGE_KINDS = {
   mail: {
     doctype: 'Mail Exchange',

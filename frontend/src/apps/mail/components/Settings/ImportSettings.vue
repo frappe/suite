@@ -1,8 +1,6 @@
 <template>
   <div class="flex flex-col gap-5">
     <TabButtons v-model="activeType" :options="typeButtons" />
-    <!-- Both forms sit in one cell with the other hidden, so the dialog is as tall as the taller
-         one and holds still when the tab changes. -->
     <div class="grid">
       <div
         v-for="{ type, form, isHidden, isActive } in forms"

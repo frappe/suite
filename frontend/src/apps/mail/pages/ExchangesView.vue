@@ -1,14 +1,8 @@
-<!-- The import and export jobs of one kind: mail, contacts or calendar. The three kinds share
-     this page and differ only in the doctype they list and the words they use. -->
 <template>
   <div class="flex h-screen flex-col text-ink-gray-8">
     <header class="flex items-center border-b px-5 py-2.5">
       <Breadcrumbs :items="[{ label: kindOf.listLabel() }]" />
     </header>
-    <!-- The tab list carries no padding of its own: inset it to the header's,
-		     and pad it evenly so the 28px triggers sit in a 40px band like the header
-		     above. The underline indicator rides on the list's bottom border, so it
-		     stays on the rail rather than tracking the label. -->
     <Tabs
       v-model="operation"
       :tabs="tabs"
@@ -71,7 +65,6 @@ const kindOf = computed(() => EXCHANGE_KINDS[kind])
 
 const route = useRoute()
 
-// The tab value is the operation itself, so it doubles as the query param.
 const operation = ref<'Import' | 'Export'>(route.query.operation === 'Export' ? 'Export' : 'Import')
 const isExport = computed(() => operation.value === 'Export')
 const status = ref('All')
@@ -110,7 +103,6 @@ const columns = computed(() => {
   return list
 })
 
-// iconLeft, not icon: `icon` makes an icon-only trigger and drops the label.
 const tabs = computed(() => [
   { value: 'Import', label: __('Import'), iconLeft: kindOf.value.icons.Import },
   { value: 'Export', label: __('Export'), iconLeft: kindOf.value.icons.Export },

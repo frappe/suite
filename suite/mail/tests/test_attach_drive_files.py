@@ -77,8 +77,6 @@ class TestAttachDriveFiles(IntegrationTestCase):
         self.assertEqual(attached[0]["file_url"], file.file_url)
 
     def test_a_title_with_no_extension_is_named_for_the_type_drive_knows(self):
-        # The mail's attachment type is read off the file name, so "Invoice" alone would go out as
-        # an unknown type.
         title = _unique("Invoice October")
         node = self._in_drive(title, _pdf())
 
@@ -122,7 +120,6 @@ class TestAttachDriveFiles(IntegrationTestCase):
             mail.attach_drive_files([mine, theirs])
 
         self.assertFalse(frappe.db.exists("File", {"file_name": ["in", [own, others]]}))
-        # The refusal reaches the composer in words, and they don't give away the file's title.
         said = " ".join(message["message"] for message in frappe.get_message_log())
         self.assertIn("no longer shared with you", said)
         self.assertNotIn(others, said)

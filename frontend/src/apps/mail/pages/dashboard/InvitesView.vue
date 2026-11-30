@@ -148,10 +148,8 @@ type InviteRow = {
   is_verified: number | boolean
   status: InviteStatusLabel
 }
-// `lead` starts the filter row, e.g. the Users / Invitations switch.
 defineSlots<{ lead?: () => unknown }>()
 const search = ref('')
-// The overview links here with ?status=Expired; the filter follows the query on arrival.
 const route = useRoute()
 const STATUSES: InviteStatus[] = ['All', 'Pending', 'Accepted', 'Expired', 'Setup failed']
 const statusFromQuery = (): InviteStatus =>
@@ -184,7 +182,6 @@ const inviteRows = computed<InviteRow[]>(() =>
 const selectedInvites = ref<string[]>([])
 const SKELETON_ROWS = Array.from({ length: 8 }, (_, index) => ({ name: `skeleton-${index}` }))
 
-// Names no longer listed leave the selection, as on the accounts list.
 watch(
   () => list.rows,
   (rows) => {

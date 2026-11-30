@@ -17,12 +17,8 @@ class UserPreferences(TypedDict, total=False):
     group_by_date: Flag
     show_reading_pane: Flag
     undo_send_period: Literal["5", "10", "20", "30"]
-    # The categories the Inbox is split into; empty for no split. Primary leads whenever any other is
-    # on, whether or not it is listed.
     inbox_tabs: list[Literal["primary", "updates", "forums", "promotions", "social"]]
-    # Off, the Inbox is one list; the choice of tabs is kept for when it is on again.
     split_inbox: Flag
-    # Whether a split Inbox ends with All mail, every category in one list.
     all_mail_tab: Flag
 
 
@@ -55,7 +51,6 @@ class AccountChanges(TypedDict, total=False):
     destroy_email_after_submit: Flag
     destroy_newsletter_after_submit: Flag
     keep_forwarded_email_in_thread: Flag
-    # No enable_screening: a personal account is always screened, and a shared one is set up in Desk.
     block_remote_images: Flag
     on_block_old_mail: Literal["Ask", "Move to Junk", "Keep"]
     default_outgoing_email: str | None

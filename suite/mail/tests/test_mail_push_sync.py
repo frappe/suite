@@ -192,7 +192,6 @@ class FetchChangesRealtime(unittest.TestCase):
         self.assertEqual(self._created(received), [mock.call("new_mail_created", ["inbox"], user=USER)])
 
     def test_a_reply_sent_from_another_client_is_announced_too(self):
-        # Sent mail arrives read; it still belongs on the lists, and in the conversation it answers.
         sent = {"id": "e2", "thread_id": "t1", "draft": 0, "seen": 1, "mailboxes": [{"mailbox_id": "sent"}]}
 
         self.assertEqual(self._created(sent), [mock.call("new_mail_created", ["sent"], user=USER)])
@@ -203,8 +202,6 @@ class FetchChangesRealtime(unittest.TestCase):
         self.assertEqual(self._created(draft), [mock.call("new_mail_created", ["drafts"], user=USER)])
 
     def test_a_shared_account_announces_changes_to_every_member(self):
-        # The sync state is the account's: once this fetch moves it on, the other member's fetch
-        # never sees these changes, so the other member hears them now or not at all.
         with mock.patch.object(mail_message, "get_account_users", return_value=[USER, COLLEAGUE]):
             events = self._events(updated=["e1"])
 
@@ -391,7 +388,6 @@ class SyncChanges(unittest.TestCase):
         self.assertEqual(found, {"new_mail_in": ["a2-inbox", "a3-inbox"], "changed": True, "failed": True})
 
     def test_an_account_that_fails_is_written_to_the_push_log_with_its_traceback(self):
-        # Without push nothing else reads this account, so the log is all there is to go by.
         def sync_account_changes(user: str, account: str) -> dict:
             raise RuntimeError("no sync state")
 
@@ -403,8 +399,6 @@ class SyncChanges(unittest.TestCase):
         self.assertIsInstance(record.exc_info[1], RuntimeError)
 
     def test_a_state_the_server_cannot_answer_from_starts_the_account_over_from_now(self):
-        # The server answers cannotCalculateChanges for that state on every ask, so treating it as
-        # passing would leave the lists still for good and every account at the backoff.
         user = mail_api.frappe.session.user
         server = _server()
         server.fail("Email/changes", "cannotCalculateChanges")
@@ -424,7 +418,6 @@ class SyncChanges(unittest.TestCase):
 
         self.assertEqual(found, {"new_mail_in": [], "changed": True, "failed": False})
         update_sync_state.assert_called_once_with(ACCOUNT, type="email", state="s9")
-        # What changed in between is unknown: no cached message is trusted, and every list reads again.
         get_data_store.assert_called_once_with(ACCOUNT)
         get_data_store.return_value.delete_all.assert_called_once_with(mail_message.Entity.EMAIL)
         self.assertEqual(publish_realtime.call_args_list, [mock.call("mail_changed", user=user)])
@@ -551,7 +544,6 @@ class FetchChangesInit(unittest.TestCase):
         update_sync_state, log_mail_error, gets = self._run(None, server_state="s5")
 
         update_sync_state.assert_called_once_with(ACCOUNT, type="email", state="s5")
-        # Only the state is wanted, so no message is asked for.
         self.assertEqual([get["ids"] for get in gets], [[]])
         log_mail_error.assert_not_called()
 

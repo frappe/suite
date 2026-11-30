@@ -16,8 +16,6 @@ dayjs.extend(isToday)
 dayjs.extend(isYesterday)
 dayjs.extend(isSameOrBefore)
 dayjs.extend(isSameOrAfter)
-// The APIs speak UTC while timestamps are shown in the user's own zone, so both are needed
-// (`timezone` builds on `utc`, and this order is required).
 dayjs.extend(utc)
 dayjs.extend(timezone)
 

@@ -14,11 +14,8 @@ from suite.mail.patches import set_default_message_cache_quota
 from suite.mail.store import Entity, quota
 from suite.store.data_store import DataStore
 
-# On IntegrationTestCase, the doctype test records and all
-# link-field test record dependencies are recursively loaded
-# Use these module variables to add/remove to/from that list
-EXTRA_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
-IGNORE_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
+EXTRA_TEST_RECORD_DEPENDENCIES = []
+IGNORE_TEST_RECORD_DEPENDENCIES = []
 
 
 class IntegrationTestJMAPAccount(IntegrationTestCase):

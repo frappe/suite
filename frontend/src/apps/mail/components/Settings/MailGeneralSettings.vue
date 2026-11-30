@@ -1,7 +1,6 @@
 <template>
   <AppSettingsHeader :title="__('Layout')" />
   <AppSettingsBody>
-    <!-- The list's layout is for a desktop; a phone has one layout. -->
     <div v-if="hasListLayout" class="divide-y divide-outline-gray-1 pt-2.5">
       <SettingsRow
         :title="__('Split view')"
@@ -34,17 +33,12 @@ const { isMobile } = useScreenSize()
 const user = userStore().userResource
 
 const hasListLayout = computed(() => !!user.data?.is_jmap_configured && !isMobile.value)
-// Saves here are not a component's mutations: those are cancelled when the page goes, and a choice
-// made just before leaving the page must still be saved
 async function saveLayout(choice: InputOf<typeof api.mail.settings.updatePreferences>) {
   try {
     await client.mutation(api.mail.settings.updatePreferences, choice)
-  } catch {
-    // The refusal is reported where every failed save is, and the switch goes back with the read
-  }
+  } catch {}
 }
 
-/** One on/off choice of the list's layout, as a switch's `v-model`. */
 function layoutFlag(field: 'show_reading_pane' | 'group_by_date') {
   return computed({
     get: () => !!user.data?.[field],

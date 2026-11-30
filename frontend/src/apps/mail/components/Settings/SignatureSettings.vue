@@ -1,6 +1,4 @@
 <template>
-  <!-- One signature, written in place of the list on a computer, where the arrow goes back to it;
-       on a phone, in a sheet over the list, as the other forms that open from a settings page are. -->
   <component
     :is="isMobile ? AdaptiveDialog : 'div'"
     v-if="draft"
@@ -39,7 +37,6 @@
       </SettingsDialogActions>
     </div>
   </component>
-  <!-- On a phone the list stays under a signature's sheet -->
   <div v-if="isMobile || !draft" class="flex flex-col gap-3">
     <SettingsDialogActions bar>
       <Button
@@ -59,8 +56,6 @@
         @click="editSignature(signature)"
       >
         <span class="text-ink-gray-8 truncate text-base">{{ signature.signature_name }}</span>
-        <!-- .stop lives on the wrapper: AdaptiveDropdown's trigger opens via the click bubbling to
-             its own span, so stopping on the Button itself would keep its menu from opening. -->
         <div class="flex max-sm:-mr-1.5" @click.stop>
           <AdaptiveDropdown
             :options="signatureOptions(signature)"
@@ -109,13 +104,11 @@ const { isMobile } = useScreenSize()
 const buttonSize = computed(() => (isMobile.value ? 'md' : 'sm'))
 
 const signatures = useQuery(api.mail.signatures.list)
-// A refused save is said on the signature that was saved, where the eyes are, so no toast says it
 const createSignature = useMutation(api.mail.signatures.create, { silent: true })
 const updateSignature = useMutation(api.mail.signatures.update, { silent: true })
 const saveError = computed(() => failureLine(createSignature.error ?? updateSignature.error))
 const deleteSignature = useMutation(api.mail.signatures.delete)
 
-// The signature being written. Without a name it is a new one; unset, the list shows
 const draft = ref<{ name?: string; signature_name: string; html_body: string }>()
 const formTitle = computed(() => {
   if (draft.value?.name) {
@@ -141,7 +134,6 @@ function editSignature(signature: Signature) {
   isSheetOpen.value = true
 }
 
-// A phone's sheet slides away before its form goes: the form is cleared once it is out of sight
 const isSheetOpen = ref(false)
 function closeForm() {
   if (isMobile.value) {
@@ -151,7 +143,6 @@ function closeForm() {
   }
 }
 
-// A phone's sheet: Save under the fields, the width of the sheet
 const draftSheet = computed(() => ({
   open: isSheetOpen.value,
   title: formTitle.value,
@@ -170,7 +161,6 @@ const draftSheet = computed(() => ({
 
 function showList() {
   draft.value = undefined
-  // What was refused is left behind with its signature, so the next one opens without it
   createSignature.reset()
   updateSignature.reset()
 }
@@ -190,7 +180,6 @@ async function save() {
     raiseToast(__('Signature created'))
   }
 
-  // A slow save can end after another signature was opened, and that one stays
   if (draft.value === form) {
     closeForm()
   }

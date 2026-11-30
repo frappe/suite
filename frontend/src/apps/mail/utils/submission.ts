@@ -1,6 +1,3 @@
-// Shared shapes and display helpers for EmailSubmission rows — the Outbox list and the
-// submission details page render the same server-derived state.
-
 import { CalendarClock, Mail, RefreshCw, SendHorizontal, X } from 'lucide-vue-next'
 import type { Component } from 'vue'
 
@@ -52,9 +49,6 @@ export type SubmissionDetails = ReturnType<typeof submissionDetails>
 export type RecipientState = Submission['recipients_status'][number]
 export type SubmissionStatus = Submission['status']
 
-// The RFC 8621 §7.3 EmailSubmission/query filters the Outbox browses with. undoStatus is
-// always applied (the status tabs have no "all" state); for the rest an empty string means
-// "not filtering on this". after/before hold local calendar days from date inputs.
 export type SubmissionFilters = {
   undoStatus: 'pending' | 'final' | 'canceled'
   identityId: string
@@ -73,7 +67,6 @@ export const emptySubmissionFilters = (): SubmissionFilters => ({
   before: '',
 })
 
-/** How many optional filters are set — undoStatus doesn't count, it always has a value. */
 export const activeSubmissionFilterCount = (filters: SubmissionFilters) =>
   [filters.identityId, filters.emailId, filters.threadId, filters.after, filters.before].filter(
     Boolean,
@@ -101,7 +94,6 @@ export const statusTheme = (status: SubmissionStatus | string): StatusTheme => {
   return 'gray'
 }
 
-// The MT-Priority values MailQueue submits with (RFC 6710).
 export const priorityLabel = (priority: number) => {
   const labels = new Map([
     [4, __('High')],
@@ -111,8 +103,6 @@ export const priorityLabel = (priority: number) => {
   return labels.get(priority) || String(priority)
 }
 
-// Both pages badge the raw JMAP undoStatus as the submission's status; the merged delivery
-// state is a separate detail (and still drives which actions a row offers).
 export const undoStatusLabel = (undoStatus: string) =>
   ({
     pending: __('Pending'),
@@ -126,7 +116,6 @@ export const undoStatusTheme = (undoStatus: string) => {
   return 'gray'
 }
 
-/** The per-recipient failure detail, for the status hover. */
 export const deliveryErrorTitle = (row: Submission) =>
   row.delivery_errors.map((e) => `${e.email}: ${e.reason}`).join('\n')
 
@@ -141,7 +130,6 @@ type SubmissionAction = {
 }
 
 type SubmissionActionHandlers = {
-  /** When provided, "Open email" leads the menu (for submissions whose message still exists). */
   openEmail?: () => void
   sendNow: () => void
   reschedule: () => void
@@ -150,10 +138,6 @@ type SubmissionActionHandlers = {
   remove: () => void
 }
 
-/**
- * The actions a submission's state offers, as dropdown options — shared by the Outbox
- * list rows and the details page header so the two menus never drift apart.
- */
 export const submissionActions = (
   row: Submission,
   on: SubmissionActionHandlers,
@@ -171,19 +155,14 @@ export const submissionActions = (
     onClick: on.cancelDelivery,
   }
 
-  // A deleted message can't be resubmitted — dropping the failed record is all that's left.
   if (row.status === 'failed')
     return [...openEmail, ...(row.email_deleted ? [] : [sendAgain]), remove]
 
   if (row.status === 'retrying' || row.status === 'queued') {
-    // The shared cluster retries on its own schedule; a released delivery stays
-    // cancellable for as long as its submission is pending.
     return [...openEmail, ...(row.undo_status === 'pending' ? [cancel] : [])]
   }
 
   if (row.status === 'scheduled') {
-    // A deleted message can't be resubmitted (send now / reschedule recreate the
-    // submission from it) — cancelling the pending delivery is all that's left.
     if (row.email_deleted) return [cancel]
 
     return [
@@ -194,7 +173,6 @@ export const submissionActions = (
     ]
   }
 
-  // Concluded (sent/delivered/read) or cancelled rows: resubmit and/or drop the record.
   if (row.status === 'cancelled' || row.email_deleted) return [...openEmail, remove]
   return [...openEmail, sendAgain, remove]
 }

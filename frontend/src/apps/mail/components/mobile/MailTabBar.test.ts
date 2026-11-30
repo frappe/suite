@@ -13,8 +13,6 @@ const calls = vi.hoisted(() => ({
   selecting: false,
 }))
 
-// Unit tests alias frappe-ui to a stub; the island lands on the body, as it does without Mail's
-// overlay layer.
 vi.mock('frappe-ui', async (original) => {
   const { defineComponent, h } = await import('vue')
   return {

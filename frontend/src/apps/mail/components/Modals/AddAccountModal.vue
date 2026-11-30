@@ -1,6 +1,4 @@
 <template>
-  <!-- While the request runs the dialog cannot be dismissed or edited: a second click or an
-	     early close would leave a half-created account behind. -->
   <Dialog
     v-model:open="show"
     :dismissible="!addMember.isPending"
@@ -123,8 +121,6 @@
                 )
               }}
             </p>
-            <!-- Only set here when the account is created right away; an invited user picks
-					their own on the setup form. -->
             <div class="grid grid-cols-2 gap-3">
               <Combobox
                 v-model="accountRequest.locale"
@@ -226,9 +222,6 @@ type Directory = {
   email?: string
 }
 
-// The account joins these once it exists: immediately when the invite is skipped, otherwise when the
-// invited user verifies and their account is created. Both are read live from Stalwart, so they are
-// fetched when the dialog opens rather than on every visit to the accounts list.
 const groups = useQuery(api.mail.admin.groups.list, () =>
   show.value
     ? {
@@ -297,12 +290,10 @@ async function addMemberSubmit() {
     first_name: accountRequest.first_name,
     last_name: accountRequest.last_name,
     quota_gb: 0,
-    // Blank means "server default" for both, which the API spells as null.
     locale: accountRequest.locale || null,
     time_zone: accountRequest.time_zone || null,
   }
   const result = await addMember.run(input)
-  // A failed creation is listed under Users with Retry and Remove, so the list is told either way.
   emit('reload', accountRequest.send_invite)
   if (!result.success) {
     setupError.value =

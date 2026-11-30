@@ -4,13 +4,10 @@ import type { RecipientState, SubmissionDetails } from './submission'
 
 vi.mock('@/apps/mail/stores/user', () => ({ userStore: () => ({ userResource: { data: {} } }) }))
 
-// Times below are asserted in UTC, whatever zone the machine running the tests is in.
 vi.mock('@/platform/session', () => ({
   useSession: () => ({ user: { value: { timeZone: 'UTC' } } }),
 }))
 
-// `__` is installed on window by the translation plugin at app boot; the helpers format their
-// arguments through it, so the stand-in must substitute {n} placeholders too.
 beforeAll(() => {
   window.__ = (message: string, args: string[] = []) =>
     message.replace(/\{(\d+)\}/g, (_, index) => args[Number(index)])

@@ -19,18 +19,13 @@ only Unpin takes one off, from all of the conversation's messages wherever each 
 
 import json
 
-# The Inbox's pin. Any other folder's names the folder (see pin_keyword).
 PINNED_KEYWORD = "pinned"
 _FOLDER_PIN_PREFIX = "pinned_"
-# The system folders that take pins; a folder with no role, the user's own, takes them too.
 _PINNED_ROLES = ("inbox", "sent")
 
-# Mail that just came back from waiting (see suite.mail.reminders), held under the pins until removed.
 RETURNED_KEYWORD = "returned"
-# Returned because nobody answered it: your own mail, back in the Inbox to chase.
 NO_REPLY_KEYWORD = "noreply"
 
-# What the Inbox sorts by. The newest first within each part, as every list is.
 INBOX_SORT = [
     {"property": "hasKeyword", "keyword": PINNED_KEYWORD, "isAscending": False},
     {"property": "hasKeyword", "keyword": RETURNED_KEYWORD, "isAscending": False},
@@ -39,7 +34,6 @@ INBOX_SORT = [
 
 
 def _has_keyword(message: dict, keyword: str) -> bool:
-    # Its keywords as JMAP has them, or as the cache holds them.
     keywords = message.get("keywords") or {}
     if isinstance(keywords, str):
         keywords = json.loads(keywords or "{}")

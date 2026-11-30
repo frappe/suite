@@ -32,8 +32,6 @@ def get_category(keywords: dict | None) -> Category | None:
     return next((category for category in Category if (keywords or {}).get(category.keyword)), None)
 
 
-# The categories the Inbox is split into, in the order of their tabs. Mail of a category without a
-# tab of its own stays in Primary.
 INBOX_TABS = (Category.PRIMARY, Category.UPDATES, Category.FORUMS, Category.PROMOTIONS, Category.SOCIAL)
 
 

@@ -25,7 +25,6 @@ describe('pending removals', () => {
     localStorage.clear()
     sessionStorage.clear()
   })
-  // What another tab — or this one, before it was reloaded — wrote is told apart by the tab.
   const becomeAnotherTab = () => sessionStorage.setItem('suite.mail.tab', 'another')
   afterEach(() => vi.useRealTimers())
 
@@ -72,7 +71,7 @@ describe('pending removals', () => {
 
   it('sends at once what this tab left before it was reloaded, keeping the draft off the lists', async () => {
     ;(await load()).rememberRemoval({ kind: 'draft', account: 'a', id: 'd1' })
-    vi.resetModules() // the reload: the page starts again, in the same tab
+    vi.resetModules()
     const { resumeRemovals } = await load()
 
     const hold = vi.fn()

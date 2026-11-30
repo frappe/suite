@@ -70,7 +70,6 @@ const url = ref('')
 const deviceClientId = ref('')
 const types = ref('')
 
-// Blank means no types are sent at all — the server then subscribes to every supported type.
 const chosenTypes = computed(() =>
   types.value
     .split(',')
@@ -78,8 +77,6 @@ const chosenTypes = computed(() =>
     .filter(Boolean),
 )
 
-// A URL is optional (blank falls back to the app default), but if given it must be an https URL to
-// match the backend's validation.
 const canCreate = computed(() => !url.value.trim() || url.value.trim().startsWith('https://'))
 const addPushSubscription = useMutation(api.mail.push.create)
 async function addPushSubscriptionSubmit() {
@@ -95,7 +92,6 @@ async function addPushSubscriptionSubmit() {
   emit('created')
 }
 
-// Reset the form each time the dialog opens.
 watch(show, (open) => {
   if (!open) return
   url.value = ''

@@ -8,8 +8,6 @@ import { useThreadReload } from '@/apps/mail/composables/useThreadReload'
 import type { Mail } from '@/apps/mail/types'
 import { useDiscardingDrafts, useListReload } from '@/apps/mail/utils/composables'
 
-// The thread pane on a phone, with its real template: every message's chrome left out, and the quick
-// reply over the thread's foot reduced to what it was handed.
 const empty = vi.hoisted(() => async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ render: () => null }) }
@@ -17,7 +15,6 @@ const empty = vi.hoisted(() => async () => {
 vi.mock('@/apps/mail/components/MailActions.vue', empty)
 vi.mock('@/apps/mail/components/ThreadHeader.vue', empty)
 vi.mock('@/apps/mail/components/SendMail.vue', empty)
-// The quick reply, as what it holds and how it has the thread reloaded once it has saved.
 const quickReply = vi.hoisted(() => ({
   holds: new Array<string | undefined>(),
   reloadMails: () => {},
@@ -39,7 +36,6 @@ vi.mock('@/apps/mail/components/mobile/QuickReply.vue', async () => {
     }),
   }
 })
-// A saved draft's card, as the draft it shows and its Discard.
 const draftCard = vi.hoisted(() => ({ discard: () => {} }))
 vi.mock('@/apps/mail/components/mobile/DraftCard.vue', async () => {
   const { defineComponent, h } = await import('vue')
@@ -54,7 +50,6 @@ vi.mock('@/apps/mail/components/mobile/DraftCard.vue', async () => {
     }),
   }
 })
-// A discard's Undo, as its toast offers it.
 const undo = vi.hoisted<{ action?: () => void }>(() => ({}))
 vi.mock('@/apps/mail/utils', async (original) => ({
   ...(await original<typeof import('@/apps/mail/utils')>()),
@@ -67,7 +62,6 @@ vi.mock('@/apps/mail/components/SenderCard.vue', empty)
 vi.mock('@/apps/mail/components/MessageReactions.vue', empty)
 vi.mock('@/apps/mail/components/MailDate.vue', empty)
 vi.mock('@/apps/mail/components/AttachmentViewer.vue', empty)
-// A message's body, drawn as plain text where the reader can see whether it is open.
 vi.mock('@/apps/mail/components/EmailContent.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
@@ -78,7 +72,6 @@ vi.mock('@/apps/mail/components/EmailContent.vue', async () => {
   }
 })
 
-// The thread's own fetch, which the pane falls back on when no list holds the thread.
 const query = vi.hoisted(() => ({
   current: {
     // SAFETY: widens the empty start; each test sets the rows it answers with.
@@ -154,7 +147,6 @@ afterEach(() => {
   root.remove()
 })
 
-// A message in thread `one` as get_thread hands it over: read, from Bob, in the Inbox, unless told.
 const message = (name: string, fields: Partial<Mail> = {}) => ({
   id: name,
   name,
@@ -171,7 +163,6 @@ const message = (name: string, fields: Partial<Mail> = {}) => ({
   html_body: `<p>${name}</p>`,
   ...fields,
 })
-/** Thread `one` open in the Inbox, its messages the list's `rows` when given, else what `query` holds. */
 const openThread = async (rows?: Ref<Mail[]>, onReloadMails?: () => void) => {
   window.__ = (text: string) => text
   const router = createRouter({
@@ -197,7 +188,6 @@ const openThread = async (rows?: Ref<Mail[]>, onReloadMails?: () => void) => {
   document.body.appendChild(root)
   app.mount(root)
 }
-// The reply island's field, which starts a reply to the newest message.
 const replyButton = () => root.querySelector<HTMLElement>('button[label^="Reply"]') ?? undefined
 
 it('has the thread reload when it is next open, for a reply that saved after the reader left it', async () => {
@@ -213,8 +203,6 @@ it('has the thread reload when it is next open, for a reply that saved after the
   expect(useThreadReload().threadReloadRequest.value).toEqual({ threadId: 'one' })
 })
 
-// Back on the list, the row went on counting the conversation without the reply, and naming only
-// the others in it, until the list was next read.
 it('has the list read its row again, for a reply that saved after the reader left it', async () => {
   query.current.data = [message('trail')]
   await openThread()
@@ -248,8 +236,6 @@ it('takes a draft discarded from its card off the thread, and puts it back on Un
   await vi.waitFor(() => expect(card()).not.toBeNull())
 })
 
-// A reply saved on the compose page, or by a quick reply left behind, reaches the list's rows only
-// after the ones the reader came back to; nothing reloads the thread for it a second time.
 const savedReply = () =>
   message('reply', { draft: 1, from_email: 'alice@example.com', html_body: '<p>Running late</p>' })
 
@@ -263,7 +249,6 @@ it('shows a reply saved elsewhere once the rows bring it', async () => {
   await vi.waitFor(() => expect(root.querySelector('[data-draft-card="reply"]')).not.toBeNull())
 })
 
-// A reply saved from the quick reply carries no name of its own: its card gave the bare address.
 it("names a saved reply's sender as the identity it goes out as", async () => {
   await openThread(ref<Mail[]>([message('trail'), savedReply()]))
 
@@ -286,7 +271,6 @@ it('leaves out the reply being written in the quick reply when its save reaches 
 })
 
 it('reads the rows again for a draft let back by Undo that they do not hold yet', async () => {
-  // A quick reply's draft: saved while it was written, discarded, and never read by the list.
   const { holdDraft, releaseDraft } = useDiscardingDrafts()
   holdDraft('reply')
   let reloads = 0

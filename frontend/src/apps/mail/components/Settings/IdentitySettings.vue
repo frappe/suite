@@ -1,7 +1,4 @@
 <template>
-  <!-- One address, new or saved, edited in place of the list on a computer, where the arrow goes back
-       to it; on a phone, in a sheet over the list, as the other forms that open from a settings page
-       are. -->
   <component
     :is="isMobile ? AdaptiveDialog : 'div'"
     v-if="draft"
@@ -14,7 +11,6 @@
         :label="__('Back to addresses')"
         @back="showList"
       />
-      <!-- A saved address keeps its email: only a new one is asked for it -->
       <FormControl
         v-if="!draft.identity"
         v-model="draft.email"
@@ -45,7 +41,6 @@
         v-model="draft.signature"
         :placeholder="__('Write your signature here')"
       />
-      <!-- Last of the fields, as the two fewest addresses use -->
       <NamedAddressList
         v-if="shows.replyTo"
         v-model="draft.replyTo"
@@ -62,7 +57,6 @@
         :description="__('These addresses get a hidden copy of each message you send.')"
         :is-checked="isChecked"
       />
-      <!-- Each list waits behind its own button, so adding one doesn't bring the other -->
       <div v-if="!shows.replyTo || !shows.bcc" class="flex gap-2">
         <Button
           v-if="!shows.replyTo"
@@ -92,7 +86,6 @@
       </SettingsDialogActions>
     </div>
   </component>
-  <!-- On a phone the list stays under an address's sheet -->
   <div v-if="isMobile || !draft" class="flex flex-col gap-3">
     <SettingsDialogActions bar>
       <Button
@@ -110,7 +103,6 @@
         :key="identity.name"
         class="hover:bg-surface-gray-1 -mx-2 flex items-center rounded-4 px-3 max-sm:-mx-4 max-sm:px-4"
       >
-        <!-- The address goes under the name, as a contact's does, so neither is cut short -->
         <button
           type="button"
           class="flex min-w-0 flex-1 flex-col items-start gap-0.5 py-2.5 text-left text-base"
@@ -141,7 +133,6 @@
       "
     />
   </div>
-  <!-- Asked from a row's menu -->
   <AdaptiveDialog
     v-model:open="showDeleteDialog"
     v-bind="{
@@ -187,7 +178,6 @@ const { isMobile } = useScreenSize()
 const buttonSize = computed(() => (isMobile.value ? 'md' : 'sm'))
 const signatures = useQuery(api.mail.signatures.list)
 
-/** A reply-to or Bcc address as its row holds it: one saved without a name has an empty one. */
 interface Address {
   email: string
   display_name: string
@@ -200,7 +190,6 @@ function rowsOf(addresses?: Identity['reply_to']) {
   }))
 }
 
-/** The address that is open, and what its form holds. A new one has no identity yet. */
 interface Draft {
   identity?: Identity
   email: string
@@ -208,7 +197,6 @@ interface Draft {
   replyTo: Address[]
   bcc: Address[]
   signature: string
-  // The signature choice made in the form, if one was: unset, it is read off the words
   picked?: string
 }
 
@@ -223,11 +211,8 @@ function draftOf(identity: Identity): Draft {
   }
 }
 
-// Unset, the list shows
 const draft = ref<Draft>()
-// Few addresses have a reply-to or a Bcc, so the two lists wait behind a button until one is used
 const shows = reactive({ replyTo: false, bcc: false })
-// The list just asked for, which opens on its row ready to type in
 const revealed = ref<'replyTo' | 'bcc'>()
 function revealList(list: 'replyTo' | 'bcc') {
   const form = draft.value
@@ -235,13 +220,11 @@ function revealList(list: 'replyTo' | 'bcc') {
     return
   }
 
-  // It opens on a row to type in
   form[list].push({ email: '', display_name: '' })
   shows[list] = true
   revealed.value = list
 }
 
-// The rows of a list that hold something: one left empty is no address
 function filled(addresses: Address[]) {
   return addresses.flatMap((address) => {
     const row = { email: address.email.trim(), display_name: address.display_name.trim() }
@@ -253,19 +236,16 @@ function filled(addresses: Address[]) {
   })
 }
 
-/** What a save of the form sends. */
 function changesOf(form: Draft) {
   return {
     name: form.name,
     reply_to: filled(form.replyTo),
     bcc: filled(form.bcc),
     html_signature: form.signature,
-    // Linked, the address follows the saved signature's edits
     signature: savedSignatureOf(form)?.name ?? null,
   }
 }
 
-// Whether Save was pressed on the open address: from then on a row that is no address says so
 const isChecked = ref(false)
 function editAddress(identity: Identity) {
   draft.value = draftOf(identity)
@@ -298,8 +278,6 @@ function showList() {
   draft.value = undefined
 }
 
-// A phone's sheets: Save under the fields, the width of the sheet. Delete is on the row's menu
-// A phone's sheet slides away before its form goes: the form is cleared once it is out of sight
 const isSheetOpen = ref(false)
 function closeForm() {
   if (isMobile.value) {
@@ -324,8 +302,6 @@ const draftSheet = computed(() => ({
   ],
 }))
 
-// A new address needs its email. A saved one has nothing to save until the form differs from it as
-// it was read, read again as the saved signatures arrive, which tell which one the address uses
 const isSaveBlocked = computed(() => {
   const form = draft.value
   if (!form) {
@@ -344,7 +320,6 @@ const isSaveBlocked = computed(() => {
 })
 const isSaving = computed(() => saveIdentity.isPending || addIdentity.isPending)
 
-// A refused save is said on the page that was saved, where the eyes are, so no toast says it too
 const saveIdentity = useMutation(api.mail.identities.save, { silent: true })
 const saveError = computed(() => failureLine(saveIdentity.error))
 async function save() {
@@ -359,7 +334,6 @@ async function save() {
   if (!form.identity) {
     triedEmail.value = form.email
   }
-  // A row that is no address says so, and nothing is sent
   const addresses = [...changes.reply_to, ...changes.bcc]
   if (!addresses.every((address) => isEmail(address.email)) || !isEmail(email)) {
     return
@@ -369,19 +343,15 @@ async function save() {
     await saveIdentity.run({ account: form.identity.account, id: form.identity.id, ...changes })
     raiseToast(__('Address updated'))
   } else {
-    // A new address takes the saved signature's words; linking it to that signature waits for a save
     const { signature: _linked, ...content } = changes
     await addIdentity.run({ account: store.accountId, email, ...content })
     raiseToast(__('Address created'))
   }
-  // A slow save can end after another page was opened, and that page stays
   if (draft.value === form) {
     closeForm()
   }
 }
 
-// The picker's choices: none, one of the saved signatures, or words written for this address alone;
-// a saved one goes by its name after SAVED, so no name can read as one of the other two
 const NONE = 'none'
 const CUSTOM = 'custom'
 const SAVED = 'saved:'
@@ -396,9 +366,6 @@ const signatureChoices = computed(() => [
   })),
   { label: __('Custom'), value: CUSTOM },
 ])
-// The saved signature the address's words are. Two can hold the same words, so the one picked here
-// comes first, then the one the address is linked to. Custom is picked, not read off the words: they
-// may be none yet, or still match a saved signature
 function savedSignatureOf(form: Draft) {
   if (form.picked === CUSTOM || !form.signature) {
     return undefined
@@ -423,8 +390,6 @@ const signatureChoice = computed(() => {
   return form?.picked === CUSTOM || form?.signature ? CUSTOM : NONE
 })
 const isWritingSignature = computed(() => signatureChoice.value === CUSTOM)
-// A saved signature is copied into the address and linked to it: an edit of the saved one reaches
-// the address while it still holds those words
 function chooseSignature(choice: unknown) {
   if (!draft.value) {
     return
@@ -440,8 +405,6 @@ function chooseSignature(choice: unknown) {
 }
 
 const addIdentity = useMutation(api.mail.identities.create, { silent: true })
-// The email Save was last pressed on. What is wrong with it is said under its field until it is
-// changed: that it is no email address, or the reason the server refused it
 const triedEmail = ref<string>()
 const emailError = computed(() => {
   const email = draft.value?.identity ? undefined : draft.value?.email
@@ -455,8 +418,6 @@ const emailError = computed(() => {
 
   return failureLine(addIdentity.error)
 })
-// The address a new message starts from, found as the composer finds it: the saved one, or the
-// first when none is saved
 const { preferences, change } = useAccountPreferences()
 const defaultEmail = computed(() => {
   if (!preferences.value) {
@@ -472,7 +433,6 @@ function isDefault(identity: Identity) {
   return identity.email === defaultEmail.value
 }
 
-// The address the question "Delete this address?" is about
 const deleting = ref<Identity>()
 const showDeleteDialog = ref(false)
 function askToDelete(identity: Identity) {
@@ -496,7 +456,6 @@ function addressOptions(identity: Identity) {
     {
       label: __('Set as default'),
       icon: Pin,
-      // Not offered until the default is read: there is none to move, and nothing would be saved
       condition: () => !!defaultEmail.value && !isDefault(identity),
       onClick: () => change({ default_outgoing_email: identity.email }),
     },

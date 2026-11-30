@@ -1,5 +1,4 @@
 <template>
-  <!-- A short ranked table: who connected, how often, and how many of those sessions failed. -->
   <DashboardRowsSkeleton
     v-if="loading"
     :rows="3"

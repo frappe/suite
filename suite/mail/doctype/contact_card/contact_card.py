@@ -353,9 +353,6 @@ def fetch_contact_cards(
 def get_contact_cards(account: str, ids: list[str]) -> list[dict]:
     """Returns a list of contact cards for the provided IDs in the same order as ids."""
 
-    # Ownership has to be settled before the cache is read, not just before the fetch: the only
-    # check used to sit inside the "ids_to_fetch" branch, so a request whose ids were all cached
-    # returned another account's contacts without ever being authorized.
     get_user_for_jmap_account(account, raise_exception=True)
 
     cached_contact_cards = _get_cached_contact_cards(account, ids)
@@ -463,7 +460,6 @@ def contact_card_update_address_books(
             client, lambda b, chunk: b.contacts.contact_card.set(update={id: payload for id in chunk}), ids
         )
     except JMAP_REFUSALS as e:
-        # Chunks before the refused one are applied: their cached copies are stale either way.
         _remove_cached_contact_cards(account, ids)
         frappe.throw(_(format_method_error(e)), title=title)
 
@@ -527,7 +523,6 @@ def delete_contact_cards(account: str, ids: list[str]) -> None:
     except JMAP_REFUSALS as e:
         frappe.throw(_(format_method_error(e)), title=_("Contact Card Deletion Error"))
     finally:
-        # Chunks before a refused one are applied: the cached copies go in every case.
         _remove_cached_contact_cards(account, ids)
 
 
@@ -550,7 +545,6 @@ def _cache_contact_cards(account: str, contact_cards: dict[str, dict]) -> None:
     store = get_data_store(account)
     store.set_many(Entity.CONTACT_CARD, items=contact_cards)
 
-    # Feed contact addresses into the shared address index; never let indexing break caching.
     try:
         get_email_address_index(account).index_addresses(_contact_addresses(contact_cards.values()))
     except Exception:
@@ -582,14 +576,10 @@ def _contact_addresses(contact_cards: list[dict]) -> list[dict]:
     return addresses
 
 
-# Every JSContact property, requested explicitly so a server trimming its default set
-# cannot silently drop fields the formatter reads.
 CARD_PROPERTIES = [
-    # --- JMAP-specific ---
     "id",
     "addressBookIds",
     "blobId",
-    # --- JSContact core fields ---
     "uid",
     "kind",
     "prodId",
@@ -862,8 +852,6 @@ def format_contact_card(account: str, address_book_map: dict, contact_card: dict
         "addresses": addresses,
         "created_at": creation,
         "updated_at": modified,
-        # Fallback stays in the ``...Z`` shape so the field parses with one rule whether or
-        # not the server supplied real timestamps.
         "creation": creation or modified or utcnow(),
         "modified": modified or creation or utcnow(),
     }

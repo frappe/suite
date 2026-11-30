@@ -1,8 +1,3 @@
-// What a document's Content-Security-Policy lets it load, read the way a browser reads it (CSP
-// Level 3), for tests that check a built document rather than the policy's own wording. A fetch
-// takes the first of its directives the policy names; a policy naming none of them leaves that
-// fetch unrestricted. jsdom enforces none of this, so the tests ask here instead.
-
 const DIRECTIVES = {
   img: ['img-src', 'default-src'],
   font: ['font-src', 'default-src'],
@@ -11,14 +6,12 @@ const DIRECTIVES = {
   connect: ['connect-src', 'default-src'],
   frame: ['frame-src', 'child-src', 'default-src'],
   object: ['object-src', 'default-src'],
-  // <link rel="prefetch"> and its family, which CSP3 governs by default-src alone.
   prefetch: ['default-src'],
   script: ['script-src-elem', 'script-src', 'default-src'],
 } as const
 
 export type Fetch = keyof typeof DIRECTIVES
 
-/** The policy first in `doc`'s head, as directive name to sources; undefined when there is none. */
 export const headPolicy = (doc: Document): Map<string, string[]> | undefined => {
   const first = doc.head.firstElementChild
   if (first?.getAttribute('http-equiv')?.toLowerCase() !== 'content-security-policy') return
@@ -42,8 +35,6 @@ const DEFAULT_PORT = new Map([
 ])
 const portOf = (url: URL) => url.port || (DEFAULT_PORT.get(url.protocol) ?? '')
 
-// A host source: an optional scheme, a host (`*.` for any subdomain), an optional port, and an
-// optional path, matched exactly or, ending in `/`, as a prefix. The query never counts.
 const HOST_SOURCE = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(\*|(?:\*\.)?[^/:]+)(?::(\d+|\*))?(\/.*)?$/
 
 const matchesHost = (source: string, url: URL) => {
@@ -67,7 +58,6 @@ const matches = (source: string, url: URL, self: string) => {
   return matchesHost(source, url)
 }
 
-/** Whether a document at origin `self` under `policy` may fetch `url` for `fetch`. */
 export const allowsLoad = (
   policy: Map<string, string[]> | undefined,
   fetch: Fetch,
@@ -80,10 +70,6 @@ export const allowsLoad = (
   return sources.some((source) => matches(source, target, self))
 }
 
-/**
- * Whether inline code of the kind `fetch` may run or apply: with `nonce`, a <script> or <style>
- * carrying it; without, any inline one (a style attribute, a plain <style>).
- */
 export const allowsInline = (
   policy: Map<string, string[]> | undefined,
   fetch: 'script' | 'style',
@@ -92,7 +78,6 @@ export const allowsInline = (
   const sources = policy && sourcesFor(policy, fetch)
   if (!sources) return true
   if (nonce && sources.includes(`'nonce-${nonce}'`)) return true
-  // A nonce or hash in the list switches 'unsafe-inline' off.
   const keyed = sources.some((source) => /^'(nonce|sha(256|384|512))-/.test(source))
   return !keyed && sources.includes("'unsafe-inline'")
 }

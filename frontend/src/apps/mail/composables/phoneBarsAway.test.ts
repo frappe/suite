@@ -5,7 +5,6 @@ import { useMobileSelection } from '@/apps/mail/utils/composables'
 
 import { hidePhoneBarsOnScroll, liftToastsOver, usePhoneBarsAway } from './phoneBarsAway'
 
-// A list 2000px tall in a 600px window.
 const setUp = () => {
   const el = document.createElement('div')
   let top = 0
@@ -72,7 +71,6 @@ describe('toasts on a phone', () => {
     const bar = ref<HTMLElement | null>(null)
     const barScope = effectScope()
     barScope.run(() => liftToastsOver(bar))
-    // A 136px bar: Compose on top, and the island 68px from the top.
     const el = document.createElement('div')
     const island = document.createElement('nav')
     el.append(document.createElement('button'), island)
@@ -97,7 +95,6 @@ describe('toasts on a phone', () => {
   })
 })
 
-// A ResizeObserver as browsers have it: padding alone resizes the border box, not the content box.
 class PaddingAwareObserver {
   static watching: { el: Element; box?: string; call: () => void }[] = []
   constructor(private call: () => void) {}
@@ -126,7 +123,6 @@ describe('toasts over a bar whose safe area changes', () => {
     bar.value = el
     await nextTick()
 
-    // Android's inset under the bar grows as the keyboard goes.
     height = 90
     PaddingAwareObserver.padded(el)
     await nextTick()

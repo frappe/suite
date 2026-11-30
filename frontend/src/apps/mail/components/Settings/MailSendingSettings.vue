@@ -1,9 +1,6 @@
 <template>
   <AppSettingsHeader :title="__('Outgoing')" />
   <AppSettingsBody>
-    <!-- Shown once what it says is read, all of it at once: the rows that need the preferences and
-         the auto-reply's line would otherwise come in after the rest. Hidden, not left out, so every
-         part starts reading as the page opens rather than once it shows. -->
     <div v-show="settled && autoReply.status !== 'pending'" class="flex flex-col gap-10">
       <SettingsSection :title="__('Identity')">
         <div class="divide-y divide-outline-gray-1">
@@ -32,8 +29,6 @@
       <SettingsSection :title="__('Sending')">
         <div class="divide-y divide-outline-gray-1">
           <ComposeSettings />
-          <!-- Last: each one costs the copy of what you send, and a copy that was never kept can't
-               be found or answered from later. -->
           <template v-if="preferences">
             <SettingsRow
               :title="__('Don’t keep sent mail')"
@@ -97,14 +92,11 @@ const { preferences, settled, flag } = useAccountPreferences()
 const dropSentMail = flag('destroy_email_after_submit')
 const dropSentNewsletters = flag('destroy_newsletter_after_submit')
 
-// The dialog reads the same reply, so a save there shows on the row
 const store = userStore()
 const autoReply = useQuery(
   api.mail.vacation.get,
   () => !!store.accountId && { account: store.accountId },
 )
-// What the reply does, said as where it stands once it is set: read without opening it. It moves
-// on when a start or an end passes in a page left open
 const clock = useMinuteClock()
 const autoReplyStatus = computed(() => {
   const reply = autoReply.data

@@ -36,7 +36,6 @@ class RebuildEmailAddressIndex(unittest.TestCase):
                 session["user"] = previous
 
         def get_account_emails(account):
-            # As Administrator the account resolves to its disabled owner, which the server refuses.
             if session["user"] != MEMBER:
                 raise Exception(f"User {OWNER} does not exist or is disabled.")
             return ["me@example.com"]

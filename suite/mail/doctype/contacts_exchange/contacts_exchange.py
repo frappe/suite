@@ -65,21 +65,14 @@ from suite.utils.permissions import OwnerFromUser
 from suite.utils.user import is_administrator
 from suite.utils.validation import parse_json
 
-# JSContact (RFC 9553) Name component kind -> its position in the vCard 4.0 "N" property
-# (Family;Given;Additional;Prefixes;Suffixes), plus the two surname/given halves JSContact splits out.
 N_COMPONENT_ORDER = ("surname", "given", "given2", "title", "generation")
 
-# Server-managed / computed properties that must be dropped before re-creating a card,
-# otherwise the JMAP server rejects the "set" call with invalidProperties. "vCard" is the raw
-# source echoed back by ContactCard/parse, not a settable Card property.
 SERVER_MANAGED_KEYS = (
     "id",
     "blobId",
     "vCard",
 )
 
-# Everything a full export needs to round-trip a card: the JMAP-specific ids plus the whole
-# JSContact surface.
 CARD_PROPERTIES = [
     "id",
     "addressBookIds",
@@ -240,7 +233,6 @@ class ContactsExchange(OwnerFromUser, Document):
                 )
             )
 
-        # Reject early any import_file that resolves outside the site's uploads (path traversal).
         self._resolve_import_file()
 
         if self.import_metadata:
@@ -410,14 +402,9 @@ class ContactsExchange(OwnerFromUser, Document):
             if len(cards) > self.max_import:
                 frappe.throw(_("Import limit exceeded."))
 
-            # Stage everything into one throwaway address book first, then move it to the destination
-            # address book(s). A failure before the move leaves nothing scattered across the account: the
-            # staging address book and every card in it are deleted on rollback.
             staging_address_book_id = self._create_staging_address_book(client, logger)
             targets, skipped, failed = self._create_cards(client, cards, staging_address_book_id, logger)
 
-            # The server rejecting every card (e.g. an invalid target address book) is a failure,
-            # not a successful zero-import.
             if not targets and failed > 0:
                 frappe.throw(_("Import failed: the server rejected all {0} contact(s).").format(failed))
 
@@ -505,8 +492,6 @@ class ContactsExchange(OwnerFromUser, Document):
                     )
                 )
 
-            # Only include address books actually referenced by the exported cards, so a filtered
-            # export doesn't leak the account's other address books into addressbooks.json.
             referenced_ids = {book_id for card in cards for book_id in (card.get("addressBookIds") or {})}
             address_book_map = {
                 b["id"]: b["name"]
@@ -558,13 +543,11 @@ class ContactsExchange(OwnerFromUser, Document):
             vcards.extend(_split_vcards(_read_text(path)))
         if not vcards:
             frappe.throw(_("No vCards found in the uploaded file(s)."))
-        # Reject early, before uploading a blob per vCard, if the file already exceeds the limit.
         if len(vcards) > self.max_import:
             frappe.throw(_("Import limit exceeded."))
 
         cards: list[dict] = []
         try:
-            # One blob per vCard so the server parses (and returns) every contact, not just the first.
             uploads = upload_blobs(
                 client, [(vcard.encode("utf-8"), "text/vcard; charset=utf-8") for vcard in vcards]
             )
@@ -581,7 +564,6 @@ class ContactsExchange(OwnerFromUser, Document):
                 elif value:
                     cards.append(value)
 
-            # Anything the server couldn't parse gets a second chance through the local parser.
             unparsed = list((response.get("notParsable") or {}).keys()) + list(
                 (response.get("notFound") or {}).keys()
             )
@@ -592,7 +574,6 @@ class ContactsExchange(OwnerFromUser, Document):
                 logger.warning("import-vcf-not-parsable", count=len(unparsed))
                 self._log_output(_("{0} vCard(s) were parsed locally as a fallback.").format(len(unparsed)))
         except Exception:
-            # The JMAP server does not support ContactCard/parse; parse every vCard locally instead.
             logger.warning("import-vcf-parse-unsupported")
             self._log_output(_("Server-side parsing is unavailable; parsing vCards locally."))
             cards = []
@@ -665,7 +646,6 @@ class ContactsExchange(OwnerFromUser, Document):
         the destination addressBookIds it should ultimately land in. Failures within a batch are recorded
         and the remaining batches continue, so a few malformed cards do not abort the whole import."""
 
-        # Idempotency: skip cards whose UID is already present in the account.
         uids = [c["uid"] for c in cards if c.get("uid")]
         existing_uids: set[str] = set()
         if uids:
@@ -705,7 +685,6 @@ class ContactsExchange(OwnerFromUser, Document):
             payload: dict[str, dict] = {}
             creation_meta: dict[str, tuple[str, dict]] = {}
             for card in batch:
-                # Resolve the destination before overwriting addressBookIds with the staging book.
                 destination = resolve_address_book_ids(card)
                 card = {k: v for k, v in card.items() if k not in SERVER_MANAGED_KEYS}
                 card["@type"] = "Card"
@@ -750,20 +729,14 @@ class ContactsExchange(OwnerFromUser, Document):
         self._log_output(
             _("Moving {0} contact(s) into the destination address book(s).").format(len(targets))
         )
-        # Patch addressBookIds only and let the server manage the `updated` timestamp, so we never
-        # depend on `updated` being client-writable for ContactCard.
         updates = {id: {"addressBookIds": book_ids} for id, book_ids in targets.items()}
         total = len(updates)
         try:
             result = chunked_set(client, lambda b, chunk: b.contacts.contact_card.set(update=chunk), updates)
         except Exception as e:
-            # The chunks before the one that failed are committed, and the rollback only removes
-            # what is still staged: say how much of the import stays in the account.
             applied = getattr(e, "applied", None)
             moved = len(applied.updated) if applied else 0
             if maybe_applied(e):
-                # No answer, or one that says only some of it was done: the chunk that failed may
-                # be committed as well, so the count is only a floor - and worth saying even at zero.
                 logger.warning("import-cards-possibly-moved", moved=moved, total=total)
                 self._log_output(
                     _(
@@ -776,8 +749,6 @@ class ContactsExchange(OwnerFromUser, Document):
                 logger.warning("import-cards-partially-moved", moved=moved, total=total)
                 self._log_output(self._partially_moved_message(moved, total))
             elif moved:
-                # Not the server's doing, and not known to have stopped short of the chunk it
-                # failed on: the count without a word on the server or on the rest.
                 logger.warning("import-cards-partially-moved", moved=moved, total=total)
                 self._log_output(
                     _(
@@ -788,7 +759,6 @@ class ContactsExchange(OwnerFromUser, Document):
             raise
 
         if result.not_updated:
-            # Log the server's reasons, aggregated by message, and surface the first one to the user.
             reasons: dict[str, int] = {}
             for error in result.not_updated.values():
                 key = error.get("description") or error.get("type") or "unknown"
@@ -802,7 +772,6 @@ class ContactsExchange(OwnerFromUser, Document):
                 format_set_error(next(iter(result.not_updated.values()))),
             )
             if moved:
-                # The cards beside the refused ones are committed, like the chunks above.
                 partially_moved = self._partially_moved_message(moved, total)
                 self._log_output(partially_moved)
                 message = f"{message}<br>{partially_moved}"
@@ -900,7 +869,6 @@ class ContactsExchange(OwnerFromUser, Document):
         file.attached_to_field = "file"
         file.insert()
 
-        # https://github.com/frappe/frappe/issues/26615
         frappe.db.set_value("File", file.name, {"file_url": url, "file_name": archive})
 
     def _notify_user(self, success: bool, action: Literal["Import", "Export"]) -> None:
@@ -991,7 +959,6 @@ class ContactsExportWriter:
                 or "addressbook"
             )
 
-        # Group cards by the address books they belong to (a card can live in several).
         by_book: dict[str, list[dict]] = {}
         for card in cards:
             book_ids = list((card.get("addressBookIds") or {}).keys()) or ["__default__"]
@@ -1078,7 +1045,6 @@ def parse_contact_blobs(client: SuiteJMAPClient, blob_ids: list[str]) -> dict:
     batch_size = min(len(remaining), client.capabilities.limits.max_objects_in_get) or 1
     while remaining:
         batch = remaining[:batch_size]
-        # The handle resolves to a typed ParsedCards; `parsed` maps a blob id to ONE Card.
         with client.batch() as b:
             handle = b.contacts.contact_card.parse(blob_ids=batch)
 
@@ -1091,8 +1057,6 @@ def parse_contact_blobs(client: SuiteJMAPClient, blob_ids: list[str]) -> dict:
             raise RuntimeError(f"ContactCard/parse failed: {e.arguments or e.type}") from e
 
         result["parsed"].update({blob_id: card.to_wire() for blob_id, card in (body.parsed or {}).items()})
-        # The server reports notFound/notParsable as blob-id arrays; keep the
-        # dict shape callers read (.keys()) by keying the ids.
         if body.not_found:
             result["notFound"].update(dict.fromkeys(body.not_found))
         if body.not_parsable:
@@ -1139,11 +1103,6 @@ def get_card_ids_by_uids(client: SuiteJMAPClient, uids: list[str]) -> list[str]:
     return ids
 
 
-# ---------------------------------------------------------------------------
-# JSContact (RFC 9553) <-> vCard 4.0 (RFC 6350) conversion
-# ---------------------------------------------------------------------------
-
-# JSContact context -> vCard TYPE parameter value.
 _CONTEXT_TYPE_MAP = {
     "work": "work",
     "private": "home",
@@ -1171,12 +1130,11 @@ def _fold_line(line: str) -> str:
     limit = 75
     while start < len(encoded):
         end = min(start + limit, len(encoded))
-        # Do not split in the middle of a multi-byte UTF-8 sequence.
         while end < len(encoded) and (encoded[end] & 0xC0) == 0x80:
             end -= 1
         chunks.append(encoded[start:end].decode("utf-8"))
         start = end
-        limit = 74  # continuation lines carry a leading space, so one less octet of content
+        limit = 74
 
     return "\r\n ".join(chunks)
 
@@ -1419,7 +1377,6 @@ def parse_vcards(text: str) -> list[dict]:
     It covers the common properties (FN, N, NICKNAME, ORG, TITLE, EMAIL, TEL, ADR, NOTE, URL, BDAY,
     ANNIVERSARY, CATEGORIES, KIND, MEMBER, UID); anything else is ignored."""
 
-    # Unfold continuation lines (a line beginning with a space/tab continues the previous one).
     unfolded: list[str] = []
     for raw_line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         if raw_line[:1] in (" ", "\t") and unfolded:
@@ -1451,7 +1408,7 @@ def parse_vcards(text: str) -> list[dict]:
 
         name_part, value = line.split(":", 1)
         segments = _split_escaped(name_part, ";")
-        prop = segments[0].split(".")[-1].upper()  # strip any group prefix (e.g. "item1.EMAIL")
+        prop = segments[0].split(".")[-1].upper()
         params = _parse_params(segments[1:])
 
         _apply_vcard_property(card, prop, value, params)
@@ -1552,7 +1509,6 @@ def _vcard_to_address(value: str, params: dict[str, list[str]]) -> dict | None:
     """Builds a JSContact address from a vCard ADR value."""
 
     fields = _split_escaped(value, ";")
-    # ADR structure: POBox;Ext;Street;Locality;Region;Postcode;Country
     kinds = ["postOfficeBox", "apartment", "name", "locality", "region", "postcode", "country"]
     components = []
     for kind, raw in zip(kinds, fields, strict=False):
@@ -1599,9 +1555,6 @@ def retry_stuck_contacts_exchanges() -> None:
         .orderby(CE.queued_at, order=Order.asc)
     ).run(pluck="name")
 
-    # retry() throws for a document that no longer qualifies, and a scheduler job has no
-    # caller to surface that to - so isolate each one, or the first bad document silently
-    # strands every exchange queued behind it, run after run.
     for exchange in exchanges:
         try:
             frappe.get_doc("Contacts Exchange", exchange).retry()

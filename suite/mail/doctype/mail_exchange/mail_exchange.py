@@ -90,7 +90,6 @@ def _set_only(flags: dict[str, bool]) -> dict[str, bool]:
     return {key: True for key, value in flags.items() if value}
 
 
-# JMAP's id and keyword sets: a key set to false is not in the set.
 FlagSet = Annotated[dict[str, bool], AfterValidator(_set_only)]
 
 
@@ -476,8 +475,6 @@ class ExportWriter:
             """Generates the From line for MBOX format."""
 
             addr = sender.get("email", "unknown")
-            # mbox convention stamps From_ lines in UTC; Stalwart's offset form would
-            # otherwise leak through ctime() and vary within one export.
             return f"From {addr} {received_at.astimezone(UTC).ctime()}\n".encode()
 
         for e in emails:
@@ -835,9 +832,6 @@ class MailExchange(OwnerFromUser, Document):
 
             self._validate_destination_mailboxes(client, meta)
 
-            # Stage everything into one throwaway mailbox first, then move it to the destination
-            # mailbox(es). A failure before the move leaves nothing scattered across the account: the
-            # staging mailbox and every email in it are deleted on rollback.
             staging_mailbox_id = self._create_staging_mailbox(client, logger)
             imported = self._import_batches(client, base_dir, meta, staging_mailbox_id, logger)
             self._move_to_target_mailboxes(client, imported, logger)
@@ -910,8 +904,6 @@ class MailExchange(OwnerFromUser, Document):
                 fetched = len(emails)
                 unique_emails = {}
                 for e in emails:
-                    # messageId is String[]|null - mail with no Message-ID header comes back null.
-                    # Fall back to the email id so those are not all collapsed into one bucket.
                     key = (e.get("messageId") or [e["id"]])[0]
                     if key not in unique_emails:
                         unique_emails[key] = e
@@ -1034,10 +1026,6 @@ class MailExchange(OwnerFromUser, Document):
             logger.debug("import-batch-processed", batch=len(batch), imported=len(imported), total=total)
             self._log_output(_("Staged {0} of {1} email(s).").format(len(imported), total))
 
-        # `metadata` is non-empty here (an empty import is rejected upstream), so an empty `imported`
-        # means the server rejected every email — a failure that must roll back. Guarding on `total`
-        # keeps this from ever misreporting an empty input as "rejected all 0". Unlike calendar/contacts
-        # there is no idempotency-skip, so `not imported` already means "all rejected".
         if total and not imported:
             frappe.throw(_("Import failed: the server rejected all {0} email(s).").format(total))
 
@@ -1057,13 +1045,9 @@ class MailExchange(OwnerFromUser, Document):
         try:
             result = chunked_set(client, lambda b, chunk: b.mail.email.set(update=chunk), updates)
         except Exception as e:
-            # The chunks before the one that failed are committed, and the rollback only removes
-            # what is still staged: say how much of the import stays in the account.
             applied = getattr(e, "applied", None)
             moved = len(applied.updated) if applied else 0
             if maybe_applied(e):
-                # No answer, or one that says only some of it was done: the chunk that failed may
-                # be committed as well, so the count is only a floor - and worth saying even at zero.
                 logger.warning("import-emails-possibly-moved", moved=moved, total=total)
                 self._log_output(
                     _(
@@ -1076,8 +1060,6 @@ class MailExchange(OwnerFromUser, Document):
                 logger.warning("import-emails-partially-moved", moved=moved, total=total)
                 self._log_output(self._partially_moved_message(moved, total))
             elif moved:
-                # Not the server's doing, and not known to have stopped short of the chunk it
-                # failed on: the count without a word on the server or on the rest.
                 logger.warning("import-emails-partially-moved", moved=moved, total=total)
                 self._log_output(
                     _(
@@ -1088,8 +1070,6 @@ class MailExchange(OwnerFromUser, Document):
             raise
 
         if result.not_updated:
-            # 13k bare "failed to move" rows are undebuggable — log the server's reasons,
-            # aggregated by message, and surface the first one to the user.
             reasons: dict[str, int] = {}
             for error in result.not_updated.values():
                 key = error.get("description") or error.get("type") or "unknown"
@@ -1103,7 +1083,6 @@ class MailExchange(OwnerFromUser, Document):
                 format_set_error(next(iter(result.not_updated.values()))),
             )
             if moved:
-                # The emails beside the refused ones are committed, like the chunks above.
                 partially_moved = self._partially_moved_message(moved, total)
                 self._log_output(partially_moved)
                 message = f"{message}<br>{partially_moved}"
@@ -1293,7 +1272,6 @@ class MailExchange(OwnerFromUser, Document):
         file.attached_to_field = "file"
         file.insert()
 
-        # https://github.com/frappe/frappe/issues/26615
         frappe.db.set_value("File", file.name, {"file_url": url, "file_name": archive})
 
     def _notify_user(self, success: bool, action: Literal["Import", "Export"]) -> None:
@@ -1445,9 +1423,6 @@ def retry_stuck_mail_exchanges() -> None:
         .orderby(ME.queued_at, order=Order.asc)
     ).run(pluck="name")
 
-    # retry() throws for a document that no longer qualifies, and a scheduler job has no
-    # caller to surface that to - so isolate each one, or the first bad document silently
-    # strands every exchange queued behind it, run after run.
     for exchange in exchanges:
         try:
             frappe.get_doc("Mail Exchange", exchange).retry()

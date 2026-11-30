@@ -6,7 +6,6 @@
       :title="__('Could not load report summary')"
       :retry="() => summary.refetch()"
     />
-    <!-- Filters in one row; the domain and period scope both the summary and the list. -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <FormControl
         v-model="search"
@@ -36,7 +35,6 @@
     <DmarcStatTiles v-if="summary.status !== 'error'" :totals="summary.data?.totals" />
 
     <div v-if="summary.status !== 'error'" class="grid grid-cols-1 gap-5 xl:grid-cols-2">
-      <!-- The sources worth a look are the big senders that fail: sorted by volume, rate beside. -->
       <DashboardCard :title="__('Top sending sources')">
         <BreakdownRows
           :loading="summary.status === 'pending'"
@@ -128,7 +126,6 @@ const search = ref('')
 const domain = ref('')
 const period = ref(DEFAULT_PERIOD)
 
-// Every domain the site holds, live or not: a domain taken offline still has a history.
 const domains = useQuery(api.mail.admin.domains.list, () => ({
   page_length: 500,
 }))
@@ -147,8 +144,6 @@ const summary = useQuery(api.mail.admin.dmarc.summary, () => ({
   days: Number(period.value),
 }))
 
-// The list and the summary take the same domain and period, so the page never shows a
-// period's totals beside reports from outside it.
 const debouncedSearch = refDebounced(search, 300)
 const list = useInfiniteQuery(api.mail.admin.dmarc.list, () => ({
   txt: debouncedSearch.value,

@@ -36,7 +36,6 @@ describe('quote levels', () => {
   })
 
   it('drops the blank line between body and quote', () => {
-    // It is the gap around the quote, not something anyone wrote.
     expect(kinds('Agreed.\n\n\n> Ship Friday?')).toEqual(['body:0', 'quote:1'])
   })
 })
@@ -47,7 +46,6 @@ describe('signature', () => {
   })
 
   it('accepts the separator without its trailing space', () => {
-    // RFC 3676 wants "-- ", but clients trim it often enough to matter.
     expect(kinds('Bye\n--\nAlex')).toEqual(['body:0', 'signature:0'])
   })
 
@@ -76,7 +74,6 @@ describe('plain bodies', () => {
   })
 
   it('does not mistake a greater-than in prose for a quote', () => {
-    // The marker has to open the line; "a > b" mid-sentence is arithmetic.
     expect(kinds('2 > 1 is true')).toEqual(['body:0'])
   })
 
@@ -90,7 +87,6 @@ describe('grouping for the reader', () => {
     groupPlainText(text).map((s) => `${s.kind}(${s.blocks.map((b) => b.depth).join(',')})`)
 
   it('folds a whole trail into one segment whatever its depths', () => {
-    // One control for the trail, not one per level.
     expect(shape('Agreed.\n\n> one\n>> two\n> three')).toEqual(['body(0)', 'quote(1,2,1)'])
   })
 

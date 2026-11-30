@@ -62,7 +62,6 @@ class _Processing(unittest.TestCase):
     def setUp(self) -> None:
         self.server = _server()
         mailboxes = {"drafts": "mb-drafts", "sent": "mb-sent"}
-        # The message cache, in a folder of its own rather than the site's.
         path = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, path, ignore_errors=True)
         self.store = DataStore(base_path=path, namespace=ACCOUNT)
@@ -77,7 +76,6 @@ class _Processing(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-        # The outcome lands on the document instead of the database.
         self.addCleanup(frappe.flags.update, {"read_only": frappe.flags.read_only})
         frappe.flags.read_only = True
 
@@ -119,7 +117,6 @@ class RefusedMail(_Processing):
         doc = self.process()
 
         self.assert_retried(doc, "Failed to Submit")
-        # The draft exists, and the retry replaces it rather than leaving a second copy.
         self.assertEqual(doc.id, "e1")
         self.assertEqual(doc.error_message, "serverFail: try again later")
 
@@ -143,7 +140,6 @@ class RefusedMail(_Processing):
     def test_a_refused_draft_stays_the_cause_when_its_submission_fails_with_it(self):
         refusal = {"type": "tooLarge", "description": "The message is too large."}
         self.server.respond("Email/set", {"notCreated": {f"draft-{QUEUE}": refusal}})
-        # The submission names a draft that was never created, so the server refuses it too.
         self.server.respond(
             "EmailSubmission/set",
             {"notCreated": {f"submit-{QUEUE}": {"type": "invalidProperties", "properties": ["emailId"]}}},
@@ -224,7 +220,6 @@ class MaybeAppliedMail(_Processing):
 
     def assert_left_for_a_person(self, doc: mail_queue.MailQueue) -> None:
         self.assertEqual(doc.status, "Failed")
-        # Neither a retry of its own nor the one an earlier attempt had scheduled.
         self.assertIsNone(doc.next_retry_after)
         self.assertEqual(doc.retries, 1)
         self.assertEqual(self.submissions_sent(), 1)
@@ -323,7 +318,6 @@ class AnsweredMail(_Processing):
         self.assertIsNone(doc.next_retry_after)
         self.assertEqual(doc.retries, 1)
         self.assertIn("could not be processed", doc.error_message)
-        # Not the server failing to confirm: it answered.
         self.assertNotIn("did not confirm", doc.error_message)
 
 
@@ -377,7 +371,6 @@ class UnansweredMail(_Processing):
                 self.assertIsNone(doc.next_retry_after)
                 self.assertEqual(doc.retries, 1)
                 self.assertEqual(self.sends, 1)
-                # What the row says is about this attempt, not the one before it.
                 self.assertIn("may have been saved or sent", doc.error_message)
                 self.assertTrue(doc.error_log)
 
@@ -398,7 +391,6 @@ class UnansweredMail(_Processing):
                 self.assertIsNone(doc.error_message)
 
     def test_a_failure_before_the_send_is_retried(self):
-        # The message is uploaded first; the request carrying the mail never goes out.
         failures = {
             "no answer in time": httpx.ReadTimeout("timed out"),
             "bad gateway": httpx.Response(502),
@@ -428,7 +420,6 @@ class SentMail(_Processing):
     def test_a_session_refresh_that_fails_afterwards_does_not_undo_it(self):
         self.server.respond("Email/set", DRAFTED)
         self.server.respond("EmailSubmission/set", SUBMITTED)
-        # The answer announces a session change, and fetching the new session fails.
         self.server.session_state = "changed"
 
         def refuse_the_session(request: httpx.Request) -> httpx.Response | None:
@@ -481,7 +472,6 @@ class CachedCopies(_Processing):
 
         self.process()
 
-        # The read fetched the draft and has yet to cache it: get_messages asks this first.
         self.assertEqual(mail_message._written_since(ACCOUNT, ["e1"], began[0]), {"e1"})
 
     def test_a_draft_that_was_replaced_leaves_the_cache_with_it(self):
@@ -493,7 +483,6 @@ class CachedCopies(_Processing):
         self.assertIsNone(self.cached("e0"))
 
     def test_a_saved_draft_stays_cached_as_one(self):
-        # Still a draft on the server, so a copy a read cached is right and is kept.
         self.server.respond("Email/set", DRAFTED)
         self.cache_as_draft("e1")
 

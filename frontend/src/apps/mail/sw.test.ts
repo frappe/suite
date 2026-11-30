@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn() }))
 vi.mock('firebase/messaging/sw', () => ({ getMessaging: vi.fn() }))
 
-// The worker's global scope: its listeners, and the notifications it shows.
 const worker = vi.hoisted(() => {
   const shown: Array<[string, NotificationOptions]> = []
   return { listeners: new Map<string, (event: unknown) => void>(), shown }
@@ -29,7 +28,6 @@ beforeEach(async () => {
   await import('./sw')
 })
 
-/** A push event carrying `message` as its JSON, recording what the worker does with it. */
 function push(message: unknown) {
   const waitedFor: Promise<unknown>[] = []
   const event = {
@@ -57,7 +55,6 @@ describe('a push reaching Mail’s worker', () => {
     expect(event.waitedFor).toHaveLength(1)
     await Promise.all(event.waitedFor)
     expect(worker.shown).toEqual([['Ana', expect.objectContaining({ body: 'Lunch?', tag: 'm-1' })]])
-    // Firebase, which would hand it to a visible page and show nothing, never sees it.
     expect(event.stopped).toBe(true)
   })
 

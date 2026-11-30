@@ -1,17 +1,6 @@
 <template>
-  <!-- A phone's search by date, picked on a month the sheet's width. Between two days: the first
-       day tapped, then the last, both in, and one day tapped alone is a range of that day. Before
-       or after a day: one tap, the day itself out. Above the month, what is picked as the chip will
-       say it, its open end said as what to tap next.
-
-       Drawn here rather than borrowed: frappe-ui's range calendar is the desktop popover's, 28px
-       cells with no size of their own, and it sat small in the middle of the sheet. The layout is
-       Calendar's phone month (MiniMonth): fluid columns in a 16px gutter, the month named on the
-       left of the first column, 40px arrows on the last. -->
   <BottomSheet v-model:open="open">
     <div class="px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-      <!-- Which side of the day, in the search screen's own chips: no title over them, as they say
-           what the sheet is for. -->
       <div class="flex justify-center gap-1.5 pt-1" role="radiogroup" :aria-label="__('Dates')">
         <Button
           v-for="option in modes"
@@ -66,8 +55,6 @@
         >
           {{ letter }}
         </span>
-        <!-- Each day a 44px row of the grid. Between the ends a band runs behind the days, from
-             the first day's centre to the last's, rounded off where a week begins or ends. -->
         <div v-for="cell in cells" :key="cell.key" class="relative flex h-11 justify-center">
           <template v-if="cell.date">
             <span
@@ -130,7 +117,6 @@ const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ pick: [range: { after?: string; before?: string }] }>()
 
 const DAY = 'YYYY-MM-DD'
-// Mail has not come from tomorrow.
 const today = dayjs()
 const weekdays = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
@@ -141,13 +127,10 @@ const modes: { label: string; value: Mode }[] = [
   { label: __('After'), value: 'after' },
 ]
 const mode = ref<Mode>('between')
-// Between: its first and last days. Before or after: the one day.
 const from = ref('')
 const to = ref('')
 const single = ref('')
 const viewed = ref(today.startOf('month'))
-// Opened on the dates the search holds, so they are changed rather than picked again, and on the
-// month they end in.
 watch(open, (isOpen) => {
   if (!isOpen) return
   const held = heldDates({ after, before })
@@ -161,8 +144,6 @@ watch(open, (isOpen) => {
 const day = (date: string) =>
   dayjs(date).format(dayjs(date).year() === today.year() ? 'D MMM' : 'D MMM YYYY')
 
-// A first tap starts the range; the next ends it, or starts it again earlier if it is before the
-// first. A tap once both ends are set starts a new range.
 const pick = (key: string) => {
   if (mode.value !== 'between') single.value = key
   else if (!from.value || to.value) {
@@ -172,8 +153,6 @@ const pick = (key: string) => {
   else to.value = key
 }
 
-// The month's weeks, the days of other months left blank. Keys are YYYY-MM-DD, so they compare
-// as the days do.
 const cells = computed(() => {
   const first = viewed.value
   const blank = (key: string) => ({
@@ -196,7 +175,6 @@ const cells = computed(() => {
       between && !!to.value && from.value !== to.value && key >= from.value && key <= to.value
     const weekStart = date.day() === 0 || index === 0
     const weekEnd = date.day() === 6 || index === first.daysInMonth() - 1
-    // An end on a week's edge has nothing on that row to join, and draws no band.
     const lone = (key === from.value && weekEnd) || (key === to.value && weekStart)
     return {
       key,
@@ -213,11 +191,9 @@ const cells = computed(() => {
       weekStart,
       weekEnd,
       today: date.isSame(today, 'day'),
-      // Nothing has come after today, and so nothing after it either.
       later: date.isAfter(today, 'day') || (mode.value === 'after' && date.isSame(today, 'day')),
     }
   })
-  // Always six weeks, the most a month spans, so the sheet keeps its height from month to month.
   const after = Array.from({ length: 42 - before.length - days.length }, (_, index) =>
     blank(`after-${index}`),
   )

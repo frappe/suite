@@ -60,7 +60,6 @@ def setup_stage(stage: SetupStage) -> Iterator[None]:
     try:
         yield
     except (AccountSetupFailed, frappe.QueryDeadlockError):
-        # An inner stage already named itself; a deadlock is retried by the caller as it is.
         raise
     except Exception as error:
         raise _ERRORS[stage](frappe.utils.strip_html(str(error)).strip()) from error

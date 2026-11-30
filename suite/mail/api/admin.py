@@ -32,15 +32,11 @@ from suite.suite_core.utils import is_suite_cloud_configured
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.user import is_suite_admin, is_system_manager, is_user_enabled
 
-# Desk-style paging: the same page lengths as the list view, 100 by default.
 PAGE_LENGTHS = (20, 100, 500)
 DEFAULT_PAGE_LENGTH = 100
 
 
-PICKER_PAGE = 20  # rows an account picker shows per search
-
-
-# --- permissions ------------------------------------------------------------------------------
+PICKER_PAGE = 20
 
 
 def check_admin_permission(action: str, target: Any = None) -> str:
@@ -95,9 +91,6 @@ def check_member_target(member_id: str) -> str:
     return member_id
 
 
-# --- domains ------------------------------------------------------------------------------------
-
-
 DOMAIN_STATUSES = ("Active", "Pending Verification", "Disabled")
 
 
@@ -128,7 +121,6 @@ def _domain_row(domain: dict) -> dict:
 def _dns_record_row(record: dict) -> dict:
     """The record as Suite Cloud's Mail Domain holds it: relative host, raw value, SRV fields apart."""
 
-    # The integer fields default to 0 on Suite Cloud; they only mean something for MX and SRV.
     record_type = record.get("type")
     has_priority = record_type in ("MX", "SRV")
     has_srv_fields = record_type == "SRV"
@@ -174,7 +166,6 @@ def get_domains(
     check_admin_permission("view domains")
     if status and status not in DOMAIN_STATUSES:
         frappe.throw(_("Unknown domain status {0}.").format(status))
-    # No suppress here: a Suite Cloud refusal must reach the page, not read as "no domains".
     rows = [_domain_row(domain) for domain in get_site_domains()]
     if status:
         rows = [row for row in rows if row["status"] == status]
@@ -297,10 +288,6 @@ def get_domain_dns_json(domain_id: str) -> str:
     return json.dumps(_domain_records(domain_id), indent=4)
 
 
-# --- DMARC reports -------------------------------------------------------------------------------
-
-# The periods the DMARC and TLS report pages offer, 0 being everything Suite Cloud still holds (its
-# retention is the operator's choice and may run to years); a summary is one aggregate query per call.
 REPORT_PERIODS = (0, 7, 30, 90)
 
 
@@ -416,9 +403,6 @@ def _dmarc_totals(row: dict) -> dict:
         "spf_passed": cint(row.get("spf_passed")),
         "pass_rate": round(passed * 100 / messages) if messages else None,
     }
-
-
-# --- TLS reports ---------------------------------------------------------------------------------
 
 
 @frappe.whitelist()
@@ -549,9 +533,6 @@ def _tls_totals(row: dict) -> dict:
     }
 
 
-# --- reports (DMARC and TLS alike) ---------------------------------------------------------------
-
-
 def _report_domain(domain_id: str | None) -> str | None:
     """A domain the way Suite Cloud names one, or None for all of the site's domains.
 
@@ -566,9 +547,6 @@ def _report_period(days) -> int:
     if days not in REPORT_PERIODS:
         frappe.throw(_("Period must be one of {0} days.").format(", ".join(map(str, REPORT_PERIODS))))
     return days
-
-
-# --- members --------------------------------------------------------------------------------------
 
 
 @frappe.whitelist(methods=["POST"])
@@ -672,12 +650,10 @@ def add_member(
     account_request.invited_by = frappe.session.user
     account_request.backup_email = backup_email
     account_request.send_invite = cint(send_invite)
-    # A retry must make the same account, including after a failure before any User existed.
     account_request.first_name = first_name
     account_request.last_name = last_name
     account_request.locale = locale
     account_request.time_zone = time_zone
-    # Arrives as UTC like every other timestamp; the doctype field holds system time.
     account_request.expires_at = from_utc_z(expires_at)
     if account_request.is_new():
         account_request.insert(ignore_permissions=True)
@@ -712,11 +688,9 @@ def create_account_now(
             first_name, last_name, None, locale, time_zone
         )
     except frappe.QueryDeadlockError:
-        # The database rolled the request back with everything else; there is nothing to mark.
         raise
     except Exception as e:
         log_mail_error(f"Account setup failed for {account_request.account}", frappe.get_traceback())
-        # The failed attempt's messages, a stale lookup among them, must not reach the admin.
         del frappe.local.message_log[printed:]
         account_request.is_verified = 0
         account_request.save(ignore_permissions=True)
@@ -847,7 +821,6 @@ def get_members(
     if is_admin is not None:
         query = query.having(is_admin_expr == (1 if is_admin else 0))
 
-    # The grouped query is the row source; counting it as a subquery keeps the admin filter honest.
     total = frappe.qb.from_(query.as_("members")).select(Count("*")).run()[0][0]
     users = (
         query.orderby(is_admin_expr, order=Order.desc)
@@ -862,7 +835,6 @@ def get_members(
             user["user_image"] = get_avatar_url(user["name"])
         user["is_admin"] = bool(user.get("is_admin"))
         user["enabled"] = bool(user.get("enabled"))
-        # Stored in system time; the API speaks UTC, like every other timestamp it returns.
         user["last_active"] = to_utc_z(user.get("last_active"))
 
     _attach_quotas(users)
@@ -881,7 +853,6 @@ def _attach_quotas(users: list[dict]) -> None:
     try:
         quotas = get_client().call("mail.accounts.get_quotas", emails=emails)
     except Exception as e:
-        # The page lists its accounts without quotas; the refusal's message must not reach it.
         frappe.clear_last_message()
         log_mail_error("Suite Cloud quota lookup failed", str(e))
         return
@@ -889,7 +860,7 @@ def _attach_quotas(users: list[dict]) -> None:
         quota = quotas.get(user.get("account"))
         if quota:
             allotted = quota.get("disk_quota_gb")
-            user["quota_gb"] = flt(allotted) if allotted is not None else None  # None: unknown, not unlimited
+            user["quota_gb"] = flt(allotted) if allotted is not None else None
             user["used_bytes"] = _bytes_or_none(quota.get("used_disk_bytes"))
 
 
@@ -958,7 +929,7 @@ def get_member(member_id: str) -> dict:
     """
 
     check_admin_permission("view members")
-    check_member_target(member_id)  # the read half of what the write endpoints refuse
+    check_member_target(member_id)
 
     user = frappe.db.get_value(
         "User",
@@ -976,7 +947,6 @@ def get_member(member_id: str) -> dict:
         "full_name": full_name,
         "user_image": user.user_image or get_avatar_url(user.name),
         "description": full_name,
-        # Both are stored in system time; the API speaks UTC.
         "last_active": to_utc_z(user.last_active),
         "joined_on": to_utc_z(user.creation),
         "enabled": bool(user.enabled),
@@ -1021,7 +991,6 @@ def get_account_requests(
     start, page_length = _paging(start, page_length)
 
     ACC_REQ = frappe.qb.DocType("Mail Account Request")
-    # An admin's direct creation that never finished; a self-signup has no inviter.
     failed = (ACC_REQ.is_verified == 0) & (ACC_REQ.send_invite == 0) & (IfNull(ACC_REQ.invited_by, "") != "")
     query = (
         frappe.qb.from_(ACC_REQ)
@@ -1107,8 +1076,6 @@ def _set_members_enabled(names: list[str], *, enabled: bool) -> list[dict]:
             check_member_target(name)
             update_user(name, enabled=enabled)
         except frappe.QueryDeadlockError:
-            # InnoDB has rolled back the entire request, including preceding
-            # successes. Never return per-target success for discarded changes.
             raise
         except Exception:
             frappe.db.rollback(save_point=savepoint)
@@ -1133,7 +1100,6 @@ def change_member_password(member_id: str, new_password: str) -> None:
 
     user = check_admin_permission("change member password", member_id)
     if member_id == user:
-        # One's own password changes through the flow that asks for the current one.
         frappe.throw(_("Change your own password from your account settings."), frappe.PermissionError)
     check_member_target(member_id)
     frappe.throw(_("Use Replace temporary password to issue a generated one-time credential"))
@@ -1209,8 +1175,6 @@ def update_member(
         get_client().call("mail.accounts.update_account", email=email, **changes)
 
 
-# --- receiving (accounts and groups alike) ----------------------------------------------------------
-
 _RECEIVING_CALLS = {"accounts": "update_account", "groups": "update_group"}
 
 
@@ -1219,7 +1183,6 @@ def _set_receiving_enabled(kind: str, email_id: str, enabled: bool) -> None:
         f"mail.{kind}.{_RECEIVING_CALLS[kind]}", email=email_id, disable_receiving=not enabled
     )
     if bool(updated.get("disable_receiving")) == enabled:
-        # A Suite Cloud older than the option drops it unseen and answers as if all went well.
         frappe.throw(_("Suite Cloud cannot change whether an address receives mail yet."))
 
 
@@ -1235,11 +1198,6 @@ def set_member_receiving_enabled(member_id: str, enabled: bool) -> None:
     _set_receiving_enabled("accounts", _require_member_account(member_id), enabled)
 
 
-# --- aliases (accounts, groups and lists alike) ------------------------------------------------------
-
-
-# Suite Cloud changes one alias at a time under a row lock, so two admins editing the same
-# object never drop each other's rows.
 def _add_alias(kind: str, email_id: str, alias: str, description: str | None) -> None:
     alias = (alias or "").strip().lower()
     validate_email_address(alias, throw=True)
@@ -1283,9 +1241,6 @@ def set_member_email_enabled(member_id: str, email: str, enabled: int) -> None:
     _set_alias_enabled("accounts", _require_member_account(member_id), email, bool(cint(enabled)))
 
 
-# --- membership ----------------------------------------------------------------------------------------
-
-
 @frappe.whitelist(methods=["POST"])
 def add_member_to_groups(member_id: str, group_ids: list) -> None:
     check_admin_permission("update members", member_id)
@@ -1321,9 +1276,6 @@ def remove_member_from_mailing_list(member_id: str, list_id: str) -> None:
     account = get_client().call("mail.accounts.get_account", email=email)
     addresses = [email, *[a["email"] for a in account.get("aliases") or []]]
     get_client().call("mail.mailing_lists.remove_recipients", email=list_id, recipients=addresses)
-
-
-# --- helpers ----------------------------------------------------------------------------------------------
 
 
 def _listify(value) -> list:
@@ -1400,7 +1352,7 @@ def get_group(group_id: str) -> dict:
             group["email"], group.get("description"), group.get("aliases") or []
         ),
         "members": [_address_ref(m) for m in group.get("members") or []],
-        "quota": _quota_usage(group),  # the group detail asks the cluster for usage
+        "quota": _quota_usage(group),
     }
 
 
@@ -1430,8 +1382,6 @@ def add_group(
         disable_receiving=bool(disable_receiving) or None,
     )
     if disable_receiving and not group.get("disable_receiving"):
-        # A Suite Cloud older than the option drops it unseen and hands back an ordinary group,
-        # which would take the very mail this one was asked not to receive.
         get_client().call("mail.groups.delete_group", email=group["email"])
         frappe.throw(_("Suite Cloud cannot create groups with receiving disabled yet."))
     return group["email"]
@@ -1502,9 +1452,6 @@ def delete_groups(ids: list) -> None:
     check_admin_permission("delete groups", ids)
     for group_id in _listify(ids):
         get_client().call("mail.groups.delete_group", email=group_id)
-
-
-# --- mailing lists ----------------------------------------------------------------------------------------------
 
 
 def _list_row(mailing_list: dict) -> dict:
@@ -1639,9 +1586,6 @@ def delete_mailing_lists(ids: list) -> None:
         get_client().call("mail.mailing_lists.delete_mailing_list", email=list_id)
 
 
-# --- overview ------------------------------------------------------------------------------------------------------
-
-
 @frappe.whitelist()
 def get_overview() -> dict:
     """Counts for the dashboard landing page.
@@ -1690,7 +1634,6 @@ def get_overview() -> dict:
         }
 
     with suppress(Exception):
-        # Domains that are not sending or receiving: the admin's first job on a fresh site.
         overview["domains_needing_attention"] = [
             {"name": row["name"], "status": row["status"], "last_verified_at": row["last_verified_at"]}
             for row in (_domain_row(d) for d in get_site_domains())
@@ -1707,7 +1650,7 @@ def get_overview() -> dict:
     return overview
 
 
-RECENT_ACCOUNTS = 6  # matches the six rows of the Mail Service panel beside it
+RECENT_ACCOUNTS = 6
 
 
 def _member_count() -> int:

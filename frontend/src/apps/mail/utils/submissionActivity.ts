@@ -1,9 +1,3 @@
-// The ledger the submission details page reads: one clause on where the delivery stands, and
-// its history as far as the server tells it. There is no event log behind this — the
-// submission, its per-recipient DeliveryStatus and the MTA queue hold the present state only,
-// whichever client submitted the mail — so the entries are that state, told in the order it
-// happened, and only the release and the next attempt carry a time.
-
 import { formatDateTime, fromNow } from '@/apps/mail/utils/datetime'
 import {
   priorityLabel,
@@ -17,16 +11,12 @@ export type ActivityEntry = {
   key: string
   title: string
   detail?: string
-  // The server's raw SMTP reply, verbatim.
   reply?: string
-  // UTC wire timestamp; only the release and the next attempt have one.
   time?: string
   theme: StatusTheme
-  // Yet to happen: an unreleased hold, the next retry.
   pending?: boolean
 }
 
-/** The clause after the status label: what the state means for this send. */
 export const statusSummary = (s: SubmissionDetails): string => {
   const total = s.recipients_status.length
   switch (s.status) {
@@ -56,7 +46,6 @@ export const statusSummary = (s: SubmissionDetails): string => {
   }
 }
 
-/** The delivery's history, oldest first. */
 export const activityEntries = (s: SubmissionDetails): ActivityEntry[] => {
   if (s.status === 'cancelled') return [cancelledEntry(s)]
   if (s.status === 'scheduled') return [releaseEntry(s)]
@@ -70,7 +59,6 @@ export const activityEntries = (s: SubmissionDetails): ActivityEntry[] => {
   return entries
 }
 
-/** Text colour per theme; dots take it through `bg-current` / `border-current`. */
 export const themeInkClass = (theme: StatusTheme) =>
   ({
     gray: 'text-ink-gray-4',
@@ -95,8 +83,6 @@ const recipientCount = (s: SubmissionDetails) => {
   return total === 1 ? __('1 recipient') : __('{0} recipients', [String(total)])
 }
 
-// When it was cancelled is not recorded anywhere; the summary line carries the release it
-// was meant to have.
 const cancelledEntry = (s: SubmissionDetails): ActivityEntry => ({
   key: 'cancelled',
   title: __('Delivery cancelled'),
@@ -133,8 +119,6 @@ const nextAttemptEntry = (time: string): ActivityEntry => ({
   pending: true,
 })
 
-// The queue's last error is the reason a troubled delivery stands where it does; for a settled
-// one only the raw reply remains.
 const recipientEntry = (r: RecipientState): ActivityEntry | null => {
   const key = `recipient:${r.email}`
   const retries = String(r.retries ?? 0)
@@ -190,7 +174,6 @@ const recipientEntry = (r: RecipientState): ActivityEntry | null => {
         reply: r.smtp_reply,
       }
     default:
-      // Still held: the release entry tells that, nothing has happened per recipient.
       return null
   }
 }

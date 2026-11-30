@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { createSwipeGesture } from './swipeGesture'
 
-// A phone's width: a drag commits past 30% of it, 120px.
 const WIDTH = 400
 
 describe('createSwipeGesture', () => {

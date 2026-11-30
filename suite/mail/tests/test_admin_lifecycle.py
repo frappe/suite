@@ -67,7 +67,6 @@ class Provider:
         self.used_bytes = {}
 
     def call(self, method, **args):
-        # Refusals come back like the real client's: thrown, so each leaves a message behind.
         if method == self.fail:
             frappe.throw("The mail server did not accept the change: Invalid value for enum type Locale.")
         if method == "tenant.ping":
@@ -115,7 +114,7 @@ class Provider:
             account["password"] = args["password"]
             return None
         if method == "mail.accounts.rotate_app_password":
-            if not account["enabled"]:  # minting signs in as the account
+            if not account["enabled"]:
                 frappe.throw("The mail server did not accept Suite Cloud's credentials.")
             account["app_password"] += "-rotated"
             return {"app_password": account["app_password"]}
@@ -154,8 +153,6 @@ class TestAdminLifecycle(IntegrationTestCase):
                 return_value=True,
             )
         )
-        # These are the network adapter: the real Document and credentials are
-        # still saved. Account setup/roles/root/access policy are not mocked.
         self.enterContext(patch.object(UserSettings, "validate_jmap_settings"))
         self.enterContext(patch.object(UserSettings, "on_update"))
         self.enterContext(patch("suite.mail.provider_health", return_value={"suspended": False}))
@@ -217,7 +214,6 @@ class TestAdminLifecycle(IntegrationTestCase):
         addition = {"site_drive": 0, "personal_drive": 0, "delta": 1}
         with self.assertRaisesRegex(frappe.ValidationError, "Mail usage is unavailable"):
             check_addition(policy, measurements, user=result["user"], **addition)
-        # Everyone the refresh did not list still has no mailbox, so nothing to wait for.
         check_addition(policy, measurements, user="no-mailbox@example.test", **addition)
 
     def commit_and_run_jobs(self):
@@ -281,7 +277,7 @@ class TestAdminLifecycle(IntegrationTestCase):
     def test_a_locked_save_keeps_what_a_worker_committed_after_this_transaction_began(self):
         self.use_committed_storage_row()
 
-        _doc, _policy, before = state()  # opens this transaction's snapshot
+        _doc, _policy, before = state()
         self.assertNotIn("from_worker", before)
         with self.secondary_connection():
             frappe.db.set_value(
@@ -289,7 +285,7 @@ class TestAdminLifecycle(IntegrationTestCase):
             )
             frappe.db.commit()
         _doc, _policy, snapshot = state()
-        self.assertNotIn("from_worker", snapshot)  # a plain read here cannot see the worker's update
+        self.assertNotIn("from_worker", snapshot)
 
         if frappe.db.db_type == "sqlite":
             frappe.db.rollback()
@@ -312,7 +308,7 @@ class TestAdminLifecycle(IntegrationTestCase):
                     frappe.db.sql(
                         "SELECT name FROM `tabSuite Storage State` WHERE name = 'site' FOR UPDATE NOWAIT"
                     )
-                except Exception as error:  # the refresh would swallow it as a provider failure
+                except Exception as error:
                     refusals.append(error)
                 finally:
                     frappe.db.rollback()
@@ -366,7 +362,7 @@ class TestAdminLifecycle(IntegrationTestCase):
         frappe.db.commit()
         self.assert_additions_admitted()
         self.assertEqual(state()[1]["users"][capped], {"cap": 5})
-        self.assertEqual(self.queued, [])  # a refresh nothing raced with queues no other
+        self.assertEqual(self.queued, [])
 
     def test_sqlite_refresh_holds_the_writer_lock_when_rechecking_storage(self):
         if frappe.db.db_type != "sqlite":
@@ -406,7 +402,7 @@ class TestAdminLifecycle(IntegrationTestCase):
 
         Refresh jobs are collected in `queued`: a real worker would write to the row mid-test.
         """
-        frappe.db.rollback()  # the row commits below, and earlier tests' writes must not commit with it
+        frappe.db.rollback()
         original = frappe.db.get_value(
             "Suite Storage State", "site", ["policy", "measurements", "modified"], as_dict=True
         )
@@ -417,7 +413,7 @@ class TestAdminLifecycle(IntegrationTestCase):
         )
         state()
         frappe.db.commit()
-        with self.secondary_connection():  # the helper's first use leaves its new connection current
+        with self.secondary_connection():
             if frappe.db.db_type == "sqlite":
                 self.addCleanup(frappe.db.set_execution_timeout, frappe.db.get_execution_timeout())
                 frappe.db.set_execution_timeout(1)
@@ -504,8 +500,6 @@ class TestAdminLifecycle(IntegrationTestCase):
         frappe.db.savepoint("failed_invitation_acceptance")
         with self.set_user("Guest"), self.assertRaises(frappe.ValidationError):
             accept_invitation(request.request_key, "Employee", "", "Chosen-invite-passphrase-55!")
-        # Failed HTTP acceptance rolls back locally; a workflow caller which
-        # retains setup progress must already have the invitation's policy.
         _doc, policy, _measurements = state()
         self.assertEqual(policy["users"][self.address]["cap"], 5_000_000_000)
         frappe.db.rollback(save_point="failed_invitation_acceptance")
@@ -520,7 +514,6 @@ class TestAdminLifecycle(IntegrationTestCase):
     def test_a_weak_password_is_refused_before_setup_and_leaves_the_invitation_open(self):
         from suite.mail.account_setup import WeakPassword
 
-        # Only the policy: saving all of System Settings needs a language and time zone a test site may lack.
         for field, value in (("enable_password_policy", 1), ("minimum_password_score", 2)):
             self.addCleanup(
                 frappe.db.set_single_value,
@@ -531,7 +524,6 @@ class TestAdminLifecycle(IntegrationTestCase):
             frappe.db.set_single_value("System Settings", field, value)
         add_member(self.username, "company.frappe.cloud", False, True, "contact@example.test")
         key = frappe.db.get_value("Mail Account Request", {"account": self.address}, "request_key")
-        # A plain refusal, which the form shows, not a setup stage that failed.
         with self.set_user("Guest"), self.assertRaises(WeakPassword):
             accept_invitation(key, "Employee", "", "abcabcabc")
         self.assertEqual(self.provider.created, 0)
@@ -552,7 +544,7 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertIn("did not accept the change", result["error"])
         printed = " ".join(str(m) for m in frappe.local.message_log)
         self.assertNotIn("was not found", printed)
-        self.assertNotIn("did not accept", printed)  # it travels in `error`, not as a toast
+        self.assertNotIn("did not accept", printed)
         logged = frappe.get_all("Error Log", pluck="method", order_by="creation desc", limit=5)
         self.assertIn(f"[Mail] Account setup failed for {self.address}", logged)
         self.assertIn(name, [r["name"] for r in get_account_requests(search=self.username)["items"]])
@@ -570,7 +562,6 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertEqual(get_account_requests(search=self.username, status="Setup failed")["items"], [])
 
     def test_a_retry_after_an_early_failure_keeps_what_the_admin_chose(self):
-        # Fails before any Suite user exists, the case nothing else can recover the choices from.
         with patch(
             "suite.mail.doctype.mail_account_request.mail_account_request.is_jmap_server_configured",
             side_effect=frappe.ValidationError("The JMAP server is not configured."),
@@ -604,15 +595,15 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.provider.fail = "mail.accounts.set_account_enabled"
         self.assertFalse(self.create()["success"])
         self.provider.fail = None
-        self.provider.accounts[self.address]["enabled"] = False  # locked, as a later failure leaves it
+        self.provider.accounts[self.address]["enabled"] = False
         name = frappe.db.get_value("Mail Account Request", {"account": self.address}, "name")
         retried = retry_account_creation(name)
         self.assertTrue(retried["success"], retried)
         self.assertEqual(self.provider.created, 1)
-        self.assertFalse(self.provider.accounts[self.address]["enabled"])  # locked until the password change
+        self.assertFalse(self.provider.accounts[self.address]["enabled"])
 
     def test_removing_a_failed_creation_deletes_its_user_request_and_own_account_only(self):
-        self.provider.fail = "mail.accounts.set_account_enabled"  # after the account was made
+        self.provider.fail = "mail.accounts.set_account_enabled"
         self.assertFalse(self.create()["success"])
         self.provider.fail = None
         name = frappe.db.get_value("Mail Account Request", {"account": self.address}, "name")
@@ -623,7 +614,6 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertFalse(frappe.db.exists("Mail Account Request", name))
         self.assertFalse(frappe.db.exists("User", user))
 
-        # An account at the address that this creation did not make stays.
         _result, name = self.failed_creation()
         self.provider.accounts[self.address] = {"email": self.address, "description": "other owner"}
         remove_failed_creation(name)
@@ -903,7 +893,6 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertTrue(result["success"])
         sendmail.assert_called_once()
         self.assertEqual(sendmail.call_args.kwargs["recipients"], ["contact@example.test"])
-        # Without a provider, the site sends it in the organisation's name, on Suite.
         subject = sendmail.call_args.kwargs["subject"]
         self.assertIn("Northwind", subject)
         self.assertIn("Suite", subject)
@@ -915,7 +904,6 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertTrue(shown["invited_by_name"].startswith("maya-"))
 
     def test_an_invitation_from_administrator_names_no_inviter(self):
-        # Suite Cloud invites a new site's first Admin as Administrator, which is not a person.
         frappe.db.set_single_value("Suite Settings", "workspace_name", "Northwind")
         with (
             patch("suite.suite_core.suite_email._email_provider", return_value=None),
@@ -933,7 +921,6 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertEqual((shown["invited_by_name"], shown["invited_by_email"]), ("", ""))
 
     def test_only_an_admin_invited_before_setup_sets_the_site_up(self):
-        # The site's first Admin opens the setup wizard from their invitation; later Admins join.
         def invite(username: str, is_admin: bool) -> str:
             with (
                 patch("suite.suite_core.suite_email._email_provider", return_value=None),

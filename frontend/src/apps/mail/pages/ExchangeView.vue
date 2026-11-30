@@ -1,5 +1,3 @@
-<!-- One import or export job: mail, contacts or calendar. The three kinds share this page and
-     differ only in the doctype they read and the list they belong to. -->
 <template>
   <div class="flex h-screen flex-col text-ink-gray-8">
     <header class="flex items-center justify-between gap-2 border-b px-5 py-2.5">
@@ -30,7 +28,6 @@
               :href="attachment.data.file_url"
               target="_blank"
             >
-              <!-- One text line tall, so a name that wraps keeps the icon on its first line. -->
               <span class="flex h-[1lh] shrink-0 items-center">
                 <Download class="size-4 text-ink-gray-4" />
               </span>

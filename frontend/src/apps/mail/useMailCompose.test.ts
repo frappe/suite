@@ -9,15 +9,11 @@ import { translate } from '@/platform/translation'
 
 import { useMailCompose, type MailRecipient } from '.'
 
-// Another app writing to people through Mail's public interface, the way the calendar's "Email
-// participants" does: a page that has never opened Mail, against a small Frappe that knows one user
-// with one mail account (or none), and an alias on it.
 const server = vi.hoisted<{
   asked: string[]
   mailAccounts: boolean
   identitiesAsked: number
   identitiesAnswered: Promise<void>
-  // The drafts saved, as the server got them, and when it answers one.
   saves: { method: string; body: Record<string, unknown> }[]
   saveAnswered: Promise<void>
 }>(() => ({
@@ -90,7 +86,6 @@ vi.hoisted(() => {
     const url = new URL(input instanceof Request ? input.url : String(input), 'http://localhost')
     const method = url.pathname.split('.').at(-1) ?? ''
     server.asked.push(method)
-    // The reader's user and own addresses: what Mail waits on before it asks for a window.
     if (method === 'get_user_info' || method === 'get_identities') {
       server.identitiesAsked++
       await server.identitiesAnswered
@@ -114,7 +109,6 @@ vi.hoisted(() => {
   }
 })
 
-// Each test signs in afresh (see beforeEach), which starts the server-state cache over.
 const signIn = vi.hoisted(() => ({ as: (_id: string) => {} }))
 vi.mock('@/platform/session', async (original) => {
   const { ref } = await import('vue')
@@ -128,9 +122,6 @@ vi.mock('@/platform/session', async (original) => {
   return { ...(await original<object>()), useSession: () => session }
 })
 
-// Whether Mail's composer has been evaluated — what a page that imported it eagerly would have
-// done — and a way to make the next load fail, as a dropped connection or a deploy since the page
-// loaded would.
 const composerModule = vi.hoisted(() => ({ evaluated: 0, failNext: false }))
 vi.mock('./composables/mountComposeHost', async (original) => {
   if (composerModule.failNext) {
@@ -141,8 +132,6 @@ vi.mock('./composables/mountComposeHost', async (original) => {
   return original()
 })
 
-// The real frappe-ui pieces the composer is built from (tests otherwise get the recorder's
-// stand-ins). Its dialogs stay shut, so they render nothing.
 const toasts = vi.hoisted(() => ({ error: vi.fn() }))
 vi.mock('frappe-ui', async () => {
   const { defineComponent } = await import('vue')
@@ -167,7 +156,6 @@ vi.mock('frappe-ui', async () => {
 const { none } = vi.hoisted(() => ({ none: () => ({ default: { render: () => null } }) }))
 vi.mock('@/apps/mail/components/Modals/ContactsModal.vue', none)
 vi.mock('@/apps/mail/components/Modals/ScheduleSendModal.vue', none)
-// The suite router, which Mail's store imports; the page gets its own.
 vi.mock('@/apps/mail/router', () => ({ default: {} }))
 
 Element.prototype.scrollIntoView = () => {}
@@ -192,25 +180,16 @@ afterEach(() => {
 })
 
 const PAGE = '/calendar/week/2026-11-18?event=standup'
-// The event's people, one of them with no name on the event.
 const PARTICIPANTS: MailRecipient[] = [
   { email: 'dana@brightwave.example', display_name: 'Dana Whitfield' },
   { email: 'lee@northwind.example' },
 ]
 const ADDRESSES = PARTICIPANTS.map(({ email }) => email)
-// What the To field's chips say: the name where there is one, else the address.
 const CHIPS = ['Dana Whitfield', 'lee@northwind.example']
 
-// Calendar's own single-key shortcuts, as it registers them: one that keeps out of dialogs, and its
-// shortcuts list, which opens from inside one.
 const shortcuts = vi.hoisted(() => ({ dayView: vi.fn(), showShortcuts: vi.fn() }))
-// The last press's work, done once Mail has opened the composer or decided against it.
 let pressed: Promise<void> | undefined
 
-/**
- * Another app's page, open on an event, with an "Email participants" button and the app's
- * shortcuts.
- */
 async function openPage(
   participants: MailRecipient[] = PARTICIPANTS,
 ): Promise<{ router: Router; leave: () => void; app: ReturnType<typeof createApp> }> {
@@ -250,16 +229,12 @@ const button = (name: string) =>
     (b) => b.getAttribute('aria-label') === name || b.textContent?.trim() === name,
   ) ?? null
 const composer = () => document.querySelector('[role="dialog"][aria-label="New message"]')
-// The To field's chips, by name, without their avatars' initials.
 const recipients = () =>
   [...(composer()?.querySelectorAll('[data-recipient-input] button .truncate') ?? [])].map((name) =>
     name.textContent?.trim(),
   )
 
-// The first press loads Mail's composer, which takes a while under the test transform.
 describe('writing to people from another app', { timeout: 30_000 }, () => {
-  // Before any load of Mail's composer has landed: a failed load is tried afresh, a landed one is
-  // kept for the file.
   it('lets go of a load that fails after the page has gone', async () => {
     const unhandled = vi.fn()
     process.on('unhandledRejection', unhandled)
@@ -276,8 +251,6 @@ describe('writing to people from another app', { timeout: 30_000 }, () => {
     expect(composerModule.failNext).toBe(false)
   })
 
-  // One test, in order: the composer is evaluated once per test file, and these are the first
-  // loads of it.
   it('loads Mail on the press, not before, and tries again after a load that failed', async () => {
     await openPage()
     await new Promise((resolve) => setTimeout(resolve, 100))
@@ -314,7 +287,6 @@ describe('writing to people from another app', { timeout: 30_000 }, () => {
       expect(editable).not.toBeNull()
       return editable!
     })
-    // As a keyboard sends them: the key's place on it (which shortcuts go by), and what it types.
     const press = (target: Element, key: 'd' | '?') =>
       target.dispatchEvent(
         new KeyboardEvent('keydown', {
@@ -333,7 +305,6 @@ describe('writing to people from another app', { timeout: 30_000 }, () => {
 
     expect(shortcuts.dayView).not.toHaveBeenCalled()
     expect(shortcuts.showShortcuts).not.toHaveBeenCalled()
-    // The same keys on the page itself are its shortcuts.
     press(document.body, 'd')
     press(document.body, '?')
     expect(shortcuts.dayView).toHaveBeenCalledOnce()
@@ -353,7 +324,6 @@ describe('writing to people from another app', { timeout: 30_000 }, () => {
     server.saveAnswered = new Promise((resolve) => (answer = resolve))
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     type('Planning')
-    // The autosave goes out, and the server takes its time.
     await nextTick()
     await vi.advanceTimersByTimeAsync(2_000)
     expect(server.saves).toHaveLength(1)
@@ -403,7 +373,6 @@ describe('writing to people from another app', { timeout: 30_000 }, () => {
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/mail'), {
       timeout: 15_000,
     })
-    // Everyone but the reader, by address: the link carries no names.
     expect(router.currentRoute.value.query).toEqual({ compose: '1', to: ADDRESSES.join(',') })
     expect(composer()).toBeNull()
   })
@@ -425,9 +394,6 @@ describe('writing to people from another app', { timeout: 30_000 }, () => {
   it('opens nothing later for a page left while Mail was still loading', async () => {
     let answer!: () => void
     const { leave } = await openPage()
-    // A reader Mail has yet to load: the page goes while Mail is still asking who they are, the
-    // step before it asks for a window. (Signed in again with the answers held, as the Mail
-    // already loaded by earlier tests asks at once.)
     server.identitiesAnswered = new Promise((resolve) => (answer = resolve))
     signIn.as(`maya+${++signIns}@example.com`)
     const asked = server.identitiesAsked
@@ -438,15 +404,11 @@ describe('writing to people from another app', { timeout: 30_000 }, () => {
     })
     leave()
     answer()
-    // Mail has its user, and the press has done all it was going to.
     await pressed
 
-    // Nothing is left asking for a window: the next composer host to mount, as Mail's layout
-    // mounts one, opens none.
     const { app } = await openPage()
     const { mountComposeHost } = await import('./composables/mountComposeHost')
     const host = mountComposeHost(app._context)
-    // A request left behind opens its window in under half a second here: given three times that.
     await new Promise((resolve) => setTimeout(resolve, 1500))
     expect(composer()).toBeNull()
     host.unmount()

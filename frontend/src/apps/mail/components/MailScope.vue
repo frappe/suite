@@ -1,9 +1,3 @@
-<!--
-  Gives a Mail component outside Mail the injections MailLayout gives Mail pages:
-  a settings tab in the Suite Settings dialog, or Mail's composer over another
-  app (with `overlay`, Mail's overlay layer too). What it holds renders once
-  Mail's user info is in; until then, the `loading` slot.
--->
 <template>
   <slot v-if="userResource.data" />
   <slot v-else name="loading">

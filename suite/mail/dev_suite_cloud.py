@@ -28,7 +28,6 @@ class DevSuiteCloud:
 
     def call(self, method: str, **params: Any) -> Any:
         if method == "mail.accounts.create_account":
-            # The mailbox comes first, so a failure leaves the fake without an account it never got.
             app_password = _create_mailbox(params["email"], params["password"], params.get("display_name"))
             return {**self._call_fake(method, params), "app_password": app_password}
         result = self._call_fake(method, params)

@@ -25,7 +25,6 @@ describe('parseMailto', () => {
   })
 
   it('leaves a plus-addressed recipient intact', () => {
-    // The trap here is URLSearchParams, which would read the `+` as a space.
     expect(parseMailto('mailto:user+tag@example.com')?.to).toEqual([
       { email: 'user+tag@example.com' },
     ])

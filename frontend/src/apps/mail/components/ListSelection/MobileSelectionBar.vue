@@ -1,15 +1,4 @@
 <template>
-  <!-- A phone list's action bar while selecting: an island where Mail's bottom bar floats, which
-       steps aside for it. The header above stays as it is, so entering or leaving selection never
-       shifts the list. ✕ and the count, then everything that is done to the mail (read, archive,
-       junk, trash), then More. Select All floats over its right end, where Compose stands over the
-       bottom bar, until there is nothing left to select: ✕ is how to empty it. Teleported to Mail's
-       overlay layer: inside the layout's `isolate` stacking context, no z-index could beat the
-       page. More holds the rest in the toolbar's groups, each set apart: any action the bar had no
-       room for (see phoneBar), where the mail is filed
-       (any `extraOptions`; one with `options` of its own opens them as a sheet chained from More),
-       and what keeps it to come back to (Snooze, Pin, Star). It slides away while the list scrolls
-       down (`phoneBarsAway`). -->
   <Teleport :to="overlayLayer ?? 'body'">
     <div
       v-if="open"
@@ -38,9 +27,6 @@
           @click="emit('toggleAll', false)"
         >
           <X class="text-ink-gray-7 size-5" />
-          <!-- Three digits' room, so the pill and the actions after it hold still from 1 to 999:
-               a tabular digit is about 9.3px here, a little wider than a ch, so the room is set in
-               pixels. -->
           <span
             class="text-ink-gray-8 min-w-7 text-center text-base !font-medium tabular-nums"
             aria-live="polite"
@@ -48,9 +34,6 @@
             {{ count }}
           </span>
         </button>
-        <!-- One action and no More (Drafts' Discard): the bar has room to say what it does, which a
-             bin alone leaves to guess, so it says it in a word. At the far end, where the buttons
-             stand. -->
         <button
           v-if="buttons.length === 1"
           type="button"
@@ -59,9 +42,6 @@
         >
           {{ buttons[0].label }}
         </button>
-        <!-- Six columns at most, More among them (see phoneBar), sharing the room after the count:
-             one width however many there are, so the spacing holds, the buttons in the last ones.
-             The line setting them apart from the count goes with the first. -->
         <div v-else class="ml-3 grid min-w-0 flex-1 grid-cols-6 gap-0.5">
           <button
             v-for="(button, i) in buttons"
@@ -109,7 +89,6 @@ type MenuOption = {
   onClick?: () => void
   drillsIn?: boolean
 }
-// A More entry: an action, or a menu of its own (the folder menus) that opens as a chained sheet.
 type ExtraOption = {
   label: string
   icon: string | Component
@@ -137,11 +116,8 @@ const away = usePhoneBarsAway()
 const shell = ref<HTMLElement | null>(null)
 liftToastsOver(shell)
 const showMore = ref(false)
-// What the chained sheet shows outlives its closing, or the sheet would empty as it slides away.
 const chained = ref<{ title: string; options: MenuOption[] } | null>(null)
 const chainedOpen = ref(false)
-// Its sheets sit outside the bar so they can slide away whole; they still go with it when the
-// selection empties some other way (a row unticked, the list changing), so nothing acts on none.
 watch(
   () => open,
   (shown) => {
@@ -161,10 +137,8 @@ const plain = (a: SelectAction): MenuOption => ({
   label: a.label,
   icon: a.icon,
   onClick: a.onClick,
-  // One that asks something first (Snooze: until when) asks in a sheet of its own.
   drillsIn: !!a.menu,
 })
-// What the bar had no button for comes first: it is done to the mail, as the buttons are.
 const moreOptions = computed(() => {
   const filing = extraOptions.map((option) => ({
     label: option.label,
