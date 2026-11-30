@@ -79,6 +79,22 @@ class ListReads(FixtureTestCase):
         self.assertNotIn("html_body", json.dumps(page))
         self.assertFalse(any("messages" in row for row in page["rows"]))
 
+    def test_a_row_is_described_without_reading_a_body_and_names_its_attachments(self):
+        latest = self.server.emails["s232"]
+        latest.attachments = [{"name": "plan.pdf", "type": "application/pdf"}]
+        latest.html = "<p>Notes  for the <b>launch</b></p>"
+        self.server.reset_counts()
+
+        row = next(row for row in self.rows(limit=26) if row["thread_id"] == "S23")
+
+        self.assertEqual(row["preview"], "Notes for the launch")
+        self.assertEqual([attachment["filename"] for attachment in row["attachments"]], ["plan.pdf"])
+        gets = self.server.calls("Email/get")
+        self.assertFalse(any(get.get("fetchAllBodyValues") for get in gets), "a body read in full")
+        # A message's structure costs Stalwart 24 ms to read: only the one with attachments is read so.
+        read_whole = [get["ids"] for get in gets if "attachments" in (get.get("properties") or [])]
+        self.assertEqual(read_whole, [["s232"]])
+
     def test_a_row_stays_small_however_long_its_conversation(self):
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
 

@@ -1504,6 +1504,16 @@ def format_attachment_parts(account: str, parts: list[dict]) -> list[dict]:
     return attachments
 
 
+def recipients_of(message: dict) -> list[dict]:
+    """A message's To, Cc and Bcc, each with its kind."""
+
+    return [
+        {"type": key.title(), "display_name": recipient["name"], "email": recipient["email"]}
+        for key in ("to", "cc", "bcc")
+        for recipient in message.get(key) or []
+    ]
+
+
 def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
     """Returns a formatted message dictionary for the provided message data."""
 
@@ -1550,14 +1560,7 @@ def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
         for rt in reply_to:
             formatted_message["reply_to"].append({"display_name": rt["name"], "email": rt["email"]})
 
-    formatted_message["recipients"] = []
-    for key in ["to", "cc", "bcc"]:
-        if rcpts := message[key]:
-            titled_key = key.title()
-            for rcpt in rcpts:
-                formatted_message["recipients"].append(
-                    {"type": titled_key, "display_name": rcpt["name"], "email": rcpt["email"]}
-                )
+    formatted_message["recipients"] = recipients_of(message)
 
     # RFC 8621: htmlBody falls back to the text parts when a message carries no HTML, and
     # textBody to the HTML parts when it carries no plain text. Taken without checking the

@@ -23,6 +23,8 @@ from jmap.auth import BasicAuth
 from jmap.core.retry import RetryPolicy
 from jmap.testing.fake import FakeJMAPServer
 
+from suite.utils import convert_html_to_text
+
 CORE = "urn:ietf:params:jmap:core"
 MAIL = "urn:ietf:params:jmap:mail"
 ACCOUNT = "fake-account"
@@ -387,7 +389,8 @@ class FakeMailServer:
             "sentAt": email.received_at,
             "hasAttachment": bool(email.attachments),
             "subject": email.subject,
-            "preview": (email.body("text") or email.subject)[:256],
+            # Stalwart's: the text part's start, or the HTML part's text.
+            "preview": (email.body("text") or convert_html_to_text(email.body("html") or ""))[:256],
             "from": _addresses([email.sender]),
             "to": _addresses(email.to),
             "cc": None,

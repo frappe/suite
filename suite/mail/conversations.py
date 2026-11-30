@@ -1,9 +1,9 @@
 """Reading conversations: the one place JMAP queries turn into conversations.
 
 A list reads every message of a page's conversations as a skeleton - ids, folders, keywords, the
-sender, the size - and reads in full only the message a row's snippet comes from, until that snippet
-is kept (`Entity.EMAIL_PREVIEW`). So a list read costs the same however long its conversations are
-(wayfinder/mail-large-conversations/implementation.md §Decisions).
+sender, the size - and, for the message a row's snippet comes from, its indexed preview and
+recipients, until that snippet is kept (`Entity.EMAIL_PREVIEW`). So a list read costs the same
+however long its conversations are (wayfinder/mail-large-conversations/implementation.md §Decisions).
 
 A skeleton names no body part. Stalwart answers what it indexes at delivery (headers, keywords,
 size, preview) at about a millisecond a message, but has to parse the message for any part of its
@@ -32,13 +32,19 @@ from bs4 import BeautifulSoup
 from jmap.chunking import ChunkedHandle
 
 from suite.mail import classification
-from suite.mail.doctype.mail_message.mail_message import get_messages, mutable_fields
+from suite.mail.doctype.mail_message.mail_message import (
+    PREVIEW_MAX_LENGTH,
+    format_attachment_parts,
+    mutable_fields,
+    recipients_of,
+)
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.jmap import SuiteJMAPClient, get_account_client, get_cached_mailboxes
 from suite.mail.kept_threads import Kept, brought_up, catch_up_limit, forget, held, holds_any, keep
 from suite.mail.store import Entity, get_data_store
 from suite.mail.utils.dt import normalize_utc_z
 from suite.mail.utils.reaction import is_emoji, read_reactions
+from suite.utils import clean_text
 
 NEWEST_FIRST = [{"property": "receivedAt", "isAscending": False}]
 
@@ -69,7 +75,7 @@ TOO_LARGE = "requestTooLarge"
 
 
 class Snippet(TypedDict):
-    """What a row says of the message it describes, read once from its full body and kept."""
+    """What a row says of the message it describes, read once and kept (see get_snippets)."""
 
     preview: str
     recipients: list[dict]
@@ -365,11 +371,12 @@ def read_skeletons(account: str, ids: list[str]) -> list[dict]:
 
 
 def get_snippets(account: str, ids: list[str]) -> dict[str, Snippet]:
-    """The snippet of each message `ids` name: from the cache, or read from its full body once.
+    """The snippet of each message `ids` name: from the cache, or read once and kept for good, as a
+    message's content never changes in JMAP.
 
-    A message's content never changes in JMAP, so a snippet is kept for good. The full read of a
-    message whose snippet isn't kept warms the content cache too: it is the one a row describes,
-    and so the first the conversation view shows.
+    A snippet is read from what the server indexed at delivery: its preview and recipients, at
+    about 1 ms a message. Only a message with attachments has its structure read, at about 24 ms;
+    its full body, 60 ms and some 25 KB, waits for the conversation to be opened.
     """
 
     if not ids:
@@ -377,20 +384,30 @@ def get_snippets(account: str, ids: list[str]) -> dict[str, Snippet]:
     store = get_data_store(account)
     snippets = {id: snippet for id, snippet in store.get_many(Entity.EMAIL_PREVIEW, ids).items() if snippet}
     if missing := [id for id in ids if id not in snippets]:
-        read = {message["id"]: snippet_of(message) for message in get_messages(account, missing)}
+        read = _read_snippets(account, missing)
         store.set_many(Entity.EMAIL_PREVIEW, read)
         snippets.update(read)
     return snippets
 
 
-def snippet_of(message: dict) -> Snippet:
-    """A full message's snippet."""
-
-    return Snippet(
-        preview=message.get("preview") or "",
-        recipients=message.get("recipients") or [],
-        attachments=message.get("attachments") or [],
-    )
+def _read_snippets(account: str, ids: list[str]) -> dict[str, Snippet]:
+    client = get_account_client(account)
+    with client.batch() as b:
+        indexed = b.mail.email.get(ids=ids, properties=["id", "preview", "to", "cc", "bcc", "hasAttachment"])
+    emails = _items(indexed)
+    parts: dict[str, list[dict]] = {}
+    if attached := [email["id"] for email in emails if email.get("hasAttachment")]:
+        with client.batch() as b:
+            structure = b.mail.email.get(ids=attached, properties=["id", "attachments"])
+        parts = {email["id"]: email.get("attachments") or [] for email in _items(structure)}
+    return {
+        email["id"]: Snippet(
+            preview=clean_text(email.get("preview") or "")[:PREVIEW_MAX_LENGTH],
+            recipients=recipients_of(email),
+            attachments=format_attachment_parts(account, parts.get(email["id"], [])),
+        )
+        for email in emails
+    }
 
 
 def format_skeleton(account: str, mailbox_map: dict, email: dict, reacts_with: list[str]) -> dict:
