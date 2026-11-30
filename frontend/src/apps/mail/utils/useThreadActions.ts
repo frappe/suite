@@ -1,6 +1,7 @@
 import { Checkbox } from 'frappe-ui'
 import { Icon } from 'frappe-ui/experimental'
 import { computed, h, ref, type ComputedRef, type Ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { api, useMutation, type InputOf } from '@/api'
 import { closeComposeWindowFor } from '@/apps/mail/composables/useComposeWindow'
@@ -32,6 +33,7 @@ import { canMoveToMailbox, commonMailboxIds } from '@/apps/mail/utils/mailboxTar
 import { mailCopies, mailCopyIds, mailCopyNames } from '@/apps/mail/utils/mailCopies'
 import { isReceived } from '@/apps/mail/utils/receivedMail'
 import { snoozedMessage } from '@/apps/mail/utils/snoozeTimes'
+import { closeThreadNotifications } from '@/apps/mail/utils/threadNotifications'
 import { translate as __ } from '@/platform/translation'
 
 type SetSeenParams = {
@@ -107,6 +109,7 @@ export function useThreadActions(deps: {
     goToNextThreadOrMailbox,
   } = deps
   const store = userStore()
+  const router = useRouter()
   const { mailboxes } = store
   const { setUndoAction, retireUndoAction, undo } = useUndo()
   const { holdDraft, releaseDraft } = useDiscardingDrafts()
@@ -441,6 +444,7 @@ export function useThreadActions(deps: {
   const handleSetSeen = (threadIDs: SetSeenParams, silent = false, mailIds?: string[]) => {
     const seen = Object.keys(threadIDs)[0] === '1'
     const selectedThreads = Object.values(threadIDs).flat()
+    if (seen) closeThreadNotifications(router, store.accountId, selectedThreads)
     if (
       !mailIds &&
       selectedThreads.every(

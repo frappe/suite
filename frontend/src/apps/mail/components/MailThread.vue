@@ -905,6 +905,7 @@ import {
   nextFoldBatch,
   stillFolded,
 } from '@/apps/mail/utils/threadFolding'
+import { closeThreadNotifications } from '@/apps/mail/utils/threadNotifications'
 import { UNIFIED_ROUTE, UNIFIED_THREAD_ROUTE } from '@/apps/mail/utils/unifiedFolders'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { liftToastsOver } from '@/platform/phone-chrome'
@@ -1357,8 +1358,9 @@ const loadThread = () => {
   markSeen(source)
 }
 const markSeen = (source: Mail[]) => {
-  if (marksSeen && !beside && source.flatMap(mailCopies).some((copy) => !copy.seen))
-    setThreadSeen(true)
+  if (!marksSeen || beside) return
+  if (threadID) closeThreadNotifications(router, scopeAccountId.value, [threadID])
+  if (source.flatMap(mailCopies).some((copy) => !copy.seen)) setThreadSeen(true)
 }
 watch(
   () => beside,

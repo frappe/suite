@@ -10,6 +10,8 @@ import {
   slides,
 } from '@/apps/slides/stores/slide'
 import { advanceSeconds } from '@/apps/slides/utils/advanceAfter'
+import { matchElements } from '@/apps/slides/utils/magicMove'
+import { canMorphHere, playMagicMove } from '@/apps/slides/utils/magicMovePlayback'
 import { getAttachmentUrl } from '@/apps/slides/utils/mediaUploads'
 
 const inSlideShowMode = ref(false)
@@ -81,6 +83,7 @@ const startSlideShow = ({ loop = false, fromStart = false } = {}) => {
 
 const resetSlideShowState = () => {
   heldSlide.value = null
+  step.value = { from: null, to: null }
   inSlideShowMode.value = false
   onLoop.value = false
 }
@@ -108,6 +111,13 @@ const prefetchedAssets = ref(new Set())
 
 const prefetchNextSlide = () => {
   if (!inSlideShowMode.value) return
+
+  for (const earlier of [slideIndex.value, slideIndex.value - 1]) {
+    if (magicMoveOwnerOf({ from: earlier, to: earlier + 1 })) {
+      magicMovePairs(earlier)
+    }
+  }
+
   const nextSlideIndex = slideIndex.value + 1
   if (nextSlideIndex >= slides.value.length) return
   const currentHasVideo = slides.value[slideIndex.value]?.elements?.some(
@@ -168,8 +178,12 @@ const prefetchAsset = async (src, type) => {
   }
 }
 
+function shownVideos() {
+  return [...document.querySelectorAll('[data-slideshow] video')]
+}
+
 const performPreviousStep = () => {
-  const videoEl = document.querySelector('video')
+  const [videoEl] = shownVideos()
   if (videoEl && videoEl.currentTime > 0) {
     videoEl.currentTime = 0
     videoEl.pause()
@@ -179,9 +193,7 @@ const performPreviousStep = () => {
 }
 
 const performNextStep = () => {
-  const videoEls = document.querySelectorAll('video')
-
-  for (const videoEl of videoEls) {
+  for (const videoEl of shownVideos()) {
     if (videoEl && videoEl.currentTime == 0 && videoEl.paused) {
       videoEl.play()
       return
@@ -195,22 +207,151 @@ const prevSlide = computed(() => {
   return slides.value[slideIndex.value - 1]
 })
 
-const isMagicMoveApplied = computed(() => {
-  if (applyReverseTransition.value) return false
+const step = shallowRef({ from: null, to: null })
 
-  return (
-    currentSlide.value?.transition == 'Magic Move' || prevSlide.value?.transition == 'Magic Move'
-  )
-})
+function magicMoveOwnerOf({ from, to }) {
+  if (from == null || Math.abs(from - to) != 1) {
+    return null
+  }
+
+  const owner = slides.value[Math.min(from, to)]
+  const hasLater = Boolean(slides.value[Math.max(from, to)])
+  return owner?.transition == 'Magic Move' && hasLater ? owner : null
+}
+
+const isMagicMoveStep = computed(() => Boolean(magicMoveOwnerOf(step.value)))
+
+const FADE_SHARE = 0.5
+const MAX_FADE_SECONDS = 1
+
+function moveSecondsOf(owner) {
+  return parseFloat(owner.transitionDuration) || 0
+}
+
+function fadeSecondsOf(owner) {
+  if (!owner.fadeUnmatchedElements) {
+    return 0
+  }
+
+  return Math.min(moveSecondsOf(owner) * FADE_SHARE, MAX_FADE_SECONDS)
+}
+
+const pairsByIndex = computed(() =>
+  slides.value.map((_, index) =>
+    computed(() =>
+      matchElements(slides.value[index]?.elements || [], slides.value[index + 1]?.elements || []),
+    ),
+  ),
+)
+
+function magicMovePairs(index) {
+  return pairsByIndex.value[index]?.value ?? new Map()
+}
+
+const transitionNames = shallowRef(new Map())
+
+function videoOf(id) {
+  const escaped = CSS.escape(id)
+  const selector = `[data-slideshow] [data-index="${escaped}"] video`
+  return document.querySelector(selector)
+}
+
+function srcsOf(...shown) {
+  const elements = shown.flatMap((slide) => slide.elements)
+  return new Map(elements.map((element) => [element.id, element.src]))
+}
+
+function resumeVideos(pairs, srcs) {
+  const playing = []
+  for (const [fromId, toId] of pairs) {
+    const video = videoOf(fromId)
+    if (video?.currentTime && srcs.get(fromId) == srcs.get(toId)) {
+      playing.push({ toId, time: video.currentTime, isPaused: video.paused })
+    }
+  }
+
+  return () => {
+    for (const { toId, time, isPaused } of playing) {
+      const video = videoOf(toId)
+      if (!video) {
+        continue
+      }
+
+      video.currentTime = time
+      if (!isPaused) {
+        video.play().catch(() => {})
+      }
+    }
+  }
+}
+
+function directed(pairs, isReverse) {
+  if (!isReverse) {
+    return pairs
+  }
+
+  return new Map(Array.from(pairs, ([earlier, later]) => [later, earlier]))
+}
+
+function layersOf(slide) {
+  const stacked = slide.elements
+    .map((element, order) => ({ id: element.id, zIndex: element.zIndex || 0, order }))
+    .sort((below, above) => below.zIndex - above.zIndex || below.order - above.order)
+  return new Map(stacked.map(({ id }, index) => [id, index + 1]))
+}
+
+function magicMoveStepOf(owner, from, to, update) {
+  const earlier = Math.min(from, to)
+  const earlierSlide = slides.value[earlier]
+  const laterSlide = slides.value[earlier + 1]
+  const pairs = magicMovePairs(earlier)
+  const isReverse = to < from
+  const resume = resumeVideos(directed(pairs, isReverse), srcsOf(earlierSlide, laterSlide))
+  const started = step.value
+  return {
+    pairs,
+    earlier: layersOf(earlierSlide),
+    later: layersOf(laterSlide),
+    isReverse,
+    moveSeconds: moveSecondsOf(owner),
+    fadeSeconds: fadeSecondsOf(owner),
+    setNames: (names) => {
+      transitionNames.value = names
+    },
+    update: async () => {
+      if (step.value != started) {
+        return
+      }
+
+      update()
+      await nextTick()
+      resume()
+    },
+  }
+}
+
+async function playStep(from, to, update) {
+  const isLoop = to < from && !applyReverseTransition.value
+  step.value = { from: isLoop ? null : from, to }
+  const owner = magicMoveOwnerOf(step.value)
+  if (!owner) {
+    update()
+    return
+  }
+
+  await playMagicMove(magicMoveStepOf(owner, from, to, update))
+}
 
 const entranceSeconds = () => {
-  if (isMagicMoveApplied.value) {
-    const previous = prevSlide.value
-    if (previous?.transition != 'Magic Move') return 0
-    return (
-      (parseFloat(previous.transitionDuration) || 0) + (previous.fadeUnmatchedElements ? 1.1 : 0)
-    )
+  const owner = magicMoveOwnerOf(step.value)
+  if (owner && !canMorphHere()) {
+    return 0
   }
+
+  if (owner) {
+    return moveSecondsOf(owner) + fadeSecondsOf(owner)
+  }
+
   const { transition, transitionDuration } = currentSlide.value || {}
   if (!transition || transition == 'Magic Move') return 0
   return parseFloat(transitionDuration) || 0
@@ -246,15 +387,13 @@ const cancelAdvance = () => {
 }
 
 const unfinishedVideo = () =>
-  [...document.querySelectorAll('video')].find(
+  shownVideos().find(
     (video) =>
       (!video.paused || video.currentTime > 0) && !video.ended && !video.loop && !video.error,
   )
 
 const unstartedVideo = () =>
-  [...document.querySelectorAll('video')].find(
-    (video) => video.currentTime == 0 && video.paused && !video.loop,
-  )
+  shownVideos().find((video) => video.currentTime == 0 && video.paused && !video.loop)
 
 const advance = () => {
   if (unfinishedVideo()) return
@@ -268,7 +407,7 @@ const advance = () => {
 }
 
 const replaySlide = () => {
-  for (const video of document.querySelectorAll('video')) {
+  for (const video of shownVideos()) {
     video.currentTime = 0
     if (video.autoplay) video.play().catch(() => {})
   }
@@ -324,7 +463,9 @@ export {
   scheduleAdvance,
   cancelAdvance,
   prevSlide,
-  isMagicMoveApplied,
+  isMagicMoveStep,
+  playStep,
+  transitionNames,
   shownSlide,
   holdShownSlide,
 }

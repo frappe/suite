@@ -165,6 +165,7 @@ installPwa(session, {
     router.currentRoute.value === START_LOCATION
       ? window.location.pathname
       : router.currentRoute.value.path,
+  open: (path) => void router.push(path),
   apps: areaDefinitions
     .filter((area) => area.installable)
     .map((area) => ({ id: area.id, scope: area.to })),

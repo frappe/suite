@@ -229,7 +229,7 @@ A slide is 960 wide and 540 high. `left` and `top` place an element's top left c
 | `background` | A hex colour: `#RGB` or `#RRGGBB`, or with opacity `#RGBA` or `#RRGGBBAA`, such as `#FFFFFF80` |
 | `transition` | `None`, `Fade`, `Slide In` or `Magic Move` |
 | `transitionDuration` | Seconds, such as `1` |
-| `fadeUnmatchedElements` | `true` or `false`. With Magic Move, fades in what the slide before has no element for |
+| `fadeUnmatchedElements` | `true` or `false`. With Magic Move, fades out what has no pair on the next slide, and then fades in what the next slide adds. Without it they cut |
 | `advanceAfter` | Seconds before the slideshow moves on by itself, or leave it out to wait for a click |
 | `elements` | A list of elements. One with a higher `zIndex` sits above. When two have the same `zIndex`, or have none, which counts as `1`, the later in the list sits higher |
 
@@ -240,7 +240,7 @@ A raw slide holds no other field.
 Every element has a `type` and a place. It may have:
 
 - `id`, with the same rule as a slide's.
-- `refId`, which Magic Move pairs it by. An element moves into the one on the next slide with the same `refId`, or with the same `id` when it has no `refId`. Set the same `refId` on two elements to pair them. A table never pairs.
+- `refId`, which Magic Move pairs it by first. An element moves into the one on the next slide with the same `refId`, or with the same `id` when it has no `refId`. Set the same `refId` on two elements to pair them. What is left pairs by content: text with the same words, a picture or video with the same file, a shape of the same kind, the nearest first. A table never pairs, and nor do two elements of different types.
 - `opacity` from `0` to `100`, and `rotation` in degrees.
 
 Colours are `#RRGGBB` or `#RRGGBBAA`.

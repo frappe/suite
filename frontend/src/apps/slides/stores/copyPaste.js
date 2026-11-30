@@ -27,6 +27,7 @@ import { oldBodyHTML } from '@/apps/slides/stores/tiptapSetup'
 import { getClipboardTable } from '@/apps/slides/utils/clipboardTable'
 import { remapElementIds } from '@/apps/slides/utils/connectors'
 import { getDocFromHTML, hasListMarkup, sanitizeSlideHTML } from '@/apps/slides/utils/helpers'
+import { keepOrigins } from '@/apps/slides/utils/magicMove'
 import { handleUploadedMedia } from '@/apps/slides/utils/mediaUploads'
 import { randomId } from '@/platform/random-id'
 import { translate as __ } from '@/platform/translation'
@@ -198,7 +199,7 @@ const handlePastedSlideJSON = async (slideJSON) => {
   }
 
   slideJSON.clientId = randomId()
-  slideJSON.elements = remapElementIds(slideJSON.elements || [])
+  slideJSON.elements = remapElementIds(keepOrigins(slideJSON.elements || []))
 
   insertSlide(slideJSON, index)
 }

@@ -12,7 +12,7 @@ vi.mock('@/apps/slides/router', () => ({
 }))
 
 const { slides, slideIndex } = await import('./slide')
-const { scheduleAdvance, cancelAdvance } = await import('./slideshow')
+const { scheduleAdvance, cancelAdvance, performNextStep, playStep } = await import('./slideshow')
 
 const slideQueryOfLastReplace = () => replace.mock.lastCall?.[0]
 
@@ -27,11 +27,13 @@ const addVideo = ({
   loop = false,
   currentTime = 1,
   playable = true,
+  isInEditor = false,
 }: {
   paused: boolean
   loop?: boolean
   currentTime?: number
   playable?: boolean
+  isInEditor?: boolean
 }) => {
   const video = document.createElement('video')
   Object.defineProperties(video, {
@@ -48,8 +50,28 @@ const addVideo = ({
       }),
     },
   })
-  document.body.appendChild(video)
+  const show = document.querySelector('[data-slideshow]') ?? document.createElement('div')
+  show.setAttribute('data-slideshow', '')
+  document.body.appendChild(show)
+  if (isInEditor) {
+    document.body.appendChild(video)
+  } else {
+    show.appendChild(video)
+  }
+
   return fromAny<FakeVideo, HTMLVideoElement>(video)
+}
+
+function allowMorph() {
+  const done = Promise.resolve()
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  Object.assign(document, {
+    getAnimations: () => [],
+    startViewTransition: (update: () => Promise<void>) => {
+      const finished = update()
+      return { ready: done, finished, updateCallbackDone: finished }
+    },
+  })
 }
 
 const endVideo = (video: FakeVideo) => {
@@ -68,6 +90,8 @@ describe('a slide that advances on its own', () => {
   afterEach(() => {
     cancelAdvance()
     document.body.innerHTML = ''
+    Reflect.deleteProperty(document, 'startViewTransition')
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   })
 
@@ -243,6 +267,25 @@ describe('a slide that advances on its own', () => {
     expect(slideQueryOfLastReplace()).toMatchObject({ query: { slide: 2 } })
   })
 
+  it('moves on past a video in the editor behind the show', async () => {
+    const video = addVideo({ paused: true, currentTime: 0, isInEditor: true })
+    scheduleAdvance()
+
+    vi.advanceTimersByTime(2000)
+    await nextTick()
+    expect(video.play).not.toHaveBeenCalled()
+    expect(slideQueryOfLastReplace()).toMatchObject({ query: { slide: 2 } })
+  })
+
+  it('moves on at the first press past a video in the editor behind the show', async () => {
+    const video = addVideo({ paused: true, currentTime: 0, isInEditor: true })
+
+    performNextStep()
+    await nextTick()
+    expect(video.play).not.toHaveBeenCalled()
+    expect(slideQueryOfLastReplace()).toMatchObject({ query: { slide: 2 } })
+  })
+
   it('moves past a video the browser will not start', async () => {
     addVideo({ paused: true, currentTime: 0, playable: false })
     scheduleAdvance()
@@ -307,12 +350,15 @@ describe('a slide that advances on its own', () => {
   })
 
   it('counts a Magic Move from the slide before', async () => {
+    allowMorph()
     slides.value = [
       { elements: [], transition: 'Magic Move', transitionDuration: '3' },
       { elements: [], advanceAfter: '2' },
       { elements: [] },
     ]
-    slideIndex.value = 1
+    await playStep(0, 1, () => {
+      slideIndex.value = 1
+    })
     scheduleAdvance()
 
     vi.advanceTimersByTime(4999)
@@ -325,24 +371,43 @@ describe('a slide that advances on its own', () => {
   })
 
   it('waits for unmatched elements to fade in after a Magic Move', async () => {
+    allowMorph()
     slides.value = [
       {
         elements: [],
         transition: 'Magic Move',
-        transitionDuration: '3',
+        transitionDuration: '1',
         fadeUnmatchedElements: true,
       },
       { elements: [], advanceAfter: '2' },
       { elements: [] },
     ]
-    slideIndex.value = 1
+    await playStep(0, 1, () => {
+      slideIndex.value = 1
+    })
     scheduleAdvance()
 
-    vi.advanceTimersByTime(6099)
+    vi.advanceTimersByTime(3499)
     await nextTick()
     expect(replace).not.toHaveBeenCalled()
 
     vi.advanceTimersByTime(1)
+    await nextTick()
+    expect(slideQueryOfLastReplace()).toMatchObject({ query: { slide: 3 } })
+  })
+
+  it('waits only its delay after a Magic Move the browser cuts', async () => {
+    slides.value = [
+      { elements: [], transition: 'Magic Move', transitionDuration: '3' },
+      { elements: [], advanceAfter: '2' },
+      { elements: [] },
+    ]
+    await playStep(0, 1, () => {
+      slideIndex.value = 1
+    })
+    scheduleAdvance()
+
+    vi.advanceTimersByTime(2000)
     await nextTick()
     expect(slideQueryOfLastReplace()).toMatchObject({ query: { slide: 3 } })
   })
