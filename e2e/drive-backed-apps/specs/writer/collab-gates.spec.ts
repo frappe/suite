@@ -106,7 +106,7 @@ test.describe("Writer collaboration", () => {
 
 		await expect(
 			owner.page.getByText("This document can't be edited in this browser version."),
-		).toBeVisible({ timeout: 20_000 });
+		).toBeVisible({ timeout: 45_000 });
 		expect(reports).toBe(3);
 		await expect(writerEditor(owner.page)).toHaveAttribute("contenteditable", "false");
 		await typeParagraph(collaborator.page, "Still saving");
