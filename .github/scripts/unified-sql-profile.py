@@ -62,3 +62,42 @@ def application(environ, start_response):
         sample["method"] = environ.get("REQUEST_METHOD", "")
         print("CI_SQL_PROFILE " + _json.dumps(sample), flush=True)
         _probe.reset(token)
+
+import sqlite3 as _sqlite3
+from frappe.database import database as _db_module
+_SQLiteDB.create_connection = _timed_db(_SQLiteDB.create_connection, "open")
+_SQLiteDB.get_connection = _timed_db(_SQLiteDB.get_connection, "get_connection")
+
+_real_tz = _db_module.get_system_timezone
+def _profile_timezone():
+    sample = _probe.get()
+    if sample is None:
+        return _real_tz()
+    started = _time.perf_counter_ns()
+    try:
+        return _real_tz()
+    finally:
+        sample["tz"] = sample.get("tz", 0) + _time.perf_counter_ns() - started
+_db_module.get_system_timezone = _profile_timezone
+
+class _ProfileCursor(_sqlite3.Cursor):
+    def execute(self, sql, *args, **kwargs):
+        sample = _probe.get()
+        if sample is None or not sql.startswith("PRAGMA "):
+            return super().execute(sql, *args, **kwargs)
+        key = sql.split(' ', 1)[1].split('=', 1)[0].strip()
+        started = _time.perf_counter_ns()
+        try:
+            return super().execute(sql, *args, **kwargs)
+        finally:
+            sample[key] = sample.get(key, 0) + _time.perf_counter_ns() - started
+
+class _ProfileConnection(_sqlite3.Connection):
+    def cursor(self, factory=_ProfileCursor):
+        return super().cursor(factory)
+
+_real_connect = _sqlite3.connect
+def _profile_connect(*args, **kwargs):
+    kwargs.setdefault("factory", _ProfileConnection)
+    return _real_connect(*args, **kwargs)
+_sqlite3.connect = _profile_connect
