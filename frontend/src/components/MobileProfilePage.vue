@@ -1,10 +1,6 @@
 <template>
   <div class="relative flex h-full min-h-0 flex-col">
-    <slot name="header">
-      <header class="flex h-14 shrink-0 items-center border-b px-4">
-        <h1 class="text-xl font-medium text-ink-gray-9">{{ __('Settings') }}</h1>
-      </header>
-    </slot>
+    <PhoneTitleHeader :title="__('Settings')" class="shrink-0" />
 
     <div
       class="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3"
@@ -135,13 +131,14 @@
 <script setup lang="ts">
 import { Avatar, BottomSheet, Switch } from 'frappe-ui'
 import { ArrowLeftRight, Bell, Check, ChevronRight, LogOut } from 'lucide-vue-next'
-import { computed, inject, onMounted, ref, useSlots } from 'vue'
+import { computed, inject, onMounted, ref } from 'vue'
 
 import MobileSettingsCard from '@/apps/mail/components/mobile/MobileSettingsCard.vue'
 import MobileSettingsRow from '@/apps/mail/components/mobile/MobileSettingsRow.vue'
 import { accountUnreadLabel, type AccountUnread } from '@/platform/area-sidebar'
 import { toast } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
 import { useDevicePush } from '@/platform/pwa'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
@@ -173,9 +170,8 @@ const orderedAccounts = computed(() =>
   [...props.accounts].sort((a, b) => Number(!!b.is_personal) - Number(!!a.is_personal)),
 )
 
-const slots = useSlots()
 const excluded = computed(() =>
-  slots.account ? ['account.profile', 'account.storage'] : ['account.profile'],
+  props.app ? ['account.profile', 'account.storage'] : ['account.profile'],
 )
 
 const ownGroups = computed(() => {

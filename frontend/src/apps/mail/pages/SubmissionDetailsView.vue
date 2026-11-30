@@ -1,7 +1,7 @@
 <template>
   <div class="flex h-full flex-col">
     <header class="flex items-center border-b px-3 py-2.5 max-sm:p-0 sm:px-5">
-      <MobileTitleHeader
+      <PhoneTitleHeader
         v-if="isMobile"
         class="min-w-0 flex-1"
         :title="__('Outbox')"
@@ -174,7 +174,6 @@ import { api, useMutation, useQuery, type InputOf } from '@/api'
 import LedgerRow from '@/apps/mail/components/LedgerRow.vue'
 import LedgerSection from '@/apps/mail/components/LedgerSection.vue'
 import LoadError from '@/apps/mail/components/LoadError.vue'
-import MobileTitleHeader from '@/apps/mail/components/mobile/MobileTitleHeader.vue'
 import ScheduleSendModal from '@/apps/mail/components/Modals/ScheduleSendModal.vue'
 import SubmissionActivity from '@/apps/mail/components/SubmissionActivity.vue'
 import { userStore } from '@/apps/mail/stores/user'
@@ -193,6 +192,7 @@ import {
 import { activityEntries, statusSummary, themeInkClass } from '@/apps/mail/utils/submissionActivity'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { appPageMeta } from '@/platform/page-meta'
+import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
 import { translate as __ } from '@/platform/translation'
 
 const { accountId, submissionId } = defineProps<{

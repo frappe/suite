@@ -1,13 +1,27 @@
 <template>
   <div class="flex h-14 items-center gap-1 px-1">
-    <template v-if="withMenu">
+    <template v-if="menuArea || menu">
+      <button
+        v-if="navArea"
+        type="button"
+        aria-haspopup="dialog"
+        :aria-label="__('Menu')"
+        :class="ICON_SLOT"
+        @click="openAreaSidebar(navArea)"
+      >
+        <Menu class="size-5" />
+      </button>
       <button
         type="button"
         aria-haspopup="dialog"
-        class="touch-target ml-3 flex h-10 min-w-0 items-center gap-1 pr-2 transition-opacity active:opacity-60"
-        @click="openAreaSidebar('mail')"
+        :aria-label="menuLabel"
+        class="touch-target flex h-10 min-w-0 items-center gap-1 pr-2 transition-opacity active:opacity-60"
+        :class="navArea ? 'ml-1' : 'ml-3'"
+        @click="menuArea ? openAreaSidebar(menuArea) : emit('menu')"
       >
-        <span :class="[TITLE, 'text-3xl']">{{ title }}</span>
+        <span :class="[TITLE, 'text-3xl']"
+          ><slot name="title">{{ title }}</slot></span
+        >
         <ChevronDown class="text-ink-gray-5 size-5 shrink-0" />
       </button>
       <div class="flex-1" />
@@ -23,18 +37,22 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, ChevronLeft } from 'lucide-vue-next'
+import { ChevronDown, ChevronLeft, Menu } from 'lucide-vue-next'
 
 import { openAreaSidebar } from '@/platform/area-sidebar'
+import { translate as __ } from '@/platform/translation'
 
 defineProps<{
   title: string
-  withMenu?: boolean
+  menuArea?: string
+  menu?: boolean
+  menuLabel?: string
+  navArea?: string
   withBack?: boolean
   compact?: boolean
 }>()
 
-const emit = defineEmits<{ back: [] }>()
+const emit = defineEmits<{ back: []; menu: [] }>()
 
 const ICON_SLOT =
   'touch-target text-ink-gray-6 active:bg-surface-gray-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full'

@@ -57,10 +57,10 @@
           />
 
           <div v-if="isMobile" class="relative shrink-0">
-            <MobileTitleHeader
+            <PhoneTitleHeader
               v-if="mailbox !== 'search'"
               :with-back="!!inboxTab && inboxTab !== 'primary'"
-              :with-menu="!inboxTab || inboxTab === 'primary'"
+              :menu-area="!inboxTab || inboxTab === 'primary' ? 'mail' : undefined"
               :title="inboxTab && inboxTab !== 'primary' ? tabName(inboxTab) : mailboxName"
               @back="router.push(routeForTab('primary'))"
             >
@@ -78,7 +78,7 @@
                   />
                 </div>
               </template>
-            </MobileTitleHeader>
+            </PhoneTitleHeader>
 
             <PhoneListHead :into="listTop">
               <CategoryCards
@@ -372,7 +372,7 @@
     </template>
 
     <div v-else class="flex w-full flex-col">
-      <MobileTitleHeader v-if="isMobile" with-menu :title="mailboxName" />
+      <PhoneTitleHeader v-if="isMobile" menu-area="mail" :title="mailboxName" />
       <LoadError
         v-if="listState === 'error'"
         class="flex-1"
@@ -426,7 +426,6 @@ import MailListSkeleton from '@/apps/mail/components/MailListSkeleton.vue'
 import MailListToolbar from '@/apps/mail/components/MailListToolbar.vue'
 import MailThread from '@/apps/mail/components/MailThread.vue'
 import CategoryCards from '@/apps/mail/components/mobile/CategoryCards.vue'
-import MobileTitleHeader from '@/apps/mail/components/mobile/MobileTitleHeader.vue'
 import PhoneListHead from '@/apps/mail/components/mobile/PhoneListHead.vue'
 import PhoneSearchBar from '@/apps/mail/components/mobile/PhoneSearchBar.vue'
 import PhoneSearchRecents from '@/apps/mail/components/mobile/PhoneSearchRecents.vue'
@@ -435,7 +434,6 @@ import SearchResultsHeader from '@/apps/mail/components/SearchResultsHeader.vue'
 import SnoozeMenu from '@/apps/mail/components/SnoozeMenu.vue'
 import StackListItem from '@/apps/mail/components/StackListItem.vue'
 import ThreadPane from '@/apps/mail/components/ThreadPane.vue'
-import { hidePhoneBarsOnScroll } from '@/apps/mail/composables/phoneBarsAway'
 import { byLatestMail, useCategoryCards } from '@/apps/mail/composables/useCategoryCards'
 import { listScope } from '@/apps/mail/composables/useClearList'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
@@ -465,6 +463,7 @@ import {
   useDiscardingDrafts,
   useListReload,
   useMobileSearch,
+  useMobileSelection,
   useReadingPane,
   useScreenSize,
   useUndo,
@@ -489,6 +488,8 @@ import { mailboxParam } from '@/apps/mail/utils/unifiedFolders'
 import { useThreadActions } from '@/apps/mail/utils/useThreadActions'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
+import { hidePhoneBarsOnScroll } from '@/platform/phone-chrome'
+import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
 import { translate as __ } from '@/platform/translation'
 
 const {
@@ -534,7 +535,7 @@ const {
   busy: () => emptyMailbox.isPending || refillPending.value,
   asked: () => mailbox !== 'search' || hasSearchQuery.value,
 })
-hidePhoneBarsOnScroll(mailListRef)
+hidePhoneBarsOnScroll(mailListRef, { showOn: useMobileSelection().isMobileSelectionActive })
 const listTop = ref<HTMLElement | null>(null)
 
 const stackingEnabled = computed(

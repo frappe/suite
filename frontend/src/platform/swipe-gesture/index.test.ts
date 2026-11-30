@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createSwipeGesture } from './swipeGesture'
+import { createSwipeGesture } from '@/platform/swipe-gesture'
 
 const WIDTH = 400
 

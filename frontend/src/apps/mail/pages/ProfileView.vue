@@ -9,9 +9,6 @@
     @switch-account="onSwitchAccount"
     @switch-to-all="onSwitchToAll"
   >
-    <template #header>
-      <MobileTitleHeader :title="__('Settings')" />
-    </template>
     <template #account>
       <MailStorageCard />
     </template>
@@ -23,7 +20,6 @@ import { computed, onMounted, ref } from 'vue'
 
 import { api, client } from '@/api'
 import MailStorageCard from '@/apps/mail/components/mobile/MailStorageCard.vue'
-import MobileTitleHeader from '@/apps/mail/components/mobile/MobileTitleHeader.vue'
 import { sessionStore } from '@/apps/mail/stores/session'
 import { userStore } from '@/apps/mail/stores/user'
 import { useAccountSwitch } from '@/apps/mail/utils/composables'

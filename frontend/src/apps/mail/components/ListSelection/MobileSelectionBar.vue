@@ -79,9 +79,9 @@ import { usePortalTarget } from 'frappe-ui'
 import { Ellipsis, SquareCheck, X } from 'lucide-vue-next'
 import { computed, ref, watch, type Component } from 'vue'
 
-import { liftToastsOver, usePhoneBarsAway } from '@/apps/mail/composables/phoneBarsAway'
 import { PHONE_BAR_BUTTONS, phoneBar, type SelectAction } from '@/apps/mail/utils/selectActions'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
+import { liftToastsOver, usePhoneBarsAway } from '@/platform/phone-chrome'
 
 type MenuOption = {
   label: string

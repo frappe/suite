@@ -1,35 +1,30 @@
 <template>
-  <MobileNav>
-    <MobileNavItem :label="viewLabel(currentView)" :active="onCalendar" @click="openCalendar">
-      <component
-        :is="viewIcon(currentView)"
-        class="size-6"
-        :class="onCalendar ? 'text-ink-gray-8' : 'text-ink-gray-5'"
-      />
-    </MobileNavItem>
-    <MobileNavItem :label="__('Search')" :active="searching" @click="openSearch">
-      <span
-        class="lucide-search size-6"
-        :class="searching ? 'text-ink-gray-8' : 'text-ink-gray-5'"
-        aria-hidden="true"
-      />
-    </MobileNavItem>
-    <MobileNavItem :label="__('Settings')" :active="onProfile" @click="openProfile">
-      <Avatar :image="session.user.value?.avatar ?? undefined" :label="accountLabel" size="md" />
-    </MobileNavItem>
-  </MobileNav>
+  <PhoneTabBar
+    :label="__('Calendar')"
+    :tabs
+    :action="
+      onCalendar && !route.query.event
+        ? { label: __('New event'), icon: 'lucide-calendar-plus', onClick: openCreate }
+        : undefined
+    "
+    :hidden="editing"
+    :transition-name="showSettings ? undefined : 'calendar-tab-bar'"
+  />
 </template>
 
 <script setup lang="ts">
-import { Avatar, MobileNav, MobileNavItem } from 'frappe-ui'
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { usePhoneEventFormOpen } from '@/apps/calendar/composables/phoneEventForm'
 import { userStore } from '@/apps/calendar/stores/user'
 import { lastCalendarView } from '@/apps/calendar/utils/lastView'
 import { routeForView, viewForRoute, viewIcon, viewLabel } from '@/apps/calendar/utils/mobileView'
 import { openAreaSidebar } from '@/platform/area-sidebar'
+import { whenIdle } from '@/platform/idle'
+import PhoneTabBar from '@/platform/phone-chrome/PhoneTabBar.vue'
 import { useSession } from '@/platform/session'
+import { showSettings } from '@/platform/settings'
 
 const route = useRoute()
 const router = useRouter()
@@ -42,6 +37,8 @@ const accountLabel = computed(
 const searching = computed(() => route.name === 'calendar-search')
 const onProfile = computed(() => route.name === 'calendar-profile')
 const onCalendar = computed(() => !searching.value && !onProfile.value)
+const formOpen = usePhoneEventFormOpen()
+const editing = computed(() => formOpen.value || !!(route.query.edit || route.query.new))
 
 const returnRoute = () => lastCalendarView() ?? routeForView('agenda')
 const currentView = computed(() => viewForRoute(onCalendar.value ? route.name : returnRoute()))
@@ -58,4 +55,33 @@ const openProfile = () => {
   if (onProfile.value) return
   void router.push({ name: 'calendar-profile', params: { accountId: store.accountId } })
 }
+onMounted(() =>
+  whenIdle(() => void import('@/apps/calendar/pages/ProfileView.vue').catch(() => undefined), 3000),
+)
+
+const openCreate = () => router.replace({ query: { ...route.query, new: '1' } })
+
+const tabs = computed(() => [
+  {
+    key: 'calendar',
+    label: viewLabel(currentView.value),
+    icon: viewIcon(currentView.value),
+    active: onCalendar.value,
+    open: openCalendar,
+  },
+  {
+    key: 'search',
+    label: __('Search'),
+    icon: 'lucide-search',
+    active: searching.value,
+    open: openSearch,
+  },
+  {
+    key: 'profile',
+    label: __('Settings'),
+    avatar: { image: session.user.value?.avatar, label: accountLabel.value },
+    active: onProfile.value,
+    open: openProfile,
+  },
+])
 </script>

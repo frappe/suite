@@ -44,12 +44,6 @@ export const dateRangeLabel = (query: { after?: string; before?: string }, today
     : __('After {0}', [day(held.single)])
 }
 
-export const searchChip = (on: boolean) => ({
-  size: 'md' as const,
-  variant: on ? ('subtle' as const) : ('outline' as const),
-  class: ['shrink-0 rounded-4', { 'border border-transparent !bg-surface-gray-3': on }],
-})
-
 const OPERATORS = new Map([
   ['inMailbox', 'in'],
   ['from', 'from'],

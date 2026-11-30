@@ -125,12 +125,3 @@ watch(
   { immediate: true },
 )
 </script>
-
-<style>
-html.mail-phone-bar [data-sonner-toaster][data-y-position='bottom'] {
-  bottom: calc(var(--mail-phone-bar) + 0.75rem) !important;
-}
-[data-sonner-toaster][data-y-position='bottom'] {
-  transition: bottom 200ms ease-out;
-}
-</style>

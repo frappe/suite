@@ -9,7 +9,7 @@ import {
   type Ref,
 } from 'vue'
 
-import { COMMIT_SHARE, createSwipeGesture } from '@/apps/mail/utils/swipeGesture'
+import { COMMIT_SHARE, createSwipeGesture } from '@/platform/swipe-gesture'
 
 export type SwipeSide = 'left' | 'right'
 

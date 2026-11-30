@@ -1,4 +1,4 @@
-import { Pencil, Pin, Trash2 } from 'lucide-vue-next'
+import { Eye, EyeOff, Pencil, Pin, Trash2 } from 'lucide-vue-next'
 import { ref } from 'vue'
 
 import { api, client } from '@/api'
@@ -50,15 +50,24 @@ export const useCalendarActions = () => {
 
   const canEdit = (calendar: CalendarRow) => !!calendar.may_write_all
 
-  const menuOptions = (calendar: CalendarRow) => [
+  const menuOptions = (calendar: CalendarRow, { visibility = false } = {}) => [
     {
       label: __('Edit'),
       icon: Pencil,
       condition: () => canEdit(calendar),
       onClick: () => edit(calendar),
     },
+    ...(visibility
+      ? [
+          {
+            label: calendar.visible ? __('Hide') : __('Show'),
+            icon: calendar.visible ? EyeOff : Eye,
+            onClick: () => toggleVisible(calendar),
+          },
+        ]
+      : []),
     {
-      label: __('Set as Default'),
+      label: __('Set as default'),
       icon: Pin,
       condition: () => canEdit(calendar) && !calendar.default,
       onClick: () => makeDefault(calendar),
@@ -66,7 +75,7 @@ export const useCalendarActions = () => {
     {
       label: __('Delete'),
       icon: Trash2,
-      theme: 'red',
+      theme: 'red' as const,
       condition: () => isDeletableCalendar(calendar),
       onClick: () => {
         selected.value = calendar

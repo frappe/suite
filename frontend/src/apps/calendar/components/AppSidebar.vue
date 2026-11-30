@@ -11,7 +11,7 @@ import DeleteCalendarModal from '@/apps/calendar/components/Modals/DeleteCalenda
 import UpcomingEvents from '@/apps/calendar/components/UpcomingEvents.vue'
 import { useCalendarActions } from '@/apps/calendar/composables/useCalendarActions'
 import { userStore } from '@/apps/calendar/stores/user'
-import type { CalendarRow } from '@/apps/calendar/utils/calendars'
+import { calendarsByOwner, type CalendarRow } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import {
@@ -24,7 +24,7 @@ import {
   type MobileView,
 } from '@/apps/calendar/utils/mobileView'
 import { AccountSwitcher, AreaSidebar, AreaSidebarFooter } from '@/platform/area-sidebar'
-import { Dropdown } from '@/platform/feedback'
+import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 
 const { events, selectedEvent, isMobile } = defineProps<{
   isMobile: boolean
@@ -44,11 +44,9 @@ const emit = defineEmits<{
 const dotStyle = (color: string) => ({ background: eventColor(color) })
 
 const calendarGroups = computed(() => {
-  const calendars = store.calendars.data ?? []
-  const mine = calendars.filter((calendar) => calendar.account === store.accountId)
-  const shared = calendars.filter((calendar) => calendar.account !== store.accountId)
+  const { own, shared } = calendarsByOwner(store.calendars.data ?? [], store.accountId)
   return [
-    { key: 'mine', label: __('My calendars'), calendars: mine },
+    { key: 'mine', label: __('My calendars'), calendars: own },
     ...(shared.length ? [{ key: 'shared', label: __('Shared calendars'), calendars: shared }] : []),
   ]
 })
@@ -185,7 +183,7 @@ const selectView = (view: MobileView) => {
             v-if="group.key === 'mine'"
             type="button"
             class="text-ink-gray-5 absolute right-2 top-3 flex size-4 items-center justify-center after:absolute after:-inset-3"
-            :aria-label="__('New Calendar')"
+            :aria-label="__('New calendar')"
             @click="calendarActions.create"
           >
             <span class="lucide-plus size-3.5" aria-hidden="true" />
@@ -226,11 +224,11 @@ const selectView = (view: MobileView) => {
     </div>
     <template v-if="!isMobile">
       <div v-for="group in calendarGroups" :key="group.key" class="relative mt-4">
-        <Tooltip v-if="group.key === 'mine'" :text="__('New Calendar')">
+        <Tooltip v-if="group.key === 'mine'" :text="__('New calendar')">
           <button
             type="button"
             class="text-ink-gray-5 hover:text-ink-gray-8 absolute right-2 top-1.5 z-10 flex size-4 items-center justify-center"
-            :aria-label="__('New Calendar')"
+            :aria-label="__('New calendar')"
             @click="calendarActions.create"
           >
             <span class="lucide-plus size-3.5" aria-hidden="true" />
@@ -264,9 +262,10 @@ const selectView = (view: MobileView) => {
               </span>
             </Tooltip>
             <template #suffix>
-              <Dropdown
+              <AdaptiveDropdown
                 v-if="calendarActions.hasMenuOptions(calendar)"
                 :options="calendarActions.menuOptions(calendar)"
+                :title="calendarLabel(calendar).label"
               >
                 <Button
                   variant="ghost"
@@ -280,7 +279,7 @@ const selectView = (view: MobileView) => {
                     />
                   </template>
                 </Button>
-              </Dropdown>
+              </AdaptiveDropdown>
             </template>
           </SidebarItem>
         </SidebarSection>

@@ -14,3 +14,5 @@ export function useShellPhoneChrome(when: MaybeRefOrGetter<boolean> = true): voi
   watch(() => toValue(when), request, { immediate: true })
   onScopeDispose(() => request(false))
 }
+
+export { hidePhoneBarsOnScroll, liftToastsOver, usePhoneBarsAway } from './bars'

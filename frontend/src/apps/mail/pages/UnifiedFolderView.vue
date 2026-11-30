@@ -1,8 +1,8 @@
 <template>
-  <MobileTitleHeader
+  <PhoneTitleHeader
     v-if="isMobile"
     :with-back="!!inboxTab && inboxTab !== 'primary'"
-    :with-menu="!inboxTab || inboxTab === 'primary'"
+    :menu-area="!inboxTab || inboxTab === 'primary' ? 'mail' : undefined"
     :title="inboxTab && inboxTab !== 'primary' ? tabName(inboxTab) : folderLabel"
     @back="router.push(routeForTab('primary'))"
   >
@@ -16,7 +16,7 @@
         />
       </div>
     </template>
-  </MobileTitleHeader>
+  </PhoneTitleHeader>
 
   <PageHeader class="hidden sm:flex">
     <div class="flex h-12 min-w-0 flex-1 items-center space-x-2 py-2.5">
@@ -342,14 +342,12 @@ import MailListToolbar from '@/apps/mail/components/MailListToolbar.vue'
 import MailThread from '@/apps/mail/components/MailThread.vue'
 import MailThreadSkeleton from '@/apps/mail/components/MailThreadSkeleton.vue'
 import CategoryCards from '@/apps/mail/components/mobile/CategoryCards.vue'
-import MobileTitleHeader from '@/apps/mail/components/mobile/MobileTitleHeader.vue'
 import PhoneListHead from '@/apps/mail/components/mobile/PhoneListHead.vue'
 import PullToRefreshIndicator from '@/apps/mail/components/PullToRefreshIndicator.vue'
 import SnoozeMenu from '@/apps/mail/components/SnoozeMenu.vue'
 import StackListItem from '@/apps/mail/components/StackListItem.vue'
 import ThreadHeader from '@/apps/mail/components/ThreadHeader.vue'
 import ThreadPane from '@/apps/mail/components/ThreadPane.vue'
-import { hidePhoneBarsOnScroll } from '@/apps/mail/composables/phoneBarsAway'
 import { byLatestMail, useCategoryCards } from '@/apps/mail/composables/useCategoryCards'
 import { listScope } from '@/apps/mail/composables/useClearList'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
@@ -383,6 +381,7 @@ import { useAccountScope } from '@/apps/mail/utils/accountScope'
 import {
   useDiscardingDrafts,
   useListReload,
+  useMobileSelection,
   useReadingPane,
   useScreenSize,
   useUndo,
@@ -419,6 +418,8 @@ import {
 import { deleteForeverOptions } from '@/apps/mail/utils/useThreadActions'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
+import { hidePhoneBarsOnScroll } from '@/platform/phone-chrome'
+import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
 import { translate as __ } from '@/platform/translation'
 
 const { isMobile } = useScreenSize()
@@ -478,7 +479,7 @@ const {
   fillProgress: () => visibleThreadCount.value,
   framed: () => !!inboxTab.value || !!filter.value || filterChanged.value,
 })
-hidePhoneBarsOnScroll(mailListRef)
+hidePhoneBarsOnScroll(mailListRef, { showOn: useMobileSelection().isMobileSelectionActive })
 const listTop = ref<HTMLElement | null>(null)
 
 const {

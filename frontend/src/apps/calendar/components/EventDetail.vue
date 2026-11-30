@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import DOMPurify from 'dompurify'
-import { Avatar, Button, Dialog, Dropdown, TabButtons, toast, Tooltip } from 'frappe-ui'
+import { Avatar, Button, TabButtons, toast, Tooltip } from 'frappe-ui'
 import {
   Bell,
   Briefcase,
@@ -40,10 +40,14 @@ import { fromEventZone, inUserTimeZone } from '@/apps/calendar/utils/datetime'
 import { serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import { eventLastDay, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { getRepeatMessage } from '@/apps/calendar/utils/format'
+import { notifyActions } from '@/apps/calendar/utils/notifyActions'
 import { scopeOptions, type RecurringScope } from '@/apps/calendar/utils/recurringScope'
 import type { MailRecipient } from '@/apps/mail'
 import { MeetIcon } from '@/apps/meet'
 import LinkifiedText from '@/components/LinkifiedText.vue'
+import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
+import { useScreenSize } from '@/platform/phone-width'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
@@ -53,6 +57,7 @@ const { calendarEvent, variant = 'popover' } = defineProps<{
   variant?: 'popover' | 'sheet'
 }>()
 const router = useRouter()
+const { isMobile } = useScreenSize()
 
 const emit = defineEmits(['close', 'edit', 'reloadEvents', 'emailParticipants'])
 
@@ -385,7 +390,7 @@ const dropdownOptions = computed(() => [
     onClick: () => emit('edit'),
     condition: () => canEdit.value,
   },
-  { label: __('Copy Invite'), icon: Copy, onClick: copyInvite, condition: () => canEdit.value },
+  { label: __('Copy invite'), icon: Copy, onClick: copyInvite, condition: () => canEdit.value },
   {
     label: __('View in Desk'),
     icon: ExternalLink,
@@ -439,11 +444,15 @@ const openInDesk = () =>
             </Tooltip>
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1">
-            <Dropdown v-if="canEdit" :options="dropdownOptions">
-              <Button variant="ghost" :disabled="isDeleting">
+            <AdaptiveDropdown
+              v-if="canEdit"
+              :options="dropdownOptions"
+              :title="calendarEvent.title || __('Untitled event')"
+            >
+              <Button variant="ghost" :disabled="isDeleting" :aria-label="__('More')">
                 <MoreHorizontal class="icon size-3.5 text-ink-gray-7" />
               </Button>
-            </Dropdown>
+            </AdaptiveDropdown>
             <Button
               v-if="variant !== 'sheet'"
               variant="ghost"
@@ -717,16 +726,11 @@ const openInDesk = () =>
       v-bind="rsvpScopeModalProps"
       @confirm="(scope) => submitResponse(pendingResponse, scope)"
     />
-    <Dialog v-model:open="showNotifyModal" v-bind="NOTIFY_DELETE_OPTIONS">
-      <template #actions>
-        <div class="flex justify-end space-x-2">
-          <Button variant="outline" @click="pendingDelete?.(false)"> {{ __('Skip') }} </Button>
-          <Button variant="solid" @click="pendingDelete?.(true)">
-            {{ __('Send Email') }}
-          </Button>
-        </div>
-      </template>
-    </Dialog>
+    <AdaptiveDialog
+      v-model:open="showNotifyModal"
+      v-bind="NOTIFY_DELETE_OPTIONS"
+      :actions="notifyActions((notify) => pendingDelete?.(notify), isMobile)"
+    />
   </div>
 </template>
 

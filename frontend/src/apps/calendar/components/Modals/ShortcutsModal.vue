@@ -1,5 +1,5 @@
 <template>
-  <KeyboardShortcutsDialog v-model:open="open" :title="__('Keyboard Shortcuts')" size="3xl">
+  <KeyboardShortcutsDialog v-model:open="open" :title="__('Keyboard shortcuts')" size="3xl">
     <template #default="{ groups }">
       <div class="grid max-h-[70vh] grid-cols-1 gap-8 gap-x-6 overflow-y-auto pr-1 md:grid-cols-2">
         <div v-for="group in ordered(groups)" :key="group.name" class="space-y-1">

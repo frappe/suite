@@ -10,6 +10,14 @@ export type CalendarRow = {
   may_delete: 0 | 1
 }
 
+export const calendarsByOwner = <T extends Pick<CalendarRow, 'account'>>(
+  calendars: readonly T[],
+  account: string,
+) => ({
+  own: calendars.filter((calendar) => calendar.account === account),
+  shared: calendars.filter((calendar) => calendar.account !== account),
+})
+
 export const EXTERNAL_ACCOUNT = 'external'
 
 export type SharedVisibility = Record<string, 0 | 1>

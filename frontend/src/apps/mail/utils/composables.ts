@@ -17,7 +17,7 @@ import {
 } from '@/apps/mail/utils/unifiedFolders'
 import { useScreenSize } from '@/composables/useScreenSize'
 import { useTheme as useSuiteTheme } from '@/composables/useTheme'
-import { watchOnScreenKeyboard } from '@/platform/keyboard-insets'
+import { useOnScreenKeyboard } from '@/platform/keyboard-insets'
 import type { SettingsTabIds } from '@/platform/settings'
 import { openSettings as openSuiteSettings } from '@/shell/settings/useSettingsDialog'
 import { useRootStore } from '@/stores/root'
@@ -153,17 +153,18 @@ export const useMobileSelection = () => {
   }
 }
 
-let onScreenKeyboard: ReturnType<typeof watchOnScreenKeyboard> | undefined
+let syncingKeyboard = false
 const NO_KEYBOARD = readonly(ref(false))
 
 export const useKeyboardOpen = () => {
   const { isMobile } = useScreenSize()
-  if (!onScreenKeyboard && isMobile.value) {
-    const keyboard = watchOnScreenKeyboard()
-    onScreenKeyboard = keyboard
+  if (!isMobile.value) return NO_KEYBOARD
+  const keyboard = useOnScreenKeyboard()
+  if (!syncingKeyboard) {
+    syncingKeyboard = true
     router.afterEach(() => requestAnimationFrame(keyboard.sync))
   }
-  return onScreenKeyboard?.up ?? NO_KEYBOARD
+  return keyboard.up
 }
 const undoAction = ref<() => void>()
 

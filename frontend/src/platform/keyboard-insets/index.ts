@@ -96,3 +96,7 @@ export const watchOnScreenKeyboard = () => {
   }
   return { up: readonly(up), sync, stop }
 }
+
+let shared: ReturnType<typeof watchOnScreenKeyboard> | undefined
+
+export const useOnScreenKeyboard = () => (shared ??= watchOnScreenKeyboard())

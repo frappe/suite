@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, reactive, readonly, shallowReactive, watch } from 'vue'
 
-import { createSwipeGesture, type SwipeOffset } from '@/apps/mail/utils/swipeGesture'
+import { createSwipeGesture, type SwipeOffset } from '@/platform/swipe-gesture'
 
 export interface ThreadSwipe {
   dx: number

@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 
-import { useMobileSelection } from '@/apps/mail/utils/composables'
+import { hidePhoneBarsOnScroll, liftToastsOver, usePhoneBarsAway } from '@/platform/phone-chrome'
 
-import { hidePhoneBarsOnScroll, liftToastsOver, usePhoneBarsAway } from './phoneBarsAway'
-
-const setUp = () => {
+const setUp = (showOn = ref(false)) => {
   const el = document.createElement('div')
   let top = 0
   Object.defineProperties(el, {
@@ -14,7 +12,7 @@ const setUp = () => {
     scrollTop: { get: () => top, set: (v: number) => (top = v) },
   })
   const scope = effectScope()
-  scope.run(() => hidePhoneBarsOnScroll(ref(el)))
+  scope.run(() => hidePhoneBarsOnScroll(ref(el), { showOn }))
   const scrollTo = (y: number) => {
     el.scrollTop = y
     el.dispatchEvent(new Event('scroll'))
@@ -49,14 +47,14 @@ describe('the phone bars while a list scrolls', () => {
     scope.stop()
   })
 
-  it('come back when selecting starts, and when the page goes', async () => {
-    const { scrollTo, scope, away } = setUp()
-    const { setMobileSelectionActive } = useMobileSelection()
+  it('come back when the page says so (selecting starts), and when the page goes', async () => {
+    const selecting = ref(false)
+    const { scrollTo, scope, away } = setUp(selecting)
     scrollTo(300)
-    setMobileSelectionActive(true)
+    selecting.value = true
     await nextTick()
     expect(away.value).toBe(false)
-    setMobileSelectionActive(false)
+    selecting.value = false
     await nextTick()
     scrollTo(600)
     scope.stop()
@@ -64,8 +62,38 @@ describe('the phone bars while a list scrolls', () => {
   })
 })
 
+describe('the phone bars over a view that keeps its own scroller', () => {
+  const setUpBox = () => {
+    const box = document.createElement('div')
+    const scroller = box.appendChild(document.createElement('div'))
+    let top = 0
+    Object.defineProperties(scroller, {
+      scrollHeight: { value: 2000 },
+      clientHeight: { value: 600 },
+      scrollTop: { get: () => top, set: (v: number) => (top = v) },
+    })
+    const scope = effectScope()
+    scope.run(() => hidePhoneBarsOnScroll(ref(box), { within: true }))
+    const scrollTo = (y: number) => {
+      scroller.scrollTop = y
+      scroller.dispatchEvent(new Event('scroll'))
+    }
+    return { box, scrollTo, scope, away: usePhoneBarsAway() }
+  }
+
+  it('stay while the view scrolls itself as it opens, and go once the person scrolls down', () => {
+    const { box, scrollTo, scope, away } = setUpBox()
+    scrollTo(800)
+    expect(away.value).toBe(false)
+    box.dispatchEvent(new Event('touchstart'))
+    scrollTo(900)
+    expect(away.value).toBe(true)
+    scope.stop()
+  })
+})
+
 describe('toasts on a phone', () => {
-  const lift = () => document.documentElement.style.getPropertyValue('--mail-phone-bar')
+  const lift = () => document.documentElement.style.getPropertyValue('--phone-bar')
 
   it('sit above the island of the bar in place, and drop while it is away or gone', async () => {
     const bar = ref<HTMLElement | null>(null)
@@ -127,7 +155,7 @@ describe('toasts over a bar whose safe area changes', () => {
     PaddingAwareObserver.padded(el)
     await nextTick()
 
-    expect(document.documentElement.style.getPropertyValue('--mail-phone-bar')).toBe('90px')
+    expect(document.documentElement.style.getPropertyValue('--phone-bar')).toBe('90px')
     scope.stop()
     vi.unstubAllGlobals()
   })

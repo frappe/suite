@@ -8,6 +8,7 @@ import {
   Switch,
   toast,
   Tooltip,
+  type DialogAction,
 } from 'frappe-ui'
 import {
   AlignLeft,
@@ -35,6 +36,7 @@ import MobileScreenHeader from '@/apps/calendar/components/mobile/MobileScreenHe
 import EventRepeatSettingsModal from '@/apps/calendar/components/Modals/EventRepeatSettingsModal.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
+import { reportPhoneEventForm } from '@/apps/calendar/composables/phoneEventForm'
 import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { useEventDelete } from '@/apps/calendar/composables/useEventDelete'
 import { userStore } from '@/apps/calendar/stores/user'
@@ -62,6 +64,7 @@ import {
   type CreatedEvent,
   type NewEventDraft,
 } from '@/apps/calendar/utils/newEventDraft'
+import { notifyActions } from '@/apps/calendar/utils/notifyActions'
 import {
   isFirstOccurrence,
   scopeOptions,
@@ -69,6 +72,7 @@ import {
 } from '@/apps/calendar/utils/recurringScope'
 import { MeetIcon } from '@/apps/meet'
 import { useScreenSize } from '@/composables/useScreenSize'
+import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
@@ -94,6 +98,7 @@ const store = userStore()
 const user = store.userResource
 const { participantIdentities, calendars } = store
 const { isMobile } = useScreenSize()
+reportPhoneEventForm(computed(() => isMobile.value && !!show.value))
 const isNew = computed(() => !selectedEvent?.calendarEvent)
 const defaultInvite = useQuery(api.meet.rooms.defaultInvite, () =>
   show.value && isNew.value ? {} : false,
@@ -774,7 +779,7 @@ const setAlerts = (alerts: EventAlert[]) => {
 }
 const addAlertOptions = computed(() => [
   {
-    label: __('Relative to Event'),
+    label: __('Relative to event'),
     onClick: () =>
       addAlert({
         type: 'OffsetTrigger',
@@ -786,7 +791,7 @@ const addAlertOptions = computed(() => [
       }),
   },
   {
-    label: __('On Specific Date'),
+    label: __('On specific date'),
     onClick: () =>
       addAlert({
         type: 'AbsoluteTrigger',
@@ -859,7 +864,7 @@ const handleSaveClick = () => {
   handleSave()
 }
 const dialogTitle = computed(() =>
-  isNew.value ? __('New Event') : isDraft.value ? __('Edit Draft') : __('Edit Event'),
+  isNew.value ? __('New event') : isDraft.value ? __('Edit draft') : __('Edit event'),
 )
 const AVAILABILITY_OPTIONS = [
   {
@@ -872,7 +877,7 @@ const AVAILABILITY_OPTIONS = [
   },
 ]
 const showNotifyParticipantsOptions = computed(() => ({
-  title: __('Notify Participants'),
+  title: __('Notify participants'),
   icon: 'lucide-bell',
   message:
     isNew.value || isDraft.value
@@ -886,6 +891,19 @@ const DISCARD_MODAL_OPTIONS = computed(() => ({
     ? __('This event has not been saved and will be lost')
     : __('Your unsaved edits to this event will be lost.'),
 }))
+const discardActions = computed((): DialogAction[] => [
+  ...(canKeepAsDraft.value
+    ? [{ label: __('Save as draft'), variant: 'solid' as const, onClick: saveDraftFromDiscard }]
+    : isMobile.value
+      ? []
+      : [{ label: __('Keep editing'), onClick: () => void (showDiscardModal.value = false) }]),
+  {
+    label: __('Discard'),
+    variant: 'subtle' as const,
+    theme: 'red' as const,
+    onClick: discardChanges,
+  },
+])
 const recurringScopeModalProps = computed(() => ({
   title: __('Update repeating event'),
   options: scopeOptions({
@@ -982,11 +1000,11 @@ const recurringScopeModalProps = computed(() => ({
               <div class="flex items-center gap-3 border-b px-3.5 py-3">
                 <Clock :size="FIELD_ICON_SIZE" class="icon shrink-0 text-ink-gray-5" />
                 <span class="flex-1 text-base font-medium">
-                  {{ __('Date & Time') }}
+                  {{ __('Date & time') }}
                 </span>
                 <FormControl
                   :model-value="event.isAllDay"
-                  :label="__('All Day')"
+                  :label="__('All day')"
                   type="checkbox"
                   class="dark:[&_input:not(:checked)]:bg-surface-gray-2"
                   @update:model-value="setAllDay"
@@ -1150,7 +1168,7 @@ const recurringScopeModalProps = computed(() => ({
                   </div>
                   <Button
                     v-if="(event.locations?.length ?? 0) < 3"
-                    :label="__('Add Location')"
+                    :label="__('Add location')"
                     @click="addLocation"
                   />
                 </div>
@@ -1166,7 +1184,7 @@ const recurringScopeModalProps = computed(() => ({
                   <EventAlertList v-model:alerts="event.alerts" />
                   <Dropdown
                     v-if="event.alerts?.length < 3"
-                    :button="{ label: __('Add Alert') }"
+                    :button="{ label: __('Add alert') }"
                     :options="addAlertOptions"
                   />
                 </div>
@@ -1311,20 +1329,11 @@ const recurringScopeModalProps = computed(() => ({
     :r-rule="event?.recurrence_rule"
     @update-recurrence-rule="(val) => (event.recurrence_rule = val)"
   />
-  <Dialog v-model:open="showDiscardModal" v-bind="DISCARD_MODAL_OPTIONS">
-    <template #actions>
-      <div class="flex justify-end gap-2 max-sm:flex-col">
-        <Button
-          v-if="canKeepAsDraft"
-          :label="__('Save as draft')"
-          variant="solid"
-          @click="saveDraftFromDiscard"
-        />
-        <Button v-else :label="__('Keep editing')" @click="showDiscardModal = false" />
-        <Button :label="__('Discard')" variant="subtle" theme="red" @click="discardChanges" />
-      </div>
-    </template>
-  </Dialog>
+  <AdaptiveDialog
+    v-model:open="showDiscardModal"
+    v-bind="DISCARD_MODAL_OPTIONS"
+    :actions="discardActions"
+  />
   <RecurringScopeModal
     v-model="showRecurringEventModal"
     v-bind="recurringScopeModalProps"
@@ -1335,28 +1344,14 @@ const recurringScopeModalProps = computed(() => ({
     v-bind="deleteScopeModalProps"
     @confirm="deleteScope"
   />
-  <Dialog v-model:open="showNotifyDeleteModal" v-bind="NOTIFY_DELETE_OPTIONS">
-    <template #actions>
-      <div class="flex justify-end space-x-2">
-        <Button variant="outline" @click="pendingDelete?.(false)">
-          {{ __('Skip') }}
-        </Button>
-        <Button variant="solid" @click="pendingDelete?.(true)">
-          {{ __('Send Email') }}
-        </Button>
-      </div>
-    </template>
-  </Dialog>
-  <Dialog v-model:open="showNotifyParticipantsModal" v-bind="showNotifyParticipantsOptions">
-    <template #actions>
-      <div class="flex justify-end space-x-2">
-        <Button variant="outline" @click="submitEvent(false)">
-          {{ __('Skip') }}
-        </Button>
-        <Button variant="solid" @click="submitEvent(true)">
-          {{ __('Send Email') }}
-        </Button>
-      </div>
-    </template>
-  </Dialog>
+  <AdaptiveDialog
+    v-model:open="showNotifyDeleteModal"
+    v-bind="NOTIFY_DELETE_OPTIONS"
+    :actions="notifyActions((notify) => pendingDelete?.(notify), isMobile)"
+  />
+  <AdaptiveDialog
+    v-model:open="showNotifyParticipantsModal"
+    v-bind="showNotifyParticipantsOptions"
+    :actions="notifyActions(submitEvent, isMobile)"
+  />
 </template>

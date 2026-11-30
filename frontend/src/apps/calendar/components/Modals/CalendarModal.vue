@@ -2,7 +2,7 @@
   <AdaptiveDialog
     v-model:open="show"
     v-bind="{
-      title: isNew ? __('New Calendar') : __('Edit Calendar'),
+      title: isNew ? __('New calendar') : __('Edit calendar'),
       actions,
     }"
   >

@@ -9,9 +9,8 @@ import {
   watch,
   watchEffect,
   type Ref,
+  type WatchSource,
 } from 'vue'
-
-import { useMobileSelection } from '@/apps/mail/utils/composables'
 
 const SLACK = 8
 
@@ -19,27 +18,43 @@ const away = ref(false)
 
 export const usePhoneBarsAway = () => readonly(away)
 
-export const hidePhoneBarsOnScroll = (list: Ref<HTMLElement | null | undefined>) => {
-  let last = 0
+export const hidePhoneBarsOnScroll = (
+  list: Ref<HTMLElement | null | undefined>,
+  { showOn, within = false }: { showOn?: WatchSource; within?: boolean } = {},
+) => {
+  let lastOf = new WeakMap<Element, number>()
+  let touched = !within
+  const touch = () => (touched = true)
+  if (within) {
+    useEventListener(list, 'touchstart', touch, { passive: true })
+    useEventListener(list, 'wheel', touch, { passive: true })
+  }
   useEventListener(
     list,
     'scroll',
-    () => {
-      const el = list.value
-      if (!el) return
+    (event: Event) => {
+      const el = within ? event.target : list.value
+      if (!(el instanceof HTMLElement)) return
+      if (within && (el.scrollHeight <= el.clientHeight || el.closest('[inert]'))) return
       const top = Math.min(Math.max(el.scrollTop, 0), el.scrollHeight - el.clientHeight)
-      if (top <= 0) away.value = false
+      const last = lastOf.get(el) ?? (within ? undefined : 0)
+      if (!touched || last === undefined) lastOf.set(el, top)
+      else if (top <= 0) away.value = false
       else if (Math.abs(top - last) < SLACK) return
       else away.value = top > last
-      last = top
+      lastOf.set(el, top)
     },
-    { passive: true },
+    { passive: true, capture: within },
   )
-  const { isMobileSelectionActive } = useMobileSelection()
-  watch(isMobileSelectionActive, () => (away.value = false))
+  if (showOn)
+    watch(showOn, () => {
+      away.value = false
+      touched = !within
+    })
   watch(list, () => {
     away.value = false
-    last = 0
+    lastOf = new WeakMap()
+    touched = !within
   })
   onScopeDispose(() => (away.value = false))
 }
@@ -52,12 +67,12 @@ const startLifting = () =>
   effectScope(true).run(() =>
     watchEffect(() => {
       const root = document.documentElement
-      root.classList.toggle('mail-phone-bar', lift.value > 0)
-      root.style.setProperty('--mail-phone-bar', `${lift.value}px`)
+      root.classList.toggle('phone-bar', lift.value > 0)
+      root.style.setProperty('--phone-bar', `${lift.value}px`)
     }),
   )
 
-export const liftToastsOver = (bar: Ref<HTMLElement | null>) => {
+export const liftToastsOver = (bar: Readonly<Ref<HTMLElement | null>>) => {
   const key = Symbol()
   const measure = (el: HTMLElement) => {
     const island = el.lastElementChild

@@ -44,7 +44,7 @@
         @click="pick(typed.trim())"
       >
         <span class="text-ink-gray-8 flex-1 truncate text-left">
-          {{ typedLabel }}
+          {{ typedLabel(typed.trim()) }}
         </span>
       </button>
     </div>
@@ -62,8 +62,10 @@ import ContactOption from '@/apps/mail/components/Controls/ContactOption.vue'
 import { userStore } from '@/apps/mail/stores/user'
 import { translate as __ } from '@/platform/translation'
 
-const { side, value } = defineProps<{
-  side: 'from' | 'to'
+const { title, typedLabel, account, value } = defineProps<{
+  title: string
+  typedLabel: (typed: string) => string
+  account?: string
   value?: string
 }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -73,25 +75,22 @@ const ROW =
   'active:bg-surface-gray-1 flex min-h-12 w-full items-center gap-3 rounded-6 px-3 py-2 text-base'
 
 const store = userStore()
+const contactsOf = computed(() => account ?? store.accountId)
 const field = useTemplateRef<HTMLInputElement>('field')
 const typed = ref('')
 const asked = refDebounced(typed, 300)
 const contactSearch = useQuery(api.mail.contacts.suggest, () =>
-  open.value && asked.value.trim() ? { account: store.accountId, text: asked.value.trim() } : false,
+  open.value && asked.value.trim()
+    ? { account: contactsOf.value, text: asked.value.trim() }
+    : false,
 )
 const recent = useQuery(api.mail.contacts.suggest, () =>
-  open.value ? { account: store.accountId, text: '' } : false,
+  open.value ? { account: contactsOf.value, text: '' } : false,
 )
 const contacts = computed(() => {
   if (!typed.value.trim()) return recent.data ?? []
   return asked.value.trim() ? (contactSearch.data ?? []) : []
 })
-const title = computed(() => (side === 'from' ? __('From') : __('To')))
-const typedLabel = computed(() =>
-  side === 'from'
-    ? __('Mail from “{0}”', [typed.value.trim()])
-    : __('Mail to “{0}”', [typed.value.trim()]),
-)
 const lookingUp = computed(() => typed.value !== asked.value || contactSearch.status === 'pending')
 
 watch(open, async (isOpen) => {

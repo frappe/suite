@@ -39,7 +39,12 @@ vi.mock('frappe-ui', async () => {
           ]),
     }),
     Dialog: defineComponent({
-      props: { open: Boolean, title: String, message: String },
+      props: {
+        open: Boolean,
+        title: String,
+        message: String,
+        actions: Array<{ label: string; onClick?: (context: { close: () => void }) => void }>,
+      },
       emits: ['update:open', 'after-leave'],
       setup: (props, { slots, emit }) => {
         watch(
@@ -55,7 +60,17 @@ vi.mock('frappe-ui', async () => {
                   props.title,
                   props.message,
                   slots.default?.(),
-                  slots.actions?.(),
+                  slots.actions?.() ??
+                    (props.actions ?? []).map((action) =>
+                      h(
+                        'button',
+                        {
+                          onClick: () =>
+                            action.onClick?.({ close: () => emit('update:open', false) }),
+                        },
+                        action.label,
+                      ),
+                    ),
                   h('button', { 'data-dismiss': '', onClick: () => emit('update:open', false) }),
                 ])
               : null,
@@ -334,7 +349,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     )
     expect(server.writes).toEqual([])
 
-    await click(button('Send Email'))
+    await click(button('Send email'))
     expect(created()).toHaveLength(1)
     const input = created()[0].input
     expect(input).toMatchObject({
@@ -399,7 +414,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await opened()
 
     await click(button('Save'))
-    await click(button('Send Email'))
+    await click(button('Send email'))
     expect(server.writes.map((write) => write.to)).toEqual(['calendar.events.create'])
     expect(created()[0].input.links).toEqual([
       expect.objectContaining({ href: `${window.location.origin}/meet/team-meet-room` }),
@@ -416,7 +431,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     expect(trigger()).toBe('New link')
 
     await click(button('Save'))
-    await click(button('Send Email'))
+    await click(button('Send email'))
     expect(server.writes[0]).toEqual({
       to: 'meet.rooms.setDefaultInvite',
       input: { room: null },
@@ -465,7 +480,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await click(button('meet/sales-team'))
 
     await click(button('Save'))
-    await click(button('Send Email'))
+    await click(button('Send email'))
     expect(server.writes[0]).toEqual({
       to: 'meet.rooms.setDefaultInvite',
       input: { room: 'sales-team' },
@@ -523,7 +538,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await settle()
     expect(selectedWhole(titleField())).toBe(true)
     await click(button('Save'))
-    await click(button('Send Email'))
+    await click(button('Send email'))
     expect(created()[0].input).toMatchObject({ account: 'acc', calendar_ids: ['cal-1'] })
   })
 
@@ -598,7 +613,7 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')).not.toBeNull(), {
       timeout: 5000,
     })
-    expect(document.body.textContent).toContain('New Event')
+    expect(document.body.textContent).toContain('New event')
     expect(renderErrors).toEqual([])
 
     arrive()

@@ -780,7 +780,6 @@ import ThreadHeader from '@/apps/mail/components/ThreadHeader.vue'
 import ThreadStrip from '@/apps/mail/components/ThreadStrip.vue'
 import UndeliveredBanner from '@/apps/mail/components/UndeliveredBanner.vue'
 import { openComposePage, type PendingCompose } from '@/apps/mail/composables/composeHandoff'
-import { liftToastsOver } from '@/apps/mail/composables/phoneBarsAway'
 import {
   closeComposeWindow,
   composeWindowDraft,
@@ -853,7 +852,6 @@ import { printMessages, type PrintedMessage } from '@/apps/mail/utils/printMail'
 import { isReceived } from '@/apps/mail/utils/receivedMail'
 import { returnedStrip } from '@/apps/mail/utils/snoozeTimes'
 import { submissionRow } from '@/apps/mail/utils/submission'
-import type { SwipeOffset } from '@/apps/mail/utils/swipeGesture'
 import {
   foldedNames,
   holdNewestOpen,
@@ -864,6 +862,8 @@ import {
 import { mailRow } from '@/apps/mail/utils/threadRows'
 import { UNIFIED_ROUTE, UNIFIED_THREAD_ROUTE } from '@/apps/mail/utils/unifiedFolders'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
+import { liftToastsOver } from '@/platform/phone-chrome'
+import type { SwipeOffset } from '@/platform/swipe-gesture'
 import { translate as __ } from '@/platform/translation'
 
 const {

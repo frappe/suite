@@ -1,8 +1,7 @@
 <template>
   <div
     v-if="badges.length"
-    class="relative flex shrink-0 flex-wrap items-center gap-1.5 py-2"
-    :class="clearAsWord ? 'px-5' : 'px-4 pr-12'"
+    class="relative flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2 pr-12"
   >
     <span
       v-for="badge in badges"
@@ -30,11 +29,10 @@
     <Button
       variant="ghost"
       size="sm"
-      :icon="clearAsWord ? undefined : 'lucide-x'"
-      :label="clearAsWord ? __('Clear') : undefined"
-      :class="clearAsWord ? '-ml-0.5' : 'absolute right-4 top-2 !size-7 !p-0'"
+      icon="lucide-x"
+      class="absolute right-4 top-2 !size-7 !p-0"
       :aria-label="__('Clear all filters')"
-      :tooltip="clearAsWord ? undefined : __('Clear filters')"
+      :tooltip="__('Clear filters')"
       @mousedown.prevent
       @click="emit('clear')"
     />
@@ -51,7 +49,6 @@ import type {
 
 defineProps<{
   badges: CalendarFilterBadge[]
-  clearAsWord?: boolean
 }>()
 
 const emit = defineEmits<{

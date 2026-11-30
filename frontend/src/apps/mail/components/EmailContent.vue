@@ -703,7 +703,7 @@ const srcdoc = computed(() => {
 				};
 				const sendPoint = (phase, touch, count) => window.parent.postMessage(
 					{ type: 'swipe-point', phase, x: touch.screenX, y: touch.screenY, count }, '*');
-				// The page decides what the gesture is by the same rule (LOCK_AT in swipeGesture.ts):
+				// The page decides what the gesture is by the same rule (LOCK_AT in platform/swipe-gesture):
 				// this copy only knows when to stop the frame scrolling under a drag.
 				let swipeOrigin = null;
 				let swipeLock = null;

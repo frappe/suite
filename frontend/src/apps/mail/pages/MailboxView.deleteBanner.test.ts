@@ -112,7 +112,7 @@ vi.mock('@/apps/mail/components/MailThread.vue', async () => {
 })
 vi.mock('@/apps/mail/components/SnoozeMenu.vue', none)
 vi.mock('@/apps/mail/components/ListSelection/MobileSelectionBar.vue', none)
-vi.mock('@/apps/mail/components/mobile/MobileTitleHeader.vue', none)
+vi.mock('@/platform/phone-chrome/PhoneTitleHeader.vue', none)
 
 vi.mock('@/apps/mail/router', () => ({ default: {} }))
 vi.mock('@/apps/mail/stores/user', async (importOriginal) => {

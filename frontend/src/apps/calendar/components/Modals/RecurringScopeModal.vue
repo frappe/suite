@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Button, Dialog, Radio, RadioGroup } from 'frappe-ui'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import type { RecurringScope, RecurringScopeOption } from '@/apps/calendar/utils/recurringScope'
+import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import { useScreenSize } from '@/platform/phone-width'
 
 const show = defineModel<boolean>()
 
@@ -38,10 +40,25 @@ watch(
 const confirm = () => {
   if (scope.value) emit('confirm', scope.value)
 }
+
+const { isMobile } = useScreenSize()
+const sheetActions = computed(() =>
+  options.map((option) => ({
+    label: option.label,
+    disabled: option.disabled,
+    theme,
+    loading: loading && scope.value === option.value,
+    onClick: () => {
+      scope.value = option.value
+      confirm()
+    },
+  })),
+)
 </script>
 
 <template>
-  <Dialog v-model:open="show" size="sm" :title="title" :icon="icon" :theme="iconTheme">
+  <AdaptiveDialog v-if="isMobile" v-model:open="show" :title :actions="sheetActions" />
+  <Dialog v-else v-model:open="show" size="sm" :title="title" :icon="icon" :theme="iconTheme">
     <template #default>
       <RadioGroup v-model="scope" padded>
         <Radio

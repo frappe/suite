@@ -110,3 +110,7 @@ export const MailStorageUsage = defineAsyncComponent(
 export const MailRegionSettings = defineAsyncComponent(
   () => import('@/apps/mail/components/Settings/MailRegionSettings.vue'),
 )
+
+export const SearchPersonSheet = defineAsyncComponent(
+  () => import('@/apps/mail/components/mobile/SearchPersonSheet.vue'),
+)

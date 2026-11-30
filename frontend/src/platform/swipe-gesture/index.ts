@@ -19,6 +19,9 @@ interface Point {
   t: number
 }
 
+export const dragHeading = (dx: number, width: number): SwipeOffset | 0 =>
+  Math.abs(dx) < width * COMMIT_SHARE ? 0 : dx < 0 ? 1 : -1
+
 export const createSwipeGesture = () => {
   let origin: Point | null = null
   let phase: SwipePhase = 'pending'
@@ -53,8 +56,8 @@ export const createSwipeGesture = () => {
       const speed = from && t > from.t ? (x - from.x) / (t - from.t) : 0
       const fast = Math.abs(speed) >= FLING_SPEED
       if (fast && Math.sign(speed) !== Math.sign(dragged)) return null
-      if (!fast && Math.abs(dragged) < width * COMMIT_SHARE) return null
-      return dragged < 0 ? 1 : -1
+      if (fast) return dragged < 0 ? 1 : -1
+      return dragHeading(dragged, width) || null
     },
 
     cancel() {
