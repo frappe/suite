@@ -79,6 +79,7 @@ from suite.mail.doctype.user_account.user_account import (
 )
 from suite.mail.email_suggestions import EmailSuggestions
 from suite.mail.filing import Filed, file_messages
+from suite.mail.http.message_shapes import ThreadRef
 from suite.mail.http.shapes import AttachedFile
 from suite.mail.jmap import (
     SuiteJMAPClient,
@@ -659,6 +660,49 @@ def sync_changes() -> SyncedChanges:
             get_push_logger({"source": "sync", "account": account["name"]}).exception("sync-account-failed")
             failed = True
     return SyncedChanges(**found, failed=failed)
+
+
+READ_THREADS_AT_MOST = 30
+
+
+@frappe.whitelist(methods=["POST"])
+def get_read_threads(threads: list[ThreadRef]) -> list[ThreadRef]:
+    """Those of `threads` with nothing unread outside Trash and Junk, so the app can close their
+    notifications: a web app can't close one when its mail is read on another device.
+
+    Only the user's own accounts are asked about, at most READ_THREADS_AT_MOST conversations, in one
+    mail server request per account.
+    """
+
+    accounts = {account["name"] for account in get_user_jmap_accounts()}
+    by_account: dict[str, list[str]] = {}
+    for thread in threads[:READ_THREADS_AT_MOST]:
+        if thread["account"] in accounts:
+            by_account.setdefault(thread["account"], []).append(thread["thread_id"])
+
+    read: list[ThreadRef] = []
+    for account, thread_ids in by_account.items():
+        unread = _unread_threads(account, thread_ids)
+        read += [ThreadRef(account=account, thread_id=t) for t in thread_ids if t not in unread]
+    return read
+
+
+def _unread_threads(account: str, thread_ids: list[str]) -> set[str]:
+    conditions: list[dict] = [
+        {"notKeyword": "$seen"},
+        {"operator": "OR", "conditions": [{"inThread": t} for t in thread_ids]},
+    ]
+    if binned := [m for m in (get_mailbox_id_by_role(account, r) for r in ("trash", "junk")) if m]:
+        conditions.append({"inMailboxOtherThan": binned})
+    client = get_account_client(account)
+    with client.batch() as b:
+        query = b.mail.email.query(
+            filter={"operator": "AND", "conditions": conditions},
+            collapseThreads=True,
+            limit=len(thread_ids),
+        )
+        found = b.mail.email.get(ids=query.ref_ids(), properties=["threadId"])
+    return {item.to_wire()["threadId"] for item in found.result.items}
 
 
 def mailbox_slug(mailbox: dict) -> str | None:

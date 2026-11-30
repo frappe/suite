@@ -81,6 +81,18 @@ export async function closeNotifications(seen: (path: string) => boolean): Promi
   }
 }
 
+export async function shownNotificationPaths(): Promise<string[]> {
+  if (!('serviceWorker' in navigator)) return []
+  try {
+    const registration = await navigator.serviceWorker.getRegistration(PUSH_SERVICE_SCOPE)
+    return ((await registration?.getNotifications()) ?? []).flatMap(
+      (shown) => notificationPathIn(shown.data, window.location.origin) ?? [],
+    )
+  } catch {
+    return []
+  }
+}
+
 let pushClient: Promise<PushClient | null> | null = null
 let signedInUser: () => string | null = () => null
 const pushEnabled = ref(false)

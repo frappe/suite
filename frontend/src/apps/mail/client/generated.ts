@@ -6654,6 +6654,36 @@ const operationSetMailsSeen: MutationRef<SetMailsSeenInput, SetMailsSeenOutput, 
     loadValidators: async () => (await import('./validators')).operationSetMailsSeen,
   }
 
+export type GetReadThreadsInputThreadRef = { account: string; thread_id: string }
+
+export type GetReadThreadsOutputThreadRef = { account: string; thread_id: string }
+
+export type GetReadThreadsInput = { threads: Array<GetReadThreadsInputThreadRef> }
+
+export type GetReadThreadsOutput = Array<GetReadThreadsOutputThreadRef>
+
+export type GetReadThreadsError = 'PermissionError' | 'ValidationError'
+
+const operationGetReadThreads: QueryRef<
+  GetReadThreadsInput,
+  GetReadThreadsOutput,
+  GetReadThreadsError
+> = {
+  id: 'get_read_threads',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'threads.read',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.mail.get_read_threads',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationGetReadThreads,
+}
+
 export type MoveMailsInput = {
   account: string
   ids: Array<string>
@@ -7738,6 +7768,7 @@ export const api = {
   threads: {
     list: operationGetThreads,
     get: operationGetThread,
+    read: operationGetReadThreads,
   },
   tabs: {
     counts: operationGetTabCounts,
