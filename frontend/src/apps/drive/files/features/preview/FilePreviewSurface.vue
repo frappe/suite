@@ -42,12 +42,7 @@ const locationTitle = useLocationTitle()
 const file = computed(() => props.session)
 const mime = computed(() => file.value.mime ?? '')
 const previewUrl = computed(() => file.value.preview.value?.url ?? '')
-/** Bumped after a new version, so the browser fetches the new bytes. */
 const revision = ref(0)
-/**
- * A file read through a share link needs `X-Drive-Links`, which a frame, a media element or a
- * download cannot send. Its page asks for the signed URL with the header, and gives that out.
- */
 const viaLink = computed(() => !!props.session.access.value.via_link)
 const signedView = useQuery(api.drive.nodes.contentUrl, () =>
   viaLink.value ? { node: props.session.nodeId } : false,
@@ -55,15 +50,8 @@ const signedView = useQuery(api.drive.nodes.contentUrl, () =>
 const signedDownload = useQuery(api.drive.nodes.contentUrl, () =>
   viaLink.value ? { node: props.session.nodeId, download: true } : false,
 )
-// A signed URL lasts 15 minutes. Download keeps a fresh one; the shown file keeps its own.
 useIntervalFn(() => viaLink.value && void signedDownload.refetch(), 10 * 60_000)
-/**
- * The signed URL the shown file was given. Coming back to the tab or a reconnect signs a new
- * one, which would reload the frame or restart the player, so the first one stays. It changes
- * for another file, new content, or once after a load error, as when a seek finds it expired.
- */
 const shownUrl = ref('')
-/** Set while the shown URL is a renewed one that has not loaded yet: it gets no second try. */
 let renewed = false
 watch(
   [() => props.session.nodeId, () => signedView.data?.url],
@@ -84,18 +72,15 @@ const contentUrl = computed(() =>
     ? shownUrl.value
     : nodeContentUrl(props.session.nodeId, { revision: revision.value }),
 )
-/** Saves the file, where `contentUrl` would open a PDF or a picture in the tab. */
 const downloadUrl = computed(() =>
   viaLink.value
     ? (signedDownload.data?.url ?? '')
     : nodeContentUrl(props.session.nodeId, { download: true, revision: revision.value }),
 )
-/** An empty file has no bytes on the server, so there is nothing to download or show. */
 const empty = computed(() => file.value.size.value === 0)
 const account = useSession()
 const signedIn = computed(() => account.status.value === 'authenticated')
 const trashed = computed(() => props.session.state.value === 'Trashed')
-/** The listing's rules for this file. A trashed file is read-only, and only a trash root can be restored. */
 const can = computed(() =>
   nodeActions(
     {
@@ -118,11 +103,9 @@ const parentFolder = useQuery(api.drive.nodes.get, () =>
     ? { node: parent.value, expand: 'access' }
     : false,
 )
-/** An uploaded .xlsx or .csv opens as a new spreadsheet beside it, which takes UPLOAD on the folder (§10.1). */
 const opensAsSheet = computed(
   () => isSpreadsheetFile.value && can.value.copy && !!uploadTargetOf(parentFolder.data),
 )
-/** While the folder's answer loads, the button keeps its room, so the header does not shift when it comes. */
 const sheetLoading = computed(
   () =>
     isSpreadsheetFile.value &&
@@ -134,7 +117,6 @@ const openingAsSheet = ref(false)
 async function openAsSheet() {
   if (!parent.value) return
   openingAsSheet.value = true
-  // A refusal is reported where the spreadsheet is created.
   const sheet = await openAsSpreadsheet({
     name: props.session.nodeId,
     title: props.session.title.value,
@@ -143,7 +125,6 @@ async function openAsSheet() {
   openingAsSheet.value = false
   if (sheet) await router.push(driveNodeRoute(sheet))
 }
-/** The file is in a trashed folder, so it steps through what was trashed with it. */
 const inTrashedFolder = computed(
   () => trashed.value && file.value.trashRoot.value !== props.session.nodeId,
 )
@@ -154,16 +135,10 @@ const trashMutation = useMutation(api.drive.nodes.trash)
 const header = ref<{ focusTitle(): void } | null>(null)
 const upload = ref<{ pick(): void } | null>(null)
 
-// The type filter of the listing the file was opened from. The route carries
-// it, so a reload, Back and the folder link all keep it.
 const types = computed(() => typesFromQuery(route.query.type, offeredTypes({ folders: true })))
 const typeFilter = computed(() => ({ type: typeQuery(types.value) }))
 
 const folder = computed(() => file.value.folder.value)
-/**
- * The listing that opened the preview, with its view, sort and filter, when it
- * shows the file's folder. The way back and Escape both return to it.
- */
 function openedFromFolder(folderId: string): RouteLocationPathRaw | null {
   const back = router.options.history.state.back
   if (typeof back !== 'string') return null
@@ -183,9 +158,6 @@ const location = computed(() => {
   return { label, to }
 })
 
-// Previous and next walk the folder's files in the order the listing shows them
-// by default: the saved sort, folders left out. The server applies the type
-// filter as it does for the listing, so the same files come in the same order.
 const order = resolvePresentation({}, readPresentationPreference())
 const siblings = useInfiniteQuery(api.drive.nodes.children, () =>
   folder.value
@@ -203,9 +175,6 @@ const files = computed(() =>
     (row) => row.kind === 'file' && row.state === (inTrashedFolder.value ? 'Trashed' : 'Active'),
   ),
 )
-// Steps count from the file the route names. The host keeps this preview on
-// screen while the next file opens, so a quick second press moves on from the
-// file being opened, not from the one still shown.
 const current = computed(() => String(route.params.node ?? props.session.nodeId))
 const position = computed(() => files.value.findIndex((row) => row.name === current.value))
 const previous = computed(() => (position.value > 0 ? files.value[position.value - 1] : null))
@@ -215,27 +184,19 @@ const next = computed(() =>
     : null,
 )
 
-// A step replaces the history entry, so Back leaves the preview in one step
-// however many files the user stepped through.
 function show(row: { name: string; title: string; kind: string } | null) {
   if (row) void router.replace({ ...driveNodeRoute(row), query: typeFilter.value })
 }
 
-// The page that opened the preview focuses the row of the last file shown.
 watch(
   current,
   (node) => {
     const { back } = router.options.history.state
-    // Leaving the preview changes the route too, to a page that is not a file.
     const isFile = node === props.session.nodeId || files.value.some((row) => row.name === node)
     if (typeof back === 'string' && isFile) rememberShown(back, node)
   },
   { immediate: true },
 )
-/**
- * Where the way back in the header goes, or back a page when the header has
- * none. A guest with neither stays: their only way in is the link that opened this file.
- */
 function leave() {
   if (location.value)
     return void router.push({ ...location.value.to, state: { reveal: current.value } })
@@ -243,9 +204,6 @@ function leave() {
   if (signedIn.value) void router.push('/drive')
 }
 
-// Arrow keys step through the folder unless something on the page has focus,
-// such as the title field, a video's controls, or the text of a text file.
-// Escape leaves the text, and then the preview.
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)
     return
@@ -258,7 +216,6 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   else if (event.key === 'ArrowRight') show(next.value)
 })
 
-// The listing's row menu offers the same actions under the same rules (`nodeActions`).
 const menu = computed(() => ({
   link: [
     ...(opensAsSheet.value
@@ -319,13 +276,11 @@ const menu = computed(() => ({
 
 const item = computed(() => ({ node: props.session.nodeId, title: props.session.title.value }))
 
-/** The file's own page, as an absolute URL. */
 function copyFileLink() {
   const page = driveNodeRoute(props.session.nodeId, props.session.title.value, 'file')
   return copyLink(router.resolve(page).href)
 }
 
-/** The toast's Undo restores the file. The preview goes back to the folder it was in, as a document does. */
 async function moveToTrash() {
   const trashed = item.value
   await trashMutation.run({ node: trashed.node, state: 'Trashed' })
@@ -333,12 +288,10 @@ async function moveToTrash() {
   await router.push(location.value?.to ?? '/drive')
 }
 
-/** The file comes back in place: the session hears the restore and reads its new state. */
 async function restore() {
   await trash.restore([item.value])
 }
 
-/** The file is gone, so the preview goes back to the Trash that listed it. */
 async function deleteForever() {
   const result = await trash.purge([item.value])
   if (!result?.ok.length) return
@@ -361,20 +314,17 @@ const preview = computed(() =>
     hasPreview: !!previewUrl.value,
   }),
 )
-/** A Markdown file can show rendered or as source. Over the size limit it shows neither. */
 const markdown = computed(
   () =>
     preview.value.kind === 'text' &&
     preview.value.language === 'markdown' &&
     file.value.size.value <= TEXT_PREVIEW_LIMIT,
 )
-// A phone header has room for the file name only when the toggle shows icons.
 const narrow = useMediaQuery('(max-width: 767px)')
 const markdownViews = computed(() => [
   { label: 'Preview', value: 'preview', icon: narrow.value ? 'lucide-eye' : undefined },
   { label: 'Source', value: 'source', icon: narrow.value ? 'lucide-code' : undefined },
 ])
-/** Every Markdown file opens rendered. The viewer switches to Source with the toggle. */
 const markdownView = ref<'preview' | 'source'>('preview')
 watch(
   () => props.session.nodeId,
@@ -383,17 +333,14 @@ watch(
 function chooseMarkdownView(value: string | number) {
   markdownView.value = value === 'preview' ? 'preview' : 'source'
 }
-/** The file fills the screen, without the header. A browser without the Fullscreen API offers no button. */
 const stage = useTemplateRef<HTMLElement>('stage')
 const canFullscreen = computed(
   () =>
     !!document.fullscreenEnabled && !empty.value && !['none', 'audio'].includes(preview.value.kind),
 )
 function enterFullscreen() {
-  // The browser may refuse, such as in a frame without permission; the page stays as it is.
   void stage.value?.requestFullscreen().catch(() => {})
 }
-/** Image types every browser draws. Others, such as HEIC or TIFF, show the server's preview. */
 const WEB_IMAGES = new Set([
   'image/jpeg',
   'image/png',
@@ -407,14 +354,11 @@ const source = computed(() =>
   WEB_IMAGES.has(mime.value) || !previewUrl.value ? contentUrl.value : previewUrl.value,
 )
 
-/** Larger pictures are not loaded before they are asked for. */
 const PRELOAD_LIMIT = 20 * 1024 * 1024
-// The pictures either side of this file load while it shows, so a step shows them at once.
 watch(
   [files, source, preview],
   () => {
     const own = files.value.findIndex((row) => row.name === props.session.nodeId)
-    // A neighbour reached through a link has no signed URL yet, so it loads when shown.
     const neighbours = (own === -1 || viaLink.value ? [] : files.value)
       .filter(
         (row, index) =>
@@ -430,10 +374,8 @@ watch(
 onBeforeUnmount(releaseImages)
 const mediaFailed = ref(false)
 watch(contentUrl, () => (mediaFailed.value = false))
-/** Where a player was when its URL failed, to resume there on the renewed one. */
 let resumeAt: number | null = null
 
-/** A file shown through a link renews its signed URL once before it fails. */
 async function loadFailed(event?: Event) {
   if (!viaLink.value || renewed) {
     mediaFailed.value = true
@@ -451,7 +393,6 @@ function mediaLoaded(event: Event) {
   if (resumeAt !== null && player instanceof HTMLMediaElement) player.currentTime = resumeAt
   resumeAt = null
 }
-/** While the folder loads, the pager keeps its room, so the header does not shift when it comes. */
 const pagerLoading = computed(() => !!folder.value && siblings.status === 'pending')
 </script>
 
@@ -475,7 +416,6 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
         />
       </template>
       <template #actions>
-        <!-- A click does not move focus to the toggle, so the arrow keys still step through files. Tab reaches it. -->
         <TabButtons
           v-if="markdown"
           :model-value="markdownView"
@@ -499,7 +439,6 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
             :disabled="!previous"
             @click="show(previous)"
           />
-          <!-- The counter's width fits any two-digit count, so the arrows hold still as it changes. -->
           <span class="min-w-14 text-center text-sm tabular-nums text-ink-gray-5 max-md:hidden"
             >{{ position + 1 }} of {{ files.length }}</span
           >
@@ -512,7 +451,6 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
             @click="show(next)"
           />
         </div>
-        <!-- A CSV has a text preview, so the "No preview" page never offers this. -->
         <Button
           v-if="(opensAsSheet || sheetLoading) && preview.kind === 'text' && !empty"
           :class="sheetLoading && 'invisible'"

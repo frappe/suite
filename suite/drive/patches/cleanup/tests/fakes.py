@@ -20,8 +20,6 @@ from suite.drive.patches.cleanup.ports import (
 )
 from suite.drive.patches.cleanup.state import CleanupState
 
-# A fixture's baseline "nothing configured yet" disk settings: local (not
-# S3), matching what a fresh site would answer before anyone turns on S3.
 DEFAULT_DISK_SETTINGS = dict.fromkeys(DISK_SETTINGS_FIELDS)
 DEFAULT_DISK_SETTINGS.update(
     {"quota": 0, "root_folder": "drive-files", "thumbnail_prefix": ".thumbnails", "flat": 0, "enabled": False}
@@ -67,14 +65,12 @@ class FakeFileTable:
         """Simulate a row Build never reached: no `Drive Node` for it."""
         self._nodes.discard(name)
 
-    # --- DatabaseMarkers ---
     def read_marker(self, key: str) -> str | None:
         return self.markers.get(key)
 
     def write_marker(self, key: str, marker: str) -> None:
         self.markers[key] = marker
 
-    # --- ReachabilityTree ---
     def unreached(self, after: str, limit: int) -> list[ChainRow]:
         candidates = sorted(name for name in self.rows if name > after and name not in self._nodes)
         return [self.rows[name] for name in candidates[:limit]]
@@ -87,11 +83,9 @@ class FakeFileTable:
         self.chain_calls.append(tuple(names))
         return {name: self.rows[name] for name in names if name in self.rows}
 
-    # --- NodeLookup ---
     def nodes(self, names: tuple[str, ...]) -> dict[str, dict]:
         return {name: {"name": name} for name in names if name in self._nodes}
 
-    # --- LegacyFileRows ---
     def delete(self, names: tuple[str, ...]) -> int:
         self.delete_calls.append(tuple(names))
         removed = 0
@@ -273,15 +267,9 @@ class FakeContent:
         unreadable_bodies=(),
         host: str = "suite.test",
     ):
-        # The governed doctypes that still carry a `DocShare` row. Build
-        # deletes them, so on a site that ran it this is empty and Cleanup
-        # only verifies that.
         self.docshares = frozenset(docshares)
         self.sheets_with_comments = sheets_with_comments
         self.strip_calls = 0
-        # `File` name to `file_url`, for the deck pictures a node of their
-        # deck holds. They live in the shared `FakeFileTable` too, so a row
-        # `files.delete` removed stops being returned, as on a real site.
         self.slides_media = dict(slides_media or {})
         self.slide_strings = frozenset(slide_strings)
         self.unreadable_bodies = tuple(unreadable_bodies)
@@ -383,7 +371,6 @@ def cleanup_environment(
     content = content if content is not None else FakeContent()
     if content.files is None:
         content.files = table
-    # A deck picture sits under frappe's `Home`, outside every Drive chain.
     if content.slides_media and "Home" not in table.rows:
         table.add("Home", has_node=False)
     for name in content.slides_media:

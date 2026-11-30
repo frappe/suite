@@ -5,7 +5,6 @@ import type { Operation } from '@/platform/transport'
 
 import { registration } from './policy'
 
-// What a write to mail has read again once it lands, through the policy every caller gets.
 const readAgainAfter = (id: string, publicName: string, input: Record<string, unknown> = {}) => {
   const policy = registration.policy(fromPartial<Operation>({ id, kind: 'mutation', publicName }))
   if (
@@ -98,11 +97,8 @@ it('unstarring in Starred takes a conversation with no star left off the list at
     ).rows.map((row) => row.id)
 
   expect(unstar(['q'], 'starred')).toEqual(['s'])
-  // Still starred by another of its messages: it stays.
   expect(unstar(['s'], 'starred')).toEqual(['q', 's'])
-  // Anywhere else the row only loses its star.
   expect(unstar(['q'], 'inbox')).toEqual(['q', 's'])
-  // A list filtered to starred mail lets it go too, as the Starred folder does.
   const filtered = fromAny<typeof list, unknown>(
     update(
       { account: 'a', ids: ['q'], flagged: false },
@@ -111,7 +107,6 @@ it('unstarring in Starred takes a conversation with no star left off the list at
     ),
   ).rows.map((row) => row.id)
   expect(filtered).toEqual(['s'])
-  // Also filtered to unread, it stays until the list changes, as a read one does.
   const both = fromAny<typeof list, unknown>(
     update(
       { account: 'a', ids: ['q'], flagged: false },
@@ -120,7 +115,6 @@ it('unstarring in Starred takes a conversation with no star left off the list at
     ),
   ).rows.map((row) => row.id)
   expect(both).toEqual(['q', 's'])
-  // A hidden copy still starred keeps it, wherever stars are the rule.
   const withCopy = {
     rows: [
       {
@@ -154,7 +148,6 @@ it('a conversation is starred while any of its messages is, whichever was starre
   if (!policy.effects || policy.effects === 'none' || !policy.effects.optimisticReads)
     throw new Error('Expected mutation cache effects')
   const update = policy.effects.optimisticReads.update
-  // The row stands for its newest message, `n`; `o` is an older one.
   const list = {
     rows: [
       {
@@ -185,9 +178,7 @@ it('a conversation is starred while any of its messages is, whichever was starre
       },
     ],
   }
-  // Unstarring the newest leaves the older one's star on the conversation.
   expect(star(['n'], false, both)).toBe(1)
-  // A copy shown as one message counts: starring it stars the conversation.
   const withCopy = {
     rows: [
       {
@@ -210,7 +201,6 @@ it('a star on one conversation leaves every other conversation’s star alone', 
   )
   if (!policy.effects || policy.effects === 'none' || !policy.effects.optimisticReads)
     throw new Error('Expected mutation cache effects')
-  // Starred on the server by a hidden copy the list shows no star for.
   const other = {
     id: 'x',
     flagged: 1,
@@ -240,7 +230,6 @@ it('a star cleared from every copy stays cleared, however many writes it took', 
   const update = policy.effects.optimisticReads.update
   const unstar = (ids: string[], data: unknown) =>
     update({ account: 'a', ids, flagged: false }, { account: 'a', mailbox: 'inbox' }, data)
-  // `o` is starred, and so is `c`, its copy; `n` too.
   const list = {
     rows: [
       {

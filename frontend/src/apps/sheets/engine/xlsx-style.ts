@@ -1,23 +1,9 @@
-// XLSX styling adapter — maps our side stores (cell formats, the per-sheet
-// view, conditional formats) to and from ExcelJS's style, column/row and
-// conditional-formatting models. Pure functions only (no ExcelJS import), so
-// the mapping is unit-testable; useExportImport owns the file I/O.
-//
-// Units: our sizes are CSS px, Excel's are not.
-//   column width  Excel characters of the default font: px = chars * 7 + 5
-//   row height    points: px = pt * 4 / 3
-//   font size     whole points (Google's and Excel's pickers, and ExcelJS
-//                 reads sizes with parseInt): our fontSize is px, so 13 px
-//                 (our default) is 10 pt, and Google's 10 pt comes in as 13 px
-
 import { cellId, parseCellId } from '../utils/cells.js'
 import { FONT_FAMILY_STACK } from '../utils/font-stacks.js'
 import { displayNumber } from '../utils/format-number.js'
 import type { CfCondition, CfRule } from './cond-format.js'
 import type { Format } from './formats.js'
 import type { Rect } from './types.js'
-
-// ── ExcelJS shapes (the fields this module reads or writes) ─────────────────
 
 interface XColor {
   argb?: string
@@ -81,10 +67,6 @@ interface XConditionalFormatting {
   rules: XCfRule[]
 }
 
-// ── Colours ──────────────────────────────────────────────────────────────────
-
-// Office's default theme: index 0 lt1, 1 dk1, 2 lt2, 3 dk2, 4–9 accent1–6,
-// the order SpreadsheetML numbers theme colours in.
 const OFFICE_THEME = [
   'FFFFFF',
   '000000',
@@ -98,10 +80,6 @@ const OFFICE_THEME = [
   '70AD47',
 ]
 
-/**
- * The theme colours of a theme1.xml, in SpreadsheetML's order (lt1, dk1, lt2,
- * dk2, accents); Office's defaults where the file has none.
- */
 export function themePalette(xml: string | null | undefined): string[] {
   const hex = (tag: string) => {
     const m = xml?.match(
@@ -124,7 +102,6 @@ export function themePalette(xml: string | null | undefined): string[] {
   return OFFICE_THEME.map((d, i) => file[i] || d)
 }
 
-// '#cfe2f3' → 'FFCFE2F3'; null for anything that isn't #rgb / #rrggbb.
 function _argb(hex: unknown): string | null {
   const m = String(hex ?? '').match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i)
   if (!m) return null
@@ -132,7 +109,6 @@ function _argb(hex: unknown): string | null {
   return 'FF' + h.toUpperCase()
 }
 
-// An ExcelJS colour → '#rrggbb', or null when it has none we can read.
 function _hex(color: XColor | undefined, theme: string[]): string | null {
   if (!color) return null
   let rgb: string | undefined
@@ -148,9 +124,6 @@ function _hex(color: XColor | undefined, theme: string[]): string | null {
   return '#' + ch.join('')
 }
 
-// ── Cell formats ─────────────────────────────────────────────────────────────
-
-// Our font stacks as an Excel font name; System has none (Excel's default).
 const STACK_NAME = {
   [FONT_FAMILY_STACK.inter!]: 'Inter',
   [FONT_FAMILY_STACK.serif!]: 'Georgia',
@@ -178,7 +151,6 @@ function _fontName(stack: unknown): string | null {
   if (typeof stack !== 'string' || !stack) return null
   if (stack in STACK_NAME) return STACK_NAME[stack]!
   if (stack === FONT_FAMILY_STACK.system) return null
-  // Any other stack: its first family.
   return (
     stack
       .split(',')[0]!
@@ -201,7 +173,6 @@ interface BorderSpec {
   color?: string
 }
 
-/** The format keys a cell's look comes from (formats.ts stores them untyped). */
 interface StyleFormat {
   bold?: boolean
   italic?: boolean
@@ -222,7 +193,6 @@ interface StyleFormat {
   borderRight?: BorderSpec
 }
 
-/** Our cell format → an ExcelJS style (the number format goes separately). */
 export function styleToXlsx(fmt: Format | null | undefined): XStyle {
   const f: StyleFormat = fmt || {}
   const style: XStyle = {}
@@ -236,9 +206,6 @@ export function styleToXlsx(fmt: Format | null | undefined): XStyle {
   if (name) font.name = name
   const ink = _argb(f.color)
   if (ink) font.color = { argb: ink }
-  // ExcelJS gives a style with no font its default, Calibri 11, and a font
-  // with no name or size none. Spelled out, every cell carries the same
-  // default font, as in Excel's files, so commonFont finds it on import.
   if (Object.keys(font).length) style.font = { name: 'Calibri', size: 11, ...font }
 
   const bg = _argb(f.backgroundColor || f.bg)
@@ -262,19 +229,11 @@ export function styleToXlsx(fmt: Format | null | undefined): XStyle {
   return style
 }
 
-/**
- * What a file's cells mostly use, so it reads as "no format" (Google writes
- * Arial 10 on every cell, Excel Calibri 11). `name`/`size` undefined = absent.
- */
 interface FontDefault {
   name?: string | undefined
   size?: number | undefined
 }
 
-/**
- * The most common font name and size among these styles' fonts (a font with
- * no size counts as one more size). Styles with no font are left out.
- */
 export function commonFont(styles: Iterable<XStyle | undefined>): FontDefault {
   const names = new Map<string | undefined, number>()
   const sizes = new Map<number | undefined, number>()
@@ -287,11 +246,6 @@ export function commonFont(styles: Iterable<XStyle | undefined>): FontDefault {
   return { name: top(names), size: top(sizes) }
 }
 
-/**
- * An ExcelJS style → our cell format. Black text and white fills are left
- * out (they read as the default, and a literal black would vanish in dark
- * mode), and so is the file's common font.
- */
 export function styleFromXlsx(
   style: XStyle | null | undefined,
   { theme = OFFICE_THEME, font: base = {} }: { theme?: string[]; font?: FontDefault } = {},
@@ -333,30 +287,19 @@ export function styleFromXlsx(
   return fmt
 }
 
-// ── Sizes ────────────────────────────────────────────────────────────────────
-
-/** Column width px → Excel characters. */
 export function colWidthToXlsx(px: number): number {
   return Math.max(0, Math.round(((px - 5) / 7) * 100) / 100)
 }
-/** Excel characters → column width px. */
 export function colWidthFromXlsx(chars: number): number {
   return Math.round(chars * 7 + 5)
 }
-/** Row height px → points. */
 export function rowHeightToXlsx(px: number): number {
   return Math.round(px * 0.75 * 100) / 100
 }
-/** Points → row height px. */
 export function rowHeightFromXlsx(pt: number): number {
   return Math.round((pt * 4) / 3)
 }
 
-/**
- * The rows (0-based) of a worksheet's XML whose height was set by hand
- * (`customHeight`). Excel also writes a height for rows it fitted to their
- * text, and ExcelJS reads both the same.
- */
 export function customHeightRows(sheetXml: string): Set<number> {
   const rows = new Set<number>()
   for (const [tag] of sheetXml.matchAll(/<row\b[^>]*>/g)) {
@@ -365,8 +308,6 @@ export function customHeightRows(sheetXml: string): Set<number> {
   }
   return rows
 }
-
-// ── Conditional formats ──────────────────────────────────────────────────────
 
 const OPERATOR = new Map<string, string>(
   Object.entries({
@@ -397,13 +338,11 @@ const ICON_SET_FROM = new Map<string, string>(
   }),
 )
 
-/** A range as A1 text ('B2:B6', or 'B2' for one cell). */
 function rectToRef({ r0, c0, r1, c1 }: Rect): string {
   const a = cellId(r0, c0)
   return r0 === r1 && c0 === c1 ? a : `${a}:${cellId(r1, c1)}`
 }
 
-/** Every range of an sqref ('A1:B5 D2' → two rects). */
 export function refToRects(ref: string): Rect[] {
   const out: Rect[] = []
   for (const part of String(ref || '')
@@ -422,8 +361,6 @@ export function refToRects(ref: string): Rect[] {
   return out
 }
 
-// A comparison value as a formula operand: the number when it is one, else
-// a quoted string.
 function _operand(v: unknown): string {
   const n = displayNumber(v)
   return isNaN(n) ? _quote(v) : String(n)
@@ -436,8 +373,6 @@ function _quote(v: unknown): string {
 function _dxf(format: CfRule['format']): NonNullable<XCfRule['style']> {
   const style: NonNullable<XCfRule['style']> = {}
   const bg = _argb(format?.backgroundColor)
-  // A dxf's solid fill colour is bgColor; Google writes fgColor too, for
-  // readers that look there.
   if (bg)
     style.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg }, bgColor: { argb: bg } }
   const ink = _argb(format?.color)
@@ -445,7 +380,6 @@ function _dxf(format: CfRule['format']): NonNullable<XCfRule['style']> {
   return style
 }
 
-/** One of our conditional-format rules → ExcelJS, or null when it has no xlsx form. */
 export function cfToXlsx(rule: CfRule): XConditionalFormatting | null {
   const ref = rectToRef(rule.range)
   const tl = cellId(rule.range.r0, rule.range.c0)
@@ -492,8 +426,6 @@ export function cfToXlsx(rule: CfRule): XConditionalFormatting | null {
       if (type === 'between') formulae.push(_operand(value2))
       x = { type: 'cellIs', operator, formulae, style }
     } else if (type === 'contains') {
-      // As a formula: ExcelJS writes a containsText rule without its `text`
-      // attribute, which Google reads as "contains nothing" (every cell).
       x = {
         type: 'expression',
         formulae: [`NOT(ISERROR(SEARCH(${_quote(value)},${tl})))`],
@@ -516,7 +448,6 @@ export function cfToXlsx(rule: CfRule): XConditionalFormatting | null {
   return x ? { ref, rules: [x] } : null
 }
 
-// A formula operand back to our comparison value: a quoted string unquoted.
 function _value(f: unknown): string {
   const s = String(f ?? '').trim()
   const m = s.match(/^"(.*)"$/)
@@ -533,7 +464,6 @@ function _format(style: XCfRule['style'], theme: string[]): NonNullable<CfRule['
   return format
 }
 
-// The colour-scale stop a cfvo puts at, 0..1; null for one we can't place.
 function _stop(v: XCfvo | undefined): number | null {
   if (!v) return null
   if (v.type === 'percent' || v.type === 'percentile') return (Number(v.value) || 0) / 100
@@ -551,10 +481,6 @@ const COMPARE = new Map<string, string>(
   }),
 )
 
-// An Excel formula rule is worked out for each cell of its range, relative
-// to the range's top-left cell `tl`. One that only tests that cell against a
-// number or for blank is the matching rule of ours; null for any other
-// (ours can't evaluate formulas).
 function _selfCondition(f: string, tl: string): CfCondition | null {
   const s = f.replace(/\s+/g, '').toUpperCase()
   const cmp = s.match(/^([A-Z]+\d+)(>=|<=|<>|>|<|=)(-?\d+(?:\.\d+)?)$/)
@@ -564,7 +490,6 @@ function _selfCondition(f: string, tl: string): CfCondition | null {
   return null
 }
 
-/** One ExcelJS conditional formatting → our rules (one per range and rule), id-less. */
 export function cfFromXlsx(
   cf: XConditionalFormatting,
   { theme = OFFICE_THEME }: { theme?: string[] } = {},
@@ -626,7 +551,6 @@ export function cfFromXlsx(
         }
     } else if (x.type === 'expression' && x.formulae?.[0] != null) {
       const f = String(x.formulae[0])
-      // Our "contains" and "does not contain", as written above.
       const search = f.match(/^(NOT\()?ISERROR\(SEARCH\(("(?:[^"]|"")*"),[A-Z]+\d+\)\)(\))?$/i)
       const contains = search && !!search[1] === !!search[3]
       const tl = rects[0] && cellId(rects[0].r0, rects[0].c0)

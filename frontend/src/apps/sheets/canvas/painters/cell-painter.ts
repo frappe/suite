@@ -48,13 +48,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
   const deco = createCellDecorations(ctx)
   const capHeight = createCapHeight(ctx)
 
-  // ── Public API ───────────────────────────────────────────────────────────────
-
-  // `getVal(id)` returns a cell's display string. It abstracts over the
-  // value source: the legacy eager `data` map (id => data[id]) or the lazy
-  // engine-backed lookup. The painter only ever touches cells in the visible
-  // region, so the lazy path computes display strings for ~hundreds of cells
-  // per frame instead of materialising the whole sheet up front.
   function drawRegionCells(
     r0: number,
     c0: number,
@@ -65,11 +58,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     getDiffFor: ((id: string) => boolean) | null,
   ): void {
     ctx.textBaseline = 'middle'
-    // Two-pass paint: every cell's background + decorations first, then
-    // every cell's text. Splitting the passes means an upstream cell's
-    // overflow text won't get overpainted by a downstream cell's background
-    // fill in the same loop iteration. The per-cell cost is unchanged — we
-    // just iterate twice — and the setup work is shared via _cellGeom.
     for (let r = r0; r <= r1; r++) {
       if (rh(r) === 0) continue
       for (let c = c0; c <= c1; c++) _paintBgAt(r, c, getVal, cells, getDiffFor)
@@ -94,10 +82,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     }
   }
 
-  // ── Cell rendering ───────────────────────────────────────────────────────────
-
-  // Shared per-cell geometry + format lookup. Both paint phases call this,
-  // returns null for slave cells (so the caller knows to skip).
   function _cellGeom(
     r: number,
     c: number,
@@ -125,7 +109,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     if (!g) return
     const { id, val, fmt, condFmt, merge, x, y, w, h } = g
     _drawCellBackground(x, y, w, h, merge, fmt, condFmt)
-    // Data-bar between background and text so values stay readable on top.
     if (condFmt?.dataBar) deco.drawDataBar(x, y, w, h, condFmt.dataBar)
     if (getDiffFor?.(id)) deco.drawDiffOverlay(x, y, w, h)
     if (cells.getComment?.(id)) deco.drawCommentTriangle(x, y, w)
@@ -134,26 +117,15 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
       const has = val != null && String(val) !== ''
       const invalid = has && !checkRule(rule, val).valid
       if (rule.type === 'list') {
-        // List rule → a Sheets-style dropdown affordance. With a value it's a
-        // chip (which owns the cell text — the text pass skips it); empty,
-        // it's a plain caret so you know it's a dropdown.
         if (has) deco.drawValidationChip(x, y, w, h, String(val), fmt, !invalid, rule)
         else deco.drawDropdownArrow(x, y, w, h)
       } else if (rule.type === 'checkbox') {
-        // Checkbox rule → a tickbox that owns the cell (the text pass skips
-        // it). Empty reads as unchecked; a value that isn't TRUE/FALSE still
-        // gets the invalid marker below.
         deco.drawCheckbox(x, y, w, h, String(val).toUpperCase() === 'TRUE')
         if (invalid) deco.drawInvalidTriangle(x, y)
       } else if (invalid) {
-        // Number / text-length rules have no dropdown (matching Sheets) — they
-        // only surface a marker when the current value breaks the rule.
         deco.drawInvalidTriangle(x, y)
       }
     }
-    // Icon belongs in the bg pass — it's drawn before text and shifts the
-    // text rect right. The text pass computes the same inset to position
-    // text correctly without re-drawing the icon.
     if (condFmt?.icon) deco.drawCellIcon(x, y, h, condFmt.icon)
   }
 
@@ -166,15 +138,12 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     const g = _cellGeom(r, c, getVal, cells)
     if (!g) return
     const { id, val, fmt, condFmt, x, y, w, h } = g
-    // A sparkline cell renders a mini chart in place of text.
     const spark = cells.getSparkline?.(id)
     if (spark) {
       deco.drawSparkline(x, y, w, h, spark)
       return
     }
     if (val == null || val === '') return
-    // List / checkbox cells render their value as a chip or tickbox in the bg
-    // pass — don't paint the raw text a second time on top.
     const vtype = cells.getValidation?.(id)?.type
     if (vtype === 'list' || vtype === 'checkbox') return
     let s = String(val)
@@ -183,24 +152,15 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     const { isNumber, iconInset, rightInset } = text
     setCellFont(ctx, efmt)
     const mode = getTextWrap(efmt)
-    // A number never spills into its neighbours or loses digits off an edge:
-    // it is rounded to fit, or shown as ### (as Excel does).
     if (isNumber && mode !== 'wrap') {
       s = _fitNumber(s, w - iconInset - rightInset - 8)
     }
-    // A value with hard newlines (Cmd+Enter) always renders multi-line, even
-    // in clip/overflow mode — matching Sheets, where only wrap mode also
-    // soft-wraps long lines.
     if (mode === 'wrap' || s.includes('\n')) {
       _drawWrappedText(s, x + iconInset, y, w - iconInset, h, efmt, rightInset, mode === 'wrap')
       return
     }
     let drawX = x + iconInset
     let drawW = w - iconInset
-    // Overflow mode: when the text doesn't fit in the cell, extend the
-    // clip rect into adjacent empty / no-background cells per the cell's
-    // alignment direction (or both ways for centred text). Clip mode
-    // skips this and falls through to the cell's own bounds.
     if (mode === 'overflow') {
       const textW = ctx.measureText(s).width + 8
       const inside = drawW - rightInset
@@ -217,11 +177,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     _drawCellText(drawX, y, drawW, h, s, efmt, rightInset)
   }
 
-  // Text spilling out of a filled cell: the ink picked off the fill (white on
-  // a dark fill) is only right inside the cell. The neighbours it spills over
-  // are unfilled (a fill blocks overflow), so that part takes the ink of an
-  // unfilled cell. Same ink both ways (no fill, or a colour the user chose):
-  // one draw.
   function _drawSpillingText(
     drawX: number,
     y: number,
@@ -254,10 +209,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     right: number
   }
 
-  // Walk adjacent cells in the alignment direction and return how many CSS
-  // pixels of extra room we can use. Stops at the first cell with a value,
-  // an explicit background fill, or the grid edge — mirroring Sheets' rule
-  // that bg-styled cells block overflow even when otherwise empty.
   function _overflowExtension(
     r: number,
     c: number,
@@ -277,8 +228,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
       }
     }
     if (align === 'right' || align === 'center') {
-      // For centred text whose right extension hit a block early, pull the
-      // shortfall back into the left walk so the text stays visible.
       const want = align === 'center' ? needed - out.right : needed
       let nc = c - 1
       while (out.left < want && nc >= 0) {
@@ -305,10 +254,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     return !!cells.getStyle?.(id)?.backgroundColor
   }
 
-  // Grid lines are already on the canvas when a cell paints, so a fill that
-  // covered the cell's own top/left edge would rub them out — and only those
-  // two, since the bottom/right lines belong to the neighbours. Both fills
-  // start 1px in, which lands the fill flush against the lines on every side.
   function _drawCellBackground(
     x: number,
     y: number,
@@ -329,11 +274,8 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     }
   }
 
-  // `s` when it fits in `room`; a plain decimal rounded to fewer places when
-  // that fits; otherwise a row of #.
   function _fitNumber(s: string, room: number): string {
     if (ctx.measureText(s).width <= room) return s
-    // Past the safe integers, rounding through Number would show other digits.
     const decimals = Number.isSafeInteger(Math.trunc(Number(s)))
       ? (/^-?\d+\.(\d+)$/.exec(s)?.[1]?.length ?? 0)
       : 0
@@ -347,8 +289,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     return '#'.repeat(Math.max(1, Math.floor(room / hash)))
   }
 
-  // ── Single-line text ─────────────────────────────────────────────────────────
-
   function _drawCellText(
     x: number,
     y: number,
@@ -357,7 +297,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     val: string,
     fmt: CellFormat,
     rightInset = 0,
-    // Extra horizontal clip [x0, x1], for drawing one stretch of the text.
     span?: [number, number],
   ): void {
     ctx.save()
@@ -383,9 +322,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     midY: number
   }
 
-  // Top and bottom keep their 4px inset from the cell edge; middle centres
-  // the capitals on the cell's white area (see text-anchor.ts). `midY` is the
-  // line the underline / strike offsets are measured from.
   function _computeTextAnchor(
     x: number,
     y: number,
@@ -409,7 +345,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     const lx0 = fmt.align === 'center' ? textX - tw / 2 : fmt.align === 'right' ? textX - tw : textX
     ctx.strokeStyle = inkFor(fmt)
     ctx.lineWidth = 1
-    // A 1px line is crisp only centred on a pixel row (n + 0.5).
     const crisp = (v: number) => Math.floor(v) + 0.5
     if (fmt.underline || fmt.hyperlink) {
       ctx.beginPath()
@@ -424,8 +359,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
       ctx.stroke()
     }
   }
-
-  // ── Wrapped text ─────────────────────────────────────────────────────────────
 
   function _drawWrappedText(
     val: string,
@@ -443,8 +376,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
       : String(val).split('\n')
     if (!lines.length) return
     const lineH = lineHeightFor(fmt)
-    // Centre of the first line; a middle-aligned block centres on the white
-    // area below the gridline, like single-line text.
     const startY = firstLineMid(y, h, fmt.valign, lines.length, lineH)
     const textX =
       fmt.align === 'center' ? x + innerW / 2 : fmt.align === 'right' ? x + innerW - 4 : x + 4
@@ -454,7 +385,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     ctx.beginPath()
     ctx.rect(x + 1, y + 1, Math.max(0, w - 2 - rightInset), h - 2)
     ctx.clip()
-    // Each line gets its own underline / strike, as wide as that line.
     const decorate = fmt.underline || fmt.strikethrough || fmt.hyperlink
     lines.forEach((line, i) => {
       const lineY = startY + i * lineH
@@ -463,8 +393,6 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     })
     ctx.restore()
   }
-
-  // ── Cell borders ─────────────────────────────────────────────────────────────
 
   function _drawCellBorders(r: number, c: number, cells: CellProvider): void {
     const id = cellId(r, c)

@@ -4,10 +4,8 @@ import { computed } from 'vue'
 import { toParts, type CommentPart } from './commentMentions'
 import { fullName } from './useUsers'
 
-/** A comment's text, with the people it mentions shown by name. */
 const props = defineProps<{
   content: string
-  /** The people Drive found mentioned; without it, everyone the text mentions. */
   mentions?: string[]
 }>()
 

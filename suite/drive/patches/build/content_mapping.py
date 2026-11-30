@@ -16,9 +16,6 @@ from suite.drive.patches.build.slide_journal import SlidePreimageJournal
 MAX_SHEETS_DATA_BYTES = 75 * 1024 * 1024
 MAX_VERSION_SEQ = 2_147_483_647
 
-# `Drive Node.path` is `varchar(500)` and a tree stops at 40 levels (§3.1).
-# `tree.py` names both for the ticket 27 walk. A media node and a template
-# node are children too, and bulk SQL fires no validator.
 PATH_CAPACITY = 500
 DEPTH_CAP = 40
 
@@ -169,8 +166,6 @@ def epoch_millis(value, timezone: str) -> str:
 
 
 STAMP_FORMAT = "%Y-%m-%d %H:%M:%S.%f"
-# What MariaDB hands back for a `datetime(6)`, in the two renderings the
-# driver produces: with microseconds, and without them when they are zero.
 STAMP_TEXT_FORMATS = (STAMP_FORMAT, "%Y-%m-%d %H:%M:%S")
 
 
@@ -267,10 +262,6 @@ def expected_node(
     }
 
 
-# Every refusal message reaches `drive-build-state.json` through `record_issue`,
-# and plan §13 forbids that file from holding comment text, body bytes, authors,
-# secrets, or blob contents. A mismatch on `html` or `content` would otherwise
-# copy two whole documents into it.
 OPAQUE_FIELDS = frozenset(
     {
         "html",

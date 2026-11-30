@@ -32,18 +32,13 @@ from suite.tests.utils import ensure_user
 
 OWNER = "framework-link-owner@example.com"
 
-# Drive answers a caller below Read with 404 and Frappe's row check answers
-# 403. Either one is a refusal.
 REFUSED = (403, 404)
 
 
-# Each editor saves through its log, so its link is checked on open only
 OPENS = ("Writer Document", "Sheet", "Presentation")
 
 
 class TestShareLinkOpensContentDocuments(IntegrationTestCase):
-    # Requests run on their own connection, so the fixture commits before
-    # each one and cleans up what it committed.
     CLIENT = get_test_client(use_cookies=False)
 
     @classmethod

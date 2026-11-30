@@ -16,7 +16,6 @@ import {
 import { canReadNode, discardNode, DRIVE, getNode, openRowMenu, sidebarLink } from "../../helpers/drive";
 import { createWriterDocument, openWriterDocument, uniqueWriterTitle, writerEditor } from "../../helpers/writer";
 
-/** What Drive answers to a copy. */
 interface CopyReply {
 	data: { name: string };
 }
@@ -70,7 +69,6 @@ test.describe("Writer collaboration", () => {
 			expect(await serverBlocks(testApi, copyNode)).toContain("Only in the copy");
 			expect((await serverBlocks(testApi, node)).join("\n")).not.toContain("Only in the copy");
 
-			// The source's pictures go with it, so a copy that still named them would show none
 			await discardNode(page.request, node);
 			await page.reload();
 			await expect(writerEditor(page)).toContainText("Text above the picture");

@@ -119,7 +119,6 @@ describe('comment drafts on this device', () => {
 })
 
 describe('drafts another tab took out', () => {
-  // The event a browser sends the other tabs when one changes the stored drafts
   function change(key: string, before: string[], after: string[]) {
     return new StorageEvent('storage', {
       key: `suite:writer-comment-drafts:${key}`,

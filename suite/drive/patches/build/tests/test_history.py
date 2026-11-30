@@ -184,8 +184,6 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(first.report_at, "2024-04-01 00:00:00")
         self.assertEqual(first.versions_seen, 3)
 
-        # The kill: a pass that reset the phase and counted one document before
-        # it stopped. Nothing about the source changed.
         killed = env.state.content()
         killed.history_completed = False
         killed.versions_seen = 1
@@ -268,8 +266,6 @@ class HistoryTest(unittest.TestCase):
         with self.assertRaisesRegex(BuildHistoryError, "broken reciprocal link"):
             convert_history_and_comments(env)
 
-        # Resolving the node ran outside the guard, so this refusal used to
-        # end the run with no issue recorded and no state written.
         state = env.state.content()
         self.assertEqual(len(state.issues), 1)
         self.assertIn("broken reciprocal link", state.issues[0].reason)
@@ -291,7 +287,6 @@ class HistoryTest(unittest.TestCase):
         env, target = self.environment(source)
         add_document_node(target, "node-1", "Sheet", "sheet-1")
 
-        # `int(None)` raises `TypeError`, which the guard does not catch.
         with self.assertRaisesRegex(BuildHistoryError, "does not fit the target positive Int"):
             convert_history_and_comments(env)
         self.assertFalse(target.version_rows)
@@ -359,16 +354,11 @@ class HistoryTest(unittest.TestCase):
         )
         second = convert_history_and_comments(env)
 
-        # §8: an unchanged completed rerun reuses its timestamp, and history
-        # that arrived after it finalizes a new census against a new one.
         self.assertEqual(first.report_at, "2024-04-01 00:00:00")
         self.assertNotEqual(second.report_at, first.report_at)
         self.assertEqual(second.versions_seen, 1)
 
     def test_a_removed_file_is_skipped_and_never_deferred(self):
-        # §14.4 skipped the File row, so this document has no node and gets
-        # none. Its history and comments stay unported, the phase completes,
-        # and step 7 does not stop the migration over it.
         document = content_row("Writer Document", "writer-1", None)
         source = FakeContent(documents=[document])
         source.file_rows.append(
@@ -389,14 +379,9 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(content.comments_seen, 0)
         self.assertEqual(content.issues, [])
         self.assertEqual(target.version_rows, {})
-        # Step 10 walks all three content doctypes and owns the one census,
-        # so step 7 counts nothing itself.
         self.assertEqual(content.removed_file_documents, 0)
 
     def test_every_writer_version_column_carries_its_source_value(self):
-        # `exact_fields` compares a stored row against a plan the same code
-        # builds, so a rerun cannot catch a wrong mapping: both sides move.
-        # These assertions read the written row instead.
         document = content_row("Writer Document", "writer-1", "node-1")
         versions = [
             WriterVersionRow(
@@ -435,8 +420,6 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(named["kind"], "named")
         self.assertEqual(auto["label"], "Autosave")
         self.assertEqual(named["label"], "Draft two")
-        # §8: a Writer version has no pin, and its actor is its own owner, not
-        # the document owner and not the last editor.
         self.assertEqual(auto["pinned"], 0)
         self.assertEqual(named["pinned"], 0)
         self.assertEqual(auto["actor"], "author@example.com")
@@ -446,7 +429,6 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(auto["creation"], "2024-01-01 00:00:00.000000")
         self.assertEqual(auto["modified"], "2024-03-03 00:00:00.000000")
         self.assertEqual(auto["modified_by"], "editor@example.com")
-        # `modified_by` falls back to the row owner, never to the document.
         self.assertEqual(named["modified_by"], "author@example.com")
 
     def test_every_sheet_snapshot_column_carries_its_source_value(self):
@@ -481,7 +463,6 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(row["kind"], "milestone")
         self.assertEqual(row["label"], "Quarter close")
         self.assertEqual(row["pinned"], 1)
-        # A Sheet snapshot carries its own `actor`, which is not its owner.
         self.assertEqual(row["actor"], "actor@example.com")
         self.assertEqual(row["owner"], "author@example.com")
         self.assertEqual(row["modified_by"], "editor@example.com")
@@ -615,8 +596,6 @@ class HistoryTest(unittest.TestCase):
                 self.assertFalse(target.version_rows)
 
     def test_a_sequence_another_version_already_holds_refuses_the_document(self):
-        # `Drive Node Version` has a real unique index on `(node, seq)`, so this
-        # preflight is what keeps a site run off an IntegrityError.
         document = content_row("Sheet", "sheet-1", "node-1")
         snapshots = [
             SheetSnapshotRow(
@@ -641,8 +620,6 @@ class HistoryTest(unittest.TestCase):
         self.assertNotIn("snapshot-new", target.version_rows)
 
     def test_a_stored_version_whose_sequence_moved_refuses_the_document(self):
-        # The other occupied branch: the id is already migrated and validates,
-        # but a different row now sits on the sequence it needs.
         document = content_row("Sheet", "sheet-1", "node-1")
         payload = "{}"
         snapshots = [
@@ -669,8 +646,6 @@ class HistoryTest(unittest.TestCase):
             convert_history_and_comments(env)
 
     def test_the_target_refuses_a_duplicate_node_and_sequence_pair(self):
-        # The fake models `version_node_seq`. Without it the preflights above
-        # could be deleted and every history test would stay green.
         target = FakeContentTarget(content=FakeContent())
         target.insert_versions([{"name": "a", "node": "node-1", "seq": 1}])
         with self.assertRaisesRegex(ValueError, "node/seq"):
@@ -747,8 +722,6 @@ class HistoryTest(unittest.TestCase):
         env, target = self.environment(source)
         add_document_node(target, "node-1", "Sheet", "sheet-1")
         convert_history_and_comments(env)
-        # §8: the head keeps its source id, and that id must still name this
-        # node's version. A row moved under another node breaks the relation.
         target.version_rows["snapshot-1"]["node"] = "node-other"
 
         with self.assertRaisesRegex(BuildHistoryError, "field node"):
@@ -783,8 +756,6 @@ class HistoryTest(unittest.TestCase):
                 self.assertEqual(env.state.content().sheet_snapshots_missing, 0)
 
     def test_the_source_is_read_in_bounded_pages_with_a_keyset_cursor(self):
-        # Plan §13: `(doc, creation, name)` and `(sheet, seq, name)`. One
-        # `sheets_data` reaches 75 MB, so an unpaged read is not an option.
         document = content_row("Writer Document", "writer-1", "node-1")
         versions = [
             WriterVersionRow(
@@ -818,12 +789,8 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(target.version_rows["version-5"]["seq"], 5)
 
     def test_history_evidence_does_not_accumulate_across_runs(self):
-        # The three phases share one record, so a history rerun must clear the
-        # history evidence and leave every other phase's numbers alone.
         document = content_row("Writer Document", "writer-1", None)
         source = FakeContent(documents=[document])
-        # An Active File that never became a node: a refusal, unlike a
-        # Removed one, which is a skip.
         source.file_rows.append(
             TreeRow("file-1", content_doctype="Writer Document", content_docname="writer-1")
         )
@@ -846,8 +813,6 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(after.media_nodes_created, 3)
 
     def test_the_legacy_comment_sweep_waits_for_a_complete_history(self):
-        # A deferred document may still claim a legacy row, so the sweep runs
-        # only on the pass that completes the phase.
         document = content_row("Writer Document", "writer-1", None)
         source = FakeContent(documents=[document])
         env, target = self.environment(source)
@@ -987,7 +952,6 @@ class WriterBodyTest(unittest.TestCase):
                 content=yjs_body(
                     paragraph(image(src=embed("pic-1"), alt="borrowed")),
                     paragraph(image(src=embed("own-1"))),
-                    # The same picture again, in the plain spelling: one copy serves both.
                     paragraph(image(**{"data-node": "pic-1"})),
                     paragraph(image(src=embed("gone-1"))),
                 ),
@@ -1020,7 +984,6 @@ class WriterBodyTest(unittest.TestCase):
                 "mime": "image/png",
             },
         )
-        # The owning document keeps its picture where it was.
         self.assertEqual(self.target.node_rows["pic-1"]["parent_node"], "node-a")
         self.assertEqual(self.target.grant_rows, {})
 
@@ -1044,10 +1007,8 @@ class WriterBodyTest(unittest.TestCase):
             f'<p><img src="{embed("own-1")}"></p>'
             f'<p><img src="{embed("gone-1")}"></p>',
         )
-        # The reference that names no node stays, and is reported.
         self.assertIn("gone-1", " ".join(issue.reason for issue in second.issues))
 
-        # A rerun copies nothing and rewrites nothing.
         self.assertEqual(self.source.writer_bodies["reader-doc"], body)
         for content in (first, second):
             self.assertEqual(content.writer_media_copied, 1)
@@ -1055,9 +1016,6 @@ class WriterBodyTest(unittest.TestCase):
             self.assertEqual(content.writer_media_references_missing, 1)
 
     def test_an_old_version_points_at_the_documents_copy_of_a_borrowed_picture(self):
-        # Restoring a version puts its HTML back into the live body, so a
-        # version naming another document's node would bring back a blank
-        # picture. `pic-2` is in the old versions only, never in the body.
         self.add_document("owner-doc", "node-a", owner="author@example.com")
         self.add_picture("pic-1", "node-a", "blob-1", "photo.png", owner="author@example.com")
         self.add_picture("pic-2", "node-a", "blob-2", "chart.png", owner="author@example.com")
@@ -1086,19 +1044,15 @@ class WriterBodyTest(unittest.TestCase):
                 WriterVersionRow(name, "reader-doc", snapshot, owner=OWNER, creation=creation, modified=STAMP)
             )
 
-        # One version per page, so the second page meets a picture the
-        # first page already copied.
         first = convert_history_and_comments(self.env, batch_size=2)
         rows = (dict(self.target.node_rows), dict(self.target.version_rows), dict(self.target.blob_rows))
         second = convert_history_and_comments(self.env, batch_size=2)
 
-        # One copy per blob, shared by the body and both versions.
         copies = self.children("node-b")
         self.assertEqual(
             {name: row["blob"] for name, row in copies.items()}, {"copy-1": "blob-1", "copy-2": "blob-2"}
         )
         self.assertEqual(self.target.node_rows["pic-2"]["parent_node"], "node-a")
-        # Only the ids inside the picture references change.
         expected = {
             "version-1": (
                 '<h1 class="title">Draft</h1>'
@@ -1117,7 +1071,6 @@ class WriterBodyTest(unittest.TestCase):
             self.assertEqual(version["size"], len(data))
             self.assertEqual(self.target.blob(version["blob"]).checksum, hashlib.sha256(data).hexdigest())
 
-        # A rerun copies nothing, rewrites no version, and stores no new bytes.
         self.assertEqual(
             (dict(self.target.node_rows), dict(self.target.version_rows), dict(self.target.blob_rows)), rows
         )
@@ -1127,9 +1080,6 @@ class WriterBodyTest(unittest.TestCase):
             self.assertEqual(content.writer_media_references_missing, 0)
 
     def test_a_picture_address_on_the_old_prod_or_own_host_becomes_a_site_path(self):
-        # Owner ruling 2026-11-13: a document must not depend on the host it
-        # was written on. Only the old Frappe hosts and the site's own lose
-        # the host; any other host is someone else's picture
         path = embed("own-1")
         prod = "https://drive.frappe.io" + path
         cloud = "http://suite.bom.frappe.cloud" + path
@@ -1191,8 +1141,6 @@ class WriterBodyTest(unittest.TestCase):
         self.assertEqual(content.writer_media_copied, 0)
 
     def test_a_picture_address_on_the_older_frappe_host_becomes_a_site_path(self):
-        # Old documents still point at the host old Frappe Drive was served
-        # from before. Another Frappe subdomain is someone else's site
         path = embed("own-1")
         older = "https://suite.frappe.io" + path
         sibling = "https://other.frappe.io" + path
@@ -1217,8 +1165,6 @@ class WriterBodyTest(unittest.TestCase):
         self.assertEqual(body.html, f'<p><img src="{path}"></p><p><img src="{sibling}"></p>')
 
     def test_an_old_prod_address_inside_another_value_stays_as_it_is(self):
-        # Only a whole picture address loses its host. A proxy's address, a
-        # sentence and a caption that merely contain one are someone's words
         path = embed("own-1")
         prod = "https://drive.frappe.io" + path
         proxy = "https://proxy.example/fetch/" + prod
@@ -1244,8 +1190,6 @@ class WriterBodyTest(unittest.TestCase):
         self.assertEqual((content.writer_bodies_rewritten, content.writer_versions_rewritten), (0, 0))
 
     def test_text_that_only_looks_like_a_picture_attribute_stays_as_it_is(self):
-        # Only an attribute of a real tag is a picture address. A sentence or
-        # a caption quoting one is someone's words, even on the old host
         path = embed("own-1")
         prod = "https://drive.frappe.io" + path
         html = (
@@ -1266,9 +1210,6 @@ class WriterBodyTest(unittest.TestCase):
         )
 
     def test_a_borrowed_picture_named_only_in_words_is_neither_copied_nor_rewritten(self):
-        # A sentence or a caption naming another document's picture shows no
-        # picture, so it needs no copy and keeps its words. A real picture of
-        # the same id in the same document is still copied and pointed at it
         self.add_document("owner-doc", "node-a", owner="author@example.com")
         self.add_picture("pic-1", "node-a", "blob-1", "photo.png", owner="author@example.com")
         borrowed = embed("pic-1")
@@ -1303,8 +1244,6 @@ class WriterBodyTest(unittest.TestCase):
         self.assertEqual(body.html, f'{words}<p><img src="{copied}" alt="{caption}"></p>')
 
     def test_an_address_on_another_host_keeps_the_borrowed_id_it_names(self):
-        # Only a whole picture address of this site names one of our pictures;
-        # a proxy or another host serves its own bytes, so its address stays
         self.add_document("owner-doc", "node-a", owner="author@example.com")
         self.add_picture("pic-1", "node-a", "blob-1", "photo.png", owner="author@example.com")
         borrowed = embed("pic-1")
@@ -1334,7 +1273,6 @@ class WriterBodyTest(unittest.TestCase):
         )
 
     def test_a_borrowed_picture_inside_text_only_elements_is_neither_copied_nor_rewritten(self):
-        # A textarea or a script holds text, not markup, so a tag in it shows no picture
         self.add_document("owner-doc", "node-a", owner="author@example.com")
         self.add_picture("pic-1", "node-a", "blob-1", "photo.png", owner="author@example.com")
         borrowed = embed("pic-1")
@@ -1348,7 +1286,6 @@ class WriterBodyTest(unittest.TestCase):
         self.assertEqual(self.source.writer_bodies["reader-doc"], body)
 
     def test_a_picture_after_a_tag_named_like_a_text_only_element_is_still_copied(self):
-        # `title-card` and `script-box` are other elements; only the exact name holds text
         self.add_document("owner-doc", "node-a", owner="author@example.com")
         self.add_picture("pic-1", "node-a", "blob-1", "photo.png", owner="author@example.com")
         borrowed = embed("pic-1")
@@ -1366,8 +1303,6 @@ class WriterBodyTest(unittest.TestCase):
         self.assertEqual(self.source.writer_bodies["reader-doc"].html, f'{wrappers}<img src="{copied}">')
 
     def test_an_old_prod_host_in_capitals_or_with_its_default_port_becomes_a_site_path(self):
-        # A host is the same host in any case and on its scheme's default
-        # port; another port is another server
         path = embed("own-1")
         capitals = "https://DRIVE.FRAPPE.IO" + path
         https_port = "https://drive.frappe.io:443" + path
@@ -1410,9 +1345,6 @@ class WriterBodyTest(unittest.TestCase):
         )
 
     def test_a_picture_directly_inside_a_list_item_is_wrapped_in_a_paragraph(self):
-        # B113: the editor's image is inline and a list item holds only
-        # blocks, so the editor dropped this picture. After Build it sits in
-        # a paragraph inside the same list item, with every attribute kept.
         attributes = {"src": embed("own-1"), "alt": "chart", "title": None, "width": 320}
         valid = paragraph(image(src=embed("own-1"), alt="already fine"))
         self.add_document(
@@ -1442,15 +1374,12 @@ class WriterBodyTest(unittest.TestCase):
         (picture,) = list(wrapper.children)
         self.assertEqual((item.tag, wrapper.tag, picture.tag), ("listItem", "paragraph", "image"))
         self.assertEqual(dict(picture.attributes), attributes)
-        # A picture already inside a paragraph is left alone.
         (kept_picture,) = list(kept.children)
         self.assertEqual(
             (kept.tag, kept_picture.tag, dict(kept_picture.attributes)),
             ("paragraph", "image", {"src": embed("own-1"), "alt": "already fine"}),
         )
-        # The HTML copy needs no wrap: the editor's HTML parser wraps it.
         self.assertEqual(body.html, f'<ul><li><img src="{embed("own-1")}"></li></ul>')
-        # A rerun wraps nothing again.
         self.assertEqual(self.source.writer_bodies["listed-doc"], body)
         self.assertEqual(self.children("node-l").keys(), {"own-1"})
         for content in (first, second):
@@ -1462,14 +1391,11 @@ class WriterBodyTest(unittest.TestCase):
         first = convert_history_and_comments(self.env)
         body = self.source.writer_bodies["top-doc"]
         second = convert_history_and_comments(self.env)
-        # A rerun wraps nothing again
         self.assertEqual(self.source.writer_bodies["top-doc"], body)
         self.assertEqual(second.writer_images_wrapped, first.writer_images_wrapped)
         return first, list(body_fragment(body.content).children)
 
     def test_pictures_side_by_side_at_the_top_share_one_paragraph(self):
-        # Old Writer fitted a run of loose top-level pictures into one
-        # paragraph, so they stood side by side, and they still do
         content, blocks = self.converted_top(
             yjs_body(image(src="/files/a.png", alt="first"), image(src="/files/b.png", width=320))
         )
@@ -1487,7 +1413,6 @@ class WriterBodyTest(unittest.TestCase):
         self.assertEqual(content.writer_bodies_rewritten, 1)
 
     def test_loose_text_between_pictures_at_the_top_joins_their_paragraph(self):
-        # A block ends the run, so the picture after it starts a paragraph of its own
         document = pycrdt.Doc()
         fragment = pycrdt.XmlFragment()
         document["default"] = fragment
@@ -1513,8 +1438,6 @@ class WriterBodyTest(unittest.TestCase):
         self.assertEqual(content.writer_images_wrapped, 3)
 
     def test_old_resizable_media_at_the_top_ends_a_run_and_stays_as_it_is(self):
-        # The runtime turns old media into its own paragraph, so the pictures
-        # around it keep their order rather than joining across it
         media = {"src": "/files/m.png", "media-type": "img", "dataAlign": "center"}
         content, blocks = self.converted_top(
             yjs_body(
@@ -1536,8 +1459,6 @@ class WriterBodyTest(unittest.TestCase):
         self.assertEqual(content.writer_images_wrapped, 3)
 
     def test_a_rewritten_body_keeps_the_changes_yjs_held_back(self):
-        # Later edits whose earlier part never reached the server: Yjs holds
-        # them unapplied until that part comes, so a rewrite must carry them
         author = pycrdt.Doc()
         fragment = pycrdt.XmlFragment()
         author["default"] = fragment

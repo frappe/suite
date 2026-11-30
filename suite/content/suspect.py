@@ -29,7 +29,6 @@ from suite.content.scheduling import enqueue
 from suite.content.snapshot import Snapshot, read
 from suite.content.tables import table
 
-# The compaction failures that come from the CRDT library itself, not from the rows' shape or the host
 REASONS = frozenset({"unreadable", "content_mismatch", "reencode_mismatch", "not_contained", "fallback"})
 REPORT_EVERY_S = 60
 NO_NODE_DETAIL = "Node 24 or the product's checker is missing on this host"
@@ -139,7 +138,6 @@ def verdict_of(judging: Judging, suspect_reason: str) -> str | None:
     """Judge the rows, settling the document as `judge_failed` when the judge itself throws."""
     try:
         return judge_rows(judging, suspect_reason)
-    # pycrdt panics derive from BaseException
     except BaseException as error:
         if isinstance(error, KeyboardInterrupt | SystemExit):
             raise
@@ -240,7 +238,7 @@ def rejudge(app: str, doc_id: str, method: str) -> bool:
 
     doc = Table(table(app, "doc"))
     frappe.qb.update(doc).set(doc.suspect_held, None).where(doc.id == doc_id).run()
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     live.publish_change(app, doc_id, "released")
     redis = get_redis_conn()
     redis.set(rejudge_key(app, doc_id), 1, ex=admission.LEASE_SECONDS)
@@ -268,7 +266,6 @@ def first_refused(checkpoint: bytes | None, rows: list[bytes], part_map: Mapping
     if checkpoint and pycrdt_refuses(checkpoint, [], part_map):
         return -1
 
-    # Every prefix up to `good` rows compacts and the prefix of `bad` rows does not
     good = 0
     bad = len(rows)
     while bad - good > 1:
@@ -384,7 +381,7 @@ def clear_suspect(app: str, doc_id: str, verdict: str, *, clean_mark: str | None
         query = query.set(doc.next_compaction_at, None)
 
     query.run()
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def alert(app: str, doc_id: str, title: str, message: str) -> None:

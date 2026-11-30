@@ -8,11 +8,8 @@ from frappe.tests import IntegrationTestCase, UnitTestCase
 
 from suite.mail.doctype.sieve_script import sieve_script
 
-# On IntegrationTestCase, the doctype test records and all
-# link-field test record dependencies are recursively loaded
-# Use these module variables to add/remove to/from that list
-EXTRA_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
-IGNORE_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
+EXTRA_TEST_RECORD_DEPENDENCIES = []
+IGNORE_TEST_RECORD_DEPENDENCIES = []
 
 
 class UnitTestMailSettings(UnitTestCase):
@@ -44,7 +41,6 @@ class IntegrationTestMailSettings(IntegrationTestCase):
             "category-rebuild", [a for call in enqueue_job.call_args_list for a in call.kwargs["accounts"]]
         )
 
-        # A save that leaves the setting as it is rebuilds nothing.
         with patch.object(sieve_script, "enqueue_job") as enqueue_job:
             frappe.get_doc("Mail Settings").save()
         enqueue_job.assert_not_called()

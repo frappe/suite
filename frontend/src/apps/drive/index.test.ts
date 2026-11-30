@@ -4,10 +4,6 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import type { Operation } from '@/platform/transport'
 
-// A Drive server with one PDF and some Writer documents, which records each request.
-// `role` is the caller's role on the node; `folder` their role on its folder,
-// or null when they cannot see the folder.
-// The fixture factory runs before static imports, so load its typed builders first.
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const server = vi.hoisted(() => ({

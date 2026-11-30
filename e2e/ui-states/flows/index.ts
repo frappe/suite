@@ -28,7 +28,6 @@ import { share } from "./share";
 import { trash } from "./trash";
 import { upload } from "./upload";
 
-/** Every flow the capture walks, in canvas order: Drive first, then the rest of Suite. */
 export const flows: readonly AnyFlow[] = [
 	places,
 	listing,

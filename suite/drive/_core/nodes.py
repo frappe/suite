@@ -63,16 +63,10 @@ from suite.utils.db import affected_rows
 
 DEFAULT_PAGE_SIZE = 60
 MAX_PAGE_SIZE = 200
-# The furthest a cursor may seek. Offset paging past this is not a page a
-# client reached by walking; it is a forged cursor (§11.4).
 MAX_PAGE_OFFSET = 10_000_000
 
-# §6.8 signs previews and media for fifteen minutes. A file download is the
-# same kind of grant: short enough that a leaked URL dies before it travels.
 CONTENT_TTL_SECONDS = 15 * 60
 
-# sha256 of zero bytes. §8.5 keeps a head of size 0 without a blob, and a
-# validator for those bytes is still the checksum they would have.
 EMPTY_BLOB_CHECKSUM = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 NODE_FIELD_NAMES = (
@@ -100,9 +94,6 @@ NODE_FIELD_NAMES = (
     "modified_by",
 )
 NODE_FIELDS = ", ".join(f"`{field}`" for field in NODE_FIELD_NAMES)
-# The same projection qualified for a joined query. §11.3 makes a list row and
-# a detail fetch the same shape, so a view that selected a subset published a
-# node whose `state`, `url`, or `creation` was silently null.
 NODE_FIELDS_N = ", ".join(f"n.`{field}`" for field in NODE_FIELD_NAMES)
 
 
@@ -276,10 +267,6 @@ WHERE (r.kind = 'Personal' AND r.state = 'Active' AND r.user = %(user)s)
    )
 """
 
-# A subtree is locked as its top row by name, then its descendants as one
-# range of `node_subtree`. One `name = ... OR path LIKE ...` query is planned
-# as an index merge, and that plan locks the first index entry past the range,
-# which belongs to the next tree; two writes to two trees then deadlock.
 SUBTREE_TOP_SQL = f"""
 SELECT {NODE_FIELDS}
 FROM `tabDrive Node`
@@ -340,9 +327,6 @@ def get(principals: Principals, node: str) -> frappe._dict:
     return row
 
 
-# The kinds the Drive area opens as a folder. Every other kind opens in the
-# document host. A root is here too: the router replaces `/drive/f/<root>` with
-# `/drive` or `/drive/organization` (unified frontend spec §2.2).
 FOLDER_KINDS = frozenset({"root", "folder"})
 
 
@@ -585,7 +569,6 @@ def signed_content_url(
     if row.kind != "file":
         raise DriveConflict(_("Only a Drive file has bytes to download"))
     if not row.blob:
-        # §8.4's empty head: a zero-byte file has no blob to sign.
         raise DriveConflict(_("This Drive file has no stored bytes"))
     blob = frappe.db.get_value(
         "File Blob",
@@ -634,13 +617,8 @@ def stream_content(
     if environ is None:
         environ = frappe.local.request.environ
     if not row.blob:
-        # §8.4's empty head. A zero-byte file is a file: it answers 200 with no
-        # body rather than the 409 a node that never had bytes gets. It carries
-        # the same validator a listing publishes for it, so it answers 304 to a
-        # client holding that validator like any other file.
         answer = Response(b"", status=200, mimetype=row.mime or "application/octet-stream")
         answer.set_etag(EMPTY_BLOB_CHECKSUM)
-        # werkzeug skips range handling, and the header with it, at length 0
         answer.headers["Accept-Ranges"] = "bytes"
         return answer.make_conditional(environ, accept_ranges=True, complete_length=0)
     try:
@@ -907,7 +885,6 @@ def _create_empty_node(
         if url is not None:
             detail["url"] = url
         if kind == "file":
-            # §8.2's create detail for a file, with the empty head it has
             detail.update({"size": 0, "blob": None})
         _record_activity(node.name, "create", principals, detail, via_link=via_link)
     except Exception as exc:
@@ -948,9 +925,6 @@ def create_document(
             source = None
             parent_row = _lock_create_parent(parent)
         else:
-            # `copy`'s lock order, so a template and a destination never
-            # deadlock, and the source body and media cannot move, be trashed,
-            # or be purged between the read and the factory call.
             source_row, parent_row, source_subtree = _lock_move_rows(from_node, parent)
             _validate_subtree(source_row, source_subtree)
             source = _copyable_document_source(principals, source_row, content_doctype)
@@ -968,8 +942,6 @@ def create_document(
         )
         docname = _content_factory(spec, node.name, source)
         _link_document(node.name, spec, docname)
-        # The creator grant lands on the document before its media exist, so a
-        # copied picture inherits it instead of carrying a grant of its own.
         add_creator_grant(node, parent_row, principals, via_link=via_link)
         if source is not None:
             _admit_document_media(spec, source, node.root)
@@ -1018,9 +990,6 @@ def import_document(
     savepoint = f"drive_import_document_{uuid4().hex[:12]}"
     frappe.db.savepoint(savepoint)
     try:
-        # `copy`'s lock order, so an import and a concurrent move of the same
-        # source cannot deadlock and the source bytes cannot be replaced,
-        # trashed, or purged between the check and the factory call.
         source_row, parent_row, source_subtree = _lock_move_rows(from_node, parent)
         _validate_subtree(source_row, source_subtree)
         _importable_file_source(principals, source_row)
@@ -1098,7 +1067,6 @@ def read_file(principals: Principals, node: str) -> tuple[IO[bytes], str]:
         raise DriveConflict(_("Only a Drive file has bytes to read"))
     mime = row.mime or "application/octet-stream"
     if not row.blob:
-        # §8.4's empty head. A zero-byte file is a file, not a missing one.
         return io.BytesIO(b""), mime
     blob = frappe.db.get_value(
         "File Blob",
@@ -1243,10 +1211,6 @@ def create_file(
             _require_readable_blob(principals, blob)
         blob_row = _validated_blob(blob, size, mime)
         if parent_row.kind == "document":
-            # §8.9: inside one document, one media node per blob. Uploading the
-            # same picture twice reuses the node, so a logo on twenty slides is
-            # one node and one charge. The blob the caller just stored is left
-            # for the framework GC; nothing here points at it.
             reused = content.reuse_media(parent_row.name, blob_row.name, for_update=True)
             if reused is not None:
                 if _reservation is not None:
@@ -1278,8 +1242,6 @@ def create_file(
                 "owner": principals.user,
             }
         ).insert(ignore_permissions=True)
-        # Document.insert assigns the transport session user. Ownership is the
-        # explicit Drive actor, including Guest/link attribution.
         frappe.db.set_value("Drive Node", node.name, "owner", principals.user, update_modified=False)
         node.owner = principals.user
         add_creator_grant(node, parent_row, principals, via_link=via_link)
@@ -1500,8 +1462,6 @@ def _replace_file(
         via_link = require(current, EDIT, principals)
         require_replaceable(current)
         if _via_link is not None:
-            # The exact link remains bound to the original upload parent. EDIT
-            # on the replacement target is a separate, fresh authorization.
             via_link = _via_link
         if current.kind != "file" or current.state != "Active":
             raise DriveForbidden(_("Only an active Drive file can be replaced"))
@@ -1513,14 +1473,10 @@ def _replace_file(
 
         version = None
         if not _keep_old_head:
-            # Nothing references the old head any more, so its charge goes.
-            # The framework GC reclaims the blob once no row names it.
             release(current.root, int(current.size or 0))
         elif current.blob and int(current.size or 0) > 0:
             version = _preserve_head(current, principals)
 
-        # A kept old head's charge becomes the version's charge. Only the new
-        # head increases total logical usage, including same-blob edits.
         admit(current.root, blob_row.file_size)
         frappe.db.delete("Drive Node Preview", {"node": current.name})
         frappe.db.set_value(
@@ -1612,8 +1568,6 @@ def _move(
         source_link = require(current, EDIT, principals)
         if current.state != "Active" and not retained_transfer:
             raise DriveForbidden(_("A trashed Drive node must be restored, not moved"))
-        # Checked on the locked row, after the READ gate hides the node from a
-        # caller who cannot see it, and before any write.
         if expect_parent_node is not None and current.parent_node != expect_parent_node:
             raise DriveMoved(_("{0} has moved since you last saw it").format(current.title))
         _validate_stored_position(current, for_update=True)
@@ -1629,8 +1583,6 @@ def _move(
         delta = _subtree_charge(current)
         if source_root != destination_root:
             admit(destination_root, delta, source_root=source_root)
-        # The old parent-chain holders must refresh too. After the rewrite,
-        # the ordinary activity emission can only see the destination chain.
         from suite.drive._core.changes import emit_for_node
 
         emit_for_node(current.name)
@@ -1776,14 +1728,10 @@ def _trash(principals: Principals, node_id: str) -> dict:
         via_link = require(current, EDIT, principals)
         if current.state != "Active":
             raise DriveConflict(_("The Drive node is already trashed"))
-        # Lock every existing parent namespace before the bulk stamp. A
-        # compliant concurrent create locks one of these same rows first.
         subtree = _subtree(current)
         _validate_subtree(current, subtree)
         _validate_stored_position(current, for_update=True)
         stamp = now_datetime()
-        # By name, the rows `_subtree` locked: a range with an OR in it would
-        # lock past the tree (see `SUBTREE_TOP_SQL`).
         frappe.db.sql(
             """
             UPDATE `tabDrive Node`
@@ -1840,18 +1788,12 @@ def _restore(principals: Principals, node_id: str, *, parent_node: str | None) -
                 )
             destination = _node(parent_node)
             if root_id(destination) == current.root:
-                # A row in another tree is never locked without that tree's
-                # lock. A destination there is refused below, after the
-                # UPLOAD check, so its unlocked row is all the refusal needs.
                 destination = _node(parent_node, for_update=True)
             reparented_to = destination.name
 
         if reparented_to is not None:
             require(destination, UPLOAD, principals)
         if reparented_to is None and destination.kind == "document":
-            # Media the §10.6 sweep trashed goes back to the document it came
-            # from. The generic destination rules cannot describe a document
-            # parent, and a bin the owner cannot restore from is not a bin.
             _validate_parent(destination, for_update=True)
         else:
             _validate_generic_destination(current, destination, operation="restore")
@@ -2049,9 +1991,6 @@ def copy(principals: Principals, node: str, parent: str, *, title: str | None = 
                 content_modified=source_row.content_modified,
             )
             by_source[source_row.name] = new_node
-            # The creator grant lands on the copied node before its media
-            # exist, so a copied picture inherits it instead of carrying a
-            # grant of its own, exactly as an ordinary copied child does.
             add_creator_grant(new_node, copied_parent, principals, via_link=destination_link)
             if source_row.kind == "document":
                 spec = specs[source_row.name]
@@ -2074,12 +2013,8 @@ def copy(principals: Principals, node: str, parent: str, *, title: str | None = 
             )
             previews.copy_preview(source_row.name, new_node.name)
 
-        # one query for the whole subtree, inside the savepoint the loop runs in
         _copy_dav_properties({original: made.name for original, made in by_source.items()})
     except Exception as exc:
-        # `copy` now holds both root rows, both chains, and the whole source
-        # subtree while app factories run, so a deadlock is a live outcome and
-        # InnoDB has already discarded this savepoint when it is.
         _rollback_savepoint(savepoint, exc)
         raise
     else:
@@ -2163,8 +2098,6 @@ def _copyable_subtree(
         if row.parent_node not in included or not check(row, READ, principals):
             continue
         if parent is not None and parent.kind == "document":
-            # Media below a content document is copied per blob by the content
-            # workflow, never as an ordinary child (§8.9).
             continue
         included.add(row.name)
         copyable.append(row)
@@ -2183,8 +2116,6 @@ def _validate_generic_destination(source: dict, destination: dict, *, operation:
         raise DriveConflict(
             _("Media below a content document requires the registered Drive content workflow")
         )
-    # A content document is a legal source for both operations. A move keeps
-    # the same node; a copy runs the app's `duplicate` factory (§8.9).
 
 
 def _validate_copy_source_row(node: dict) -> None:
@@ -2733,38 +2664,10 @@ def _refuse_sibling_collision(
         raise DriveConflict(_("That name is taken in this folder."), free_title=free)
 
 
-# Page size for both blob-source scans below. Storage deduplicates by
-# content site-wide, so one blob can sit under many nodes; this
-# bounds each query's work. A page with no readable row and a full page keeps
-# scanning (up to `BLOB_SOURCE_MAX_PAGES`); a short page is the last one.
-# Ordering by `name` alone keeps every page a disjoint, resumable range on the
-# same indexed column the WHERE clause already scans.
 BLOB_SOURCE_PAGE_SIZE = 50
 
-# Caps the number of pages either scan below reads. `create_file` runs this
-# proof while `_lock_create_parent` still holds the parent row locked, so a
-# heavily deduplicated blob's total reference count cannot become the proof's
-# cost: unbounded paging through thousands of references, each page costing a
-# row fetch and a grant resolution, would turn one `POST /nodes` into
-# thousands of SQL and grant checks and stall every other write to that
-# parent for as long as the scan runs. Past this many pages, a scan gives up
-# and treats the caller as unproven for that tier rather than paging further
-# under the lock - a documented refusal over an unbounded scan. A caller whose
-# only readable copy sorts past both bounds is refused; retrying after
-# reusing an earlier copy, or an admin granting one that sorts sooner,
-# recovers it.
 BLOB_SOURCE_MAX_PAGES = 4
 
-# Both `blob` columns carry `search_index: 1` for the framework GC's liveness
-# probe (§3.1, §3.4), so each arm is an index range scan, and `name` is the
-# primary key both arms already order by for the keyset page.
-#
-# Scoped to the caller's own rows: `create_file` overwhelmingly reuses a blob
-# the caller already owns a copy of (their own upload, their own earlier
-# version), and that case never needs to look at anyone else's references at
-# all. This is the direct proof - one indexed, bounded scan of only the
-# caller's own rows - tried before the shared-grant scan below has to look at
-# every other reference to the same bytes.
 BLOB_OWN_SOURCES_SQL = """
 SELECT name, root, path, kind
 FROM (
@@ -2781,9 +2684,6 @@ ORDER BY name
 LIMIT %(limit)s
 """
 
-# Every reference to the blob, any owner. Tried only once the own-tier scan
-# above finds nothing readable, since this is the scan a heavily
-# deduplicated, mostly-other-people's blob makes expensive.
 BLOB_SOURCES_SQL = """
 SELECT name, root, path, kind, own
 FROM (
@@ -2903,7 +2803,6 @@ def _validate_existing_head(node: frappe._dict) -> None:
 
 
 def _preserve_head(node: frappe._dict, principals: Principals) -> int:
-    # Imported lazily because versions use the node loader and activity helper.
     from suite.drive._core.versions import preserve_file_head
 
     return preserve_file_head(node, principals)
@@ -2947,8 +2846,6 @@ def _record_activity(
             "actor": principals.user,
             "at": at or now_datetime(),
             "via_link": via_link,
-            # §9.4: the adapter names its client once per request; on an
-            # unnamed one (every HTTP route) this is None.
             "client": activity.current_client(),
             "detail": detail,
         }
@@ -3058,9 +2955,6 @@ def _folder_page_from_result(
         for row in rows:
             row.access = detail[row.name]
     page = page_of(rows, offset, len(window), page_size)
-    # The listed folder, already read and authorized here. An adapter that owes
-    # the caller a breadcrumb trail takes it from this row instead of spending
-    # a second read and a second point check on the node it just listed.
     page["container"] = parent_row
     return page
 
@@ -3253,11 +3147,6 @@ def decode_cursor(cursor: str | None) -> int:
         value = base64.b64decode(cursor, validate=True).decode()
         prefix, raw_offset = value.split(":", 1)
         offset = int(raw_offset)
-        # An offset above the bound is refused rather than passed on. MariaDB
-        # parses OFFSET as an unsigned bigint and fails the statement outright
-        # on a larger literal, and that failure is neither a Drive refusal nor
-        # anything §11.6 maps: the caller would get a 500 with a database
-        # traceback where a forged cursor deserves a 400.
         if prefix != "offset" or offset < 0 or offset > MAX_PAGE_OFFSET:
             raise ValueError
         if str(offset) != raw_offset:
@@ -3287,31 +3176,15 @@ def page_limit(limit: int) -> int:
     return min(limit, MAX_PAGE_SIZE)
 
 
-# One ordering term per §11.4 sort column, written twice because the folder
-# page sorts the inner window and the union around it. `{p}` is the table
-# prefix each level needs.
-#
-# `content_modified` is null until something writes the content, and a null is
-# not "before every time there is": it means the node has never been edited
-# apart from its own row, so the row's time is the answer. Sorting the raw
-# column instead clumps every never-edited node at one end of the list.
 ORDER_TERMS = {
     "title": "{p}title",
     "content_modified": "COALESCE({p}content_modified, {p}modified)",
     "modified": "{p}modified",
     "size": "{p}size",
     "owner": "COALESCE({p}owner, '')",
-    # Documents before files, then by document type and MIME type, so files of
-    # one type sit together. Folders already come first in every order.
     "kind": "CONCAT(CASE {p}kind WHEN 'document' THEN 1 ELSE 2 END, COALESCE({p}content_doctype, ''), COALESCE({p}mime, ''))",
 }
 
-# One predicate per `?type=` value (§11.2). Every listing adds the chosen ones
-# inside its SQL window, so a page is never cut short by a filter applied after
-# the read. A type is what the listing's type icon shows: a file by its mime,
-# and a Suite document by the `listing_type` its content app declares. `%%` is
-# a literal `%`, because every listing query is run with values. `{p}` is the
-# table prefix.
 FILE_TYPE_TERMS = {
     "folder": "{p}kind = 'folder'",
     "pdf": "{p}kind = 'file' AND {p}mime = 'application/pdf'",
@@ -3319,8 +3192,6 @@ FILE_TYPE_TERMS = {
     "video": "{p}kind = 'file' AND {p}mime LIKE 'video/%%'",
     "audio": "{p}kind = 'file' AND {p}mime LIKE 'audio/%%'",
 }
-# An uploaded office file is a document type too, by its mime, as it was in the
-# legacy `MIME_LIST_MAP`. A Suite document of the same type matches as well.
 DOCUMENT_FILE_MIMES = {
     "document": (
         "application/msword",
@@ -3361,8 +3232,6 @@ def type_filter(listing_types: Sequence[str] = (), prefix: str = "") -> str:
 def _type_term(listing_type: str, prefix: str) -> str:
     if listing_type in FILE_TYPE_TERMS:
         return f"({FILE_TYPE_TERMS[listing_type].format(p=prefix)})"
-    # Neither registered doctypes, which are checked SQL identifiers, nor the
-    # mimes above hold a `%`.
     mimes = ", ".join(frappe.db.escape(mime) for mime in DOCUMENT_FILE_MIMES[listing_type])
     terms = [f"({prefix}kind = 'file' AND {prefix}mime IN ({mimes}))"]
     doctypes = [spec.doctype for spec in content.registry().values() if spec.listing_type == listing_type]
@@ -3373,12 +3242,10 @@ def _type_term(listing_type: str, prefix: str) -> str:
 
 
 def _listing_order(order_by: str, direction: str, *, prefix: str) -> str:
-    # Folders first in every order; grouping is the client's, over the rows it holds.
     terms = [
         f"CASE WHEN {prefix}kind = 'folder' THEN 0 ELSE 1 END ASC",
         f"{ORDER_TERMS[order_by].format(p=prefix)} {direction}",
     ]
-    # Rows that tie, such as files of one owner or one type, read in name order.
     if order_by != "title":
         terms.append(f"{ORDER_TERMS['title'].format(p=prefix)} ASC")
     terms.append(f"{prefix}name ASC")

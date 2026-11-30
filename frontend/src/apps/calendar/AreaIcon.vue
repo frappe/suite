@@ -1,5 +1,3 @@
-<!-- Calendar's area icon: a calendar page, with its header as a second layer
-     and one day as the accent. -->
 <template>
   <DuotoneIcon>
     <rect data-tone="tint" x="3" y="4.5" width="18" height="16" rx="2.5" />

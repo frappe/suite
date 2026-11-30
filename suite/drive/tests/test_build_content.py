@@ -58,16 +58,12 @@ from suite.drive.patches.cleanup.removal import RETAINED_DOCTYPES_STEP_4, phase_
 from suite.drive.patches.cleanup.tests.fakes import FakeSchema, cleanup_environment
 from suite.tests.utils import column_hidden
 
-# One fixed stamp for every source row and for `env.now()`. A fixture with a
-# clock has no exact expected value for the rows Build authors itself.
 STAMP = "2024-01-02 03:04:05.000000"
 OLDER = "2024-01-01 00:00:00.000000"
 LATER = "2024-01-03 00:00:00.000000"
 LATEST = "2024-01-04 00:00:00.000000"
 DURABLE = "build_durable"
 
-# The target tables ticket 28 writes. `tearDown` empties them by prefix, and
-# the rerun comparison reads them back whole.
 TARGET_DOCTYPES = (
     "Drive Root",
     "Drive Node",
@@ -78,8 +74,6 @@ TARGET_DOCTYPES = (
     "Drive Node Preview",
 )
 
-# The source tables §16 says Build preserves. Only `node` links and journaled
-# Slide bodies may differ after a run.
 SOURCE_DOCTYPES = (
     "File",
     "DocShare",
@@ -178,9 +172,6 @@ class BuildContentCase(IntegrationTestCase):
         self.docshare_journal = DocSharePreimageJournal(
             Path(frappe.get_site_path("private", f"{self.prefix}-docshare-preimages"))
         )
-        # Registered before the first write, and run even when the test or
-        # `tearDown` raises. The database has the class rollback behind it;
-        # these paths under `private/` have nothing.
         self.addCleanup(shutil.rmtree, self.journal.root, ignore_errors=True)
         self.addCleanup(shutil.rmtree, self.docshare_journal.root, ignore_errors=True)
         self.addCleanup(self.state.path.unlink, missing_ok=True)
@@ -192,15 +183,10 @@ class BuildContentCase(IntegrationTestCase):
         self.root = self.write_root(self.owner)
 
     def tearDown(self):
-        # Child rows first, then their parents, then the nodes everything
-        # points at. A row left behind here is a row the next test on this
-        # site reads as real legacy data.
         like = self.prefix + "%"
         self.collect_blobs()
         for doctype in ("Sheet Op Log", "Sheet Collab State"):
             frappe.db.delete(doctype, {"sheet": ("like", like)})
-        # A Sheet thread and its comments are named by SHA-256, so the prefix
-        # sweep below cannot see them. Their node can.
         for doctype in ("Drive Comment", "Drive Comment Thread"):
             frappe.db.delete(doctype, {"node": ("like", like)})
         for doctype in (
@@ -226,8 +212,6 @@ class BuildContentCase(IntegrationTestCase):
             frappe.db.delete(doctype, {"name": ("like", like)})
         self.drop_blobs()
         super().tearDown()
-
-    # -- blobs
 
     def collect_blobs(self) -> None:
         """Name every blob this run's target rows point at, before they go."""
@@ -262,8 +246,6 @@ class BuildContentCase(IntegrationTestCase):
         self.blobs.add(row.name)
         return row
 
-    # -- fixtures
-
     def gid(self) -> str:
         """The prefixed id Build mints, so `tearDown` reaches its rows too."""
         self.minted += 1
@@ -278,7 +260,6 @@ class BuildContentCase(IntegrationTestCase):
 
     def insert(self, doctype, name, **values):
         if doctype in legacy_schema.LEGACY_DOCTYPES:
-            # No controller is left in the tree for these, so no `new_doc`.
             owner = values.pop("owner", None) or self.owner
             creation = values.pop("creation", None) or STAMP
             legacy_schema.insert_row(
@@ -300,8 +281,6 @@ class BuildContentCase(IntegrationTestCase):
         doc.modified = values.get("modified") or doc.creation
         doc.flags.ignore_validate = True
         doc.db_insert()
-        # `db_insert` writes declared fields only; a legacy column such as
-        # `Sheet.title` is on the table but no longer in the meta.
         declared = set(doc.meta.get_valid_columns())
         legacy_schema.update_row(doctype, name, **{k: v for k, v in values.items() if k not in declared})
         return doc
@@ -428,8 +407,6 @@ class BuildContentCase(IntegrationTestCase):
             make_id=self.gid,
         )
 
-    # -- one deck, one writer document, one sheet
-
     def writer_fixture(self, *, comments=None, versions=(), collab=1) -> str:
         """A file-backed Writer document, its versions, and its comments."""
         docname = self.prefix + "wdoc"
@@ -524,8 +501,6 @@ class BuildContentCase(IntegrationTestCase):
         )
         if elements is None:
             elements = [{"type": "image", "src": media_url, "attachmentName": "a.png"}]
-        # Spaced JSON in, compact JSON out: the rollback fixture restores the
-        # exact stored string, separators included.
         first = self.slide(
             self.prefix + "s1",
             docname,
@@ -533,8 +508,6 @@ class BuildContentCase(IntegrationTestCase):
             json.dumps(elements),
             background=background if background is not None else media_url,
         )
-        # Already compact, no media, no attachment. §12 writes no transition
-        # for it, so the deck proves an unchanged Slide stays unchanged.
         untouched = json.dumps([{"type": "text", "text": "hi"}], separators=(",", ":"))
         second = self.slide(self.prefix + "s2", docname, 2, untouched)
         return {
@@ -553,8 +526,6 @@ class BuildContentCase(IntegrationTestCase):
         convert_history_and_comments(self.environment())
         convert_slides_and_templates(self.environment(clock=clock))
         return link_content_documents(self.environment())
-
-    # -- readers
 
     def node_row(self, name) -> dict:
         return SiteContentTarget().nodes((name,))[name]
@@ -645,9 +616,6 @@ class TestMigratedHistory(BuildContentCase):
             order_by="seq",
         )
         self.blobs.update(row.blob for row in rows)
-        # `manual` is the only source of `kind`, and `title` is the only
-        # source of `label`. A migration that dropped either would still
-        # produce two rows in the right order.
         self.assertEqual(
             [(row.name, row.seq, row.kind, row.label, row.pinned, row.actor) for row in rows],
             [
@@ -675,7 +643,6 @@ class TestMigratedHistory(BuildContentCase):
             payload,
             {"schema": "sheet/1", "sheets_data": json.dumps(workbook), "head_seq": 7},
         )
-        # §8 repoints the stored head at the migrated row by keeping its id.
         self.assertEqual(frappe.db.get_value("Sheet", self.prefix + "sheet", "head_snapshot"), version)
         self.assertTrue(report.history_completed)
 
@@ -887,8 +854,6 @@ class TestMigratedComments(BuildContentCase):
         self.assertEqual(stored.node, node)
         self.assertEqual(stored.anchor, thread)
         self.assertEqual(stored.resolved, 1)
-        # The reply has a blank author, so §9's last complete entry is the
-        # first comment. Its author has no User row, so it is Guest
         self.assertEqual(stored.resolved_by, "Guest")
         self.assertEqual(stored.resolved_at, get_datetime(epoch_millis(1_000, timezone)))
         self.assertEqual(stored.owner, "Guest")
@@ -900,7 +865,6 @@ class TestMigratedComments(BuildContentCase):
             as_dict=True,
         )
         self.assertEqual(first.content, "First")
-        # Named by the old email, which a Link to User can't hold
         self.assertEqual(first.author, "Guest")
         self.assertEqual(first.author_name, "deleted@example.invalid")
         self.assertEqual(json.loads(first.mentions), [f"{self.prefix}a@example.invalid"])
@@ -1112,8 +1076,6 @@ class TestContentLinksAndSources(BuildContentCase):
 
         document = frappe.get_doc("Drive Node", node)
         document.content_docname = self.prefix + "other"
-        # Link validation would refuse the missing document first, and the
-        # controller rule is what this asserts.
         document.flags.ignore_links = True
         with self.assertRaises(frappe.ValidationError):
             document.save(ignore_permissions=True)
@@ -1127,8 +1089,6 @@ class TestContentLinksAndSources(BuildContentCase):
         report = link_content_documents(self.environment())
         second = link_content_documents(self.environment())
 
-        # The orphan node takes the document id, and the Personal Root is
-        # the owner's, not Administrator's.
         node = self.node_row(docname)
         self.assertEqual(node["parent_node"], self.root)
         self.assertEqual(node["root"], self.root)
@@ -1136,12 +1096,9 @@ class TestContentLinksAndSources(BuildContentCase):
         self.assertEqual(node["mime"], MIMES["Writer Document"])
         self.assertEqual(node["state"], ACTIVE)
         self.assertEqual(node["is_template"], 0)
-        # `documents()` reads no title for a Writer Document, so §6's
-        # fallback is what names it.
         self.assertEqual(node["title"], "Untitled Document")
         self.assertEqual(frappe.db.get_value("Writer Document", docname, "node"), docname)
         self.assertEqual(report.orphan_content_docs_adopted, 1)
-        # Adoption is reported every run, and it writes one node, not two.
         self.assertEqual(second.orphan_content_docs_adopted, 1)
         self.assertEqual(
             frappe.get_all("Drive Node", filters={"content_docname": docname}, pluck="name"),
@@ -1161,9 +1118,6 @@ class TestContentLinksAndSources(BuildContentCase):
             for name in frappe.get_all(doctype, filters={"name": ("like", like)}, pluck="name"):
                 self.assert_controller_accepts(doctype, name)
                 checked += 1
-        # The root pair, the deck, the two documents, the sheet, one media
-        # child, one version, one thread, one comment, and one preview at
-        # least. A silent zero would make this test vacuous.
         self.assertGreaterEqual(checked, 10)
 
     def test_sources_survive_except_slide_bodies_new_links_and_docshares(self):
@@ -1326,8 +1280,6 @@ class TestSlideMedia(BuildContentCase):
         with Image.open(io.BytesIO(target.read_blob(preview.blob))) as image:
             self.assertEqual(image.size, (512, 256))
         self.assertEqual(report.deck_previews_created, 1)
-        # No slide body names this thumbnail File, so it is excluded from
-        # ordinary media (§11).
         self.assertNotIn(deck["thumbnail"], [row["name"] for row in self.media_children(deck["node"])])
 
         second = frappe.new_doc("Drive Node Preview")
@@ -1344,7 +1296,6 @@ class TestSlideMedia(BuildContentCase):
         )
 
     def test_a_deck_is_read_on_a_site_that_never_had_the_thumbnail_column(self):
-        # a site installed after Presentation's field left has no column for Build to read (Q19')
         deck = self.deck_fixture()
         self.enterContext(column_hidden("Presentation", "thumbnail"))
 
@@ -1354,7 +1305,6 @@ class TestSlideMedia(BuildContentCase):
 
     def test_hiding_the_thumbnail_column_keeps_its_values(self):
         deck = self.deck_fixture()
-        # the DDL commits this test's rows, so tearDown's sweep has to commit too
         self.addCleanup(frappe.db.commit)
 
         with column_hidden("Presentation", "thumbnail"):
@@ -1491,11 +1441,7 @@ class TestTemplates(BuildContentCase):
         self.assertEqual(node["content_doctype"], "Presentation")
         self.assertEqual(node["content_docname"], name)
         self.assertEqual(node["title"], f"{self.prefix} Deck Template")
-        # The shared folder is Administrator's, so its id is the site's, not
-        # this run's. What the unit owes is that the node lands inside it.
         self.assertEqual(frappe.db.get_value("Drive Node", node["parent_node"], "title"), "Templates")
-        # A deck template creates no Writer Document, and it is not a Writer
-        # template, so only the node counter moves.
         self.assertEqual(report.template_nodes_created, 1)
         self.assertEqual(report.writer_templates_converted, 0)
         self.assertFalse(frappe.db.exists("Writer Document", name))
@@ -1553,8 +1499,6 @@ class TestTemplates(BuildContentCase):
             self.assert_controller_accepts("Drive Node", name)
         self.assertEqual(frappe.db.get_value("Writer Document", writer, "node"), writer)
         self.assertEqual(frappe.db.get_value("Presentation", deck, "node"), deck)
-        # The template owner keeps the one root `setUp` wrote. Adopting a
-        # template document would have put it under a root of its owner's.
         self.assertEqual(
             frappe.get_all(
                 "Drive Root", filters={"user": self.owner, "name": ("like", self.prefix + "%")}, pluck="name"
@@ -1587,9 +1531,6 @@ class TestSecondRun(BuildContentCase):
         first = self.convert_all()
         rows = self.target_snapshot()
         blobs = self.blob_snapshot()
-        # Every source column, so the three `node` links and both document
-        # bodies are compared across the rerun and not only the rows Build
-        # writes.
         sources = self.source_snapshot()
         bodies = frappe.get_all(
             "Slide",
@@ -1597,9 +1538,6 @@ class TestSecondRun(BuildContentCase):
             fields=["name", "elements", "background"],
             order_by="name asc",
         )
-        # The root pair, three documents, one media child, one Templates
-        # folder, two versions, one thread, one comment, one preview. An
-        # empty snapshot would make both equality checks below vacuous.
         self.assertGreaterEqual(len(rows), 10)
         self.assertGreaterEqual(len(blobs), 3)
 
@@ -1643,7 +1581,6 @@ class TestDocShareCounts(IntegrationTestCase):
         self.assertEqual(len(rows), 1)
 
     def test_totals_saved_as_anything_but_one_valid_row_refuse_a_save_and_a_read(self):
-        # tabSingles has no unique key, so nothing stops a second row
         starts = {"a null row": [None], "two rows": ["1,2", "5,6"], "an unparseable row": ["1;2"]}
         for start, values in starts.items():
             with self.subTest(start=start):

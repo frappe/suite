@@ -70,11 +70,9 @@ class TestShareLinkRoute(DriveHTTPCase):
 
     def test_the_old_address_is_sent_to_the_new_one(self):
         _created, token = self.link(self.file)
-        # The composition redirect table answers before the page does.
         self.assertRedirect(self.open(f"/drive/l/{token}"), f"/l/{token}")
 
     def assertRefused(self, response, status: int) -> None:
-        # The page answers, not Frappe's own not-found page for an unrouted path.
         self.assertEqual(response.status_code, status)
         self.assertIn("Link unavailable", response.get_data(as_text=True))
 

@@ -38,7 +38,6 @@ class TestEventFields(UnitTestCase):
         self.assertEqual((absolute["action"], absolute["when"]), ("email", "2026-09-01T09:00:00Z"))
 
     def test_a_stored_event_passes_as_it_is_read(self):
-        # The formatter reports unset enumerations as "", and the rule as a JSON string.
         event = parse(
             EventFields,
             {"privacy": "", "free_busy_status": "", "recurrence_rule": '{"frequency": "weekly"}'},
@@ -59,8 +58,8 @@ class TestEventFields(UnitTestCase):
             {"status": "Postponed"},
             {"privacy": "Everyone"},
             {"free_busy_status": "Away"},
-            {"alerts": [{"type": "OffsetTrigger", "action": "Display"}]},  # no offset
-            {"alerts": [{"type": "AbsoluteTrigger", "action": "Display"}]},  # no time
+            {"alerts": [{"type": "OffsetTrigger", "action": "Display"}]},
+            {"alerts": [{"type": "AbsoluteTrigger", "action": "Display"}]},
             {"alerts": [{"type": "Sometime", "action": "Display"}]},
             {"recurrence_rule": "every monday"},
         ):
@@ -70,7 +69,5 @@ class TestEventFields(UnitTestCase):
 
 class TestEditCalendarEventBoundary(UnitTestCase):
     def test_a_malformed_edit_is_refused_before_the_event_is_fetched(self):
-        # Frappe checks no **kwargs; the explicit parse must refuse this before any server call,
-        # which this account-less call would otherwise fail at with a different error.
         with self.assertRaisesRegex(frappe.ValidationError, "privacy: Input should be"):
             edit_calendar_event("no-such-account", "no-such-event", privacy="Everyone")

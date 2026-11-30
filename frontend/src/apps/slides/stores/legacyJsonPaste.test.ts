@@ -38,7 +38,6 @@ vi.mock('@/apps/slides/utils/mediaUploads', () => ({
 const { extensions } = await import('./tiptapSetup')
 const { handlePaste } = await import('./copyPaste')
 
-// the pre-source clipboard payload: a bare array of the copied boxes
 async function pasteBox(content: unknown) {
   const elements = JSON.stringify([{ id: 'source', type: 'text', content }])
   const event = {

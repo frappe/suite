@@ -18,7 +18,6 @@ vi.mock('frappe-ui', async () => {
         () =>
           h('button', attrs, props.label),
     }),
-    // Both slots at once: what is under test is the choice, not the popover opening.
     Popover: defineComponent({
       setup:
         (_props, { slots }) =>

@@ -102,7 +102,6 @@ describe('convertLegacy', () => {
 
     const results = [yjs, overlap, html].map(convert)
 
-    // The lone copy is drawn as a comment, so the converted body holds it under the plain key
     expect(results.map(({ anchors }) => Object.keys(anchors))).toEqual([['c1'], ['c2'], ['c1']])
   })
 
@@ -110,8 +109,6 @@ describe('convertLegacy', () => {
     const both = { comment: { commentId: 'c1' }, 'comment--a+/=bC9z': { commentId: 'c2' } }
     const legacy = stored(legacyDoc(yMarked('see', both)))
 
-    // Only the plain comment key moves onto an anchor; the hashed copy stays behind, so the body
-    // no longer matches itself without comment marks
     expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
   })
 
@@ -250,7 +247,6 @@ describe('convertLegacy', () => {
       },
     },
   ])('refuses a comment whose id names the prototype, from $name', ({ legacy }) => {
-    // Its anchor can't be kept under that key, so the comment would lose its thread
     expect(convertLegacy(legacy, MAX_STATE)).toEqual({ kind: 'failed', reason: 'check' })
   })
 })

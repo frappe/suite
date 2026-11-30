@@ -18,7 +18,6 @@ import {
 import { writerSchema } from '@/apps/writer/schema'
 import type { CollabRoom } from '@/platform/collab'
 
-/** The parent a legacy inline fixture inserted its text into. */
 export function textParent(text: yjs.XmlText): yjs.XmlElement {
   const parent = text.parent
   if (!(parent instanceof yjs.XmlElement)) throw new Error('Expected text inside a legacy element')
@@ -43,8 +42,6 @@ const threeParagraphsContent = [
 
 export const threeParagraphs = stored(...threeParagraphsContent)
 
-// Writes the three paragraphs into `room` as its own edit. The server refuses a row that holds
-// another writer's clocks, so a room can't send `threeParagraphs` as its own
 export function writeThreeParagraphs(room: CollabRoom) {
   const doc = { type: 'doc', content: threeParagraphsContent }
   prosemirrorJSONToYXmlFragment(getSchema(writerSchema()), doc, room.doc.getXmlFragment(BODY_FIELD))
@@ -91,7 +88,6 @@ export const lostQQ = {
   isUncertain: false,
 }
 
-// Text of mine yjs never kept, because it was written into a block already gone
 export function neverKept(lost: string) {
   return {
     kind: 'text',
@@ -129,7 +125,6 @@ export function removeOldBlock(doc: yjs.Doc) {
   })
 }
 
-// Applies `updates` to `doc` as one pulled transaction and returns what it removed of `writer`'s
 export function removalsOnApply(
   doc: yjs.Doc,
   updates: Uint8Array[],
@@ -144,7 +139,6 @@ export function removalsOnApply(
   return found
 }
 
-// Turns the room's second block into a heading reading `words`, in one edit
 export function makeRoomHeading(room: CollabRoom, words: string) {
   const body = room.doc.getXmlFragment(BODY_FIELD)
   const heading = new yjs.XmlElement('heading')

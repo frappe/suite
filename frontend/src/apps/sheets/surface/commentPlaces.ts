@@ -3,16 +3,13 @@ import { parseCellId } from '@/apps/sheets/utils/cells'
 
 import { readAnchor, type CellAnchor } from './records'
 
-// Rows and columns fit under these, so a place orders by sheet, then row, then column
 const ROWS = 16_777_216
 const COLUMNS = 32_768
 
-/** A cell as the comments name it. */
 export function cellLabel(cell: CellAnchor) {
   return `${cell.sheet} · ${cell.cell}`
 }
 
-/** A comment is on a cell, or on the whole spreadsheet; none waits on text to be saved. */
 export const cellCommentAnchors: CommentAnchors = {
   quote: (anchor) => {
     const cell = readAnchor(anchor)
@@ -25,7 +22,6 @@ export const cellCommentAnchors: CommentAnchors = {
   ends: () => [],
 }
 
-/** Each thread's cell, by the order of `sheets`; a cell on a sheet that's gone comes last. */
 export function cellPlaces(
   threads: readonly DocumentThread[],
   sheets: readonly string[],

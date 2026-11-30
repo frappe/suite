@@ -25,10 +25,6 @@ def get_file_metadata(src: str) -> tuple[str, str]:
 def get_media_response(src: str) -> Response:
     """Streams the file, honouring the Range header (206 / 416) as a browser expects."""
     if blob := find_blob(src, is_private=src.startswith(PRIVATE_PREFIX)):
-        # A Storage v2 url names a blob, not a path on disk. The caller has
-        # already authorized the read, which is what `stream_blob` expects.
-        # No native redirect: a video keeps ranging against the redirected
-        # URL, so seeking fails once the short-lived signed URL expires.
         response = stream_blob(*blob)
     else:
         file_path, mimetype = get_file_metadata(src)
@@ -38,7 +34,6 @@ def get_media_response(src: str) -> Response:
             conditional=True,
             mimetype=mimetype,
         )
-    # werkzeug advertises ranges only on a 206; a player decides from the 200
     response.headers["Accept-Ranges"] = "bytes"
     return response
 
@@ -94,8 +89,6 @@ def validate_media_file(src: str, presentation: str | None = None) -> None:
             if frappe.has_permission("Presentation", "read", name):
                 return
 
-        # templates are readable by everyone, so the only question left is whether the
-        # caller may see the presentation they claim to be viewing
         if frappe.has_permission("Presentation", "read", presentation) and is_template_media(src):
             return
 

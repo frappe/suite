@@ -13,7 +13,6 @@ import { blocks, inside, openTabs, stored, type Tab } from '@/apps/writer/collab
 vi.mock('@/apps/writer/utils', () => ({ insertTemplate: () => {} }))
 vi.mock('@/apps/writer/resources', () => ({ getTemplates: {} }))
 
-// The editor adds an empty paragraph after a last block that stops being one, in the same step
 describe('text typed into a block as another tab restructures it (R291)', () => {
   const abcAtEnd = stored(paragraph(text('one')), paragraph(text('abc')))
 
@@ -70,7 +69,6 @@ describe('text typed into a block as another tab restructures it (R291)', () => 
     return tab.editor.getJSON().content!.map((node) => node.type)
   }
 
-  // A restructures a block while B types in it, by default X between b and c of the last block "abc"
   async function restructureWhileTyping(
     order: Order,
     restructure: (tab: Tab) => void,
@@ -108,7 +106,6 @@ describe('text typed into a block as another tab restructures it (R291)', () => 
     expect(allReported(tabs)).toEqual([])
   })
 
-  // The rule's row wrote the marker and removed it with the block, so the copy lacks what the typing tab saw
   it.each(orders)('reports it when the heading was made by typing ## ($name)', async (order) => {
     const tabs = await restructureWhileTyping(order, (tab) => typeWithRule(tab, 'abc', '##'))
 
@@ -217,7 +214,6 @@ describe('text typed into a block as another tab restructures it (R291)', () => 
     },
   )
 
-  // Pinned in R2 as 01.2 with QQ left on its own line after the heading
   it.each(orders)('types back a word typed at the end of the block ($name)', async (order) => {
     const limaAtEnd = stored(
       paragraph(text('alpha sentence alpha')),

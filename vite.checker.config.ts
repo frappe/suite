@@ -4,9 +4,6 @@ import path from 'node:path'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig, type Plugin, type UserConfig } from 'vite'
 
-// Writer's Node builds, each one file with the browsers' Yjs, y-tiptap and the editor schema: the
-// checker, which the server runs on demand to judge rows (suite/content/checker.py), and with
-// `--mode converter` the converter, which turns an old document into a collaborative one
 const frontend = path.resolve(__dirname, 'frontend')
 const requireFromRoot = createRequire(path.resolve(__dirname, 'package.json'))
 const yjsVersion = requireFromRoot('yjs/package.json').version
@@ -14,7 +11,6 @@ const converterVersion = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, 'suite/writer/content/converter-version.json'), 'utf8'),
 ).version
 
-// jsdom draws no canvas without the optional native package
 export const noCanvas: Plugin = {
   name: 'no-canvas',
   resolveId: (id) => (id === 'canvas' ? '\0no-canvas' : null),
@@ -24,7 +20,6 @@ export const noCanvas: Plugin = {
 const jsdomRoot = path.dirname(requireFromRoot.resolve('jsdom/package.json'))
 const jsdomFiles = [
   {
-    // The --permission sandbox allows reading only the bundle, so the default stylesheet goes inside it
     file: 'lib/jsdom/living/css/helpers/computed-style.js',
     edits: [
       [
@@ -36,7 +31,6 @@ const jsdomFiles = [
     ],
   },
   {
-    // The --permission sandbox allows reading only the bundle, so the sync XHR worker file can't load
     file: 'lib/jsdom/living/xhr/XMLHttpRequest-impl.js',
     edits: [
       ['require.resolve("./xhr-sync-worker.js")', 'null'],
@@ -49,8 +43,6 @@ const jsdomFiles = [
 ]
 const editedFiles = new Set<string>()
 
-// The --permission sandbox allows reading only the bundle, so a package whose ESM build reads files
-// as it loads comes from its own published CJS build, whose requires the bundler inlines
 const publishedBuilds = [
   {
     name: 'css-tree',
@@ -59,7 +51,6 @@ const publishedBuilds = [
   },
 ]
 
-// Fails the build when an edit's text is gone or an ESM build comes back, so an upgrade can't skip one
 export const jsdomInBundle: Plugin = {
   name: 'jsdom-in-bundle',
   transform(code, id) {
@@ -127,7 +118,6 @@ function writerBuild(name: keyof typeof builds): UserConfig {
     build: {
       ssr: entry,
       outDir: '../suite/writer/content/dist',
-      // Each build writes only its own file, so neither clears the other's
       emptyOutDir: false,
       minify: false,
       sourcemap: false,

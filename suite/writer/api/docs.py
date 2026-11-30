@@ -15,16 +15,13 @@ from suite.content.logged import ReplayedStream, read_head
 from suite.writer import content as writer_content
 from suite.writer.drive import VERSION_PREFIX, VersionTooLarge, _read_bounded, _version_payload
 
-# To be moved to mimemapper
 QUICK_MAP = {
     "video/quicktime": "mov",
     "image/gif": "gif",
 }
 
 CONVERT_TIMEOUT = 300
-# How long a version's input waits for its job
 CONVERSION_KEPT = 600
-# How long an answer waits for the page, which asks every 2 s
 ANSWER_KEPT = 60
 VERSION_SLOT = "suite-writer-version-slot"
 
@@ -70,7 +67,6 @@ def version_seqs(node: str) -> Iterator[int]:
 
 def version_object(node: str, seq: int) -> dict:
     """Read version `seq` as its writer-document/1 envelope; any other version reads as an empty one."""
-    # Only the head is read, so a newer version that isn't an envelope costs a few bytes, whatever its size
     with contextlib.closing(drive.read_version(node, seq)) as stream:
         head = read_head(stream, len(VERSION_PREFIX))
         if head != VERSION_PREFIX:
@@ -143,7 +139,6 @@ def run_version_conversion(node: str, seq: int) -> None:
         frappe.cache.delete_value(version_key("input", node, seq))
         return
 
-    # Outside the except, so no frame or chained error left to log holds the document's text
     frappe.log_error(title="Writer: version conversion crashed", message=f"{node} v{seq}: {crashed}")
     frappe.cache.set_value(
         version_key("answer", node, seq), {"reason": "crashed"}, expires_in_sec=ANSWER_KEPT

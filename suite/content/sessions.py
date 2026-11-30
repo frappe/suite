@@ -51,7 +51,6 @@ def session_for(app: str, doc_id: str, header: PushHeader, user: str) -> frappe.
         raise Refusal(409, "client_conflict")
 
     if session.closed:
-        # Before any replay: an acked seq of a closed session may be quarantined
         raise Refusal(409, "client_closed")
 
     return session
@@ -90,7 +89,7 @@ def insert_session(app: str, doc_id: str, sid: str, client_id: int, user: str) -
 
         raise
 
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     return True
 
 
@@ -151,5 +150,4 @@ def claim_session(app: str, doc: dict, sid: str, claim: object, user: str) -> st
     if insert_session(app, doc["id"], sid, client_id, user):
         return "ok"
 
-    # Lost a race for the sid or the clientID
     return existing_binding() or "clash"

@@ -1,5 +1,4 @@
 <template>
-  <!-- Waits for the editor's own choice of tab: Tabs would pick the first one and lose the linked tab -->
   <div
     v-if="tabs.length && activeTabId"
     class="hidden h-11 shrink-0 items-center px-3 md:flex"
@@ -15,7 +14,6 @@
         <TabList variant="ghost" size="sm">
           <template v-for="(tab, index) in tabs" :key="tab.id">
             <span v-if="isDropBefore(index)" class="drop-mark" aria-hidden="true" />
-            <!-- One cell: the trigger sizes it to the name, and the field lies exactly over the trigger. No position of its own, as the sliding highlight measures tabs against the list. -->
             <span class="tab-cell grid min-w-10 max-w-60 shrink-0">
               <ContextMenu :options="tabActions(tab.id)">
                 <TabTrigger
@@ -72,7 +70,6 @@ const { tabs, activeTabId, selectTab } = useDocumentTabs(props.editor)
 
 const renamingId = ref<string | null>(null)
 const renamedLabel = ref('')
-// The field waits for the closing menu, whose click would otherwise count as a click outside it
 const isRenameReady = ref(false)
 
 function isRenaming(id: string) {
@@ -103,7 +100,6 @@ function stopRenaming(refocus = true) {
 
 function finishRenaming(refocus = true) {
   const label = renamedLabel.value.trim()
-  // An unchanged name stays automatic, so it keeps following the tab's first heading
   const current = tabs.value.find((tab) => tab.id === renamingId.value)
   if (current && label && label !== current.label) {
     props.editor.commands.renameTab(current.id, label, refocus)
@@ -111,7 +107,6 @@ function finishRenaming(refocus = true) {
   stopRenaming(refocus)
 }
 
-// Moving to another tab ends a rename.
 watch(activeTabId, (id) => {
   if (renamingId.value && renamingId.value !== id) finishRenaming(false)
 })
@@ -194,13 +189,11 @@ function tabActions(id: string): ContextMenuOptions {
   grid-area: 1 / 1;
 }
 
-/* Text sits exactly where the tab's own label sits, and the field adds no width of its own, so renaming starts in place. */
 .tab-name-field,
 .tab-name-field:focus {
   @apply w-0 min-w-full rounded-[7px] border-0 bg-transparent px-2 py-0 text-base leading-tighter text-ink-gray-8 shadow-none outline-none ring-1 ring-inset ring-outline-gray-3;
 }
 
-/* No position of its own: the sliding highlight measures tabs against the list. */
 .drop-mark {
   @apply -mx-px h-4 w-0.5 shrink-0 bg-surface-gray-7;
 }

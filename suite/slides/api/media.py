@@ -20,23 +20,13 @@ from suite import drive
 from suite.slides import drive as slides_drive
 
 MEDIA_TYPES = ("image/", "video/")
-# Still PNG and JPEG pictures are stored as WebP, which is smaller, unless WebP would
-# change them. GIF keeps its animation, SVG stays a vector, and WebP and video are
-# stored as uploaded.
 WEBP_SOURCE_TYPES = ("image/png", "image/jpeg")
-# Pillow reports a multi-picture JPEG, as phones and cameras write, as MPO.
 WEBP_SOURCE_FORMATS = ("PNG", "JPEG", "MPO")
-# The modes the encoder keeps faithfully. It brings 16-bit grey out nearly
-# white, and it converts CMYK to RGB without using the picture's colour profile.
 WEBP_SOURCE_MODES = ("1", "L", "LA", "P", "RGB", "RGBA")
-# Decoding runs inside the web request at about 4 bytes a pixel, and the header
-# gives the size before any of that. This passes a 61 Mpx camera's photo. A larger
-# one is stored as uploaded, as is any picture WebP cannot hold.
 MAX_WEBP_SOURCE_PIXELS = 64_000_000
 JPEG_START_OF_SCAN = 0xDA
 JPEG_END_OF_IMAGE = b"\xff\xd9"
 SVG = "image/svg+xml"
-# What may come before an SVG's root that Frappe's sniff does not skip, each piece and the end it runs to
 DOCTYPE = b"<!doctype"
 SVG_PROLOGUE = {b"<?xml": b"?>", b"<!--": b"-->", DOCTYPE: b">"}
 SVG_ROOT = re.compile(rb"<svg[\s/>]", re.I)
@@ -56,7 +46,6 @@ def add(docname: str) -> dict:
     if not upload or not upload.filename:
         frappe.throw(_("Choose a file to upload"), frappe.ValidationError)
 
-    # The type sent is the caller's word, and the bytes are what the slide shows
     sniffed = media_type(upload)
     if not (upload.mimetype.startswith(MEDIA_TYPES) and sniffed.startswith(MEDIA_TYPES)):
         frappe.throw(_("A slide can show only pictures and videos"), frappe.ValidationError)
@@ -81,7 +70,6 @@ def media_type(upload: FileStorage) -> str:
 
 def is_svg(head: bytes) -> bool:
     """Answer whether `head` reaches an SVG's root past whitespace, an XML declaration, comments and a DOCTYPE."""
-    # Each step moves forward, so a head of only spaces or comments is read once
     at: int | None = 0
     while at is not None:
         at = SPACE.match(head, at).end()
@@ -100,7 +88,6 @@ def past_prologue(head: bytes, at: int) -> int | None:
             continue
 
         found = head.find(end, at + len(start))
-        # A DOCTYPE's internal subset, in brackets, holds declarations that end in `>` too
         subset = head.find(b"[", at, found)
         if start == DOCTYPE and found >= 0 and subset >= 0:
             end = b"]>"
@@ -119,7 +106,6 @@ def as_webp(file_name: str, stream: IO[bytes]) -> tuple[str, IO[bytes]]:
     original = stream.read()
     try:
         webp = _encode_webp(original)
-    # Pillow answers bad input with many error types, and every one means "keep the upload".
     except Exception:
         webp = None
     if webp is None:
@@ -136,7 +122,6 @@ def _encode_webp(picture: bytes) -> bytes | None:
             image.format not in WEBP_SOURCE_FORMATS
             or animated
             or image.mode not in WEBP_SOURCE_MODES
-            # The encoder drops an RGB PNG's transparent colour (tRNS). Other modes keep theirs.
             or (image.mode == "RGB" and "transparency" in image.info)
             or width * height > MAX_WEBP_SOURCE_PIXELS
             or not _is_whole(picture, image.format)
@@ -158,7 +143,6 @@ def _is_whole(picture: bytes, image_format: str) -> bool:
     if image_format != "PNG":
         return _jpeg_has_an_end(picture)
     with Image.open(BytesIO(picture)) as image:
-        # Checks every chunk's checksum through to the last chunk, and raises otherwise.
         image.verify()
     return True
 
@@ -168,7 +152,6 @@ def _jpeg_has_an_end(picture: bytes) -> bool:
     position = 2
     while position + 4 <= len(picture) and picture[position] == 0xFF:
         if picture[position + 1] == JPEG_START_OF_SCAN:
-            # The scan data escapes every 0xFF byte, so this pair can only be the marker.
             return JPEG_END_OF_IMAGE in picture[position:]
         position += 2 + int.from_bytes(picture[position + 2 : position + 4])
     return False

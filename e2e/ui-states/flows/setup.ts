@@ -23,13 +23,6 @@ type Event =
 	| { type: "FINISH_FAILS" }
 	| { type: "OPEN_SUITE" };
 
-/**
- * The first Admin's wizard on a self-hosted site: welcome, workspace, team,
- * the command menu and the summary. In the code the step is `SetupView.vue`'s
- * `step` ref over a computed `order`, an explicit list; inside each step the
- * screen comes from the child's own flags (`saveWorkspace.isPending`,
- * `invite.isPending`, `clientError`, `learnedPalette`, `markOnboarded.error`).
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "setup",
 	initial: "welcome",
@@ -133,7 +126,6 @@ export const setup = defineFlow<Event, BaseScene>({
 	source: "frontend/src/composition/onboarding/SetupView.vue",
 	async open(browser) {
 		const scene = await openSetupScene(browser);
-		// Finishing the wizard marks the site set up for every later path, so each path puts it back.
 		const restore = snapshotSetupSite();
 		scene.defer(async () => restore());
 		return scene;
@@ -161,7 +153,6 @@ export const setup = defineFlow<Event, BaseScene>({
 		async SAVE_SLOW(scene) {
 			await scene.hold("**/api/suite/site");
 			await scene.page.getByRole("button", { name: "Continue" }).click();
-			// frappe-ui turns a loading button off while it spins.
 			await expect(scene.page.getByRole("button", { name: "Continue" })).toBeDisabled();
 		},
 		async SAVE_FAILS(scene) {
@@ -192,7 +183,6 @@ export const setup = defineFlow<Event, BaseScene>({
 			await expect(scene.page.getByText("Try it now")).toBeVisible();
 		},
 		async PRESS_SHORTCUT(scene) {
-			// Away from the menu's rows, so the pointer does not highlight one.
 			await scene.page.mouse.move(10, 10);
 			await scene.page.keyboard.press("Control+k");
 			await expect(scene.page.getByRole("option", { name: "New document" })).toBeVisible();

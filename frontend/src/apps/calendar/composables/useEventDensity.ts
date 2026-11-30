@@ -9,20 +9,6 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import { eventLastDay, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { userTimeZone } from '@/platform/time-zone'
 
-/**
- * The density behind the sidebar's mini month.
- *
- * That card is a navigation aid: paged to any month, it has to know which of its
- * days have something on them. Reading the main view's events tied it to the
- * window that view happened to fetch, so the ticks simply stopped a month or two
- * out — the days looked empty when they were not.
- *
- * So it asks for its own, from an endpoint that returns only what a tick is made
- * of. One month at a time, cached by month: paging back and forth over the same
- * few months costs one request each, ever.
- */
-
-/** What `get_calendar_event_density` returns per event. */
 interface DensityRow {
   start: string
   duration?: string
@@ -32,11 +18,6 @@ interface DensityRow {
   is_declined?: boolean
 }
 
-/**
- * The day span an event covers, worked out the same way the grid works it out —
- * the helpers here are the ones `transformEvent` uses, rather than a second
- * reading of all-day-ness and inclusive ends that could disagree with it.
- */
 const toGridEvent = (row: DensityRow, color: (calendar: string) => string): GridEvent => {
   const isAllDay = isAllDayEvent(row)
   const start = isAllDay ? dayjs(row.start) : fromEventZone(row.start, row.time_zone)
@@ -71,8 +52,6 @@ export const useEventDensity = (
   })
 
   return {
-    // A switched-off calendar's days are not ticked, as its events are not drawn. The rows are
-    // kept as they came, so a calendar switched back on is ticked again without a refetch.
     events: computed(() =>
       (density.data ?? [])
         .filter(onShownCalendar(store.calendars.data))

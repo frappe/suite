@@ -1,16 +1,5 @@
-<!--
-  The foot of a message: its reactions, one chip per emoji, and the button to add one. Pressing a chip
-  adds the reader to it. Pressing your own says you already reacted. In a read-only view with nothing
-  to show, it isn't there at all.
-
-  On a phone the chips and the button open a sheet (ReactionSheet) that says who reacted and offers
-  emoji to react with: a tooltip can't be reached by touch, and a reaction is mail that goes out, so
-  a chip under a thumb doesn't send one by itself. They are a size up there, for a finger.
--->
 <template>
   <div v-if="groups.length || !readonly" class="flex flex-wrap items-center gap-1.5">
-    <!-- The tooltip is on a wrapper so that it still says who reacted when the chip is disabled,
-         and a disabled button takes no pointer events of its own. -->
     <Tooltip v-for="group in groups" :key="group.emoji" :text="isMobile ? undefined : group.who">
       <span class="inline-flex">
         <Button

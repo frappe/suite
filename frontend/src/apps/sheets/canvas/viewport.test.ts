@@ -3,9 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createViewport, watchPixelRatio, type ViewportOptions } from './viewport.js'
 
-// 100 columns × 100px and 1000 rows × 20px, headers 50 × 24: the sheet is
-// 10,050 × 20,024 logical px. Geometry here ignores scroll, which is all
-// these tests need from colX/rowY (positions relative to the sheet origin).
 function setup(over: Partial<ViewportOptions> = {}) {
   const scroll = { x: 0, y: 0 }
   const freeze = { rows: 0, cols: 0 }
@@ -58,7 +55,7 @@ describe('viewport — layout', () => {
   })
 
   it('caps the canvas at the sheet extent', () => {
-    const { vp } = setup({ totalCols: () => 3 }) // 50 + 300 px wide
+    const { vp } = setup({ totalCols: () => 3 })
     vp.setViewportSize(800, 600)
     expect(vp.layout().cssW).toBe(350)
   })
@@ -75,7 +72,7 @@ describe('viewport — layout', () => {
     const { vp, setRatio } = setup()
     vp.setViewportSize(800, 600)
     expect(vp.layout().backingW).toBe(800)
-    setRatio(2) // browser zoom / monitor change
+    setRatio(2)
     expect(vp.layout().backingW).toBe(1600)
   })
 })
@@ -106,7 +103,7 @@ describe('viewport — scrolling', () => {
     const { vp, scroll } = setup()
     vp.setViewportSize(800, 600)
     vp.layout()
-    vp.ensureVisible(40, 0) // row 40 sits at y 824..844
+    vp.ensureVisible(40, 0)
     expect(scroll.y).toBe(844 - 600 + 8)
     expect(scroll.x).toBe(0)
   })
@@ -125,7 +122,7 @@ describe('viewport — scrolling', () => {
     freeze.cols = 1
     vp.setViewportSize(800, 600)
     vp.layout()
-    vp.ensureVisible(40, 0) // column A is frozen, row 40 is off-screen
+    vp.ensureVisible(40, 0)
     expect(scroll.y).toBeGreaterThan(0)
     expect(scroll.x).toBe(0)
   })

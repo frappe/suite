@@ -6,7 +6,6 @@ from suite.mail.store import Entity, get_data_store
 from suite.mail.utils import log_mail_error
 from suite.utils import enqueue_job
 
-# Accounts cleaned per long-queue job.
 _ACCOUNTS_PER_JOB = 25
 
 

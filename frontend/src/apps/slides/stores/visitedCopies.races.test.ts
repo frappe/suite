@@ -156,7 +156,6 @@ describe('a change during the puts', () => {
 })
 
 describe('two tabs', () => {
-  // the first tab's capture, stopped just before its marker lands
   async function firstTabAtItsMarker() {
     const tab = await loadStore()
     let release!: () => void
@@ -178,7 +177,6 @@ describe('two tabs', () => {
     return { capture, release }
   }
 
-  // it either finishes, without a lock, or queues behind the holder
   async function finishedOrQueued(other: Promise<unknown>) {
     await Promise.race([other, vi.waitFor(() => expect(fake.lockRequests).toBe(2))])
   }

@@ -41,8 +41,6 @@ def parse_iso_datetime(
 
     dt = datetime.fromisoformat(datetime_str.replace("Z", "+00:00"))
     if dt.tzinfo is None:
-        # A naive wire value is UTC — the format the APIs listen in. Without this,
-        # .astimezone() would read it in the OS process zone.
         dt = dt.replace(tzinfo=UTC)
 
     dt = dt.astimezone(ZoneInfo(to_timezone))

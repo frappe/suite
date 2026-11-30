@@ -1,8 +1,3 @@
-<!--
-  One onboarding step in a narrow centred column: the Suite mark and the
-  progress track, the step's title and subtitle, its body and its buttons.
-  The body is keyed by `step`, so each step enters on its own.
--->
 <script setup lang="ts">
 import { nextTick, useTemplateRef, watch } from 'vue'
 
@@ -19,7 +14,6 @@ const {
   step: string
   title: string
   subtitle: string
-  /** Steps on the track, and the index of this one; the track hides when `total` is 0. */
   total: number
   current: number
   complete?: boolean
@@ -27,7 +21,6 @@ const {
 
 const body = useTemplateRef<HTMLElement>('body')
 
-// Move focus into each new step, so the keyboard carries on from where the last step ended.
 watch(
   () => step,
   async () => {

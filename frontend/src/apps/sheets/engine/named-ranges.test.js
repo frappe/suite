@@ -41,12 +41,7 @@ describe('definedNameFormula', () => {
   })
 })
 
-// ISSUES #74: IronCalc never moves a defined name on a row/column edit; the
-// store remaps its entries and the editor sends IronCalc what changed
-// (useWorkbook syncDefinedNames). A name whose cells are all deleted has no
-// formula IronCalc takes, so it is dropped from IronCalc: `=Name` is an error.
 describe('names follow row and column edits', () => {
-  // A1:A10 = 10..100 on Sheet1; C12..E12 read the names.
   const start = (names) => {
     const wb = createWorkbook()
     for (let r = 1; r <= 10; r++)
@@ -59,7 +54,6 @@ describe('names follow row and column edits', () => {
     sync(t)
     return t
   }
-  // As useWorkbook does: one command alone, several in one batch.
   const sync = (t) => {
     const { sent, changes } = definedNameChanges(t.sent, t.nr.list(), t.wb.getSheets())
     t.sent = sent
@@ -67,7 +61,6 @@ describe('names follow row and column edits', () => {
     if (commands.length === 1) t.wb.apply(commands[0])
     else if (commands.length > 1) t.wb.apply(cmd(CommandTypes.batch, { commands }))
   }
-  // A row/column edit as the editor makes it (index.vue `_structural`).
   const edit = (t, type, at, count = 1, sheet = 'Sheet1') => {
     const rows = type.endsWith('Rows')
     t.wb.apply(cmd(CommandTypes[type], { sheet, count, ...(rows ? { row: at } : { col: at }) }))
@@ -93,7 +86,6 @@ describe('names follow row and column edits', () => {
     edit(t, 'deleteRows', 1)
     expect(range(t, 'rng')).toBe('A1:A9')
     expect(shown(t, 11, 3)).toBe('540')
-    // Moved in the same sync as the deleted name, which IronCalc would refuse.
     expect(shown(t, 11, 4)).toBe('50')
     expect(range(t, 'one')).toBe('#REF!')
     expect(shown(t, 11, 5)).toMatch(/^#/)
@@ -171,8 +163,6 @@ describe('names follow row and column edits', () => {
     expect(shown(t, 12, 3)).toBe('550')
   })
 
-  // A delete's undo puts back IronCalc's bytes from before it and the store's
-  // snapshot, then syncs.
   it('undo brings back every name, the deleted one included', () => {
     const t = start([
       ['rng', 'A1:A10'],
@@ -191,8 +181,6 @@ describe('names follow row and column edits', () => {
     expect(shown(t, 12, 4)).toBe('10')
   })
 
-  // Saved before this fix: IronCalc's bytes still hold the name at its old
-  // cells. The first sync after a load, with nothing sent yet, drops it.
   it('drops a deleted name that saved bytes still hold, and one they never held', () => {
     const t = start([['one', 'A1']])
     put(t, 12, 4, '=one')
@@ -207,10 +195,7 @@ describe('names follow row and column edits', () => {
     expect(definedNameChanges(t.sent, t.nr.list(), t.wb.getSheets()).changes).toEqual([])
   })
 
-  // ISSUES #77: IronCalc refuses a name on a sheet it doesn't have, which
-  // failed the batch with every other name in it.
   describe('a name on a deleted sheet', () => {
-    // rng on Sheet1 A1:A10; far on Data!A1 = 7. C12 = SUM(rng), D12 = far.
     const withData = () => {
       const t = start([['rng', 'A1:A10']])
       t.wb.apply(cmd(CommandTypes.addSheet, { name: 'Data' }))
@@ -221,7 +206,6 @@ describe('names follow row and column edits', () => {
       put(t, 12, 4, '=far')
       return t
     }
-    // As the editor deletes a tab (index.vue doDeleteSheet).
     const deleteData = (t) => {
       t.wb.apply(cmd(CommandTypes.deleteSheet, { sheet: 'Data' }))
       t.nr.deleteSheet('Data')
@@ -237,7 +221,6 @@ describe('names follow row and column edits', () => {
       edit(t, 'deleteRows', 1)
       expect(range(t, 'rng')).toBe('A1:A9')
       expect(shown(t, 11, 3)).toBe('540')
-      // As in Excel, a new sheet with the old name doesn't bring it back.
       t.wb.apply(cmd(CommandTypes.addSheet, { name: 'Data' }))
       sync(t)
       expect(range(t, 'far')).toBe('#REF!')
@@ -259,10 +242,6 @@ describe('names follow row and column edits', () => {
       expect(shown(t, 11, 4)).toBe('7')
     })
 
-    // Saved before this fix: the store still points the name at the sheet.
-    // IronCalc keeps a name whose sheet it deletes (an update of it is
-    // taken) but refuses to create one; a workbook built without the names
-    // (collab load, a converted develop sheet) has to create every name.
     const openSaved = (t, { held }) => {
       t.wb.apply(cmd(CommandTypes.deleteSheet, { sheet: 'Data' }))
       if (!held) t.wb.apply(cmd(CommandTypes.deleteDefinedName, { name: 'far' }))

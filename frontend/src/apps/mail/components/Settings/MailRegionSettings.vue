@@ -1,7 +1,3 @@
-<!--
-  The Mail server's own locale and time zone for the account, as rows that sit under the account's
-  Language and Time zone in Preferences. Only a site with a mail provider has them.
--->
 <template>
   <template v-if="hasProvider">
     <template v-if="region">

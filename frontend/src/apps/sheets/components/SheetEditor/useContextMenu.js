@@ -1,6 +1,5 @@
 import { reactive, watch } from 'vue'
 
-// Estimated rendered heights per menu mode (px). Used to pre-flip before first paint.
 const MENU_HEIGHT_EST = { cell: 660, colHeader: 240, rowHeader: 240 }
 
 /**
@@ -26,9 +25,6 @@ export function useContextMenu({
 
   const tabMenu = reactive({ open: false, x: 0, bottom: 0, name: '' })
 
-  // A menu's buttons go when it closes, and the focus they had falls to <body>,
-  // where typed keys, arrows and Ctrl+C/V do nothing (ISSUES #150). The grid
-  // takes it back, unless something else (a dialog the item opened) has it.
   watch(
     () => contextMenu.open || tabMenu.open,
     (open, was) => {
@@ -42,8 +38,6 @@ export function useContextMenu({
     const grid = getGrid()
     const hit = grid.getHitRegion(e.clientX, e.clientY)
 
-    // Restore a pre-mousedown multi-cell selection when right-clicking inside it,
-    // so context-menu actions apply to the full selection, not just the cursor cell.
     const pre = grid.getPreMousedownSel?.()
     const cur = grid.getSelection()
     const hc = hit.cell

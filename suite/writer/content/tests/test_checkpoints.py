@@ -59,7 +59,6 @@ class TestWriterCheckpoints(CompactionCase):
     def test_a_compaction_keeps_the_highest_schema_its_rows_reached(self):
         node = self.new_document()
         self.type_into(node, ["one", " two"])
-        # As if a newer editor wrote rev 2
         self.set_doc(node, schema_steps=json.dumps([[0, 1], [2, 2]]))
 
         self.compact(node)

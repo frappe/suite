@@ -3,8 +3,6 @@ import { ref } from 'vue'
 
 import { useSheetTabs } from './useSheetTabs.js'
 
-// A stand-in for IronCalc: records the commands and applies the tab ones to
-// its own list, the way the workbook would.
 function setup(initial = ['Sheet1']) {
   const list = [...initial]
   const sent: Array<[string, Record<string, unknown>]> = []

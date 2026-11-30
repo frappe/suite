@@ -82,8 +82,6 @@ DOCTYPE = "Presentation"
 MIME = "frappe/slides"
 NODE_FIELD = "node"
 
-# §10.7: the deck's slides take their rights from the deck's node. Drive
-# supplies the row check and the list filter; Slides writes no permission code.
 SATELLITE_DOCTYPE = "Slide"
 SATELLITE_LINK_FIELD = "parent"
 SATELLITE_PARENT_FIELD = "slides"
@@ -91,12 +89,8 @@ SATELLITE_PARENT_FIELD = "slides"
 VERSION_SCHEMA = "presentation/1"
 VERSION_MIME = "application/json"
 
-# What a raw scan of an unparseable `elements` column may look at. It
-# over-reports, which only keeps media alive.
 MEDIA_TOKEN = re.compile(r"[A-Za-z0-9_-]{6,140}")
 
-# The element keys that carry a picture (§10.7). `attachmentName` is the legacy
-# `File` name beside them; §14.7 drops it at Build and nothing here writes one.
 ELEMENT_MEDIA_KEYS = ("src", "poster")
 
 SLIDE_BODY_FIELDS = (
@@ -136,7 +130,6 @@ def create_empty(node: str) -> str:
     """
     deck = frappe.new_doc(DOCTYPE)
     deck.node = node
-    # A template names no theme; a deck starts on Light, whose layouts "Add slide" inserts
     if not frappe.db.get_value("Drive Node", node, "is_template"):
         deck.theme = light_template()
 
@@ -255,7 +248,6 @@ def remap_media(docname: str, mapping: dict[str, str]) -> None:
     if not mapping:
         return
 
-    # a locking read sees a save that landed since this transaction began
     rows = frappe.db.get_values(
         SATELLITE_DOCTYPE,
         {"parent": docname, "parenttype": DOCTYPE, "parentfield": SATELLITE_PARENT_FIELD},
@@ -270,9 +262,6 @@ def remap_media(docname: str, mapping: dict[str, str]) -> None:
         if background is not None:
             values["background"] = background
         elements = _elements_or_refuse(row)
-        # Every element, not the first one that changes: `any` over a generator
-        # stops at the first True and would leave the rest of the slide pointing
-        # at the source deck's nodes.
         rewritten = [_remap_element(element, mapping) for element in elements]
         if any(rewritten):
             values["elements"] = json.dumps(elements)
@@ -290,8 +279,6 @@ _ROW_SPEC = drive.ContentTypeSpec(
     mime=MIME,
     node_field=NODE_FIELD,
     listing_type="presentation",
-    # §10.7, accepted 2026-09-05: every content app stays hidden over WebDAV in
-    # this release, and Slides offers no export format of its own.
     default_export=None,
     export_formats=(),
     create_empty=create_empty,
@@ -299,9 +286,6 @@ _ROW_SPEC = drive.ContentTypeSpec(
     export=never_called,
     version_bytes=version_bytes,
     restore_version=restore_version,
-    # The editor captures the first slide and pushes it to Drive's
-    # `POST /nodes/{node}/preview` (§9.2, [012 §8]). Drive never renders a deck
-    # and gives it no gap sweep.
     pushes_preview=True,
     on_purge=on_purge,
     satellites=(drive.Satellite(doctype=SATELLITE_DOCTYPE, link_field=SATELLITE_LINK_FIELD),),
@@ -323,13 +307,6 @@ def create_seeded(node: str) -> str:
 
 
 SPEC = dataclasses.replace(_LOGGED_SPEC, export=None, create_empty=create_seeded)
-
-
-# ---------------------------------------------------------------------------
-# The Drive calls Slides makes. Every one of them is a linked-row path: a deck
-# with no node keeps its legacy behaviour in `presentation.py` until Build links
-# it (§14.7) and ticket 29 activates the registry.
-# ---------------------------------------------------------------------------
 
 
 def node_of(docname: str) -> str:
@@ -417,8 +394,6 @@ def adopt_slide_media(docname: str, slide: dict) -> dict:
     for element in elements:
         pictures |= _element_ids(element)
 
-    # The editor draws a background only as a colour, and an old deck's picker
-    # saved whatever was typed there, so a miss on it never refuses the paste
     mapping = adopt_all(docname, pictures, _value_ids(slide.get("background")))
     if not mapping:
         slide["elements"] = json.dumps(elements)
@@ -447,9 +422,6 @@ def adopt_element_media(docname: str, elements: list[dict]) -> list[dict]:
 
 def adopt_all(docname: str, pictures: set[str], background: set[str]) -> dict[str, str]:
     """Adopt every picture, or refuse the paste and keep none of them."""
-    # `drive.adopt_media` skips an id it cannot adopt, and a skipped picture
-    # pastes as a broken one. Unreadable, trashed and unknown ids get the same
-    # refusal, so it tells no one whether a node exists (§5.4)
     suffix = frappe.generate_hash(length=12)
     savepoint = f"slides_adopt_media_{suffix}"
     frappe.db.savepoint(savepoint)
@@ -480,9 +452,6 @@ def refuse_unreadable_references(deck) -> None:
     about. Build links every deck before ticket 29 activates.
     """
     for reference in deck.reference_presentations:
-        # A docname, never a filter. The row comes from the submitted document,
-        # so a dict or a list here would become `get_value` filters and the read
-        # check would ask about a deck the saver never named.
         name = reference.presentation if isinstance(reference.presentation, str) else None
         node = frappe.db.get_value(DOCTYPE, name, NODE_FIELD) if name else None
         if not node:
@@ -523,9 +492,6 @@ def composite_reference_rows(docname: str) -> list[dict]:
         order_by="idx asc",
     )
     return [
-        # `None`, not `""`. `composite_references` and the whole-deck read path
-        # answer `None` for the same row, and a client keying a placeholder on
-        # this field must not read an empty string as a docname.
         {"reference": row["name"], "index": row["idx"], "presentation": row["presentation"] or None}
         for row in rows
     ]
@@ -542,25 +508,13 @@ def composite_references(docname: str) -> list[dict]:
     answered = []
     for row in composite_reference_rows(docname):
         name = row["presentation"]
-        # A blank reference row names nothing, so it is unreadable and never
-        # asked about. `get_value` answers `None` for a falsy name rather than
-        # another deck's node, so this is a saved query, not a closed hole; the
-        # hole is a dict or a list in the name position, guarded above and in
-        # `suite/slides/api/composite.py`.
         node = frappe.db.get_value(DOCTYPE, name, NODE_FIELD) if name else None
         readable = bool(node) and node_is_readable(node)
         answered.append(
             {
-                # The whole-deck answer carries the same row id and position as
-                # the grouped manifest; the typed contract requires both.
                 "reference": row["reference"],
                 "index": row["index"],
                 "presentation": name,
-                # Marked, never dropped (§6.6) — and never named. The node id is
-                # the handle every Drive route takes, so handing it out for a
-                # reference the caller cannot read would disclose the node §5.4
-                # says is never disclosed. `get_composite_presentation` is
-                # guest-reachable.
                 "node": node if readable else None,
                 "readable": readable,
                 "composite": None,
@@ -602,11 +556,6 @@ def node_is_readable(node: str) -> bool:
     return True
 
 
-# ---------------------------------------------------------------------------
-# Reading and rewriting the body
-# ---------------------------------------------------------------------------
-
-
 def _slide_rows(docname: str) -> list[dict]:
     return frappe.get_all(
         SATELLITE_DOCTYPE,
@@ -617,9 +566,6 @@ def _slide_rows(docname: str) -> list[dict]:
 
 
 def _reference_names(docname: str) -> list[str | None]:
-    # `composite_reference_rows` already answers `None` for a blank row, which is
-    # what `pluck` answered, so the version envelope and the save check are
-    # unchanged by ticket 20 giving the table a second reader.
     return [row["presentation"] for row in composite_reference_rows(docname)]
 
 
@@ -714,8 +660,6 @@ def _remap_value(value, mapping: dict[str, str]) -> tuple[object, bool]:
 def _remap_element(element: dict, mapping: dict[str, str]) -> bool:
     changed = False
     for key in ELEMENT_MEDIA_KEYS:
-        # `in`, not `get`: writing back a key the element never had would add a
-        # null `poster` to every image on the slide.
         if key not in element:
             continue
         element[key], key_changed = _remap_value(element[key], mapping)

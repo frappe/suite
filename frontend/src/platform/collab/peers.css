@@ -1,4 +1,3 @@
-/* A person's colour: the element carries both modes' shades, and the theme picks one */
 .peer-colour {
   --peer-solid: var(--peer-light);
   --peer-tint: var(--peer-light-tint);
@@ -18,7 +17,6 @@
   border-radius: 3px;
 }
 
-/* A 2px bar as tall as the text, square on top where its dot joins it */
 .collaboration-carets__caret {
   background-color: var(--peer-solid);
   border-radius: 0 0 1px 1px;
@@ -32,7 +30,6 @@
   word-break: normal;
 }
 
-/* Room to hover a caret, which brings its name back */
 .collaboration-carets__caret::after {
   bottom: 0;
   content: '';
@@ -43,7 +40,6 @@
   width: 6px;
 }
 
-/* The name in a flag on top of the caret; it shows at once */
 .collaboration-carets__label {
   align-items: center;
   background-color: var(--peer-tint);
@@ -65,8 +61,6 @@
   white-space: nowrap;
 }
 
-/* Three seconds after its person stops, the flag shrinks to a dot clear of the text. The dot sinks 2px into
-   the caret so the two read as one shape, and at 8px it centres on the 2px bar to the whole pixel */
 .collaboration-carets__caret--quiet .collaboration-carets__label {
   background-color: var(--peer-solid);
   border-radius: 50%;
@@ -95,7 +89,6 @@
   width: auto;
 }
 
-/* Near the editor's right edge the named flag opens leftwards, so the edge does not cut the name */
 .collaboration-carets__caret--flipped:not(.collaboration-carets__caret--quiet)
   .collaboration-carets__label,
 .collaboration-carets__caret--flipped.collaboration-carets__caret--quiet:hover
@@ -105,7 +98,6 @@
   right: 0;
 }
 
-/* Dimmed, flag and dot with it, while its person is idle */
 .collaboration-carets__caret--idle {
   opacity: 0.45;
 }

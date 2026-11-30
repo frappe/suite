@@ -21,7 +21,7 @@ class AssertPublicHttpUrl(unittest.TestCase):
         with mock.patch(
             "suite.suite_core.public_http.socket.getaddrinfo", return_value=_addrinfo(resolves_to)
         ):
-            _resolve_public(url)  # must not raise
+            _resolve_public(url)
 
     def _block(self, url, resolves_to="93.184.216.34"):
         with mock.patch(
@@ -47,11 +47,10 @@ class AssertPublicHttpUrl(unittest.TestCase):
         self._block("http://127.0.0.1/", resolves_to="127.0.0.1")
         self._block("http://10.1.2.3/", resolves_to="10.1.2.3")
         self._block("http://192.168.0.10/", resolves_to="192.168.0.10")
-        self._block("http://169.254.169.254/", resolves_to="169.254.169.254")  # cloud metadata
+        self._block("http://169.254.169.254/", resolves_to="169.254.169.254")
         self._block("http://[::1]/", resolves_to="::1")
 
     def test_dns_pointing_at_private_space_blocked(self):
-        # A public-looking name whose A record is internal (DNS-based SSRF).
         self._block("https://innocent.example.com/", resolves_to="10.0.0.5")
 
     def test_mixed_resolution_blocked_if_any_ip_private(self):

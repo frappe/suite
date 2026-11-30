@@ -1,10 +1,3 @@
-// Seeded pushes for test_fuzz.py, each with what Yjs, the library the browsers run, reads from it
-// Usage: node fuzz.cjs <seed> <sessions>. Prints one JSON case per line:
-// { case, cid, update (base64), yjs: { structs, deletes } | null when Yjs can't read it }
-// Each struct is [client, clock, length, content ref, origin, right origin, parent id, shared type,
-// element name, format key, names, root key], where names are the root, a nested parent key, element
-// name, format key before `--` and the format value's keys that Yjs reads, and the root key is the parent
-// key of a struct whose parent is a root
 const path = require('path')
 const Yjs = require(path.resolve(__dirname, '../../../../node_modules/yjs'))
 
@@ -40,7 +33,6 @@ function id(ref) {
   return [ref.client, ref.clock]
 }
 
-// Subclasses before the classes they extend
 const SHARED = [Yjs.XmlText, Yjs.XmlHook, Yjs.XmlElement, Yjs.XmlFragment, Yjs.Text, Yjs.Map, Yjs.Array]
 const SHARED_REF = [6, 5, 3, 4, 2, 1, 0]
 
@@ -148,7 +140,6 @@ function texts(node) {
 
 const MARKS = [{ bold: true }, { link: { href: 'https://x.test', target: null } }, { 'comment--a1b2': { id: 'c1' } }]
 
-// What an editor does to a tab's document, one transaction at a time
 function edit({ doc, fragment }) {
   const all = texts(fragment)
   let text = null
@@ -246,7 +237,6 @@ function emitOwnUpdates({ doc, ownUpdates }) {
   }
 
   if (ownUpdates.length > 2) {
-    // Without structs between the two ends the merge is contiguous, so a tab could send it
     const ends = Yjs.mergeUpdates([ownUpdates[0], ownUpdates[ownUpdates.length - 1]])
     emit(Yjs.decodeUpdate(ends).structs.some((struct) => struct instanceof Yjs.Skip) ? 'gap' : 'merged', cid, ends)
   }

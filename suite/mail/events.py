@@ -59,7 +59,7 @@ def _update_password(
 ) -> Any:
     try:
         from frappe.utils.password import MAX_PASSWORD_SIZE
-    except ImportError:  # Frappe before frappe/frappe#44376
+    except ImportError:
         from frappe.auth import MAX_PASSWORD_SIZE
 
     if len(new_password) > MAX_PASSWORD_SIZE:
@@ -73,7 +73,6 @@ def _update_password(
             old_password=old_password,
         )
 
-    # Frappe consumes the reset key when it resolves the user, so read it here without consuming it.
     user = (
         frappe.db.get_value("User", {"reset_password_key": sha256_hash(key)}) if key else frappe.session.user
     )
@@ -83,7 +82,6 @@ def _update_password(
         from suite.suite_core.account_state import read
 
         if read(user).get("must_change_password"):
-            # This path sets the password itself, so it verifies and consumes the key or old password.
             result = _get_user_for_update_password(key, old_password)
             if result.get("message"):
                 frappe.local.response.http_status_code = 410
@@ -94,10 +92,6 @@ def _update_password(
                 unchanged = False
             if unchanged:
                 frappe.throw(_("Choose a password different from your temporary password"))
-            # Frappe's ordinary password flow logs in again (and commits its
-            # session) before returning. Keep first-change policy and local
-            # credentials in the caller's transaction until provider unlock
-            # succeeds; otherwise a failed Mail change leaves a partial login.
             from frappe.core.doctype.user.user import handle_password_test_fail, test_password_strength
             from frappe.utils import today
             from frappe.utils.password import update_password as set_local_password
@@ -119,7 +113,6 @@ def _update_password(
         new_password=new_password, logout_all_sessions=logout_all_sessions, key=key, old_password=old_password
     )
 
-    # Frappe refuses an expired or used key with a message instead of raising.
     if frappe.local.response.get("http_status_code") == 410:
         return result
 
@@ -156,7 +149,6 @@ def update_account_password(doc: Document, method: str | None = None) -> None:
     if not new_password:
         return
 
-    # An Admin password edit cannot clear first-login gating or unlock Mail.
     update_mail_password(user, new_password=new_password)
 
 
@@ -218,8 +210,6 @@ def apply_disabled_account_role(doc: Document, method: str | None = None) -> Non
     ):
         return
 
-    # A failed provider lock must fail the workflow, never report a completed
-    # suspension while existing Mail clients can still send (§4.2).
     set_account_enabled(doc.name, False)
 
 
@@ -235,8 +225,6 @@ def remove_disabled_account_role(doc: Document, method: str | None = None) -> No
     ):
         return
 
-    # Propagate readiness/unlock failures so User/root changes roll back and
-    # the account remains disabled with a retryable error (§4.2).
     from suite.suite_core.account_state import read
 
     if not read(doc.name).get("must_change_password"):
@@ -255,9 +243,6 @@ def delete_account(doc: Document, method: str | None = None) -> None:
         module="Mail",
     )
 
-    # The cached JMAP session carries the account's ids. Left behind, a user recreated on the same
-    # address would inherit the deleted account's ids and every call would be scoped to an account
-    # the server no longer considers theirs.
     from suite.mail.jmap import clear_jmap_session
 
     clear_jmap_session(user)
@@ -285,7 +270,6 @@ def rename_own_identities(user: str, old_name: str | None, new_name: str) -> Non
     A display name the user chose themselves, or another address's identity, is left alone.
     """
 
-    # The JMAP calls act as the session user, so the job runs as the user and hands the session back.
     previous_user = frappe.session.user
     frappe.set_user(user)
     try:

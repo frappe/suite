@@ -370,6 +370,10 @@ meeting creation, and emits `scheduled` so each caller can refresh its own list.
 5. An external URL or machine-specific filesystem path MUST NOT be the only source of an architectural decision.
 6. Historical alternatives MAY remain, but they MUST be labeled as historical or rejected and link to the accepted local authority.
 
+## Frontend build constraints
+
+Keep Frappe UI's VueUse version separate from Reka UI's. Deduplicating those versions can resolve Reka UI against an incompatible API. Leave IronCalc out of Vite's development prebundle so its relative WASM URL still resolves beside the package module.
+
 ## Automated enforcement
 
 The rules should fail in CI, not depend on memory.

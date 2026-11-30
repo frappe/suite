@@ -47,14 +47,11 @@ from suite.content import capacity, checker, log
 from suite.content.editors import Conversion, editors, spec_of
 from suite.content.tables import KINDS, table
 
-# The oldest Node the converter runs on, the first whose --permission is stable; CI runs it there
 NODE_MIN = (22, 13)
 CONVERTER_REASONS = frozenset({"check", "too_large", "unreadable-yjs"})
 PAGE = 25
-# No new child starts after this; with the child's 120 s cap a run ends well inside the queue's 1500 s
 RUN_FOR = 600
 TIMEOUT = 1500
-# What stops every conversion, by cause; System Managers are told the cause, never any document's data
 BLOCKS = {"node": "Node 22.13 or newer is missing", "scheduler": "the scheduler is off"}
 
 
@@ -65,12 +62,10 @@ class ConverterChanged(Exception):
 @dataclass(frozen=True)
 class Converted:
     state: bytes = field(repr=False)
-    # "yjs" or "html", the part of the old body the state was made from
     source: str
     dropped: list[dict] = field(repr=False)
     anchors: dict[str, str] = field(repr=False)
     threads: list[dict] = field(repr=False)
-    # The readable copy a live tab writes for `state`
     html: str = field(repr=False)
 
 
@@ -92,7 +87,6 @@ def may_convert(app: str, *, lock: bool = False, opened: bool = False) -> bool:
             opened or not frappe.db.get_value("Suite Collab App", row, "conversion_paused")
         )
 
-    # A lock by filter would hold every app's row and the gaps between them
     name = frappe.db.get_value("Suite Collab App", row)
     fields = ["mode", "conversion_paused"]
     switch = name and frappe.db.get_value("Suite Collab App", name, fields, as_dict=True, for_update=True)
@@ -265,14 +259,14 @@ def report_block(cause: str) -> None:
     }
     make_notification_logs(notice, get_system_managers(only_name=True))
     frappe.db.set_global(block_key(cause), 1)
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def clear_block(cause: str) -> None:
     """Forget `cause` once it is fixed, so it is told again if it comes back."""
     if frappe.db.get_global(block_key(cause)):
         frappe.db.set_global(block_key(cause), None)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
 
 
 def block_key(cause: str) -> str:

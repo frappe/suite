@@ -15,23 +15,14 @@ import { translate as __ } from '@/platform/translation'
 
 import { downloadDocx, downloadMarkdown, exportHTML, type ExportScope } from './exports'
 
-/**
- * What Writer adds to the document menu in the Drive header: save a version,
- * export as DOCX or Markdown, print the open tab as a PDF, and, with edit
- * access, lock the document or import a DOCX into it. A document with tabs asks in a submenu whether to
- * export the open tab or all of them.
- */
 const props = defineProps<{
   session: DocumentSession
   editor: Editor | null
   settings: Record<string, unknown>
-  /** The person may change the body. Importing needs it. */
   editable: boolean
   canSaveVersion: boolean
-  /** The person could edit the body if it weren't locked. Locking needs it. */
   canLock: boolean
   isLocked: boolean
-  /** The side panels this person can open, and the one open now. */
   panels?: readonly DocumentPanel[]
   panel?: DocumentPanel | null
 }>()
@@ -44,9 +35,7 @@ const emit = defineEmits<{
 
 const DOCX_TYPES = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
-/** Read when the menu opens: the editor's document is not reactive. */
 const hasTabs = ref(false)
-/** Save version goes once the closing menu has handed focus back to its button. */
 const focusBack = waitForFocusBack()
 
 function noteTabs(open: boolean) {
@@ -84,7 +73,6 @@ function pickVersion() {
   focusBack.wait(() => emit('saveVersion'))
 }
 
-// After the menu's own focus return, so the name box keeps the focus
 function saveVersionOnFocusBack() {
   focusBack.focused()
 }
@@ -116,7 +104,6 @@ const transfer = computed(() => {
     exportOption(__('Export as Markdown'), (html) =>
       downloadMarkdown(html, title, props.session.credentials.fetch),
     ),
-    // The editor prints it as Cmd+P does
     {
       label: __('Export as PDF'),
       icon: 'lucide-download',
@@ -128,7 +115,6 @@ const transfer = computed(() => {
   ]
 })
 
-/** The picker input is never in the page, so the header holds one input: the title. */
 function pickDocx() {
   const input = document.createElement('input')
   input.type = 'file'
@@ -140,10 +126,6 @@ function pickDocx() {
   input.click()
 }
 
-/**
- * An empty document takes the imported content; any other gets it in a new
- * tab, so nothing already written changes. The importer reports the outcome.
- */
 async function importFile(file: File) {
   const editor = props.editor
   if (!editor || !props.editable) return

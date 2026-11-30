@@ -32,7 +32,6 @@ type InboxTabsStore = {
 
 const state = vi.hoisted(() => ({
   route: fromPartial<{ query: Record<string, string> }>({ query: {} }),
-  // The route changes the tabs hold for, and how each went.
   guards: new Array<RouteGuard>(),
   slides: new Array<string>(),
   store: fromPartial<InboxTabsStore>({}),
@@ -48,9 +47,7 @@ vi.mock('@/platform/page-slide', () => ({
 vi.mock('@/apps/mail/stores/user', () => ({ userStore: () => state.store }))
 const saved = vi.hoisted(() => fromPartial<unknown[]>([]))
 const toasts = vi.hoisted(() => fromPartial<string[]>([]))
-// Saves resolve at once, unless a test holds them to see what happens while they are pending.
 const held = vi.hoisted(() => ({ on: false, release: fromPartial<(() => void)[]>([]) }))
-// What the server answers a clearing with: what it changed, by account.
 const answers = vi.hoisted(() => new Map<unknown, unknown>())
 const routes = vi.hoisted(() => ({
   updatePreferences: { name: 'updatePreferences' },
@@ -85,7 +82,6 @@ vi.mock('@/apps/mail/utils', () => ({
     toasts.push(typeof message === 'string' ? message : message(result))
   },
 }))
-// Mail's one undo slot, as the toast's Undo and Cmd/Ctrl+Z both reach it.
 const undoSlot = vi.hoisted(() => ({ action: fromPartial<(() => unknown) | undefined>(undefined) }))
 const screen = vi.hoisted(() => ({ isMobile: { value: false } }))
 vi.mock('@/apps/mail/utils/composables', () => ({
@@ -138,8 +134,6 @@ describe('the Inbox tabs', () => {
         ],
       },
       unifiedTabCounts: { data: [{ category: 'updates', unread_threads: 90 }] },
-      // A thread can hold mail of more than one category, so the Inbox's own count is not the sum of
-      // its tabs'.
       mailboxIds: { inbox: 'i1' },
       mailboxes: {
         data: [
@@ -164,7 +158,6 @@ describe('the Inbox tabs', () => {
       ['Updates', 79],
       ['Forums', 0],
       ['Promotions', 2],
-      // The whole Inbox, as the sidebar counts it.
       ['All mail', 88],
     ])
   })
@@ -208,7 +201,6 @@ describe('the Inbox tabs', () => {
     screen.isMobile.value = true
     state.guards.at(-1)?.(inbox('promotions'), inbox())
     state.guards.at(-1)?.(inbox('primary'), inbox('promotions'))
-    // Another of Primary's own lists is not a page of its own.
     state.guards.at(-1)?.({ ...inbox(), query: { isRead: 'false' } }, inbox())
     screen.isMobile.value = false
     state.guards.at(-1)?.(inbox('updates'), inbox('primary'))
@@ -269,12 +261,10 @@ describe('the Inbox tabs', () => {
     tabsFor('account')
     await nextTick()
 
-    // Back to the Inbox later, by a link that names no tab (the sidebar's, say).
     state.route.query = {}
     expect(tabsFor('account').active.value).toBe('all')
     expect(tabsFor('unified').active.value).toBe('all')
 
-    // A link that names a tab still opens it, and is the one remembered next.
     state.route.query = { category: 'updates' }
     tabsFor('account')
     await nextTick()
@@ -291,7 +281,6 @@ describe('the Inbox tabs', () => {
     state.route.query = {}
     expect(tabsFor('account').active.value).toBe('primary')
 
-    // Nor does a link to a tab that isn't there open an empty list.
     state.route.query = { category: 'social' }
     expect(tabsFor('account').active.value).toBe('primary')
   })
@@ -312,7 +301,6 @@ describe('the Inbox tabs', () => {
     state.store.userResource.data.split_inbox = 0
     expect(rows.value.map((row) => row.label)).toEqual(['Categories'])
 
-    // Nothing to choose where the site doesn't sort mail into categories.
     state.store.userResource.data.email_classification = false
     expect(rows.value).toEqual([])
   })
@@ -328,7 +316,6 @@ describe('the Inbox tabs', () => {
       ['All mail', true],
     ])
 
-    // Not held on like the last category: without it the categories are still there.
     expect(options.at(-1)?.disabled).toBe(false)
     options.at(-1)?.onClick(false)
     await nextTick()
@@ -339,7 +326,6 @@ describe('the Inbox tabs', () => {
     expect(tabsFor(false).tabs.value).toEqual([])
     expect(tabsFor(false).active.value).toBeUndefined()
 
-    // Nor is there an All mail tab, alone over the list it already is.
     state.store.inboxTabs = []
     state.route.query = { category: 'all' }
     expect(tabsFor('account').tabs.value).toEqual([])
@@ -354,7 +340,6 @@ describe('the Inbox tabs', () => {
     expect(routeFor('all')).toEqual({ ...INBOX, query: { category: 'all' } })
     expect(routeFor('primary')).toEqual({ ...INBOX, query: { category: 'primary' } })
 
-    // So Primary opens from another tab, whichever was last.
     state.route.query = { category: 'updates' }
     await nextTick()
     state.route.query = { category: 'primary' }
@@ -448,7 +433,6 @@ describe('the Inbox tabs', () => {
       category: 'updates',
       filter_by: undefined,
     })
-    // Undo touches exactly what was cleared, and puts it back in every folder it was in.
     expect(saved).toContainEqual({ account: 'ih', ids: ['a', 'b'], seen: false })
     expect(saved).toContainEqual({ account: 'ih', mails: [before] })
   })

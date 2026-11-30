@@ -10,7 +10,7 @@ from suite.mail.http.preferences import update_preferences
 class TestAllMailTab(IntegrationTestCase):
     def setUp(self):
         frappe.set_user("Administrator")
-        get_user_info()  # Makes the user's settings when they have none yet.
+        get_user_info()
         name = frappe.db.get_value("User Settings", {"user": "Administrator"}, "name")
         before = frappe.db.get_value("User Settings", name, ["all_mail_tab", "inbox_tabs"], as_dict=True)
         self.addCleanup(frappe.db.set_value, "User Settings", name, before)

@@ -5,7 +5,6 @@ import { translate as __ } from '@/platform/translation'
 
 type BodyModule = { default: Component }
 
-/** Wraps a Calendar tab body in the Calendar injections, loaded with the body. */
 function scoped(load: () => Promise<BodyModule>) {
   return async (): Promise<Component> => {
     const [{ default: Body }, { default: Scope }] = await Promise.all([
@@ -30,19 +29,23 @@ export const calendarSettings = {
       icon: 'lucide-calendar-days',
       body: scoped(() => import('@/apps/calendar/components/Settings/CalendarsSettings.vue')),
       sections: [
-        { id: 'your-calendars', label: () => __('Your calendars') },
-        {
-          id: 'invite-addresses',
-          label: () => __('Invite addresses'),
-          description: () => __('The addresses you organize and attend events as.'),
-        },
+        { id: 'my-calendars', label: () => __('My calendars') },
+        { id: 'shared-calendars', label: () => __('Shared calendars') },
       ],
+    },
+    {
+      id: 'calendar.invite-addresses',
+      label: () => __('Invite addresses'),
+      icon: 'lucide-at-sign',
+      description: () => __('The addresses you organize and attend events as.'),
+      body: scoped(
+        () => import('@/apps/calendar/components/Settings/ParticipantIdentitySettings.vue'),
+      ),
     },
     {
       id: 'calendar.advanced',
       label: () => __('Advanced'),
       icon: 'lucide-wrench',
-      // Files and mail apps are set up from a computer, not a phone.
       onPhone: false,
       body: scoped(() => import('@/apps/calendar/components/Settings/AdvancedSettings.vue')),
       sections: [

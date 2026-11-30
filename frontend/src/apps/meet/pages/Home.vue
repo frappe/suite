@@ -54,7 +54,6 @@
           </TextInput>
         </form>
       </template>
-      <!-- In the actions row like Schedule meet's; Enter in the field still submits the form. -->
       <template #actions>
         <div class="flex justify-end">
           <Button

@@ -12,11 +12,6 @@ import {
 } from '@/apps/mail/utils/reminderPrompt'
 import { translate as __ } from '@/platform/translation'
 
-/**
- * A reminder if nobody replies, for the conversation open in a thread (see suite/mail/reminders.py).
- * It follows the latest mail you sent in it, and is offered while that is the conversation's last
- * word: once someone has answered, there is nothing to chase.
- */
 export const useReplyReminder = (
   account: () => string,
   threadId: () => string | undefined,
@@ -37,7 +32,6 @@ export const useReplyReminder = (
   const remindAt = computed(() => reminder.data?.remind_at ?? undefined)
   const remindable = computed(() => lastIsYours.value && !remindAt.value)
 
-  // Refused, it throws, for the caller to say why.
   const remind = async (at: string) => {
     const setFor = await setReplyReminder(
       account(),
@@ -47,7 +41,6 @@ export const useReplyReminder = (
     toast.success(reminderSetMessage(setFor))
   }
 
-  // Said once it lands: the strip stays until the reminder is read again.
   const cancel = () =>
     raiseOptimisticToast(
       client.mutation(api.mail.messages.cancelReplyReminder, {

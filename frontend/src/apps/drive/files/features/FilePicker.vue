@@ -54,7 +54,6 @@ import { translate as __ } from '@/platform/translation'
 import { nodeIcon, nodeIconTint, useNodeTypeLabel } from '../internal/icons'
 import DriveBrowser from './DriveBrowser.vue'
 
-/** Picks one file or document from the caller's Drive. Folders open; anything else is picked. */
 defineProps<{ title?: string; action?: string }>()
 const typeLabel = useNodeTypeLabel()
 const open = defineModel<boolean>('open', { required: true })

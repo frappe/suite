@@ -5,8 +5,6 @@ frappe.listview_settings['Screened Email Address'] = {
 	onload(listview) {
 		if (!frappe.user.has_role('System Manager')) return
 
-		// Changing global rules (rows without an account) deliberately rebuilds nothing, so an admin
-		// batches their changes and then pushes them to every account's sieve script from here.
 		listview.page.add_inner_button(__('Rebuild Automation Sieves'), () => {
 			frappe.confirm(
 				__(

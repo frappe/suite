@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { keepImages, previewImage, releaseImages } from './imageCache'
 
-/** The addresses the cache starts loading while `run` runs. */
 function loadedDuring(run: () => void): string[] {
   const create = vi.spyOn(document, 'createElement')
   run()

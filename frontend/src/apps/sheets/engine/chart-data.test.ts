@@ -21,7 +21,6 @@ const cfg = (over = {}) => ({
 })
 
 describe('buildOption — aggregation', () => {
-  // Repeated X values so grouping is observable: Apple 10+20, Banana 5+15.
   const REPEATED = [
     ['Fruit', 'Qty'],
     ['Apple', 10],
@@ -57,8 +56,6 @@ describe('buildOption — aggregation', () => {
   })
 })
 
-// Charts read the cells' display strings. IronCalc shows a typed $1.50 or
-// 1,000 formatted, and Number() made those NaN, so the bars vanished.
 describe('buildOption — formatted numbers', () => {
   it('plots and sums numbers shown as $1.50, 1,000 or 50%', () => {
     const rows = [
@@ -73,8 +70,6 @@ describe('buildOption — formatted numbers', () => {
   })
 })
 
-// A scatter point sits at (x, y) from one row. With Y alone on a value X axis,
-// ECharts had no X to read and drew Y against Y (ISSUES #76).
 describe('buildOption — scatter', () => {
   const scatter = (rows, over = {}) => buildOption(cfg({ chartType: 'scatter', ...over }), rows)
 
@@ -128,8 +123,6 @@ describe('buildOption — scatter', () => {
     ])
   })
 
-  // A date shows as `12/9/2025`; its number format turns it back into the
-  // day serial, so dates plot in date order and the axis reads as dates.
   it('plots dates in the X column by their day serial', () => {
     const rows = [
       ['Day', 'Units'],
@@ -218,9 +211,6 @@ describe('buildOption — scatter', () => {
 })
 
 describe('buildOption — rendering', () => {
-  // ECharts is imported at the top of the file, while the file loads: a cold
-  // import inside the test counted against its 5 s timeout and could run past
-  // it under a full run's load (ISSUES #82).
   it('renders every chart kind without an ECharts console notice', () => {
     use([BarChart, LineChart, PieChart, ScatterChart, GridComponent, LegendComponent])
     use([TitleComponent, TooltipComponent, SVGRenderer])

@@ -72,7 +72,6 @@ def _append(parent: pycrdt.XmlFragment | pycrdt.XmlElement, source: ET.Element) 
 
 
 def _text(parent: pycrdt.XmlFragment | pycrdt.XmlElement, value: str, marks: dict) -> None:
-    # Formatting whitespace between HTML blocks is not editor content.
     if not value.strip():
         return
     value = (

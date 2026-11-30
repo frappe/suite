@@ -22,7 +22,6 @@ const composerExtensions = () => [
   Mention,
 ]
 
-// What the send path keys on: an image with a `data-cid` goes out as an inline attachment.
 const imageCid = (html: string) => {
   const host = document.createElement('div')
   host.innerHTML = html
@@ -82,7 +81,6 @@ describe('mailEditorKit', () => {
     const url = 'https://drive.google.com/file/d/1AbC/view?usp=sharing'
     const editor = new Editor({ element: document.createElement('div'), extensions: extensions() })
     try {
-      // jsdom has no clipboard, so the paste carries a stand-in holding just the copied text.
       const paste = new Event('paste', { bubbles: true, cancelable: true })
       Object.defineProperty(paste, 'clipboardData', {
         value: { getData: (type: string) => (type === 'text/plain' ? url : '') },

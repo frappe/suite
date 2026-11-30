@@ -11,7 +11,6 @@ import { APPLIED_UPDATE, REMOTE } from './origins'
 import type { Answer, Held } from './types'
 import type { SuspectReport } from './verdict'
 
-/** What taking the server's rows reads and changes on the room. */
 export interface PullerRoom extends AccessRoom {
   readonly doc: yjs.Doc
   readonly device: Device | null
@@ -38,10 +37,8 @@ export interface PullerRoom extends AccessRoom {
   onUnreachable(): void
 }
 
-// Rows heard ahead of a missing one wait for it, up to this many
 const WAITING_MAX = 256
 
-// Takes the server's rows into the room's doc, pulled or heard over the socket, strictly in rev order
 export class Puller {
   private pulling: Promise<void> | null = null
   private readonly waitingRows = new Map<number, Row>()
@@ -63,7 +60,6 @@ export class Puller {
     return this.pulling
   }
 
-  // A row from the realtime service; one written by a newer editor is pulled, so the schema gate sees it
   heardRows = (rows: Row[], schema = 0) => {
     const room = this.room
     const following = !room.needsRebuild && !room.suspect.isJudging && !room.newerSchema
@@ -75,7 +71,6 @@ export class Puller {
     }
 
     for (const row of rows) {
-      // A row dropped past the cap comes back with the hole pull
       if (row.rev > room.appliedThrough && this.waitingRows.size < WAITING_MAX) {
         this.waitingRows.set(row.rev, row)
       }
@@ -88,7 +83,6 @@ export class Puller {
   }
 
   private updateParts(rows: Row[], opening?: Opening) {
-    // An empty row is a quarantined rev: it holds its place in the order and applies nothing
     const rowParts = rows.flatMap((row) => (row.bytes.length ? [row.bytes] : []))
     if (!opening?.checkpoint) {
       return rowParts
@@ -124,7 +118,6 @@ export class Puller {
     }
   }
 
-  // Rows are applied strictly in rev order; rows heard past a hole wait for it
   applyRows(rows: Row[], opening?: Opening) {
     const room = this.room
     const contiguousRows = this.takeRun(rows)
@@ -134,7 +127,6 @@ export class Puller {
     try {
       bytes = this.applyParts(this.updateParts(contiguousRows, opening))
     } catch {
-      // Yjs keeps what it applied, so this copy follows nothing more until the server judges the rows
       const suspectRev = contiguousRows.at(-1)?.rev ?? room.appliedThrough
       return room.suspect.mark(suspectRev)
     }
@@ -191,7 +183,6 @@ export class Puller {
     this.applyRows(rows)
   }
 
-  // The rows that continue from appliedThrough without a gap, taken out of `waitingRows`
   private takeRun(rows: Row[]): Row[] {
     const byRev = new Map(this.waitingRows)
     for (const row of rows) {

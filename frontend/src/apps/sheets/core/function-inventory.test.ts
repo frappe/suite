@@ -9,13 +9,6 @@ import { createWorkbook } from './workbook'
 const require = createRequire(import.meta.url)
 initSync({ module: fs.readFileSync(require.resolve('@ironcalc/wasm/wasm_bg.wasm')) })
 
-// A migrated cell keeps its formula and IronCalc evaluates it, so a function
-// IronCalc does not know shows #NAME? (utils/legacy-sheet.ts reports those
-// cells). This file is the inventory of that gap, checked against the pinned
-// IronCalc on every run.
-
-// Every function develop's own engine evaluated: `getFunctionNames()` of the
-// removed engine/formula.js.
 const DEVELOP_FUNCTIONS = `
   ABS ACOS ADDRESS AND ASIN ATAN ATAN2 AVEDEV AVERAGE AVERAGEIF AVERAGEIFS CEILING CHAR CHOOSE
   CLEAN CODE COLUMN COLUMNS COMBIN CONCAT CONCATENATE CORREL COS COSH COUNT COUNTA COUNTBLANK
@@ -33,15 +26,10 @@ const DEVELOP_FUNCTIONS = `
   .trim()
   .split(/\s+/)
 
-// Google Sheets functions develop did not have either. A sheet imported from
-// Google can still name them.
 const GOOGLE_FUNCTIONS = ['ARRAYFORMULA', 'FLATTEN', 'IMPORTRANGE', 'LET', 'QUERY']
 
-// Drawn by the grid, never evaluated by IronCalc (function-catalog.test.js).
 const EDITOR_FUNCTIONS = ['SPARKLINE']
 
-// The gap: what IronCalc 0.9.0 does not know. When an upgrade adds one, the
-// first test fails; take the name out of this list.
 const MISSING_FROM_IRONCALC = [
   'ARRAYFORMULA',
   'FLATTEN',
@@ -52,10 +40,6 @@ const MISSING_FROM_IRONCALC = [
   'SPLIT',
 ]
 
-// One formula per Google-style function, over A1:A3 = 3, 1, 2, B1:B3 = x, y, z
-// and C1:C3 = TRUE, FALSE, TRUE. `ironcalc` is the cell and the two cells below
-// it, where a dynamic array spills. `develop` is what develop's engine answered,
-// kept for the record.
 const SAMPLES = [
   { formula: '=REGEXMATCH("abc123","\\d+")', develop: 'TRUE', ironcalc: '#NAME?' },
   { formula: '=REGEXEXTRACT("abc123","\\d+")', develop: '123', ironcalc: '123' },

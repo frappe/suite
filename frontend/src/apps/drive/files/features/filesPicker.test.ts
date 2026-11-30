@@ -13,7 +13,6 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/TabButtons')),
 }))
 
-// My files holds Invoice.pdf, a Notes document and the Projects folder, which holds Plan.xlsx.
 vi.hoisted(() => {
   const node = (name: string, title: string, kind: string, parent: string | null, size = 0) => ({
     name,

@@ -3,7 +3,6 @@ import { reactive } from 'vue'
 
 import { useGoToShortcuts } from './goToShortcuts'
 
-// The store as the layout sees it: one object whose account changes while the layout stays mounted.
 interface StoreHolder {
   current: unknown
 }

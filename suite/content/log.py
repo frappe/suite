@@ -80,7 +80,6 @@ def chain_next(previous: bytes, rev: int, payload_sha: bytes) -> bytes:
     return hashlib.sha256(previous + struct.pack(">Q", rev) + payload_sha).digest()
 
 
-# The control row fields `find` answers
 LOG_FIELDS = (
     "id",
     "lineage",
@@ -161,7 +160,7 @@ def delete_in_batches(app: str, kind: str, doc_id: str) -> None:
 
     while True:
         deleted = changed_rows(batch)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         if deleted < PURGE_BATCH:
             break
 
@@ -177,4 +176,4 @@ def delete_purged(app: str, doc_id: str) -> None:
         delete_in_batches(app, kind, doc_id)
 
     frappe.qb.from_(doc).delete().where(doc.id == doc_id).where(doc.mode == "purged").run()
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()

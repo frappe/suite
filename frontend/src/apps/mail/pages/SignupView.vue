@@ -212,19 +212,16 @@ watch(
           router.replace({ query: { step: '3' } })
           break
         }
-      // fallthrough
       case '3':
         if (!user.email) {
           router.replace({ query: { step: '2' } })
           break
         }
-      // fallthrough
       case '2':
         if (!usernameVerified.value) {
           router.replace({ query: { step: '1' } })
           break
         }
-      // fallthrough
       case '1':
         if (!user.first_name) {
           router.replace({ query: {} })

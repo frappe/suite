@@ -32,7 +32,6 @@ from suite.tests.utils import ensure_user
 OWNER = "sheets-collab-owner@example.com"
 READER = "sheets-collab-reader@example.com"
 SHEETS_ROW = {"parent": "Suite Collab Settings", "parentfield": "apps", "app": sheets_content.APP}
-# The job an import queues, by the path the queue names it by
 CONVERT_ONE = "suite.content.jobs.convert_one"
 
 
@@ -173,7 +172,6 @@ class TestConvertDocument(IntegrationTestCase):
         super().setUp()
         require_converter(self)
         in_job(self)
-        # Always on, so a site that predates it is switched on here and stays on
         if log.mode(sheets_content.APP) != "on":
             sheets_content.turn_on()
             frappe.db.commit()
@@ -187,7 +185,6 @@ class TestConvertDocument(IntegrationTestCase):
         node = drive.create_document(parent, f"Old {uuid.uuid4().hex[:8]}", content_doctype="Sheet")
         frappe.db.commit()
         self.addCleanup(self.delete_log, node)
-        # Made while collab is on, so it starts with a log; without it, it is as an old sheet is
         self.delete_log(node)
         docname = frappe.db.get_value("Drive Node", node, "content_docname")
         frappe.db.set_value("Sheet", docname, "sheets_data", encode_sheets_data(sheets_data))
@@ -316,7 +313,6 @@ class TestConvertDocument(IntegrationTestCase):
         self.assertNotEqual(conversion.read_fingerprint(node), before)
 
     def test_reads_the_lowest_named_row_of_a_node_with_two_rows(self):
-        # app_row.body_row writes the body to the same row, by the same order
         node = self.old_sheet(CURRENT_BODY)
         docname = frappe.db.get_value("Drive Node", node, "content_docname")
         twin = frappe.get_doc(
@@ -390,7 +386,6 @@ class TestConvertDocument(IntegrationTestCase):
         self.assertEqual(cells, {"A1": "Name", "B1": "Amount", "A2": "Rent", "B2": "1200"})
 
     def test_the_job_converts_an_import_its_importer_cannot_edit(self):
-        # A worker runs a job as the user who queued it: one who uploaded through a share link has no Edit
         node, queued = self.imported("book.xlsx", xlsx_bytes())
         stranger = "sheets-collab-stranger@example.com"
         ensure_user(stranger)

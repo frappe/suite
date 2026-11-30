@@ -8,7 +8,6 @@ import type { ComposeMailData, Mail, Thread } from '@/apps/mail/types'
 import { composeName } from '@/apps/mail/utils/composeName'
 import { translationPlugin } from '@/platform/translation'
 
-// A Drafts row on a phone, tapped. The compose page is where the tap lands, by what it was handed.
 const composed = vi.hoisted(() => ({ drafts: new Array<ComposeMailData | undefined>() }))
 vi.mock('@/apps/mail/composables/composeHandoff', () => ({
   openComposePage: (_router: unknown, _account: string, draft?: ComposeMailData) =>
@@ -78,7 +77,6 @@ afterEach(() => {
   composed.drafts = []
 })
 
-/** The row in Drafts, tapped. Where the tap went: the compose page's draft, or the route. */
 const tap = async (mail: Thread, props: Record<string, unknown> = {}) => {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -97,8 +95,6 @@ const tap = async (mail: Thread, props: Record<string, unknown> = {}) => {
   app.provide('$user', { data: { show_reading_pane: true } })
   app.mount(el)
   mounted.push(app)
-  // A tap a moment after the row is up, as a finger's is: Vue drops a click stamped no later than the
-  // listener it reaches was attached.
   await new Promise((resolve) => setTimeout(resolve, 5))
   el.querySelector<HTMLElement>('.group')!.click()
   await new Promise((resolve) => setTimeout(resolve))
@@ -114,7 +110,6 @@ describe('a Drafts row on a phone', () => {
     expect(drafts[0]?.id).toBe('d1')
     expect(drafts[0]?.html_body).toContain('Running late')
     expect(drafts[0]?.to?.map((r) => r.email)).toEqual(['dana@example.com'])
-    // A new message, not a reply: alone in its thread, it answers nothing.
     expect(composeName(drafts[0])).toBe('New message')
   })
 

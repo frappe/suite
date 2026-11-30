@@ -35,7 +35,6 @@ export default defineConfig({
 		navigationTimeout: 30_000,
 	},
 	projects: [
-		// The destructive journey requires a disposable site and explicit opt-in.
 		{
 			name: "chromium",
 			use: { ...devices["Desktop Chrome"] },

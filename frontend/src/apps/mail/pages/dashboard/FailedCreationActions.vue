@@ -1,6 +1,4 @@
 <template>
-  <!-- An account an Admin created directly that did not finish. Nobody was invited, so only
-       Retry or Remove can settle it. -->
   <div class="flex gap-2">
     <Button
       :label="__('Retry')"

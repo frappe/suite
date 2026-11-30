@@ -57,13 +57,10 @@ const emit = defineEmits<{ saved: [] }>()
 const userSettings = useQuery(api.mail.settings.credentials)
 
 const username = ref('')
-// Password fields come back masked from the API, so we never prefill this. It stays blank and is
-// only sent on save when the user actually types a new value (see makeParams below).
 const appPassword = ref('')
 const backupEmail = ref('')
 const hasPassword = ref(false)
 
-// Sync the local inputs from the doc once it loads (and after a reload).
 watch(
   () => userSettings.data,
   (doc) => {

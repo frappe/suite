@@ -5,7 +5,6 @@ export interface ConversionStatus {
   reason?: string
 }
 
-// Why every old deck waits, as the server names it to System Managers
 const WAIT_REASONS = new Map<string, () => string>(
   Object.entries({
     node: () => translate('the server has no Node 22.13 or newer'),
@@ -13,7 +12,6 @@ const WAIT_REASONS = new Map<string, () => string>(
   }),
 )
 
-// Why the converter refused a presentation; the server sends `code` or `code: detail`
 const REFUSAL_REASONS = new Map<string, () => string>(
   Object.entries({
     check: () => translate("the upgraded version didn't match the original"),
@@ -26,7 +24,6 @@ const REFUSAL_REASONS = new Map<string, () => string>(
   }),
 )
 
-/** Why the converter refused, in words, or null for a reason it doesn't name. `code` or `code: detail` */
 export function refusalReason(reason: string | null | undefined): string | null {
   const [code] = (reason ?? '').split(':')
   const explain = REFUSAL_REASONS.get(code)
@@ -48,7 +45,6 @@ function waitReason(reason: string) {
   return reason
 }
 
-// What a deck with no log yet tells its reader, as Writer's documents do. `reason` only reaches System Managers
 export function conversionNotice({ state, reason }: ConversionStatus) {
   if (state === 'refused') {
     const refused = translate("This presentation couldn't be upgraded, so it stays read-only.")

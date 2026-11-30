@@ -79,8 +79,6 @@ def _file_stream(row: frappe._dict, blobs: dict[str, frappe._dict]) -> IO[bytes]
 
 
 def _write(archive: zipfile.ZipFile, path: str, stream: IO[bytes], written: int) -> int:
-    # Zip64 from the start: an entry's size is unknown until its stream ends,
-    # and without it an entry over 2 GiB fails when it closes.
     with closing(stream), archive.open(path, "w", force_zip64=True) as destination:
         while block := stream.read(1024 * 1024):
             written += len(block)

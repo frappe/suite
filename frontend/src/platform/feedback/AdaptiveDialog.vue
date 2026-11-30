@@ -1,11 +1,3 @@
-<!--
-  Drop-in Dialog replacement: a dialog on a computer, a sheet from the bottom on a phone, where a
-  card in the middle of the screen is out of the thumb's reach and too narrow for its fields.
-
-  In the sheet the dialog's actions stand one above the other at its foot, the width of the sheet.
-  A dialog that only asks something (a message and its actions, nothing of its own) is an action
-  sheet: its question in the middle, and Cancel last, one of its own if it has one.
--->
 <template>
   <BottomSheet
     v-if="isMobile"
@@ -78,7 +70,6 @@ const slots = useSlots()
 
 const { isMobile } = useScreenSize()
 
-// As Dialog: `open` wins over `modelValue` when both are bound.
 const isOpen = computed(() => (props.open !== undefined ? props.open : !!props.modelValue))
 function setOpen(value: boolean) {
   emit('update:open', value)
@@ -94,11 +85,9 @@ const dialogProps = computed(() => {
   return rest
 })
 
-// An action's click may wait on the server; its button shows so while it does, as Dialog's do.
 const pending = reactive(new Set<string>())
 const shownActions = computed(() =>
   (props.actions ?? []).flatMap((action) => {
-    // A question's own Cancel is the one it ends with, so it is not shown twice
     if (isQuestion.value && action.label === __('Cancel')) return []
 
     const { onClick: _onClick, ...button } = action
@@ -113,7 +102,6 @@ const shownActions = computed(() =>
 )
 async function run(shown: { label: string }) {
   const action = props.actions?.find((each: DialogAction) => (each.label ?? '') === shown.label)
-  // As Dialog: an action with nothing of its own to do closes it.
   if (!action?.onClick) return close()
   pending.add(shown.label)
   try {

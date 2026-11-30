@@ -1,15 +1,3 @@
-// Worker host for the sheets core. Runs IronCalc and the workbook adapter
-// off the main thread, so a long recalculation never blocks input.
-//
-// createWorkerHost() holds the protocol logic and is plain, synchronous
-// code: tests drive it directly with request objects. The wiring at the
-// bottom only runs inside a real Worker; it initialises wasm once and
-// forwards messages to the host.
-//
-// Protocol: docs/sheets-rewrite-spec.md, section 1, "Message protocol".
-// Every request carries a client-assigned reqId and every response echoes
-// it. undo/redo are not here yet: they land with inverse-command undo.
-
 import init, { type ExtendedCellStyle } from '@ironcalc/wasm'
 
 import type { ViewportResult } from './client.js'
@@ -35,7 +23,6 @@ export interface CellRead {
 export interface ErrorBody {
   message: string
   command?: unknown
-  /** The engine is broken (a wasm trap); every later request fails too. */
   fatal?: true
 }
 
@@ -53,8 +40,6 @@ class ProtocolError extends Error {
   }
 }
 
-// Requests come through postMessage, so nothing about their shape is
-// guaranteed. These helpers narrow one field at a time.
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -84,14 +69,10 @@ function optStr(obj: unknown, key: string): string | undefined {
   return v
 }
 
-// Realm-safe: a buffer cloned from another realm (an iframe, a test
-// environment) fails `instanceof Uint8Array` but still has the right tag.
 function isBytes(v: unknown): v is Uint8Array {
   return Object.prototype.toString.call(v) === '[object Uint8Array]'
 }
 
-// A Rust panic inside IronCalc surfaces as a wasm trap (RuntimeError).
-// After one, the engine's memory may be half-updated, so it can't be trusted.
 function isWasmTrap(e: unknown): boolean {
   return typeof WebAssembly !== 'undefined' && e instanceof WebAssembly.RuntimeError
 }
@@ -113,7 +94,6 @@ function errorBody(e: unknown): ErrorBody {
 
 export function createWorkerHost(): WorkerHost {
   let wb: Workbook | null = null
-  // Set by the first wasm trap; from then on every request fails as fatal.
   let broken: string | null = null
 
   function workbook(): Workbook {
@@ -138,8 +118,6 @@ export function createWorkerHost(): WorkerHost {
     return { version: wb.getVersion(), sheets: wb.getSheets() }
   }
 
-  // Replaces the workbook with `bytes` (undo of a row/column delete). The
-  // version keeps counting up, so the client sees a change.
   function onRestore(p: unknown) {
     const bytes = field(p, 'bytes')
     if (!isBytes(bytes)) throw new ProtocolError('"bytes" must be a Uint8Array')
@@ -148,9 +126,6 @@ export function createWorkerHost(): WorkerHost {
     return { version: wb.getVersion(), sheets: wb.getSheets() }
   }
 
-  // Each command succeeds or fails on its own; one bad command does not
-  // stop the rest of the batch. A failed command leaves the workbook as
-  // it was (workbook.apply restores multi-call commands on error).
   function onApply(p: unknown) {
     const w = workbook()
     const commands = field(p, 'commands')
@@ -161,19 +136,15 @@ export function createWorkerHost(): WorkerHost {
       try {
         w.apply(cmd)
       } catch (e) {
-        // A trap is not this command's failure: the whole engine is gone.
         if (isWasmTrap(e)) throw e
         result.ok = false
         result.error = errorBody(e).message
       }
       return result
     })
-    // The sheet list rides along, so tabs follow adds, renames and moves.
     return { version: w.getVersion(), results, sheets: w.getSheets() }
   }
 
-  // One message per screen instead of one per cell: IronCalc has no batch
-  // range read, so the per-cell loop runs here, next to the engine.
   function onReadViewport(p: unknown) {
     const w = workbook()
     const sheet = str(p, 'sheet')
@@ -214,7 +185,6 @@ export function createWorkerHost(): WorkerHost {
     return result
   }
 
-  // Scattered reads for cold paths (editor open, Cmd+Arrow, autofit).
   function onReadCells(p: unknown) {
     const w = workbook()
     const sheet = str(p, 'sheet')
@@ -239,7 +209,6 @@ export function createWorkerHost(): WorkerHost {
     }
   }
 
-  // Every cell of a sheet whose input contains the query (Find & Replace).
   function onFindCells(p: unknown) {
     return { cells: workbook().findInputs(str(p, 'sheet'), str(p, 'query'), MAX_FIND_RESULTS) }
   }
@@ -268,8 +237,6 @@ export function createWorkerHost(): WorkerHost {
 
   function handle(request: unknown): WorkerResponse {
     const reqId = field(request, 'reqId')
-    // Without a numeric reqId the client cannot match a reply, so -1
-    // marks a response nobody is waiting for.
     const id = typeof reqId === 'number' ? reqId : -1
     try {
       if (id === -1) throw new ProtocolError('"reqId" must be a number')
@@ -308,23 +275,18 @@ export function createWorkerHost(): WorkerHost {
   return { handle }
 }
 
-// Worker entry. Skipped under tests and on the main thread, where
-// WorkerGlobalScope does not exist.
 if (
   typeof DedicatedWorkerGlobalScope !== 'undefined' &&
   self instanceof DedicatedWorkerGlobalScope
 ) {
   const scope = self
   const host = createWorkerHost()
-  // Messages that arrive while wasm loads wait on this promise, so they
-  // are still handled in the order they were sent.
   const ready = init()
 
   scope.onmessage = (event: MessageEvent<unknown>) => {
     void ready.then(
       () => {
         const response = host.handle(event.data)
-        // Transfer the snapshot buffer instead of copying it.
         const bytes = 'result' in response ? field(response.result, 'bytes') : undefined
         scope.postMessage(
           response,

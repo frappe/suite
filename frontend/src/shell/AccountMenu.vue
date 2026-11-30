@@ -35,7 +35,6 @@ import { useAccountMenu } from '@/shell/accountMenu'
 
 const props = withDefaults(
   defineProps<{
-    /** The areas listed as rows in this menu, already filtered by capability. */
     areas: readonly AccountArea[]
     rail?: boolean
   }>(),

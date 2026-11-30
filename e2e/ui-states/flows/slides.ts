@@ -50,15 +50,6 @@ type Event =
 	| { type: "TYPE_HELD" }
 	| { type: "PHONE" };
 
-/**
- * A presentation opened at /d/:node. The host (`DocumentHost.vue`) chooses
- * between its header skeleton, a failure, a refusal and the surface; the
- * surface (`SlidesSurface.vue`) then chooses between unreadable, its own
- * skeleton, a load error, the phone viewer and the editor. The editor saves
- * through the deck's collaboration room (`useConvertedRoom.ts`), so a second
- * tab edits alongside the first. The slideshow is the `slides-slideshow` route
- * at /d/:node/present.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "slides",
 	initial: "editor",
@@ -255,15 +246,10 @@ const PROBE_STATES = new Set(["hostOpening", "hostFailed", "deckOpening", "deckF
 const OTHER_STATES = new Set(["viewOnly"]);
 const LEO = demoUser("leo");
 
-/** The slide's top-left heading, in the 1440 × 900 viewport. */
 const HEADING = { x: 500, y: 349 };
-/** Inside the card on the first slide, clear of its text. */
 const CARD = { x: 1062, y: 630 };
-/** Empty slide background between the cards. */
 const BLANK = { x: 1000, y: 520 };
-/** The second slide in the slide list. */
 const SECOND_THUMBNAIL = { x: 110, y: 268 };
-/** Where an uploaded image lands: the middle of the slide. */
 const IMAGE = { x: 688, y: 474 };
 
 function deckPath(scene: BaseScene): string {
@@ -282,7 +268,6 @@ async function rightClick(page: Page, at: { x: number; y: number }): Promise<voi
 	await page.mouse.click(at.x, at.y, { button: "right" });
 }
 
-/** The slideshow ignores keys until its first slide has mounted; press again until `arrived` holds. */
 async function pressUntil(page: Page, key: string, arrived: () => Promise<void>): Promise<void> {
 	await expect(async () => {
 		await page.keyboard.press(key);
@@ -455,7 +440,6 @@ export const slides = defineFlow<Event, BaseScene>({
 			);
 		},
 		async EXIT(scene) {
-			// Escape is ignored while the show is fullscreen, as it always is here; Back is the way out.
 			await scene.page.getByRole("button", { name: "Back" }).click();
 			await expect(scene.page).not.toHaveURL(/\/present/);
 			await expect(scene.page.getByText("5 of 5", { exact: true })).toBeVisible();

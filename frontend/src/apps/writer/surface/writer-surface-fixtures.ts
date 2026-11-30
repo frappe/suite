@@ -13,14 +13,11 @@ import { downloaded, realEditors, realtime, rooms, signedIn, stored } from './wr
 
 export type Versions = DocumentSession['versions']
 
-/** Who took a fixture's versions, as Drive names them. */
 export const ANA = { id: 'ana@example.com', full_name: 'Ana Silva', user_image: null }
 export type Comments = DocumentSession['comments']
 
-// The editor element's tiptap editor, as tiptap hangs it on the element
 export type EditorElement = HTMLElement & { editor: TiptapEditor }
 
-// jsdom lays nothing out, so has nothing to scroll
 Element.prototype.scrollIntoView = () => {}
 
 const { default: WriterSurface } = await import('./WriterSurface.vue')
@@ -41,7 +38,6 @@ function surfaceSession(
     state,
     access,
     canShare: computed(() => state.value === 'Active' && access.value.role >= 50),
-    // What the server answers: Drive's own test holds the session to the same rule
     panels: computed<DocumentSession['panels']['value']>(() => [
       ...(signedIn.isOn || access.value.role >= 20 ? ['comments' as const] : []),
       ...(signedIn.isOn || access.value.role >= 40 ? ['versions' as const] : []),
@@ -98,7 +94,6 @@ export function buttonLabelled(root: Element, label: string) {
   )
 }
 
-// The row in the versions list whose text starts with `label`
 export function versionRow(root: Element, label: string) {
   const rows = [...root.querySelectorAll<HTMLElement>('aside button')]
   return rows.find((button) => button.textContent?.trim().startsWith(label))!
@@ -168,14 +163,12 @@ export const oneVersion = fromPartial<Versions>({
 
 export const STOPPED = 'Saving stopped in this tab. Reload to keep editing.'
 
-// A live room whose saving failed for good, which the page shows as the stop strip
 export function stoppedRoom() {
   const room = liveRoom()
   room.status = { ...room.status, saveState: 'failed', unsentCount: 1 }
   return room
 }
 
-// Each shown strip's message, without its buttons
 export function stripTexts(root: Element) {
   const strips = [...root.querySelectorAll('[role="status"]')]
   return strips.map((strip) => strip.querySelector('p')?.textContent?.trim() ?? '')
@@ -183,7 +176,6 @@ export function stripTexts(root: Element) {
 
 const RECOVERY_READ_MS = 50
 
-// Lets the recovery strip finish reading the device's copies
 export async function settled() {
   await new Promise((resolve) => setTimeout(resolve, RECOVERY_READ_MS))
   await nextTick()

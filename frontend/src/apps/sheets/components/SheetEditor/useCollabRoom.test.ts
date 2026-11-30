@@ -16,7 +16,6 @@ vi.mock('@/platform/session', () => ({
   useSession: () => ({ user: { value: { id: 'me@x' } } }),
 }))
 
-// Real IronCalc workbooks, several round trips each.
 const TIMEOUT = 30_000
 
 const session = fromPartial<CollabSession>({ nodeId: 'n1' })
@@ -48,7 +47,6 @@ function editor(server: ReturnType<typeof fakeServer>, extra = {}) {
   return { collab, onRemote, onReopen }
 }
 
-// What the server's copy of the sheet holds, as the inputs of every cell.
 const sent = (server: ReturnType<typeof fakeServer>, i = 0) =>
   [...roots(server.rooms[i]!.doc).inputs.values()].sort()
 
@@ -92,7 +90,6 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
 
   it("keeps this tab's selection on its cells when another tab inserts rows above", async () => {
     const server = await seeded()
-    // A1 holds the seed's text, so its row and column have ids.
     let selection = { sheet: 'Sheet1', r0: 0, c0: 0, r1: 0, c1: 0 }
     const a = editor(server, { getSelection: () => selection })
     const b = editor(server)
@@ -154,7 +151,7 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 4, col: 3, input: 'closing' }))
     await collab.close()
     expect(sent(server)).toContain('closing')
-    collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 5, col: 3, input: 'gone' })) // no throw
+    collab.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 5, col: 3, input: 'gone' }))
   })
 
   it('closes a room that finishes opening after the editor has gone', async () => {
@@ -163,7 +160,6 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     const client = await newClient()
     const opened = collab.open(client)
     await collab.close()
-    // The editor stops the engine as soon as close() resolves: the late room is already closed.
     expect(server.rooms[0]!.close).toHaveBeenCalledTimes(1)
     client.terminate()
     expect(await opened).toBe('disabled')
@@ -225,7 +221,7 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     expect(collab.editingState.value).toBe('closed')
     expect(collab.banner.value?.text).toBe('You can no longer edit this spreadsheet.')
     room.setStatus({ blockReason: null })
-    expect(collab.editingState.value).toBe('closed') // a viewer
+    expect(collab.editingState.value).toBe('closed')
     expect(collab.banner.value).toBeNull()
   })
 

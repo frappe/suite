@@ -52,19 +52,10 @@ from suite.drive.patches.build.slide_journal import (
 )
 from suite.drive.patches.build.state import BuildState
 
-# S3's own `CopyObject` source ceiling, an inclusive maximum
-# (`s3transfer.utils.MAX_SINGLE_UPLOAD_SIZE`). Spelled out rather than
-# imported from `layout`: a fake that took the production constant would
-# move with a mutation of it, and this boundary is the one thing the fake
-# exists to police. `test_layout` pins the two against each other.
 S3_COPY_OBJECT_MAX_BYTES = 5_368_709_120
 
-# The site folder `FakeStorage` reports for the S3 driver, shaped like the
-# framework default: 12 hex characters of the database name's hash.
 KEY_PREFIX = "5e1f0c3a9b7d/"
 
-# The stamp a faked run writes on rows it authored. `creation` on a copied
-# row comes from the source and must never be this.
 BUILD_STAMP = "2026-01-01 00:00:00.000000"
 
 
@@ -278,8 +269,6 @@ class FakeBucket:
         self.bodies = []
         self.copies = []
         self.fail_copy_at = None
-        # Small enough that an ordinary fixture still crosses the read loop
-        # more than once, so the chunk arithmetic is exercised.
         self.read_chunk = 64
 
     def declare(self, key, size):
@@ -308,7 +297,6 @@ class FakeBucket:
 
     def copy_object(self, source_key, destination_key):
         if self.sizes.get(source_key, 0) > S3_COPY_OBJECT_MAX_BYTES:
-            # What S3 answers: CopyObject has a hard 5 GB source ceiling.
             raise ValueError(f"copy_object source {source_key} is above the 5 GB ceiling")
         self._copy("copy_object", source_key, destination_key)
 
@@ -379,9 +367,6 @@ def build_environment(
         tree = FakeTree(drive=drive)
     elif tree.drive is None:
         tree.drive = drive
-    # Both ways. `FakeTree` holds the `DocShare` rows and `FakeDrive` is the
-    # target that deletes one, so the target needs the source the way the
-    # site's two ports share one database.
     if drive.tree is None:
         drive.tree = tree
         drive.committed_docshares = list(tree.docshare_rows)
@@ -471,12 +456,8 @@ class FakeTree:
         self.drive = drive
         self.permissions_rows = list(permissions)
         self.docshare_rows = list(docshares)
-        # None for an address means no `User` row at all, which is the
-        # answer that drops a grant. False is a disabled account, which
-        # keeps it.
         self.users = dict(users or {})
         self.groups = set(groups)
-        # `User Group` name to member addresses, for `people`.
         self.members: dict[str, set[str]] = {}
         self.admins: set[str] = set()
         self.composite_decks = set()
@@ -580,26 +561,16 @@ class FakeDrive:
         self.fail_pair = None
         self.locked_root_identities = []
         self.root_identity_events = []
-        # The `DocShare` table lives on the `FakeTree` this target is paired
-        # with, the way the real one lives beside the `File` rows step 6
-        # reads. `build_environment` wires the pair both ways so a deleted
-        # row disappears from the source walk, which is what makes the
-        # rerun's "nothing left to convert" real rather than asserted.
         self.tree = None
         self.docshares_deleted = []
         self.committed_docshares = None
-        # `DatabaseMarkers`: committed as written, so `rollback` keeps them.
         self.markers = {}
-
-    # -- database markers
 
     def read_marker(self, key):
         return self.markers.get(key)
 
     def write_marker(self, key, marker):
         self.markers[key] = marker
-
-    # -- reads
 
     def node_ids(self):
         return set(self.node_rows)
@@ -690,8 +661,6 @@ class FakeDrive:
                 return roles["$GENERAL"]
         return 0
 
-    # -- writes
-
     def write_root_pair(self, node, metadata, grants):
         """One unit. `fail_pair` kills the run between the two halves."""
         before = (dict(self.node_rows), dict(self.root_rows), dict(self.grant_rows))
@@ -766,8 +735,6 @@ class FakeDrive:
             destination.clear()
             destination.update(deepcopy(source))
 
-    # -- assertions
-
     def principals(self, node):
         return {row["principal"]: row["role"] for row in self.grant_rows.values() if row["node"] == node}
 
@@ -811,7 +778,6 @@ class FakeContent:
         self.residual_versions = []
 
     def index_document_reads(self):
-        # An index changes how fast a read is, not what it answers.
         pass
 
     def documents(self, doctype, after, limit):
@@ -837,7 +803,6 @@ class FakeContent:
     def sheet_snapshots(self, sheet, after, limit):
         rows = sorted(
             (row for row in self.sheet_snapshot_rows if row.sheet == sheet),
-            # `ORDER BY seq` puts a NULL first; the rule under test refuses it.
             key=lambda row: (row.seq is not None, int(row.seq or 0), row.name),
         )
         return [row for row in rows if (int(row.seq or 0), row.name) > after][:limit]
@@ -916,7 +881,6 @@ class FakeContent:
         return self.users[name]
 
     def user_name(self, user):
-        # The site's User lookup ignores case
         return next((name for name in self.users if name.lower() == user.lower()), None)
 
     def site_timezone(self):
@@ -1081,9 +1045,6 @@ class FakeContentTarget:
             is_private=is_private,
             status=status,
             key=f"private/{name}",
-            # `frappe.storage.blob.put_blob` keys a row by the sha256 of its
-            # bytes, so equal bytes here must produce equal checksums or the
-            # fake would hide the public/private pair Build has to collapse.
             checksum=checksum or hashlib.sha256(data).hexdigest(),
         )
         self.blob_bytes[name] = data
@@ -1103,7 +1064,6 @@ class FakeContentTarget:
 
     def private_blob(self, name, filename):
         source = self.blob(name)
-        # Tree fixtures use opaque blob ids unless a test needs byte facts.
         if source is None or source.is_private:
             return name
         data = self.read_blob(name)
@@ -1144,10 +1104,6 @@ class FakeContentTarget:
         self.drive.raise_grant(node, principal, role)
 
     def insert_versions(self, rows):
-        # `Drive Node Version` carries a real unique index on `(node, seq)`
-        # (`drive_node_version.py:22`), so a fake that only checks the primary
-        # key would let a duplicate sequence through here and fail with an
-        # IntegrityError on a site.
         self._insert_unique(self.version_rows, rows, "Drive Node Version", unique=("node", "seq"))
 
     def insert_threads(self, rows):
@@ -1160,8 +1116,6 @@ class FakeContentTarget:
         for row in rows:
             if row["name"] not in self.comment_rows:
                 raise ValueError(f"no Drive Comment {row['name']!r} to replace")
-            # `update`, not a fresh dict: the legacy child columns stay on
-            # the row exactly as the site's `UPDATE` leaves them.
             self.comment_rows[row["name"]].update(deepcopy(row))
 
     def write_thread(self, thread, comments):
@@ -1232,9 +1186,6 @@ class FakeContentTarget:
                 if name in self.writer_rows:
                     raise ValueError(f"duplicate Writer Document {name!r}")
                 self.writer_rows[name] = dict(document)
-                # A site has one `tabWriter Document`. The row step 8 mints is
-                # read back by step 10 like any other, so the fake source has
-                # to see it too or the phase order goes untested.
                 self._mirror_writer_document(name)
             if self.fail_unit == name:
                 raise InterruptedRun("killed while writing Writer template")
@@ -1720,7 +1671,6 @@ class StoreClient:
         self.objects[self._path_key(Key)] = self.objects[CopySource["Key"]]
 
     def copy(self, CopySource, Bucket, Key):
-        # boto3's managed copy heads the source for its size, then copies.
         self.head_object(Bucket=CopySource["Bucket"], Key=CopySource["Key"])
         self.copy_object(Bucket=Bucket, Key=Key, CopySource=CopySource)
 

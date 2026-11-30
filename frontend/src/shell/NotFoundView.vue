@@ -1,4 +1,3 @@
-<!-- On a phone, a page of an app of its own (Mail) leads to that app as its Home, not to the Suite. -->
 <template>
   <StatusPage
     :title="__('Page not found')"

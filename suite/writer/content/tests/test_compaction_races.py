@@ -179,7 +179,6 @@ class TestCompactionRaces(CompactionCase):
         installed: list[bool] = []
 
         def install_first(query, *args, **kwargs):
-            # The install lands after the open read the control row and before it reads the body
             reading_body = 'FROM "tabWriter Document"' in str(query) or "FROM `tabWriter Document`" in str(
                 query
             )
@@ -191,7 +190,6 @@ class TestCompactionRaces(CompactionCase):
 
             return real_sql(query, *args, **kwargs)
 
-        # The database default may already be REPEATABLE READ; the open must not rely on it
         sqlite = frappe.db.db_type == "sqlite"
         if not sqlite:
             frappe.db.sql("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED")

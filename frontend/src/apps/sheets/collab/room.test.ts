@@ -16,7 +16,6 @@ import { docSheets } from './stores'
 import { fakeServer } from './test-room'
 import { cmd, makeStores, newClient, openTab, type Tab } from './test-tabs'
 
-// Real IronCalc workbooks, several round trips each.
 const ROOM_TIMEOUT = 30_000
 
 const session = fromPartial<CollabSession>({ nodeId: 'n1' })
@@ -32,7 +31,6 @@ async function openSheet(open: () => Promise<Opened>): Promise<SheetRoom> {
   return opened.sheet
 }
 
-// The cells a tab's IronCalc holds, as { A1: input }.
 async function cells(sheet: SheetRoom, client = clientOf(sheet)): Promise<Record<string, string>> {
   await sheet.glue.settled()
   const { cells: flat } = await client.usedCells({ sheet: 'Sheet1' })
@@ -45,7 +43,6 @@ async function cells(sheet: SheetRoom, client = clientOf(sheet)): Promise<Record
   )
 }
 
-// openSheet hands the client to the glue only; tests keep it beside the room.
 const clients = new WeakMap<SheetRoom, Awaited<ReturnType<typeof newClient>>>()
 const clientOf = (s: SheetRoom) => clients.get(s)!
 async function openWithClient(open: () => Promise<Opened>) {
@@ -88,7 +85,6 @@ describe('openSheetRoom', { timeout: ROOM_TIMEOUT }, () => {
   })
 
   it('keeps the old path for a guest the room refuses (a link guest, or no Sheets editor)', async () => {
-    // The client reports a guest's 403/404 as signed out: it can't tell them apart.
     document.cookie = 'user_id=Guest; path=/'
     const open = () => Promise.reject(new CollabOpenError(401, 'signed_out'))
     const opened = await openSheetRoom({ session, client: await newClient(), stores: {}, open })
@@ -157,14 +153,12 @@ describe('openSheetRoom', { timeout: ROOM_TIMEOUT }, () => {
     const server = fakeServer((await existingSheet()).doc)
     const a = await openWithClient(server.open)
     const b = await openWithClient(server.open)
-    // A types into row 3 but hasn't committed when B's row insert above arrives.
     a.glue.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 3, col: 1, input: 'mine' }))
     b.glue.dispatch(cmd('insertRows', { sheet: 'Sheet1', row: 1, count: 1 }))
     await b.glue.commit()
     server.deliver()
     await a.glue.commit()
     server.deliver()
-    // Row 3 moved down to 4 under B's insert, with A's text in it.
     expect(await cells(a)).toEqual({ A3: '42', A4: 'mine' })
     expect(await cells(b)).toEqual({ A3: '42', A4: 'mine' })
   })
@@ -187,7 +181,7 @@ describe('openSheetRoom', { timeout: ROOM_TIMEOUT }, () => {
     expect(a.room.close).toHaveBeenCalledTimes(1)
     await typeIn(b, 1, 1, 'late')
     server.deliver()
-    expect(roots(a.room.doc).inputs.size).toBe(2) // the room still hears it; the glue doesn't
+    expect(roots(a.room.doc).inputs.size).toBe(2)
   })
 
   it('closes the room when building the workbook fails', async () => {
@@ -211,15 +205,12 @@ describe('openSheetRoom', { timeout: ROOM_TIMEOUT }, () => {
   })
 
   it('keeps the room clientID through forwarded commits and a restore made in the room', async () => {
-    // Yjs gives a doc a new clientID when an update from elsewhere carries its own
-    // client's writes; the server refuses a push written by any other client.
     const server = fakeServer((await existingSheet()).doc)
     const a = await openWithClient(server.open)
     const id = a.room.doc.clientID
     await typeIn(a, 4, 1, 'forwarded')
     expect(a.room.doc.clientID).toBe(id)
     server.rooms[0]!.outbox.splice(0)
-    // A restore writes into the room's doc directly (collab/restore.ts), then reaches the glue.
     a.room.doc.transact(() => roots(a.room.doc).inputs.set('restored-key', 'x'))
     await a.glue.settled()
     await typeIn(a, 5, 1, 'after restore')

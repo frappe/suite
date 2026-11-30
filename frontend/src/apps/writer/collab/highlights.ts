@@ -17,21 +17,15 @@ export type { ThreadPlaces }
 interface Highlights {
   places: ThreadPlaces
   decorations: DecorationSet
-  // Mapped through an edit that Yjs doesn't have yet, to be placed again once it does
   isStale: boolean
 }
 
 interface HighlightOptions {
   threads: () => readonly DocumentThread[]
-  // The anchors of the comments being written, whose text shows as a thread's does
   drafts: () => readonly string[]
-  // Told each time the threads are placed again
   onPlaced: (places: ThreadPlaces) => void
-  // The thread open in the panel, whose text shows darker
   open: () => string | null
-  // The thread whose row is pointed at, whose text shows a little darker
   lit: () => string | null
-  // Told the thread whose highlighted text was clicked
   onOpened: (name: string) => void
 }
 
@@ -67,7 +61,6 @@ function highlightsState(
 function placingView(view: EditorView, placed: (state: EditorState) => void) {
   placed(view.state)
   return {
-    // The sync plugin's view writes an edit to Yjs before this one runs
     update: (updated: EditorView, previous: EditorState) => {
       const current = highlightsKey.getState(updated.state)!
       if (current.isStale) {
@@ -79,7 +72,6 @@ function placingView(view: EditorView, placed: (state: EditorState) => void) {
   }
 }
 
-/** Marks the text each open thread is on, found again after every change to the document. */
 export const ThreadHighlights = Extension.create<HighlightOptions>({
   name: 'threadHighlights',
 
@@ -107,7 +99,6 @@ export const ThreadHighlights = Extension.create<HighlightOptions>({
         state: highlightsState(threads, drafts, shown),
         props: {
           decorations: (state) => highlightsKey.getState(state)?.decorations,
-          // The caret is placed before the thread opens, as opening it redraws the text
           handleClick: (view, position, event) => {
             const name = threadAt(event.target)
             if (!name || event.shiftKey) {
@@ -127,12 +118,10 @@ export const ThreadHighlights = Extension.create<HighlightOptions>({
   },
 })
 
-/** Marks the threads and drafts again, once either changes. */
 export function redrawThreads(view: EditorView) {
   view.dispatch(view.state.tr.setMeta(highlightsKey, true))
 }
 
-/** Scrolls the editor to an open thread's text, only if none of it is in view. */
 export function showThread(view: EditorView, name: string) {
   const spans = [...view.dom.querySelectorAll('[data-thread]')]
   const parts = spans.filter((span) => span.getAttribute('data-thread') === name)
@@ -192,7 +181,6 @@ function highlights(
   return { places, decorations: DecorationSet.create(state.doc, decorations), isStale: false }
 }
 
-// Without data-thread, so a click on a draft's text opens no thread
 function draftDecorations(state: EditorState, drafts: readonly string[]) {
   return drafts.flatMap((anchor) => {
     const place = placeThread(state, anchor)

@@ -64,8 +64,6 @@ describe('AI Assist context', () => {
 
     await ai.onAskSubmit('sum')
 
-    // One row and column past what the server samples (25 × 40), so it can
-    // say the view is partial
     expect(reads).toEqual([['Data', { r0: 0, c0: 0, r1: 25, c1: 40 }]])
     expect(asked).toHaveLength(1)
     expect(JSON.parse(fromPartial<string>(asked[0]!.cells))).toEqual({

@@ -15,11 +15,6 @@ from suite.drive.patches.cleanup.gate import climb
 from suite.drive.patches.cleanup.ports import DISK_SETTINGS_FIELDS, REMOVED
 from suite.drive.patches.cleanup.state import PhaseResult
 
-# §14.10's deletion list. `env.schema.drop_custom_fields` only removes each
-# field's `Custom Field` metadata row, never the physical column it created
-# on `tabFile` — see that port's docstring (`ports.SiteSchemaGateway.
-# drop_custom_fields`) for why an orphaned column is intentionally outside
-# §14.10's scope, not a gap this phase should add DDL to close.
 RETAINED_FILE_CUSTOM_FIELDS = (
     "section_break_nfot8",
     "mime_type",
@@ -30,10 +25,6 @@ RETAINED_FILE_CUSTOM_FIELDS = (
     "content_docname",
 )
 
-# The five of the seven that have a column on `tabFile`. Deleting a `Custom
-# Field` row leaves its column behind (Frappe never drops one), and a
-# `status` or `content_docname` column nobody declares is legacy data a
-# restore could not explain, so the phase drops them as well.
 FILE_CUSTOM_COLUMNS = ("mime_type", "status", "file_modified", "content_doctype", "content_docname")
 
 RETAINED_PROPERTY_SETTERS = (
@@ -42,14 +33,6 @@ RETAINED_PROPERTY_SETTERS = (
     ("File", "folder", "depends_on"),
 )
 
-# Every legacy Drive doctype whose source is gone. The first three are
-# §14.10 step 3's; the rest belonged to the legacy backend removed in the
-# same release (invitations, tokens, the old activity/entity logs, the
-# legacy-call log). A site that never had one of them is skipped, not refused.
-# `Drive Team` and `Drive Team Member` are absent because Build's upgrade
-# floor (`build.gate.UPGRADE_FLOOR_PATCH`) guarantees `drop_team_doctypes`
-# already ran, so no site reaching Cleanup has either table. `Drive Legacy
-# Route` is absent because the redirect table still reads it.
 RETAINED_DOCTYPES_STEP_3 = (
     "Drive Permission",
     "Drive Entity Activity Log",
@@ -60,10 +43,6 @@ RETAINED_DOCTYPES_STEP_3 = (
     "Drive Entity Log",
 )
 
-# The six "Legacy ..." columns on `Drive Notification` (§3.11, §14.10). The
-# writers that filled them went with the legacy backend. `activity` stays
-# optional: a notification points at an activity or at a download, and the
-# DocType controller requires exactly one of them.
 NOTIFICATION_LEGACY_COLUMNS = (
     "from_user",
     "type",
@@ -80,26 +59,11 @@ RETAINED_DOCTYPES_STEP_4 = (
     "Sheet Snapshot",
 )
 
-# §14.10: "Drop the title and trashed columns on content doctypes." Sheet
-# carries all three trash columns (`trashed`, `trashed_on`, `trashed_by`,
-# per `suite/sheets/doctype/sheet/sheet.json`); Presentation carries none of
-# them, only `title`. `Sheet.head_snapshot` pointed at `Sheet Snapshot`,
-# dropped in step 4; Build read it with raw SQL (`build/history.py`), so
-# it stays in the table until here. `Presentation.thumbnail` left the
-# DocType the same way: Build turned it into a deck preview (§14.7), and
-# Cleanup drops it (§11.7).
 CONTENT_DROPPED_COLUMNS = (
     ("Presentation", ("title", "thumbnail")),
     ("Sheet", ("title", "trashed", "trashed_on", "trashed_by", "head_snapshot")),
 )
 
-# Columns dropped from Drive doctypes that stay: `Drive Settings`' and
-# `Drive Storage Reservation`'s legacy fields, `Drive Favourite.entity` (the
-# legacy `File` pointer Build retargets to `node`), and `Drive Root`'s
-# reserved `acl_generation`, which nothing ever read. `Drive Disk Settings`
-# is a Single (§3.13) and has no table of its own for `drop_columns`' DDL to
-# touch; its ten fields drop through `SINGLE_DROPPED_VALUES` and
-# `SchemaGateway.drop_single_values` instead.
 DRIVE_DROPPED_COLUMNS = (
     ("Drive Settings", ("user_folder", "quota")),
     ("Drive Storage Reservation", ("storage_owner",)),
@@ -107,8 +71,6 @@ DRIVE_DROPPED_COLUMNS = (
     ("Drive Root", ("acl_generation",)),
 )
 
-# §3.13's complete ten-field list for `Drive Disk Settings`
-# (`ports.DISK_SETTINGS_FIELDS`), removed from `tabSingles`, never by DDL.
 SINGLE_DROPPED_VALUES = (("Drive Disk Settings", DISK_SETTINGS_FIELDS),)
 
 
@@ -211,7 +173,7 @@ def _deepest_removed_first(owned: dict) -> list[str]:
         row = owned.get(name)
         if row is None or row.status != REMOVED:
             return 0
-        resolved[name] = 0  # cycle guard: a self-referential row counts as its own base case
+        resolved[name] = 0
         parent = row.folder
         resolved[name] = 0 if not parent else depth_of(parent) + 1
         return resolved[name]
@@ -295,8 +257,6 @@ def phase_slides_media_rows(env, *, batch_size: int = CLEANUP_BATCH_SIZE) -> Pha
         rows = env.content.converted_slides_media(after, batch_size)
         unnamed = []
         for row in rows:
-            # Build names a picture's node after its `File`, so a body value
-            # equal to the row's name is that node's id, not the row.
             aliases = _aliases(row, host) - {row.name}
             if aliases & named or any(alias in body for body in bodies.unreadable for alias in aliases):
                 result.media_rows_kept += 1

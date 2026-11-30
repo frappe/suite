@@ -11,8 +11,6 @@ function scoped<I, O>(reference: Operation<I, O>, input: I) {
   return registration.policy(reference).operation?.(reference, input) ?? reference
 }
 
-// The Drive server double. Installed before any import, so the platform
-// transport, and the link checks the store sends through it, use it too.
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 type ServerReply = { status: number; body: unknown }
@@ -35,7 +33,6 @@ const net = vi.hoisted(() => {
   return state
 })
 
-// Share-link tokens are 22 base62 characters (Drive spec §4.7).
 const code = (index: number) => `L${String(index).padStart(21, '0')}`
 const MAC = 'a'.repeat(64)
 
@@ -66,7 +63,6 @@ const row = (name: string) => ({
 })
 const nodeIn = (path: string) => path.split('/')[5] ?? ''
 
-/** Sets how the server answers. It records the X-Drive-Links header of every request. */
 function server(
   reply: (path: string, links: string | null) => Reply = (path) => ok(row(nodeIn(path))),
 ) {
@@ -77,7 +73,6 @@ function server(
 
 const read = (client: Transport, id: string) =>
   client.request(scoped(api.nodes.get, { node: id }), { node: id }).catch(() => null)
-/** Lets the link checks a failed request started finish. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 const lastLinks = (sent: Array<{ links: string | null }>) => sent.at(-1)?.links ?? null
 
@@ -192,7 +187,6 @@ describe('every held code on one request', () => {
     const nodes = Array.from({ length: 49 }, (_, index) => `x${index}`)
     nodes.forEach((id, index) => driveLinks.seed(code(100 + index), id))
 
-    // 51 links: the least recently used one goes.
     expect(driveLinks.scope(['old']).headers).toEqual({})
     expect(driveLinks.scope(['new']).headers).toEqual({ 'X-Drive-Links': code(2) })
   })
@@ -365,7 +359,6 @@ describe('the stored copy', () => {
 
   it("lets a sign-out in another tab end this tab's links, and a late response write nothing back", () => {
     const shared = memoryStorage()
-    // This tab could not store its link, so only its working copy holds it.
     const full = {
       ...shared,
       getItem: shared.getItem,

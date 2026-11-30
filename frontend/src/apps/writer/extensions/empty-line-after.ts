@@ -1,10 +1,5 @@
 import { Selection, TextSelection, type Transaction } from '@tiptap/pm/state'
 
-/**
- * Puts the caret on an empty line at `position`, the end of a block just put in,
- * so the next words start on their own line instead of joining the next block.
- * An empty paragraph already there is reused.
- */
 export function selectEmptyLineAfter(tr: Transaction, position: number): Transaction {
   const $position = tr.doc.resolve(position)
   const next = $position.nodeAfter

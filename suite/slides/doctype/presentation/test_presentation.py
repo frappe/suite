@@ -126,9 +126,6 @@ class TestPresentationSecurity(IntegrationTestCase):
                     create_presentation(template=template)
 
     def test_create_rejects_a_presentation_that_is_not_a_template(self):
-        # readable is not enough. `theme` has to name a template or the editor cannot
-        # resolve layouts for the slides added later, and the same throw covers a deck
-        # the caller cannot read so neither answer leaks whether it exists
         with self.set_user(OWNER):
             own = make_presentation("Not A Template").name
 
@@ -245,9 +242,6 @@ class TestTemplates(IntegrationTestCase):
         super().setUpClass()
         ensure_user(OWNER)
 
-        # A linked deck carries `is_template` on its node, never on the frozen
-        # legacy column (§8.10), so the fixture asks Drive for a template node
-        # rather than stamping the column `get_templates` no longer reads.
         with cls.set_user(OWNER):
             cls.one_layout = make_presentation("One Layout Template", is_template=True)
 
@@ -257,8 +251,6 @@ class TestTemplates(IntegrationTestCase):
             cls.three_layouts.save()
 
     def test_layouts_are_grouped_per_template_in_idx_order(self):
-        # one bulk query feeds every template, so a grouping slip shows up only when the
-        # templates differ in size
         by_name = {template["name"]: template for template in get_templates()}
 
         self.assertEqual(len(by_name[self.one_layout.name]["layouts"]), 1)
@@ -269,7 +261,6 @@ class TestTemplates(IntegrationTestCase):
             [layout["name"] for layout in layouts],
             [slide.name for slide in self.three_layouts.slides],
         )
-        # the editor spreads a layout into a new child row, which needs its doctype
         self.assertEqual({layout["doctype"] for layout in layouts}, {"Slide"})
 
 
@@ -584,7 +575,6 @@ class TestTemplatesOnTheLayer(LoggedDeckCase):
     def test_a_template_still_on_its_rows_sends_them(self):
         suffix = frappe.generate_hash(6)
         template = self.new_template(f"Old brand {suffix}")
-        # An old site's template that never converted has its rows and no log
         delete_log(node_of(template))
 
         row = self.offered()[template]
@@ -593,14 +583,12 @@ class TestTemplatesOnTheLayer(LoggedDeckCase):
         self.assertEqual(len(row["layouts"]), 1)
 
     def test_only_a_system_template_names_its_pictures(self):
-        # a system template is known by its title, which a folder holds once
         suffix = frappe.generate_hash(6)
         light = self.new_template("Light", drive.ensure_folder(owner_folder(), f"System {suffix}"))
         brand = self.new_template(f"Brand {suffix}")
 
         rows = self.offered()
 
-        # the seven pictures shipped under public/slides/frontend/images/layouts/light
         pictures: list[str] = []
         for number in range(1, 8):
             pictures.append(f"/assets/suite/slides/frontend/images/layouts/light/thumbnail-{number}.webp")
@@ -735,7 +723,6 @@ class TestConvertedRowsAreNotSlides(LoggedDeckCase):
         self.node = self.new_deck()
         self.deck = slides_drive.docname_for_node(self.node)
         self.theme = frappe.db.get_value("Presentation", self.deck, "theme")
-        # the rows are still there to leak
         self.assertTrue(frappe.get_all("Slide", filters={"parent": self.deck}))
 
     def test_a_desk_or_rest_read_carries_no_slides(self):
@@ -901,7 +888,6 @@ class TestRowsOfAnUnconvertedDeck(IntegrationTestCase):
         name = make_presentation(f"Waits {suffix}").name
         reason = "Advance After must be between 1 and 3600 seconds"
         for value in ("soon", 0, 3601, "1,000", "١٢"):
-            # A fresh read each time, so no earlier refusal leaves it out of date
             deck = frappe.get_doc("Presentation", name)
             deck.slides[0].advance_after = value
             with self.subTest(value=value), self.assertRaisesRegex(frappe.ValidationError, reason):

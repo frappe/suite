@@ -73,12 +73,10 @@ class TestCalendarCalendars(StalwartIntegrationTestCase):
 
             row = next(c for c in get_calendars(self.account) if c["name"] == calendar)
             self.assertEqual((row["_name"], row["color"], row["default"]), (name, "#336699", 0))
-            # Listed straight after, it has the reminders every other calendar was seeded with.
             with get_account_client(self.account).batch() as b:
                 h = b.calendars.calendar.get(ids=[calendar_id], properties=["defaultAlertsWithTime"])
             self.assertTrue(h.result.items[0].to_wire().get("defaultAlertsWithTime"))
 
-            # Set wherever else, as another client would.
             update_calendar(
                 self.account,
                 calendar_id,
@@ -89,7 +87,6 @@ class TestCalendarCalendars(StalwartIntegrationTestCase):
             )
             edit_calendar(self.account, calendar_id, name=f"{name}-renamed")
             detail = get_calendar(self.account, calendar_id)
-            # A rename leaves what it was not asked to change.
             self.assertEqual(detail["_name"], f"{name}-renamed")
             self.assertEqual(detail["color"], "#336699")
             self.assertEqual(detail["description"], "Kept")
@@ -134,7 +131,6 @@ class TestCalendarCalendars(StalwartIntegrationTestCase):
 
     def test_foreign_account_denied(self):
         other = self.create_member()
-        # Refused for whose account it is, not for anything about the calendar asked for.
         denied = (frappe.ValidationError, "does not belong")
         with self.set_user(other.email):
             self.assertRaisesRegex(*denied, add_calendar, self.account, unique_name("cal"))

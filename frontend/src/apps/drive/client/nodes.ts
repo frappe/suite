@@ -1,4 +1,3 @@
-/** Named node workflows and browser content addresses. Ordinary calls use @/api. */
 import { api, client } from '@/api'
 
 import type {
@@ -11,7 +10,6 @@ import type { DriveBreadcrumb, DriveNode } from './types'
 export type CreateNodeInput =
   NodeCreateCreateFolderInput | NodeCreateCreateLinkInput | NodeCreateCreateDocumentInput
 
-/** Silent: the create dialog shows every refusal under its form, so none needs a toast. */
 export async function createNode(input: CreateNodeInput): Promise<DriveNode> {
   const options = { silent: true }
   if (input.kind === 'folder') return client.mutation(api.drive.nodes.createFolder, input, options)
@@ -19,7 +17,6 @@ export async function createNode(input: CreateNodeInput): Promise<DriveNode> {
   return client.mutation(api.drive.nodes.createDocument, input, options)
 }
 
-/** The title a new document of this type starts with. */
 export function defaultDocumentTitle(contentDoctype: string | undefined): string {
   if (contentDoctype === 'Sheet') return 'Untitled spreadsheet'
   if (contentDoctype === 'Presentation') return 'Untitled presentation'
@@ -27,7 +24,6 @@ export function defaultDocumentTitle(contentDoctype: string | undefined): string
   return 'Untitled document'
 }
 
-/** Creates a document; `from_node` imports an uploaded file's contents into it (§10.1). */
 export async function createDocument(input: {
   parent_node: string
   content_doctype: string
@@ -35,7 +31,6 @@ export async function createDocument(input: {
   from_node?: string
 }): Promise<DriveNode> {
   const title = input.title ?? defaultDocumentTitle(input.content_doctype)
-  // A sibling with the same title, such as an older "Untitled document", makes this one "(2)"
   return client.mutation(api.drive.nodes.createDocument, {
     ...input,
     title,
@@ -46,12 +41,10 @@ export async function createDocument(input: {
 
 const SPREADSHEET_FILE = /\.(xlsx|csv)$/i
 
-/** Whether a file is an uploaded .xlsx or .csv that can open as a new spreadsheet. */
 export function opensAsSpreadsheet(node: Pick<DriveNode, 'kind' | 'title'>): boolean {
   return node.kind === 'file' && SPREADSHEET_FILE.test(node.title)
 }
 
-/** A new spreadsheet beside the file, holding its workbook. The file stays as it is. */
 export function openAsSpreadsheet(file: {
   name: string
   title: string
@@ -100,14 +93,8 @@ export function nodeContentUrl(
   return `/api/suite/drive/nodes/${encodeURIComponent(node)}/content${query.size ? `?${query}` : ''}`
 }
 
-/** Kinds of node that hold files in a listing. */
 const FOLDER_KINDS = new Set(['folder', 'root'])
 
-/**
- * The breadcrumbs end at the node's own folder, when the caller can read it.
- * A picture inside a Writer document or a Slides deck has no folder: the
- * document is its parent, and a document is never listed as a folder.
- */
 export function folderOf(node: DriveNode): DriveBreadcrumb | null {
   const trail = node.breadcrumbs ?? []
   const parent = trail.at(-1)

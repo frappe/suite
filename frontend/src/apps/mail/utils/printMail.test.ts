@@ -8,7 +8,6 @@ import {
 } from '@/apps/mail/utils/contentPolicy.test-support'
 import { printMessages, type PrintedMessage } from '@/apps/mail/utils/printMail'
 
-// Dates print in the zone from the user's Settings, here one that is neither UTC nor the machine's.
 vi.mock('@/platform/time-zone', () => ({ userTimeZone: () => 'America/Los_Angeles' }))
 
 beforeEach(() => {
@@ -19,7 +18,6 @@ afterEach(() => {
   document.querySelectorAll('iframe').forEach((frame) => frame.remove())
 })
 
-// The page as the print frame holds it.
 const printPage = (subject: string, messages: PrintedMessage[]) => {
   printMessages(subject, messages)
   const frame = document.querySelector('iframe')!
@@ -31,14 +29,12 @@ const message = {
   to: 'Bo <bo@example.com>',
   cc: '',
   bcc: '',
-  // 2 AM UTC on the 19th is still the evening of the 18th in Los Angeles (PDT, UTC−7).
   receivedAt: '2026-10-19T02:00:00Z',
   body: '<p>The <b>invoice</b> is attached.</p><script>alert(1)</script>',
   blockRemote: false,
   attachments: ['invoice.pdf', 'terms.pdf'],
 }
 
-// The sender's style rules as they reach the printed page: each selector with its declarations.
 const senderRules = (section: Element) =>
   [...section.querySelectorAll('style')].flatMap((style) =>
     [...(style.textContent ?? '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(
@@ -46,8 +42,6 @@ const senderRules = (section: Element) =>
     ),
   )
 
-// Everything on the page that would make the printer fetch something from the sender's servers:
-// a loading attribute, or a CSS url(), pointing off the message.
 const remoteLoads = (doc: Document) => {
   const found: string[] = []
   for (const element of doc.querySelectorAll('*')) {
@@ -76,7 +70,6 @@ describe('the printed page', () => {
     )
   })
 
-  // Bcc is on the sender's own copy only; there it is part of who the message went to.
   it('lists the Bcc recipients on a copy that has them', () => {
     const doc = printPage('Invoice', [{ ...message, bcc: 'Cy <cy@example.com>' }])
 
@@ -113,9 +106,6 @@ describe('the printed page', () => {
     }
   })
 
-  // Mail still hides its stylesheet from old clients inside an HTML comment or a CDATA section;
-  // CSS reads past both, so the print keeps the rules, the @media ones that stack a newsletter's
-  // columns included.
   it.each([
     ['an HTML comment', '<!--', '-->'],
     ['a CDATA section', '/*<![CDATA[*/', '/*]]>*/'],
@@ -165,7 +155,6 @@ describe('the printed page', () => {
     )
   })
 
-  // The page takes the app's origin, which is where the server points inline (cid:) images.
   it('has the browser refuse every remote load while any message on the page is withheld', () => {
     const app = window.location.origin
     const withheld = printPage('News', [message, { ...message, blockRemote: true }])
@@ -214,8 +203,6 @@ describe('printing', () => {
     const allowed = (frame.getAttribute('sandbox') ?? '').split(/\s+/)
     expect(frame.hasAttribute('sandbox')).toBe(true)
     expect(allowed).not.toContain('allow-scripts')
-    // A sandboxed frame ignores print() without allow-modals, and this window may only call it on
-    // a frame of its own origin.
     expect(allowed).toContain('allow-modals')
     expect(allowed).toContain('allow-same-origin')
   })

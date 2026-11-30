@@ -26,7 +26,6 @@
     :title="__('Import in progress. We’ll email you when it’s ready.')"
   />
   <ErrorMessage :message="importError" />
-  <!-- Both tabs' forms are mounted, and only the shown one's buttons go in the dialog -->
   <SettingsDialogActions v-if="isActive">
     <Button :label="importLinkText" :href="importHref" />
     <Button
@@ -51,7 +50,6 @@ import SettingsFileField from '@/platform/settings/SettingsFileField.vue'
 import { useChunkedUpload } from '@/utils/useChunkedUpload'
 
 const { isActive } = defineProps<{
-  /** Whether this is the form on show. Its buttons are the dialog's only while it is. */
   isActive: boolean
 }>()
 
@@ -68,7 +66,6 @@ const contactsImport = reactive<Omit<InputOf<typeof api.mail.exchanges.importCon
 const { progress, upload, uploading } = useChunkedUpload()
 const acceptTypes = computed(() => (contactsImport.format === 'vcf' ? '.vcf' : '.zip,.tgz,.tar.gz'))
 
-// Upload in chunks so large import archives aren't blocked by the web server's request-size limit.
 async function uploadFile(file: File) {
   const uploaded = await upload(file, { private: true })
   contactsImport.file = uploaded.file_url
@@ -130,7 +127,6 @@ socket.on('contacts_exchange_completed', onExchangeCompleted)
 onScopeDispose(() => socket.off('contacts_exchange_completed', onExchangeCompleted))
 const isImportRunning = computed(() => Boolean(ongoingImport.data?.name))
 const isImporting = computed(() => isImportRunning.value || createContactsImport.isPending)
-// While a file uploads, the form still holds the one picked before it
 const isImportBlocked = computed(
   () =>
     ongoingImport.isFetching ||

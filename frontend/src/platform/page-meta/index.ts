@@ -23,17 +23,10 @@ let installedRouter: Router | null = null
 
 const OPENING_TITLE = 'pageTitle'
 
-/**
- * History state that names the page a navigation opens. The tab shows this
- * title in place of the route's own until the page registers a title, so a
- * link that knows its target's name never shows a placeholder. Back and
- * forward keep it, because it is part of the history entry.
- */
 export function openingTitleState(title: string): HistoryState {
   return title ? { [OPENING_TITLE]: title } : {}
 }
 
-/** The title an entry's opener gave it through `openingTitleState`, or `null`. */
 export function openingTitle(state: HistoryState): string | null {
   const title = state[OPENING_TITLE]
   return typeof title === 'string' && title ? title : null
@@ -41,15 +34,10 @@ export function openingTitle(state: HistoryState): string | null {
 
 const MENTIONED_BY = 'mentionedBy'
 
-/**
- * History state naming who mentioned the reader, for a bell row that opens a
- * node the reader may not reach. It stays out of the URL, so a link can't name anyone.
- */
 export function mentionedByState(name: string): HistoryState {
   return name ? { [MENTIONED_BY]: name } : {}
 }
 
-/** The person `mentionedByState` gave an entry, or `null`. */
 export function mentionedBy(state: HistoryState): string | null {
   const name = state[MENTIONED_BY]
   return typeof name === 'string' && name ? name : null
@@ -58,16 +46,10 @@ export function mentionedBy(state: HistoryState): string | null {
 const NEW_DOCUMENT = 'newDocument'
 const NEW_DOCUMENT_MS = 10_000
 
-/**
- * History state for a document of `contentDoctype` the opener has just
- * created, so its page can take typing before the document loads. The mark
- * lapses after ten seconds, so a later reload or Back opens it as usual.
- */
 export function newDocumentState(contentDoctype: string, now = Date.now()): HistoryState {
   return { [NEW_DOCUMENT]: { contentDoctype, at: now } }
 }
 
-/** The content doctype `newDocumentState` gave an entry, or `null` once the mark has lapsed. */
 export function newDocumentType(state: HistoryState, now = Date.now()): string | null {
   const mark = state[NEW_DOCUMENT]
   if (!mark || typeof mark !== 'object' || Array.isArray(mark)) return null
@@ -76,7 +58,6 @@ export function newDocumentType(state: HistoryState, now = Date.now()): string |
   return now - at < NEW_DOCUMENT_MS ? contentDoctype : null
 }
 
-/** `pageTitle | appName`, or the app name alone when the page has no title of its own. */
 export function appDocumentTitle(pageTitle: string | undefined, appName: string) {
   const title = pageTitle?.trim()
   if (!title || title === appName || title === `Frappe ${appName}`) return appName
@@ -84,10 +65,6 @@ export function appDocumentTitle(pageTitle: string | undefined, appName: string)
   return `${title} | ${appName}`
 }
 
-/**
- * The title an app page shows. No `icon`: the Suite logo is the one favicon,
- * and frappe-ui's `usePageMeta` restores it when a page sets none.
- */
 export function appPageMeta(pageTitle: string | undefined, appName: string) {
   return { title: appDocumentTitle(pageTitle, appName) }
 }
@@ -95,7 +72,6 @@ export function appPageMeta(pageTitle: string | undefined, appName: string) {
 export function installPageMeta(router: Router): () => void {
   installedRouter = router
   applyRouteMeta(router.currentRoute.value, router.options.history.state)
-  // The history entry, and so its state, is already current in `afterEach`.
   const remove = router.afterEach((to, _from, failure) => {
     if (!failure) applyRouteMeta(to, router.options.history.state)
   })

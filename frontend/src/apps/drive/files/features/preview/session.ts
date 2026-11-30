@@ -23,27 +23,15 @@ import { presentShareDialog } from '../share/present'
 const EXPAND = 'access,preview,breadcrumbs'
 export interface FilePreviewSession extends DocumentSession {
   readonly mime: string | null
-  /** The file's size in bytes. Follows a new version. */
   readonly size: Readonly<Ref<number>>
-  /** The id of the folder the file is in. A replace names it; `null` for a root. Follows a move. */
   readonly parent: Readonly<Ref<string | null>>
-  /**
-   * The folder the file is in, when the caller can read it: the header links
-   * back to it. Follows a move.
-   */
   readonly folder: Readonly<Ref<DriveBreadcrumb | null>>
-  /** The root the file is in. A restore whose folder is gone picks a folder in it. */
   readonly root: string
-  /** The node whose trashing trashed the file: the file itself, a folder it is in, or `null` while Active. Follows a refresh. */
   readonly trashRoot: Readonly<Ref<string | null>>
   readonly preview: Readonly<Ref<DrivePreview | null>>
   refreshPreview(): Promise<void>
 }
 
-/**
- * Opens a file for preview. `node` is the file when the caller has read it with
- * `access,preview,breadcrumbs` expanded, so the session opens without reading it again.
- */
 export async function openFilePreviewSession(
   nodeId: string,
   node?: DriveNode,
@@ -80,11 +68,8 @@ export async function openFilePreviewSession(
   )
   const size = ref(initial.size)
   let disposed = false
-  /** Counts reads, so an answer that comes back after a newer one never puts older state back. */
   let reads = 0
 
-  // A file reached through a share link records no visit (spec §10.13): the
-  // same rule as the document session and `isLinkOnly`.
   if (!initial.access?.via_link)
     void client
       .mutation(
@@ -141,7 +126,6 @@ export async function openFilePreviewSession(
   const onFocus = () => void refresh()
   window.addEventListener('focus', onFocus)
   const stopAccessChanges = onAccessChange(nodeId, () => void refresh())
-  // A move, trash, restore or undo made anywhere names the file in `touches`.
   const stopTouches = onTouch(nodeId, () => void refresh())
   return {
     nodeId,
@@ -174,7 +158,6 @@ export async function openFilePreviewSession(
           signal: controller.signal,
         },
       )
-      // A read already on its way may predate the rename, so its answer is dropped.
       reads += 1
       title.value = node.title
       return node

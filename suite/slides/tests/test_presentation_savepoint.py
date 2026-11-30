@@ -73,7 +73,6 @@ class TestThePresentationCreateReportsItsDeadlock(UnitTestCase):
             presentation.create_presentation(duplicate_from="deck-1")
 
         self.assertIs(raised.exception, self.deadlock)
-        # The full rollback is what resets a handle InnoDB already emptied.
         self.assertIn(((), {}), [(c.args, c.kwargs) for c in self.db.rollback.call_args_list])
 
     def test_an_ordinary_refusal_still_rolls_back_narrowly(self):

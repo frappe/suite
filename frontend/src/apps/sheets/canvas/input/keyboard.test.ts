@@ -3,8 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { createSelection, type SelRange } from '../selection.js'
 import { createKeyboard, type KeyboardHost, type KeyboardOptions } from './keyboard.js'
 
-// A real selection on a 100×26 sheet; moveSel/extendSel/setSelRange drive it
-// directly. Hidden rows/columns and data are faked per test.
 function setup(over: Partial<KeyboardOptions> = {}, host: KeyboardHost = {}) {
   document.body.innerHTML = ''
   const canvas = document.createElement('canvas')
@@ -107,7 +105,7 @@ describe('moving', () => {
     h.sel.moveTo(0, 2)
     h.press('Tab')
     h.press('Tab')
-    h.sel.extendTo(1, 4) // a range, so Enter navigates instead of editing
+    h.sel.extendTo(1, 4)
     h.press('Enter')
     expect(h.sel.anchor).toEqual({ r: 1, c: 2 })
   })
@@ -232,7 +230,6 @@ describe('afterEdit', () => {
 })
 
 describe('formula bar picking', () => {
-  // A formula bar holding `=SUM(`, where a reference could go.
   function withBar() {
     const h = setup()
     const bar = document.createElement('input')
@@ -268,7 +265,6 @@ describe('formula bar picking', () => {
     h.press('F2', { shiftKey: true }, h.bar)
     h.press('ArrowDown', {}, h.bar)
     h.bar.value = 'text'
-    // dispatchEvent returns false when the key was swallowed.
     expect(h.press('F2', {}, h.bar)).toBe(true)
     h.bar.value = '=SUM('
     h.press('ArrowDown', {}, h.bar)

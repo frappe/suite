@@ -22,14 +22,10 @@ from suite.mail.jmap import (
 from suite.mail.utils import log_mail_error
 from suite.utils import enqueue_job, user_context
 
-# How many messages are read and marked per round. Their headers come along, so it is kept small.
 BATCH_SIZE = 100
 
-# How many of an Inbox's uncategorised messages are looked at, newest first. What lies beyond is
-# left to the fetch that first reads it.
 MAX_MESSAGES = 10_000
 
-# An account's Inbox is read a batch at a time, which for a large one takes a while.
 JOB_TIMEOUT = 3600
 
 
@@ -75,7 +71,6 @@ def backfill_inbox(account: str) -> None:
         return
 
     with user_context(user):
-        # A worker that doesn't fork per job keeps its mailbox cache from job to job.
         invalidate_jmap_mailboxes_cache(account)
         inbox = get_mailbox_id_by_role(account, "inbox")
         if not inbox:
@@ -105,5 +100,4 @@ def backfill_inbox(account: str) -> None:
 
             examined += len(emails)
             classify_emails(client, account, emails, mailboxes)
-            # Mail that was marked has left the list; what is still unmarked stays at its head.
             position += sum(1 for email in emails if not get_category(email.get("keywords")))

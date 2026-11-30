@@ -30,7 +30,6 @@ class TestMailExchangeAndSpam(StalwartIntegrationTestCase):
         with self.set_user(self.member.email):
             create_mail_export(self.account, "mbox", ".zip", "Received At (ASC)")
             doc = frappe.get_last_doc("Mail Exchange", {"account": self.account, "operation": "Export"})
-            # The worker job is enqueued on commit (which tests never do) - run it inline.
             doc._export()
             doc.reload()
 
@@ -45,7 +44,7 @@ class TestMailExchangeAndSpam(StalwartIntegrationTestCase):
             f"From: someone@elsewhere.example.org\r\n"
             f"To: {self.member.email}\r\n"
             f"Subject: {subject}\r\n"
-            f"Date: {formatdate(usegmt=True)}\r\n"  # import requires a valid non-future date
+            f"Date: {formatdate(usegmt=True)}\r\n"
             "\r\n"
             "Imported body.\r\n"
         )
@@ -71,7 +70,6 @@ class TestMailExchangeAndSpam(StalwartIntegrationTestCase):
         from suite.mail.doctype.contact_card.contact_card import add_contact_card
 
         with self.set_user(self.member.email):
-            # An empty account refuses to export ("No contacts found") - create one contact.
             default_book = next(b["id"] for b in get_address_books(self.account) if b["default"])
             add_contact_card(
                 self.account,

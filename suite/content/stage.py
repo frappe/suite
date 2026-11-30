@@ -28,7 +28,6 @@ SHA_BYTES = 32
 ID_LENGTH = 32
 EXPIRY = timedelta(minutes=15)
 FULL_RETRY_MS = 60_000
-# The header fields that place a piece, by purpose: a save's seq range, a render's rev and quarantine epoch
 PLACES = {"save": ("from", "to"), "render": ("rev", "q_epoch")}
 
 
@@ -195,7 +194,6 @@ def check_room(app: str, doc_id: str, user: str, piece_len: int) -> None:
     """Refuse a piece past the user's own `DOC_MAX`, so one editor's pieces never block another's."""
     stage = Table(table(app, "stage"))
     session = Table(table(app, "session"))
-    # Locked, so a user's puts take turns and each sees what the one before it kept
     [[staged_bytes]] = (
         frappe.qb.from_(stage)
         .join(session)
@@ -271,7 +269,7 @@ def refresh_expiry(app: str, doc_id: str, stage_id: str) -> None:
         .where(stage.stage_id == stage_id)
         .run()
     )
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def assemble(app: str, doc_id: str, stage_id: str, sid: str, seq_from: int, seq_to: int) -> bytes:
@@ -322,7 +320,7 @@ def joined(app: str, doc_id: str, stage_id: str, rows: list[frappe._dict]) -> by
     sha_wrong = hashlib.sha256(payload).digest() != bytes(first_piece.sha_total)
     if length_wrong or sha_wrong:
         drop_stage(app, doc_id, stage_id)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         raise Incomplete
 
     return payload
@@ -338,7 +336,7 @@ def expire_pieces(app: str, now: datetime) -> None:
     """Delete save pieces older than `EXPIRY`; their tab still holds the change and can stage it again."""
     stage = Table(table(app, "stage"))
     frappe.qb.from_(stage).delete().where(stage.purpose == "save").where(stage.created < now - EXPIRY).run()
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def renders(app: str, doc_id: str) -> list[frappe._dict]:

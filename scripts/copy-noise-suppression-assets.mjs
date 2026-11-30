@@ -1,15 +1,3 @@
-/**
- * Copy the prebundled DTLN AudioWorklet processor out of node_modules into
- * suite/public so Vite never fingerprints/emits ~40MB of wasm + models on
- * every production build.
- *
- * Frappe serves: /assets/suite/noise-suppression/audio-worklet-processor.js
- * Vite dev serves the same directory via vite.config middleware at
- * /noise-suppression/audio-worklet-processor.js
- *
- * The processor ships LiteRT wasm + DTLN models base64-inlined (package
- * README); only this single file is required for the worklet path.
- */
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -17,7 +5,6 @@ import { fileURLToPath } from 'node:url'
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-// The package manager decides where the package lives, so ask Node.
 const require = createRequire(path.join(appRoot, 'package.json'))
 const source = path.join(
   path.dirname(require.resolve('@workadventure/noise-suppression/package.json')),

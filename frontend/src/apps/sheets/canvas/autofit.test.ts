@@ -6,7 +6,6 @@ import { createGrid } from './index.js'
 import { createMockCtx } from './painters/test-utils.js'
 import type { CellFormat, CellValue, SelRange, ViewSnapshot } from './types.js'
 
-// Every character is 10px wide (bold 12px), so widths are easy to predict.
 function measureCtx(): MeasureContext {
   return {
     font: '',
@@ -54,24 +53,20 @@ describe('fitColWidth', () => {
   })
 })
 
-// Row 1's fitted height, as a fit of that row measures it
 const firstRow = (fit: ReturnType<typeof setup>) => fit.measureRows((r) => r === 0).get(0)?.height
 
 describe('fitting a row', () => {
   it('fits the cell with the most lines', () => {
     const fit = setup({ A1: 'one', B1: 'one\ntwo\nthree' })
-    // 3 lines × 16px (13px font × 1.25) + 6px padding
     expect(firstRow(fit)).toBe(3 * 16 + 6)
   })
 
   it('counts soft-wrapped lines in wrap mode', () => {
-    // 50px column − 8px inset = 42px per line; "aaaa bbbb cccc" wraps to 3.
     const fit = setup({ A1: 'aaaa bbbb cccc' }, { A1: { textWrap: 'wrap' } }, 50)
     expect(firstRow(fit)).toBe(3 * 16 + 6)
   })
 
   it('grows for a word moved whole to the next line', () => {
-    // 42px holds 4 chars: "ab" / "cd" / "ef", not "ab c" / "d ef".
     const fit = setup({ A1: 'ab cd ef' }, { A1: { textWrap: 'wrap' } }, 50)
     expect(firstRow(fit)).toBe(3 * 16 + 6)
   })
@@ -88,7 +83,6 @@ describe('measuring rows with pending writes', () => {
   it('measures the written value in place of what the cell shows', () => {
     const fit = setup({ A1: 'one' })
     expect(rowsOf(fit, { A1: 'a\nb\nc' })[0]).toEqual({ height: 3 * 16 + 6, tall: true })
-    // A value written into an empty cell, or an empty row, counts too
     expect(rowsOf(fit, { B1: 'a\nb' })[0]).toEqual({ height: 2 * 16 + 6, tall: true })
     expect(rowsOf(fit, { A3: 'x\ny' })[2]).toEqual({ height: 2 * 16 + 6, tall: true })
   })
@@ -104,7 +98,6 @@ describe('measuring rows with pending writes', () => {
   it('drops a cleared cell, so its row shrinks back', () => {
     const fit = setup({ A1: 'a\nb\nc', B1: 'one' })
     expect(rowsOf(fit, { A1: '' })[0]).toEqual({ height: 24, tall: false })
-    // A row with nothing left is not measured; the grid treats it as empty
     expect(rowsOf(setup({ A1: 'a\nb' }), { A1: '' })).toEqual({})
   })
 
@@ -147,12 +140,10 @@ describe('wrappedRows', () => {
 })
 
 describe('fitting rows from a tab', () => {
-  // At the 13px text a line is 16px and a row 6px more, never under 28
   const TWO_LINES = 38
   const THREE_LINES = 54
   const ONE_LINE = 28
 
-  // Rows 2 to 4 and 6 hold text; rows 2, 4, 6 and the empty 7 are sized by hand
   function grid(sel: Partial<SelRange>) {
     const parent = document.createElement('div')
     const canvas = document.createElement('canvas')

@@ -15,8 +15,6 @@ const thread = (seen: number, junk: number, mailbox: string) =>
     pinned: 0,
   })
 
-// Ticked together in All Mail: one unread junk mail still in the Inbox, one read mail in Archive.
-// Between them every action that is done to the mail is offered, opposites and all.
 const mixed = () =>
   selectActions(
     () => [thread(0, 1, 'inbox'), thread(1, 0, 'archive')],

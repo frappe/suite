@@ -55,7 +55,6 @@ const { screenedAddresses } = store
 const email = ref('')
 const action = ref<ScreeningAction>('Spam')
 
-// 'Accepted' lets the sender's mail reach the inbox; 'Spam' blocks them, filing it into Junk.
 const ACTION_OPTIONS = [
   {
     label: __('Accept'),
@@ -67,8 +66,6 @@ const ACTION_OPTIONS = [
   },
 ]
 
-// Mirror the backend's normalisation (trim; lowercase a '@domain' entry) so '@Frappe.io' is caught as
-// a duplicate of a stored '@frappe.io'.
 const normalizeScreenedValue = (value: string) => {
   const trimmed = value.trim()
   return trimmed.startsWith('@') ? '@' + trimmed.slice(1).toLowerCase() : trimmed
@@ -79,9 +76,7 @@ const isAlreadyScreened = computed(() =>
   ),
 )
 const canAdd = computed(() => isEmailOrDomain(email.value) && !isAlreadyScreened.value)
-// A refusal is said under the sender it is about, where the eyes are, so no toast says it too
 const screenEmailAddress = useMutation(api.mail.screening.setAddress, { silent: true })
-// What keeps this sender from being added: it is on the list already, or the server refused it
 const emailError = computed(() => {
   if (isAlreadyScreened.value) {
     return __('This sender is already screened.')
@@ -89,7 +84,6 @@ const emailError = computed(() => {
 
   return failureLine(screenEmailAddress.error)
 })
-// A refusal was about the sender as it was typed, so it goes once that changes
 watch(email, () => screenEmailAddress.reset())
 async function screenEmailAddressSubmit() {
   const input: InputOf<typeof api.mail.screening.setAddress> = {
@@ -102,7 +96,6 @@ async function screenEmailAddressSubmit() {
   show.value = false
 }
 
-// Start each visit from a clean form.
 watch(show, (open) => {
   if (open) {
     email.value = ''

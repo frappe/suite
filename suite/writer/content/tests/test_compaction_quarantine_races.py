@@ -91,7 +91,6 @@ class TestInstallQuarantineRace(CompactionCase):
                 frappe.destroy()
 
         def judge_while_compacting(*args, **kwargs):
-            # Off-lock, after the snapshot and before the install
             thread = threading.Thread(target=judge_elsewhere)
             thread.start()
             thread.join()

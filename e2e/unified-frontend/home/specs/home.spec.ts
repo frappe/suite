@@ -13,20 +13,12 @@ import {
 } from "../../helpers/drive";
 import { failRequest } from "../../helpers/shell";
 
-/** Tickets 004 and 005: the Home surface, its two sections and the bell. */
-
 test.describe.configure({ mode: "serial" });
 
 let api: APIRequestContext;
 let home: DriveNode;
 let recent: DriveNode;
 
-/**
- * Calendar reads go to JMAP. Administrator has a mail account on this site
- * (`administrator@suite.test` on the local Stalwart server), and its calendar
- * holds real events. The rows below stub `GET /api/suite/calendar/events`, so
- * each journey checks the rendering against a known answer.
- */
 const EVENT_FIXTURE = [
 	calendarEvent({
 		id: "w4-event-1",
@@ -43,7 +35,6 @@ const EVENT_FIXTURE = [
 	}),
 ];
 
-/** A whole `events_get` row: the client validates every field the server sends. */
 function calendarEvent(fields: { id: string; title: string; start: string; duration: string; conferencing?: unknown }) {
 	const now = new Date().toISOString();
 	return {
@@ -82,7 +73,6 @@ function calendarEvent(fields: { id: string; title: string; start: string; durat
 	};
 }
 
-/** Tomorrow at noon local time: Upcoming covers today and tomorrow only, so `now + 26h` can fall past it. */
 function tomorrowAtNoon(): string {
 	const now = new Date();
 	return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12).toISOString().replace(/\.\d+Z$/, "Z");

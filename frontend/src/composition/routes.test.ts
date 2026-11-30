@@ -6,7 +6,6 @@ import { DOCUMENT_VIEW_SEGMENTS, driveNodeRoute } from '@/apps/drive'
 import { canonicalRoutes, routes } from '@/composition/routes'
 import { installLoadFailureRecovery } from '@/platform/load-failure'
 
-// Read as each page mounts, so set before mounting.
 const phone = vi.hoisted(() => ({ isMobile: { value: false } }))
 vi.mock('@/shell/useIsMobile', () => phone)
 
@@ -82,7 +81,6 @@ describe('a page whose code fails to load', () => {
     phone.isMobile.value = false
   })
 
-  /** The suite's routes plus pages whose imports fail the way a browser reports it. */
   function mountRouter(failure: Error) {
     vi.stubGlobal('location', { assign })
     const router = createRouter({
@@ -132,14 +130,12 @@ describe('a page whose code fails to load', () => {
     await router.push('/broken').catch(() => {})
     expect(assign).toHaveBeenCalledExactlyOnceWith('/broken')
 
-    // The reloaded page still cannot load it: no second reload.
     await open(router, '/broken')
     expect(assign).toHaveBeenCalledOnce()
     expect(root.textContent).toContain('This page did not load')
   })
 
   it('reloads once by itself when a deploy removed its stylesheet', async () => {
-    // Vite loads a chunk's stylesheets before its script and words that failure itself.
     const stale = new Error('Unable to preload CSS for /assets/Page-1a2b.css')
     const { router } = mountRouter(stale)
 
@@ -167,7 +163,6 @@ describe('a page whose code fails to load', () => {
     button(root, 'Go to Home')?.click()
     expect(assign).toHaveBeenLastCalledWith('/mail')
 
-    // A page of no app of its own still leads to the Suite.
     cleanup?.()
     const other = mountRouter(new TypeError('Failed to fetch'))
     await open(other.router, '/broken')

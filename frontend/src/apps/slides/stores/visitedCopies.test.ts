@@ -38,7 +38,6 @@ import {
 
 installFakes()
 
-// lets everything that can move without the test's say-so move
 async function settle() {
   for (let turn = 0; turn < 200; turn++) {
     await Promise.resolve()
@@ -115,7 +114,6 @@ describe('a later visit', () => {
     expect(header('/d/n1', 'x-visited-time')).toBe('5000')
   })
 
-  // Q18′: a copy visited before the presentation went live would open its rows offline
   it('replaces the rows a copy held from before the presentation went live', async () => {
     const [presentationRead] = dataUrls('n1', 'p1')
     answers.set(presentationRead, '{"message":{"name":"p1","slides":[{"name":"s1"}]}}')
@@ -847,9 +845,7 @@ describe('a picture added after the capture', () => {
     })
     const capturing = rememberVisit('p1')
     await vi.waitFor(() => expect(fetchedUrls()).toContain(MEDIA))
-    // the capture's answer is built by now, with no row for the picture
     await settle()
-    // the slow part of a first store, so the refresh below gets its turn inside the settle
     await storeVisitedMedia('p1')
     addPicture()
 

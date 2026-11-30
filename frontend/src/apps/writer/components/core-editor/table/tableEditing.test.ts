@@ -19,7 +19,6 @@ const cell = (tag: string, text: string) => `<${tag}><p>${text}</p></${tag}>`
 const row = (tag: string, ...texts: string[]) =>
   `<tr>${texts.map((t) => cell(tag, t)).join('')}</tr>`
 
-/** A 3x3 table with a header row, inside a Writer tab */
 function open() {
   const table = `<table>${row('th', 'Name', 'Role', 'Team')}${row('td', 'Ann', 'Dev', 'Core')}${row('td', 'Bo', 'Ops', 'Infra')}</table>`
   editor = new Editor({
@@ -37,7 +36,6 @@ function editing(target: Editor) {
   return new TableEditing(target, first)
 }
 
-/** The table's text, row by row, with header cells in capitals */
 function grid(target: Editor) {
   const rows: string[][] = []
   target.state.doc.descendants((node) => {

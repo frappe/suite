@@ -1,11 +1,9 @@
 <template>
-  <!-- One headline number per check; the pass rate shows a bar in place of its note. -->
   <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
     <template v-if="tiles">
       <div v-for="tile in tiles" :key="tile.label" class="flex flex-col gap-1 rounded-4 border p-4">
         <span class="text-ink-gray-5 text-sm">{{ tile.label }}</span>
         <span class="text-ink-gray-9 text-xl font-semibold leading-7">{{ tile.value }}</span>
-        <!-- A bar or a note, never both; the bar takes the note's line so tiles stay level. -->
         <div v-if="tile.bar !== undefined" class="flex h-4 items-center">
           <div class="bg-surface-gray-3 h-1 w-full rounded-full">
             <div
@@ -37,7 +35,7 @@ import type { DmarcTotals } from '@/apps/mail/utils/dmarc'
 import { formatRate, RATE_WARN_BELOW, share } from '@/apps/mail/utils/reports'
 import { DashboardTileSkeleton } from '@/platform/dashboard'
 
-const { totals } = defineProps<{ /** Absent while loading. */ totals?: DmarcTotals }>()
+const { totals } = defineProps<{ totals?: DmarcTotals }>()
 
 const tiles = computed(() => {
   if (!totals) return undefined

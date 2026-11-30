@@ -73,7 +73,6 @@ class TestPushEncryption(IntegrationTestCase):
         self.settings = frappe.get_cached_doc("Mail Settings")
 
     def test_generated_keys_are_a_matching_pair(self) -> None:
-        # Saving ran the validation: the private key must derive the public one.
         self.settings.validate_jmap_push_subscription_keys()
 
     def test_a_public_key_that_is_not_the_private_keys_is_refused(self) -> None:
@@ -118,7 +117,6 @@ class TestPushEncryption(IntegrationTestCase):
 
         self.assertIsInstance(pushed, CalendarAlert)
         self.assertEqual((pushed.account_id, pushed.calendar_event_id), ("a1", "e7"))
-        # What the alert job is handed: the wire form, occurrence included, as the server sent it.
         self.assertEqual(pushed.to_wire(), ALERT)
 
     def test_a_body_sent_as_base64_text_reads_back_too(self) -> None:

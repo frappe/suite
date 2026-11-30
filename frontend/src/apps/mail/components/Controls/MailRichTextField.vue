@@ -1,5 +1,4 @@
 <template>
-  <!-- Typing, selecting and scrolling here is the field's own, so a sheet it sits in does not take a swipe on it for a close -->
   <div class="w-full" data-no-sheet-drag>
     <Editor
       :model-value="html"
@@ -31,7 +30,6 @@ import { computed } from 'vue'
 import { useEditorMenu } from '@/apps/mail/utils/editorMenu'
 import { mailEditorKit, uploadPrivateFile } from '@/apps/mail/utils/text-editor'
 
-// The rich-text box of Mail's settings: a signature, or the vacation message.
 const html = defineModel<string>({ default: '' })
 const {
   placeholder,
@@ -41,7 +39,6 @@ const {
 } = defineProps<{
   placeholder?: string
   editable?: boolean
-  // Shown as a field that is switched off: the box keeps its shape, with every tool off
   disabled?: boolean
   divParagraphs?: boolean
 }>()
@@ -49,11 +46,9 @@ const {
 const extensions = mailEditorKit({ divParagraphs })
 const menu = useEditorMenu()
 const isWritable = computed(() => editable && !disabled)
-// Disabled, the box takes the fill and ink of a disabled frappe-ui input
 const toolbarFill = computed(() => (disabled ? 'bg-surface-gray-1' : 'bg-surface-base'))
 const boxFill = computed(() => (disabled ? 'bg-surface-gray-1 text-ink-gray-5' : ''))
 const boxShape = computed(() => (editable ? 'rounded-b-6 border-t-0' : 'rounded-4'))
-/** The tool as a plain button that is switched off. */
 function switchedOff(item: MenuItem): MenuItem {
   if ('type' in item) {
     return item

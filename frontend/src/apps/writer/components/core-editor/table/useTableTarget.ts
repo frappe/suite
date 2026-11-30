@@ -7,57 +7,39 @@ import { ref, shallowRef, watch, type Ref } from 'vue'
 import { fitSelectionBox, unionBox, type Box } from './selectionRing'
 import { TableShape } from './tableShape'
 
-/** What the selection is: the caret's cell, a run of cells, a row or a column */
 export type SelectionKind = 'caret' | 'cells' | 'row' | 'column'
 
 export interface TableTarget {
-  /** The position of the cell the handles sit on */
   cell: number
   row: number
   column: number
   kind: SelectionKind | null
-  /** How many cells the selection holds */
   cellCount: number
   isMerged: boolean
   hasHeaderRow: boolean
 }
 
-/** Where the controls draw, in the layer's coordinates */
 export interface TableBoxes {
   table: Box
   row: Box | null
-  /** The part of the column inside the table's frame; null when too little of it shows */
   column: Box | null
-  /** The selected cells, for a run of cells */
   selection: Box | null
-  /** The right edge of the window */
   windowRight: number
 }
 
-/** The narrowest visible part of a column that still gets a grip */
 const MIN_COLUMN_SHOWN = 24
 
-/** How far past the table the pointer may roam before the hovered cell lets go */
 const REACH = { before: 12, after: 32 }
 
-/**
- * The table cell the controls follow, and where to draw them: the cell under the pointer, or the
- * selection's when it holds more than one cell (or when the pointer is off the table).
- * Positions are held as document positions, read again from the hovered cell's element when it is
- * still on the page, and measured from the DOM on each change. Call it in a
- * component's setup.
- */
 export function useTableTarget(
   editor: Ref<Editor | null | undefined>,
   layer: Ref<HTMLElement | null>,
-  /** While true the pointer does not move the controls: a menu is open or a grip is pressed */
   isHeld: () => boolean,
 ) {
   const target = ref<TableTarget | null>(null)
   const boxes = ref<TableBoxes | null>(null)
   const wrapper = shallowRef<HTMLElement | null>(null)
   let hovered: number | null = null
-  // Collaborators' changes replace the whole document, so mapping alone loses the hovered cell
   let hoveredElement: Element | null = null
 
   function sync() {
@@ -66,7 +48,6 @@ export function useTableTarget(
     if (hoveredElement?.isConnected) hovered = cellPosOf(instance, hoveredElement) ?? hovered
     const next = targetFrom(instance, hovered)
     if (!next) return clear()
-    // Kept when unchanged, so the open menu is not rebuilt under the pointer
     if (!isSameTarget(target.value, next)) target.value = next
     wrapper.value = wrapperOf(instance, next.cell)
     measure()
@@ -175,7 +156,6 @@ export function useTableTarget(
     { immediate: true },
   )
 
-  // A column resize writes widths into the DOM without a transaction until the pointer lets go
   watch(wrapper, (frame, _previous, onCleanup) => {
     if (!frame) return
     const observer = new ResizeObserver(schedule)
@@ -207,10 +187,8 @@ function targetFrom(editor: Editor, hovered: number | null): TableTarget | null 
   }
 }
 
-/** The cell the selection is in, and what the selection holds; null outside a table */
 export function selectionTarget(editor: Editor): TableTarget | null {
   const { selection } = editor.state
-  // A run of cells counts from where it started
   const $cell =
     selection instanceof CellSelection ? selection.$anchorCell : cellAround(selection.$from)
   const base = $cell && cellBase($cell)
@@ -233,7 +211,6 @@ function isSameTarget(a: TableTarget | null, b: TableTarget) {
   )
 }
 
-/** What a target holds about the cell at `$cell`, whatever the selection; null outside a table */
 function cellBase($cell: ResolvedPos) {
   const shape = TableShape.around($cell)
   if (!shape) return null

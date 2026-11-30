@@ -6,10 +6,6 @@ import TableSizePicker from './TableSizePicker.vue'
 
 let open: { app: App; host: HTMLElement } | null = null
 
-/**
- * Opens the grid that sizes a new table, under `anchor` or else under the caret. The table gets a
- * header row.
- */
 export function openTableSizePicker(editor: Editor, anchor?: Element) {
   closeTableSizePicker()
   const box = anchor ? anchor.getBoundingClientRect() : caretBox(editor)

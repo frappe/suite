@@ -5,29 +5,18 @@ import { join, resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { SETUP_URL } from "../demo";
 
-/**
- * Bench access for the onboarding flows: Python run against a site of the
- * capture's bench, and a snapshot of the setup site that puts it back after a
- * path finished the wizard.
- */
-
 function benchPath(): string {
 	const path = process.env.E2E_BENCH_PATH;
 	if (!path) throw new Error("E2E_BENCH_PATH must name the bench that serves the sites");
 	return path;
 }
 
-/** The Frappe site a URL of this bench serves. */
 export function siteOf(url: string): string {
 	return new URL(url).hostname;
 }
 
 const RESULT = "@@ui-states-result@@";
 
-/**
- * Runs `code` on `site` with the bench's Python and returns what its `run(data)`
- * returns. The transaction commits when `run` returns.
- */
 export function benchPython<T>(site: string, code: string, data: unknown = null): T {
 	const script = [
 		"import json, sys",
@@ -75,13 +64,6 @@ function databaseArguments(config: SiteConfig): string[] {
 
 const FILE_FOLDERS = ["public/files", "private/files"];
 
-/**
- * Finishing the wizard changes much of the setup site: Suite Settings, System
- * Settings, the installed apps' setup flags, the Administrator's starter files
- * in Drive, Writer, Sheets, Slides and Draw, user defaults, and the logo file.
- * The snapshot is the whole database and the list of files, so restoring it
- * undoes every one of these without knowing them.
- */
 export function snapshotSetupSite(): () => void {
 	const site = siteOf(SETUP_URL);
 	const directory = siteDirectory(site);
@@ -124,7 +106,6 @@ function entries(folder: string): string[] {
 	}
 }
 
-/** Fails every completion request (`PATCH /api/suite/site` with `is_onboarded`), and lets the workspace save through. */
 export async function failCompletion(page: Page): Promise<void> {
 	await page.route("**/api/suite/site", async (route) => {
 		const request = route.request();
@@ -137,7 +118,6 @@ export async function failCompletion(page: Page): Promise<void> {
 	});
 }
 
-/** Waits until every finite CSS animation on the page has finished; onboarding steps enter with a 0.5 to 1.2 s fade. */
 export async function animationsDone(page: Page): Promise<void> {
 	await page.waitForFunction(() =>
 		document

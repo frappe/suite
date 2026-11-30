@@ -1,6 +1,5 @@
 import { toParts } from './commentMentions'
 
-// Saving a new comment can stamp `modified` a moment after `creation`
 const EDIT_AFTER_MS = 1000
 const EXCERPT_LENGTH = 80
 
@@ -9,7 +8,6 @@ interface Stamped {
   modified: string | null
 }
 
-/** True once a comment's text was changed after it was posted. Drive changes a comment only on an edit. */
 export function isEdited(comment: Stamped) {
   if (!comment.creation || !comment.modified) {
     return false
@@ -19,7 +17,6 @@ export function isEdited(comment: Stamped) {
   return gap > EDIT_AFTER_MS
 }
 
-/** A comment's text on one short line, each mention as "@Name", for a dialog that names it. */
 export function commentExcerpt(
   content: string,
   mentions: string[],

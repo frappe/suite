@@ -6,7 +6,6 @@ import { Doc } from 'yjs'
 vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' }))
 vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolve() } }))
 
-// the growth math runs off the rendered width, which jsdom can't lay out
 const { fakeDiv, renderedWidth } = vi.hoisted(() => {
   const renderedWidth = { measure: () => 100 }
   const fakeDiv = document.createElement('div')
@@ -23,7 +22,6 @@ vi.mock('@/apps/slides/stores/elementRegistry', () => ({
 }))
 
 const { slides: storeSlides, slideIndex, slideBounds } = await import('@/apps/slides/stores/slide')
-// the store types each slide's fields as unknown, and these tests read them
 const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
 const { activeElementIds, focusElementId, setAutoWidth } =
   await import('@/apps/slides/stores/element')
@@ -45,7 +43,6 @@ let history: ReturnType<typeof useCommandHistory>
 
 const element = () => slides.value[0].elements[0]
 
-// a tick to drop the old editor, one to mount the new, one to seed the baseline
 const editText = async (content: string, overrides = {}) => {
   slides.value = [
     { clientId: 'c1', elements: [{ id: 't1', type: 'text', content, left: 400, ...overrides }] },
@@ -81,7 +78,6 @@ afterEach(() => {
 })
 
 describe('growth right after the panel switches back to auto', () => {
-  // the box renders at its stored width until the switch clears it
   const switchToAuto = async (autoWidth: number) => {
     renderedWidth.measure = () => element().width ?? autoWidth
     activeElementIds.value = ['t1']
@@ -152,7 +148,6 @@ describe('centred auto-width text typed into while its font loads', () => {
     await nextTick()
     await nextTick()
     await nextTick()
-    // a bound editor's text comes from the room, not from the element
     activeEditor.value!.commands.setContent('<p style="text-align: center">one</p>')
     deck.push()
 
@@ -183,7 +178,6 @@ describe('centred auto-width text typed into while its font loads', () => {
     deck.push()
     fonts.pending = false
     Reflect.set(fakeDiv, 'offsetWidth', 160)
-    // as the room does once the fonts load
     deck.redraw()
     await resetGrowthBaseline()
 
@@ -281,7 +275,6 @@ describe('history of the growth shift', () => {
   })
 
   it('drops a burst that types and deletes back to the start', async () => {
-    // the pop compares against re-serialized content, so seed the normalized form
     await editText('<p style="text-align: center; line-height: 1.5;">one</p>')
 
     typeAtEnd('x', 120)
@@ -300,7 +293,6 @@ describe('history of the growth shift', () => {
     typeAtEnd('x', 120)
     await nextTick()
 
-    // a side-handle drag fixes the width without recording a command
     element().width = 300
     await nextTick()
     expect(() => typeAtEnd('y', 120)).not.toThrow()
@@ -311,12 +303,10 @@ describe('history of the growth shift', () => {
   })
 
   it('seeds the growth baseline from the mounted editor, not the empty shell', async () => {
-    // the element div is an empty shell until EditorContent adopts the view
     fakeDiv.contains = () => false
     Reflect.set(fakeDiv, 'offsetWidth', 2)
     await editText('<p style="text-align: center">one</p>')
 
-    // the view lands in the div and the user clicks a caret in
     fakeDiv.contains = () => true
     Reflect.set(fakeDiv, 'offsetWidth', 100)
     activeEditor.value!.commands.setTextSelection(1)
@@ -332,7 +322,6 @@ describe('history of the growth shift', () => {
     typeAtEnd('x', 120)
     await nextTick()
 
-    // the rewrite lands with the width the undone content renders at
     Reflect.set(fakeDiv, 'offsetWidth', 100)
     history.undo()
     await nextTick()

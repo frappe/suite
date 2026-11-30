@@ -58,8 +58,6 @@
           :description="__('Leave blank for uncapped. This limits Drive growth, never Mail.')"
           :disabled="!isEditableInvite"
         />
-        <!-- Fixed when the request was created (set_only_once on the doctype), so the roles the
-				account is created with cannot be changed on an existing invite. -->
         <FormControl :label="__('Role')" :value="roleLabel" disabled />
         <FormControl :label="__('Backup email address')" :value="draft.backup_email" disabled />
         <FormControl :label="__('Invited by')" :value="draft.invited_by" disabled />
@@ -72,8 +70,6 @@
         />
         <hr />
 
-        <!-- Disable Receiving, Send Invite, the aliases and the memberships are fixed when the
-				request is created (set_only_once on the doctype), so they are all shown read-only. -->
         <Switch
           :model-value="Boolean(draft.disable_receiving)"
           :label="__('Disable receiving')"

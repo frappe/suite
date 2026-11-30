@@ -1,7 +1,3 @@
-// The print view: the workbook as an HTML page the browser prints. Each cell
-// shows what the grid shows (number formats, alignment, fills, conditional
-// formatting, merges); charts and sparklines are not printed.
-
 import { translate as __ } from '@/platform/translation'
 
 import type { CellFormat } from '../../canvas/types'
@@ -10,21 +6,14 @@ import { applyNumberFmt } from '../../utils/format-number.js'
 
 export type PrintFormat = CellFormat & { numberFormat?: string }
 
-/** One sheet as the editor's stores describe it. */
 export interface PrintableSheet {
   name: string
-  /** The rows and columns to print, in order. */
   rows: number[]
   cols: number[]
-  /** IronCalc's shown value of a cell. */
   shown(id: string): string
-  /** The ids of the cells that hold a number. */
   numbers: Set<string>
-  /** The cell's format, with any conditional format for `value` on top. */
   format(id: string, value: string): PrintFormat
-  /** The size of the merge whose top-left cell this is. */
   mergeAt(id: string): { rowSpan: number; colSpan: number } | null
-  /** Whether a merge covers this cell from another one. */
   isCovered(id: string): boolean
 }
 
@@ -77,12 +66,9 @@ function sheetHtml(sheet: PrintableSheet) {
   return `<section>${heading}<table>${rows.join('')}</table></section>`
 }
 
-/** Blank rows or columns up to this many in a row still print, as spacing; longer gaps close up. */
 const LONGEST_PRINTED_GAP = 3
-/** More cells than this freeze the tab that builds the page. */
 const MOST_PRINTED_CELLS = 500_000
 
-/** The rows and columns that hold something, with a merge's whole span, and short gaps kept. */
 export function printedGrid(
   used: { row: number; col: number }[],
   mergeAt: (id: string) => { rowSpan: number; colSpan: number } | null,
@@ -101,7 +87,6 @@ export function isPrintable(rows: number[], cols: number[]) {
   return rows.length * cols.length <= MOST_PRINTED_CELLS
 }
 
-/** Sorted indexes as [first, last] runs of neighbours. */
 export function indexRuns(indexes: number[]) {
   const runs: [number, number][] = []
   for (const index of indexes) {
@@ -123,7 +108,6 @@ function withShortGaps(indexes: Set<number>) {
   return kept
 }
 
-/** The page to print: one table per sheet, each starting on a new page. */
 export function printHtml(title: string, sheets: PrintableSheet[]) {
   const body = sheets.flatMap((sheet) => (sheet.rows.length ? [sheetHtml(sheet)] : []))
   return `<!DOCTYPE html><html><head><meta charset="utf-8">

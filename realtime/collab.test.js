@@ -18,7 +18,6 @@ function waitForFlush() {
 }
 
 let siteCount = 0;
-// A site's namespace: its rooms, and what the site answers when asked whether collab is on
 function fakeSite(collabEnabled = true) {
 	const rooms = new Map();
 	const nsp = {
@@ -33,7 +32,6 @@ function fakeSite(collabEnabled = true) {
 	return nsp;
 }
 
-// What socket.io's `to(room)` gives: an emit to the room, optionally `except` another room's sockets
 function broadcast(rooms, name, sender, excluded = new Set()) {
 	function emit(event, message) {
 		for (const socket of rooms.get(name) ?? []) {
@@ -287,7 +285,6 @@ test("tabs rank by when they first asked for rooms, not when their socket connec
 	}
 });
 
-// Members by arrival
 function ranked(members) {
 	return [...members].sort((one, other) => one.arrival - other.arrival);
 }
@@ -546,7 +543,6 @@ test("presence held stays bounded over a thousand reconnects and is gone when ev
 		`${heldAfterReconnects} held after reconnects, ${heldWithWriter} before`,
 	);
 	assert.equal(held_entries(), heldWhenEmpty);
-	// Only the signed-in half was ever shown, so only it is seen leaving
 	assert.deepEqual(writer.heard("suite_collab_presence_gone").length, 1000);
 });
 

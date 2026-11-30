@@ -13,7 +13,6 @@ const app = createApp({})
 vi.mock('@/boot/session', () => ({ getSessionUser: () => 'Guest' }))
 vi.mock('@sentry/vue', async (importOriginal) => {
   const sdk = await importOriginal<typeof import('@sentry/vue')>()
-  // Actual SDK serialization; no executor can send a network request.
   const transport = (options: Parameters<typeof sdk.makeFetchTransport>[0]) =>
     sdk.createTransport(options, async (request) => {
       bodies.push(request.body)
@@ -72,7 +71,6 @@ it('redacts SDK error and trace envelopes, including initial URLs and later erro
   expect(serialized).toContain('page=2')
   expect(serialized).toContain('tab=details')
   expect(serialized).not.toContain('Excluded validation')
-  // HttpContext ran in the actual SDK on both sides of router cleanup.
   expect(serialized).toContain('/d/example#link=[Filtered]')
   expect(client?.getIntegrationByName('Replay')).toBeDefined()
   expect(client?.getOptions().replaysOnErrorSampleRate).toBe(1)

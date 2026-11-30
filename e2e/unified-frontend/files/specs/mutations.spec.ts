@@ -12,8 +12,6 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-/** Ticket 006: single-row mutations keep the server authoritative. */
-
 test.describe.configure({ mode: "serial" });
 
 let api: APIRequestContext;
@@ -144,7 +142,6 @@ test("Move to trash removes the row from the folder listing", async ({ page }) =
 	await page.getByRole("menuitem", { name: "Move to trash" }).click();
 
 	await expect(page.getByText(sibling.title, { exact: true })).toHaveCount(0);
-	// The row leaves before the server answers.
 	await expect.poll(async () => (await getNode(api, sibling.name)).state).toBe("Trashed");
 });
 

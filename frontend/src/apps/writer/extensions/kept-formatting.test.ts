@@ -73,13 +73,11 @@ function open(state: Uint8Array): Tab {
   return { ydoc, editor, freezes }
 }
 
-// A block's text runs as Yjs holds them, the first block's by default
 function storedRuns(tab: Tab, index = 0) {
   const found = fromPartial<yjs.XmlElement>(tab.ydoc.getXmlFragment(BODY_FIELD).get(index))
   return fromPartial<yjs.XmlText>(found.get(0)).toDelta()
 }
 
-// A mark by its name, or kept formatting by its keys
 function asShown(mark: Mark): string | Attributes {
   if (mark.type.name === 'keptFormatting') {
     return mark.attrs.attributes
@@ -88,7 +86,6 @@ function asShown(mark: Mark): string | Attributes {
   return mark.type.name
 }
 
-// The marks the editor shows on the text holding `word`
 function shownMarks(tab: Tab, word: string) {
   const found: (string | Attributes)[] = []
   tab.editor.state.doc.descendants((node) => {
@@ -152,7 +149,6 @@ describe('formatting the editor cannot show where it sits', () => {
     expect(storedRuns(tab)).toEqual([{ insert: 'abc', attributes: { code: {}, ...MYSTERY } }])
   })
 
-  // Yjs ends the run with a null marker so the typed character doesn't take its keys
   it('writes only the typed character and the end of the run next to a kept run', () => {
     const tab = open(stored(block('paragraph', ['abc', MYSTERY])))
     const updates: Uint8Array[] = []
@@ -235,7 +231,6 @@ describe('kept formatting that can show where its text now sits', () => {
     return yjs.encodeStateAsUpdate(doc)
   })()
 
-  // Moves the code block's text to the end of the paragraph after it, as dragging it does
   function moveOut(tab: Tab) {
     const { state } = tab.editor
     const moved = state.doc.slice(1, 4)
@@ -391,7 +386,6 @@ describe('the code mark', () => {
   })
 })
 
-// A paragraph holding 'a', an inline `name` with `attributes`, then 'b'
 function aroundAtom(name: string, attributes: Attributes) {
   const atom = new yjs.XmlElement<Record<string, string | object>>(name)
   for (const [key, value] of Object.entries(attributes)) {
@@ -403,7 +397,6 @@ function aroundAtom(name: string, attributes: Attributes) {
   return stored(node)
 }
 
-// The marks the editor shows on every `name` node
 function atomMarks(tab: Tab, name: string) {
   const found: (string | Attributes)[] = []
   tab.editor.state.doc.descendants((node) => {

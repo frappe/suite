@@ -1,7 +1,3 @@
-<!--
-  Preferences in Settings: the account's own, then, for someone who has Mail, the Mail server's
-  locale and time zone beside the account's Language and Time zone.
--->
 <template>
   <PreferencesSettings>
     <MailRegionSettings v-if="hasMail" />

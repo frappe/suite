@@ -1,22 +1,3 @@
-<!--
-  Onboarding for people an Admin adds (spec 001 §4.1), shorter than the Admin
-  wizard: no workspace decisions, only the person's own account and the command
-  menu. The pages carry the workspace's name and logo.
-
-  People arrive one of three ways, and each starts at its own step:
-  - an invitation link (`/join/<key>`): the invitation, then the account;
-  - a temporary password (`/join`): sign in, then their own password;
-  - signed in already (`/suite/welcome`): the password if it is still
-    temporary, then the welcome steps.
-
-  A site's first Admin is invited this way too: Suite Cloud invites the person
-  who signed up. Their invitation opens the site wizard instead, which creates
-  their account as one of its steps.
-
-  The temporary password stays in memory from the sign-in to the password
-  step, so changing it needs no other proof. After a reload the password step
-  asks for it again.
--->
 <script setup lang="ts">
 import { Avatar, Button } from 'frappe-ui'
 import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
@@ -63,7 +44,6 @@ const inviter = computed(() => invitation.value?.invited_by_name || '')
 
 const step = ref<Step>('loading')
 const ownerInvitation = ref<SetupInvitation>()
-/** How this person arrived, which sets the steps the track counts. */
 const arrival = ref<'invitation' | 'temporary-password' | 'signed-in'>('signed-in')
 const order = computed<Step[]>(() => {
   if (arrival.value === 'invitation') return ['invitation', 'account', 'shortcut', 'ready']
@@ -73,15 +53,12 @@ const order = computed<Step[]>(() => {
 const index = computed(() => order.value.indexOf(step.value))
 const centred = computed(() => ['loading', 'invitation', 'expired', 'signin'].includes(step.value))
 
-// Someone who chose their own password signs in on the usual page; `/join` is for temporary ones.
 const SIGN_IN = '/login'
 
 function openSignIn(): void {
   window.location.assign(SIGN_IN)
 }
 
-// Where to start, once the session (and an invitation) has loaded. Vue Router keeps this
-// view when the address moves between /join/<key> and /join, so a new key starts over.
 let startedFor = requestKey
 watch(
   [() => requestKey, () => session.status.value, () => invitationQuery.status],
@@ -107,13 +84,10 @@ watch(
     if (invitationQuery.status !== 'success') return
     const data = invitation.value
     if (data?.is_verified) {
-      // Accepted already, with a password the person chose: the usual sign-in page, which can reset it.
       window.location.replace(SIGN_IN)
     } else if (!data || data.is_expired || !(data.account || data.backup_email)) {
       step.value = 'expired'
     } else if (data.sets_up_site && requestKey) {
-      // The site's first Admin: the setup wizard, which creates their account as one of its steps.
-      // A copy, because the invitation is asked for only while signed out.
       ownerInvitation.value = {
         requestKey,
         account: data.account ?? '',
@@ -132,7 +106,6 @@ watch(
 function startSignedIn(): void {
   const user = session.user.value
   if (user?.must_change_password === true) {
-    // Also after a reload, when the sign-in is behind them: the track counts from the password.
     arrival.value = 'temporary-password'
     step.value = 'password'
   } else if (user?.needs_welcome === true) {
@@ -154,13 +127,11 @@ function back(): void {
   if (previous) step.value = previous
 }
 
-// The account, from an invitation
 const account = reactive({ fullName: '', password: '' })
 const accountStep = useTemplateRef<InstanceType<typeof AccountSetupStep>>('accountStep')
 const setupState = computed(() => accountStep.value?.state ?? 'idle')
 const retrying = computed(() => ['failed', 'signin-failed'].includes(setupState.value))
 
-// Signing in with a temporary password, which stays in memory for the password step
 const temporaryPassword = ref('')
 
 function onSignedIn(password: string): void {
@@ -168,7 +139,6 @@ function onSignedIn(password: string): void {
   startSignedIn()
 }
 
-// Choosing their own password
 const passwordStep = useTemplateRef<InstanceType<typeof PasswordStep>>('passwordStep')
 
 function onPasswordSaved(): void {
@@ -181,7 +151,6 @@ async function signOut(): Promise<void> {
   window.location.href = '/join'
 }
 
-// The command menu, and the end
 const learnedPalette = ref(false)
 const completeWelcome = useMutation(api.suite.account.update, { silent: true })
 let welcomed: Promise<unknown> | undefined
@@ -221,7 +190,6 @@ const teamLabel = computed(() => {
 const isAdmin = computed(() => !!session.capabilities.value.suiteAdmin)
 const roleLabel = (admin: boolean) => (admin ? __('Admin') : __('Normal User'))
 
-// Copy
 const expiresIn = computed(() => {
   const at = invitation.value?.expires_at
   if (!at) return ''
@@ -288,7 +256,6 @@ const copy = computed(() => {
 <template>
   <SetupView v-if="step === 'site-setup' && ownerInvitation" :invitation="ownerInvitation" />
 
-  <!-- Arrival pages: centred, in the workspace's name. -->
   <div
     v-else-if="centred"
     class="flex h-full flex-col items-center overflow-auto bg-surface-base px-4"
@@ -382,7 +349,6 @@ const copy = computed(() => {
     </footer>
   </div>
 
-  <!-- Steps: the same narrow column as the Admin wizard, under the workspace's mark. -->
   <OnboardingFrame
     v-else
     :step="step"
@@ -451,7 +417,6 @@ const copy = computed(() => {
 
     <template #actions>
       <div class="flex items-center justify-between">
-        <!-- Until the temporary password is replaced, signing out is the only way off this page. -->
         <Button
           v-if="step === 'password'"
           variant="ghost"

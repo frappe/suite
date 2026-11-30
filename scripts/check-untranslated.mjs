@@ -1,10 +1,3 @@
-// Finds user-facing text in Vue templates that does not go through `__()`.
-// It runs one ESLint rule, `vue/no-bare-strings-in-template`, on its own so
-// translation debt has its own shrinking baseline (`baselines/untranslated.json`,
-// keyed by file) separate from lint errors. The rule reports template text and
-// the listed attributes; strings built in `<script>` (toast titles, confirm
-// messages) are out of its reach, so a reviewer still reads those.
-
 import path from 'node:path'
 import process from 'node:process'
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
@@ -15,8 +8,6 @@ import { appRoot, compareBaseline } from './baseline.mjs'
 
 const RULE = 'vue/no-bare-strings-in-template'
 
-// Attributes a user reads, on any element or component. frappe-ui takes
-// `label`, `description`, `placeholder` and `tooltip` as props.
 const ATTRIBUTES = {
   '/.+/': [
     'title',
@@ -35,10 +26,7 @@ const ATTRIBUTES = {
 const eslint = new ESLint({
   cwd: appRoot,
   overrideConfigFile: true,
-  // The Vue parser plus the TypeScript parser for `<script lang="ts">`, and
-  // no rules but this one.
   overrideConfig: defineConfigWithVueTs(
-    // Legacy Drive code is being deleted, not translated.
     { ignores: ['frontend/src/apps/drive/legacy/**'] },
     pluginVue.configs['flat/base'],
     vueTsConfigs.base,

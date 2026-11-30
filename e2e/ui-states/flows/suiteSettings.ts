@@ -4,10 +4,8 @@ import { demoUser, openDemoScene } from "../demo";
 import { defineFlow, setupFlow, type StateMeta } from "../flow";
 import { perScene, type BaseScene } from "../scene";
 
-/** One tab of an app's group: its name in the sidebar, which of the same names it is, and text only its loaded body shows. */
 interface AppTab {
 	nav: string;
-	/** Mail and Calendar both have Advanced: Mail's comes first. */
 	last?: boolean;
 	marker: string;
 	description: string;
@@ -62,10 +60,8 @@ type Event =
 	| { type: "TOGGLE_FAILS" }
 	| { type: "CHANGE_UNDO_SEND" };
 
-/** A settings tab as a machine state. */
 type AppTabNode = { meta: StateMeta; on?: Record<string, string> };
 
-/** Tabs whose saves lead further. */
 const APP_TAB_EDGES = new Map<string, Record<string, string>>([
 	["mailGeneral", { TOGGLE: "mailSwitchSaved", TOGGLE_FAILS: "mailSwitchRefused" }],
 	["mailSending", { CHANGE_UNDO_SEND: "undoSendSaved" }],
@@ -86,15 +82,6 @@ function appTabTransitions() {
 	return Object.fromEntries([...APP_TABS.keys()].map((state) => [`OPEN_${state}`, state]));
 }
 
-/**
- * Settings, as a dialog on desktop and a drill-in on a phone. The list is
- * `useSettingsGroups()`: `resolved` (null while the group modules load) plus
- * `failed`; each tab body is an async component with its own loading and error
- * component (`SettingsTabBody.vue`); Mail and Calendar bodies wait on the mail
- * account in `MailSettingsScope.vue` and `CalendarSettingsScope.vue`. Saves that
- * would change Maya's seeded settings are answered in the browser, so the
- * toast shows and nothing on the site changes.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "suiteSettings",
 	initial: "home",
@@ -281,11 +268,6 @@ async function openAppTab(page: Page, state: string): Promise<void> {
 	await expect(dialog(page).getByText(spec.marker, { exact: false }).first()).toBeVisible({ timeout: 20_000 });
 }
 
-/**
- * Answers Maya's preference saves in the browser, and the reads after them, with
- * what the server would return, so the screen shows the save and the site keeps
- * her seeded preferences.
- */
 async function answerPreferenceSave(scene: BaseScene): Promise<void> {
 	// SAFETY: the preferences GET answers an object under `data`.
 	let data = ((await (await scene.api.get("/api/suite/preferences")).json()) as { data: Record<string, unknown> }).data;
@@ -306,12 +288,6 @@ async function failPreferenceSave(scene: BaseScene): Promise<void> {
 	);
 }
 
-/**
- * Answers a Mail settings save (no output) in the browser, and lays the saved
- * fields over the server's answer to the reads after it (`reads`, which is the
- * save's own URL unless the app refetches elsewhere), so the screen shows the
- * save and the site keeps Maya's seeded settings.
- */
 async function answerMailSave(scene: BaseScene, url: RegExp, reads: RegExp = url): Promise<void> {
 	let saved: Record<string, unknown> | null = null;
 	const overlay = async (route: Route) => {
@@ -340,7 +316,6 @@ async function typeName(scene: BaseScene, label: string, value: string): Promise
 	await field.blur();
 }
 
-/** The row's title is the switch's label, so the switch carries its name. */
 function remoteImagesSwitch(page: Page): Locator {
 	return dialog(page).getByRole("switch", { name: "Block remote images" });
 }

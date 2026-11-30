@@ -17,18 +17,11 @@ import {
   useMinuteClock,
 } from '@/apps/mail/utils/datetime'
 
-/**
- * `thread`: a message in a conversation, dated and timed, since the sequence and the gaps between
- * replies are what a reader follows there. `clock`: the time alone, under a header that already
- * names the day. `list`: a mailbox row, scanned for recency. The hover gives the whole date, weekday
- * first, except in the list, where every row would offer it.
- */
 const { datetime, format = 'thread' } = defineProps<{
   datetime: string
   format?: 'thread' | 'clock' | 'list'
 }>()
 
-// "Today" moves on at midnight in a page left open.
 const now = useMinuteClock()
 
 const formattedDate = computed(() => {

@@ -7,7 +7,6 @@ import { writerSchema } from '@/apps/writer/schema'
 
 const schema = getSchema(writerSchema())
 
-// The readable copy of a Writer document: its body as HTML, and the text a reader sees, a line per block
 export function writerRender(doc: yjs.Doc) {
   const root = yXmlFragmentToProseMirrorRootNode(withOldMediaConverted(doc), schema)
   const textSerializers = getTextSerializersFromSchema(schema)

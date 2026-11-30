@@ -1,7 +1,3 @@
-// Speed of the glue on a 100k-cell sheet. Skipped in normal runs; run with
-//   SHEETS_BENCH=1 pnpm test frontend/src/apps/sheets/collab/glue.bench.test.ts --silent=false
-// Numbers go into COLLAB-DESIGN (Q11: IronCalc rebuild on open).
-
 /// <reference types="node" />
 
 import { describe, expect, it } from 'vitest'
@@ -13,7 +9,7 @@ import { cmd, inputs, openTab, type } from './test-tabs'
 
 const ROWS = 10_000
 const COLS = 10
-const FORMATTED = 10_000 // cells with a format: every 10th
+const FORMATTED = 10_000
 
 const colLetter = (c: number) => String.fromCharCode(65 + c)
 const mixed = (r: number, c: number) => {
@@ -23,7 +19,6 @@ const mixed = (r: number, c: number) => {
   return `=SUM(${colLetter(c)}${Math.max(1, r - 9)}:${colLetter(c)}${r + 1})`
 }
 
-// A doc as a converter would write it: one transaction, 100k inputs, 10k formats.
 function bigDoc(): Y.Doc {
   const doc = new Y.Doc()
   doc.transact(() => {
@@ -61,7 +56,6 @@ describe.skipIf(!process.env.SHEETS_BENCH)('glue benchmark: 100k cells', () => {
     expect(Object.keys(await inputs(a)).length).toBeGreaterThan(ROWS * COLS * 0.9)
     const b = await openTab('B', a.doc)
 
-    // The same keystroke in IronCalc alone (apply + recalc), no glue: the floor.
     const plain: number[] = []
     for (let i = 0; i < 20; i++) {
       const [, ms] = await time(async () => {
@@ -77,13 +71,11 @@ describe.skipIf(!process.env.SHEETS_BENCH)('glue benchmark: 100k cells', () => {
     )
     await b.client.idle()
 
-    // One keystroke: dispatch + commit (store diff over 10k formats included).
     const commits: number[] = []
     for (let i = 0; i < 20; i++) {
       const [, ms] = await time(() => type(a, 'Sheet1', cellId(i, 0), String(i)))
       commits.push(ms)
     }
-    // The same keystroke arriving in the other tab: receive → IronCalc batch → stores.
     const receives: number[] = []
     for (const update of a.outbox.splice(0)) {
       const t = performance.now()
@@ -91,7 +83,6 @@ describe.skipIf(!process.env.SHEETS_BENCH)('glue benchmark: 100k cells', () => {
       await b.glue.settled()
       receives.push(performance.now() - t)
     }
-    // A row insert near the top: every formula is re-read and re-sent.
     const [, insertMs] = await time(async () => {
       a.glue.dispatch(cmd('insertRows', { sheet: 'Sheet1', row: 2, count: 1 }))
       await a.glue.commit()

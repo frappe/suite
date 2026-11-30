@@ -3,7 +3,6 @@ import { yUndoPluginKey } from '@tiptap/y-tiptap'
 
 import type { CollabRoom } from '@/platform/collab'
 
-/** Forgets the editor's undo steps whenever a restore lands, so Ctrl+Z never reaches past it. */
 export const UndoAfterRestore = Extension.create<
   { room?: CollabRoom },
   { stop: (() => void) | null }

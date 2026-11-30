@@ -264,7 +264,6 @@ class TestRootReservationsAndRecompute(IntegrationTestCase):
                 "Suite Storage State", "site", dict(zip(("policy", "measurements"), kept, strict=True))
             )
         )
-        # A 10-byte cap allows 11 with its headroom; Mail already holds 10.
         frappe.db.set_value(
             "Suite Storage State",
             "site",
@@ -386,8 +385,6 @@ class TestRootReservationsAndRecompute(IntegrationTestCase):
         super().tearDown()
 
     def test_create_resize_release_are_root_keyed_idempotent_and_charged(self):
-        # Frappe names a `search_index` key `root` when it creates the table and
-        # `root_index` when it adds the key to an existing one, so match the column.
         self.assertTrue(frappe.db.get_column_index("tabDrive Storage Reservation", "root", unique=False))
         created = create_storage_reservation(self.root, "quota-test", 60)
         retried = create_storage_reservation(self.root, "quota-test", 60)
@@ -532,8 +529,6 @@ class TestRootReservationsAndRecompute(IntegrationTestCase):
         other = create_root(kind="Personal", title="Other root", user=self.other_user, quota_bytes=100)
         self.addCleanup(self._drop_root, other.name)
 
-        # A rerun against a different root keeps the original binding and only
-        # corrects the amount, so neither counter is charged twice.
         rebound = bind_legacy_storage_reservation(other.name, "legacy-adopt", 45)
 
         self.assertEqual((rebound.root, rebound.reserved_bytes), (self.root, 45))
@@ -672,7 +667,6 @@ class TestRootBreakdown(IntegrationTestCase):
             content_doctype="Presentation",
             content_docname="d1",
         )
-        # None of these is listed: trash, a folder, a link, an empty file, another root.
         self.node("old.png", 5000, mime="image/png", state="Trashed")
         self.node("Folder", 0, kind="folder")
         self.node("Link", 0, kind="link", url="https://example.com")
@@ -728,8 +722,6 @@ class TestRootBreakdown(IntegrationTestCase):
         )
 
     def test_a_documents_media_counts_as_the_document(self):
-        # A Drive listing shows the deck, not the video inside it, so the
-        # breakdown names the deck and charges it the video's bytes.
         deck = self.node(
             "Deck",
             50,

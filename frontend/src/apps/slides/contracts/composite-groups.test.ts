@@ -2,14 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import fixture from './composite-groups.fixture.json'
 
-// The client contract for the Slides grouped composite load (ticket 20,
-// spec 6.2 and 6.6). The backend side of the same fixture is checked by
-// `suite/slides/tests/test_composite_groups.py`, so a field that moves on
-// either side fails on both.
-//
-// Ticket 34 adopts this in the SPA. Until then these tests hold the fixture to
-// the rules the client will code against.
-
 const { manifest, groups, refusals } = fixture
 
 describe('the manifest', () => {
@@ -39,9 +31,6 @@ describe('the manifest', () => {
       'reference_count',
       'references',
     ])
-    // `modified` is the staleness cue: a save that rewrites the reference table
-    // mints new ids, and this moves with it. Re-fetch the manifest when it has
-    // moved rather than retrying a group with ids the server will refuse.
     expect(typeof manifest.modified).toBe('string')
     expect(typeof manifest.presentation).toBe('string')
     expect(typeof manifest.node).toBe('string')
@@ -73,8 +62,6 @@ describe('the manifest', () => {
 describe('a group', () => {
   it('carries exactly the fields the group call answers', () => {
     for (const group of groups) {
-      // `request` is the fixture's own record of the call. It is never part of
-      // an answer, which is why the backend comparison subtracts it.
       expect(Object.keys(group).sort()).toEqual(['node', 'presentation', 'references', 'request'])
     }
   })
@@ -94,9 +81,6 @@ describe('a group', () => {
   })
 
   it("counts the composite's own code inside the twenty a request may carry", () => {
-    // Spec 6.6: one code for the composite, one per reference it reaches only
-    // through a link. That is the arithmetic the bound of 19 exists for, so a
-    // group whose references all came back readable must show it.
     const byLink = groups.filter((group) => group.references.every((row) => row.readable))
     expect(byLink.length).toBeGreaterThan(0)
     for (const group of byLink) {
@@ -108,9 +92,6 @@ describe('a group', () => {
   })
 
   it('covers every manifest reference across the groups, once each', () => {
-    // Set, not sequence. A client may ask for a group in any order it likes,
-    // and the answer follows the request rather than the manifest, so pinning
-    // the flattened order here would forbid a call the API allows.
     const requested = groups.flatMap((group) => group.request.references)
     const named = manifest.references.map((row) => row.reference)
     expect(requested.length).toBe(named.length)
@@ -143,8 +124,6 @@ describe('a group', () => {
     const marked = groups.flatMap((group) => group.references).filter((row) => !row.readable)
     expect(marked.length).toBeGreaterThan(0)
     for (const row of marked) {
-      // Marked, never dropped, and never given the node id every Drive
-      // route takes as its handle.
       expect(row.node).toBeNull()
       expect(row.slides).toBeNull()
       expect(row.composite).toBeNull()
@@ -175,8 +154,6 @@ describe('a group', () => {
       .flatMap((row) => row.slides)
     expect(slides.length).toBeGreaterThan(0)
     const shape = Object.keys(slides[0]).sort()
-    // The renderer's own fields. The rest is frappe's row metadata, which the
-    // whole-deck read path already answers and this contract keeps.
     for (const field of ['name', 'background', 'elements', 'transition']) {
       expect(shape).toContain(field)
     }
@@ -201,8 +178,6 @@ describe('the two reference shapes no group above produces', () => {
     const row = shapes.nested_composite.reference
     expect(row.readable).toBe(true)
     expect(row.composite).toBe(true)
-    // Its own slide rows. A client that wants the inner deck's references asks
-    // that deck for its own manifest, which runs that deck's own checks.
     expect(Array.isArray(row.slides)).toBe(true)
   })
 
@@ -227,9 +202,6 @@ describe('refusals', () => {
     ])
     for (const refusal of Object.values(refusals)) {
       expect(refusal.error).toBeTruthy()
-      // frappe answers 417 for a `ValidationError` and 403 for a
-      // `PermissionError`. A client switching on the status needs the exact
-      // number, so `> 0` was no contract at all.
       expect(refusal.http_status).toBe(refusal.exception === 'frappe.PermissionError' ? 403 : 417)
     }
   })
@@ -252,9 +224,6 @@ describe('refusals', () => {
   })
 
   it('warns that five of the six messages are translated at runtime', () => {
-    // Only `unreadable_composite` is a bare literal in the source. The rest go
-    // through `_()`, so a client on a translated site must switch on the
-    // refusal kind and the status, never on this text.
     expect(fixture.readme.join(' ')).toContain('translated')
   })
 

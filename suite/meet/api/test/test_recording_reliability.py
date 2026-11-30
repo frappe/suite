@@ -138,8 +138,6 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "Room Owner already has"):
             start(other.name, str(uuid.uuid4()))
 
-        # A refused start keeps nothing: no recording row for the second room,
-        # no reservation for it, and no bytes charged to the owner root.
         self.assertEqual(frappe.db.count("Meet Recording", {"meet_room": other.name}), 0)
         self.assertEqual(frappe.db.count("Drive Storage Reservation", {"root": root}), reservations)
         self.assertEqual(drive.get_storage_usage(root)["used_bytes"], charged_bytes)
@@ -186,8 +184,7 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
         append_chunk(recording.name, offset=0, chunk=content, chunk_sha256=digest)
         complete_upload(recording.name, event_sequence=7)
         try:
-            with patch("suite.meet.recording.ingest._validate_media", return_value={"duration_ms": 1000}):
-                result = process_upload(recording.name)
+            result = process_upload(recording.name)
             self.assertEqual(frappe.db.get_value("Drive Node", result["artifact"], "owner"), self.owner)
             rows = frappe.get_all(
                 "Drive Notification",
@@ -691,8 +688,7 @@ class IntegrationTestRecordingReliability(IntegrationTestCase):
         recording = frappe.get_doc("Meet Recording", started["name"])
         append_chunk(recording.name, offset=0, chunk=content, chunk_sha256=digest)
         complete_upload(recording.name, event_sequence=7)
-        with patch("suite.meet.recording.ingest._validate_media", return_value={"duration_ms": 1000}):
-            result = process_upload(recording.name)
+        result = process_upload(recording.name)
         artifact = result["artifact"]
         self.artifacts.append((self.owner, artifact))
         stream, _mime = drive.read_file(artifact)

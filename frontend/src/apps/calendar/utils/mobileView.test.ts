@@ -8,8 +8,6 @@ describe('isViewRoute', () => {
       expect(isViewRoute(name)).toBe(true)
   })
 
-  // The phone rewrites the route to the view it is showing whenever the view moves. On a
-  // page that is not a view that rewrite would carry the reader off the page they opened.
   it('is false for the pages that are not views', () => {
     for (const name of [
       'calendar-search',

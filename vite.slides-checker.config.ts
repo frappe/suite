@@ -5,14 +5,10 @@ import { defineConfig, type Plugin, type UserConfig } from 'vite'
 
 import { jsdomInBundle, noCanvas, publishedAliases } from './vite.checker.config'
 
-// Slides' Node builds, each one file with the browsers' Yjs, y-tiptap and the editor schema: the
-// checker, which the server runs on demand to judge rows (suite/content/checker.py), and with
-// `--mode converter` the converter, which turns an old deck into a collaborative one
 const frontend = path.resolve(__dirname, 'frontend')
 const requireFromRoot = createRequire(path.resolve(__dirname, 'package.json'))
 const yjsVersion = requireFromRoot('yjs/package.json').version
 
-// The editor setup reaches this only for its one url helper, and it drags in frappe-ui and the stores
 const noMediaUploads: Plugin = {
   name: 'no-media-uploads',
   enforce: 'pre',
@@ -49,7 +45,6 @@ function slidesBuild(name: keyof typeof builds): UserConfig {
     build: {
       ssr: path.resolve(frontend, `src/apps/slides/collab/${name}-entry.ts`),
       outDir: '../suite/slides/content/dist',
-      // Later builds write only their own file, so none clears another's
       emptyOutDir: false,
       minify: false,
       sourcemap: false,

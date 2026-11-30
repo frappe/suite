@@ -1,9 +1,3 @@
-<!--
-  Invite teammates, for setup and for Home. Suite Cloud gives each person a
-  business mailbox on one of the site's domains; a self-hosted site invites by
-  email through Frappe. The page that mounts it owns the buttons, so it calls
-  `submit` and reads `working` and `canSubmit`.
--->
 <script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 
@@ -14,7 +8,6 @@ import TeamInviteStep from './TeamInviteStep.vue'
 
 const { cloud, domains } = defineProps<{
   cloud: boolean
-  /** The site's invitation domains, the supplied one first. */
   domains: readonly string[]
 }>()
 const emit = defineEmits<{ sent: [summary: string] }>()

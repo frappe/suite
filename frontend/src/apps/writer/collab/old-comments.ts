@@ -25,15 +25,11 @@ import { MEDIA } from '@/apps/writer/collab/legacy-read'
 import { readOldThreads } from '@/apps/writer/collab/old-threads'
 import { quoteBetween } from '@/apps/writer/collab/places'
 
-// The old comment mark, which excludes itself, so the binding keeps it under its own name
 const COMMENT_KEY = 'comment'
 
-// Drive's later comment mark, which could overlap itself (`excludes: ''`), so the binding keeps
-// each under a hashed name; and the list its threads were kept in
 const ANNOTATION_KEY = 'annotation'
 const ANNOTATIONS_ROOT = 'docAnnotations'
 
-// Drive's later comment mark in HTML, holding an annotation id
 export const ANNOTATION_TAG = 'span[data-annotation-id]'
 
 interface Run {
@@ -50,8 +46,6 @@ interface PlacedRun {
   toPlace: number
 }
 
-// The binding keeps inline nodes as elements, so a text holds only strings; conversion reads only
-// the body the binding wrote
 interface Insert {
   insert: string
   attributes?: Record<string, unknown>
@@ -70,7 +64,6 @@ function threadId(attrs: unknown): string | undefined {
   return undefined
 }
 
-// Drive's 2023 comment mark, holding its whole thread as JSON text
 function threadText(attrs: unknown): string | undefined {
   if (!isPlainObject(attrs) || Object.keys(attrs).length !== 1) {
     return undefined
@@ -84,7 +77,6 @@ function markName(key: string) {
   return key.replace(OVERLAP_SUFFIX, '')
 }
 
-// An annotation, or a comment mark with no thread id
 function isUnreadableMark([key, attrs]: [string, unknown]) {
   const name = markName(key)
   return name === ANNOTATION_KEY || (name === COMMENT_KEY && threadId(attrs) === undefined)
@@ -116,7 +108,6 @@ function addMarkEntries(
   }
 }
 
-/** The old comment marks in `old` that no thread can be made from yet */
 export function unreadableThreads(old: Doc) {
   const entries: [string, unknown][] = []
   addMarkEntries(old.getXmlFragment(BODY_FIELD), entries)
@@ -135,7 +126,6 @@ function annotationId(entry: unknown): unknown {
   return undefined
 }
 
-/** The ids in `old`'s annotations list, or null when a comment mark doesn't carry one of them */
 export function oldAnnotationIds(old: Doc, schema: Schema) {
   if (!old.share.has(ANNOTATIONS_ROOT)) {
     return []
@@ -169,7 +159,6 @@ function textRuns(text: XmlText, idOf: IdOf) {
   return runs
 }
 
-// An inline atom such as a mention keeps its comment in its attributes and its place by index
 function atomRuns(
   parent: XmlElement | XmlFragment,
   child: unknown,
@@ -210,7 +199,6 @@ function addCommentRuns(
   }
 }
 
-/** The ids of the old comment marks in `body` that carry a thread id */
 export function markedIds(body: XmlFragment, schema: Schema) {
   return new Set(commentRuns(body, schema).map(([id]) => id))
 }
@@ -221,10 +209,6 @@ function commentRuns(body: XmlFragment, schema: Schema, idOf: IdOf = threadId) {
   return runs
 }
 
-/**
- * Puts the key of its thread on each of Drive's 2023 comment marks in `body`, so it reads as a
- * comment; the threads, or null when one can't be read
- */
 export function markOldThreads(body: XmlFragment, schema: Schema) {
   const runs = commentRuns(body, schema, threadText)
   const read = readOldThreads(runs.map(([text]) => text))
@@ -235,8 +219,7 @@ export function markOldThreads(body: XmlFragment, schema: Schema) {
   for (const [text, { type, from, to, atom }] of runs) {
     const mark = { commentId: read.keyOf.get(text) }
     if (atom) {
-      // SAFETY: this comment mark is the binding's structured commentId attribute;
-      // Yjs stores the object unchanged despite XmlElement's default string generic.
+      // SAFETY: this comment mark is the binding's structured commentId attribute; Yjs stores the object unchanged despite XmlElement's default string generic.
       atom.setAttribute(COMMENT_KEY, mark as never)
     } else if (type instanceof XmlText) {
       type.format(from, to - from, { [COMMENT_KEY]: mark })
@@ -246,7 +229,6 @@ export function markOldThreads(body: XmlFragment, schema: Schema) {
   return read
 }
 
-// Where the editor shows `position`, or null when it can't
 function placeOf(
   body: XmlFragment,
   built: ReturnType<typeof initProseMirrorDoc>,
@@ -272,8 +254,6 @@ function placedRun(
   return { from, to, fromPlace, toPlace }
 }
 
-// Runs in one textblock, or with only block boundaries between them, are one stretch; any leaf
-// between them, a hard break or an image as well, counts as content
 function joins(doc: PMNode, before: PlacedRun, after: PlacedRun) {
   const end = before.toPlace
   const start = after.fromPlace
@@ -283,7 +263,6 @@ function joins(doc: PMNode, before: PlacedRun, after: PlacedRun) {
   )
 }
 
-// Old Writer copied a comment's mark with its words, so one id can sit in places far apart
 function firstStretch(doc: PMNode, runs: PlacedRun[]) {
   const end = runs.findIndex((run, index) => index > 0 && !joins(doc, runs[index - 1], run))
   if (end < 0) {
@@ -293,7 +272,6 @@ function firstStretch(doc: PMNode, runs: PlacedRun[]) {
   return runs.slice(0, end)
 }
 
-// Each stretch of a comment's runs, in order, with its words
 function stretches(doc: PMNode, runs: PlacedRun[]) {
   const found: { start: PlacedRun; end: PlacedRun; quote: string }[] = []
   let left = runs
@@ -308,11 +286,6 @@ function stretches(doc: PMNode, runs: PlacedRun[]) {
   return found
 }
 
-/**
- * Each old comment's anchor in `body`, from the first character or atom its mark covers to the
- * last of that stretch, and the words of its copies elsewhere; a comment the editor can't place
- * gets none
- */
 export function oldCommentAnchors(body: XmlFragment, schema: Schema) {
   const built = initProseMirrorDoc(body, schema)
   const runs = new Map<string, (PlacedRun | null)[]>()
@@ -337,7 +310,6 @@ export function oldCommentAnchors(body: XmlFragment, schema: Schema) {
   return { anchors, copies }
 }
 
-/** Takes the old comment marks that carry a thread id off `body`; the ids it took them from */
 export function dropCommentMarks(body: XmlFragment, schema: Schema) {
   const runs = commentRuns(body, schema)
   for (const [, { type, from, to, atom }] of runs) {
@@ -351,10 +323,8 @@ export function dropCommentMarks(body: XmlFragment, schema: Schema) {
   return runs.map(([id]) => id)
 }
 
-/** An old comment Writer kept beside the body, under its own id */
 export type ListedComment = Record<string, unknown> & { id: string }
 
-/** The old comments Writer kept beside the body, or null when they can't be read or one sits under another key */
 export function listedComments(stored: string | null): ListedComment[] | null {
   if (!stored) {
     return []
@@ -392,7 +362,6 @@ interface Units {
   spans: Map<Holder, { start: number; end: number }>
 }
 
-// A text's characters one to a unit; an embed, which the binding never writes, is one unit too
 function addTokens(tokens: string[], insert: unknown) {
   if (typeof insert !== 'string') {
     tokens.push('embed')
@@ -454,17 +423,12 @@ function addUnits(type: Holder, schema: Schema, units: Units) {
   units.spans.set(type, { start, end: units.tokens.length })
 }
 
-/**
- * The words of `body` one unit to a place, a character or an inline atom such as a mention, with
- * where each holder starts and ends among them; media holds none
- */
 export function bodyUnits(body: XmlFragment, schema: Schema) {
   const units: Units = { tokens: [], places: [], spans: new Map() }
   addUnits(body, schema, units)
   return units
 }
 
-// The unit a place in `type` comes before, or null when the walk never reached `type`
 function unitAt(units: Units, type: Holder, index: number) {
   const span = units.spans.get(type)
   if (!span) {
@@ -485,7 +449,6 @@ function unitAt(units: Units, type: Holder, index: number) {
 
 const UNREADABLE = 'unreadable'
 
-// The unit one stored end of an old comment comes before
 function oldEnd(old: Doc, units: Units, end: unknown) {
   if (end == null) {
     return null
@@ -514,10 +477,6 @@ function oldEnd(old: Doc, units: Units, end: unknown) {
   return unitAt(units, type, absolute.index) ?? UNREADABLE
 }
 
-/**
- * Which units of `old` each listed comment covers, read before the conversion rewrites anything;
- * a comment whose words are gone is deleted, and an end that can't be read gives null
- */
 export function oldRanges(old: Doc, units: Units, comments: ListedComment[]) {
   const ranges: { id: string; from: number; to: number }[] = []
   const deleted: string[] = []
@@ -561,10 +520,6 @@ function isSameUpTo(units: { old: Units; fresh: Units }, last: number) {
   return true
 }
 
-/**
- * Each range's anchor in the fresh `body`, on the same units; null when the fresh body doesn't
- * hold the old units in the same order up to the last range, or a range can't be placed
- */
 export function rangeAnchors(
   body: XmlFragment,
   schema: Schema,
@@ -591,7 +546,6 @@ export function rangeAnchors(
   return anchors
 }
 
-// A node's own words as the old editor read them, an atom such as a mention as nothing
 function ownText(node: PMNode) {
   if (node.isText) {
     return node.text ?? ''
@@ -618,7 +572,6 @@ interface Words {
   ends: number[]
 }
 
-// A node's words, a character at its own place, an atom's own text over the whole atom
 function addNodeWords(words: Words, node: PMNode, pos: number) {
   const own = ownText(node)
   const offsets = [...Array(own.length).keys()]
@@ -639,8 +592,6 @@ function addNodeWords(words: Words, node: PMNode, pos: number) {
   }
 }
 
-// The words of `doc` as the old editor read them for a comment, blocks a space apart, each with
-// the places it starts and ends; a block's space starts nowhere
 function readWords(doc: PMNode) {
   const words: Words = { text: '', starts: [], ends: [] }
   let isFirst = true
@@ -659,7 +610,6 @@ function readWords(doc: PMNode) {
   return words
 }
 
-// Where `words` start in `text`, overlaps counted, until a second is found
 function startsOf(text: string, words: string) {
   const found: number[] = []
   let at = text.indexOf(words)
@@ -671,7 +621,6 @@ function startsOf(text: string, words: string) {
   return found
 }
 
-// The places of the one stretch that reads as `words`, or null when there isn't exactly one
 function onlyPlaceOf({ text, starts, ends }: Words, words: unknown) {
   if (typeof words !== 'string' || !words.trim()) {
     return null
@@ -685,13 +634,11 @@ function onlyPlaceOf({ text, starts, ends }: Words, words: unknown) {
   return { from: starts[found[0]], to: ends[found[0] + words.length - 1] }
 }
 
-// The place `position` is at, held by the character after it (0) or before it (-1)
 function heldAt(body: XmlFragment, position: RelativePosition, assoc: number) {
   const absolute = createAbsolutePositionFromRelativePosition(position, body.doc!)!
   return createRelativePositionFromTypeIndex(absolute.type, absolute.index, assoc)
 }
 
-// The anchor on `from` to `to`, or null when it wouldn't read back as `words`
 function wordAnchor(
   body: XmlFragment,
   built: ReturnType<typeof initProseMirrorDoc>,
@@ -713,11 +660,6 @@ function wordAnchor(
   return encodeAnchor(start, end, quoteBetween(doc, from, to))
 }
 
-/**
- * Each listed comment's anchor in the fresh `body`, found by its words where they are once; a
- * comment whose words aren't there once is deleted, and null when an anchor wouldn't read back as
- * its words
- */
 export function wordAnchors(body: XmlFragment, schema: Schema, comments: ListedComment[]) {
   const built = initProseMirrorDoc(body, schema)
   const words = readWords(built.doc)

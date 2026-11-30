@@ -14,7 +14,6 @@ import {
 
 const parseDoc = (html: string) => new DOMParser().parseFromString(html, 'text/html')
 
-// Perceived lightness proxy good enough for "got darker/lighter" assertions.
 const luma = (token: string) => {
   const c = parseCssColor(token)
   if (!c) throw new Error(`unparseable: ${token}`)
@@ -29,8 +28,6 @@ describe('mapColorToken', () => {
   })
 
   it('inverts the whole background axis, so authored-dark surfaces stay visible', () => {
-    // A slate-900 CTA sits at the same lightness white maps onto; without
-    // full inversion it would vanish into the canvas.
     const page = mapColorToken('#ffffff', 'bg')!
     const cta = mapColorToken('#0f172a', 'bg')!
     const black = mapColorToken('#000000', 'bg')!
@@ -40,7 +37,6 @@ describe('mapColorToken', () => {
   })
 
   it('keeps a muted version of an authored background tint', () => {
-    // UptimeRobot's navy canvas stays navy; a slate-900 CTA keeps its cast.
     const navy = parseCssColor(mapColorToken('#131b31', 'bg')!)!
     expect(navy.b).toBeGreaterThan(navy.r)
     const button = parseCssColor(mapColorToken('#0f172a', 'bg')!)!
@@ -74,8 +70,6 @@ describe('mapColorToken', () => {
   })
 
   it('keeps saturated text that already clears the contrast floor byte-identical', () => {
-    // The UptimeRobot "down" red is readable on the dark canvas as-is;
-    // lifting it would dilute it to salmon.
     expect(mapColorToken('#ef4444', 'fg')).toBeNull()
     expect(mapColorToken('#22c55e', 'fg')).toBeNull()
   })
@@ -103,16 +97,12 @@ describe('mapColorToken', () => {
   })
 
   it('keeps visible borders visible — light hairlines land in the hairline band', () => {
-    // A #e5e7eb table divider reads clearly on white; pure bg inversion would
-    // land it a whisker above the canvas, invisible in the compressed dark.
     const divider = mapColorToken('#e5e7eb', 'border')!
     expect(luma(divider)).toBeGreaterThan(luma(mapColorToken('#e5e7eb', 'bg')!) + 0.05)
     expect(luma(divider)).toBeLessThan(0.35)
   })
 
   it('keeps invisible spacer borders invisible — near-white tracks pure inversion', () => {
-    // border: 1px solid #fff on a white surface is a spacing hack, not a
-    // divider; flooring it would draw a grid the author never had.
     expect(mapColorToken('#ffffff', 'border')).toBe('#171717')
   })
 
@@ -173,8 +163,6 @@ describe('remapCssText', () => {
 
 describe('remapEmailForDarkMode', () => {
   it('remaps the white-card email shape (inline styles + bgcolor attrs)', () => {
-    // The frappe.cloud trial-expiry layout: white card on a table, dark text,
-    // near-black CTA button.
     const doc = parseDoc(`
 			<table bgcolor="#ffffff"><tr><td>
 				<p style="color: #444444;">The trial period has ended.</p>
@@ -185,8 +173,6 @@ describe('remapEmailForDarkMode', () => {
     expect(doc.querySelector('table')!.getAttribute('bgcolor')).toBe('#171717')
     const text = doc.querySelector('p')!.getAttribute('style')!
     expect(luma(text.match(/color:\s*([^;]+)/)![1])).toBeGreaterThan(0.6)
-    // The CTA's dark surface is lifted to an elevated dark gray; its light
-    // label passes through untouched.
     const cta = doc.querySelector('a')!.getAttribute('style')!
     expect(cta).toContain('color: #ffffff;')
     const ctaBg = cta.match(/background-color:\s*([^;]+)/)![1]
@@ -195,8 +181,6 @@ describe('remapEmailForDarkMode', () => {
   })
 
   it('keeps camouflaged text invisible — it follows its surface, not the text mapping', () => {
-    // The Amex phishing preheader: text authored in exactly its surface's
-    // color. Remapping fg and bg through different curves would reveal it.
     const doc = parseDoc(`
 			<div style="background-color: rgb(237,235,233)">
 				<p style="color: rgb(237,235,233)">American Express Alert - hidden preheader</p>
@@ -216,9 +200,6 @@ describe('remapEmailForDarkMode', () => {
   })
 
   it('keeps authored text over a raster background image — the pixels beneath it never change', () => {
-    // The Meta survey layout: a light gradient JPEG hero with dark heading and
-    // gray body copy. The image can't be remapped, so lightening the text
-    // would put near-white on a light image.
     const doc = parseDoc(`
 			<div style="background-image: url(https://cdn.example.com/gradient.jpg);">
 				<h1 style="color: #1c2b33;">Help us create a better experience.</h1>
@@ -231,7 +212,6 @@ describe('remapEmailForDarkMode', () => {
     remapEmailForDarkMode(doc)
     expect(doc.querySelector('h1')!.getAttribute('style')).toContain('color: #1c2b33;')
     expect(doc.querySelector('p')!.getAttribute('style')).toContain('color: #465967;')
-    // The color-backed section next to it still follows the remap.
     const slate = doc.querySelectorAll('div')[1]!.getAttribute('style')!
     expect(luma(slate.match(/background-color:\s*([^;]+)/)![1])).toBeLessThan(0.35)
   })
@@ -251,10 +231,6 @@ describe('remapEmailForDarkMode', () => {
   })
 
   it('counts sheet-defined surfaces in the walk — a classed white card inside a textured wrapper remaps', () => {
-    // The Twilio receipt: dark textured wrapper, a white card whose background
-    // is a <style> class, and a textured footer. The card is the text's real
-    // surface — walking past it (inline-only walk) pinned authored-dark text
-    // onto the card that the sheet remap had just turned dark.
     const doc = parseDoc(`
 			<style>
 				.card { background-color: #ffffff; }
@@ -267,16 +243,11 @@ describe('remapEmailForDarkMode', () => {
 		`)
     remapEmailForDarkMode(doc)
     const [card, foot] = Array.from(doc.querySelectorAll('p'))
-    // Card text follows the remap — its sheet-defined surface remaps with it…
     expect(luma(card!.getAttribute('style')!.match(/color:\s*([^;]+)/)![1])).toBeGreaterThan(0.6)
-    // …while footer text stays authored: its surface is an unremappable texture.
     expect(foot!.getAttribute('style')).toContain('color: #414141;')
   })
 
   it('a later rule or inline style repainting the surface strips the image classification', () => {
-    // Cascade order matters: `background: #fff` after an image hero, or a
-    // `background-image: none` reset, means no image actually paints — text
-    // there must follow the remap, not stay pinned authored-dark.
     const doc = parseDoc(`
 			<style>
 				.hero { background: url(https://cdn.example.com/hero.jpg); }
@@ -306,17 +277,12 @@ describe('remapEmailForDarkMode', () => {
 			<div class="banner" style="background: #ffffff;"><p style="color: #444444;">image wins on importance</p></div>
 		`)
     remapEmailForDarkMode(doc)
-    // Both surfaces keep their image despite later/inline repaints, so both
-    // texts stay authored.
     doc.querySelectorAll('p').forEach((p) => {
       expect(p.getAttribute('style')).toContain('color: #444444;')
     })
   })
 
   it('weighs functional pseudo-classes per spec — :not() carries its argument, :where() nothing', () => {
-    // div:not(#promo) is id-weight (1,0,1): the later class-pile reset must
-    // lose to it. :where(#promo) .side is class-weight only (0,0,0)+(0,1,0):
-    // the plain-class reset that follows wins there.
     const doc = parseDoc(`
 			<style>
 				div:not(#promo) { background-image: url(https://cdn.example.com/hero.jpg); }
@@ -336,9 +302,6 @@ describe('remapEmailForDarkMode', () => {
   })
 
   it('a later inline shorthand reset beats an earlier inline url', () => {
-    // The style attribute is itself a cascade: the shorthand that follows the
-    // url declaration resets the image layer, so no image paints and the text
-    // must follow the remap.
     const doc = parseDoc(`
 			<div style="background-image: url(https://cdn.example.com/tex.png); background: #ffffff;">
 				<p style="color: #444444;">reset within the attribute</p>
@@ -350,9 +313,6 @@ describe('remapEmailForDarkMode', () => {
   })
 
   it('a sheet !important image reset beats a non-important inline url', () => {
-    // The browser paints no image here: the sheet's !important none wins over
-    // the inline url, so the surface is its (remapped) color and the text
-    // must follow the remap.
     const doc = parseDoc(`
 			<style>.stripped { background-image: none !important; }</style>
 			<div class="stripped" style="background: #ffffff url(https://cdn.example.com/tex.png);">
@@ -365,8 +325,6 @@ describe('remapEmailForDarkMode', () => {
   })
 
   it('an inline !important repaint beats a sheet !important image', () => {
-    // The style attribute wins at equal importance: the browser paints white,
-    // the remap turns it dark, so the text must follow the remap.
     const doc = parseDoc(`
 			<style>.banner { background-image: url(https://cdn.example.com/banner.jpg) !important; }</style>
 			<div class="banner" style="background: #ffffff !important;">
@@ -379,8 +337,6 @@ describe('remapEmailForDarkMode', () => {
   })
 
   it('splits selector lists on top-level commas only — functional arguments keep theirs', () => {
-    // Naive comma splitting turns `.hero:not(.a, .b), .strip` into invalid
-    // fragments and silently drops both surfaces.
     const doc = parseDoc(`
 			<style>
 				.hero:not(.plain, .quiet), .strip { background-image: url(https://cdn.example.com/hero.jpg); }
@@ -395,8 +351,6 @@ describe('remapEmailForDarkMode', () => {
   })
 
   it('pins inherited text color onto an image surface explicitly', () => {
-    // The wrapper's literal gets remapped light for the rest of the email; the
-    // image surface must keep an authored copy for the text inheriting into it.
     const doc = parseDoc(`
 			<div style="color: #333333;">
 				<div style="background-image: url(https://cdn.example.com/bg.jpg);"><p>inherits</p></div>
@@ -440,9 +394,6 @@ describe('remapEmailForDarkMode', () => {
 
 describe('normalizeToLightScheme', () => {
   it('drops author dark-scheme blocks — sanitization guts the selectors they rely on', () => {
-    // The Discourse notification: its dark support keys on dm="…" attributes
-    // the sanitizer strips, so only the broad `color: inherit !important`
-    // survives and text inherits the light-theme fallback onto a dark canvas.
     const doc = parseDoc(`
 			<style>
 				.footer { color: #666; }
@@ -461,8 +412,6 @@ describe('normalizeToLightScheme', () => {
     expect(sheet).toContain('.footer { color: #666; }')
     expect(sheet).not.toContain('prefers-color-scheme')
     expect(sheet).not.toContain('inherit')
-    // The canvas claim the dark block carried (html { background }) is gone
-    // with it: the email is judged as its light self and gets remapped.
     expect(isArtDirected(doc)).toBe(false)
   })
 
@@ -498,15 +447,11 @@ describe('declaresFixedPalette', () => {
   })
 
   it('is not implied by a light-only color-scheme declaration', () => {
-    // Near every email declares this; honoring it would disable the remap inbox-wide.
     const doc = parseDoc('<meta name="color-scheme" content="light"><p>hi</p>')
     expect(declaresFixedPalette(doc)).toBe(false)
   })
 
   it('leaves the achromatic card of an event invite alone', () => {
-    // The shape of suite/templates/emails/_event_base.html: every background is
-    // achromatic, so the art-direction heuristic reads it as plain mail and would
-    // remap it. The attribute is what keeps it in its authored palette.
     const invite = `
 			<body data-fixed-palette style="background-color: #f3f3f3">
 				<table width="100%" style="background-color: #f3f3f3"><tr><td>
@@ -562,9 +507,6 @@ describe('isArtDirected', () => {
   })
 
   it('ignores a full-width banner strip — a surface without the content is not the canvas', () => {
-    // SurveyMonkey-style layout: a decorative full-bleed blue bar above a
-    // transparent-canvas body. Skipping the remap here would leave the
-    // authored near-black text on the dark iframe background.
     const doc = parseDoc(`
 			<table width="100%" bgcolor="#1a5276"><tr><td>&nbsp;</td></tr></table>
 			<p>Artificial Intelligence has moved beyond experimentation to become a
@@ -583,8 +525,6 @@ describe('isArtDirected', () => {
 			</div>
 		`)
     expect(isArtDirected(doc)).toBe(false)
-    // Same via a quoted <style> sheet with a chromatic body rule — the sheet
-    // speaks for the quote, not for the reply's canvas.
     const sheetDoc = parseDoc(`
 			<p>my reply</p>
 			<div class="gmail_quote">
@@ -597,10 +537,6 @@ describe('isArtDirected', () => {
 })
 
 describe('remapEmailForDarkMode on mixed reply documents', () => {
-  // A reply quoting a marketing email must remap the quote's markup too —
-  // including sheets that repaint <body> — so the reply's own text doesn't end
-  // up light-on-light (the quoted email's declared dark support is no excuse:
-  // its @media rules key on the OS scheme, not the app theme).
   it('remaps a quoted email that ships its own dark-mode CSS', () => {
     const doc = parseDoc(`
 			<p>my reply</p>

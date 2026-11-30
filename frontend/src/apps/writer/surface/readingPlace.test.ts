@@ -4,7 +4,6 @@ import { goToPlace, readingPlace } from './readingPlace'
 
 const BLOCK_HEIGHT = 100
 
-// An editor page 300px tall at the top of the window, with blocks 100px tall laid out by scrollTop
 function page(blockCount: number) {
   const scroller = document.createElement('div')
   const body = document.createElement('div')

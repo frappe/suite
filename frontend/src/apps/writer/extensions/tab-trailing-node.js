@@ -29,7 +29,6 @@ const TabTrailingNode = Extension.create({
               const isTable = node.type === schema.nodes.table
               const tabFollows = doc.maybeChild(index + 1)?.type.name === 'tab'
               if (isTable && tabFollows && touches(editedRanges, tableEnd)) {
-                // The first tab's content ends here, before the other tabs
                 const insertAt = tr.mapping.map(tableEnd)
                 tr.insert(insertAt, schema.nodes.paragraph.create())
                 modified = true

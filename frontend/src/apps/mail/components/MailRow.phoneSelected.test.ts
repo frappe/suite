@@ -24,7 +24,6 @@ afterEach(() => {
   for (const app of mounted.splice(0)) app.unmount()
 })
 
-// A phone row, ticked or not.
 const row = (isSelected: boolean) => {
   const el = document.createElement('div')
   const app = createApp({
@@ -53,8 +52,6 @@ it('keeps the sender in view on a phone, ticking the avatar of a selected row', 
   expect(row(false)).toEqual({ avatarShown: true, ticked: false })
 })
 
-// A finger landing on an unpicked phone row, or on its avatar, while rows are being picked or not:
-// whether the row is shaded under it.
 const shadedUnderFinger = async (selectionMode: boolean, onAvatar = false) => {
   const el = document.createElement('div')
   const app = createApp({
@@ -70,7 +67,6 @@ const shadedUnderFinger = async (selectionMode: boolean, onAvatar = false) => {
   app.config.globalProperties.__ = (text: string) => text
   app.mount(el)
   mounted.push(app)
-  // The row itself, the last child of the box it swipes in.
   const rowEl = el.firstElementChild!.lastElementChild!
   const target = onAvatar ? rowEl.querySelector('.avatar')! : rowEl
   target.dispatchEvent(
@@ -84,14 +80,10 @@ const shadedUnderFinger = async (selectionMode: boolean, onAvatar = false) => {
 
 it('shades a row under the finger as a long press’s hint, but not while a tap already picks it', async () => {
   expect(await shadedUnderFinger(false)).toBe(true)
-  // Shaded, it blinked: off as the finger lifted, on again as the tap picked it
   expect(await shadedUnderFinger(true)).toBe(false)
-  // A tap on the avatar picks the row too
   expect(await shadedUnderFinger(false, true)).toBe(false)
 })
 
-// iOS still clicks when a finger lifts after a long press. That click toggled the row the press had
-// just picked straight back: a blink, or nothing picked at all.
 it('picks a row once for a long press that iOS ends with a click', () => {
   vi.useFakeTimers()
   const picks: boolean[] = []

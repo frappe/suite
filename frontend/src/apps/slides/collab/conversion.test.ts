@@ -58,7 +58,6 @@ function bodyOf(doc: Y.Doc, id: string) {
 
 describe('old forms', () => {
   it('turns the old pixel shadow into the size-relative one and keeps none of the old keys', () => {
-    // 200 wide: an offset of (30, 40) is 50 px at 53 degrees, 25%, and a spread of 10 px is 5%
     const old = {
       id: 'element',
       type: 'image',
@@ -232,7 +231,6 @@ describe('order', () => {
     expect(slideIds(doc)).toEqual(['z', 'a', 'm'])
   })
 
-  // Enough items to run past the last digit, where a value grows a digit
   const MANY = 150
   const many = Array.from({ length: MANY }, (_, at) => ({
     id: `element${at}`,
@@ -262,7 +260,6 @@ describe('order', () => {
     expect(elementIds(doc, 'slide0').at(-1)).toBe(first)
     const added = addElement(doc, 'slide0', { type: 'image' })
     expect(elementIds(doc, 'slide0').at(-1)).toBe(added)
-    // Between every neighbouring pair, past where the values grow a digit
     const others = elementIds(doc, 'slide0').filter((id) => id !== added)
     for (const [at, id] of others.entries()) {
       moveElement(doc, added, id)
@@ -524,7 +521,6 @@ describe('text', () => {
 })
 
 describe('what the deck draws, against the old view', () => {
-  // As CSS inheritance does, from the node a character sits in up to the slide element
   function drawn(root: Element, name: string) {
     for (let at: Element | null = root; at; at = at.parentElement) {
       const value = requireTestElement(at, HTMLElement).style?.getPropertyValue(name)
@@ -536,7 +532,6 @@ describe('what the deck draws, against the old view', () => {
     return ''
   }
 
-  // Through what the converted view draws: `drawnSlides`, so the editor's list item renderer
   function contentOf(doc: Y.Doc) {
     const [slide] = drawnSlides(doc)
     const [element] = slide.elements
@@ -975,7 +970,6 @@ describe('what the deck draws, against the old view', () => {
     expect(converted([{ id: 'element', type: 'table', width: 100, content }]).dropped).toEqual([])
   })
 
-  // A header cell draws at 600, so its bold draws heavier than 700
   it('refuses a 700 weight in a header cell, which saved as bold would draw heavier', () => {
     const content =
       '<table style="min-width: 25px"><colgroup><col style="min-width: 25px"></colgroup><tbody><tr><th colspan="1" rowspan="1"><p><span style="font-weight: 700">a</span></p></th></tr></tbody></table>'
@@ -1017,7 +1011,6 @@ describe('what the deck draws, against the old view', () => {
 })
 
 describe('refusals', () => {
-  // The old view's sanitizer takes these off, so they never reach the screen
   it.each([
     ['a plain link', '<p><a>a</a></p>'],
     ['a styled link', '<p><a href="x" style="color: red">a</a></p>'],
@@ -1028,7 +1021,6 @@ describe('refusals', () => {
     expect(refusal({ content }).kind).toBe('converted')
   })
 
-  // Old draws plain text here and the saved deck would draw a line through it
   it.each(['del', 'strike'])('refuses %s, whose line the old view never drew', (tag) => {
     expect(refusal({ content: `<p><${tag}>a</${tag}></p>` })).toEqual({
       kind: 'failed',

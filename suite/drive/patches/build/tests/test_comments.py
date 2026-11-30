@@ -110,9 +110,6 @@ class CommentTest(unittest.TestCase):
 
         convert_document_comments(env, self.record, document, "node-1", batch_size=100)
 
-        # `to_py()` hands back the yrs map order, and that is a fresh hash
-        # order on every read. Each thread is its own commit, so an
-        # interrupted run must resume over the order it stopped inside.
         self.assertEqual(written, sorted(keys))
 
     def test_a_reply_that_is_not_an_object_is_refused(self):
@@ -133,8 +130,6 @@ class CommentTest(unittest.TestCase):
         source = FakeContent(documents=[document], timezone="UTC")
         env, _ = self.environment(source)
 
-        # No caller catches `AttributeError`, so the run would end with no
-        # issue recorded and no state written.
         with self.assertRaisesRegex(InvalidLegacyContent, "reply is not an object"):
             convert_document_comments(env, self.record, document, "node-1", batch_size=100)
 
@@ -148,9 +143,6 @@ class CommentTest(unittest.TestCase):
         source = FakeContent(documents=[document], timezone="UTC")
         env, _ = self.environment(source)
 
-        # `Drive Comment.author` is `varchar(140)`. MariaDB error 1406 is
-        # neither `InvalidLegacyContent` nor `ValueError`, so it would escape
-        # the guard and repeat on every rerun.
         with self.assertRaisesRegex(InvalidLegacyContent, "author exceeds"):
             convert_document_comments(env, self.record, document, "node-1", batch_size=100)
 
@@ -419,9 +411,6 @@ class CommentTest(unittest.TestCase):
                 self.assertFalse(target.thread_rows)
 
     def test_legacy_sheet_string_takes_the_sheet_stamp_not_the_head_operation(self):
-        # §9 fixes the creation of a legacy string at `Sheet.modified`. The
-        # op-log stamp is the *resolution* fallback, and reading it here would
-        # date the comment at whenever the head op happened to be written.
         document = ContentRow(
             "Sheet",
             "sheet-1",
@@ -442,8 +431,6 @@ class CommentTest(unittest.TestCase):
         self.assertEqual(thread["creation"], STAMP)
 
     def test_a_non_object_reply_is_a_content_refusal_not_a_type_error(self):
-        # `history.py` catches `InvalidLegacyContent` and `ValueError` only, so
-        # an `AttributeError` here would end the whole run with a traceback.
         ycomments = writer_update(
             {"top": {"id": "top", "text": "First", "owner": OWNER, "creation": 1, "replies": ["oops"]}}
         )
@@ -498,15 +485,10 @@ class CommentTest(unittest.TestCase):
         first = target.comment_rows["top"]
         last = target.comment_rows["reply"]
         thread = target.thread_rows["top"]
-        # The author is the row's owner and its last editor: migration invents
-        # no Administrator authorship.
         self.assertEqual((first["owner"], first["modified_by"]), ("first@example.com",) * 2)
-        # No source edit stamp, so `modified` is the creation.
         self.assertEqual(first["modified"], first["creation"])
         self.assertEqual(first["creation"], "1970-01-01 00:00:01.000000")
-        # Mentions keep source order, not a sorted one.
         self.assertEqual(json.loads(first["mentions"]), ["zed@example.com", "amy@example.com"])
-        # The thread opens with its first comment and ends with its last.
         self.assertEqual((thread["owner"], thread["creation"]), ("first@example.com", first["creation"]))
         self.assertEqual((thread["modified_by"], thread["modified"]), ("last@example.com", last["creation"]))
 
@@ -567,8 +549,6 @@ class CommentTest(unittest.TestCase):
 
         self.assertEqual((first, second), (2, 2))
         self.assertEqual((dict(target.thread_rows), dict(target.comment_rows)), before)
-        # Equal source times, so `idx` is the only key that still carries the
-        # source order the runtime reader sorts on.
         rows = sorted(target.comment_rows.values(), key=lambda row: row["idx"])
         self.assertEqual([row["content"] for row in rows], ["one", "two"])
 
@@ -590,8 +570,6 @@ class CommentTest(unittest.TestCase):
             convert_document_comments(env, self.record, document, "node-1", batch_size=1000)
 
     def test_a_complete_thread_never_reads_the_container_fallback(self):
-        # A document whose entries all carry an author and a valid stamp needs
-        # no fallback, so an incomplete container stamp must not refuse it.
         ycomments = writer_update(
             {
                 "top": {
@@ -689,7 +667,6 @@ class LegacyCommentTest(unittest.TestCase):
         self.assertEqual((row["thread"], row["node"], row["idx"]), (name, "node-1", 1))
         self.assertEqual((row["content"], row["author"]), ("First", "a@example.com"))
         self.assertEqual(target.thread_rows[name]["anchor"], name)
-        # The old child columns are ticket 35's to drop, not Build's.
         self.assertEqual((row["parent"], row["parenttype"]), ("file-1", "Drive File"))
 
     def test_the_document_converts_again_after_the_rewrite(self):
@@ -702,13 +679,9 @@ class LegacyCommentTest(unittest.TestCase):
         convert_document_comments(env, self.record, document, "node-1", batch_size=10)
 
         self.assertEqual((dict(target.thread_rows), dict(target.comment_rows)), before)
-        # The row stopped being legacy on the first pass, so the second one
-        # compares it whole and counts nothing.
         self.assertEqual(self.record.legacy_comments_superseded, 1)
 
     def test_a_kill_before_the_thread_leaves_the_row_legacy(self):
-        # The rewrite runs after the thread write, so an interrupted run
-        # never leaves a comment whose thread no later pass knows to write.
         document = self.writer()
         name = "78033a50-d0c3-47e0-9c84-a15ff667ea29"
         env, target = self.environment(FakeContent(documents=[document], timezone="UTC"))
@@ -723,8 +696,6 @@ class LegacyCommentTest(unittest.TestCase):
         self.assertEqual(self.record.legacy_comments_superseded, 0)
 
     def test_a_sheet_id_meets_a_legacy_row_the_same_way(self):
-        # Sheet ids are derived, not Yjs, so this collision is not one
-        # production can produce. `_write_thread` answers it identically.
         workbook = {"comments": {"Sheet 1": {"A1": {"thread": [{"text": "one", "author": OWNER}]}}}}
         document = ContentRow(
             "Sheet", "sheet-1", sheets_data=json.dumps(workbook), modified=STAMP, modified_by=OWNER
@@ -773,7 +744,6 @@ class LegacyCommentTest(unittest.TestCase):
         self.legacy_row(target, "a-orphan", file="file-1")
         self.legacy_row(target, "b-orphan", file="file-2")
 
-        # One row per page, so the keyset has to step over the row it kept.
         port_legacy_comments(env, self.record, batch_size=1)
 
         self.assertEqual(self.record.legacy_comments_unported, 1)
@@ -797,8 +767,6 @@ class LegacyCommentTest(unittest.TestCase):
 
         self.assertEqual((dict(target.thread_rows), dict(target.comment_rows)), before)
         self.assertEqual(self.record.legacy_comments_ported, 1)
-        # The row with no node is still legacy, and the sweep recounts it
-        # rather than adding it to the census the last sweep took.
         self.assertEqual(self.record.legacy_comments_unported, 1)
 
     def test_a_blank_legacy_row_is_refused(self):
@@ -1002,12 +970,10 @@ class CopiedDocumentIdTest(unittest.TestCase):
         thread_id = derived_name("drive-comment-rename/1", "node-b", "top")
         reply_id = derived_name("drive-comment-rename/1", "node-b", "reply")
         thread = target.thread_rows[thread_id]
-        # The anchor is what the app resolves, so the source id stays on it.
         self.assertEqual((thread["node"], thread["anchor"]), ("node-b", "top"))
         self.assertEqual(target.comment_rows[thread_id]["thread"], thread_id)
         self.assertEqual(target.comment_rows[reply_id]["thread"], thread_id)
         self.assertEqual(target.comment_rows[reply_id]["node"], "node-b")
-        # The source node keeps every row exactly as its own pass wrote it.
         self.assertEqual(before[0]["top"], target.thread_rows["top"])
         self.assertEqual(before[1]["reply"], target.comment_rows["reply"])
 
@@ -1019,8 +985,6 @@ class CopiedDocumentIdTest(unittest.TestCase):
 
         convert_document_comments(env, self.record, copy, "node-b", batch_size=100)
 
-        # One thread, and both of its comments: the top-level entry shares its
-        # id with the thread, and the reply has its own.
         self.assertEqual(self.record.comment_threads_renamed, 1)
         self.assertEqual(self.record.comments_renamed, 2)
         self.assertEqual(len(self.record.issues), 1)
@@ -1063,7 +1027,6 @@ class CopiedDocumentIdTest(unittest.TestCase):
 
         renamed = derived_name("drive-comment-rename/1", "node-b", "shared")
         self.assertEqual((self.record.comment_threads_renamed, self.record.comments_renamed), (0, 1))
-        # The free thread id is left where the source put it.
         self.assertEqual(target.thread_rows["thread-b"]["node"], "node-b")
         self.assertEqual(target.comment_rows["thread-b"]["thread"], "thread-b")
         self.assertEqual(target.comment_rows[renamed]["thread"], "thread-b")
@@ -1078,8 +1041,6 @@ class CopiedDocumentIdTest(unittest.TestCase):
         before = (dict(target.thread_rows), dict(target.comment_rows))
         writes = target.commits
 
-        # A fresh record is what `begin_phase` leaves the next pass, so the
-        # second run's counters are its own census, not a running total.
         again = ContentConversion()
         count = convert_document_comments(env, again, copy, "node-b", batch_size=100)
 
@@ -1138,8 +1099,6 @@ class CopiedDocumentIdTest(unittest.TestCase):
             convert_document_comments(env, ContentConversion(), document, "node-1", batch_size=100)
 
     def test_one_document_holding_one_id_twice_is_still_refused(self):
-        # The rename answers a second *node*. Inside one document the id is
-        # unreadable however it is named, so the refusal comes first.
         values = {
             "first": {
                 "id": "first",
@@ -1167,9 +1126,6 @@ class CopiedDocumentIdTest(unittest.TestCase):
         self.assertEqual((self.record.comment_threads_renamed, self.record.comments_renamed), (0, 0))
 
     def test_a_legacy_row_under_a_copied_id_is_still_completed_in_place(self):
-        # `_is_legacy` wins over the rename: a row from the old
-        # `Drive File.comments` grid carries no `thread` and no `node`, and
-        # it is this comment rather than another node's claim on the id.
         source_doc, copy = self.copies({"top": {"id": "top", "text": "First", "owner": OWNER, "creation": 1}})
         source = FakeContent(documents=[source_doc, copy], timezone="UTC")
         env, target = self.environment(source)

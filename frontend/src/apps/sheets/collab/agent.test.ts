@@ -6,11 +6,8 @@ import { agentAnswer, valuesAnswer } from './agent'
 import { addSheet, axis, cellKey, roots } from './schema'
 import { inputs, openTab, type, type Tab } from './test-tabs'
 
-// Tabs run IronCalc: a few seconds on CI runners
 const TIMEOUT = 30_000
-// The write session's client id, as the server issues it
 const CLIENT = 4242
-// The kinds suite/sheets/content/__init__.py lets a row hold: GC, Deleted, Type, Any
 const SERVER_KINDS = [0, 1, 7, 8]
 
 type Answer = ReturnType<typeof agentAnswer>
@@ -29,7 +26,6 @@ function updateOf(answer: { update?: string | null }): Uint8Array {
   return Buffer.from(answer.update, 'base64')
 }
 
-// The doc after the server applies the write's update
 function written(doc: Y.Doc | null, op: unknown): Y.Doc {
   const after = new Y.Doc()
   if (doc) Y.applyUpdate(after, Y.encodeStateAsUpdate(doc))
@@ -75,7 +71,6 @@ describe('agent writes', () => {
           expect(struct.id.client).toBe(CLIENT)
           const kind = struct instanceof Y.Item ? struct.content.getRef() : 0
           expect(SERVER_KINDS).toContain(kind)
-          // The only shared type the server takes is a Y.Array
           if (struct instanceof Y.Item && struct.content instanceof Y.ContentType)
             expect(struct.content.type).toBeInstanceOf(Y.Array)
         }
@@ -243,13 +238,11 @@ describe('agent row heights', () => {
     start,
     heights: list,
   })
-  // What the tab's view store holds for the sheet, as its view model saves it
   const view = (tab: Tab) => {
     // SAFETY: the glue restores each sheet's view slice into the store as a ViewSnapshot
     const snaps = tab.stores.view.snapshot() as Record<string, ViewSnapshot | undefined>
     return snaps.Sheet1
   }
-  // What a tab's drag on each row to its height leaves (canvas/index.ts setRowHeights)
   function dragged(slice: Partial<ViewSnapshot>, sizes: [row: number, height: number][]) {
     const vm = createViewModel()
     vm.restore(slice)
@@ -260,7 +253,6 @@ describe('agent row heights', () => {
     const { zoom: _, ...shared } = vm.serialize()
     return shared
   }
-  // A tab's view, its rows sized every way and a hidden row among those set
   function saved() {
     const vm = createViewModel()
     vm.setColWidth(2, 200)
@@ -270,7 +262,6 @@ describe('agent row heights', () => {
     vm.setTotalRows(1500)
     vm.setRowHeight(7, 90)
     vm.setRowManual(7, true)
-    // Fitted to its text, so a tab may refit it
     vm.setRowHeight(1, 44)
     const { zoom: _, ...shared } = vm.serialize()
     return shared
@@ -306,7 +297,6 @@ describe('agent row heights', () => {
       const { rowH: _r, manualRows: _m, ...rest } = slice
       const { rowH: _sr, manualRows: _sm, ...savedRest } = saved()
       expect(rest).toEqual(savedRest)
-      // Cells, formats, merges and every other root as they were
       const was = new Y.Doc()
       Y.applyUpdate(was, before)
       const others = (doc: Y.Doc) =>
@@ -352,7 +342,6 @@ describe('agent row heights', () => {
       await tab.glue.commit()
       expect(write(tab.doc, heights(8, [90]))).toEqual({ update: null })
       expect(write(tab.doc, heights(1, [null, null]))).toEqual({ update: null })
-      // Row 2 holds 44 fitted to its text: the same height still sizes it by hand
       await received(tab, updateOf(write(tab.doc, heights(2, [44]))))
       expect(view(tab)!.manualRows).toEqual([7, 1])
     },
@@ -501,7 +490,6 @@ describe('agent reads', () => {
   })
 
   it('refuse a grid past a million entries', () => {
-    // 62 rows reaching the last column, XFD: 62 × 16,384 entries
     const doc = new Y.Doc()
     const id = addSheet(doc, 'Wide')
     const col = axis(doc, id, 'cols').ensure(16_383)

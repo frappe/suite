@@ -45,10 +45,6 @@ class WriterVersionPayloads(unittest.TestCase):
                 writer._version_payload(raw)
 
     def test_invalid_utf8_refuses_without_leaning_on_throw_raising(self):
-        # `text` is unbound on the decode arm, so the rest of the function must
-        # be unreachable from it on its own. With `frappe.throw` stubbed out,
-        # the old arm fell through and raised `UnboundLocalError` on the next
-        # line.
         with (
             mock.patch.object(writer, "_", side_effect=lambda message: message),
             mock.patch.object(writer.frappe, "throw"),
@@ -57,9 +53,6 @@ class WriterVersionPayloads(unittest.TestCase):
             writer._version_payload(b"\xff")
 
     def test_a_json_object_is_an_envelope_and_owes_a_schema(self):
-        # The fork is the shape, not a key spelling. A truncated envelope, or
-        # one whose key is misspelled, must not restore its own source text as
-        # the document body.
         self._errors()
         for raw in (
             b"{}",
@@ -70,7 +63,6 @@ class WriterVersionPayloads(unittest.TestCase):
                 writer._version_payload(raw)
 
     def test_json_that_is_not_an_object_is_still_read_as_legacy_html(self):
-        # HTML never parses as a JSON object, but a snapshot may be any text.
         for raw in (b"[]", b"null", b"123", b"", b"<p>x</p>"):
             with self.subTest(raw=raw):
                 self.assertEqual(
@@ -87,9 +79,6 @@ class WriterVersionPayloads(unittest.TestCase):
         write.assert_not_called()
 
     def test_version_capture_includes_collaboration_mode(self):
-        # The columns are half the contract. Drop `collab` from the read and
-        # `row.collab` is None in production, so every native envelope records
-        # `collab: 0` and every restore turns collaboration off.
         row = frappe._dict(content="body", html="<p>x</p>", collab=0)
         with mock.patch.object(writer.frappe.db, "get_value", return_value=row) as read:
             stream, mime = writer.version_bytes("WR-1")

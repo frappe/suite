@@ -20,7 +20,6 @@ def rows() -> list[tuple[str, str]]:
 
 
 def remove_slides_row() -> None:
-    # Straight from the table, since saving Settings refuses it
     frappe.db.delete("Suite Collab App", {"parent": "Suite Collab Settings", "app": APP})
     frappe.clear_document_cache("Suite Collab Settings", "Suite Collab Settings")
 
@@ -50,7 +49,6 @@ class TestSlidesSwitch(IntegrationTestCase):
     def test_a_fresh_install_turns_slides_on(self):
         remove_slides_row()
 
-        # Only Slides' step: the other products' steps already ran on this site
         def slides_step_only(label, func, *args, **kwargs):
             if label == "slides.turn_on":
                 return func(*args, **kwargs)
@@ -101,7 +99,6 @@ class TestSlidesSwitch(IntegrationTestCase):
 
     def test_slides_cannot_be_turned_off_or_removed(self):
         turn_on()
-        # Even with no logs or conversion, which would refuse it on their own
         for name in ("suite.content.log.has_logs", "suite.content.conversions.conversion_started"):
             stub = patch(name, return_value=False)
             stub.start()

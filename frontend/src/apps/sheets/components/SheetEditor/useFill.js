@@ -3,13 +3,6 @@ import { detectSeries } from '../../engine/patterns/index.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId } from '../../utils/cells.js'
 
-// Fill, extracted from SheetEditor/index.vue: the drag fill handle (series or
-// copy, with formats, validation, conditional-format rules and merges
-// following the values) and Ctrl+D / Ctrl+R. Each fill is recorded as one
-// undo step and one op for the version log.
-//
-// The editor passes its helpers under their own names; the `_names` are kept
-// here so the code reads as it did in index.vue.
 export function useFill({
   getGrid,
   currentSheet,
@@ -36,8 +29,6 @@ export function useFill({
     for (let r = total.r0; r <= total.r1; r++) {
       for (let c = total.c0; c <= total.c1; c++) {
         if (r >= src.r0 && r <= src.r1 && c >= src.c0 && c <= src.c1) continue
-        // True modulo: a drag more than one source-height up or left gives a
-        // negative offset, and JS `%` would keep the sign.
         const srcR = src.r0 + ((((r - src.r0) % srcRows) + srcRows) % srcRows)
         const srcC = src.c0 + ((((c - src.c0) % srcCols) + srcCols) % srcCols)
         const rule = validation.get(cellId(srcR, srcC), sn)
@@ -46,15 +37,9 @@ export function useFill({
     }
   }
 
-  // _runFill modes: 'auto' | 'series' | 'copy' (see planFill). Every mode
-  // carries the source's formats, validation, conditional-format rules and
-  // merges along with the values, as Excel and Google Sheets do.
   async function _runFill(src, total, mode) {
     const sheetName = currentSheet.value
-    // `total` includes `src`, so this one read is also the fill's source.
     const fillBefore = await _readInputs(total, sheetName)
-    // IronCalc's own formats of the source (a typed `$1.50` is 1.5 with
-    // IronCalc's $ format), read before the write changes anything.
     const engineFmts = (await readEngineFormats?.(src, sheetName)) ?? {}
     const beforeFmt = _captureFormatsRange(total, sheetName)
     const beforeVal = _captureValidationRange(total, sheetName)
@@ -65,25 +50,14 @@ export function useFill({
     _fillFormats(src, total, sheetName, engineFmts)
     _fillValidation(src, total, sheetName)
     condFormat.extendRulesToRange(src, total, sheetName)
-    // Merges are a structural format: a merged source tiles its merge into
-    // every dragged-over destination.
     _fillMerges(src, total, sheetName)
     const fillAfter = { ...fillBefore, ...writes }
-    // Rows with wrapped text refit to what the fill wrote (after the formats,
-    // which may carry the wrap); the height change undoes with the fill.
     const rowH = refitRowsFor?.(sheetName, fillAfter)
     const afterFmt = _captureFormatsRange(total, sheetName)
     const afterVal = _captureValidationRange(total, sheetName)
     const afterMergeSnap = merge.snapshot?.()
     const cfAfter = condFormat?.getRules?.(sheetName)?.length ?? 0
     const refs = _diffRefs(fillBefore, fillAfter)
-    // History — the previous markEdited() path pushed a full snapshot, but
-    // history.undo() can't roll a snapshot back when its preceding entry is
-    // an op (no earlier snapshot to restore from), so undoing a fill that
-    // came after cell edits silently no-op'd the fill and started peeling
-    // off the prior cell edits instead — that's the "1, 2 drag-fill to 7,
-    // undo clears A2 first" report. The op-based path mirrors paste's
-    // shape, which the history's revertOp already round-trips correctly.
     const mergeChanged = JSON.stringify(beforeMergeSnap) !== JSON.stringify(afterMergeSnap)
     const cfChanged = cfBefore !== cfAfter
     if (refs.length && !cfChanged) {
@@ -98,8 +72,6 @@ export function useFill({
         beforeValidation: beforeVal,
         afterValidation: afterVal,
         ...(rowH && { beforeRowH: rowH.before, afterRowH: rowH.after }),
-        // Merge restore rides on the same op shape now — revertOp/applyOp
-        // call merge.restore when these are present.
       }
       if (mergeChanged) {
         operation.beforeMerge = beforeMergeSnap
@@ -109,17 +81,9 @@ export function useFill({
       syncFlags()
       isDirty.value = true
     } else {
-      // Conditional-format rules changed — the op shape doesn't model
-      // rule restore yet, so fall back to a snapshot. Same snap-after-op
-      // edge case applies but only in this narrow path.
       markEdited()
     }
   }
-  // Replicate every merge whose master AND span lie entirely inside `src` into
-  // each tile of the destination range. Without this, dragging the fill handle
-  // from a merged source produced unmerged target cells — values copied but
-  // the structural merge was lost. merge.merge() already unmerges any
-  // overlapping merge on the target, so re-runs are idempotent.
   function _fillMerges(src, total, sn) {
     const srcMerges = []
     for (let r = src.r0; r <= src.r1; r++) {
@@ -144,10 +108,6 @@ export function useFill({
     const goRight = total.c1 > src.c1,
       goLeft = total.c0 < src.c0
 
-    // Same 2-phase pattern as _fillValues: extend vertically first, then walk
-    // every column in the vertically-grown source across the horizontal range.
-    // For a diagonal drag, this tiles merges into the full 2D destination
-    // instead of just the on-axis strip.
     let workR0 = src.r0,
       workR1 = src.r1
     if (goDown || goUp) {
@@ -159,7 +119,7 @@ export function useFill({
           const c0 = src.c0 + m.cOff
           const r1 = r0 + m.rowSpan - 1
           const c1 = c0 + m.colSpan - 1
-          if (r1 > endR) continue // drop the partial tile at the far edge
+          if (r1 > endR) continue
           merge.merge(r0, c0, r1, c1, sn)
         }
       }
@@ -167,8 +127,6 @@ export function useFill({
       workR1 = Math.max(workR1, total.r1)
     }
     if (goRight || goLeft) {
-      // Re-enumerate merges over the vertically-grown source so phase 2 also
-      // catches every merge tiled in by phase 1.
       const grownMerges = []
       for (let r = workR0; r <= workR1; r++) {
         for (let c = src.c0; c <= src.c1; c++) {
@@ -198,16 +156,12 @@ export function useFill({
       }
     }
   }
-  // Each filled cell takes the format of its source cell (the source repeats
-  // as a pattern); a cell whose source is unformatted is cleared. A source
-  // with no side-store number format lends IronCalc's (`engineFmts`).
   function _fillFormats(src, total, sn, engineFmts = {}) {
     const srcRows = src.r1 - src.r0 + 1,
       srcCols = src.c1 - src.c0 + 1
     for (let r = total.r0; r <= total.r1; r++) {
       for (let c = total.c0; c <= total.c1; c++) {
         if (r >= src.r0 && r <= src.r1 && c >= src.c0 && c <= src.c1) continue
-        // True modulo, as in _fillValidation.
         const srcR = src.r0 + ((((r - src.r0) % srcRows) + srcRows) % srcRows)
         const srcC = src.c0 + ((((c - src.c0) % srcCols) + srcCols) % srcCols)
         let fmt = formats.get(cellId(srcR, srcC), sn)
@@ -218,7 +172,6 @@ export function useFill({
       }
     }
   }
-  // The series a fill from `src` would continue (null = plain copy).
   async function _previewSeriesKind(src) {
     const sn = currentSheet.value
     const sel = getGrid()?.getSelection()
@@ -236,15 +189,11 @@ export function useFill({
     return series ? series.kind : null
   }
 
-  // Cmd/Ctrl held inverts the auto-detected mode — Google Sheets behaviour.
   async function _fillFromHandle(src, total, withModifier) {
     const mode = withModifier ? ((await _previewSeriesKind(src)) ? 'copy' : 'series') : 'auto'
     await _runFill(src, total, mode)
   }
 
-  // Ctrl+D / Ctrl+R: copy the selection's first row down (or first column
-  // right) across the rest of it. It's a copy-mode fill from that edge, so it
-  // carries formats, validation, rules and merges like a drag does.
   async function _fillFromEdge(down) {
     if (!getGrid()) return
     const sel = getGrid().getSelection()

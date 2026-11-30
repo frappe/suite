@@ -13,8 +13,6 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-/** Tickets 006 and 009: New actions, node-kind routing and the document host. */
-
 test.describe.configure({ mode: "serial" });
 
 let api: APIRequestContext;
@@ -49,7 +47,6 @@ test("New Folder creates a folder in the open destination", async ({ page }) => 
 	expect((await children(api, home.name)).rows.map((row) => row.title)).toContain("made-in-the-browser");
 });
 
-// A new document takes the default title and opens at once, with no name dialog.
 test("New Writer document creates the node and lands on /d/", async ({ page }) => {
 	await page.goto(`/drive/f/${home.name}?view=list`);
 	await useNewMenu(page, "Document");
@@ -61,8 +58,6 @@ test("New Writer document creates the node and lands on /d/", async ({ page }) =
 	expect(created?.content_docname).toBeTruthy();
 });
 
-// The menu label stays "Spreadsheet" and the registry sends the "Sheet"
-// content doctype. Both were checked after commit d54f91803.
 test("New Spreadsheet creates a Sheet and lands on /d/", async ({ page }) => {
 	await page.goto(`/drive/f/${home.name}?view=list`);
 	await useNewMenu(page, "Spreadsheet");
@@ -86,7 +81,6 @@ test("New ends with Upload files and Upload folder, so only Create says Folder",
 	await page.getByRole("button", { name: "New", exact: true }).click();
 	const menu = page.getByRole("menu", { name: "New" });
 	await expect(menu.getByRole("menuitem", { name: "Upload files" })).toBeVisible();
-	// The items name the verb, so the Upload heading is not shown.
 	await expect(menu.getByText("Upload", { exact: true })).toBeHidden();
 	const labels = (await menu.getByRole("menuitem").allInnerTexts()).map((label) => label.trim());
 	expect(labels[0]).toBe("Folder");
@@ -134,8 +128,6 @@ test("a link row confirms its origin before opening a tab", async ({ page }) => 
 	await expect(page).toHaveURL(new RegExp(`/drive/f/${home.name}`));
 });
 
-// On /d/ the legacy Sheets editor drops its own Share and ShareDialog
-// (`embedded`), so the one Drive share control is the only one (ticket 008).
 test("a Sheets document carries one share control, the Drive one", async ({ page }) => {
 	const sheet = await createDocument(api, home.name, "header-sheet", "Sheet");
 	await page.goto(`/d/${sheet.name}`);

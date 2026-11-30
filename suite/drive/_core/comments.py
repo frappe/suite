@@ -43,15 +43,11 @@ _EMAIL_MENTION = re.compile(r"(?<![\w@])@([A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za
 _DATA_MENTION = re.compile(r"data-(?:id|user)=[\"']([^\"'\r\n]{1,140})[\"']")
 _CLIENT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _LIST_START = re.compile(r"[\t\n\f\r ]*([-+]?)0*([0-9]{1,10})(?![0-9])")
-# The most a comment holds, in UTF-8 bytes, as the old Text column did
 MAX_COMMENT_BYTES = 65_535
-# The characters of a comment its activity keeps, for the notification to quote
 EXCERPT_LENGTH = 140
 MAX_OUTSIDERS_TOLD = 10
-# The most an old Drive commenter's name holds, as the old Data column did
 MAX_AUTHOR_NAME_CHARS = 140
 
-# Every tag the old comment editors wrote; text holding none of them isn't HTML
 COMMENT_TAGS = frozenset(
     "p br span a img iframe video div ul ol li strong em b i u s code mark pre blockquote hr"
     " h1 h2 h3 h4 h5 h6 table tbody tr td th colgroup col label input".split()
@@ -83,7 +79,6 @@ def insert_thread(
     activity = record_comment(
         principals, node_row.name, thread.name, comment, False, text, mentions, via_link
     )
-    # The owner hears of every new thread on their item, except their own
     owner = [node_row.owner] if node_row.owner != principals.user else []
     notify_users(activity, [*reached, *owner], reached)
     return thread.name
@@ -569,7 +564,6 @@ def threads(
     if resolved is not None and type(resolved) is not bool:
         frappe.throw(_("Drive comment resolution filter must be a boolean"), frappe.ValidationError)
     node_row = _comment_node(node)
-    # A public reader sees the document, not its discussion; a Guest needs a comment link
     require(node_row, COMMENT if principals.user == "Guest" else READ, principals)
     _require_document(node_row)
     filters = {"node": node_row.name}
@@ -591,14 +585,6 @@ def _thread_views(filters: dict) -> list[frappe._dict]:
         "Drive Comment Thread",
         filters=filters,
         fields=["name", "node", "anchor", "resolved", "resolved_by", "resolved_at", "creation"],
-        # `creation` alone is not a total order. §14.6 copies `ycomments` and the
-        # Sheets cell threads in one pass, so a migrated node can hold many rows
-        # at one timestamp and MariaDB may return them in any order between two
-        # reads of the same page. `name` breaks the tie so a reader sees one
-        # order twice. A thread carries no source position of its own — both
-        # doctypes are `autoname: hash` — so this is a stable order, not a
-        # chronological one, and Build owes any thread order it wants preserved
-        # to `creation` itself.
         order_by="creation asc, name asc",
     )
     by_thread = {row.name: row for row in rows}
@@ -621,14 +607,6 @@ def _thread_views(filters: dict) -> list[frappe._dict]:
             "creation",
             "modified",
         ],
-        # `idx` sits between the two, and it is the only key that carries source
-        # order. Nothing at runtime writes it, so a native row keeps the 0
-        # `base_document.init_valid_columns` leaves, and the key is inert. Build
-        # writes the source entry position (`patches/build/comments.py`), and a
-        # migrated thread routinely holds several entries at one `creation`:
-        # every entry that fell back to its container stamp, and every legacy
-        # Sheet cell string. Without `idx` those read back ordered by a sha256
-        # id, so a reply can precede the comment it answers.
         order_by="creation asc, idx asc, name asc",
     )
     for comment in comments:
@@ -778,7 +756,6 @@ def _insert_comment(
     guest_name = _guest_name(principals, author_name)
     mentions, picked = _mentions_by(principals, node, text, via_link)
     reached = reach_mentioned(principals, node, mentions, picked)
-    # Frappe counts words made only of tags as missing; _validate_text already refuses blank words
     row = frappe.get_doc(
         {
             "doctype": "Drive Comment",

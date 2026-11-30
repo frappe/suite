@@ -7,7 +7,6 @@ import type { Transport } from '@/platform/transport'
 import { createGuestCommentName } from './guestName'
 import { createLinkStore } from './links'
 
-/** A guest's browser: a link store on `localStorage` and a session nobody signed in to. */
 function browser() {
   const session = createSession(fromPartial<Transport>({ request: async () => ({}) }))
   const links = createLinkStore({ storage: localStorage, session })
@@ -57,7 +56,6 @@ describe('the guest "Your name" field', () => {
     const below = [name.atLimit.value, name.maxLength.value]
     name.text.value = '🙂'.repeat(140)
 
-    // 139 emoji leave room for one more character: the input takes 278 UTF-16 units plus one.
     expect([...below, name.atLimit.value, name.maxLength.value]).toEqual([false, 279, true, 280])
   })
 

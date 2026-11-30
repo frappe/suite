@@ -72,7 +72,6 @@ const groups: VisibleSettingsGroup[] = [
   },
 ]
 
-/** What a search finds, one line per tab: `Group > Tab: section, section`. */
 function found(query: string) {
   return searchSettings(groups, query).flatMap((group) =>
     group.tabs.map(({ tab, sections }) => {

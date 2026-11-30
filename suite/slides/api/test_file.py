@@ -52,7 +52,6 @@ class TestMediaFileAccess(IntegrationTestCase):
                 validate_media_file(self.file.file_url, self.presentation.name)
 
     def test_guest_can_access_file_of_public_presentation(self):
-        # own fixtures: making the shared presentation public would break the deny tests
         with self.set_user(OWNER):
             presentation = make_presentation("Public Media Test")
             file = make_private_image(presentation.name)
@@ -66,8 +65,6 @@ class TestMediaFileAccess(IntegrationTestCase):
             self.assertRaises(Forbidden, validate_media_file, self.file.file_url)
 
     def test_a_public_presentation_sharing_the_url_grants_nothing(self):
-        # frappe stores one copy of the bytes, so a public presentation can hold the
-        # same url as a private one; only the presentation being viewed decides
         with self.set_user(OWNER):
             files = self.make_shared_url("Sibling Media")
             make_public(files[1].attached_to_name)
@@ -136,8 +133,6 @@ class TestMediaFileAccess(IntegrationTestCase):
                 validate_media_file(file.file_url, presentation.name)
 
     def test_template_media_still_needs_a_readable_presentation(self):
-        # a file url is not a credential: naming no presentation, or one the caller
-        # cannot read, stays forbidden
         template, file = self.make_template("Gated Template")
         with self.set_user(OWNER):
             share(template.name, "$GENERAL")
@@ -149,8 +144,6 @@ class TestMediaFileAccess(IntegrationTestCase):
                 validate_media_file(file.file_url, self.presentation.name)
 
     def test_a_readable_presentation_does_not_unlock_private_media(self):
-        # the template branch must not turn "you may see this presentation" into
-        # "you may see any private file"
         with self.set_user(OTHER_USER):
             presentation = make_presentation("Public But Unrelated")
             make_public(presentation.name)
@@ -160,7 +153,6 @@ class TestMediaFileAccess(IntegrationTestCase):
                 validate_media_file(self.file.file_url, presentation.name)
 
     def test_composite_resolves_to_the_presentations_it_shows(self):
-        # a composite's media hangs off the presentations it references, not off itself
         with self.set_user(OWNER):
             source = make_presentation("Composite Source")
             file = make_private_image(source.name)
@@ -197,8 +189,6 @@ class TestMediaFileAccess(IntegrationTestCase):
             self.assertIsNone(validate_media_file(file.file_url, composite.name))
 
     def test_a_reference_made_private_later_keeps_its_own_media_private(self):
-        # references are public when the composite is saved but can be made private
-        # afterwards; the template branch must not become a way around that
         with self.set_user(OWNER):
             source = make_presentation("Reference Made Private")
             file = make_private_image(source.name)

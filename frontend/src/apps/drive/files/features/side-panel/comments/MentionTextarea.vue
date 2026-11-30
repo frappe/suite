@@ -22,12 +22,7 @@ const MAX_LINES = 5
 
 defineOptions({ inheritAttrs: false })
 
-/**
- * A comment box where `@` picks a person. The box shows them as "@Name"; the
- * text it writes holds the `@[user]` mentions Drive notifies.
- */
 const text = defineModel<string>({ required: true })
-/** The people Drive found mentioned in the stored text; without it, every mention counts. */
 const props = defineProps<{ mentions?: string[] }>()
 
 const field = ref<{ focus(): void; inputElement: HTMLTextAreaElement | null } | null>(null)
@@ -37,7 +32,6 @@ const shown = ref('')
 const query = ref<ReturnType<typeof mentionQuery>>(null)
 const active = ref(0)
 let picked: PickedPerson[] = []
-/** The text this box last wrote, which tells its own writes from a new text. */
 let written: string | null = null
 
 const offered = computed(() => users.value.slice(0, MAX_SHOWN))
@@ -57,7 +51,6 @@ function showStored(value: string) {
   written = value
 }
 
-// Names still loading show as user ids, then swap in unless the person has typed since
 async function showNamesOnceKnown(value: string) {
   showStored(value)
   if (!picked.length) {
@@ -134,7 +127,6 @@ function moveActive(step: number) {
   active.value = (active.value + step + count) % Math.max(count, 1)
 }
 
-// The list's keys while it is open; true when the key was the list's
 function takeListKey(key: string) {
   const [person] = offered.value.slice(active.value, active.value + 1)
   const step = key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0
@@ -168,7 +160,6 @@ function focus() {
   field.value?.focus()
 }
 
-// Grows with the text up to MAX_LINES, then scrolls
 function fitHeight() {
   const box = field.value?.inputElement
   if (!box) {

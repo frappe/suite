@@ -5,8 +5,6 @@ from frappe.utils import cint
 
 from suite.mail.utils import get_config, log_mail_error
 
-# Used while the Mail Settings values are unset: the Single doc only picks up a new field's default
-# once it is saved.
 DEFAULT_LOG_LEVEL = "INFO"
 DEFAULT_LOG_FILE_COUNT = 10
 DEFAULT_LOG_MAX_FILE_SIZE_MB = 5
@@ -150,7 +148,6 @@ def get_admin_logger(ctx: dict | None = None) -> AdminLogger:
     return AdminLogger(ctx)
 
 
-# Keeps one audit line readable when an action targets a long list of objects.
 MAX_LOGGED_TARGETS = 10
 
 
@@ -164,7 +161,6 @@ def log_admin_action(action: str, target: Any = None) -> None:
 
     fields = {"user": frappe.session.user, "action": action}
 
-    # Absent outside a request (scheduled jobs, bench console).
     if request_ip := getattr(frappe.local, "request_ip", None):
         fields["ip"] = request_ip
 
@@ -174,8 +170,6 @@ def log_admin_action(action: str, target: Any = None) -> None:
     try:
         get_admin_logger().info("admin-action", **fields)
     except Exception:
-        # This runs in the permission gate of every administrative action, so a logging problem is
-        # recorded and swallowed rather than allowed to fail the action itself.
         log_mail_error(title="Failed to write the admin log", message=frappe.get_traceback())
 
 

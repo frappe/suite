@@ -9,7 +9,6 @@ vi.mock('@/apps/slides/stores/elementRegistry', () => ({
   getElementDiv: () => null,
 }))
 
-// jsdom never loads an image, so every probe reports a square
 class StubImage {
   naturalWidth = 100
   naturalHeight = 100
@@ -22,7 +21,6 @@ class StubImage {
 vi.stubGlobal('Image', StubImage)
 
 const { slides: storeSlides, slideIndex, getNewSlide } = await import('./slide')
-// the store types each slide's fields as unknown, and these tests read them
 const slides = fromAny<
   Ref<(Record<string, unknown> & { elements: Record<string, unknown>[] })[]>,
   unknown
@@ -115,7 +113,6 @@ describe('resetting the crop of an image whose id repeats on an earlier slide', 
   })
 })
 
-// the show keys each element by `getTransitionKey`: Magic Move pairs equal keys across slides
 describe('a copy of an element that pairs with the next slide', () => {
   const source = () => image('source', '/files/paired.webp', { refId: 'pair' })
   const keys = (at: number) => slides.value[at].elements.map(getTransitionKey)

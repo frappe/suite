@@ -7,12 +7,10 @@ const PAGE_BUILD = Number(__SUITE_BUILD__)
 
 const minBuilds = ref<Record<string, string>>({})
 
-/** A product turns read-only in tabs older than its minimum build. */
 export function belowMinBuild(product: string) {
   return PAGE_BUILD < Number(minBuilds.value[product] ?? 0)
 }
 
-// The products the shown banner names; null until it shows
 let namedProducts: ReadonlySet<string> | null = null
 
 function productLabel(product: string) {
@@ -30,8 +28,6 @@ function productLabel(product: string) {
   return labelMap.get(product) ?? product[0].toUpperCase() + product.slice(1)
 }
 
-// Reload stays the person's choice, so a page still served stale can't loop;
-// the banner shows again only to name a product it didn't name yet
 function showBanner(pausedProducts: string[] = []) {
   const hasNewProduct = pausedProducts.some((product) => !namedProducts?.has(product))
   if (namedProducts && !hasNewProduct) return
@@ -56,7 +52,6 @@ function showBanner(pausedProducts: string[] = []) {
   toast.info(__('A newer version is available'), options)
 }
 
-// Each product's minimum build; a header that isn't a map of builds is ignored
 function parseMinBuilds(header: string): Record<string, string> | null {
   let parsed: unknown
   try {
@@ -122,8 +117,5 @@ export function watchBuild() {
 
   window.fetch = fetchReadingBuild
 
-  // A chunk of an older build is gone from the server. The failure is left to the code that
-  // imported it: prevented, Vite resolves the import with undefined, and the router, which reloads
-  // the page once for a missing chunk, would see a page with no component instead.
   window.addEventListener('vite:preloadError', () => showBanner())
 }

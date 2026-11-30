@@ -113,12 +113,6 @@ class HttpConformanceMixin:
                 self.assertEqual(handler in frappe.guest_methods, route.allow_guest)
 
     def test_conformance_every_route_declares_what_travels(self):
-        # A POST, PUT or PATCH declares its body, and every route its answer,
-        # unless the bytes are raw: a `stream` row declares no body, and a GET
-        # stream no output. A GET or DELETE carries its arguments in the query.
-        # A route that names a resource in its path can refuse it, so it
-        # declares at least one refusal. The generated client is built from
-        # these, so an undeclared row is an untyped call.
         for route in self.HTTP.routes:
             with self.subTest(route=f"{route.method} {route.path}"):
                 if route.stream:
@@ -140,9 +134,6 @@ class HttpConformanceMixin:
                     self.assertIn("type", json.dumps(TypeAdapter(annotation).json_schema()))
 
     def test_conformance_declared_errors_have_shared_http_statuses(self):
-        # 422 is a request that is well formed but refused on its content,
-        # such as a file over the per-file size limit. It is not a conflict
-        # with the current state (409) or a full quota (413).
         statuses = {400, 401, 403, 404, 409, 410, 413, 422, 429}
         for route in self.HTTP.routes:
             for error in route.errors:

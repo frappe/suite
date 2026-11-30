@@ -224,7 +224,6 @@ class TestWriterCollab(CollabCase):
         self.addCleanup(delete_error_logs, logged)
 
         response = call_route(routes.document_get, node)
-        # The request is a GET, so frappe rolls back what it wrote
         frappe.db.rollback()
 
         self.assertEqual((response.status_code, answer(response)), (503, {"collab": "chain_break"}))

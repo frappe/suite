@@ -31,10 +31,6 @@ from suite.drive.patches.cleanup.ports import (
     ThumbnailPathError,
 )
 
-# The real, checked-in `suite` app root: one level above `patches/cleanup/`'s
-# grandparent (`drive`), the same directory `frappe.get_app_path("suite")`
-# would return on a real site. Computed from this package's own file, not
-# hardcoded, so it stays correct if the repository moves.
 SUITE_APP_ROOT = Path(cleanup.__file__).resolve().parents[3]
 
 
@@ -193,14 +189,9 @@ class TestSiteContentRowsCommentStripping(unittest.TestCase):
             stripped = SiteContentRows().strip_sheet_comments(batch_size=10)
         self.assertEqual(stripped, 1)
         written_raw = db.set_value.call_args.args[3]
-        # Finding: the old encoder always wrote the gzip envelope, even for a
-        # row that was plain JSON on the way in. Stripping a key must not
-        # change the row's storage format as a side effect.
         self.assertNotEqual(json.loads(written_raw).get("_z"), "gzip")
         written = json.loads(written_raw)
         self.assertNotIn("comments", written)
-        # A cell whose own text happens to contain the word "comment" is
-        # untouched: this is not a key-name scrub.
         self.assertEqual(written["cells"], payload["cells"])
 
     def test_decodes_the_gzip_envelope_before_inspecting_it(self):
@@ -216,7 +207,7 @@ class TestSiteContentRowsCommentStripping(unittest.TestCase):
             stripped = SiteContentRows().strip_sheet_comments(batch_size=10)
         self.assertEqual(stripped, 1)
         written_raw = db.set_value.call_args.args[3]
-        self.assertEqual(json.loads(written_raw)["_z"], "gzip")  # re-encoded the same way
+        self.assertEqual(json.loads(written_raw)["_z"], "gzip")
         written = _decode_written(written_raw)
         self.assertNotIn("comments", written)
         self.assertEqual(written["title"], "Q3")
@@ -255,9 +246,6 @@ class TestSiteContentRowsCommentStripping(unittest.TestCase):
         self.assertEqual(stripped, 3)
         self.assertEqual(get_all.call_args_list[0].kwargs["filters"], {"name": [">", ""]})
         self.assertEqual(get_all.call_args_list[1].kwargs["filters"], {"name": [">", "b"]})
-        # A second, full-size page short-circuits into a third call; here the
-        # second page has only one row (`c`, less than `batch_size=2`), so
-        # the scan stops without ever issuing that third call.
         self.assertEqual(len(get_all.call_args_list), 2)
 
     def test_a_stalled_scan_refuses_instead_of_looping_forever(self):
@@ -383,8 +371,6 @@ class TestSiteSchemaGateway(unittest.TestCase):
         self.assertEqual(dropped, 2)
         db.has_column.assert_any_call("Drive Notification", "from_user")
         db.has_column.assert_any_call("Drive Notification", "type")
-        # Never the tab-prefixed form: that call shape is exactly what
-        # `has_column` itself doubles into `tabtabDrive Notification`.
         for call in db.has_column.call_args_list:
             self.assertNotIn("tabDrive Notification", call.args)
         db.sql_ddl.assert_any_call("alter table `tabDrive Notification` drop column `from_user`")
@@ -441,7 +427,7 @@ class TestSiteSchemaGateway(unittest.TestCase):
         with patch("frappe.db", new=MagicMock()) as db, patch("frappe.clear_document_cache"):
             db.sql.return_value = [("quota",)]
             first = SiteSchemaGateway().drop_single_values("Drive Disk Settings", ("quota",))
-            db.sql.return_value = []  # the row is gone now, a real rerun would see this
+            db.sql.return_value = []
             second = SiteSchemaGateway().drop_single_values("Drive Disk Settings", ("quota",))
         self.assertEqual((first, second), (1, 0))
         db.delete.assert_called_once()
@@ -481,8 +467,6 @@ class TestSiteSchemaGateway(unittest.TestCase):
         self.assertEqual(present, {("File", "file_url", "depends_on")})
 
     def test_doctypes_present_counts_a_leftover_table_even_without_a_doctype_row(self):
-        # `delete_doc("DocType")` leaves the table behind, so "present" has
-        # to mean either half is still there.
         with patch("frappe.db", new=MagicMock()) as db:
             db.exists.return_value = False
             db.table_exists.side_effect = lambda doctype: doctype == "Drive Permission"
@@ -500,9 +484,6 @@ class TestSiteSchemaGateway(unittest.TestCase):
             dropped = SiteSchemaGateway().drop_doctypes(("Drive Permission", "Drive Token"))
         self.assertEqual(dropped, 1)
         delete_doc.assert_called_once_with("DocType", "Drive Permission", ignore_permissions=True, force=True)
-        # The table goes for both: a doctype row already gone (an earlier
-        # partial run, or a site that never shipped the doctype) still has
-        # its table dropped if one is there.
         self.assertEqual(
             [call.args[0] for call in db.sql_ddl.call_args_list],
             ["DROP TABLE IF EXISTS `tabDrive Permission`", "DROP TABLE IF EXISTS `tabDrive Token`"],
@@ -621,7 +602,6 @@ class TestLegacyBucket(unittest.TestCase):
     one that dropped it when it stored the object (Garage)."""
 
     def test_every_key_shape_is_sent_as_given_a_thousand_per_call(self):
-        # Normalising a key would delete the wrong object, or none.
         keys = ("/abc/x.pdf", "bare.pdf", *(f"team/{i}" for i in range(1500)))
         client = DeletingStoreClient({key: b"x" for key in keys}, trims_path_keys=False)
         deleted = legacy_bucket(client).delete_keys(keys)
@@ -633,21 +613,18 @@ class TestLegacyBucket(unittest.TestCase):
     def test_a_key_that_is_already_gone_counts_as_deleted(self):
         for name, trims in STORES:
             with self.subTest(name):
-                # A rerun after an interruption: both keys went last time.
                 client = DeletingStoreClient({"team/kept": b"other"}, trims_path_keys=trims)
                 deleted = legacy_bucket(client).delete_keys(("team/gone", "/team/gone"))
                 self.assertEqual(deleted, 2)
                 self.assertEqual(client.objects, {"team/kept": b"other"})
 
     def test_a_slash_named_object_goes_from_a_store_that_dropped_the_slash(self):
-        # What Garage holds after `/team/id` was uploaded to it.
         client = DeletingStoreClient({"team/id": b"report", "team/other": b"other"}, trims_path_keys=True)
         deleted = legacy_bucket(client).delete_keys(("/team/id",))
         self.assertEqual(deleted, 1)
         self.assertEqual(client.objects, {"team/other": b"other"})
 
     def test_the_namesake_without_the_slash_survives_on_a_store_that_keeps_it(self):
-        # On AWS `team/id` is a different object, whether `/team/id` is there or not.
         for objects in ({"/team/id": b"report", "team/id": b"other"}, {"team/id": b"other"}):
             with self.subTest(objects=sorted(objects)):
                 client = DeletingStoreClient(objects, trims_path_keys=False)
@@ -655,7 +632,6 @@ class TestLegacyBucket(unittest.TestCase):
                 self.assertEqual(client.objects, {"team/id": b"other"})
 
     def test_an_object_under_the_framework_roots_is_never_deleted_by_its_slashed_name(self):
-        # On Garage `/sites/...` reaches the canonical copy itself.
         canonical = "sites/example.test/storage/private/b1/report.pdf"
         client = DeletingStoreClient({canonical: b"report"}, trims_path_keys=True)
         with self.assertRaises(RuntimeError):

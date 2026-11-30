@@ -7,11 +7,9 @@ import MentionTextarea from './MentionTextarea.vue'
 import { DOCUMENT_ANCHOR } from './places'
 import type { ShownDraft } from './useCommentDrafts'
 
-/** `quote` is the words the draft is on, empty for the whole document. */
 const props = defineProps<{
   draft: ShownDraft
   quote: string
-  /** The box's name for a draft on part of the document. */
   label?: string
 }>()
 const emit = defineEmits<{ write: [text: string]; post: []; discard: [] }>()

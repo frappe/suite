@@ -56,7 +56,6 @@ describe('build watcher', () => {
     expect(toastInfo.mock.calls.at(-1)![1].description).toBe('Reload to keep editing in Slides')
   })
 
-  // Vite resolves a prevented import with undefined, which the router and the root app cannot use.
   it('offers a reload when a chunk fails to load, and leaves the failure to its importer', async () => {
     await tabOnBuild('100', {})
     const failed = new Event('vite:preloadError', { cancelable: true })

@@ -1,4 +1,3 @@
-/** Display-ready upcoming events; callers own filtering, time zones and navigation. */
 export interface UpcomingEventRow {
   id: string
   title: string

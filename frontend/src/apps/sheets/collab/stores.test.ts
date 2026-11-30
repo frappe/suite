@@ -125,7 +125,7 @@ describe('writeStores', () => {
     s.comments.clear('A1', 'Sheet1')
     writeStores(doc, { comments: s.comments }, docSheets(doc))
     expect(roots(doc).comments.size).toBe(0)
-    expect(roots(doc).sheetState.size).toBe(1) // the merge stays
+    expect(roots(doc).sheetState.size).toBe(1)
   })
 
   it('shares widths and frozen panes but not zoom', () => {
@@ -203,7 +203,6 @@ describe('readEntries + restoreStores', () => {
     s.formats.applyToRange(['A3'], { bold: true }, 'Sheet1')
     writeStores(doc, s, docSheets(doc))
     const rowId = axis(doc, ids[0]!, 'rows').idAt(2)!
-    // The format survives as an orphan, as when an edit races a row delete.
     roots(doc).rows.get(ids[0]!)!.delete(2, 1)
     expect(roots(doc).formats.get(cellKey(ids[0]!, rowId, 'e1'))).toBeTruthy()
     expect(readEntries(doc, docSheets(doc))).toEqual([])

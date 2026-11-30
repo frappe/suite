@@ -8,18 +8,14 @@ import {
   undoLatest,
 } from './changeToast'
 
-// A Drive server that records each move and keeps every node's parent.
 const { fromAny, fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const net = vi.hoisted(() => {
   const state = {
     parents: new Map<string, string>(),
     requests: fromPartial<Array<{ method: string; path: string; body: unknown }>>([]),
-    /** The folder the server refuses to move items into, with its message. */
     refuse: fromPartial<{ parent: string; message: string } | null>(null),
-    /** Each node's state, as a trash or restore left it. */
     states: new Map<string, string>(),
-    /** A node the server refuses to restore, with its message. */
     refuseRestore: fromPartial<{ node: string; message: string } | null>(null),
   }
   const node = (name: string) => ({
@@ -46,7 +42,6 @@ const net = vi.hoisted(() => {
     const path = new URL(String(url), 'http://drive.test').pathname.replace('/api/suite/drive/', '')
     const body = init.body ? JSON.parse(String(init.body)) : null
     state.requests.push({ method: init.method ?? 'GET', path, body })
-    // A move that names the folder it expects the node in is refused once the node moved on (Drive spec §8.2).
     const movedOn = (name: string, expected: string | undefined) =>
       expected !== undefined && state.parents.get(name) !== expected
     if (init.method === 'PATCH' && path.startsWith('nodes/')) {
@@ -143,7 +138,6 @@ interface ShownToast {
   onAutoClose?: () => void
   closed?: boolean
 }
-// A toast's id is its place in the list; closing one calls its onDismiss, as vue-sonner does.
 const feedback = vi.hoisted(() => ({ toasts: fromPartial<ShownToast[]>([]) }))
 vi.mock('@/platform/feedback', () => ({
   toast: {
@@ -169,7 +163,6 @@ afterEach(() => {
   net.refuseRestore = null
 })
 
-/** The items as a move left them: in `marketing`, each having come from its own folder. */
 function moved(from: Record<string, string>) {
   for (const name of Object.keys(from)) net.parents.set(name, 'marketing')
   return Object.entries(from).map(([node, folder]) => ({
@@ -210,7 +203,6 @@ describe('Move toast with Undo', () => {
     undo()
     await vi.waitFor(() => expect(feedback.toasts).toHaveLength(2))
     expect(Object.fromEntries(net.parents)).toEqual({ a: 'projects', b: 'projects', c: 'archive' })
-    // The batch route, once for each folder the items came from.
     expect(net.requests.map((request) => `${request.method} ${request.path}`)).toEqual([
       'POST nodes/batch',
       'POST nodes/batch',
@@ -255,7 +247,6 @@ describe('Move toast with Undo', () => {
     net.parents.set('a', 'archive')
     announceMove([{ node: 'a', title: 'a', from: 'marketing', to: 'archive' }], 'Archive')
 
-    // Undo of the later move first, then the earlier one finds the item where it put it.
     undo(1)
     await vi.waitFor(() => expect(net.parents.get('a')).toBe('marketing'))
     undo(0)
@@ -267,8 +258,6 @@ describe('Move toast with Undo', () => {
   })
 
   it('leaves an item someone else moved on since, and says so from the server', async () => {
-    // Undo names the folder it expects each item in. The server refuses the
-    // one that another tab moved on, and moves the rest back.
     announceMove(moved({ a: 'projects', b: 'projects' }), 'Marketing')
     net.parents.set('b', 'archive')
 
@@ -300,7 +289,6 @@ describe('Move toast with Undo', () => {
 })
 
 describe('Trash and restore toasts with Undo', () => {
-  /** Items in the state the change left them in. */
   function changed(state: string, ...names: string[]) {
     for (const name of names) net.states.set(name, state)
     return names.map((node) => ({ node, title: node }))

@@ -1,28 +1,17 @@
-{#- Reusable blocks shared by the calendar event emails. Import with context so the macros can
-    read `font` from the render context:  {% import "templates/emails/_event_macros.html" as m with context %} -#}
-
-{#- The line above a card's title ("… invited you to", "This event was updated"). -#}
 {%- macro eyebrow(text) -%}
 <p style="margin: 0 0 6px; font-size: 14px; color: #7c7c7c;">{{ text }}</p>
 {%- endmacro -%}
 
-{#- The card's title. `evt-title` drops the size on narrow screens (see _event_base.html); the
-    cancel email greys it and strikes it through. -#}
 {%- macro heading(title, cancelled=false) -%}
 <h1 class="evt-title" style="margin: 0; font-size: 22px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; color: {{ '#7c7c7c' if cancelled else '#171717' }};{% if cancelled %} text-decoration: line-through;{% endif %}">{{ title }}</h1>
 {%- endmacro -%}
 
-{#- The event's own description, below the details. Renders nothing when there isn't one. -#}
 {%- macro description(text) -%}
 {% if text %}
 <p style="margin: 4px 0 0; font-size: 15px; line-height: 1.6; color: #383838;">{{ text }}</p>
 {% endif %}
 {%- endmacro -%}
 
-{#- The rounded tinted block every card section sits in — details, meet, responder, cancel notice.
-    Call it with a body:  {% call m.panel(padding='16px 18px') %}…{% endcall %}
-    Only the tint, margin and padding vary; the table boilerplate and the 12px radius that make
-    these read as one family do not, which is the whole reason this is a macro. -#}
 {%- macro panel(bg='#f8f8f8', margin='22px 0', padding='6px 18px', pad_class='') -%}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: {{ bg }}; border-radius: 12px; margin: {{ margin }};">
 	<tr>
@@ -33,10 +22,6 @@
 </table>
 {%- endmacro -%}
 
-{#- The event details card: a labelled When/Where/Organizer table. `bold` renders the date value
-    in bold (used by invite/update; the cancel email passes bold=false and label="Was").
-    The `evt-label`/`evt-value` classes let narrow screens stack each row (see _event_base.html);
-    long values (`word-break`) can't push the card wider than the viewport either way. -#}
 {%- macro details_table(when_label, when_value, timezone, location, organizer_name, organizer_email, bold=false) -%}
 {% call panel(pad_class='evt-detail-pad') %}
 			<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family: {{ font }};">
@@ -58,10 +43,6 @@
 {% endcall %}
 {%- endmacro -%}
 
-{#- The Frappe Meet card (logo + link + Join). Renders nothing when the event has no meet link.
-    Logo and label live in their own nested table so that when the outer cells stack on a phone
-    (`evt-meet-info` / `evt-meet-action`), only the Join button moves — it becomes a full-width
-    tap target under the label instead of a narrow one squeezed against it. -#}
 {%- macro meet_card(meet) -%}
 {% if meet %}
 {% call panel(margin='20px 0 0', padding='14px 16px') %}
@@ -89,7 +70,6 @@
 {% endif %}
 {%- endmacro -%}
 
-{#- The RSVP prompt + Yes/Maybe/No buttons. Renders nothing when there are no rsvp links. -#}
 {%- macro rsvp_block(rsvp, prompt) -%}
 {% if rsvp %}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 26px 0;">

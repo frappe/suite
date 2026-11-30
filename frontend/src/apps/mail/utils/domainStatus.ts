@@ -1,5 +1,3 @@
-// A domain's status as the admin API reports it; the list, the detail page and the filter all
-// read the same value so a domain never looks Active in one place and Pending in another.
 export type DomainStatus = 'Active' | 'Pending Verification' | 'Disabled'
 
 export type BadgeTheme = 'green' | 'amber' | 'gray'

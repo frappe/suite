@@ -1,7 +1,4 @@
 <template>
-  <!-- One Attach button, in every composer: a file from this device, or one already in Drive. The
-       trigger is the caller's, so each composer keeps its own button size. On a phone the two
-       choices come up as a sheet, like every other Mail menu there. -->
   <AdaptiveDropdown :options="options" :title="__('Attach')">
     <slot />
   </AdaptiveDropdown>
@@ -21,9 +18,6 @@ const emit = defineEmits<{
 
 const fileInput = useTemplateRef('fileInput')
 
-// The chooser is opened from inside the item's own click (the sheet row's on a phone, the menu
-// item's elsewhere; both call onClick synchronously), so the browser still counts it as the user's
-// doing and shows it.
 const options = [
   {
     label: __('Upload from computer'),

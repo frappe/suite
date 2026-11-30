@@ -1,6 +1,5 @@
 <template>
   <div class="flex min-h-0 w-full flex-1 flex-col bg-surface-base">
-    <!-- The toolbar's place, so the text does not move when the toolbar comes -->
     <div v-if="hasToolbar" class="shrink-0 border-b border-outline-gray-1 px-3">
       <slot name="toolbar"><div class="h-9" /></slot>
     </div>

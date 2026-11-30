@@ -6,8 +6,6 @@ const { cropSelectionToFitContent } = await import('./element')
 const { slides, slideIndex, selectionBounds, updateSelectionBounds } = await import('./slide')
 const { interactionOffset, resetInteractionOffset } = await import('./interaction')
 
-// SelectionBox renders at selectionBounds minus the offset and re-adds it as a
-// transform, so bounds written mid-gesture have to already include the offset
 describe('cropSelectionToFitContent during a live gesture', () => {
   beforeEach(() => {
     slides.value = [

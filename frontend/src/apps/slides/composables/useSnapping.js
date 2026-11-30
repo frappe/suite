@@ -8,11 +8,9 @@ import { getBoundTargetIds } from '../utils/connectors'
 export const useSnapping = (selectionRef, currentResizer, hasOngoingInteraction) => {
   const RELEASE_FACTOR = 1.25
 
-  // the edges / centers a rect can align by
   const X_LINES = ['left', 'right', 'centerX']
   const Y_LINES = ['top', 'bottom', 'centerY']
 
-  // every [selection line, neighbour line] pair can align
   const X_ALIGNMENTS = [
     ['left', 'left'],
     ['left', 'right'],
@@ -32,14 +30,11 @@ export const useSnapping = (selectionRef, currentResizer, hasOngoingInteraction)
 
   const neighbourRects = new Map()
 
-  // for all neighbous, the rects don't change during gesture
-  // so cache them in the start until gesture ends
   const cacheNeighbourRects = () => {
     neighbourRects.clear()
 
     currentSlide.value?.elements.forEach((element) => {
       if (activeElementIds.value.includes(element.id)) return
-      // a connector following the gesture is moving too
       if (getBoundTargetIds(element.connector).some((id) => activeElementIds.value.includes(id)))
         return
 
@@ -64,7 +59,6 @@ export const useSnapping = (selectionRef, currentResizer, hasOngoingInteraction)
     clearSnap()
   })
 
-  // pan / zoom moves the cached rects on screen — resnapshot
   watch(
     () => [slideBounds.left, slideBounds.top, slideBounds.scale],
     () => isSnapping() && cacheNeighbourRects(),
@@ -105,12 +99,6 @@ export const useSnapping = (selectionRef, currentResizer, hasOngoingInteraction)
     return handle.includes('top') ? 'top' : handle.includes('bottom') ? 'bottom' : null
   }
 
-  // a candidate snap: the selection's `selectionLine` (e.g. its left edge or
-  // centerX) could land on a `guideLine` belonging to `source`. it stores:
-  //   key    — unique per candidate, so the hysteresis can re-find it
-  //   source — 'slide' | 'element' (what the guide belongs to)
-  //   line   — the guide line: where SnapGuides draws and what we align onto
-  //   offset — px to move the selection so its line lands on the guide
   const createAlignment = (source, selectionLine, guideLine, guidePosition, selectionPosition) => ({
     key: `${source}:${guideLine}:${selectionLine}`,
     source,
@@ -160,7 +148,6 @@ export const useSnapping = (selectionRef, currentResizer, hasOngoingInteraction)
   const getSlideAlignmentsForResize = (selectionScreenRect) => {
     const center = getSlideCenter()
 
-    // one candidate if this axis is resizing, otherwise none
     const centerCandidates = (movingLine, guideLine, slideCenter) => {
       if (!movingLine) return []
       const selectionPosition = selectionScreenRect[movingLine]
@@ -185,7 +172,6 @@ export const useSnapping = (selectionRef, currentResizer, hasOngoingInteraction)
     return null
   }
 
-  // first neighbour with any alignment in range becomes the pair (highlighted)
   const getNeighbourAlignments = (selectionScreenRect, mode) => {
     const buildAlignments = getNeighbourAlignmentsBuilder(mode)
     if (!buildAlignments) return null
@@ -203,8 +189,6 @@ export const useSnapping = (selectionRef, currentResizer, hasOngoingInteraction)
     return null
   }
 
-  // what each axis is snapped to, or null. each entry is an alignment object:
-  //   { key, source: 'slide' | 'element', line, offset }
   const activeSnap = reactive({ x: null, y: null })
   const clearSnap = () => {
     activeSnap.x = null
@@ -213,8 +197,6 @@ export const useSnapping = (selectionRef, currentResizer, hasOngoingInteraction)
 
   const CENTER_LINES = new Set(['centerX', 'centerY'])
 
-  // stay on the current alignment until it leaves the release window,
-  // otherwise take the nearest one within the threshold
   const chooseAlignment = (axis, alignments) => {
     const limit = getThreshold()
     const current = activeSnap[axis]
@@ -232,8 +214,6 @@ export const useSnapping = (selectionRef, currentResizer, hasOngoingInteraction)
     return inRange[0] || null
   }
 
-  // records what the axis snapped to and returns how far to move it (slide units).
-  // shouldSnap is false for an aspect-locked axis (e.g. media height)
   const getSnapOffsetForAxis = (axis, alignments, shouldSnap) => {
     const chosen = shouldSnap ? chooseAlignment(axis, alignments) : null
     activeSnap[axis] = chosen
@@ -269,7 +249,6 @@ export const useSnapping = (selectionRef, currentResizer, hasOngoingInteraction)
     return { ...rect, left, top }
   }
 
-  // apply the offset to the moving edge, the opposite edge stays put
   const applyOffsetToMovingEdges = (rect, dx, dy) => {
     const handle = currentResizer.value || ''
     const snapped = { ...rect }
@@ -303,7 +282,6 @@ export const useSnapping = (selectionRef, currentResizer, hasOngoingInteraction)
     return applyOffsetToMovingEdges(rect, dx, dy)
   }
 
-  // what SnapGuides draws per axis
   const activeGuides = computed(() => ({ x: activeSnap.x, y: activeSnap.y }))
 
   return { activeGuides, snapForDrag, snapForResize }

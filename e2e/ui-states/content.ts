@@ -15,7 +15,6 @@ export interface FolderContent {
 	logo: DriveNode;
 }
 
-/** Fills `parent` with the mix a real folder has: folders, native documents and uploaded files. */
 export async function fillFolder(api: APIRequestContext, parent: string): Promise<FolderContent> {
 	const emptyFolder = await createFolder(api, "Archive", parent);
 	const folders = [

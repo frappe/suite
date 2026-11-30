@@ -82,7 +82,10 @@ conflict without replacing the saved scene. Successful saves take a Drive
 version in the same transaction.
 
 Each editor keeps its unsynced draft in a separate IndexedDB record. A successful
-save removes only the acknowledged draft revision. Conflicting drafts remain
+save removes only the acknowledged draft revision. Cleanup follows pending draft
+writes so an older write cannot recreate a cleared draft. When a tab misses a
+save response, a recovered draft matching the stored scene is already saved.
+Comparison ignores JSON object key order. Conflicting drafts remain
 available for download or a recovered copy. Recovery actions require the same
 signed-in account. When Draw reopens unfinished text, the draft stays local.
 The user can download it or save a recovered copy.

@@ -31,7 +31,7 @@ def chunk_request(content: bytes, **form: str):
     builder = EnvironBuilder(method="POST", data={"raw_message": (io.BytesIO(content), "chunk.eml"), **form})
     frappe.local.request = Request(builder.get_environ())
     frappe.local.form_dict = frappe._dict(form)
-    frappe.local.request_ip = "127.0.0.1"  # send_raw is rate limited by IP
+    frappe.local.request_ip = "127.0.0.1"
     try:
         yield
     finally:

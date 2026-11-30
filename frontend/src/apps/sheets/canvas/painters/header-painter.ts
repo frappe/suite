@@ -5,7 +5,6 @@ import type { CellBlock } from '../types.js'
 import { cellMidY, centredBaseline, createCapHeight } from './text-anchor.js'
 
 const HEADER_FONT = '12px InterVar, Inter, ui-sans-serif, system-ui, sans-serif'
-// Labels of the headers a selection covers: semibold, on the activeHeader tint.
 const MARKED_FONT = '600 ' + HEADER_FONT
 
 export interface HeaderPainter {
@@ -33,8 +32,6 @@ export function createHeaderPainter(
   { cw, rh, colX, rowY }: Pick<Geometry, 'cw' | 'rh' | 'colX' | 'rowY'>,
 ): HeaderPainter {
   const capHeight = createCapHeight(ctx)
-
-  // ── Column headers ───────────────────────────────────────────────────────────
 
   function drawColHeaders(
     c0Scroll: number,
@@ -73,7 +70,6 @@ export function createHeaderPainter(
     const marked = c >= range.c0 && c <= range.c1
     if (marked) _markHeader(x + 1, 0, w - 1, COL_HEADER_H)
     else _plainLabel()
-    // No gridline above the column headers: the white area is the full height.
     if (w > 0) ctx.fillText(colLabel(c), x + w / 2, centredBaseline(COL_HEADER_H / 2, capHeight()))
     _drawColHeaderSeparator(x, w, c, marked)
   }
@@ -98,8 +94,6 @@ export function createHeaderPainter(
     }
   }
 
-  // A header the selection covers: tinted, with a dark semibold label. The
-  // tint starts one pixel in: that pixel is the previous header's separator.
   function _markHeader(x: number, y: number, w: number, h: number): void {
     ctx.fillStyle = COLORS.activeHeader
     ctx.fillRect(x, y, w, h)
@@ -111,8 +105,6 @@ export function createHeaderPainter(
     ctx.font = HEADER_FONT
     ctx.fillStyle = COLORS.headerText
   }
-
-  // ── Row headers ──────────────────────────────────────────────────────────────
 
   function drawRowHeaders(
     r0Scroll: number,
@@ -175,8 +167,6 @@ export function createHeaderPainter(
       ctx.stroke()
     }
   }
-
-  // ── Corner & chevrons ────────────────────────────────────────────────────────
 
   function drawCorner(): void {
     ctx.fillStyle = COLORS.headerBg

@@ -483,8 +483,6 @@ class TestRootLifecycle(IntegrationTestCase):
             ORDER BY u.name
             LIMIT 1
             """,
-            # setUp inserts `self.user` without committing, and the race runs on
-            # fresh connections that cannot see it.
             (self.user,),
             pluck=True,
         )
@@ -499,8 +497,6 @@ class TestRootLifecycle(IntegrationTestCase):
     def _assert_concurrent_root(self, *, kind: str, user: str | None):
         """Two committed requests overlap; the identity-row lock admits exactly one."""
         site = frappe.local.site
-        # The test runner keeps a connection-wide transaction across methods. No fixture
-        # writes belong to this test, so end it before the two independent requests race.
         frappe.db.rollback()
         marker = f"Concurrent root {uuid4().hex}"
         barrier = Barrier(2)

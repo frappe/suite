@@ -86,9 +86,6 @@ def activated():
         clear_registry_cache()
 
 
-# ── xlsx fixtures ────────────────────────────────────────────────────────────
-
-
 def workbook_bytes(build) -> bytes:
     """Render one openpyxl workbook `build` filled in, as xlsx bytes."""
     from openpyxl import Workbook
@@ -176,9 +173,6 @@ def worksheet_xml(body: str) -> bytes:
     ).encode()
 
 
-# ── the declaration ──────────────────────────────────────────────────────────
-
-
 class TestSheetsDeclaration(unittest.TestCase):
     """What §10.7 fixes about Sheets, and the hook entries ticket 29 installed."""
 
@@ -191,8 +185,6 @@ class TestSheetsDeclaration(unittest.TestCase):
     def test_no_remap_media_because_a_body_names_no_media_yet(self):
         """Declaring a no-op would let a copy carry media nothing names (§8.9)."""
         self.assertIsNone(sheets.SPEC.remap_media)
-
-    # the `All` DocPerm, which the guards deny against
 
     def test_the_open_baseline_row_still_carries_every_legacy_right(self):
         """§10.4 needs the row open; it does not need it narrower than before.
@@ -216,12 +208,6 @@ class TestSheetsDeclaration(unittest.TestCase):
         self.assertEqual(guest.get("read"), 1)
         for right in ("write", "create", "delete", "share"):
             self.assertNotIn(right, guest)
-
-    # the hooks ticket 29 moved
-
-    # Read from `suite.hooks` rather than `frappe.get_hooks`: the module is what
-    # the site ships, and reading it directly means these assertions hold with
-    # no site bound.
 
     def test_the_declaration_is_registered(self):
         """README execution rules: stage the registry after the node links
@@ -284,9 +270,6 @@ class TestSheetsDeclaration(unittest.TestCase):
                 self.assertEqual(parameters[: len(leading)], leading)
 
 
-# ── the body, as pure functions ──────────────────────────────────────────────
-
-
 class TestSheetsWorkbook(unittest.TestCase):
     """The importer, the version envelope, and the media scan. No database."""
 
@@ -306,8 +289,6 @@ class TestSheetsWorkbook(unittest.TestCase):
         for name, value in db.items():
             getattr(patched.db, name).return_value = value
         return patched
-
-    # the version envelope
 
     def test_version_bytes_carries_the_workbook_and_the_head_seq(self):
         self._frappe(get_value=frappe._dict(sheets_data=None, head_seq=7))
@@ -353,8 +334,6 @@ class TestSheetsWorkbook(unittest.TestCase):
         raw = json.dumps({"schema": "sheet/1", "sheets_data": "{}"}).encode()
         self.assertEqual(sheets._version_payload(raw)["head_seq"], 0)
 
-    # the media scan
-
     def _used(self, body: dict | str) -> set[str]:
         stored = encode_sheets_data(body if isinstance(body, str) else json.dumps(body))
         self._frappe(get_value=stored)
@@ -383,8 +362,6 @@ class TestSheetsWorkbook(unittest.TestCase):
     def test_a_sheet_that_is_gone_names_nothing(self):
         self._frappe(get_value=None, exists=False)
         self.assertEqual(sheets.used_nodes("SH-1"), set())
-
-    # the xlsx importer
 
     def _import(self, raw: bytes) -> dict:
         self._frappe()
@@ -510,8 +487,6 @@ class TestSheetsWorkbook(unittest.TestCase):
         with self.assertRaises(sheets.UnreadableWorkbook):
             sheets._workbook_from_xlsx(buffer.getvalue())
 
-    # the format table, in isolation
-
     def test_the_number_format_table_maps_both_ways_the_client_does(self):
         cases = {
             "": "",
@@ -532,8 +507,6 @@ class TestSheetsWorkbook(unittest.TestCase):
     def test_a_quoted_or_escaped_percent_does_not_scale_the_value(self):
         self.assertTrue(sheets._number_format('#,##0"%"').startswith("custom:"))
         self.assertTrue(sheets._number_format("#,##0\\%").startswith("custom:"))
-
-    # what a hostile workbook costs
 
     def test_one_merge_range_cannot_expand_into_the_whole_grid(self):
         """`A1:XFD1048576` is legal, is 4 KB on the wire, and covers 17e9 cells.
@@ -637,8 +610,6 @@ class TestSheetsWorkbook(unittest.TestCase):
 
         raw = workbook_bytes(build)
         source = zipfile.ZipFile(io.BytesIO(raw))
-        # Beta is the last tab and the last part, so the bug is only visible
-        # once the two orders differ. Reorder the tabs, not the parts.
         merged = self._import(_reordered_tabs(raw, ["Beta", "Gamma", "Alpha"]))["merge"]
         self.assertIn("xl/worksheets/sheet3.xml", source.namelist())
         self.assertEqual(list(merged), ["Beta"])
@@ -668,9 +639,6 @@ class TestSheetsWorkbook(unittest.TestCase):
             with self.subTest(index=index):
                 self.assertEqual(sheets._column_label(index), _col_label(index))
                 self.assertEqual(sheets._column_index(sheets._column_label(index)), index)
-
-
-# ── what activation settled ──────────────────────────────────────────────────
 
 
 class TestSheetsAfterActivation(IntegrationTestCase):
@@ -707,8 +675,6 @@ class TestSheetsAfterActivation(IntegrationTestCase):
             node = drive.create_document(root.node, "adoption-linked", content_doctype=DOCTYPE)
         return node, frappe.db.get_value("Drive Node", node, "content_docname")
 
-    # the row Build left behind cannot be written again
-
     def test_a_sheet_with_no_node_is_refused_on_insert(self):
         """The state every deleted case in this class described. Registration
         is what makes the node mandatory, and `DriveContent.before_insert` is
@@ -721,9 +687,6 @@ def _old_op_row(docname: str) -> str:
     """An op row as the old save path left one: nothing writes them now."""
     row = {"doctype": OP_LOG, "sheet": docname, "seq": 1, "op_type": "save", "summary": "Saved"}
     return frappe.get_doc(row).insert(ignore_permissions=True).name
-
-
-# ── the Drive-native lifecycle ───────────────────────────────────────────────
 
 
 class TestSheetsInDrive(IntegrationTestCase):
@@ -746,8 +709,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         super().setUp()
         frappe.set_user("Administrator")
         self._blobs_before = set(frappe.get_all("File Blob", pluck="name"))
-        # Entered first, so its exit runs last: the fixture purge below is a
-        # Drive workflow and reads the registry this drops the cache for.
         activation = activated()
         activation.__enter__()
         self.addCleanup(activation.__exit__, None, None, None)
@@ -763,8 +724,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         for blob in set(frappe.get_all("File Blob", pluck="name")) - self._blobs_before:
             frappe.delete_doc("File Blob", blob, force=1, ignore_permissions=True, ignore_missing=True)
         frappe.db.commit()
-
-    # helpers
 
     def _sheet(self, title="Sheet", parent=None, **kwargs) -> str:
         return drive.create_document(parent or self.root.node, title, content_doctype=DOCTYPE, **kwargs)
@@ -814,8 +773,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         frappe.set_user(user)
         self.addCleanup(frappe.set_user, "Administrator")
 
-    # creation, and the immutable link
-
     def test_a_new_sheet_carries_its_node_and_its_node_carries_it(self):
         node = self._sheet(title="Budget")
         row = frappe.db.get_value(
@@ -847,8 +804,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         with self.assertRaises(DriveConflict):
             sheet.save(ignore_permissions=True)
 
-    # copy
-
     def test_a_copy_carries_the_body(self):
         node = self._sheet(title="Source")
         self._write_body(node, {"sheet": {"v": 2, "current": "Data", "sheets": {}}})
@@ -875,8 +830,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         node = self._sheet(title="Source")
         copy = drive.copy(node, self.root.node, title="Copy")
         self.assertEqual(frappe.db.get_value("Drive Node", copy, "title"), "Copy")
-
-    # xlsx import
 
     def test_an_xlsx_becomes_a_sheet_under_the_folder_the_caller_chose(self):
         source = self._xlsx_node(simple_workbook())
@@ -916,7 +869,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         node = drive.import_document(self.root.node, "Imported", content_doctype=DOCTYPE, from_node=source)
         body = json.loads(self._body(node))
         sheet = body["sheet"]
-        # Named so the editor says where it came from and offers no "Before upgrade" version.
         self.assertEqual(body["imported_from"], "q4.csv")
         self.assertEqual(sheet["current"], "Sheet1")
         self.assertEqual(
@@ -982,8 +934,6 @@ class TestSheetsInDrive(IntegrationTestCase):
             drive.import_document(self.root.node, "Imported", content_doctype=DOCTYPE, from_node=source)
         self.assertEqual(frappe.db.count("Drive Node"), before)
 
-    # versions
-
     def test_a_version_stores_the_workbook_and_the_head_seq(self):
         node = self._sheet()
         self._write_body(node, {"sheet": {"v": 2, "current": "Data", "sheets": {}}})
@@ -1031,8 +981,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         restore_version(self.admin, node, seq)
         self.assertGreater(frappe.db.count("Drive Node Version", {"node": node}), 1)
 
-    # purge
-
     def test_a_purge_takes_the_sheet_and_every_app_owned_row_with_it(self):
         node = self._sheet()
         docname = self._docname(node)
@@ -1057,8 +1005,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         purge(self.admin, node)
         self.assertFalse(frappe.db.exists("Deleted Document", {"deleted_name": docname}))
 
-    # media discovery
-
     def test_the_sweep_is_told_every_id_a_body_still_names(self):
         node = self._sheet()
         media = self._media_node("picture.png")
@@ -1073,8 +1019,6 @@ class TestSheetsInDrive(IntegrationTestCase):
             return create_file(
                 self.admin, self.root.node, title, blob=blob.name, size=blob.file_size, mime="image/png"
             )
-
-    # satellites
 
     def test_the_op_log_takes_its_rights_from_the_sheet_s_node(self):
         node = self._sheet()
@@ -1092,9 +1036,6 @@ class TestSheetsInDrive(IntegrationTestCase):
         self.assertTrue(satellite_has_permission(frappe.get_doc(OP_LOG, op), "read", OTHER))
 
     def test_the_op_log_list_is_scoped_to_readable_sheets(self):
-        # Both sheets sit in USER's root, so the grant is the only difference
-        # between them. A sheet in OTHER's own root proves nothing here: a
-        # Personal root anchors MANAGE to its user, so OTHER reads all of it.
         mine = self._sheet(title="Mine")
         theirs = self._sheet(title="Theirs")
         self._old_op(mine)
@@ -1103,8 +1044,6 @@ class TestSheetsInDrive(IntegrationTestCase):
 
         self._as(OTHER)
         condition = satellite_query_conditions(OTHER, OP_LOG)
-        # `get_list`, not `get_all`: `get_all` sets `ignore_permissions=True`,
-        # so it never runs `permission_query_conditions` and would list both.
         listed = frappe.get_list(OP_LOG, pluck="sheet", limit_page_length=0)
         self.assertTrue(condition, "a non-admin gets a predicate")
         self.assertIn(self._docname(mine), listed)
@@ -1136,16 +1075,10 @@ class TestSheetsInDrive(IntegrationTestCase):
         self.assertFalse(satellite_has_permission(document, "write", OTHER))
 
 
-# ── the probe the site gate ran by hand ──────────────────────────────────────
-
 GATE_OWNER = "sheets-gate-owner@example.com"
 GATE_VICTIM = "sheets-gate-victim@example.com"
 GATE_USERS = (GATE_OWNER, GATE_VICTIM)
 
-# What a gate fixture writes and has to hand back. Rows in `_GATE_ADDED` are
-# deleted outright after each test. Rows in `_GATE_WITNESS` are only counted,
-# because Drive's own purge is what removes them and a raw delete here would
-# hide a purge that never ran.
 _GATE_ADDED = (
     OP_LOG,
     "Sheet Seq",
@@ -1160,8 +1093,6 @@ _GATE_ADDED = (
     "ToDo",
     DOCTYPE,
 )
-# Drive's tables are witnesses rather than deletions: a test may not write a
-# `Drive *` table (ARCHITECTURE.md rule 2.2).
 _GATE_WITNESS = (
     "Drive Root",
     "Drive Node",
@@ -1239,14 +1170,10 @@ class TestTheGateProbes(IntegrationTestCase):
         _purge_fixture_roots(GATE_USERS)
         frappe.db.commit()
         self.census = _census(_GATE_ADDED + _GATE_WITNESS)
-        # Registered first, so it runs last: the residue check has to see the
-        # site after every other cleanup, not between two of them.
         self.addCleanup(self._assert_no_residue)
         self.addCleanup(self._drop_gate_rows)
         self.addCleanup(_purge_fixture_roots, GATE_USERS)
         self.addCleanup(frappe.set_user, "Administrator")
-
-    # fixtures
 
     def _linked_sheet(self) -> tuple[str, str]:
         """One sheet linked the way Build links it: through Drive, then read back."""
@@ -1275,8 +1202,6 @@ class TestTheGateProbes(IntegrationTestCase):
         frappe.set_user(user)
         self.addCleanup(frappe.set_user, "Administrator")
 
-    # cleanup
-
     def _drop_gate_rows(self) -> None:
         frappe.set_user("Administrator")
         for doctype in _GATE_ADDED:
@@ -1302,8 +1227,6 @@ class TestTheGateProbes(IntegrationTestCase):
                 left[doctype] = added
         frappe.db.commit()
         self.assertEqual(left, {}, "a gate fixture left rows on the site")
-
-    # ── gate step 6: the DocShare bypass, on the hooks the site ships ────────
 
     def test_a_named_share_cannot_open_a_linked_sheet(self):
         _node, docname = self._linked_sheet()
@@ -1376,8 +1299,6 @@ class TestTheGateProbes(IntegrationTestCase):
         with self.assertRaises(DriveForbidden):
             _listed(OP_LOG, "sheet")
 
-    # the one share that cannot be written at all
-
     def test_a_new_share_on_a_linked_sheet_is_refused_outright(self):
         """`refuse_governed_share` is why a share on a linked sheet can only be
         one Build inherited, never one written after ticket 29. Through
@@ -1412,8 +1333,6 @@ def _purge_fixture_roots(users: tuple[str, ...] = (USER, OTHER)) -> None:
     """
     admin = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
     roots = frappe.get_all("Drive Root", filters={"user": ["in", users]}, pluck="name")
-    # Purging a document node calls the app's `on_purge`, which Drive reads from
-    # the registry, so the purge runs against a cache built for this request.
     with activated():
         for root in roots:
             if frappe.db.get_value("Drive Root", root, "state") == "Active":

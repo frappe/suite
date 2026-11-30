@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Tooltip } from 'frappe-ui'
 
-/** When the document was edited, with the exact details on hover. */
 defineOptions({ inheritAttrs: false })
 defineProps<{ text: string; details: readonly string[] }>()
 </script>

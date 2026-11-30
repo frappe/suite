@@ -1,4 +1,3 @@
-// Refusals the editor treats as "access narrowed", not as a retryable failure.
 const REFUSALS = new Set<unknown>([
   'PermissionError',
   'DriveForbidden',

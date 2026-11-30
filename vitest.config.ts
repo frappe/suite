@@ -15,8 +15,6 @@ export default defineConfig({
         find: 'frappe-ui/experimental',
         replacement: path.resolve(frontend, 'src/test/frappe-ui-experimental-stub.ts'),
       },
-      // Keep the test adapter scoped to the root; package subpaths such as
-      // frappe-ui/editor and frappe-ui/style.css must use the real dependency.
       { find: /^frappe-ui$/, replacement: path.resolve(frontend, 'recorder/frappeUi.ts') },
     ],
   },
@@ -24,8 +22,6 @@ export default defineConfig({
     environment: 'jsdom',
     passWithNoTests: true,
     setupFiles: [path.resolve(frontend, 'src/test/setup.ts')],
-    // The binding is linked in from frontend/packages, so Vite loads it; its
-    // importers must load through Vite too or they get a second copy
     server: { deps: { inline: [/@tiptap\/extension-collaboration/] } },
     retry: process.env.CI ? 2 : 0,
     silent: true,

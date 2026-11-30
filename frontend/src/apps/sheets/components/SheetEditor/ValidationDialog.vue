@@ -2,7 +2,6 @@
   <Dialog v-model:open="validationDialog.open" title="Data validation" size="sm">
     <template #default>
       <div class="sn-form-stack">
-        <!-- Type -->
         <FormControl
           v-model="validationDialog.type"
           type="select"
@@ -15,8 +14,6 @@
           ]"
         />
 
-        <!-- List — one row per item: a colour swatch, the label, and remove.
-           Paste a comma/newline list into any field to split it into rows. -->
         <div v-if="validationDialog.type === 'list'" ref="vdListEl" class="sn-vd-list">
           <label class="sn-vd-list-label">Items</label>
           <div v-for="(item, i) in validationDialog.listItems" :key="i" class="sn-vd-item">
@@ -60,7 +57,6 @@
           </button>
         </div>
 
-        <!-- Operator (number / text_length) -->
         <FormControl
           v-if="['number', 'text_length'].includes(validationDialog.type)"
           v-model="validationDialog.operator"
@@ -78,7 +74,6 @@
           ]"
         />
 
-        <!-- Values -->
         <div v-if="['number', 'text_length'].includes(validationDialog.type)" class="sn-vd-vals">
           <FormControl
             v-model="validationDialog.val1"
@@ -97,14 +92,12 @@
 
         <p v-if="missing" class="sn-vd-missing">{{ missing }}</p>
 
-        <!-- Custom error message -->
         <FormControl
           v-model="validationDialog.message"
           label="Error message (optional)"
           placeholder="This value is not allowed"
         />
 
-        <!-- On invalid: block the edit, or allow it with a warning -->
         <FormControl
           v-if="validationDialog.type !== 'checkbox'"
           v-model="validationDialog.severity"
@@ -139,11 +132,6 @@ import { translate as __ } from '@/platform/translation'
 import { chipPaletteColor } from '../../canvas/chip-geometry'
 import ColorPicker from './ColorPicker.vue'
 
-// The data-validation dialog: edits one rule as a form. The editor opens it
-// with open(rule) (the active cell's rule, or null) and applies the result to
-// the selection on `apply`, or clears the selection's rules on `remove`.
-
-/** A rule as `engine/validation.js` stores it. */
 export interface ValidationRule {
   type: string
   options?: string[]
@@ -167,15 +155,12 @@ const initialListItems: ListItem[] = []
 const validationDialog = reactive({
   open: false,
   type: 'list',
-  // 'list' | 'number' | 'text_length'
   operator: 'between',
-  // 'between' | 'not_between' | 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'neq'
   val1: '',
   val2: '',
   listItems: initialListItems,
-  // [{ label, color }] — color '' means auto (palette by position)
   message: '',
-  severity: 'reject', // 'reject' blocks the edit; 'warn' allows it but flags the cell
+  severity: 'reject',
 })
 
 function openRule(e: ValidationRule | null) {
@@ -195,15 +180,13 @@ function openRule(e: ValidationRule | null) {
           label: '',
           color: '',
         },
-      ] // start with one empty row to type into
+      ]
   validationDialog.message = e?.message || ''
   validationDialog.severity = e?.severity || 'reject'
   validationDialog.open = true
 }
 defineExpose({ open: openRule })
 
-// The auto (unset) chip colour for the item at position `i` — matches how the
-// painter slots colours by option order, so the dialog previews the real thing.
 function autoChipColor(i: number): string {
   return chipPaletteColor(i)
 }
@@ -225,11 +208,9 @@ function removeListItem(i: number) {
     })
 }
 
-// Paste a comma/newline-separated list into a row → split it across rows, so
-// bulk entry ("Yes, No, Maybe") still works alongside per-item editing.
 function onListPaste(ev: ClipboardEvent, i: number) {
   const text = ev.clipboardData?.getData('text') || ''
-  if (!/[,\n]/.test(text)) return // single value → let the default paste happen
+  if (!/[,\n]/.test(text)) return
   ev.preventDefault()
   const parts = text
     .split(/[,\n]/)
@@ -252,11 +233,8 @@ async function focusListItem(i: number) {
   vdListEl.value?.querySelectorAll<HTMLInputElement>('.sn-vd-item-input')?.[i]?.focus()
 }
 
-// The form as a rule.
 function buildRule(): ValidationRule {
   const msg = validationDialog.message.trim() || undefined
-  // 'warn' only differs from the default when the value fails, and a checkbox
-  // is TRUE/FALSE-only where "allow anyway" makes no sense — so scope it out.
   const severity =
     validationDialog.type === 'checkbox'
       ? undefined
@@ -270,7 +248,6 @@ function buildRule(): ValidationRule {
     }
   }
   if (validationDialog.type === 'list') {
-    // De-dupe by label (first wins), keeping only rows that have a colour set.
     const options: string[] = []
     const colors: Record<string, string> = {}
     for (const it of validationDialog.listItems) {
@@ -302,9 +279,6 @@ function buildRule(): ValidationRule {
     severity,
   }
 }
-// What the form still needs before it can be applied, or '' when complete.
-// A rule saved without its value(s) rejected, or accepted, every input
-// (ISSUES #26), so Apply waits for them, as in Google Sheets.
 const missing = computed(() => {
   const { type, operator, val1, val2 } = validationDialog
   if (type === 'list') {
@@ -333,28 +307,24 @@ function removeValidation() {
 </script>
 
 <style scoped>
-/* Dialog form rows, as in SheetEditor.css. */
 .sn-form-stack {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-/* Validation dialog two-column value row */
 .sn-vd-vals {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
 
-/* Why Apply is disabled */
 .sn-vd-missing {
   margin: 0;
   font-size: 12px;
   color: var(--ink-gray-5);
 }
 
-/* Validation "List of items" per-item editor: swatch · label · remove */
 .sn-vd-list {
   display: flex;
   flex-direction: column;

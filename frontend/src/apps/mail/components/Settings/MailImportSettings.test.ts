@@ -20,7 +20,6 @@ vi.mock('@/api', async () => {
   const { fakeMutation } = await import('@/platform/testing/mutations')
   return {
     api: { mail: api },
-    // No import is running
     useQuery: () =>
       reactive({ isFetching: false, error: null, data: null, refetch: async () => {} }),
     useMutation: () => fakeMutation(state.run, vi.fn()),
@@ -39,7 +38,6 @@ vi.mock('frappe-ui', () => ({
   }),
 }))
 
-/** The upload requests sent, each answered by hand, as a slow upload ends when it ends. */
 const uploads: Upload[] = []
 class Upload {
   static readonly DONE = 4
@@ -56,7 +54,6 @@ class Upload {
     uploads.push(this)
   }
 
-  /** Ends the upload, with the file saved at `url`. */
   async saveAt(url: string) {
     const saved = { name: url, file_name: url, file_url: url, is_private: 1 }
     Object.assign(this, { readyState: Upload.DONE, status: 200 })
@@ -75,7 +72,6 @@ function mount() {
   return root
 }
 
-/** Picks a file of this name in the form's file picker. Its upload stays unanswered. */
 async function pick(root: HTMLElement, name: string) {
   const input = requireTestElement(root.querySelector('input[type="file"]'), HTMLInputElement)
   Object.defineProperty(input, 'files', { value: [new File(['mail'], name)], configurable: true })

@@ -11,7 +11,6 @@ import VersionList from './VersionList.vue'
 vi.mock('frappe-ui', async () => {
   const { defineComponent: define, h: render, ref: state } = await import('vue')
   return {
-    // Shows the menu's items beside its button, as if it were open
     Dropdown: define({
       props: { options: fromPartial<() => { label: string; onClick: () => void }[]>(Array) },
       setup:
@@ -316,13 +315,11 @@ describe("a version's actions", () => {
 })
 
 describe('renaming a version', () => {
-  // A rename that records each name sent, and that Drive takes unless told to refuse
   function renamer(isRefusing = false) {
     const sent: [number, string][] = []
     async function rename(row: DocumentVersion, label: string) {
       sent.push([row.seq, label])
       if (isRefusing) {
-        // As a browser moves focus off the box once saving disables it
         document.body.append(outsideButton)
         outsideButton.focus()
       }

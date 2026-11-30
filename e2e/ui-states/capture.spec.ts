@@ -11,7 +11,6 @@ import { openScene, type BaseScene } from "./scene";
 
 const only = process.env.UI_STATES_FLOWS?.split(",").filter(Boolean);
 
-// The canvas lays flows out in this order, whichever subset this run captures.
 mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(resolve(OUT_DIR, "index.json"), JSON.stringify(flows.map((flow) => flow.id)));
 
@@ -65,7 +64,6 @@ function recordEdge(edges: EdgeRecord[], from: string, event: string, to: string
 	}
 }
 
-/** Screenshots a state the first time a path reaches it. */
 async function capture(
 	flow: AnyFlow,
 	scene: BaseScene,

@@ -17,7 +17,6 @@ from frappe.utils import cint
 from suite.drive._core.errors import DriveForbidden, rollback_savepoint
 from suite.drive.webdav import ALLOWED_METHODS, parse_webdav_methods
 
-# What a Drive admin reads from `Drive Disk Settings` beyond what everyone reads.
 ADMIN_SITE_FIELDS = ("webdav_enabled", "webdav_allowed_methods", "default_personal_quota", "shared_quota")
 
 
@@ -139,10 +138,7 @@ def allowed_webdav_methods() -> tuple[str, ...]:
     raw = frappe.get_cached_doc("Drive Disk Settings").get("webdav_allowed_methods")
     methods, unknown = parse_webdav_methods(raw)
     if unknown and methods == ("OPTIONS",):
-        # nothing valid beyond the implied OPTIONS - treat as unconfigured
-        # rather than locking the whole site down to the handshake
         methods = ALLOWED_METHODS
-    # the admin's list narrows the implemented surface; it never widens it
     return tuple(method for method in methods if method in ALLOWED_METHODS)
 
 
@@ -176,6 +172,4 @@ def dav_compliance(methods: tuple[str, ...]) -> str:
 
 
 def user_webdav_enabled(user: str) -> bool:
-    # opt-in: only an explicit enable grants access, so a lazily-missing
-    # Drive Settings row reads as disabled
     return bool(frappe.db.get_value("Drive Settings", user, "webdav_enabled"))

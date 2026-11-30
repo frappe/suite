@@ -10,7 +10,6 @@ import { Outbox } from './outbox'
 import type { StoredEntry, StoredSession } from './store'
 import type { Answer, Claim } from './types'
 
-/** What claiming an ID and adopting other tabs' work use of the room. */
 export interface LeftoverRoom extends AccessRoom {
   readonly doc: yjs.Doc
   readonly device: Device | null
@@ -19,11 +18,8 @@ export interface LeftoverRoom extends AccessRoom {
   readonly closed: boolean
   readonly stopReason: string | null
   readonly restoreRev: number
-  // Each writer's next clock in what the server committed, as this tab knew it before adopting anything
   readonly committed: ReadonlyMap<number, number>
-  // Sessions a claim with no answer left on the device
   unclaimed: ReadonlySet<string>
-  // Adopted outboxes go in ahead of this tab's own
   readonly outboxes: Outbox[]
   readonly ownClients: Set<number>
   readonly sender: { scheduleSend(): void }
@@ -36,7 +32,6 @@ export function lostReason(verdict: string) {
   return verdict === 'clash' ? 'id_clash' : verdict
 }
 
-// Asks the server for a clientID chosen offline. `null` when the claim got no verdict this time; a refusal with a reason is final
 export async function claimClientId(room: LeftoverRoom, box: Outbox): Promise<string | null> {
   const claim: Claim = { cid: box.cid, lineage: room.lineage }
   let answer: Answer
@@ -73,7 +68,6 @@ async function bindOnDevice(room: LeftoverRoom, box: Outbox) {
   await room.device.saveSession({ ...session, bound: true })
 }
 
-// The device copy with the work on top, when the copy is still the history the work was typed on
 async function readableState(device: Device, lineage: string, entries: StoredEntry[]) {
   const copy = await device.copy()
   const updates = entries.map((entry) => entry.bytes)
@@ -84,11 +78,8 @@ async function readableState(device: Device, lineage: string, entries: StoredEnt
   return yjs.mergeUpdates([copy.bytes, ...updates])
 }
 
-// What one adoption pass did with the sessions it met
 class Pass {
-  // Locked by an open tab, outside `only`, or needing one of those: left for a later pass
   readonly left = new Set<string>()
-  // A claim with no answer, and every session that needs it: asked again before the next pull
   readonly unanswered = new Set<string>()
   readonly refused: RefusedChain[] = []
 
@@ -99,7 +90,6 @@ class Pass {
     return !!only && sids.some((sid) => !only.has(sid))
   }
 
-  // Marks the sessions and goes on with the pass
   leave(into: Set<string>, sids: string[]) {
     for (const sid of sids) {
       into.add(sid)
@@ -115,7 +105,6 @@ function releaseAll(releases: (() => void)[]) {
   }
 }
 
-// A refused session and every session that needs its unsent work, kept aside as one copy; locks held until it is written
 interface RefusedChain {
   reason: string
   lineage: string
@@ -123,11 +112,8 @@ interface RefusedChain {
   releases: (() => void)[]
 }
 
-// Never a server answer: offline, the box waits for the claim the reconnect makes
 const AWAITS_CLAIM = 'awaits_claim'
 
-// Unsent work other tabs of this document left on the device, once no live tab holds it, in an order the server takes;
-// `only` limits the pass to the sessions a claim with no answer left
 export async function adoptLeftovers(room: LeftoverRoom, only?: ReadonlySet<string>) {
   const device = room.device
   if (!device || room.stopReason || !room.writable) return
@@ -153,7 +139,6 @@ export async function adoptLeftovers(room: LeftoverRoom, only?: ReadonlySet<stri
   }
 }
 
-// One step of the plan; false once the room closed or shut meanwhile
 async function takeStep(room: LeftoverRoom, device: Device, pass: Pass, step: Step) {
   const sids = step.leftovers.map((leftover) => leftover.session.sid)
   const needs = [...step.needs]
@@ -165,7 +150,6 @@ async function takeStep(room: LeftoverRoom, device: Device, pass: Pass, step: St
     return pass.leave(pass.left, sids)
   }
 
-  // Work on a refused session's unsent clocks, or a cycle, can't commit in any order
   const chains = pass.refused.filter((chain) => chain.sids.some((sid) => step.needs.has(sid)))
   if (chains.length || sids.length > 1) {
     return keepWith(room, pass, step, chains)
@@ -182,7 +166,6 @@ async function takeStep(room: LeftoverRoom, device: Device, pass: Pass, step: St
   return adoptSession(room, device, pass, step.leftovers[0].session)
 }
 
-// Every lock, or none when one is held elsewhere
 async function holdLocks(room: LeftoverRoom, sids: string[]) {
   const releases: (() => void)[] = []
   for (const sid of sids) {
@@ -198,7 +181,6 @@ async function holdLocks(room: LeftoverRoom, sids: string[]) {
   return releases
 }
 
-// The step's locks, held until its chain is written; false once the room closed or shut meanwhile
 async function keepWith(room: LeftoverRoom, pass: Pass, step: Step, chains: RefusedChain[]) {
   const sids = step.leftovers.map((leftover) => leftover.session.sid)
   const releases = await holdLocks(room, sids)
@@ -215,12 +197,10 @@ async function keepWith(room: LeftoverRoom, pass: Pass, step: Step, chains: Refu
   return true
 }
 
-// The step joins the chains it needs, merged into one, or starts its own as a cycle
 function joinChains(pass: Pass, step: Step, chains: RefusedChain[], releases: (() => void)[]) {
   const sids = step.leftovers.map((leftover) => leftover.session.sid)
   const [into, ...merged] = chains
   if (!into) {
-    // The server's own word for work that needs clocks it hasn't committed
     const lineage = step.leftovers[0].session.lineage
     pass.refused.push({ reason: 'missing_dep', lineage, sids, releases })
     return
@@ -236,7 +216,6 @@ function joinChains(pass: Pass, step: Step, chains: RefusedChain[], releases: ((
   into.releases.push(...releases)
 }
 
-// One tab's leftover work, once no live tab holds it; false once the room closed or shut meanwhile
 async function adoptSession(
   room: LeftoverRoom,
   device: Device,
@@ -276,7 +255,6 @@ function adoptBox(room: LeftoverRoom, box: Outbox) {
   room.outboxes.splice(-1, 0, box)
 }
 
-// The work joins this tab's outboxes, or waits with its lock held to be kept aside with its chain
 async function takeOver(
   room: LeftoverRoom,
   pass: Pass,
@@ -328,8 +306,6 @@ async function claimVerdictOf(room: LeftoverRoom, session: StoredSession, box: O
   return claimClientId(room, box)
 }
 
-// Each refused chain as one recovery copy that reads on its own, built before any of its work leaves the store;
-// once the room closed or shut, the locks go and a later tab asks again
 async function keepRefused(room: LeftoverRoom, device: Device, pass: Pass) {
   const isOpen = !room.closed && room.writable
   for (const chain of pass.refused) {

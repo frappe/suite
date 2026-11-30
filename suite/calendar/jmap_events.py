@@ -123,9 +123,6 @@ def update_events(
             "updated": utcnow(),
         }
 
-        # The caller may force a SEQUENCE bump (iTIP) so attendee clients apply the update
-        # instead of ignoring it as a duplicate. Only set it when provided; otherwise leave
-        # the server-managed value alone.
         if (sequence := event.get("sequence")) is not None:
             payload[event["id"]]["sequence"] = int(sequence)
 
@@ -147,7 +144,6 @@ def get_events(client: SuiteJMAPClient, ids: list[str] | None = None) -> list[di
             h = b.calendars.calendar_event.get()
         events = h.result.items
     elif not ids:
-        # A query that matched nothing asks for nothing: `ids: []` is not "every event".
         events = []
     else:
         events = chunked_get(client, lambda b, chunk: b.calendars.calendar_event.get(ids=chunk), ids)
@@ -342,8 +338,6 @@ def parse_event_blobs(client: SuiteJMAPClient, blob_ids: list[str]) -> dict:
         result["parsed"].update(
             {blob_id: [e.to_wire() for e in events] for blob_id, events in (response.parsed or {}).items()}
         )
-        # The server reports notFound/notParsable as blob-id arrays; keep the
-        # dict shape callers read (.keys()) by keying the ids.
         if response.not_found:
             result["notFound"].update(dict.fromkeys(response.not_found))
         if response.not_parsable:
@@ -446,7 +440,6 @@ def update_instance(
 
     payload[id]["updated"] = utcnow()
 
-    # Bump the master SEQUENCE (iTIP) so attendees' clients accept the re-sent series.
     if sequence is not None:
         payload[id]["sequence"] = int(sequence)
 
@@ -508,9 +501,6 @@ def set_instance_participation_status(
     key = f"participants/{participant_uid}/participationStatus"
     status = participation_status.lower()
 
-    # JMAP refuses a patch whose parent isn't there, so the shape follows what is stored:
-    # a whole map only when the event carries no overrides at all, and otherwise the
-    # smallest write that touches this occurrence and no other.
     if not overrides:
         patch = {"recurrenceOverrides": {recurrence_id: {key: status}}}
     elif recurrence_id in overrides:
@@ -536,8 +526,6 @@ def remove_overrides(client: SuiteJMAPClient, id: str, recurrence_ids: list[str]
     if not id or not recurrence_ids:
         raise ValueError("Both 'id' and 'recurrence_ids' are required.")
 
-    # The nulls are the point of this patch (JMAP removes a key set to null), so they must
-    # reach the wire — nothing here goes through omit_none.
     payload = {f"recurrenceOverrides/{rid}": None for rid in recurrence_ids}
     payload["updated"] = utcnow()
 
@@ -647,7 +635,6 @@ def alerts_map(alerts: list[dict] | None = None) -> dict[str, dict] | None:
                     "offset": alert["offset"].upper(),
                 }
             elif alert["type"] == "AbsoluteTrigger":
-                # The API listens UTC: a naive value is read as UTC and sent as ``...Z``.
                 trigger = {
                     "@type": "AbsoluteTrigger",
                     "when": normalize_utc_z(alert["when"]),
@@ -677,8 +664,6 @@ def participants_map(participants: list[dict] | None = None) -> dict[str, dict] 
             calendar_address = f"mailto:{email}" if email else None
             schedule_agent = (participant.get("schedule_agent") or "").lower() or None
 
-            # A participant nobody schedules (a mailing list kept for display) gets no
-            # routing, whatever the reply expectation its members inherit.
             if expect_reply and schedule_agent != "none":
                 send_to = (
                     participant.get("send_to") or {"imip": calendar_address} if calendar_address else None

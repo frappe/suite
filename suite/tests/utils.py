@@ -6,11 +6,9 @@ from contextlib import contextmanager, suppress
 import frappe
 from frappe.utils.logging import connection_for
 
-# A `frappe.local` name that was not bound, told apart from one bound to None
 ABSENT = object()
 
 
-# Error Logs live in the log database, which commits apart from `frappe.db`
 def delete_error_logs(filters) -> None:
     log_db = connection_for("Error Log")
     log_db.delete("Error Log", filters)
@@ -78,7 +76,6 @@ def restore_local(name: str, value: object) -> None:
         setattr(frappe.local, name, value)
         return
 
-    # `frappe.local` is a contextvar store, so deleting a name it never held raises
     with suppress(AttributeError):
         delattr(frappe.local, name)
 
@@ -100,8 +97,6 @@ def begin_test_write() -> None:
 
 @contextmanager
 def column_hidden(doctype: str, column: str):
-    # Takes a column off the table for the block and puts it back with its values, even if the block raises:
-    # dropping it and adding it back would lose every value, and the DDL commits that loss
     hidden = f"_hidden_{column}"
     rename_column(doctype, column, hidden)
     try:
@@ -112,5 +107,4 @@ def column_hidden(doctype: str, column: str):
 
 def rename_column(doctype: str, old: str, new: str) -> None:
     frappe.db.sql_ddl(f"ALTER TABLE `tab{doctype}` RENAME COLUMN `{old}` TO `{new}`")
-    # The column list is cached per table and DDL does not refresh it
     frappe.client_cache.delete_value(f"table_columns::tab{doctype}")

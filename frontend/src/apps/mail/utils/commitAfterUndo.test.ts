@@ -11,7 +11,6 @@ vi.mock('frappe-ui', async (original) => ({
   },
 }))
 
-// The server, and what has been written down for a page that closes mid-wait.
 const sent: unknown[] = []
 let refuse = false
 const stored = new Map<string, unknown>()

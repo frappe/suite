@@ -222,7 +222,6 @@ describe('offline status', () => {
   })
 })
 
-// what opening the presentation at /d/<node> offline needs (DESIGN-slides-offline §3)
 describe('the start-up copy', () => {
   describe('of a composite whose viewer leaves during the run', () => {
     function compositeKey(id: string) {

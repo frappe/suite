@@ -268,7 +268,6 @@ defineExpose({ focusInput })
   margin: 0;
   overflow-y: auto;
   caret-color: var(--ink-gray-8);
-  /* Kill UA / form focus chrome; the wrapper owns focus affordance. */
   outline: none !important;
   box-shadow: none !important;
   -webkit-appearance: none;

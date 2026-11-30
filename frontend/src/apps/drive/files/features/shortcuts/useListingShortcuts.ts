@@ -18,10 +18,8 @@ import { useWorkspace } from '@/platform/workspace'
 
 import { locationLabel } from '../../internal/locations'
 
-/** What a shortcut runs: the menu option that offers the same action, so the menu's rules apply. */
 export type ListingCommand = Pick<DropdownActionOption, 'onClick' | 'disabled'>
 
-/** The commands the listing offers at the moment of the key press. A missing one is not on offer. */
 export interface ListingCommands {
   selectAll?: ListingCommand
   clearSelection?: ListingCommand
@@ -32,30 +30,21 @@ export interface ListingCommands {
   upload?: ListingCommand
   newFolder?: ListingCommand
   rename?: ListingCommand
-  /** Opens the folder above the open one. */
   parent?: ListingCommand
-  /** Runs the newest Undo still on screen. Answers whether one ran. */
   undo?: () => boolean
 }
 
-/** Where the listing is, for the keys that mean something else there. */
 export interface ListingPlace {
-  /** In Trash, the delete keys delete forever. */
   inTrash: () => boolean
 }
 
 export type ListingView = 'personal' | 'organization' | 'shared' | 'recent' | 'starred'
 
 export interface ListingViews {
-  /** Whether the views can be opened, which takes a session. */
   enabled: () => boolean
   open: (view: ListingView) => unknown
 }
 
-/**
- * The fixed keys of the menu options that shortcuts run or menus leave out. A
- * key stays the same when the visible label is translated or reworded.
- */
 export type MenuKey =
   | 'select-all'
   | 'move'
@@ -72,7 +61,6 @@ export type MenuKey =
   | 'upload-files'
   | 'upload-folder'
 
-/** The action option with `key`, in any group. A key is unique within a menu. */
 export function menuCommand(
   items: readonly DropdownItem[],
   key: MenuKey,
@@ -85,20 +73,12 @@ export function menuCommand(
 
 type Choose = (offered: ListingCommands) => ListingCommand | undefined
 
-/**
- * Registers the listing's keyboard shortcuts while the calling component is
- * mounted. The shell's `?` dialog lists them. Share, Upload and New folder are
- * plain letters and a view is `G` then a letter, Gmail style, so no key clashes
- * with the browser's or the system's own; none of them fire in a text field.
- * Call it in a component's setup.
- */
 export function useListingShortcuts(
   commands: () => ListingCommands,
   views: ListingViews,
   place: ListingPlace = { inTrash: () => false },
 ): void {
   const instance = getCurrentInstance()
-  /** Menus report a rejected action through the app, so a shortcut does too. */
   async function run(command: ListingCommand, event: KeyboardEvent) {
     try {
       await command.onClick?.(event)
@@ -124,7 +104,6 @@ export function useListingShortcuts(
       combo,
       description,
       group: __('Files'),
-      // A key the listing does not use now keeps its usual meaning, such as Escape closing a menu.
       preventDefault: false,
       handler: (event) => {
         if (guarded && isStray(event)) return
@@ -147,7 +126,6 @@ export function useListingShortcuts(
     enabled: views.enabled,
     handler: () => void views.open(target),
   })
-  // Delete and Mod+Backspace say what they do here: in Trash they delete forever.
   const removeKeys = (description: string, enabled: () => boolean) =>
     (['Mod+Backspace', 'Delete'] as const).map((combo) =>
       command(combo, description, (offered) => offered.remove, { enabled, guarded: true }),
@@ -169,7 +147,6 @@ export function useListingShortcuts(
       combo: 'Mod+Z',
       description: __('Undo'),
       group: __('Files'),
-      // With nothing to undo, the browser keeps the key, such as Safari reopening a closed tab.
       preventDefault: false,
       handler: (event) => {
         if (!isStray(event) && commands().undo?.()) event.preventDefault()
@@ -193,10 +170,6 @@ export function useListingShortcuts(
   ])
 }
 
-/**
- * A key the listing leaves alone: a held key repeating, which would trash one
- * row after another, or a key pressed in an open menu, which belongs to the menu.
- */
 function isStray(event: KeyboardEvent): boolean {
   const target = event.target
   return (

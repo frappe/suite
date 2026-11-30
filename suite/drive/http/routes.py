@@ -74,14 +74,6 @@ from suite.drive._core.errors import (
 from suite.drive.http import shapes
 from suite.drive.webdav import settings as webdav_settings
 
-# Every handler argument is annotated with this one permissive alias, and none
-# of them means it. `require_type_annotated_api_methods` is on for this app, so
-# a missing annotation is a hard error and a narrow one is worse than useless:
-# pydantic refuses a mismatch with `FrappeTypeError` from outside the handler
-# body, where the §11.6 mapping cannot reach it, and answers 417 with no
-# message. The alias admits anything a JSON body or a query string can carry,
-# and `shapes` does the real checking inside the body, where a refusal is a
-# `ValidationError` the boundary maps to 400.
 Given = str | int | float | bool | list | dict | None
 
 
@@ -115,19 +107,11 @@ def throw_again(refusal: Exception) -> NoReturn:
         _refuse(type(refusal), str(refusal), free_title=getattr(refusal, "free_title", None))
 
     if isinstance(refusal, frappe.RateLimitExceededError):
-        # 429, and already carrying its message: §6.3 locks a link out for
-        # fifteen minutes after five wrong passwords, and the caller has to
-        # be able to tell that apart from a wrong password. The last clause
-        # would flatten it to 400 with every other bad argument.
-        # `Retry-After` carries the seconds left, so the unlock screen can
-        # count down to the next attempt.
         if retry_after := getattr(refusal, "retry_after", None):
             frappe.local.response_headers["Retry-After"] = str(retry_after)
         raise refusal
 
     if isinstance(refusal, frappe.DoesNotExistError):
-        # A row a workflow reached for is gone. The framework already
-        # scores this 404; §11.6 spells that `DriveNotFound`.
         _refuse(DriveNotFound, str(refusal))
 
     if isinstance(refusal, frappe.ValidationError):
@@ -139,10 +123,6 @@ def throw_again(refusal: Exception) -> NoReturn:
 def _refuse(kind: type, message: str, **fields) -> None:
     """Throw `kind` so the envelope carries its message and any extra `fields`, as §11.6's `free_title`."""
     if kind is DriveLocked:
-        # `process_response` puts an OAuth Bearer challenge on any 401 when
-        # resource metadata is enabled, and merges `response_headers` after it.
-        # A password link is opened at POST /links/<token>/unlock, not by
-        # logging in, so name that instead of inviting a browser login prompt.
         frappe.local.response_headers["WWW-Authenticate"] = 'DriveLink realm="drive"'
     refuse(kind, message, **fields)
 
@@ -166,11 +146,6 @@ def _mark_favourites(principals, answers: list[shapes.NodeShape]) -> None:
     marks = activity_core.personal_marks(principals, [answer["name"] for answer in answers])
     for answer in answers:
         answer["favourite"] = bool((marks.get(answer["name"]) or {}).get("favourite"))
-
-
-# --------------------------------------------------------------------------
-# Nodes
-# --------------------------------------------------------------------------
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -346,10 +321,6 @@ def node_children(
         for answer in rows:
             answer["preview"] = minted.get(answer["name"])
     if "breadcrumbs" in asked and rows:
-        # Every row in the page shares one parent, so the trail is the listed
-        # folder's own trail with the folder itself appended. `children`
-        # already read and authorized that folder: reading it again would let
-        # a grant revoked mid-request 404 a page the plain listing answered.
         trail = node_core.breadcrumbs(result["container"], principals, inclusive=True)
         for answer in rows:
             answer["breadcrumbs"] = list(trail)
@@ -426,7 +397,6 @@ def download_content(download: Given = None) -> Response:
         filename,
         as_attachment=True,
         environ=frappe.local.request.environ,
-        # A browser follows the redirect and fetches the zip in one request
         allow_native_redirect=True,
     )
 
@@ -553,12 +523,7 @@ def node_get_content(node: Given = None, format: Given = None, download: Given =
 
     if row.kind == "file":
         if _carries_links():
-            # A fetch keeps `X-Drive-Links` across a redirect, so the redirect would
-            # carry the link code to the storage host. Streaming instead would let
-            # anyone with a public link hold a worker for a whole large file.
             raise DriveConflict(_("A share link reads this file's signed URL from content-url"))
-        # §2.3 budgets this path at one point check. `get` spent it, so the URL
-        # is minted from that row rather than reading and checking again.
         minted = node_core.signed_content_url(row, as_attachment=as_attachment)
         answer = Response(status=302)
         answer.headers["Location"] = minted["url"]
@@ -630,11 +595,6 @@ def node_preview(node: Given = None, image: Given = None, mime: Given = None) ->
         frappe.throw(_("Drive argument image is invalid"), frappe.ValidationError)
     previews.push_preview(principals, wanted, pixels, shapes.required_text(mime, "mime"))
     return {"preview": previews.preview_expansions([wanted]).get(wanted)}
-
-
-# --------------------------------------------------------------------------
-# Uploads
-# --------------------------------------------------------------------------
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -723,11 +683,6 @@ def _chunk_bytes() -> bytes:
     return request.stream.read(upload_core.MAX_CHUNK_BYTES + 1)
 
 
-# --------------------------------------------------------------------------
-# Roots
-# --------------------------------------------------------------------------
-
-
 @frappe.whitelist(methods=["GET"])
 @_route
 def roots_discover() -> shapes.RootLocations:
@@ -778,11 +733,6 @@ def root_empty_trash(root: Given = None) -> shapes.Count:
 def root_purge(root: Given = None) -> shapes.Count:
     """Purge one Archived root pair and everything below it. Suite Admin only."""
     return {"count": roots.purge_root(shapes.required_text(root, "root"), _principals()).purged}
-
-
-# --------------------------------------------------------------------------
-# Grants, links, publishing
-# --------------------------------------------------------------------------
 
 
 @frappe.whitelist(methods=["GET"])
@@ -900,23 +850,13 @@ def grant_patch(
 
 def _grant_write(role: Given, expires_on: Given, password: Given) -> tuple[int, datetime | None, str | None]:
     """Read the three fields a grant write shares between `PUT` and `PATCH`."""
-    # An absent role and a blank one are the same refusal. `shapes.whole` reads
-    # `""` as its default, and the default a role would take is 0, which is the
-    # explicit deny of §5.10. A dropped form field must never become a denial.
     if role is None or role == "":
         frappe.throw(_("Drive argument role is required"), frappe.ValidationError)
-    # Frappe passes `None` for an omitted key and for an explicit JSON `null`
-    # alike. Only the parsed body tells them apart, and they mean opposite
-    # things here: keep the password, or clear it.
     if password is None and "password" not in frappe.form_dict:
         password = access.KEEP
     return (
         shapes.whole(role, "role", 0),
         shapes.moment(expires_on, "expires_on"),
-        # A blank password is a cleared one. `""` reaching the workflow would
-        # be hashed and stored, and §6.3's unlock would then guard the link
-        # behind a secret nobody typed; on a principal that is not a link it
-        # would trip refusal 10 and answer 403 for an empty form field.
         password if password is access.KEEP else shapes.text(password, "password") or None,
     )
 
@@ -995,11 +935,6 @@ def link_unlock(token: Given = None, password: Given = None) -> shapes.UnlockTic
         shapes.required_text(token, "token"),
         shapes.required_text(password, "password"),
     )
-
-
-# --------------------------------------------------------------------------
-# Views
-# --------------------------------------------------------------------------
 
 
 @frappe.whitelist(methods=["GET"])
@@ -1106,11 +1041,6 @@ def view_clear_recents(nodes: Given = None) -> shapes.Count:
     return {"count": activity_core.clear_recents(_principals(), named)}
 
 
-# --------------------------------------------------------------------------
-# Versions
-# --------------------------------------------------------------------------
-
-
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 @_route
 def node_versions(node: Given = None, limit: Given = None, cursor: Given = None) -> dict:
@@ -1187,7 +1117,6 @@ def node_version_delete(node: Given = None, seq: Given = None) -> shapes.Count:
         shapes.required_text(node, "node"),
         shapes.sequence(seq, "seq"),
     )
-    # The workflow removes exactly the one row it was named, or raises.
     return {"count": 1}
 
 
@@ -1228,11 +1157,6 @@ def node_version_restore(node: Given = None, seq: Given = None) -> shapes.Versio
     if not captured:
         return None
     return shapes.version_shape(versions.get_version(principals, wanted, captured))
-
-
-# --------------------------------------------------------------------------
-# Threads and comments
-# --------------------------------------------------------------------------
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
@@ -1352,13 +1276,7 @@ def comment_patch(comment: Given = None, text: Given = None) -> shapes.CommentSh
 def comment_delete(comment: Given = None) -> shapes.Count:
     """Delete one comment. EDIT on the node, or being its author."""
     comments.delete_comment(_principals(), shapes.required_text(comment, "comment"))
-    # The workflow removes exactly the one row it was named, or raises.
     return {"count": 1}
-
-
-# --------------------------------------------------------------------------
-# Activity, visits, favourites
-# --------------------------------------------------------------------------
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
@@ -1403,11 +1321,6 @@ def node_delete_favourite(node: Given = None) -> shapes.Count:
     return {"count": 1}
 
 
-# --------------------------------------------------------------------------
-# Notifications
-# --------------------------------------------------------------------------
-
-
 @frappe.whitelist(methods=["GET"])
 @_route
 def notifications_list(
@@ -1448,15 +1361,6 @@ def notifications_read(notifications: Given = None, all: Given = None) -> shapes
             frappe.ValidationError,
         )
     return {"count": activity_core.mark_read(_principals(), named)}
-
-
-# --------------------------------------------------------------------------
-# Settings and WebDAV
-# --------------------------------------------------------------------------
-#
-# None of these touches a node, so none of them builds principals. Each one is
-# the caller's own settings row or the site's, read and written through
-# `webdav.settings`, which the DAV dispatcher reads too.
 
 
 @frappe.whitelist(methods=["GET"])
@@ -1506,11 +1410,6 @@ def site_settings_patch(webdav_enabled: Given = None) -> shapes.AdminSiteSetting
 def webdav_get() -> shapes.WebdavHidden | shapes.WebdavOff | shapes.WebdavConnection:
     """Answer what the WebDAV panel shows the caller: `webdav_config` unchanged."""
     return webdav_settings.webdav_access()
-
-
-# --------------------------------------------------------------------------
-# Everything else under the prefix
-# --------------------------------------------------------------------------
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])

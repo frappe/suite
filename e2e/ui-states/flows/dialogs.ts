@@ -37,13 +37,6 @@ type Event =
 	| { type: "DETAILS" }
 	| { type: "TRASH" };
 
-/**
- * The dialogs a folder's New menu and row menu open, and the toasts their
- * actions end in. In the code this is `FilesPage.vue`'s loose refs
- * (`createOpen` + `createRequest`, `renameOpen`, `pickerOpen` + `pickerMode` +
- * `pickerBulk`, `templatesOpen`, `batchOutcome`, `activeNode`) and
- * `FolderPicker.vue`'s `checking` and `reviewingAccess`.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "dialogs",
 	initial: "folder",
@@ -184,7 +177,6 @@ async function pickFolder(picker: Locator, title: string): Promise<void> {
 	await expect(picker.getByRole("list", { name: `Folders in ${title}` }).or(picker.getByText("No folders inside"))).toBeVisible();
 }
 
-/** Selects `items` and moves them into Design reviews from the selection toolbar. */
 async function moveToDesignReviews(scene: Scene, items: DriveNode[]): Promise<void> {
 	for (const item of items) await row(scene.page, item.name).click({ modifiers: ["ControlOrMeta"] });
 	await expect(scene.page.getByText(`${items.length} selected`)).toBeVisible();

@@ -9,7 +9,7 @@ import {
   type RangePickerOptions,
 } from './range-picker.js'
 
-const colLabel = (c: number) => String.fromCharCode(65 + c) // A..Z is enough here
+const colLabel = (c: number) => String.fromCharCode(65 + c)
 
 describe('reference text', () => {
   it('writes one cell or a range', () => {
@@ -31,7 +31,6 @@ describe('reference text', () => {
     expect(refReplaceStart('=A1+', 4)).toBe(4)
     expect(refReplaceStart('=SUM(B:B', 8)).toBe(5)
     expect(refReplaceStart('=SUM(3:3', 8)).toBe(5)
-    // A function name is not a reference to replace.
     expect(refReplaceStart('=SUM', 4)).toBe(4)
     expect(refReplaceStart('=AVERAGE(C5)', 5)).toBe(5)
   })
@@ -41,13 +40,12 @@ describe('reference text', () => {
     expect(canInsertRef('=SUM(', 5)).toBe(true)
     expect(canInsertRef('=SUM(A1, ', 9)).toBe(true)
     expect(canInsertRef('=A1+', 4)).toBe(true)
-    expect(canInsertRef('=SUM(A1', 7)).toBe(true) // replaces A1
+    expect(canInsertRef('=SUM(A1', 7)).toBe(true)
     expect(canInsertRef('=SUM(A1)', 8)).toBe(false)
     expect(canInsertRef('=COUNTIF(B1:B5,"banana")', 24)).toBe(false)
     expect(canInsertRef('=SUM(1', 6)).toBe(false)
     expect(canInsertRef('="abc', 5)).toBe(false)
     expect(canInsertRef('hello', 5)).toBe(false)
-    // Typing a function name, or the caret inside one.
     expect(canInsertRef('=SUM', 4)).toBe(false)
     expect(canInsertRef('=AVERAGE(C5)', 5)).toBe(false)
   })
@@ -102,8 +100,6 @@ describe('range picker', () => {
     })
 
     it('is the in-cell editor too, though it is a textarea', () => {
-      // Regression: the editor became a <textarea>; a check for <input>
-      // alone made in-cell clicks commit the half-typed formula.
       const p = make()
       typed(editor, '=SUM(')
       expect(p.target()).toBe(editor)
@@ -184,9 +180,9 @@ describe('range picker', () => {
     it('an arrow starts next to the edited cell, Shift+arrow extends', () => {
       const p = make()
       typed(editor, '=')
-      p.keyStart(editor, 1, 0, false) // ↓ from A1
+      p.keyStart(editor, 1, 0, false)
       expect(editor.value).toBe('=A2')
-      p.keyMove(1, 0, true, false) // Shift+↓
+      p.keyMove(1, 0, true, false)
       expect(editor.value).toBe('=A2:A3')
       expect(p.isKeyPicking(editor)).toBe(true)
     })

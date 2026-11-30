@@ -45,7 +45,6 @@ const route = useRoute()
 
 const email = ref('')
 const sent = ref(false)
-// ResetPasswordView sends a used, expired or mistyped link here with this flag.
 const linkFailed = computed(() => route.query.expired !== undefined)
 
 const sendResetLink = useMutation(api.mail.public.sendResetLink, { silent: true })

@@ -4,8 +4,6 @@ import { reactive } from 'vue'
 
 import { useCalendarSearchFilters } from './useCalendarSearchFilters'
 
-// Widening a date to its day asks the user store which zone the reader is in; nothing here
-// fires a request of its own.
 vi.mock('frappe-ui', () => ({
   createResource: () => reactive({ data: undefined, fetch: vi.fn() }),
 }))
@@ -46,15 +44,12 @@ describe('useCalendarSearchFilters', () => {
     filter.after = '2026-07-01'
     filter.before = '2026-07-31'
 
-    // The instants bounding that day where the reader is, not the bare dates.
     expect(params.value.after).toMatch(/^2026-06-30|^2026-07-01/)
     expect(params.value.before).toMatch(/^2026-07-31|^2026-08-01/)
     expect(params.value.after).toContain('T')
     expect(params.value.before).toContain('T')
   })
 
-  // Only a closed range lets the server answer with the occurrence rather than the series, so
-  // the panel never holds half of one.
   it('closes the range on the same day when only its start is picked', () => {
     const { filter } = useCalendarSearchFilters()
 
@@ -88,7 +83,6 @@ describe('useCalendarSearchFilters', () => {
     filter.before = '2026-07-31'
     removeFilter('after')
 
-    // "Everything up to the 31st" is a question of its own; the day is not taken with it.
     expect(filter.after).toBe('')
     expect(filter.before).toBe('2026-07-31')
   })

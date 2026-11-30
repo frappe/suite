@@ -1,4 +1,3 @@
-<!-- The item the share dialog is for. Holds its place while the item is unknown. -->
 <template>
   <div v-if="node" class="mb-4 flex items-center gap-2.5">
     <span :class="[nodeIcon(node), 'size-5 shrink-0', nodeIconTint(node)]" aria-hidden="true" />

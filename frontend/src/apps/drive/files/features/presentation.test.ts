@@ -27,7 +27,6 @@ describe('presentation state', () => {
       view: 'grid',
       sort: 'title',
       dir: 'asc',
-      // Access is newer than the preference, so it follows its default.
       columns: ['access', 'owner'],
     })
   })
@@ -42,7 +41,6 @@ describe('presentation state', () => {
     it('shows Access, Modified, Type and Size to a user who never chose columns', () => {
       expect(shown()).toEqual(['access', 'owner', 'modified', 'kind', 'size'])
 
-      // Changing the view or the sort is not a column choice.
       writePresentationPreference({ view: 'grid', sort: 'size', dir: 'desc' })
       expect(shown()).toEqual(['access', 'owner', 'modified', 'kind', 'size'])
     })

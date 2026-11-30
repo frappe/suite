@@ -65,7 +65,6 @@ def system_users_without_desk_access() -> list[str]:
         .select(user.name)
         .where(
             (user.user_type == "System User")
-            # Administrator is a System User by definition, whatever roles it holds.
             & (user.name != "Administrator")
             & user.name.isin(holders)
             & user.name.notin(desk_users)

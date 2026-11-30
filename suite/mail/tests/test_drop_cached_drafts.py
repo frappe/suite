@@ -51,7 +51,6 @@ class DropCachedDrafts(unittest.TestCase):
         self.assertEqual(mail_message._written_since(ACCOUNT, ["sent", "received"], began), {"sent"})
 
     def test_an_account_whose_cache_cannot_be_read_does_not_stop_the_others(self):
-        # No store for it: reading its cache fails.
         with mock.patch.object(drop_cached_drafts, "log_mail_error") as logged:
             drop_cached_drafts.drop_cached_drafts(["unreadable", ACCOUNT])
 

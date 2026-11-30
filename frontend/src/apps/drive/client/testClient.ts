@@ -1,4 +1,3 @@
-/** Tests replace only the transport boundary; owner policy and the API engine stay real. */
 import { afterEach } from 'vitest'
 
 import { createApiClient } from '@/platform/server-state'

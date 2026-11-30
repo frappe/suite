@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { containEmailHtml, EMBED_CLASS } from '@/apps/mail/utils/containEmailHtml'
 
-// Embedding an original mail into a quote/forward: its document-level styling must
-// paint inside the embed only, never across the host mail.
-
 describe('containEmailHtml', () => {
   it('scopes a body background rule to the container', () => {
     const out = containEmailHtml(

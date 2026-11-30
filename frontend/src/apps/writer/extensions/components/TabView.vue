@@ -10,7 +10,6 @@ const props = defineProps({
 const isActive = ref(props.editor.storage.tab.activeTabId === props.node.attrs.id)
 
 onMounted(() => {
-  // Re-read storage in case changeTab fired before this node view mounted
   isActive.value = props.editor.storage.tab.activeTabId === props.node.attrs.id
 
   const handleTabChange = (e) => {

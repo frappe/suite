@@ -7,7 +7,6 @@ vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' 
 const { activeElementIds, deleteElements, disconnectConnectors, duplicateElements } =
   await import('./element')
 const { slides: storeSlides, slideIndex, getNewSlide } = await import('./slide')
-// the store types each slide's fields as unknown, and these tests read them
 const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
 const {
   interactionOffset,
@@ -28,8 +27,6 @@ const find = (id: string) => {
   return element
 }
 
-// two 100×100 boxes with a connector from the right port of the first to the
-// left port of the second: (200,150) → (400,150); the line is stacked between them
 const rect = (id: string, left: number, zIndex: number) => ({
   id,
   type: 'shape',

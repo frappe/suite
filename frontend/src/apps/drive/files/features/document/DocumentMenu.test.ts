@@ -7,14 +7,12 @@ import type { DocumentSession } from '@/apps/drive/client/session'
 
 import DocumentMenu from './DocumentMenu.vue'
 
-// The real frappe-ui menu and button
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Button')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Dropdown')),
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }))
 vi.mock('@/platform/feedback', () => ({ toast: { success: vi.fn(), info: vi.fn() } }))
-// Naming Drive's roots takes a query, so here every folder goes by its own title
 vi.mock('@/apps/drive/files/internal/locations', async (original) => ({
   ...(await original()),
   useLocationTitle: () => (node: { title: string }) => node.title,
@@ -38,7 +36,6 @@ const settle = async () => {
   }
 }
 
-/** A document in a folder, with the caller's role on each. */
 function session(role: number, folderRole: number) {
   return fromPartial<DocumentSession>({
     nodeId: 'node-1',
@@ -75,7 +72,6 @@ function mountMenu(
   return root
 }
 
-/** Opens the menu by its one name, and reads the items of each group it shows. */
 async function openGroups(root: HTMLElement) {
   root
     .querySelector('button[aria-label="More actions"]')!
@@ -88,7 +84,6 @@ async function openGroups(root: HTMLElement) {
   )
 }
 
-/** Picks an item, which closes the menu. */
 async function pick(root: HTMLElement, name: string) {
   if (!document.querySelector('[role="menuitem"]')) await openGroups(root)
   const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]

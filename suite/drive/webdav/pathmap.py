@@ -37,18 +37,6 @@ from suite.drive.webdav.errors import BadGateway, BadRequest, Conflict, Forbidde
 
 MAX_NAME_LENGTH = 140
 
-# The kinds WebDAV can represent, and the whole of §12.2's hiding rule.
-#
-# A `document` node is a Writer document, a deck, or a sheet. All three are
-# hidden in this release, and hiding them here hides their child media too:
-# the media hang below the document, so the document segment 404s before the
-# walk can reach them [012 §1]. The test is the node's kind, never the title's
-# extension, so an uploaded .docx stays an ordinary visible file, and never the
-# content registry, which is still dormant.
-#
-# A `link` node is a bookmark holding a URL and no bytes. The legacy adapter
-# hid it and this keeps that: shown, it would sync as an empty file and the
-# client's write-back would turn the bookmark into one.
 VISIBLE_KINDS = ("folder", "file")
 
 _VISIBLE = "state = 'Active' AND kind IN ('folder', 'file') AND is_template = 0"
@@ -56,9 +44,9 @@ _VISIBLE = "state = 'Active' AND kind IN ('folder', 'file') AND is_template = 0"
 
 @dataclass
 class ResolvedPath:
-    segments: list[str] = field(default_factory=list)  # decoded, below /dav
-    node: frappe._dict | None = None  # the leaf row (the root node when is_mount)
-    parent: frappe._dict | None = None  # the parent row when only the leaf is missing
+    segments: list[str] = field(default_factory=list)
+    node: frappe._dict | None = None
+    parent: frappe._dict | None = None
     missing_intermediate: bool = False
     is_mount: bool = False
 
@@ -150,9 +138,6 @@ def require_create_parent(parent: frappe._dict, principals: Principals) -> None:
     about a folder they can already see.
     """
     if parent is None:
-        # a caller with no Active Personal Root has no mount, so `/dav` itself
-        # resolves to no node and no parent. Reading `segments[-1]` past this
-        # raised IndexError out of PUT and MKCOL, which the mapper answers 500.
         raise Conflict(MISSING_PARENT)
     try:
         require(parent, UPLOAD, principals)
@@ -239,7 +224,6 @@ def _child(parent_name: str, segment: str) -> frappe._dict | None:
         as_dict=True,
     )
     if not rows:
-        # tolerate case-sloppy clients, but only when unambiguous
         collation = title_collation()
         rows = frappe.db.sql(
             base + f" AND title{collation} = %(segment)s ORDER BY creation ASC LIMIT 2",
@@ -249,8 +233,6 @@ def _child(parent_name: str, segment: str) -> frappe._dict | None:
         if len(rows) != 1:
             rows = []
 
-    # the naming policy is not expressible in SQL, and a row a listing will
-    # not publish must not resolve by hand either
     memo[key] = rows[0] if rows and addressable(rows[0]) else None
     return memo[key]
 

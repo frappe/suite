@@ -43,7 +43,6 @@ describe('suggestEmojis', async () => {
   it('empty query with no recents falls back to default suggestions', async () => {
     const defaults = await suggestEmojis('')
     expect(defaults).toHaveLength(5)
-    // Same ranking as the old empty-query filter (shortest matching names first).
     expect(defaults.every((d) => d.emoji && d.name)).toBe(true)
   })
 
@@ -54,7 +53,6 @@ describe('suggestEmojis', async () => {
     expect(hits).toHaveLength(5)
     expect(hits[0]).toEqual({ name: 'thumbsup', emoji: '👍' })
     expect(hits[1]).toEqual({ name: 'fire', emoji: '🔥' })
-    // No duplicate glyphs when padding.
     const glyphs = hits.map((h) => h.emoji)
     expect(new Set(glyphs).size).toBe(glyphs.length)
   })

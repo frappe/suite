@@ -20,7 +20,6 @@ import SlideElement from '@/apps/slides/components/SlideElement.vue'
 const props = defineProps({
   slide: { type: Object, required: true },
   scale: { type: Number, default: 160 / 960 },
-  // a viewer draws a video and a moving gif, a thumbnail only their stills
   mode: { type: String, default: 'thumbnail' },
 })
 

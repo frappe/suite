@@ -22,7 +22,7 @@ def cell_map(sheet_slice: dict | None, sheet_name: str) -> dict:
     if not isinstance(sheet, dict):
         return {}
     if sheet_slice.get("v") != PACK_VERSION:
-        return sheet  # legacy: already a {cellId: value} map
+        return sheet
     return _unpack_rows(sheet.get("rows") or {})
 
 

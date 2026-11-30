@@ -28,13 +28,13 @@ class Condition:
 
 @dataclass(frozen=True)
 class ConditionList:
-    conditions: tuple[Condition, ...]  # AND
+    conditions: tuple[Condition, ...]
 
 
 @dataclass(frozen=True)
 class TaggedList:
-    resource_href: str | None  # None = the request-URI (No-tag-list)
-    lists: tuple[ConditionList, ...]  # OR
+    resource_href: str | None
+    lists: tuple[ConditionList, ...]
 
 
 @dataclass(frozen=True)
@@ -146,16 +146,11 @@ def parse_if_header(value: str | None) -> IfHeader:
             if conditions is None:
                 raise BadIfHeader("Not outside a list.")
             if negate:
-                # `Condition = ["Not"] (State-token | "[" entity-tag "]")`:
-                # one at most. A second was absorbed by the first, so
-                # `Not Not <t>` read as `Not <t>` — the opposite of what it
-                # says, decided in the gate that admits a write.
                 raise BadIfHeader("Repeated Not in If header condition.")
             negate = True
         elif match.group("token") is not None:
             content = match.group("token")
             if conditions is None:
-                # a Resource-Tag starts a new tagged group
                 flush_group()
                 current_href = content
             else:

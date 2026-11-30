@@ -5,11 +5,9 @@ import type { Outbox } from './outbox'
 import { putPieces } from './pieces'
 import type { Blocked, OpenOptions, SaveState } from './types'
 
-// The server asks on every push until a checked copy lands, so a tab renders at most once a minute
 const RENDER_GAP_MS = 60_000
 const STAGE_ID_BYTES = 16
 
-/** What rendering the readable copy reads on the room. */
 export interface CopierRoom {
   readonly doc: yjs.Doc
   readonly options: OpenOptions
@@ -25,7 +23,6 @@ export interface CopierRoom {
   readonly ownOutbox: Pick<Outbox, 'sid'>
 }
 
-// Renders the document as its readable copy when the server asks, once the tab is at a clean moment
 export class Copier {
   private asked = false
   private committedRev = 0
@@ -35,7 +32,6 @@ export class Copier {
 
   constructor(private readonly room: CopierRoom) {}
 
-  // A push of this tab's work committed through `rev`; `copy`: the server asks for a render
   committed(rev: number, copy: boolean | undefined) {
     this.committedRev = Math.max(this.committedRev, rev)
     if (copy && Date.now() - this.lastSentAt >= RENDER_GAP_MS) {
@@ -43,7 +39,6 @@ export class Copier {
     }
   }
 
-  // A hidden tab may not come back, so the copy takes what it holds that no render of its own has
   pageHidden() {
     const room = this.room
     if (room.saveState !== 'clean' || room.appliedThrough > this.renderedRev) {
@@ -65,7 +60,6 @@ export class Copier {
       })
   }
 
-  // Nothing waits to be sent, and the rows applied here cover this tab's last committed one
   private get isClean() {
     const room = this.room
     const covered = room.appliedThrough >= Math.max(this.committedRev, 1)

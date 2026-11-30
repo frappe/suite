@@ -1,8 +1,4 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-// Starting or ending an edit must not move a cell's text: the in-cell editor
-// lays its text out exactly where the cell painter draws it. Each case paints
-// a cell with the real painter on a recording context, opens the overlay on
-// the same cell, and compares font, text edge, baseline and line pitch.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { COLORS } from './constants.js'
@@ -13,14 +9,11 @@ import { cellBox, cellText } from './painters/cell-text-box.js'
 import { createMockCtx, createMockGeo } from './painters/test-utils.js'
 import type { CellFormat, CondFormat, MergeInfo } from './types.js'
 
-// Font metrics both canvases report, as shares of the font size: the font
-// box (CSS line layout), cap height, and the em box ('top' / 'bottom').
 const ASC = 0.97
 const DESC = 0.24
 const CAP = 0.73
 const EM_ASC = 0.8
 const EM_DESC = 0.2
-// Glyph advance, as a share of the font size.
 const ADVANCE = 0.55
 
 const px = (v: string) => parseFloat(v)
@@ -40,14 +33,12 @@ function measureFor(ctx: { font: string; textBaseline: string }) {
       fontBoundingBoxAscent: size * ASC,
       fontBoundingBoxDescent: size * DESC,
       actualBoundingBoxAscent: size * CAP + shift,
-      // How far the alphabetic baseline sits above the current baseline.
       alphabeticBaseline: shift,
     }
   }
 }
 
 beforeEach(() => {
-  // The overlay measures on an OffscreenCanvas (jsdom has none).
   class FakeOffscreenCanvas {
     getContext() {
       const ctx = {
@@ -71,7 +62,7 @@ afterEach(() => {
 interface Draw {
   text: string
   x: number
-  baseline: number // alphabetic, in logical px
+  baseline: number
   align: string
   font: string
   ink: string
@@ -80,7 +71,6 @@ interface Draw {
 interface Case {
   value: string
   fmt?: CellFormat
-  /** What a conditional-formatting rule gives the cell. */
   cond?: CondFormat
   h?: number
   w?: number
@@ -89,8 +79,6 @@ interface Case {
   rightInset?: number
 }
 
-// A1 (logical x 50, y 24) and the provider the painter and the editor both
-// read it through.
 function sheet({ fmt = {}, cond, h = 24, w = 100, merge, rightInset = 0 }: Case) {
   const geo = createMockGeo({ colWidths: { 0: w }, rowHeights: { 0: h } })
   const cells = {
@@ -102,7 +90,6 @@ function sheet({ fmt = {}, cond, h = 24, w = 100, merge, rightInset = 0 }: Case)
   return { geo, cells }
 }
 
-// The painter's text draws for A1.
 function paint(c: Case): Draw[] {
   const { geo, cells } = sheet(c)
   const ctx = createMockCtx()
@@ -130,10 +117,6 @@ function paint(c: Case): Draw[] {
   return draws
 }
 
-// Opens the overlay on A1 the way the editor does, editing the cell's own
-// value: on the box the painter draws the cell in, with the format and
-// alignment it draws the text with. Returns where its text sits, in
-// logical px.
 function edit(c: Case) {
   const { value, zoom = 1 } = c
   const { geo, cells } = sheet(c)
@@ -192,9 +175,6 @@ const CASES = {
   'zoom 0.8': { value: 'Small', zoom: 0.8 },
   'zoom 1.5, 18px, right': { value: 'Zoomed', fmt: { fontSize: 18, align: 'right' }, zoom: 1.5 },
   'zoom 2, 60px': { value: 'Huge', fmt: { fontSize: 60 }, h: 80, zoom: 2 },
-  // 20 letters 7.7px wide fill the 154px between the text edges exactly, so
-  // the painter draws one line. At zoom 0.8, (162 × 0.8) / 0.8 is
-  // 161.99999999999997: a width zoomed and divided back is too narrow.
   'wrapped text that fills the cell, zoom 0.8': {
     value: 'x'.repeat(20),
     fmt: { textWrap: 'wrap', fontSize: 14 },
@@ -224,12 +204,9 @@ describe('the in-cell editor draws text where the grid does', () => {
       const draws = paint(c)
       const ed = edit(c)
       expect(draws.length).toBeGreaterThan(0)
-      // Same font, size, weight and style.
       expect(ed.font.replace(/\s+/g, ' ')).toBe(draws[0].font.replace(/\s+/g, ' '))
-      // Same horizontal anchor and alignment.
       expect(ed.align).toBe(draws[0].align)
       expect(ed.x).toBeCloseTo(draws[0].x, 5)
-      // First line on the same baseline; later lines at the same pitch.
       expect(ed.baseline).toBeCloseTo(draws[0].baseline, 5)
       draws.slice(1).forEach((d, i) => {
         expect(ed.baseline + (i + 1) * ed.lineH).toBeCloseTo(d.baseline, 5)
@@ -238,19 +215,12 @@ describe('the in-cell editor draws text where the grid does', () => {
   }
 
   it('draws with the optical size the canvas uses', () => {
-    // A `font` shorthand on the textarea would reset the font settings that
-    // it, like the canvas, inherits from the grid.
     expect(edit({ value: 'x' }).s.cssText).not.toMatch(/(^|;)\s*font:/)
-    // The canvas draws the unzoomed size and scales it, so a variable font
-    // picks the unzoomed size's design; the editor pins the same one.
     const { s } = edit({ value: 'x', fmt: { fontSize: 20 }, zoom: 1.25 })
     expect(s.getPropertyValue('font-variation-settings')).toBe('"opsz" 20')
   })
 
   it('writes in the ink and on the fill the grid draws', () => {
-    // A dark fill (from the fill picker or a colour scale) gets light ink,
-    // and a link is blue. The grid doesn't paint the legacy `bg`, so the
-    // editor neither fills with it nor reads its ink off it.
     const colour = (c: string) => {
       const probe = document.createElement('i')
       probe.style.color = c
@@ -280,29 +250,15 @@ describe('the in-cell editor draws text where the grid does', () => {
   })
 })
 
-// On a real page the browser snaps the editor's 1.5px border to whole device
-// pixels, places a line's baseline with its own rounding, and the grid can
-// sit between device pixels. Fake that layout and check the text still lands
-// where the canvas puts it: same text edge, and the first baseline on the
-// device pixel the canvas rounds its baseline to.
 describe('on a laid-out page', () => {
-  const PAGE_TOP = 73 // grid's top in the page, CSS px
+  const PAGE_TOP = 73
 
-  // The browser's baseline in a line box, as Chrome lays a line out: it
-  // rounds the font's ascent and descent to whole device pixels and puts
-  // half the leading above the ascent, rounded down to a whole device pixel
-  // (13px text in a 16px line has it 13 device px down at 1x, 16 at 1.25x,
-  // 19 at 1.5x, 25 at 2x). So the baseline moves in whole device pixels, and
-  // a line box shrunk by less than two device pixels can keep it in place.
   const browserBaseline = (lineH: number, size: number, dpr: number) => {
     const ascent = Math.round(size * ASC * dpr)
     const descent = Math.round(size * DESC * dpr)
     return (Math.floor((lineH * dpr - ascent - descent) / 2) + ascent) / dpr
   }
 
-  // The device row the canvas draws a baseline on: Chrome keeps the canvas's
-  // scale (dpr × zoom) and maps the baseline through it in single precision,
-  // then rounds to the nearest row.
   const canvasRow = (baseline: number, k: number) =>
     Math.floor(Math.fround(Math.fround(k) * Math.fround(baseline)) + 0.5)
 
@@ -312,7 +268,6 @@ describe('on a laid-out page', () => {
     vi.spyOn(window, 'getComputedStyle').mockImplementation((elt, pseudo) => {
       const cs = realStyle(elt, pseudo)
       if (!(elt instanceof HTMLTextAreaElement)) return cs
-      // Chrome draws a border at least 1 device px, rounded down.
       const set = parseFloat(elt.style.borderWidth)
       const used = Math.max(1, Math.floor(set * dpr)) / dpr
       return fromPartial<CSSStyleDeclaration>({ borderTopWidth: used + 'px' })
@@ -350,8 +305,6 @@ describe('on a laid-out page', () => {
     'top alignment': { value: 'Top', fmt: { valign: 'top' }, h: 40 },
     '18px, centred': { value: 'Mid', fmt: { fontSize: 18, align: 'center' }, h: 32 },
     'two lines': { value: 'one\ntwo', h: 40 },
-    // Text that draws its baseline higher than a full line box allows: the
-    // editor shrinks its line box to lift the baseline.
     '24px in a 28px row': { value: 'Big', fmt: { fontSize: 24 }, h: 28 },
     'top alignment, 24px': { value: 'Top', fmt: { valign: 'top', fontSize: 24 }, h: 40 },
     'top alignment, 36px': { value: 'Top', fmt: { valign: 'top', fontSize: 36 }, h: 56 },
@@ -362,14 +315,11 @@ describe('on a laid-out page', () => {
     const draw = paint(c)[0]
     const { s } = edit({ ...c, zoom })
     const used = usedBorder(px(s.borderTopWidth))
-    // Text edge: where the textarea's content box starts or ends.
     const left = px(s.left) + used + px(s.paddingLeft)
     const right = px(s.left) + px(s.width) - used - px(s.paddingRight)
     const edge =
       s.textAlign === 'right' ? right : s.textAlign === 'center' ? (left + right) / 2 : left
     expect(edge).toBeCloseTo(draw.x * zoom, 5)
-    // Baseline: the browser draws the editor's on the device pixel it falls
-    // in; the canvas rounds its own to the nearest one.
     const lineH = px(s.lineHeight)
     const editorBase =
       (PAGE_TOP +
@@ -392,9 +342,6 @@ describe('on a laid-out page', () => {
   }
 
   it('a baseline on an exact half device pixel at 1x, zoom 0.7', () => {
-    // 10px text at the bottom of a 27px row has its baseline at logical 45.
-    // The canvas maps that to 0.7 × 45 = 31.5 and rounds up; the same sum
-    // from the zoomed numbers in double precision is 31.4999…
     const c: Case = { value: 'Low', fmt: { valign: 'bottom', fontSize: 10 }, h: 27 }
     expectOnCanvasPixels(c, 1, 0.7)
   })

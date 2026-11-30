@@ -87,7 +87,6 @@ const { changeSlideInSlideshow, showSlideshowEndScreen, shownSlide } =
 const { router: slidesRouter } = await import('@/apps/slides/router')
 const elementStore = await import('@/apps/slides/stores/element')
 const editorStore = await import('@/apps/slides/composables/useTextEditor')
-// the old stores are untyped; the tests set them as the surface reads them
 const focusElementId = fromAny<Ref<string | null>, unknown>(elementStore.focusElementId)
 const activeEditor = fromAny<Ref<Editor | null>, unknown>(editorStore.activeEditor)
 const focused = fromAny<Ref<number | null>, unknown>(focusedSlide)
@@ -120,7 +119,6 @@ vi.mock('@/apps/slides/styles/fonts.css', () => {
 
 let mounted: Awaited<ReturnType<typeof openedSurface>> | null = null
 
-/** An item of the presentation menu, which the header shows open here. */
 function menuEntry(label: string) {
   return Array.from(mounted!.root.querySelectorAll('header button')).find(
     (button) => button.textContent === label,
@@ -141,7 +139,6 @@ afterEach(() => {
   driveComments.sent = []
 })
 
-// frappe-ui's dispatcher: a shortcut runs only while it is enabled
 async function press(combo: string) {
   const config = vi.mocked(useKeyboardShortcut).mock.lastCall?.[0]
   const shortcuts = Array.isArray(config) ? config : config ? [config] : []
@@ -301,13 +298,11 @@ describe('Slides Present button', () => {
 
     expect(halves).toHaveLength(3)
     for (const half of halves) {
-      // the stand-ins are divs, which keep the value as written
       expect(half.getAttribute('disabled')).toBe(String(isDisabled))
     }
   })
 })
 
-// the offline copy (DESIGN-slides-offline §1, §5)
 function answersStartupReads() {
   vi.stubGlobal('__SUITE_BUILD__', '100')
   vi.stubGlobal('fetch', async (url: string) => {
@@ -322,7 +317,6 @@ function answersStartupReads() {
   })
 }
 
-// the rows hold two slides; the room the server converted them into holds these
 function roomOf(...texts: string[]) {
   const answer = convertLegacy(
     {
@@ -346,7 +340,6 @@ function roomOf(...texts: string[]) {
     doc,
     close: vi.fn(async () => {}),
     flush: vi.fn(async () => {}),
-    // the server takes every restore
     restoreVersion: vi.fn(async (_seq: number, edit: () => void) => {
       edit()
       return { outcome: 'landed' }
@@ -370,7 +363,6 @@ function roomOf(...texts: string[]) {
       room.status = { ...room.status, ...next }
       changes.forEach((listener) => listener())
     },
-    // another tab opens the presentation, as the realtime service tells this one
     join(peer: Peer) {
       room.presence.peers = [...room.presence.peers, peer]
       presenceChanges.forEach((listener) => listener())
@@ -386,7 +378,6 @@ function convertedRoom(...texts: string[]) {
 }
 
 describe('a deck on the content layer', () => {
-  // a test may stand in for another tab's lock, which would lock every later presentation
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -434,17 +425,14 @@ describe('a deck on the content layer', () => {
   }
 
   describe('waiting for its conversion', () => {
-    // A waiting presentation's rooms, as the server names them
     function told(keys: string[]) {
       return { epoch: 1, keys, epoch_seconds: 150, server_time: 150 }
     }
 
-    // The rooms the tab listens on
     function joined() {
       return [...realtime.socket.joined]
     }
 
-    // What the server sends for the presentation from now on
     function serves(deck: Record<string, unknown>, change: Record<string, unknown>) {
       Object.assign(deck, change)
     }
@@ -453,7 +441,6 @@ describe('a deck on the content layer', () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     })
 
-    // a room a test handed over and never opened stays out of the next test
     afterEach(() => {
       vi.useRealTimers()
       collabRoom.open.mockReset()
@@ -626,7 +613,6 @@ describe('a deck on the content layer', () => {
       return ids
     }
 
-    // the next open's docname, so the draft is this presentation's
     function keepDraft(fields: Record<string, unknown>) {
       const record = {
         id: `p${fakeServer.opens + 1}`,
@@ -793,7 +779,6 @@ describe('a deck on the content layer', () => {
       })
 
       it('a viewer leaves it where it is, and sees no copy', async () => {
-        // a clean draft of its own, whose delete shows the open settled its drafts
         await keepDraft({ dirty: false })
         convertedRoom('one')
         mounted = await openedSurface({ role: 10, deck: { is_converted: true } })
@@ -810,7 +795,6 @@ describe('a deck on the content layer', () => {
 
     afterEach(() => localStorage.clear())
 
-    // as an earlier page load leaves its unsent copy: under an id of its own, not this page's
     function keptByEarlierPage(slides: unknown[]) {
       keepRecovery('node-1', slides)
       const key = Object.keys(localStorage).find((stored) => stored.includes(':node-1:'))!
@@ -860,7 +844,6 @@ describe('a deck on the content layer', () => {
       return doc
     }
 
-    // the url every view of the deck draws a picture with: canvas, thumbnails, show and print
     function drawnPicture(picture: string) {
       const drawn = fromPartial<Array<{ elements: Array<{ src?: string }> }>>(editorSlides.value)
       expect(drawn.flatMap((slide) => slide.elements).map((element) => element.src)).toContain(
@@ -869,7 +852,6 @@ describe('a deck on the content layer', () => {
       return getAttachmentUrl(picture)
     }
 
-    // Drive answers each of the deck's own pictures; it lists none for a composite
     function ownMedia(urls: Record<string, string>): DocumentSession['media'] {
       return (id) =>
         fromPartial({
@@ -953,7 +935,6 @@ describe('a deck on the content layer', () => {
 
     it('draws a source and its copy, which keeps every slide and element id', async () => {
       const source = roomOf('one', 'two').doc
-      // a server copy starts from the source's state, so its ids are the same
       const copy = new Doc()
       applyUpdate(copy, encodeStateAsUpdate(source))
       setSlide(copy, 'one', { background: '#123456FF' })
@@ -1000,8 +981,6 @@ describe('a deck on the content layer', () => {
         ...Array(7).fill('#FFFFFFFF'),
         ...Array(7).fill('#000000FF'),
       ])
-      // the seven layouts: blank, title, title and subtitle, title, title and subtitle,
-      // title and points, title and picture
       const counts = [0, 1, 2, 1, 2, 2, 2]
       const drawn = fromAny<StoreSlide[], unknown>(editorSlides.value)
       expect(drawn.map((slide) => slide.elements.length)).toEqual([...counts, ...counts])
@@ -1084,12 +1063,10 @@ describe('a deck on the content layer', () => {
   })
 
   describe('restoring a version', () => {
-    // a version as the panel lists it
     function listed(seq: number) {
       return fromPartial<DocumentVersion>({ seq, kind: 'auto', label: null })
     }
 
-    // a version as the server stores one: the Yjs state gzipped, then base64, in a JSON record
     async function storedVersion(doc: Doc) {
       const stream = new Response(new Uint8Array(encodeStateAsUpdate(doc))).body!.pipeThrough(
         new CompressionStream('gzip'),
@@ -1191,7 +1168,6 @@ describe('a deck on the content layer', () => {
       expect(versionsPanel.previewed).toBeNull()
       expect(mounted.root.querySelector('[data-toolbar]')).not.toBeNull()
       expect(drawnTexts()).toEqual([expect.stringContaining('>now</p>')])
-      // showing a version never writes to the live presentation
       expect(writes).not.toHaveBeenCalled()
       expect(Array.from(encodeStateAsUpdate(live))).toEqual(before)
     })
@@ -1230,7 +1206,6 @@ describe('a deck on the content layer', () => {
       expect(previewOf(mounted.root)?.textContent).toContain('1 of 1')
     })
 
-    // an old version the server's upgrade refuses: the restore is asked for, then refused with a Download
     async function refusedDownload(slides: unknown[]) {
       const record = { schema: 'presentation/1', slides }
       versionBytes.current = new TextEncoder().encode(JSON.stringify(record))
@@ -1259,7 +1234,6 @@ describe('a deck on the content layer', () => {
       options.action.onClick()
     }
 
-    // an old slide row, its elements kept as JSON text
     function oldSlide(text: string) {
       const content = `<p>${text}</p>`
       return { elements: JSON.stringify([{ id: `element-${text}`, type: 'text', content }]) }
@@ -1351,7 +1325,6 @@ describe('a deck on the content layer', () => {
       await vi.waitFor(() => expect(dialog.confirm).toHaveBeenCalled())
       expect(room.restoreVersion).not.toHaveBeenCalled()
 
-      // the Button stub keeps its label as an attribute
       requireTestElement(
         mounted.root.querySelector('[label="Back to current"]'),
         HTMLElement,
@@ -1367,7 +1340,6 @@ describe('a deck on the content layer', () => {
       await openVersions()
       const restores = vi.spyOn(mounted.session.versions, 'restore')
       const reloads = versionsPanel.reloads
-      // the rows the server holds once it has restored the version
       const restored = [...served.slides, { clientId: 'c3', background: '#ffffffff', elements: [] }]
       mounted.loads.push(
         Promise.resolve(
@@ -1420,7 +1392,6 @@ describe('a deck on the content layer', () => {
     const browser = {
       status: 'loaded',
       height: FONT_HEIGHT,
-      // the face that loads; empty for the one every text draws in
       loadingFace: '',
       ready: Promise.resolve<unknown>(undefined),
       fontArrives: () => {},
@@ -1457,7 +1428,6 @@ describe('a deck on the content layer', () => {
       })
     }
 
-    // a co-editor deletes a slide, this tab opens without it, the co-editor undoes that
     async function openedWithSlideRestored() {
       const room = roomOf('one', 'two')
       collabRoom.open.mockResolvedValueOnce({ state: 'live', room })
@@ -1592,14 +1562,12 @@ describe('a deck on the content layer', () => {
       const saved = () => room.doc.getMap<Map<string, unknown>>(ROOT.elements).get(id)!.get('frame')
 
       fontStartsLoading()
-      // an icon font, say: the text draws the same while it loads
       browser.height = FONT_HEIGHT
       editor.chain().setTextSelection(2).insertContent('x').run()
       await nextTick()
       browser.fontArrives()
       await browser.ready
       await nextTick()
-      // saved only once the font's redraw has run
       editor.commands.insertContent('y')
       await nextTick()
 
@@ -1627,7 +1595,6 @@ describe('a deck on the content layer', () => {
       const shown = { left: drawn().left, top: drawn().top }
       const saved = () => room.doc.getMap<Map<string, unknown>>(ROOT.elements).get(id)!.get('frame')
 
-      // Anton, picked on another element after open
       fontStartsLoading()
       Object.assign(browser, { loadingFace: 'Anton', height: FONT_HEIGHT * 2 })
       editor.chain().setTextSelection(4).splitBlock().run()
@@ -1656,7 +1623,6 @@ describe('a deck on the content layer', () => {
       await vi.waitFor(() => expect(viewOnly.value).toBe(false))
       const panel = document.createElement('div')
       document.body.append(panel)
-      // the canvas is stubbed here, so its selection box and the Frame panel are mounted beside it
       const canvas = defineComponent({
         setup() {
           provide('resizer', { currentResizer: ref(null), startResize: () => {} })
@@ -1681,14 +1647,12 @@ describe('a deck on the content layer', () => {
         }
       }
 
-      // the canvas draws the element 300 by 80
       const drawn = Object.defineProperties(document.createElement('div'), {
         offsetWidth: { value: 300 },
         offsetHeight: { value: 80 },
       })
       registerElementDiv(id, drawn)
       onTestFinished(() => registerElementDiv(id, null))
-      // the editor page, stubbed here, shows the first slide, and the canvas fits the box to it
       slideIndex.value = 0
       elementStore.setActiveElements([id])
       elementStore.cropSelectionToFitContent([id])
@@ -1759,7 +1723,6 @@ describe('a deck on the content layer', () => {
   })
 
   it('edits a converted presentation that another tab has open, with no lock between them', async () => {
-    // ifAvailable with another tab holding the lock: granted nothing
     vi.stubGlobal('navigator', {
       ...navigator,
       locks: {
@@ -1813,7 +1776,6 @@ describe('a deck on the content layer', () => {
   })
 
   it('keeps the focused slide and the address on the shown slide when a co-editor adds one before it', async () => {
-    // the owner's case: B on slide 6, A duplicates slide 5, so the copy takes 6
     const doc = convertedRoom('one', 'two', 'three', 'four', 'five', 'six', 'seven')
     mounted = await openedSurface({ deck: { is_converted: true } })
     const { router } = mounted
@@ -1885,7 +1847,6 @@ describe('a deck on the content layer', () => {
       vi.mocked(slidesRouter.replace).mockReset()
     })
 
-    // the show on its slide, its moves going through this surface's router
     async function presented(slide: number, ...texts: string[]) {
       const doc = convertedRoom(...texts)
       mounted = await openedSurface({
@@ -1899,7 +1860,6 @@ describe('a deck on the content layer', () => {
       return doc
     }
 
-    // what the running show draws
     function presentedText() {
       const drawn = fromPartial<{ elements: Array<{ content?: string }> } | undefined>(
         shownSlide.value,
@@ -1982,7 +1942,6 @@ describe('a deck on the content layer', () => {
       expect(showSlideshowEndScreen.value).toBe(true)
     })
 
-    // Q178′: the show draws a blank slide on zero slides without writing, as a viewer does
     it('writes no blank slide when a co-editor empties the presentation it shows', async () => {
       const doc = await presented(1, 'one')
       const written = vi.fn()
@@ -1994,7 +1953,6 @@ describe('a deck on the content layer', () => {
       expect(slideIds(doc)).toEqual([])
       expect(written).toHaveBeenCalledOnce()
 
-      // past the held slide, the blank it draws in its place
       changeSlideInSlideshow(slideIndex.value + 1)
       await settle()
       expect(mounted!.router.currentRoute.value.name).toBe('slides-slideshow')
@@ -2052,13 +2010,11 @@ describe('a deck on the content layer', () => {
       await vi.waitFor(() => expect(thumbnails(mounted!.root)).toHaveLength(1))
 
       const present = mounted.root.querySelector('header [aria-label="Present"]')
-      // the stand-ins are divs, which keep the value as written
       expect(present?.getAttribute('disabled')).toBe('false')
       expect(menuEntry('Export as PDF')).toBeDefined()
     })
   })
 
-  // Q13
   it("prints the tab's live slides, with a co-editor's change since it opened", async () => {
     window.print = vi.fn()
     const doc = convertedRoom('one')
@@ -2085,7 +2041,6 @@ describe('a deck on the content layer', () => {
       vi.unstubAllGlobals()
     })
 
-    // a room the server opened for someone it takes no edits from
     function readOnlyRoom(...texts: string[]) {
       const room = roomOf(...texts)
       room.status.canWrite = false
@@ -2217,7 +2172,6 @@ describe('a deck on the content layer', () => {
       { elements: [{ id: 'team-third', type: 'text', content: '<p>Team third</p>' }] },
     ])
 
-    // an earlier test may have left its templates listed and read
     beforeEach(() => {
       templateList.value = []
       forgetTemplates.run()
@@ -2228,7 +2182,6 @@ describe('a deck on the content layer', () => {
       forgetTemplates.run()
     })
 
-    // a presentation Drive just made with Slides collaboration on: one blank slide in its room
     function blankRoom() {
       const room = roomOf('one')
       deleteElement(room.doc, 'element-one')
@@ -2261,7 +2214,6 @@ describe('a deck on the content layer', () => {
       return mounted!.root.querySelector('[data-theme-pick]')
     }
 
-    // as the server answers a theme write: the row's new stamp, and no slides
     function themeRecorded() {
       return new Response(JSON.stringify({ message: { modified: 'M2', base_modified: 'M1' } }), {
         status: 200,
@@ -2275,7 +2227,6 @@ describe('a deck on the content layer', () => {
       await vi.waitFor(() => expect(themePick()).not.toBeNull())
     })
 
-    // a presentation with no room is read-only, so it lists no templates to wait on
     it.each([
       ['a pending', { conversion: { state: 'pending' } }],
       ['a refused', { conversion: { state: 'refused' } }],
@@ -2390,7 +2341,6 @@ describe('a deck on the content layer', () => {
         savedStates.reads = []
       })
 
-      // the server sends a converted template's node and pictures, never its rows
       function savedTemplate(
         name: string,
         title: string,
@@ -2777,7 +2727,6 @@ describe('Slides offline copy', () => {
   const register = vi.fn(async () => ({}))
   const unregister = vi.fn(async () => true)
 
-  /** The copy's item in the presentation menu. */
   function offlineCopyItem() {
     return menuEntry('Keep offline') ?? null
   }
@@ -2938,7 +2887,6 @@ describe('Slides offline copy', () => {
     await vi.waitFor(() => expect(localStorage.getItem('slides-offline-copy:other')).toBeNull())
   })
 
-  // an online visit refreshes the copy's start-up files (DESIGN-slides-offline §3)
   it.each([
     ['the owner', 'me@example.com', ['/d/node-1']],
     ['someone who is not the owner', 'someone@example.com', []],
@@ -2962,7 +2910,6 @@ describe('Slides offline copy', () => {
     expect(fetched.filter((url) => url.startsWith('/d/'))).toEqual(refreshed)
   })
 
-  // Q18′: the copy holds no rows, as the server sends a live presentation's opening without them
   describe('on a presentation that went live', () => {
     function openedLive() {
       convertedRoom('one')
@@ -3000,7 +2947,6 @@ describe('Slides offline copy', () => {
       expect(fetched).toContain('/d/node-1')
     })
 
-    // the worker answers the start-up reads from the copy, and the room opens from the device
     it.each([
       ['an editor', 50, false],
       ['a viewer', 10, true],
@@ -3018,7 +2964,6 @@ describe('Slides offline copy', () => {
       }
     })
 
-    // a copy pinned before the upgrade answers with its rows, and only a live room takes edits
     it('opened offline from a copy that holds the rows, lets an editor edit nothing', async () => {
       const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
       fakeServer.isFailingTemplates = true
@@ -3032,7 +2977,6 @@ describe('Slides offline copy', () => {
       }
     })
 
-    // its slides change in place, so only the pictures they name may bring a refresh
     it('refreshes for a new picture, and not for a text edit', async () => {
       vi.stubGlobal('fetch', async () => new Response('', { status: 404 }))
       const doc = convertedRoom('one')
@@ -3072,7 +3016,6 @@ describe('Slides offline copy', () => {
         })
         signedIn.user = 'someone@example.com'
         const record = `${RECORD_PREFIX}p${fakeServer.opens + 1}`
-        // not node-1: a removed copy's node stays forgotten for the page, and later tests save node-1
         localStorage.setItem(record, JSON.stringify({ node: 'node-gone', keys: [] }))
         return record
       }
@@ -3350,13 +3293,11 @@ describe('templates that fail to load', () => {
   startsFromEmptyStore()
 
   beforeEach(() => {
-    // a theme pick's surface may still list the templates it read
     templateList.value = []
     forgetTemplates.run()
     fakeServer.isFailingTemplates = true
   })
 
-  // only an editor reads the templates, and only a live room takes edits
   async function openedEditor() {
     convertedRoom('one')
     mounted = await openedSurface({ deck: { is_converted: true } })
@@ -3381,7 +3322,6 @@ describe('templates that fail to load', () => {
 })
 
 describe('edit access changing on a converted presentation', () => {
-  // as the client keeps a stopped room's unsent work: one record in the device store
   async function keptOnDevice(doc: Doc) {
     const store = (await openSignedInDeviceStore('slides'))!
     const state = encodeStateAsUpdate(doc)
@@ -3390,7 +3330,6 @@ describe('edit access changing on a converted presentation', () => {
     await store.recover('node-1', ['s'], 'lost_access', [entry], { state, title: 'Talk' })
   }
 
-  // a room for one slide, as the server converted it
   function liveRoom(elements: OldElement[] = [{ id: 'e1', type: 'text', content: '<p>one</p>' }]) {
     const answer = convertLegacy({ slides: [{ id: 's1', elements }] }, 4 * 1024 * 1024)
     if (answer.kind !== 'converted') throw new Error(JSON.stringify(answer))
@@ -3426,8 +3365,6 @@ describe('edit access changing on a converted presentation', () => {
         room.status = { ...room.status, ...next }
         changes.forEach((listener) => listener())
       },
-      // As the client does: shut at once, and blocked for the lost right if work is still unsent,
-      // which it then keeps as a copy on the device
       loseAccess: vi.fn(async (lost: LostAccess) => {
         room.setStatus({ canWrite: false })
         if (room.status.unsentCount) {
@@ -3438,7 +3375,6 @@ describe('edit access changing on a converted presentation', () => {
           }
         }
       }),
-      // As the client does: a room shut with nothing kept takes edits again
       regainAccess: vi.fn(async (mayEdit: () => boolean) => {
         if (mayEdit() && !room.status.blockReason) {
           room.setStatus({ canWrite: true })
@@ -3450,7 +3386,6 @@ describe('edit access changing on a converted presentation', () => {
     return room
   }
 
-  // The room and the surface, drawn and editing
   async function editing(elements?: OldElement[]) {
     const room = liveRoom(elements)
     mounted = await openedSurface({ deck: { is_converted: true } })
@@ -3458,7 +3393,6 @@ describe('edit access changing on a converted presentation', () => {
     return room
   }
 
-  // As the client does: shut and failed at once, the device write landing once it is let go
   function keepsLate(room: ReturnType<typeof liveRoom>) {
     let writeLands = () => {}
     const landed = new Promise<void>((resolve) => {
@@ -3473,7 +3407,6 @@ describe('edit access changing on a converted presentation', () => {
     return writeLands
   }
 
-  // fonts loaded, as opening measures centred text to draw it top-left
   function fontsLoaded() {
     const fonts = { status: 'loaded', ready: Promise.resolve(), check: () => true }
     Object.defineProperty(document, 'fonts', { configurable: true, value: fonts })
@@ -3538,7 +3471,6 @@ describe('edit access changing on a converted presentation', () => {
       ),
     )
     expect(room.loseAccess).toHaveBeenCalledWith('lost_edit')
-    // the room's copy is the one Drive lists: a page copy beside it would list the work twice
     expect(readRecovery('node-1')).toEqual([])
     expect(toast.warning).not.toHaveBeenCalledWith('This presentation is now view only')
     const [, options] = fromAny<
@@ -3604,7 +3536,6 @@ describe('edit access changing on a converted presentation', () => {
     mounted!.access.value = { role: 10 }
     await vi.waitFor(() => expect(room.loseAccess).toHaveBeenCalled())
 
-    // the person closes the tab, then stays when the browser asks
     window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
     writeLands()
 
@@ -3647,7 +3578,6 @@ describe('edit access changing on a converted presentation', () => {
     const writeLands = keepsLate(room)
     mounted!.access.value = { role: 10 }
     await vi.waitFor(() => expect(room.loseAccess).toHaveBeenCalled())
-    // a move the shut room no longer takes
     const [slide] = fromAny<StoreSlide[], unknown>(editorSlides.value)
     slide!.elements.find((element) => element.id === 'title')!.left += 40
 
@@ -3685,12 +3615,10 @@ describe('edit access changing on a converted presentation', () => {
   it('says the unsent edits are kept as soon as the server refuses them, with no focus needed', async () => {
     const room = await editing()
     room.setStatus({ unsentCount: 1, saveState: 'unsaved' })
-    // what Drive answers when the page asks for the access again
     mounted!.session.refreshAccess = async () => {
       mounted!.access.value = { role: 10 }
     }
 
-    // a push answered 403: the room shuts itself, its work still unsent
     room.setStatus({ canWrite: false, blockReason: 'lost_edit' })
 
     await vi.waitFor(() =>
@@ -3737,7 +3665,6 @@ describe('edit access changing on a converted presentation', () => {
     await vi.waitFor(() =>
       expect(toast.info).toHaveBeenCalledWith('You can edit this presentation again'),
     )
-    // a load would close this room on its way to opening another
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(viewOnly.value).toBe(false)
     expect(room.close).not.toHaveBeenCalled()
@@ -3787,7 +3714,6 @@ describe('edit access changing on a converted presentation', () => {
     await vi.waitFor(() => expect(room.close).toHaveBeenCalled())
     await vi.waitFor(() => expect(thumbnails(mounted!.root)).toHaveLength(1))
 
-    // the next room's own edits, kept as an ordinary copy as the tab closes
     const paragraph = fromPartial<XmlElement>(elementText(next.doc, 'e1')!.get(0))
     fromPartial<XmlText>(paragraph.get(0)).insert(3, ' more')
     next.setStatus({ unsentCount: 1, saveState: 'unsaved' })
@@ -3809,7 +3735,6 @@ describe('edit access changing on a converted presentation', () => {
     await vi.waitFor(() => expect(room.close).toHaveBeenCalled())
     await vi.waitFor(() => expect(thumbnails(mounted!.root)).toHaveLength(1))
 
-    // the next room's own edits, kept as an ordinary copy as the tab closes
     const paragraph = fromPartial<XmlElement>(elementText(next.doc, 'e1')!.get(0))
     fromPartial<XmlText>(paragraph.get(0)).insert(3, ' more')
     next.setStatus({ unsentCount: 1, saveState: 'unsaved' })
@@ -3871,7 +3796,6 @@ describe('edit access changing on a converted presentation', () => {
 })
 
 describe('a presentation left while a request is out', () => {
-  // only the next presentation has a black slide
   const slideB = { clientId: 'b1', background: '#000000ff', elements: [] }
 
   function shownBackgrounds() {
@@ -3902,7 +3826,6 @@ describe('a presentation left while a request is out', () => {
   })
 
   it('keeps the next presentation when a theme change of the left one finishes', async () => {
-    // only a live room takes a theme change
     convertedRoom('one')
     mounted = await openedSurface({ deck: { is_converted: true } })
     await vi.waitFor(() => expect(thumbnails(mounted!.root)).toHaveLength(1))
@@ -3927,7 +3850,6 @@ describe('a presentation left while a request is out', () => {
     leave()
     mounted = await openedSurface({ slides: [slideB] })
     const readB = server.fetch.getMockImplementation()!
-    // the left presentation's own read still answers with its own slides
     server.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (String(init?.body).includes(presentationA)) {
         return readA(url, init)
@@ -3969,8 +3891,6 @@ describe('a presentation left while a request is out', () => {
   })
 })
 
-// Q17: copy out of a presentation still on its rows works, and nothing pastes into it
-// The stand-in SlideContainer binds no clipboard events, so these call the handlers it binds
 const clipboard = await import('@/apps/slides/stores/copyPaste')
 
 describe('a slide copied from a presentation waiting for its upgrade', () => {

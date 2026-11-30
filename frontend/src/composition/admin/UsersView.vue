@@ -21,7 +21,6 @@
     :title="__('Could not load users')"
     :retry="() => storage.refetch()"
   />
-  <!-- Mount the directory once the instance-specific layout is ready. -->
   <UsersLoading v-else />
 </template>
 
@@ -41,10 +40,7 @@ import UsersTabs from './UsersTabs.vue'
 const storage = useQuery(api.suite.storage.get)
 const route = useRoute()
 const onInvitations = computed(() => route.path.endsWith('/invitations'))
-// Keep the directory request alive as the cloud layout replaces its loading view.
 useQuery(api.suite.users.list, () => (onInvitations.value ? false : {}))
-// Every loading state renders the dashboard header: it is teleported into the
-// shell, so a frame without it shifts the whole page.
 const UsersLoading = {
   render: () =>
     h(

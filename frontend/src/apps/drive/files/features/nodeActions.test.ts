@@ -4,7 +4,6 @@ import { DRIVE_ROLES } from '@/apps/drive/client/types'
 
 import { allAllow, nodeActions, type ActionNode, type NodeActions } from './nodeActions'
 
-/** A node named "n". A trashed one is its own trash root unless `trashRoot` names another node. */
 function node(
   kind: string,
   state: string,
@@ -16,7 +15,6 @@ function node(
   return { name: 'n', kind, state, trash_root, access: { role, via_link: viaLink } }
 }
 
-/** The names of the actions a node offers, for readable expectations. */
 function offered(actions: NodeActions): string[] {
   return Object.entries(actions)
     .filter(([, on]) => on)

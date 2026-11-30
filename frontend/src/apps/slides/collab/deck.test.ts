@@ -54,8 +54,6 @@ function element(doc: Y.Doc, id: string) {
   return doc.getMap<Y.Map<unknown>>('elements').get(id)!
 }
 
-// Three slides with two text elements each, in two tabs that have synced. A is the
-// higher client id, as in the spike
 function twoTabs() {
   const [tabA, tabB] = [tab(100), tab(5)]
   const slides = [addSlide(tabA), addSlide(tabA), addSlide(tabA)]
@@ -133,14 +131,12 @@ describe('the spike merge cases on the keyed layout', () => {
   })
 })
 
-// What one Y.Doc update did to the deck, read from the update and not the doc
 function writesIn(update: Uint8Array) {
   const { structs, ds } = Y.decodeUpdate(update)
 
   return { items: structs.filter((struct): struct is Y.Item => struct instanceof Y.Item), ds }
 }
 
-// Every key a change wrote, as `id.key`
 function keysWritten(doc: Y.Doc, root: string, act: () => void) {
   const written: string[] = []
   function listen(events: Y.YEvent<Y.Map<unknown>>[]) {
@@ -293,7 +289,6 @@ describe('frame', () => {
     setElement(tabA, target, { frame: { left: 111, top: 111, width: 111, height: 111 } })
     setElement(tabB, target, { frame: { left: 222, top: 222, width: 222, height: 222 } })
     sync(tabA, tabB)
-    // the higher client id wins a clash on one key (spike case 1)
     expect(element(tabA, target).get('frame')).toEqual({
       left: 111,
       top: 111,
@@ -450,7 +445,6 @@ describe('reading', () => {
     })
   })
 
-  // A merge is the way an element outlives its slide: one tab deletes, one tab adds
   function elementLeftWithoutSlide() {
     const { tabA, tabB, slides } = twoTabs()
     deleteSlide(tabA, slides[0])
@@ -645,8 +639,6 @@ describe('a read value', () => {
 })
 
 describe('an item undo restored without a key', () => {
-  // Only a doc that keeps deleted items loses the key: with gc on, the undo
-  // brings the old value back
   function keepingTab(clientID: number) {
     const doc = new Y.Doc({ gc: false })
     doc.clientID = clientID
@@ -654,8 +646,6 @@ describe('an item undo restored without a key', () => {
     return doc
   }
 
-  // A deletes under an undo manager while B changes the same item. After the
-  // sync, A's undo brings the item back with no such key on either tab
   function undoAcrossChange(tabA: Y.Doc, tabB: Y.Doc, root: string, steps: Steps) {
     const undo = new Y.UndoManager(tabA.getMap(root))
     steps.remove()

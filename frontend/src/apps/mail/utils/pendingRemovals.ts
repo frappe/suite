@@ -1,11 +1,5 @@
 import { api, client } from '@/api'
 
-/**
- * A permanent removal waiting out its Undo (see commitAfterUndo), written down so it outlives the
- * page. A page closed inside the window cannot send it — the request is a few awaits away from the
- * network, and the page is gone first — so the next start sends what was left. An unsubscribe waits
- * the same way: once it reaches the sender it can't be taken back either.
- */
 export type PendingRemoval =
   | { kind: 'messages'; names: string[] }
   | { kind: 'draft'; account: string; id: string }
@@ -13,24 +7,13 @@ export type PendingRemoval =
 
 const KEY = 'suite.mail.pendingRemovals'
 
-// How long after it is written a removal counts as abandoned rather than still inside a live tab's
-// Undo window. Longer than the toast, with room to spare.
 const UNDO_WINDOW_MS = 15_000
 
-// `due`: when the removal stops being anyone's to undo. Before then another tab may still be
-// offering Undo on it, and only that tab can send it. `tab` and `page`: the tab that wrote it, and
-// which load of its page. A tab that was reloaded finds its own here from an earlier load, and those
-// it can send at once: the Undo they waited on went with that page, and while they wait the draft is
-// back on screen to be written in again. One from this same load is still on offer — the layout can
-// mount again without a reload (a phone's compose page closing) — and waits like any other.
 type Stored = Record<string, { removal: PendingRemoval; due: number; tab?: string; page?: string }>
 
-// This load of the page: a new one each time the app starts.
 const PAGE = Math.random().toString(36).slice(2)
 
 const TAB_KEY = 'suite.mail.tab'
-// Per tab and kept across its reloads, which is what sessionStorage is. Nothing without it: every
-// removal then waits to be due, as before.
 const thisTab = (): string => {
   try {
     let id = sessionStorage.getItem(TAB_KEY)
@@ -75,7 +58,6 @@ const read = (): Stored => {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) || '{}')
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
-    // Entries predating due times are removals themselves and already overdue.
     return Object.fromEntries(
       Object.entries(raw).flatMap(([key, entry]): [string, Stored[string]][] => {
         if (isPendingRemoval(entry)) return [[key, { removal: entry, due: 0 }]]
@@ -90,9 +72,7 @@ const write = (stored: Stored) => {
   try {
     if (Object.keys(stored).length) localStorage.setItem(KEY, JSON.stringify(stored))
     else localStorage.removeItem(KEY)
-  } catch {
-    // Without storage the removal only lives as long as the page, as before.
-  }
+  } catch {}
 }
 
 export const sendRemoval = (removal: PendingRemoval): Promise<unknown> => {
@@ -106,12 +86,10 @@ export const sendRemoval = (removal: PendingRemoval): Promise<unknown> => {
       account: removal.account,
       id: removal.id,
     })
-  // Nothing on the server to remove — a draft never saved.
   if (!removal.names.length) return Promise.resolve()
   return client.mutation(api.mail.messages.delete, { names: removal.names })
 }
 
-/** Writes the removal down; returns the key to forget it by. */
 export const rememberRemoval = (removal: PendingRemoval): string => {
   const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`
   write({
@@ -126,15 +104,8 @@ export const forgetRemoval = (key: string) => {
   write(rest)
 }
 
-/**
- * Sends what a closed page left once its Undo window is over. One not yet due may belong to another
- * tab still offering Undo on it, so it is looked at again when due: by then that tab has sent or
- * forgotten it, and whatever is still here was abandoned. A removal the server has already carried
- * out, or refuses, is let go — retrying it on every start would help nobody.
- */
 export const resumeRemovals = async (
   onSent?: () => void,
-  /** Keeps a draft off the lists while its removal is on the way, and lets it back if refused. */
   drafts?: { hold: (id: string) => void; release: (id: string) => void },
 ): Promise<void> => {
   const now = Date.now()
@@ -147,8 +118,6 @@ export const resumeRemovals = async (
     const id = draftId(entry.removal)
     if (id) drafts?.hold(id)
   }
-  // Forgotten once the request is done, not before: a page closed mid-request leaves it for the
-  // next start. Two tabs resuming at once may both send it; the second is refused and let go.
   for (const [key, entry] of due) {
     await sendRemoval(entry.removal).catch(() => {
       const id = draftId(entry.removal)

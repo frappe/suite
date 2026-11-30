@@ -3,7 +3,6 @@ import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { CellSelection } from '@tiptap/pm/tables'
 
-// Cell fill anchors from frappe-ui src/molecules/editor/extensions/shared/color-palette.ts (gray left out)
 const FILLS = {
   red: '#fecaca',
   orange: '#fed7aa',
@@ -16,21 +15,10 @@ const FILLS = {
   purple: '#e9d5ff',
   pink: '#fbcfe8',
 } satisfies Record<string, string>
-/** Below this spread between the strongest and weakest channel, a fill counts as white or gray */
 const MIN_CHROMA = 10
 
-/**
- * Tables pasted into Writer and copied out of it:
- * - Pasted cell fills take the palette colour nearest in hue, so the pale fills of Google Sheets
- *   and Docs keep their colour. Whites and grays are dropped.
- * - A pasted table from outside Writer with only some column widths set loses them all, so the
- *   columns share the width evenly.
- * - Pasting a block of cells over one selected cell fills the cells from there, as at a caret.
- * - Copied cells read as tab-separated rows in other apps.
- */
 export const TablePaste = Extension.create({
   name: 'tablePaste',
-  // Ahead of tiptap's own clipboard text and prosemirror-tables' paste
   priority: 210,
 
   addProseMirrorPlugins() {
@@ -40,7 +28,6 @@ export const TablePaste = Extension.create({
         key: new PluginKey('tablePaste'),
         props: {
           transformPastedHTML(html) {
-            // Writer marks what it copies
             isExternal = !html.includes('data-pm-slice')
             return isExternal ? withPaletteFills(html) : html
           },
@@ -53,7 +40,6 @@ export const TablePaste = Extension.create({
             const { selection } = view.state
             if (!(selection instanceof CellSelection) || !isTableSlice(slice)) return false
             if (selection.$anchorCell.pos !== selection.$headCell.pos) return false
-            // prosemirror-tables clips a pasted block to the selected cells, but not at a caret
             const caret = TextSelection.near(view.state.doc.resolve(selection.$anchorCell.pos + 1))
             view.dispatch(view.state.tr.setSelection(caret))
             return false
@@ -68,7 +54,6 @@ export const TablePaste = Extension.create({
   },
 })
 
-/** `html` with each cell's fill replaced by the nearest palette colour, or removed */
 export function withPaletteFills(html: string): string {
   const template = document.createElement('template')
   template.innerHTML = html
@@ -80,7 +65,6 @@ export function withPaletteFills(html: string): string {
   return template.innerHTML
 }
 
-/** The palette fill nearest in hue to a CSS colour, or null for none, white or gray */
 export function paletteFill(color: string): string | null {
   const rgb = parseRgb(color)
   if (!rgb || Math.max(...rgb) - Math.min(...rgb) < MIN_CHROMA) return null
@@ -112,7 +96,6 @@ function hexToRgb(hex: string): number[] {
   return [0, 2, 4].map((start) => parseInt(full.slice(start, start + 2), 16))
 }
 
-/** The HSL hue, in degrees */
 function hueOf([red, green, blue]: number[]): number {
   const max = Math.max(red, green, blue)
   const spread = max - Math.min(red, green, blue)
@@ -132,7 +115,6 @@ function isTableSlice(slice: Slice) {
   return hasTable
 }
 
-/** Tables in `slice` with mixed column widths lose them all */
 export function withEvenColumns(slice: Slice): Slice {
   return new Slice(evenTables(slice.content), slice.openStart, slice.openEnd)
 }
@@ -178,7 +160,6 @@ function isCell(node: PMNode) {
   return role === 'cell' || role === 'header_cell'
 }
 
-/** Copied cells as text: tabs between cells, a line per row */
 function cellsAsText(slice: Slice): string {
   const rows: string[] = []
   slice.content.descendants((node) => {

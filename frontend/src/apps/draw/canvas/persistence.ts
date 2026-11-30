@@ -1,4 +1,3 @@
-/** Per-document saves and recovery. Only acknowledged revisions become clean. */
 import { computed, inject, ref, type InjectionKey } from 'vue'
 
 import { api, client } from '@/api'
@@ -237,7 +236,6 @@ export class DrawingPersistence {
         if (this.pending === next) {
           this.pending = undefined
           this.dirty.value = false
-          // Delete behind every draft write so an old write cannot resurrect it.
           this.removeAcknowledged(next)
         } else if (this.pending) {
           this.pending.baseModified = this.modified
@@ -256,12 +254,6 @@ export class DrawingPersistence {
     }
   }
 
-  /**
-   * Drafts holding changes the server lacks. A draft equal to the stored scene
-   * was saved, but its tab never heard back, as when the page reloads while a
-   * save is in flight. Its base revision is stale, yet it conflicts with nothing,
-   * so it is removed instead of pausing the editor.
-   */
   private async unsavedDrafts(stored: unknown): Promise<DraftEntry[]> {
     const drafts = await readDrafts(this.prefix).catch(() => {
       this.recoveryAvailable.value = false
@@ -290,7 +282,6 @@ export class DrawingPersistence {
   }
 }
 
-/** Equal JSON values, ignoring key order. */
 function sameJson(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false

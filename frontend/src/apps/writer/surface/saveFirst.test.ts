@@ -5,7 +5,6 @@ import type { RoomStatus } from '@/platform/collab'
 
 import { saveFirst } from './saveFirst'
 
-// A room whose save state the test moves, telling its listeners as a room does
 function fakeRoom(saveState: RoomStatus['saveState']) {
   const listeners = new Set<() => void>()
   const room = {

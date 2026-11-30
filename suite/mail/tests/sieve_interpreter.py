@@ -16,7 +16,6 @@ import re
 from dataclasses import dataclass
 from email.utils import getaddresses
 
-# Where a `keep`, said or implied, leaves the message: the mailbox the server would pick itself.
 KEEP = "<keep>"
 
 RELATIONS = {
@@ -66,8 +65,6 @@ class _Run:
         self.flags: set[str] = set()
         self.delivery: Delivery | None = None
 
-    # Reading
-
     def peek(self) -> str | None:
         return self.tokens[self.at] if self.at < len(self.tokens) else None
 
@@ -95,15 +92,12 @@ class _Run:
         self.take("]")
         return values
 
-    # Running
-
     def run(self) -> Delivery:
         try:
             while self.peek() is not None:
                 self.command(live=True)
         except _Stop:
             pass
-        # RFC 5232 §2: the implicit keep takes the flags as they stand.
         return self.delivery or Delivery(KEEP, frozenset(self.flags))
 
     def block(self, live: bool) -> None:
@@ -127,7 +121,6 @@ class _Run:
         self.block(live and matched)
         while self.peek() == "elsif":
             self.take()
-            # Every test is read, so one this interpreter cannot read fails even after a match.
             this = self.test()
             self.block(live and this and not matched)
             matched = matched or this
@@ -139,7 +132,6 @@ class _Run:
         flags = None
         if name in ("keep", "fileinto") and self.peek() == ":flags":
             self.take()
-            # RFC 5232 §5: flags given here are the message's flags, in place of those set so far.
             flags = set(self.strings())
         argument = None if name in ("keep", "stop") else self.string()
         self.take(";")

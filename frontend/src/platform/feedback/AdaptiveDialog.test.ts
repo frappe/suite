@@ -3,7 +3,6 @@ import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 
 import AdaptiveDialog from './AdaptiveDialog.vue'
 
-// A phone: the dialog is a sheet, here a plain box with its title.
 vi.mock('@/composables/useScreenSize', async () => {
   const { ref } = await import('vue')
   return { useScreenSize: () => ({ isMobile: ref(true) }) }

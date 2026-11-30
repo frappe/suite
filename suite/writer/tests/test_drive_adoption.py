@@ -63,8 +63,6 @@ OTHER = "writer-adoption-other@example.com"
 
 DOCTYPE = "Writer Document"
 
-# The three entries ticket 29 installed together, once Build had linked every
-# `Writer Document` row. `suite/hooks.py` carries all of them.
 ACTIVATION = {
     "drive_content_types": ["suite.writer.drive.SPEC"],
     "has_permission": ["suite.drive.framework.doc_has_permission"],
@@ -100,7 +98,6 @@ def linked():
         yield
 
 
-# Valid base64, but not a Yjs update: pycrdt panics on it.
 BROKEN_BODY = b"suite.writer.api.embed.get?id=survivor and then garbage"
 
 
@@ -157,14 +154,10 @@ def html_with(*ids: str) -> str:
 class TestWriterDeclaration(UnitTestCase):
     """The declaration, the version envelope, and the two body readers."""
 
-    # the declaration
-
     def test_writer_exports_html_by_default_and_markdown_too(self):
         self.assertEqual(writer.SPEC.default_export, "html")
         self.assertEqual(writer.SPEC.export_formats, ("html", "markdown"))
         self.assertTrue(callable(writer.SPEC.export))
-
-    # staged activation
 
     def test_the_declaration_is_registered_and_both_hooks_moved(self):
         """README execution rules: stage the registry and the permission hooks
@@ -198,8 +191,6 @@ class TestWriterDeclaration(UnitTestCase):
                 frappe.get_hooks("permission_query_conditions")[DOCTYPE],
                 ACTIVATION["permission_query_conditions"],
             )
-
-    # the version envelope
 
     def test_a_version_envelope_round_trips_the_body_html_and_mode(self):
         payload = {
@@ -259,16 +250,11 @@ class TestWriterDeclaration(UnitTestCase):
                 writer.restore_version("WR-1", io.BytesIO(b"\xff"))
         write.assert_not_called()
 
-    # used-node discovery
-
     def test_a_media_id_is_found_in_both_spellings_a_body_uses(self):
         html = '<img src="/api/method/writer.api.embed.get?id=one"><img data-node="two">'
         self.assertEqual(files.ids_in(html), {"one", "two"})
 
     def test_the_yjs_body_answers_live_attributes_only(self):
-        # The read is exact: a removed picture stops being named at once, and a
-        # rewritten attribute names only its new id. A raw scan of the update
-        # bytes would instead match every id-shaped run of text in them.
         content = body_with("keep", "drop")
         document, fragment = files.load(base64.b64decode(content))
         with document.transaction():
@@ -279,10 +265,6 @@ class TestWriterDeclaration(UnitTestCase):
         self.assertEqual(body_ids(rewritten), {"keep"}, "a removed picture is not still named")
 
     def test_the_plain_node_attribute_is_read_inside_the_yjs_body(self):
-        # In `html` an attribute is text, so the pattern reads `data-node="x"`
-        # whole. In the body the name and the value are held apart and the
-        # value is a bare id, so reading values alone finds nothing and the
-        # daily sweep would trash a picture the document still shows.
         self.assertEqual(body_ids(node_attribute_body("kept")), {"kept"})
 
     def test_a_plain_node_attribute_is_rewritten_by_a_copy(self):
@@ -299,25 +281,17 @@ class TestWriterDeclaration(UnitTestCase):
         self.assertEqual(body_ids("not base64 at all !!"), set())
 
     def test_an_undecodable_body_over_reports_instead_of_losing_a_picture(self):
-        # A body pycrdt cannot read must never cost somebody a picture, so the
-        # raw scan stands in. It over-reports, which only keeps media alive.
         broken = base64.b64encode(BROKEN_BODY).decode("ascii")
         with patch.object(frappe, "log_error"):
             self.assertEqual(body_ids(broken), {"survivor"})
 
     def test_a_body_pycrdt_cannot_read_refuses_as_an_ordinary_validation_error(self):
-        # pycrdt is a Rust extension and raises `pyo3_runtime.PanicException`,
-        # which derives from `BaseException`. Unconverted it would pass through
-        # the `except Exception` that rolls Drive's copy savepoint back.
         broken = base64.b64encode(BROKEN_BODY).decode("ascii")
         with self.assertRaises(writer.UnreadableBody) as refused:
             writer._remap_body(broken, {"survivor": "other"})
         self.assertIsInstance(refused.exception, frappe.ValidationError)
 
     def test_a_body_that_applies_and_then_panics_still_refuses_as_a_validation_error(self):
-        # A body whose root was written as a `Text` or an `Array` applies
-        # cleanly. pycrdt 0.12 panicked on the first child read, and 0.14 reads
-        # it as a fragment with no children; either way it is no Writer body
         for value in (pycrdt.Text("hello"), pycrdt.Array([1, 2])):
             with self.subTest(root=type(value).__name__):
                 body = rooted_body(value)
@@ -326,12 +300,8 @@ class TestWriterDeclaration(UnitTestCase):
                 self.assertIsInstance(refused.exception, frappe.ValidationError)
 
     def test_a_body_that_applies_and_then_panics_over_reports_for_the_sweep(self):
-        # The same body on the sweep side must fall back, not kill the pass:
-        # an escaping `BaseException` skips `sweep_unused_media`'s rollback.
         with patch.object(frappe, "log_error"):
             self.assertEqual(body_ids(rooted_body(pycrdt.Text("hello"))), set())
-
-    # media remapping
 
     def test_a_rewrite_touches_only_the_ids_it_was_given(self):
         html = html_with("old", "untouched")
@@ -397,8 +367,6 @@ class TestWriterAfterActivation(IntegrationTestCase):
     """
 
     def test_activation_accepts_the_declaration_itself(self):
-        # Every check `validate_registry` makes that needs a database: the node
-        # Link, the mixin, the node field name, and the fields §10.2 forbids.
         with activated(), linked():
             validate_content_registry()
 
@@ -415,8 +383,6 @@ class TestWriterInDrive(IntegrationTestCase):
         super().setUpClass()
         ensure_user(USER)
         ensure_user(OTHER)
-        # A run killed between `setUp` and its cleanup leaves the fixture roots
-        # behind, and `create_root` then refuses every later run.
         _purge_fixture_roots()
         frappe.db.commit()
 
@@ -424,13 +390,9 @@ class TestWriterInDrive(IntegrationTestCase):
         super().setUp()
         frappe.set_user("Administrator")
         self._blobs_before = set(frappe.get_all("File Blob", pluck="name"))
-        # Entered first, so its exit runs last: the fixture purge below is a
-        # Drive workflow and needs the registry it injects.
         activation = activated()
         activation.__enter__()
         self.addCleanup(activation.__exit__, None, None, None)
-        # Registered before the first row exists, so a `setUp` that dies half
-        # way still hands its roots back.
         self.addCleanup(self._remove_fixture_rows)
         self.root = create_root(kind="Personal", title="Writer Root", user=USER)
         self.other_root = create_root(kind="Personal", title="Writer Other", user=OTHER)
@@ -444,8 +406,6 @@ class TestWriterInDrive(IntegrationTestCase):
             frappe.delete_doc("File Blob", blob, force=1, ignore_permissions=True, ignore_missing=True)
         frappe.db.commit()
 
-    # helpers
-
     def _document(self, title="Report", parent=None, **kwargs) -> str:
         node = drive.create_document(
             parent or self.root.node,
@@ -453,7 +413,6 @@ class TestWriterInDrive(IntegrationTestCase):
             content_doctype=DOCTYPE,
             **kwargs,
         )
-        # These tests keep the body in the document row, so no document keeps a collab log
         self.addCleanup(log.delete_purged, "writer", log.mark_purged("writer", node))
         return node
 
@@ -506,8 +465,6 @@ class TestWriterInDrive(IntegrationTestCase):
         )
         frappe.db.commit()
 
-    # creation, and the immutable link
-
     def test_a_new_document_carries_its_node_and_its_node_carries_it(self):
         node = self._document()
         row = frappe.db.get_value(
@@ -544,8 +501,6 @@ class TestWriterInDrive(IntegrationTestCase):
         document = frappe.get_doc(DOCTYPE, self._docname(node))
         self.assertEqual(document.node_title, "Quarterly")
 
-    # templates
-
     def test_a_template_starts_a_new_document_and_drops_the_template_flag(self):
         template = self._document(title="Letterhead", is_template=True)
         frappe.db.set_value(DOCTYPE, self._docname(template), "html", "<p>Dear</p>", update_modified=False)
@@ -554,8 +509,6 @@ class TestWriterInDrive(IntegrationTestCase):
         self.assertTrue(frappe.db.get_value("Drive Node", template, "is_template"))
         self.assertFalse(frappe.db.get_value("Drive Node", started, "is_template"))
         self.assertEqual(frappe.db.get_value(DOCTYPE, self._docname(started), "html"), "<p>Dear</p>")
-
-    # copy, and the media it carries
 
     def test_a_copy_carries_the_body_and_repoints_it_at_the_copied_pictures(self):
         node = self._document(title="Illustrated")
@@ -592,8 +545,6 @@ class TestWriterInDrive(IntegrationTestCase):
         copied = drive.copy(node, self.root.node, title="Discussed copy")
         self.assertFalse(frappe.db.get_value(DOCTYPE, self._docname(copied), "ycomments"))
 
-    # failure and rollback
-
     def test_a_failed_reference_rewrite_leaves_no_copy_and_no_charge(self):
         node = self._document(title="Fragile")
         picture = self._media(node, "one.png", b"picture-one")
@@ -626,9 +577,6 @@ class TestWriterInDrive(IntegrationTestCase):
         self.assertEqual(frappe.db.count(DOCTYPE), documents_before)
 
     def test_a_stranger_cannot_create_a_document_in_somebody_elses_drive(self):
-        # A caller below Read never learns the node is there: `require` answers
-        # `DriveNotFound`, because an unreadable node is never a 403 (spec
-        # §5.4, [009 §2]). `DriveForbidden` here would disclose the folder.
         nodes_before = frappe.db.count("Drive Node")
         documents_before = frappe.db.count(DOCTYPE)
         self._as(OTHER)
@@ -639,9 +587,6 @@ class TestWriterInDrive(IntegrationTestCase):
         self.assertEqual(frappe.db.count(DOCTYPE), documents_before)
 
     def test_a_reader_who_cannot_upload_is_refused_and_not_hidden_from(self):
-        # The other half of that contract, and the reason the test above is not
-        # simply a weaker assertion: a caller who already holds Read gets
-        # `DriveForbidden`, not 404. Both refusals roll everything back.
         nodes_before = frappe.db.count("Drive Node")
         documents_before = frappe.db.count(DOCTYPE)
         grant(self.root.node, OTHER, drive.READ, self.admin)
@@ -652,8 +597,6 @@ class TestWriterInDrive(IntegrationTestCase):
         frappe.set_user("Administrator")
         self.assertEqual(frappe.db.count("Drive Node"), nodes_before)
         self.assertEqual(frappe.db.count(DOCTYPE), documents_before)
-
-    # history
 
     def test_a_version_round_trips_the_collaborative_body_and_its_html(self):
         node = self._document(title="Versioned")
@@ -741,8 +684,6 @@ class TestWriterInDrive(IntegrationTestCase):
         self.assertGreater(captured, seq, "the state a restore replaced is versioned first")
         self.assertEqual(frappe.db.count("Drive Node Version", {"node": node}), 2)
 
-    # the body callbacks Drive drives
-
     def test_the_html_export_streams_the_stored_body(self):
         node = self._document(title="Exported")
         frappe.db.set_value(DOCTYPE, self._docname(node), "html", "<p>bye</p>", update_modified=False)
@@ -773,9 +714,6 @@ class TestWriterInDrive(IntegrationTestCase):
         self.assertFalse(frappe.db.exists(DOCTYPE, docname))
 
     def test_a_purge_keeps_no_recoverable_copy_of_the_body(self):
-        # `delete_doc` keeps the whole row as JSON in `Deleted Document` unless
-        # it is told not to, so a purge that forgets `delete_permanently` leaves
-        # the body, its HTML, and the comment blob behind (§8.8: purge deletes).
         node = self._document(title="Confidential")
         docname = self._docname(node)
         frappe.db.set_value(DOCTYPE, docname, "html", "<p>a secret</p>", update_modified=False)
@@ -798,8 +736,6 @@ class TestWriterInDrive(IntegrationTestCase):
         self._write_body(node, kept)
 
         self.assertEqual(writer.SPEC.used_nodes(self._docname(node)), {kept})
-
-    # authorization
 
     def test_an_inherited_folder_grant_reaches_the_row_and_the_list(self):
         folder = create_node_folder(self.admin, self.root.node, "Shared folder")
@@ -833,9 +769,6 @@ class TestWriterInDrive(IntegrationTestCase):
         self.assertNotIn(docname, frappe.get_list(DOCTYPE, pluck="name"))
 
     def test_a_trashed_document_refuses_every_write_the_editor_makes(self):
-        # §8.8: "A document node opens read-only while it is Trashed. Edits and
-        # comments are refused." `require` cannot answer it, because restore and
-        # purge must still act on a trashed node, so the app-facing calls do.
         node = self._document(title="Binned body")
         document = frappe.get_doc(DOCTYPE, self._docname(node))
         before = frappe.db.get_value(DOCTYPE, document.name, "html")
@@ -847,11 +780,8 @@ class TestWriterInDrive(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value(DOCTYPE, document.name, "html"), before)
 
     def test_a_trashed_document_refuses_the_generic_orm_write_too(self):
-        # `frappe.client.save` and `frappe.client.set_value` never reach
-        # `drive_check`. They ask the row hook, so the hook has to answer.
         node = self._document(title="Binned ORM")
         docname = self._docname(node)
-        # MANAGE, so the refusal can only come from the trash state.
         grant(node, OTHER, drive.MANAGE, self.admin)
         update(self.admin, node, state="Trashed")
         frappe.db.commit()
@@ -864,7 +794,6 @@ class TestWriterInDrive(IntegrationTestCase):
             frappe.get_doc(DOCTYPE, docname).save()
 
     def test_a_trashed_document_still_reads_and_still_restores(self):
-        # The guard must not cost the bin its own workflows.
         node = self._document(title="Restored body")
         document = frappe.get_doc(DOCTYPE, self._docname(node))
         update(self.admin, node, state="Trashed")
@@ -874,15 +803,12 @@ class TestWriterInDrive(IntegrationTestCase):
         document.update_settings('{"collab": true}')
         self.assertEqual(frappe.db.get_value(DOCTYPE, document.name, "settings"), '{"collab": true}')
 
-    # compatibility with what Build has not copied yet
-
     def test_a_docshare_cannot_open_a_document_the_grants_refuse(self):
         node = self._document(title="Unshared")
         docname = self._docname(node)
         with self.assertRaises(DriveForbidden):
             frappe.share.add(DOCTYPE, docname, OTHER, read=1)
 
-        # A row written before adoption is refused on the read side too.
         share = frappe.get_doc(
             {"doctype": "DocShare", "share_doctype": DOCTYPE, "share_name": docname, "read": 1, "user": OTHER}
         )
@@ -906,8 +832,6 @@ def _purge_fixture_roots() -> None:
     """
     admin = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
     roots = frappe.get_all("Drive Root", filters={"user": ["in", (USER, OTHER)]}, pluck="name")
-    # Purging a document node calls the app's `on_purge`, which Drive reads from
-    # the registry, so the purge runs registered even when the caller is not.
     with activated():
         for root in roots:
             if frappe.db.get_value("Drive Root", root, "state") == "Active":

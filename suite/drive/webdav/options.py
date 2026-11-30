@@ -21,8 +21,6 @@ def handle(request: Request) -> Response:
         "Content-Length": "0",
         "Cache-Control": "no-cache",
     }
-    # an allow-list too narrow to be class 1 claims no class at all, and a
-    # header saying so is worse than no header
     if compliance := dav_compliance(methods):
         headers["DAV"] = compliance
     return Response(status=200, headers=headers)

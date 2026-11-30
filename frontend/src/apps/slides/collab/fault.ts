@@ -1,11 +1,3 @@
-// What the server's checker (suite/content/checker.py, through checker-entry.ts)
-// refuses in a Slides deck: anything the shape in deck.ts has no place for. A doc
-// the tabs wrote must always pass, so no key is required: undo can restore an item
-// without one, and reads already cope
-//
-// A reason names the root and the rule only, never a key or a value: reasons reach
-// server logs, and a key or value can be a person's data
-
 import { getSchema } from '@tiptap/core'
 import { placeFragment } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
@@ -20,7 +12,6 @@ const KEYS_BY_ROOT = new Map<string, Set<string>>([
   [ROOT.elements, new Set(ELEMENT_KEYS)],
 ])
 
-// A fresh doc's roots are untyped until read, so this looks at the raw items
 function holdsListItems(type: Pick<Y.AbstractType<unknown>, '_start'>) {
   for (let item = type._start; item; item = item.right) {
     if (!item.deleted) {
@@ -44,7 +35,6 @@ function valueFault(name: string, key: string, value: unknown) {
     return `schema: ${name} holds a bad value`
   }
 
-  // The rule the editor freezes on
   if (placeFragment(value, schema).lost.length) {
     return `schema: ${name} holds text the editor cannot place`
   }
@@ -94,7 +84,6 @@ function firstFault<Item>(items: Iterable<Item>, faultOf: (item: Item) => string
   return null
 }
 
-/** Why the editor can't take `doc`, or null when it can */
 export function slidesFault(doc: Y.Doc) {
   return (
     firstFault(doc.share, (entry) => {

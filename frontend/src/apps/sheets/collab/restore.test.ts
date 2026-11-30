@@ -40,7 +40,6 @@ const json = (doc: Y.Doc) => {
 }
 
 function versionBytes(doc: Y.Doc, schema = 'sheets-document/2') {
-  // As the server stores it (suite/content/logged.py version_record).
   const state = gzipSync(Y.encodeStateAsUpdate(doc)).toString('base64')
   const record = { schema, codec: 'yjs1', lineage: 'l', state, html: null }
   return new TextEncoder().encode(JSON.stringify(record))
@@ -48,7 +47,6 @@ function versionBytes(doc: Y.Doc, schema = 'sheets-document/2') {
 
 describe('alignDoc', () => {
   it('makes the doc hold what the version holds', () => {
-    // The version: A1 = 1. Since then: A1 changed, B2 typed, rows inserted, a sheet added.
     const version = sheetWith({ '0,0': '1' })
     const current = new Y.Doc()
     Y.applyUpdate(current, Y.encodeStateAsUpdate(version))

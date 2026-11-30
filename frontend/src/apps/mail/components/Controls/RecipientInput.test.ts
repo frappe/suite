@@ -6,31 +6,23 @@ import type { RecipientField } from '@/apps/mail/utils/recipientFields'
 
 import RecipientInput from './RecipientInput.vue'
 
-// Whether the field believes it is on a phone — chips look and behave a little differently there,
-// so each test says which it is before mounting.
 const isMobile = vi.hoisted(() => ({ value: true }))
 
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   return {
-    // Marks the element it stands for: the chips carry one, the menu's header carries one,
-    // and telling the two apart is how a test finds a chip.
     Avatar: defineComponent({
       inheritAttrs: false,
       setup(_props, { attrs }) {
         return () => h('span', { 'data-avatar': attrs.label })
       },
     }),
-    // Only the input matters here — the field focuses it, and the component reads the typed
-    // text off its own model rather than the DOM.
     Combobox: defineComponent({
       inheritAttrs: false,
       setup() {
         return () => h('input')
       },
     }),
-    // Renders nothing while closed, and the menu's contents while open — which is all the
-    // anchoring and dismissal behaviour a test can see.
     Popover: defineComponent({
       inheritAttrs: false,
       setup(_props, { attrs, slots }) {
@@ -92,13 +84,11 @@ function mount(
   return { app, root, model, moves, revealedCcBcc }
 }
 
-/** The recipient chips: the buttons carrying an avatar. The menu's header has one too, but no button. */
 const chips = (root: HTMLElement) =>
   [...root.querySelectorAll('button')].filter((b) => b.querySelector('[data-avatar]'))
 
 const menu = (root: HTMLElement) => root.querySelector('[data-menu]')
 
-/** Whether a press on it would take focus: a press the page cancels leaves it where it was. */
 const pressTakesFocus = (element: Element) =>
   element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
 
@@ -107,7 +97,6 @@ const menuItem = (root: HTMLElement, label: string) =>
     (b) => b.textContent?.trim() === label,
   ) ?? null
 
-/** A tap on a chip, close enough: the row expands on the click before it. */
 const tapChip = async (root: HTMLElement, index: number) => {
   root
     .querySelector('[data-recipient-input]')
@@ -145,7 +134,6 @@ describe('RecipientInput chip menu', () => {
 
     expect(moves).toEqual([['bo@example.com', 'to', 'bcc']])
     expect(revealedCcBcc).toHaveBeenCalled()
-    // The move belongs to the draft, so the field itself lets both recipients stand.
     expect(chips(root)).toHaveLength(2)
     expect(menu(root)).toBeNull()
   })

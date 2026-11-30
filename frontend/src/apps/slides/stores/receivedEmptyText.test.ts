@@ -10,7 +10,6 @@ vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolv
 
 const { activeElementIds, flushPendingBlur } = await import('./element')
 const { slides: storeSlides, slideIndex } = await import('./slide')
-// the store types each slide's fields as unknown, and these tests read them
 const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
 const { slidesLength } = await import('./presentation')
 const { setCommandHistory } = await import('./historyMeta')

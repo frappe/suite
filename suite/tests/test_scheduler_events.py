@@ -46,8 +46,6 @@ class TestSchedulerEvents(unittest.TestCase):
             with self.subTest(method=method):
                 self.assertEqual(module_name, jobs.__name__)
                 self.assertIn(attr, expected_targets)
-        # Every target in `jobs.py` is wired daily, except the hourly purge of
-        # expired downloads, and nothing else of Drive's runs on another schedule.
         other_drive_jobs = [
             method
             for event, entries in hooks.scheduler_events.items()

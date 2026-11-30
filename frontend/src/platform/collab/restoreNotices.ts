@@ -3,23 +3,17 @@ import { fullName, lookUp } from '@/platform/collab/names'
 import { dayOrTime, versionTime } from '@/platform/collab/versionDates'
 import { translate as __ } from '@/platform/translation'
 
-/** What an app calls the file a message is about. */
 export type FileNoun = 'document' | 'presentation'
 
-/** What the person is told after a restore: whether the file is the version now, and how it went. */
 export interface RestoreNotice {
   isRestored: boolean
   message: string
-  /** The converter refused an old version, so the person is offered its download instead. */
   canDownload?: boolean
-  /** The converter's reason for refusing, as a second line under the message. */
   detail?: string
 }
 
-// The server's wait between restores, for a refusal that doesn't say how long is left
 const RESTORE_EVERY_SECONDS = 60
 
-// Whole sentences per noun, so each translates as one
 const LINES = {
   document: {
     unchanged: () => __('The document already matches this version'),
@@ -40,7 +34,6 @@ const LINES = {
   },
 }
 
-// Functions, so each message is translated once the catalog has loaded
 const REFUSALS = new Map<string, () => string>(
   Object.entries({
     restoring: () => __('Someone else is restoring. Try again soon.'),
@@ -50,7 +43,6 @@ const REFUSALS = new Map<string, () => string>(
   }),
 )
 
-/** What the person is told when the converter refused an old version, with its reason if it gave one. */
 export function refusedNotice(reason: string | null): RestoreNotice {
   const notice: RestoreNotice = {
     isRestored: false,
@@ -64,7 +56,6 @@ export function refusedNotice(reason: string | null): RestoreNotice {
   return notice
 }
 
-/** What the person is told about the room's answer to a restore. */
 export function noticeFor(result: RestoreResult, noun: FileNoun): RestoreNotice {
   if (result.outcome === 'landed') {
     return { isRestored: true, message: __('Version restored') }
@@ -96,10 +87,6 @@ export function noticeFor(result: RestoreResult, noun: FileNoun): RestoreNotice 
   return { isRestored: false, message: __('The version was not restored') }
 }
 
-/**
- * Warns before a restore that changes the file under other people: who has it open now.
- * Empty when nobody else does.
- */
 export function othersPresentWarning(
   people: { id: string; name: string }[],
   me: string,
@@ -119,7 +106,6 @@ export function othersPresentWarning(
   return LINES[noun].openMany(listed)
 }
 
-/** What this person is told when someone else restores a version: who did, and which version. */
 export async function restoredByOther({ by, version }: VersionRestored, noun: FileNoun) {
   if (by) {
     await lookUp(by)

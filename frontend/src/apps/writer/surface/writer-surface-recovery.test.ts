@@ -70,7 +70,6 @@ function statusWith(root: Element, text: string) {
   return statuses.find((status) => status.textContent?.includes(text))
 }
 
-// A strip's classes without its colours
 function shapeOf(strip: Element) {
   const colours = /^(bg-surface-|text-ink-|border-outline-)/
   return [...strip.classList].filter((name) => !colours.test(name)).sort()

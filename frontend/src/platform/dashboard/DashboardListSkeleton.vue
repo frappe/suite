@@ -19,7 +19,5 @@ import { Skeleton } from 'frappe-ui'
 
 const { rows = 8, columns = 4 } = defineProps<{ rows?: number; columns?: number }>()
 
-// Deterministic pseudo-random widths so the placeholder reads as text of
-// varying length instead of a uniform grid.
 const widthFor = (row: number, column: number) => 45 + ((row * 7 + column * 13) % 40)
 </script>

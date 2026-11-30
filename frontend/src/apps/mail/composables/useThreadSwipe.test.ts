@@ -15,7 +15,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** A list of threads with one open; a step opens the one that way, as the views' do. */
 function mountSwipe(ids: string[], openAt: string, { phone = true } = {}) {
   const open = ref(openAt)
   const phoneRef = ref(phone)
@@ -43,7 +42,6 @@ function mountSwipe(ids: string[], openAt: string, { phone = true } = {}) {
   return { ...handle, swipe, step, open }
 }
 
-// A touch on the pane, as the browser hands it over.
 const touch = (x: number, y = 400) => {
   const point = { screenX: x, screenY: y }
   return fromPartial<TouchEvent>({
@@ -55,7 +53,6 @@ const touch = (x: number, y = 400) => {
   })
 }
 
-// A point the message frame sent up (see EmailContent).
 const framePoint = (phase: string, x: number, y = 400) =>
   window.dispatchEvent(new CustomEvent('email-swipe-point', { detail: { phase, x, y } }))
 
@@ -124,7 +121,6 @@ describe('useThreadSwipe', () => {
       c: undefined,
       d: 1,
     })
-    // b and c are the same slots, in the same order: neither is drawn again or moved
     const kept = (list: typeof before) =>
       list.filter((slot) => slot.id === 'b' || slot.id === 'c').map((slot) => slot.key)
     expect(kept(after)).toEqual(kept(before))

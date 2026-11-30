@@ -306,7 +306,6 @@ class RenewExpiringPushSubscriptions(unittest.TestCase):
             ]
         )
 
-        # Neither renewed nor deleted.
         set_subscriptions.assert_not_called()
         add.assert_not_called()
 
@@ -315,7 +314,6 @@ class RenewExpiringPushSubscriptions(unittest.TestCase):
             [{"id": "sub-old", "deviceClientId": "site-device", "expires": "2000-01-01T00:00:00Z"}]
         )
 
-        # The one set call is healing's deletion; no renewal follows it.
         set_subscriptions.assert_called_once_with(USER, destroy=["sub-old"], ignore_permissions=True)
         add.assert_called_once_with(USER, ignore_permissions=True)
 
@@ -483,12 +481,10 @@ class DeletePushSubscriptions(unittest.TestCase):
 
         self.assertIn("2 of 5 push subscription(s) were deleted", message)
         self.assertIn("mail server became unavailable", message)
-        # The set that went unanswered may have been applied.
         self.assertIn("Some of the rest may have been deleted as well", message)
 
     def test_a_server_that_turned_the_rest_away_leaves_no_doubt_about_them(self):
         def answer_then_limit(arguments: dict, server: FakeJMAPServer) -> dict:
-            # A rate limit: the request it answers was not run.
             server.intercept = lambda request: httpx.Response(429)
             return {"destroyed": arguments["destroy"]}
 
@@ -580,7 +576,6 @@ class GetJMAPClientForDisabledUser(unittest.TestCase):
 
         with (
             mock.patch.object(jmap.frappe, "get_cached_value", return_value=enabled),
-            # No User Settings: a call that gets past the enabled check fails here instead.
             mock.patch.object(jmap.frappe.db, "exists", return_value=None),
             self.assertRaises(frappe.ValidationError) as raised,
         ):

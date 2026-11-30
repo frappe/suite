@@ -1,14 +1,7 @@
-<!--
-  Settings: the composition settings list as a dialog on desktop and as a
-  drill-in on phone. The list is part of the app; a tab body loads when its
-  tab first shows.
--->
 <template>
   <SettingsDrillIn v-if="isMobile" v-model:open="open" :groups="groups" :tab="requestedTab" />
   <SettingsDialog v-else v-model:open="open" v-model:tab="activeTab" size="5xl">
     <template #title>{{ __('Settings') }}</template>
-    <!-- SettingsDialog draws no close button. This one sits where Dialog
-         puts its own. -->
     <Dialog.Close as-child>
       <Button
         variant="ghost"
@@ -18,7 +11,6 @@
       />
     </Dialog.Close>
     <SettingsSidebar @keydown.exact.capture="moveFocus">
-      <!-- The dialog puts focus on the box it finds marked autofocus, each time it opens -->
       <TextInput
         v-model="query"
         type="text"
@@ -51,7 +43,6 @@
             </template>
             {{ tab.label() }}
           </SettingsNavItem>
-          <!-- Lines up with the tab's label, past its icon -->
           <button
             v-for="section in sections"
             :key="section.id"
@@ -109,7 +100,6 @@ import { isMobile } from '@/shell/useIsMobile'
 const PROFILE_TAB = 'account.profile'
 
 const open = defineModel<boolean>('open', { default: false })
-/** The tab to show. Unset shows the first tab on desktop and the list on phone. */
 const requestedTab = defineModel<SettingsTabId | undefined>('tab')
 
 const session = useSession()
@@ -123,15 +113,9 @@ function isProfile(tab: SettingsTab) {
 const { groups, refresh } = useSettingsGroups()
 const tabs = computed(() => groups.value.flatMap((group) => group.tabs))
 
-// The dialog's own selection. It follows the requested tab, falls back to the
-// settings of the app on screen and then to the first visible tab, and stays
-// local so a sidebar click does not rewrite the caller's request
 const activeTab = ref<string | undefined>()
 const route = useRoute()
 
-// The tab the dialog last picked itself. The groups recompute whenever a condition's input
-// changes (a session refresh after a profile save, a late server answer), so a new list only
-// moves the user off a tab they picked when that tab is gone
 let resolvedTab: string | undefined
 function resolveTab() {
   resolvedTab = resolveSettingsTab(groups.value, requestedTab.value, route.meta.area)
@@ -145,7 +129,6 @@ watch(tabs, (visible) => {
   resolveTab()
 })
 
-// A section left unanswered must not open on a later visit to its tab
 function dropSectionOfAnotherTab(tab: string | undefined) {
   if (settingsSection.value && !settingsSection.value.startsWith(`${tab}.`)) {
     settingsSection.value = undefined
@@ -158,7 +141,6 @@ const query = ref('')
 const found = computed(() => searchSettings(groups.value, query.value))
 const isNothingFound = computed(() => !!query.value.trim() && found.value.length === 0)
 
-/** Shows the section's tab. A section that is a dialog opens there, by its name. */
 function showSection(tab: SettingsTab, section: SettingsSection) {
   activeTab.value = tab.id
   settingsSection.value = `${tab.id}.${section.id}`
@@ -167,19 +149,16 @@ function showSection(tab: SettingsTab, section: SettingsSection) {
 const ROW_ABOVE = -1
 const ROW_BELOW = 1
 
-/** Moves focus one row up or down the sidebar: the search box, then each tab and found section. */
 function moveFocus(event: KeyboardEvent) {
   const isDown = event.key === 'ArrowDown'
   if (!isDown && event.key !== 'ArrowUp') return
 
-  // The arrows pick a word while one is being composed
   if (event.isComposing || !(event.currentTarget instanceof HTMLElement)) return
 
   const rows = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input, button'))
   const focused = rows.findIndex((row) => row === document.activeElement)
   const step = isDown ? ROW_BELOW : ROW_ABOVE
   const next = rows[focused + step]
-  // The tab list moves between tabs alone on these keys, so they stop here
   event.preventDefault()
   event.stopPropagation()
   next?.focus()
@@ -207,7 +186,6 @@ watch(
       return
     }
 
-    // A section whose row never showed must not open the next time Settings does
     settingsSection.value = undefined
     query.value = ''
   },

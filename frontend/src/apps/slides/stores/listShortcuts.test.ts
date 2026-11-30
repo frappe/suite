@@ -81,8 +81,6 @@ const paragraphsAfterList = (editor: Editor) => {
   return texts
 }
 
-// splitting and then reporting the key as unhandled lets the default Enter split a
-// second time, so one press dropped two lines and left the cursor past both
 describe('enter in a paragraph that follows a list', () => {
   it('adds one blank line when the paragraph is empty', () => {
     const editor = mountEditor('<ul><li><p>one</p></li></ul><p></p>')

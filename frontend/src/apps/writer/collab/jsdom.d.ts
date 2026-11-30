@@ -1,4 +1,3 @@
-// jsdom ships no types; the converter uses only its window
 declare module 'jsdom' {
   export class JSDOM {
     constructor(html?: string)

@@ -104,11 +104,6 @@ import { LoadFailed } from '@/platform/load-failed'
 import { nodeIcon, nodeIconTint } from '../internal/icons'
 import { useOpenedKey } from '../internal/openedKey'
 
-/**
- * New from template (spec §5.12): one tab per document type that has templates, the
- * readable templates of that type, and a Name. Create copies the template into
- * `parent`. The server keeps its own title on a conflict.
- */
 const props = defineProps<{
   parent: string
 }>()
@@ -144,7 +139,6 @@ const selected = ref<DriveNode | null>(null)
 const title = ref('')
 const failedPreviews = reactive(new Set<string>())
 const copy = useMutation(api.drive.nodes.copy)
-// Named like any new document. The copy takes the next free "(2)" title if this one is taken.
 watch(
   [typeKey, open],
   () => {

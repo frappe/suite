@@ -56,8 +56,6 @@ class TestPhaseFileRows(unittest.TestCase):
         files = FakeFileTable().add("Drive").add("a", folder="Drive", has_node=True)
         env = cleanup_environment(self.path, files=files)
         phase_file_rows(env)
-        # Persisted from what phase 1 saw, not re-derivable once the rows
-        # (and, after phase 5, the settings columns) are gone.
         self.assertEqual(set(env.state.get_census()), {"Drive", "a"})
         self.assertEqual(env.state.get_settings_snapshot(), env.disk_settings.values)
 
@@ -76,15 +74,12 @@ class TestPhaseFileRows(unittest.TestCase):
         first_settings = env.state.get_settings_snapshot()
         self.assertEqual(set(first_census), {"Drive", "a"})
 
-        # Simulate the crash: the checkpoint for this phase was never
-        # written (nothing in this test writes one), and every row phase 1
-        # touched is already gone, exactly as a resumed process would find.
         self.assertEqual(set(files.rows), set())
         second_result = phase_file_rows(env)
 
         self.assertEqual(env.state.get_census(), first_census)
         self.assertEqual(env.state.get_settings_snapshot(), first_settings)
-        self.assertEqual(second_result.rows_deleted, 0)  # idempotent: nothing left to delete
+        self.assertEqual(second_result.rows_deleted, 0)
         self.assertTrue(second_result.completed)
 
     def test_a_resumed_call_never_recomputes_the_census_or_rereads_settings(self):
@@ -100,7 +95,7 @@ class TestPhaseFileRows(unittest.TestCase):
         with patch.object(
             removal_module, "collect_drive_owned_names", side_effect=AssertionError("must not rescan")
         ):
-            phase_file_rows(env)  # the resumed call
+            phase_file_rows(env)
         self.assertEqual(env.disk_settings.read_calls, 1)
 
     def test_home_attachments_are_never_deleted(self):
@@ -120,9 +115,6 @@ class TestPhaseFileRows(unittest.TestCase):
         )
         env = cleanup_environment(self.path, files=files)
         phase_file_rows(env)
-        # `grandchild`'s climb reads `child`'s row, and `child`'s climb reads
-        # `trash`'s row (neither `child` nor `trash` has a node to short
-        # circuit through), so each must be deleted before its parent.
         order = files.deleted
         self.assertLess(order.index("grandchild"), order.index("child"))
         self.assertLess(order.index("child"), order.index("trash"))
@@ -136,7 +128,6 @@ class TestPhaseFileRows(unittest.TestCase):
         )
         names = collect_drive_owned_names(cleanup_environment(self.path, files=files))
         self.assertEqual(names, ["child", "trash", "Drive"])
-        # Simulate a kill after the deepest row alone was removed.
         files.delete(("child",))
         self.assertEqual(files.rows["trash"].folder, "Drive")
         resumed = collect_drive_owned_names(cleanup_environment(self.path, files=files))
@@ -158,7 +149,6 @@ class TestPhaseSlidesMediaRows(unittest.TestCase):
     def test_a_picture_no_body_names_loses_its_row_and_nothing_else_does(self):
         content = FakeContent(
             slides_media={"pic": "/private/files/pic.png"},
-            # Build names the picture's node after its `File`, so the body holds "pic".
             slide_strings={"pic", "Title text"},
         )
         env, files = self._env(
@@ -258,11 +248,6 @@ class TestPhaseCustomFields(unittest.TestCase):
         self.assertEqual(schema.property_setters, {("File", "is_folder", "hidden")})
 
     def test_a_partial_pre_state_from_an_earlier_interrupted_attempt_completes_cleanly(self):
-        # Finding: an earlier attempt already removed 5 of the 7 custom
-        # fields and 2 of the 3 property setters before it was interrupted.
-        # This call must not treat "this call only removed 2 of 7" as a
-        # partial-removal error; it must verify every named target is gone
-        # by the end of it, regardless of who removed the rest.
         schema = FakeSchema(
             custom_fields={"content_docname", "column_break_tapww"},
             property_setters={("File", "folder", "depends_on")},
@@ -290,8 +275,6 @@ class TestPhaseLegacyDoctypes(unittest.TestCase):
         self.path = Path(self.tmp.name)
 
     def test_drops_the_legacy_doctypes_and_notification_columns_then_requires_activity(self):
-        # A site that never had the optional legacy doctypes (invitations,
-        # the old entity log) only drops the ones it has.
         schema = FakeSchema(
             doctypes={
                 "Drive Permission",
@@ -320,12 +303,6 @@ class TestPhaseLegacyDoctypes(unittest.TestCase):
         self.assertEqual(schema.columns["Drive Notification"], {"activity", "to_user", "read"})
 
     def test_a_partial_pre_state_from_an_earlier_interrupted_attempt_completes_cleanly(self):
-        # Finding: an earlier attempt already dropped 2 of the 3 step-3
-        # doctypes and 4 of the 6 notification columns before it was
-        # interrupted — each `drop_doctypes`/`drop_columns` call is its own
-        # MariaDB-committed DDL, so this is a legitimate partial state, not
-        # corruption. The old all-or-nothing count check would refuse this
-        # resume outright; verifying presence directly must not.
         schema = FakeSchema(
             doctypes={"Drive Token"},
             columns={"Drive Notification": {"activity", "to_user", "read", "from_user", "type"}},
@@ -345,17 +322,15 @@ class TestPhaseLegacyDoctypes(unittest.TestCase):
         env = cleanup_environment(self.path, schema=schema)
         with self.assertRaises(RuntimeError):
             phase_legacy_doctypes(env)
-        # The doctype drop already landed for real; the crash only stopped
-        # this call before the column drop.
         self.assertEqual(schema.doctypes, set())
         self.assertEqual(
             schema.columns["Drive Notification"],
             {"activity", "to_user", "read", *NOTIFICATION_LEGACY_COLUMNS},
         )
 
-        result = phase_legacy_doctypes(env)  # resume
+        result = phase_legacy_doctypes(env)
         self.assertTrue(result.completed)
-        self.assertEqual(result.doctypes_dropped, 0)  # already gone; this call did none of it
+        self.assertEqual(result.doctypes_dropped, 0)
         self.assertEqual(schema.columns["Drive Notification"], {"activity", "to_user", "read"})
 
     def test_a_target_still_present_after_the_column_drop_refuses(self):
@@ -405,7 +380,6 @@ class TestPhaseContentHistory(unittest.TestCase):
         self.assertEqual(content.strip_calls, 0)
 
     def test_a_partial_pre_state_from_an_earlier_interrupted_attempt_completes_cleanly(self):
-        # An earlier attempt already dropped 3 of the 4 step-4 doctypes.
         schema = FakeSchema(doctypes={"Sheet Snapshot"})
         result = phase_content_history(cleanup_environment(self.path, schema=schema))
         self.assertEqual(result.doctypes_dropped, 1)
@@ -453,17 +427,12 @@ class TestPhaseContentFields(unittest.TestCase):
         self.assertEqual(schema.columns["Drive Favourite"], {"user", "node"})
         self.assertEqual(schema.columns["Drive Root"], {"node", "used_bytes"})
         self.assertEqual(schema.columns["Writer Document"], {"content", "ycomments"})
-        # All ten §3.13 fields drop as tabSingles rows, never as DDL; nothing
-        # outside that list, and no `columns["Drive Disk Settings"]` entry at
-        # all, is touched.
         self.assertEqual(schema.singles["Drive Disk Settings"], {"unrelated_field"})
         self.assertNotIn("Drive Disk Settings", schema.columns)
         self.assertEqual(result.columns_dropped, 1 + 5 + 2 + 1 + 1 + 1)
         self.assertEqual(result.single_values_dropped, 10)
 
     def test_a_partial_pre_state_across_columns_and_singles_completes_cleanly(self):
-        # An earlier interrupted attempt already dropped Presentation's
-        # title, two of Sheet's four columns, and 6 of the 10 Single values.
         schema = FakeSchema(
             columns={
                 "Presentation": {"body"},
@@ -510,12 +479,10 @@ class TestPhaseContentFields(unittest.TestCase):
         env = cleanup_environment(self.path, schema=schema)
         with self.assertRaises(RuntimeError):
             phase_content_fields(env)
-        # Every column drop before the crash point already landed for real;
-        # the singles loop never started.
         self.assertEqual(schema.columns["Drive Storage Reservation"], {"reserved_bytes"})
         self.assertEqual(len(schema.singles["Drive Disk Settings"]), 10)
 
-        result = phase_content_fields(env)  # resume
+        result = phase_content_fields(env)
         self.assertTrue(result.completed)
         self.assertEqual(schema.singles["Drive Disk Settings"], set())
 
@@ -540,15 +507,11 @@ class TestPhaseThumbnails(unittest.TestCase):
         self.assertEqual(thumbnails.existing, {"unrelated-home-file"})
 
     def test_reads_the_census_and_settings_from_state_not_a_live_rescan(self):
-        # By step 7, phase 1 has already deleted the File rows and phase 5
-        # has already dropped the settings columns a live read would need.
         thumbnails = FakeThumbnails(existing={"a"})
         env = cleanup_environment(self.path, files=FakeFileTable(), thumbnails=thumbnails)
         seed_snapshot(env, names=("a",))
         result = phase_thumbnails(env)
         self.assertEqual(result.sidecars_deleted, 1)
-        # Not just "it worked despite an empty File table": the live
-        # `DiskSettingsSnapshot` port itself was never even called.
         self.assertEqual(env.disk_settings.read_calls, 0)
 
     def test_no_persisted_census_refuses(self):
@@ -563,8 +526,6 @@ class TestPhaseThumbnails(unittest.TestCase):
             phase_thumbnails(env)
 
     def test_an_s3_site_deletes_no_sidecar_and_records_zero(self):
-        # Cleanup deletes no bucket object (§14.11); the store is still
-        # handed the snapshot so it can tell an S3 site from a local one.
         thumbnails = FakeThumbnails(existing={"a"})
         env = cleanup_environment(self.path, thumbnails=thumbnails)
         seed_snapshot(env, names=("a",), enabled=True, root_folder="team")

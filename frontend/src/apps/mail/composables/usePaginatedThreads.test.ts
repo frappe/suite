@@ -1,12 +1,11 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-import { afterEach, describe, expect, it } from 'vitest'
-import { createApp, defineComponent, nextTick, reactive } from 'vue'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createApp, defineComponent, h, nextTick, reactive } from 'vue'
 
 import { usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
 import type { Thread } from '@/apps/mail/types'
 import { draftInList, forgetDraftInList, showDraftInList } from '@/apps/mail/utils/draftsInList'
 
-// The server's side of the list: each read is out until `answer` brings it in with `rows`.
 const listOnServer = () => {
   const pending: (() => void)[] = []
   const rows: Thread[] = []
@@ -33,7 +32,6 @@ const listOnServer = () => {
   return { query, answer }
 }
 
-// Every promise chained on an answer, through.
 const settle = () => new Promise((resolve) => setTimeout(resolve))
 
 const mountList = (
@@ -75,7 +73,6 @@ describe('usePaginatedThreads reads the list again', () => {
     list.refresh()
     expect(server.query.reads).toBe(1)
 
-    // Mail changed elsewhere while the first read was out, twice over.
     list.refresh()
     list.refresh()
     expect(server.query.reads).toBe(1)
@@ -95,7 +92,6 @@ describe('usePaginatedThreads reads the list again', () => {
     let settled = false
     void list.refresh().then(() => (settled = true))
 
-    // The read under way went out before this refresh was asked: it doesn't answer it.
     await server.answer()
     await settle()
     expect(settled).toBe(false)
@@ -137,7 +133,6 @@ describe('usePaginatedThreads at the end of what is loaded', () => {
       })
     }
     const opened: string[] = []
-    // The last loaded thread is open, so the next window is already on its way
     const { list, unmount } = mountList(server, {
       open: 't2',
       onEdgeThread: (id) => opened.push(id),
@@ -151,5 +146,70 @@ describe('usePaginatedThreads at the end of what is loaded', () => {
 
     expect(opened).toEqual(['t3'])
     unmount()
+  })
+})
+
+describe('usePaginatedThreads with a list shorter than its view', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('asks for the window after the one that just landed, while the end of the list is still in view', async () => {
+    let inView!: (entries: Partial<IntersectionObserverEntry>[]) => void
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: typeof inView) {
+          inView = callback
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const server = listOnServer()
+    const thread = (id: string) => fromPartial<Thread>({ thread_id: id, messages: [] })
+    server.query.rows = [thread('t1')]
+    server.query.hasNext = true
+    let windows = 0
+    let land!: () => void
+    server.query.fetchNext = () => {
+      windows += 1
+      server.query.isFetching = true
+      return new Promise<void>((resolve) => {
+        land = () => {
+          server.query.rows = [...server.query.rows, thread(`w${windows}`)]
+          server.query.isFetching = false
+          list.topUpIfShort()
+          resolve()
+        }
+      })
+    }
+    let list!: ReturnType<typeof usePaginatedThreads>
+    const app = createApp(
+      defineComponent({
+        setup() {
+          list = usePaginatedThreads({
+            query: () => fromPartial(server.query),
+            rows: () => server.query.rows,
+            openThreadID: () => undefined,
+            onEdgeThread: () => {},
+          })
+          return () => h('div', { ref: 'mailList' }, [h('div', { ref: 'loadMoreSentinel' })])
+        },
+      }),
+    )
+    const host = document.createElement('div')
+    document.body.append(host)
+    app.mount(host)
+    await nextTick()
+    const box = fromPartial<DOMRect>({ top: 0, bottom: 100 })
+    host.querySelectorAll('div').forEach((el) => (el.getBoundingClientRect = () => box))
+
+    inView([{ isIntersecting: true }])
+    expect(windows).toBe(1)
+    land()
+    await settle()
+
+    expect(windows).toBe(2)
+    app.unmount()
+    host.remove()
   })
 })

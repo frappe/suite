@@ -106,9 +106,6 @@ def _resolve_public(url: str) -> tuple[str, str, int, str, str]:
     if not host:
         raise frappe.ValidationError("Invalid URL")
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    # Resolve every A/AAAA record and reject if ANY is non-public — a rebinding
-    # nameserver can rotate which record it hands out, so one bad answer taints
-    # the name. We then connect to the first (validated) IP directly.
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except socket.gaierror:

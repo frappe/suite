@@ -2,11 +2,6 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 
 import { adminApi, createDocument, purge, roots, runTag, uploadFile } from "../../helpers/drive";
 
-/**
- * Ticket 010: the shell draws a rail and one box. A page may draw its own
- * sidebar, which keeps one width. An area switch never moves the rail.
- */
-
 async function box(locator: Locator) {
 	await expect(locator).toBeVisible();
 	const found = await locator.boundingBox();
@@ -15,7 +10,6 @@ async function box(locator: Locator) {
 }
 
 const rail = (page: Page) => page.getByRole("navigation", { name: "Areas" });
-// The Areas list sits inside the rail's padding, so edges are measured on the rail itself.
 const railFrame = (page: Page) => page.locator(".suite-rail");
 const sidebar = (page: Page) => page.locator("[data-area-sidebar]");
 const contentPane = (page: Page) => page.locator("[data-shell-content-pane]");
@@ -26,7 +20,6 @@ test("Home draws no sidebar, and an area switch keeps the rail in place", async 
 	await expect(sidebar(page)).toHaveCount(0);
 	const homeRail = await box(railFrame(page));
 	const homeContent = await box(contentPane(page));
-	// The content box starts at the rail's edge and takes the rest of the width.
 	expect(homeContent.x).toBeLessThanOrEqual(homeRail.x + homeRail.width + 1);
 
 	await rail(page).getByRole("link", { name: "Drive" }).click();
@@ -43,7 +36,6 @@ test("the area sidebar is a named landmark beside the page header", async ({ pag
 	await page.goto("/drive");
 	const landmark = page.getByRole("complementary", { name: "Drive" });
 	await expect(landmark.getByRole("group", { name: "Locations" })).toBeVisible();
-	// The sidebar sits beside the header, not under it.
 	const sidebarBox = await box(landmark);
 	const paneBox = await box(contentPane(page));
 	expect(sidebarBox.y).toBeLessThanOrEqual(paneBox.y);

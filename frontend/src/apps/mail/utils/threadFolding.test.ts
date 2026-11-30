@@ -11,7 +11,6 @@ import {
   stillFolded,
 } from './threadFolding'
 
-// Every mail arrives seen, and so collapsed, the way a reloaded thread hands them over.
 const mail = (name: string, overrides: Partial<Mail> = {}) =>
   fromPartial<Mail>({ name, draft: 0, seen: 1, collapsed: true, ...overrides })
 

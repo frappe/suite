@@ -1,17 +1,9 @@
-/**
- * Sheets' local recovery copy: the workbook kept on this device when unsaved
- * work cannot reach the server. It includes a cell edit still in progress. It
- * is never replayed automatically. The person takes it out as an Excel file.
- * It is removed once downloaded, or once the spreadsheet saves again with edit
- * access, because it is then stale.
- */
 import { toXlsxCell } from '@/apps/sheets/engine/xlsx-io.js'
 import { cellId, colLabel, parseCellId } from '@/apps/sheets/utils/cells.js'
 import { unpackSheet } from '@/apps/sheets/utils/sheet-codec.js'
 
 export interface RecoveryCopy {
   savedAt: string
-  /** The workbook JSON, in the shape `sheets_data` stores. */
   workbook: string
 }
 
@@ -46,10 +38,6 @@ export function clearRecovery(node: string): void {
   localStorage.removeItem(key(node))
 }
 
-/**
- * The copy as an `.xlsx` file, named after the spreadsheet title. It keeps
- * every sheet, value and formula. Formatting is not kept.
- */
 export async function recoveryFile(copy: RecoveryCopy, title: string): Promise<File> {
   const { utils, write } = await import('xlsx')
   const book = utils.book_new()
@@ -65,7 +53,6 @@ export async function recoveryFile(copy: RecoveryCopy, title: string): Promise<F
   })
 }
 
-/** Save the spreadsheet's recovery copy through the browser, then remove it. False when none is kept. */
 export async function downloadRecovery(node: string, title: string): Promise<boolean> {
   const copy = readRecovery(node)
   if (!copy) return false
@@ -81,7 +68,6 @@ export async function downloadRecovery(node: string, title: string): Promise<boo
 }
 
 async function sheetsOf(workbook: string): Promise<Record<string, Cells>> {
-  // Let decoding errors reach the caller so downloadRecovery keeps the local copy.
   const saved: unknown = JSON.parse(workbook)
   if (!isRecoveryRecord(saved)) throw new Error('Recovery workbook must be an object')
   if (typeof saved.engine === 'string') return engineSheets(saved.engine, saved.draft)
@@ -98,7 +84,6 @@ async function sheetsOf(workbook: string): Promise<Record<string, Cells>> {
   return sheets
 }
 
-/** One sheet's cells as a SheetJS worksheet. A formula has no cached value: the opening app computes it. */
 function worksheet(cells: Cells) {
   const sheet: Record<string, unknown> = {}
   let lastRow = -1
@@ -115,7 +100,6 @@ function worksheet(cells: Cells) {
   return sheet
 }
 
-/** Excel limits a sheet name to 31 characters, bans `[]:*?/\` and duplicates. */
 function sheetName(name: string, used: Set<string>): string {
   const base =
     name
@@ -131,7 +115,6 @@ function sheetName(name: string, used: Set<string>): string {
   return candidate
 }
 
-/** The cells of a copy kept as engine bytes, with the cell edit that was still being typed. */
 async function engineSheets(engine: string, draft: unknown): Promise<Record<string, Cells>> {
   const [{ default: init }, { createWorkbook }, { base64ToBytes }] = await Promise.all([
     import('@ironcalc/wasm'),
@@ -144,7 +127,6 @@ async function engineSheets(engine: string, draft: unknown): Promise<Record<stri
   for (const name of book.getSheets()) {
     const cells: Cells = {}
     const used = book.usedCells(name)
-    // `usedCells` answers flat 1-based (row, col) pairs.
     for (let i = 0; i < used.length; i += 2) {
       const row = used[i]!
       const col = used[i + 1]!

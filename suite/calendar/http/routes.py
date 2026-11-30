@@ -177,8 +177,6 @@ class CalendarDelete(TypedDict):
 
 
 class EventCreate(EventFields):
-    # The existing method accepts case-insensitive wire values before parsing,
-    # so the contract widens these fields on purpose.
     status: str = "Confirmed"  # type: ignore[assignment]
     privacy: str | None = None  # type: ignore[assignment]
     free_busy_status: str | None = None  # type: ignore[assignment]

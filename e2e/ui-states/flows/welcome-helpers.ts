@@ -3,22 +3,10 @@ import type { Credentials } from "../../shared/auth";
 import type { BaseScene } from "../scene";
 import { benchPython, siteOf } from "./setup-helpers";
 
-/**
- * People added to the demo site after setup, for the welcome and for an empty
- * Home. Administrator creates each one with the bench's Python, the way an
- * Admin's direct creation leaves them, and the scene removes them with their
- * Drive when it closes.
- */
-
 export interface NewPerson {
 	firstName: string;
 	lastName: string;
-	/**
-	 * The password is temporary: the server reports `must_change_password`,
-	 * as after an Admin's Replace temporary password.
-	 */
 	temporary?: boolean;
-	/** Still owes the welcome (`suite_needs_welcome`), as everyone added after setup does. */
 	welcome?: boolean;
 }
 
@@ -72,7 +60,6 @@ def run(data):
     return True
 `;
 
-/** Creates a person on the demo site and removes them, with their Drive, when the scene closes. */
 export function addPerson(scene: BaseScene, person: NewPerson): Credentials {
 	const site = siteOf(DEMO_URL);
 	const slug = scene.name(`${person.firstName}.${person.lastName}`).toLowerCase().replace(/[^a-z0-9.]+/g, ".");
@@ -89,14 +76,12 @@ export function addPerson(scene: BaseScene, person: NewPerson): Credentials {
 	return { email, password: PASSWORD };
 }
 
-/** Signs the scene's page in as `user`, replacing whoever it was signed in as. */
 export async function signInAs(scene: BaseScene, user: Credentials): Promise<void> {
 	await scene.api.post("/api/method/logout");
 	const response = await scene.api.post("/api/method/login", { form: { usr: user.email, pwd: user.password } });
 	if (!response.ok()) throw new Error(`Login failed for ${user.email} with status ${response.status()}`);
 }
 
-/** Signs the scene's page out, for the pages a guest sees. */
 export async function signOut(scene: BaseScene): Promise<void> {
 	await scene.api.post("/api/method/logout");
 }

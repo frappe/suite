@@ -5,14 +5,6 @@ import { DEMO_URL, identityOf, mailboxOf, personalAccount } from "../demo";
 import { fixture } from "../content";
 import type { BaseScene } from "../scene";
 
-/**
- * Test mail for the Mail flow, delivered straight into a demo person's
- * Stalwart account over JMAP, the way `suite/composition/demo/mail.py`
- * imports the seed. Every message carries a Message-ID that starts with
- * `ui-states-mail-`, so a path removes what it delivered, and `enter` removes
- * what an interrupted path left behind.
- */
-
 const MAIL = "urn:ietf:params:jmap:mail";
 const API = "**/api/method/suite.mail.api";
 export const THREADS_URL = `${API}.mail.get_threads`;
@@ -38,7 +30,6 @@ function stalwartConfig(): StalwartConfig {
 	return config.mail;
 }
 
-/** One person's mail over JMAP, signed in through the Stalwart admin's master login. */
 export class Mailbox {
 	private constructor(
 		private readonly url: string,
@@ -80,7 +71,6 @@ export class Mailbox {
 		return inbox.id;
 	}
 
-	/** Imports raw messages into the Inbox, received now, and returns their ids. */
 	async deliver(messages: { raw: string; keywords?: string[] }[]): Promise<string[]> {
 		const inbox = await this.inbox();
 		const emails: Record<string, unknown> = {};
@@ -100,12 +90,6 @@ export class Mailbox {
 		return Object.values(created ?? {}).map((email) => email.id);
 	}
 
-	/**
-	 * Removes every message this flow delivered, from every folder. Stalwart's
-	 * header filter does not match part of a Message-ID, so this reads the
-	 * Message-ID of every message the account holds; a demo account holds a few
-	 * hundred at most.
-	 */
 	async removeDelivered(): Promise<void> {
 		const { ids } = await this.call<{ ids: string[] }>("Email/query", { limit: 5000 });
 		if (!ids.length) return;
@@ -122,10 +106,8 @@ export interface Letter {
 	from: string;
 	subject: string;
 	html: string;
-	/** Unique per path and message, after MESSAGE_ID_PREFIX. */
 	id: string;
 	attachments?: { filename: string; type: string; content: Buffer }[];
-	/** A text/calendar invitation, sent as `invite.ics` like the seed's. */
 	calendar?: string;
 }
 
@@ -133,7 +115,6 @@ function base64Lines(content: Buffer): string {
 	return content.toString("base64").replace(/.{76}/g, "$&\r\n");
 }
 
-/** A multipart message to Maya: text and HTML alternatives, then any attachments. */
 export function compose(letter: Letter): string {
 	const mixed = `mixed-${letter.id}`;
 	const alternative = `alt-${letter.id}`;
@@ -168,7 +149,6 @@ function icsDate(date: Date): string {
 	return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
-/** An invitation from Theo to Maya, next week, for an event no calendar holds yet. */
 export function invitation(uid: string, start: Date): string {
 	const theo = identityOf("theo");
 	const maya = identityOf("maya");
@@ -193,7 +173,6 @@ export function invitation(uid: string, start: Date): string {
 	].join("\r\n");
 }
 
-/** The three letters every Mail path starts with, newest last so the first one heads the list. */
 export function testLetters(stamp: string): { raw: string; keywords?: string[] }[] {
 	const start = new Date(Date.now() + 6 * 24 * 3600 * 1000);
 	start.setUTCHours(9, 30, 0, 0);
@@ -231,10 +210,6 @@ export function testLetters(stamp: string): { raw: string; keywords?: string[] }
 	];
 }
 
-/**
- * Puts the three test letters in Maya's Inbox for this path, after removing
- * any an interrupted path left, and removes them when the scene closes.
- */
 export async function deliverTestMail(scene: BaseScene): Promise<void> {
 	const maya = await Mailbox.open(identityOf("maya").email);
 	await maya.removeDelivered();
@@ -242,11 +217,9 @@ export async function deliverTestMail(scene: BaseScene): Promise<void> {
 	await maya.deliver(testLetters(Date.now().toString(36)));
 }
 
-/** The reader's own folder the folder states make, and remove when the path closes. */
 export const FOLDER_NAME = "Beta feedback";
 const METHOD = "suite.mail.api";
 
-/** Creates FOLDER_NAME through Mail's own API, after removing one left behind. */
 export async function createFolder(scene: BaseScene): Promise<void> {
 	await removeFolder(scene);
 	scene.defer(() => removeFolder(scene));
@@ -258,7 +231,6 @@ export async function createFolder(scene: BaseScene): Promise<void> {
 	});
 }
 
-/** Deletes every folder called FOLDER_NAME through Mail's own API. */
 export async function removeFolder(scene: BaseScene): Promise<void> {
 	const account = await personalAccount(scene.api);
 	const folders = await callMethod<{ id: string; _name: string }[]>(scene.api, `${METHOD}.mail.get_mailboxes`, { account });

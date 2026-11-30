@@ -41,9 +41,6 @@ class TestCleanupIsRegisteredOnce(unittest.TestCase):
     def test_patches_txt_names_the_package_once_and_no_submodule(self):
         lines = patch_lines()
         self.assertEqual(lines.count(PATCH_NAME), 1)
-        # No hand-added "suite.drive.patches.cleanup.removal" line either.
-        # Matched as a dotted segment, not a bare substring: `suite.slides...
-        # cleanup_unused_thumbnail_files` is an unrelated patch.
         self.assertEqual([line for line in lines if line.startswith(f"{PATCH_NAME}.")], [])
 
     def test_it_runs_after_build_and_draw_adoption_after_model_sync(self):
@@ -69,7 +66,6 @@ class TestCleanupIsRegisteredOnce(unittest.TestCase):
             for path in source_modules()
             if hasattr(importlib.import_module(f"{cleanup.__name__}.{path.stem}"), "execute")
         ]
-        # `__init__` re-exports it, which is what `patches.txt` imports.
         self.assertEqual(defining, ["__init__", "patch"])
 
     def test_execute_runs_the_site_environment_through_run_cleanup(self):
@@ -114,8 +110,6 @@ class TestCleanupIsOnlyAPatch(unittest.TestCase):
                 self.assertNotIn("scheduler_events", source)
 
     def test_nothing_runs_at_import_time(self):
-        # A module-level call would fire on any import of this package,
-        # including one from a test that only meant to import a sibling.
         allowed = (
             ast.Import,
             ast.ImportFrom,
@@ -128,15 +122,12 @@ class TestCleanupIsOnlyAPatch(unittest.TestCase):
             for node in ast.parse(path.read_text()).body:
                 with self.subTest(module=path.name, line=node.lineno):
                     if isinstance(node, ast.Expr):
-                        # a docstring, and nothing else
                         self.assertIsInstance(node.value, ast.Constant)
                         self.assertIsInstance(node.value.value, str)
                     else:
                         self.assertIsInstance(node, allowed)
 
     def test_for_site_wires_frappe_only_inside_the_method_body(self):
-        # Importing this package for its exception classes or dataclasses
-        # must never require a running site underneath.
         source = inspect.getsource(cleanup.CleanupEnvironment.for_site)
         self.assertIn("from suite.drive.patches.cleanup.ports import", source)
 
@@ -152,8 +143,6 @@ class TestCleanupSurfaceMatchesTheSpec(unittest.TestCase):
         self.assertNotIn("legacy_callers", source)
 
     def test_phases_is_the_14_10_order_with_no_bucket_delete(self):
-        # Step 8, the legacy bucket objects, has no phase: Cleanup deletes
-        # no bucket object, so the backup restore stays a complete rollback.
         names = [name for name, _phase in cleanup.PHASES]
         self.assertEqual(
             names,

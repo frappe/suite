@@ -118,7 +118,6 @@ class TestCompaction(UnitTestCase):
         self.assertTrue(same_content(chained.state, direct.state, PART_MAP))
 
     def test_rows_out_of_order_still_compact_into_the_typed_text(self):
-        # pycrdt leaves part of this shuffled history out of its first result
         typed, rows = typing(seed=0)
         random.Random(0).shuffle(rows)
 
@@ -192,7 +191,6 @@ class TestCompaction(UnitTestCase):
         self.assertEqual(text_of(compacted.state), typed)
 
     def test_a_row_that_splits_an_emoji_leaves_the_log_uncompacted(self):
-        # "a😀b": the text node is clock 0, "a" clock 1, the emoji clocks 2 and 3, "b" clock 4
         doc = pycrdt.Doc(client_id=1)
         fragment = doc.get("default", type=pycrdt.XmlFragment)
         text = fragment.children.append(pycrdt.XmlText())
@@ -237,7 +235,6 @@ class TestCompaction(UnitTestCase):
         self.assertEqual(failed.exception.reason, "malformed_row")
 
     def test_a_result_any_check_disagrees_with_is_refused(self):
-        # Each check, made to disagree once, must refuse rather than install
         _typed, rows = typing(seed=3)
 
         real_fingerprint = compaction.fingerprint

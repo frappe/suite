@@ -609,7 +609,6 @@ describe('collab room', () => {
       }
 
       const answer = await push(body, options)
-      // The page goes before it reads the answer
       await answerRead
       return answer
     }

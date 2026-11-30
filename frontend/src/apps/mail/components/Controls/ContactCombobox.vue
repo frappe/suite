@@ -33,13 +33,6 @@ import { api, useQuery } from '@/api'
 import ContactOption from '@/apps/mail/components/Controls/ContactOption.vue'
 import { userStore } from '@/apps/mail/stores/user'
 
-// Self-contained contact-autocomplete combobox: searches contacts as you type (Avatar + name over email)
-// and offers a "use what you typed" create row for a value that isn't a contact.
-//
-// `account` is whose address book to look in. It defaults to the mail account in view, which is
-// what every caller inside mail wants; a caller from another app — the calendar's search filters,
-// say — passes its own, since the two apps number their accounts separately. The mail store is
-// only reached for when the default is the one in use: outside mail there may be none to reach.
 const props = defineProps<{ label: string; account?: string }>()
 const model = defineModel<string>()
 
@@ -66,15 +59,10 @@ function search(text: string) {
   if (!text) showSuggestions.value = false
 }
 
-// Suggestions only exist for a typed query — with an empty input the popover
-// would show stale results from the previous query (or a bare "No results"
-// panel), so block reka's focus/arrow-key opens too, not just hide options.
 watch(showSuggestions, (open) => {
   if (open && !searchText.value) showSuggestions.value = false
 })
 
-// Contact matches plus a "create" entry (like compose's RecipientInput) so a typed value that isn't a
-// contact can still be applied.
 const options = computed(() => {
   if (!searchText.value) return []
   return [

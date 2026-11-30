@@ -1,13 +1,3 @@
-/*
-  Drive's file-type icons as `file-icon-<type>` classes, used like a
-  `lucide-*` class: the caller sets the size with `size-*` and the colour with
-  `text-*`. Each SVG in `file-icons/` is drawn in the duotone frame's rules
-  (see `platform/duotone-icon`) with its tones baked in as opacities, so the
-  mask carries the 10% tint and the 50% accent in the one colour.
-
-  `:where()` keeps these rules at zero specificity, so a utility on the same
-  element, such as `size-4.5` or `hidden`, always wins.
-*/
 :where(
   .file-icon-folder,
   .file-icon-doc,

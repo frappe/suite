@@ -4,8 +4,6 @@ import { createSelection } from '../selection.js'
 import type { Hit, HitTester } from './hit-test.js'
 import { createMouse, type MouseGeometry, type MouseHost, type MouseOptions } from './mouse.js'
 
-// The hit tester is scripted per test (`next`), so these tests are about what
-// each press does, not the pixel maths (hit-test.test.ts covers that).
 function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
   document.body.innerHTML = ''
   const canvas = document.createElement('canvas')
@@ -240,7 +238,7 @@ describe('fill handle', () => {
     h.hit({ kind: 'fillHandle' })
     h.down({ clientX: 0, clientY: 0 })
     h.over(4, 0)
-    h.move({ clientX: 2, clientY: 2 }) // jitter: ignored
+    h.move({ clientX: 2, clientY: 2 })
     expect(h.sel.range().r1).toBe(0)
     h.move({ clientX: 0, clientY: 40 })
     h.up()
@@ -350,7 +348,6 @@ describe('wheel', () => {
   })
 
   it('leaves Ctrl+wheel and trackpad pinch to the browser, which zooms the page', () => {
-    // A pinch arrives as a wheel event with ctrlKey set.
     const h = setup()
     const e = new WheelEvent('wheel', { deltaY: 100, ctrlKey: true, cancelable: true })
     h.canvas.dispatchEvent(e)

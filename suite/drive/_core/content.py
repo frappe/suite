@@ -56,41 +56,23 @@ from suite.drive._core.errors import (
 from suite.drive._core.principals import Principals
 from suite.drive._core.roles import EDIT, READ, UPLOAD
 
-# §6.8 and §10.6: one Read check on the document, then signed blob URLs that
-# live 15 minutes. The page re-requests at two thirds of the TTL.
 MEDIA_TTL_SECONDS = 15 * 60
 MEDIA_REFRESH_SECONDS = MEDIA_TTL_SECONDS * 2 // 3
 
-# §10.6: a media node younger than this is never swept, so an upload that is
-# still being placed into a body survives the next daily pass.
 UNUSED_MEDIA_GRACE_DAYS = 7
 MEDIA_SWEEP_BATCH = 200
-# One daily pass keeps reading batches until it reaches the newest changed
-# document. Without the loop a site that changes more than one batch a day
-# never catches up and its unused media is never found. The bound stops one
-# pass from running for ever.
 MEDIA_SWEEP_BATCHES = 50
 MEDIA_SWEEP_CURSOR_KEY = "drive:media-sweep-cursor"
 
 REGISTRY_CACHE_ATTR = "drive_content_registry"
 
-# §10.2 forbids three shapes on a content doctype. The title and the trash
-# state live on the node with no mirror in either direction, and sharing has
-# one home.
 FORBIDDEN_FIELD_NAMES = frozenset({"title", "trashed", "trashed_at", "trashed_on", "trashed_by"})
 FORBIDDEN_FIELD_PREFIXES = ("share_", "shared_")
 
-# The node column a `DriveContent` controller uses unless it names another one.
 DEFAULT_NODE_FIELD = "node"
 
-# The `?type=` values (§11.2) a content type may declare for its documents.
-# The listing's other types are kinds and mimes, which `nodes` owns.
 DOCUMENT_LISTING_TYPES = ("document", "spreadsheet", "presentation")
 
-# What every content workflow reads about the document node it acts on.
-# `parent_node` is here for `nodes._validate_stored_position`, which walks the
-# stored `parent_node` link upwards: a row read without it looks like a node
-# with no parent, which the validator has to refuse as an invalid tree position.
 DOCUMENT_NODE_FIELDS = (
     "name",
     "parent_node",
@@ -103,9 +85,6 @@ DOCUMENT_NODE_FIELDS = (
     "content_docname",
 )
 MEDIA_ROW_FIELDS = ("name", "title", "kind", "blob", "size", "mime", "creation", "content_modified")
-# What `adopt_media` reads about a media node it is asked to bring across.
-# `parent_node`, `root`, and `path` are what `access.chain_ids` walks, so the
-# READ check below costs one read and no extra tree query.
 MEDIA_SOURCE_FIELDS = (
     "name",
     "parent_node",
@@ -142,17 +121,13 @@ class ContentTypeSpec:
     breaks Drive.
     """
 
-    # identity. Set once, never changes.
     doctype: str
     mime: str
     node_field: str
     default_export: str | None = None
     export_formats: tuple[str, ...] = ()
-    # The `?type=` value that lists these documents, one of
-    # `DOCUMENT_LISTING_TYPES`. Without one, only an unfiltered listing shows them.
     listing_type: str | None = None
 
-    # factories. Drive creates the node first, then calls these.
     create_empty: Callable[[str], str] = None
     """(node) -> docname. Insert an empty document bound to `node`."""
     duplicate: Callable[[str, str], str] = None
@@ -160,8 +135,6 @@ class ContentTypeSpec:
     import_from_file: Callable[[str, str], str] | None = None
     """(file_node, node) -> docname. An xlsx becoming a sheet."""
 
-    # bytes. Both are invoked through `call_app_stream`, which guards the call
-    # and the returned stream.
     export: Callable[[str, str], tuple[IO[bytes], str]] | None = None
     """(docname, format) -> (stream, mime). Streamed, never stored."""
     version_bytes: Callable[[str], tuple[IO[bytes], str]] | None = None
@@ -170,47 +143,20 @@ class ContentTypeSpec:
     """(docname, stream) -> None. Drive already took a version of the current
     state, so this call is not destructive."""
 
-    # preview. True when the app calls push_preview; Drive never renders a
-    # document and documents get no gap sweep.
     pushes_preview: bool = False
 
-    # cleanup. (docname) -> None: delete the document and its app-owned rows.
     on_purge: Callable[[str], None] | None = None
 
     satellites: tuple[Satellite, ...] = ()
 
-    # media sweep. (docname) -> the node ids the body still names. Only the
-    # app can read its own body, so only the app can answer.
     used_nodes: Callable[[str], set[str]] | None = None
 
-    # cleanup-pending columns. The names §10.2 forbids that this doctype still
-    # owns because §14.7 read them at Build and §14.10 drops them at Cleanup,
-    # one release later. Naming one here exempts it from the forbidden-field
-    # check and freezes it: `refuse_legacy_field_write` refuses every write, so
-    # "no mirror in either direction" holds while the value Build left stays
-    # readable for the §14.11 post-Build rollback. `_validate_legacy_fields`
-    # refuses a name the doctype no longer owns, so the exemption cannot
-    # outlive the column it names.
     legacy_fields: tuple[str, ...] = ()
 
-    # media remap. (docname, {old_node: new_node}) -> None. §8.9 copies a
-    # document by calling `duplicate`, then copying the child media nodes,
-    # then rewriting the app's own references to the new node ids. Only the
-    # app can do that third step, so it is declared here. An app that does
-    # not declare it gets no media copied, because copied media nothing
-    # names would only charge the destination root and be swept in seven
-    # days.
     remap_media: Callable[[str, dict[str, str]], None] | None = None
 
-    # comments. (node) -> None, after a comment write on the node commits.
-    # Lets the app tell the document's open tabs to read the threads again.
-    # It runs outside the write, so a failure is logged and never undoes it.
     threads_changed: Callable[[str], None] | None = None
 
-    # access. (node) -> None, after a grant write on the node or a folder
-    # above it commits. Lets the app make the document's open tabs check
-    # their access again, so a tab that lost it hears no more changes. It
-    # runs outside the write, so a failure is logged and never undoes it.
     access_changed: Callable[[str], None] | None = None
 
 
@@ -264,7 +210,6 @@ def call_app_after_commit(callback: Callable[[str], None], node: str, what: str)
         try:
             call_app(callback, node)
         except Exception:
-            # A file log: an Error Log row written after the request's commit would never be committed
             frappe.logger("suite.drive").exception("Drive: could not announce the %s of %s", what, node)
 
     frappe.db.after_commit.add(send)
@@ -313,8 +258,6 @@ class GuardedStream:
             return self.stream.close()
 
     def __iter__(self):
-        # Delegate rather than re-implement: a file object iterates by line and
-        # a raw stream by chunk, and the wrapper must not change which.
         iterator = iter(self.stream)
         while True:
             with app_callback():
@@ -445,9 +388,6 @@ def _validate_shape(spec: ContentTypeSpec) -> None:
     for field in ("doctype", "mime", "node_field"):
         if not isinstance(getattr(spec, field), str) or not getattr(spec, field):
             raise DriveConflict(_("The Drive content registry is invalid"))
-    # `doctype` and `node_field` are interpolated into the list predicate as
-    # SQL identifiers, so they are checked here, on every registry build, not
-    # only at migrate time.
     _validate_identifier(spec.doctype)
     _validate_identifier(spec.node_field)
     for name in REQUIRED_CALLBACKS:
@@ -474,8 +414,6 @@ def _validate_shape(spec: ContentTypeSpec) -> None:
     ):
         raise DriveConflict(_("The Drive content legacy fields are invalid"))
     for name in spec.legacy_fields:
-        # The exemption only reaches a field §10.2 already forbids. It is not a
-        # way to keep an arbitrary column out of a later check.
         if name not in FORBIDDEN_FIELD_NAMES and not name.startswith(FORBIDDEN_FIELD_PREFIXES):
             raise DriveConflict(
                 _("The Drive content legacy field {0} is not a field Drive owns").format(name)
@@ -517,18 +455,11 @@ def _validate_node_field(meta, spec: ContentTypeSpec) -> None:
 
 
 def _validate_mixin(doctype: str, spec: ContentTypeSpec) -> None:
-    # `frappe.model.base_document.get_controller`, not a `Meta` method: `Meta`
-    # has none, so reading it through the meta made every declaration fail.
     controller = get_controller(doctype)
     if not issubclass(controller, DriveContent):
         raise DriveConflict(
             _("The Drive content doctype {0} does not use the DriveContent mixin").format(doctype)
         )
-    # The mixin reads the node column from the controller and the list
-    # predicate reads it from the declaration, because the mixin has to work
-    # before the doctype is registered. Two names that disagree would put the
-    # row check and the list filter on different columns, so activation
-    # refuses it.
     if getattr(controller, "drive_node_field", DEFAULT_NODE_FIELD) != spec.node_field:
         raise DriveConflict(
             _("The Drive content doctype {0} and its declaration name different node fields").format(doctype)
@@ -554,11 +485,6 @@ def _validate_forbidden_fields(meta, spec: ContentTypeSpec) -> None:
     for field in meta.fields:
         name = field.fieldname or ""
         if name in spec.legacy_fields:
-            # Declared, frozen, and dropped at Cleanup. §10.2's rule is "no
-            # mirror in either direction". The column survives until §14.10
-            # drops it, so what holds the rule meanwhile is the freeze:
-            # `refuse_legacy_field_write` refuses every write, in either
-            # direction, so the value cannot diverge from what Build left.
             continue
         if name in FORBIDDEN_FIELD_NAMES or name.startswith(FORBIDDEN_FIELD_PREFIXES):
             raise DriveConflict(
@@ -585,11 +511,6 @@ def _validate_legacy_fields(meta, spec: ContentTypeSpec) -> None:
 
 def _validate_satellite(satellite: Satellite, content_doctype: str) -> None:
     if satellite.link_field == "parent":
-        # A child table names its parent through the framework's own columns,
-        # which carry no fieldname of their own on the child doctype. Frappe
-        # answers a child row's permission through its parent doctype, so the
-        # declaration is only sound when this table is a Table field on the
-        # content doctype itself.
         meta = _meta_or_refuse(satellite.doctype)
         if not meta.istable:
             raise DriveConflict(_("The Drive satellite {0} is not a child table").format(satellite.doctype))
@@ -747,12 +668,6 @@ def refuse_node_change(doc) -> None:
     if stored and stored != doc.get(field):
         raise DriveConflict(_("A Drive content document identity cannot change"))
     if not stored and doc.get(field) and not governs(doc.doctype):
-        # A legacy row acquiring a node during the expand phase, which is the
-        # one window where a stored row can have no node. `require_node` only
-        # runs before an insert, so the same link rules are applied here: a
-        # node that is not a document node, or one that already names another
-        # document, is refused rather than silently accepted. A registered
-        # doctype cannot reach this, because no row of it exists without a node.
         require_node(doc)
 
 
@@ -783,8 +698,6 @@ def refuse_legacy_field_write(doc) -> None:
         return
     stored = frappe.db.get_value(doc.doctype, doc.name, spec.legacy_fields, as_dict=True) or {}
     for field in spec.legacy_fields:
-        # An empty string and NULL are the same absence here, so a reload that
-        # normalises one into the other is not read as a write.
         if (doc.get(field) or None) != (stored.get(field) or None):
             raise DriveConflict(_("A Drive content document cannot change {0}; Drive owns it").format(field))
 
@@ -1014,8 +927,6 @@ def copy_document_media(
     The caller has already admitted the bytes and holds the destination's
     locks. It calls this before the app's `remap_media`.
     """
-    # Imported here, not at the top: `previews` pulls in PIL, and importing
-    # `suite.drive` for byte accounting alone must not load it.
     from suite.drive._core.nodes import _insert_node
     from suite.drive._core.previews import copy_preview
 
@@ -1037,8 +948,6 @@ def copy_document_media(
             content_modified=row.content_modified,
         )
         add_creator_grant(copied, target_document, principals, via_link=destination_link)
-        # §8.9: a preview row is copied against the same blob, so the copy
-        # looks right at once instead of waiting for the daily gap sweep.
         copy_preview(row.name, copied.name)
         by_blob[row.blob] = copied.name
         remapped[row.name] = copied.name
@@ -1092,11 +1001,6 @@ def adopt_media(principals: Principals, document_node: str, media_nodes: Iterabl
     from suite.drive._core.previews import copy_preview
     from suite.drive._core.quota import admit
 
-    # The gate runs even for a paste that names no media. Returning early
-    # before it would leave the caller's endpoint with no check of its own, and
-    # answer a stranger where a refusal belongs. §8.8's trash rule is part of
-    # the gate for the same reason: a bin opens read-only, and a paste of
-    # nothing is still a paste.
     gate = _document_node(document_node)
     require(gate, UPLOAD, principals)
     _refuse_trashed_write(gate, UPLOAD)
@@ -1123,15 +1027,7 @@ def adopt_media(principals: Principals, document_node: str, media_nodes: Iterabl
             try:
                 require(source, READ, principals)
             except DriveNotFound, DriveForbidden, DriveLocked, DriveLinkExpired:
-                # Every "you cannot read this" answer skips the id. `require`
-                # raises `DriveLocked` and `DriveLinkExpired` before it decides
-                # the role, so catching `DriveNotFound` alone let one expired
-                # link in the chain refuse a whole paste.
                 continue
-            # After the read check, never before it. A caller with no grant must
-            # not learn from the refusal that the id names a folder rather than
-            # nothing at all (§5.4). Only a node the caller can already see is
-            # answered as a caller error.
             if source.state != "Active":
                 continue
             _validate_adoptable_media(source)

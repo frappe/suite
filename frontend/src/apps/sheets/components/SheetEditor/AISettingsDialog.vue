@@ -1,7 +1,6 @@
 <template>
   <Dialog v-model:open="show" title="AI Assist" size="md">
     <template #default>
-      <!-- Inline error banner (permission / network failures). Auto-clears. -->
       <Badge
         v-if="errorMessage"
         theme="red"
@@ -20,7 +19,6 @@
           API key is stored encrypted on the server and is never sent back to the browser.
         </p>
 
-        <!-- Enable toggle -->
         <div class="ai-row">
           <div class="ai-row-text">
             <span class="ai-row-title">Enable AI Assist</span>
@@ -31,7 +29,6 @@
 
         <div class="ai-divider" />
 
-        <!-- API key -->
         <p class="ai-label">Anthropic API key</p>
         <FormControl
           type="password"
@@ -42,7 +39,6 @@
         />
         <p v-if="keyIsSet" class="ai-key-state">A key is currently configured.</p>
 
-        <!-- Model -->
         <p class="ai-label ai-label--gap">Model</p>
         <FormControl
           type="text"
@@ -94,8 +90,8 @@ const loading = ref(false)
 const saving = ref(false)
 const enabled = ref(false)
 const model = ref('claude-opus-4-8')
-const apiKey = ref('') // only sent if the admin types a new key
-const keyIsSet = ref(false) // whether a key is already on file (the real key is never fetched)
+const apiKey = ref('')
+const keyIsSet = ref(false)
 
 const errorMessage = ref('')
 function _flashError(err) {
@@ -127,7 +123,7 @@ async function save() {
   saving.value = true
   try {
     const s = await client.mutation(api.sheets.assistant.updateSettings, {
-      api_key: apiKey.value, // '' = keep existing key
+      api_key: apiKey.value,
       enabled: enabled.value ? 1 : 0,
       model: model.value || '',
     })

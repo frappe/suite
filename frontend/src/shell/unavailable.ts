@@ -7,7 +7,6 @@ export interface UnavailableCopy {
   nextStep: string
 }
 
-/** What an area's page says when the account lacks a capability the area requires. */
 export function describeUnavailable(
   areaLabel: string,
   missing: readonly PlatformCapability[],
