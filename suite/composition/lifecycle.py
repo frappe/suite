@@ -73,6 +73,27 @@ def after_install():
     _run("slides.seed_system_templates", seed_system_templates)
 
 
+def after_sync() -> None:
+    """Allow the Suite roles to use MCP on new installs, once fixtures exist."""
+    from frappe.core.doctype.system_settings.system_settings import clear_system_settings_cache
+
+    if not frappe.get_meta("System Settings").has_field("additional_mcp_roles"):
+        return
+
+    settings = frappe.get_single("System Settings")
+    configured_roles = {row.role for row in settings.get("additional_mcp_roles")}
+    missing = [role for role in ("Suite User", "Suite Admin") if role not in configured_roles]
+    if not missing:
+        return
+
+    settings.check_permission("write")
+    # The site can still be awaiting setup. Save the role rows without saving
+    # unrelated System Settings fields such as the site's language and time zone.
+    for role in missing:
+        settings.append("additional_mcp_roles", {"role": role}).db_insert()
+    clear_system_settings_cache()
+
+
 def before_migrate() -> None:
     """Rebuild the module map from disk; the map cached from redis before a pull outlives clear_cache, and sync skips modules missing from it."""
     from suite.content import convert
