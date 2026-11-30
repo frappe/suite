@@ -4,6 +4,7 @@
 method-level errors surface as exceptions instead of flowing downstream as fake changes results,
 and the stored sync state only advances after a successful response."""
 
+import json
 import unittest
 from unittest import mock
 
@@ -558,3 +559,109 @@ class FetchChangesInit(unittest.TestCase):
 
         update_sync_state.assert_not_called()
         log_mail_error.assert_called_once()
+
+
+class FetchChangesNotifyChoice(unittest.TestCase):
+    """``fetch_changes`` notifies of the new Inbox mail the person chose, and of unknown senders when asked."""
+
+    def _arrive(self, *messages: dict, **settings) -> dict[str, str]:
+        """Send `messages` in as new mail; the pushes, by id."""
+
+        held = {message["id"]: message for message in messages}
+        server = _server()
+        server.respond("Email/changes", _changes(created=list(held)))
+        pn = mock.Mock()
+        pn.return_value.is_enabled.return_value = True
+        frappe = mail_message.frappe
+        read = frappe.db.get_value
+
+        def get_value(doctype, filters, fields=None, *args, **kwargs):
+            if doctype != "User Settings":
+                return read(doctype, filters, fields, *args, **kwargs)
+            return frappe._dict({field: settings.get(field) for field in fields}) if settings else None
+
+        with (
+            mock.patch.object(mail_message, "get_sync_state", return_value="s1"),
+            mock.patch.object(mail_message, "update_sync_state"),
+            mock.patch.object(mail_message, "get_jmap_client", return_value=_client(server)),
+            mock.patch.object(
+                mail_message, "get_messages", side_effect=lambda _account, ids: [held[id] for id in ids]
+            ),
+            mock.patch.object(
+                mail_message,
+                "get_cached_mailboxes",
+                return_value=[{"id": "inbox", "isSubscribed": True, "role": "inbox"}],
+            ),
+            mock.patch.object(frappe.db, "get_all", return_value=[]),
+            mock.patch.object(frappe.db, "get_value", side_effect=get_value),
+            mock.patch("suite.mail.classification.is_enabled", return_value=True),
+            mock.patch.object(frappe.utils, "get_url", return_value="https://x"),
+            mock.patch.object(mail_message, "get_config", return_value=10),
+            mock.patch.object(mail_message, "PushNotification", pn),
+            mock.patch.object(frappe, "publish_realtime"),
+            mock.patch.object(mail_message, "log_mail_error") as log_mail_error,
+        ):
+            mail_message.fetch_changes(USER, ACCOUNT, email_state="s2")
+
+        log_mail_error.assert_not_called()
+        return {
+            call.args[3].rsplit("/", 1)[1]: call.args[2]
+            for call in pn.return_value.send_notification_to_user.call_args_list
+        }
+
+    def _mail(self, id: str, *keywords: str) -> dict:
+        return {
+            "id": id,
+            "draft": 0,
+            "seen": 0,
+            "keywords": json.dumps(dict.fromkeys(keywords, True)),
+            "mailboxes": [{"mailbox_id": "inbox"}],
+            "from_name": None,
+            "from_email": "ana@example.com",
+            "subject": f"About {id}",
+            "thread_id": id,
+            "attachments": [],
+        }
+
+    def test_by_default_only_primary_and_unclassified_mail_notifies(self):
+        pushes = self._arrive(
+            self._mail("promo", "category_promotions"),
+            self._mail("social", "category_social"),
+            self._mail("personal", "category_primary"),
+            self._mail("unsorted"),
+        )
+
+        self.assertCountEqual(pushes, ["personal", "unsorted"])
+
+    def test_a_chosen_category_notifies_and_the_others_do_not(self):
+        pushes = self._arrive(
+            self._mail("promo", "category_promotions"),
+            self._mail("social", "category_social"),
+            notify_categories='["promotions"]',
+        )
+
+        self.assertCountEqual(pushes, ["promo"])
+
+    def test_mail_whose_category_has_no_tab_notifies_as_primary(self):
+        pushes = self._arrive(
+            self._mail("promo", "category_promotions"),
+            self._mail("update", "category_updates"),
+            split_inbox=1,
+            inbox_tabs='["primary", "updates"]',
+        )
+
+        self.assertCountEqual(pushes, ["promo"])
+
+    def test_an_unknown_sender_notifies_nothing_unless_asked(self):
+        self.assertEqual(self._arrive(self._mail("new", "unscreened")), {})
+
+    def test_each_mail_from_an_unknown_sender_notifies_and_says_so_whatever_its_category(self):
+        pushes = self._arrive(
+            self._mail("first", "unscreened"),
+            self._mail("second", "unscreened", "category_promotions"),
+            notify_unknown_senders=1,
+        )
+
+        self.assertEqual(
+            pushes, {"first": "Unknown sender: About first", "second": "Unknown sender: About second"}
+        )

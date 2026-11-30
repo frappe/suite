@@ -40,7 +40,7 @@ vi.mock('@/apps/mail/utils/composables', () => ({
 vi.mock('@/apps/mail/utils/unifiedFolders', () => ({ prefersUnified: () => true }))
 
 vi.mock('@/platform/pwa', () => ({
-  useDevicePush: () => ({ available: ref(false) }),
+  useDevicePushSwitch: () => ({ available: ref(false) }),
 }))
 vi.mock('@/platform/feedback', () => ({ toast: { error: vi.fn() } }))
 vi.mock('@/shell/settings/useSettingsDialog', () => ({

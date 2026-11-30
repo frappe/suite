@@ -103,7 +103,7 @@ export const useInboxTabs = (
   return { tabs, active, category, routeFor }
 }
 
-const CHOOSABLE: InboxCategory[] = ['updates', 'forums', 'promotions', 'social']
+const CHOOSABLE: Exclude<InboxCategory, 'primary'>[] = ['updates', 'forums', 'promotions', 'social']
 
 const pendingTabs = shallowRef<InboxCategory[] | null>(null)
 
@@ -203,3 +203,40 @@ export const useTabChoiceMenu = () => {
 }
 
 export const tabName = (tab: InboxTabId) => TAB_LOOK[tab].label()
+
+export const useNotificationChoice = () => {
+  const store = userStore()
+  const save = (input: InputOf<typeof api.mail.settings.updatePreferences>) =>
+    client.mutation(api.mail.settings.updatePreferences, input)
+
+  const classified = computed(() => !!store.userResource.data?.email_classification)
+  const primary = { label: TAB_LOOK.primary.label(), icon: TAB_LOOK.primary.icon }
+  const chosen = computed(() => store.userResource.data?.notify_categories ?? [])
+  const choices = computed(() =>
+    CHOOSABLE.map((category) => {
+      const tab = store.inboxTabs.includes(category)
+      return {
+        category,
+        label: TAB_LOOK[category].label(),
+        icon: TAB_LOOK[category].icon,
+        tab,
+        on: !tab || chosen.value.includes(category),
+      }
+    }),
+  )
+  const screening = computed(
+    () => !!store.userResource.data?.accounts.some((account) => account.enable_screening),
+  )
+  const unknownSenders = computed(() => !!store.userResource.data?.notify_unknown_senders)
+
+  const setCategory = (category: Exclude<InboxCategory, 'primary'>, on: boolean) =>
+    save({
+      notify_categories: [
+        ...chosen.value.filter((chosenCategory) => chosenCategory !== category),
+        ...(on ? [category] : []),
+      ],
+    })
+  const setUnknownSenders = (on: boolean) => save({ notify_unknown_senders: on ? 1 : 0 })
+
+  return { classified, primary, choices, screening, unknownSenders, setCategory, setUnknownSenders }
+}

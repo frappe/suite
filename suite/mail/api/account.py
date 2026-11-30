@@ -20,6 +20,7 @@ from suite.mail.doctype.user_account.user_account import (
     get_user_personal_jmap_account,
     is_jmap_account_belongs_to_user,
 )
+from suite.mail.notify import stored_categories
 from suite.mail.utils import get_config, is_jmap_server_configured, log_mail_error
 from suite.mail.utils.dt import to_utc_z
 from suite.mail.utils.logger import log_admin_action
@@ -246,6 +247,8 @@ def get_user_info() -> dict | None:
             USER_SETTINGS.show_reading_pane,
             USER_SETTINGS.undo_send_period,
             USER_SETTINGS.all_mail_tab,
+            USER_SETTINGS.notify_categories,
+            USER_SETTINGS.notify_unknown_senders,
             USER_SETTINGS.name.as_("user_settings"),
         )
         .where(USER.name == user)
@@ -267,6 +270,7 @@ def get_user_info() -> dict | None:
     split, chosen = classification.chosen_tabs(user)
     data.split_inbox = int(split)
     data.inbox_tabs = [tab.value for tab in chosen]
+    data.notify_categories = [category.value for category in stored_categories(data.notify_categories)]
     data.is_suite_cloud_configured = (
         data.is_suite_admin or data.is_system_manager
     ) and is_suite_cloud_configured()
