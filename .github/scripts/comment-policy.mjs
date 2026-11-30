@@ -5,6 +5,7 @@ import { parse as parseJavaScript } from '@babel/parser'
 import { parse as parseHtml } from 'parse5'
 import { Input } from 'postcss'
 import tokenizeCss from 'postcss/lib/tokenize'
+import ts from 'typescript'
 import { parse as parseVue } from 'vue/compiler-sfc'
 
 const scriptExtensions = new Set(['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts'])
@@ -72,6 +73,38 @@ function scan(path, source) {
       !source.slice(end, lineStarts[last] ?? source.length).trim()
     comments.push([first, last, source.slice(start, end), standalone])
   }
+  const fragment = (content, offset) => {
+    const file = ts.createSourceFile('fragment.ts', content, ts.ScriptTarget.Latest)
+    const scanner = ts.createScanner(
+      ts.ScriptTarget.Latest,
+      false,
+      ts.LanguageVariant.Standard,
+      content,
+    )
+    const seen = new Set()
+    const visit = (node) => {
+      if (node.kind <= ts.SyntaxKind.LastToken) {
+        scanner.resetTokenState(node.getFullStart())
+        const end = node.getStart(file)
+        while (scanner.getTextPos() < end) {
+          const kind = scanner.scan()
+          if (kind === ts.SyntaxKind.EndOfFileToken) break
+          const start = scanner.getTokenStart()
+          if (
+            (kind === ts.SyntaxKind.SingleLineCommentTrivia ||
+              kind === ts.SyntaxKind.MultiLineCommentTrivia) &&
+            !seen.has(start)
+          ) {
+            seen.add(start)
+            add(offset + start, offset + scanner.getTextPos())
+          }
+        }
+        return
+      }
+      for (const child of node.getChildren(file)) visit(child)
+    }
+    visit(file)
+  }
   const script = (content, offset, language) => {
     const plugins = ['decorators-legacy']
     if (/^(ts|tsx|mts|cts)$/.test(language)) plugins.push('typescript')
@@ -103,7 +136,17 @@ function scan(path, source) {
         node.tagName === 'script' &&
         (!type || /^(module|(?:text|application)\/(?:java|ecma)script)$/.test(type))
       ) {
-        script(content, start, 'js')
+        try {
+          script(content, start, 'js')
+        } catch (error) {
+          if (
+            !path.startsWith('suite/') ||
+            !source.slice(start, location.endTag.startOffset).includes('{%')
+          ) {
+            throw error
+          }
+          fragment(content, start)
+        }
       }
     }
     for (const child of node.childNodes ?? []) html(child, markup)
@@ -120,6 +163,15 @@ function scan(path, source) {
     }
     const template = (node) => {
       if (node.type === 3) add(node.loc.start.offset, node.loc.end.offset)
+      const expression = (part) => {
+        if (part) fragment(part.loc.source, part.loc.start.offset)
+      }
+      if (node.type === 5) expression(node.content)
+      for (const prop of node.props ?? []) {
+        if (prop.type !== 7) continue
+        expression(prop.exp)
+        if (prop.arg?.isStatic === false) expression(prop.arg)
+      }
       for (const child of node.children ?? []) {
         if (typeof child === 'object') template(child)
       }
@@ -229,9 +281,11 @@ if (mode === 'inventory') {
   const previousPaths = new Set(git('ls-tree', '-r', '--name-only', '-z', baseline).split('\0'))
   const previous = new Map(
     inventory(
-      currentFiles
-        .filter(([path]) => !isMeetSource(path) && previousPaths.has(path))
-        .map(([path]) => [path, git('show', `${baseline}:${path}`)]),
+      currentFiles.flatMap(([path]) =>
+        !isMeetSource(path) && previousPaths.has(path)
+          ? [[path, git('show', `${baseline}:${path}`)]]
+          : [],
+      ),
     ),
   )
   for (const [path, comments] of current) {

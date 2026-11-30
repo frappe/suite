@@ -145,3 +145,21 @@ test('Meet rejects pre-existing ordinary comments while preserving directives', 
   const clean = repo.run('check')
   assert.equal(clean.status, 0, clean.stderr)
 })
+
+test('inventory catches Vue expression comments and scans conditional Jinja scripts', (t) => {
+  const repo = repository(t, {
+    'example.vue':
+      '<template><div :title="/* binding */ name">{{ /* interpolation */ name }}</div></template>',
+    'suite/example.html':
+      '<script>const opts = [{% if enabled %}"enabled" /* enabled */{% else %}"disabled" /* disabled */{% endif %}];</script>',
+  })
+  const result = repo.run('inventory')
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(
+    result.stdout
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line).text),
+    ['/* binding */', '/* interpolation */', '/* enabled */', '/* disabled */'],
+  )
+})
