@@ -84,6 +84,11 @@ const sortsAfter = (row: Thread, last: Thread) => {
   const [a, b] = [sortKey(row), sortKey(last)]
   return a[0] !== b[0] ? a[0] < b[0] : a[1] !== b[1] ? a[1] < b[1] : a[2] <= b[2]
 }
+// The server's answer to a window asked from where the list no longer is (see ListMoved in
+// suite/mail/conversations.py).
+const isListMoved = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'type' in error && error.type === 'ListMoved'
+
 export function usePaginatedThreads({
   query,
   rows,
@@ -114,8 +119,11 @@ export function usePaginatedThreads({
     const pending = (async () => {
       try {
         await query().fetchNext()
-      } catch {
-        /* Query state holds the refusal. */
+      } catch (error) {
+        // The message the window was to start from no longer stands for its conversation (a reply
+        // came, it was read or filed elsewhere): the list is read again, as deep as it was loaded,
+        // and goes on from there. Any other refusal the query state holds.
+        if (isListMoved(error)) await refetch()
       }
     })()
     nextWindow = pending

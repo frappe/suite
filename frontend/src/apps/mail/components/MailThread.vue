@@ -713,7 +713,17 @@
                         @loaded="dsnCardRendered[mail.name] = $event"
                       />
                       <div
-                        v-if="mail.has_body === 0"
+                        v-if="mail.has_body === 0 && unreadable.has(mail.id)"
+                        class="text-ink-gray-5 flex items-center gap-2 py-2 text-sm"
+                        role="alert"
+                      >
+                        {{ __('This message couldn’t be loaded.') }}
+                        <Button variant="ghost" size="sm" @click="readBodies([mail.id])">
+                          {{ __('Try again') }}
+                        </Button>
+                      </div>
+                      <div
+                        v-else-if="mail.has_body === 0"
                         class="text-ink-gray-5 flex items-center gap-2 py-2 text-sm"
                         role="status"
                       >
@@ -965,7 +975,7 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { api, useMutation, useQuery, type InputOf } from '@/api'
+import { api, useMutation, useQuery, writesSettled, type InputOf } from '@/api'
 import { useNewEventDialog } from '@/apps/calendar'
 import AttachmentCapsule from '@/apps/mail/components/AttachmentCapsule.vue'
 import AttachmentViewer from '@/apps/mail/components/AttachmentViewer.vue'
@@ -1010,7 +1020,6 @@ import { useUnsubscribe } from '@/apps/mail/composables/useUnsubscribe'
 import { FLAGGED_STAR_STYLE } from '@/apps/mail/constants'
 import { getAttachmentsZipUrl } from '@/apps/mail/resources'
 import { isMailRoute } from '@/apps/mail/router'
-import { userStore } from '@/apps/mail/stores/user'
 import type {
   Attachment,
   BodyView,
@@ -1042,6 +1051,7 @@ import {
   raiseToast,
   shouldIgnoreKeypress,
 } from '@/apps/mail/utils'
+import { useRemoteImageRule } from '@/apps/mail/utils/remoteImages'
 import { provideAccountScope } from '@/apps/mail/utils/accountScope'
 import {
   mailSearchRoute,
@@ -1056,6 +1066,7 @@ import {
 import { containEmailHtml } from '@/apps/mail/utils/containEmailHtml'
 import {
   fillContent,
+  holdsContent,
   keepContents,
   mailOf,
   readContents,
@@ -1214,9 +1225,6 @@ const dayjs = inject('$dayjs')
 // editors below resolve the same account.
 const scope = provideAccountScope(() => account)
 const { accountId: scopeAccountId, identities, screenedAddresses, mailboxIds } = scope
-// Global screening rules are admin-managed and the same whichever account you are reading, so
-// they come from the store rather than the pane's scope.
-const { globalScreenedAddresses } = userStore()
 
 // A sender is "blocked" when screened with the Spam action (their mail goes to Junk) — either by their
 // exact address or by a blocked '@domain' entry covering them.
@@ -1225,26 +1233,9 @@ const isSenderBlocked = (email: string) =>
     (a: ScreenedAddress) => a.action === 'Spam' && matchesScreenedValue(email, a.email),
   )
 
-// Trusted senders — you, or anyone you've accepted — load images normally. For everyone else, the
-// account's "Block Remote Images" setting withholds remote images (read-tracking pixels) until you opt in.
-const blockRemoteImagesEnabled = computed(() => scope.account.value?.block_remote_images ?? true)
-// The screening rules in effect for the account: the admin-managed global rules overlaid with the
-// account's own, the account's rule winning when both screen the same address or domain — mirroring
-// the backend's `get_effective_screened_email_addresses`, which the automation sieve is built from.
-// Read through the pane's scope, so a thread from another account is judged by that account's rules.
-const effectiveScreenedAddresses = computed(() => {
-  const merged = new Map<string, ScreenedAddress>()
-  for (const a of globalScreenedAddresses.data ?? []) merged.set(a.email.toLowerCase(), a)
-  for (const a of screenedAddresses.value.data ?? []) merged.set(a.email.toLowerCase(), a)
-  return [...merged.values()]
-})
-const isScreenedIn = (email: string) =>
-  !!identities.value.data?.some((i: Identity) => i.email === email) ||
-  effectiveScreenedAddresses.value.some(
-    (a: ScreenedAddress) => a.action === 'Accepted' && matchesScreenedValue(email, a.email),
-  )
-const shouldBlockImages = (mail: { from_email: string }) =>
-  blockRemoteImagesEnabled.value && !isScreenedIn(mail.from_email)
+// Whose remote images stay back until the reader opts in (see useRemoteImageRule).
+const { blocksImagesFrom } = useRemoteImageRule(scope)
+const shouldBlockImages = (mail: { from_email: string }) => blocksImagesFrom(mail.from_email)
 const { dataTheme } = useTheme()
 const route = useRoute()
 const router = useRouter()
@@ -1309,14 +1300,19 @@ const recipientsSummary = (mail: Mail) => {
 }
 
 const collapsedMailNames = computed(() => stillFolded(foldedAway.value, thread.value || []))
-const isSomeSeen = computed(() => (thread.value || []).some(isMailSeen))
-const unseenCount = computed(
-  () => (thread.value || []).filter((m) => !isMailSeen(m) && !m.draft).length,
-)
+// The messages unread when the reader came to them, on opening or as they arrived: what "N new
+// messages" and the fold's unread count go by. Opening marks them read, and the conversation read
+// again says so (B27); the marker stays where they began.
+const newToReader = reactive(new Set<string>())
+const noteNewToReader = (mails: Mail[]) =>
+  mails.forEach((mail) => !mail.draft && !isMailSeen(mail) && newToReader.add(mail.id))
+const isNewHere = (mail: Mail) => !mail.draft && (newToReader.has(mail.id) || !isMailSeen(mail))
+const isSomeSeen = computed(() => (thread.value || []).some((m) => !isNewHere(m)))
+const unseenCount = computed(() => (thread.value || []).filter(isNewHere).length)
 
 // A draft that is the whole thread — opened from Drafts, nothing above it to read.
 const isDraftAlone = computed(() => thread.value.length === 1 && !!thread.value[0]?.draft)
-const firstUnseenMail = computed(() => thread.value?.find((m) => !isMailSeen(m) && !m.draft)?.id)
+const firstUnseenMail = computed(() => thread.value?.find(isNewHere)?.id)
 const unseenMessage = computed(() =>
   unseenCount.value === 1
     ? __('1 new message')
@@ -1364,7 +1360,15 @@ usePageTitle(() =>
 // list: a row's messages only summarise it. Read ahead of a click for the rows a reader is likely
 // to open next, so opening those is instant.
 const openInput = (): OpenInput | false =>
-  threadID ? { account: scopeAccountId.value, thread_id: threadID, view: mailbox || null } : false
+  threadID
+    ? {
+        account: scopeAccountId.value,
+        thread_id: threadID,
+        view: mailbox || null,
+        // Found by a search, it opens on the message found, even folded away in a flood.
+        ...(mailbox === 'search' && landOn ? { match: landOn } : {}),
+      }
+    : false
 const conversation = useQuery(api.mail.threads.open, openInput)
 const folderNames = computed(
   () =>
@@ -1401,17 +1405,33 @@ const threadSubject = computed(() => {
 })
 
 // Content lands after the header it belongs to: in place, so a message being read stays as it is.
-watchEffect(() => thread.value.forEach((mail) => fillContent(scopeAccountId.value, mail)))
+// Its recipients came with it, and with them who a reply goes to and whether Reply all is offered.
+const fill = (mail: Mail) => {
+  const bare = mail.has_body === 0
+  fillContent(scopeAccountId.value, mail)
+  if (bare && mail.has_body !== 0) mail.groupedRecipients = getGroupedRecipients(mail.recipients, false)
+}
+watchEffect(() => thread.value.forEach(fill))
+// The messages whose content could not be read: the read failed, or came back without them (gone
+// since the conversation was read). Each says so, with a way to ask again, rather than loading on.
+const unreadable = reactive(new Set<string>())
+const readBodies = (ids: string[]) => {
+  ids.forEach((id) => unreadable.delete(id))
+  return readContents(scopeAccountId.value, ids)
+    .then(() =>
+      ids
+        .filter((id) => !holdsContent(scopeAccountId.value, id))
+        .forEach((id) => unreadable.add(id)),
+    )
+    .catch(() => ids.forEach((id) => unreadable.add(id)))
+}
 // A message on screen with no content yet, as one brought out of the fold is, is read.
 watch(
   () =>
     thread.value.filter((mail) => mail.has_body === 0 && !collapsedMailNames.value.has(mail.name)),
   (bare) => {
-    if (bare.length)
-      void readContents(
-        scopeAccountId.value,
-        bare.map((mail) => mail.id),
-      ).catch(() => {})
+    const asked = bare.filter((mail) => !unreadable.has(mail.id))
+    if (asked.length) void readBodies(asked.map((mail) => mail.id))
   },
 )
 // The messages whose body has been drawn once: kept drawn, folded or not.
@@ -1421,7 +1441,7 @@ watchEffect(() => thread.value.forEach((mail) => !isCollapsed(mail) && openedNam
 const withWholeBody = async (mail: Mail) => {
   if (mail.clipped || mail.has_body === 0)
     await readContents(scopeAccountId.value, [mail.id], { full: true })
-  fillContent(scopeAccountId.value, mail)
+  fill(mail)
   return mail
 }
 const viewEntireMessage = (mail: Mail) => void withWholeBody(mail).catch(raiseError)
@@ -1613,6 +1633,7 @@ const loadThread = () => {
     return
   }
   thread.value = data
+  noteNewToReader(data)
   setCollapsedGroup(data)
   if (landsPending && scrollToLanding(thread.value)) landsPending = false
 
@@ -1741,6 +1762,7 @@ const syncWithSource = (source = sourceMessages()) => {
     (mail) => !existing.has(mail.id) && !mail.draft,
   )
   if (!additions.length) return
+  noteNewToReader(additions)
   // Arrivals leave the reader's place alone: the message being read stays open under them, and
   // the fold hides what it hid — still open, if it was opened. Each goes where its date puts it
   // among the messages: a message delivered late is not the newest. The newest goes after the last
@@ -1792,7 +1814,7 @@ const setCollapsedGroup = (data: Mail[]) => (foldedAway.value = foldedNames(data
 // "N more messages", and how many of them are unread: a flood folds unread mail too.
 const foldLabel = computed(() => {
   const folded = thread.value.filter((mail) => collapsedMailNames.value.has(mail.name))
-  const unread = folded.filter((mail) => !isMailSeen(mail)).length
+  const unread = folded.filter(isNewHere).length
   return unread
     ? __('{0} more messages · {1} unread', [String(folded.length), String(unread)])
     : __('{0} more messages', [String(folded.length)])
@@ -1805,10 +1827,7 @@ const expandFold = () => {
   const fold = container?.querySelector<HTMLElement>('[data-fold]')
   const before = fold?.getBoundingClientRect().top
   foldedAway.value = foldedAway.value.filter((name) => !batch.has(name))
-  void readContents(
-    scopeAccountId.value,
-    thread.value.filter((mail) => batch.has(mail.name)).map((mail) => mail.id),
-  ).catch(() => {})
+  void readBodies(thread.value.filter((mail) => batch.has(mail.name)).map((mail) => mail.id))
   if (!container || before === undefined || !collapsedMailNames.value.size) return
   void nextTick(() => {
     const after = container.querySelector<HTMLElement>('[data-fold]')?.getBoundingClientRect().top
@@ -2066,6 +2085,7 @@ watch(
   () => {
     resetCollapsedGroup()
     removedMailIds.clear()
+    newToReader.clear()
     thread.value = []
     landsPending = true
     // Going back to the list takes the composer window with it: everything in this pane hangs off
@@ -2082,10 +2102,17 @@ watch(
   },
 )
 // The list read again (a push, a poll, a write): the conversation is read again with it, and synced
-// in place when it lands.
+// in place when it lands. After the writes on their way: a row patched as a write left reread the
+// conversation before the write reached the server, and its old answer took back the star or pin
+// just set, until the next read.
 watch(
   () => listed,
-  () => threadID && !beside && void conversation.refetch().catch(() => {}),
+  () =>
+    threadID &&
+    !beside &&
+    void writesSettled()
+      .then(() => conversation.refetch())
+      .catch(() => {}),
 )
 watch(foldersIn, (landed) => {
   if (landed && !thread.value.length) loadThread()

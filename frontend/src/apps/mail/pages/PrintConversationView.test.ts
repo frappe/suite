@@ -9,6 +9,22 @@ const server = vi.hoisted(() => ({
   count: 3,
   bodies: new Map<string, string>(),
   reads: new Array<string[]>(),
+  fails: false,
+  // Whose images the account holds back (see useRemoteImageRule).
+  blocked: new Set<string>(['bob@example.com']),
+  extra: {} as Record<string, unknown>,
+}))
+vi.mock('@/apps/mail/utils/accountScope', () => ({
+  useAccountScope: () => ({
+    identities: { value: { refetch: async () => [] } },
+    screenedAddresses: { value: { refetch: async () => [] } },
+  }),
+}))
+vi.mock('@/apps/mail/stores/user', () => ({
+  userStore: () => ({ globalScreenedAddresses: { refetch: async () => [] } }),
+}))
+vi.mock('@/apps/mail/utils/remoteImages', () => ({
+  useRemoteImageRule: () => ({ blocksImagesFrom: (email: string) => server.blocked.has(email) }),
 }))
 const entry = (i: number) => ({
   id: `m${i}`,
@@ -41,6 +57,7 @@ const content = (id: string) => ({
   reply_to: [],
   attachments: [],
   dsn_blob_id: null,
+  ...server.extra,
 })
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
@@ -49,7 +66,8 @@ vi.mock('@/api', async (original) => {
     client: {
       ...actual.client,
       query: async (reference: unknown, input: { ids?: string[] }) => {
-        if (reference === actual.api.mail.threads.open)
+        if (reference === actual.api.mail.threads.open) {
+          if (server.fails) throw new Error('down')
           return {
             thread_id: 't',
             subject: 'Release',
@@ -59,6 +77,7 @@ vi.mock('@/api', async (original) => {
             ],
             messages: [],
           }
+        }
         if (reference === actual.api.mail.messages.read) {
           server.reads.push(input.ids ?? [])
           return (input.ids ?? []).map(content)
@@ -78,6 +97,8 @@ beforeEach(() => {
   server.count = 3
   server.bodies.clear()
   server.reads.length = 0
+  server.fails = false
+  server.extra = {}
 })
 afterEach(() => {
   app?.unmount()
@@ -161,4 +182,41 @@ it('prints five hundred messages within five seconds', async () => {
   expect(articles()).toHaveLength(500)
   expect(window.print).toHaveBeenCalledTimes(1)
   expect(performance.now() - started).toBeLessThan(5000)
+})
+
+it('names each kind of recipient on its line, and the files that came with a message', async () => {
+  server.count = 1
+  server.extra = {
+    recipients: [
+      { type: 'To', email: 'ana@example.com', display_name: 'Ana' },
+      { type: 'Cc', email: 'raj@example.com', display_name: 'Raj' },
+    ],
+    attachments: [
+      { filename: 'plan.pdf', blob_id: 'b', type: 'application/pdf', size: 1, disposition: 'attachment' },
+      { filename: 'logo.png', blob_id: 'c', type: 'image/png', size: 1, disposition: 'inline' },
+    ],
+  }
+  await open()
+
+  const header = articles()[0].textContent ?? ''
+  expect(header).toContain('To: Ana')
+  expect(header).toContain('Cc: Raj')
+  expect(header).not.toContain('To: Ana, Raj')
+  expect(header).toContain('Attachments: plan.pdf')
+  expect(header).not.toContain('logo.png')
+})
+
+it('says so when the conversation could not be read, and reads it again on asking', async () => {
+  server.count = 1
+  server.fails = true
+  await open()
+  expect(root.textContent).toContain('couldn’t be loaded')
+  expect(root.textContent).not.toContain('Loading the conversation')
+
+  server.fails = false
+  ;[...root.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!.click()
+  await settle()
+
+  expect(articles()).toHaveLength(1)
+  expect(window.print).toHaveBeenCalledTimes(1)
 })

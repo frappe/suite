@@ -3,6 +3,10 @@
     <h1 class="text-ink-gray-9 mb-1 text-xl font-semibold">{{ subject || __('[No subject]') }}</h1>
     <p v-if="label" class="text-ink-gray-5 mb-4 text-sm">{{ label }}</p>
     <p v-if="status" class="text-ink-gray-6 text-sm print:hidden" role="status">{{ status }}</p>
+    <div v-if="failed" class="text-ink-gray-6 flex items-center gap-2 text-sm print:hidden" role="alert">
+      {{ __('The conversation couldn’t be loaded to print.') }}
+      <Button variant="ghost" size="sm" @click="load">{{ __('Try again') }}</Button>
+    </div>
 
     <AdaptiveDialog v-model:open="choosing" :title="__('Print which messages?')">
       <div class="space-y-3 text-base">
@@ -48,8 +52,8 @@
     >
       <header class="mb-3 text-sm">
         <div class="text-ink-gray-9 font-semibold">{{ mail.from_name || mail.from_email }}</div>
-        <div v-if="mail.recipients.length" class="text-ink-gray-6">
-          {{ __('To') }}: {{ mail.recipients.map((r) => r.display_name || r.email).join(', ') }}
+        <div v-for="[kind, names] in recipientLines(mail)" :key="kind" class="text-ink-gray-6">
+          {{ kind }}: {{ names }}
         </div>
         <div class="text-ink-gray-6">
           {{ inUserTimeZone(mail.received_at).format('ddd, D MMM YYYY [at] h:mm A') }}
@@ -57,9 +61,12 @@
       </header>
       <PrintedBody
         :html="mail.html_body || plainTextToHtml(mail.text_body)"
-        :block-remote="!ownEmails.has(mail.from_email.toLowerCase())"
+        :block-remote="blocksImagesFrom(mail.from_email)"
         @settled="settled.add(mail.name)"
       />
+      <p v-if="attachmentNames(mail)" class="text-ink-gray-6 mt-2 text-sm">
+        {{ __('Attachments') }}: {{ attachmentNames(mail) }}
+      </p>
     </article>
   </main>
 </template>
@@ -68,11 +75,13 @@
 import { Button, FormControl } from 'frappe-ui'
 import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 
-import { api, client } from '@/api'
+import { api, client, type OutputOf } from '@/api'
 import PrintedBody from '@/apps/mail/components/PrintedBody.vue'
-import type { Mail } from '@/apps/mail/types'
+import { userStore } from '@/apps/mail/stores/user'
+import type { Mail, Recipient } from '@/apps/mail/types'
 import { plainTextToHtml } from '@/apps/mail/utils'
 import { mailOf, readContents, type IndexEntry } from '@/apps/mail/utils/conversationContent'
+import { useAccountScope } from '@/apps/mail/utils/accountScope'
 import { inUserTimeZone } from '@/apps/mail/utils/datetime'
 import {
   asksWhichToPrint,
@@ -82,6 +91,7 @@ import {
   printedRange,
   type PrintChoice,
 } from '@/apps/mail/utils/printSelection'
+import { useRemoteImageRule } from '@/apps/mail/utils/remoteImages'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { translate as __ } from '@/platform/translation'
 
@@ -101,7 +111,31 @@ const printed = shallowRef<Mail[]>([])
 const status = ref('')
 const range = shallowRef<{ start: number; end: number }>()
 const settled = reactive(new Set<string>())
-const ownEmails = ref(new Set<string>())
+const failed = ref(false)
+// Remote images print as the reader shows them, by the account's setting and whom it trusts.
+const scope = useAccountScope(() => accountId)
+const { blocksImagesFrom } = useRemoteImageRule(scope)
+
+// Each kind of recipient on a line of its own, as the reader names them: To, then Cc, then Bcc.
+const recipientLines = (mail: Mail): [string, string][] =>
+  (
+    [
+      ['To', __('To')],
+      ['Cc', __('Cc')],
+      ['Bcc', __('Bcc')],
+    ] as [Recipient['type'], string][]
+  ).flatMap(([type, label]) => {
+    const names = mail.recipients
+      .filter((recipient) => recipient.type === type)
+      .map((recipient) => recipient.display_name || recipient.email)
+    return names.length ? [[label, names.join(', ')] as [string, string]] : []
+  })
+// The files sent with it, by name: a printout can't hold them, but says what came with it.
+const attachmentNames = (mail: Mail) =>
+  mail.attachments
+    .filter((attachment) => attachment.filename && attachment.disposition === 'attachment')
+    .map((attachment) => attachment.filename)
+    .join(', ')
 
 const count = computed(() => index.value.length)
 const label = computed(() => (range.value ? printedLabel(range.value, count.value) : ''))
@@ -127,10 +161,21 @@ const print = async (chosen: { start: number; end: number }) => {
   printed.value = entries.map((entry) => mailOf(accountId, threadID, entry, new Map()))
 }
 
+// A read that fails says so, with a way to ask again, rather than loading on.
+const attempt = async (step: () => Promise<void>) => {
+  failed.value = false
+  try {
+    await step()
+  } catch {
+    status.value = ''
+    failed.value = true
+  }
+}
+
 const chooseAndPrint = () => {
   if (!chosenRange.value) return
   choosing.value = false
-  void print(chosenRange.value)
+  void attempt(() => print(chosenRange.value!))
 }
 
 // Printed once every message's body has settled, its images in or waited for.
@@ -144,17 +189,7 @@ watch(
   },
 )
 
-onMounted(async () => {
-  status.value = __('Loading the conversation')
-  const [opened, identities] = await Promise.all([
-    client.query(api.mail.threads.open, {
-      account: accountId,
-      thread_id: threadID,
-      view: view ?? null,
-    }),
-    client.query(api.mail.identities.list, { account: accountId }).catch(() => []),
-  ])
-  ownEmails.value = new Set(identities.map((identity) => identity.email.toLowerCase()))
+const show = async (opened: OutputOf<typeof api.mail.threads.open>) => {
   subject.value = opened.subject ?? ''
   index.value = opened.index.filter((entry) => !entry.draft)
   if (asksWhichToPrint(index.value.length)) {
@@ -164,5 +199,26 @@ onMounted(async () => {
   }
   const whole = printedRange(index.value, { kind: 'all' })
   if (whole) await print(whole)
-})
+}
+
+const load = () =>
+  attempt(async () => {
+    status.value = __('Loading the conversation')
+    const [opened] = await Promise.all([
+      client.query(api.mail.threads.open, {
+        account: accountId,
+        thread_id: threadID,
+        view: view ?? null,
+      }),
+      // Whom the account trusts, before any body is drawn by it.
+      scope.identities.value.refetch().catch(() => {}),
+      scope.screenedAddresses.value.refetch().catch(() => {}),
+      userStore()
+        .globalScreenedAddresses.refetch()
+        .catch(() => {}),
+    ])
+    await show(opened)
+  })
+
+onMounted(() => void load())
 </script>

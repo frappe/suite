@@ -212,3 +212,43 @@ describe('usePaginatedThreads as the reader scrolls', () => {
     unmount()
   })
 })
+
+describe('usePaginatedThreads when the list moved under it', () => {
+  it('reads the list again once the next window can no longer start where it was', async () => {
+    const server = listOnServer()
+    server.query.hasNext = true
+    server.query.fetchNext = () => Promise.reject(Object.assign(new Error('moved'), { type: 'ListMoved' }))
+    const { element, unmount } = mountList(server)
+    await nextTick()
+
+    Object.defineProperties(element, {
+      clientHeight: { value: 600, configurable: true },
+      scrollHeight: { value: 6000, configurable: true },
+      scrollTop: { value: 5400, configurable: true },
+    })
+    element.dispatchEvent(new Event('scroll'))
+    await settle()
+
+    expect(server.query.reads).toBe(1)
+    unmount()
+  })
+
+  it('leaves any other refusal to the list', async () => {
+    const server = listOnServer()
+    server.query.hasNext = true
+    server.query.fetchNext = () => Promise.reject(Object.assign(new Error('down'), { type: 'ServerError' }))
+    const { element, unmount } = mountList(server)
+    await nextTick()
+
+    Object.defineProperties(element, {
+      clientHeight: { value: 600, configurable: true },
+      scrollHeight: { value: 6000, configurable: true },
+      scrollTop: { value: 5400, configurable: true },
+    })
+    element.dispatchEvent(new Event('scroll'))
+    await settle()
+
+    expect(server.query.reads).toBe(0)
+    unmount()
+  })
+})

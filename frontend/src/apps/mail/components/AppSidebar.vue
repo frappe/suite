@@ -413,7 +413,12 @@ const unreadSuffix = (role: string | null | undefined, unread?: number | null) =
 const mailboxItems = computed(
   () =>
     mailboxes.data
-      ?.filter((mailbox: MailboxData) => mailbox.subscribed && !isHiddenFolder(mailbox))
+      // System folders always, others while subscribed, as the server lists them
+      // (is_listed_mailbox): a shared account's folders can start unsubscribed, its Inbox with them.
+      ?.filter(
+        (mailbox: MailboxData) =>
+          (mailbox.subscribed || !!mailbox.role) && !isHiddenFolder(mailbox),
+      )
       ?.map((mailbox: MailboxData) => {
         return {
           mailboxId: mailbox.id,

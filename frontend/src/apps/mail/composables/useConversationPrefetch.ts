@@ -8,6 +8,8 @@ export interface PrefetchedRow {
   thread_id: string
   account?: string
   view_mailbox?: string
+  // A search row's: the message it was found by, which the conversation opens on.
+  match_id?: string
 }
 
 const PREFETCH: InjectionKey<(row: PrefetchedRow) => void> = Symbol('conversationPrefetch')

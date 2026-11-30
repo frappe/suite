@@ -1161,10 +1161,12 @@ useConversationPrefetch({
   rows: () => threadRows.value,
   openThread: () => threadID || undefined,
   focusedThreads: () => (focusedRow.value ? rowThreadIDs(focusedRow.value) : []),
+  // As the pane asks for it (see MailThread's openInput), so a row read ahead opens at once.
   inputFor: (row) => ({
     account: row.account || store.accountId,
     thread_id: row.thread_id,
     view: mailbox || null,
+    ...(mailbox === 'search' && row.match_id ? { match: row.match_id } : {}),
   }),
 })
 watch(threadRows, keptRead.keep)

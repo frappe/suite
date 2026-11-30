@@ -192,7 +192,8 @@ export const routes: RouteRecordRaw[] = [
           threadID: route.params.threadID,
           view: typeof route.query.view === 'string' ? route.query.view : undefined,
         }),
-        meta: { noLayout: true },
+        // Nothing of the app around the printout: no Mail chrome, and no shell rail on the paper.
+        meta: { noLayout: true, frame: 'none' },
       },
       {
         path: 'account/:accountId/profile',

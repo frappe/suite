@@ -99,6 +99,10 @@ const server = await vi.hoisted(async () =>
     reads: new Array<{ ids: string[]; full: boolean }>(),
     // SAFETY: widens the empty start; a test that holds the reads sets the promise they wait on.
     holding: undefined as Promise<void> | undefined,
+    // Who each message went to, for those a test gives recipients.
+    recipients: new Map<string, { type: string; email: string; display_name: string }[]>(),
+    // Whether reads of content fail, as when the network drops.
+    failing: false,
   }),
 )
 vi.mock('@/api', async (original) => {
@@ -107,9 +111,11 @@ vi.mock('@/api', async (original) => {
   const read = async (input: { account: string; ids: string[]; full?: boolean }) => {
     server.reads.push({ ids: input.ids, full: !!input.full })
     await server.holding
-    return input.ids.map((id) =>
-      content(id, server.whole.get(id) ?? `<p>${id}</p>`, !input.full && server.whole.has(id)),
-    )
+    if (server.failing) throw new Error('offline')
+    return input.ids.map((id) => ({
+      ...content(id, server.whole.get(id) ?? `<p>${id}</p>`, !input.full && server.whole.has(id)),
+      recipients: server.recipients.get(id) ?? [],
+    }))
   }
   return {
     ...actual,
@@ -192,6 +198,8 @@ beforeEach(() => {
   server.reads.length = 0
   server.whole.clear()
   server.holding = undefined
+  server.recipients.clear()
+  server.failing = false
 })
 afterEach(() => {
   contents.clear()
@@ -333,4 +341,54 @@ it('puts a message that arrives in its date order, and drops one deleted elsewhe
 
   expect(cards()).toEqual(['m0', 'm5', 'm2'])
   expect(actedOn.get('alice@example.com|m2')?.seen).toBe(1)
+})
+
+it('knows whom a message brought out of the fold went to, for Reply all', async () => {
+  server.recipients.set('m1', [
+    { type: 'To', email: 'alice@example.com', display_name: 'Alice' },
+    { type: 'Cc', email: 'carol@example.com', display_name: 'Carol' },
+  ])
+  await openConversation(flood(), floodOpen)
+
+  fold()!.click()
+  await settle()
+
+  const cc = actedOn.get('alice@example.com|m1')?.groupedRecipients?.cc ?? []
+  expect(cc.map((recipient: { email: string }) => recipient.email)).toEqual(['carol@example.com'])
+})
+
+it('says a message could not be loaded, and reads it again on asking', async () => {
+  await openConversation(flood(), floodOpen)
+  server.failing = true
+
+  fold()!.click()
+  await settle()
+  expect(root.textContent).toContain('couldn’t be loaded')
+
+  server.failing = false
+  ;[...root.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!.click()
+  await settle()
+
+  expect(root.querySelector('[data-mail-name="alice@example.com|m1"] [data-body]')?.textContent).toBe(
+    '<p>m1</p>',
+  )
+})
+
+it('keeps saying where the new messages begin once they are read', async () => {
+  await openConversation(
+    [entry('m0', 0, { seen: 1 }), entry('m1', 10), entry('m2', 20)],
+    ['m0', 'm1', 'm2'],
+  )
+  expect(root.textContent).toContain('2 new messages')
+
+  // Opening marks them read, and the conversation read again says so.
+  server.opened = {
+    thread_id: 'one',
+    subject: 'Release',
+    index: [entry('m0', 0, { seen: 1 }), entry('m1', 10, { seen: 1 }), entry('m2', 20, { seen: 1 })],
+    messages: ['m0', 'm1', 'm2'].map((id) => content(id, `<p>${id}</p>`)),
+  }
+  await settle()
+
+  expect(root.textContent).toContain('2 new messages')
 })

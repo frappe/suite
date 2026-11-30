@@ -23,6 +23,7 @@ import { applyRouteMeta } from '@/platform/page-meta'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
+const writes = vi.hoisted(() => ({ settled: Promise.resolve() as Promise<void> }))
 const query = vi.hoisted(() => ({
   current: {
     data: fromPartial<Partial<Mail>[] | undefined>(undefined),
@@ -60,6 +61,8 @@ vi.mock('@/api', async (original) => {
       )
     },
     useMutation: () => ({ run: vi.fn() }),
+    // The writes on their way, which a reread of the open conversation waits for.
+    writesSettled: () => writes.settled,
   }
 })
 // The print dialog is the browser's; what the thread hands it is what these tests read.
@@ -337,8 +340,28 @@ describe('a thread the list may not hold', () => {
 
     // The list read again hands the pane a new row for the same conversation.
     list.row = { thread_id: 'one' }
-    await nextTick()
-    expect(refetch).toHaveBeenCalled()
+    await vi.waitFor(() => expect(refetch).toHaveBeenCalled())
+  })
+
+  it('reads the conversation again only once the writes on their way are in', async () => {
+    const refetch = vi.fn(async () => {})
+    await open({ loading: false, messages: [mail('one', { subject: 'Friday planning' })] })
+    query.current = reactive({
+      data: [mail('one', { subject: 'Friday planning' })],
+      status: 'success',
+      refetch,
+    })
+    let land!: () => void
+    writes.settled = new Promise<void>((resolve) => (land = resolve))
+
+    // A star set from the pane patches its row before the write reaches the server.
+    list.row = { thread_id: 'one' }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(refetch).not.toHaveBeenCalled()
+
+    land()
+    await vi.waitFor(() => expect(refetch).toHaveBeenCalled())
+    writes.settled = Promise.resolve()
   })
 })
 
