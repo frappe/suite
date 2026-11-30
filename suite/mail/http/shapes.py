@@ -47,6 +47,8 @@ class UserInfo(TypedDict):
     inbox_tabs: list[Literal["primary", "updates", "forums", "promotions", "social"]]
     split_inbox: Flag
     all_mail_tab: Flag
+    notify_categories: list[Literal["updates", "forums", "promotions", "social"]]
+    notify_unknown_senders: Flag
     email_classification: bool
     is_suite_cloud_configured: bool
     accounts: list[UserAccount]

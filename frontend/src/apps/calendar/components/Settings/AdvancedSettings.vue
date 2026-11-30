@@ -1,7 +1,7 @@
 <template>
   <AppSettingsHeader :title="__('Advanced')" />
   <AppSettingsBody>
-    <div class="divide-y divide-outline-gray-1">
+    <div>
       <SettingsDialogRow
         :title="__('Import')"
         section="calendar.advanced.import"

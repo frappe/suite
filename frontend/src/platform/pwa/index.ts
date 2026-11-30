@@ -1,5 +1,6 @@
 import { computed, readonly, ref, shallowRef, watch } from 'vue'
 
+import { toast } from '@/platform/feedback'
 import type { Session } from '@/platform/session'
 import { translate } from '@/platform/translation'
 
@@ -135,6 +136,30 @@ export function useDevicePush() {
     pushEnabled.value = false
   }
   return { available, enabled: readonly(pushEnabled), enable, disable }
+}
+
+export function useDevicePushSwitch() {
+  const push = useDevicePush()
+  const switching = ref(false)
+  const toggle = async () => {
+    if (switching.value) return
+    switching.value = true
+    try {
+      if (push.enabled.value) await push.disable()
+      else if (!(await push.enable()))
+        toast.error(translate('Notifications are blocked for this site in the browser settings'))
+    } catch {
+      toast.error(translate('Could not enable notifications'))
+    } finally {
+      switching.value = false
+    }
+  }
+  return {
+    available: push.available,
+    enabled: push.enabled,
+    switching: readonly(switching),
+    toggle,
+  }
 }
 
 export interface InstallableApp {

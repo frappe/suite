@@ -31,7 +31,10 @@
   "undo_send_period",
   "split_inbox",
   "inbox_tabs",
-  "all_mail_tab"
+  "all_mail_tab",
+  "notifications_section",
+  "notify_categories",
+  "notify_unknown_senders"
  ],
  "fields": [
   {
@@ -229,6 +232,25 @@
    "fieldname": "all_mail_tab",
    "fieldtype": "Check",
    "label": "All Mail Tab"
+  },
+  {
+   "depends_on": "eval: doc.username",
+   "fieldname": "notifications_section",
+   "fieldtype": "Section Break",
+   "label": "Notifications"
+  },
+  {
+   "description": "The categories besides Primary whose new Inbox mail sends a push notification. Primary always does, and so does all Inbox mail while it is not split into categories. Unset for none.",
+   "fieldname": "notify_categories",
+   "fieldtype": "JSON",
+   "label": "Notify Categories"
+  },
+  {
+   "default": "0",
+   "description": "Send push notifications for mail from senders nobody has accepted or blocked yet.",
+   "fieldname": "notify_unknown_senders",
+   "fieldtype": "Check",
+   "label": "Notify Unknown Senders"
   }
  ],
  "grid_page_length": 50,
@@ -240,7 +262,7 @@
    "link_fieldname": "user_settings"
   }
  ],
- "modified": "2026-11-20 12:00:00.000000",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail",
  "name": "User Settings",
