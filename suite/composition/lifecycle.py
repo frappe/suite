@@ -74,6 +74,7 @@ def after_install():
 
 
 def after_sync() -> None:
+    """Allow the Suite roles to use MCP on new installs, once fixtures exist."""
     from frappe.core.doctype.system_settings.system_settings import clear_system_settings_cache
 
     if not frappe.get_meta("System Settings").has_field("additional_mcp_roles"):
