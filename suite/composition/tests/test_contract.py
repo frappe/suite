@@ -13,13 +13,16 @@ def setUpModule():
 
 
 class TestContract(UnitTestCase):
-    def test_continuation_pages_export_a_boolean_end_condition(self):
+    def test_cursor_pages_export_where_the_next_page_starts(self):
         from suite.mail.http.framework import HTTP
 
         rows = {row["id"]: row for row in export(HTTP)["operations"]}
         threads = rows["get_threads"]
-        self.assertEqual(threads["page"], {"offset": "start", "rows": "rows", "more": "has_more"})
-        self.assertEqual(threads["output"]["properties"]["has_more"]["type"], "boolean")
+        # A list pages by cursor: the next page starts after the one this page answers, or not at all.
+        self.assertEqual(threads["page"], {"cursor": "cursor", "rows": "rows", "next": "next_cursor"})
+        self.assertEqual(
+            threads["output"]["properties"]["next_cursor"]["anyOf"], [{"type": "string"}, {"type": "null"}]
+        )
         route = next(row for row in HTTP.contract_routes if row.handler == "get_threads")
         with self.assertRaisesRegex(ValueError, "invalid page metadata"):
             export(
@@ -27,7 +30,7 @@ class TestContract(UnitTestCase):
                     HTTP,
                     routes=(),
                     contract_routes=(
-                        replace(route, page={"offset": "start", "rows": "rows", "more": "mailbox"}),
+                        replace(route, page={"cursor": "cursor", "rows": "rows", "next": "no_such_field"}),
                     ),
                 )
             )

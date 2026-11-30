@@ -3,7 +3,11 @@
     <h1 class="text-ink-gray-9 mb-1 text-xl font-semibold">{{ subject || __('[No subject]') }}</h1>
     <p v-if="label" class="text-ink-gray-5 mb-4 text-sm">{{ label }}</p>
     <p v-if="status" class="text-ink-gray-6 text-sm print:hidden" role="status">{{ status }}</p>
-    <div v-if="failed" class="text-ink-gray-6 flex items-center gap-2 text-sm print:hidden" role="alert">
+    <div
+      v-if="failed"
+      class="text-ink-gray-6 flex items-center gap-2 text-sm print:hidden"
+      role="alert"
+    >
       {{ __('The conversation couldn’t be loaded to print.') }}
       <Button variant="ghost" size="sm" @click="load">{{ __('Try again') }}</Button>
     </div>
@@ -52,8 +56,8 @@
     >
       <header class="mb-3 text-sm">
         <div class="text-ink-gray-9 font-semibold">{{ mail.from_name || mail.from_email }}</div>
-        <div v-for="[kind, names] in recipientLines(mail)" :key="kind" class="text-ink-gray-6">
-          {{ kind }}: {{ names }}
+        <div v-for="line in recipientLines(mail)" :key="line.label" class="text-ink-gray-6">
+          {{ line.label }}: {{ line.names }}
         </div>
         <div class="text-ink-gray-6">
           {{ inUserTimeZone(mail.received_at).format('ddd, D MMM YYYY [at] h:mm A') }}
@@ -80,8 +84,8 @@ import PrintedBody from '@/apps/mail/components/PrintedBody.vue'
 import { userStore } from '@/apps/mail/stores/user'
 import type { Mail, Recipient } from '@/apps/mail/types'
 import { plainTextToHtml } from '@/apps/mail/utils'
-import { mailOf, readContents, type IndexEntry } from '@/apps/mail/utils/conversationContent'
 import { useAccountScope } from '@/apps/mail/utils/accountScope'
+import { mailOf, readContents, type IndexEntry } from '@/apps/mail/utils/conversationContent'
 import { inUserTimeZone } from '@/apps/mail/utils/datetime'
 import {
   asksWhichToPrint,
@@ -117,18 +121,17 @@ const scope = useAccountScope(() => accountId)
 const { blocksImagesFrom } = useRemoteImageRule(scope)
 
 // Each kind of recipient on a line of its own, as the reader names them: To, then Cc, then Bcc.
-const recipientLines = (mail: Mail): [string, string][] =>
-  (
-    [
-      ['To', __('To')],
-      ['Cc', __('Cc')],
-      ['Bcc', __('Bcc')],
-    ] as [Recipient['type'], string][]
-  ).flatMap(([type, label]) => {
+const RECIPIENT_KINDS: { type: Recipient['type']; label: () => string }[] = [
+  { type: 'To', label: () => __('To') },
+  { type: 'Cc', label: () => __('Cc') },
+  { type: 'Bcc', label: () => __('Bcc') },
+]
+const recipientLines = (mail: Mail) =>
+  RECIPIENT_KINDS.flatMap(({ type, label }) => {
     const names = mail.recipients
       .filter((recipient) => recipient.type === type)
       .map((recipient) => recipient.display_name || recipient.email)
-    return names.length ? [[label, names.join(', ')] as [string, string]] : []
+    return names.length ? [{ label: label(), names: names.join(', ') }] : []
   })
 // The files sent with it, by name: a printout can't hold them, but says what came with it.
 const attachmentNames = (mail: Mail) =>

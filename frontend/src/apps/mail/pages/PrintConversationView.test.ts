@@ -12,6 +12,7 @@ const server = vi.hoisted(() => ({
   fails: false,
   // Whose images the account holds back (see useRemoteImageRule).
   blocked: new Set<string>(['bob@example.com']),
+  // SAFETY: widens the empty start; a test sets the fields it gives a message.
   extra: {} as Record<string, unknown>,
 }))
 vi.mock('@/apps/mail/utils/accountScope', () => ({
@@ -192,7 +193,13 @@ it('names each kind of recipient on its line, and the files that came with a mes
       { type: 'Cc', email: 'raj@example.com', display_name: 'Raj' },
     ],
     attachments: [
-      { filename: 'plan.pdf', blob_id: 'b', type: 'application/pdf', size: 1, disposition: 'attachment' },
+      {
+        filename: 'plan.pdf',
+        blob_id: 'b',
+        type: 'application/pdf',
+        size: 1,
+        disposition: 'attachment',
+      },
       { filename: 'logo.png', blob_id: 'c', type: 'image/png', size: 1, disposition: 'inline' },
     ],
   }

@@ -59,7 +59,7 @@ const mountList = (
   )
   const root = document.createElement('div')
   app.mount(root)
-  return { list, element: root.firstElementChild as HTMLElement, unmount: () => app.unmount() }
+  return { list, element: root.querySelector<HTMLElement>('div')!, unmount: () => app.unmount() }
 }
 
 const row = (messages: string[]) =>
@@ -217,7 +217,8 @@ describe('usePaginatedThreads when the list moved under it', () => {
   it('reads the list again once the next window can no longer start where it was', async () => {
     const server = listOnServer()
     server.query.hasNext = true
-    server.query.fetchNext = () => Promise.reject(Object.assign(new Error('moved'), { type: 'ListMoved' }))
+    server.query.fetchNext = () =>
+      Promise.reject(Object.assign(new Error('moved'), { type: 'ListMoved' }))
     const { element, unmount } = mountList(server)
     await nextTick()
 
@@ -236,7 +237,8 @@ describe('usePaginatedThreads when the list moved under it', () => {
   it('leaves any other refusal to the list', async () => {
     const server = listOnServer()
     server.query.hasNext = true
-    server.query.fetchNext = () => Promise.reject(Object.assign(new Error('down'), { type: 'ServerError' }))
+    server.query.fetchNext = () =>
+      Promise.reject(Object.assign(new Error('down'), { type: 'ServerError' }))
     const { element, unmount } = mountList(server)
     await nextTick()
 

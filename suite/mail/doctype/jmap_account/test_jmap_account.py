@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and Contributors
 # See license.txt
 
+import os
 import shutil
 import tempfile
 from unittest import mock
@@ -115,7 +116,8 @@ class IntegrationTestJMAPAccount(IntegrationTestCase):
         path = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, path, ignore_errors=True)
         store = DataStore(base_path=path, namespace=("mail", "quota-size"))
-        store.set(Entity.EMAIL, "a", "x" * (3 * 1024 * 1024))
+        # Random, so compression leaves it its size: the form reports what the cache stores.
+        store.set(Entity.EMAIL, "a", os.urandom(3 * 1024 * 1024))
 
         with mock.patch.object(jmap_account, "get_data_store", return_value=store):
             size = frappe.get_doc("JMAP Account", "quota-size").message_cache_size_mb

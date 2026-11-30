@@ -127,6 +127,7 @@ vi.mock('@/api', async (original) => {
       query: (reference: unknown, input: never) => {
         if (reference !== actual.api.mail.threads.open) return read(input)
         server.rereads.push(input)
+        // SAFETY: a test opens the conversation before it is read again; `opened` is that answer.
         return Promise.resolve({ ...(server.opened as object), messages: [] })
       },
     },
@@ -231,7 +232,9 @@ const entry = (id: string, at: number, fields: Record<string, unknown> = {}) => 
 })
 
 // The list's row for the open conversation, handed to the pane: a new one is the list read again.
-const listed = await vi.hoisted(async () => (await import('vue')).shallowRef<object>({ thread_id: 'one' }))
+const listed = await vi.hoisted(async () =>
+  (await import('vue')).shallowRef<object>({ thread_id: 'one' }),
+)
 
 /** Conversation `one`: `index` its messages, the content of `open` sent with it, as the server does. */
 const openConversation = async (index: ReturnType<typeof entry>[], open: string[]) => {
@@ -389,9 +392,9 @@ it('says a message could not be loaded, and reads it again on asking', async () 
   ;[...root.querySelectorAll('button')].find((b) => b.textContent?.includes('Try again'))!.click()
   await settle()
 
-  expect(root.querySelector('[data-mail-name="alice@example.com|m1"] [data-body]')?.textContent).toBe(
-    '<p>m1</p>',
-  )
+  expect(
+    root.querySelector('[data-mail-name="alice@example.com|m1"] [data-body]')?.textContent,
+  ).toBe('<p>m1</p>')
 })
 
 it('keeps saying where the new messages begin once they are read', async () => {
@@ -405,7 +408,11 @@ it('keeps saying where the new messages begin once they are read', async () => {
   server.opened = {
     thread_id: 'one',
     subject: 'Release',
-    index: [entry('m0', 0, { seen: 1 }), entry('m1', 10, { seen: 1 }), entry('m2', 20, { seen: 1 })],
+    index: [
+      entry('m0', 0, { seen: 1 }),
+      entry('m1', 10, { seen: 1 }),
+      entry('m2', 20, { seen: 1 }),
+    ],
     messages: ['m0', 'm1', 'm2'].map((id) => content(id, `<p>${id}</p>`)),
   }
   await settle()

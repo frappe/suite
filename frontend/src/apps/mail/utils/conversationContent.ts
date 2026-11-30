@@ -24,7 +24,8 @@ const nameOf = (account: string, id: string) => `${account}|${id}`
 
 /** Keep what a read brought: a whole body replaces a clipped one, never the other way round. */
 /** Whether a message's content is held, as `readContents` left it. */
-export const holdsContent = (account: string, id: string): boolean => contents.has(nameOf(account, id))
+export const holdsContent = (account: string, id: string): boolean =>
+  contents.has(nameOf(account, id))
 
 export const keepContents = (account: string, read: readonly MessageContent[]) => {
   for (const content of read) {

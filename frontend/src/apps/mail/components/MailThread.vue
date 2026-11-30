@@ -1060,7 +1060,6 @@ import {
   raiseToast,
   shouldIgnoreKeypress,
 } from '@/apps/mail/utils'
-import { useRemoteImageRule } from '@/apps/mail/utils/remoteImages'
 import { provideAccountScope } from '@/apps/mail/utils/accountScope'
 import {
   mailSearchRoute,
@@ -1094,6 +1093,7 @@ import type { NamedDate } from '@/apps/mail/utils/mailDates'
 import { getSenderInitial } from '@/apps/mail/utils/participants'
 import { printMessages, type PrintedMessage } from '@/apps/mail/utils/printMail'
 import { isReceived } from '@/apps/mail/utils/receivedMail'
+import { useRemoteImageRule } from '@/apps/mail/utils/remoteImages'
 import { returnedStrip } from '@/apps/mail/utils/snoozeTimes'
 import { submissionRow } from '@/apps/mail/utils/submission'
 import type { SwipeOffset } from '@/apps/mail/utils/swipeGesture'
@@ -1368,16 +1368,17 @@ usePageTitle(() =>
 // it shows and the content of the open ones. It is the pane's one source, opened or not from the
 // list: a row's messages only summarise it. Read ahead of a click for the rows a reader is likely
 // to open next, so opening those is instant.
-const openInput = (): OpenInput | false =>
-  threadID
-    ? {
-        account: scopeAccountId.value,
-        thread_id: threadID,
-        view: mailbox || null,
-        // Found by a search, it opens on the message found, even folded away in a flood.
-        ...(mailbox === 'search' && landOn ? { match: landOn } : {}),
-      }
-    : false
+const openInput = (): OpenInput | false => {
+  if (!threadID) return false
+  const input: OpenInput = {
+    account: scopeAccountId.value,
+    thread_id: threadID,
+    view: mailbox || null,
+  }
+  // Found by a search, it opens on the message found, even folded away in a flood.
+  if (mailbox === 'search' && landOn) input.match = landOn
+  return input
+}
 const conversation = useQuery(api.mail.threads.open, openInput)
 type Opened = OutputOf<typeof api.mail.threads.open>
 // The conversation as last read: as it opened, or read again since (see readAgain), whichever came
@@ -1438,7 +1439,8 @@ const threadSubject = computed(() => {
 const fill = (mail: Mail) => {
   const bare = mail.has_body === 0
   fillContent(scopeAccountId.value, mail)
-  if (bare && mail.has_body !== 0) mail.groupedRecipients = getGroupedRecipients(mail.recipients, false)
+  if (bare && mail.has_body !== 0)
+    mail.groupedRecipients = getGroupedRecipients(mail.recipients, false)
 }
 watchEffect(() => thread.value.forEach(fill))
 // The messages whose content could not be read: the read failed, or came back without them (gone

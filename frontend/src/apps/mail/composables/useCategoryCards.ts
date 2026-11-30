@@ -54,12 +54,9 @@ export const useCategoryCards = (
 
   const cards = computed<CategoryCard[]>(() =>
     tabs()
-      .filter((tab) => (OTHERS as string[]).includes(tab.id))
+      .filter((tab) => OTHERS.some((category) => category === tab.id))
       .map((tab) =>
-        cardFor(
-          tab,
-          counts.value?.data?.find((count) => count.category === tab.id)?.newest ?? [],
-        ),
+        cardFor(tab, counts.value?.data?.find((count) => count.category === tab.id)?.newest ?? []),
       )
       .sort((a, b) => newest(b) - newest(a)),
   )

@@ -24,7 +24,7 @@ import { applyRouteMeta } from '@/platform/page-meta'
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const rereads = vi.hoisted(() => new Array<{ thread_id?: string; contents?: boolean }>())
-const writes = vi.hoisted(() => ({ settled: Promise.resolve() as Promise<void> }))
+const writes = vi.hoisted(() => ({ settled: Promise.resolve() }))
 const query = vi.hoisted(() => ({
   current: {
     data: fromPartial<Partial<Mail>[] | undefined>(undefined),
@@ -41,9 +41,8 @@ const listed = vi.hoisted(() => ({ messages: undefined as unknown }))
 vi.mock('@/api', async (original) => {
   const actual = await original<typeof import('@/api')>()
   const { watch } = await import('vue')
-  const { conversationQuery, conversationReread } = await import(
-    '@/apps/mail/utils/conversation.test-support'
-  )
+  const { conversationQuery, conversationReread } =
+    await import('@/apps/mail/utils/conversation.test-support')
   const reread = conversationReread(() => query.current)
   return {
     ...actual,
@@ -51,7 +50,9 @@ vi.mock('@/api', async (original) => {
     client: {
       ...actual.client,
       query: (reference: unknown, input: { thread_id?: string; contents?: boolean }) => {
-        if (reference !== actual.api.mail.threads.open) return actual.client.query(reference as never, input as never)
+        if (reference !== actual.api.mail.threads.open)
+          // SAFETY: any other read goes to the real client as it was asked, reference and input alike.
+          return actual.client.query(reference as never, input as never)
         rereads.push(input)
         return reread(input)
       },
@@ -355,7 +356,9 @@ describe('a thread the list may not hold', () => {
     // The list read again hands the pane a new row for the same conversation.
     list.row = { thread_id: 'one' }
     // Without the content the reader holds already.
-    await vi.waitFor(() => expect(rereads).toEqual([expect.objectContaining({ thread_id: 'one', contents: false })]))
+    await vi.waitFor(() =>
+      expect(rereads).toEqual([expect.objectContaining({ thread_id: 'one', contents: false })]),
+    )
   })
 
   it('reads the conversation again only once the writes on their way are in', async () => {

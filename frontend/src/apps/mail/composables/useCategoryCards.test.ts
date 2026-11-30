@@ -7,10 +7,8 @@ type Counts = { status: string; data?: { category: string; newest: Newest[] }[] 
 
 const store = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
-  return reactive({
-    tabCounts: { status: 'pending' } as Counts,
-    unifiedTabCounts: { status: 'pending' } as Counts,
-  })
+  const pending = (): Counts => ({ status: 'pending' })
+  return reactive({ tabCounts: pending(), unifiedTabCounts: pending() })
 })
 vi.mock('@/apps/mail/stores/user', () => ({ userStore: () => store }))
 
@@ -54,7 +52,8 @@ it("draws the cards from each tab's count, the category with the newest mail fir
     from_name: name,
     from_email: `${name.toLowerCase()}@example.com`,
   })
-  const tabs = (['primary', 'updates', 'forums', 'social'] as InboxTabId[]).map(tab)
+  const ids: InboxTabId[] = ['primary', 'updates', 'forums', 'social']
+  const tabs = ids.map(tab)
   const { cards, ready } = useCategoryCards(
     () => 'account',
     () => tabs,
