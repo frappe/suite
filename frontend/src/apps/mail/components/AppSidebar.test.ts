@@ -3,8 +3,6 @@ import { createApp, h, nextTick } from 'vue'
 
 import AppSidebar from '@/apps/mail/components/AppSidebar.vue'
 
-// What the server holds, and how its list answers the two ways of asking: every pending
-// submission, or only the ones waiting to be pointed out.
 const held = vi.hoisted(() => ({ undoHolds: 0, goingOut: 0, stuck: 0, scheduled: 0 }))
 
 vi.mock('@/api', async (importOriginal) => {
@@ -31,7 +29,6 @@ vi.mock('@/api', async (importOriginal) => {
     },
   }
 })
-// A row is its label and its count; what wraps the rows is not under test.
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   const passThrough = defineComponent({
@@ -90,7 +87,6 @@ vi.mock('vue-router', async (importOriginal) => ({
   useRoute: () => ({ name: 'mail-mailbox', params: { mailbox: 'inbox' }, meta: {} }),
   useRouter: () => ({ push: () => {} }),
 }))
-// Whether the account's folders are subscribed: a shared account's can start out unsubscribed.
 const subscription = vi.hoisted(() => ({ subscribed: true }))
 vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
   const folder = (id: string, name: string, role: string | null) => ({
@@ -206,16 +202,10 @@ describe('where the sidebar puts Outbox', () => {
   })
 })
 
-// jsdom lays nothing out and matches no media query, so it can't measure a row or hit-test a tap.
-// What it can see is that each row asks for the hit area that grows only where no other row is
-// (touch-target-row, in index.css), inside a section isolated so that area can take taps, and
-// never for a taller box on a touch screen.
 describe('sidebar rows on a touch screen', () => {
   it('keep their height and take the hit area that yields to the rows beside them', async () => {
     const sidebar = await mount()
     const labels = sidebar.labels()
-    // The folders' rows, with More opening the rest. The account row is the switcher's own (see
-    // AccountSwitcher.test.ts).
     expect(labels).toEqual(expect.arrayContaining(['Starred', 'More']))
     await sidebar.openMore()
     const rows = sidebar.labels().map((label) => sidebar.row(label!)!)

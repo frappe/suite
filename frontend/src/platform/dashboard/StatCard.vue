@@ -1,6 +1,4 @@
 <template>
-  <!-- The Home and Meet card idiom: an icon leading, the figure and label
-       anchored to the bottom edge, on the bordered elevation surface. -->
   <div
     class="flex aspect-[1.7] w-full min-w-0 flex-col items-start justify-between gap-3 overflow-hidden rounded-5 border border-outline-gray-1 bg-surface-elevation-1 p-3"
   >
@@ -15,13 +13,9 @@
 
 <script setup lang="ts">
 defineProps<{
-  /** Leading icon, a lucide class name. */
   icon: string
-  /** The figure itself; already formatted by the caller. */
   value: string | number
-  /** What the figure counts. */
   label: string
-  /** One secondary line under the label. */
   meta?: string
 }>()
 </script>

@@ -45,28 +45,8 @@ def _http_owner() -> HttpOwner:
 
 HTTP = _http_owner()
 
-# §1: `Drive Grant` is the only permission table, "source of truth and read
-# path". The framework disagrees twice, and both times outside the four hooks
-# below, so neither can be answered by returning False:
-#
-#   row   `perm = false_if_not_shared()` when the hook denied
-#         (`frappe/permissions.py:214-216`), so one `DocShare` row re-grants
-#         read, write, share, submit, email, and print.
-#   list  `where_condition |= table.name.isin(shared_docs)`
-#         (`frappe/database/query.py:1739-1742`). With no role read the
-#         predicate is not even built and the share alone answers (`:1712-1719`).
-#
-# So a doctype Drive governs carries no share at all. `refuse_governed_share`
-# stops one being written, `validate_content_registry` refuses to activate a
-# type that still has rows, and the two read guards refuse outright rather
-# than answer False and let the framework widen it.
 SHARE_RIGHTS = ("read", "write", "share", "submit", "email", "print")
 
-# A grant on `g` decides a node when it sits on the node itself, on its root,
-# or on an ancestor named in its materialized path. `LOCATE` gives the
-# ancestor's position in that path, which is monotonic with depth, so the same
-# expression answers "does it apply" and "how near is it" with no JSON_TABLE
-# and no lateral join (§5.1, §5.7).
 NODE_DEPTH = 1_000_000
 
 
@@ -84,11 +64,7 @@ def handle_http_request() -> None:
     handle_before_request()
 
 
-# A Drive request with one of these methods writes. GET and HEAD keep the
-# framework's REPEATABLE READ snapshot.
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-# Where a Drive handler sits once the `/api/suite/drive/` translator has run,
-# and where a direct method call names it.
 DRIVE_METHOD_PREFIX = "/api/v2/method/suite.drive."
 
 
@@ -116,12 +92,12 @@ def begin_drive_write() -> None:
     the site's default level.
     """
     frappe.db.commit()
-    frappe.db.sql("COMMIT")
-    frappe.db.sql("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
-    frappe.db.begin()
+    if frappe.db.db_type != "sqlite":
+        frappe.db.sql("COMMIT")
+        frappe.db.sql("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+        frappe.db.begin()
 
 
-# The sites that may embed a Drive page or call its API from an iframe.
 EMBED_FRAME_ANCESTORS = (
     "https://gameplan.frappe.cloud",
     "https://frappecloud.com",
@@ -180,8 +156,6 @@ def principals_for(user: str | None = None) -> Principals:
             link_tickets=tickets,
         )
 
-    # Read on every call, never cached: a member added to or removed from a
-    # group, or a group deleted, decides the very next request.
     own = (user, *(f"$GROUP:{group}" for group in _user_groups(user)), "$GENERAL")
     return Principals(
         user=user,
@@ -375,10 +349,6 @@ def satellite_query_conditions(user: str | None = None, doctype: str | None = No
     predicate = _list_predicate("`drive_content_owner`.`" + spec.node_field + "`", user)
     if predicate in ("", "1=0"):
         return predicate
-    # A child table names its parent through `parent` plus `parenttype`. Names
-    # are unique per doctype, not across doctypes, so without the second column
-    # a row under an unrelated parent whose name matches a readable document
-    # would pass the filter.
     owner = ""
     if satellite.link_field == "parent":
         owner = f"`tab{doctype}`.`parenttype` = {frappe.db.escape(spec.doctype)} AND "
@@ -400,7 +370,6 @@ def own_row_has_permission(
     if user == "Guest":
         return False
 
-    # A save is checked on the posted values, so a saved row also answers by its stored user
     if not doc.is_new() and frappe.db.get_value(doc.doctype, doc.name, "user") != user:
         return False
 
@@ -435,9 +404,6 @@ def refuse_shared_row(doctype: str, docname, ptype: str | None, user: str | None
     """
     from frappe.share import get_shared
 
-    # No row, no share. A `create` denial always lands here with no name,
-    # because `Document.insert` checks before `set_new_name`, so this arm is
-    # the whole answer for it.
     if not docname:
         return
     right = _shared_right(doctype, ptype)
@@ -578,14 +544,6 @@ def _user_groups(user: str) -> tuple[str, ...]:
 
 
 def _role_for_ptype(ptype: str | None) -> int:
-    # `get_doc_permissions` asks with no ptype at all (`frappe/permissions.py`
-    # calls `has_controller_permissions(doc, None)`), so `None` must mean the
-    # cheapest verb. Answering EDIT there hides a readable document from every
-    # viewer who holds only READ.
-    #
-    # The §4.3 table is the only place a ptype becomes a role, `create`
-    # included. Which node that role is asked of is `doc_has_permission`'s
-    # decision, not this table's.
     return PTYPE_ROLE.get(ptype or "read", DEFAULT_PTYPE_ROLE)
 
 
@@ -676,7 +634,7 @@ def _list_predicate(node_column: str, user: str | None) -> str:
         f"WHERE `drive_node`.`name` = {node_column} "
         "AND `drive_node`.`kind` = 'document' AND `drive_node`.`state` = 'Active' "
         f"AND (COALESCE({own}, -1) <> 0 OR (COALESCE({named}, -1) <> 0 AND {other_depth} > {own_depth})) "
-        f"AND GREATEST(COALESCE({own}, 0), COALESCE({other}, 0)) >= {READ})"
+        f"AND ({own} >= {READ} OR {other} >= {READ}))"
     )
 
 
@@ -702,9 +660,6 @@ def _nearest_role(alias: str, principals: tuple[str, ...], *, skip_locked: bool,
 
 def named_role(principals: Principals) -> str:
     """Return a scalar subquery giving what the nearest person or group grant decides."""
-    # Unlike the own arm, this repeats the engine's tiers: the person's own grant
-    # speaks for them over a group's beside it, so a `$GENERAL` deny lets a nearer
-    # open grant past exactly when `Acc` does
     named = tuple(
         principal for principal in principals.own if own_tier(principal, principals.user) < SITE_TIER
     )
@@ -739,11 +694,19 @@ def _live_grants(alias: str, principals: tuple[str, ...], *, skip_locked: bool) 
     )
 
 
+def _path_position(alias: str) -> str:
+    node = f"`{alias}`.`node`"
+    path = "`drive_node`.`path`"
+    if frappe.db.db_type == "sqlite":
+        return f"INSTR({path}, printf('/%s/', {node}))"
+    return f"LOCATE(CONCAT('/', {node}, '/'), {path})"
+
+
 def _applies_expr(alias: str) -> str:
     return (
         f"(`{alias}`.`node` = `drive_node`.`name` OR `{alias}`.`node` = `drive_node`.`root` "
         f"OR (COALESCE(`drive_node`.`path`, '') <> '' "
-        f"AND LOCATE(CONCAT('/', `{alias}`.`node`, '/'), `drive_node`.`path`) > 0))"
+        f"AND {_path_position(alias)} > 0))"
     )
 
 
@@ -751,5 +714,5 @@ def _depth_expr(alias: str) -> str:
     return (
         f"(CASE WHEN `{alias}`.`node` = `drive_node`.`name` THEN {NODE_DEPTH} "
         f"WHEN `{alias}`.`node` = `drive_node`.`root` THEN 0 "
-        f"ELSE LOCATE(CONCAT('/', `{alias}`.`node`, '/'), `drive_node`.`path`) END)"
+        f"ELSE {_path_position(alias)} END)"
     )

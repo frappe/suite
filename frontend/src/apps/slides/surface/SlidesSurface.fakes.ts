@@ -10,40 +10,31 @@ import { translationPlugin } from '@/platform/translation'
 const { fromPartial, fromAny } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const server = vi.hoisted(() => ({ fetch: vi.fn() }))
-// the stored bytes every version's content URL answers with
 export const versionBytes = { current: new Uint8Array() }
-// what the server's upgrade of an old version answers
 interface VersionConversionFixture {
   answer: ConvertVersionOutput
 }
 export const versionConversion: VersionConversionFixture = { answer: {} }
-// the slides the print view was last handed
 interface ExportedFixture {
   slides: unknown[]
 }
 const exported = vi.hoisted((): ExportedFixture => ({ slides: [] }))
-// a guest has no user
 interface SignedIn {
   user: string | null
 }
 const signedIn = vi.hoisted((): SignedIn => ({ user: 'me@example.com' }))
-// the shared side panel as the surface hands it over, and what a person does in its versions list
 interface VersionsPanelFixture {
   isOpen: boolean
   saveFirst: () => Promise<void>
   canRestore: boolean
   canSave: boolean
   reloads: number
-  // times the panel was asked to open its name box
   namings: number
-  // the restores by someone else the panel was told of
   restoredByOther: unknown[]
-  // the version shown in the canvas's place, and how the list picks one
   previewed: DocumentVersion | null
   preview: (version: DocumentVersion | null) => void
   restore: (version: DocumentVersion) => void
   download: (version: DocumentVersion) => void
-  // the panel's Escape over a shown version
   back: () => void
 }
 const versionsPanel = vi.hoisted((): VersionsPanelFixture => ({
@@ -60,23 +51,19 @@ const versionsPanel = vi.hoisted((): VersionsPanelFixture => ({
   download: () => {},
   back: () => {},
 }))
-// the two theme dialogs: the new presentation's pick, and a change of theme
 const themeChange = vi.hoisted(() => ({
   create: (_theme: string) => {},
   update: (_theme: string) => {},
 }))
-// the templates the picker lists
 interface TemplatesFixture {
   list: unknown[]
 }
 export const templates: TemplatesFixture = { list: [] }
-// a pasted slide's pictures, adopted: a test can hold the answer back
 interface SlideAdoptionFixture {
   held: Promise<void> | null
 }
 export const slideAdoption: SlideAdoptionFixture = { held: null }
 const forgetTemplates = vi.hoisted(() => ({ run: () => {} }))
-// what the presentation's comment threads read, and what the comment panel was handed
 interface DriveComments {
   threads: unknown[]
   reads: number
@@ -87,23 +74,19 @@ interface CommentPanelFixture {
   attrs: Record<string, unknown>
 }
 const commentPanel = vi.hoisted((): CommentPanelFixture => ({ attrs: {} }))
-// a converted presentation's room; tests hand it a live one
 const collabRoom = vi.hoisted(() => ({
   open: vi.fn(async (): Promise<unknown> => ({ state: 'failed' })),
 }))
-// converted templates' and sources' saved states by node, and the nodes read; any other node reads for real
 interface SavedStatesFixture {
   byNode: Map<string, Doc | Error>
   reads: string[]
 }
 const savedStates = vi.hoisted((): SavedStatesFixture => ({ byNode: new Map(), reads: [] }))
-// The realtime socket a presentation waiting for its conversion listens on
 const realtime = await vi.hoisted(async () => {
   const { fakeSocket } = await import('@suite/collab-client/test-support')
   return { socket: fakeSocket({ answers: true }) }
 })
 export const fakeServer = { isFailingTemplates: false, opens: 0 }
-// what Drive lists as each node's media, and the link codes each media read sent
 interface DriveMediaFixture {
   byNode: Map<string, Array<{ node: string; url: string }>>
   reads: Array<{ node: string; links: string | null }>
@@ -138,7 +121,6 @@ vi.mock('@/api', async () => {
   const { registration } = await import('../client/policy')
   const { api: real } = await vi.importActual<typeof import('@/api')>('@/api')
   const engine = createApiClient(
-    // Drive's own policy imports `@/api`, which is this module still loading.
     {
       slides: async () => registration,
       drive: async () => ({ policy: () => ({ effects: 'none' }) }),
@@ -181,7 +163,6 @@ vi.mock('frappe-ui', () => {
         'Tooltip',
       ].map((name) => [name, passthrough]),
     ),
-    // the menu's choices render as buttons, so a test can pick one
     Dropdown: {
       props: { options: { type: Array, default: () => [] } },
       setup:
@@ -335,8 +316,6 @@ vi.mock('@/apps/drive', async (importOriginal) => ({
     },
   },
 }))
-// a thumbnail that isn't the current slide asks the surface to change to it,
-// and a click in the list stays in it, as the real list's `@click.stop` does
 vi.mock('@/apps/slides/components/NavigationPanel.vue', async () => {
   const { slides } = await import('@/apps/slides/stores/slide')
   return {
@@ -398,7 +377,6 @@ vi.doMock('@/apps/slides/components/ThemeDialog.vue', () => ({
   },
 }))
 
-// The copy's dialog, which names its own item in the presentation menu
 vi.doMock('@/apps/slides/components/OfflineCopyButton.vue', () => ({
   default: {
     setup(_: unknown, { expose }: SetupContext) {
@@ -471,7 +449,6 @@ export async function openedSurface({
   role = 50,
   slides = served.slides,
   firstLoad,
-  // These surface tests have no media handles unless the caller supplies one.
   media = fromAny<DocumentSession['media'], () => undefined>(() => undefined),
   composite,
   deck,
@@ -483,11 +460,9 @@ export async function openedSurface({
   slides?: unknown[]
   firstLoad?: Promise<void | Response>
   media?: DocumentSession['media']
-  // a reference's rows, or the node of a converted source whose saved state `savedStates` holds
   composite?: Record<string, unknown[] | Error | Promise<unknown[]> | { node: string }>
   deck?: Record<string, unknown>
   panels?: DocumentSession['panels']['value']
-  // the link credentials Drive selects; by default the session sends none
   credentials?: DocumentSession['credentials']
 } = {}) {
   const docname = `p${++fakeServer.opens}`
@@ -513,7 +488,6 @@ export async function openedSurface({
       return answer(templates.list)
     }
 
-    // as the server adopts a pasted slide's pictures: each one becomes this presentation's own
     if (url.includes('update_slide_attachments')) {
       const { slide } = JSON.parse(String(init?.body))
       await slideAdoption.held
@@ -528,7 +502,6 @@ export async function openedSurface({
     if (mediaRead) {
       const node = decodeURIComponent(mediaRead[1])
       driveMedia.reads.push({ node, links: new Headers(init?.headers).get('X-Drive-Links') })
-      // a Drive route answers in the v2 envelope
       const media = (driveMedia.byNode.get(node) ?? []).map((row) => ({
         ...row,
         title: 'picture.png',
@@ -559,7 +532,6 @@ export async function openedSurface({
 
     if (composite && url.includes('composite_group')) {
       const [reference] = JSON.parse(String(init?.body)).references
-      // a test can hold a group back
       const group = await composite[reference]
       if (group instanceof Error) {
         throw group
@@ -590,7 +562,6 @@ export async function openedSurface({
 
     const { slides: _servedRows, ...shell } = structuredClone(served)
     const opening = { ...shell, name: docname, is_composite: composite ? 1 : 0, ...deck }
-    // the server sends a converted deck's opening with no rows (Q20')
     return answer(deck?.is_converted ? opening : { ...opening, slides })
   })
   const access = ref({ role })
@@ -635,7 +606,6 @@ export function thumbnails(root: Element) {
   return [...root.querySelectorAll<HTMLButtonElement>('nav button')]
 }
 
-// what a test of kept copies starts from: nothing stored, a signal, the server reachable
 export function startsFromEmptyStore() {
   beforeEach(() => {
     vi.clearAllMocks()

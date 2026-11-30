@@ -16,8 +16,6 @@ describe('flattenMentions', () => {
     )
 
     expect(html).toContain('<a href="mailto:s-aga-r@example.com">@Sagar Sharma</a>')
-    // None of the editor's internal markup survives — the recipient's client has
-    // neither the class nor the node.
     expect(html).not.toContain('data-type="mention"')
     expect(html).not.toContain('class="mention"')
   })

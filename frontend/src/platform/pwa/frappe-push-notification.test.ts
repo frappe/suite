@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import FrappePushNotification from './frappe-push-notification'
 
-// The relay's subscriptions, as the server keeps them for this token.
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const relay = vi.hoisted(() => ({
@@ -39,7 +38,6 @@ beforeEach(() => {
 
 describe("a device's push subscriptions, per app", () => {
   it('moves a token from before subscriptions were per app to the installed app it is in', async () => {
-    // Turned on in Calendar's own app before subscriptions were per app: the relay knew it as Mail's.
     localStorage.setItem('firebase_token_mail', 'token-a')
     relay.subscribed = new Set(['mail'])
 
@@ -72,7 +70,6 @@ describe("a device's push subscriptions, per app", () => {
   })
 })
 
-// Firebase's getMessaging rejects, uncaught, where the browser lacks the APIs it needs.
 it('starts no messaging in a browser Firebase does not support, such as iPhone Safari', async () => {
   vi.mocked(isSupported).mockResolvedValueOnce(false)
   const push = new FrappePushNotification('mail', 'https://relay.test')
@@ -117,7 +114,6 @@ describe('a device already notified, as the app starts', () => {
 })
 
 it('does not ask again once the user has said yes: Safari refuses a second ask from one tap', async () => {
-  // The tap already asked (useDevicePush). A second ask has no tap left and is answered no.
   const requestPermission = vi.fn(async () => 'denied')
   vi.stubGlobal('Notification', { permission: 'granted', requestPermission })
   vi.stubGlobal('fetch', async () => ({ json: async () => ({ vapid_public_key: 'vapid' }) }))

@@ -13,10 +13,6 @@ import {
   type RecoveryCopy,
 } from './copies'
 
-/**
- * A recovery copy's menu: view it where `canView`, leave it where `canGoBack`,
- * copy it, download it or discard it.
- */
 const props = defineProps<{ copy: RecoveryCopy; canView?: boolean; canGoBack?: boolean }>()
 const emit = defineEmits<{ view: []; back: []; discarded: [] }>()
 

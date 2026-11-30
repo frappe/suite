@@ -22,9 +22,6 @@ def get_host_by_ip(ip_address: str, raise_exception: bool = False) -> str | None
 def parse_dns_zone_file(zone_file: str) -> list[dict]:
     """Parses a DNS zone file content and returns a list of DNS records with their components."""
 
-    # ------------------------------------------------------------
-    # Step 1: Merge multiline DNS records
-    # ------------------------------------------------------------
     merged_records = []
     buffer = []
     inside_multiline = False
@@ -49,37 +46,23 @@ def parse_dns_zone_file(zone_file: str) -> list[dict]:
             merged_records.append(line)
             buffer = []
 
-    # Safety: flush remaining buffer
     if buffer:
         merged_records.append(" ".join(buffer))
 
-    # ------------------------------------------------------------
-    # Step 2: Parse records
-    # ------------------------------------------------------------
     dns_records = []
 
     for record in merged_records:
-        # Remove multiline parentheses
         record = record.replace("(", "").replace(")", "").strip()
 
-        # Normalize multiple spaces
         record = re.sub(r"\s+", " ", record)
 
         parts = record.split()
 
-        # Minimum valid structure:
-        # name IN TYPE value
         if len(parts) < 4:
             continue
 
         name = parts[0]
 
-        # Handle optional TTL
-        #
-        # Formats:
-        # example.com. 3600 IN TXT "value"
-        # example.com. IN TXT "value"
-        #
         if re.fullmatch(r"\d+", parts[1]):
             ttl = parts[1]
             record_class = parts[2]
@@ -91,8 +74,6 @@ def parse_dns_zone_file(zone_file: str) -> list[dict]:
             record_type = parts[2]
             value = " ".join(parts[3:])
 
-        # Merge adjacent quoted TXT chunks:
-        # "abc" "def" -> "abcdef"
         if record_type == "TXT":
             quoted_parts = re.findall(r'"([^"]*)"', value)
 
@@ -115,8 +96,8 @@ def parse_dns_zone_file(zone_file: str) -> list[dict]:
 class ZoneFileRecord:
     """A DNS record as the zone file line that Route 53's importer accepts, as BIND-style ones do."""
 
-    DEFAULT_TTL = 300  # Route 53 refuses a line without a TTL
-    TXT_STRING_LENGTH = 255  # the longest string a TXT record may carry
+    DEFAULT_TTL = 300
+    TXT_STRING_LENGTH = 255
 
     def __init__(self, record: dict) -> None:
         self.record = record

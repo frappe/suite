@@ -1,38 +1,17 @@
-/**
- * How far into a series an action reaches.
- *
- * Editing and deleting ask the same question of a recurring event — this
- * occurrence, this one and the rest, or every one of them — so they ask it in
- * the same words, from one list, and name the answer the same way when they
- * carry it to the server.
- */
 export type RecurringScope = 'instance' | 'following' | 'series'
 
 export interface RecurringScopeOption {
   value: RecurringScope
   label: string
-  /** Offered but not available yet — the row is there, greyed out. */
   disabled?: boolean
 }
 
-/**
- * The wording every scope list starts from.
- *
- * A function rather than a constant: `__` reads the loaded translations, and at
- * module scope they are not loaded yet.
- */
 const scopeLabels = (): Record<RecurringScope, string> => ({
   instance: __('This event only'),
   following: __('This and following events'),
   series: __('All events in the series'),
 })
 
-/**
- * Whether an occurrence is the first of its series.
- *
- * There "this and following" reaches exactly what "all events" reaches, so the list drops it
- * rather than offering the same answer twice.
- */
 export const isFirstOccurrence = (event?: {
   recurrence_id?: string
   master_start?: string

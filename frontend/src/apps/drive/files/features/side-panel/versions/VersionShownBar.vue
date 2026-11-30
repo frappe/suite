@@ -6,7 +6,6 @@ import { versionTitle } from '@/platform/collab/versionDates'
 
 import DocumentStrip from '../../DocumentStrip.vue'
 
-/** The line over a version shown in the document's place: its name, Restore and Back to current. */
 defineProps<{
   version: DocumentVersion
   canRestore: boolean

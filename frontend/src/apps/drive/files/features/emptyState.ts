@@ -6,26 +6,19 @@ export type FilesDestination =
 
 export interface EmptyStateInput {
   destination: FilesDestination
-  /** The trimmed search term, or empty when not searching. */
   term: string
-  /** The caller can add items here, through the New menu. */
   canCreate: boolean
-  /** The New menu offers documents here, not only folders. */
   canCreateDocuments: boolean
-  /** The listing keeps one type of item, named as in a sentence, such as "images". */
   typeNoun?: string
-  /** The folder is in Trash, so it keeps what it held when it was trashed. */
   inTrash?: boolean
 }
 
 export interface EmptyState {
   title: string
   description: string
-  /** The icon class; the listing draws its own when there is none. */
   icon?: string
 }
 
-/** The sidebar's icon for each view, so an empty view looks like its entry. */
 const DESTINATION_ICONS: Record<FilesDestination, string> = {
   personal: 'lucide-folder-open',
   organization: 'lucide-building-2',
@@ -36,12 +29,9 @@ const DESTINATION_ICONS: Record<FilesDestination, string> = {
   trash: 'lucide-trash-2',
 }
 
-/** Days an item stays in Trash before the daily job deletes it (`suite.drive.jobs.purge_trashed_nodes`). */
 const TRASH_RETENTION_DAYS = 30
 
-/** What an empty listing says, with copy that matches the Upload files and Clear search buttons. */
 export function emptyState(input: EmptyStateInput): EmptyState {
-  // The page offers to clear the filter, so the copy names it.
   if (input.typeNoun) return { ...filteredState(input.typeNoun, input.term), icon: 'lucide-filter' }
   if (input.term)
     return {
@@ -68,7 +58,6 @@ function addHint({ canCreate, canCreateDocuments }: EmptyStateInput): string {
     : __('Use New to create a folder.')
 }
 
-/** What each view says when it has nothing to show. */
 function viewState(input: EmptyStateInput): EmptyState {
   const hint = addHint(input)
   switch (input.destination) {

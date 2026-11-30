@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { shrinkRangesForDelete } from './delete-ranges.js'
 
-// Deleting rows 1..1 of Sheet1, from a formula on Sheet1, unless a test says otherwise.
 const rows = (formula, at = 1, count = 1, more = {}) =>
   shrinkRangesForDelete(formula, {
     formulaSheet: 'Sheet1',
@@ -70,10 +69,8 @@ describe('shrinkRangesForDelete — rows', () => {
     expect(rows('=SUM(Sheet1!A1:A3)', 1, 1, { formulaSheet: 'Other' })).toBe('=SUM(Sheet1!A2:A3)')
     expect(rows('=SUM(sheet1!A1:A3)', 1, 1, { formulaSheet: 'Other' })).toBe('=SUM(sheet1!A2:A3)')
     expect(rows('=SUM(A1:A3)', 1, 1, { formulaSheet: 'Other' })).toBe('=SUM(A1:A3)')
-    // A sheet name with letters outside A–Z is still a sheet name.
     expect(rows('=SUM(Été!A1:A3)')).toBe('=SUM(Été!A1:A3)')
     expect(rows('=SUM(Été!A1:A3)', 1, 1, { sheet: 'Été' })).toBe('=SUM(Été!A2:A3)')
-    // IronCalc keeps a digit-led name unquoted.
     expect(rows('=SUM(2024!A1:A3)')).toBe('=SUM(2024!A1:A3)')
     expect(rows('=SUM(2024!A1:A3)', 1, 1, { sheet: '2024' })).toBe('=SUM(2024!A2:A3)')
   })

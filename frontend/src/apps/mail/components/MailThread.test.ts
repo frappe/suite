@@ -32,10 +32,7 @@ const query = vi.hoisted(() => ({
     refetch: async () => {},
   },
 }))
-// Every conversation the pane opens: a read goes out each time its input turns to a new value, as
-// the real observer's does.
 const threadReads = vi.hoisted(() => new Array<{ thread_id: string }>())
-// What the server holds of the conversation, while the test sets no answer of its own.
 // SAFETY: widens the empty start; each test sets what the server holds.
 const listed = vi.hoisted(() => ({ messages: undefined as unknown }))
 vi.mock('@/api', async (original) => {
@@ -46,7 +43,6 @@ vi.mock('@/api', async (original) => {
   const reread = conversationReread(() => query.current)
   return {
     ...actual,
-    // The conversation read again while open (see readAgain), each ask kept for a test to read.
     client: {
       ...actual.client,
       query: (reference: unknown, input: { thread_id?: string; contents?: boolean }) => {
@@ -75,16 +71,13 @@ vi.mock('@/api', async (original) => {
       )
     },
     useMutation: () => ({ run: vi.fn() }),
-    // The writes on their way, which a reread of the open conversation waits for.
     writesSettled: () => writes.settled,
   }
 })
-// The print dialog is the browser's; what the thread hands it is what these tests read.
 const printing = vi.hoisted(() => ({
   printMessages: vi.fn<(subject: string, messages: readonly PrintedMessage[]) => void>(),
 }))
 vi.mock('@/apps/mail/utils/printMail', () => printing)
-// The print chord is ⌘P on a Mac and Ctrl+P elsewhere.
 const platform = vi.hoisted(() => ({ mac: false }))
 vi.mock('@/apps/mail/utils', async (original) => ({
   ...(await original<typeof import('@/apps/mail/utils')>()),
@@ -92,10 +85,7 @@ vi.mock('@/apps/mail/utils', async (original) => ({
     return platform.mac
   },
 }))
-// The reader's own addresses: their own mail is never held back.
 const own = vi.hoisted(() => ({ identities: new Array<{ email: string }>() }))
-// The account's folders by role, for the tests that open a thread from one, and whether the pane
-// has read them yet: its own read of them lands after it mounts.
 const folders = await vi.hoisted(async () =>
   (await import('vue')).reactive({ ids: {}, landed: true }),
 )
@@ -150,7 +140,6 @@ afterEach(() => {
   folders.landed = true
 })
 
-// A message as the conversation hands it over: on its own thread, from Bob, unless told.
 const mail = (name: string, fields: Partial<Mail> = {}) => ({
   id: name,
   name,
@@ -167,14 +156,11 @@ const mail = (name: string, fields: Partial<Mail> = {}) => ({
   ...fields,
 })
 
-// The pane's real setup and fetch lifecycle without its markup, which would bring every mail control
-// along: `draw` renders it as its owner does, under a router at `path`.
 const mount = async (draw: (reader: Component) => VNode, path = '/') => {
   window.__ = (text: string) => text
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      // The list a thread with nothing to show goes back to.
       { path: '/mailbox/:mailbox', name: 'mail-mailbox', component: { render: () => null } },
       {
         path: '/account/:accountId/print/:threadID',
@@ -254,7 +240,6 @@ it('opens a thread from Spam whose mail was filed there without the junk mark', 
     h(reader, { mailbox: 'spam', threadID: 'one', threads: [], marksSeen: false }),
   )
   applyRouteMeta({ ...router.currentRoute.value, meta: { title: 'Mail' } })
-  // A bounce to the list is a navigation, which settles after the pane's own updates.
   await new Promise((resolve) => setTimeout(resolve))
   expect(router.currentRoute.value.name).toBe('mail-thread')
   expect(document.title).toBe('You have won | Mail')
@@ -275,7 +260,6 @@ it('opens a thread from Spam when the folders land after the pane has mounted', 
     h(reader, { mailbox: 'spam', threadID: 'one', threads: [], marksSeen: false }),
   )
   applyRouteMeta({ ...router.currentRoute.value, meta: { title: 'Mail' } })
-  // A bounce to the list is a navigation, which settles after the pane's own updates.
   await new Promise((resolve) => setTimeout(resolve))
   folders.landed = true
   await new Promise((resolve) => setTimeout(resolve))
@@ -284,14 +268,11 @@ it('opens a thread from Spam when the folders land after the pane has mounted', 
 })
 
 describe('a thread the list may not hold', () => {
-  // Vue's PatchFlags.PROPS: the vnode's props named in its dynamic list may change.
   const PROPS_CHANGED = 8
-  // The pane as a list mounts it: the open thread's row, if the list has one, comes with the list.
   const list = reactive<{ threadID: string; loading: boolean; row?: { thread_id: string } }>({
     threadID: 'one',
     loading: true,
   })
-  // `messages`: what the server holds of the conversation, which the list has a row for.
   const open = async (
     start: { loading: boolean; messages?: Partial<Mail>[] } = { loading: true },
   ) => {
@@ -301,10 +282,6 @@ describe('a thread the list may not hold', () => {
     listed.messages = start.messages
     list.row = start.messages && { thread_id: 'one' }
     query.current = reactive({ data: undefined, status: 'pending', refetch: async () => {} })
-    // Rendered as a compiled template renders it (MailboxView's): only its changed props, set one by
-    // one in the order they are written there. Plain `h()` would not do: on a full diff Vue sets
-    // Boolean props such as `threadsLoading` last, after `messages`, which hides that order, and
-    // these tests would pass without the pane waiting for its props to settle.
     await mount(
       (reader) => (
         openBlock(),
@@ -353,9 +330,7 @@ describe('a thread the list may not hold', () => {
     })
 
     rereads.length = 0
-    // The list read again hands the pane a new row for the same conversation.
     list.row = { thread_id: 'one' }
-    // Without the content the reader holds already.
     await vi.waitFor(() =>
       expect(rereads).toEqual([expect.objectContaining({ thread_id: 'one', contents: false })]),
     )
@@ -373,7 +348,6 @@ describe('a thread the list may not hold', () => {
     writes.settled = new Promise<void>((resolve) => (land = resolve))
 
     rereads.length = 0
-    // A star set from the pane patches its row before the write reaches the server.
     list.row = { thread_id: 'one' }
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(rereads).toEqual([])
@@ -425,13 +399,11 @@ describe('printing the conversation', () => {
     await nextTick()
     await nextTick()
   }
-  // Says whether the browser was kept from printing the page itself.
   const press = (init: KeyboardEventInit) => {
     const event = new KeyboardEvent('keydown', { key: 'p', cancelable: true, ...init })
     window.dispatchEvent(event)
     return event.defaultPrevented
   }
-  // The print page, opened in a window of its own (see PrintConversationView), and where it goes.
   const opened = () => vi.mocked(window.open).mock.calls.map((call) => String(call[0]))
   beforeEach(() => vi.spyOn(window, 'open').mockReturnValue(null))
   afterEach(() => vi.mocked(window.open).mockRestore())
@@ -453,7 +425,6 @@ describe('printing the conversation', () => {
     expect(opened()).toHaveLength(1)
   })
 
-  // Chrome sends a keydown with no key when it autofills a field.
   it('passes over a keydown with no key, and still prints on the next Ctrl+P', async () => {
     await open()
     const errors: unknown[] = []
@@ -476,7 +447,6 @@ describe('printing the conversation', () => {
     expect(opened()).toEqual([])
   })
 
-  // A dialog or the attachment viewer over the thread is what the reader is looking at.
   it('leaves Ctrl+P to the browser while a dialog is open over the thread', async () => {
     await open()
     const dialog = document.createElement('div')

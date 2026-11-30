@@ -77,7 +77,6 @@ const resizeHandles = computed(() => {
   } else if (props.elementType === 'line') {
     directions = ['line-left', 'line-right']
   } else if (['text', 'table'].includes(props.elementType)) {
-    // rows size themselves to their content, so a table resizes on width alone
     directions = ['text-left', 'text-right']
   } else {
     directions = [
@@ -101,7 +100,6 @@ const resizeHandles = computed(() => {
   }))
 })
 
-// an elbow's ends sit on its path, not on the box edges
 const getElbowEnd = (direction) => {
   const points = pendingPoints.value ?? activeElement.value?.points
   if (!points) return null
@@ -110,7 +108,6 @@ const getElbowEnd = (direction) => {
 
 const isElbow = computed(() => !!activeElement.value?.points)
 
-// a bound connector end shows as a filled dot, a free one as a ring
 const isEndBound = (direction) => {
   const connector = pendingConnector.value ?? activeElement.value?.connector
   if (!connector) return false

@@ -64,12 +64,9 @@ class FixtureTestCase(UnitTestCase):
 
 class ListReads(FixtureTestCase):
     def test_a_page_of_ordinary_conversations_read_again_asks_no_query_and_reads_no_thread(self):
-        # Its conversations, their messages, and the rows' snippets.
         self.assertEqual(self.requests_for(lambda: self.rows(limit=20)), 3)
 
         self.assertEqual(self.requests_for(lambda: self.rows(limit=20)), 2)
-        # Stalwart sorts the folder for a query, and Thread/get costs with the size of the account
-        # (implementation.md §Stage 4).
         self.assertEqual(self.server.calls("Email/query"), [])
         self.assertEqual(self.server.calls("Thread/get"), [])
 
@@ -91,8 +88,6 @@ class ListReads(FixtureTestCase):
         self.assertEqual(after, ["N", *before[:19]])
 
     def test_a_page_holding_the_long_conversation_takes_at_most_six_requests(self):
-        # Its conversations, their messages, whether its three small replies are reactions (their
-        # previews, then the structure of those opening with emoji), and the rows' snippets.
         self.assertLessEqual(self.requests_for(lambda: self.rows(limit=26)), 6)
         self.assertLessEqual(self.requests_for(lambda: self.rows(limit=26)), 2)
 
@@ -114,15 +109,12 @@ class ListReads(FixtureTestCase):
         self.assertEqual([attachment["filename"] for attachment in row["attachments"]], ["plan.pdf"])
         gets = self.server.calls("Email/get")
         self.assertFalse(any(get.get("fetchAllBodyValues") for get in gets), "a body read in full")
-        # A message's structure costs Stalwart 24 ms to read: of the snippets, only the one with
-        # attachments is read so.
         read_whole = [get["ids"] for get in gets if get.get("properties") == ["id", "attachments"]]
         self.assertEqual(read_whole, [["s232"]])
 
     def test_a_row_takes_the_snippet_read_from_its_body_once_it_is_kept(self):
         latest = self.server.emails["s232"]
         latest.html = "<h1>Product update</h1><p>We shipped three things</p>"
-        # Stalwart's own preview runs an HTML message's blocks together.
         latest.preview = "Product updateWe shipped three things"
 
         first = next(row for row in self.rows(limit=26) if row["thread_id"] == "S23")
@@ -143,14 +135,11 @@ class ListReads(FixtureTestCase):
     def test_a_row_describes_its_conversation(self):
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
 
-        # Subject from the opening message, sender and snippet from the newest written one.
         self.assertEqual(row["subject"], "Release planning")
         newest = self.server.emails[self.fixture.huge_latest]
         self.assertEqual(row["from_email"], newest.sender[1])
         self.assertIn(f"Message {self.fixture.huge_size - 1} of", newest.text)
         self.assertTrue(row["preview"])
-        # Dated by the newest message in the folder, starred by its starred middle message, unread by
-        # its newest.
         self.assertEqual(row["received_at"], newest.received_at)
         self.assertEqual(row["flagged"], 1)
         self.assertEqual(row["seen"], 0)
@@ -158,14 +147,11 @@ class ListReads(FixtureTestCase):
     def test_reactions_fold_onto_their_message_and_are_never_counted(self):
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
 
-        # Every message written, and the draft; none of the reactions.
         self.assertEqual(row["message_count"], self.fixture.huge_size + 1)
 
     def test_a_row_names_people_in_the_order_they_first_wrote(self):
         row = next(row for row in self.rows() if row["thread_id"] == self.fixture.huge)
 
-        # The fixture's opener writes first, then each reply goes round the other three in turn, and
-        # the reader's draft comes last.
         self.assertEqual(
             [p["email"] for p in row["participants"]], [WRITERS[0], WRITERS[2], WRITERS[3], WRITERS[1], USER]
         )
@@ -212,7 +198,6 @@ class ListReads(FixtureTestCase):
         replaced = []
 
         def save_during_read(arguments, server):
-            # The first skeleton read finds the draft gone: saved again, under a new id.
             if arguments.get("properties") == conversations.SKELETON_PROPERTIES and not replaced:
                 replaced.append(True)
                 old = self.server.emails.pop(self.fixture.draft)
@@ -247,7 +232,6 @@ class KeptConversations(FixtureTestCase):
         first = self.bytes_for(self.huge_row)
         again = self.bytes_for(self.huge_row)
 
-        # Its 3,000 skeletons the first time, under 50 bytes a message after.
         self.assertGreater(first, self.fixture.huge_size * 100)
         self.assertLess(again, self.fixture.huge_size * 50)
 
@@ -285,7 +269,6 @@ class KeptConversations(FixtureTestCase):
     def test_a_conversation_that_changed_too_much_to_catch_up_is_read_again_whole(self):
         self.huge_row()
         thread = self.server.thread(self.fixture.huge)
-        # More changes than the server tells at once.
         for email in thread[: self.server.max_objects_in_get + 1]:
             self.change(email.id, keywords={**email.keywords, "$seen": True})
         newest = self.server.emails[self.fixture.huge_latest]
@@ -315,7 +298,6 @@ class KeptConversations(FixtureTestCase):
 
         self.assertEqual(next(entry for entry in opened["index"] if entry["id"] == "s030")["seen"], 0)
         self.assertEqual(len(self.server.calls("Thread/get")), 1)
-        # Not the changes to the long conversation, which a short one costs more to catch up on.
         self.assertLess(self.server.bytes_sent, SHORT_CATCH_UP * 500)
 
     def test_opening_a_kept_conversation_shows_what_changed_since(self):
@@ -363,8 +345,6 @@ class ActingOnManyConversations(UnitTestCase):
             return threads(arguments, server)
 
         def lose_replies(arguments, server):
-            # Every conversation's reply is gone from the first read, three Thread/gets of ten, and
-            # back by the read again.
             answer = skeletons(arguments, server)
             if len(thread_reads) <= 3 and "list" in answer:
                 answer["list"] = [email for email in answer["list"] if not email["id"].endswith("1")]
@@ -378,7 +358,6 @@ class ActingOnManyConversations(UnitTestCase):
 
 class SearchRows(FixtureTestCase):
     def test_a_search_row_reads_as_the_message_it_found(self):
-        # Found in the first of S03's messages; its newest is unread.
         self.server.emails["s032"].keywords = {}
         self.server.emails["s030"].keywords = {"$seen": True, "$flagged": True}
         self.server.emails["s030"].text = "The quarterly numbers"
@@ -393,7 +372,6 @@ class SearchRows(FixtureTestCase):
         self.assertEqual((row["seen"], row["flagged"]), (1, 1))
 
     def test_a_search_row_offers_what_archiving_the_message_it_found_would_do(self):
-        # Found in a message already archived, its conversation's other mail still in the Inbox.
         self.server.emails["s030"].text = "The quarterly numbers"
         self.server.emails["s030"].mailbox_ids = {"archive": True}
 
@@ -421,9 +399,7 @@ class ListCostScales(UnitTestCase):
     def test_only_skeletons_grow_the_bytes_read_as_a_conversation_doubles(self):
         smaller, larger = self.bytes_for(3000), self.bytes_for(6000)
 
-        # Stalwart's skeletons run to about 440 B (implementation.md); the fake's JSON is looser.
         self.assertLess((larger - smaller) / 3000, 500)
-        # Not one 25 KB body among them.
         self.assertLess(larger, 6000 * 500)
 
 
@@ -437,8 +413,6 @@ class OpeningConversations(FixtureTestCase):
         self.assertEqual(self.server.calls("Thread/get"), [])
 
     def test_opening_the_long_conversation_takes_five_requests_and_less_than_a_megabyte(self):
-        # Its messages, whether its three small replies are reactions (their previews, then the
-        # structure of those opening with emoji), and the content it opens on.
         self.assertLessEqual(self.requests_for(lambda: self.open(self.fixture.huge)), 5)
         self.assertLess(len(json.dumps(self.open(self.fixture.huge))), 1024 * 1024)
 
@@ -450,7 +424,6 @@ class OpeningConversations(FixtureTestCase):
         self.assertIn(self.fixture.huge_latest, shown)
         self.assertIn(self.fixture.draft, shown)
         self.assertLess(len(shown), 10)
-        # The index has every message the view shows, reactions folded onto theirs.
         self.assertEqual(len(opened["index"]), self.fixture.huge_size + 1)
         self.assertEqual(opened["subject"], "Release planning")
 
@@ -522,7 +495,6 @@ class ReadingMessages(FixtureTestCase):
         self.assertGreater(len(whole["html_body"].encode()), 300 * 1024 - 100)
 
     def test_a_long_draft_is_never_clipped(self):
-        # It opens in the composer, which saves and sends what it is given.
         self.server.emails[self.fixture.big].keywords["$draft"] = True
 
         (draft,) = mail_api.read_messages(ACCOUNT, [self.fixture.big])
@@ -632,8 +604,6 @@ class Placement(UnitTestCase):
     def test_a_page_asked_from_a_message_no_longer_leading_its_conversation_says_the_list_moved(self):
         first = self.page()
         last = first["rows"][-1]["thread_id"]
-        # A reply puts the conversation at the top, led by the reply: the page's cursor, its old
-        # leading message, no longer stands for it in the list.
         self.arrive("reply", last, 300)
 
         with self.assertRaises(conversations.ListMoved):
@@ -650,7 +620,6 @@ class MergedPlacement(UnitTestCase):
 
     def setUp(self) -> None:
         self.servers = {"one": FakeMailServer(), "two": FakeMailServer()}
-        # Interleaved in time: one's at even minutes, two's at odd ones.
         for name, server in self.servers.items():
             offset = 0 if name == "one" else 1
             for n in range(6):
@@ -665,8 +634,6 @@ class MergedPlacement(UnitTestCase):
                     ),
                     as_change=False,
                 )
-        # A reaction in one's Inbox to mail of its own in Sent: its row is never shown, and must
-        # not cost the merged list the row after it.
         one = self.servers["one"]
         one.add(
             FakeEmail(
@@ -701,7 +668,6 @@ class MergedPlacement(UnitTestCase):
         from suite.mail.doctype.mail_message import mail_message
         from suite.mail.jmap import account_view
 
-        # One session holding both accounts, as the reader's own client does.
         client = FakeMailAccounts(self.servers).client()
 
         def client_for(account, *args, **kwargs):
@@ -742,8 +708,6 @@ class MergedPlacement(UnitTestCase):
         self.assertIsNone(cursor)
 
     def test_a_row_placed_by_one_date_and_dated_by_another_is_listed_once(self):
-        # One's Inbox lists LATE first, by a reaction at 11:30, but the row is dated by the mail it
-        # reacts to, at 00:30 (B11).
         one = self.servers["one"]
         for id, minutes, extra in (
             ("late", 0, {}),
@@ -773,7 +737,6 @@ class MergedPlacement(UnitTestCase):
             if not page["has_more"]:
                 break
 
-        # Where one's Inbox placed it, at 11:30, every row once, neither account's rows held back.
         expected = ["LATE", *(f"{name}{n}" for n in reversed(range(6)) for name in ("TWO", "ONE"))]
         self.assertEqual(listed, expected)
 

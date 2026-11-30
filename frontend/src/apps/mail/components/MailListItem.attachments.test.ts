@@ -7,7 +7,6 @@ import MailListItem from '@/apps/mail/components/MailListItem.vue'
 import type { Thread } from '@/apps/mail/types'
 import { translationPlugin } from '@/platform/translation'
 
-// The real Popover and Tooltip, so a click on the "+N" chip goes through the same trigger as in the app.
 vi.mock('frappe-ui', async () => {
   const { defineComponent } = await import('vue')
   const passthrough = () =>

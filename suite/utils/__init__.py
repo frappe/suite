@@ -13,14 +13,12 @@ from frappe.types.filter import FilterTuple
 from MySQLdb import OperationalError
 
 INVISIBLE_CHARS = (
-    # Control chars, but not the whitespace ones (\u0009-\u000D): deleting a newline runs
-    # the words either side of it together, where collapsing leaves the space it stood for.
     r"[\u0000-\u0008\u000E-\u001F\u007F-\u009F"
-    r"\u200B-\u200F\u202A-\u202E"  # zero-width & directional
-    r"\u2060-\u206F"  # word joiners etc
-    r"\uFEFF"  # byte order mark
-    r"\u00AD"  # soft hyphen
-    r"\u034F]"  # combining grapheme joiner
+    r"\u200B-\u200F\u202A-\u202E"
+    r"\u2060-\u206F"
+    r"\uFEFF"
+    r"\u00AD"
+    r"\u034F]"
 )
 
 
@@ -103,10 +101,6 @@ def user_context(user: str) -> Generator[None]:
         frappe.set_user(user)
         yield
     finally:
-        # frappe.set_user() overwrites session.sid with the username and wipes session.data and
-        # form_dict, so restore all three alongside the user to avoid corrupting the original
-        # session. form_dict matters beyond tidiness: rate limiting keys its counter off
-        # form_dict.cmd, so leaving it emptied silently unlimits the rest of the request.
         frappe.set_user(session_user)
         frappe.session.sid = session_sid
         frappe.session.data = session_data

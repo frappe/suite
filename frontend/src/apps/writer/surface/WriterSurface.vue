@@ -80,25 +80,18 @@ import { createWriterDocument, editorFileOf, isLocked, type EditorFile } from '.
 import WriterDocumentMenu from './WriterDocumentMenu.vue'
 import { createWriteGate } from './writes'
 
-// How often an old document's page asks whether its conversion has finished
 const CONVERSION_POLL_MS = 15_000
 
-/** What `CollabTextEditor` and `ReadOnlyEditor` expose. */
 interface EditorSurface {
   editor?: Editor | null
-  /** Other people in the document; only the collaborative editor has them. */
   peers?: ReturnType<typeof peopleOf>
-  /** Where each comment thread shows; only the collaborative editor places them. */
   places?: ThreadPlaces
-  /** The document holds content the editor can't show, so it takes no edits. */
   isFrozen?: boolean
-  /** An old document's Yjs body doesn't decode, so its stored HTML shows instead. */
   isUnreadable?: boolean
 }
 
 const props = defineProps<{ session: DocumentSession }>()
 
-/** The editor that shows this document, with the props only it takes. */
 type EditorView =
   | {
       is: typeof CollabTextEditor
@@ -120,10 +113,8 @@ type EditorView =
 const editorSurface = shallowRef<EditorSurface | null>(null)
 const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
 const panel = ref<DocumentPanel | null>(null)
-// The thread open in the comments panel, and the one whose row is pointed at
 const openThread = ref<string | null>(null)
 const litThread = ref<string | null>(null)
-// A version or a recovery copy shown read-only in the editor's place, one at a time
 const preview = shallowRef<
   | { version: DocumentVersion; copy: null }
   | { version: null; copy: RecoveryCopy }
@@ -165,7 +156,6 @@ const {
   () => !!editorSurface.value?.isFrozen,
 )
 
-// Runs before the page drops the editor; only this tab's own work counts, not what other tabs hold
 const writes = createWriteGate(
   props.session,
   async () => {
@@ -182,7 +172,6 @@ const writes = createWriteGate(
     }
 
     if (!room.value?.status.unsentCount) {
-      // Access came back within the bound, so nothing turned read-only
       if (!writes.writable.value) {
         toast.warning(__('This document is now view only'))
       }
@@ -212,7 +201,6 @@ const stopBanner = computed(() => {
   return banner.value
 })
 
-// One strip at a time: a preview's own bar, else the stop strip, else the recovery strip
 const isPreviewing = computed(() => !!preview.value.version || !!preview.value.copy)
 const shownBanner = computed(() => {
   if (isPreviewing.value) {
@@ -232,10 +220,8 @@ function refusesComment() {
   return true
 }
 
-// The text of a comment stays marked from its draft until it is posted or discarded
 const draftAnchors = computed(() => comments.drafts.drafts.value.map((draft) => draft.anchor))
 
-// A comment on the selected text starts as a draft in the comments panel
 function commentOnText(anchor: string) {
   if (refusesComment()) {
     return
@@ -251,7 +237,6 @@ function commentOnDocument() {
   }
 }
 
-// Clicking a thread's text opens it in the comments panel
 function openThreadInPanel(name: string | null) {
   openThread.value = name
   if (name) {
@@ -270,12 +255,10 @@ const canComment = computed(
 )
 
 const saveState = computed<DocumentSaveState>(() => roomSaveState.value ?? 'clean')
-// "busy" is another tab's save holding the document; this one goes again within a second
 const savingPaused = computed(
   () => !!roomPaused.value && roomPaused.value !== 'busy' && saveState.value !== 'failed',
 )
 
-// Offline, edits wait on this device until the connection is back
 const isWaitingOffline = computed(
   () => !online.value && (saveState.value === 'unsaved' || saveState.value === 'saving'),
 )
@@ -290,7 +273,6 @@ const settings = computed(() => documentResource.doc?.settings ?? {})
 
 const isDocumentLocked = computed(() => isLocked(settings.value))
 
-// Whether the person could edit if the document weren't locked
 const canEdit = computed(
   () =>
     readable.value &&
@@ -311,20 +293,16 @@ async function setDocumentLocked(lock: boolean) {
   }
 }
 
-// Saving pauses don't hide it, so the person is told why no version was taken
 const canSaveVersion = computed(() => readable.value && writes.writable.value && collabLive.value)
 
-// Comments are Drive threads, not the body, so changing them needs no live room
 const canEditDocument = computed(() => readable.value && writes.writable.value)
 
 const showEditingPaused = computed(
   () => !editable.value && editingPaused.value && writes.writable.value,
 )
 
-// Someone who can unlock it isn't only viewing
 const showLocked = computed(() => canEdit.value && isDocumentLocked.value)
 
-// The header shows one badge; paused comes before locked
 const stateBadge = computed(() => {
   if (showEditingPaused.value) return 'Editing paused'
   return showLocked.value ? __('Locked') : ''
@@ -332,7 +310,6 @@ const stateBadge = computed(() => {
 
 const headerSaveState = computed(() => (hasFailedToOpen.value ? null : saveState.value))
 
-// Nobody can edit until the document has opened, which doesn't make them a viewer
 const isViewOnly = computed(
   () =>
     !isLoading.value &&
@@ -483,7 +460,6 @@ async function restoreShownVersion(shown: DocumentVersion, images: MissingImage[
   }
 }
 
-// Threads whose text a restore or an undo brought back go onto it; they keep showing as deleted if this fails
 async function moveThreadsBack(anchors: Record<string, string>) {
   if (!Object.keys(anchors).length) {
     return
@@ -526,7 +502,6 @@ function closeAnyPreview() {
 const route = useRoute()
 const router = useRouter()
 
-// The recovery copies page opens a copy here by its key
 async function viewRequestedCopy() {
   const key = route.query.recovery
   if (typeof key !== 'string') {
@@ -543,7 +518,6 @@ async function viewRequestedCopy() {
   }
 }
 
-// After a new comment is sent, typing goes on at the end of the commented text, where commenting put the caret
 function backToText() {
   editorSurface.value?.editor?.commands.focus()
 }
@@ -563,7 +537,6 @@ function discardedCopy() {
 }
 
 function retainRecovery(): boolean {
-  // The device store keeps a live tab's work, so a page copy would only repeat it
   if (room.value && isSafeOnDevice(room.value.status)) {
     return false
   }
@@ -585,7 +558,6 @@ function retainRecovery(): boolean {
 
 watch(copiesKept, () => recoveryBanner.value?.refresh())
 
-// The old editor's unsaved work on this device, once the row is read
 watch(
   () => documentResource.doc?.name,
   async () => {
@@ -604,7 +576,6 @@ watch(
 )
 
 async function downloadChanges(html: string | undefined) {
-  // What the editor held when editing access was lost, which a later rebuild replaces
   if (html) {
     downloadCopy({ title: props.session.title.value, savedAt: new Date(), html })
     return
@@ -627,7 +598,6 @@ function flush(): Promise<void> {
   return Promise.resolve()
 }
 
-// A collab document's version covers what this tab typed; other documents take it as stored
 async function saveBeforeVersion() {
   if (room.value) {
     await saveFirst(room.value)
@@ -660,7 +630,6 @@ function setOffline() {
   void room.value?.pull()
 }
 
-// In a live room the unload guard still asks first while changes are unsent
 function reloadPage() {
   location.reload()
 }
@@ -675,7 +644,6 @@ const conversionBanner = computed(() => {
   return upgradingBanner(conversion?.reason ?? null, isUnreadable)
 })
 
-// The room may have opened with only the row failing, and a live room mustn't open twice
 function tryOpeningAgain() {
   if (documentResource.readFailure !== null) {
     void documentResource.read()
@@ -694,9 +662,6 @@ function conversionKeys() {
   return documentResource.doc?.conversion?.rooms?.keys ?? []
 }
 
-// The row carries a conversion state until the document is collaborative, which then opens live
-// A refused document stays refused while it is open, so its poll stops
-// The conversion's rooms tell the tab its outcome sooner; the poll also moves it to each epoch's rooms
 let conversionPoll: ReturnType<typeof setInterval> | undefined
 let conversionWatch: ReturnType<typeof watchConversion> | null = null
 
@@ -818,7 +783,6 @@ onBeforeUnmount(() => {
           You no longer have permission to read this document.
         </p>
       </div>
-      <!-- What was typed stays on screen until a try opens the document -->
       <template v-else-if="hasFailedToOpen && isOpening(session.nodeId)">
         <DocumentStrip tone="amber">
           <p>{{ failureMessage }}</p>
@@ -833,7 +797,6 @@ onBeforeUnmount(() => {
       <OpeningEditor v-else-if="isLoading && isOpening(session.nodeId)" :node="session.nodeId" />
       <DocumentSkeleton v-else-if="isLoading" :has-toolbar="writes.writable.value" />
       <template v-else>
-        <!-- Covers the document's editor until it takes over what was typed -->
         <OpeningEditor
           v-if="isOpening(session.nodeId)"
           :node="session.nodeId"

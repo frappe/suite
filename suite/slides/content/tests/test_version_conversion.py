@@ -42,7 +42,6 @@ class TestVersionConversion(ConversionCase):
         self.addCleanup(frappe.cache.delete_value, versions.VERSION_SLOT, user=True)
 
     def ask(self, node: str, seq: int) -> tuple[dict, list]:
-        # As the page asks, outside a job
         frappe.set_user(OWNER)
         with patch.object(frappe.local, "job", None), patch.object(scheduling, "enqueue") as enqueue:
             answer = versions.convert_version(node, seq)
@@ -71,7 +70,6 @@ class TestVersionConversion(ConversionCase):
         return node, kept_version(node)
 
     def test_the_version_from_before_collaboration_upgrades_to_the_deck_it_converted_to(self):
-        # Both slides hold "same", so the second element gets a new id, the one the conversion gave it
         node, seq = self.converted_with_version(
             [text_element("same", content="<p>first</p>")],
             [text_element("same", content="<p>second</p>")],

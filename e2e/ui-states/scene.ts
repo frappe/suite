@@ -6,77 +6,45 @@ import { acrossRestarts } from "./bench";
 import { STATE_DIR } from "./global-setup";
 
 export const VIEWPORT = { width: 1440, height: 900 };
-/** Enough for frappe-ui transitions and the 180 ms skeleton delay to finish. */
 const SETTLE_MS = 450;
 export const WORKSPACE_FOLDER = "UI states";
 
-/**
- * A request hold: traffic matching the pattern waits until the hold ends.
- * `abort` fails the held requests and every later match, since the transport
- * retries server errors, until `release` lets traffic through again.
- */
 export interface Hold {
 	release(): Promise<void>;
 	abort(status: number): Promise<void>;
 }
 
 export interface People {
-	/** Owns the content the flows create. */
 	actor: Credentials;
-	/** Receives shares; shares things back. */
 	peer: Credentials;
-	/** Never touched, so My files, Recent and Trash stay empty. */
 	fresh: Credentials;
 }
 
-/** One signed-in browser session in one capture path, on any Suite site. */
 export interface BaseScene {
 	page: Page;
 	context: BrowserContext;
-	/** The signed-in user's requests, sharing the page's cookies. */
 	api: APIRequestContext;
 	baseURL: string;
-	/** A name unique to this path. */
 	name(label: string): string;
 	goto(path: string): Promise<void>;
-	/** Holds requests whose URL matches, from the scene's page or from `target`, until released or aborted. */
 	hold(url: string | RegExp, target?: Page): Promise<Hold>;
-	/** The most recent `hold()` of this scene. Throws when there is none. */
 	readonly lastHold: Hold;
-	/** Waits for transitions and the skeleton delay. */
 	settle(): Promise<void>;
-	/** Signs in as another user in a second context, for shares and reactions. */
 	as(user: Credentials): Promise<APIRequestContext>;
-	/** A page signed in as another user, in a second context closed with the scene. */
 	pageAs(user: Credentials): Promise<Page>;
-	/** The open dialog with this accessible name. */
 	dialog(name: string): Locator;
-	/** The first text on the page matching a toast's message. */
 	toast(text: string | RegExp): Locator;
-	/** Runs `cleanup` when the scene closes, last registered first. Use it to remove what a path created. */
 	defer(cleanup: () => Promise<unknown>): void;
-	/**
-	 * Runs every deferred cleanup, each again after a bench restart, then
-	 * closes every context. Throws the cleanups' failures once all have run.
-	 */
 	close(): Promise<void>;
 }
 
-/**
- * A Drive capture path: signed in as the provisioned actor, with a folder of
- * its own under `UI states` in My files, so paths never see each other's rows.
- */
 export interface Scene extends BaseScene {
 	people: People;
-	/** The actor's Personal root. */
 	root: string;
-	/** This path's own folder, purged when the scene closes. Empty until the flow fills it. */
 	folder: DriveNode;
-	/** Picks `action` from the row menu of the item called `title`. */
 	rowAction(title: string, action: string): Promise<void>;
 }
 
-/** A value a flow keeps per scene, set in `enter` or a step. `get` throws when it was never set. */
 export function perScene<T>(label: string) {
 	const values = new WeakMap<BaseScene, T>();
 	return {
@@ -104,7 +72,6 @@ async function childrenOf(api: APIRequestContext, parent: string): Promise<Drive
 	return data.rows;
 }
 
-/** The `UI states` folder under the actor's root, created by the first path that needs it. */
 async function workspaceFolder(api: APIRequestContext, root: string): Promise<string> {
 	const existing = (await childrenOf(api, root)).find((row) => row.title === WORKSPACE_FOLDER);
 	return existing?.name ?? (await createFolder(api, WORKSPACE_FOLDER, root)).name;
@@ -117,18 +84,12 @@ async function personalRoot(api: APIRequestContext): Promise<string> {
 	return data.personal.node;
 }
 
-/**
- * Creates a folder under `parent`, by default the user's root, after removing
- * any folder of that title. Users are new each run, so one already there is
- * left by an earlier walk of this path that a bench restart cut short.
- */
 export async function recreateFolder(api: APIRequestContext, title: string, parent?: string): Promise<DriveNode> {
 	const under = parent ?? (await personalRoot(api));
 	for (const stale of (await childrenOf(api, under)).filter((row) => row.title === title)) await trashAndPurge(api, stale.name);
 	return createFolder(api, title, under);
 }
 
-/** A page signed in as `user` on `baseURL`, with nothing created for it. */
 export async function openBrowserScene(browser: Browser, baseURL: string, user?: Credentials): Promise<BaseScene> {
 	const contextOptions = { baseURL, viewport: VIEWPORT, colorScheme: "light" } as const;
 	const context = await browser.newContext(contextOptions);
@@ -156,7 +117,6 @@ export async function openBrowserScene(browser: Browser, baseURL: string, user?:
 			await page.goto(path);
 		},
 		async hold(url, target = page) {
-			// The handler stays routed for the scene's life: unrouting lets a held request through.
 			const held: Route[] = [];
 			let failing: number | null = null;
 			let passing = false;
@@ -164,7 +124,6 @@ export async function openBrowserScene(browser: Browser, baseURL: string, user?:
 				route.fulfill({
 					status,
 					contentType: "application/json",
-					// A 413 without Drive's own type reads as a proxy's body limit, and the chunk goes again at half the size.
 					body: JSON.stringify({ exc_type: status === 413 ? "DriveOverQuota" : "ServerError", message: "Something went wrong" }),
 				});
 			await target.route(url, async (route) => {
@@ -214,7 +173,6 @@ export async function openBrowserScene(browser: Browser, baseURL: string, user?:
 	};
 }
 
-/** The Drive scene: the provisioned actor, with this path's own folder under `UI states`. */
 export async function openScene(browser: Browser, baseURL: string, folderTitle: string): Promise<Scene> {
 	const who = people();
 	const base = await openBrowserScene(browser, baseURL, who.actor);

@@ -36,8 +36,6 @@ ALICE = "alice@example.com"
 BOB = "bob@example.com"
 CAROL = "carol@example.com"
 
-# The stamps on the legacy rows. §14.4 copies them, so a node that carries
-# `BUILD_STAMP` instead is a node Build invented rather than migrated.
 SOURCE_CREATION = "2019-05-04 09:00:00.000000"
 SOURCE_MODIFIED = "2020-07-08 10:30:00.000000"
 
@@ -402,8 +400,6 @@ class TestUserStateDecidesMetadata(RootPairCase):
             personal_row("u-alice", ALICE),
             personal_row("u-bob", BOB),
             personal_row("u-carol", CAROL),
-            # CAROL is absent on purpose: `user_enabled` answers None, which
-            # is the `User` row a site deleted rather than disabled.
             users={ALICE: True, BOB: False},
         )
         self.tree, _ = self.run_roots(self.env)
@@ -430,8 +426,6 @@ class TestDuplicateUserFolders(RootPairCase):
 
     def setUp(self):
         super().setUp()
-        # `_root_rows` pages the `Users` children in `(folder, name)` order,
-        # so "u-alice-1" is read first on every run.
         self.env = self.build(
             users_row(),
             personal_row("u-alice-2", ALICE),

@@ -22,12 +22,6 @@ type Event =
 	| { type: "REPLACE" }
 	| { type: "FINISHES" };
 
-/**
- * A non-native file opened from the listing. `DocumentHost.vue` decides
- * loading, failed, refused or surface from `loading`, `error`, `locked` and
- * `refused`; inside the surface `previewKind()`, `empty` and `opensAsSheet`
- * pick the viewer, and `UploadNewVersion.vue` adds a badge while a replace runs.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "preview",
 	initial: "folder",
@@ -125,11 +119,6 @@ const CHUNKS = /\/api\/suite\/drive\/uploads\/[^/]+\/chunk/;
 
 const files = perScene<Files>("preview: files");
 
-/**
- * Opens a file as the user does, with a double-click. The double-click's text
- * selection survives the route change and highlights the whole preview, so it
- * is cleared before the screenshot.
- */
 async function open(scene: Scene, node: DriveNode): Promise<void> {
 	await doubleClick(scene, node);
 	await expect(fileName(scene.page)).toHaveValue(node.title);
@@ -166,7 +155,6 @@ export const preview = defineFlow<Event>({
 			empty: await uploadFile(scene.api, "Speaker notes.docx", Buffer.alloc(0), parent, "application/octet-stream"),
 		});
 		await scene.goto(folderPath(scene.folder));
-		// The shell's first boot can take a while when the dev server rebuilds.
 		await expect(scene.page.getByRole("button", { name: /^Actions for / }).first()).toBeVisible({ timeout: 30_000 });
 	},
 	settle: {

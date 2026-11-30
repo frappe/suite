@@ -15,7 +15,6 @@ const element = () => {
   return elements[0]
 }
 
-// 3 columns of 101 scale by 1.2 to 121.2 each, rounding to 363 not the 364 dragged to
 const table = { rows: 2, cols: 3, columnWidth: 101, dragged: 61 }
 
 describe('committing a table frame resize', () => {
@@ -30,7 +29,6 @@ describe('committing a table frame resize', () => {
             left: 100,
             top: 50,
             width: table.cols * table.columnWidth,
-            // rows are auto height on screen, so the fixture stands in for the DOM
             height: 80,
             content: getInitialTableContent(
               getEmptyTableCells(table.rows, table.cols),
@@ -56,7 +54,6 @@ describe('committing a table frame resize', () => {
     expect(element().width).toBe(363)
   })
 
-  // the next resize measures from the box
   it('takes the selection box with it', async () => {
     interactionOffset.width = table.dragged
     commitInteraction()

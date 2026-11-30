@@ -3,8 +3,6 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { formatAlertPhrase, getRepeatMessage } from './format'
 
-// The app's translation helper is a global installed at boot. The placeholder form is what
-// the assertions read, so it substitutes rather than translating.
 beforeAll(() => {
   window.__ = (text: string, args?: (string | number)[]) =>
     args ? text.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)])) : text
@@ -19,8 +17,6 @@ describe('getRepeatMessage', () => {
     ).toBe('Every week')
   })
 
-  // The days arrive in whatever order the rule stored them — a series set up on a
-  // Tuesday put Tuesday first — and a week is read in week order.
   it('names the days of a weekly rule in week order', () => {
     const byDay = ['tu', 'we', 'mo', 'th', 'fr'].map((day) => ({ day }))
     expect(
@@ -39,7 +35,6 @@ describe('getRepeatMessage', () => {
     ).toBe('Every week on Sunday, Saturday')
   })
 
-  // Sorting must not become a way to lose a day.
   it('keeps a day it does not recognise, at the end', () => {
     const byDay = [{ day: 'xx' }, { day: 'mo' }]
     expect(
@@ -62,9 +57,6 @@ describe('getRepeatMessage', () => {
   })
 
   it('says nothing about a rule it cannot read', () => {
-    // An occurrence can outlive the rule that made it: a series whose rule was cleared keeps
-    // the occurrences the server had already expanded, and they still carry a recurrence id.
-    // This used to assert its way to a frequency and throw out of the panel rendering it.
     expect(getRepeatMessage(fromPartial<import('./format').RecurrenceRule>({}))).toBe('')
     expect(
       getRepeatMessage(fromAny<Parameters<typeof getRepeatMessage>[0], unknown>(undefined)),
@@ -91,8 +83,6 @@ describe('formatAlertPhrase', () => {
     expect(formatAlertPhrase(offset(2, 'days'))).toBe('Notification 2 days before start')
   })
 
-  // The desktop's row shows Start or End on every alert, so the phrase standing in
-  // for that row names the anchor both ways round.
   it('keeps direction and anchor', () => {
     expect(formatAlertPhrase(offset(1, 'hours', { direction: 1 }))).toBe(
       'Notification 1 hour after start',
@@ -102,8 +92,6 @@ describe('formatAlertPhrase', () => {
     )
   })
 
-  // The other thing that row shows, named on every alert: without it the absolute
-  // case read "on 8 Sep at 9:00 am", which says when without saying what.
   it('names how the reader is told', () => {
     expect(formatAlertPhrase(offset(10, 'minutes', { action: 'Email' }))).toBe(
       'Email 10 minutes before start',
@@ -113,7 +101,6 @@ describe('formatAlertPhrase', () => {
     )
   })
 
-  // A zero offset is the event's own start; "0 min before" would be a clumsy way to say so.
   it('names the event start rather than a zero offset', () => {
     expect(formatAlertPhrase(offset(0, 'minutes'))).toBe('Notification at time of event')
   })

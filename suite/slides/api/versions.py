@@ -21,14 +21,10 @@ from suite.slides.content.conversion import SLIDE_COLUMNS, check_state, legacy_d
 from suite.slides.drive import _version_payload
 
 CONVERT_TIMEOUT = 300
-# How long a version's input waits for its job
 CONVERSION_KEPT = 600
-# How long an answer waits for the page, which asks every 2 s
 ANSWER_KEPT = 60
-# Past this a stored version is refused unread; the rows of a deck the layer can hold are far smaller
 MAX_VERSION_BYTES = 64 * 1024 * 1024
 VERSION_SLOT = "suite-slides-version-slot"
-# Refusals where the upgrade never got to the version's content
 STOPPED = {"crashed", "unavailable", "converter_changed", "bad_answer", "child_timeout", "child_crash"}
 
 
@@ -43,7 +39,6 @@ def convert_version(node: str, seq: int) -> VersionConversion:
     """Convert an old `presentation/1` version of a converted deck for a restore, in a job; EDIT only."""
     drive.check(node, drive.EDIT)
     seq = int(seq)
-    # A deck on its rows restores through Drive, which writes them
     if not content.find(slides_content.APP, node):
         frappe.throw(_("This presentation doesn't restore in the editor"), frappe.ValidationError)
 
@@ -104,9 +99,7 @@ def version_input(node: str, seq: int) -> dict | None:
     if len(raw) > MAX_VERSION_BYTES:
         frappe.throw(_("This version is too large to restore"), frappe.ValidationError)
 
-    # Refuses anything but a presentation/1 envelope
     payload = _version_payload(raw)
-    # A combined deck has no slides of its own, so its version has nothing to restore
     if payload["is_composite"]:
         return None
 
@@ -115,7 +108,6 @@ def version_input(node: str, seq: int) -> dict | None:
         frappe.throw(_("This presentation can't be found"), frappe.DoesNotExistError)
 
     rows = [version_row(slide) for slide in payload["slides"]]
-    # Seeded by the deck's row as its conversion was, so "Before collaboration" gets back the ids it converted to
     return {**legacy_deck(row.name, rows), "collab": 0}
 
 
@@ -153,7 +145,6 @@ def run_version_conversion(node: str, seq: int) -> None:
         frappe.cache.delete_value(version_key("input", node, seq))
         return
 
-    # Outside the except, so no frame or chained error left to log holds the presentation's text
     frappe.log_error(title="Slides: version conversion crashed", message=f"{node} v{seq}: {crashed}")
     frappe.cache.set_value(
         version_key("answer", node, seq), {"reason": "crashed"}, expires_in_sec=ANSWER_KEPT

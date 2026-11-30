@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { cellId } from '../utils/cells.js'
 import { planFill } from './fill-series.js'
 
-// Inputs keyed by cell id (A1 style), read 0-based like the editor does.
 const from = (cells) => (r, c) => cells[cellId(r, c)] ?? ''
 
 describe('planFill', () => {
@@ -35,7 +34,6 @@ describe('planFill', () => {
     expect(writes).toEqual({ B2: '=A2*2', B3: '=A3*2' })
   })
 
-  // ISSUES #151: a ref dragged above row 1 or left of column A is #REF!.
   it('turns refs dragged above row 1 into #REF!', () => {
     const writes = planFill(
       { r0: 2, c0: 1, r1: 2, c1: 1 },
@@ -63,7 +61,6 @@ describe('planFill', () => {
     expect(writes).toEqual({ A1: 'x', A2: 'x' })
   })
 
-  // ISSUES #22: the value nearest the source goes next to it, as in Excel.
   it('continues a numeric series upward, nearest value next to the source', () => {
     const writes = planFill(
       { r0: 2, c0: 0, r1: 3, c1: 0 },
@@ -111,7 +108,6 @@ describe('planFill', () => {
     expect(writes).toEqual({ A1: 'a', B1: 'b' })
   })
 
-  // ISSUES #23: Ctrl-drag (mode 'series') on one number counts by 1.
   it('copies a single number on a plain drag', () => {
     const writes = planFill(
       { r0: 0, c0: 0, r1: 0, c1: 0 },

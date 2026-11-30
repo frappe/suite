@@ -29,9 +29,6 @@ const emit = defineEmits<{ sent: [summary: string] }>()
 const root = ref<HTMLElement>()
 const emails = ref(props.prefill || '')
 
-// The Dialog's [autofocus] handling focuses and select()s the textarea in a
-// rAF queued before this one; collapse that selection so the caret lands at
-// the end of the prefilled text instead.
 onMounted(async () => {
   if (!props.autofocus) return
   await nextTick()

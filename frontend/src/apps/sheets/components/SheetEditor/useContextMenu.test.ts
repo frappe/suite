@@ -3,10 +3,6 @@ import { nextTick } from 'vue'
 
 import { useContextMenu } from './useContextMenu.js'
 
-// ISSUES #150. A right-click menu's buttons go when it closes, and focus with
-// them, to <body>: typed keys, arrows and Ctrl+C/V did nothing until a click
-// on the grid. The editor's `refocusGrid` takes it back unless something else
-// (a dialog the item opened, a clicked input) has it.
 describe('useContextMenu', () => {
   it('hands focus back to the grid when a menu closes', async () => {
     const refocusGrid = vi.fn()

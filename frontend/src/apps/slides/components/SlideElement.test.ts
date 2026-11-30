@@ -10,7 +10,6 @@ let app: App | undefined
 
 async function drawText(content: string) {
   const page = document.createElement('div')
-  // The app's own ink, which the slide must not pick up
   page.style.color = '#171717'
   document.body.append(page)
   const element = { id: 'text-1', type: 'text', content, left: 0, top: 0, width: 200 }
@@ -43,7 +42,6 @@ describe('the colour of text on a slide', () => {
   it('draws text with no saved colour in black in dark mode too', async () => {
     releaseDark = withOverride('dark')
     const page = await drawText('<p>Plain</p>')
-    // dark mode's light ink
     page.style.color = '#f8f8f8'
 
     expect(getComputedStyle(page.querySelector('p')!).color).toBe('rgb(0, 0, 0)')

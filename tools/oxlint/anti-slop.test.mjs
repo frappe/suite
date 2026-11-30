@@ -1,4 +1,3 @@
-// Exercise Suite's vendored plugin through Oxlint, including configured severities.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -8,7 +8,6 @@ import { phoneBar, selectActions, type SelectHandlers } from './selectActions'
 const thread = (seen: number, junk: number, mailbox: string) =>
   fromPartial<Thread>({
     mailboxes: [{ mailbox_id: mailbox }],
-    // Mail received: Archive files it from the Inbox, and Unarchive takes it out of Archive.
     holds_received: 1,
     can_archive: mailbox === 'archive' ? 0 : 1,
     can_unarchive: mailbox === 'archive' ? 1 : 0,
@@ -18,8 +17,6 @@ const thread = (seen: number, junk: number, mailbox: string) =>
     pinned: 0,
   })
 
-// Ticked together in All Mail: one unread junk mail still in the Inbox, one read mail in Archive.
-// Between them every action that is done to the mail is offered, opposites and all.
 const mixed = () =>
   selectActions(
     () => [thread(0, 1, 'inbox'), thread(1, 0, 'archive')],

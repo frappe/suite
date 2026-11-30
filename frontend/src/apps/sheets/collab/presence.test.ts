@@ -14,7 +14,6 @@ function sheetDoc() {
   initDoc(doc)
   const id = addSheet(doc, 'Sheet1')
   addSheet(doc, 'Sheet2')
-  // Rows 1–10 and columns A–E have ids.
   axis(doc, id, 'rows').ensure(9)
   axis(doc, id, 'cols').ensure(4)
   return doc
@@ -169,7 +168,6 @@ describe('presence', () => {
     })
     const [field, sent] = setLocalStateField.mock.calls[0]!
     expect(field).toBe('cursor')
-    // Sheet2 has no row ids yet: its ends stay positions.
     expect(readSavedSelection(sent)).toMatchObject({ r0: 0, c0: 0, r1: 0, c1: 0 })
   })
 

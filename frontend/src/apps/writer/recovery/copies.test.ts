@@ -65,7 +65,6 @@ describe('Writer recovery copies', () => {
     expect(await keepRemovedWork('node-1', 'Plan', removals)).toBe('kept')
     expect(await keepRemovedWork('node-1', 'Plan', [image])).toBe('kept')
 
-    // Both copies may share a millisecond, so neither order is promised
     const copies = await listCopies('node-1')
     const textCopy = copies.find((copy) => copy.text !== '')!
     expect(summary(copies)).toContainEqual(['node-1', 'Plan', 'QQ\nRR'])

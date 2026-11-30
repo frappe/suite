@@ -60,7 +60,6 @@ def delete_log(node: str) -> None:
 
 
 def trash_template(node: str) -> None:
-    # every reader of templates takes Active nodes only, so a trashed one is offered nowhere
     trash(docname_for_node(node))
     frappe.db.commit()
 

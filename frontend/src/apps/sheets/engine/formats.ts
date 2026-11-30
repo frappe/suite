@@ -1,26 +1,10 @@
-// Cell format store — bold, italic, underline, color, backgroundColor, align,
-// wrapText, numberFormat, fontFamily, fontSize, …
-//
-// Three layers per sheet so uniform formatting over a whole column/row costs
-// ONE entry instead of one-per-cell:
-//
-//   store[sheet] = { cells: { cellId: fmt }, cols: { colIdx: fmt }, rows: { rowIdx: fmt } }
-//
-// A cell's effective format is the cascade  col < row < cell  (most specific
-// wins). get() returns that merge, so the renderer — which only ever calls
-// get(id) — picks up column/row formatting with no changes. Bolding all of
-// column F is now `setCol(F, {bold:true})`, not 100k cell writes that bloat the
-// saved payload to 100MB+ and freeze the main thread.
-
 import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import { deepClone } from '../utils/deep-clone.js'
 import { remapCellKeys, remapIndexKeys } from './ref-remap.js'
 import type { CellPos, IndexMap } from './types.js'
 
-/** One layer's format: any of the keys above, set by whichever feature owns it. */
 export type Format = Record<string, unknown>
 
-/** One sheet's three layers. Column/row layers are keyed by 0-based index. */
 export interface FormatSheet {
   cells: Record<string, Format>
   cols: Record<number, Format>
@@ -37,7 +21,6 @@ interface FormatEntry {
   fmt: Format
 }
 
-// Each cell format with its parsed position; ids that don't parse are skipped.
 function _entries(cells: Record<string, Format>, pred: (p: CellPos) => boolean): FormatEntry[] {
   return Object.entries(cells)
     .map(([id, fmt]) => ({ id, p: parseCellId(id), fmt }))
@@ -60,8 +43,6 @@ export function createFormatsEngine() {
     return store[sheet]
   }
 
-  // Raw cell-level format only (no cascade) — the mutation layer reads this so
-  // it never denormalises column/row formats down into a cell.
   function _cell(id: string, sheet: string): Format {
     return store[sheet]?.cells?.[id] || {}
   }
@@ -77,10 +58,6 @@ export function createFormatsEngine() {
     return true
   }
 
-  // Resolved (cascaded) format for a cell — col < row < cell. Fast path: when
-  // no column/row formats exist (the overwhelmingly common case) skip the
-  // cellId parse and hand back the cell entry directly, exactly as the old
-  // per-cell store did — keeps get() cheap on the renderer's hot path.
   function get(id: string, sheet = 'Sheet1') {
     const s = store[sheet]
     if (!s) return {}
@@ -93,10 +70,6 @@ export function createFormatsEngine() {
     return { ...col, ...row, ...cell }
   }
 
-  // ── Cell-level mutation ───────────────────────────────────────────────────
-
-  // Raw cell-level format (no cascade) — for op capture, so undo restores the
-  // cell layer without baking column/row formats into cells.
   function getCellFormat(id: string, sheet = 'Sheet1') {
     return _cell(id, sheet)
   }
@@ -105,8 +78,6 @@ export function createFormatsEngine() {
     ensure(sheet).cells[id] = { ..._cell(id, sheet), ...format }
   }
 
-  // Toggle reads the RESOLVED value so a cell in a bold column toggles off by
-  // writing an explicit cell-level override.
   function toggle(id: string, key: string, sheet = 'Sheet1') {
     set(id, { [key]: !get(id, sheet)[key] }, sheet)
   }
@@ -124,11 +95,6 @@ export function createFormatsEngine() {
     applyToRange(ids, { [key]: !allOn }, sheet)
   }
 
-  // ── Column / row-level mutation ───────────────────────────────────────────
-  //
-  // Used when a format covers entire columns/rows (header-click or select-all).
-  // One entry covers every cell — present and future — in that column/row.
-
   function getCol(c: number, sheet = 'Sheet1') {
     return _col(c, sheet)
   }
@@ -143,8 +109,6 @@ export function createFormatsEngine() {
     ensure(sheet).rows[r] = { ..._row(r, sheet), ...format }
   }
 
-  // Exact replacement (not merge) — undo/redo restores a captured layer state.
-  // An empty format drops the entry entirely.
   function replaceCol(c: number, format: Format | null | undefined, sheet = 'Sheet1') {
     const cols = ensure(sheet).cols
     if (format && Object.keys(format).length) cols[c] = { ...format }
@@ -163,9 +127,6 @@ export function createFormatsEngine() {
     for (const r of rows) setRow(r, format, sheet)
   }
 
-  // Cells in these columns whose `key` beats the column layer: set on the cell
-  // itself, or on its row (row < cell, but col < row). Writing the column alone
-  // leaves these at their old value.
   function overridesInCols(cols: readonly number[], key: string, sheet = 'Sheet1'): string[] {
     const s = store[sheet]
     if (!s) return []
@@ -179,7 +140,6 @@ export function createFormatsEngine() {
       if (fmt[key] != null) for (const c of cols) ids.add(cellId(Number(r), c))
     return [...ids]
   }
-  // Cells in these rows whose `key` is set on the cell itself.
   function overridesInRows(rows: readonly number[], key: string, sheet = 'Sheet1'): string[] {
     const s = store[sheet]
     if (!s) return []
@@ -198,9 +158,6 @@ export function createFormatsEngine() {
     applyToRows(rows, { [key]: !allOn }, sheet)
   }
 
-  // Clear a whole column/row: drop its layer entry. Per-cell overrides inside
-  // it are left alone (rare, and keeping them undoable without capturing the
-  // whole column keeps clear-formatting cheap).
   function clearColumns(cols: readonly number[], sheet = 'Sheet1') {
     const s = store[sheet]
     if (!s) return
@@ -211,8 +168,6 @@ export function createFormatsEngine() {
     if (!s) return
     for (const r of rows) delete s.rows[r]
   }
-
-  // ── Row / column structural shifts ────────────────────────────────────────
 
   function _shiftCells(
     sheet: string,
@@ -232,7 +187,6 @@ export function createFormatsEngine() {
     }
   }
 
-  // Shift the integer keys of a col/row layer (≥ `at` move by `delta`).
   function _shiftAxis(axis: Record<number, Format>, at: number, delta: number) {
     const keys = Object.keys(axis)
       .map(Number)
@@ -299,8 +253,6 @@ export function createFormatsEngine() {
     _shiftAxis(s.cols, atCol + 1, -1)
   }
 
-  // Structural permutation — remap the per-cell layer and the integer-keyed
-  // column layer through the same index map used everywhere else.
   function remapCols(mapCol: IndexMap, sheet = 'Sheet1') {
     const s = ensure(sheet)
     s.cells = remapCellKeys(s.cells, mapCol, null)
@@ -313,14 +265,10 @@ export function createFormatsEngine() {
     s.rows = remapIndexKeys(s.rows, mapRow)
   }
 
-  // ── Snapshot / restore for history integration ────────────────────────────
-
   function snapshot() {
     return deepClone(store)
   }
 
-  // Accepts both the layered shape and the legacy flat { sheet: { cellId: fmt } }
-  // so documents saved before column/row formats keep loading.
   function restore(snap: Record<string, unknown> | null | undefined) {
     for (const k of Object.keys(store)) delete store[k]
     for (const [name, v] of Object.entries(snap || {})) {
@@ -339,10 +287,8 @@ export function createFormatsEngine() {
     }
     const cells = v || {}
     if (!isFormatMap(cells)) throw new Error('Invalid cell formats')
-    return { cells, cols: {}, rows: {} } // legacy flat cell map
+    return { cells, cols: {}, rows: {} }
   }
-
-  // ── Sheet-level operations (rename / duplicate / delete) ──────────────────
 
   function renameSheet(oldName: string, newName: string) {
     if (!store[oldName] || store[newName] || oldName === newName) return

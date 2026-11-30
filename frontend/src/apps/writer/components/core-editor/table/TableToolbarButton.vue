@@ -24,7 +24,6 @@ import { tableMenu } from './tableMenus'
 import { openTableSizePicker } from './tableSizePicker'
 import { selectionTarget } from './useTableTarget'
 
-/** The toolbar's Table button: it opens the size grid for a new table, or in a table the table's options */
 const props = defineProps<{ editor: Editor }>()
 
 const { live } = useLiveEditorState(toRef(props, 'editor'))

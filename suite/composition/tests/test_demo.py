@@ -82,13 +82,11 @@ class TestDemoData(unittest.TestCase):
             self.assertLessEqual(set(letter.recipients) | letter.flagged, set(EVERYONE))
 
 
-# Each demo presentation's stored state, by its title
 def stored_presentations() -> dict[str, bytes]:
     found = json.loads(assets.PRESENTATION_STATES.read_text(encoding="utf-8"))
     return {title: base64.b64decode(state) for title, state in found.items()}
 
 
-# Every field a state draws, each element under its own id, with a slide's key and the slide an element names taken out
 def rendered(state: bytes) -> dict:
     doc: pycrdt.Doc = pycrdt.Doc()
     doc.apply_update(state)
@@ -105,7 +103,6 @@ def rendered(state: bytes) -> dict:
     return {"roots": sorted(doc.keys()), "slides": drawn}
 
 
-# One slide or element's fields as plain values, its own place and parent left out
 def plain(entry: pycrdt.Map) -> dict:
     fields: dict = {}
     for name, value in entry.items():
@@ -120,7 +117,6 @@ def plain(entry: pycrdt.Map) -> dict:
     return fields
 
 
-# Rich text as its tags, attributes, runs and marks, since its markup lists attributes in no set order
 def xml_tree(node: pycrdt.XmlFragment | pycrdt.XmlElement | pycrdt.XmlText):
     if isinstance(node, pycrdt.XmlText):
         return node.diff()
@@ -132,7 +128,6 @@ def xml_tree(node: pycrdt.XmlFragment | pycrdt.XmlElement | pycrdt.XmlText):
     return children
 
 
-# Each slide's elements, as their kinds and the lines they show
 def shown_slides(state: bytes) -> list[list[tuple[str, list[str]]]]:
     shown: list[list[tuple[str, list[str]]]] = []
     for slide in read_deck(state):
@@ -141,7 +136,6 @@ def shown_slides(state: bytes) -> list[list[tuple[str, list[str]]]]:
     return shown
 
 
-# What each slide of a story shows: an accent, heading, body, card, callout, and numbered footer
 def story_slides(story: list[tuple[str, str, str]]) -> list[list[tuple[str, list[str]]]]:
     slides: list[list[tuple[str, list[str]]]] = []
     for number, (heading, body, callout) in enumerate(story, 1):

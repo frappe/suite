@@ -52,10 +52,6 @@ class TestSheetBodyThroughDrive(IntegrationTestCase):
             ensure_user(user)
         frappe.db.commit()
 
-    # Drive's package root has no workflow to share, trash or purge a node.
-    # The fixtures use Drive's public HTTP API instead, as the owner. Its
-    # requests run on their own connection, so each side commits before the
-    # other reads.
     CLIENT = get_test_client(use_cookies=False)
 
     def setUp(self):

@@ -8,16 +8,6 @@ import {
   type Component,
 } from 'vue'
 
-/**
- * Opens a product's dialogs by function call, so other products never render
- * that product's dialog component or bind its props and events (Drive's spec
- * §5.15, STANDARDS "Vue components").
- *
- * One host renders every open dialog inside the caller's app context, so the
- * router, frappe-ui's providers and the server-state cache all apply. The host
- * is not in the document: a dialog teleports what it shows.
- */
-
 type DialogModule = { default: Component }
 
 interface Entry {
@@ -41,7 +31,6 @@ function close(id: number) {
   entry.settle()
 }
 
-// A closed dialog stays rendered until its leave transition ends.
 function prune(id: number) {
   entries.value = entries.value.filter((candidate) => candidate.id !== id || candidate.open)
 }
@@ -67,8 +56,6 @@ const DialogHost = defineComponent({
 
 let mounted = false
 
-// One host for the page. The suite runs one Vue app, so its context is the
-// first one any caller gives.
 function mountHost(context: AppContext | undefined) {
   if (mounted) return
   mounted = true
@@ -78,17 +65,10 @@ function mountHost(context: AppContext | undefined) {
   render(vnode, document.createElement('div'))
 }
 
-/** Lets a later call without a component, such as `session.share()`, use this app. */
 export function rememberDialogContext(context: AppContext | undefined): void {
   if (context && !hostContext) hostContext = context
 }
 
-/**
- * Shows the dialog `load` resolves to with `props`. Resolves when it closes,
- * with the last value its `resultEvent` carried, or `undefined`.
- *
- * Without a `context`, the dialog uses the app a caller last remembered.
- */
 export async function presentDialog<Result>(
   context: AppContext | undefined,
   load: () => Promise<DialogModule>,
@@ -107,7 +87,6 @@ export async function presentDialog<Result>(
         }
       : {}
     entries.value = [
-      // Dialogs that closed earlier have finished leaving by now.
       ...entries.value.filter((entry) => entry.open),
       {
         id: nextId++,

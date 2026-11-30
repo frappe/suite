@@ -61,7 +61,6 @@ class TextPart(unittest.TestCase):
 
 class Structure(unittest.TestCase):
     def test_convenience_properties_are_never_used(self):
-        # They are what strips the parameters, so nothing may fall back to them.
         payload = draft(text_body="Hi", html_body="<p>Hi</p>")
         self.assertNotIn("textBody", payload)
         self.assertNotIn("htmlBody", payload)
@@ -69,7 +68,6 @@ class Structure(unittest.TestCase):
     def test_both_bodies_become_multipart_alternative(self):
         body = draft(text_body="Hi", html_body="<p>Hi</p>")["bodyStructure"]
         self.assertEqual(body["type"], "multipart/alternative")
-        # Least faithful representation last, so a reader picks the richest it can show.
         self.assertEqual([p["partId"] for p in body["subParts"]], ["text", "html"])
 
     def test_single_body_is_not_wrapped(self):
@@ -120,7 +118,6 @@ class ReplyTo(unittest.TestCase):
         )
 
     def test_an_address_without_a_name_gets_no_name(self):
-        # An identity's Reply-To may carry no name; it used to be written out as "None".
         payload = draft(reply_to=[{"name": None, "email": "team@example.com"}])
 
         self.assertEqual(payload["replyTo"], [{"name": None, "email": "team@example.com"}])
@@ -153,7 +150,6 @@ class Subject(unittest.TestCase):
         self.assertNotIn("header:Subject", payload)
 
     def test_a_line_break_in_the_subject_never_reaches_the_raw_header(self):
-        # Raw, the CRLF would end the Subject and start a header of the sender's choosing.
         payload = draft(subject="Hello\r\nBcc: someone@example.com")
 
         self.assertNotIn("header:Subject", payload)
@@ -168,7 +164,6 @@ class Subject(unittest.TestCase):
 
 class MailerHeaders(unittest.TestCase):
     def test_both_mailer_headers_name_the_client_and_its_version(self):
-        # Rspamd scores XM_UA_NO_VERSION when either header holds no digit.
         payload = draft()
 
         for header in ("header:User-Agent", "header:X-Mailer"):

@@ -56,7 +56,6 @@ let scope: ReturnType<typeof effectScope>
 
 beforeEach(() => {
   vi.clearAllMocks()
-  // The translator echoes its message, so the words the reader sees are the ones checked.
   vi.stubGlobal('__', (message: string, args?: (string | number)[]) =>
     args ? message.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)])) : message,
   )
@@ -256,7 +255,6 @@ it('puts an archived row back on Undo at once, and takes the archive back only o
   await vi.waitFor(() => expect(land).toBeDefined())
 
   mocks.setUndoAction.mock.calls.findLast(([action]) => action)![0]()
-  // Back on the click, held until the undo lands; the archive is still on its way.
   expect(restoreThreadsToList).toHaveBeenCalledOnce()
   expect(restoreThreadsToList.mock.calls[0][0]).toMatchObject([{ thread_id: 't1' }])
   expect(restoreThreadsToList.mock.calls[0][1]).toBeInstanceOf(Promise)
@@ -328,8 +326,6 @@ describe('the confirmation for deleting conversations forever', () => {
 })
 
 it('acts on the message a search found, not on the newer mail of its conversation', async () => {
-  // The row is the conversation, standing for its newest message; the search matched an older one,
-  // and names its copies.
   const row = fromPartial<Thread>({
     id: 'newer',
     seen: 0,

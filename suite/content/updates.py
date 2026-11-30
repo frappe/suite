@@ -54,23 +54,15 @@ class Struct:
     client: int
     clock: int
     length: int
-    # The content ref from the info byte: 0 for GC, 10 for Skip
     kind: int = 0
     origin: tuple[int, int] | None = None
     right_origin: tuple[int, int] | None = None
     parent: tuple[int, int] | None = None
-    # Clocks that fall between the two halves of a surrogate pair in a string item's text
     pairs: list[int] = field(default_factory=list)
-    # Root, node, mark, attribute and nested map key names, which the editor's schema must declare
     names: list[str] = field(default_factory=list)
-    # The root type's name, for a struct whose parent is a root
     root: str | None = None
-    # The map key of a struct whose parent is a root
     key: str | None = None
-    # For a type item, the shared type it holds: 0 Array, 1 Map, 2 Text, 3 XmlElement, 4 XmlFragment,
-    # 5 XmlHook, 6 XmlText
     type: int | None = None
-    # An XmlElement's or XmlHook's name, and a format item's key as written
     node: str | None = None
     format_key: str | None = None
 
@@ -330,7 +322,6 @@ def read_json_values(reader: Reader) -> int:
 
 def read_format(reader: Reader, struct: Struct) -> None:
     """Read a format item's key and attributes, noting the mark and attribute names."""
-    # A mark that may overlap itself is keyed `name--<hash>`
     struct.format_key = reader.string()
     mark_name, *_ = struct.format_key.split("--", 1)
     struct.names.append(mark_name)

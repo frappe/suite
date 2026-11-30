@@ -21,7 +21,6 @@ from frappe.utils.password import get_encryption_key
 from suite.content.tables import table
 
 EPOCH_SECONDS = 150
-# Larger rows go by reference: tabs pull them
 INLINE_MAX = 32 * 1024
 
 
@@ -46,7 +45,6 @@ def rooms(app: str, doc_id: str, lineage: str) -> Rooms:
     }
 
 
-# A lineage is a uuid hex, so a conversion room never shares a key with a document's live room
 def conversion_rooms(app: str, node: str) -> Rooms:
     """Return the rooms a tab waiting on `node`'s conversion joins to hear its outcome."""
     return rooms(app, node, "conversion")
@@ -81,7 +79,6 @@ def close_rooms(app: str, doc_id: str, lineage: str) -> None:
     try:
         frappe.publish_realtime("suite_collab_ctl", {"lineage": lineage, "kind": "access"}, room=old_room)
     except Exception:
-        # The rooms moved anyway; a tab that misses this polls
         pass
 
 
@@ -130,7 +127,6 @@ def publish(app: str, doc_id: str, lineage: str, event: str, message: dict) -> N
     try:
         frappe.publish_realtime(event, message, room=room_name)
     except Exception:
-        # The change is committed; tabs that miss it pull
         pass
 
 

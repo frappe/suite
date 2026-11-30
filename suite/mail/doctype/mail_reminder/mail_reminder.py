@@ -24,12 +24,10 @@ class MailReminder(Document):
     # end: auto-generated types
 
     def autoname(self):
-        # One of each kind per conversation: setting it again replaces it, whoever asks at once.
         self.name = reminder_name(self.account, self.thread_id, self.kind)
 
 
 def on_doctype_update() -> None:
-    # Due rows are looked for every minute, past every row kept from an earlier return.
     frappe.db.add_index("Mail Reminder", ["status", "due_at"], "status_due_at")
 
 

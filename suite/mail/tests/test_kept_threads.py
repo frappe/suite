@@ -115,7 +115,6 @@ class KeptQueries(UnitTestCase):
         )
 
     def test_a_search_of_the_mails_words_never_is(self):
-        # Stalwart indexes words after the mail arrives, leaving the Email state as it was.
         self.assertFalse(
             is_keepable({"operator": "AND", "conditions": [{"inMailbox": "a"}, {"text": "invoice"}]})
         )

@@ -71,7 +71,6 @@ class TestWelcome(IntegrationTestCase):
 
         self.assertFalse(account["needs_welcome"])
         self.assertEqual(starter_kinds(person), ["Writer Document"])
-        # Finishing again gives no second copy.
         routes.account_patch(welcomed=True)
         self.assertEqual(starter_kinds(person), ["Writer Document"])
 
@@ -89,7 +88,6 @@ class TestWelcome(IntegrationTestCase):
         self.assertEqual(starter_kinds(person), ["Drawing", "Presentation", "Sheet", "Writer Document"])
 
         frappe.set_user(person)
-        # The readable copy is what search and exports read, and it is written from the live body.
         budget = frappe.db.get_value("Sheet", {"node": starter(person, "Sheet")}, "html")
         for text in ("Category", "Marketing", "Total"):
             self.assertIn(text, budget)

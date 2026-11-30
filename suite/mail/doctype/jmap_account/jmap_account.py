@@ -289,9 +289,6 @@ def sync_jmap_accounts(user: str, accounts: dict[str, dict]) -> bool:
     if not identifier:
         return False
 
-    # The skip flags only pause hook-triggered builds during the bulk sync below and must not
-    # leak: flags survive the request in long-lived processes (workers, tests), where a leaked
-    # flag would silently no-op every later automation sieve rebuild.
     previous_sieve_flag = frappe.flags.get("skip_automation_sieve_build")
     previous_archive_flag = frappe.flags.get("skip_archive_mailbox_creation")
 
@@ -302,16 +299,10 @@ def sync_jmap_accounts(user: str, accounts: dict[str, dict]) -> bool:
         new_accounts = _ensure_jmap_account_docs(user, accounts)
         _sync_user_accounts(user, set(accounts.keys()))
 
-        # Reached over JMAP as ``user``, not as whoever triggered the save: these accounts are only
-        # ever linked to ``user``, so an admin setting up a member's account (or any other user
-        # saving someone else's settings) would otherwise resolve the account to nobody and fail
-        # with "JMAP account <id> does not belong to the user <admin>".
         with user_context(user):
             for account in _accounts_to_set_up(user, accounts, new_accounts):
                 create_archive_mailbox(account)
                 rename_default_mailboxes(account)
-                # During setup a missing script on the user's own account fails the setup, so that a
-                # retry finishes it. A shared account's script doesn't decide whether the setup worked.
                 build_automation_sieve(
                     account,
                     activate=True,
@@ -359,11 +350,8 @@ def _ensure_jmap_account_docs(user: str, accounts: dict[str, dict]) -> list[str]
         doc.is_personal = details["isPersonal"]
         doc.is_readonly = details["isReadOnly"]
 
-        # Screening is opt-in for shared/team accounts, but on by default for personal
-        # ones. Account owners can still toggle it manually afterwards.
         doc.enable_screening = doc.is_personal
 
-        # Carry the user so after_insert / validate can reach JMAP for this account.
         doc.flags.user = user
 
         doc.flags.ignore_links = True
@@ -416,7 +404,6 @@ def _sync_user_accounts(user: str, account_ids: set[str]) -> None:
         frappe.db.delete("User Account", {"name": ["in", names_to_remove]})
 
     if accounts_to_add or accounts_to_remove:
-        # What each app lists is worked out from the accounts; a new or lost one changes it.
         frappe.cache.delete_value(account_apps_cache_key(user))
         frappe.cache.delete_value(f"calendar|shared_calendars|{user}")
 

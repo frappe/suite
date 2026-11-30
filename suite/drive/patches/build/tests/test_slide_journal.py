@@ -11,8 +11,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-# Load the pure module without importing Build's package initializer. That
-# initializer wires site ports, which is outside this unit test's boundary.
 MODULE_PATH = Path(__file__).parents[1] / "slide_journal.py"
 SPEC = importlib.util.spec_from_file_location("_build_slide_journal", MODULE_PATH)
 slide_journal = importlib.util.module_from_spec(SPEC)
@@ -62,11 +60,6 @@ class JournalCase(unittest.TestCase):
 
 class TestIdentity(JournalCase):
     def test_the_journal_hash_domains_and_framing_are_pinned_to_literals(self):
-        # These three values name every rollback record already on disk. A
-        # changed domain, framing byte, or field order renames the whole
-        # journal, and the next run would read an empty deck directory and
-        # rewrite bodies it had already rewritten. Recomputing them with the
-        # same functions would pin nothing.
         self.assertEqual(
             body_hash(SlideBody("[]", None)),
             "2c23eca13f487a3db5bda3424993d72364e3dff79fa2876c35ec0f2bfa8e7088",

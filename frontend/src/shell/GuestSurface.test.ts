@@ -32,7 +32,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** A page that cannot be read without the link, as a refused node route behaves. */
 const RefusedPage = defineComponent({
   setup() {
     inject(GUEST_FRAME_KEY)?.requireSignIn()

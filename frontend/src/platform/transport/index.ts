@@ -15,7 +15,6 @@ export class TransportError<Type extends string = string>
   readonly type: Type
   readonly status: number
   readonly details: Record<string, unknown>
-  /** How long the server asked the caller to wait, from a 429's `Retry-After`. */
   readonly retryAfterMs?: number
 
   constructor(error: PlatformError<Type>) {
@@ -52,19 +51,10 @@ export interface Operation<Input = unknown, Output = unknown, ErrorType extends 
   pathParams?: readonly string[]
   nodeParams?: readonly string[]
   entity?: EntityDeclaration | null
-  /**
-   * Names the input field whose `Blob` is the raw request body, such as an
-   * upload chunk. The other fields then go in the query string.
-   */
   body?: string
   errors?: readonly ErrorType[]
   validateInput?: (input: unknown) => asserts input is Input
   validateOutput?: (output: unknown) => asserts output is Output
-  /**
-   * Lets the module that owns the operation add headers to one request and
-   * see how it ended. Runs once per call, before the first attempt. It may
-   * throw to refuse the call, and then nothing is sent.
-   */
   scope?(input: NoInfer<Input>): RequestScope<NoInfer<Output>>
 }
 
@@ -104,16 +94,13 @@ export interface TransferRef<I, O> {
 }
 
 export interface RequestScope<Output = unknown> {
-  /** Sent as given. Transport does not read, cut or merge them. */
   headers?: Readonly<Record<string, string>>
-  /** Runs once after the final attempt. It does not run when the call is aborted. */
   settled?(outcome: RequestOutcome<Output>): void
 }
 
 export type RequestOutcome<Output = unknown> =
   { ok: true; output: Output } | { ok: false; error: TransportError }
 
-/** An owner selects credentials and gives the engine an opaque access identity. */
 export interface RequestContext {
   partition(): string
   scope(): RequestScope
@@ -162,8 +149,6 @@ const MIN_CLIENT_ERROR_STATUS = 400
 export const MIN_SERVER_ERROR_STATUS = 500
 
 export interface BytesTransport extends Transport {
-  // Answers every status as it came: the caller reads its own verdicts. Only a
-  // network failure throws, and nothing is retried
   requestBytes(
     operation: Operation,
     input: Record<string, unknown>,
@@ -190,7 +175,6 @@ export function isTransientStatus(status: number): boolean {
   return status === REQUEST_TIMEOUT_STATUS || status === TOO_MANY_REQUESTS_STATUS
 }
 
-/** The server turned the request away, unlike a network or server failure that passes. */
 export function isRefusal(error: unknown): boolean {
   if (!(error instanceof TransportError)) {
     return false
@@ -243,7 +227,6 @@ async function sendRequest<Input, Output, ErrorType extends string>(
     validators?.validateInput(input)
     operation.validateInput?.(input)
   } catch (error) {
-    // A caller bug, never a refusal: logged even when the caller shows its own message.
     console.error(
       `${operation.owner}.${operation.publicName ?? operation.id} was not sent: its input does not match the contract.`,
       error,
@@ -531,7 +514,6 @@ function validateOperation(operation: Operation): void {
   }
 }
 
-/** The url `operation` is requested by for `input`, query included. */
 export function buildUrl(operation: Operation, input: Record<string, unknown>): string {
   let path = operation.path.replace(/\{([^}:]+)(?::path)?\}/g, (_match, name: string) => {
     const value = input[name]
@@ -600,7 +582,6 @@ function decodeError(body: unknown, status: number, fallback: string): PlatformE
     serverMessage(envelope._server_messages) ??
     (typeof envelope.message === 'string' ? envelope.message : null)
   const message = written ?? stringValue(fallback) ?? 'Request failed'
-  // Whether the server wrote the message (a `frappe.throw` reason) rather than the status line.
   const fromServer = written !== null
   if (isRecord(first)) return { ...first, type, message, status, fromServer }
   return { type, message, status, fromServer }

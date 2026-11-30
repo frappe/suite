@@ -22,13 +22,6 @@ type Event =
 	| { type: "OPEN_AS_MEMBER" }
 	| { type: "OPEN_ROW_MENU" };
 
-/**
- * What a visitor sees through a share link. In the code this is the guest
- * frame (`shell/GuestSurface.vue`: `refused`, `showSignIn`), `FilesPage.vue`'s
- * `locked` and refused watcher, `UnlockScreen.vue` over `unlockForm.ts`
- * (`pending`, `error`, `lockedUntil`), `linkAccess.ts` for what a link-only
- * caller may do, and the server's dead-link page for `/l/<token>`.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "guest",
 	initial: "folderAsGuest",
@@ -107,17 +100,10 @@ interface Links {
 	upload: string;
 	locked: string;
 	expired: string;
-	/** The read link's grant id, to remove it. */
 	folderGrant: string;
-	/** When the expired link stops working, in epoch ms. */
 	expiresAt: number;
 }
 
-/**
- * The visitor's contexts, kept for the run so their HTTP cache spares the server
- * a full asset load per visit. A response landing after `clearCookies` puts a
- * session back, so only a context that never signs in is surely signed out.
- */
 interface VisitorContexts {
 	browser: Browser;
 	signedOut: BrowserContext;
@@ -137,7 +123,6 @@ function visitorPage(): Page {
 	return openVisitorPage;
 }
 
-/** Makes a share link on `node` and answers its `/l/<token>` path and grant id. */
 async function shareLink(
 	scene: Scene,
 	node: string,
@@ -149,7 +134,6 @@ async function shareLink(
 	return { url: new URL(written.url, scene.baseURL).pathname, grant: written.name };
 }
 
-/** A fresh page for the visitor, signed out or as the peer, with no cookies or stored links from the last visit. */
 async function visit(scene: Scene, path: string, signedIn = false): Promise<Page> {
 	const browser = scene.context.browser();
 	if (!browser) throw new Error("guest: the scene has no browser");
@@ -178,7 +162,6 @@ async function visit(scene: Scene, path: string, signedIn = false): Promise<Page
 	return page;
 }
 
-/** Submits one password. A wrong one leaves the form, which clears the field once it has the answer. */
 async function submitPassword(page: Page, password: string, wrong = true): Promise<void> {
 	await page.getByPlaceholder("Password").fill(password);
 	await Promise.all([
@@ -197,7 +180,6 @@ export const guest = defineFlow<Event>({
 	async enter(scene) {
 		const content = await fillFolder(scene.api, scene.folder.name);
 		const node = scene.folder.name;
-		// First, so no other write can use up its few seconds before the server checks them.
 		const expiresAt = Date.now() + EXPIRES_IN_MS;
 		const expires_on = new Date(expiresAt).toISOString().replace(/\.\d+Z$/, "Z");
 		const expired = (await shareLink(scene, node, ROLE.READ, { expires_on })).url;
@@ -224,7 +206,6 @@ export const guest = defineFlow<Event>({
 			const page = await visit(scene, links.get(scene).file);
 			await expect(page).toHaveURL(/\/d\//);
 			await expect(page.getByRole("button", { name: "Sign in" }).first()).toBeVisible();
-			// The preview frame loads the file by its plain URL; give its answer time to paint.
 			await expect(page.locator("iframe").first()).toBeAttached();
 			await page.waitForTimeout(1_500);
 		},
@@ -238,7 +219,6 @@ export const guest = defineFlow<Event>({
 			await page.getByRole("button", { name: "More actions" }).click();
 			await page.getByRole("menuitem", { name: "Comments" }).click();
 			await expect(page.getByLabel("Your name")).toBeVisible();
-			// The closed menu hands focus back to its trigger, whose tooltip would cover the header.
 			await page.evaluate(() => {
 				if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 			});

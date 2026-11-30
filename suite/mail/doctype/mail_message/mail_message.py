@@ -356,7 +356,6 @@ class MailMessage(Document):
             if filters.get("has_attachment"):
                 filter["hasAttachment"] = True
 
-            # The API listens UTC: a naive filter value is read as UTC, not system time.
             for field in ("before", "after"):
                 if value := filters.get(field):
                     filter[field] = normalize_utc_z(value)
@@ -469,7 +468,6 @@ class MailMessage(Document):
         recipients = []
 
         if self.email_type == "Sent":
-            # To = original To
             for rcpt in self.recipients:
                 if rcpt.type == "To":
                     recipients.append(
@@ -477,7 +475,6 @@ class MailMessage(Document):
                     )
 
         elif self.email_type == "Received":
-            # To = Reply-To if present, else From
             if self.reply_to:
                 recipients.extend(
                     {"type": "To", "display_name": rt.display_name, "email": rt.email} for rt in self.reply_to
@@ -494,8 +491,6 @@ class MailMessage(Document):
         recipients = []
 
         if self.email_type == "Sent":
-            # To = original To
-            # Cc = original Cc
             for rcpt in self.recipients:
                 if rcpt.type in ["To", "Cc"]:
                     recipients.append(
@@ -503,7 +498,6 @@ class MailMessage(Document):
                     )
 
         elif self.email_type == "Received":
-            # To = Reply-To if present, else From
             if self.reply_to:
                 recipients.extend(
                     {"type": "To", "display_name": rt.display_name, "email": rt.email} for rt in self.reply_to
@@ -511,7 +505,6 @@ class MailMessage(Document):
             else:
                 recipients.append({"type": "To", "display_name": self.from_name, "email": self.from_email})
 
-            # Cc = (original To + original Cc) minus account addresses
             account_addresses = get_account_emails(self.account)
             for rcpt in self.recipients:
                 if rcpt.type in ["To", "Cc"] and rcpt.email not in account_addresses:
@@ -845,9 +838,6 @@ def get_messages(account: str, ids: list[str]) -> list[dict]:
     ids_to_fetch = []
     for id in ids:
         cached_message = cached_messages.get(id)
-        # A copy cached while classification was off - or before there was any - has never been
-        # through it, and would stay without a category for as long as it stayed cached. It is
-        # fetched again as if it were not held, the once: the copy that replaces it is marked.
         if cached_message and (cached_message.get("classified") or not classify):
             messages[id] = with_folder_names(cached_message, mailboxes)
         else:
@@ -896,11 +886,7 @@ def cache_fetched(
     """Format, classify and cache messages read in full, by id. `fetched_at` is when the read began."""
 
     classify = classification.is_enabled()
-    # A message from the server is one the cache does not hold, or holds unclassified: new
-    # mail, or old mail seen here for the first time. Either may still be without a category.
     owed = classification.classify_emails(client, account, emails, mailboxes) if classify else set()
-    # A write that keeps failing is given up on after a few reads: tried on every one, each read of
-    # the message was a full one (B23).
     owed -= _given_up(account, owed)
 
     mailbox_map = {mb["id"]: mb.get("name") for mb in mailboxes}
@@ -909,15 +895,9 @@ def cache_fetched(
     for email in emails:
         message = format_message(account, mailbox_map, email)
         if classify and message["id"] not in owed:
-            # Been through classification, whatever came of it: mail the user wrote gets no
-            # category and a write can be refused, and neither is a reason to fetch it again.
-            # A write that only failed is: left unmarked, the message is tried again when it
-            # is next read.
             message["classified"] = 1
         messages[message["id"]] = message
 
-    # A message changed through Suite since this read began may be held here as it was before:
-    # it is returned, but left for the next read to cache.
     messages_to_cache = (
         {id: message for id, message in messages.items() if not message.get("date_unknown")}
         if _may_cache(account, fetched_at)
@@ -927,8 +907,6 @@ def cache_fetched(
         messages_to_cache.pop(id)
     if messages_to_cache:
         _cache_messages(account, messages_to_cache)
-        # A change can land between that check and the write just made: looked at again, and
-        # anything changed since this read began goes back out.
         if changed := _written_since(account, list(messages_to_cache), fetched_at):
             get_data_store(account).delete_many(Entity.EMAIL, keys=list(changed))
     return messages
@@ -1128,7 +1106,6 @@ def restore_messages(account: str, snapshot: list[dict]) -> list[str]:
         return []
     ids = [message["id"] for message in snapshot]
     _note_written(account, ids)
-    # Whole values, keywords included when there were none: a patch would keep what was added since.
     result = chunked_set(
         get_account_client(account),
         lambda b, chunk: b.mail.email.set(update=chunk),
@@ -1280,7 +1257,6 @@ def set_unscreened_status(account: str, ids: list[str], unscreened: bool) -> Non
 
     _note_written(account, ids)
     try:
-        # A null patch removes a keyword; JMAP has no false keyword.
         value = True if unscreened else None
         _update_emails(account, [{"id": id, "keywords": {UNSCREENED_KEYWORD: value}} for id in ids])
 
@@ -1344,15 +1320,12 @@ def set_pinned_status(
             frappe.throw(_("Only mail in this folder can be pinned here."))
 
     try:
-        # A null patch removes a keyword; JMAP has no false keyword.
         value = True if pinned else None
         _update_emails(account, [{"id": id, "keywords": {keyword: value}} for id in ids])
     except Exception:
         log_mail_error(_("Failed to change the pin of mail(s)"), frappe.get_traceback(with_context=True))
         frappe.throw(_("Failed to change the pin of mail(s)."))
 
-    # The cached copies go rather than being patched: a read already on its way can't cache a message
-    # as it was (see get_messages).
     _remove_cached_messages(account, ids)
     return ids
 
@@ -1441,7 +1414,6 @@ def preview_from_html(html_body: str) -> str:
     return body_and_preview(html_body, {})[1]
 
 
-# The keywords a message's flags are read from, each `$<flag>`.
 FLAG_KEYWORDS = ("draft", "junk", "seen", "flagged", "answered", "forwarded")
 
 
@@ -1484,7 +1456,6 @@ def format_part(part: dict) -> dict:
         "type": part.get("type"),
         "charset": part.get("charset"),
         "disposition": part.get("disposition"),
-        # No content id is none: one made up per read made every read of a message differ (B8).
         "cid": part.get("cid"),
         "language": str(part.get("language")),
         "location": part.get("location"),
@@ -1517,13 +1488,10 @@ def recipients_of(message: dict) -> list[dict]:
 def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
     """Returns a formatted message dictionary for the provided message data."""
 
-    # Served in UTC ``...Z`` — Stalwart's offset form (e.g. ``-05:00``) is normalized here.
-    # Ref: https://github.com/stalwartlabs/stalwart/discussions/2891
     try:
         received_at = normalize_utc_z(message["receivedAt"])
     except Exception:
         received_at = None
-    # A message with no date of its own at all is dated now, and never cached as dated so (B12).
     date_unknown = not received_at and not message["sentAt"]
     if not received_at:
         message["receivedAt"] = message["sentAt"] or normalize_utc_z(get_utc_now())
@@ -1562,9 +1530,6 @@ def format_message(account: str, mailbox_map: dict, message: dict) -> dict:
 
     formatted_message["recipients"] = recipients_of(message)
 
-    # RFC 8621: htmlBody falls back to the text parts when a message carries no HTML, and
-    # textBody to the HTML parts when it carries no plain text. Taken without checking the
-    # part's type, a plain-text mail lands in html_body and the reader treats prose as markup.
     for key, field, wanted in (
         ("htmlBody", "html_body", "text/html"),
         ("textBody", "text_body", "text/plain"),
@@ -1608,10 +1573,7 @@ def body_and_preview(html_body: str, inline: dict[str, str]) -> tuple[str, str]:
                 img["data-cid"] = cid
                 img["src"] = url
         html_body = str(soup)
-    # Strip the same quote trails the client collapses (see EmailContent.vue) so the preview
-    # surfaces the new content instead of "On ... wrote:" and everything below it.
     strip_quote_trail(soup)
-    # A message that is nothing but a quote would otherwise get a blank preview.
     return html_body, text_of(soup) or convert_html_to_text(html_body)
 
 
@@ -1639,12 +1601,9 @@ def _cache_messages(account: str, messages: dict[str, dict]) -> None:
     """
 
     store = get_data_store(account)
-    # Asked of the write itself, so two fetches racing to cache a message can't both skip indexing.
     try:
         new_ids = store.set_many(Entity.EMAIL, items=messages)
     except ValueError:
-        # One message past the store's size kept every read of its batch from caching anything, and
-        # failing, every time (B21): it is left out and served uncached.
         storable = {}
         for id, message in messages.items():
             try:
@@ -1659,7 +1618,6 @@ def _cache_messages(account: str, messages: dict[str, dict]) -> None:
     if not new_messages:
         return
 
-    # Never let indexing break caching.
     try:
         evicted = {
             id for id, held in store.get_many(Entity.EVICTED_EMAIL, list(new_messages)).items() if held
@@ -1673,8 +1631,6 @@ def _cache_messages(account: str, messages: dict[str, dict]) -> None:
         log_mail_error(
             _("Failed to index message addresses for search"), frappe.get_traceback(with_context=True)
         )
-        # The copies stay cached and the indexing is owed, done again in the background: dropped,
-        # every read under the same contention fetched them again and failed again (B22).
         try:
             store.set_many(Entity.INDEX_OWED, dict.fromkeys(new_ids, True))
             enqueue_job(
@@ -1706,7 +1662,6 @@ def index_owed(account: str) -> None:
     store.delete_many(Entity.INDEX_OWED, owed)
 
 
-# Reads that give a message's category this many tries before marking it classified regardless.
 CLASSIFY_TRIES = 3
 
 
@@ -1741,8 +1696,6 @@ def _may_cache(account: str, fetched_at: float) -> bool:
     return not epoch or fetched_at > float(epoch)
 
 
-# When each message was last changed through Suite: a read of the server that began before then may
-# hold the message as it was, and must not cache it. Kept a minute, far longer than a read takes.
 _WRITTEN_KEY = "mail:written:{}"
 _WRITTEN_KEEP = 60
 
@@ -1895,9 +1848,7 @@ def _cache_blobs(account: str, blobs: dict[str, bytes]) -> None:
 class ListChanges(TypedDict):
     """What a fetch of changes found for the lists: as announced over the socket, and returned."""
 
-    # The mailboxes new mail landed in (`new_mail_created`).
     new_mail_in: list[str]
-    # Mail was read, moved or deleted elsewhere (`mail_changed`).
     changed: bool
 
 
@@ -1943,8 +1894,6 @@ def _start_over(user: str, account: str, server_state: str) -> ListChanges:
     list reads again in full.
     """
 
-    # Before the cache empties: a read already on its way holds mail as it was, and caching it after
-    # would bring back the very copies just thrown out, and their old names into the index (B14).
     frappe.cache.set_value(_epoch_key(account), _now())
     get_data_store(account).delete_all(Entity.EMAIL)
     update_sync_state(account, type="email", state=server_state)
@@ -1984,7 +1933,6 @@ def _patch_changed(account: str, updated: list[dict], updated_ids: list[str]) ->
         return []
     states = {email["id"]: email for email in updated}
     echoes = classification.take_echoes(account, list(updated_ids))
-    # What the server didn't say it now holds can't be patched: dropped, to be read afresh.
     if unread := [id for id in updated_ids if id not in states]:
         _remove_cached_messages(account, unread)
     if not states:
@@ -2008,7 +1956,6 @@ def _patch_changed(account: str, updated: list[dict], updated_ids: list[str]) ->
             unchanged.add(message["id"])
 
     patched = _patch_cached(account, list(states), patch)
-    # An echo of this site's own category, on a copy that already had it, or one not held at all.
     quiet = {id for id in echoes if id in unchanged or id not in patched}
     return [id for id in updated_ids if id not in quiet]
 
@@ -2032,8 +1979,6 @@ def fetch_changes(
     ctx["email_state"] = email_state
 
     if not current_state:
-        # Seeded from the server's own Email state rather than the pushed one, so the stored state
-        # is always one the server gave. A manual or scheduled run carries none at all.
         try:
             email_state = get_email_state(account_view(get_jmap_client(user), account))
             ctx["email_state"] = email_state
@@ -2058,18 +2003,13 @@ def fetch_changes(
 
         client = account_view(get_jmap_client(user), account)
         since = current_state
-        # A long backlog comes in rounds, each as big as the server reads at once (B24).
         while True:
             fetched_at = _now()
             changes, created, updated = _read_changes(client, since)
 
-            # A method-level failure raises here, landing in the except below — the sync state must
-            # not advance past changes we never processed.
             try:
                 result = changes.result
             except MethodError as e:
-                # Only the server's current state, read off an empty Email/get, lets the account
-                # start over.
                 if e.type != "cannotCalculateChanges" or not (server_state := get_email_state(client)):
                     raise
                 logger.warning("email-changes-not-calculable", new_state=server_state)
@@ -2103,8 +2043,6 @@ def fetch_changes(
                     reactions = []
 
                     for message in messages:
-                        # A reaction is a mark on a message rather than mail to read: no push, and read
-                        # as it lands so that nothing counts it, though a chip is new on the thread.
                         if not message["draft"] and not message["seen"] and read_reactions(message):
                             reactions.append(message["id"])
                             continue
@@ -2114,13 +2052,8 @@ def fetch_changes(
                             for m in message["mailboxes"]
                             if m["mailbox_id"] in subscribed_mailboxes
                         ]
-                        # Every new message moves a list, read or not: a reply sent from another client
-                        # lands in Sent and in the conversation open here, a draft saved elsewhere in Drafts.
                         mailboxes_to_reload.update(in_subscribed)
 
-                        # Only unread mail is worth a notification, and mail from a sender nobody has
-                        # decided on yet waits quietly, as it did in the Screener folder: no push until
-                        # the sender is allowed.
                         if message["draft"] or message["seen"] or is_unscreened_message(message):
                             continue
 
@@ -2160,12 +2093,10 @@ def fetch_changes(
                         _announce(user, account, "new_mail_created", found["new_mail_in"])
 
                     try:
-                        # Imported here: suite.mail.reminders imports this module.
                         from suite.mail.reminders import wake_on_reply
 
                         wake_on_reply(account, messages)
                     except Exception:
-                        # Waking early is a courtesy: the row still brings it back on time.
                         log_mail_error(
                             _("Failed to wake snoozed mail"), frappe.get_traceback(with_context=True)
                         )
@@ -2184,15 +2115,11 @@ def fetch_changes(
                 _remove_cached_messages(account, destroyed_ids, is_destroyed=True)
 
             if updated_ids or destroyed_ids:
-                # Read, moved or deleted on another device: no new mail, but the lists this user has
-                # open elsewhere are stale.
                 found["changed"] = True
                 _announce(user, account, "mail_changed")
 
             ctx["new_state"] = result.new_state
             logger.debug("updating-email-sync-state")
-            # Only from the state this round read from: one that moved meanwhile was moved on past it
-            # by another fetch, and is not taken back (B17).
             if update_sync_state(account, type="email", state=result.new_state, since=since) is False:
                 logger.info("email-sync-state-moved-on")
                 break

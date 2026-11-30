@@ -238,8 +238,6 @@ describe('record coalescing', () => {
 })
 
 describe('overlapping operations', () => {
-  // deliberately awaits nothing: an action that suspends the sequence would let a
-  // second undo interleave between this one's pop and its push
   it('applies a run of undos in press order without waiting on a navigating action', () => {
     const navigating = useCommandHistory(state, {
       actionOrder: {

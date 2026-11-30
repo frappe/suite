@@ -35,7 +35,6 @@ READER = "slides-media-reader@example.com"
 
 
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>'
-# The first bytes each format starts with, as cameras and encoders write them
 MP4_START = b"\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2avc1mp41"
 MOV_START = b"\x00\x00\x00\x14ftypqt  \x00\x00\x02\x00qt  "
 WEBM_START = (
@@ -80,7 +79,6 @@ class TestSlidesMedia(IntegrationTestCase):
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")
         self.deck = make_presentation(f"Media {frappe.generate_hash(6)}")
-        # A worker that has imported `frappe.utils.image` runs with this on.
         truncated_images = patch.object(ImageFile, "LOAD_TRUNCATED_IMAGES", True)
         truncated_images.start()
         self.addCleanup(truncated_images.stop)
@@ -138,7 +136,6 @@ class TestSlidesMedia(IntegrationTestCase):
                 self.assertStoredAsUploaded(content, filename, mimetype)
 
     def test_an_svg_after_a_bom_a_comment_or_a_doctype_is_stored_as_uploaded(self):
-        # Longer than the bytes a sniff reads, so the whole file must be stored
         drawing = SVG.replace(b"/>", b"/>" + b"<!-- padding -->" * 1024, 1)
         doctype = b'<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">'
         cases = {
@@ -151,7 +148,6 @@ class TestSlidesMedia(IntegrationTestCase):
                 self.assertStoredAsUploaded(content, "logo.svg", "image/svg+xml")
 
     def test_an_svg_whose_doctype_declares_entities_is_stored_as_uploaded(self):
-        # As Illustrator's Save As SVG writes one, its root past Frappe's look for it
         entities = b""
         for index in range(12):
             entities += b'\t<!ENTITY ns_%d "http://ns.adobe.com/Extensibility/%d.0/">\n' % (index, index)
@@ -248,7 +244,7 @@ class TestSlidesMedia(IntegrationTestCase):
 
     def test_a_jpeg_is_stored_upright_from_its_exif_orientation(self):
         exif = Image.Exif()
-        exif[0x0112] = 6  # rotated a quarter turn
+        exif[0x0112] = 6
         jpeg = encoded(gradient((64, 32)), "JPEG", exif=exif)
 
         self.assertEqual(self.stored_picture(jpeg).size, (32, 64))
@@ -305,5 +301,4 @@ class TestSlidesMedia(IntegrationTestCase):
             with self.subTest(case), self.assertRaises(frappe.ValidationError):
                 self.upload("logo.svg", "image/svg+xml", content)
 
-            # A pattern that backtracks takes minutes on these
             self.assertLess(time.monotonic() - started, 2)

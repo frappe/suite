@@ -67,7 +67,6 @@ class TestIngest(UnitTestCase):
         first_row = ingest.check_row(first, 5)
         second_row = ingest.check_row(second, 5)
 
-        # One clock for the text node, then one per character
         self.assertEqual((first_row.clock_from, first_row.clock_to), (0, 3))
         self.assertEqual((second_row.clock_from, second_row.clock_to), (3, 5))
 
@@ -124,13 +123,11 @@ class TestIngest(UnitTestCase):
         self.assertTrue(schema.allows(keyed("cells", "s1:r8f2kq0z:e1"), 2))
         self.assertTrue(schema.allows(keyed("meta", "title"), 2))
         self.assertFalse(schema.allows(keyed("meta", "s1:r8f2kq0z:e1"), 2))
-        # The open root itself is still a feature of its schema
         self.assertFalse(schema.allows(keyed("cells", "s1:r8f2kq0z:e1"), 1))
 
     def test_an_open_roots_key_is_ascii_letters_digits_and_four_marks_one_to_128_long(self):
         schema = editor(1, {"cells": 1}, open_roots=frozenset({"cells"}))
         fitting = ["A", "Z", "a", "z", "0", "9", "_", ".", ":", "-", "x" * 128]
-        # Each just outside a class: around A-Z, a-z, 0-9, `_`, `.`, `:` and `-`
         unfitting = ["@", "[", "`", "{", "/", ";", "^", ",", " ", "é", "a\n", "", "x" * 129]
 
         for key in fitting:

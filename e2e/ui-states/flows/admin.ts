@@ -60,15 +60,6 @@ type Event =
 	| { type: "SAVE_LIMIT_SETTLES" }
 	| { type: "SAVE_LIMIT_FAILS" };
 
-/**
- * Suite Admin on a site without Suite Cloud: Overview, Users, Storage and
- * General settings. `LocalUsersView.vue` keeps its dialogs as separate refs
- * (`inviting`, `editingProfile`, `transferUser`, `lifecycleOpen`, …) and
- * opens confirms through frappe-ui's imperative `dialog.confirm`, so this
- * machine is the only place their states sit side by side. The flow turns
- * the demo site's Suite Cloud stand-in off first, in case a run that was
- * stopped during `mailAdmin` left it on.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "admin",
 	initial: "overview",
@@ -296,18 +287,15 @@ interface Extra {
 	personal_root: string;
 }
 
-/** Two people made for this path: Priya, the member the actions change, and Omar, who receives her Drive. */
 interface Cast {
 	priya: Extra;
 	omar: Extra;
-	/** Administrator, on the demo site. */
 	admin: APIRequestContext;
 }
 
 const casts = perScene<Cast>("admin: cast");
 const memberPage = perScene<Page>("admin: member page");
 
-/** The password the path's own users sign in with, to seed their Drives. */
 const CAST_PASSWORD = "Northwind-Cast-2026!";
 
 const CAST = [
@@ -319,7 +307,6 @@ async function storageRoots(scene: BaseScene): Promise<{ name: string; user: str
 	return (await frappeData<{ roots: { name: string; user: string | null }[] }>(await scene.api.get("/api/suite/storage"))).roots;
 }
 
-/** Deletes the user, which archives their Drive root, then purges the root so Storage keeps no Archived row. */
 async function removeMember(scene: BaseScene, admin: APIRequestContext, email: string, root: string | undefined): Promise<void> {
 	const deleted = await admin.delete(`/api/resource/User/${encodeURIComponent(email)}`);
 	if (!deleted.ok() && deleted.status() !== 404) throw new Error(`admin: could not delete ${email}: ${await deleted.text()}`);
@@ -328,7 +315,6 @@ async function removeMember(scene: BaseScene, admin: APIRequestContext, email: s
 	if (!purged.ok() && purged.status() !== 404) throw new Error(`admin: could not purge ${email}'s Drive root: ${await purged.text()}`);
 }
 
-/** Removes cast members an earlier path left behind when a bench restart cut its cleanup short. */
 async function sweepStaleCast(scene: BaseScene, admin: APIRequestContext): Promise<void> {
 	const roots = await storageRoots(scene);
 	for (const [first] of CAST) {
@@ -338,10 +324,8 @@ async function sweepStaleCast(scene: BaseScene, admin: APIRequestContext): Promi
 	}
 }
 
-/** Creates one user through Administrator and removes them, with their Drive root, when the scene closes. */
 async function castMember(scene: BaseScene, admin: APIRequestContext, first: string, last: string): Promise<Extra> {
 	const email = `${first.toLowerCase()}.${scene.name("x").split(" ")[1]}@northwind.test`;
-	// Registered first, so a user whose root lookup fails is still removed.
 	scene.defer(async () => removeMember(scene, admin, email, (await storageRoots(scene)).find((root) => root.user === email)?.name));
 	await frappeData(
 		await admin.post("/api/resource/User", {
@@ -459,7 +443,6 @@ export const admin = defineFlow<Event, BaseScene>({
 			await page.waitForLoadState("networkidle");
 		},
 		async PHONE(scene) {
-			// The app picks its phone or desktop layout once, at load, so reload after the resize.
 			await scene.page.setViewportSize(PHONE);
 			await scene.page.reload();
 			await expect(scene.page.getByRole("button", { name: "Open navigation" })).toBeVisible();
@@ -554,7 +537,6 @@ export const admin = defineFlow<Event, BaseScene>({
 			await expect(scene.dialog("Disable Priya Shah?")).toBeVisible();
 		},
 		async CONFIRM_DISABLE(scene) {
-			// While Priya can still sign in, she leaves a file behind for Omar to receive.
 			const { priya } = casts.get(scene);
 			await uploadFile(await scene.as(priya), "Handover notes.md", Buffer.from("# Handover\n\nOpen accounts and who to call.\n"), priya.personal_root, "text/markdown");
 			await scene.dialog("Disable Priya Shah?").getByRole("button", { name: "Disable user" }).click();

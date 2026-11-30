@@ -19,16 +19,10 @@ from pypika.queries import QueryBuilder
 
 from suite.utils.dt import utcnow
 
-# What an external calendar's `account` is called where the app expects one. Calendars and events
-# are addressed as `account|id` throughout the app; these have no mail account, so they say so.
 EXTERNAL_ACCOUNT = "external"
 
-# The fields a source states an event in, and so what a difference is measured on.
 EVENT_FIELDS = ("title", "description", "starts_on", "ends_on", "all_day", "repeats", "month_day")
 
-# A window is widened by a day at each end before it is read: an all-day event carries no zone,
-# and the reader's day may start before the window the browser asked in UTC. Which day it lands
-# on is the client's arithmetic either way.
 WINDOW_MARGIN = timedelta(days=1)
 
 
@@ -44,10 +38,8 @@ def calendar_rows(user: str) -> list[dict]:
             "color": calendar.color,
             "default": 0,
             "visible": 1,
-            # Nobody writes to these here. What they say is the source's to change.
             "may_write_all": 0,
             "may_delete": 0,
-            # A holiday or a birthday is free time: nobody is busy on these calendars.
             "include_in_availability": "None",
         }
         for calendar in calendars_for(user)
@@ -113,8 +105,6 @@ def stored_events(
     if not (start or end):
         return query
 
-    # A blank and a missing repeat alike happen once: a row written past the event's validate
-    # can carry either.
     dated = event.repeats.isnull() | (event.repeats == "")
     yearly = event.repeats == "Yearly"
     if start:
@@ -123,8 +113,6 @@ def stored_events(
         dated &= event.starts_on < end
         yearly &= event.starts_on < end
     if start and end:
-        # Asked for by the days the window holds, which the index answers. There are at most 366
-        # of them however long the window, so this never comes to every birthday on the calendar.
         yearly &= event.month_day.isin(_days_between(start, end))
     return query.where(dated | yearly)
 
@@ -135,8 +123,6 @@ def _days_between(start: datetime, end: datetime) -> list[str]:
     day = start.date()
     span = min((end.date() - day).days, 366)
     days = {(day + timedelta(days=offset)).strftime("%m-%d") for offset in range(span + 1)}
-    # A 29 February event is drawn on the 28th in a year without one, so a window holding that
-    # day has to ask for the 29th as well — a date the window itself never contains.
     if "02-28" in days:
         days.add("02-29")
     return sorted(days)
@@ -149,14 +135,10 @@ def occurrences(row: frappe._dict, start: datetime, end: datetime) -> list[date]
     if not row.repeats:
         return [first.date()]
 
-    # The day the source named, which is not always the day it was anchored on: a 29 February
-    # is stored against the 28th in a year without one, and must come back on the 29th in a
-    # year with one.
     month_day = row.month_day or first.strftime("%m-%d")
 
     days = []
     for year in range(start.year, end.year + 1):
-        # Before the series began is not an occurrence: a work anniversary has no year nought.
         if year < first.year:
             continue
         day = yearly_occurrence(month_day, year)
@@ -193,9 +175,6 @@ def event_row(calendar: frappe._dict, row: frappe._dict, day: date, stamp: str) 
         "account": EXTERNAL_ACCOUNT,
         "id": f"{row.name}-{day:%Y%m%d}",
         "uid": row.uid,
-        # A yearly event's occurrence is named the way a series' is on the mail server: by the
-        # series (`master_id`) and the occurrence within it, which is what a link to one is
-        # written with. An event that happens once has no series, and the key is left out.
         **({"master_id": row.name} if row.repeats else {}),
         "recurrence_id": f"{day:%Y-%m-%d}T00:00:00" if row.repeats else None,
         "created": None,
@@ -218,7 +197,6 @@ def event_row(calendar: frappe._dict, row: frappe._dict, day: date, stamp: str) 
         "recurrence_rule": "{}",
         "show_without_time": 1 if row.all_day else 0,
         "privacy": "",
-        # A holiday is not an hour of anyone's day, and a birthday is not a meeting.
         "free_busy_status": "Free",
         "description": row.description or "",
         "locations": [],

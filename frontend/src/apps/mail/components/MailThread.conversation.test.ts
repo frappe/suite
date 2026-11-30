@@ -7,7 +7,6 @@ import MailThread from '@/apps/mail/components/MailThread.vue'
 import type { Mail } from '@/apps/mail/types'
 import { contents } from '@/apps/mail/utils/conversationContent'
 
-// What the server says of a message: from Bob, about the release, its body cut when `clipped`.
 const content = vi.hoisted(() => (id: string, html: string, clipped = false) => ({
   name: `alice@example.com|${id}`,
   id,
@@ -78,7 +77,6 @@ vi.mock('@/apps/mail/components/SenderCard.vue', empty)
 vi.mock('@/apps/mail/components/MessageReactions.vue', empty)
 vi.mock('@/apps/mail/components/MailDate.vue', empty)
 vi.mock('@/apps/mail/components/AttachmentViewer.vue', empty)
-// A message's body, drawn as plain text where the reader can see whether it is open.
 vi.mock('@/apps/mail/components/EmailContent.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
@@ -89,8 +87,6 @@ vi.mock('@/apps/mail/components/EmailContent.vue', async () => {
   }
 })
 
-// The server: the conversation it opens, the content it holds of each message, and every read of
-// content the pane asks of it, which a test can hold to watch the pane wait.
 const server = await vi.hoisted(async () =>
   (await import('vue')).reactive({
     // SAFETY: widens the empty start; each test opens the conversation it reads.
@@ -99,11 +95,8 @@ const server = await vi.hoisted(async () =>
     reads: new Array<{ ids: string[]; full: boolean }>(),
     // SAFETY: widens the empty start; a test that holds the reads sets the promise they wait on.
     holding: undefined as Promise<void> | undefined,
-    // Who each message went to, for those a test gives recipients.
     recipients: new Map<string, { type: string; email: string; display_name: string }[]>(),
-    // Whether reads of content fail, as when the network drops.
     failing: false,
-    // Every read of the open conversation again, as asked.
     rereads: new Array<{ contents?: boolean }>(),
   }),
 )
@@ -123,7 +116,6 @@ vi.mock('@/api', async (original) => {
     ...actual,
     client: {
       ...actual.client,
-      // The conversation read again while open answers its index alone (contents: false).
       query: (reference: unknown, input: never) => {
         if (reference !== actual.api.mail.threads.open) return read(input)
         server.rereads.push(input)
@@ -196,13 +188,11 @@ vi.mock('@/apps/mail/composables/useMessageReactions', () => ({
   useMessageReactions: () => ({ reactionsOn: () => [], react: () => {} }),
 }))
 
-// The shortcuts only act on a Mail page, which the test's router has no names for.
 vi.mock('@/apps/mail/router', () => ({ isMailRoute: () => true }))
 
 let app: App | undefined
 const root = document.createElement('div')
 beforeEach(() => {
-  // jsdom draws nothing, so it has nothing to scroll to.
   Element.prototype.scrollIntoView = () => {}
   actedOn.clear()
   composers.clear()
@@ -231,12 +221,10 @@ const entry = (id: string, at: number, fields: Record<string, unknown> = {}) => 
   ...fields,
 })
 
-// The list's row for the open conversation, handed to the pane: a new one is the list read again.
 const listed = await vi.hoisted(async () =>
   (await import('vue')).shallowRef<object>({ thread_id: 'one' }),
 )
 
-/** Conversation `one`: `index` its messages, the content of `open` sent with it, as the server does. */
 const openConversation = async (index: ReturnType<typeof entry>[], open: string[]) => {
   server.opened = {
     thread_id: 'one',
@@ -282,7 +270,6 @@ const cards = () =>
   )
 const fold = () => root.querySelector<HTMLButtonElement>('[data-fold]')
 
-// An unread flood of 200 messages, opened on its first and newest twenty (decision D2).
 const flood = () => Array.from({ length: 200 }, (_, i) => entry(`m${i}`, i))
 const floodOpen = ['m0', ...Array.from({ length: 20 }, (_, i) => `m${180 + i}`)]
 
@@ -353,7 +340,6 @@ it('puts a message that arrives in its date order, and drops one deleted elsewhe
   )
   expect(cards()).toEqual(['m0', 'm1', 'm2'])
 
-  // Read again after a push: m1 deleted on another device, m5 delivered late between m0 and m2.
   server.opened = {
     thread_id: 'one',
     subject: 'Release',
@@ -404,7 +390,6 @@ it('keeps saying where the new messages begin once they are read', async () => {
   )
   expect(root.textContent).toContain('2 new messages')
 
-  // Opening marks them read, and the conversation read again says so.
   server.opened = {
     thread_id: 'one',
     subject: 'Release',
@@ -424,8 +409,6 @@ it('reads again without the content it holds, and reads the content of what arri
   await openConversation([entry('m0', 0, { seen: 1 }), entry('m1', 10, { seen: 1 })], ['m0', 'm1'])
   server.reads.length = 0
 
-  // Mail arrives; the list, read again, hands the pane a new row, and the pane reads the
-  // conversation again: its index, the content of m0 and m1 not sent again.
   server.opened = {
     thread_id: 'one',
     subject: 'Release',

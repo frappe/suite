@@ -30,10 +30,6 @@ const entryOf = (mail: Partial<Mail>): OpenedConversation['index'][number] => {
   return entry
 }
 
-/**
- * The conversation open_conversation answers for `mails`, as a test hands them over: every one
- * listed in the index, and every one's content sent with it, whole.
- */
 export const openedFrom = (mails: Partial<Mail>[], threadId?: string): OpenedConversation => ({
   thread_id: threadId ?? mails[0]?.thread_id ?? '',
   subject: mails[0]?.subject ?? '',
@@ -76,10 +72,6 @@ interface RowsQuery {
   refetch: () => Promise<unknown>
 }
 
-/**
- * A `useQuery` for the conversation that answers with whatever list of messages `rows()` holds, as
- * the thread's own read once answered: what lets a test written about the rows drive the pane.
- */
 export const conversationQuery = (
   rows: () => RowsQuery,
   input: () => { thread_id?: string } | false,
@@ -89,8 +81,6 @@ export const conversationQuery = (
     get data() {
       const asked = input()
       const list = rows().data
-      // The rows' own thread, as the server's answer names it: a test's rows for one thread are
-      // never another's.
       return asked && Array.isArray(list) && list.length
         ? // SAFETY: a test's rows are the messages it hands the pane, as partial mails.
           openedFrom(list as Partial<Mail>[])
@@ -117,10 +107,6 @@ export const conversationQuery = (
   return query
 }
 
-/**
- * `client.query` for the conversation read again while open (see MailThread's readAgain), answered
- * as `conversationQuery`'s refetch is: with what `reread` hands back, or the rows as they stand.
- */
 export const conversationReread =
   (rows: () => RowsQuery, reread?: () => Promise<unknown>) =>
   async (input: { thread_id?: string }) => {

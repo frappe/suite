@@ -5,38 +5,21 @@ import type { DriveNode } from '@/apps/drive/client/types'
 import { columnsOf, isMoveKey, isTypeAheadKey, nextIndex, typeAheadMatch } from './listingFocus'
 import { LISTING_ITEM } from './useMarquee'
 
-/** An item's element carries its node name in this attribute; its wrapper in grid view carries `LISTING_ITEM`. */
 const ITEM = 'data-node'
-/** Controls inside an item that are not the item itself. */
 const ITEM_CONTROLS = '[aria-haspopup], [role="checkbox"]'
-/** How long a pause ends a typed prefix. */
 const TYPE_AHEAD_PAUSE = 500
 
-/**
- * The listing's keyboard focus (unified frontend spec §5.13). The listing is
- * one Tab stop: only the current item is tabbable, the arrow keys, Home and
- * End move focus without selecting, and Shift with them extends the
- * selection. While nothing is selected, typing jumps to the next item whose
- * title starts with what was typed; with a selection, letters are the page's
- * shortcuts.
- *
- * The current item is the one focused last. The DOM says which element has
- * focus, so this keeps no second copy of it. Call it in a component's setup.
- */
 export function useListingFocus(options: {
   root: Ref<HTMLElement | null>
   rows: () => readonly DriveNode[]
   selection: () => readonly string[]
-  /** Cards in a grid, where Left and Right move too. */
   grid: () => boolean
-  /** Shift moved focus from one item to another. */
   extend: (from: DriveNode, to: DriveNode) => void
 }) {
   const current = ref<string | null>(null)
   let typed = ''
   let typedAt = 0
 
-  /** The item that holds the Tab stop: the one focused last, else the first selected, else the first. */
   const tabStop = computed(() => {
     const rows = options.rows()
     const has = (id: string | null) => !!id && rows.some((row) => row.name === id)
@@ -44,9 +27,6 @@ export function useListingFocus(options: {
     return options.selection().find(has) ?? rows[0]?.name ?? null
   })
 
-  // An item that leaves the listing, such as one moved to Trash, hands the
-  // Tab stop to the item that takes its place, or to the new last item. When
-  // it had focus, focus follows, or goes to the listing when it is empty.
   watch(
     () => options.rows().map((row) => row.name),
     (now, before) => {
@@ -64,14 +44,12 @@ export function useListingFocus(options: {
     { flush: 'pre' },
   )
 
-  /** The item's own element. */
   function elementOf(id: string): HTMLElement | undefined {
     return [...(options.root.value?.querySelectorAll<HTMLElement>(`[${ITEM}]`) ?? [])].find(
       (element) => element.getAttribute(ITEM) === id,
     )
   }
 
-  /** Focuses the item and scrolls it into view: just enough, or to the middle with `reveal`. */
   function focusRow(id: string, { reveal = false } = {}): boolean {
     const element = elementOf(id)
     if (!element) return false
@@ -81,7 +59,6 @@ export function useListingFocus(options: {
     return true
   }
 
-  /** The item `element` is, when it is an item's own element and not a control inside one. */
   function itemOf(element: EventTarget | null): DriveNode | null {
     if (!(element instanceof HTMLElement) || !options.root.value?.contains(element)) return null
     if (element.matches(ITEM_CONTROLS)) return null
@@ -89,7 +66,6 @@ export function useListingFocus(options: {
     return options.rows().find((row) => row.name === id) ?? null
   }
 
-  /** The item whose own element has visible keyboard focus, or `null`. */
   function focusedRow(): DriveNode | null {
     const focused = document.activeElement
     return focused?.matches(':focus-visible') ? itemOf(focused) : null
@@ -114,8 +90,6 @@ export function useListingFocus(options: {
     const rtl = !!options.root.value && getComputedStyle(options.root.value).direction === 'rtl'
     const next = nextIndex(event.key, index, rows.length, columns(), rtl)
     const to = next === null ? undefined : rows[next]
-    // A key that moves nowhere keeps its usual meaning: Down on the last row
-    // scrolls, which also brings the next window in.
     if (!to) return false
     focusRow(to.name)
     if (event.shiftKey) options.extend(from, to)
@@ -126,7 +100,6 @@ export function useListingFocus(options: {
     if (options.selection().length) return false
     const now = Date.now()
     if (now - typedAt > TYPE_AHEAD_PAUSE) typed = ''
-    // While a prefix is being typed, Space is part of it, as in "Q3 report".
     const isSpace = event.key === ' ' && typed !== ''
     if (!isSpace && !isTypeAheadKey(event)) return false
     typed += event.key
@@ -138,7 +111,6 @@ export function useListingFocus(options: {
     return true
   }
 
-  /** Handles a key pressed on an item. Answers whether the key was used. */
   function onKeydown(event: KeyboardEvent): boolean {
     const from = itemOf(event.target)
     if (!from) return false

@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' }))
 vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolve() } }))
 
-// jsdom lays nothing out, so this div stands in for the rendered element
 const { elementDiv } = vi.hoisted(() => ({ elementDiv: document.createElement('div') }))
 vi.mock('@/apps/slides/stores/elementRegistry', () => ({
   registerElementDiv: () => {},
@@ -49,7 +48,6 @@ const seedText = (align: string, overrides = {}) => {
 
 beforeEach(() => {
   slideBounds.scale = 1
-  // the stand-in renders at its stored width, or at the width its text needs
   elementDiv.getBoundingClientRect = () =>
     fromPartial<DOMRect>({ width: element().width || AUTO_WIDTH })
   resetInteractionOffset()
@@ -75,7 +73,6 @@ describe('switching a text box to a fixed width', () => {
     expect(element().width).toBe(null)
   })
 
-  // the conversion rides along with the gesture that triggered it, one entry
   it('undoes a side-handle drag past the conversion it started with', () => {
     seedText('left')
 

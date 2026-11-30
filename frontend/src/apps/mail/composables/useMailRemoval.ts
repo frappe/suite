@@ -10,38 +10,13 @@ interface MailThreadInstance {
 }
 
 interface MailRemovalOptions {
-  /** The loaded row the mail's thread belongs to, if it is in the loaded window. */
   row: (mail: Mail) => Thread | undefined
-  /** The open reading pane, which drops the mail from its own view. */
   mailThreadRef: Ref<MailThreadInstance | null>
-  /**
-   * The mail was the last one its thread had to show, so the pane has nothing left: take it
-   * elsewhere. Runs before the row is dropped, since where to go is read off the list.
-   */
   onEmptied: (mail: Mail) => void
-  /** Drop the thread's row from the list. Returns a closure putting it back where it was. */
   removeRow: (mail: Mail, thread?: Thread) => () => void
-  /** Runs once the forward request lands, after the sidebar counts are reloaded. */
   afterForward?: () => void
 }
 
-/**
- * Per-message actions from the reading pane — move a single mail out of its thread, junk it, delete it.
- *
- * The mail leaves the pane at once: waiting for the request meant a click did nothing visible until the
- * round-trip landed. Three things have to move with it, and all three had to be got right twice, once
- * per list view, before this was shared — the same stale-row bug was then fixed in both copies within
- * one commit:
- *
- * 1. the pane drops the message (removeMailFromView),
- * 2. the row counts it out of its message count; the rest of what the row says of the conversation is
- *    read again with the list once the change lands,
- * 3. if that was the thread's last message, the pane goes elsewhere and the row leaves the list.
- *
- * A failure puts all of it back. Undo, when the caller supplies `undoReq`, restores the server state and
- * replays the same UI restore — and if the undo itself fails, re-removes, so the UI never shows a mail
- * the server still considers gone.
- */
 export const useMailRemoval = ({
   row,
   mailThreadRef,
@@ -69,8 +44,6 @@ export const useMailRemoval = ({
 
     const thread = row(mail)
 
-    // The row counts one message fewer; what else it says of the conversation (its preview, its
-    // cast) is read again with the list once the change lands. Returns the inverse.
     const dropFromRow = () => {
       if (!thread || thread.message_count <= 1) return () => {}
       thread.message_count -= 1
@@ -116,10 +89,6 @@ export const useMailRemoval = ({
           undoReq()
             .then(() => mailboxes.refetch().catch(() => {}))
             .catch((error) => {
-              // The undo didn't land server-side — re-remove so the UI matches the server
-              // instead of showing the mail (and its row) as restored. The pane stays where
-              // it is: it was already taken elsewhere once, and the reader has since asked
-              // to come back.
               mailThreadRef.value?.removeMailFromView(mail.id)
               restoreFromRow = dropFromRow()
               if (emptied) restoreRow = removeRow(mail, thread)

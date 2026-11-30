@@ -14,7 +14,6 @@ const width = (column: FilesColumn) => WIDTHS.get(column) ?? 0
 const ALL: FilesColumn[] = ['access', 'kind', 'owner', 'size', 'modified']
 
 describe('fitColumns', () => {
-  // Name takes 240, the menu 40, and each of the n + 1 gaps between the n + 2 columns 24.
   it.each([
     [1128, ALL],
     [1127, ['access', 'owner', 'size', 'modified']],
@@ -32,7 +31,6 @@ describe('fitColumns', () => {
   )
 
   it('drops only chosen columns, in the same order', () => {
-    // 240 + 40 + 192 + 128 and three gaps of 24.
     expect(fitColumns(['owner', 'modified'], 672, width)).toEqual(['owner', 'modified'])
     expect(fitColumns(['owner', 'modified'], 671, width)).toEqual(['modified'])
   })

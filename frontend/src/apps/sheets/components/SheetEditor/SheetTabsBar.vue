@@ -1,9 +1,5 @@
 <template>
-  <!-- Bottom bar: add sheet, the sheet tabs (right-click for the tab menu, drag to
-  reorder, double-click to rename, peer dots) and the selection's Count / Sum / Avg. -->
   <div class="sn-bottom">
-    <!-- Pinned outside the scroll track so it stays reachable no matter how
-       many tabs there are. Add-sheet is a mutation, so viewers don't get it. -->
     <div v-if="!readOnly" class="sn-tab-add-wrap">
       <Button
         aria-label="Add sheet"
@@ -15,16 +11,11 @@
         @click="emit('add-sheet')"
       />
     </div>
-    <!-- The list has gaps between tabs, and the drop mark is drawn in one, so a
-       drop that lands between tabs goes to the tab the mark is on. -->
     <div
       class="sn-tabs-track"
       @dragover.prevent
       @drop.prevent="tabDragOver && emit('tab-drop', $event, tabDragOver)"
     >
-      <!-- Sheets switch on click, so Tabs' own update:model-value is left
-         unused: it fires on mousedown, before the blur that commits an open
-         cell edit, and switchSheet clears the grid. -->
       <Tabs :key="orderVersion" :model-value="currentSheet">
         <TabList variant="ghost" size="sm">
           <template v-for="name in sheetNames" :key="name">
@@ -33,9 +24,6 @@
               class="sn-tab-drop-mark"
               aria-hidden="true"
             />
-            <!-- One cell: the trigger sizes it to the name, and the field lies
-               exactly over the trigger. No position of its own, as the sliding
-               highlight measures tabs against the list. -->
             <span
               class="sn-tab-cell"
               :class="{
@@ -59,9 +47,6 @@
                 @dblclick="!readOnly && startRenaming(name)"
                 @contextmenu.prevent="emit('tab-menu', $event, name)"
               >
-                <!-- Peer dots — one colored circle per peer currently on this
-                   tab. Capped at 3 + a "+N" overflow so a busy tab doesn't
-                   blow out the tab's width. -->
                 <template v-if="peersBySubSheet.get(name)?.length" #suffix>
                   <span class="sn-tab-peers">
                     <span
@@ -108,9 +93,6 @@
 </template>
 
 <script setup lang="ts">
-// The bottom bar, extracted from SheetEditor/index.vue. Tab switching,
-// renaming, reordering and the tab menu stay in the editor; this renders the
-// tabs, runs the rename field and reports pointer events back.
 import { Button, TabList, Tabs, TabTrigger, toast, vOnOutsideClick } from 'frappe-ui'
 import { nextTick, ref, watch } from 'vue'
 
@@ -129,7 +111,6 @@ const props = defineProps<{
   tabDragName: string | null
   peersBySubSheet: Map<string, Peer[]>
   selectionStats: SelectionStats | null
-  /** Applies a rename; false when the name can't be used. */
   renameSheet: (from: string, to: string) => boolean
 }>()
 const emit = defineEmits<{
@@ -144,8 +125,6 @@ const emit = defineEmits<{
   'tab-menu': [e: MouseEvent, name: string]
 }>()
 
-// The sliding highlight re-measures on a new selection or a size change, and a
-// reorder is neither. Remounting the tabs puts it back on the active sheet.
 const orderVersion = ref(0)
 watch(
   () => props.sheetNames,
@@ -161,8 +140,6 @@ watch(
 const renamingName = ref<string | null>(null)
 const renamedLabel = ref('')
 const renameRejected = ref(false)
-// The field waits for the closing menu, whose click would otherwise count as a
-// click outside it.
 const isRenameReady = ref(false)
 
 function isRenaming(name: string) {
@@ -193,15 +170,12 @@ function stopRenaming(refocus: boolean) {
   if (refocus) emit('rename-end')
 }
 
-// False only when the editor turns the name down; a blank or unchanged name
-// simply keeps the old one.
 function applyRename() {
   const from = renamingName.value
   const to = renamedLabel.value.trim()
   return !from || !to || to === from || props.renameSheet(from, to)
 }
 
-// Enter on a taken name leaves the field open, so the name can be fixed.
 function submitRename() {
   if (applyRename()) {
     stopRenaming(true)
@@ -211,8 +185,6 @@ function submitRename() {
   toast.error(__('A sheet with this name already exists'))
 }
 
-// Clicking away or changing sheet ends the rename either way. The grid is not
-// refocused: the click may have been on the formula bar or another field.
 function leaveRename() {
   if (!renamingName.value) return
   applyRename()
@@ -229,7 +201,6 @@ function formatStat(n: number) {
 </script>
 
 <style scoped>
-/* ── Bottom · tabs + stats ───────────────────────────────────────────────── */
 .sn-bottom {
   display: flex;
   align-items: stretch;
@@ -254,7 +225,6 @@ function formatStat(n: number) {
   display: none;
 }
 
-/* The trigger and the rename field share one grid area. */
 .sn-tab-cell {
   display: grid;
   flex-shrink: 0;
@@ -281,8 +251,6 @@ function formatStat(n: number) {
   white-space: pre;
 }
 
-/* Text sits exactly where the tab's own label sits, and the field adds no width
-   of its own, so renaming starts in place. */
 .sn-tab-name-field,
 .sn-tab-name-field:focus {
   @apply w-0 min-w-full rounded-[7px] border-0 bg-transparent px-2 py-0 text-base leading-tighter text-ink-gray-8 shadow-none outline-none ring-1 ring-inset ring-outline-gray-3;
@@ -291,15 +259,10 @@ function formatStat(n: number) {
 .sn-tab-name-field--rejected:focus {
   @apply ring-outline-red-3;
 }
-/* A pivot tab's label starts after its icon. */
 .sn-tab-cell--pivot .sn-tab-name-field {
   padding-left: 32px;
 }
 
-/* ── Per-tab peer dots ──────────────────────────────────────────────────
-   One coloured circle per remote user currently looking at this tab.
-   Capped to 3 visible + "+N" overflow so a popular tab can't blow out
-   the tabs track. */
 .sn-tab-peers {
   display: inline-flex;
   align-items: center;
@@ -328,20 +291,16 @@ function formatStat(n: number) {
   align-self: center;
   margin-left: 8px;
 }
-/* Feather `plus` sits ~1px high inside its box; pull the glyph down so it
-   lands on the same optical row as the tab labels' text. */
 .sn-tab-add :deep(svg) {
   display: block;
   position: relative;
   top: 1px;
 }
 
-/* No position of its own: the sliding highlight measures tabs against the list. */
 .sn-tab-drop-mark {
   flex-shrink: 0;
   width: 2px;
   height: 16px;
-  /* Cancels its own width and the extra list gap, so tabs don't shift. */
   margin: 0 -3px;
   background: var(--ink-gray-9);
 }

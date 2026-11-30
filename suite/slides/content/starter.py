@@ -17,10 +17,8 @@ import pycrdt
 
 from suite.slides.content.conversion import NEW_ID_LENGTH
 
-# The order a tab appending each item to its list writes (deck.ts's orderPast); a longer list raises
 ORDERS = "VWXYZabcdefghijklmnopqrstuvwxyz"
 SLIDE = {"background": "#FFFFFFFF", "transition": "None", "transitionDuration": "0"}
-# Every field of a starter text element but its id, top and content, as the kickoff sets it
 FIXED = {
     "type": "text",
     "left": 80,
@@ -37,11 +35,8 @@ class Form(NamedTuple):
     color: str
 
 
-# Each kickoff form, by its id's prefix
 FORMS = {"heading": Form(180, 48, "#171717FF"), "body": Form(280, 24, "#7C7C7CFF")}
-# 1 to 999 with no leading zero, so an id stays well under the schema's 128-character key limit
 ID = re.compile(r"(heading|body)-[1-9][0-9]{0,2}")
-# Words of anything but whitespace, markup and control characters, or html.escape's entities, one space apart
 WORD = r"(?:[^\s<>&\"'\x00-\x1f\x7f]|&amp;|&lt;|&gt;|&quot;|&#x27;)+"
 TEXT = re.compile(rf"{WORD}(?: {WORD})*")
 LINE_HEIGHT = FIXED["editorMetadata"]["lineHeight"]
@@ -51,7 +46,6 @@ FRAME = {
     "transform": "none",
     "transformOrigin": "top left",
 }
-# The editor's textStyle mark carries every one of its attributes, an unset one as null
 UNSET_STYLE = dict.fromkeys(("fontWeight", "letterSpacing", "textTransform", "opacity"))
 
 

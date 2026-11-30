@@ -19,15 +19,10 @@ from suite.writer.content import APP, EDITOR, converter
 from suite.writer.content.files import BODY_FRAGMENT
 
 MARKDOWN_MAX = 128 * 1024
-# Where a heading keeps its id
 HEADING_IDS = ("id", "data-toc-id")
-# The layer's refusals that pass by themselves: another push holds the document, a compaction makes room,
-# or a restore is landing or landed under the write
 PASSING = ("busy", "compacting", "restoring", "restored")
 PLAIN_REASONS = {
-    # The converter's check names no tag; in Markdown it fails on HTML the editor has no place for
     "check": "a link or HTML the editor can't hold",
-    # The same Markdown meets these again, so they are not for trying again
     "child_timeout": "the converter ran out of time on it",
     "child_crash": "the converter failed on it",
 }
@@ -57,7 +52,6 @@ class WriteBusy(frappe.ValidationError):
 
 def create(parent: str, title: str, markdown: str) -> tuple[str, int]:
     """Create a document in the folder `parent` with `markdown` as its body, and answer its node and rev."""
-    # Before the converter runs, so a user who can't add here takes none of its turn
     drive.check(parent, drive.UPLOAD)
     body = body_state(markdown)
     node = drive.create_document(parent, title, content_doctype=EDITOR.doctype)
@@ -72,7 +66,6 @@ def write(node: str, markdown: str, mode: Literal["replace", "append"]) -> int:
     body = body_state(markdown)
     if mode == "replace":
         doc = content.find(APP, node)
-        # A document with no log refuses the write below, so it keeps no version
         if doc:
             keep_version(node, doc.id, bytes(doc.head_chain))
 
@@ -81,32 +74,26 @@ def write(node: str, markdown: str, mode: Literal["replace", "append"]) -> int:
 
 def keep_version(node: str, doc_id: str, head_chain: bytes) -> None:
     """Nothing is replaced without a version of the head first, as nothing is restored without one."""
-    # A replace refused after its version is asked again, and the head it kept has not moved
     if restores.has_milestone(APP, doc_id, head_chain):
         return
 
     try:
-        # A milestone, as a restore's: an automatic version thins with age, and a named one is a person's
         drive.take_version(node, kind="milestone", label=_("Before a replace from Markdown"))
     except drive.DriveConflict as away:
-        # The versions are away while the log changes or waits to be compacted, so the same call works later
         raise WriteBusy(_("No version could be kept before the replace: {0}").format(away)) from None
     except drive.DriveError as error:
         raise WriteRefused(_("No version could be kept before the replace: {0}").format(error)) from None
 
     restores.milestone_taken(APP, doc_id, head_chain)
-    # The write reads in a transaction of its own, so the version is saved before the body goes
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def body_state(markdown: str) -> bytes:
     """Convert `markdown` to the state of a document that holds all of it."""
     if len(markdown.encode()) > MARKDOWN_MAX:
-        # More than this takes the Markdown reader many seconds, and the converter its memory
         raise MarkdownRefused(_("The Markdown is over 128 KB. Write it in parts."))
 
     soup = BeautifulSoup(md_to_html(markdown), "html.parser")
-    # frappe decorates three tags in ways the converter refuses
     for table in soup.select('table[class="table table-bordered"]'):
         del table["class"]
         for section in table.select("thead, tbody"):
@@ -116,7 +103,6 @@ def body_state(markdown: str) -> bytes:
         del image["class"]
 
     for code in soup.select("pre > code"):
-        # The Markdown reader ends the code with a newline that a typed block doesn't have
         code.string = code.get_text().removesuffix("\n")
 
     for code in soup.select("pre > code[class]"):
@@ -138,7 +124,6 @@ def converted(html: str) -> convert.Converted:
     try:
         answer = converter.run(legacy)
     except (checker.CheckerBusy, convert.ConverterChanged):
-        # Another child held the site's one turn, or a deploy changed the bundle under the request
         answer = None
 
     if isinstance(answer, convert.Converted):
@@ -155,7 +140,6 @@ def write_body(node: str, body: bytes, mode: Literal["replace", "append"]) -> in
     """Push `body`'s blocks to the document as the request's user, and answer the rev they make."""
     blocks = compaction.load_doc([body]).get(BODY_FRAGMENT, type=pycrdt.XmlFragment)
     if mode == "append" and all(is_empty_paragraph(block) for block in blocks.children):
-        # Empty Markdown, or only what shows nothing, converts to one empty paragraph
         raise MarkdownRefused(_("The Markdown holds nothing to append"))
 
     def change(state: pycrdt.Doc) -> None:
@@ -170,7 +154,6 @@ def write_body(node: str, body: bytes, mode: Literal["replace", "append"]) -> in
     except content.Refusal as refusal:
         reason = refusal.body["collab"]
         if reason == "not_found":
-            # The document went away after the access check
             raise drive.DriveNotFound(_("That document was not found")) from None
 
         if reason == "paused" and refusal.body.get("reason") == "restoring":
@@ -187,7 +170,6 @@ def write_body(node: str, body: bytes, mode: Literal["replace", "append"]) -> in
 
 def is_empty_paragraph(block: pycrdt.XmlText | pycrdt.XmlElement) -> bool:
     """Whether `block` is a paragraph with nothing in it."""
-    # The converter gives an empty paragraph one text with nothing in it
     return (
         isinstance(block, pycrdt.XmlElement)
         and block.tag == "paragraph"
@@ -222,7 +204,6 @@ def append_element(
         element.attributes[name] = value
 
     if source.tag == "heading":
-        # The converter's ids repeat across conversions, so a heading gets its own, as a typed one does
         own_id = str(uuid.uuid4())
         for name in HEADING_IDS:
             element.attributes[name] = own_id

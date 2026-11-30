@@ -65,8 +65,6 @@ function generate(contract, source) {
     const name = uniqueName(pascal(operation.id), names)
     const inputSchema = combineInputSchemas(operation)
     const outputSchema = operation.output ?? {}
-    // A stream row moves raw bytes: a PUT takes them in the input's `chunk`
-    // field, the one the platform upload helper fills, and a GET answers them.
     const uploads = operation.stream === true && operation.method !== 'GET'
     const downloads =
       operation.bytes === true || (operation.stream === true && operation.method === 'GET')

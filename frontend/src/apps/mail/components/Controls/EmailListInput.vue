@@ -1,4 +1,3 @@
-<!-- Many email addresses in one field: typed or pasted, each becomes a chip, and one that is not an address is marked before anything is sent. -->
 <script setup lang="ts">
 import { computed, useId, useTemplateRef } from 'vue'
 
@@ -6,7 +5,6 @@ import { isEmail } from '@/apps/mail/utils'
 import { translate as __ } from '@/platform/translation'
 
 const addresses = defineModel<string[]>({ required: true })
-/** What is typed but not yet a chip; it becomes one on blur, which comes before a click on Add. */
 const draft = defineModel<string>('draft', { default: '' })
 const { label, description, placeholder } = defineProps<{
   label: string
@@ -19,7 +17,6 @@ const labelId = useId()
 const descriptionId = useId()
 const invalidCount = computed(() => addresses.value.filter((value) => !isEmail(value)).length)
 
-// Commas, semicolons, spaces and line breaks all separate addresses, so a pasted list splits itself.
 function add(text: string) {
   const parts = text
     .split(/[\s,;]+/)

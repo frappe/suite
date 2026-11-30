@@ -1,8 +1,4 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-// The formula range highlight (a picked range, or the "Tab to fill range"
-// suggestion) must not hide the values it frames (ISSUES #83). Its fill is a
-// solid theme grey, so like the selection fill it has to go under the cell
-// text; only the dashed border goes on top.
 import { describe, expect, it } from 'vitest'
 
 import { cellId } from '../utils/cells.js'
@@ -11,7 +7,6 @@ import { createRenderer } from './renderer.js'
 
 type Call = { op: string; fillStyle: string; args: unknown[] }
 
-// A 2D context that records every call with the fill colour at that moment.
 function createRecordingCtx() {
   const calls: Call[] = []
   const state = {
@@ -58,8 +53,6 @@ function createGeometry() {
   }
 }
 
-// C2:C4 (0-based rows 1-3, col 2) hold numbers; the picker frames them while
-// C5 is being edited.
 function paintWithPicker() {
   const { ctx, calls } = createRecordingCtx()
   const renderer = createRenderer(fromPartial(ctx), createGeometry())

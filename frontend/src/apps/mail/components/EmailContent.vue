@@ -1,10 +1,4 @@
 <template>
-  <!-- Hidden, and taking no room, until the frame first says how tall its message is: it shows
-	     at its full height or not at all. Hidden with `invisible`, never `v-show`: the frame is made
-	     as tall as its own document says it is, and a document that is not laid out has no height
-	     to report. Under `display: none` the frame would never be measured, so never shown. The
-	     frame also waits for the date reader, so the dates are in the first document it loads
-	     rather than reloading it under the reader. -->
   <div class="w-full">
     <iframe
       v-if="srcdoc"
@@ -38,15 +32,6 @@ import { parseMailto } from '@/apps/mail/utils/mailto'
 import { findQuoteRoots } from '@/apps/mail/utils/quotedContent'
 import { sanitizeEmailHtml } from '@/apps/mail/utils/sanitizeEmail'
 
-// Whether to withhold remote content is the thread's to say: it offers a Show in each message that
-// holds some (see HiddenImagesBanner), and lifts the block here once the reader asks.
-// `highlight`: the words a search found the message by, marked in its body. `sentAt`: when the mail
-// was sent; given it, the dates in the mail's own words are marked, read from then, and picking one
-// asks for an event at it (`pickDate`).
-// `asSent`: the reader asked to see the message as its sender designed it, on a light canvas,
-// because the dark-theme remap spoiled it. Only the thread knows that, and it learns whether
-// the remap applies at all from `adaptable`, which says so for the theme the app is in, shown
-// as sent or not.
 const {
   content,
   blockImages = false,
@@ -68,14 +53,10 @@ const { isMobile } = useScreenSize()
 const { requestCompose } = useComposeMail()
 const frame = useTemplateRef<HTMLIFrameElement>('frame')
 
-// How tall the message is, in pixels, as its frame last reported it; nothing until it first does.
 const height = ref<number>()
 const isMeasured = computed(() => height.value !== undefined)
 
-// What the frame's own script tells the page: it cannot reach the page any other way.
 const handleMessage = (event: MessageEvent) => {
-  // Only this message's own frame says how tall it is: any window that can reach the page can
-  // post to it, and every expanded message hears every frame.
   if (event.data?.type === 'height') {
     if (event.source !== frame.value?.contentWindow) return
     const reported: unknown = event.data.height
@@ -83,9 +64,6 @@ const handleMessage = (event: MessageEvent) => {
       height.value = reported
     return
   }
-  // The message zoomed around the reader's fingers (see the frame's pinch): the frame is as tall as
-  // it now is at once, not at the next render, so the thread can scroll by as much as the point
-  // under the fingers moved, and it stays under them.
   if (event.data?.type === 'zoom') {
     const iframe = frame.value
     if (!iframe || event.source !== iframe.contentWindow) return
@@ -99,9 +77,6 @@ const handleMessage = (event: MessageEvent) => {
     }
     return
   }
-  // Each touch point over the message, passed on for the thread's swipe-to-page (useThreadSwipe):
-  // touches never leave the frame, so the pane cannot see them. Only this message's own frame's,
-  // or every expanded message would pass on every frame's.
   if (event.data?.type === 'swipe-point') {
     if (event.source !== frame.value?.contentWindow) return
     const { phase, x, y, count } = event.data
@@ -114,17 +89,12 @@ const handleMessage = (event: MessageEvent) => {
     )
     return
   }
-  // A date in the message the reader picked (see markMailDates), by its place in this render's list.
   if (event.data?.type === 'mail-date') {
     if (event.source !== frame.value?.contentWindow) return
     const date = body.value.dates[Number(event.data.index)]
     if (date) emit('pickDate', date)
     return
   }
-  // A `mailto:` the reader clicked inside the message — open our own composer on it.
-  // Only this message's own frame gets to do that: `window` hears every window that
-  // can reach us (an attachment rendered in a frame, an embedder), and this one puts
-  // a stranger's address and body in front of the user as a ready-to-send draft.
   if (event.data?.type === 'mailto') {
     if (event.source !== frame.value?.contentWindow) return
 
@@ -132,20 +102,14 @@ const handleMessage = (event: MessageEvent) => {
     if (draft) requestCompose(draft)
     return
   }
-  // A press inside the message, replayed from the frame element so the page's outside-press
-  // handlers (reka's dismissable layers) see it land outside whatever popover is open. As a mouse
-  // press: reka waits for a touch's click, and that click stays in the frame.
   if (event.data?.type === 'pointerdown') {
     const iframe = frame.value
     if (!iframe || event.source !== iframe.contentWindow) return
     iframe.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))
     return
   }
-  // Only this message's own keys: every expanded message hears every frame's, and replaying them
-  // all would press each key once per message.
   if (event.data?.type !== 'keyboard' || event.source !== frame.value?.contentWindow) return
 
-  // Create a synthetic keyboard event in the parent
   const keyboardEvent = new KeyboardEvent(event.data.eventType, {
     key: event.data.key,
     ctrlKey: event.data.ctrlKey,
@@ -157,7 +121,6 @@ const handleMessage = (event: MessageEvent) => {
   document.dispatchEvent(keyboardEvent)
 }
 
-// How far in a pinch zooms a message: this many times its own size.
 const MAX_ZOOM = 3
 
 const scrollerOf = (from: Element) => {
@@ -172,53 +135,29 @@ let stopListening = () => {}
 onMounted(() => (stopListening = listenToFrame(() => frame.value?.contentWindow, handleMessage)))
 onUnmounted(() => stopListening())
 
-// Collapse each quoted reply trail behind a toggle. findQuoteRoots knows every client's markup (Gmail,
-// Outlook, Apple Mail, …) and hands back one outermost element per trail — hiding it hides any quotes
-// nested inside.
 const collapseQuotes = (doc: Document) => {
   findQuoteRoots(doc).forEach((quote) => {
     quote.classList.add('quote-hidden')
-    // A labelled control, not a bare '···' chip — unlabelled, it was easy to miss
-    // that a reply hides a whole conversation underneath it. Drawn as PlainTextBody's is.
     const button = doc.createElement('button')
     button.innerHTML =
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>'
     const label = doc.createElement('span')
     label.textContent = __('Show quoted text')
-    // The toggle script runs inside the iframe, where __() doesn't exist — both
-    // translations ride along as data attributes instead.
     button.dataset.show = __('Show quoted text')
     button.dataset.hide = __('Hide quoted text')
     button.appendChild(label)
-    // Styled by the .quote-toggle rules in the srcdoc stylesheet — a class, not
-    // inline styles, so the mobile variant can size the touch target up. The frame's script
-    // toggles it: the frame's policy runs no inline handler.
     button.className = 'quote-toggle'
     quote.parentNode?.insertBefore(button, quote)
   })
 }
 
 const body = computed(() => {
-  // Until the date reader has loaded, or failed to, the frame waits (see the template); the rest,
-  // whether the theme adapts the message among it, is known already.
   const waiting = !!sentAt && mailDates.value === undefined
   const doc = new DOMParser().parseFromString(sanitizeEmailHtml(content, blockImages), 'text/html')
-  // Two kinds of email render exactly as authored, dark theme or not: those
-  // declaring a fixed palette (suite's own templates), and art-directed ones
-  // — the author claimed the full canvas and painted with color — where
-  // remapping would second-guess a deliberate design. Everything else (plain
-  // mail, floating cards, replies quoting either kind) adapts to the dark
-  // canvas. Art direction is a DOM-shape check, not "does it declare dark
-  // support" — the email's own dark-scheme rules are dropped up front
-  // (sanitization guts the selectors they rely on, and half a dark design is
-  // worse than none), so every email is judged and remapped as its
-  // light-scheme self. Remap runs before collapseQuotes so the toggle buttons
-  // it inserts keep their exact theme colors.
   normalizeToLightScheme(doc)
   const adapts = dataTheme.value === 'dark' && !declaresFixedPalette(doc) && !isArtDirected(doc)
   const remapped = adapts && !asSent
   if (remapped) remapEmailForDarkMode(doc)
-  // Before the search highlight, which cuts text into pieces a date could straddle.
   const dates =
     sentAt && mailDates.value
       ? mailDates.value.markMailDates(doc, sentAt, mailReader(), __('Create event'))
@@ -234,12 +173,8 @@ watch(
   { immediate: true },
 )
 
-// As sent, the frame takes the light theme whatever the app's: the sender's design on the
-// canvas it was drawn for.
 const frameTheme = computed(() => (asSent ? 'light' : dataTheme.value))
 const colors = computed(() => THEME_CONFIG[frameTheme.value])
-// The frame's own script is the one its policy runs. One nonce for the frame's lifetime: a fresh
-// one would make each recomputed document differ and reload the frame for nothing.
 const nonce = scriptNonce()
 
 const srcdoc = computed(() => {
@@ -770,7 +705,7 @@ const srcdoc = computed(() => {
 				};
 				const sendPoint = (phase, touch, count) => window.parent.postMessage(
 					{ type: 'swipe-point', phase, x: touch.screenX, y: touch.screenY, count }, '*');
-				// The page decides what the gesture is by the same rule (LOCK_AT in swipeGesture.ts):
+				// The page decides what the gesture is by the same rule (LOCK_AT in platform/swipe-gesture):
 				// this copy only knows when to stop the frame scrolling under a drag.
 				let swipeOrigin = null;
 				let swipeLock = null;
@@ -916,16 +851,11 @@ const THEME_CONFIG = {
     text: '#383838',
     button: '#F3F3F3',
     buttonHover: '#EDEDED',
-    // ink-gray-5 and outline-gray-2, for the quoted trail's toggle: an outlined button's, a step
-    // stronger than a card's edge, as a control's is
     muted: '#7C7C7C',
     outline: '#E2E2E2',
     link: '',
   },
   dark: {
-    // Match frappe-ui v2's dark `surface-base` (#171717) so the email body doesn't seam against
-    // the reading-pane background. Iframes don't inherit the parent's CSS vars, so it's concrete.
-    // Colors the email itself carries are remapped onto this canvas by remapEmailForDarkMode.
     background: '#171717',
     text: '#D4D4D4',
     button: '#2B2B2B',

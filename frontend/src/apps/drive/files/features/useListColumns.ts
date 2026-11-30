@@ -15,26 +15,17 @@ import {
 } from './listColumns'
 import type { FilesColumn } from './presentation'
 
-/**
- * The list's column layout: the chosen columns in the rows' order, each
- * measured column sized to its widest label, and the columns that fit the
- * listing's width. Bind `ruler` to the element that holds `rulerLabels`.
- * Call it in a component's setup.
- */
 export function useListColumns(options: {
   listing: Ref<HTMLElement | null>
   chosen: () => readonly FilesColumn[]
   rows: () => readonly DriveNode[]
-  /** What a row's measured column says, or `null` when it says nothing. */
   labelOf: (column: MeasuredColumn, row: DriveNode) => string | null
 }) {
   const shownColumns = computed(() =>
     LIST_COLUMNS.filter((column) => options.chosen().includes(column)),
   )
-  /** The listing's width, once the browser has measured it. */
   const listingWidth = shallowRef<number>()
   useResizeObserver(options.listing, ([entry]) => (listingWidth.value = entry?.contentRect.width))
-  /** The measured columns' widths, from their widest labels. */
   const measured = shallowRef<Partial<Record<MeasuredColumn, number>>>({})
 
   function trackWidth(column: FilesColumn) {
@@ -42,17 +33,12 @@ export function useListColumns(options: {
     return FITTED_WIDTHS[column]
   }
 
-  /**
-   * The columns the desktop layout shows. A chosen column the list has no room
-   * for is hidden until there is room again; it stays chosen.
-   */
   const desktopColumns = computed(() => {
     const width = listingWidth.value
     if (width === undefined) return shownColumns.value
     return fitColumns(shownColumns.value, width, trackWidth)
   })
 
-  /** Each shown measured column's labels in the rows, once each. */
   const rulerLabels = computed(() => {
     const labels: Partial<Record<MeasuredColumn, string[]>> = {}
     for (const column of shownColumns.value.filter(isMeasuredColumn)) {
@@ -64,10 +50,8 @@ export function useListColumns(options: {
 
   const ruler = ref<HTMLElement | null>(null)
   watch([rulerLabels, ruler], measureColumns, { flush: 'post', immediate: true })
-  // Labels measured before the web font loads have the fallback font's widths.
   onMounted(() => void document.fonts?.ready.then(measureColumns))
 
-  /** Sizes each measured column to its widest label. A label with no width has had no layout, so it says nothing. */
   function measureColumns() {
     const next = { ...measured.value }
     for (const column of LIST_COLUMNS.filter(isMeasuredColumn)) {
@@ -91,7 +75,6 @@ export function useListColumns(options: {
     }
   })
 
-  /** Hides a chosen column the phone layout, the desktop layout or both leave out. */
   function columnClass(column: FilesColumn) {
     const onDesktop = desktopColumns.value.includes(column)
     if (!WIDE_ONLY.has(column)) return onDesktop ? undefined : 'md:hidden'

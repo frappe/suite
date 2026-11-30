@@ -4,7 +4,6 @@ import { createApp, nextTick } from 'vue'
 import PlainTextBody from '@/apps/mail/components/PlainTextBody.vue'
 import { mailDatesLoaded } from '@/apps/mail/composables/useMailDates'
 
-// Sent on Monday 16 November 2026.
 const sentAt = '2026-11-16T09:00:00Z'
 
 const mount = (text: string, props: Record<string, unknown> = {}) => {
@@ -15,7 +14,6 @@ const mount = (text: string, props: Record<string, unknown> = {}) => {
   app.mount(root)
   return root
 }
-// Once the date reader has loaded, and the body has drawn with it.
 const read = async () => {
   await mailDatesLoaded()
   await nextTick()
@@ -32,7 +30,6 @@ describe('dates in a mail sent as text', () => {
     const root = mount(text, { sentAt })
     await read()
     expect(marks(root)).toEqual(['Thursday at 3pm'])
-    // The words read as they did.
     expect(root.textContent).toContain('Can we meet Thursday at 3pm? Notes at')
   })
 
@@ -56,7 +53,6 @@ describe('dates in a mail sent as text', () => {
     const at = (type: string, x: number) =>
       mark.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10 }))
     at('pointerdown', 10)
-    // A browser starts no selection at a focusable element, so the date isn't one while pressed.
     expect(mark.hasAttribute('tabindex')).toBe(false)
     at('pointerup', 120)
     at('click', 120)
@@ -70,7 +66,6 @@ describe('dates in a mail sent as text', () => {
     await read()
     expect(marks(root)).toHaveLength(1)
     const mark = root.querySelector<HTMLElement>('[role="button"]')!
-    // An earlier tap on the same date, then a click far from it with no press before it.
     for (const type of ['pointerdown', 'pointerup', 'click'])
       mark.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 10, clientY: 10 }))
     mark.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 300, clientY: 10 }))

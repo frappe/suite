@@ -1,4 +1,3 @@
-/** Reads share network work while each consumer owns its cancellation. */
 import { sha256 } from '@noble/hashes/sha2.js'
 import { reactive, shallowRef, type ShallowRef } from 'vue'
 
@@ -126,7 +125,6 @@ export class Reads {
     return { commit: () => finish(false), rollback: () => finish(true) }
   }
 
-  /** A refresh can finish during a write; keep its answer underneath the pending change. */
   private setValue(record: ReadRecord, value: unknown, pages: unknown[]): void {
     const change = this.optimisticUpdates.get(record)
     if (change) {
@@ -352,15 +350,6 @@ export class Reads {
     }
   }
 
-  /**
-   * Read the first page again, and keep the pages loaded after it less the rows it now holds (by
-   * `keyOf`). For a list whose rows move up as they change: what moved is in the first page, and the
-   * pages below need no read. A cursor-paged list goes on after its last loaded row as before.
-   *
-   * A row of the old first page the new one lacks was either removed or pushed below it by a row
-   * that moved up. `sortsAfter(row, last)` tells them apart: true when the row sorts after the new
-   * page's last row, and so still belongs under it. Without it, such a row goes.
-   */
   async refreshFirstPage(
     record: ReadRecord,
     keyOf: (row: unknown) => string,

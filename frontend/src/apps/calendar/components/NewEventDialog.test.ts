@@ -6,7 +6,6 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import type { CreatedEvent, NewEventDraft } from '@/apps/calendar'
 import { format } from '@/platform/translation/format'
 
-// A closed dialog's fade, held until a test lets it finish.
 const fading = vi.hoisted(() => ({ finish: () => {} }))
 
 beforeAll(() => {
@@ -16,9 +15,6 @@ beforeAll(() => {
   })
 })
 
-// frappe-ui's dialogs and buttons as plain elements: a dialog is its title, message, body and
-// actions while open, teleported to <body> as frappe-ui's are, and its own close (Escape, the
-// backdrop) is a button. Closing it fades until `fading.finish()`.
 vi.mock('frappe-ui', async () => {
   const { default: Combobox } =
     await import('../../../../../node_modules/frappe-ui/src/components/Combobox/Combobox.vue')
@@ -43,7 +39,12 @@ vi.mock('frappe-ui', async () => {
           ]),
     }),
     Dialog: defineComponent({
-      props: { open: Boolean, title: String, message: String },
+      props: {
+        open: Boolean,
+        title: String,
+        message: String,
+        actions: Array<{ label: string; onClick?: (context: { close: () => void }) => void }>,
+      },
       emits: ['update:open', 'after-leave'],
       setup: (props, { slots, emit }) => {
         watch(
@@ -59,7 +60,17 @@ vi.mock('frappe-ui', async () => {
                   props.title,
                   props.message,
                   slots.default?.(),
-                  slots.actions?.(),
+                  slots.actions?.() ??
+                    (props.actions ?? []).map((action) =>
+                      h(
+                        'button',
+                        {
+                          onClick: () =>
+                            action.onClick?.({ close: () => emit('update:open', false) }),
+                        },
+                        action.label,
+                      ),
+                    ),
                   h('button', { 'data-dismiss': '', onClick: () => emit('update:open', false) }),
                 ])
               : null,
@@ -146,11 +157,9 @@ vi.mock('reka-ui', async (original) => {
   return { ...(await original<object>()), DialogTitle: passthrough, DialogDescription: passthrough }
 })
 
-// A toast as the form shows it: its words, and what it offers beside them.
 type Shown = string | { message: string; action: { label: string; onClick: () => void } }
 const toasts = vi.hoisted(() => new Array<Shown>())
 
-// A read as the form's stores see it.
 interface FakeQuery {
   data: unknown
   status: 'pending' | 'success'
@@ -160,7 +169,6 @@ interface FakeQuery {
   cancel: () => void
 }
 
-// The server: what each read answers, once `arrival` lets it through, and every write sent.
 const server = vi.hoisted(() => ({
   replies: new Map<string, unknown>(),
   arrival: () => Promise.resolve(),
@@ -222,9 +230,7 @@ const draft: NewEventDraft = {
 }
 
 let app: App | undefined
-// The window's width as the page loads: Calendar picks its phone or desktop form from it, once.
 let screenWidth = 1024
-// What went wrong while the form rendered.
 const renderErrors = new Array<unknown>()
 let router: Router
 let open: (draft: NewEventDraft) => Promise<CreatedEvent | undefined>
@@ -255,12 +261,10 @@ beforeEach(async () => {
   await router.push('/mail/inbox/thread-1')
   vi.spyOn(router, 'push')
   vi.spyOn(router, 'replace')
-  // Fresh each time: the dialog host is the page's, and holds the app that first used it.
   vi.resetModules()
   window.innerWidth = screenWidth
   renderErrors.length = 0
   const { useNewEventDialog } = await import('@/apps/calendar')
-  // A page in another area, which never visited Calendar, asking for the form.
   app = createApp({
     setup() {
       open = useNewEventDialog()
@@ -275,7 +279,6 @@ beforeEach(async () => {
   app.mount(page)
 })
 afterEach(async () => {
-  // Off the page, which closes any form still up, and out of its fade.
   await router.push('/elsewhere')
   await settle()
   fading.finish()
@@ -291,7 +294,6 @@ const settle = async () => {
     await nextTick()
   }
 }
-// The form's code loads on the first ask, which takes a moment here.
 const opened = () =>
   vi.waitFor(
     () => {
@@ -311,7 +313,6 @@ const click = async (target: Element | null | undefined) => {
   target.click()
   await settle()
 }
-// Typing replaces the whole of it: it has the caret, and all of its text is selected.
 const selectedWhole = (field: HTMLInputElement | null | undefined) =>
   !!field &&
   document.activeElement === field &&
@@ -332,7 +333,7 @@ const defaultInvite = (
 })
 
 describe("Calendar's new-event form opened over another area's page", () => {
-  it('opens filled in from the draft, and the page stays where it was', async () => {
+  it('opens a prefilled event in place, then asks before emailing guests', async () => {
     void open(draft)
     await opened()
 
@@ -341,11 +342,6 @@ describe("Calendar's new-event form opened over another area's page", () => {
     expect(router.currentRoute.value.fullPath).toBe('/mail/inbox/thread-1')
     expect(router.push).not.toHaveBeenCalled()
     expect(router.replace).not.toHaveBeenCalled()
-  })
-
-  it('asks whether to email the guests before it sends anything, then creates the event', async () => {
-    void open(draft)
-    await opened()
 
     await click(button('Save'))
     expect(document.body.textContent).toContain(
@@ -353,7 +349,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     )
     expect(server.writes).toEqual([])
 
-    await click(button('Send Email'))
+    await click(button('Send email'))
     expect(created()).toHaveLength(1)
     const input = created()[0].input
     expect(input).toMatchObject({
@@ -365,7 +361,6 @@ describe("Calendar's new-event form opened over another area's page", () => {
       send_scheduling_messages: true,
       draft: false,
     })
-    // The reader organizes it and is not invited to it as well.
     expect(input.participants).toEqual([
       expect.objectContaining({ email: ME }),
       expect.objectContaining({ email: 'lena@example.com' }),
@@ -375,10 +370,12 @@ describe("Calendar's new-event form opened over another area's page", () => {
   })
 
   it('offers the saved event in Calendar, on its own day, from the toast', async () => {
-    void open(draft)
+    const closing = open(draft)
     await opened()
     await click(button('Save'))
     await click(button('Skip'))
+
+    await expect(closing).resolves.toEqual({ id: 'evt-1', account: 'acc', date: '2026-11-19' })
 
     expect(created()[0].input).toMatchObject({ send_scheduling_messages: false })
     const [toast] = toasts
@@ -417,7 +414,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await opened()
 
     await click(button('Save'))
-    await click(button('Send Email'))
+    await click(button('Send email'))
     expect(server.writes.map((write) => write.to)).toEqual(['calendar.events.create'])
     expect(created()[0].input.links).toEqual([
       expect.objectContaining({ href: `${window.location.origin}/meet/team-meet-room` }),
@@ -434,7 +431,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     expect(trigger()).toBe('New link')
 
     await click(button('Save'))
-    await click(button('Send Email'))
+    await click(button('Send email'))
     expect(server.writes[0]).toEqual({
       to: 'meet.rooms.setDefaultInvite',
       input: { room: null },
@@ -483,7 +480,7 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await click(button('meet/sales-team'))
 
     await click(button('Save'))
-    await click(button('Send Email'))
+    await click(button('Send email'))
     expect(server.writes[0]).toEqual({
       to: 'meet.rooms.setDefaultInvite',
       input: { room: 'sales-team' },
@@ -516,7 +513,6 @@ describe("Calendar's new-event form opened over another area's page", () => {
     title.dispatchEvent(new Event('input'))
     await settle()
 
-    // Escape, or a click beside the form.
     await click(form()?.querySelector('[data-dismiss]'))
     expect(document.body.textContent).toContain('Discard changes?')
     expect(server.writes).toEqual([])
@@ -533,7 +529,6 @@ describe("Calendar's new-event form opened over another area's page", () => {
 
     void open(draft)
     await vi.waitFor(() => expect(loadingFrame()).not.toBeNull(), { timeout: 5000 })
-    // Without its account the form would have no calendars to offer and no one to look up.
     expect(form()).toBeUndefined()
 
     arrive()
@@ -543,17 +538,8 @@ describe("Calendar's new-event form opened over another area's page", () => {
     await settle()
     expect(selectedWhole(titleField())).toBe(true)
     await click(button('Save'))
-    await click(button('Send Email'))
+    await click(button('Send email'))
     expect(created()[0].input).toMatchObject({ account: 'acc', calendar_ids: ['cal-1'] })
-  })
-
-  it('resolves with the event Save made', async () => {
-    const closing = open(draft)
-    await opened()
-    await click(button('Save'))
-    await click(button('Skip'))
-
-    await expect(closing).resolves.toEqual({ id: 'evt-1', account: 'acc', date: '2026-11-19' })
   })
 
   it('closes on Back and leaves the reader on the mail, sending nothing', async () => {
@@ -582,7 +568,6 @@ describe("Calendar's new-event form opened over another area's page", () => {
     const arrived = new Promise<void>((resolve) => (arrive = resolve))
     server.arrival = () => arrived
 
-    // Every dialog put on the page, however briefly.
     let shownDialogs = 0
     const watcher = new MutationObserver((changes) => {
       for (const change of changes)
@@ -628,12 +613,11 @@ describe("Calendar's new-event form opened over another area's page, on a phone"
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')).not.toBeNull(), {
       timeout: 5000,
     })
-    expect(document.body.textContent).toContain('New Event')
+    expect(document.body.textContent).toContain('New event')
     expect(renderErrors).toEqual([])
 
     arrive()
     await vi.waitFor(() => expect(document.querySelector('[role="status"]')).toBeNull())
-    // The filled-in form in its place, its title ready to be typed over.
     const title = [...document.querySelectorAll('input')].find(
       (field) => field.value === 'Q4 planning',
     )

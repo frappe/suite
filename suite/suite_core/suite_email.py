@@ -46,7 +46,7 @@ def enqueue(email_type: str, recipient: str, params: dict, local: dict) -> None:
 
     provider = _email_provider()
     if not provider or not provider.is_configured():
-        frappe.sendmail(recipients=[recipient], **local)  # Email Queue sends and retries it
+        frappe.sendmail(recipients=[recipient], **local)
         return
     frappe.enqueue(
         "suite.suite_core.suite_email.send_in_background",

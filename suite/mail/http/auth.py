@@ -66,9 +66,7 @@ class AccountRequest(TypedDict):
     invited_by_image: str | None
     invited_by_email: str
     is_admin: Flag
-    # The site's first Admin: the invitation opens the site wizard, which creates the account.
     sets_up_site: Flag
-    # UTC, like every other timestamp the client reads.
     expires_at: str | None
 
 
@@ -188,8 +186,6 @@ CONTRACT_ROUTES = tuple(
     for handler, path, kind, public_name, body, output in _OPERATIONS
 )
 
-# An invitation, or a confirmed signup, by its request key: what it is, the choices for the new
-# account, and creating that account.
 ROUTES = (
     Route(
         "GET",
@@ -220,7 +216,6 @@ ROUTES = (
         body=CreateAccount,
         output=type(None),
         allow_guest=True,
-        # The invitation page marks the setup row that failed (§4.1).
         errors=(
             frappe.DoesNotExistError,
             InvitationClosed,

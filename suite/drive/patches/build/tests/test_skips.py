@@ -75,7 +75,6 @@ class TestTheRefusal(SkipsCase):
         with self.assertRaises(UnacceptedSkipsError) as caught:
             report_skips(env)
         self.assertIn("drive_build_accept_skips", str(caught.exception))
-        # The file is written before the refusal, so the operator can read it.
         self.assertEqual(self.written()["refusing_total"], 1)
 
     def test_an_accepted_skip_lets_the_migration_finish(self):

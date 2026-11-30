@@ -1,4 +1,3 @@
-<!-- Placeholder matching DashboardDetailHeader: icon, title, meta line and actions. -->
 <template>
   <div class="flex flex-wrap items-center gap-x-4 gap-y-3" aria-hidden="true">
     <Skeleton class="h-11 w-11 shrink-0 rounded-6" />

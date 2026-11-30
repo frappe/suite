@@ -16,8 +16,6 @@ import {
 	type DriveNode,
 } from "../../helpers/drive";
 
-/** Stage 10: uploads, restore and batch outcomes (spec §6). Empty trash is in `empty-trash.spec.ts`. */
-
 test.describe.configure({ mode: "serial" });
 
 const CHUNK_ROUTE = `**${DRIVE}/uploads/*/chunk*`;
@@ -69,12 +67,6 @@ async function nodeExists(node: string): Promise<boolean> {
 const rail = (page: Page) => page.getByRole("navigation", { name: "Areas" });
 const doneEntries = (page: Page) => page.locator("[data-slot='upload-entry'][data-state='done']");
 
-/**
- * Drops a folder tree on `target` the way a browser does: dragover, then drop
- * with a `DataTransfer` whose item is a directory entry. A synthetic
- * `DataTransfer` cannot carry one, so the event gets a stand-in with the same
- * entry API (`webkitGetAsEntry`, `createReader`, `file`).
- */
 async function dropFolder(target: Locator, tree: { name: string; files: Record<string, string> }) {
 	await target.evaluate((element, input) => {
 		type Entry = {
@@ -104,7 +96,6 @@ async function dropFolder(target: Locator, tree: { name: string; files: Record<s
 			isDirectory: false,
 			file: (resolve) => resolve(new File([text], name, { type: "text/plain", lastModified: 1 })),
 		});
-		// Paths such as `nested/inner.txt` become folders top-down.
 		function build(name: string, files: Record<string, string>): Entry {
 			const own: Entry[] = [];
 			const below = new Map<string, Record<string, string>>();
@@ -152,7 +143,6 @@ test("Upload new version replaces a file's bytes from its preview", async ({ pag
 	expect((await children(api, home.name)).rows.map((row) => row.title)).toEqual(["notes.bin"]);
 	await expect(page.getByRole("link", { name: "Download" }).first()).toHaveAttribute(
 		"href",
-		// The download link asks for an attachment of the new revision.
 		new RegExp(`${DRIVE}/nodes/${file.name}/content\\?download=1&v=1$`),
 	);
 	expect(legacy).toEqual([]);
@@ -185,13 +175,12 @@ test("a batch upload asks about a taken title and keeps both", async ({ page }) 
 test("a reload mid-upload leaves an interrupted entry that Resume finishes", async ({ page }, testInfo) => {
 	await openFolder(page, home);
 	const big = Buffer.alloc(17 * 1024 * 1024, 7);
-	// Pick the same disk file twice so its modification time is preserved.
 	const bigPath = testInfo.outputPath("big.bin");
 	await writeFile(bigPath, big);
 	let chunks = 0;
 	await page.route(CHUNK_ROUTE, async (route) => {
 		chunks += 1;
-		if (chunks === 2) return; // Hold the second chunk until the reload.
+		if (chunks === 2) return;
 		await route.continue();
 	});
 
@@ -199,18 +188,14 @@ test("a reload mid-upload leaves an interrupted entry that Resume finishes", asy
 	await useNewMenu(page, "Upload files");
 	await (await chooser).setFiles(bigPath);
 	await expect.poll(() => chunks).toBe(2);
-	// The page asks before it leaves an upload behind. Playwright dismisses
-	// dialogs, which would cancel the reload.
 	page.once("dialog", (dialog) => dialog.accept());
 	await page.reload();
 	await page.unroute(CHUNK_ROUTE);
 
-	// Back in Drive, the tracker opens by itself with the stopped upload.
 	const stopped = page.locator("[data-slot='upload-entry'][data-state='interrupted']");
 	await expect(page.getByRole("heading", { name: "1 upload stopped" })).toBeVisible();
 	await expect(stopped).toContainText("Stopped at");
 
-	// Elsewhere, the interrupted upload raises the red dot. The Drive item opens the tracker.
 	await page.goto("/home");
 	const drive = rail(page).getByRole("link", { name: /^Drive/ });
 	await expect(drive.getByRole("status")).toHaveText("Drive: Needs attention");
@@ -261,7 +246,6 @@ test("Cancel stops an upload, and Retry finishes it", async ({ page }) => {
 	});
 	await page.route(CHUNK_ROUTE, async (route) => {
 		await held;
-		// The cancelled request is gone by now.
 		await route.continue().catch(() => undefined);
 	});
 
@@ -311,12 +295,10 @@ test("a dropped folder uploads as a folder into the row it lands on", async ({ p
 	expect(inTarget.map((row) => [row.title, row.kind])).toEqual([["dropped", "folder"]]);
 	const inside = (await children(api, inTarget[0]!.name)).rows.map((row) => row.title).sort();
 	expect(inside).toEqual(["a.txt", "deeper"]);
-	// The pane's own folder got nothing but the target.
 	expect((await children(api, home.name)).rows.map((row) => row.title)).toEqual(["drop-here"]);
 });
 
 test("a batch larger than the free space offers to upload what fits", async ({ page }) => {
-	// The quota check reads the root's usage. Leave 10 bytes free.
 	await page.route(`**${DRIVE}/roots/*/usage*`, async (route: Route) => {
 		const response = await route.fetch();
 		// SAFETY: the successful Drive quota endpoint returns used_bytes and effective_quota, checked against this upload fixture.
@@ -341,7 +323,6 @@ test("a batch larger than the free space offers to upload what fits", async ({ p
 	expect((await children(api, home.name)).rows.map((row) => row.title)).toEqual(["fits.txt"]);
 	await expect(page.getByRole("heading", { name: "1 file uploaded" })).toBeVisible();
 
-	// Nothing fits: a toast says so, with nothing to choose.
 	const again = page.waitForEvent("filechooser");
 	await useNewMenu(page, "Upload files");
 	await (await again).setFiles([{ name: "big.txt", mimeType: "text/plain", buffer: Buffer.alloc(100, 1) }]);
@@ -383,8 +364,6 @@ test("Delete forever on a mixed batch reports what failed and keeps it selected"
 	await select(page, first.title);
 	await select(page, second.title);
 	await expect(page.getByText("2 selected")).toBeVisible();
-	// Delete only after the batch captures both selected ids. A live refresh
-	// before the click can remove the missing item from the selection entirely.
 	await page.route(
 		`**${DRIVE}/nodes/batch/purge`,
 		async (route) => {
@@ -398,7 +377,6 @@ test("Delete forever on a mixed batch reports what failed and keeps it selected"
 	await page.getByRole("button", { name: "Delete forever" }).click();
 	await page.getByRole("dialog").getByRole("button", { name: "Delete forever" }).click();
 
-	// One failure names the item by its title and says why.
 	await expect(page.getByText(`“${second.title}” could not be deleted forever`)).toBeVisible();
 	await expect(page.getByText("It was moved or deleted by someone else.")).toBeVisible();
 	await expect(page.getByText("1 selected")).toBeVisible();
@@ -429,7 +407,6 @@ test("the upload ring shows on the Drive rail item in another area", async ({ pa
 
 	release!();
 	await expect(drive.getByRole("status")).toHaveText("Drive: Done");
-	// The dot fades out once the work is done.
 	await expect(drive.locator("[data-slot='area-progress-dot']")).toHaveCount(0);
 	await page.unroute(CHUNK_ROUTE);
 	expect((await children(api, home.name)).rows.map((row) => row.title)).toEqual(["slow.txt"]);

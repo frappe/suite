@@ -5,7 +5,6 @@ import type { Doc } from 'yjs'
 import { BODY_FIELD } from '@/apps/writer/collab/field'
 import { writerEditorExtensions } from '@/apps/writer/editor-extensions'
 
-/** An editor on the document with the extensions a tab opens it with, drawn nowhere. */
 export function tabEditor(doc: Doc) {
   const extensions = writerEditorExtensions({
     isCollaborative: true,

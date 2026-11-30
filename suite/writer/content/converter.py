@@ -6,7 +6,6 @@ from pathlib import Path
 
 from suite.content import checker, convert
 
-# The Node converter `bench build` makes
 CONVERTER_BUILD = Path(__file__).with_name("dist") / "converter.cjs"
 CONVERTER_VERSION = json.loads(Path(__file__).with_name("converter-version.json").read_text())["version"]
 NEEDS_BUILD = "the Writer converter needs Node and its built bundle"

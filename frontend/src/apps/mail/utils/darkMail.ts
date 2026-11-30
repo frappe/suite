@@ -1,60 +1,20 @@
-// Deterministic dark-mode remapping for third-party email HTML.
-//
-// Strategy (the one Gmail/Proton converged on): rewrite every color literal the
-// email carries — inline styles, <style> sheets, legacy bgcolor/color
-// attributes — through one pure function, instead of guessing at the rendered
-// result with DOM heuristics. Because the same mapping is applied uniformly to
-// every declaration, whichever rule wins the cascade is already remapped; no
-// computed styles or ancestor walks needed, and no half-transformed states.
-//
-// Colors are mapped in OKLab: backgrounds are inverted end-to-end so any two
-// surfaces that contrasted in light mode still contrast in dark; gray text is
-// flipped into a light band; colorful text (the author's voice — a red "down",
-// a brand link) is kept byte-identical unless it lacks contrast against the
-// dark canvas, in which case it is brightened just enough, hue untouched.
-
 type ColorRole = 'fg' | 'bg' | 'border'
 
-// OKLab lightness of #171717 — frappe-ui's dark surface-base and the reading
-// pane's canvas. White backgrounds map exactly onto it so remapped emails seam
-// into the pane instead of floating as a slightly-off card.
 const DARK_CANVAS_L = 0.2048
 
-// Backgrounds must be a strict inversion — injective — because clamping
-// against identity collides the axis's two ends: white pages land on the
-// canvas (L 0.2048) while an authored near-black CTA (slate-900, L ≈ 0.21)
-// would pass through onto the same surface and vanish. Inverting the whole
-// axis keeps distinct surfaces distinct and gives authored-dark elements
-// dark-mode elevation instead. The 0.7 exponent spends more of the dark band
-// on the light end, where emails do most of their layering.
 const invertBackgroundL = (L: number) => DARK_CANVAS_L + 0.12 * (1 - L) ** 0.7
 
-// Smallest relative luminance that still gives 4.5:1 (WCAG AA body text)
-// contrast over the #171717 canvas — the floor colorful text is held to.
 const MIN_FG_LUMINANCE = 0.216
 
-// Backgrounds keep a hint of their hue but are desaturated toward the dark
-// canvas — a saturated brand banner should read as a tinted dark surface, not
-// a neon slab.
 const BG_MAX_CHROMA = 0.1
 
-// Where visible borders land in dark mode (≈ #333 on the #171717 canvas).
-// Pure background inversion maps a light hairline (#e5e7eb) a whisker above
-// the canvas, where dark lightness deltas compress into invisibility — a
-// divider authored to be seen must stay seen.
 const HAIRLINE_L = 0.32
 
-// Was this color authored as gray or as a color? Authors reach for blue-tinted
-// grays (Tailwind slate & friends) as "gray" on white, where the tint is
-// imperceptible; moved onto a dark canvas verbatim it reads as lavender or
-// navy. Smoothstepped: chroma below 0.05 is gray (0), above 0.15 (links,
-// brand colors) is color (1).
 const colorfulness = (C: number) => {
   const t = Math.min(1, Math.max(0, (C - 0.05) / 0.1))
   return t * t * (3 - 2 * t)
 }
 
-// Authored-gray colors shed their tint entirely; authored colors keep it.
 const neutralizeChroma = (C: number) => C * colorfulness(C)
 
 const FG_PROPS = new Set([
@@ -239,16 +199,11 @@ const NAMED_COLORS = new Map<string, string>([
   ['yellowgreen', '#9acd32'],
 ])
 
-// One pass over a declaration value: hex, rgb()/hsl(), and named colors are
-// matched together so a replacement can't be re-matched by a later pattern.
 const COLOR_TOKEN = new RegExp(
   String.raw`#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([^)]*\)|\b(?:${[...NAMED_COLORS.keys()].join('|')})\b`,
   'gi',
 )
 
-// Declarations inside style attributes and <style> text share this shape.
-// Selector colons ("a:hover") resolve to a non-color "property" and pass
-// through untouched, so no real CSS parser is needed for email-grade CSS.
 const DECLARATION = /([-\w]+)(\s*:\s*)([^;{}]+)/g
 
 type Rgba = { r: number; g: number; b: number; a: number }
@@ -285,7 +240,6 @@ export const parseCssColor = (token: string): Rgba | null => {
     const [r, g, b] = parts.map((p) => num(p, 255))
     return { r, g, b, a: alpha }
   }
-  // hsl(): CSS's own hue-to-rgb, with hue in degrees and s/l as percentages.
   const h = (((parseFloat(parts[0]) % 360) + 360) % 360) / 360
   const s = num(parts[1], 1)
   const l = num(parts[2], 1)
@@ -301,7 +255,6 @@ export const parseCssColor = (token: string): Rgba | null => {
   return { r: channel(h + 1 / 3) * 255, g: channel(h) * 255, b: channel(h - 1 / 3) * 255, a: alpha }
 }
 
-// sRGB ↔ OKLab, per Björn Ottosson's reference implementation.
 const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
 const linearToSrgb = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)
 
@@ -339,11 +292,6 @@ const formatRgba = (channels: number[], alpha: number) => {
   return '#' + [r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')
 }
 
-/**
- * Remap one color literal for the dark canvas, or null when it should be left
- * exactly as the author wrote it (already dark bg / light fg, unparseable
- * syntax, fully transparent).
- */
 export const mapColorToken = (token: string, role: ColorRole): string | null => {
   const rgba = parseCssColor(token)
   if (!rgba || rgba.a === 0) return null
@@ -354,29 +302,12 @@ export const mapColorToken = (token: string, role: ColorRole): string | null => 
   let targetChroma: number
   if (role === 'bg') {
     mappedL = invertBackgroundL(L)
-    // Surfaces keep a damped version of whatever tint the author gave them —
-    // tint on a large surface is design (a navy status header stays navy).
-    // The gray-sheds-its-tint knee is for text only: tinted text on the
-    // neutral canvas reads as colored words, a tinted surface just reads as
-    // brand. Damping only keeps flipped-light surfaces from going neon.
     targetChroma = Math.min(chroma * 0.85, BG_MAX_CHROMA)
   } else if (role === 'border') {
-    // Borders invert like surfaces but are floored at the hairline band,
-    // weighted by how visible they were against white — a divider that read
-    // in light mode still reads in dark, while a near-white "spacer" border
-    // (authored invisible over a white surface) tracks pure inversion and
-    // stays invisible over the surface's remapped color.
-    // Full floor for anything up to #eee-grade dividers (L ≈ 0.95), fading
-    // to none by #fafafa (L ≈ 0.99), where light mode itself showed nothing.
     const visibility = Math.min(1, Math.max(0, (0.99 - L) / 0.04))
     mappedL = Math.max(invertBackgroundL(L), HAIRLINE_L * visibility)
     targetChroma = Math.min(chroma * 0.85, BG_MAX_CHROMA)
   } else {
-    // Gray text flips into the light band and sheds its tint. Colorful text
-    // keeps its hue and saturation exactly and is only brightened when it
-    // lacks AA contrast against the canvas: scaling the whole Lab vector by
-    // k scales linear RGB by k³, so the color lands on the luminance floor
-    // precisely, hue untouched. The colorfulness knee blends the regimes.
     const t = colorfulness(chroma)
     const grayL = Math.max(L, 0.9 - 0.25 * L)
     const k = Math.max(1, Math.cbrt(MIN_FG_LUMINANCE / Math.max(relativeLuminance(rgba), 1e-4)))
@@ -384,14 +315,8 @@ export const mapColorToken = (token: string, role: ColorRole): string | null => 
     mappedL = grayL + (colorL - grayL) * t
     targetChroma = neutralizeChroma(chroma) + (chroma * k - neutralizeChroma(chroma)) * t
   }
-  // Identity only when both axes are at a fixed point (in practice: text that
-  // is already light and either neutral or saturated) — keep the author's
-  // exact bytes then. Epsilon, not equality: conversion leaves ~1e-8 residue.
   if (Math.abs(mappedL - L) < 1e-6 && Math.abs(targetChroma - chroma) < 1e-6) return null
   let scale = chroma > 0 ? targetChroma / chroma : 1
-  // The lightened/darkened color can leave sRGB gamut (e.g. saturated blue
-  // text pushed light); walk chroma down instead of clamping channels, which
-  // would shift the hue.
   for (let i = 0; i < 20; i++) {
     const channels = oklabToSrgb(mappedL, a * scale, b * scale)
     if (channels.every((c) => c >= -0.001 && c <= 1.001)) return formatRgba(channels, rgba.a)
@@ -400,8 +325,6 @@ export const mapColorToken = (token: string, role: ColorRole): string | null => 
   return formatRgba(oklabToSrgb(mappedL, 0, 0), rgba.a)
 }
 
-// url(...) is masked before token replacement so color words inside image
-// paths ("…/white-logo.png") can't be rewritten.
 export const remapCssValue = (value: string, role: ColorRole) => {
   const urls: string[] = []
   const masked = value.replace(/url\([^)]*\)/gi, (url) => `url( ${urls.push(url) - 1} )`)
@@ -422,26 +345,12 @@ export const remapCssText = (css: string) =>
     return role ? prop + sep + remapCssValue(value, role) : full
   })
 
-// Legacy bgcolor/color attributes may omit the leading '#' ("bgcolor=ffffff").
 const mapAttrColor = (raw: string, role: ColorRole) => {
   const token = raw.trim()
   if (/^[0-9a-f]{6}$/i.test(token) && !NAMED_COLORS.has(token.toLowerCase()))
     return mapColorToken('#' + token, role)
   return mapColorToken(token, role)
 }
-
-// ——— Author color-scheme rules ——————————————————————————————————————————————
-//
-// Emails ship their own `@media (prefers-color-scheme: dark)` rules, and the
-// srcdoc iframe inherits the app's scheme, so in dark mode they DO activate.
-// They still can't be honored: sanitization strips the attributes their
-// selectors key on (Discourse's dm="body"), so the design half-applies — a
-// broad `p, td { color: inherit !important }` fires without any of the
-// surfaces it assumed, inheriting the light-theme fallback onto a dark canvas.
-// They'd also fight the deterministic remap, and their canvas rules fool the
-// art-direction check. Normalizing every email to its light-scheme self — the
-// one design that is always fully authored — gives the remap one trustworthy
-// input.
 
 const PURE_LIGHT_CONDITION =
   /^\s*(?:only\s+)?(?:all|screen)?\s*(?:and\s*)?\(\s*prefers-color-scheme\s*:\s*light\s*\)\s*$/i
@@ -463,10 +372,7 @@ export const stripDarkSchemeMedia = (css: string): string => {
     }
     const condition = css.slice(at + '@media'.length, brace)
     if (/prefers-color-scheme\s*:\s*dark/i.test(condition) && !/\bnot\b/i.test(condition)) {
-      // Dark-only rules: drop the whole block.
     } else if (PURE_LIGHT_CONDITION.test(condition)) {
-      // Light-only rules are part of the light design — make them
-      // unconditional so the remap sees them even in a dark-scheme iframe.
       out += css.slice(brace + 1, depth === 0 ? j - 1 : j)
     } else {
       out += css.slice(at, j)
@@ -476,7 +382,6 @@ export const stripDarkSchemeMedia = (css: string): string => {
   return out
 }
 
-/** Reduce the email to its light-scheme design, in place. */
 export const normalizeToLightScheme = (doc: Document) => {
   doc.querySelectorAll('style').forEach((style) => {
     const media = style.getAttribute('media')
@@ -491,30 +396,8 @@ export const normalizeToLightScheme = (doc: Document) => {
   })
 }
 
-// ——— Explicit opt-out ———————————————————————————————————————————————————————
-//
-// The heuristic below reads DOM shape rather than declarations on purpose:
-// nearly all third-party mail declares `color-scheme: light`, so honoring that
-// would switch the remap off almost everywhere. Suite's own templates are the
-// exception — they are designed as one fixed light card, and they can say so in
-// a way third-party mail never says by accident. A message carrying this
-// attribute renders exactly as authored in either theme.
-//
-// Spoofable by any sender, deliberately: the worst an impostor buys is the
-// rendering an art-directed email already gets for free.
-
 export const declaresFixedPalette = (doc: Document): boolean =>
   doc.body.hasAttribute('data-fixed-palette')
-
-// ——— Art direction detection ————————————————————————————————————————————————
-//
-// An email is art-directed when its author both claimed the whole canvas — a
-// full-bleed background near the top of the document — and painted with color
-// somewhere. Such designs (a navy status page, an indigo campaign) are meant
-// to be seen as composed; the caller renders them as authored instead of
-// remapping. A full-bleed *white* page alone doesn't qualify — explicit-white
-// plain mail still wants darkening — and quoted content can't claim the
-// canvas of the reply that wraps it.
 
 const FULL_BLEED_DEPTH = 3
 
@@ -525,19 +408,12 @@ const elementBackground = (el: Element): string | null => {
 
 const isFullBleed = (el: Element): boolean => {
   const style = el.getAttribute('style') ?? ''
-  // A capped width is a centered card, not a canvas.
   if (/max-width\s*:\s*\d+px/i.test(style)) return false
   const width = el.getAttribute('width') ?? style.match(/(?:^|;)\s*width\s*:\s*([^;]+)/i)?.[1]
-  // Tables shrink to their content — they only claim the canvas at an
-  // explicit 100%. Divs and friends span it unless the author narrowed them.
   if (el.tagName === 'TABLE') return (width ?? '').trim().startsWith('100%')
   return !width || width.trim().startsWith('100%')
 }
 
-// Weight of the visible content an element carries — text plus images (which
-// is all the content text-free marketing mail has). The canvas is the surface
-// the content sits on: a full-bleed element holding almost none of it (a
-// decorative banner strip) is a component, not the canvas.
 const contentWeight = (el: Element): number =>
   (el.textContent?.trim().length ?? 0) + el.querySelectorAll('img').length * 100
 
@@ -546,17 +422,12 @@ const isChromaticToken = (token: string): boolean => {
   if (!rgba || rgba.a === 0) return false
   const { L, a, b } = srgbToOklab(rgba)
   const chroma = Math.hypot(a, b)
-  // Absolute chroma for light/mid colors; relative for dark ones, where
-  // OKLab compresses chroma (a saturated navy sits near C 0.045).
   return chroma >= 0.05 || chroma / Math.max(L, 0.05) >= 0.15
 }
 
 const BODY_BACKGROUND_RULE = /(?:^|[\s,{}])(?:body|html)\b[^{]*\{[^}]*background/i
 
 export const isArtDirected = (doc: Document): boolean => {
-  // Quoted content speaks only for itself, never for the reply wrapping it —
-  // its style sheets can't claim the canvas and its colors don't make the
-  // reply "painted" (the BFS below skips quoted subtrees for the same reason).
   const isQuoted = (el: Element) => !!el.closest('.gmail_quote, .frappe_mail_quote, blockquote')
   const sheets = Array.from(doc.querySelectorAll('style'))
     .filter((style) => !isQuoted(style))
@@ -575,7 +446,6 @@ export const isArtDirected = (doc: Document): boolean => {
   }
   if (!claimsCanvas) return false
 
-  // Painted with color anywhere? (The canvas itself may be the colorful part.)
   const values: string[] = []
   doc.querySelectorAll('[bgcolor], [style]').forEach((el) => {
     if (isQuoted(el)) return
@@ -596,39 +466,11 @@ const elementTextColor = (el: Element): string | null => {
   return inline?.trim() || el.getAttribute('color')
 }
 
-// A surface painted by url(...) — a raster the remap cannot rewrite (the token
-// pass masks url() precisely so it never touches one) — shows pixels that are
-// byte-identical in dark mode, so the text resting on it must be too:
-// remapping dark text over a light gradient JPEG flips it near-white and it
-// vanishes into the image. CSS gradients don't count — they carry color
-// literals and are remapped like any other surface. Detection requires a
-// non-empty url(): blocked remote assets are blanked to url() and paint
-// nothing. Whether an image actually paints is a cascade question, resolved by
-// inlineImageClaim and collectSheetSurfaces below.
-
-// Surfaces whose background is authored in <style> sheets rather than inline
-// (Twilio's white card is a classed rule; some heroes class their bg image).
-// The walk below must stop at them too: missing a sheet-backed card between
-// the text and a textured wrapper pins the text to a surface it doesn't rest
-// on. Selectors are resolved with querySelectorAll — rules inside @media are
-// treated as unconditional, which is exact for the surviving light-scheme
-// rules (dark blocks are stripped before remapping) and a fair approximation
-// for responsive ones.
 type SheetSurfaces = {
   color: Set<Element>
-  // Each element's winning sheet claim on the image axis — kept as a claim,
-  // not a set, so inline-versus-sheet resolution can weigh its importance in
-  // both directions (an !important url beats an inline repaint; an !important
-  // `none` reset beats an inline url).
   imageClaims: Map<Element, AxisClaim>
 }
 
-// Email-grade selector specificity: (ids, classes/attributes/pseudo-classes,
-// elements), packed into one comparable number. Per spec, :is()/:not()/:has()
-// weigh as their most specific argument and add nothing themselves, and
-// :where() adds nothing at all — frappe's own email CSS ships
-// `.email-body a:not(.btn)`, so these are not exotica here. Nested functional
-// pseudo-classes and cascade layers stay unmodeled; email CSS has neither.
 const selectorSpecificity = (selector: string): number => {
   let functional = 0
   const s = selector
@@ -640,16 +482,13 @@ const selectorSpecificity = (selector: string): number => {
         )
       return ' '
     })
-    .replace(/::[\w-]+/g, ' x ') // pseudo-elements weigh as elements
+    .replace(/::[\w-]+/g, ' x ')
   const ids = (s.match(/#[\w-]+/g) ?? []).length
   const classes = (s.match(/\.[\w-]+|\[[^\]]*\]|:[\w-]+(?:\([^)]*\))?/g) ?? []).length
   const elements = (s.match(/(?:^|[\s>+~(,])[a-zA-Z][\w-]*/g) ?? []).length
   return functional + ids * 10_000 + classes * 100 + elements
 }
 
-// Split a selector list on top-level commas only — commas inside functional
-// arguments (`:not(.x, .y)`) or attribute values belong to their selector, and
-// naive splitting turns it into invalid fragments whose surfaces silently drop.
 const splitSelectorList = (list: string): string[] => {
   const parts: string[] = []
   let depth = 0
@@ -667,9 +506,6 @@ const splitSelectorList = (list: string): string[] => {
   return parts
 }
 
-// The winning claim on one background axis of one element, cascade-ordered:
-// !important first, then specificity, then source order (ties go to the later
-// declaration, as in CSS).
 type AxisClaim = { on: boolean; important: boolean; specificity: number; order: number }
 
 const beats = (a: AxisClaim, b: AxisClaim | undefined) =>
@@ -681,12 +517,6 @@ const beats = (a: AxisClaim, b: AxisClaim | undefined) =>
       : a.order >= b.order)
 
 const collectSheetSurfaces = (doc: Document): SheetSurfaces => {
-  // Resolve each element's effective background per axis through the cascade,
-  // so classification matches what the browser paints. A repaint that wins
-  // (`background: #fff` over an image hero, a `background-image: none` reset)
-  // must strip the image classification, or its text stays pinned
-  // authored-dark against a surface that was remapped; a repaint that loses
-  // (lower specificity than an `!important` hero rule) must not.
   const image = new Map<Element, AxisClaim>()
   const color = new Map<Element, AxisClaim>()
   let order = 0
@@ -696,13 +526,12 @@ const collectSheetSurfaces = (doc: Document): SheetSurfaces => {
       if (selectorList.startsWith('@')) continue
       const decls = [...rule[2].matchAll(/background(-color|-image)?\s*:\s*([^;]+)/gi)]
       if (!decls.length) continue
-      // Per selector in the list: each carries its own specificity.
       for (const selector of splitSelectorList(selectorList)) {
         let els: NodeListOf<Element>
         try {
           els = doc.querySelectorAll(selector)
         } catch {
-          continue // selector syntax we can't resolve — skip
+          continue
         }
         const specificity = selectorSpecificity(selector)
         for (const decl of decls) {
@@ -736,11 +565,6 @@ const collectSheetSurfaces = (doc: Document): SheetSurfaces => {
   return surfaces
 }
 
-// The style attribute's own claim on the image axis, resolved by the same
-// last-writer-wins the sheets use: a later inline shorthand reset
-// (`background: #fff`) beats an earlier inline url exactly as it paints, and
-// a later non-important declaration does not beat an earlier !important one.
-// `background-color` never enters — it only touches the layer beneath.
 const inlineImageClaim = (el: Element): { on: boolean; important: boolean } | null => {
   let claim: { on: boolean; important: boolean } | null = null
   for (const decl of (el.getAttribute('style') ?? '').matchAll(
@@ -756,11 +580,6 @@ const inlineImageClaim = (el: Element): { on: boolean; important: boolean } | nu
   return claim
 }
 
-// An image layer paints over any color layer, wherever each is declared. The
-// image axis is decided between the style attribute's claim and the winning
-// sheet claim by importance, style attribute on ties — in both directions: a
-// sheet !important url beats an inline repaint, and a sheet !important `none`
-// reset beats a non-important inline url.
 const isImageSurface = (el: Element, sheets: SheetSurfaces): boolean => {
   const inline = inlineImageClaim(el)
   const sheet = sheets.imageClaims.get(el)
@@ -769,10 +588,6 @@ const isImageSurface = (el: Element, sheets: SheetSurfaces): boolean => {
   return false
 }
 
-// The innermost element whose background the text actually rests on — the one
-// that decides whether its text follows the remap (color surface) or the
-// authored bytes (image surface). A color-backed card nested inside a hero
-// image is its own surface: its text keeps following the remap.
 const nearestSurface = (el: Element, sheets: SheetSurfaces): Element | null => {
   let cur: Element | null = el
   while (cur && !elementBackground(cur) && !isImageSurface(cur, sheets) && !sheets.color.has(cur))
@@ -788,13 +603,7 @@ const parseAnyColor = (raw: string | null): Rgba | null => {
   return parseCssColor(token)
 }
 
-/** Remap every color literal in the (already sanitized) email document, in place. */
 export const remapEmailForDarkMode = (doc: Document) => {
-  // Camouflaged text — authored in exactly the color of the surface beneath it
-  // (hidden preheaders, spam-filter padding) — is meant to be invisible.
-  // Snapshot those pairs before remapping: afterwards the text is re-pinned to
-  // its surface's mapped color, so it follows the background mapping instead
-  // of the text mapping and dark mode doesn't reveal what light mode hides.
   const sheets = collectSheetSurfaces(doc)
 
   const camouflaged: Array<{ el: Element; surface: Element }> = []
@@ -802,8 +611,6 @@ export const remapEmailForDarkMode = (doc: Document) => {
     const fg = parseAnyColor(elementTextColor(el))
     if (!fg || fg.a !== 1) return
     const surface = nearestSurface(el, sheets)
-    // Text over an image surface is pinned to its authored bytes below —
-    // matching a color further up the tree there is coincidence, not intent.
     if (surface && isImageSurface(surface, sheets)) return
     const bg = surface && parseAnyColor(elementBackground(surface))
     if (!surface || !bg || bg.a !== 1) return
@@ -815,12 +622,6 @@ export const remapEmailForDarkMode = (doc: Document) => {
       camouflaged.push({ el, surface })
   })
 
-  // Snapshot text resting on image surfaces before remapping, to re-pin its
-  // authored color afterwards. Two shapes: text with its own color literal,
-  // and image surfaces whose text inherits from above — the ancestor literal
-  // gets remapped light, so the surface needs an explicit copy of the color
-  // it inherited when authored (default black: an author relying on the UA
-  // default designed against a light image).
   const pinned: Array<{ el: Element; color: string }> = []
   doc.querySelectorAll('[style], [color]').forEach((el) => {
     const authored = elementTextColor(el)
@@ -858,8 +659,6 @@ export const remapEmailForDarkMode = (doc: Document) => {
 
   camouflaged.forEach(({ el, surface }) => {
     const surfaceColor = elementBackground(surface)
-    // A surface that didn't survive as a plain color (e.g. a shorthand with
-    // url()) was never matched, so this always parses; still, guard.
     if (!surfaceColor || !parseAnyColor(surfaceColor)) return
     const style = el.getAttribute('style')
     if (style && /(?:^|;)\s*color\s*:/i.test(style))
@@ -867,8 +666,6 @@ export const remapEmailForDarkMode = (doc: Document) => {
     else if (el.getAttribute('color')) el.setAttribute('color', surfaceColor)
   })
 
-  // Never overlaps with the camouflage pass: nearestSurface is deterministic,
-  // and camouflage skips image surfaces while pinning requires one.
   pinned.forEach(({ el, color }) => {
     const style = el.getAttribute('style')
     if (style && /(?:^|;)\s*color\s*:/i.test(style))

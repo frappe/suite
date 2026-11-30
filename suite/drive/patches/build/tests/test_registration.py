@@ -32,10 +32,8 @@ PATCH_NAME = "suite.drive.patches.build"
 CLEANUP_NAME = "suite.drive.patches.cleanup"
 DRAW_ADOPTION_NAME = "suite.drive.patches.adopt_drawings"
 
-# SQL that removes data, as this codebase spells it.
 DESTRUCTIVE_SQL = re.compile(r"\b(DROP\s+(TABLE|COLUMN)|TRUNCATE|DELETE\s+FROM)\b")
 
-# The ORM spellings of the same thing.
 DESTRUCTIVE_CALLS = ("delete_doc", "db.delete", "db.truncate")
 
 
@@ -64,10 +62,6 @@ class TestBuildThenCleanupAreRegistered(unittest.TestCase):
         self.assertGreater(lines.index(CLEANUP_NAME), lines.index("[post_model_sync]"))
 
     def test_draw_adoption_runs_between_build_and_cleanup(self):
-        # Build reads the legacy tables and Cleanup drops them. Every patch
-        # that reshapes those tables must finish before Build. Draw adoption
-        # must link its bodies before Cleanup validates the registry. A later
-        # patch sees only the new model, so it may follow Cleanup.
         lines = patch_lines()
         start = lines.index(PATCH_NAME)
         self.assertEqual(lines[start : start + 3], [PATCH_NAME, DRAW_ADOPTION_NAME, CLEANUP_NAME])
@@ -83,14 +77,11 @@ class TestBuildThenCleanupAreRegistered(unittest.TestCase):
         self.assertTrue(callable(importlib.import_module(CLEANUP_NAME).execute))
 
     def test_only_the_patch_module_defines_build_s_entry_point(self):
-        # One entry point, so a half-written phase cannot be run on its own
-        # by a hand-added patches.txt line.
         defining = [
             path.stem
             for path in build_modules()
             if hasattr(importlib.import_module(f"{build.__name__}.{path.stem}"), "execute")
         ]
-        # `__init__` re-exports it, which is what `patches.txt` imports.
         self.assertEqual(defining, ["__init__", "patch"])
 
     def test_build_removes_nothing_but_the_docshares_it_rewrote(self):
@@ -118,16 +109,9 @@ class TestBuildThenCleanupAreRegistered(unittest.TestCase):
                         self.assertTrue(node.args)
                         self.assertEqual(getattr(node.args[0], "value", None), "DocShare")
                     found.append(path.name)
-        # Two ports write it: `SiteDrive` for the Sheet rows step 6 owns and
-        # `SiteContentTarget` for the content rows step 10 owns. A third
-        # would be a deletion nobody decided.
         self.assertEqual(found, ["ports.py", "ports.py"])
 
 
-# §14.10's deletion list, as this repository spelled it. Cleanup drops every
-# runtime trace of these on a site; the source tree must carry none of them.
-# The list is written out rather than derived: a check that read the same
-# files it guards would pass on an empty repository.
 REMOVED_DOCTYPES = (
     "drive/doctype/drive_permission",
     "drive/doctype/drive_entity_activity_log",
@@ -152,8 +136,6 @@ REMOVED_PACKAGES = (
     "drive/http/legacy_calls.py",
 )
 
-# Doctype JSON, and the fields on it Cleanup drops. §3.13's ten `Drive Disk
-# Settings` fields and all three of Sheet's trash columns, in full.
 REMOVED_FIELDS = (
     ("drive/doctype/drive_settings", ("user_folder", "quota")),
     (
@@ -247,8 +229,6 @@ class TestBuildIsOnlyAPatch(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in Path(build.__file__).parent.glob("*.json")), [])
 
     def test_hooks_do_not_reference_it(self):
-        # Code, not prose: `hooks.py` may explain where Build runs in a
-        # comment, and naming it there wires nothing.
         hooks = ast.parse((SUITE_ROOT / "hooks.py").read_text())
         for node in ast.walk(hooks):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -268,8 +248,6 @@ class TestBuildIsOnlyAPatch(unittest.TestCase):
                 self.assertNotIn("scheduler_events", source)
 
     def test_nothing_runs_at_import_time(self):
-        # A module-level call would fire on any import of the package, which
-        # includes the hook loader and the architecture sweep.
         allowed = (
             ast.Import,
             ast.ImportFrom,
@@ -282,7 +260,6 @@ class TestBuildIsOnlyAPatch(unittest.TestCase):
             for node in ast.parse(path.read_text()).body:
                 with self.subTest(module=path.name, line=node.lineno):
                     if isinstance(node, ast.Expr):
-                        # a docstring, and nothing else
                         self.assertIsInstance(node.value, ast.Constant)
                         self.assertIsInstance(node.value.value, str)
                     else:

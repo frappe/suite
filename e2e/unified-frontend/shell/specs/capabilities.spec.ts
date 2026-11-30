@@ -2,14 +2,6 @@ import { expect, test } from "@playwright/test";
 
 import { patchAccount } from "../../helpers/shell";
 
-/**
- * Ticket 002: areas are filtered by platform capability.
- *
- * The test site may hold a real mail account for Administrator. The journeys
- * that need an account without jmap patch the real account answer, so they do
- * not depend on site data.
- */
-
 test("an account without jmap sees no Mail or Calendar rail item", async ({ page }) => {
 	await patchAccount(page, { is_jmap_configured: false, capabilities: { jmap: false } });
 	await page.goto("/home");

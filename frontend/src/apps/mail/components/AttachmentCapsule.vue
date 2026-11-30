@@ -1,6 +1,4 @@
 <template>
-  <!-- A thread's card for a file: a tile with the file's type, its name over its size, and a
-       download of its own, wide enough to tap. Its width is the caller's. -->
   <div
     v-if="row"
     class="hover:bg-surface-gray-1 flex cursor-pointer items-center gap-3 rounded-6 border p-2"
@@ -12,7 +10,6 @@
       <component :is="getFileIcon(type)" class="size-5" />
     </span>
     <span class="min-w-0 flex-1">
-      <!-- The whole name on hover, where the card's width cuts it. -->
       <Tooltip :text="fileName" :disabled="isMobile">
         <span v-if="nameParts" class="text-ink-gray-8 flex min-w-0 text-base">
           <span class="truncate">{{ nameParts.head }}</span>
@@ -58,15 +55,11 @@
         </button>
       </template>
     </div>
-    <!-- Cut in the middle: the head gives way with an ellipsis at whatever width the pill has,
-         and the tail — the extension and a few characters before it — always shows. One span
-         around both, so the capsule's spacing doesn't open a gap between the halves. -->
     <span v-if="nameParts" class="flex min-w-0" :class="textSize">
       <span class="truncate">{{ nameParts.head }}</span>
       <span class="shrink-0 whitespace-pre">{{ nameParts.tail }}</span>
     </span>
     <span v-else class="truncate" :class="textSize">{{ fileName }}</span>
-    <!-- While uploading, how far along; once attached, how big. -->
     <span v-if="progress !== undefined" class="text-ink-gray-5 shrink-0 text-sm tabular-nums">
       {{ Math.round(progress) }}%
     </span>
@@ -107,19 +100,12 @@ const {
   fileName: string
   blobID?: string
   type?: string
-  // The blob's owning account (merged lists / cross-account panes); active when unset.
   account?: string
-  // In the composer: the file's size once attached, its upload progress (0–100) while it is on
-  // its way, and an ✕ that takes it off the mail.
   size?: number
   progress?: number
   removable?: boolean
-  // Cut a long name in the middle on desktop too, as the phone always does, so the extension shows.
   truncateMiddle?: boolean
-  // A mail list row's line of chips: the height, padding and type of the folder Badges beside it.
   compact?: boolean
-  // A card, with the file's size and a download button, as a thread lists them; its name is cut in
-  // the middle, so the extension shows.
   row?: boolean
 }>()
 
@@ -129,10 +115,6 @@ const { isMobile } = useScreenSize()
 
 const textSize = computed(() => (compact ? 'text-p-sm' : 'text-sm'))
 
-// On mobile (and wherever `truncateMiddle` asks) long names truncate in the middle so the
-// extension survives ("quarterly-rep…-final.pdf", not "quarterly-repo…"). Desktop otherwise keeps
-// CSS end-truncation, whose tooltip shows the full name on hover anyway. The split is the name's;
-// where the cut falls is the browser's, so it is right at any width.
 const TAIL_BEFORE_EXTENSION = 4
 const nameParts = computed(() => {
   if (!isMobile.value && !truncateMiddle && !row) return null
@@ -153,7 +135,6 @@ const downloadAttachment = async () => {
     const url = await getAttachmentUrl(blobID, type, account)
     downloadUrlAsFile(url, fileName || 'attachment')
   } catch {
-    // the resource's onError already raised a toast; just stop spinning
   } finally {
     isDownloading.value = false
   }

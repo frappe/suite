@@ -3,15 +3,6 @@ import { expect, test, type APIRequestContext, type Browser, type Page } from "@
 import { adminApi, createDocument, createFolder, purge, roots, runTag, type DriveNode } from "../../helpers/drive";
 import { serverURL } from "../../helpers/server";
 
-/**
- * Stage 12 (spec §14.3): old page URLs land on the new routes.
- *
- * A full page load goes to the bench web server, which runs the redirect
- * table in `before_request`. An in-app navigation goes through the client
- * guard, which reads the same table. The expected addresses come from the
- * spec's table, not from the code.
- */
-
 let api: APIRequestContext;
 let folder: DriveNode;
 let doc: DriveNode;
@@ -28,7 +19,6 @@ test.afterAll(async () => {
 	await api.dispose();
 });
 
-/** Navigates inside the running app, the way a click on an old link does. */
 async function openInApp(page: Page, path: string): Promise<void> {
 	await page.evaluate((target) => {
 		const root = document.querySelector("#app");
@@ -47,11 +37,6 @@ async function openInApp(page: Page, path: string): Promise<void> {
 	}, path);
 }
 
-/**
- * Opens a page signed in with a session of its own. Every other journey shares the
- * global Administrator session, and a page the server renders in that session
- * would change its CSRF token under them.
- */
 async function signedInPage(browser: Browser): Promise<Page> {
 	const context = await browser.newContext();
 	const response = await context.request.post(serverURL("/api/method/login"), {
@@ -61,11 +46,6 @@ async function signedInPage(browser: Browser): Promise<Page> {
 	return context.newPage();
 }
 
-/**
- * Loads `path` from the bench web server and answers the path and query the
- * server finally answered with 200. Only the redirects matter here, so the
- * page's assets are not fetched.
- */
 async function landing(page: Page, path: string): Promise<string> {
 	await page.route(/\/assets\//, (route) => route.abort());
 	const response = await page.goto(serverURL(path), { waitUntil: "commit" });
@@ -96,13 +76,11 @@ test("an old link clicked in the app lands on the new page", async ({ page }) =>
 
 test("an old link the server must read loads the page from the server", async ({ page }) => {
 	for (const old of [`/drive/g/${doc.name}`, "/sheets/new"]) {
-		// Only the request matters, so no page waits for its `load` event.
 		await page.goto("/home", { waitUntil: "domcontentloaded" });
 		await expect(page.getByRole("heading", { name: "Recent" })).toBeVisible();
 		const load = page.waitForRequest(
 			(request) => request.isNavigationRequest() && new URL(request.url()).pathname === old,
 		);
-		// The full page load can end the evaluate's context before it returns.
 		await openInApp(page, old).catch(() => undefined);
 		await load;
 	}

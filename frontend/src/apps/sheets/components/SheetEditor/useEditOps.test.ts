@@ -42,10 +42,6 @@ describe('pushEditOp', () => {
     expect(h.history.pushOp).not.toHaveBeenCalled()
   })
 
-  // ISSUES #33: find & replace, sort, split text, dropdown pick, checkbox
-  // and link-title writes all go through here, and left a wrapped row at
-  // its old height. Like paste and fill, the refit rides the op so undo
-  // puts the old height back.
   it('refits the written rows and puts the heights on the op', () => {
     const refit = vi.fn(() => ({ before: { 2: 21 }, after: { 2: 63 } }))
     const h = setup(refit)

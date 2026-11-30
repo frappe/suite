@@ -52,7 +52,6 @@ def read_stored_secret(settings: Document) -> str | None:
     try:
         return settings.get_password("suite_cloud_secret", raise_exception=False)
     except ValueError:
-        # A malformed encryption key
         return None
     finally:
         frappe.flags.mute_messages = muted

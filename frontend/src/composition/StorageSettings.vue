@@ -1,7 +1,3 @@
-<!--
-  Storage in Settings: what each app holds against its own quota, Drive's and, for someone who
-  has Mail, Mail's, one titled part each. The apps keep separate quotas, so each part shows its own.
--->
 <template>
   <SettingsTabHeader :title="__('Storage')" />
   <SettingsTabContent>

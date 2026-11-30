@@ -1,8 +1,5 @@
 <template>
-  <!-- People's own sidebar, in the shell's sidebar slot on a desktop and in the
-	     bottom nav's sheet on a phone. -->
   <AreaSidebar area="people" :title="__('People')">
-    <!-- The active account leads. With one account there is nothing to pick: it is just named. -->
     <AccountSwitcher
       :accounts="accounts"
       :active-id="store.accountId"
@@ -41,8 +38,6 @@ const accountName = computed(
   () => accounts.value.find((a: { id: string }) => a.id === store.accountId)?._name ?? '',
 )
 
-// Another account has other contacts and address books, so switching leaves an open one for
-// the list it was in.
 const listFor = (name: string) =>
   name.startsWith('people-address-book') ? 'people-address-books' : 'people-contacts'
 const switchAccount = (accountId: string) =>

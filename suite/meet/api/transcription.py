@@ -54,7 +54,6 @@ def _local(value):
 
 
 def _iso(value):
-    # Frappe stores system-local naive datetime; convert through configured zone.
     from datetime import UTC
     from zoneinfo import ZoneInfo
 
@@ -137,8 +136,6 @@ def claim(worker_id: str) -> dict:
     _authenticate()
     if not isinstance(worker_id, str) or not 1 <= len(worker_id) <= 128:
         raise ValueError("Invalid worker identity")
-    # Row locking plus a rechecked state serializes competing workers. Scheduling
-    # across sites belongs to the shared pool's round-robin coordinator.
     candidates = frappe.get_all(
         "Meet Transcription Job",
         filters={"status": "Queued", "retry_at": ["<=", now_datetime()]},
@@ -208,7 +205,6 @@ def complete(
 ) -> dict:
     _authenticate()
     doc = _locked(job)
-    # Idempotent retry of a successful request requires the same lease identity.
     if (
         doc.status in ("Ready", "Partial")
         and doc.lease_worker == worker_id
@@ -224,8 +220,6 @@ def complete(
         for s in manifest["segments"]
         if s["source_id"] not in {r["source_id"] for r in successful}
     }
-    # A worker cannot declare every failed/omitted input to be a complete empty
-    # transcript; only successfully processed empty sources establish silence.
     provided = validate_gaps(_json(gaps, []))
     if not any(segment["text"].strip() for segment in successful) and (
         missing
@@ -261,8 +255,6 @@ def _publish(doc, segments, gaps, partial):
     doc.gaps = json.dumps(gaps)
     doc.ready_at = now_datetime()
     doc.save(ignore_permissions=True)
-    # Source deletion is retried by maintenance after publication transaction
-    # commits, so an external cleanup failure cannot roll back a usable artifact.
     return {
         "status": doc.status,
         "artifact": doc.artifact,
@@ -324,7 +316,6 @@ def _failure(doc, code, transient):
                 result = _publish(doc, segments, gaps, True)
             except Exception:
                 frappe.db.rollback(save_point="partial_transcript_publication")
-                # Publication can mutate the document before failing to save it.
                 doc.update(before_publication)
                 doc.failure_code = "publication_failed"
                 frappe.logger("meet_transcription").error("Partial transcript publication failed")
@@ -384,8 +375,6 @@ def maintenance():
                 reconcile_capture(doc)
             elif doc.status == "Processing" and get_datetime(doc.lease_expires_at) <= now:
                 _failure(doc, "worker_lost", True)
-            # Persist processing recovery independently of notification and
-            # recorder cleanup. Either downstream service may be unavailable.
             frappe.db.commit()
             doc = _locked(name)
             reconcile_purged_artifact(doc)
@@ -416,8 +405,6 @@ def maintenance():
             frappe.db.commit()
         except Exception:
             frappe.db.rollback()
-            # Operational logs deliberately contain neither participant content
-            # nor exception response bodies, which may include source tokens.
             frappe.logger("meet_transcription").warning("Transcription maintenance deferred")
 
 

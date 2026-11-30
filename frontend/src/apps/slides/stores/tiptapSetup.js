@@ -30,7 +30,6 @@ const parseElementStyle = (attribute, value) => {
     return isNaN(val) ? null : Math.round(val * 100)
   }
 
-  // bold is its own mark and 400 is plain text; `bolder` and `lighter` depend on what's around them
   if (attribute == 'fontWeight') {
     return /^\d+$/.test(value) && !['400', '700'].includes(value) ? value : null
   }
@@ -39,8 +38,6 @@ const parseElementStyle = (attribute, value) => {
 }
 
 const renderAttributeHTML = (attribute, value) => {
-  // every attribute renders, carried or not, and a style the span left out parses
-  // back as null. Written out it reads as opacity: 0 and takes the text with it
   if (value == null) return {}
 
   const suffixes = {
@@ -87,7 +84,6 @@ const CustomTextStyle = TextStyle.extend({
   },
 })
 
-// 700 alone is bold: any other weight stays that weight, on the text style
 const CustomBold = Bold.extend({
   parseHTML() {
     return [
@@ -130,15 +126,11 @@ const getFirstMarks = (node) => {
   return marks
 }
 
-// marks need text to sit on, so a cleared cell keeps the placeholder and the marks
-// the panel styles through
 const emptiedCell = (cell, schema) => {
   const marks = getFirstMarks(cell)
   return schema.nodes.paragraph.create(cell.firstChild?.attrs, schema.text(ZWSP, marks))
 }
 
-// emptying a table clears its cells: taking the table node out would leave the
-// element holding an empty paragraph
 const clearSelectedCells = ({ editor }) => {
   const { state, dispatch } = editor.view
   const selection = cellsToClear(state)
@@ -160,14 +152,10 @@ const clearSelectedCells = ({ editor }) => {
 const PastePlainText = Extension.create({
   name: 'pastePlainText',
 
-  // a copied cell block carries text/plain too, so this has to yield to
-  // tableEditing's handlePaste or pasting cells into a table flattens them
   priority: 90,
 
   addProseMirrorPlugins() {
     const pasteWithInheritedStyles = (view, event) => {
-      // list markup forced through plain text comes out unbulleted,
-      // so it falls through to the default rich paste instead
       if (hasListMarkup(event.clipboardData?.getData('text/html'))) return false
 
       const plainText = event.clipboardData?.getData('text/plain')
@@ -175,14 +163,12 @@ const PastePlainText = Extension.create({
 
       const { state, dispatch } = view
       const { selection, schema } = state
-      // select all starts at the doc, not in a line
       const $line = selection.$from.parent.isTextblock
         ? selection.$from
         : TextSelection.findFrom(selection.$from, 1, true).$from
       const marks =
         state.storedMarks ||
         (selection.empty ? $line.marks() : $line.marksAcross(selection.$to) || $line.marks())
-      // inside a list a pasted line is a new item, not a second paragraph in this one
       const inList = isInList($line)
       const line = $line.parent
       const item = $line.node(-1)
@@ -198,16 +184,12 @@ const PastePlainText = Extension.create({
       tr.doc.nodesBetween(tr.mapping.map(selection.from, -1), tr.selection.to, (node, pos) => {
         if (node.isTextblock && !node.content.size) emptyLines.push(pos)
       })
-      // same placeholder Enter leaves on a new line
       emptyLines.reverse().forEach((pos) => tr.insert(pos + 1, schema.text(ZWSP, marks)))
 
       dispatch(tr)
       return true
     }
 
-    // only table elements hold tables, and a text element left holding nothing but a
-    // table reads as empty and gets deleted on blur. The cells hold the user's own
-    // text though, so they come out as the lines they are rather than going with it
     const unwrapTables = (slice, view) => {
       if (hasTableNode(view.state.doc)) return slice
 
@@ -255,8 +237,6 @@ const getItemAttributes = (node) => {
   if (textNode?.marks) {
     for (const mark of textNode.marks) {
       if (mark.type.name == 'textStyle') {
-        // a copy: attrs belong to the live doc, and rewriting 28px to 28 there
-        // leaves it unequal to its own parsed HTML
         const styleAttrs = { ...mark.attrs, fontSize: parseInt(mark.attrs.fontSize) }
         Object.assign(attrs, styleAttrs)
         return attrs
@@ -300,8 +280,6 @@ const CustomListItem = ListItem.extend({
     }
   },
 
-  // needed to ensure that <li> tag renders the span styles (e.g. font size, color etc.)
-  // they need to be present at <li> level so that CSS ::before element can work for bullet styling
   renderHTML({ node, HTMLAttributes, ...rest }) {
     const liAttrs = { ...HTMLAttributes }
 
@@ -310,7 +288,6 @@ const CustomListItem = ListItem.extend({
     return ['li', liAttrs, 0]
   },
 
-  // ProseMirror keeps an item's <li> while its text changes, so the style is rewritten here
   addNodeView() {
     return ({ node }) => {
       const dom = document.createElement('li')
@@ -330,7 +307,6 @@ const CustomListItem = ListItem.extend({
 export const ZWSP = '\u200B'
 
 const isInList = ($pos) => {
-  // intentional since <li> is not direct parent of text node
   for (let d = $pos.depth; d > 0; d--) {
     const node = $pos.node(d)
     if (node.type.name === 'listItem') return true
@@ -349,7 +325,6 @@ const isListItemEmpty = (pos) => {
         })
       })
 
-      // li is empty if no text or only ZWSP characters
       return text.replace(/\u200B/g, '').trim() === ''
     }
   }
@@ -362,8 +337,6 @@ const handleListItemEnterKey = (editor, pos, marks) => {
   const { from } = state.selection
   const endPos = pos.end()
 
-  // if enter is pressed on an empty list item
-  // lift the item out of the list instead of splitting
   if (isListItemEmpty(pos)) {
     liftListItem(state.schema.nodes.listItem)(state, view.dispatch)
     return true
@@ -374,16 +347,10 @@ const handleListItemEnterKey = (editor, pos, marks) => {
     return true
   }
 
-  // before splitting to next list item, insert ZWSP at end of current item
-  // move cursor to end of current item and then split
-  // so new list already has placeholder
-
   let tr = state.tr.replaceWith(endPos, endPos, state.schema.text(ZWSP, marks))
   tr = tr.setSelection(TextSelection.create(tr.doc, endPos))
   view.dispatch(tr)
 
-  // intentional since if we split and then add placeholder
-  // ProseMirror will not automatically re-trigger renderHTML for CustomListItem - line 122
   editor.commands.splitListItem('listItem')
 
   return true
@@ -391,8 +358,6 @@ const handleListItemEnterKey = (editor, pos, marks) => {
 
 const addEmptyLineBefore = (state, view, pos, marks) => {
   let tr = view.state.tr
-  // the split moved the text down, so this lands in the blank line it left behind.
-  // a ZWSP placeholder keeps <br class="ProseMirror-trailingBreak"> out of it
   tr.insert(pos.start(), state.schema.text(ZWSP, marks))
   tr = tr.setStoredMarks(marks)
   view.dispatch(tr)
@@ -421,7 +386,6 @@ const handleEnterKey = (editor) => {
 
   const didSplit = editor.commands.splitBlock()
 
-  // splitting to new line failed so don't change anything
   if (!didSplit) return false
 
   const { isCursorAtStart, isCursorAtEnd } = getCursorPositionFlags($pos)
@@ -434,7 +398,6 @@ const handleEnterKey = (editor) => {
     tr.insertText(ZWSP)
   }
 
-  // re-apply marks to new span (created after split)
   tr = tr.setStoredMarks(marks)
 
   view.dispatch(tr)
@@ -481,7 +444,6 @@ const addPlaceholderAndRetainMarks = (event, view, start, end) => {
 
   const state = view.state
   const marks = getMarksForPlaceholder(state)
-  // a doc-wide replace rebuilds the paragraph bare, dropping alignment and line height
   const blockAttrs = state.doc.resolve(start).depth ? null : getFirstTextblockAttrs(state.doc)
 
   let tr = state.tr
@@ -547,10 +509,8 @@ const joinIntoPrevList = (event, view, $from) => {
   const posBeforeBlock = $from.before($from.depth)
   const posAfterBlock = $from.after($from.depth)
 
-  // delete the entire empty paragraph
   let tr = state.tr.delete(posBeforeBlock, posAfterBlock)
 
-  // place cursor at the end of the last list item
   const resolvedPos = tr.doc.resolve(posBeforeBlock - 1)
   tr = tr.setSelection(TextSelection.near(resolvedPos, -1))
 
@@ -577,7 +537,6 @@ const createListItemWithMarks = (event, view, listType) => {
 
   const tr = view.state.tr.replaceWith(start - 1, end, listNode)
 
-  // end of the placeholder; off by one and near() walks forward out of the cell
   const resolvedPos = tr.doc.resolve(start + listNode.nodeSize - 4)
   tr.setSelection(TextSelection.near(resolvedPos))
 
@@ -593,12 +552,10 @@ const handleSpaceKey = (event, view) => {
 
   const text = getTextForSelection($from)
 
-  // Bullet list: "- " or ZWSP + "- "
   if (text === '-' || text === `${ZWSP}-`) {
     return createListItemWithMarks(event, view, 'unordered')
   }
 
-  // Ordered list: "1. " or ZWSP + "1."
   if (/^1\.$/.test(text) || new RegExp(`^${ZWSP}1\\.$`).test(text)) {
     return createListItemWithMarks(event, view, 'ordered')
   }
@@ -612,12 +569,10 @@ const handleBackspaceInListItem = (event, view, $from) => {
   const lastCharOnLine = text.length === 1 && text !== ZWSP
   const isEntireParagraphSelected = start !== end && from === start && to === end
 
-  // last real character or full selection - replace with ZWSP placeholder
   if (lastCharOnLine || isEntireParagraphSelected) {
     return addPlaceholderAndRetainMarks(event, view, start, end)
   }
 
-  // only ZWSP - lift list item into paragraph and retain ZWSP
   if (text === ZWSP) {
     event.preventDefault()
     liftListItem(view.state.schema.nodes.listItem)(view.state, view.dispatch)
@@ -635,7 +590,6 @@ const handleKeyDown = (view, event) => {
   const { selection, doc } = view.state
   const $from = selection.$from
 
-  // the table keymap empties cells instead of swapping the table for a placeholder
   const spansWholeDoc = selection.from === 0 && selection.to === doc.content.size
   if (selection instanceof CellSelection || (hasTableNode(doc) && spansWholeDoc)) return false
 
@@ -646,24 +600,17 @@ const handleKeyDown = (view, event) => {
 
   const { from, to, start, end } = getSelectionRange(selection)
 
-  // an empty paragraph has start === end, so the equality alone reads as a full
-  // selection and swaps a placeholder in instead of joining backward
   const lastCharOnLine = text.length === 1 && text !== ZWSP
   const isEntireParagraphSelected = start !== end && from === start && to === end
   const isFullDocSelected = from === 0 && to === view.state.doc.content.size
 
   if (lastCharOnLine || isEntireParagraphSelected || isFullDocSelected) {
-    // if the last non-ZWSP character is being deleted, replace with ZWSP + re-apply marks
-    // so <br class="ProseMirror-trailingBreak"> is not added
     return addPlaceholderAndRetainMarks(event, view, start, end)
   }
 
   const prevNode = getPrevNode($from, view)
 
   if (text === ZWSP && prevNode && prevNode.isTextblock) {
-    // if only ZWSP is present, default behavior will lead to
-    // deleting it and adding <br class="ProseMirror-trailingBreak">
-    // so manually delete ZWSP and join with previous line which is expected behavior without the placeholder
     return removePlaceholderAndJoinBackward(event, view, start, end)
   }
 
@@ -672,12 +619,10 @@ const handleKeyDown = (view, event) => {
     prevNode &&
     (prevNode.type.name === 'bulletList' || prevNode.type.name === 'orderedList')
   ) {
-    // paragraph is after a list - delete the empty paragraph and move cursor to last list item
     return joinIntoPrevList(event, view, $from)
   }
 
   if (text === ZWSP) {
-    // if only ZWSP is present but no previous textblock, do nothing
     event.preventDefault()
     return true
   }
@@ -722,7 +667,6 @@ const getNearestTextMarks = ($from) => {
   let end = $from.doc.content.size
 
   for (let depth = $from.depth; depth > 0; depth--) {
-    // a table cell is isolating, and its own styling context
     if ($from.node(depth).type.spec.isolating) {
       start = $from.start(depth)
       end = $from.end(depth)
@@ -742,8 +686,6 @@ const getNearestTextMarks = ($from) => {
   return before || after || []
 }
 
-// a blank line holds no marks of its own, so the properties panel reads null and
-// the next keystroke lands unstyled - carry the nearest text's styles over
 const inheritMarksOnBlankLine = (state) => {
   const { selection, storedMarks } = state
   if (storedMarks || !selection.empty || selection.$from.parent.content.size) return null
@@ -759,10 +701,6 @@ const styleForMarks = (marks) =>
     .filter(Boolean)
     .join('; ')
 
-// an empty line renders as a bare <br>, so it takes the app's font size and color
-// instead of the text's and the caret shows up tiny, or invisible on a dark slide.
-// this has to paint exactly what patchEmptyParagraphs writes on save, or the line
-// changes height the moment the element is deselected
 const blankLineDecorations = (state) => {
   const decorations = []
   let prevStyle = null
@@ -786,11 +724,7 @@ const blankLineDecorations = (state) => {
 const styledEmptyLinePlugin = new Plugin({
   key: new PluginKey('styledEmptyLinePlugin'),
   props: {
-    // before adding an unstyled empty line on clearing content
-    // add a ZWSP with stored marks to retain styles
     handleKeyDown,
-    // before typing new text to styled empty line
-    // remove the placeholder ZWSP
     handleTextInput,
     decorations: blankLineDecorations,
   },
@@ -808,8 +742,6 @@ const StyledEmptyLine = Extension.create({
 
   addKeyboardShortcuts() {
     return {
-      // insert ZWSP char so ProseMirror does not add <br class="ProseMirror-trailingBreak">
-      // instead adds an empty styled span - so line height, font size etc. are consistent
       Enter: ({ editor }) => handleEnterKey(editor),
     }
   },
@@ -821,8 +753,6 @@ const StyledEmptyLine = Extension.create({
 
 const INDENT = '\t'
 
-// nodesBetween reaches a block the selection only touches the edge of, which is
-// one the user never selected any of
 const getSelectedTextblocks = (state) => {
   const { from, to, empty } = state.selection
   const blocks = []
@@ -837,7 +767,6 @@ const getSelectedTextblocks = (state) => {
   return blocks
 }
 
-// the indent goes after a blank line's placeholder, which holds its styles
 const readLineStart = (node, pos) => {
   const heldByPlaceholder = node.textContent.startsWith(ZWSP)
 
@@ -849,7 +778,6 @@ const readLineStart = (node, pos) => {
 
 const addIndent = ({ editor }) => {
   const { state, dispatch } = editor.view
-  // a list item nests instead, and the one that cannot nest keeps its place
   if (isInList(state.selection.$from)) return true
 
   const { tr, selection, schema } = state
@@ -886,11 +814,9 @@ const removeIndent = ({ editor }) => {
 
   if (outdented) dispatch(tr)
 
-  // swallow the key even when there was nothing to outdent, else focus leaves the element
   return true
 }
 
-// runs last of the tab bindings, so tables and lists keep theirs
 const LineIndent = Extension.create({
   name: 'lineIndent',
   priority: 50,
@@ -914,8 +840,6 @@ const updateParagraphHTML = (doc, p, prevSpanStyles) => {
 }
 
 export const patchEmptyParagraphs = (htmlString) => {
-  // to patch <br class="ProseMirror-trailingBreak"> -> ZWSP
-  // before StyledEmptyLine plugin was added
   let didUpdate = false
 
   const doc = getDocFromHTML(htmlString)
@@ -924,7 +848,6 @@ export const patchEmptyParagraphs = (htmlString) => {
   let prevSpanStyles = null
 
   allParagraphs.forEach((p) => {
-    // each table cell is its own styling context, styles must not carry across cells
     if (p.closest('td, th')) return
 
     const isEmpty = p.textContent.trim() === ''
@@ -1003,8 +926,6 @@ const LineHeight = Extension.create({
   },
 })
 
-// any CSS color, not the palette names frappe-ui's cell extensions gate on, so a theme
-// token can be stored through the same attribute later
 const cellAttributes = {
   backgroundColor: {
     default: null,
@@ -1019,8 +940,6 @@ const withCellAttributes = (extension) =>
     addAttributes() {
       return { ...this.parent?.(), ...cellAttributes }
     },
-    // the static render lays a cell out by the browser's table rules, which
-    // collapse whitespace the editor would otherwise keep
     parseHTML() {
       return (this.parent?.() || []).map((rule) => ({ ...rule, preserveWhitespace: false }))
     },
@@ -1034,9 +953,6 @@ const getCellAlign = (doc) => {
   return align
 }
 
-// prosemirror builds a new cell bare: no width of its own, which would leave the table
-// unable to state how wide it is, no text for the panel's marks to sit on, and no
-// alignment, which a header cell then reads as the browser's centred default
 export const seedNewCells = ({ tr }) => {
   const cells = getCells(tr.doc)
   const width = cells[0]?.node.attrs.colwidth?.[0]
@@ -1069,8 +985,6 @@ const hasBareCell = (doc) => {
   return bare
 }
 
-// a paste grows the table with bare cells, and one width-less column stops the table
-// stating how wide it is, which is what the element frame follows
 const ColumnWidths = Extension.create({
   name: 'columnWidths',
 
@@ -1084,8 +998,6 @@ const ColumnWidths = Extension.create({
             return null
           }
 
-          // a table that stated no widths lays itself out inside its frame, and a
-          // drag on one of its columns must not hand that width to all the others
           if (hasBareCell(oldState.doc)) return null
 
           const { tr } = state
@@ -1120,8 +1032,6 @@ const ColumnWidths = Extension.create({
   },
 })
 
-// Tab selects the content of the cell it lands in, and an untouched cell holds only
-// the placeholder: a selection one zero-width character wide shows nothing at all
 const EmptyCellCaret = Extension.create({
   name: 'emptyCellCaret',
 
@@ -1132,7 +1042,6 @@ const EmptyCellCaret = Extension.create({
           const { selection, doc } = state
           if (selection.empty || !(selection instanceof TextSelection)) return null
           if (!cellAround(selection.$from)) return null
-          // a range the user drew across lines is theirs, however little text it holds
           if (!selection.$from.sameParent(selection.$to)) return null
           if (doc.textBetween(selection.from, selection.to) !== ZWSP) return null
 
@@ -1146,28 +1055,21 @@ const EmptyCellCaret = Extension.create({
 const ScaledColumnResizing = Extension.create({
   name: 'scaledColumnResizing',
 
-  // resize drags have to be seen before tableEditing turns them into cell
-  // selections. Array position decides that today only by way of tiptap
-  // reversing the list, which a reorder would silently undo
   priority: 200,
 
   addProseMirrorPlugins() {
-    // mirrors what tiptap's own resizable wiring passes, so a column with no
-    // width of its own can shrink as far in the editor as it does once saved
     return [scaleAwareColumnResizing({ cellMinWidth: 25, defaultCellMinWidth: 25 })]
   },
 })
 
 export const extensions = [
   StarterKit.configure({
-    // the app's command history owns undo now
     undoRedo: false,
     paragraph: false,
     bulletList: false,
     orderedList: false,
     listItem: false,
     trailingNode: false,
-    // a text box holds paragraphs and lists only
     heading: false,
     blockquote: false,
     codeBlock: false,
@@ -1195,10 +1097,7 @@ export const extensions = [
   LineIndent,
   LineHeight,
   Selection.configure({ className: 'persisted-selection' }),
-  // resizing is app-level: prosemirror's column resizing math ignores canvas scale
   Table.extend({
-    // stock deletes the table once every cell is selected, leaving the element
-    // holding an empty paragraph
     addKeyboardShortcuts() {
       return {
         ...this.parent?.(),
@@ -1206,8 +1105,6 @@ export const extensions = [
         'Mod-Backspace': clearSelectedCells,
         Delete: clearSelectedCells,
         'Mod-Delete': clearSelectedCells,
-        // stock adds the row bare, so a row tabbed into existence has none of
-        // what the panel and the context menu seed theirs with
         Tab: () => {
           if (this.editor.commands.goToNextCell()) return true
           if (!this.editor.can().addRowAfter()) return false
@@ -1246,8 +1143,6 @@ function withoutFontWeight(json) {
   return cleaned
 }
 
-// an element saved as a document was saved before the text style read a weight,
-// and the old view drew it without one
 export function oldBodyHTML(json) {
   return generateHTML(withoutFontWeight(json), extensions)
 }

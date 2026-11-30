@@ -57,7 +57,6 @@ describe('a style the mark does not carry', () => {
 })
 
 describe('styles on a blank line', () => {
-  // typing there also has to clear the placeholder the blank line holds
   it('keeps the styles of the line above on the text typed there', () => {
     const editor = mountEditor(`${styled('one')}<p></p>`)
 
@@ -77,8 +76,6 @@ describe('styles on a blank line', () => {
     expect(editor.getAttributes('textStyle').fontSize).toBe('24px')
   })
 
-  // the caret takes its size and color from the line it sits on, so an unstyled
-  // blank line hides it against a slide whose text is light
   it('renders the blank line with those styles so the caret stays visible', () => {
     const editor = mountEditor(`${styled('one')}<p></p>`)
 
@@ -96,8 +93,6 @@ describe('styles on a blank line', () => {
     expect(patchEmptyParagraphs(editor.getHTML()).wasUpdated).toBe(false)
   })
 
-  // a style the span left out parses back as null, and the blank line paints
-  // whatever the mark above it renders
   it('leaves the line visible when the mark above carries no opacity', () => {
     const editor = mountEditor('<p><span style="font-size: 24px">one</span></p><p></p>')
 

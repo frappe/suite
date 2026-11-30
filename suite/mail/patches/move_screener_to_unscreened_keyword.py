@@ -22,11 +22,8 @@ from suite.mail.jmap import (
 )
 from suite.mail.utils import log_mail_error
 
-# How many of a folder's messages are moved per round. Each round asks the server again from the top,
-# since the ones before it have left the folder.
 BATCH_SIZE = 500
 
-# Seconds to wait before each retry of the accounts that could not be moved.
 RETRY_DELAYS = (30, 120, 300)
 
 
@@ -93,10 +90,6 @@ def move_screener(account: str) -> None:
     if not user or not frappe.get_cached_value("User", user, "enabled"):
         return
 
-    # Every screening account gets the new gate, folder or not: one whose Screener had gone, or had
-    # never been made, still carries the old gate, whose `fileinto :create` would make it again for
-    # the next new sender. The rebuild comes first, so a folder that does exist stops filling up
-    # before it is emptied.
     if is_screening_enabled(account):
         build_automation_sieve(account, raise_exception=True)
 
@@ -114,14 +107,10 @@ def move_screener(account: str) -> None:
         ids = list(h.result.ids)
         if not ids:
             break
-        # The keyword before the move, so the mail is never in the Inbox looking decided.
         set_unscreened_status(account, ids, True)
         move_messages_to_mailbox(account, ids, inbox_id)
         moved += ids
 
-    # Once more at the end: a list read while a round was moving can cache a message as it was the
-    # moment before — still in the Screener — after that round cleared it. A copy that says Screener
-    # outlives the folder, and nothing on a site without push notifications corrects it.
     _remove_cached_messages(account, moved)
     delete_mailboxes(account, [screener_id], remove_emails=False)
     invalidate_jmap_mailboxes_cache(account)

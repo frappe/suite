@@ -50,7 +50,6 @@ function list(...items: XmlElement[]) {
   return yElement('bulletList', ...items.map((item) => yElement('listItem', item)))
 }
 
-// The words of the first paragraph gone from what the editor is shown, while the state stays as is
 function withoutFirstWords(open: Open, doc: Doc) {
   const copy = new Doc()
   applyUpdate(copy, encodeStateAsUpdate(doc))
@@ -60,7 +59,6 @@ function withoutFirstWords(open: Open, doc: Doc) {
   return open(copy)
 }
 
-// The state with a block the editor can't build added, which freezes the editor as it opens
 function withUnbuildable(open: Open, doc: Doc) {
   const copy = new Doc()
   applyUpdate(copy, encodeStateAsUpdate(doc))

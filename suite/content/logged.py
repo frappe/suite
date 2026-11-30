@@ -34,7 +34,6 @@ from suite.content.checkpoints import replace_start
 from suite.content.editors import editors, for_type, spec_of, wrapped
 from suite.content.snapshot import Snapshot, read
 
-# The update format of every state the layer keeps
 CODEC = "yjs1"
 
 HTML_FORMAT = "html"
@@ -90,9 +89,6 @@ def convert_soon(app: str, node: str) -> None:
     if spec_of(app).conversion is None or not convert.may_convert(app):
         return
 
-    # The collab queue, with the other jobs that run a Node child: not the scheduled run's long queue, where
-    # it could wait minutes behind that run. Only a hint: the scheduled run converts it anyway, so a queue
-    # that refuses it never fails the import
     try:
         scheduling.enqueue(
             jobs.CONVERT_ONE,
@@ -133,7 +129,6 @@ def html(app: str, node: str) -> str | None:
 
     readable_copy = copies.readable_copy(app, doc.id)
     if readable_copy is None and copies.is_owed(app, doc.id):
-        # A write on the server left the copy behind, and no reader should wait a sweep for it
         readable_copy = copies.owed_html(app, doc.id)
         jobs.request_owed_copy(app, doc.id)
 
@@ -215,7 +210,6 @@ def remap(app: str, node: str, mapping: dict[str, str]) -> bool:
 
 def purge(app: str, node: str) -> None:
     """Mark `node`'s log purged in Drive's transaction, for a job to delete its rows once that commits."""
-    # A refused conversion leaves a record and no log, so the record goes by node
     conversion = Table(tables.table(app, "conversion"))
     frappe.qb.from_(conversion).delete().where(conversion.node == node).run()
     doc_id = log.mark_purged(app, node)
@@ -276,7 +270,6 @@ def live_checkpoint(app: str, node: str) -> tuple[Snapshot, bytes] | None:
     if not rows:
         return log_read, log_read.checkpoint or pycrdt.Doc().get_update()
 
-    # pycrdt cannot be interrupted, so a web worker only takes on what a compaction job would
     total_bytes = len(log_read.checkpoint or b"") + sum(len(row) for row in rows)
     too_big = total_bytes > capacity.STATE_MAX
     too_many_rows = len(rows) > scheduling.TAIL_ROWS
@@ -303,7 +296,6 @@ def remap_log(app: str, node: str, rewrite: Callable[[str], str]) -> None:
 
     part_map = spec_of(app).part_map
     state = log_read.checkpoint
-    # `copy` starts every copied log from a body
     assert state is not None
 
     remapped = updates.rewrite_values(state, rewrite)
@@ -433,7 +425,6 @@ class ContentCallbacks:
 
     def on_purge(self, docname: str) -> None:
         """Mark the document's log purged, then purge the app's row."""
-        # No waiting app-row lock: delete_doc takes it NOWAIT, so a purge stays refusable
         node = self.node_of(docname)
         if node:
             purge(self.app(), node)

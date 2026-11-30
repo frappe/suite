@@ -1,4 +1,3 @@
-/** Ordinary writes run in call order; challenge resolution releases the queue. */
 import { TransportError, type MutationRef, type Transport } from '@/platform/transport'
 
 import { recordMutationFailure } from './errors'
@@ -54,7 +53,6 @@ export class Writes {
         if (partition !== this.reads.access(policy, input, options.context))
           throw new DOMException('Aborted', 'AbortError')
         optimisticReads.commit()
-        // Before `changed` drops the changed rows from the pages, so the failed ones keep their place.
         if (effects.failed) rollback(effects.failed(input, output))
         this.reads.commit(output, reference.entity, partition)
         const invalidates =
@@ -90,7 +88,6 @@ export class Writes {
         cause instanceof TransportError ? this.challenges.get(cause.type) : undefined
       if (challenge) {
         try {
-          // Unlock can itself be a queued mutation. Each explicit retry rejoins in call order.
           const output = await canceled(
             challenge(cause instanceof Error ? cause : new Error(String(cause)), () =>
               this.enqueue(attempt),
@@ -103,7 +100,6 @@ export class Writes {
           }
         } catch (error) {
           if (isAbort(error)) throw error
-          // A declined challenge keeps the original refusal.
         }
       }
       options.signal?.throwIfAborted()
@@ -133,7 +129,6 @@ export class Writes {
     }
   }
 
-  /** Resolves once every write called so far has settled, and any called while it waits. */
   async settled(): Promise<void> {
     let tail: Promise<unknown>
     do {

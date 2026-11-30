@@ -9,8 +9,6 @@ from suite import drive
 from suite.composition.http import BadRequest
 from suite.writer.drive import DOCTYPE
 
-# What the editor shows inline: pictures and videos. SVG is a picture that can
-# carry script, so it is neither accepted nor shown.
 MEDIA_TYPES = ("image/", "video/")
 SCRIPTABLE_TYPES = ("image/svg+xml",)
 
@@ -36,8 +34,6 @@ def add(file_id: str):
     upload = frappe.request.files.get("file")
     if not upload or not upload.filename:
         frappe.throw(_("Choose a file to upload"), frappe.ValidationError)
-    # The browser declares one type, Drive may take another from the name, and
-    # the stored type comes from the bytes when they can be recognised.
     named = mimetypes.guess_type(upload.filename)[0]
     sniffed = sniff_mime(upload.stream)
     recognised = sniffed != "application/octet-stream"

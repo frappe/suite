@@ -5,16 +5,6 @@ import type { ScreenedAddress } from '@/apps/mail/types'
 import { matchesScreenedValue } from '@/apps/mail/utils'
 import type { AccountScope } from '@/apps/mail/utils/accountScope'
 
-/**
- * Whose remote images an account holds back, as the reader and the printout both draw mail.
- * Trusted senders, you or anyone you've accepted, load images normally. For everyone else, the
- * account's "Block Remote Images" setting withholds remote images (read-tracking pixels) until you
- * opt in.
- *
- * The screening rules in effect are the admin-managed global rules overlaid with the account's
- * own, the account's rule winning when both screen the same address or domain — mirroring the
- * backend's `get_effective_screened_email_addresses`, which the automation sieve is built from.
- */
 export const useRemoteImageRule = (scope: AccountScope) => {
   const { globalScreenedAddresses } = userStore()
   const effectiveScreenedAddresses = computed(() => {

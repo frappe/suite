@@ -9,7 +9,6 @@ import { userStore } from '@/apps/mail/stores/user'
 import type { Thread } from '@/apps/mail/types'
 import { translationPlugin } from '@/platform/translation'
 
-// The real user store, over queries that load when the test says so.
 const queries = vi.hoisted(() => new Map<unknown, { data: unknown }>())
 vi.mock('@/api', async () => {
   const { reactive } = await import('vue')
@@ -101,7 +100,6 @@ const folders = [
   { id: 'drafts-id', role: 'drafts' },
 ]
 
-// A row of one account's folder, as MailboxView renders it: no `outgoing` prop.
 const mountRow = async (mailbox: string, { foldersLoaded = true } = {}) => {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -136,8 +134,6 @@ describe('a row in Sent or Drafts names who the mail is going to', () => {
     expect(label()).toBe('Select mail to Fox Mulder')
   })
 
-  // Opening Sent straight from a reload: the rows can be on screen before the folder list has said
-  // which folder is Sent.
   it('when the folder list loads after the row', async () => {
     const label = await mountRow('sent-id', { foldersLoaded: false })
     expect(label()).toBe('Select mail from Me')

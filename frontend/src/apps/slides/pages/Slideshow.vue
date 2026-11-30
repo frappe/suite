@@ -126,7 +126,6 @@ const getElementKey = (element) => getTransitionKey(element)
 const cursorHidden = ref(true)
 
 const slideStyles = computed(() => {
-  // scale slide to fit screen width while maintaining 16:9 aspect ratio
   const widthScale = windowWidth.value / 960
 
   const baseStyles = {
@@ -156,7 +155,6 @@ const slideStyles = computed(() => {
 const getElementTransitionStyles = (element) => {
   const styles = transitionStyles.value
 
-  // limit transition property in element container to dimensions and position only
   const transitionProperty = styles.transitionProperty == 'all' ? 'left, top, width, height' : ''
 
   return {
@@ -279,7 +277,6 @@ const handleFullScreenChange = () => {
   }
 }
 
-// the lock is dropped when the tab is hidden
 const handleVisibilityChange = () => {
   if (document.visibilityState === 'visible' && inSlideShowMode.value) requestWakeLock()
 }
@@ -294,12 +291,9 @@ const slideContainerStyles = computed(() => {
 let active = false
 
 const initFullscreenMode = async () => {
-  // fullscreen is requested on the click that starts the slideshow, so the
-  // change event fires before this component is around to hear it
   const inFullscreen = Boolean(document.fullscreenElement) || (await requestFullscreen())
   if (!active) return exitFullscreen()
   if (!inFullscreen) {
-    // a load or a reload has no click to grant fullscreen, so the show fills the window
     inSlideShowMode.value = true
     requestWakeLock()
     return
@@ -310,8 +304,6 @@ const initFullscreenMode = async () => {
 
 const takeFocus = () => root.value?.focus({ preventScroll: true })
 
-// a menu that started the show keeps focus until it closes, then hands it to its
-// trigger, which is inert under the show, so focus falls to the page
 const takeFocusBack = (event) => {
   if (!event.relatedTarget)
     setTimeout(() => document.activeElement === document.body && takeFocus())
@@ -322,7 +314,6 @@ const updateWindowSize = () => {
   windowHeight.value = window.innerHeight
 }
 
-// the title goes through the platform's page meta
 usePageTitle(pageTitle)
 usePageMeta(() => ({ icon: appPageMeta(pageTitle(), 'Slides').icon }))
 useBrowserZoomGuard()
@@ -331,7 +322,6 @@ onMounted(() => {
   active = true
   document.body.classList.add('slides-presenting')
   resetFocus()
-  // keys go to the show, not to whatever started it underneath
   takeFocus()
   document.addEventListener('focusout', takeFocusBack)
   initFullscreenMode()
@@ -340,7 +330,6 @@ onMounted(() => {
   document.addEventListener('mousemove', resetCursorVisibility)
   window.addEventListener('resize', updateWindowSize)
 
-  // Initial prefetch of next slide
   setTimeout(() => {
     prefetchNextSlide()
   }, 500)
@@ -358,7 +347,6 @@ onUnmounted(() => {
   releaseWakeLock()
   releaseVideoWarmers()
 
-  // leaving by any route other than endSlideShow would strand the editor in fullscreen
   resetSlideShowState()
   exitFullscreen()
 })
@@ -367,7 +355,6 @@ watch(
   () => props.activeSlideId,
   (index) => {
     setSlideIndex(index)
-    // Prefetch next slide when current slide changes
     setTimeout(() => {
       prefetchNextSlide()
     }, 200)
@@ -375,8 +362,6 @@ watch(
   { immediate: true },
 )
 
-// any change of slide, by hand, by the timer, or by the load, restarts the wait
-// the slide the show opens on, or loads into, waits only its delay
 watch([shownSlide, inSlideShowMode], ([, presenting], [previous, wasPresenting]) => {
   if (presenting) scheduleAdvance(wasPresenting && Boolean(previous))
   else cancelAdvance()
@@ -424,7 +409,6 @@ useKeyboardShortcut([
     combo: 'Escape',
     description: 'End slideshow',
     group: 'Slideshow',
-    // in fullscreen, Esc leaves it and the change ends the show
     handler: () => {
       if (!document.fullscreenElement) {
         endSlideShow()
@@ -445,7 +429,6 @@ body.slides-presenting [data-sonner-toaster] {
   display: none;
 }
 
-/* has to beat the cursor elements set on themselves */
 .slideshow-hide-cursor,
 .slideshow-hide-cursor * {
   cursor: none !important;
@@ -458,7 +441,6 @@ body.slides-presenting [data-sonner-toaster] {
   transition-timing-function: ease-in-out;
 }
 
-/* the marker inherits the rest from its item, only its fade is its own */
 .forward-transition .textElement li > p:first-child::before {
   transition-property: opacity;
   transition-duration: var(--transition-duration);

@@ -11,16 +11,12 @@ const LINK =
 	"https://example.com/a/very/long/path/that/has/no/place/to/break/" +
 	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
-// Widths that put the wrap point in a different word each time. The editor
-// column is capped at 48rem, so a viewport sweep leaves it unchanged on a wide
-// screen. The width goes on the editor element instead.
 const WIDTHS = [320, 400, 480, 560, 640];
 
 function computed(locator: Locator, property: string) {
 	return locator.evaluate((node, prop) => getComputedStyle(node).getPropertyValue(prop), property);
 }
 
-// A word the browser drew on two lines has one client rect per line.
 function splitWords(paragraph: Locator): Promise<string[]> {
 	return paragraph.evaluate((node) => {
 		const split: string[] = [];
@@ -53,10 +49,6 @@ async function typeParagraphs(page: Page, editor: Locator): Promise<void> {
 	await page.keyboard.type(LINK);
 }
 
-// frappe-ui's editor stylesheet sets `word-break: break-word` on .ProseMirror.
-// That keyword is deprecated, it means `overflow-wrap: anywhere`, and it lets
-// an engine cut a word at the end of a line although the whole word fits on
-// the next one. The writer pins the standard pair instead.
 test("the editor keeps a word whole and still wraps a long link", async ({ owner, run }) => {
 	const { page } = owner;
 	const file = await createWriterDocument(page.request, uniqueWriterTitle(run.run_id, "wrapping"));
@@ -73,8 +65,6 @@ test("the editor keeps a word whole and still wraps a long link", async ({ owner
 	for (const width of WIDTHS) {
 		await setEditorWidth(editor, width);
 		await expect.poll(() => splitWords(paragraph)).toEqual([]);
-		// The link has no place to break, so it may be cut — but it must stay
-		// inside the page rather than push the column wider.
 		await expect.poll(() => link.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
 	}
 });

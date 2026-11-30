@@ -114,7 +114,6 @@ function openViewer(state: Uint8Array, more: AnyExtension[] = []) {
   }
 }
 
-// A normalizer that follows each of the person's own edits once with `fixUp`
 function followUp(fixUp: (tr: Transaction, far: number) => void) {
   return Extension.create({
     name: 'followUp',

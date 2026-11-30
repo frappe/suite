@@ -6,7 +6,6 @@ import { writerSchema } from '@/apps/writer/schema'
 
 const schema = getSchema(writerSchema())
 
-/** An old Writer document as its row stores it. */
 export interface LegacyBody {
   content: string | null
   html: string | null
@@ -26,7 +25,6 @@ export function isContent(type: AbstractType<unknown>) {
   )
 }
 
-// Drive's table of contents, drawn from the headings, stores only the hint it showed
 const OLD_TOC = 'tocNode'
 
 export function isHintOnlyToc(part: AbstractType<unknown>) {
@@ -40,7 +38,6 @@ export function isHintOnlyToc(part: AbstractType<unknown>) {
   )
 }
 
-// Blocks that hold no words when empty, and the line break, which never does
 const WORDLESS = new Set(['paragraph', 'heading', 'hardBreak'])
 
 function isWordOrPart(type: AbstractType<unknown>) {
@@ -52,7 +49,6 @@ function isWordOrPart(type: AbstractType<unknown>) {
     return false
   }
 
-  // An atom or media holds its data whatever stray children it has
   return (
     type instanceof XmlElement &&
     (isAtomName(type.nodeName) ||
@@ -61,12 +57,10 @@ function isWordOrPart(type: AbstractType<unknown>) {
   )
 }
 
-// No words, embeds or parts; what empty blocks store, like a heading's level, isn't counted
 function holdsNothing(body: XmlFragment) {
   return !!body.createTreeWalker(isWordOrPart).next().done
 }
 
-// A line break the HTML parser had nowhere to put loses no words, so breaks aren't counted
 export function isAtomName(name: string) {
   const type = schema.nodes[name]
   return !!type && type.isLeaf && !type.isText && name !== 'hardBreak'
@@ -88,17 +82,14 @@ function decoded(content: string) {
 
 export const MEDIA = new Set(['resizableMedia', 'image', 'video'])
 
-/** What an old document's Yjs store holds: a body, a body holding nothing, no bytes, or bytes Yjs can't read. */
 export type LegacyRead =
   | { case: 'yjs'; old: Doc }
   | { case: 'empty-yjs'; old: Doc; html: string }
   | { case: 'no-yjs'; html: string }
   | { case: 'unreadable-yjs'; html: string }
 
-/** Which of an old document's stores holds its body. */
 export function readLegacy(legacy: LegacyBody): LegacyRead {
   const html = legacy.html ?? ''
-  // A body saved without collaboration, or with no Yjs bytes stored, has only its HTML
   if (legacy.collab === 0 || !legacy.content) {
     return { case: 'no-yjs', html }
   }

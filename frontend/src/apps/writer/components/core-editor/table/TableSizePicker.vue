@@ -1,5 +1,4 @@
 <template>
-  <!-- Not dismissible: the menu that opens the grid hands focus back after it opens, which would close it -->
   <Popover open trigger="manual" :dismissible="false">
     <template #trigger>
       <span class="pointer-events-none fixed" :style="anchorStyle" aria-hidden="true" />
@@ -47,11 +46,6 @@ import { translate as __ } from '@/platform/translation/translate'
 
 import { boxStyle, type Box } from './selectionRing'
 
-/**
- * The rows-by-columns grid that sizes a new table, from frappe-ui
- * src/molecules/editor/components/table-size-picker/TableSizePicker.vue. The pointer sweeps the
- * grid; the arrow keys grow and shrink the size, Enter inserts it, and Escape closes the grid.
- */
 const props = defineProps<{ anchor: Box }>()
 const emit = defineEmits<{ pick: [size: { rows: number; columns: number }]; close: [] }>()
 
@@ -70,7 +64,6 @@ const columns = ref(3)
 const grid = useTemplateRef<HTMLElement>('grid')
 const panel = useTemplateRef<HTMLElement>('panel')
 
-// While the grid is open the arrows, Enter and Escape drive it, wherever focus is
 useEventListener(document, 'keydown', onKeydown, { capture: true })
 useEventListener(
   document,
@@ -86,7 +79,6 @@ const anchorStyle = computed(() => boxStyle(props.anchor))
 onMounted(() => void nextTick(() => grid.value?.focus()))
 
 function onKeydown(event: KeyboardEvent) {
-  // Tab moves on, and the keys below must not follow focus out of the grid
   if (event.key === 'Tab') {
     emit('close')
     return

@@ -52,13 +52,10 @@ class TestBounces(StalwartIntegrationTestCase):
             message for message in self.conversation_messages(self.sender, row) if message["dsn_blob_id"]
         ]
 
-        # From MAILER-DAEMON, whom nobody accepted, yet not held for the Screener; and in Primary,
-        # though the server marks it auto-generated.
         self.assertEqual(row["unscreened"], 0)
         self.assertIn(row["subject"], primary)
         self.assertNotIn(row["subject"], updates)
 
-        # The report says why, and names the message it is about.
         with self.set_user(self.sender.email):
             report = get_delivery_status(self.account, bounce["id"])
         [failed] = report["recipients"]
@@ -69,7 +66,6 @@ class TestBounces(StalwartIntegrationTestCase):
         self.assertTrue(report["sent_thread_id"])
         self.assertNotEqual(report["sent_thread_id"], row["thread_id"])
 
-        # The Outbox says the send failed, for the reason the report gives, and opens the report.
         with self.set_user(self.sender.email):
             [listed] = [r for r in get_submissions(self.account)["rows"] if r["id"] == sent["submission_id"]]
             details = get_scheduled_mail(self.account, sent["submission_id"])

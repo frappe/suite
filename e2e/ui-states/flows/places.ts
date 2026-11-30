@@ -35,14 +35,6 @@ type Event =
 	| { type: "OPEN_PLACES" }
 	| { type: "SIGN_IN_AS_NEW_USER" };
 
-/**
- * Every place the Drive sidebar leads to, filled and empty. In the code the
- * place is `FilesPage.vue`'s `destination` prop, one per route in
- * `pages/routes.ts`; `concreteDestination` picks the children listing or a
- * saved view, `emptyState()` the copy, and `discovered` whether Organization
- * files and the Trash tabs show. Recovery copies is its own page,
- * `RecoveryPage.vue`, reached from `RecoveryNotice.vue`.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "places",
 	initial: "myFiles",
@@ -129,17 +121,11 @@ const machine = setupFlow<Event>().createMachine({
 });
 
 const SHARED_TITLE = "Brand assets";
-/** Writer's page copy (`apps/writer/recovery/copies.ts`), as a tab that lost its connection keeps it. */
 const RECOVERY_KEY = "suite:writer-recovery:";
 
 const content = perScene<FolderContent>("places: content");
 const sharedFolder = perScene<DriveNode>("places: shared folder");
 
-/**
- * Shows the page as `user` while `scene.api` stays the actor's, so the
- * scene still cleans up its own folder. Page requests go through the other
- * user's session; their `Set-Cookie` is dropped so the actor's stays.
- */
 async function showAs(scene: Scene, user: Credentials): Promise<void> {
 	const other = await scene.as(user);
 	const origin = new URL(scene.baseURL).origin;
@@ -271,7 +257,6 @@ export const places = defineFlow<Event>({
 		},
 		async GO_RECOVERY(scene) {
 			await scene.goto("/drive/recovery");
-			// Each document type's section shows its own empty state, so the message appears once per type.
 			await expect(scene.page.getByText("No recovery copies", { exact: true }).first()).toBeVisible();
 		},
 		async OPEN_FOLDER(scene) {

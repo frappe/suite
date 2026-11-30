@@ -95,8 +95,6 @@ describe('pinning and unpinning in place', () => {
     })
   const ids = (threads?: Thread[]) => threads?.map((thread: Thread) => thread.thread_id)
 
-  // As the Inbox loaded: the pin first, then newest first. Then the pin is taken off on the click,
-  // which changes the row but not where the cache keeps it.
   const unpinned = () => [
     row('was-pinned', '2026-11-04 09:00:00'),
     row('yesterday', '2026-11-05 10:00:00'),

@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 from unittest.mock import patch
 
 import frappe
@@ -15,7 +16,6 @@ from suite.tests.utils import ensure_user
 class TestCollabSelfTest(IntegrationTestCase):
     def setUp(self):
         super().setUp()
-        # The self-test commits its record, so the site's own last result is put back afterwards
         fields = ("self_test_at", "self_test_passed", "self_test_report")
         previous_settings: dict[str, object] = {}
         for field in fields:
@@ -39,8 +39,12 @@ class TestCollabSelfTest(IntegrationTestCase):
         self.assertEqual((report["pycrdt"], report["compaction"]), ("0.14.8", "pass"))
         database = report["database"]
         self.assertEqual(set(database), set(selftest.DATABASE_VARIABLES))
-        self.assertNotIn("absent", (database["innodb_flush_log_at_trx_commit"], database["version"]))
-        self.assertTrue({database["tx_isolation"], database["transaction_isolation"]} - {"absent"})
+        if frappe.db.db_type == "sqlite":
+            self.assertEqual(database["version"], sqlite3.sqlite_version)
+            self.assertEqual(database["innodb_flush_log_at_trx_commit"], "absent")
+        else:
+            self.assertNotIn("absent", (database["innodb_flush_log_at_trx_commit"], database["version"]))
+            self.assertTrue({database["tx_isolation"], database["transaction_isolation"]} - {"absent"})
         self.assertIn("node", report)
 
     def test_a_host_without_a_usable_node_is_recorded(self):
@@ -53,7 +57,6 @@ class TestCollabSelfTest(IntegrationTestCase):
     def test_a_job_run_in_the_site_process_is_recorded_as_not_forked(self):
         job = Job.create(selftest.self_test, connection=get_redis_conn())
 
-        # As Pilot's lite runner runs jobs: no fork, no no-fork switch, a horse's id left in the environment
         with patch.dict(os.environ, RQ_JOB_ID="an-earlier-job"):
             os.environ.pop("FRAPPE_BACKGROUND_WORKERS_NOFORK", None)
             job.perform()

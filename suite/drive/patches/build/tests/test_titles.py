@@ -46,16 +46,11 @@ class TestClaim(unittest.TestCase):
 
     def test_a_dotfile_keeps_its_leading_dot(self):
         """`.env` is a stem, not an extension, so the suffix goes on the end."""
-        # Renaming it to ` (2).env` would drop the leading dot and change
-        # what the file is.
         titles = SiblingTitles({".env"})
         self.assertEqual(titles.claim(".env"), ".env (2)")
 
     def test_a_taken_suffix_is_skipped(self):
         """The search finds the next free slot, not the count of siblings."""
-        # `get_new_file_name` returns `<stem> (<count>)<ext>`, so with
-        # `a.txt` and `a (2).txt` already present it hands back `a (2).txt`
-        # again, a name that is taken. The next free rule gives `a (3).txt`.
         titles = SiblingTitles({"a.txt", "a (2).txt"})
         self.assertEqual(titles.claim("a.txt"), "a (3).txt")
 

@@ -17,8 +17,6 @@ import pycrdt
 from suite import content
 from suite.content import compaction
 
-# A media reference is one whole node id. Node names are opaque hashes, so a colour and a `/files/` URL both
-# fail this and a body value is never mistaken for a picture
 MEDIA_ID = re.compile(r"[A-Za-z0-9_-]{1,140}")
 
 

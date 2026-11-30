@@ -23,7 +23,6 @@ vi.mock('@/apps/mail/utils', () => ({ getIcon: () => 'folder' }))
 vi.mock('@/apps/mail/utils/composables', () => ({
   useScreenSize: () => ({ isMobile: { value: false } }),
 }))
-// The dialog a folder is edited in, which names its folder
 vi.mock('@/apps/mail/components/Modals/FolderModal.vue', () => ({
   default: defineComponent({
     props: { modelValue: Boolean, mailbox: { type: Object, default: undefined } },
@@ -35,7 +34,6 @@ vi.mock('@/apps/mail/components/Modals/FolderModal.vue', () => ({
 vi.mock('@/apps/mail/components/Modals/DeleteFolderModal.vue', () => ({
   default: { render: () => null },
 }))
-// The tab's frame, which shows what it holds
 const frame = vi.hoisted(() => ({
   setup:
     (_: unknown, { slots }: SetupContext) =>
@@ -47,7 +45,6 @@ interface Option {
   label: string
   condition?: () => boolean
 }
-// A folder's menu as the real one once opened: a line for each option whose condition holds
 vi.mock('@/platform/feedback', () => ({
   Dropdown: defineComponent({
     props: { options: { type: Array<Option>, default: () => [] } },

@@ -64,7 +64,6 @@ Action = Literal[
 ]
 ACTIONS: tuple[Action, ...] = Action.__args__  # type: ignore[attr-defined]
 
-# How long an action can be undone.
 UNDO_SECONDS = 10 * 60
 
 
@@ -73,7 +72,6 @@ class Acted(TypedDict):
 
     ids: list[str]
     undo: str | None
-    # Of a filing: some mail left the Inbox (see suite.mail.filing.Filed).
     left_inbox: bool
 
 
@@ -122,8 +120,6 @@ def act(
     try:
         left_inbox, waited = apply(account, action, reached_ids, mailbox, until)
     except Exception:
-        # A write refused part way leaves some messages changed: they are put back as they were,
-        # or they would stay so with no Undo to take them back.
         restore_messages(account, kept["snapshot"])
         raise
     screen_senders(account, senders, screen_action)
@@ -142,7 +138,6 @@ def reached_in_search(action: Action, messages: list[dict], mailbox: str | None)
     return messages
 
 
-# A screening and the one that takes it back.
 REVERSED_SCREENING = {"Spam": "Accepted", "Accepted": "Spam"}
 
 
@@ -324,7 +319,6 @@ def undo(token: str) -> list[str]:
     get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
     restored = restore_messages(account, kept["snapshot"])
     screen_senders(account, kept.get("senders") or [], kept.get("screen_action"))
-    # Back in Snoozed, each conversation waits again for when it was due, if that is still ahead.
     for waited in kept.get("waited") or []:
         if get_datetime(from_utc_z(waited["until"])) > now_datetime():
             snooze(account, waited["ids"], waited["until"])

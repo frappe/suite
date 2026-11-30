@@ -32,8 +32,6 @@ class MessageCacheQuotaTestCase(unittest.TestCase):
     def cache(self, id, accessed=None, received_at="2026-01-01T00:00:00Z", megabytes=1):
         """Cache a message of about `megabytes`, optionally stamped as accessed on a date."""
 
-        # Random, so it keeps its size stored: the store compresses what compresses, and the quota
-        # counts what is stored.
         body = os.urandom(megabytes * BYTES_PER_MB - 1024)
         self.store.set(Entity.EMAIL, id, {"id": id, "received_at": received_at, "html_body": body})
         if accessed:

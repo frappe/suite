@@ -50,7 +50,6 @@ describe('collab room', () => {
     const behind = await join(server.endpoints())
     writer.doc.getText('t').insert(4, 'two ')
     await writer.flush()
-    // The server keeps the rev and drops its payload
     server.rows[1].bytes = new Uint8Array()
 
     const opened = await join(server.endpoints())

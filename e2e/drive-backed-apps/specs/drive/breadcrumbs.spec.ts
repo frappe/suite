@@ -24,7 +24,6 @@ test("each place names itself in the trail", async ({ owner, run }) => {
 	await sidebarLink(page, "My files").click();
 	await expect.poll(() => trail(page)).toEqual(["My files"]);
 
-	// A trashed folder is reached from Trash, so its trail starts there.
 	const trashedName = uniqueName(run.run_id, "trashed");
 	const trashed = await createFolder(page.request, trashedName);
 	await trashNode(page.request, trashed.name);
@@ -51,16 +50,13 @@ test("nested folders build the trail, and crumbs, history and deep links all wal
 	await expect(page).toHaveURL(new RegExp(child.name));
 	await expect.poll(() => trail(page)).toEqual(["My files", parentName, childName]);
 
-	// An ancestor crumb navigates back up.
 	await breadcrumbs(page).filter({ hasText: parentName }).click();
 	await expect(page).toHaveURL(new RegExp(parent.name));
 	await expect.poll(() => trail(page)).toEqual(["My files", parentName]);
 
-	// Browser history restores the previous trail.
 	await page.goBack();
 	await expect.poll(() => trail(page)).toEqual(["My files", parentName, childName]);
 
-	// A deep link shows the whole trail, also after a reload.
 	await page.goto(`/drive/f/${child.name}`);
 	await expect.poll(() => trail(page)).toEqual(["My files", parentName, childName]);
 	await page.reload();
@@ -79,7 +75,6 @@ test("renaming and moving a folder update its trail", async ({ owner, run }) => 
 	await page.goto(`/drive/f/${folder.name}`);
 	await expect.poll(() => trail(page)).toEqual(["My files", original]);
 
-	// The open folder renames from its own menu.
 	const renamed = `${original}-renamed`;
 	await page.getByRole("button", { name: "More file actions" }).click();
 	await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
@@ -91,7 +86,6 @@ test("renaming and moving a folder update its trail", async ({ owner, run }) => 
 	await page.reload();
 	await expect.poll(() => trail(page)).toEqual(["My files", renamed]);
 
-	// Moved from its parent's listing, the folder's trail passes through the destination.
 	await sidebarLink(page, "My files").click();
 	await moveViaPicker(page, renamed, destinationName);
 	await expect(row(page, folder.name)).toHaveCount(0);

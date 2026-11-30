@@ -4,8 +4,6 @@ import { createSelection } from '../selection.js'
 import type { Hit, HitTester } from './hit-test.js'
 import { createMouse, type MouseGeometry, type MouseHost, type MouseOptions } from './mouse.js'
 
-// The hit tester is scripted per test (`next`), so these tests are about what
-// each press does, not the pixel maths (hit-test.test.ts covers that).
 function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
   document.body.innerHTML = ''
   const canvas = document.createElement('canvas')
@@ -170,6 +168,43 @@ describe('press', () => {
     expect(h.sel.range()).toMatchObject({ r1: 3, c1: 3 })
     expect(h.mouse.preMousedownSel()).toMatchObject({ r1: 3, c1: 3 })
   })
+
+  describe('on a row number, with rows 10 to 12 selected', () => {
+    function rowsSelected() {
+      const h = setup()
+      h.sel.set({ r0: 9, c0: 0, r1: 11, c1: 25, mode: 'row' })
+      return h
+    }
+
+    it('a right-click inside keeps the three rows', () => {
+      const h = rowsSelected()
+      h.hit({ kind: 'rowHeader', row: 10 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 9, c0: 0, r1: 11, c1: 25, mode: 'row' })
+    })
+
+    it('a right-click outside selects only that row', () => {
+      const h = rowsSelected()
+      h.hit({ kind: 'rowHeader', row: 20 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 20, c0: 0, r1: 20, c1: 25, mode: 'row' })
+    })
+
+    it('a left-click inside selects only that row', () => {
+      const h = rowsSelected()
+      h.hit({ kind: 'rowHeader', row: 10 })
+      h.down()
+      expect(h.sel.range()).toEqual({ r0: 10, c0: 0, r1: 10, c1: 25, mode: 'row' })
+    })
+  })
+
+  it('a right-click on a row number keeps the whole sheet selected', () => {
+    const h = setup()
+    h.sel.set({ r0: 0, c0: 0, r1: 99, c1: 25, mode: 'all' })
+    h.hit({ kind: 'rowHeader', row: 10 })
+    h.down({ button: 2 })
+    expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 99, c1: 25, mode: 'all' })
+  })
 })
 
 describe('resize', () => {
@@ -203,7 +238,7 @@ describe('fill handle', () => {
     h.hit({ kind: 'fillHandle' })
     h.down({ clientX: 0, clientY: 0 })
     h.over(4, 0)
-    h.move({ clientX: 2, clientY: 2 }) // jitter: ignored
+    h.move({ clientX: 2, clientY: 2 })
     expect(h.sel.range().r1).toBe(0)
     h.move({ clientX: 0, clientY: 40 })
     h.up()
@@ -254,6 +289,19 @@ describe('double-click', () => {
     expect(h.opts.autoFitRow).toHaveBeenCalledWith(5)
   })
 
+  it('records a row fit from a double-click as one undo step, after the fit', () => {
+    const onResizeEnd = vi.fn()
+    const h = setup({}, { onResizeEnd })
+    h.hit({ kind: 'rowResize', row: 5 })
+    h.dbl()
+    const fitted = vi.mocked(h.opts.autoFitRow)
+    expect(fitted).toHaveBeenCalledTimes(1)
+    expect(onResizeEnd).toHaveBeenCalledTimes(1)
+    expect(onResizeEnd.mock.invocationCallOrder[0]).toBeGreaterThan(
+      fitted.mock.invocationCallOrder[0] ?? Infinity,
+    )
+  })
+
   it('lets the host drill into a pivot instead of editing', () => {
     const h = setup({}, { onPivotDrill: () => true })
     h.hit({ kind: 'cell', r: 1, c: 1 })
@@ -300,7 +348,6 @@ describe('wheel', () => {
   })
 
   it('leaves Ctrl+wheel and trackpad pinch to the browser, which zooms the page', () => {
-    // A pinch arrives as a wheel event with ctrlKey set.
     const h = setup()
     const e = new WheelEvent('wheel', { deltaY: 100, ctrlKey: true, cancelable: true })
     h.canvas.dispatchEvent(e)

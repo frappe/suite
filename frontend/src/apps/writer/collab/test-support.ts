@@ -12,7 +12,6 @@ import { APPLIED_UPDATE } from '@/platform/collab'
 import { BODY_FIELD } from './field'
 import { watchRemovals, type Removal } from './removals'
 
-/** One open tab: its editor, the edits it hasn't sent yet, and what it reported. */
 export interface Tab {
   ydoc: yjs.Doc
   editor: Editor
@@ -21,7 +20,6 @@ export interface Tab {
   room: TabRoom
 }
 
-/** The parts of a collab room watchRemovals reads, with the listeners it registers. */
 export interface TabRoom {
   doc: yjs.Doc
   ownClients: Set<number>
@@ -30,7 +28,6 @@ export interface TabRoom {
   onChange(listener: () => void): () => void
 }
 
-// jsdom has no scrollIntoView, which the editor calls once a block is put in
 Element.prototype.scrollIntoView ??= () => {}
 
 const editors: Editor[] = []
@@ -92,7 +89,6 @@ function openTab(state: Uint8Array, clientID: number): Tab {
   return tab
 }
 
-/** The tab's unsent edits as one row, as its outbox pushes them. */
 export function sendRow(tab: Tab) {
   if (!tab.outbox.length) {
     return null
@@ -101,7 +97,6 @@ export function sendRow(tab: Tab) {
   return yjs.mergeUpdates(tab.outbox.splice(0))
 }
 
-/** Applies a row the way the puller does, or `origin`'s applier, then tells the room's listeners. */
 export function receiveRow(tab: Tab, row: Uint8Array, origin: unknown = REMOTE) {
   tab.ydoc.transact((transaction) => {
     transaction.meta.set(APPLIED_UPDATE, [row])
@@ -112,7 +107,6 @@ export function receiveRow(tab: Tab, row: Uint8Array, origin: unknown = REMOTE) 
   }
 }
 
-/** Delivers rows in server order: every tab but the sender receives each one. */
 export async function deliver(tabs: Tab[], rows: [Tab, Uint8Array | null][]) {
   for (const [sender, row] of rows) {
     if (!row) {
@@ -127,7 +121,6 @@ export async function deliver(tabs: Tab[], rows: [Tab, Uint8Array | null][]) {
   }
 }
 
-/** Sends every unsent edit until no tab has any left. */
 export async function syncAll(tabs: Tab[]) {
   for (let round = 0; round < 8; round++) {
     const rows = tabs.map((tab): [Tab, Uint8Array | null] => [tab, sendRow(tab)])
@@ -141,7 +134,6 @@ export async function syncAll(tabs: Tab[]) {
   throw new Error('tabs still sending after 8 rounds')
 }
 
-/** Each textblock as "<type> <text>", in document order. */
 export function blocks(tab: Tab) {
   const found: string[] = []
   tab.editor.state.doc.descendants((node) => {
@@ -155,7 +147,6 @@ export function blocks(tab: Tab) {
   return found
 }
 
-/** The document position just inside `word`, plus `offset`. */
 export function inside(tab: Tab, word: string, offset = 1) {
   let found = -1
   tab.editor.state.doc.descendants((node, position) => {

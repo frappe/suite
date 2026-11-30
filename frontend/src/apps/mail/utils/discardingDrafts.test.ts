@@ -5,7 +5,6 @@ import { useDiscardingDrafts } from './composables'
 
 const { holdDraft, releaseDraft, isDiscarding, withoutHeldDrafts } = useDiscardingDrafts()
 
-// A reply draft under the mail it answers, as a row lists it.
 const conversation = { draft_ids: ['reply'], message_count: 2 }
 
 afterEach(() => {
@@ -38,8 +37,6 @@ it('keeps a row nothing is being discarded from', () => {
   expect(isDiscarding(conversation, { inDrafts: true })).toBe(false)
 })
 
-// A conversation in Inbox whose newest message is a reply draft: the row reads off the draft, and
-// names what it reads as without it (see before_draft in serialize_thread).
 const inboxRow = () =>
   fromPartial<Parameters<typeof withoutHeldDrafts>[0]>({
     id: 'original',

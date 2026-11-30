@@ -3,23 +3,12 @@ import { getCurrentInstance, type AppContext } from 'vue'
 import { pickFiles } from './picker'
 import { uploadQueue, type UploadIndicator, type UploadPrompts } from './queue'
 
-/**
- * The upload queue as the app root sees it: the indicator the shell's dot
- * reads, a way to open the tracker, and whether the tracker needs mounting.
- * `apps/drive/index.ts` exports it for composition.
- */
 export interface DriveUploadProgress {
   readonly current: UploadIndicator | null
-  /** The queue holds entries, or reads or prepares folders: the tracker has something to show. */
   readonly busy: boolean
   open(): void
 }
 
-/**
- * Call it once in the app root's setup. It also answers the queue's questions
- * (collisions, quota, Resume's picker) for the whole tab, so a question asked
- * after the user leaves Drive still gets a dialog.
- */
 export function driveUploadProgress(): DriveUploadProgress {
   const context = getCurrentInstance()?.appContext
   if (!context) throw new Error('driveUploadProgress() must be called in a component setup')
@@ -36,7 +25,6 @@ export function driveUploadProgress(): DriveUploadProgress {
   }
 }
 
-/** The dialogs load on the first question, so they stay out of the initial graph. */
 function appPrompts(context: AppContext): UploadPrompts {
   const load = () =>
     import('./prompts').then((module) => module.uploadPrompts(context, pickFileAgain))
@@ -48,7 +36,6 @@ function appPrompts(context: AppContext): UploadPrompts {
   }
 }
 
-/** Resume without a stored handle: the user picks the file again. */
 async function pickFileAgain(): Promise<File | null> {
   return (await pickFiles())[0] ?? null
 }

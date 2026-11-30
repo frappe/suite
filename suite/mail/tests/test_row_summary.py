@@ -103,7 +103,6 @@ class RowSummary(UnitTestCase):
         self.assertEqual(row["participant_count"], 40)
 
     def test_names_the_latest_to_write_in_a_crowd(self):
-        # The row reads "P1 … P39, P40": the first to write and the latest two.
         row = summary(*(message(f"m{n}", f"p{n}@example.com", f"P{n}") for n in range(1, 41)))
 
         self.assertEqual([p["name"] for p in row["participants"][-2:]], ["P39", "P40"])

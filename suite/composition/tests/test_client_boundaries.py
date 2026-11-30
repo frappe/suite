@@ -25,7 +25,6 @@ class TestClientBoundaries(TestCase):
             document.save.assert_called_once()
 
     def test_unified_folder_read_to_its_end_reads_no_account_again(self):
-        # The cursor says where each account's list stands; `false` is a list read to its end.
         with (
             patch.object(mail, "get_user_jmap_accounts", return_value=[{"name": "a", "_name": "Work"}]),
             patch.object(mail, "get_cached_mailboxes", return_value=[{"id": "in", "role": "inbox"}]),

@@ -8,19 +8,11 @@ import { organizationLabel } from './share/shareModel'
 
 export type PickerMode = 'move' | 'copy' | 'restore'
 
-/** An item the picker places: which node it is, and the folder and root it is in now. */
 export type PickedItem = Pick<DriveNode, 'name' | 'parent_node' | 'root'>
 
-/** Whether the folder the picker shows can take the items. */
 export type Destination =
-  /** The caller's role on the folder has not loaded yet. */
   { status: 'unknown' } | { status: 'allowed' } | { status: 'refused'; reason: string }
 
-/**
- * The root the items are in, when they share one of the caller's roots, so the
- * picker opens where the items are. `null` for a mixed selection or items in
- * another user's root.
- */
 export function itemsRoot(
   items: readonly PickedItem[],
   roots: DriveRoots,
@@ -32,21 +24,12 @@ export function itemsRoot(
   return null
 }
 
-/**
- * The folder the picker opens in: the one the items are all in, or else
- * `current`, the folder the user is looking at. `null` opens the top of the root.
- */
 export function startingFolder(items: readonly PickedItem[], current?: string): string | null {
   const parent = items[0]?.parent_node
   if (parent && items.every((item) => item.parent_node === parent)) return parent
   return current ?? null
 }
 
-/**
- * Whether the picker can open `folder`. A folder that is being moved cannot go
- * into itself or into a folder inside it, so the picker does not open it, and
- * the folders inside it stay out of reach.
- */
 export function canOpenFolder(
   mode: PickerMode,
   items: readonly PickedItem[],
@@ -55,11 +38,6 @@ export function canOpenFolder(
   return mode !== 'move' || !items.some((item) => item.name === folder)
 }
 
-/**
- * Whether the items can go into `folder`. `role` is the caller's role on it,
- * `undefined` until it loads. Moving items into the folder they are already
- * in would change nothing, so the picker refuses it.
- */
 export function destination(
   mode: PickerMode,
   items: readonly PickedItem[],
@@ -79,7 +57,6 @@ export function destination(
   return { status: 'allowed' }
 }
 
-/** Someone a move gives more access, as the move confirmation lists them. */
 export interface MoveAccessGain {
   principal: string
   label: string
@@ -87,18 +64,11 @@ export interface MoveAccessGain {
   person?: NodeMovePreviewOutput['gains'][number]['person']
 }
 
-/** What a move changes, for the move confirmation (unified frontend §5.7). */
 export interface MoveAccessChange {
-  /** Strongest access first, each principal once, with the most it gains across the items. */
   gains: MoveAccessGain[]
-  /** The mover's lowest role after the move, when it drops. `0` is no access. */
   ownRoleAfter: number | null
 }
 
-/**
- * From each item's move preview. `null` when the move goes ahead without
- * asking. `workspace` names everyone at the org.
- */
 function moveAccessChange(
   previews: readonly NodeMovePreviewOutput[],
   workspace: string,
@@ -122,7 +92,6 @@ function moveAccessChange(
   return { gains: [...gains.values()].sort((a, b) => b.role - a.role), ownRoleAfter }
 }
 
-/** What moving `items` into `folder` would change, or `null` when it asks nothing. */
 export async function previewMoveAccess(
   items: readonly Pick<DriveNode, 'name'>[],
   folder: string,

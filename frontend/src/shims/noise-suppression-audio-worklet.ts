@@ -1,15 +1,3 @@
-/**
- * Thin reimplementation of @workadventure/noise-suppression/audio-worklet that
- * never references `new URL(..., import.meta.url)`.
- *
- * Importing the package entry would pull the 17MB processor + LiteRT vendor
- * assets into the Vite/Rollup graph on every production build. We load the
- * prebundled processor from a static Frappe/Vite public path instead.
- *
- * Processor name and message protocol match package v0.0.4.
- */
-
-/** Absolute URL of the static worklet (see scripts/copy-noise-suppression-assets.mjs). */
 const NOISE_SUPPRESSION_WORKLET_URL = import.meta.env.DEV
   ? '/noise-suppression/audio-worklet-processor.js'
   : '/assets/suite/noise-suppression/audio-worklet-processor.js'
@@ -66,8 +54,6 @@ function addModuleOnce(context: AudioWorkletCapableContext, moduleUrl: string): 
   }
   let pending = byUrl.get(moduleUrl)
   if (pending) return pending
-  // Drop failed loads from the cache so a missing file / transient fetch
-  // error can succeed on a later call (e.g. after the build copies the asset).
   pending = context.audioWorklet.addModule(moduleUrl).catch((err) => {
     byUrl.delete(moduleUrl)
     throw err

@@ -99,10 +99,6 @@ import { useRemoteImageRule } from '@/apps/mail/utils/remoteImages'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { translate as __ } from '@/platform/translation'
 
-// Print all, in a window of its own (decision D3): the conversation's every message, or past
-// PRINT_LIMIT the ones chosen, each read whole a batch at a time and printed once its images are
-// in. The window prints itself and stays, for the reader to print again or close.
-
 const { accountId, threadID, view } = defineProps<{
   accountId: string
   threadID: string
@@ -116,11 +112,9 @@ const status = ref('')
 const range = shallowRef<{ start: number; end: number }>()
 const settled = reactive(new Set<string>())
 const failed = ref(false)
-// Remote images print as the reader shows them, by the account's setting and whom it trusts.
 const scope = useAccountScope(() => accountId)
 const { blocksImagesFrom } = useRemoteImageRule(scope)
 
-// Each kind of recipient on a line of its own, as the reader names them: To, then Cc, then Bcc.
 const RECIPIENT_KINDS: { type: Recipient['type']; label: () => string }[] = [
   { type: 'To', label: () => __('To') },
   { type: 'Cc', label: () => __('Cc') },
@@ -133,7 +127,6 @@ const recipientLines = (mail: Mail) =>
       .map((recipient) => recipient.display_name || recipient.email)
     return names.length ? [{ label: label(), names: names.join(', ') }] : []
   })
-// The files sent with it, by name: a printout can't hold them, but says what came with it.
 const attachmentNames = (mail: Mail) =>
   mail.attachments
     .filter((attachment) => attachment.filename && attachment.disposition === 'attachment')
@@ -164,7 +157,6 @@ const print = async (chosen: { start: number; end: number }) => {
   printed.value = entries.map((entry) => mailOf(accountId, threadID, entry, new Map()))
 }
 
-// A read that fails says so, with a way to ask again, rather than loading on.
 const attempt = async (step: () => Promise<void>) => {
   failed.value = false
   try {
@@ -181,7 +173,6 @@ const chooseAndPrint = () => {
   void attempt(() => print(chosenRange.value!))
 }
 
-// Printed once every message's body has settled, its images in or waited for.
 watch(
   () => printed.value.length > 0 && printed.value.every((mail) => settled.has(mail.name)),
   (ready) => {
@@ -213,7 +204,6 @@ const load = () =>
         thread_id: threadID,
         view: view ?? null,
       }),
-      // Whom the account trusts, before any body is drawn by it.
       scope.identities.value.refetch().catch(() => {}),
       scope.screenedAddresses.value.refetch().catch(() => {}),
       userStore()

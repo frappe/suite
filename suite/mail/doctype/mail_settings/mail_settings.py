@@ -74,7 +74,6 @@ class MailSettings(Document):
         self.clear_cache()
         frappe.clear_document_cache(self.doctype)
         if self.has_value_changed("server_url"):
-            # Mail and Calendar are offered on a site with a JMAP server, so the launcher's answer changes.
             from suite.api.account import forget_logged_in_users
 
             forget_logged_in_users()
@@ -97,12 +96,10 @@ class MailSettings(Document):
             self.signup_domains = ""
             return
 
-        # Only a change to the signup fields is checked against Suite Cloud: the client would
-        # otherwise use the credentials from before this save, refusing the save that fixes them.
         if not (self.has_value_changed("allow_signup") or self.has_value_changed("signup_domains")):
             return
 
-        is_suite_cloud_configured(raise_exception=True)  # the domains are Suite Cloud's to tell
+        is_suite_cloud_configured(raise_exception=True)
 
         if not self.signup_domains:
             frappe.throw(_("Please add at least one Signup Domain."))
@@ -112,7 +109,6 @@ class MailSettings(Document):
         if not signup_domains:
             frappe.throw(_("Invalid Signup Domains format. Please provide one domain per line."))
 
-        # Accounts can only be created on active domains, so signup is offered on those alone.
         site_domains = set(get_active_domain_names())
         valid_signup_domains = []
         for domain in signup_domains:
@@ -156,10 +152,9 @@ class MailSettings(Document):
         try:
             pair = PushKeyPair(private_key, auth)
             public_key = _unbase64(p256dh)
-        except ValueError as e:  # binascii.Error included
+        except ValueError as e:
             frappe.throw(_("Invalid JMAP Push Subscription keys: {0}").format(e))
 
-        # Either half may have been stored with base64 padding; compare the key bytes.
         if _unbase64(pair.keys.p256dh) != public_key:
             frappe.throw(
                 _("The JMAP Push Subscription Private Key does not correspond to the P256DH public key.")

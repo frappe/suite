@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { Button, useKeyboardShortcut } from 'frappe-ui'
-import { CalendarPlus } from 'lucide-vue-next'
-import { computed, provide } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useKeyboardShortcut } from 'frappe-ui'
+import { provide } from 'vue'
 
 import ShortcutsModal from '@/apps/calendar/components/Modals/ShortcutsModal.vue'
 import { useCalendarBody } from '@/apps/calendar/composables/useCalendarBody'
@@ -14,25 +12,9 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import { useScreenSize } from '@/composables/useScreenSize'
 import { provideAreaShortcuts } from '@/platform/shortcuts'
 
-/**
- * Calendar route-group layout.
- *
- * The suite shell already provides the top-level chrome, and the platform provides the one
- * FrappeUIProvider, so this layout only:
- *   - provides the calendar-local `$user` (mail/calendar userResource) and `$dayjs`
- *     injections that calendar components depend on,
- *   - holds Calendar's site socket while mounted (event reminders listen on the shell's
- *     connection, see `installEventReminders`),
- *   - switches to the account a navigation names, which `beforeEnter` alone misses,
- *   - registers the app-wide shortcuts and the dialog that lists them,
- *   - on a phone, draws the new-event button above the shell's bottom nav,
- *   - renders the nested <router-view>.
- */
 const { isMobile } = useScreenSize()
 const { userResource } = userStore()
 const { showShortcuts, openShortcuts } = useShortcuts()
-const route = useRoute()
-const router = useRouter()
 
 followRouteAccount()
 provideAreaShortcuts(openShortcuts)
@@ -40,53 +22,21 @@ provide('$user', userResource)
 provide('$dayjs', dayjs)
 useCalendarSocket()
 
-// Mark <body> while calendar is mounted so Calendar's `.icon` helper can reach frappe-ui
-// Dropdowns/Dialogs, which teleport to <body> — outside the calendar tree.
 useCalendarBody()
 
 useKeyboardShortcut({
   combo: 'Shift+Slash',
-  description: __('View Shortcuts'),
+  description: __('View shortcuts'),
   group: __('Other'),
   enabled: () => !isMobile.value,
   allowInDialog: true,
   handler: () => (showShortcuts.value = !showShortcuts.value),
 })
-
-// New event — the one thing the calendar is for that the bottom nav cannot be. It
-// belongs to the calendar itself, so it steps aside on Search and Profile, and
-// while a sheet is up, which owns the bottom edge then. What is layered over the
-// calendar is in the URL already — the detail sheet is ?event=, the event form
-// is ?edit= or ?new= — so this reads it without the view having to tell it.
-const showNewEventButton = computed(
-  () =>
-    route.name !== 'calendar-search' &&
-    route.name !== 'calendar-profile' &&
-    !route.query.event &&
-    !route.query.edit &&
-    !route.query.new,
-)
-
-// Creating is a query the calendar view answers, the way mail's compose is a route.
-const openCreate = () => router.replace({ query: { ...route.query, new: '1' } })
 </script>
 
 <template>
-  <!-- The shell owns the height and the phone's chrome; the views fill the box
-	     it hands them. -->
   <div v-if="isMobile" class="flex h-full min-h-0 flex-col">
     <div class="min-h-0 flex-1"><router-view /></div>
-    <Button
-      v-if="showNewEventButton"
-      variant="solid"
-      class="fixed bottom-[calc(var(--suite-phone-nav-height,4rem+env(safe-area-inset-bottom))+1rem)] right-4 z-10 !h-14 !w-14 !rounded-full shadow-lg"
-      :aria-label="__('New event')"
-      @click="openCreate"
-    >
-      <template #icon>
-        <CalendarPlus class="h-6 w-6" />
-      </template>
-    </Button>
   </div>
   <router-view v-else />
   <ShortcutsModal v-model:open="showShortcuts" />

@@ -8,15 +8,9 @@ import { onMounted, onUnmounted, useTemplateRef } from 'vue'
 import { extractQuotedContent } from '@/apps/mail/utils'
 import { sanitizeEmailHtml } from '@/apps/mail/utils/sanitizeEmail'
 
-// One message's body on the print page, in a shadow root of its own: what its HTML styles, its
-// <style> rules and its fixed or absolute boxes, stays inside it, and reaches no other message or the
-// page (decision D3). It is cleaned as the reader cleans it, so no script runs, and printed without
-// the quoted trail, as the reader shows it folded.
-
 const { html, blockRemote } = defineProps<{ html: string; blockRemote: boolean }>()
 const emit = defineEmits<{ settled: [] }>()
 
-// Waited for this long at most: a remote image that never answers does not hold the print up.
 const IMAGE_WAIT_MS = 10_000
 
 const STYLE = `

@@ -17,9 +17,7 @@ from suite.slides.content.tests.support import LoggedDeckCase
 from suite.slides.tests.utils import make_presentation, node_of
 
 CLIENT = 7
-# Written by frontend/src/apps/slides/collab/features.test.ts from the real deck.ts and tiptapSetup
 DECK_STATE = base64.b64decode(Path(__file__).with_name("deck_state.b64").read_text())
-# The attributes R1014 names as what a list written by hand would miss, plus the deck's own shape
 NAMES_A_DECK_WRITES = {
     "slides",
     "elements",
@@ -94,7 +92,6 @@ class TestDeclaration(IntegrationTestCase):
         self.assertLessEqual(NAMES_A_DECK_WRITES, names)
 
     def test_a_plain_element_is_admitted(self):
-        # The control for the refusals below: each differs from this by one thing
         admitted(element_update(pycrdt.Map({"order": "V"})))
 
     def test_a_key_outside_the_open_key_alphabet_is_refused(self):
@@ -111,7 +108,6 @@ class TestDeclaration(IntegrationTestCase):
         self.assert_poison(element_update(pycrdt.Map({"text": pycrdt.Text("typed")})))
 
     def test_json_content_is_refused(self):
-        # A ContentJSON struct, ref 2, which only a client written by hand sends
         struct_info = bytes([1, 1]) + encoded_uint(CLIENT) + bytes([0, 2, 1])
         payload = (
             struct_info + encoded_string("elements") + encoded_uint(1) + encoded_string('"x"') + bytes([0])
@@ -152,7 +148,6 @@ class TestLoggedDeck(LoggedDeckCase):
         self.assertEqual(frappe.db.get_value("Presentation", docname, "content"), "stored")
 
     def test_a_stale_row_save_cannot_put_an_old_body_back(self):
-        # R1010: a whole-row save loads the deck, a checkpoint writes a new body, and the save would undo it
         node = self.new_deck()
         frappe.set_user("Administrator")
         docname = slides_drive.docname_for_node(node)
@@ -175,7 +170,6 @@ class TestRowsWithCollabOff(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Presentation", deck.name, "content"), "changed")
 
     def test_purging_a_deck_with_no_node_needs_no_content_tables(self):
-        # R1013: a patch can reach this before after_migrate has made the tables
         deck = unique_deck().name
         node = node_of(deck)
         frappe.db.set_value("Presentation", deck, slides_drive.NODE_FIELD, None)
@@ -190,8 +184,8 @@ class TestRowsWithCollabOff(IntegrationTestCase):
 
     def hide_table(self, kind: str) -> None:
         name = tables.table(APP, kind)
-        frappe.db.sql_ddl(f"RENAME TABLE `{name}` TO `{name}_hidden`")
-        self.addCleanup(frappe.db.sql_ddl, f"RENAME TABLE `{name}_hidden` TO `{name}`")
+        frappe.db.sql_ddl(f"ALTER TABLE `{name}` RENAME TO `{name}_hidden`")
+        self.addCleanup(frappe.db.sql_ddl, f"ALTER TABLE `{name}_hidden` RENAME TO `{name}`")
 
     def delete_node(self, node: str) -> None:
         frappe.db.delete("Drive Node", node)

@@ -1,5 +1,4 @@
 <template>
-  <!-- Sort range, as in Google Sheets: the menu's sort with its guesses shown -->
   <Dialog v-model:open="show" :title="__('Sort {0}', [rangeLabel])" size="sm">
     <template #default>
       <div class="flex flex-col gap-4">

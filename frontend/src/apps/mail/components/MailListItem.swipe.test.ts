@@ -50,7 +50,6 @@ vi.mock('@/apps/mail/utils/composables', () => ({
 }))
 vi.mock('@/apps/mail/utils/unifiedFolders', () => ({ threadLink: () => '/thread' }))
 
-// A phone's row: 400px wide, so the swipe's threshold is 120px.
 const WIDTH = 400
 
 const thread = (folder: string) => {
@@ -64,8 +63,6 @@ const thread = (folder: string) => {
     participants: [{ name: 'Dana', email: 'dana@example.com' }],
     message_count: 1,
     filed_in: mailboxes,
-    // Mail Dana sent: Archive files it from anywhere but Archive ('ar'), where Unarchive takes it
-    // back.
     holds_received: 1,
     can_archive: folder === 'ar' ? 0 : 1,
     can_unarchive: folder === 'ar' ? 1 : 0,
@@ -119,10 +116,6 @@ const touch = (row: Element, type: string, x: number) => {
   row.dispatchEvent(event)
 }
 
-/**
- * Drags the row sideways from `from` to `to`, a step every `stepMs`, and lets go: then waits `forMs`,
- * or until the row is done with it.
- */
 const drag = async (row: Element, from: number, to: number, stepMs: number, forMs?: number) => {
   now = 0
   touch(row, 'touchstart', from)
@@ -183,7 +176,6 @@ describe('swiping a row on a phone', () => {
   })
 
   it('lets another row swipe while one the list keeps is on its way back', async () => {
-    // Nothing takes either row off the list here, as Starred keeps a row it archives
     const first = await mountRow({ mail: thread('in'), mailbox: 'in' })
     const second = await mountRow({ mail: thread('in'), mailbox: 'in' })
     await drag(first.row, 100, 260, 50, 500)

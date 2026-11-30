@@ -1,6 +1,5 @@
 import { titleExtension } from './filename'
 
-/** The languages the text preview highlights. `plain` is text with no highlighting. */
 export type TextLanguage =
   | 'html'
   | 'markdown'
@@ -15,26 +14,20 @@ export type TextLanguage =
   | 'yaml'
   | 'plain'
 
-/** How the preview shows a file. */
 export type PreviewKind =
   | { kind: 'image' }
   | { kind: 'audio' }
   | { kind: 'video' }
   | { kind: 'pdf' }
-  /** The file's bytes, fetched and shown as source text. Markdown can also show rendered and cleaned. HTML never renders. */
   | { kind: 'text'; language: TextLanguage }
   | { kind: 'none' }
 
 export interface PreviewedFile {
   title: string
   mime: string | null
-  /** True when Drive keeps a preview image for the file. */
   hasPreview: boolean
 }
 
-// Drive records the MIME type it sniffs from the bytes, and most text formats
-// have no signature, so they arrive as `application/octet-stream`. The name's
-// extension is what tells a Markdown file from any other bytes.
 const EXTENSIONS = new Map<string, TextLanguage>([
   ['html', 'html'],
   ['htm', 'html'],
@@ -77,11 +70,6 @@ const MIMES = new Map<string, TextLanguage>([
 
 type ViewerKind = Exclude<PreviewKind['kind'], 'text' | 'none'>
 
-// The sniffer misses some valid PDF and media files, for example a PDF with
-// bytes before `%PDF`. Such a file arrives as `application/octet-stream`, and
-// the file server sends its bytes with the type its name implies. These names
-// open it in the viewer for that type. Images are left out: the sniffer
-// recognises every web image, so an unsniffed `.png` is not a picture.
 const VIEWER_EXTENSIONS = new Map<string, ViewerKind>([
   ['mp3', 'audio'],
   ['m4a', 'audio'],
@@ -98,13 +86,6 @@ const VIEWER_EXTENSIONS = new Map<string, ViewerKind>([
 
 const UNSNIFFED = 'application/octet-stream'
 
-/**
- * Media and PDF types win, because the browser draws them. A file with no
- * known type takes its viewer from its name. A file whose name or type says
- * text is shown as text, HTML included: an uploaded page is never rendered on
- * the app's origin. Any other file shows its preview image, if Drive made one,
- * or nothing.
- */
 export function previewKind({ title, mime, hasPreview }: PreviewedFile): PreviewKind {
   const type = (mime ?? '').toLowerCase()
   const viewer =

@@ -13,7 +13,6 @@ import {
   stillFolded,
 } from './threadFolding'
 
-// Every mail arrives seen, and so collapsed, the way a reloaded thread hands them over.
 const mail = (name: string, overrides: Partial<Mail> = {}) =>
   fromPartial<Mail>({ name, draft: 0, seen: 1, collapsed: true, ...overrides })
 
@@ -121,7 +120,6 @@ describe('mail arriving in an open thread', () => {
 describe('a message read in another copy', () => {
   it('folds as read mail, as it is drawn collapsed as read mail', () => {
     const [a, b, c, d, e, f] = 'abcdef'.split('').map((name) => mail(name))
-    // Unread as delivered, read as the copy kept in Sent.
     b.seen = 0
     b.duplicates = [fromPartial({ id: 'b-sent', seen: 1 })]
     expect(foldedNames([a, b, c, d, e, f])).toEqual(['b', 'c', 'd'])

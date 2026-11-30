@@ -7,7 +7,6 @@ import { mediaNodeId } from '@/apps/writer/extensions/drive-media'
 
 import type { VersionBody } from './versions'
 
-/** The images a version shows, by media node id, each once. */
 export function versionImages(body: VersionBody): VersionImage[] {
   let found: VersionImage[]
   if ('html' in body) {

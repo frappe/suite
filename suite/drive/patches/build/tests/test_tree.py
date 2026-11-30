@@ -53,9 +53,6 @@ class TreeCase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name)
         self.drive = FakeDrive()
-        # The root pair is step 4's output. Step 5 starts from it, so the
-        # node has to be there or the census would call the root itself
-        # unreached.
         self.drive.node_rows[ROOT] = {
             "name": ROOT,
             "kind": "root",
@@ -171,7 +168,6 @@ class PlaceTest(TreeCase):
         self.run_walk()
         self.assertEqual(self.node("child00001")["parent_node"], ROOT)
         self.assertEqual(self.node("child00001")["root"], ROOT)
-        # §3.1: the root id stays outside `path`. An empty string, not "/".
         self.assertEqual(self.node("child00001")["path"], "")
 
     def test_path_holds_the_ancestors_and_not_the_node(self):
@@ -182,8 +178,6 @@ class PlaceTest(TreeCase):
             row("leaf000001", "folder0002"),
         )
         self.run_walk()
-        # This is `DriveNode._validate_tree_position`'s own formula:
-        # "" under a root, then parent.path + parent.name + "/".
         self.assertEqual(self.node("folder0001")["path"], "")
         self.assertEqual(self.node("folder0002")["path"], "/folder0001/")
         self.assertEqual(self.node("leaf000001")["path"], "/folder0001/folder0002/")
@@ -224,20 +218,13 @@ class CapacityTest(TreeCase):
             parent = name
         report = self.run_walk()
         self.assertIn("deep000040", self.drive.node_rows)
-        # `_validate_tree_position` refuses `len(parts) + 1 > 40`, so the
-        # 41st level below the root is the first the engine would reject.
         self.assertNotIn("deep000041", self.drive.node_rows)
         self.assertNotIn("deep000042", self.drive.node_rows)
         self.assertEqual(report.over_capacity_skipped, 1)
-        # The measurement reports what the site needed, not what Build was
-        # willing to write. It stops at 41 because the walk does not
-        # descend past a refused row, so the operator reads "at least 41".
         self.assertEqual(report.max_depth, 41)
 
     def test_a_path_past_the_column_is_skipped(self):
         """A path over 500 characters would truncate, so the subtree stops."""
-        # Long ids are legal in the legacy table; `File` names are
-        # `varchar(140)`. Four of them pass 500 characters.
         parent = ROOT
         for index in range(6):
             name = f"{index}" + "x" * 139
@@ -282,8 +269,6 @@ class IdentityTest(TreeCase):
         self.assertEqual(stored["creation"], "2019-05-05 10:00:00.000000")
         self.assertEqual(stored["modified"], "2019-06-06 11:00:00.000000")
         self.assertNotEqual(stored["creation"], BUILD_STAMP)
-        # §14.4: `content_modified` is the Drive mtime, which is
-        # `file_modified` when the legacy row has one.
         self.assertEqual(stored["content_modified"], "2019-07-07 12:00:00.000000")
 
     def test_content_modified_falls_back_to_modified(self):
@@ -308,8 +293,6 @@ class KindTest(TreeCase):
         self.run_walk()
         stored = self.node("folder0001")
         self.assertEqual(stored["kind"], "folder")
-        # Step 12 recomputes usage from the file nodes. Carrying the legacy
-        # total here would count every byte under the folder twice.
         self.assertEqual(stored["size"], 0)
         self.assertIsNone(stored["blob"])
 
@@ -362,7 +345,6 @@ class KindTest(TreeCase):
         self.add(row("file000001", ROOT), folder_row("folder0001", ROOT))
         report = self.run_walk()
         self.assertIsNone(self.node("file000001")["blob"])
-        # The folder is not blobless. Only file nodes count.
         self.assertEqual(report.blobless_nodes, 1)
 
     def test_a_blobless_file_carries_no_size_and_no_mime(self):
@@ -456,8 +438,6 @@ class TitleTest(TreeCase):
             row("active0001", ROOT, file_name="report.pdf", creation="2020-02-01 00:00:00.000000"),
         )
         report = self.run_walk()
-        # The Active row keeps the plain title even though it is younger:
-        # a Trashed sibling reserves nothing.
         self.assertEqual(self.node("active0001")["title"], "report.pdf")
         self.assertEqual(self.node("trashed001")["title"], "report.pdf")
         self.assertEqual(report.title_renames, 0)
@@ -544,7 +524,6 @@ class TrashTest(TreeCase):
         self.assertEqual(self.node("outer00001")["trash_root"], "outer00001")
         self.assertEqual(self.node("inner00001")["trash_root"], "inner00001")
         self.assertEqual(self.node("inner00001")["trashed_at"], "2021-03-01 00:00:00.000000")
-        # The leaf follows the nearest one, not the outer one.
         self.assertEqual(self.node("leaf000001")["trash_root"], "inner00001")
         self.assertEqual(self.node("leaf000001")["trashed_at"], "2021-03-01 00:00:00.000000")
 
@@ -589,7 +568,6 @@ class RemovedTest(TreeCase):
         )
         report = self.run_walk()
         self.assertNotIn("below00001", self.drive.node_rows)
-        # Three rows: the Removed folder and its two children.
         self.assertEqual(report.removed_rows_skipped, 3)
         self.assertEqual(report.broken_chains_skipped, 0)
         self.assertEqual(report.unmigrated_reachable, 0)
@@ -634,8 +612,6 @@ class CensusTest(TreeCase):
             self.add(folder_row(name, parent))
             parent = name
         report = self.run_walk()
-        # Two rows past the cap: neither got a node, and neither is Removed
-        # or broken.
         self.assertEqual(report.unmigrated_reachable, 2)
         self.assertEqual(report.broken_chains_skipped, 0)
 
@@ -678,9 +654,6 @@ class BatchTest(TreeCase):
     def test_rows_are_committed_per_batch(self):
         self.add(*[row(f"child{index:05d}", ROOT) for index in range(5)])
         self.run_walk(batch_size=2)
-        # Two full batches, then the flush of the remainder, then the
-        # census pass. The point is that a commit happened before the run
-        # ended, not the exact total.
         self.assertGreaterEqual(self.drive.commits, 3)
 
     def test_a_rerun_writes_nothing_twice(self):
@@ -728,7 +701,6 @@ class BatchTest(TreeCase):
                 for index in range(4)
             ]
         )
-        # The kill lands after the first batch of two.
         self.run_walk(batch_size=2)
         killed = dict(self.drive.node_rows)
         self.drive.node_rows = {

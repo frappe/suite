@@ -8,8 +8,6 @@ import { translate } from '@/platform/translation'
 
 import QuickReply from './QuickReply.vue'
 
-// The quick reply a phone writes in a thread, mounted on its own against a small Frappe that answers
-// each call as the test tells it to.
 const server = vi.hoisted<{
   asked: string[]
   answer: (method: string, body: string) => Response | Promise<Response>
@@ -35,7 +33,6 @@ vi.mock('frappe-ui', async () => {
     ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tooltip')),
     ...(await import('../../../../../../node_modules/frappe-ui/src/composables/usePortalTarget')),
     ...(await import('../../../../../../node_modules/frappe-ui/src/utils/useFileUpload')),
-    // The forward's To field, as far as a test needs it: what is typed goes up as the field's text.
     Combobox: defineComponent({
       emits: ['update:modelValue'],
       setup:
@@ -70,7 +67,6 @@ vi.mock('@/apps/mail/utils/accountScope', async () => {
   return { injectAccountScope: scope, provideAccountScope: scope }
 })
 
-// jsdom lays nothing out; the editor scrolls to its caret.
 Element.prototype.scrollIntoView = () => {}
 Range.prototype.getClientRects = () => fromPartial<DOMRectList>({ length: 0, item: () => null })
 Range.prototype.getBoundingClientRect = () => new DOMRect()
@@ -85,7 +81,6 @@ const danasMail: ComposeMailData = {
   in_reply_to_id: 'mail-1',
 }
 
-// What the server answers a saved draft with.
 const savedDraft = {
   name: 'draft-9',
   id: 'draft-9',
@@ -103,11 +98,11 @@ beforeEach(() => {
   server.answer = () => reply({ message: [] })
 })
 afterEach(() => {
+  vi.useRealTimers()
   for (const app of apps.splice(0)) app.unmount()
   document.body.innerHTML = ''
 })
 
-/** The quick reply, open on a reply to Dana. What it hands back, as it hands it. */
 async function openQuickReply(mailDetails: ComposeMailData = danasMail) {
   const expanded: ComposeMailData[] = []
   const startsAt: (string | undefined)[] = []
@@ -149,7 +144,6 @@ const commands = () => {
   return editor.commands
 }
 const write = (text: string) => commands().insertContent(text)
-// What was written taken out again, leaving the body as it opened.
 const clear = () => commands().undo()
 
 describe('the quick reply', () => {
@@ -177,8 +171,6 @@ describe('the quick reply', () => {
   })
 
   it('folds away when what was written is cleared before it is put down, taking its draft along', async () => {
-    // Saved once its answer is read and the tick after it has passed: by then the reply holds the
-    // draft's id. A reply an earlier test left behind saves too, so this one is told by its text.
     const saved = { yes: false }
     server.answer = (method, body) => {
       if (method !== 'create_mail' || !body.includes('Running late')) return reply({ message: [] })
@@ -238,6 +230,7 @@ describe('the quick reply', () => {
   })
 
   it('keeps no draft of a forward, neither as it is addressed nor when it is left', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { app } = await openQuickReply({
       name: 'draft:mail-1',
       type: 'forward',
@@ -251,10 +244,9 @@ describe('the quick reply', () => {
     to.dispatchEvent(new Event('input'))
     await vi.waitFor(() => expect(document.body.textContent).toContain('priya@brightwave.example'))
 
-    // Past the two seconds an edit waits before it saves.
-    await new Promise((resolve) => setTimeout(resolve, 2500))
+    await vi.advanceTimersByTimeAsync(2_500)
     app.unmount()
-    await new Promise((resolve) => setTimeout(resolve))
+    await vi.advanceTimersByTimeAsync(1)
 
     expect(server.asked).not.toContain('create_mail')
   })

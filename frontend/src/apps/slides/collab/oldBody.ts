@@ -1,9 +1,3 @@
-// What an old text body draws: the old view shows its HTML with `v-html`, so a character looks as CSS
-// inheritance and TextElement.vue's and TableElement.vue's rules say, not as its own marks say. The converter
-// compares this for the old HTML and the HTML the saved body renders, so a formatting or whitespace change
-// that the marks alone wouldn't show still fails
-
-// Inherited, so each one reaches a character from any element above it
 const INHERITED = [
   'color',
   'font-family',
@@ -15,13 +9,11 @@ const INHERITED = [
   'text-transform',
 ]
 const FONT_WEIGHT = 'font-weight'
-// What `.tableElement table th` gives a header cell
 const HEADER_WEIGHT = '600'
 const WEIGHT_KEYWORDS = new Map<string, string>([
   ['normal', '400'],
   ['bold', '700'],
 ])
-// CSS's steps for `bolder` and `lighter`: below each bound, the weight drawn, where null keeps the one inherited
 const RELATIVE_WEIGHTS = new Map<string, [below: number, weight: number | null][]>([
   [
     'bolder',
@@ -42,27 +34,20 @@ const RELATIVE_WEIGHTS = new Map<string, [below: number, weight: number | null][
     ],
   ],
 ])
-// The app's preflight gives a paragraph no margin, so a zero one draws nothing
 const ZERO_MARGIN = /^margin(-(top|right|bottom|left))?: 0(px)?( 0(px)?)*$/
 const MARKER_OPACITY = '--marker-opacity'
 const OPACITY = 'opacity'
-// Removes the floats' own noise from a product of opacities and nothing a browser could draw
 const OPACITY_DIGITS = 12
 const PERCENT = 100
 const ZERO_WIDTH_SPACE = '\u200b'
-// What a zero-width space before it would change: combining marks, variation selectors and joiners join
-// what comes before them, and a conjoining vowel or emoji modifier does too. A zero-width space itself doesn't
 const JOINS_WHAT_IS_BEFORE = /^(?!\u200b)[\p{M}\p{Cf}\p{Emoji_Modifier}\u1160-\u11ff\ud7b0-\ud7ff]/u
-// A value the browser rejects here does nothing, where an unknown property still counts
 const READ_BY_THE_BROWSER = new Set([...INHERITED, OPACITY])
 const ITEM_STYLES = ['color', 'font-family', 'font-size', 'letter-spacing']
 const CARRIED_STYLES = [...ITEM_STYLES, FONT_WEIGHT]
-// Tags the editor reads as its own marks, by the tag it draws them with
 const DRAWN_AS = new Map<string, string>([
   ['b', 'strong'],
   ['i', 'em'],
 ])
-// The old view's sanitizer takes these off and keeps what's inside, so they draw nothing
 const STRIPPED_TAGS = new Set(['a', 'code', 'del', 'strike'])
 const FORMATTING_TAGS = new Set([
   'a',
@@ -81,12 +66,9 @@ const FOLDED_WHITESPACE = /^[ \t\n\r\f]$/
 const HARD_BREAK = 'hard break'
 const OWN_LINE_HEIGHT = 'own line height'
 const WHITESPACE_BOX = 'whitespace box'
-// `td` and `th` take text bare; a body or cell's bare text sits in one line, as a paragraph's does
 const HOLDS_BARE_TEXT = new Set(['body', 'td', 'th'])
 const LINE_HEIGHT_RULE = new Set(['p', 'li'])
-// On an inherited property these take the value from above, as if nothing were stated
 const INHERIT_KEYWORDS = new Set(['inherit', 'unset', 'revert', 'revert-layer'])
-// What an attribute means when it's left out; the rest of an element's attributes draw nothing
 const ATTRIBUTE_DEFAULTS = new Map<string, string | null>([
   ['colspan', '1'],
   ['colwidth', null],
@@ -94,9 +76,7 @@ const ATTRIBUTE_DEFAULTS = new Map<string, string | null>([
 ])
 
 export interface DrawRules {
-  // What `.textElement p, .textElement li` or `.tableElement p` give a line
   lineHeight: string
-  // `white-space: pre` or `pre-wrap` in a text element, the browser's folding in a table
   isWhitespaceKept: boolean
 }
 
@@ -104,11 +84,9 @@ interface Place {
   styles: Map<string, string>
   formats: Map<string, string>
   opacity: number
-  // Which of `styles` came from a list item, and whether its opacity did
   fromItem: Set<string>
   isFadedByItem: boolean
   block: number
-  // What sets the height of the line this sits on
   lineFit: string
   parentTag: string
 }
@@ -118,20 +96,16 @@ interface Run {
   place: Place
 }
 
-// `isBoxed`: a whitespace-only run whose own style or class can draw where its spaces fold away
 type Character = [text: string, look: string, block: number, isBoxed?: boolean]
 
 interface Drawing {
   blocks: string[]
   markers: string[]
-  // Apart from `markers`: a look run holds any weight but bold, which saves as a mark and not a weight
   markerWeights: string[]
   runs: Run[]
   items: { paragraph: Element; place: Place }[]
 }
 
-// The value the browser reads, or the raw text when jsdom can't read it, so a property jsdom doesn't
-// know still counts. An `!important` declaration beats a later plain one
 function styleEntries(element: Element) {
   const scratch = element.ownerDocument.createElement('div').style
   const entries = new Map<string, string>()
@@ -183,7 +157,6 @@ function isInherited(name: string) {
   return INHERITED.includes(name) || name === MARKER_OPACITY
 }
 
-// An empty value isn't 0, and reads like any other that isn't a number
 function clampedOpacity(value: string) {
   if (!value) {
     return NaN
@@ -192,7 +165,6 @@ function clampedOpacity(value: string) {
   return Math.min(1, Math.max(0, Number(value)))
 }
 
-// The weight a character draws at, as a number where CSS gives one
 function drawnWeight(value: string, inherited: string) {
   const steps = RELATIVE_WEIGHTS.get(value)
   if (!steps || Number.isNaN(Number(inherited))) {
@@ -203,7 +175,6 @@ function drawnWeight(value: string, inherited: string) {
   return String(weight ?? inherited)
 }
 
-// `own` holds what isn't inherited: for a mark, what it adds to its text
 function entered(element: Element, tag: string, place: Place, own: Map<string, string>): Place {
   const next: Place = {
     ...place,
@@ -214,7 +185,6 @@ function entered(element: Element, tag: string, place: Place, own: Map<string, s
     next.styles.delete('line-height')
   }
 
-  // The app's preflight draws `strong` one step bolder
   if (tag === 'strong') {
     next.styles.set(FONT_WEIGHT, drawnWeight('bolder', place.styles.get(FONT_WEIGHT)!))
     next.fromItem.delete(FONT_WEIGHT)
@@ -277,8 +247,6 @@ function isOrderedItem(element: Element, tag: string) {
   return tag === 'li' && element.parentElement?.localName === 'ol'
 }
 
-// A bullet sits at the left of a fixed-width box, so its letter spacing moves no pixel; an ordered
-// item's number sits at the right of its box, so its spacing does
 function markerStyles(item: Element | null) {
   if (item?.parentElement?.localName === 'ol') {
     return ITEM_STYLES
@@ -301,7 +269,6 @@ function blockAttributes(element: Element, tag: string, own: Map<string, string>
     own.set(name, value)
   }
 
-  // An ordered item's marker column is measured in `ch` of its own font, so its font reaches its text
   if (isOrderedItem(element, tag)) {
     own.set('font', [place.styles.get('font-family'), place.styles.get(FONT_WEIGHT)].join(' '))
   }
@@ -333,7 +300,6 @@ function drawBlock(element: Element, place: Place, rules: DrawRules, drawing: Dr
   drawChildren(element, next, rules, drawing)
 }
 
-// Bold is the weight it draws, in the run's styles
 function formatsOf(element: Element, drawn: string, own: Map<string, string>) {
   if (element.localName !== 'span' && drawn !== 'strong') {
     own.set(drawn, '')
@@ -370,14 +336,12 @@ function drawInline(node: Node, place: Place, rules: DrawRules, drawing: Drawing
   const own = new Map(place.formats)
   const next = entered(element, drawn, place, own)
   if (tag === 'br') {
-    // The saved break holds its marks and no style or class of its own, so one that has them differs
     next.formats = formatsOf(element, 'span', own)
     drawing.runs.push({ node: element, place: next })
     return
   }
 
   next.formats = formatsOf(element, drawn, own)
-  // An empty run draws nothing but what it holds, as padding or a box does
   if (!element.hasChildNodes() && isBoxed(next.formats)) {
     drawing.runs.push({ node: element.ownerDocument.createTextNode(''), place: next })
   }
@@ -427,7 +391,6 @@ function drawChildren(parent: Element, place: Place, rules: DrawRules, drawing: 
 function drawingOf(root: Element, rules: DrawRules): Drawing {
   const drawing: Drawing = { blocks: [], markers: [], markerWeights: [], runs: [], items: [] }
   const place: Place = {
-    // The app's own line height, which the rule above only overrides on a line and an item, and weight
     styles: new Map([
       ['line-height', '1.5'],
       [FONT_WEIGHT, '400'],
@@ -450,7 +413,6 @@ function runLook({ styles, formats, opacity, block }: Place) {
   return JSON.stringify([seen, [...formats].sort(), exactOpacity(opacity), block])
 }
 
-// Each part of a block between hard breaks, which folds its whitespace on its own
 function lines(all: Character[]) {
   const split: Character[][] = []
   let previous: Character | null = null
@@ -466,7 +428,6 @@ function lines(all: Character[]) {
   return split
 }
 
-// What a space that folds away still draws: its run's own box, if it holds one
 function foldedAway([, look, block, isBoxedRun]: Character): Character[] {
   if (!isBoxedRun) {
     return []
@@ -479,7 +440,6 @@ function isSpace([text]: Character) {
   return FOLDED_WHITESPACE.test(text)
 }
 
-// A browser folds a run of spaces to one, in the first one's look, and draws none at a line's ends
 function foldedLine(line: Character[]) {
   return line.flatMap((character, at): Character[] => {
     if (!isSpace(character)) {
@@ -496,12 +456,10 @@ function foldedLine(line: Character[]) {
   })
 }
 
-// What draws besides marks, which draw nothing where a space folds away
 function isBoxed(formats: Map<string, string>) {
   return [...formats.keys()].some((name) => !FORMATTING_TAGS.has(name))
 }
 
-// `held` names the items whose first character is a look run the old body doesn't have
 function characters({ runs, items }: Drawing, rules: DrawRules, held: Set<number>) {
   const all = runs.flatMap(({ node, place }): Character[] => {
     const look = runLook(place)
@@ -516,8 +474,6 @@ function characters({ runs, items }: Drawing, rules: DrawRules, held: Set<number
       drawn.push([WHITESPACE_BOX, look, place.block])
     }
 
-    // An inline holding only a space sizes its line even when the space folds away, so the saved body must
-    // keep it. A space is compared only where it's kept
     const isOwnLine = !text.trim() && lineFit(place.styles) !== place.lineFit
     if (!rules.isWhitespaceKept && isOwnLine) {
       drawn.unshift([OWN_LINE_HEIGHT, look, place.block])
@@ -535,7 +491,6 @@ function sameList(left: unknown[], right: unknown[]) {
   return JSON.stringify(left) === JSON.stringify(right)
 }
 
-/** How `saved`, with look runs on `held` items, draws against `old`: `body` for everything but list markers, then the markers alone. */
 export function compareBodies(old: Element, saved: Element, rules: DrawRules, held: Set<number>) {
   const [oldDrawing, savedDrawing] = [drawingOf(old, rules), drawingOf(saved, rules)]
   return {
@@ -548,7 +503,6 @@ export function compareBodies(old: Element, saved: Element, rules: DrawRules, he
   }
 }
 
-/** The items of `old`, past those already `held`, that `saved` draws differently without a look run. */
 export function itemsToHold(old: Element, saved: Element, rules: DrawRules, held: Set<number>) {
   const [oldDrawing, savedDrawing] = [drawingOf(old, rules), drawingOf(saved, rules)]
   const needed = new Set<number>()
@@ -558,7 +512,6 @@ export function itemsToHold(old: Element, saved: Element, rules: DrawRules, held
 
   const isSameBody = compareBodies(old, saved, rules, held).isSameBody
   for (const [at, { place }] of oldDrawing.items.entries()) {
-    // A bullet shows no letter spacing, but what's after its first text inherits it from the item
     const savedPlace = savedDrawing.items[at].place
     const isSameSpacing =
       place.styles.get('letter-spacing') === savedPlace.styles.get('letter-spacing')
@@ -576,9 +529,6 @@ export function itemsToHold(old: Element, saved: Element, rules: DrawRules, held
   return needed
 }
 
-// In the old view a list item's style reached its text and breaks by CSS inheritance. The editor's items
-// hold no style and draw one from their first text, so each run takes what it inherited, on a span of its
-// own so it wins. This changes no words
 function carriedStyle({ styles, fromItem, isFadedByItem, opacity }: Place) {
   const carried = CARRIED_STYLES.flatMap((name) => {
     if (!fromItem.has(name)) return []
@@ -631,9 +581,6 @@ function prependLookRun(paragraph: Element, place: Place) {
   paragraph.prepend(span)
 }
 
-// The editor draws an item's bullet, indent and inherited look from its first text. Where `needed` says that
-// differs, a leading zero-width space takes the item's look, as the editor's own new items do. An item inside
-// one held here waits for the next pass, since it inherits from that one. Throws on what no run can hold
 export function holdItemLooks(root: Element, rules: DrawRules, needed: Set<number>) {
   const { items, runs } = drawingOf(root, rules)
   const held = new Set<number>()
@@ -661,7 +608,6 @@ export function holdItemLooks(root: Element, rules: DrawRules, needed: Set<numbe
   return held
 }
 
-/** Whether text beside a rule says the parser split a paragraph around it: the text's own line is new. */
 export function isBesideBareText(rule: Element) {
   return [...rule.parentNode!.childNodes].some((node) => {
     const isText = node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim()
@@ -669,8 +615,6 @@ export function isBesideBareText(rule: Element) {
   })
 }
 
-// A line's height comes from the rule, which the editor's paragraphs would hide behind their own default,
-// so each one states the height it drew at
 export function stateLineHeights(root: Element, rules: DrawRules) {
   for (const paragraph of root.querySelectorAll<HTMLElement>('p')) {
     if (!new Map(styleEntries(paragraph)).has('line-height')) {

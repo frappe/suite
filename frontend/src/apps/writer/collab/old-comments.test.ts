@@ -71,7 +71,6 @@ function words(text: XmlText) {
     .join('')
 }
 
-// The text an end sits in and its index there
 function placeOf(doc: Doc, position: RelativePosition) {
   const absolute = createAbsolutePositionFromRelativePosition(position, doc)!
   return [words(fromPartial<XmlText>(absolute.type)), absolute.index]
@@ -91,7 +90,6 @@ function placed(doc: Doc, anchor: string) {
   return { start: placeOf(doc, read.start), end: placeOf(doc, read.end), quote: read.quote }
 }
 
-// Where the anchor's ends fall in the editor's document
 function editorRange(doc: Doc, anchor: string) {
   const { start, end, quote } = textAnchor(anchor)
   const body = doc.getXmlFragment(BODY_FIELD)
@@ -136,7 +134,6 @@ describe('oldCommentAnchors', () => {
 
     const { anchors } = oldCommentAnchors(doc.getXmlFragment(BODY_FIELD), schema)
 
-    // The editor quotes a space for each block boundary, so the empty paragraph adds its own
     expect(placed(doc, anchors.c2)).toEqual({
       start: ['end of one', 7],
       end: ['start of two', 5],

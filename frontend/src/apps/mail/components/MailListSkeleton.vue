@@ -1,12 +1,5 @@
 <template>
-  <!-- A list's rows before its mail arrives, in the shape its rows will take (see MailRow): one wide
-       line with the reading pane off, a stacked block beside it or on a phone, and the leading column
-       the list's rows have. A folder that takes a few seconds, Trash on a large account, shows a list
-       on its way rather than a bare spinner, and nothing moves when the rows land. Fixed widths, so
-       the rows don't shuffle on each render. Each line carries its row line's type classes, so it is
-       that line's height whatever the bar inside it. -->
   <div class="animate-pulse" role="status" :aria-label="__('Loading mail')">
-    <!-- The first date header, where the list's rows sit under them (see MailGroupHeader). -->
     <div v-if="dateHeaders" :class="GROUP_HEADER_BOX_CLASS" data-outline="date-header">
       <div v-if="showCheckbox" class="bg-surface-gray-3 mr-5 h-4 w-4 rounded-full" />
       <div class="bg-surface-gray-3 h-3 w-12 rounded-4" />
@@ -60,7 +53,6 @@
 import { useRowLayout } from '@/apps/mail/composables/useRowLayout'
 import { GROUP_HEADER_BOX_CLASS, ROW_BOX_CLASS } from '@/apps/mail/constants'
 
-// The list's own row settings, passed as the list passes them to its rows.
 const {
   selectable = true,
   hideAvatar = false,
@@ -68,7 +60,6 @@ const {
 } = defineProps<{
   selectable?: boolean
   hideAvatar?: boolean
-  /** Whether the list's rows sit under date headers (see useListRows' headersVisible). */
   dateHeaders?: boolean
 }>()
 
@@ -78,10 +69,8 @@ const { isFullWidth, showCheckbox, showLeading } = useRowLayout(() => ({
   isSelected: false,
 }))
 
-// An inline block sits on its line's strut, so the line keeps the height its text would give it.
 const BAR = 'inline-block h-3 rounded-4 align-middle'
 
-// Sender, subject and preview widths per row. The wide line's subject is a share of the whole row.
 const ROWS = [
   ['28%', '62%', '88%', '22%'],
   ['36%', '48%', '76%', '18%'],

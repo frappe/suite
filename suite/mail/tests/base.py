@@ -16,9 +16,6 @@ from suite.mail.jmap import SuiteJMAPClient
 from suite.mail.utils import get_config, is_jmap_server_configured
 from suite.suite_core.utils import is_suite_cloud_configured
 
-# Names embed a fresh per-run token: Stalwart state never rolls back with the test database, and
-# deleted accounts reuse ids on recreation (see stalwart/connection.py), so nothing created by a
-# test may ever collide with earlier runs against the same server. Cleanup stays best-effort.
 _RUN_ID = secrets.token_hex(3)
 _counter = itertools.count(1)
 
@@ -34,7 +31,7 @@ def unique_name(prefix: str = "user") -> str:
 def clear_mail_caches() -> None:
     """Drops every cache through which a test could see a stale Stalwart config or session."""
 
-    frappe.local.request_cache.clear()  # get_config, get_client, get_jmap_client
+    frappe.local.request_cache.clear()
     frappe.cache.delete_value("jmap:sessions")
 
     from suite.mail import directory
@@ -52,7 +49,6 @@ def _stalwart_available() -> bool:
 
     global _stalwart_probe
     if _stalwart_probe is None:
-        # Accounts are made through Suite Cloud and used over JMAP: these tests need both.
         if not (is_suite_cloud_configured() and is_jmap_server_configured()):
             _stalwart_probe = False
         else:
@@ -83,8 +79,6 @@ class StalwartIntegrationTestCase(IntegrationTestCase):
         clear_mail_caches()
 
         cls._stalwart_cleanups = []
-        # Registered after super(), so this runs before the class-level DB rollback and the
-        # created Frappe documents are still around while Stalwart objects are torn down.
         cls.addClassCleanup(cls._run_stalwart_cleanups)
 
         cls.domain = cls.create_domain()
@@ -97,8 +91,6 @@ class StalwartIntegrationTestCase(IntegrationTestCase):
             except Exception:
                 pass
         clear_mail_caches()
-
-    # --- assertions/helpers -------------------------------------------------
 
     @staticmethod
     def wait_until(condition, timeout: float = 30, interval: float = 0.5, message: str | None = None):
@@ -254,8 +246,6 @@ class StalwartIntegrationTestCase(IntegrationTestCase):
                 **kwargs,
             )
 
-    # --- factories ----------------------------------------------------------
-
     @classmethod
     def create_domain(cls, name: str | None = None) -> str:
         """Creates a domain on Stalwart and returns its name."""
@@ -324,7 +314,6 @@ class StalwartIntegrationTestCase(IntegrationTestCase):
             with cls.set_user("Guest"):
                 complete_signup(request.request_key, first_name, last_name, password)
         else:
-            # A created account stays locked until its user replaces the temporary password.
             complete_password_change(request.suite_user, password)
 
         return frappe._dict(

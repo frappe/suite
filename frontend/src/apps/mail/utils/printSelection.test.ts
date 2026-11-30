@@ -6,7 +6,6 @@ vi.stubGlobal('__', (message: string, args: string[] = []) =>
   message.replace(/\{(\d+)\}/g, (_, i) => args[Number(i)]),
 )
 
-// A message a day from 2026-01-01, oldest first.
 const conversation = (count: number) =>
   Array.from({ length: count }, (_, i) => ({
     received_at: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(),

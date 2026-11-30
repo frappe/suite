@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 import frappe
 import jwt
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_to_date, cint, now_datetime
+from frappe.utils import add_to_date, cint, now_datetime, set_request
 
 from suite import drive
 from suite.meet.api.recording import (
@@ -42,7 +42,6 @@ from suite.meet.api.recording import (
 from suite.meet.doctype.meet_recording.meet_recording import recording_storage_reservation_key
 from suite.meet.recording.callback_auth import CALLBACK_AUDIENCE, CALLBACK_TYPE, authenticate_callback
 from suite.meet.recording.ingest import (
-    InfrastructureFinalizationError,
     _upload_path,
     append_chunk,
     begin_upload,
@@ -476,7 +475,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         try:
             frappe.set_user("Guest")
             with (
-                patch("suite.meet.recording.ingest._validate_media", return_value={"duration_ms": 1000}),
                 patch("suite.meet.recording.ingest.frappe.enqueue") as enqueue,
                 patch("suite.meet.api.recording._publish_state") as publish_state,
             ):
@@ -484,8 +482,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
                 result = process_upload(recording.name)
                 self.assertEqual(process_upload(recording.name), result)
 
-            # Drive enqueues its own preview render for the stored file through
-            # the same `frappe.enqueue`; only Meet's processing job is asserted.
             processing_jobs = [c for c in enqueue.call_args_list if c.args and c.args[0] is process_upload]
             self.assertEqual(len(processing_jobs), 1)
             self.assertEqual(
@@ -526,8 +522,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
                 ],
             )
 
-            # The reservation became the file: it is gone, and the owner's root
-            # is charged the artifact's bytes exactly once.
             self.assertIsNone(
                 drive.get_storage_reservation(recording_storage_reservation_key(recording.name))
             )
@@ -594,15 +588,15 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
             self.assertEqual(finalization_status(recording.name), {"action": "wait"})
 
             with patch(
-                "suite.meet.recording.ingest._validate_media",
-                side_effect=InfrastructureFinalizationError("media_tool_unavailable", "ffprobe unavailable"),
+                "suite.meet.recording.ingest.drive.store_file",
+                side_effect=OSError("storage unavailable"),
             ):
                 self.assertEqual(process_upload(recording.name), {"status": "Processing"})
             recording.reload()
             self.assertEqual(recording.finalization_attempts, 1)
             self.assertEqual(recording.finalization_stage, "Pending")
             self.assertEqual(recording.finalization_failure_type, "infrastructure")
-            self.assertEqual(recording.finalization_failure_code, "media_tool_unavailable")
+            self.assertEqual(recording.finalization_failure_code, "publication_failed")
             self.assertIsNotNone(recording.finalization_next_retry_at)
 
             recording.db_set("finalization_next_retry_at", add_to_date(now_datetime(), seconds=-1))
@@ -642,8 +636,8 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
             with patch("suite.meet.recording.ingest.frappe.enqueue"):
                 complete_upload(recording.name, event_sequence=7)
             with patch(
-                "suite.meet.recording.ingest._validate_media",
-                side_effect=frappe.ValidationError("invalid media"),
+                "suite.meet.recording.ingest.drive.store_file",
+                side_effect=OSError("storage unavailable"),
             ):
                 process_upload(recording.name)
             recording.reload()
@@ -711,8 +705,7 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         append_chunk(recording.name, offset=0, chunk=content, chunk_sha256=digest)
         complete_upload(recording.name, event_sequence=7)
         try:
-            with patch("suite.meet.recording.ingest._validate_media", return_value={"duration_ms": 1000}):
-                result = process_upload(recording.name)
+            result = process_upload(recording.name)
             completed = frappe.get_doc("Meet Recording", recording.name)
             self.assertEqual(result["status"], "Partial")
             self.assertEqual(frappe.parse_json(completed.capture_gaps), [gap])
@@ -743,7 +736,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
             get_state(self.room.name)
 
     def test_a_guest_without_a_session_cannot_read_state(self):
-        # A guest learns of a recording from its join answer and its own realtime room instead.
         started = start(self.room.name, str(uuid.uuid4()))
         self.assertEqual(get_state(self.room.name)["name"], started["name"])
 
@@ -1326,10 +1318,15 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
                 frappe.set_user(self.owner)
                 barrier.wait(timeout=10)
                 try:
+                    if frappe.db.db_type == "sqlite":
+                        set_request(method="POST")
+                        frappe.db.commit()
                     start(room_name, str(uuid.uuid4()))
+                    frappe.local.request = None
                     frappe.db.commit()
                     return "admitted"
                 except frappe.ValidationError as error:
+                    frappe.local.request = None
                     frappe.db.rollback()
                     if "maximum number of active recordings" in str(error):
                         return "refused"
@@ -1375,12 +1372,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         with patch("suite.meet.api.recording._get_free_bytes", return_value=MINIMUM_BUDGET_BYTES):
             started = start(self.room.name, str(uuid.uuid4()))
         recording = frappe.get_doc("Meet Recording", started["name"])
-        # Offboarding archives the root in place. Drive has no public root
-        # administration workflow until the HTTP routes land (ticket 21), and
-        # this owner cannot be deleted while a Meet Room links to them, so the
-        # fixture writes the archive directly. Recorded in BASELINE_DEBT.
-        # The quota leaves room for exactly 123 bytes beyond what the root already
-        # holds: this recording's reservation plus any files stored under it.
         used_bytes = cint(frappe.db.get_value("Drive Root", self.drive_root, "used_bytes"))
         stored_bytes = used_bytes - cint(recording.budget_bytes)
         frappe.db.set_value(
@@ -1430,9 +1421,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
             self.assertEqual(frappe.db.get_value("Drive Root", self.drive_root, "used_bytes"), stored_bytes)
             self.assertEqual(frappe.db.get_value("Drive Root", replacement_root, "used_bytes"), 0)
         finally:
-            # The archived root stays archived: that is what an offboarded
-            # identity looks like, and it leaves exactly one Active Personal
-            # Root for this owner.
             release_test_reservations(replacement_root)
 
     def test_reconciliation_continues_after_one_recording_fails(self):
@@ -1630,7 +1618,6 @@ class IntegrationTestRecordingApi(IntegrationTestCase):
         url = frappe.conf.pop("recorder_server_url")
         try:
             with patch("suite.meet.api.recording._client") as client_factory:
-                # Pending past its deadline is left alone instead of erroring per recording.
                 reconcile_pending_recordings()
                 self.assertEqual(frappe.db.get_value("Meet Recording", name, "status"), "Starting")
 

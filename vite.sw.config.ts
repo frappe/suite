@@ -2,8 +2,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { defineConfig } from 'vite'
 
-// frappe renders files under www/ through Jinja before serving them, so a Jinja
-// delimiter in the bundle would either be stripped or blow up the request.
 const guardServedOutput = () => ({
   name: 'slides-sw-output-guard',
   writeBundle(options, bundle) {
@@ -20,7 +18,6 @@ const guardServedOutput = () => ({
 
 export default defineConfig({
   root: __dirname,
-  // suite/www holds hand-written templates: never clear it, never copy public/ into it
   publicDir: false,
   define: { 'process.env.NODE_ENV': '"production"' },
   plugins: [guardServedOutput()],

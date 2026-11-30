@@ -19,10 +19,8 @@ class TestThumbnailPatchesThenBuild(BuildContentCase):
     """Slides' old thumbnail patches, then Drive's Build, in the order a migrating site runs them (Q19')."""
 
     def test_the_old_thumbnail_patches_then_build_keep_every_preview_with_the_field_gone(self):
-        # the field left the meta, and its column keeps the values migration reads
         self.assertFalse(frappe.get_meta("Presentation").has_field("thumbnail"))
         deck = self.deck_fixture()
-        # move_slide_thumbnail_to_presentation lifts this deck's first slide thumbnail onto it
         lifted = self.prefix + "deck2"
         lifted_node = self.content_pair(lifted, "Presentation", title="Lifted")
         self.insert("Presentation", lifted, title="Lifted", is_template=0, is_composite=0)

@@ -31,7 +31,7 @@ class TestDriveDoctypeFieldnames(IntegrationTestCase):
         for definition in definitions:
             with self.subTest(doctype=definition["name"]):
                 doc = frappe.get_doc(definition)
-                doc.scrub_field_names()  # raises InvalidFieldNameError on a restricted name
+                doc.scrub_field_names()
                 self.assertEqual(
                     [f["fieldname"] for f in definition["fields"]],
                     [f.fieldname for f in doc.fields],

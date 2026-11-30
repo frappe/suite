@@ -5,8 +5,6 @@ import type { Mail, ThreadParticipant } from '@/apps/mail/types'
 
 import { formatThreadParticipants, threadAvatarLabel, threadParticipants } from './participants'
 
-// `__` is installed on window by the translation plugin at app boot; the util calls it at format time,
-// so standing it up before the first test is enough.
 beforeAll(() => {
   window.__ = (message: string) => message
 })
@@ -19,8 +17,6 @@ const participant = (name: string, email: string, is_self = false): ThreadPartic
 
 const own = new Set(['vibhav@frappe.io'])
 
-// Who wrote, in the order they first wrote, is worked out by the server (see test_row_summary.py);
-// the row marks which of them is the user.
 describe('threadParticipants', () => {
   it("marks the account's own addresses, however they are cased", () => {
     const row = {
@@ -110,7 +106,6 @@ describe('formatThreadParticipants', () => {
         participant('Vibhav Katre', 'vibhav@frappe.io', true),
       ]),
     ).toBe('A. Sarfaraz, me')
-    // A lone initial is still all there is to go by.
     expect(
       formatThreadParticipants([
         participant('M', 'noreply@discuss.frappe.io'),
@@ -137,7 +132,6 @@ describe('formatThreadParticipants', () => {
 })
 
 describe('threadAvatarLabel', () => {
-  // A mail Vibhav sent: to Sarfaraz, with Anand on Cc.
   const sent = fromPartial<Mail>({
     from_name: 'Vibhav Katre',
     from_email: 'vibhav@frappe.io',

@@ -3,27 +3,17 @@ import { shallowReactive } from 'vue'
 import { api, client, type InputOf, type OutputOf } from '@/api'
 import type { Attachment, Mail, Mailbox, MailCopy } from '@/apps/mail/types'
 
-// A conversation as its view opens it (see open_conversation): the index of every message it shows,
-// with what changes on each, and the content of the open ones. Content never changes in JMAP, so it
-// is kept here, by message, for the session, and nothing a write does touches it: a write moves
-// what the index says, and the index is read again (wayfinder/mail-large-conversations/
-// implementation.md §Decisions).
-
 export type OpenedConversation = OutputOf<typeof api.mail.threads.open>
 export type IndexEntry = OpenedConversation['index'][number]
 export type MessageContent = OpenedConversation['messages'][number]
 type CopyEntry = NonNullable<IndexEntry['duplicates']>[number]
 
-/** The most messages one read asks for, as the server takes them (READ_LIMIT). */
 export const READ_LIMIT = 50
 
-/** What the browser holds of each message's content, by its name (`account|id`). */
 export const contents = shallowReactive(new Map<string, MessageContent>())
 
 const nameOf = (account: string, id: string) => `${account}|${id}`
 
-/** Keep what a read brought: a whole body replaces a clipped one, never the other way round. */
-/** Whether a message's content is held, as `readContents` left it. */
 export const holdsContent = (account: string, id: string): boolean =>
   contents.has(nameOf(account, id))
 
@@ -37,10 +27,6 @@ export const keepContents = (account: string, read: readonly MessageContent[]) =
 
 const inFlight = new Map<string, Promise<void>>()
 
-/**
- * Read the content of `ids` that isn't held yet, `READ_LIMIT` at a time. `full` reads each body
- * whole, for one the view clipped. Resolves once every one of them is held or found gone.
- */
 export const readContents = async (
   account: string,
   ids: readonly string[],
@@ -100,13 +86,10 @@ const attachmentOf = (value: MessageContent['attachments'][number]): Attachment 
   ...value,
   filename: value.filename ?? '',
   disposition: value.disposition ?? '',
-  // A part with no content id has none (see format_part).
   cid: value.cid ?? '',
-  // A received attachment is named by its blob; `url` is only its download link.
   file_url: null,
 })
 
-/** What a message says, as the pane's fields: its header and body, none of what changes on it. */
 const fromContent = (content: MessageContent | undefined) => ({
   message_id: content?.message_id ?? '',
   in_reply_to: content?.in_reply_to ?? null,
@@ -131,18 +114,12 @@ const fromContent = (content: MessageContent | undefined) => ({
   clipped: content?.clipped ?? 0,
 })
 
-/**
- * A message of the index as the pane draws it: what changes from the index, what it says from its
- * content when that is held. Without it the message is a header with no body yet (`has_body` 0),
- * as a folded one stays until the fold is opened.
- */
 export const mailOf = (
   account: string,
   threadId: string,
   entry: IndexEntry,
   names: Map<string, string>,
 ): Mail => ({
-  // The content's own when held, which is this same `account|id`.
   name: contents.get(nameOf(account, entry.id))?.name || nameOf(account, entry.id),
   id: entry.id,
   thread_id: threadId,
@@ -159,10 +136,6 @@ export const mailOf = (
   ...fromContent(contents.get(nameOf(account, entry.id))),
 })
 
-/**
- * Fill in a message drawn before its content was held, or before its whole body was: in place, so
- * what the reader has done to it on screen (opened it, started a reply) stays.
- */
 export const fillContent = (account: string, mail: Mail): void => {
   if (mail.has_body !== 0 && !mail.clipped) return
   const content = contents.get(nameOf(account, mail.id))
@@ -172,18 +145,14 @@ export const fillContent = (account: string, mail: Mail): void => {
 
 export type OpenInput = InputOf<typeof api.mail.threads.open>
 
-// Reading ahead of a click (§The conversation view): never more than two at once, the rest waiting
-// their turn, and none at all for a reader who asked to save data.
 const PREFETCH_AT_ONCE = 2
-// Past this many waiting, the oldest wishes are dropped: the reader has moved on from them.
 const PREFETCH_WAITING = 8
 const prefetching = new Set<string>()
 const waiting = new Map<string, OpenInput>()
 const prefetchKey = (input: OpenInput) => `${input.account}|${input.thread_id}|${input.view ?? ''}`
 
 const savesData = () =>
-  // SAFETY: `connection` is the Network Information API, which only some browsers have; it is read
-  // only where it is there.
+  // SAFETY: `connection` is the Network Information API, which only some browsers have; it is read only where it is there.
   !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
 
 const nextPrefetch = () => {
@@ -202,10 +171,6 @@ const nextPrefetch = () => {
   }
 }
 
-/**
- * Open a conversation in the background, so opening it is instant: its index and open messages
- * land in the cache the view's own query reads.
- */
 export const prefetchConversation = (input: OpenInput): void => {
   const key = prefetchKey(input)
   if (savesData() || prefetching.has(key)) return

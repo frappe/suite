@@ -102,7 +102,6 @@ class TestCommentWorkflows(IntegrationTestCase):
         anchor = 'sheet-1:{"cell":"A1"}'
         opened = create_thread(self.commenter, self.document.name, anchor, "First", author_name="Forged")
         thread = opened.name
-        # A write answers the row it made, as the list would show it.
         self.assertEqual([row.content for row in opened.comments], ["First"])
         replied = reply(self.owner, thread, "Second")
         reply_id = replied.name
@@ -535,7 +534,6 @@ class TestCommentWorkflows(IntegrationTestCase):
         for case, (anchors, new_threads) in cases.items():
             with self.subTest(case), self.assertRaises(frappe.ValidationError) as refused:
                 install_threads(self.owner, self.document.name, anchors, new_threads)
-            # Refused as malformed, not as a thread Drive could not find
 
             self.assertIs(type(refused.exception), frappe.ValidationError, case)
 
@@ -621,7 +619,6 @@ class TestCommentWorkflows(IntegrationTestCase):
         self.assertEqual([row.name for row in listed], [kept])
         self.assertEqual([row.name for row in listed[0].comments], [second_of_kept])
         self.assertFalse(frappe.db.exists("Drive Comment Thread", thread))
-        # The history keeps both deletions, the removed thread's included.
         deletions = frappe.get_all(
             "Drive Activity",
             filters={"node": self.document.name, "action": "comment"},
@@ -645,15 +642,9 @@ class TestCommentWorkflows(IntegrationTestCase):
         self.assertEqual(len(threads(link_commenter, self.document.name)), 1)
 
     def test_guest_name_and_link_attribution_distinguish_guest_authors(self):
-        # §5.9 step 1 mints the token server-side, so the fixture asks for two
-        # links with the bare `$LINK` spelling and reads back what it was given.
-        # A caller-chosen token is refused, and the refusal is the point.
         link_a = grant(self.document.name, "$LINK", COMMENT, self.admin)["principal"]
         link_b = grant(self.document.name, "$LINK", COMMENT, self.admin)["principal"]
         self.assertNotEqual(link_a, link_b)
-        # Two capability links on one node stay two rows. The borrowed-token
-        # refusal reads other nodes only, so tightening it to one link per node
-        # would take this attribution case with it.
         self.assertEqual(
             sorted(
                 frappe.get_all(
@@ -1226,7 +1217,7 @@ class TestCommentWorkflows(IntegrationTestCase):
         )
 
     def test_a_notification_quotes_the_comment_as_it_is_now(self):
-        grant(self.document.name, MENTIONED, READ, self.admin)  # Without Read a notification quotes nothing
+        grant(self.document.name, MENTIONED, READ, self.admin)
         thread = create_thread(self.commenter, self.document.name, "anchor", f"First @[{MENTIONED}]").name
         comment = frappe.db.get_value("Drive Comment", {"thread": thread}, "name")
         mentioned = Principals(MENTIONED, (MENTIONED,), ())
@@ -1255,7 +1246,6 @@ class TestCommentWorkflows(IntegrationTestCase):
         notified = frappe.get_all(
             "Drive Notification", filters={"activity": ["in", activity]}, pluck="to_user"
         )
-        # The thread notifies the person it mentions and the owner; the edits notify OWNER once more.
         self.assertEqual(sorted(notified), sorted([MENTIONED, OWNER, OWNER]))
         self.assertEqual(len(activity), 4)
 
@@ -1323,9 +1313,6 @@ class TestCommentLockOrder(UnitTestCase):
 
         db = MagicMock()
         db.get_value.side_effect = get_value
-        # `frappe.db` is a proxy for `frappe.local.db`, so swapping the local
-        # keeps this test runnable without a database connection. `stub_db`
-        # restores the previous binding, which `mock.patch` cannot do.
         with stub_db(db):
             target(name)
         return seen
@@ -1351,9 +1338,6 @@ class TestCommentLockOrder(UnitTestCase):
         after = getattr(frappe.local, "db", missing)
         self.assertIs(after, before)
         if before is not missing:
-            # The `frappe.db` proxy still resolves to the original connection, so
-            # later integration tests run. Compare the object behind the proxy
-            # instead of an attribute that framework versions may rename.
             proxy = frappe.db
             resolved = getattr(proxy, "_get_current_object", lambda: proxy)()
             self.assertIs(resolved, before)
@@ -1367,9 +1351,6 @@ class TestMigratedCommentOrdering(UnitTestCase):
         for name in ("drive_comment", "drive_comment_thread"):
             meta = json.loads((doctypes / name / f"{name}.json").read_text())
             with self.subTest(doctype=name):
-                # Not child tables, so nothing at runtime writes `idx`: a native
-                # row keeps the 0 `init_valid_columns` leaves and the key is
-                # inert for it.
                 self.assertFalse(meta.get("istable"))
 
 
@@ -1377,7 +1358,6 @@ class TestSiteTime(UnitTestCase):
     """`install_threads` stamps an old comment as Build stamps a migrated one."""
 
     def test_a_time_reads_as_builds_epoch_millis_reads_it(self):
-        # 2023-03-12 07:00 UTC is the instant New York springs forward
         spring = 1_678_604_400_000
         values = (0, 1_690_000_000_123, 1_690_000_000_123.5, 0.4, spring - 1, spring, spring + 1)
         for zone, value in itertools.product(("UTC", "Asia/Kolkata", "America/New_York"), values):

@@ -60,18 +60,15 @@ class NoteAppCase(IntegrationTestCase):
 
     @classmethod
     def create_note_tables(cls) -> None:
-        # Cleanup drops these, so a site that already has any of them is refused before anything is made
-        taken = frappe.db.sql(
-            "SELECT `table_name` FROM information_schema.tables WHERE `table_schema` = DATABASE() AND `table_name` IN %s",
-            [OWNED],
-        )
+        taken = set(OWNED).intersection(frappe.db.get_tables(cached=False))
         if taken:
             raise RuntimeError(f"The note app's tables already exist: {taken}")
 
         cls.addClassCleanup(drop_owned_tables)
+        modified_type = "timestamp" if frappe.db.db_type == "sqlite" else "datetime(6)"
         frappe.db.sql_ddl(
             f"""CREATE TABLE `{APP_TABLE}` (`name` varchar(140) NOT NULL, `node` varchar(140),
-            `body` longtext, `html` longtext, `modified` datetime(6), PRIMARY KEY (`name`))"""
+            `body` longtext, `html` longtext, `modified` {modified_type}, PRIMARY KEY (`name`))"""
         )
         ensure_tables(note.EDITOR.app)
 
@@ -79,7 +76,6 @@ class NoteAppCase(IntegrationTestCase):
     def setUpClass(cls):
         super().setUpClass()
         get_hooks = hooks_with_note(frappe.get_hooks)
-        # The apps the site ships, as they were switched
         cls.others = {name: log.mode(name) for name in editors()}
         cls.addClassCleanup(clear_registry_cache)
         cls.hooks = patch.object(frappe, "get_hooks", get_hooks)
@@ -90,22 +86,23 @@ class NoteAppCase(IntegrationTestCase):
 
     @classmethod
     def tearDownClass(cls):
-        # A note with a log can't be removed, so its tables go first
         drop_owned_tables()
         settings = frappe.get_single("Suite Collab Settings")
         settings.apps = [row for row in settings.apps if row.app != note.EDITOR.app]
         settings.save(ignore_permissions=True)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         super().tearDownClass()
 
     def setUp(self):
+        if frappe.db.db_type == "sqlite":
+            frappe.db.rollback()
         log.set_mode(note.EDITOR.app, "on")
         self.node = frappe.generate_hash(length=10)
         frappe.db.sql(
             f"INSERT INTO `{APP_TABLE}` (`name`, `node`, `body`) VALUES (%s, %s, '')", (self.node, self.node)
         )
         self.doc_id = log.create(note.EDITOR.app, self.node)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         self.sid = uuid.uuid4().hex
         self.client_id = content.issue_session(note.EDITOR.app, self.doc_id, self.sid, "Administrator")
 
@@ -118,7 +115,7 @@ class NoteAppCase(IntegrationTestCase):
             frappe.db.sql(f"DELETE FROM `{conversion_table}` WHERE `node` = %s", node)
 
         frappe.db.sql(f"DELETE FROM `{APP_TABLE}` WHERE `name` = %s", node)
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
 
     def push(self, payload: bytes) -> dict:
         doc = content.find(note.EDITOR.app, self.node)
@@ -141,7 +138,7 @@ class NoteAppCase(IntegrationTestCase):
         for (node,) in frappe.db.sql(f"SELECT `node` FROM `{doc_table}` WHERE `mode` != 'purged'"):
             log.delete_purged(note.EDITOR.app, log.mark_purged(note.EDITOR.app, node))
 
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
 
 
 class TestNoteEditor(NoteAppCase):
@@ -348,7 +345,6 @@ class TestNoteEditor(NoteAppCase):
         self.purge_every_log()
 
         self.assertFalse(log.has_logs(note.EDITOR.app))
-        # An app whose tables were never made
         self.assertFalse(log.has_logs("absent"))
 
     def test_an_always_on_app_cannot_be_turned_off_with_no_logs(self):
@@ -396,7 +392,7 @@ class TestNoteEditor(NoteAppCase):
             f"INSERT INTO `{APP_TABLE}` (`name`, `node`, `body`, `html`) VALUES (%s, %s, '', '<p>Old</p>')",
             (node, node),
         )
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         self.addCleanup(self.remove_note, node)
         converted = convert.Converted(
             state=typed(1, "Hello"), source="html", dropped=[], anchors={}, threads=[], html="<p>Hello</p>"
@@ -422,7 +418,6 @@ class TestNoteEditor(NoteAppCase):
             (("converted",),),
         )
         self.assertFalse(frappe.db.sql("SELECT 1 FROM `__writer_content_conversion` WHERE `node` = %s", node))
-        # The owner's own quota does not refuse "Before collaboration"; only the site's limit can.
         take_version.assert_called_once_with(
             node, kind="milestone", label="Before collaboration", activity=False, site_limit_only=True
         )
@@ -437,7 +432,7 @@ class TestNoteEditor(NoteAppCase):
             f"INSERT INTO `{APP_TABLE}` (`name`, `node`, `body`, `html`) VALUES (%s, %s, '', '<p>Old</p>')",
             (node, node),
         )
-        frappe.db.commit()  # nosemgrep: frappe-manual-commit
+        frappe.db.commit()
         self.addCleanup(self.remove_note, node)
         converted = convert.Converted(
             state=typed(1, ""), source="html", dropped=[], anchors={}, threads=[], html=""

@@ -1,4 +1,3 @@
-/** An owner can require a domain node for an operation whose URL names a satellite. */
 import type { MutationRef, Validators } from './index'
 
 export function coveredMutation<I, O, E extends string>(

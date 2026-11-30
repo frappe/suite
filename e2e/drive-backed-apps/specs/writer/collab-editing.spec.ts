@@ -162,7 +162,6 @@ test.describe("Writer collaboration", () => {
 		await typeParagraph(owner.page, "Heard live");
 
 		await expect(writerEditor(collaborator.page)).toContainText("Heard live", { timeout: 3000 });
-		// Longer than one poll tick
 		await collaborator.page.waitForTimeout(6000);
 		await expect.poll(() => frames.some((frame) => frame.includes("suite_collab_row"))).toBe(true);
 		expect(polls).toEqual([]);
@@ -243,7 +242,6 @@ test.describe("Writer collaboration", () => {
 	});
 
 	test("edits made offline reach everyone after reconnecting", async ({ owner, collaborator, testApi }) => {
-		// A failed pull retries after up to 30 s, so reconnecting can take that long
 		test.setTimeout(120_000);
 		await openWriterDocument(owner.page, node);
 		await openWriterDocument(collaborator.page, node);
@@ -270,7 +268,6 @@ test.describe("Writer collaboration", () => {
 		collaborator,
 		testApi,
 	}) => {
-		// A failed pull retries after up to 30 s, so reconnecting can take that long
 		test.setTimeout(120_000);
 		await openWriterDocument(owner.page, node);
 		await openWriterDocument(collaborator.page, node);
@@ -306,7 +303,6 @@ test.describe("Writer collaboration", () => {
 		await openWriterDocument(owner.page, node);
 		await typeParagraph(owner.page, "Typed just before the last tab closed");
 
-		// Closing with the edit still unsent sends it as the tab's final push, which asks for a compaction
 		await owner.page.close();
 
 		async function compactionStatus() {
@@ -341,7 +337,6 @@ test.describe("Writer collaboration", () => {
 		try {
 			await expect.poll(() => editorBlocks(collaborator.page)).toEqual(stored);
 		} catch (error) {
-			// Whether the reopened tab wrote anything tells a delete on its first render from a display miss
 			const reopened = {
 				server: await serverBlocks(testApi, node),
 				editor: await collaborator.page.evaluate(editorJson),
@@ -355,7 +350,6 @@ test.describe("Writer collaboration", () => {
 	});
 
 	test("a second tab says Saving… for the first tab's unsent edit and Saved once it is sent", async ({ owner }) => {
-		// A failed push retries after up to 30 s
 		test.setTimeout(120_000);
 		await owner.page.route(PUSHES, dropPushes);
 		await openWriterDocument(owner.page, node);
@@ -393,7 +387,6 @@ test.describe("Writer collaboration", () => {
 
 const PUSHES = "**/api/suite/content/*/updates";
 
-// Pushes fail as if offline; pulls still go through
 function dropPushes(route: Route) {
 	if (route.request().method() === "POST") {
 		return route.abort();
@@ -402,14 +395,12 @@ function dropPushes(route: Route) {
 	return route.fallback();
 }
 
-// Runs in the page, so it reads nothing from this module
 function editorJson() {
 	// SAFETY: Tiptap attaches its editor to the mounted ProseMirror element; these probes read only Tiptap getJSON/extensionManager members.
 	const root = document.querySelector(".ProseMirror") as { editor?: { getJSON: () => object } } | null;
 	return root?.editor?.getJSON() ?? null;
 }
 
-// Runs in the page: only the collab editor registers Tiptap's collaboration extension
 function editorKind() {
 	interface Mounted {
 		editor?: { extensionManager: { extensions: { name: string }[] } };
@@ -424,7 +415,6 @@ function editorKind() {
 	return names.includes("collaboration") ? "collab" : "plain";
 }
 
-// Edits not saved yet: one being sent, or ones waiting to be sent again
 async function expectSaving(page: Page): Promise<void> {
 	await expect(page.locator('[data-save-state="saving"], [data-save-state="unsaved"]')).toBeVisible();
 }

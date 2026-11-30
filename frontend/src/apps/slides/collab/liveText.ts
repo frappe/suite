@@ -7,8 +7,6 @@ import type { RoomPresence } from '@/platform/collab'
 import { Carets } from '@/platform/collab/carets'
 import { UndoSteps } from '@/platform/collab/undo-steps'
 
-// Hands the editor the presentation's one undo stack. Not `yUndoPlugin`: closing an
-// editor would destroy the stack with it, and that stack outlives every editor
 function sharedUndoStack(undoManager: Y.UndoManager) {
   return new Plugin({
     key: yUndoPluginKey,
@@ -16,7 +14,6 @@ function sharedUndoStack(undoManager: Y.UndoManager) {
   })
 }
 
-/** What ties one text editor to one element's text in the live document. */
 export function liveTextExtensions(
   fragment: Y.XmlFragment,
   presence: RoomPresence,

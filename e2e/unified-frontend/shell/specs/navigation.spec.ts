@@ -1,7 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-/** Ticket 001 route grammar and ticket 002 rail navigation. */
-
 test("the root path redirects to /home", async ({ page }) => {
 	await page.goto("/");
 	await expect(page).toHaveURL(/\/home$/);

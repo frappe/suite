@@ -10,7 +10,6 @@ import {
   type BannerState,
 } from './collabMessages'
 
-// What the banner reads on the page, with the link standing for its words
 function pageText(banner: Banner | null) {
   if (!banner) {
     return banner
@@ -46,7 +45,6 @@ const defaultState = {
   isFrozen: false,
 } as const
 
-// What the banner reads for a room that differs from the default state in `changes`
 function bannerText(changes: Partial<BannerState>) {
   const changed = { ...defaultState, ...changes }
   const banner = bannerFor(changed)

@@ -51,7 +51,6 @@ const notes = node('notes')
 const photos = node('photos', { kind: 'folder' })
 const rows = [photos, report, notes]
 
-/** Presses at the origin, then moves `distance` pixels to the right. */
 function dragFrom(row: DriveNode, selection: string[], distance = 10): DragState {
   const pressed = pressDrag({ x: 0, y: 0 }, draggedItems(row, selection, rows))
   if (!pressed) throw new Error('the press did not start a drag')

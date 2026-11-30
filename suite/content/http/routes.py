@@ -18,7 +18,6 @@ from suite import content, drive
 from suite.composition.http import Route
 from suite.content import editors
 
-# Every row reads or writes its own bytes, so each is a stream; a POST answers JSON
 ROUTES = (
     Route(
         "GET",

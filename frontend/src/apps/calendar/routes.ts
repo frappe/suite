@@ -2,20 +2,6 @@ import type { RouteRecordRaw } from 'vue-router'
 
 import { calendarGuard } from '@/apps/calendar/router'
 
-/**
- * Calendar route module — mounted by the suite router under the '/calendar'
- * prefix. Paths are RELATIVE to '/calendar' (no leading slash; the empty-path
- * child '' is the app index). Route names are namespaced `calendar-*` to avoid
- * collisions in the single suite router.
- *
- * The shortcut routes resolve to their full account-scoped equivalents in the
- * calendar guard once the active accountId is known (see ./router.ts). They use
- * a no-op render component since the guard always redirects them.
- *
- * All real routes nest under a layout route (CalendarLayout) which provides the
- * calendar-local `$user` / `$dayjs` injections the views depend on.
- */
-
 const ShortcutRedirect = { render: () => null }
 
 export const routes: RouteRecordRaw[] = [
@@ -43,23 +29,16 @@ export const routes: RouteRecordRaw[] = [
         name: 'calendar-agenda',
         component: () => import('@/apps/calendar/pages/CalendarView.vue'),
       },
-      // Phone-only destination: the bottom bar's Search tab. A page of its own rather
-      // than the palette raised over the calendar, so a result opens where it was
-      // found and Back returns to the search. On a desktop search is the palette.
       {
         path: 'account/:accountId/search',
         name: 'calendar-search',
         component: () => import('@/apps/calendar/pages/CalendarView.vue'),
       },
-      // Phone-only destination: the bottom bar's Profile tab. On a desktop the same
-      // settings are the SettingsDialog the sidebar opens.
       {
         path: 'account/:accountId/profile',
         name: 'calendar-profile',
         component: () => import('@/apps/calendar/pages/ProfileView.vue'),
       },
-      // Shortcut routes: short paths that resolve to their full account-scoped
-      // equivalents once the active accountId is known (resolved in the guard).
       {
         path: '',
         name: 'calendar-root-shortcut',

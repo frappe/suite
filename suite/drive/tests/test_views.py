@@ -101,9 +101,6 @@ class TestListingContract(UnitTestCase):
 
         page = children(principals, "root", limit=500)
 
-        # The third key is the listed folder itself, already read and
-        # authorized here. The breadcrumbs expansion takes its trail from this
-        # row instead of reading the folder a second time.
         self.assertEqual(
             page,
             {
@@ -357,11 +354,6 @@ class TestDriveViews(IntegrationTestCase):
         ).insert(ignore_permissions=True)
 
     def test_a_personal_list_obeys_the_three_exclusions_every_view_carries(self):
-        # §11.2: "Every view excludes `is_template` nodes except `templates`.
-        # Root nodes appear only through explicit root entry points... No view
-        # returns the children of a document node." `Drive Recent` and `Drive
-        # Favourite` are written under a plain READ check, so the exclusions
-        # have to be applied where the view answers.
         from suite.drive._core.activity import set_favourite, visit
 
         ordinary = self._node(self.personal.name, "Ordinary")
@@ -378,7 +370,6 @@ class TestDriveViews(IntegrationTestCase):
                 self.assertEqual(listed, [ordinary.name])
 
     def test_every_node_view_answers_the_whole_base_shape(self):
-        # §11.3: a list row and a detail fetch publish the same base fields.
         listed = self._node(self.personal.name, "Listed")
         self._grant(listed.name, OTHER, READ)
         others = Principals(OTHER, (OTHER,), ("$PUBLIC",))
@@ -452,8 +443,6 @@ class TestDriveViews(IntegrationTestCase):
         self._node(holder.name, "Budget letter", kind="document", content_doctype="Writer Document")
         self._node(holder.name, "Budget sheet", kind="document", content_doctype="Sheet")
         self._node(holder.name, "Budget deck", kind="document", content_doctype="Presentation")
-        # A file with a mime needs a blob to insert. Only the mime matters here.
-        # An uploaded office file is the document type it holds.
         for title, mime in (
             ("Budget scan", "application/pdf"),
             ("Budget photo", "image/png"),
@@ -466,7 +455,6 @@ class TestDriveViews(IntegrationTestCase):
             ("Budget slides.odp", "application/vnd.oasis.opendocument.presentation"),
         ):
             frappe.db.set_value("Drive Node", self._node(holder.name, title, kind="file").name, "mime", mime)
-        # No type names a plain text file, or a document no content app declares.
         self._node(holder.name, "Budget task", kind="document", content_doctype="ToDo")
         everything = {*set().union(*expected.values()), "Budget notes", "Budget task"}
         for row in children(self.principals, holder.name)["rows"]:
@@ -483,7 +471,6 @@ class TestDriveViews(IntegrationTestCase):
             for listing_type, titles in expected.items():
                 with self.subTest(listing=listing, types=(listing_type,)):
                     self.assertEqual({row.title for row in read((listing_type,))["rows"]}, titles)
-            # Several types keep a node of any of them.
             with self.subTest(listing=listing, types=("pdf", "image", "spreadsheet")):
                 self.assertEqual(
                     {row.title for row in read(("pdf", "image", "spreadsheet"))["rows"]},
@@ -765,10 +752,8 @@ class TestDriveViews(IntegrationTestCase):
         mine = self._node(self.personal.name, "Mine")
         with_other = self._node(self.personal.name, "With other")
         self._grant(with_other.name, OTHER, READ)
-        # A deny nearer the node takes the person back out.
         taken_back = self._node(with_other.name, "Taken back")
         self._grant(taken_back.name, OTHER, NONE)
-        # A group counts its members once each, the owner among them.
         team = self._node(self.personal.name, "Team")
         self._grant(team.name, self._group(VIEWER, OTHER, THIRD), READ)
         everyone = self._node(self.personal.name, "Everyone")
@@ -820,18 +805,15 @@ class TestDriveViews(IntegrationTestCase):
             return audiences([row])[node.name]["people"]
 
         ensure_user(THIRD)
-        # Allowed through one group high up and denied through another lower down: that member cannot open the file.
         team_folder = self._node(self.personal.name, "Team folder")
         self._grant(team_folder.name, self._group(OTHER, THIRD), READ)
         closed = self._node(team_folder.name, "Closed")
         self._grant(closed.name, self._group(OTHER), NONE)
-        # A person denied on a folder and allowed through a group on the file inside can open it.
         denied_folder = self._node(self.personal.name, "Denied folder")
         self._grant(denied_folder.name, OTHER, NONE)
         reopened = self._node(denied_folder.name, "Reopened")
         self._grant(reopened.name, self._group(OTHER), READ)
 
-        # The owner holds the root; the third person stays in the allowed group.
         self.assertEqual(counted(closed), 2)
         self.assertEqual(counted(reopened), 2)
 
@@ -853,7 +835,6 @@ class TestDriveViews(IntegrationTestCase):
         long = frappe.get_all("Drive Node", filters={"root": self.personal.name}, fields=fields)
 
         self.assertGreater(len(long), len(short) * 10)
-        # The first read also loads the group table's metadata.
         audiences(short)
         self.assertEqual(queries_for(long), queries_for(short))
         self.assertLessEqual(queries_for(long), 2)

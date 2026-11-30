@@ -33,18 +33,10 @@ export const sessionStore = defineStore('mail-session', () => {
     }
   }
 
-  // The platform logout: it runs every logout cleanup, such as dropping this browser's push
-  // token, and then reloads the page, which clears Mail's state.
   const logout = session.logout
 
   const branding = useQuery(api.mail.public.branding)
 
-  // Called when a request fails with an auth/permission error: sign the user out (clear state,
-  // one toast, redirect to login) when their session is actually gone. No-op when still logged
-  // in (a genuine PermissionError that should surface) or when there was never a session in
-  // this tab (a failed login attempt — let the form show "wrong password"). Frappe resets the
-  // user_id cookie to Guest on a dead session, so the cookie is the discriminator. Idempotent:
-  // once the session user is cleared, concurrent calls return early, so the toast/redirect fire once.
   const handleSessionExpired = (): void => {
     if (getSessionUser()) return
     if (!session.user) return

@@ -5,13 +5,10 @@ import type { Thread } from '@/apps/mail/types'
 
 import { buildListRows, stackKeyOf } from './threadStacks'
 
-// The one sender a conversation has, as the server names it (see lone_sender_of in row_summary.py,
-// whose tests say who counts as one): their name and address, lowercased.
 const by = (from_email: string, from_name = '') => ({
   lone_sender: `${from_name.toLowerCase()}|${from_email.toLowerCase()}`,
 })
 
-// A relay (Discourse, GitHub, Jira) gives every poster the same address and its own display name.
 const post = (from_name: string) => by('notifications@github.com', from_name)
 
 const thread = (overrides: Partial<Thread> = {}): Thread =>
@@ -28,18 +25,14 @@ const thread = (overrides: Partial<Thread> = {}): Thread =>
     ...overrides,
   })
 
-// A thread the user has answered: the bot still wrote first, but the latest sender is now the user.
 const answered = (overrides: Partial<Thread> = {}) =>
   thread({
     from_email: 'vibhav@frappe.io',
     from_name: 'Vibhav Katre',
-    // Two have written: the server names no lone sender.
     lone_sender: null,
     ...overrides,
   })
 
-// A run of adjacent threads that differ the way a real notification burst does: distinct ids, distinct
-// times within the same day.
 const run = (count: number, overrides: Partial<Thread> = {}) =>
   Array.from({ length: count }, (_, i) =>
     thread({
@@ -57,8 +50,6 @@ describe('stackKeyOf', () => {
     expect(stackKeyOf(thread({ subject: 'Monitor is UP: preview.frappe.cloud/' }))).toBe(
       stackKeyOf(thread({ subject: 'Monitor is DOWN: preview.frappe.cloud/' })),
     )
-    // Even wholly unrelated subjects from the same sender share a key: the accepted cost of the
-    // sender rule, paid back by the count badge and one click to expand.
     expect(stackKeyOf(thread({ subject: '[PyPI] Unrecognized login to your PyPI account' }))).toBe(
       stackKeyOf(thread({ subject: '[PyPI] Trusted publisher created project frappectl' })),
     )
@@ -70,13 +61,10 @@ describe('stackKeyOf', () => {
   })
 
   it('returns null once a second address has written, so the thread never stacks', () => {
-    // A thread with an answer in it is correspondence, not a flood — whoever wrote the answer.
     expect(stackKeyOf(answered())).toBeNull()
   })
 
   it('separates relay posters, who share an address but are different people', () => {
-    // A mailing list rewrites the display name per original sender. Keying on the address alone
-    // piled a whole digest under whichever member was newest.
     expect(stackKeyOf(thread(post('Sarfaraz Shaikh')))).not.toBe(
       stackKeyOf(thread(post('Neha Sankhe'))),
     )
@@ -125,7 +113,6 @@ describe('buildListRows', () => {
   })
 
   it('never stacks threads more than one address has written in, however alike they are', () => {
-    // Same two people, same day, three in a row — still three conversations, never a pile.
     const conversations = run(3, {
       lone_sender: null,
     })
@@ -144,8 +131,6 @@ describe('buildListRows', () => {
   })
 
   it('leaves a mailing list alone when its posters differ', () => {
-    // The Developers-list case: one address, a different writer each time. Three rows in, three
-    // rows out — burying distinct people under one of their names is worse than a longer list.
     const digest = [
       thread({ name: 'm0', thread_id: 't0', ...post('Scaleway') }),
       thread({ name: 'm1', thread_id: 't1', ...post('Twilio Notifications') }),
@@ -186,7 +171,6 @@ describe('buildListRows', () => {
     const rows = buildListRows(run(3), { ...rowOptions, isExpanded: () => true })
     expect(rows.map((r) => r.type)).toEqual(['stack', 'thread', 'thread', 'thread'])
     expect(rows[0].type === 'stack' && rows[0].expanded).toBe(true)
-    // The members are marked so the list can indent them.
     expect(rows.slice(1).every((r) => r.type === 'thread' && r.inStack)).toBe(true)
   })
 

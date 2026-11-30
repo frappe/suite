@@ -14,7 +14,6 @@ from typing import TypedDict
 
 from suite.mail.utils.reaction import read_reactions
 
-# The names a row can show: three, the first and the two newest, out of these.
 MAX_PARTICIPANTS = 10
 
 
@@ -146,7 +145,6 @@ def summary_of(messages: list[dict], row: dict, roles: dict[str, str]) -> dict:
         "latest_received_at": max((m["received_at"] for m in messages if m.get("received_at")), default=None),
         "lone_sender": lone_sender_of(messages, row),
         "filed_in": described_folders(messages, sent),
-        # For the Folders menu: where any copy is, and where one is and nowhere else.
         "folder_ids": list(dict.fromkeys(id for copy in copies for id in folder_ids_of(copy))),
         "sole_folder_ids": list(
             dict.fromkeys(folder_ids_of(copy)[0] for copy in copies if len(copy["mailboxes"]) == 1)

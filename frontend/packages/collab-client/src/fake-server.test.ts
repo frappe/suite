@@ -4,7 +4,6 @@ import * as yjs from 'yjs'
 import { encodePush } from './frames'
 import { fakeServer } from './test-support'
 
-// A writer the fake server has claimed. Each push is one seq, and a refused one keeps it for the next try
 async function writer(server: ReturnType<typeof fakeServer>, cid: number) {
   const doc = new yjs.Doc()
   doc.clientID = cid
@@ -36,7 +35,6 @@ async function writer(server: ReturnType<typeof fakeServer>, cid: number) {
   }
 }
 
-// What `act` adds to the doc, as one update
 function change(doc: yjs.Doc, act: () => void) {
   const before = yjs.encodeStateVector(doc)
   act()

@@ -11,7 +11,6 @@ vi.mock('@/apps/mail/utils/composables', async () => {
   const { ref } = await import('vue')
   return { useScreenSize: () => ({ isMobile: ref(false) }) }
 })
-// The menu of a signature's line, which these tests don't open
 vi.mock('@/platform/feedback', () => ({
   Dropdown: { render: () => null },
   failureLine: (error: Error | null) => error?.message,
@@ -101,7 +100,6 @@ async function type(field: Element | null, value: string) {
   await nextTick()
 }
 
-/** Opens the saved signature, as a click on its line in the list does. */
 async function openSaved() {
   const line = Array.from(root.querySelectorAll('span')).find((span) => span.textContent === 'Work')
   requireTestElement(line, HTMLElement).click()

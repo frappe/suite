@@ -50,14 +50,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           REPO: ${{ github.repository }}
         run: |
-          matches="$(gh api "repos/${REPO}/commits/${HEAD_SHA}/pulls" --paginate \
-            --jq "[.[]
-              | select(.state == \"open\")
-              | select(.head.sha == \"${HEAD_SHA}\")
-              | select(.head.repo.full_name == \"${HEAD_REPO}\")
-              | {number, base_ref: .base.ref}]")"
+          matches="$(gh api --method GET "repos/${REPO}/pulls" --paginate \
+            -f state=open -f head="${HEAD_REPO%%/*}:${HEAD_BRANCH}" -F per_page=100 |
+            jq -s --arg sha "$HEAD_SHA" --arg repo "$HEAD_REPO" '
+              [.[][] | select(.head.sha == $sha and .head.repo.full_name == $repo)
+                | {number, base_ref: .base.ref}]')"
           count="$(jq -r 'length' <<<"$matches")"
 
           if [ "$count" = "1" ]; then
@@ -72,10 +72,11 @@ jobs:
         if: steps.pr.outputs.number != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ steps.pr.outputs.base_ref }}
         run: |
           python .github/scripts/download_baseline_coverage.py \
             --repo "$GITHUB_REPOSITORY" \
-            --branch "${{ steps.pr.outputs.base_ref }}" \
+            --branch "$BASE_REF" \
             --output artifacts/baseline
 
       - name: Resolve coverage step status
@@ -112,6 +113,8 @@ jobs:
 
       - name: Build coverage report
         if: steps.pr.outputs.number != ''
+        env:
+          BASE_REF: ${{ steps.pr.outputs.base_ref }}
         run: |
           python .github/scripts/coverage_report.py \
             --backend artifacts/current/backend/coverage.xml \
@@ -120,7 +123,7 @@ jobs:
             --frontend-baseline artifacts/baseline/frontend.xml \
             --backend-status "${{ steps.coverage-status.outputs.backend }}" \
             --frontend-status "${{ steps.coverage-status.outputs.frontend }}" \
-            --baseline-ref "${{ steps.pr.outputs.base_ref }}" \
+            --baseline-ref "$BASE_REF" \
             --run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${{ github.event.workflow_run.id }}" \
             --commit "${{ github.event.workflow_run.head_sha }}" \
             --output "${RUNNER_TEMP}/coverage.md"

@@ -8,10 +8,6 @@ import * as Y from 'yjs'
 import { addSheet, axis, cellKey, initDoc, roots } from './schema'
 import { docSheets } from './stores'
 
-// The built bundles (pnpm build), run as the server runs them
-// (suite/content/checker.py `node_command`): allowed to read only themselves.
-// suite/sheets/content/tests check the same bundles from Python, and fail on
-// CI when they are missing; here a missing bundle skips.
 const DIST = path.resolve(__dirname, '../../../../../suite/sheets/content/dist')
 const CHECKER = path.join(DIST, 'checker.cjs')
 const CONVERTER = path.join(DIST, 'converter.cjs')
@@ -19,7 +15,6 @@ const VERSION = fromPartial<string>(
   JSON.parse(fs.readFileSync(path.resolve(DIST, '../converter-version.json'), 'utf8')).version,
 )
 
-// checker.py `framed`: each part after its length in 4 little-endian bytes.
 function framed(parts: Uint8Array[]): Buffer {
   return Buffer.concat(
     parts.flatMap((part) => {

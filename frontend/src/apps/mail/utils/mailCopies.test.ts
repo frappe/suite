@@ -15,8 +15,6 @@ import {
 const mail = (overrides: Partial<Mail> = {}): Mail =>
   fromPartial<Mail>({ name: 'message-d1', id: 'd1', ...overrides })
 
-// What the server hangs off a self-addressed message: the copy sitting in Sent, which the thread
-// doesn't show but every action still has to reach.
 const sentCopy = fromPartial<MailCopy>({ name: 'message-s1', id: 's1' })
 
 describe('mailCopies', () => {
@@ -51,8 +49,6 @@ describe('isMailSeen', () => {
   })
 })
 
-// A reply to yourself: the thread shows its Sent copy until it is delivered, and the server leads
-// with the delivered copy from then on.
 describe('a message whose leading copy changed', () => {
   const delivered = mail({ duplicates: [sentCopy] })
 

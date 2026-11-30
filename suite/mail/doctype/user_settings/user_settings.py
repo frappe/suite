@@ -101,7 +101,6 @@ class UserSettings(OwnerFromUser, Document):
             ),
         )
 
-        # The pool is the returned client's to keep; on every other way out it is closed here.
         with ExitStack() as stack:
             stack.callback(http.close)
             try:

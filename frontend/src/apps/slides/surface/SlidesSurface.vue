@@ -141,7 +141,6 @@ const props = defineProps<{
   session: DocumentSession
 }>()
 const loading = ref(true)
-// a reload mid-show keeps the show up
 const loaded = ref(false)
 const loadError = ref('')
 const route = useRoute()
@@ -150,28 +149,23 @@ const userSession = useSession()
 const presenting = computed(
   () => route.name === 'slides-slideshow' && loaded.value && slides.value.length > 0,
 )
-// `?slide=N`: the slide the show presents, and the one the editor opens on.
 const presentedSlide = computed(() => Math.max(1, Math.trunc(Number(route.query.slide)) || 1))
 const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
 const composite = ref(false)
 const compositeItems = ref<CompositeItem[]>([])
 const panel = ref<DocumentPanel | null>(null)
-// The version shown read-only in the canvas's place (Q7); it shows only beside the versions panel
 const previewed = ref<DocumentVersion | null>(null)
 watch(panel, (shown) => {
   if (shown !== 'versions') {
     previewed.value = null
   }
 })
-// Comments are on the whole presentation, so a draft waits on no text in the room
-// Slides shows comments only in the panel, so it reads them only while the panel is open
 const isCommentsOpen = () => panel.value === 'comments'
 const comments = useDocumentComments(props.session, {
   isShown: isCommentsOpen,
   isOpen: isCommentsOpen,
 })
 const exporting = ref(false)
-// A version's slides to print in place of the presentation's, for a version that can't be restored
 const printedSlides = shallowRef<Record<string, unknown>[] | null>(null)
 const exportedSlides = computed(() => printedSlides.value ?? slides.value)
 const {
@@ -206,11 +200,8 @@ const access = createSlidesAccess(props.session, {
   narrowed: () => void narrowed(),
   widened: () => void widened(),
 })
-// A restore pauses editing: nothing is written while the server rewrites the deck.
 const restoring = ref(false)
-// Edited through its room: its rows no longer change
 const isConverted = ref(false)
-// A deck still on its rows, waiting for conversion or refused by it, is read-only
 const conversion = ref<ConversionStatus | null>(null)
 const onLayer = computed(() => isConverted.value || !!conversion.value)
 const notice = computed(() => {
@@ -220,8 +211,6 @@ const notice = computed(() => {
 
   return conversionNotice(conversion.value)
 })
-// Only a live room takes edits: an opening with rows, a copy pinned before the upgrade
-// included, is read-only (Q15′)
 const editable = computed(
   () =>
     access.writable.value &&
@@ -230,26 +219,21 @@ const editable = computed(
     isConverted.value &&
     convertedRoom.allowsEditing.value,
 )
-// A composite can restore a version of itself, so this is not `inReadonlyMode`.
 const canRestoreVersions = computed(
   () =>
     access.writable.value &&
     !restoring.value &&
     (!onLayer.value || (isConverted.value && convertedRoom.allowsEditing.value)),
 )
-// Phones get a viewer: the slide fitted to the screen with previous and next. The
-// editor's panels need a wide screen. Same breakpoint as the shell's phone layout.
 const phone = useMediaQuery('(max-width: 767px)')
 const convertedRoom = useConvertedRoom({
   session: props.session,
-  // Not `editable`, which asks the room back
   mayEdit: () => access.writable.value && !composite.value && !restoring.value && !phone.value,
   isPresenting: () => route.name === 'slides-slideshow',
   retainRecovery,
   retainStickyOrOffer,
   onThreadsChanged: () => void comments.refresh(),
   onVersionRestored: (restored) => void sidePanel.value?.tellRestoredByOther(restored),
-  // Drive reads the access again only on focus or a timer, so its loss shows now, as Writer's refused write does
   onAccessRefused: () => {
     if (access.writable.value) {
       void props.session.refreshAccess().catch(() => {})
@@ -260,13 +244,9 @@ const convertedRoom = useConvertedRoom({
 provide('livePresence', convertedRoom.presence)
 const roomPeople = convertedRoom.people
 const { isNavigationPanelOpen } = useNavigationPanel()
-// the side panel floats over the slide area, so a notice starts at its edge
 const isNoticeBesidePanel = computed(() => !phone.value && isNavigationPanelOpen.value)
-// What the canvas, panels and shortcuts read: the phone viewer edits nothing. The
-// stores keep their own `inReadonlyMode`, which follows access and a refused save
 const canvasReadonly = computed(() => inReadonlyMode.value || phone.value)
 const editing = computed(() => !canvasReadonly.value)
-// Comments and Versions take the properties panel's place, so the slide stays where it is
 const isPanelOverProperties = computed(() => editing.value && !previewed.value)
 const { open: showThemeDialog, offer: offerTheme } = useNewPresentationTheme(
   props.session.contentDocname,
@@ -274,13 +254,10 @@ const { open: showThemeDialog, offer: offerTheme } = useNewPresentationTheme(
 )
 useHideRail()
 
-// Body requests go through the session, with this document's link credentials.
 const releaseContext = setDocumentContext(
   props.session.contentDocname,
   props.session.credentials.context,
 )
-// A migrated deck names its pictures by node id; Drive signs their urls. A
-// composite's pictures are read through the referenced deck that holds them.
 const deckMedia = createDeckMedia(
   (id) => props.session.media(id),
   props.session.credentials,
@@ -293,7 +270,6 @@ const history = useCommandHistory(slides, {
   actionOrder: historyMetaActionOrder,
 })
 setCommandHistory(history)
-// a previewed version hides the live presentation, so no shortcut may change it
 useShortcuts(
   computed(() => canvasReadonly.value || !!previewed.value),
   inSlideShowMode,
@@ -302,7 +278,6 @@ provide('inReadonlyMode', canvasReadonly)
 provide('inSlideShowMode', inSlideShowMode)
 provide('isOnline', online)
 
-// "Add slide" in the navigation panel and the slide context menu pick a layout here.
 const showLayoutDialog = ref(false)
 const insertIndex = ref(0)
 provide('openLayoutDialog', (index: number) => {
@@ -314,11 +289,9 @@ function insertLayout(layout: unknown) {
   handleInsertSlide(insertIndex.value, layout)
 }
 
-/** A theme write only records the theme on the server: the slides stay, so the editor stays up. */
 async function writeTheme(theme: string) {
   showThemeDialog.value = false
   showThemeChange.value = false
-  // a dialog stays open through a change of access, or of the edit lock
   if (inReadonlyMode.value) {
     return
   }
@@ -329,7 +302,6 @@ async function writeTheme(theme: string) {
       { name: props.session.contentDocname, theme },
       { context: contextFor(props.session.contentDocname) },
     )
-    // a late answer must not land in the next presentation
     if (isLeft || !presentationDoc.value) {
       return
     }
@@ -342,7 +314,6 @@ async function writeTheme(theme: string) {
   }
 }
 
-/** A converted presentation takes its theme in its room, then the row records which theme it was. */
 async function fillTheme(theme: string) {
   showThemeDialog.value = false
   const template = templateList.value.find(({ name }) => name === theme)
@@ -358,13 +329,11 @@ async function fillTheme(theme: string) {
   }
 
   try {
-    // the layout's pictures belong to the template: this presentation takes its own
     const adopted = await client.mutation(
       api.slides.media.adoptSlide,
       { parent: props.session.contentDocname, slide: layout },
       { context: contextFor(props.session.contentDocname) },
     )
-    // a converted template's layouts are already drawn, and only their elements come back as text
     const [slide] = template.is_converted
       ? [{ ...adopted, elements: JSON.parse(String(adopted.elements)) }]
       : rowSlides([adopted])
@@ -383,13 +352,11 @@ async function fillTheme(theme: string) {
 }
 
 const showThemeChange = ref(false)
-// a theme picker shows every template's layouts
 watch([showThemeDialog, showThemeChange], (opened) => {
   if (opened.some(Boolean)) {
     void drawTemplateLayouts()
   }
 })
-// Save version goes once the closing menu has handed focus back to its button
 const menuFocusBack = waitForFocusBack()
 const offlineCopy = ref<InstanceType<typeof OfflineCopyButton> | null>(null)
 const reviewMenuItems = computed(() => [
@@ -434,14 +401,12 @@ const transferMenuItems = computed(() => [
   },
 ])
 
-// The header renames through the session; the deck keeps its own copy of the title.
 watch(
   () => props.session.title.value,
   (title) => {
     if (presentationDoc.value) presentationDoc.value.title = title
   },
 )
-// an empty presentation has no show, so /present opens the deck
 watch([() => route.name, loaded, () => slides.value.length], ([name, done, count]) => {
   if (name === 'slides-slideshow' && done && !count) {
     void router.replace({ name: 'document-host', params: route.params, query: route.query })
@@ -451,9 +416,7 @@ watch(
   editable,
   (canEdit) => {
     viewOnly.value = !canEdit
-    // only an editor adds slides from the theme, so the templates wait for the room to take edits
     if (canEdit) void loadTemplates()
-    // Only an element being typed in was editable, so only that one becomes so again
     if (!canEdit || focusElementId.value) {
       // SAFETY: the untyped text editor store holds the open element's editor, or null
       const editor = activeEditor.value as Editor | null
@@ -477,7 +440,6 @@ function showPanel(next: DocumentPanel | null) {
   panel.value = next
 }
 
-// A converted presentation restores in the editor; one on its rows is rewritten by the server
 function confirmRestore(version: DocumentVersion) {
   if (isConverted.value) {
     void confirmLiveRestore(version)
@@ -504,7 +466,6 @@ async function restoreRows(version: DocumentVersion) {
     await props.session.versions.restore(String(version.seq))
     previewed.value = null
     await load()
-    // A reload that failed leaves the old slides in place, and they are not the restored version.
     if (!loadError.value) previewCapture.value?.captureAfterPause()
   } finally {
     restoring.value = false
@@ -518,7 +479,6 @@ function storedFile(version: DocumentVersion, bytes: Uint8Array) {
   })
 }
 
-// Bytes no preview can draw: the person keeps them as the stored file
 function offerStoredFile(version: DocumentVersion, bytes: Uint8Array) {
   const file = storedFile(version, bytes)
   toast.error(__("This version can't be restored"), {
@@ -526,7 +486,6 @@ function offerStoredFile(version: DocumentVersion, bytes: Uint8Array) {
   })
 }
 
-// The version's bytes and its pictures binned or deleted now; null once the person is told why not
 async function versionToRestore(version: DocumentVersion) {
   try {
     const bytes = await fetchVersion(props.session, version.seq)
@@ -544,7 +503,6 @@ async function versionToRestore(version: DocumentVersion) {
   }
 }
 
-// A converted presentation restores in the editor, for everyone at once (Q5)
 async function confirmLiveRestore(version: DocumentVersion) {
   const stored = await versionToRestore(version)
   if (!stored) {
@@ -600,7 +558,6 @@ function tellNotRestored(version: DocumentVersion, bytes: Uint8Array, refused: R
   })
 }
 
-// A version that can be drawn shows in the preview and prints as a PDF; one that can't goes out as stored
 async function downloadVersion(version: DocumentVersion, bytes: Uint8Array) {
   let shown: Record<string, unknown>[]
   try {
@@ -616,7 +573,6 @@ async function downloadVersion(version: DocumentVersion, bytes: Uint8Array) {
   exportPdf()
 }
 
-// The versions panel's Download: the version as its slides
 async function downloadListedVersion(version: DocumentVersion) {
   let bytes: Uint8Array
   try {
@@ -637,11 +593,8 @@ async function printDrawnPages() {
 
   try {
     await drawnFontsLoaded(pages)
-  } catch {
-    // a failed wait prints as a stall does
-  }
+  } catch {}
 
-  // left the presentation while a font loaded
   if (!exportView.value) return
 
   window.addEventListener(
@@ -669,15 +622,12 @@ function exportPdf() {
     }, 200)
   })
 }
-// A source's own link code, so a public combined presentation opens signed out
 async function readSource(nodeId: string) {
   const credentials = props.session.credentials.group([nodeId])[0]
   return readSavedDocument({ nodeId, credentials })
 }
 
 async function loadComposite(run: number) {
-  // Sent with every held link code: the server names the node of each
-  // reference those codes open, and each group then sends only its own codes.
   const manifest = await client.query(
     api.slides.composites.manifest,
     {
@@ -712,9 +662,7 @@ async function loadComposite(run: number) {
       compositeItems.value = items.map((item) => ({
         ...item,
       }))
-      // before the slides are drawn, so each picture asks the deck that holds it
       deckMedia.addReferences(items)
-      // A group that arrives moves indexes; the viewer stays on the slide they read.
       const place = placeAt(shown, slideIndex.value ?? 0)
       shown = mergeCompositeSlides(items)
       const merged = shown.map((entry) =>
@@ -731,11 +679,7 @@ async function loadComposite(run: number) {
   await loader.load()
 }
 
-// Access can widen while the first load is still out, which starts another. Only the
-// latest load may end the loading state: an earlier one returns no document, and
-// ending it then draws the panels before any slide is there.
 let latestLoad = 0
-// a surface left behind loads nothing more, so a late reply can't land in the next presentation
 let isLeft = false
 function isCurrent(run: number) {
   return !isLeft && run === latestLoad
@@ -748,7 +692,6 @@ async function load() {
   loading.value = true
   loadError.value = ''
   try {
-    // Not `editable`: a restore pauses editing, and its reload is still an editor load.
     const readonly = !access.writable.value || composite.value || !!conversion.value
     const doc = await initPresentationDoc(props.session.contentDocname, readonly)
     if (!isCurrent(run)) return
@@ -771,12 +714,9 @@ async function load() {
     conversionKeys = roomKeys(status)
     if (isConverted.value) {
       await showConvertedSlides(run)
-      // a left room's open still lands here, after the next presentation took the store
       if (!isCurrent(run)) return
 
-      // a draft from before the live room holds edits it never sent, so it stays as a copy
       void settleOldDraft()
-      // the owner's visit refreshes their copy
       if (!canPin.value) {
         removeRowedOfflineCopy(name).catch(() => {})
       }
@@ -792,14 +732,12 @@ async function load() {
 
     if (!isCurrent(run)) return
 
-    // a group that didn't load names none of its pictures, so their bytes would pass for orphans
     if (!composite.value || compositeItems.value.every((item) => item.status === 'ready')) {
       pruneOfflineCopy(presentationId.value).catch(() => {})
     }
   } catch (error) {
     if (!isCurrent(run)) return
     loadError.value = error instanceof Error ? error.message : 'Could not open this presentation.'
-    // The server may have rewritten the deck, so an earlier save's capture would send old slides.
     previewCapture.value?.cancelCapture()
   } finally {
     if (isCurrent(run)) {
@@ -809,7 +747,6 @@ async function load() {
   }
 }
 
-// The keys of the rooms that tell a waiting presentation its conversion's outcome
 function roomKeys(status: unknown): string[] {
   if (!status || typeof status !== 'object' || !('rooms' in status)) {
     return []
@@ -821,9 +758,6 @@ function roomKeys(status: unknown): string[] {
     : []
 }
 
-// A presentation still on its rows waits for its conversion, then opens live by itself
-// A refused one stays refused while it is open, so its poll stops
-// The conversion's rooms tell the tab its outcome sooner; the poll also moves it to each epoch's rooms
 let conversionKeys: string[] = []
 let conversionPoll: ReturnType<typeof setInterval> | undefined
 let conversionWatch: ReturnType<typeof watchConversion> | null = null
@@ -907,7 +841,6 @@ function placeholderSlide(entry: { reference: string; index: number; status: str
     compositePlaceholder: entry.status,
   }
 }
-// Only a converted presentation is edited, so only its room has anything to send
 const saveState = computed<DocumentSaveState>(() =>
   isConverted.value ? convertedRoom.saveState.value : 'clean',
 )
@@ -919,7 +852,6 @@ useDocumentLeaveGuard({
   flush,
   retainRecovery,
 })
-// The card picture follows the room: once everything reached the server (Q2)
 watch(convertedRoom.saveState, (state) => {
   if (!isConverted.value) return
 
@@ -929,8 +861,6 @@ watch(convertedRoom.saveState, (state) => {
     previewCapture.value?.cancelCapture()
   }
 })
-// The show takes the keyboard: the editor under it is inert, so no editor menu opens over
-// the audience, and focus goes back where it was, or to Present, once the show ends
 const presentControls = ref<InstanceType<typeof PresentButton> | null>(null)
 let focusedBeforeShow: Element | null = null
 watch(
@@ -940,7 +870,6 @@ watch(
   },
   { flush: 'sync' },
 )
-// After the render, once the editor is no longer inert
 watch(
   presenting,
   (isPresenting) => {
@@ -955,7 +884,6 @@ function warnBeforeUnload(event: Event) {
   resolveDocumentUnload({ state: () => saveState.value, retainRecovery: retainOrWarn }, event)
 }
 
-// what a refused picture means for the copy depends on which of these it is
 watch(online, () => refreshOfflineStatus(presentationId.value))
 function setOnline() {
   online.value = true
@@ -967,11 +895,9 @@ function setOffline() {
 const deckUnavailable = computed(
   () => loading.value || !access.readable.value || !slides.value.length,
 )
-// Q138: the room takes no edits from a guest, so an edit link's guest is asked to sign in
 const asksGuestToSignIn = computed(
   () => isConverted.value && !userSession.user.value && access.writable.value,
 )
-// as Writer's signed-out banner: back to this page once signed in
 function signInHref() {
   return `/login?redirect-to=${encodeURIComponent(location.pathname)}`
 }
@@ -984,8 +910,6 @@ const canPin = computed(
     isMediaOwner(presentationDoc.value?.owner, userSession.user.value?.id),
 )
 const showsOfflineCopy = computed(() => canPin.value || offlineCopyStatus.value === 'unusable')
-// a live presentation fills and changes its slides in place: their count and the pictures
-// they name stand in for a save, so a text edit runs nothing here
 const slidesAndPictures = computed(() =>
   [slides.value.length, ...collectMediaSources(slides.value).map(({ src }) => src)].join(' '),
 )
@@ -1007,13 +931,11 @@ watch([slides, slidesAndPictures, () => presentationDoc.value?.modified], () => 
     void storeVisitedMedia(presentationId.value)
   }
 })
-// outside any visit or pin, which mark what they fetch so the worker keeps out
 const warmFonts = () => void warmBundledFonts().catch(() => {})
 onMounted(() => {
   void load()
   void registerSlidesWorker()
   void postToServiceWorker('slides-entered')
-  // a first visit's worker can take control long after the page opened
   if (navigator.serviceWorker?.controller) {
     warmFonts()
   } else {
@@ -1024,7 +946,6 @@ onMounted(() => {
   window.addEventListener('beforeunload', warnBeforeUnload)
 })
 onBeforeUnmount(() => {
-  // a load or room still on its way after this finds itself stale and touches nothing
   isLeft = true
   stopWaiting()
   resetFocus()
@@ -1046,7 +967,6 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <!-- the slide list stops its own clicks, so a click anywhere else drops its focus -->
   <div
     class="relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-surface-base"
     :inert="presenting"
@@ -1233,8 +1153,6 @@ onBeforeUnmount(() => {
 
     <teleport to="body">
       <ExportView v-if="exporting" ref="exportView" :slides="exportedSlides" />
-      <!-- `restoring` keeps it mounted while a restore pauses editing: it holds what it last sent,
-           and it must be there to take the capture the restore asks for. -->
       <PreviewCapture v-if="editing || restoring" ref="previewCapture" :session="session" />
       <Slideshow v-if="presenting" :active-slide-id="presentedSlide" />
     </teleport>

@@ -113,7 +113,6 @@ class SyncState(UnitTestCase):
 
     def test_a_fetch_never_takes_the_state_back_past_one_that_moved_on(self):
         update_sync_state(self.account, "email", "s1")
-        # Two fetches read from s1; the first moves the state on to s3.
         self.assertTrue(update_sync_state(self.account, "email", "s3", since="s1"))
 
         self.assertFalse(update_sync_state(self.account, "email", "s2", since="s1"))

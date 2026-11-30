@@ -6,8 +6,6 @@ import { createChartEngine } from '../../engine/charts.js'
 import type { Rect } from '../../engine/types'
 import { useChartIntegration } from './useChartIntegration.js'
 
-// A grid of 100 px columns and 24 px rows below a 24 px header, behind a
-// 50 px row header: what getCellRect reports with no scroll or zoom.
 const NO_VALUES: string[] = []
 
 function setup({
@@ -43,8 +41,6 @@ function setup({
   return { insert, ui }
 }
 
-// ISSUES #65: a new chart covered A1:D12 and the column headers, so the
-// data it charts was hidden until the chart was dragged off.
 describe('a new chart', () => {
   it('goes beside its data, level with the first row', () => {
     const { insert } = setup()
@@ -56,14 +52,12 @@ describe('a new chart', () => {
     expect(insert('C2:F6')).toMatchObject({ x: 50 + 200, y: 24 + 24 * 6 + 16 })
   })
 
-  // ISSUES #158: the chart went on C1 over a table that starts in C.
   it('goes past values to the right of its data', () => {
     const { insert } = setup({ usedCellIds: ['A1', 'B6', 'C1', 'D3'] })
     expect(insert('A1:B6')).toMatchObject({ x: 50 + 400 + 16, y: COL_HEADER_H })
   })
 
   it('ignores values outside the cells it covers', () => {
-    // The chart is 480 x 320 px: from x 266 in C it ends in G, and in row 14.
     const { insert } = setup({ usedCellIds: ['H1', 'C20'] })
     expect(insert('A1:B6')).toMatchObject({ x: 50 + 200 + 16, y: COL_HEADER_H })
   })
@@ -77,8 +71,6 @@ describe('a new chart', () => {
   })
 })
 
-// ISSUES #110: a scatter chart reads dates in its X column by their number
-// format, so the overlay asks for formats; other charts skip that read.
 describe('a chart source', () => {
   it('reads the number formats only when asked', async () => {
     const readRange = vi.fn(async (_sn: string, _rect: Rect, opts: { numFmts: boolean }) => ({

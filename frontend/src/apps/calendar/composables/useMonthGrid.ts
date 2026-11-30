@@ -2,14 +2,7 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import dayjs from '@/apps/calendar/utils/dayjs'
 
-/**
- * The day model behind the MiniMonth card, in the sidebar and in the phone's
- * date picker. What differs between the two is how big a day is drawn; which
- * days there are, and whose calendars have something on each, is one answer.
- */
-
 export interface GridEvent {
-  /** Inclusive day span, `YYYY-MM-DD`. */
   fromDate: string
   toDate: string
   color?: string
@@ -17,23 +10,16 @@ export interface GridEvent {
 }
 
 export interface GridDay {
-  /** YYYY-MM-DD. */
   key: string
   date: dayjs.Dayjs
   inMonth: boolean
   isToday: boolean
   isSelected: boolean
-  /** Palette names of the calendars with something on the day, first seen first. */
   colors: string[]
 }
 
-/** Dots under a day: a fourth would run past the circle's edge. */
 const MAX_DOTS = 3
 
-/**
- * Whose calendars have something on the day. A draft claims the time, so it
- * counts; a decline gives it back, so it does not.
- */
 const dayColors = (events: GridEvent[], key: string) => {
   const colors: string[] = []
   for (const event of events) {
@@ -45,10 +31,6 @@ const dayColors = (events: GridEvent[], key: string) => {
   return colors
 }
 
-/**
- * Six rows of the month `month`/`year`, Sunday first, padded with the
- * neighbouring months — a fixed height, so paging never resizes the grid.
- */
 export const monthDays = (
   month: MaybeRefOrGetter<number>,
   year: MaybeRefOrGetter<number>,

@@ -38,7 +38,6 @@ beforeEach(() => {
     return fromPartial<DOMRect>(rectOf(this))
   })
   vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1000)
-  // jsdom has no hit testing; the placeholder's viewport tracking asks for it once rects have a size
   Object.defineProperty(document, 'elementFromPoint', { value: () => null, configurable: true })
 })
 

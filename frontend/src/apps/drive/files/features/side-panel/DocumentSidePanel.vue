@@ -17,22 +17,15 @@ const props = defineProps<{
   session: DocumentSession
   canComment: boolean
   canEditDocument: boolean
-  /** Whether the person can share the document, which needs Manage. */
   canShare: boolean
   canRestoreVersion: boolean
   canSaveVersion: boolean
   isRestoringVersion: boolean
-  /** The version the app shows; the panel asks for a change by update:previewedVersion. */
   previewedVersion: DocumentVersion | null
-  /** The document's threads, their actions and drafts, as useDocumentComments gives them. */
   comments: DocumentComments
-  /** Where each thread shows in the editor; null when the editor can't tell. */
   places: ThreadPlaces | null
-  /** Saves the document's pending edits, throwing why it couldn't. */
   saveFirst: () => Promise<void>
-  /** What the app calls the file, in the comment panel's messages. */
   noun: CommentNoun
-  /** The box's name for a draft on part of the document, when "on the text" doesn't fit. */
   draftLabel?: string
 }>()
 
@@ -41,7 +34,6 @@ const emit = defineEmits<{
   closed: [panel: DocumentPanel]
   restoreVersion: [version: DocumentVersion]
   downloadVersion: [version: DocumentVersion]
-  /** Escape over a shown version, which goes back as the bar's Back does. */
   back: []
   commentSent: []
   'update:previewedVersion': [version: DocumentVersion | null]
@@ -82,7 +74,6 @@ watch(
   { immediate: true },
 )
 
-// Escape leaves a version shown, unless a dialog or menu over it takes the key
 onKeyStroke(
   'Escape',
   (event) => {
@@ -111,15 +102,12 @@ function closePanel() {
   }
 }
 
-// Opens a name box at the top of the list; Enter saves, Esc or an empty name cancels
 async function startNamingVersion() {
   isNamingVersion.value = true
   await nextTick()
   versionNameInput.value?.focus()
 }
 
-// The name box opens once the panel has seen any preview close, which would otherwise cancel it;
-// the app hears it even with no version shown, so it closes any other preview, like a recovery copy
 async function nameVersion() {
   emit('update:previewedVersion', null)
   panel.value = 'versions'
@@ -152,12 +140,10 @@ async function saveNamedVersion() {
     return
   }
 
-  // The box was disabled while saving, which drops its focus
   await nextTick()
   versionNameInput.value?.focus()
 }
 
-// The bar over a viewed version names it, so it takes the new name too
 async function renameShownVersion(version: DocumentVersion, label: string) {
   const renamed = await renameVersion(version, label)
   if (renamed && props.previewedVersion?.seq === version.seq) {
@@ -167,17 +153,14 @@ async function renameShownVersion(version: DocumentVersion, label: string) {
   return !!renamed
 }
 
-// Opens the comments panel with the whole-document box ready to type in
 async function startDocumentComment() {
   panel.value = 'comments'
   await nextTick()
   await commentList.value?.startDocumentComment()
 }
 
-// Someone else restored a version: the list reads again, and the person is told who and which
 async function tellRestoredByOther(restored: VersionRestored) {
   void loadVersions()
-  // The restore notices have no words for a spreadsheet
   if (props.noun !== 'spreadsheet') {
     toast.info(await restoredByOther(restored, props.noun))
   }

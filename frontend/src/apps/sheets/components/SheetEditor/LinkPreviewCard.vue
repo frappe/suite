@@ -90,13 +90,10 @@ import { computed, ref, watch } from 'vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
-  anchor: { type: Object, default: null }, // { x, y } canvas-local px
+  anchor: { type: Object, default: null },
   url: { type: String, default: '' },
-  // { loading, error, title, description, favicon, host }
   preview: { type: Object, default: () => ({}) },
   canEdit: { type: Boolean, default: false },
-  // True when the cell's text is just the raw URL — the replace-with-title
-  // offer only makes sense then.
   offerReplace: { type: Boolean, default: false },
 })
 defineEmits(['open', 'edit', 'unlink', 'replace', 'enter', 'leave'])
@@ -117,7 +114,6 @@ const titleText = computed(() => props.preview.title || props.url)
 const hostText = computed(() => {
   if (props.preview.loading) return 'Loading preview…'
   if (props.preview.host) return props.preview.host
-  // mailto: / unreachable pages — show the bare target, minus the scheme.
   return props.url.replace(/^(https?:\/\/|mailto:)/i, '')
 })
 
@@ -140,19 +136,9 @@ const style = computed(() => {
 </script>
 
 <style scoped>
-/* Entrance only — everything visual is espresso Tailwind utilities. Matches
-   the rise used by the other Sheets popovers. */
 .sn-lp-card {
   transform-origin: top left;
   animation: sn-lp-rise 120ms ease-out;
-  /* Paint the fill with a literal colour, NOT the bg-surface-base utility.
-	   That utility compiles to color-mix(in srgb, var(--surface-white,#fff) …);
-	   in the production runtime --surface-white resolves to an EMPTY value in
-	   this context, and an empty var defeats even the #fff fallback, so the
-	   color-mix is invalid and the whole background-color is dropped — the card
-	   goes transparent and the canvas cell text shows through. A literal colour
-	   can't collapse; !important + the scoped selector's specificity beat the
-	   utility's own !important declaration. */
   background-color: #fff !important;
 }
 [data-theme='dark'] .sn-lp-card {

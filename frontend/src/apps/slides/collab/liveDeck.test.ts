@@ -37,7 +37,6 @@ function flattenLikeTheEditor(element: StoreItem): StoreItem {
   return {
     ...element,
     left: element.left - WIDTH_WHEN_DRAWN / 2,
-    // a longer text wraps to a taller element
     top: element.top - (element.content?.length ?? 0),
     transform: 'none',
     transformOrigin: 'top left',
@@ -82,14 +81,12 @@ function tabOn(
     renamed,
     boundText,
     element: (id: string) => store.slides.flatMap((s) => s.elements).find((e) => e.id === id)!,
-    // the tab lost edit, as a role change or a lock does
     stopWriting: () => {
       canWrite = false
     },
     fontsLoad: () => {
       fontsPending = false
     },
-    // the tab draws centred text a little taller or shorter, as a font or zoom change does
     redraw: (higherBy: number) => {
       drawnHigherBy = higherBy
     },
@@ -131,7 +128,6 @@ function presentationOf(doc: Y.Doc, ids: string[]) {
   ])
 }
 
-// What two tabs inserting at the same place leave behind once they sync
 function tieOrders(items: Y.Map<Y.Map<unknown>>, ids: string[]) {
   const shared = items.get(ids[0])!.get('order')
   for (const id of ids) {
@@ -155,7 +151,6 @@ function drawnStack(tab: ReturnType<typeof tabOn>) {
     .map(({ id }) => id)
 }
 
-// Writes, not value changes: a rewrite can land on the value it replaced and still block an undo
 function ordersWrittenBy(items: Y.Map<Y.Map<unknown>>, act: () => void) {
   const written = new Set<string>()
   const listen = (events: Y.YEvent<Y.Map<unknown>>[]) => {
@@ -326,7 +321,6 @@ describe('pushing the store into the live document', () => {
     }
     const before = orders()
 
-    // a to the top, as the store's reorder does it: new zIndex values on every element
     tab.element('b').zIndex = 1
     tab.element('c').zIndex = 2
     tab.element('a').zIndex = 3
@@ -592,7 +586,6 @@ describe('typing in centred text', () => {
     const tab = tabOn(doc, { boundElementId: 't' })
     const shown = { left: tab.element('t').left, top: tab.element('t').top }
 
-    // Enter, as the first key: a second, empty line
     tab.element('t').content = '<p>Title</p><p></p>'
     tab.deck.push()
 
@@ -653,7 +646,6 @@ describe('typing in centred text', () => {
 describe('a move of centred text while another tab has it selected', () => {
   it('keeps the move in both tabs when the other tab draws the text again', () => {
     const [asha, ravi] = [new Y.Doc(), new Y.Doc()]
-    // Ravi's write wins a tie
     asha.clientID = 1
     ravi.clientID = 2
     writeDeck(asha, [
@@ -666,7 +658,6 @@ describe('a move of centred text while another tab has it selected', () => {
     const ashaTab = tabOn(asha)
     const raviTab = tabOn(ravi, { boundElementId: 't', selected: ['t'] })
 
-    // Neither tab has heard the other's change yet
     raviTab.redraw(1)
     raviTab.deck.push()
     ashaTab.element('t').left = 175
@@ -715,7 +706,6 @@ describe("filling a new presentation's blank slide", () => {
     elements: [picture('d1', 'title'), picture('d2', 'body'), picture('d3', 'footer')],
   })
 
-  // Two tabs on one blank presentation that have not heard from each other yet
   function apart() {
     const [one, other] = [new Y.Doc(), new Y.Doc()]
     writeDeck(one, [{ id: 's1', elements: [] }])
@@ -723,7 +713,6 @@ describe("filling a new presentation's blank slide", () => {
     return [one, other]
   }
 
-  // The two tabs hear from each other from now on
   function connect(one: Y.Doc, other: Y.Doc) {
     one.on('update', (update, origin) => {
       if (origin !== 'wire') Y.applyUpdate(other, update, 'wire')
@@ -736,7 +725,6 @@ describe("filling a new presentation's blank slide", () => {
   }
 
   const refIds = (doc: Y.Doc) => readSlides(doc)[0].elements.map(({ refId }) => refId)
-  // Magic Move pairs elements across slides by this key, so one slide never holds it twice
   const transitionKeys = (doc: Y.Doc) =>
     readSlides(doc)[0].elements.map(({ id, type, refId }) => (type === 'table' ? id : refId || id))
 
@@ -807,7 +795,6 @@ describe("filling a new presentation's blank slide", () => {
     }
     connect(one, other)
 
-    // the winner's whole fill, and the one element the other tab moved
     const frames = readSlides(one)[0].elements.map(({ frame }) => frame)
     const moved = frames.filter((frame) =>
       expect.objectContaining({ left: 99 }).asymmetricMatch(frame),
@@ -864,7 +851,6 @@ describe("filling a new presentation's blank slide", () => {
     tabB.deck.fillBlank(dark())
     tabA.stopWriting()
     tabB.stopWriting()
-    // the room saves nothing from a tab that can't write, so each hears only the other's fill
     const [fromOne, fromOther] = [Y.encodeStateAsUpdate(one), Y.encodeStateAsUpdate(other)]
     Y.applyUpdate(other, fromOne, 'wire')
     Y.applyUpdate(one, fromOther, 'wire')
@@ -892,7 +878,6 @@ describe("filling a new presentation's blank slide", () => {
       ],
     })
 
-    // What one theme's fill leaves in both tabs: its title and subtitle, once
     function expectOneFill(one: Y.Doc, other: Y.Doc) {
       const [slide] = readSlides(one)
       expect(readSlides(other)).toEqual(readSlides(one))
@@ -910,7 +895,6 @@ describe("filling a new presentation's blank slide", () => {
       expectOneFill(one, other)
     })
 
-    // as the editor does once the theme's font comes: send, then draw at the new size
     function fontArrives(tab: ReturnType<typeof tabOn>) {
       tab.deck.push()
       tab.fontsLoad()

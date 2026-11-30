@@ -1,5 +1,3 @@
-<!-- Placeholder rows inside a DashboardCard. Pass the row classes the real rows use so
-     each placeholder takes the same height. -->
 <template>
   <div class="flex flex-col" aria-hidden="true">
     <div v-for="row in rows" :key="row" :class="rowClass">

@@ -1,4 +1,3 @@
-<!-- A KPI strip and focused area summaries; exceptions stay beside the area that owns their remediation. -->
 <script setup lang="ts">
 import { Alert, Button, Skeleton } from 'frappe-ui'
 import { computed, watchEffect } from 'vue'
@@ -15,7 +14,6 @@ import SiteStorageSummarySkeleton from './SiteStorageSummarySkeleton.vue'
 type DomainRow = OutputOf<typeof api.mail.admin.domains.list>['items'][number]
 const storage = useQuery(api.suite.storage.get)
 const users = useQuery(api.suite.users.list)
-// Only a Suite Cloud site has a service to check.
 const health = useQuery(api.suite.admin.health, () => (storage.data?.cloud ? {} : false))
 const domains = useInfiniteQuery(api.mail.admin.domains.list, () =>
   storage.data?.cloud ? { page_length: 500 } : false,
@@ -31,10 +29,7 @@ const domainsComplete = computed(
 const domainCount = computed(() => domains.total ?? domains.rows.length)
 watchEffect(() => {
   if (domains.hasNext && !domains.isFetching && !domains.isFetchingNext && !domains.error)
-    void domains.fetchNext().catch(() => {
-      // The observer exposes the failure in the domain card, without calling
-      // the partially loaded directory a complete readiness count.
-    })
+    void domains.fetchNext().catch(() => {})
 })
 
 function isReady(domain: DomainRow) {

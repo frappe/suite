@@ -228,7 +228,6 @@ describe('a write that takes rows out of a paged listing', () => {
   let stored: string[]
   let posted: string[] | null
   let respond: (response: Response) => void
-  /** The server removes the posted ids except `failed`, and says which failed. */
   function accept(failed: string[] = []) {
     stored = stored.filter((id) => !posted?.includes(id) || failed.includes(id))
     respond(json({ failed }))
@@ -377,7 +376,6 @@ describe('reading the first page again', () => {
     path: '/mail',
     page: { cursor: 'cursor', rows: 'rows', next: 'next_cursor' },
   }
-  // Newest first, three to a page, each page after the row the cursor names.
   const serve = (rows: () => Mail[]) => {
     const reads: (string | null)[] = []
     const fetch = vi.fn(async (url: string | URL | Request) => {
@@ -404,7 +402,6 @@ describe('reading the first page again', () => {
     await mail.fetchNext()
     expect(ids(mail.rows)).toEqual(['a', 'b', 'c', 'd', 'e', 'f'])
 
-    // `e` gets a new message and goes to the top; `b` is removed.
     rows = rows.flatMap((row) =>
       row.id === 'b' ? [] : row.id === 'e' ? [{ id: 'e', at: 20 }] : [row],
     )

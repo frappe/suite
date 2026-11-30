@@ -30,23 +30,19 @@ class ThreadInput(AccountInput):
 
 
 class OpenInput(ThreadInput):
-    # The folder it is opened from, or "search"; and for a search, the message it was found by.
     view: NotRequired[str | None]
     match: NotRequired[str | None]
-    # False to leave out the content of the messages it opens on, for a conversation read again.
     contents: NotRequired[bool]
 
 
 class ReadInput(AccountInput):
     ids: list[str]
-    # The whole of each body, not cut to the size the view first shows.
     full: NotRequired[bool]
 
 
 class Window(TypedDict):
     limit: int
     start: NotRequired[int]
-    # A page after the first: the `next_cursor` the one before it answered.
     cursor: NotRequired[str]
     filter_by: NotRequired[str | None]
     category: NotRequired[str | None]
@@ -70,12 +66,10 @@ class UnifiedTabCountsInput(TypedDict):
 
 class ClearListInput(TypedDict):
     action: Literal["read", "archive", "trash"]
-    # An account's mailbox, or a folder across every account.
     account: NotRequired[str | None]
     mailbox: NotRequired[str | None]
     folder: NotRequired[str | None]
     category: NotRequired[str | None]
-    # The list's filter: only what it shows is cleared.
     filter_by: NotRequired[str | None]
 
 
@@ -91,7 +85,6 @@ class IdInput(AccountInput):
 
 
 class ActInput(AccountInput):
-    # The folder the conversations are listed in, or "starred".
     view: str
     thread_ids: list[str]
     action: Literal[
@@ -114,15 +107,10 @@ class ActInput(AccountInput):
         "delete",
         "discard",
     ]
-    # The folder of a move, a pin or a folder change.
     mailbox: NotRequired[str | None]
-    # In a search, the messages it found, which its actions reach instead (decision D4).
     ids: NotRequired[list[str]]
-    # Screens the senders too, as Junk and Not junk do; Undo reverses it.
     screen_action: NotRequired[Literal["Spam", "Accepted"] | None]
-    # The list the conversations leave, for the client to take their rows off at once.
     leaves: NotRequired[str | None]
-    # When a snooze ends, a UTC `...Z` time.
     until: NotRequired[str | None]
 
 
@@ -163,7 +151,6 @@ class FlagResult(TypedDict):
 
 class PinInput(IdsInput):
     pinned: bool
-    # The folder it is pinned from, the Inbox when left out (see suite.mail.pins).
     mailbox: NotRequired[str | None]
 
 
@@ -194,7 +181,6 @@ class DismissReturnedInput(AccountInput):
 
 
 class ReturnedMarks(TypedDict):
-    # The messages that were marked, and those of them back unanswered.
     ids: list[str]
     no_reply_ids: list[str]
 
@@ -265,13 +251,11 @@ class Membership(TypedDict):
 class ClearedMail(TypedDict):
     account: str
     ids: list[str]
-    # Where each moved message was, for Undo to put it back.
     mails: NotRequired[list[Membership]]
 
 
 class Cleared(TypedDict):
     cleared: list[ClearedMail]
-    # Accounts that failed part way; what they cleared first is in `cleared`.
     failed: list[str]
 
 
@@ -306,13 +290,11 @@ class BlockInput(SendersInput):
 
 
 class BlockResult(TypedDict):
-    # How many more of the blocked senders' messages are in the Inbox.
     inbox: int
 
 
 class DraftAttachment(TypedDict, total=False):
     filename: str
-    # A site file just uploaded; null on an attachment the mail server holds as ``blob_id``.
     file_url: str | None
     blob_id: str
     type: str
@@ -332,7 +314,6 @@ class ComposeInput(AccountInput):
     attachments: NotRequired[list[DraftAttachment] | None]
     send_at: NotRequired[str | None]
     undo_send: NotRequired[bool]
-    # Remind me then if nobody has answered: a UTC `...Z` time after the mail goes out.
     remind_at: NotRequired[str | None]
 
 
@@ -410,7 +391,6 @@ class DeliveryRecipient(TypedDict):
     action: str
     status: str
     diagnostic_code: str
-    # The Diagnostic-Code, or else what the bounce's text says about this recipient.
     reason: str
     remote_mta: str
     will_retry_until: str
@@ -421,7 +401,6 @@ class DeliveryReport(TypedDict):
     arrival_date: str
     original_envelope_id: str
     recipients: list[DeliveryRecipient]
-    # The sent message the report is about, when this site sent it.
     sent_thread_id: str | None
     submission_id: str | None
 

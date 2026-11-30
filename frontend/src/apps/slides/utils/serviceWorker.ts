@@ -9,7 +9,6 @@ export function slidesWorkerEnabled() {
   return import.meta.env.PROD || import.meta.env.VITE_SLIDES_SW === '1'
 }
 
-// only for someone who opened a presentation; the kill switch takes the worker out
 export async function registerSlidesWorker() {
   if (!('serviceWorker' in navigator) || !slidesWorkerEnabled()) return
 
@@ -27,11 +26,8 @@ export async function registerSlidesWorker() {
   }
 }
 
-// a broken worker must not hold up navigation
 const ACK_TIMEOUT = 500
 
-// the worker decides asset ownership per client, so the page has to say when it
-// is slides; resolves once the worker has recorded that, or on the timeout
 export const postToServiceWorker = (message: string): Promise<void> => {
   const controller = navigator.serviceWorker?.controller
   if (!controller) return Promise.resolve()
@@ -46,8 +42,6 @@ export const postToServiceWorker = (message: string): Promise<void> => {
   })
 }
 
-// localStorage: the user whose slides data this browser holds; it outlives a
-// logout, so the next user in can be told apart from the same one coming back
 const CACHES_USER_KEY = 'slides-caches-user'
 
 export const clearSlidesUserData = async () => {
@@ -66,8 +60,6 @@ export async function clearVisitedCopies() {
 
 let hasAdoptedDrafts = false
 
-// the caches are per origin, the data in them is per user; drafts are kept per
-// user, so another user arriving never touches them
 export const claimSlidesCachesFor = async (user: string) => {
   const previous = localStorage.getItem(CACHES_USER_KEY)
   if (!hasAdoptedDrafts) {

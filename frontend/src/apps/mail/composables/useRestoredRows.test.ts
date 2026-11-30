@@ -31,7 +31,6 @@ const setUp = () => {
   return { folder, read, ...restored }
 }
 
-// Pinned on top, so where a row stood is not where its date would put it.
 const pinned = row('p', '2026-10-01')
 const c = row('c', '2026-10-04')
 const b = row('b', '2026-10-03')
@@ -46,7 +45,6 @@ describe('rows an Undo put back', () => {
     hold([c, b], inverse.promise)
     expect(ids(withRestored(withoutCB))).toEqual(['p', 'c', 'b', 'a'])
 
-    // The undo landed, but the list is still being read again: they stay, or they would flicker.
     inverse.resolve()
     await settle()
     expect(ids(withRestored(withoutCB))).toEqual(['p', 'c', 'b', 'a'])
@@ -79,7 +77,6 @@ describe('rows an Undo put back', () => {
     leaving([c], list)
     const first = deferred()
     hold([c], first.promise)
-    // Archived again and undone again before the first undo has been read back.
     leaving([c], withRestored(withoutCB))
     hold([c], deferred().promise)
     first.resolve()

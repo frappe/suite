@@ -39,8 +39,6 @@ from suite.drive.patches.build.environment import ACCEPT_SKIPS_CONFIG_KEY
 
 SKIPPED_FILENAME = "drive-build-skipped.json"
 
-# `TreeConversion` counters whose rows are reachable data Build did not
-# convert. Every one of them blocks the migration until accepted.
 REFUSING_COUNTERS = (
     "over_capacity_skipped",
     "invalid_parent_skipped",
@@ -49,7 +47,6 @@ REFUSING_COUNTERS = (
     "unmigrated_reachable",
 )
 
-# Counters that are evidence, not a refusal. Each has a rule that explains it.
 REPORTED_COUNTERS = (
     "removed_rows_skipped",
     "broken_chains_skipped",
@@ -77,8 +74,6 @@ def collect_skips(env) -> dict:
             "grant_rows_dropped": dict(grants.grant_rows_dropped),
             "docshare_rows_dropped": grants.docshare_rows_dropped + content.docshare_rows_dropped,
         },
-        # The bounded samples. Each counter above stays exact; past
-        # `SAMPLE_KEPT` entries only the counts rise.
         "skipped_rows": [{"file": row.file, "reason": row.reason} for row in tree.skipped],
         "skipped_rows_total": tree.skipped_total,
         "missing_bytes": [

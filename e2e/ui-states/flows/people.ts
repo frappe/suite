@@ -60,12 +60,6 @@ type Event =
 	| { type: "PHONE" }
 	| { type: "OPEN_NAV" };
 
-/**
- * People: a mail account's contacts and address books. In the code each page
- * decides its own screen from `v-if="contact.data"` / `addressBook.data` and a
- * ListView whose empty text reads `isFetching`; every dialog is a boolean ref
- * on the page (`showEditGeneral`, `showAddEmail`, `showDeleteContact`, ...).
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "people",
 	initial: "contactsEmpty",
@@ -250,7 +244,6 @@ const machine = setupFlow<Event>().createMachine({
 interface PeopleContext {
 	account: string;
 	book: string;
-	/** Contact ids this path seeded, by name. */
 	contacts: Map<string, string>;
 }
 
@@ -277,7 +270,6 @@ const SEED: NewContact[] = [
 const contactsPath = (scene: BaseScene) => `/people/account/${context.get(scene).account}/contacts`;
 const booksPath = (scene: BaseScene) => `/people/account/${context.get(scene).account}/address-books`;
 
-/** Creates contacts through the API and removes them when the path ends. */
 async function seedContacts(scene: BaseScene, contacts: NewContact[], books?: string[]): Promise<void> {
 	const ctx = context.get(scene);
 	for (const contact of contacts) {
@@ -293,7 +285,6 @@ function contactId(scene: BaseScene, name: string): string {
 	return id;
 }
 
-/** Removes whatever the path created through the UI, found by its unique name. */
 function deferContactNamed(scene: BaseScene, name: string): void {
 	const { account } = context.get(scene);
 	scene.defer(async () => {

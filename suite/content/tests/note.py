@@ -48,7 +48,6 @@ def read_old(node: str, *, lock: bool = False) -> OldNote | None:
     if row is None:
         return None
 
-    # convert.py reads Writer's `collab` flag off every app's input; a note has none
     return OldNote(fingerprint_of(row.html), {"html": row.html, "collab": 0}, row.modified)
 
 
@@ -80,7 +79,6 @@ EDITOR = EditorSpec(
     readable_copy=HtmlCopy(field="html", is_html_complete=lambda state, html, text: True),
     media=None,
     conversion=Conversion(
-        # No such file: the note converts only in tests, with convert.convert stubbed
         build=Path(__file__).with_name("note_converter.cjs"),
         version="1",
         read_old=read_old,

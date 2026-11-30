@@ -52,7 +52,6 @@ class FakeEmail:
     text_disposition: str | None = None
     attachments: list[dict] = field(default_factory=list)
     headers: dict[str, str] = field(default_factory=dict)
-    # What the server indexed as its preview, where a test says it read the body otherwise.
     preview: str | None = None
 
     def body(self, kind: str) -> str | None:
@@ -93,7 +92,6 @@ class FakeMailServer:
             for role in ROLES
         ]
         self.state = 1
-        # (state, kind, id) for every change, for Email/changes.
         self.changes: list[tuple[int, str, str]] = []
         self.bytes_sent = 0
 
@@ -120,7 +118,6 @@ class FakeMailServer:
         }.items():
             self.server.handle(method, handler)
 
-    # -- building mail ---------------------------------------------------------------------- #
     def add(self, email: FakeEmail, *, as_change: bool = True) -> FakeEmail:
         email.message_id = email.message_id or f"<{email.id}@example.test>"
         self.emails[email.id] = email
@@ -141,7 +138,6 @@ class FakeMailServer:
     def state_string(self) -> str:
         return f"s{self.state}"
 
-    # -- counting ----------------------------------------------------------------------------- #
     def calls(self, method: str | None = None) -> list[dict]:
         """The arguments of every `method` call received, or of every call."""
 
@@ -160,7 +156,6 @@ class FakeMailServer:
     def request_count(self) -> int:
         return len(self.server.requests)
 
-    # -- wiring ------------------------------------------------------------------------------- #
     def client(self):
         from suite.mail.jmap import SuiteJMAPClient
 
@@ -207,8 +202,6 @@ class FakeMailServer:
                     "get_jmap_client": mock.Mock(return_value=client),
                     "get_cached_mailboxes": mock.Mock(return_value=self.mailboxes),
                     "get_user_for_jmap_account": mock.Mock(return_value=USER),
-                    # Background jobs would run against the site, not this server: a test runs one
-                    # itself (see conversations.keep_snippets).
                     "enqueue_job": mock.Mock(),
                 }.items():
                     if hasattr(module, name):
@@ -228,7 +221,6 @@ class FakeMailServer:
             stack.callback(kept_queries.forget, ACCOUNT)
             yield
 
-    # -- handlers ----------------------------------------------------------------------------- #
     def _mailbox_get(self, arguments: dict, _server: FakeJMAPServer) -> dict:
         return {"accountId": ACCOUNT, "state": self.state_string, "list": self.mailboxes, "notFound": []}
 
@@ -396,7 +388,6 @@ class FakeMailServer:
             "sentAt": email.received_at,
             "hasAttachment": bool(email.attachments),
             "subject": email.subject,
-            # Stalwart's: the text part's start, or the HTML part's text.
             "preview": email.preview
             if email.preview is not None
             else (email.body("text") or convert_html_to_text(email.body("html") or ""))[:256],
@@ -520,7 +511,6 @@ def minutes_after(base: str, minutes: int) -> str:
     return (start + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-# The people of the long conversation, in the order they first write in it.
 WRITERS = ("ana@example.test", "ben@example.test", "cy@example.test", "dee@example.test")
 
 

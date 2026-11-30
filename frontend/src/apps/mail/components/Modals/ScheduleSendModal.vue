@@ -37,21 +37,15 @@ import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 const show = defineModel<boolean>()
 
 const { title, initialValue, save } = defineProps<{
-  // Dialog title; defaults to "Schedule send" (the reschedule flow overrides it).
   save: (sendAt: string) => Promise<unknown>
   title?: string
-  // UTC `...Z` timestamp that seeds the custom input (the current send_at when rescheduling).
   initialValue?: string
 }>()
 
 const saving = ref(false)
 
-// Mirrors the server-side FUTURERELEASE fallback window; the server revalidates
-// against the account's real maxDelayedSend either way.
 const MAX_DELAY_DAYS = 30
 
-// The DateTimePicker (FormControl type="datetime") speaks local wall-clock
-// 'YYYY-MM-DD HH:mm:ss' strings; fromLocalInput turns them back into UTC Z.
 const LOCAL_FORMAT = 'YYYY-MM-DD HH:mm:ss'
 
 const customValue = ref('')

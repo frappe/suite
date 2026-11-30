@@ -3,24 +3,6 @@ import { deepClone } from '../utils/deep-clone.js'
 import { remapRect } from './ref-remap.js'
 import type { IndexMap } from './types.js'
 
-// Per-sheet merge state.
-//
-// History: this engine used to be sheet-blind — a single global pair
-// of masterMap / slaveMap keyed by raw cellId. Merging A1:B2 in Sheet1
-// therefore appeared in Sheet2 too, because Sheet2's renderer asked
-// `getMasterInfo("A1")` and got Sheet1's data back. Switching sheets
-// did nothing for the merge engine.
-//
-// The store is now shaped exactly like the formats engine —
-// `{ sheetName: { masterMap, slaveMap } }` — so each tab carries its
-// own merge map and sheet-level operations (rename / duplicate /
-// delete) plumb through useSheetTabs the same way formats does.
-//
-// All public methods accept an optional `sheet` parameter; it defaults
-// to `'Sheet1'` to match formats.js so call sites that never carried a
-// sheet name behave the same way they used to in a single-sheet doc.
-
-/** A merge, stored under its top-left (master) cell id. */
 export interface MergeInfo {
   r: number
   c: number
@@ -28,7 +10,6 @@ export interface MergeInfo {
   colSpan: number
 }
 
-/** One sheet's merges: master id → merge, covered (slave) id → master id. */
 export interface MergeSlice {
   masterMap: Record<string, MergeInfo>
   slaveMap: Record<string, string>
@@ -104,9 +85,6 @@ export function createMergeEngine() {
     }
   }
 
-  // Structural permutation — rebuild every merge from its remapped bounding box.
-  // A move that would split a merge grows it to the box (Sheets blocks such a
-  // move; here it degrades to the covering rectangle rather than corrupting).
   function _remap(sheet: string, mapCol: IndexMap | null, mapRow: IndexMap | null) {
     const s = store[sheet]
     if (!s) return
@@ -122,7 +100,7 @@ export function createMergeEngine() {
       if (!box) continue
       const rowSpan = box.r1 - box.r0 + 1,
         colSpan = box.c1 - box.c0 + 1
-      if (rowSpan === 1 && colSpan === 1) continue // collapsed → no longer a merge
+      if (rowSpan === 1 && colSpan === 1) continue
       const mid = cellId(box.r0, box.c0)
       s.masterMap[mid] = { r: box.r0, c: box.c0, rowSpan, colSpan }
       for (let r = box.r0; r <= box.r1; r++)
@@ -157,11 +135,6 @@ export function createMergeEngine() {
     return deepClone(store)
   }
 
-  // Accept both shapes:
-  //   * legacy flat snapshot { masterMap, slaveMap } from before the
-  //     per-sheet rewrite — migrate it under the default sheet name
-  //     so old saved docs keep their merges
-  //   * new per-sheet snapshot { sheetName: { masterMap, slaveMap } }
   function restore(snap: MergeSnapshot | MergeSlice | null | undefined) {
     for (const k of Object.keys(store)) delete store[k]
     if (!snap) return
@@ -169,14 +142,12 @@ export function createMergeEngine() {
     if (legacy.masterMap && legacy.slaveMap) {
       if (!isMasterMap(legacy.masterMap) || !isSlaveMap(legacy.slaveMap))
         throw new Error('Invalid legacy merges')
-      // legacy
       store['Sheet1'] = {
         masterMap: deepClone(legacy.masterMap),
         slaveMap: deepClone(legacy.slaveMap),
       }
       return
     }
-    // Saved slices may be missing either map.
     for (const [name, slice] of Object.entries(snap)) {
       if (!slice || typeof slice !== 'object') throw new Error('Invalid merge slice')
       const masterMap = ('masterMap' in slice ? slice.masterMap : undefined) || {}
@@ -185,10 +156,6 @@ export function createMergeEngine() {
       store[name] = { masterMap: deepClone(masterMap), slaveMap: deepClone(slaveMap) }
     }
   }
-
-  // ── Sheet-level operations (rename / duplicate / delete / reorder) ─────────
-  // Mirror formats.js so useSheetTabs can plumb this engine through its
-  // `extras` array and merges follow tab renames / duplications.
 
   function renameSheet(oldName: string, newName: string) {
     if (!store[oldName] || store[newName] || oldName === newName) return

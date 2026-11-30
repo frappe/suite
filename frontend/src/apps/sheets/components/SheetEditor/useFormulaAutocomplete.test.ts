@@ -3,8 +3,6 @@ import { ref } from 'vue'
 
 import { useFormulaAutocomplete } from './useFormulaAutocomplete.js'
 
-// ── useFormulaAutocomplete ────────────────────────────────────────────────────
-
 function makeAc(sheetList = []) {
   const formulaInputRef = ref(null)
   const formulaValue = ref('')

@@ -80,7 +80,6 @@ function goToAnchor(id: string) {
 </script>
 
 <style scoped>
-/* Lines up with the text's first line, and stays in the margin only while the margin has room. */
 .document-outline {
   position: sticky;
   top: 0;

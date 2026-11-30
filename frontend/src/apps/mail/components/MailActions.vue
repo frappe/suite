@@ -1,9 +1,4 @@
 <template>
-  <!-- .stop lives on the wrapper: AdaptiveDropdown's mobile trigger opens via
-	     the click bubbling to its own span, so stopping on the Button itself
-	     would keep the sheet from opening.
-	     Each button's grown hit area (touch-target) lies under the buttons, in the row's isolated
-	     stack (see MailThread): set close, the star's area otherwise took taps on More's edge. -->
   <div v-if="!mail.draft && !isCollapsed" class="flex" @click.stop>
     <AdaptiveDropdown :options="moreActions(mail)" align="end">
       <Button
@@ -33,8 +28,6 @@
     </template>
   </Button>
 
-  <!-- The star last: it says whether the message is marked as much as it acts, and the edge is
-	     where every list and folded row keeps it. On a phone too, out of the More sheet. -->
   <Button
     v-for="action in shown(mail).filter((d) => d.star)"
     :key="action.label"
@@ -123,12 +116,9 @@ const {
   replyAll: (mail: Mail) => void
   forward: (mail: Mail) => void
   reloadMails: (isUndo?: boolean) => void
-  /** Takes the message out of the pane ahead of the server; returns what puts it back. */
   dropMail: (mailId: string) => () => void
   thread: Mail[]
-  /** The host draws the star itself — a folded row, which keeps it at its far right. */
   hideStar?: boolean
-  /** How the message's body is shown in the dark theme; absent when it isn't remapped. */
   bodyView?: BodyView
 }>()
 const emit = defineEmits([
@@ -143,9 +133,6 @@ const emit = defineEmits([
 const { isMobile } = useScreenSize()
 const route = useRoute()
 const router = useRouter()
-// Everything account-scoped resolves through the enclosing pane's scope — the
-// thread's owning account in All Inboxes, the active account otherwise. The
-// computed refs read live, so makeParams always sees the pane's current account.
 const {
   accountId: scopeAccountId,
   mailboxIds,
@@ -157,8 +144,6 @@ const screener = useScreener()
 const { filterBySender } = useFilterBySender()
 const user = inject('$user')
 
-// A sender is "blocked" when screened with the Spam action (their mail goes to Junk) — either by their
-// exact address or by a '@domain' entry covering them.
 const isSenderBlocked = (email: string) =>
   screenedAddresses.value.data?.some(
     (a: ScreenedAddress) => a.action === 'Spam' && matchesScreenedValue(email, a.email),
@@ -189,8 +174,6 @@ const primaryActions = (mail: Mail): MailAction[] => [
     icon: SquarePen,
     condition: !!mail.draft && isMobile.value,
   },
-  // A phone's card answers its sender: Reply All waits in the reply bar below. Alone in its thread,
-  // the reply bar answers it already, and Reply is left to More.
   {
     label: showReplyAll && !isMobile.value ? __('Reply All') : __('Reply'),
     onClick: () => (showReplyAll && !isMobile.value ? replyAll(mail) : reply(mail)),
@@ -203,12 +186,10 @@ interface MailAction {
   onClick: () => void
   icon: typeof SquarePen
   condition?: boolean | (() => boolean)
-  /** Drawn last, after More (see the template). */
   star?: boolean
 }
 interface GroupedAction {
   group: string
-  // `options`, not `items`: a menu group keyed on `items` renders nothing.
   options: MailAction[]
 }
 const moreActions = (mail: Mail): GroupedAction[] => [
@@ -257,7 +238,6 @@ const moreActions = (mail: Mail): GroupedAction[] => [
         label: __('Mark as Junk'),
         onClick: () => emit('markMailSpam', mail, true),
         icon: CircleAlert,
-        // Only mail you received is junked: your own sent message stays in Sent (see receivedMail).
         condition: () =>
           mailbox !== mailboxIds.value.drafts &&
           mail.junk === 0 &&
@@ -363,8 +343,6 @@ async function downloadEmail() {
     raiseError(error)
   }
 }
-// Done on the click: the rows read unread at once (see the client policy), the toast says so and
-// the thread is left, while the request goes. A refusal says why and the server keeps the mail read.
 function setMailsSeenSubmit({ ids }: { ids: string[] }) {
   const input: InputOf<typeof api.mail.messages.seen> = {
     account: scopeAccountId.value,
@@ -374,12 +352,7 @@ function setMailsSeenSubmit({ ids }: { ids: string[] }) {
   const shown = raiseToast(
     __('{0} marked as unread', [ids.length === 1 ? __('Mail') : __('Mails')]),
   )
-  // Through the client, not a mutation of this menu's: the thread is left at once, and a write of
-  // the menu's own would be canceled as it goes.
   client.mutation(api.mail.messages.seen, input).catch(() => toast.dismiss(shown))
-  // Leaving the thread is the point — staying would mark it read again. Return to whichever
-  // list we came from: hardcoding the mailbox route threw the unified folder out of the merged view
-  // and into the owning account's mailbox, which read as the page reloading.
   router.push(
     route.name === UNIFIED_THREAD_ROUTE
       ? { name: UNIFIED_ROUTE, params: { folder: route.params.folder }, query: route.query }
@@ -407,15 +380,12 @@ const handleMarkUnreadFromHere = () => {
     })
 }
 
-// The sender's domain as a screened value ('@example.com'). "Trusted" = an
-// Accepted '@domain' entry — the same state that lets remote images load.
 const senderDomain = (email: string) => `@${(email ?? '').trim().toLowerCase().split('@').pop()}`
 const isDomainTrusted = (email: string) =>
   !!screenedAddresses.value.data?.some(
     (a: ScreenedAddress) =>
       a.action === 'Accepted' && a.email.trim().toLowerCase() === senderDomain(email),
   )
-// Said on the click; a refusal takes the toast down and says why.
 const trustDomain = () => {
   const shown = raiseToast(__('Domain marked as trusted'))
   client
@@ -451,16 +421,11 @@ const unblockSender = (isUndo = false) => {
   raiseOptimisticToast(forward, { onClick: __('Sender unblocked') }, undo)
 }
 
-// Blocking sends the sender's future mail to Junk, and this message with it — they were blocked while
-// it was being read. The rest of their mail stays put; the toast offers to move what is in the Inbox.
 const blockSender = () => {
   const account = scopeAccountId.value
   const from_emails = [mail.from_email]
   const ids = mailCopyIds(mail)
-  // The message leaves at once, as a junked one does: waiting for the server let the refreshed block
-  // list mark it blocked while it was still on screen.
   const putBack = dropMail(mail.id)
-  // Said on the click, as the message leaves on it (see raiseBlocked).
   const landed = client
     .mutation(api.mail.screening.block, { account, from_emails, ids })
     .then((blocked) => blocked.inbox)

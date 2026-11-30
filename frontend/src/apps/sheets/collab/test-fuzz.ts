@@ -1,12 +1,3 @@
-// Fuzz kit: three tabs make random edits (cells, rows/cols, sheets, side
-// stores), syncing at random moments, then sync fully. After every step each
-// tab's IronCalc must hold what its own doc says; at the end every tab must
-// have the same inputs, shown values, side stores and sheets. Edits do what
-// the editor does, including remapping the side stores on a row/col change
-// (engine/ref-remap.ts).
-//
-// Imported by tests only (glue.fuzz.test.ts, undo.fuzz.test.ts).
-
 /// <reference types="node" />
 
 import { expect } from 'vitest'
@@ -16,7 +7,6 @@ import { deleteMap, insertMap, moveMap } from '../engine/ref-remap'
 import { cellId, parseCellId } from '../utils/cells'
 import { cmd, displays, docInputs, inputs, openTab, storeState, sync, type Tab } from './test-tabs'
 
-// mulberry32: small, seeded, and uses all 32 bits (a low-bit LCG cycles fast).
 function rng(seed: number) {
   let a = seed >>> 0
   const next = () => {
@@ -35,7 +25,6 @@ const COLS = 5
 
 export type Rng = ReturnType<typeof rng>
 
-// Remap the positional side stores as the editor does on a row/col change.
 function remap(t: Tab, axis: 'rows' | 'cols', map: (i: number) => number | null) {
   const s = t.stores
   for (const store of [s.formats, s.comments, s.condFormat, s.validation]) {
@@ -140,8 +129,6 @@ async function randomEdit(t: Tab, r: Rng, made: Set<string>): Promise<void> {
   await t.glue.commit()
 }
 
-// The per-step check reads a fixed window: IronCalc's usedCells scans every
-// row of a sheet, which is too slow to run after each step.
 const WINDOW = { rows: 60, cols: 15 }
 
 async function windowInputs(t: Tab): Promise<Record<string, string>> {
@@ -173,10 +160,6 @@ function inWindow(cells: Record<string, string>): Record<string, string> {
   )
 }
 
-/**
- * One fuzz run. `act`, when given, gets a turn before each random edit and
- * returns true if it did something instead (undo.fuzz.test.ts: undo/redo).
- */
 export async function runFuzz(
   seed: number,
   steps: number,
@@ -193,14 +176,11 @@ export async function runFuzz(
     const t = r.pick(tabs)
     if (!(await opts.act?.(t, r))) await randomEdit(t, r, made.get(t)!)
     if (r.next() < 0.3) {
-      // A partial sync: one tab's updates reach one other tab.
       const from = r.pick(tabs)
       const to = r.pick(tabs.filter((x) => x !== from))
       for (const m of from.outbox.splice(0)) to.glue.receive(m)
-      // What `to` received is now part of its doc: pass it on later too.
       await to.glue.settled()
     }
-    // Each tab's IronCalc holds what its own doc says, after every step.
     for (const t of tabs) {
       await t.glue.settled()
       expect({ seed, step: i, tab: t.name, cells: await windowInputs(t) }).toEqual({
@@ -211,7 +191,6 @@ export async function runFuzz(
       })
     }
   }
-  // Everything still has to reach everyone (the outboxes miss what was relayed).
   for (const t of tabs) t.outbox.length = 0
   await fullSync(tabs)
   for (const t of tabs)
@@ -251,8 +230,6 @@ export async function runFuzz(
   }
 }
 
-// Bring every doc up to date with every other, by state vectors (what the
-// server does for a tab that reconnects).
 async function fullSync(tabs: Tab[]): Promise<void> {
   for (let round = 0; round < 2; round++) {
     for (const from of tabs) {

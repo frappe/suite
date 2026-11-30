@@ -5,7 +5,6 @@ import type { Operation } from '@/platform/transport'
 
 import { registration } from './policy'
 
-// What a write to mail has read again once it lands, through the policy every caller gets.
 const readAgainAfter = (id: string, publicName: string, input: Record<string, unknown> = {}) => {
   const policy = registration.policy(fromPartial<Operation>({ id, kind: 'mutation', publicName }))
   if (
@@ -101,16 +100,13 @@ it('unstarring in Starred takes the conversation off the list at once: no star i
     ).rows
 
   expect(unstar({ mailbox: 'starred' }).map((row) => row.thread_id)).toEqual(['s'])
-  // Anywhere else the row only loses its star.
   expect(unstar({ mailbox: 'inbox' })).toEqual([
     { thread_id: 'q', flagged: 0 },
     { thread_id: 's', flagged: 1 },
   ])
-  // A list filtered to starred mail lets it go too, as the Starred folder does.
   expect(unstar({ mailbox: 'inbox', filter_by: 'starred' }).map((row) => row.thread_id)).toEqual([
     's',
   ])
-  // Also filtered to unread, it stays until the list changes, as a read one does.
   expect(
     unstar({ mailbox: 'inbox', filter_by: 'unread,starred' }).map((row) => row.thread_id),
   ).toEqual(['q', 's'])
@@ -140,7 +136,6 @@ it('a star on one conversation leaves every other conversation’s star alone', 
   )
   if (!policy.effects || policy.effects === 'none' || !policy.effects.optimisticReads)
     throw new Error('Expected mutation cache effects')
-  // Starred on the server by a hidden copy the list shows no star for.
   const other = {
     id: 'x',
     flagged: 1,
@@ -170,7 +165,6 @@ it('a star cleared from every copy stays cleared, however many writes it took', 
   const update = policy.effects.optimisticReads.update
   const unstar = (ids: string[], data: unknown) =>
     update({ account: 'a', ids, flagged: false }, { account: 'a', mailbox: 'inbox' }, data)
-  // `o` is starred, and so is `c`, its copy; `n` too.
   const list = {
     rows: [
       {

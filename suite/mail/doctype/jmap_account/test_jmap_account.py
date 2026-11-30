@@ -15,11 +15,8 @@ from suite.mail.patches import set_default_message_cache_quota
 from suite.mail.store import Entity, quota
 from suite.store.data_store import DataStore
 
-# On IntegrationTestCase, the doctype test records and all
-# link-field test record dependencies are recursively loaded
-# Use these module variables to add/remove to/from that list
-EXTRA_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
-IGNORE_TEST_RECORD_DEPENDENCIES = []  # eg. ["User"]
+EXTRA_TEST_RECORD_DEPENDENCIES = []
+IGNORE_TEST_RECORD_DEPENDENCIES = []
 
 
 class IntegrationTestJMAPAccount(IntegrationTestCase):
@@ -116,7 +113,6 @@ class IntegrationTestJMAPAccount(IntegrationTestCase):
         path = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, path, ignore_errors=True)
         store = DataStore(base_path=path, namespace=("mail", "quota-size"))
-        # Random, so compression leaves it its size: the form reports what the cache stores.
         store.set(Entity.EMAIL, "a", os.urandom(3 * 1024 * 1024))
 
         with mock.patch.object(jmap_account, "get_data_store", return_value=store):

@@ -3,16 +3,12 @@ import { ref } from 'vue'
 
 import { useShortcuts } from './useShortcuts.js'
 
-// frappe-ui's barrel drags in resources that don't resolve under vitest, and we
-// only care that the right shortcut *configs* get registered — so mock
-// `useKeyboardShortcut` to capture every config it's handed.
 const { registered } = vi.hoisted(() => ({ registered: [] }))
 vi.mock('frappe-ui', () => ({
   useKeyboardShortcut: (configs) =>
     registered.push(...(Array.isArray(configs) ? configs : [configs])),
 }))
 
-// In node env there is no `document`, so stub activeElement per test.
 function stubActiveElement(tagName = 'DIV') {
   Object.defineProperty(global, 'document', {
     value: { activeElement: { tagName, value: '' } },
@@ -69,7 +65,6 @@ function key(opts = {}) {
   }
 }
 
-// Find a registered shortcut with a real handler by combo, then fire it.
 function find(combo) {
   const keyName =
     {
@@ -93,8 +88,6 @@ beforeEach(() => {
   registered.length = 0
   stubActiveElement('DIV')
 })
-
-// ── Registered shortcuts (frappe-ui useKeyboardShortcut) ─────────────────────
 
 describe('registered shortcuts', () => {
   it('Mod+Z registers undo', () => {
@@ -140,15 +133,12 @@ describe('registered shortcuts', () => {
     fire({ key: 'f', ctrl: true })
     expect(a.showFindReplace.value).toBe(true)
   })
-  // ISSUES #68: Google's replace shortcut did nothing.
   it('Mod+H opens find/replace too', () => {
     const a = makeActions()
     useShortcuts(a)
     fire({ key: 'h', ctrl: true })
     expect(a.showFindReplace.value).toBe(true)
   })
-  // Browser zoom scales the whole page, top bars and grid together (the
-  // canvas follows the device pixel ratio); View → Zoom zooms the grid alone.
   it('leaves Mod+= / Mod+- / Mod+0 to the browser', () => {
     useShortcuts(makeActions())
     for (const key of ['=', '+', '-', '0']) {
@@ -184,23 +174,19 @@ describe('registered shortcuts', () => {
   })
 })
 
-// ── Read-only gating (via the registered enabled getter) ─────────────────────
-
 describe('read-only gating', () => {
   it('mutating shortcuts are disabled when read-only', () => {
     const a = makeActions({ readOnly: () => true })
     useShortcuts(a)
-    expect(find({ key: 'z', ctrl: true }).enabled()).toBe(false) // undo
-    expect(find({ key: 'b', ctrl: true }).enabled()).toBe(false) // bold
+    expect(find({ key: 'z', ctrl: true }).enabled()).toBe(false)
+    expect(find({ key: 'b', ctrl: true }).enabled()).toBe(false)
   })
   it('view shortcuts stay enabled when read-only', () => {
     const a = makeActions({ readOnly: () => true })
     useShortcuts(a)
-    expect(find({ key: 's', ctrl: true }).enabled).toBeUndefined() // save
+    expect(find({ key: 's', ctrl: true }).enabled).toBeUndefined()
   })
 })
-
-// ── Residual onGlobalKey: e.code shortcuts ───────────────────────────────────
 
 describe('e.code shortcuts (onGlobalKey)', () => {
   it('Mod+Alt+Equal inserts rows/cols', () => {
@@ -235,8 +221,6 @@ describe('e.code shortcuts (onGlobalKey)', () => {
   })
 })
 
-// ── Residual onGlobalKey: Escape cascade ─────────────────────────────────────
-
 describe('escape cascade (onGlobalKey)', () => {
   it('Escape closes the cell menu before anything else', () => {
     const a = makeActions()
@@ -268,9 +252,6 @@ describe('escape cascade (onGlobalKey)', () => {
     onGlobalKey(key({ key: 'Escape' }))
     expect(a.dropdownPanel.open).toBe(false)
   })
-  // ISSUES #64: Esc cleared the copy, so the next paste fell back to the
-  // system clipboard's values (=D2*2 pasted as 100). Like Google, Esc only
-  // hides the marching ants; the copy still pastes formulas.
   it('Escape after a copy hides the marching ants and keeps the copy', () => {
     const a = makeActions({
       clipboard: { hasData: vi.fn(() => true), getMode: () => 'copy', clear: vi.fn() },

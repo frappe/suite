@@ -17,7 +17,6 @@
       />
     </SettingsDialogActions>
     <template v-if="rows.length">
-      <!-- A long list scrolls in its own box, so the dialog stays short. -->
       <div class="flex max-h-80 flex-col">
         <ListView ref="listView" :columns="COLUMNS" :rows="rows" row-key="name">
           <ListHeader />
@@ -80,14 +79,11 @@ function openAddModal() {
   showAddModal.value = true
 }
 
-// Push subscriptions are user-scoped (not account-scoped), so they're fetched here rather than from the
-// account store. A high limit keeps this a single request — a user has at most a handful of devices.
 const pushSubscriptions = useQuery(api.mail.push.list, () => ({
   user: user.data.name,
   limit: 100,
 }))
 
-// `types` arrives as a pretty-printed JSON array string; render it as a compact comma-separated list.
 const formatTypes = (types: string) => {
   try {
     const parsed = JSON.parse(types)
@@ -96,9 +92,6 @@ const formatTypes = (types: string) => {
     return '—'
   }
 }
-// Named, not shown as the mail server's bare ids: this site's own subscription says so, and any
-// other (an app or site that registered one, by hand or through the API) is told apart by the
-// start of its id.
 const clientOf = (sub: PushSubscription) =>
   sub.this_site
     ? __('This site ({0})', [window.location.host])
@@ -122,8 +115,6 @@ const selectedRows = () => {
   return (pushSubscriptions.data ?? []).filter((s: PushSubscription) => names.has(s.name))
 }
 
-// Renew has no batch endpoint, so renew each selected subscription in turn. A subscription renewal
-// extends its `expires` time on the JMAP server.
 const renewSelected = async () => {
   const rowsToRenew = selectedRows()
   if (!rowsToRenew.length) return
@@ -140,8 +131,6 @@ const renewSelected = async () => {
   } catch (error) {
     raiseError(error)
   } finally {
-    // Reload after any outcome: a mid-loop failure still leaves earlier subscriptions renewed with
-    // updated expiry, so the table must reflect current server state without a manual refresh.
     renewing.value = false
     pushSubscriptions.refetch().catch(() => {})
   }
@@ -171,7 +160,6 @@ const deleteModalOptions = computed(() => ({
   ],
 }))
 
-// `fr` units (numbers) so the columns share the row width instead of overflowing.
 const COLUMNS = [
   {
     label: __('Client'),

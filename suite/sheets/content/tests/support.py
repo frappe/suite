@@ -11,14 +11,8 @@ import pycrdt
 from suite.content import checker, convert
 from suite.sheets import content as sheets_content
 
-# The layout file the registration mirrors
 SCHEMA_TS = Path(__file__).parents[4] / "frontend/src/apps/sheets/collab/schema.ts"
-# What today's editor saves (usePersistence `_workbookJson`): IronCalc 0.9.0 bytes for one sheet,
-# Budget, with Rent 1200, Food 350.5 and =SUM(B1:B2) in B4, and B4 bold. Made by a real workbook; a
-# new IronCalc that can't read 0.9.0 bytes fails the tests that use it, as it fails the editor
 CURRENT_BODY = (Path(__file__).with_name("current_body.json")).read_text()
-# What the develop editor saved: typed cells only, packed by sheet-codec.ts, and a sheet name IronCalc
-# refuses
 DEVELOP_BODY = json.dumps(
     {
         "sheet": {

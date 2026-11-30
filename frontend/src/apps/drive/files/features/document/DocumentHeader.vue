@@ -3,8 +3,6 @@
     class="relative flex h-12 shrink-0 items-center gap-2 border-b border-outline-gray-1 bg-surface-base px-3 pt-px"
     :data-save-state="saveState"
   >
-    <!-- A centered title lifts the title group into the header, between two
-      sides that grow alike; the icon and the way back stay at the start. -->
     <div class="flex min-w-0 flex-1 items-center gap-1" :class="centering.title">
       <div class="contents" :class="centering.start">
         <Button
@@ -19,8 +17,6 @@
           <span class="size-4.5 shrink-0" :class="typeIcon" aria-hidden="true" />
         </slot>
       </div>
-      <!-- The hidden copy of the title gives the field its width, so the field
-        fits its text and a refusal sits right after it. -->
       <div class="document-title relative min-w-0 max-w-md">
         <span
           class="invisible block h-7 overflow-hidden whitespace-pre ps-2 pe-2.5 text-base font-medium"
@@ -86,7 +82,6 @@
     <div class="flex shrink-0 items-center gap-1" :class="centering.end">
       <DocumentEditedNote v-if="shownNote" class="mr-1" v-bind="note" />
       <slot name="actions" />
-      <!-- Share shows its icon and the word from `md` up, and the icon alone below it. -->
       <template v-if="session.canShare.value">
         <Button
           class="max-md:hidden"
@@ -134,35 +129,17 @@ import DocumentMenu from './DocumentMenu.vue'
 import { editedDetails, editedLabel } from './editedLabel'
 import { documentTypeIcon, type DocumentSaveState } from './header'
 
-/**
- * The one header every document surface shows: the Drive type icon, the title
- * (renamed in place), state badges, the recovery download, when it was last edited, the surface's
- * own actions, Share, the surface's menu, then its primary action, always in that
- * order.
- */
 const props = withDefaults(
   defineProps<{
     session: DocumentSession
-    /** The title field's accessible name, such as "Spreadsheet title". */
     titleLabel: string
-    /** Omitted for content that has no save state, such as a file preview. */
     saveState?: DocumentSaveState | null
-    /** Why saving is held up. Says so in place of when the document was edited. */
     saveNote?: string
-    /** The content cannot be edited here. A trashed document says Trashed instead. */
     viewOnly?: boolean
-    /** A copy of edits that could not be saved is kept on this device. */
     recoverable?: boolean
-    /** The surface's own state, such as "Locked". It shows in place of View only. */
     stateBadge?: string
-    /**
-     * The folder the back arrow leads to. Left out, it is the document's own
-     * folder; `null` shows no arrow.
-     */
     location?: { label: string; to: RouteLocationRaw } | null
-    /** A file's MIME type picks its icon. Documents have none. */
     mime?: string | null
-    /** `centered` centers the title across the header on wide screens. */
     layout?: 'default' | 'centered'
   }>(),
   {
@@ -181,14 +158,12 @@ const emit = defineEmits<{ downloadChanges: [] }>()
 const online = useOnline()
 const titleInput = ref<InstanceType<typeof TextInput> | null>(null)
 const titleDraft = ref(props.session.title.value)
-/** A centered title sits between two sides that grow alike. */
 const CENTERED = {
   title: 'md:contents',
   start: 'md:flex md:flex-1 md:items-center md:gap-1',
   end: 'md:flex-1 md:justify-end',
 }
 const UNCENTERED = { title: '', start: '', end: '' }
-// Starts from the server, then follows this tab's edits. Someone else's show at the next open.
 const editedHere = shallowRef<Date | null>(null)
 watch(
   () => props.saveState,
@@ -197,7 +172,6 @@ watch(
   },
 )
 const now = useNow({ interval: 60_000 })
-// A failed save is a badge, and content with no save state, such as a file preview, says nothing.
 const edited = computed(() => {
   if (!props.saveState || props.saveState === 'failed') return null
   const stored = props.session.editedAt
@@ -205,16 +179,13 @@ const edited = computed(() => {
 })
 const editedNote = computed(() => (edited.value ? editedLabel(edited.value, now.value) : ''))
 const shownNote = computed(() => props.saveNote || editedNote.value)
-// A note about saving says all it has to; only the time edited has more behind it
 const noteDetails = computed(() => {
   if (props.saveNote || !edited.value) return []
   const { createdAt, createdBy } = props.session
   return editedDetails(edited.value, createdAt ? new Date(createdAt) : null, createdBy)
 })
-// A note about saving shows on every width and is announced; the time edited shows on wide screens only
 const note = computed(() => ({
   class: [
-    // Half a pixel down puts the smaller text on the title's baseline
     'relative top-[0.5px] whitespace-nowrap text-sm text-ink-gray-5',
     props.saveNote ? '' : 'max-md:hidden',
   ],
@@ -224,7 +195,6 @@ const note = computed(() => ({
 }))
 const centering = computed(() => (props.layout === 'centered' ? CENTERED : UNCENTERED))
 const trashed = computed(() => props.session.state.value === 'Trashed')
-// One badge at most: the first state that holds, in this order
 const badge = computed(() => {
   if (trashed.value) return { label: 'Trashed', theme: 'red', icon: 'lucide-trash-2' } as const
   if (props.saveState === 'failed') return { label: __('Not saved'), theme: 'amber' } as const
@@ -235,7 +205,6 @@ const badge = computed(() => {
 })
 const account = useSession()
 const locationTitle = useLocationTitle()
-// With no folder to read a signed-in person goes back to Drive, and a guest has no way back
 const shownLocation = computed(() => {
   if (props.location !== undefined) return props.location
   const folder = props.session.folder.value
@@ -254,7 +223,6 @@ const typeIcon = computed(() =>
   documentTypeIcon(props.session.contentDoctype, props.session.title.value, props.mime),
 )
 
-/** A refused rename, shown beside the title until the title changes. */
 const titleError = ref<string>()
 
 watch(
@@ -280,23 +248,17 @@ function revertTitle() {
   blurTitle()
 }
 
-/** Selects a file's name up to its extension, or a document's whole title. */
 function selectTitle(input: HTMLInputElement) {
   if (props.session.contentDoctype === 'File') selectStem(input)
   else input.select()
 }
 
-/** The press that is focusing the title, as opposed to one inside a focused title. */
 let focusingPress = false
 
 function noteTitlePress(event: PointerEvent) {
   focusingPress = renamable.value && document.activeElement !== event.currentTarget
 }
 
-/**
- * A click into the title selects all of it, extension included. A drag that
- * selected part of the title keeps that selection.
- */
 function selectTitleOnClick(event: MouseEvent) {
   const input = event.currentTarget
   if (!focusingPress || !(input instanceof HTMLInputElement)) return
@@ -304,7 +266,6 @@ function selectTitleOnClick(event: MouseEvent) {
   if (input.selectionStart === input.selectionEnd) input.select()
 }
 
-/** Saves the draft title and returns the refusal message, or null. */
 async function rename(): Promise<string | null> {
   const title = titleDraft.value.trim()
   if (!title || title === props.session.title.value || !renamable.value) {
@@ -318,20 +279,16 @@ async function rename(): Promise<string | null> {
     if (!(error instanceof TransportError)) {
       return error instanceof Error ? error.message : __('Could not rename this file.')
     }
-    // Drive names a free title only when the title is taken, so the message
-    // can offer it.
     const free = error.details.free_title
     if (error.type === 'DriveConflict' && typeof free === 'string') {
       return __('That name is taken in this folder. Try “{0}”.', [free])
     }
-    // Offline or a server failure: the message is the browser's or the server's, not ours.
     if (error.status === 0 || error.status >= 500)
       return __('Could not rename this file. Try again.')
     return error.message
   }
 }
 
-/** Enter keeps the field focused on a refusal, so the name can be corrected. */
 async function renameOnEnter() {
   const refusal = await rename()
   const input = titleInput.value?.inputElement
@@ -340,7 +297,6 @@ async function renameOnEnter() {
   selectTitle(input)
 }
 
-/** Leaving the field restores the saved title on a refusal and says why. */
 async function renameOnBlur() {
   const refusal = await rename()
   if (!refusal) return
@@ -349,11 +305,6 @@ async function renameOnBlur() {
 }
 
 defineExpose({
-  /**
-   * Puts the caret in the title with the name selected, for a Rename menu
-   * item. A closing menu hands focus back to its trigger a moment later, so the
-   * title takes it back once if that happens straight away.
-   */
   focusTitle() {
     const input = titleInput.value?.inputElement
     if (!input) return
@@ -369,10 +320,6 @@ defineExpose({
 </script>
 
 <style scoped>
-/*
- * The title reads as a heading. An editable title shows an outline on hover,
- * and a stronger one while it is being edited.
- */
 .document-title :deep([data-slot='control']) {
   font-weight: 500;
   text-overflow: ellipsis;
@@ -388,11 +335,6 @@ defineExpose({
   cursor: default;
 }
 
-/*
- * A refusal sits beside the title, cut short with the whole message on hover.
- * A phone has no room beside the title and a touch screen has no hover, so
- * there the whole message shows in a callout under the header.
- */
 @media (max-width: 767px), (pointer: coarse) {
   .title-refusal {
     @apply absolute inset-x-3 top-[calc(100%+0.25rem)] z-10 m-0 max-w-none overflow-visible whitespace-normal rounded-4 border border-outline-elevation-2 bg-surface-elevation-2 px-3 py-2 shadow-2xl;

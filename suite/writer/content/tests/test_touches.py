@@ -92,7 +92,6 @@ class TestWriterTouches(DriveCallbackCase):
             "SELECT `node`, `id` FROM `__writer_content_doc` WHERE `node` IN %s", (tuple(nodes),)
         )
         doc_id_by_node = dict(node_id_pairs)
-        # The one a plain id scan reaches last
         waiting = max(nodes, key=doc_id_by_node.get)
         frappe.db.sql(
             "UPDATE `__writer_content_doc` SET `touched_at` = '2000-01-01' WHERE `node` = %s", waiting
@@ -194,7 +193,6 @@ class TestWriterTouches(DriveCallbackCase):
         with self.frozen_clock(start + timedelta(minutes=2)):
             self.type_into(node, [" four"])
 
-        # The sweep runs as the system user
         frappe.set_user("Administrator")
         with self.frozen_clock(start + timedelta(minutes=10)), patch.object(scheduling, "enqueue"):
             jobs.sweep()
@@ -208,7 +206,6 @@ class TestWriterTouches(DriveCallbackCase):
         frappe.db.commit()
         start = now_datetime().replace(microsecond=0) + timedelta(hours=1)
         frappe.set_user(OUTSIDER)
-        # The first push takes its own version, so the second is the one the sweep follows
         with self.frozen_clock(start):
             self.type_into(node, ["one", " two"])
         frappe.db.sql(f"DELETE FROM `{table('writer', 'session')}` WHERE doc_id = %s", self.doc_row(node).id)

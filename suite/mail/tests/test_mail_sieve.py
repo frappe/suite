@@ -50,8 +50,6 @@ class TestMailSieve(StalwartIntegrationTestCase):
         self.assertIn("discard;", script["content"])
 
         with self.set_user(self.member.email):
-            # An active script cannot be deleted - deactivate it first, then restore the
-            # automation script as the active one for later tests.
             update_sieve_script(
                 self.account, script["id"], name, 'require ["fileinto"];\ndiscard;\n', active=False
             )
@@ -60,10 +58,6 @@ class TestMailSieve(StalwartIntegrationTestCase):
         self.assertNotIn(name, self._scripts())
 
     def test_script_content_travels_inside_the_request(self):
-        # Stalwart offers RFC 9404, so a save uploads the script in the request and names its blob
-        # as `#script` - a creation reference the server has to resolve in a create and in an
-        # update alike. With the upload endpoint closed off, content that reads back got there
-        # no other way.
         name = unique_name("inline")
         closed = mock.patch.object(
             SuiteJMAPClient, "upload", side_effect=AssertionError("the upload endpoint was used")
@@ -99,7 +93,6 @@ class TestMailSieve(StalwartIntegrationTestCase):
             )
 
     def test_automation_rule_files_inbound_mail(self):
-        # A mailbox automation rule (from a specific sender -> file into the mailbox, mark read).
         folder = unique_name("filtered")
         with self.set_user(self.member.email):
             create_mailbox(
@@ -132,10 +125,9 @@ class TestMailSieve(StalwartIntegrationTestCase):
         thread = self.wait_until(
             filed, timeout=60, message="Inbound mail was not filed by the automation rule."
         )
-        self.assertTrue(thread["seen"])  # the rule marks it read
+        self.assertTrue(thread["seen"])
         self.assertNotIn(subject, [t["subject"] for t in self.get_inbox_threads(self.member)])
 
-        # The rebuild endpoint regenerates the same script from its backups.
         with self.set_user(self.member.email):
             rebuild_automation_script_for_account(self.account)
         rebuilt = self._scripts()[AUTOMATION_SCRIPT_NAME]

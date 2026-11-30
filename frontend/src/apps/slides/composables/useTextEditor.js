@@ -37,11 +37,8 @@ import { throttleToFrame } from '@/apps/slides/utils/helpers'
 /** @type {import('vue').Ref<Editor | null>} */
 export const activeEditor = ref(null)
 
-// the default parse drops a line's leading spaces, so indentation lasts only until the
-// content is read back. 'full' would turn the gaps in pretty-printed HTML into lines
 const parseOptions = { preserveWhitespace: true }
 
-// the element this editor was built for: activeElement flips a tick earlier
 let editorElement = null
 let editorSlideId = null
 let lastCompositionId = null
@@ -50,20 +47,15 @@ let stopContentWatch = null
 
 let suppressRecording = false
 
-// only auto-width text is worth the forced layout of an offsetWidth read;
-// until EditorContent adopts the view the div is an empty shell, not a width
 const measuredAutoWidth = (editor) => {
   if (editorElement?.type !== 'text' || editorElement.width) return null
   const div = getElementDiv(editorElement.id)
   if (!div || !editor?.view || !div.contains(editor.view.dom)) return null
 
-  // read first: laying it out is what starts a new font's load
   const width = div.offsetWidth
   return holdsPosition(editorElement.id) ? null : width
 }
 
-// a width the panel changed makes the stored baseline a lie, and the next transaction can
-// only measure after the keystroke it should have anchored, so reseed off the settled DOM
 export const resetGrowthBaseline = async () => {
   lastRenderedWidth = null
   await nextTick()
@@ -81,7 +73,6 @@ const withRecordingSuppressed = (fn) => {
 
 const patchedHTML = (html) => (html ? patchEmptyParagraphs(html).updatedHTML : html)
 
-// only an empty line takes anything from the patch, so a document without one skips the parse
 const hasEmptyLine = (doc) => {
   let found = false
   doc.descendants((node) => {
@@ -92,11 +83,8 @@ const hasEmptyLine = (doc) => {
   return found
 }
 
-// no view, so no DOM, no plugins and nothing the live editor could mistake for itself
 let scratchEditor = null
 
-// the edit the last step made per element, good while its content is still what that step
-// wrote: the document skips the parse, the content the patch and the width the measure
 let lastEdits = new Map()
 
 const lastEdit = (element) => {
@@ -112,7 +100,6 @@ const restoreDocument = (doc) => {
 const parseContent = (element) => {
   scratchEditor.commands.setContent(element.content, { emitUpdate: false, parseOptions })
 
-  // the same legacy seed initTextEditor applies, or the write bakes in the parsed default
   const lineHeight = element.editorMetadata?.lineHeight
   if (lineHeight != null) scratchEditor.commands.setGlobalLineHeight(lineHeight)
 }
@@ -124,7 +111,6 @@ const loadScratchEditor = (element) => {
   if (last) restoreDocument(last.doc)
   else parseContent(element)
 
-  // setContent leaves the selection at the end; the builders and the panel read the start
   scratchEditor.commands.setTextSelection(0)
   return scratchEditor
 }
@@ -134,7 +120,6 @@ const canGrow = (element, anchor) =>
 
 const isEditorLive = () => activeEditor.value && editorElement?.id === activeElement.value?.id
 
-// history writes state; the mounted editor has to be told
 const reconcileEditorContent = (html) => {
   if (!isEditorLive()) return
 
@@ -151,8 +136,6 @@ const reconcileEditorContent = (html) => {
 
   if (patchedHTML(editor.getHTML()) === html) return
 
-  // setContent replaces the whole doc, mapping the selection to its end. the two
-  // documents differ over one range, so a caret past it moves by the size change
   const incoming = createDocument(html, editor.schema, parseOptions)
   const { content } = editor.state.doc
   const start = content.findDiffStart(incoming.content)
@@ -161,16 +144,12 @@ const reconcileEditorContent = (html) => {
   const { from, to } = editor.state.selection
   const [carriedFrom, carriedTo] = [from, to].map((pos) => {
     if (start == null) return pos
-    // the tail first: text inserted at the caret ends up behind it, the way
-    // it does when you type it
     if (pos >= endHere) return pos + endThere - endHere
     return pos <= start ? pos : start
   })
 
   withRecordingSuppressed(() => {
     editor.commands.setContent(html, { emitUpdate: false, parseOptions })
-    // between, so that endpoints a cell selection left on cell boundaries come back
-    // as the nearest position that can hold a caret
     editor.commands.command(({ tr }) => {
       const { doc } = tr
       tr.setSelection(TextSelection.between(doc.resolve(carriedFrom), doc.resolve(carriedTo)))
@@ -242,7 +221,6 @@ export const useTextEditor = () => {
     return aligns.size === 1 ? aligns.values().next().value : 'left'
   }
 
-  // centered and right-aligned text holds its anchor by paying growth out of left
   const applyGrowthShift = (editor) => {
     const width = measuredAutoWidth(editor)
     const previousWidth = lastRenderedWidth
@@ -261,7 +239,6 @@ export const useTextEditor = () => {
 
   const recordContentEdit = (oldValue, transaction, leftShift) => {
     const compositionId = transaction.getMeta('composition')
-    // an IME candidate pause routinely outlasts the coalesce window
     const forceCoalesce = compositionId != null && compositionId === lastCompositionId
     lastCompositionId = compositionId
 
@@ -280,7 +257,6 @@ export const useTextEditor = () => {
     if (editorElement.type !== 'text' || editorElement.width)
       return commandHistory.record(contentCommand, { forceCoalesce })
 
-    // always the batch shape, so shifted and unshifted keystrokes coalesce
     const leftCommand = editElementCommand({
       slideId: editorSlideId,
       elementIds: [editorElement.id],
@@ -293,7 +269,6 @@ export const useTextEditor = () => {
       slideId: editorSlideId,
       elementIds: [editorElement.id],
       commands: [contentCommand, leftCommand],
-      // a side-handle drag can fix the width mid-burst, so the shapes must not coalesce
       coalesceKey: `content+left:${editorSlideId}:${editorElement.id}`,
     })
 
@@ -301,19 +276,13 @@ export const useTextEditor = () => {
   }
 
   const handleOnTransaction = (editor, transaction) => {
-    // a caret placed in the mounted editor is the first sure chance to seed
     if (lastRenderedWidth == null) lastRenderedWidth = measuredAutoWidth(editor)
     if (!transaction.docChanged) return
-
-    // purposefully using onTransaction + docChanged instead of onUpdate
-    // since onUpdate also triggers when activeEditor changes from one text box to another
-    // leading to overwriting content for second one with first one's content
 
     if (isReceivedChange(transaction)) {
       noteTextReceived()
     }
 
-    // history and init pushes still change the width, so the baseline follows
     if (suppressRecording || !editorElement || isReceivedChange(transaction)) {
       lastRenderedWidth = measuredAutoWidth(editor)
       return setEditorStyles(editor)
@@ -337,13 +306,10 @@ export const useTextEditor = () => {
     underline: 'toggleUnderline',
   }
 
-  // a cursor in a cell styles that cell, the whole element otherwise
   const selectStyleTarget = (editor, chain) => {
     const $cell = editor.isEditable ? cellAround(editor.state.selection.$head) : null
     if (!$cell) return chain.selectAll()
 
-    // the cell's own boundaries can't hold a caret, and endpoints left on them
-    // get normalised outwards into the next cell
     const { doc } = editor.state
     return chain.setTextSelection({
       from: Selection.near(doc.resolve($cell.pos + 1), 1).from,
@@ -396,7 +362,6 @@ export const useTextEditor = () => {
     return currentStyle ? `${currentStyle}; ${newStyle}` : newStyle
   }
 
-  // the list each selected paragraph sits in directly, never an outer one
   const getActiveListType = (editor) => {
     const { doc, selection } = editor.state
     const found = new Set()
@@ -419,7 +384,6 @@ export const useTextEditor = () => {
     applyListType(editor, value == 'ordered' ? 'orderedList' : 'bulletList')
   }
 
-  // every selected paragraph leaves every list level it sits in
   const clearLists = (editor) =>
     editor.commands.command(({ tr, state, commands }) => {
       const { from, to } = state.selection
@@ -429,10 +393,8 @@ export const useTextEditor = () => {
         if (node.isTextblock) paragraphs.push(pos + 1)
       })
 
-      // back to front, so a lift never moves one still to come
       paragraphs.reverse().forEach((pos) => {
         commands.setTextSelection(pos)
-        // tiptap's chained state only catches up with the transaction when its tr is read
         while (state.tr.selection.$from.node(-1)?.type == listItem) {
           if (!commands.liftListItem('listItem')) break
         }
@@ -443,7 +405,6 @@ export const useTextEditor = () => {
       return true
     })
 
-  // every selected paragraph ends up in a list of this type
   const applyListType = (editor, listType) =>
     editor.commands.command(({ tr, state }) => {
       const { from, to } = state.selection
@@ -468,7 +429,6 @@ export const useTextEditor = () => {
       const previous = index && parent.child(index - 1)
       if (listValues[node.type.name] && previous?.type == node.type) joins.push(pos)
     })
-    // back to front, so a join never moves one still to come
     joins.reverse().forEach((pos) => tr.join(pos))
   }
 
@@ -514,12 +474,10 @@ export const useTextEditor = () => {
   const selectedTextTargets = () =>
     activeElements.value.filter((el) => !el.locked && hasTextContent(el))
 
-  // one element run through the chain, with what the step before already knows about it
   const editContent = (element, runChain) => {
     const last = lastEdit(element)
     const editor = loadScratchEditor(element)
     runChain(editor)
-    // a step that leaves the box as it is has nothing new to serialise or measure
     if (last && editor.state.doc.eq(last.doc)) {
       return { ...last, element, oldContent: last.newContent, oldWidth: last.newWidth }
     }
@@ -535,7 +493,6 @@ export const useTextEditor = () => {
     }
   }
 
-  // centred and right-aligned auto-width boxes pay their growth out of left, as when typing
   const shiftGrowingEdits = (edits) => {
     const growing = edits.filter(
       (edit) => edit.oldContent !== edit.newContent && canGrow(edit.element, edit.anchor),
@@ -552,7 +509,6 @@ export const useTextEditor = () => {
     })
   }
 
-  // three commands per element, so every batch of a burst has the shape coalescing folds
   const editCommands = ({ element, oldContent, newContent, left }) => {
     const command = (property, oldValue, newValue) =>
       editElementCommand({
@@ -595,7 +551,6 @@ export const useTextEditor = () => {
   const editSelectedText = (runChain) =>
     runSelectedBatch('content', buildContentCommands(selectedTextTargets(), runChain))
 
-  // opacity is a text-style mark on a text box and an element property on everything else
   const setSelectedOpacity = throttleToFrame((value) => {
     const editable = activeElements.value.filter((el) => !el.locked)
     const textBoxes = editable.filter((el) => el.type === 'text')
@@ -621,7 +576,6 @@ export const useTextEditor = () => {
     editSelectedText((editor) => setPropertyOn(editor, property, value)),
   )
 
-  // tiptap's own rule, stretched across boxes: set unless every box is fully marked
   const toggleSelectedMark = (property) => {
     const marked = selectedTextTargets().every((element) => {
       const editor = loadScratchEditor(element)
@@ -649,7 +603,6 @@ export const useTextEditor = () => {
     }
   }
 
-  // a live editor's text comes from the live document
   function textSource(content, liveExtensions) {
     if (liveExtensions) {
       return { extensions: [...extensions, ...liveExtensions] }
@@ -667,13 +620,8 @@ export const useTextEditor = () => {
       ...textSource(content, liveExtensions),
       editable: isEditable,
       parseOptions,
-      // focus only lands once EditorContent has adopted the view, so tiptap
-      // has to do it itself after mounting. 'all' inside a table would
-      // select every cell, so tables start with a cursor in the first one
       autofocus: isEditable && autofocusOn(editorElement),
-      // to update styles in sidebar based on cursor position
       onSelectionUpdate: ({ editor }) => setEditorStyles(editor),
-      // to update element content on every change
       onTransaction: ({ editor, transaction }) => handleOnTransaction(editor, transaction),
     })
 
@@ -683,7 +631,6 @@ export const useTextEditor = () => {
   }
 
   function initTextEditor(givenId, content, isEditable = false, initialLineHeight = null) {
-    // what the element's text binds to has to exist before the editor does
     if (isLive()) {
       pushLiveNow()
       activeEditor.value?.destroy()
@@ -693,7 +640,6 @@ export const useTextEditor = () => {
     editorElement = findSlideElement(id)
     editorSlideId = currentSlide.value?.clientId
     lastCompositionId = null
-    // two ticks: EditorContent reacts to the new editor, then adopts its view
     lastRenderedWidth = null
     nextTick(() => nextTick(() => (lastRenderedWidth ??= measuredAutoWidth(activeEditor.value))))
 
@@ -703,7 +649,6 @@ export const useTextEditor = () => {
     withRecordingSuppressed(() => {
       createEditor(content, isEditable, liveExtensions)
 
-      // If there is a legacy lineHeight to migrate for display, apply it in-memory
       if (initialLineHeight != null && !liveExtensions) {
         activeEditor.value.commands.setGlobalLineHeight(initialLineHeight)
         delete editorElement?.editorMetadata

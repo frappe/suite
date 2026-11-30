@@ -40,38 +40,24 @@ export function useChartIntegration({
   const chartEditId = ref('')
   const chartEditConfig = ref(null)
   const chartVersion = ref(0)
-  // Bumped when the source data should be re-pulled: on refresh AND on any
-  // sheet cell change (index.vue's onCellChanged/onCellsChanged) — but NOT on
-  // move/resize/scroll. The overlay keys its matrix cache on this so dragging a
-  // chart over a 100k-row source doesn't re-materialise the matrix every frame,
-  // while edits to the source range still refresh the chart.
   const chartDataVersion = ref(0)
-  // What the overlay keys its matrix cache on: bumps on a data change and
-  // again when a background read lands, so the chart repaints with it.
   const matrixVersion = ref(0)
   watch(chartDataVersion, () => matrixVersion.value++)
   const selectedChartId = ref('')
 
-  // One source of reactive truth — bumped on every engine mutation so
-  // any computed that walks `chart.list()` re-runs.
   chart.setOnChange?.(() => {
     chartVersion.value++
   })
 
-  // Reactive list, automatically filtered by current sub-sheet inside
-  // the overlay. We expose the full list because tests + future "show all
-  // charts" surfaces may want sheet-agnostic access.
   const charts = computed(() => {
     void chartVersion.value
     return chart.list()
   })
 
-  // ── Insert flow ────────────────────────────────────────────────────────
   function openInsert() {
     contextMenu.open = false
     const grid = getGrid()
     const sel = grid?.getSelection()
-    // If the user has a multi-cell selection, prefill the dialog with it.
     if (sel && (sel.r0 !== sel.r1 || sel.c0 !== sel.c1)) {
       const start = _cellId(sel.r0, sel.c0)
       const end = _cellId(sel.r1, sel.c1)
@@ -84,27 +70,20 @@ export function useChartIntegration({
     chartDialogOpen.value = true
   }
 
-  // ── Edit flow ──────────────────────────────────────────────────────────
   function openEdit(id) {
     const cfg = chart.get(id)
     if (!cfg) return
     chartEditId.value = id
     chartEditConfig.value = { ...cfg }
     chartInitialRange.value = cfg.sourceRange || ''
-    // Drop the canvas-side selection so the chart's cyan ring + floating
-    // action toolbar don't render on top of the dialog. The overlay also
-    // hides itself wholesale while `chartDialogOpen` is true (see
-    // ChartOverlay), but clearing this is cheap defence-in-depth.
     selectedChartId.value = ''
     chartDialogOpen.value = true
   }
 
-  // ── Confirm (create or update) ─────────────────────────────────────────
   function onChartConfirm(config) {
     if (config.id) {
       chart.update(config.id, config)
     } else {
-      // Stagger inserts so they don't perfectly stack.
       const existing = chart.list().length
       const offset = (existing % 6) * 24
       const { x, y } = _defaultPosition(config, offset)
@@ -123,12 +102,6 @@ export function useChartIntegration({
     isDirty.value = true
   }
 
-  // Default chart placement. When the source range is on the sheet the
-  // chart goes on, put the chart beside it, level with its first row, as
-  // Google does, past any cells with values (ISSUES #158); below it when
-  // there is no room to the right. It covered the data and the column
-  // headers before (ISSUES #65: the row was read as `.r` of a `{row, col}`,
-  // so y was NaN and painted at 0). Otherwise keep the top-left stagger.
   function _defaultPosition(config, offset) {
     const fallback = { x: 40 + offset, y: COL_HEADER_H + 16 + offset }
     const sourceSheet = config.sourceSheet || currentSheet.value
@@ -141,8 +114,6 @@ export function useChartIntegration({
       r1 = Math.max(a.row, b.row)
     const c0 = Math.min(a.col, b.col),
       c1 = Math.max(a.col, b.col)
-    // Where the cells are on screen now (widths, heights, scroll, zoom);
-    // the default sizes when the grid isn't there to ask.
     const grid = getGrid?.()
     const rect = (r, c) =>
       grid?.getCellRect?.(r, c) ?? {
@@ -186,10 +157,7 @@ export function useChartIntegration({
     isDirty.value = true
   }
 
-  // Refresh isn't strictly needed (charts re-derive reactively from the
-  // sheet engine) but the explicit "refresh" button is reassuring.
   function onChartRefresh(id) {
-    // Invalidate the overlay's matrix cache so it re-pulls fresh source data.
     chartDataVersion.value++
   }
 
@@ -197,12 +165,7 @@ export function useChartIntegration({
     selectedChartId.value = id
   }
 
-  // ── Adapter used by the overlay to pull the source matrix ─────────────-
-  // Cells are read from the worker in the background, so this returns the
-  // last read of the source ({ matrix, numFmts }, empty at first) and starts a
-  // read when the data changed since. When it lands, matrixVersion repaints
-  // the chart. `numFmts: true` also reads the cells' number formats.
-  const _sources = new Map() // 'sheet\0range\0numFmts' → { version, source, reading }
+  const _sources = new Map()
   const _EMPTY = Object.freeze({ matrix: [], numFmts: null })
   function getSource(sheetName, range, { numFmts = false } = {}) {
     if (!sheetName || !range) return _EMPTY

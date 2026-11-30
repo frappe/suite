@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { filedOf, folderTicks } from './folderTicks'
 
 const filed = (...ids: string[]) => ({ mailboxes: ids.map((mailbox_id) => ({ mailbox_id })) })
-// A thread, as the server sums up where its messages are (see row_summary.py).
 const thread = (...messages: ReturnType<typeof filed>[]) => filedOf(messages)
 
 describe('folderTicks', () => {

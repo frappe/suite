@@ -73,13 +73,6 @@ type Event =
 	| { type: "PHONE_TYPE_NAME" }
 	| { type: "PHONE_MORE_ACTIONS" };
 
-/**
- * Writing a mail in the desktop composer window and the phone's compose
- * page, then following it through the Outbox and a submission's details.
- * The composer's state is implied: `useComposeMail` keeps `isSavingDraft`,
- * `isSaveFailed`, `isDiscarding`, `sendMode` and the plain `pendingSave` and
- * `discarded` side by side, and the window adds `minimised` and `expanded`.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "compose",
 	initial: "inbox",
@@ -325,12 +318,10 @@ const UPLOAD = /suite\.mail\.api\.mail\.upload_file/;
 const LIST = /suite\.mail\.api\.scheduled\.get_submissions/;
 const DETAILS = /suite\.mail\.api\.scheduled\.get_scheduled_mail/;
 const BODY = "Hi Leo,\n\nThe vendor shortlist is ready for your review. Two of the four quotes came in under budget.\n\nMaya";
-/** About 400 KB of vendor quotes, so the upload is seen in progress. */
 const QUOTES = Buffer.from(
 	"vendor,item,quantity,unit_price\n" +
 		Array.from({ length: 9000 }, (_, i) => `Vendor ${(i % 4) + 1},Desk chair model ${i},${(i % 12) + 1},${(120 + (i % 80)).toFixed(2)}`).join("\n"),
 );
-/** One mail the path seeded through the API, with the submission that carries it. */
 const seeded = perScene<{ subject: string; submission: string }>("compose: seeded mail");
 
 function composer(page: Page): Locator {
@@ -353,7 +344,6 @@ function subjectOf(scene: BaseScene): string {
 	return scene.name("Vendor shortlist for Q4");
 }
 
-/** Seeds a mail through the API, scheduled two days out or sent now, and opens the Outbox on its tab. */
 async function seedAndOpenOutbox(scene: BaseScene, when: "scheduled" | "sent"): Promise<void> {
 	const subject = subjectOf(scene);
 	const sendAt = when === "scheduled" ? new Date(Date.now() + 2 * 86_400_000) : undefined;
@@ -362,7 +352,6 @@ async function seedAndOpenOutbox(scene: BaseScene, when: "scheduled" | "sent"): 
 	seeded.set(scene, { subject, submission: mail.submission_id });
 	await scene.goto(`/mail/account/${mayaAccount.get(scene)}/outbox`);
 	if (when === "sent") await scene.page.getByRole("radio", { name: "Final", exact: true }).click();
-	// A plain send sits in Pending for the server's undo period before it turns final.
 	await expect(outboxRow(scene)).toBeVisible({ timeout: 45_000 });
 }
 
@@ -370,12 +359,6 @@ function outboxRow(scene: BaseScene): Locator {
 	return scene.page.getByRole("link").filter({ hasText: seeded.get(scene).subject });
 }
 
-/**
- * Schedules a mail to Leo two days out and cancels it. Once in a full run the
- * server answered the cancel with "already been delivered" for a mail scheduled
- * seconds earlier, so a refused cancel gets one more try with a new mail.
- * `forgetMail` removes both copies.
- */
 async function scheduleAndCancel(scene: BaseScene, subject: string): Promise<{ submission_id: string }> {
 	for (let attempt = 1; ; attempt++) {
 		const mail = await sendAsMaya(scene, subject, new Date(Date.now() + 2 * 86_400_000));
@@ -633,7 +616,6 @@ export const compose = defineFlow<Event, BaseScene>({
 			const answered = scene.page.waitForResponse((response) => DETAILS.test(response.url()) && response.status() === 500);
 			await scene.lastHold.abort(500);
 			await answered;
-			// The transport retries a server error; wait out its retries before the screenshot.
 			await scene.page.waitForTimeout(8_000);
 			await expect(scene.page.getByRole("status", { name: "Loading" })).toBeVisible();
 		},
@@ -680,7 +662,6 @@ export const compose = defineFlow<Event, BaseScene>({
 			await expect(scene.page.getByText("Cancelled", { exact: true }).first()).toBeVisible();
 		},
 		async PHONE_COMPOSE(scene) {
-			// The layout picks phone or desktop as it loads; it does not switch on a resize.
 			await scene.page.setViewportSize(PHONE);
 			await scene.page.reload();
 			await scene.page.getByRole("button", { name: "Compose", exact: true }).click();
@@ -688,7 +669,6 @@ export const compose = defineFlow<Event, BaseScene>({
 		},
 		async PHONE_TYPE_NAME(scene) {
 			await scene.page.locator("[data-recipient-input] input").first().pressSequentially("le");
-			// The phone page lists suggestions inline, not as a listbox.
 			await expect(scene.page.getByText("leo@northwind.test")).toBeVisible();
 		},
 		async PHONE_MORE_ACTIONS(scene) {

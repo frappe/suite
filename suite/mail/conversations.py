@@ -74,16 +74,11 @@ SKELETON_PROPERTIES = [
     "size",
     "hasAttachment",
 ]
-# A reaction is a line of emoji in a small reply. Gmail's, with its JSON part and Google's headers,
-# runs to a few kilobytes; anything past this is a message.
 REACTION_MAX_SIZE = 16 * 1024
-# What telling a reaction from a reply takes of a message, read only for the few that could be one.
 REACTION_PROPERTIES = ["id", "inReplyTo", "textBody", "attachments", "bodyValues"]
 REACTION_BODY_PROPERTIES = ["partId", "type", "disposition", "name"]
-# A reaction is one line of emoji, so a text part cut here that was cut is no reaction.
 REACTION_TEXT_BYTES = 256
 
-# The server's answer to a back-referenced /get that names more ids than it takes in one.
 TOO_LARGE = "requestTooLarge"
 
 
@@ -100,7 +95,6 @@ class Conversation:
     """One row's conversation: every message of it, as skeletons, oldest first."""
 
     thread_id: str
-    # The message the query matched, which placed the conversation where it is in the list.
     match_id: str
     messages: list[dict]
 
@@ -110,14 +104,10 @@ class Page:
     """A window of a list, in the query's order."""
 
     conversations: list[Conversation]
-    # How many conversations match.
     total: int
     query_state: str | None
-    # Judged by the query's own ids, so a conversation that can't be read doesn't end the list.
     has_more: bool
-    # Where the next window starts: the last message this one's query matched, while there is more.
     next_anchor: str | None = None
-    # How many conversations the query listed in this window, read or not.
     listed: int = 0
 
 
@@ -135,7 +125,6 @@ class Window:
     filter: dict | None
     sort: list[dict] | None = None
     position: int = 0
-    # The matched message of the last row already listed: the window starts after it.
     anchor: str | None = None
     limit: int = 50
 
@@ -225,14 +214,9 @@ class ThreadsRead:
     """The calls one round trip makes for some conversations' messages (see `_queue_threads`)."""
 
     account: str
-    # An Email/get whose state the conversations read whole hold every change up to.
     at: Any
-    # Thread/get and the skeletons of its messages, for the conversations not kept: a pair for each
-    # `maxObjectsInGet` of them, as a back-reference can't follow a /get split into several calls.
     threads: list[tuple[Any, Any]]
     kept: dict[str, Kept]
-    # Per state the kept conversations are at: their ids, Email/changes since, and the skeletons of
-    # the mail created and updated since.
     catch_ups: list[tuple[list[str], Any, Any, Any]]
 
 
@@ -327,8 +311,6 @@ class QueryAsked:
 
 
 def _queue_query(b: Any, window: Window, ask: bool) -> QueryAsked:
-    # The state before the query: mail that changes between the two moves the state past the one
-    # kept with the answer, so the answer is asked again rather than held past it.
     state = b.mail.email.get(ids=[], properties=["id"], accountId=window.account)
     if not ask:
         return QueryAsked(state)
@@ -437,7 +419,6 @@ def get_snippets(account: str, ids: list[str]) -> dict[str, Snippet]:
         read = _read_snippets(account, missing)
         store.set_many(Entity.EMAIL_PREVIEW, read)
         snippets.update(read)
-        # Read again from the full body and kept in its place (see keep_snippets), off the list's way.
         enqueue_job(
             keep_snippets,
             job_id=f"mail-snippets::{account}::{hashlib.sha256(','.join(sorted(missing)).encode()).hexdigest()[:16]}",
@@ -560,7 +541,6 @@ def _with_short_threads_read_again(
         return skeletons
 
     with client.batch() as b:
-        # A Thread/get each, as `_queue_threads` asks them.
         reads = []
         for chunk in create_batch(short, _get_limit(client)):
             t = b.mail.thread.get(ids=chunk, properties=["id", "emailIds"])
@@ -686,14 +666,10 @@ def _conversations(
     return conversations
 
 
-# The conversation view (implementation.md §Decisions, D2). `utils/threadFolding.ts` runs
-# the same rule in the browser; when the two disagree the cost is one `read_messages` call.
 MAX_OPEN = 30
 NEWEST_OPEN = 20
-# The most messages `read_messages` reads in one call, and how many expanding the fold loads.
 READ_LIMIT = 50
 FOLD_BATCH = 25
-# Gmail clips at about 102 KB; "View entire message" asks for the rest.
 CLIP_BYTES = 100 * 1024
 
 

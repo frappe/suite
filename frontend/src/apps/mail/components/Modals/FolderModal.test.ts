@@ -29,8 +29,6 @@ vi.mock('@/api', async () => {
       fakeMutation((input) => state.save(reference.id, input), state.failureToast, options),
   }
 })
-// Plain stand-ins: a field is a native input named by its label, the dialog's own buttons follow
-// what is in it, and the tabs show the General tab
 vi.mock('frappe-ui', () => {
   const empty = { render: () => null }
   return {
@@ -112,7 +110,6 @@ vi.mock('frappe-ui', () => {
 let app: ReturnType<typeof createApp>
 let root: HTMLElement
 const show = ref(false)
-/** Opens the form for a new folder, as New in Your folders does. */
 async function open() {
   show.value = true
   await nextTick()
@@ -172,7 +169,6 @@ it('opens again without what the last visit was refused', async () => {
   expect(said()).toBeUndefined()
 })
 
-// The folder stores an opt-out, and the switch once showed it as such: on meant no notifications
 it('sends push notifications for a new folder until its switch is turned off', async () => {
   const push = requireTestElement(root.querySelector('input[type="checkbox"]'), HTMLInputElement)
   expect(push.closest('label')?.textContent).toBe('Notifications')

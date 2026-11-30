@@ -275,17 +275,13 @@ from suite.mail.http.shapes import (
 
 
 class AccountUnread(TypedDict):
-    # The account's address.
     name: str
     unread: int
-    # The reader's own account, rather than one shared with them.
     personal: bool
 
 
 class InboxSummary(TypedDict):
-    # Unread Inbox threads across every account of the reader's.
     unread: int
-    # The same, account by account, the reader's own first.
     accounts: list[AccountUnread]
 
 
@@ -304,7 +300,6 @@ ROUTES: tuple[Route, ...] = (
 @frappe.whitelist(methods=["GET"])
 def inbox_summary() -> InboxSummary:
     accounts = get_inbox_unread_by_account()
-    # No Mail at all: there is no account to look up.
     personal = get_user_personal_jmap_account() if accounts else None
     return {
         "unread": sum(account["unread"] for account in accounts),

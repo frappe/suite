@@ -31,7 +31,6 @@ class CacheMessages(unittest.TestCase):
                     raise owing_error
                 owed.update(items)
                 return set(items)
-            # Whatever the store reports as new is what the batch is judged by.
             return set(messages) if new_ids is None else new_ids
 
         store.set_many.side_effect = set_many
@@ -64,7 +63,6 @@ class CacheMessages(unittest.TestCase):
         self.assertEqual(addresses, [{"name": "Jane Doe", "email": "jane@example.com"}])
 
     def test_a_message_the_cache_already_held_is_not_indexed_again(self):
-        # The re-cache a flag change causes: harmless to index again, but a needless index write.
         _store, index, _log, _rebuild, _enqueue = self.cache(
             {"m1": self.message("m1", "jane@example.com")}, new_ids=set()
         )
@@ -82,7 +80,6 @@ class CacheMessages(unittest.TestCase):
         self.assertEqual([address["email"] for address in addresses], ["john@example.com"])
 
     def test_a_message_that_failed_to_index_stays_cached_and_is_owed_its_indexing(self):
-        # Dropped instead, every read under the same contention fetched it again and failed again.
         store, _index, log_error, _rebuild, enqueue = self.cache(
             {"m1": self.message("m1", "jane@example.com")}, index_error=RuntimeError("index is down")
         )
@@ -104,7 +101,6 @@ class CacheMessages(unittest.TestCase):
         self.assertEqual(store.owed, {"m2": True})
 
     def test_indexing_failure_never_reaches_the_caller(self):
-        # Caching is the caller's business; a search index that is down is not their problem.
         _store, _index, log_error, _rebuild, _enqueue = self.cache(
             {"m1": self.message("m1", "jane@example.com")}, index_error=RuntimeError("boom")
         )
@@ -112,7 +108,6 @@ class CacheMessages(unittest.TestCase):
         log_error.assert_called_once()
 
     def test_indexing_that_cannot_even_be_owed_hands_the_account_to_a_rebuild(self):
-        # Nothing else would index the message again: it stays cached, and is never new again.
         _store, _index, log_error, rebuild, _enqueue = self.cache(
             {"m1": self.message("m1", "jane@example.com")},
             index_error=RuntimeError("boom"),
@@ -149,7 +144,7 @@ class MessageAddresses(unittest.TestCase):
         return mail_message._message_addresses([message], {"me@example.com"})
 
     def test_recipients_of_sent_mail_carry_when_it_was_sent(self):
-        sent_at = 1792490400  # 2026-10-20T10:00:00Z
+        sent_at = 1792490400
         self.assertEqual(
             self.addresses(self.message("Me@Example.com")),
             [

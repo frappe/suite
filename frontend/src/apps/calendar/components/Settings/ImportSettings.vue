@@ -65,17 +65,13 @@ const calendarImport = reactive<Omit<InputOf<typeof api.mail.calendar.import>, '
 const { progress, upload, uploading } = useChunkedUpload()
 const acceptTypes = computed(() => (calendarImport.format === 'ics' ? '.ics' : '.zip,.tgz,.tar.gz'))
 
-// Upload in chunks so large import archives aren't blocked by the web server's request-size limit.
 async function uploadFile(file: File) {
   const uploaded = await upload(file, { private: true })
   calendarImport.file = uploaded.file_url
 }
 
-// Only a calendar the account can write to takes the events.
 const importOptions = computed(() => destinationOptions(store.accountCalendarOptions(accountId)))
 
-// Kept while it is still one of the account's calendars; otherwise the first — a calendar
-// that was deleted, or belongs to the account switched away from, is no target at all.
 watch(
   importOptions,
   (options) => {
@@ -112,7 +108,6 @@ const ongoingImport = useQuery(api.mail.calendar.ongoingExchange, () =>
 const isImportRunning = computed(() => Boolean(ongoingImport.data?.name))
 const isImporting = computed(() => isImportRunning.value || createCalendarImport.isPending)
 const importError = computed(() => createCalendarImport.error?.message)
-// While a file uploads, the form still holds the one picked before it
 const isImportBlocked = computed(
   () =>
     ongoingImport.isFetching ||

@@ -18,7 +18,6 @@ class TestContract(UnitTestCase):
 
         rows = {row["id"]: row for row in export(HTTP)["operations"]}
         threads = rows["get_threads"]
-        # A list pages by cursor: the next page starts after the one this page answers, or not at all.
         self.assertEqual(threads["page"], {"cursor": "cursor", "rows": "rows", "next": "next_cursor"})
         self.assertEqual(
             threads["output"]["properties"]["next_cursor"]["anyOf"], [{"type": "string"}, {"type": "null"}]

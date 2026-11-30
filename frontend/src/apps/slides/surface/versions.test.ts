@@ -17,7 +17,6 @@ vi.mock('@/api', () => ({
 
 const FRAME = { left: 10, top: 10, width: 100, height: 50 }
 
-// A version as the server stores one: its Yjs state gzipped, then base64, in a JSON record
 async function storedVersion(doc: Y.Doc) {
   const stream = new Response(new Uint8Array(Y.encodeStateAsUpdate(doc))).body!.pipeThrough(
     new CompressionStream('gzip'),

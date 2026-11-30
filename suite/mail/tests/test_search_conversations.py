@@ -42,7 +42,6 @@ def message(id: str, at: str, *boxes: str, sender: str = "ana@example.com", **fi
     }
 
 
-# A question, your reply, and a newer message that doesn't hold the words searched for.
 QUESTION = message("q", "2026-10-01T09:00:00Z", "inbox")
 REPLY = message("r", "2026-10-02T09:00:00Z", "sent", sender="me@example.com")
 LATER = message("l", "2026-10-05T09:00:00Z", "inbox", sender="bo@example.com")
@@ -74,10 +73,8 @@ class TestSearchConversations(UnitTestCase):
         self.assertEqual(row["match_id"], "r")
         self.assertEqual(row["from_email"], "me@example.com")
         self.assertEqual(row["preview"], "preview of r")
-        # Dated when the match happened, not by the newer message after it.
         self.assertEqual(row["received_at"], REPLY["received_at"])
         self.assertEqual(row["message_count"], 3)
-        # Its actions reach the match alone (D4).
         self.assertEqual([copy["id"] for copy in row["match_copies"]], ["r"])
 
     def test_a_match_outside_trash_leaves_the_trashed_mail_out(self):

@@ -2,15 +2,8 @@ import type { NewEventDraft } from '@/apps/calendar'
 import type { Mail } from '@/apps/mail/types'
 import type { NamedDate } from '@/apps/mail/utils/mailDates'
 
-// "Re:", "Fwd:" and their kin, however many deep: what the meeting is about is what the thread is.
 const REPLY_PREFIX = /^(?:\s*(?:re|fw|fwd|aw|wg|sv|vs)\s*(?:\[\d+\])?\s*:\s*)+/i
 
-/**
- * A calendar event as a mail suggests it: named after the conversation, with everyone on the mail
- * but the Bcc'd as its people. The reader is among them: Calendar knows which addresses are theirs
- * and leaves them out. It runs at `when`, a date the reader picked out of the mail's words.
- * Nothing of the mail's text goes in: the description is the reader's to write.
- */
 export const eventFromMail = (
   mail: Pick<Mail, 'subject' | 'from_email' | 'from_name' | 'recipients'>,
   when?: Pick<NamedDate, 'start' | 'end'>,

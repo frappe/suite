@@ -5,11 +5,6 @@ import { presentDialog } from '@/platform/dialog-host'
 
 import type { ShareReads } from './opening'
 
-/**
- * Opens the share dialog for `node`. Resolves when it closes: `true` when a
- * write in it went through. `known` is the node as the opener last read it,
- * and `reads` the reads the opener already started for it.
- */
 export async function presentShareDialog(
   node: string,
   context?: AppContext,

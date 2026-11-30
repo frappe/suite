@@ -1,7 +1,3 @@
-<!--
-  Signing in with the temporary password an Admin gave. It reports the password
-  that worked, so the next step can replace it without asking again.
--->
 <script setup lang="ts">
 import { Button, ErrorMessage, FormControl } from 'frappe-ui'
 import { reactive, ref } from 'vue'

@@ -38,7 +38,6 @@ class TestRegistration(IntegrationTestCase):
         self.assertTrue(sheets_content.EDITOR.always_on)
 
     def test_drive_still_offers_no_export_and_copies_no_pictures(self):
-        # The declaration the `drive_content_types` hook registers
         spec = SPEC
 
         self.assertIsNone(spec.export)
@@ -72,8 +71,6 @@ class TestSchema(IntegrationTestCase):
         return updates.parse(doc.get_update(seen))
 
     def test_the_converter_drops_names_by_the_same_key_rule_the_layer_checks(self):
-        # conversion.ts keeps a defined name only when its key passes this rule; a rule wider than the
-        # layer's would make check refuse the whole sheet instead of dropping the one name
         converter = (SCHEMA_TS.parent / "conversion.ts").read_text()
         [pattern] = re.findall(r"export const OPEN_KEY = /\^(.*)\$/", converter)
         self.assertEqual(pattern, ingest.OPEN_KEY.pattern)

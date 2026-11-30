@@ -20,12 +20,6 @@ type Event =
 	| { type: "DRAG" }
 	| { type: "DONE" };
 
-/**
- * Selecting rows in a folder listing. In the code this is `FilesPage.vue`'s
- * `selectionState` (`selected` + `anchor`, `features/selection.ts`), the
- * `selectionMode` it derives, `contextOpen` + `contextRow` for the
- * right-click menu, and `useMarquee`'s `box` while a drag is on.
- */
 const machine = setupFlow<Event>().createMachine({
 	id: "selection",
 	initial: "none",

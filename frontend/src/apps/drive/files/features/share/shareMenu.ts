@@ -4,11 +4,6 @@ import { h } from 'vue'
 import { rolesFor, type PrincipalKind } from '@/apps/drive/client/grants'
 import { translate as __ } from '@/platform/translation'
 
-/**
- * The roles a principal can hold on a node, as the first group of its role
- * menu (unified spec §7.5). The current role carries a check, which screen
- * readers hear as "Selected". Choosing another role calls `choose`.
- */
 export function roleMenu(
   kind: PrincipalKind,
   nodeKind: string,

@@ -1,36 +1,3 @@
-// The Y.Doc layout for one spreadsheet: root names, key spellings, and the
-// row/col id lists. Everything that reads or writes the collab doc goes
-// through here, so the spelling lives in one place (the server registration
-// and the Python converter mirror it).
-//
-// Layout (one Y.Doc per spreadsheet):
-//
-//   meta         Y.Map    schemaVersion → 1
-//   sheets       Y.Array  sheet ids, in tab order
-//   sheetMeta    Y.Map    sheetId → { name, … }
-//   rows, cols   Y.Map    sheetId → Y.Array of row (col) ids, top to bottom
-//   inputs       Y.Map    sheetId:rowId:colId → typed string ("500", "=SUM(A2:A5)")
-//   formats      Y.Map    sheetId:rowId:colId → format object
-//   rowFormats   Y.Map    sheetId:rowId → format object
-//   colFormats   Y.Map    sheetId:colId → format object
-//   charts, pivots, condFormats, validations, comments, slicers, names
-//                Y.Map    item id → JSON (one key per item)
-//   sheetState   Y.Map    sheetId:store → JSON (merges, sizes, hidden, frozen, filters, …)
-//   tails        Y.Map    sheetId:rows|cols:base → highest tail number used
-//
-// The doc stores what people typed, never results. Rows and columns are
-// addressed by id, so a cell key survives inserts above it.
-//
-// Id lists hold ids only up to the last used row/col; positions past the end
-// have no id yet. Growing into them appends predictable "tail" ids named from
-// the last id in the list (e200 → e201, e202…; an inserted id x7p2 → x7p2.1…),
-// so two tabs that see the same list and type into the same far row pick the
-// same id. Concurrent growth can put an id in the list twice; the first copy
-// counts. `tails` remembers the highest tail number per base, so a deleted
-// tail id is never handed out again.
-//
-// Positions are 0-based (like the canvas and engine/ref-remap.ts).
-
 import * as Y from 'yjs'
 
 export const SCHEMA_VERSION = 1
@@ -58,7 +25,6 @@ export const ROOT = {
 
 export type AxisName = 'rows' | 'cols'
 
-/** A format object as the side store keeps it; its fields are the glue's business. */
 type Format = Record<string, unknown>
 
 interface SheetMeta {
@@ -87,7 +53,6 @@ export interface Roots {
   tails: Y.Map<number>
 }
 
-/** Typed handles on every root. */
 export function roots(doc: Y.Doc): Roots {
   return {
     meta: doc.getMap(ROOT.meta),
@@ -111,13 +76,10 @@ export function roots(doc: Y.Doc): Roots {
   }
 }
 
-/** Stamp the schema version on a new doc. Never touches a doc that already has one. */
 export function initDoc(doc: Y.Doc): void {
   const { meta } = roots(doc)
   if (!meta.has('schemaVersion')) meta.set('schemaVersion', SCHEMA_VERSION)
 }
-
-// ---- keys ----
 
 export function cellKey(sheetId: string, rowId: string, colId: string): string {
   return `${sheetId}:${rowId}:${colId}`
@@ -131,7 +93,6 @@ export function parseCellKey(
   return { sheetId, rowId, colId }
 }
 
-/** Key for `rowFormats` (sheetId:rowId) and `colFormats` (sheetId:colId). */
 export function lineKey(sheetId: string, id: string): string {
   return `${sheetId}:${id}`
 }
@@ -142,7 +103,6 @@ export function parseLineKey(key: string): { sheetId: string; id: string } | nul
   return { sheetId, id }
 }
 
-/** Key for `sheetState`: one JSON value per store per sheet. */
 export function stateKey(sheetId: string, store: string): string {
   return `${sheetId}:${store}`
 }
@@ -152,28 +112,18 @@ export function parseStateKey(key: string): { sheetId: string; store: string } |
   return parts && { sheetId: parts.sheetId, store: parts.id }
 }
 
-// No 'e' (tail ids are e1, e2, …), no '.' (tail suffix) and no ':' (key separator).
 const ID_CHARS = 'abcdfghijklmnopqrstuvwxyz0123456789'
 
-/** A random 8-character id for sheets and inserted rows/cols (35^8 ≈ 2e12 values). */
 function randomId(): string {
   let id = ''
   while (id.length < 8) {
     for (const b of crypto.getRandomValues(new Uint8Array(8))) {
-      // 245 = 7 × 35: dropping bytes above it keeps every character equally likely.
       if (b < 245 && id.length < 8) id += ID_CHARS[b % ID_CHARS.length]
     }
   }
   return id
 }
 
-// ---- sheets ----
-
-/**
- * Add a sheet: its id in tab order, its name, and its empty row/col lists.
- * The lists are created here, once, because two tabs creating the same
- * nested Y.Array at the same moment would lose one tab's writes.
- */
 export function addSheet(doc: Y.Doc, name: string, index?: number): string {
   const r = roots(doc)
   const sheetId = randomId()
@@ -186,11 +136,6 @@ export function addSheet(doc: Y.Doc, name: string, index?: number): string {
   return sheetId
 }
 
-/**
- * Remove a sheet and every key built from its id, in one transaction. Items in the
- * per-item stores (charts, comments, …) carry their sheet inside the JSON; the glue
- * removes those.
- */
 export function removeSheet(doc: Y.Doc, sheetId: string): void {
   const r = roots(doc)
   const prefix = sheetId + ':'
@@ -206,43 +151,23 @@ export function removeSheet(doc: Y.Doc, sheetId: string): void {
   })
 }
 
-// ---- row/col id lists ----
-
 export interface Axis {
-  /** How many rows (cols) have ids. Everything past this is empty. */
   readonly length: number
-  /** The ids in order, duplicates counted once. */
   ids(): string[]
-  /** Position → id; undefined past the end. */
   idAt(pos: number): string | undefined
-  /** Id → position; -1 if it was deleted (or never existed). */
   posOf(id: string): number
-  /** The id at `pos`, appending tail ids up to it if the list is shorter. */
   ensure(pos: number): string
-  /** Insert `count` new ids before `pos`; returns them. No-op past the end (nothing to shift). */
   insert(pos: number, count: number): string[]
-  /** Delete `count` ids from `pos` and every cell/format keyed by them; returns them. */
   remove(pos: number, count: number): string[]
-  /**
-   * Move `count` ids from `pos` so the block starts at `pos + delta` (IronCalc's
-   * moveRows/moveColumns). The ids, and so their cells, go with it; positions
-   * past the end get tail ids first.
-   */
   move(pos: number, count: number, delta: number): void
 }
 
 interface Index {
   ids: string[]
   pos: Map<string, number>
-  /** The transaction whose appends `ensure` already applied to this index. */
   extendedIn?: Y.Transaction
 }
 
-// Effective lists, built once per change and always current when an observer
-// runs: dropped when a transaction touches the Y.Array (before its observers
-// are called) and by our own inserts/removes mid-transaction. `ensure` extends
-// the index in place inside its transaction instead; that index is kept, so
-// typing down a sheet row by row stays cheap.
 const indexes = new WeakMap<Y.Array<string>, Index>()
 const watched = new WeakSet<Y.Doc>()
 
@@ -282,7 +207,6 @@ interface TailStartResult {
   n: number
 }
 
-/** Where tail ids after `lastId` continue from: e7 → (e, 7); x7p2.3 → (x7p2, 3); x7p2 → (x7p2, 0). */
 function tailStart(lastId: string | undefined): TailStartResult {
   if (lastId === undefined) return { base: 'e', n: 0 }
   const root = ROOT_TAIL.exec(lastId)
@@ -292,7 +216,6 @@ function tailStart(lastId: string | undefined): TailStartResult {
   return { base: lastId, n: 0 }
 }
 
-/** Whether an id was grown past the end (e7, x7p2.3) rather than inserted. */
 export function isTailId(id: string): boolean {
   return ROOT_TAIL.test(id) || SUFFIX_TAIL.test(id)
 }
@@ -307,7 +230,6 @@ function checkPos(pos: number, count = 1): void {
   }
 }
 
-/** The row (or col) id list of one sheet. The sheet must exist (see addSheet). */
 export function axis(doc: Y.Doc, sheetId: string, name: AxisName): Axis {
   const r = roots(doc)
   const list = r[name].get(sheetId)
@@ -342,9 +264,6 @@ export function axis(doc: Y.Doc, sheetId: string, name: AxisName): Axis {
       doc.transact((tr) => {
         list.push(added)
         r.tails.set(tailsKey, n)
-        // Appending keeps the index valid (the new ids are not in it yet), so extend it
-        // instead of rebuilding: growing row by row would otherwise be quadratic. Done
-        // inside the transaction, before its observers run.
         for (const id of added) {
           at.set(id, ids.length)
           ids.push(id)
@@ -372,8 +291,6 @@ export function axis(doc: Y.Doc, sheetId: string, name: AxisName): Axis {
       const prefix = sheetId + ':'
       const lineFormats = name === 'rows' ? r.rowFormats : r.colFormats
       doc.transact(() => {
-        // Every copy of each id goes (a surviving duplicate would bring the row back),
-        // deleted as runs from the end so earlier indexes stay valid.
         const raw = list.toArray()
         for (let end = raw.length - 1; end >= 0; end--) {
           if (!goneSet.has(raw[end]!)) continue
@@ -404,9 +321,8 @@ export function axis(doc: Y.Doc, sheetId: string, name: AxisName): Axis {
         const ids = fresh().ids
         const block = ids.slice(pos, pos + count)
         const rest = [...ids.slice(0, pos), ...ids.slice(pos + count)]
-        const before = rest[pos + delta] // the id the block lands in front of; none = the end
+        const before = rest[pos + delta]
         const moving = new Set(block)
-        // Every copy goes (as in remove), so the block counts at its new place only.
         const raw = list.toArray()
         for (let i = raw.length - 1; i >= 0; i--) if (moving.has(raw[i]!)) list.delete(i, 1)
         list.insert(before === undefined ? list.length : list.toArray().indexOf(before), block)

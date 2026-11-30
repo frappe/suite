@@ -139,7 +139,6 @@ describe('Template picker', () => {
       expect(dialog?.textContent).toContain('No templates yet')
       return dialog!
     })
-    // Kept in its place, so the footer does not jump between an empty type and a full one
     const create = [...dialog.querySelectorAll('button')].find(
       (button) => button.textContent?.trim() === 'Create',
     )

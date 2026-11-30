@@ -7,9 +7,6 @@ const S = 'Sheet1'
 const plusOne = (size: number) => size + 1
 const size = (f: ReturnType<typeof createFormatsEngine>, id: string) => f.get(id, S).fontSize
 
-// A whole column or row selected, then font size +/− or a picked size: every
-// cell in it changes, as in Google Sheets. Changing only the column/row layer
-// left cells with their own size as they were.
 describe('fontSizeOps', () => {
   it('+1 on a whole column also steps the cells with their own size', () => {
     const f = createFormatsEngine()

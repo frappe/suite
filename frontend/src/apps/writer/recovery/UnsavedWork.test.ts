@@ -21,7 +21,6 @@ vi.mock('@/apps/drive', async (original) => ({
   driveNodeRoute: (node: { name: string }) => ({ path: `/d/${node.name}/plan` }),
 }))
 
-// Holds this device's store until a test lets the read finish
 const deviceStore = vi.hoisted(() => ({ read: Promise.resolve() }))
 vi.mock('@/platform/collab', async (original) => {
   const collab = await original<typeof import('@/platform/collab')>()
@@ -65,7 +64,6 @@ function placeholderRow(root: Element) {
   return root.querySelector('[data-slot="list-row"][aria-hidden="true"]')
 }
 
-// An anchor on the start of a text holding `quote`
 function anchorOn(quote: string) {
   const content = new yjs.XmlText()
   new yjs.Doc().getXmlFragment('default').insert(0, [content])

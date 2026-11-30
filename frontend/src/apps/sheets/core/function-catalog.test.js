@@ -10,12 +10,8 @@ import { createWorkbook } from './workbook.js'
 const require = createRequire(import.meta.url)
 initSync({ module: fs.readFileSync(require.resolve('@ironcalc/wasm/wasm_bg.wasm')) })
 
-// Functions the editor draws itself; IronCalc does not know them.
 const EDITOR_FUNCTIONS = new Set(['SPARKLINE'])
 
-// Autocomplete must only offer functions IronCalc evaluates: an unknown one
-// computes to #NAME?, a known one called with no arguments to some other
-// error or a value.
 describe('function catalog', () => {
   it('lists only functions IronCalc knows', () => {
     const wb = createWorkbook()

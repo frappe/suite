@@ -32,11 +32,8 @@ from suite.drive.patches.build.state import DROP_REASONS, LEGACY_RIGHTS_COUNTS
 REPORT_FILENAME = "drive-build-report.json"
 REPORT_PREFIX = "drive-build-report"
 
-# §4.4: the principal spelling that carries a share-link token.
 LINK_PREFIX = "$LINK:"
 
-# §14.9, in the spec's own order. The report is compared against this tuple,
-# so a key that is dropped or misspelled fails rather than going unnoticed.
 REPORT_KEYS = (
     "removed_rows_skipped",
     "broken_chains_skipped",
@@ -84,24 +81,13 @@ def build_report(env) -> dict:
     report = {
         "removed_rows_skipped": tree.removed_rows_skipped,
         "broken_chains_skipped": tree.broken_chains_skipped,
-        # Two steps mint nodes that can lack bytes: the tree walk, and the
-        # Slides media conversion. §14.9 has one key, so it is their sum.
         "blobless_nodes": tree.blobless_nodes + content.blobless_nodes,
         "title_renames": tree.title_renames + content.title_renames,
         "grant_rows_dropped": {reason: grants.grant_rows_dropped.get(reason, 0) for reason in DROP_REASONS},
         "links_minted": grants.links_minted,
-        # §4.2's creator rule applied to legacy owners: how many owners
-        # would otherwise have ended below EDIT on their own nodes.
         "creator_grants_minted": grants.creator_grants_minted,
-        # Legacy let the owner past their own deny, and the owner never
-        # ends below EDIT on their own node, so Build raises it and tells
-        # the operator which decisions it overrode.
         "creator_denies_overridden": grants.creator_denies_overridden,
-        # §14.5 Kept rights: the grants written so nobody ends below what
-        # legacy merged for them, and the pairs the owner should look at.
         "legacy_rights": {key: grants.legacy_rights.get(key, 0) for key in LEGACY_RIGHTS_COUNTS},
-        # `Drive Permission` supplies the Sheet `DocShare` rows and step 10
-        # supplies the Writer and Slides ones. One key, both sources.
         "docshare_rows_dropped": grants.docshare_rows_dropped + content.docshare_rows_dropped,
         "trash_disagreements": content.trash_disagreements,
         "orphan_content_docs_adopted": content.orphan_content_docs_adopted,
@@ -126,8 +112,6 @@ def build_report(env) -> dict:
         raise BuildReportError(f"the §14.9 report keys are wrong: missing {missing}, extra {extra}")
 
     report["generated_at"] = env.now()
-    # Everything §14.9 does not name, kept out of its namespace so the
-    # specified keys stay exactly the specified keys.
     report["evidence"] = {
         "storage": storage.as_dict(),
         "tree": tree.as_dict(),
@@ -136,12 +120,8 @@ def build_report(env) -> dict:
         "records": records.as_dict(),
         "settings": settings.as_dict(),
         "usage": usage.as_dict(),
-        # The last run's copy throughput: workers, wall time, objects and
-        # bytes, and the rows skipped as Removed. The rehearsal runbook reads it.
         "s3_copy": storage.s3_copy_run.summary(),
     }
-    # Serialize once here so a secret is refused at the moment the report is
-    # assembled, rather than only on the path that happens to write it.
     _serialized(report)
     return report
 
@@ -193,7 +173,6 @@ def print_report(report: dict) -> None:
     owners have to be told about.
     """
     printed = {key: report[key] for key in REPORT_KEYS}
-    # A migration patch reports to its log.
     print(_serialized(printed))
 
 

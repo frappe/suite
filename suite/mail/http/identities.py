@@ -25,7 +25,6 @@ class SaveIdentity(AccountInput):
     reply_to: list[Address]
     bcc: list[Address]
     html_signature: str | None
-    # The saved signature the address was given, or None when its words were written by hand.
     signature: str | None
 
 
@@ -37,7 +36,6 @@ class Signature(TypedDict):
     name: str
     signature_name: str
     html_body: str | None
-    # The identities that use it: an edit reaches them while they still carry its words.
     identities: list[str]
 
 

@@ -61,7 +61,6 @@ export function useLayout(
   const getPinnedParticipantId = (): string[] =>
     pinnedTiles.value.filter((t) => t.type === 'participant').map((t) => t.id)
 
-  // Pin, viewport and screen changes start a new layout session. Joins do not.
   const sidebarColumns = shallowRef(1)
   watch(
     () =>
@@ -91,7 +90,6 @@ export function useLayout(
     }
     return maxColumns.value * 4
   })
-  // ── Priority ──────────────────────────────────────────────────────────────
 
   const getPriority = (
     p: Participant,
@@ -165,8 +163,6 @@ export function useLayout(
   const stripSlots = new Map<string, number>()
   let vacancies: number[] = []
 
-  // ── Display participants ──────────────────────────────────────────────────
-
   const projection = shallowRef<{
     display: DisplayParticipantsResult
     slots: Map<string, number>
@@ -210,8 +206,6 @@ export function useLayout(
         pinnedParticipantIds,
       )
 
-      // Seed personal layouts from the shared presentation; subsequent selection
-      // changes replace vacancies without moving retained strip tiles.
       const pins = new Set(pinnedParticipantIds)
       const strip = partitioned.list.filter((p) => !pins.has(p.user_id))
       const presentationCapacity = strip.length

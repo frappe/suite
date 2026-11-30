@@ -4,13 +4,11 @@ import { createApp, h, nextTick, type App } from 'vue'
 import PrintConversationView from '@/apps/mail/pages/PrintConversationView.vue'
 import { contents } from '@/apps/mail/utils/conversationContent'
 
-// The server: a conversation of `count` messages, and every read of content asked of it.
 const server = vi.hoisted(() => ({
   count: 3,
   bodies: new Map<string, string>(),
   reads: new Array<string[]>(),
   fails: false,
-  // Whose images the account holds back (see useRemoteImageRule).
   blocked: new Set<string>(['bob@example.com']),
   // SAFETY: widens the empty start; a test sets the fields it gives a message.
   extra: {} as Record<string, unknown>,
@@ -165,7 +163,6 @@ it("keeps a hostile message's styles, scripts and fixed boxes inside its own bod
   expect(hostile.shadowRoot?.querySelector('style')?.textContent).toContain(
     'position: static !important',
   )
-  // Nothing of it reached the page: no rule outside its shadow root, no script run.
   expect(root.querySelectorAll('style')).toHaveLength(0)
   expect('hacked' in window).toBe(false)
   expect(articles()[0].querySelector('.printed-body')!.shadowRoot?.textContent).toContain(
@@ -173,8 +170,6 @@ it("keeps a hostile message's styles, scripts and fixed boxes inside its own bod
   )
 })
 
-// Measured at 1.6 s here (wayfinder/mail-large-conversations/implementation.md, stage 5); the bound
-// leaves room for a slower machine.
 it('prints five hundred messages within five seconds', async () => {
   server.count = 500
   const started = performance.now()

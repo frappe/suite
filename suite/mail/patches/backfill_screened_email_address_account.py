@@ -32,9 +32,6 @@ def delete_duplicates() -> None:
     s = frappe.qb.DocType(DOCTYPE).as_("s")
     t = frappe.qb.DocType(DOCTYPE).as_("t")
 
-    # A sibling covers the row when it shares its (email, account_id) and outranks it: either a
-    # row already populated with that account, or an earlier still-empty row (smaller `name`
-    # wins, matching the original loop's "keep first").
     populated_sibling = is_present(t.account) & (t.account == s.account_id)
     earlier_empty_sibling = is_empty(t.account) & (t.account_id == s.account_id) & (t.name < s.name)
 

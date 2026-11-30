@@ -1,9 +1,4 @@
-// Which messages Print all prints (decision D3): every one up to PRINT_LIMIT; past it, a choice of
-// the newest PRINT_LIMIT, the oldest, or a range of dates holding no more than PRINT_LIMIT.
-
-/** The most messages one print holds. */
 export const PRINT_LIMIT = 500
-/** How many messages' content one read for the print asks for. */
 export const PRINT_BATCH = 25
 
 export type PrintChoice =
@@ -16,13 +11,8 @@ interface Dated {
   received_at: string
 }
 
-/** Whether a conversation of `count` messages asks which of them to print. */
 export const asksWhichToPrint = (count: number) => count > PRINT_LIMIT
 
-/**
- * Where in `messages` (oldest first) a choice starts and ends, end exclusive; null for a range of
- * dates holding none, or more than PRINT_LIMIT. Dates are whole days, `from` to `to` inclusive.
- */
 export const printedRange = <M extends Dated>(
   messages: readonly M[],
   choice: PrintChoice,
@@ -38,7 +28,6 @@ export const printedRange = <M extends Dated>(
   return { start, end }
 }
 
-/** What the printout says it holds: "Messages 2,501–3,000 of 3,000", or nothing when it is all. */
 export const printedLabel = (range: { start: number; end: number }, count: number): string =>
   range.start === 0 && range.end === count
     ? ''

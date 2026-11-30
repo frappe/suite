@@ -7,7 +7,6 @@ vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolv
 
 const { addTableElement, getEmptyTableCells } = await import('./element')
 const { slides: storeSlides, slideIndex, slideBounds } = await import('./slide')
-// the store types each slide's fields as unknown, and these tests read them
 const slides = fromAny<Ref<any[]>, unknown>(storeSlides)
 const { useCommandHistory } = await import('@/apps/slides/composables/useCommandHistory')
 const { actionOrder, actions, setCommandHistory } = await import('./historyMeta')
@@ -30,8 +29,6 @@ describe('addTableElement', () => {
     expect(getTableWidth(inserted().content)).toBe(450)
   })
 
-  // the widest the size picker offers, which at the default column width would be
-  // centred at left: -120 and hang off both edges of the slide
   it('narrows the columns of a table that would not fit', async () => {
     await addTableElement(getEmptyTableCells(3, 8))
 

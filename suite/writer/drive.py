@@ -97,7 +97,6 @@ DOCTYPE = "Writer Document"
 MIME = "frappe/writer"
 NODE_FIELD = "node"
 
-# `Writer Document.content`'s own default: one empty Yjs update, base64.
 EMPTY_BODY = "AAA="
 
 HTML_FORMAT = "html"
@@ -107,15 +106,9 @@ MARKDOWN_MIME = "text/markdown"
 MARKDOWN_READS_A_MINUTE = 60
 
 VERSION_SCHEMA = "writer-document/1"
-# The bytes every envelope `version_bytes` writes starts with
 VERSION_PREFIX = json.dumps({"schema": VERSION_SCHEMA})[:-1].encode("utf-8")
 VERSION_MIME = "application/json"
 
-# One version is one body plus its HTML mirror plus JSON framing. Drive wrote
-# every native envelope, but a §14.6 migrated `Writer Version` is raw snapshot
-# HTML that never passed through Writer's editor, so the read is bounded before the
-# bytes are held rather than after, exactly as `suite.sheets.drive` bounds its
-# own. `Writer Document.content` and `.html` are both LONGTEXT.
 MAX_VERSION_BYTES = 64 * 1024 * 1024
 
 DEFAULT_SETTINGS = '{"collab": true}'
@@ -176,21 +169,17 @@ def export(docname: str, format: str) -> tuple[io.BytesIO, str]:
     return io.BytesIO(html_bytes), HTML_MIME
 
 
-# The site runs one converter at a time, so one user's reads take at most a turn a second
 @rate_limit(limit=MARKDOWN_READS_A_MINUTE, seconds=60, ip_based=False, user_based=True)
 def markdown_export(docname: str) -> tuple[io.BytesIO, str]:
     """Stream one document as Markdown, made from its log as it stands, to a signed-in reader."""
     if frappe.session.user == "Guest":
-        # A public link's reader never takes the converter's turn
         raise drive.DriveForbidden(_("Sign in to read a document as Markdown"))
 
     node = frappe.db.get_value(DOCTYPE, docname, NODE_FIELD)
     log = find(APP, node)
     try:
-        # Read in Drive's transaction, which a callback may not commit: it takes no lock and saves nothing
         log_read = log and read(APP, log.id, own_snapshot=False)
     except ChainBroken:
-        # A push or a compaction landed between the read's queries, twice; the next read finds the rows whole
         raise drive.DriveConflict(_("The document changed during the read. Try again.")) from None
 
     if not log_read:
@@ -200,7 +189,6 @@ def markdown_export(docname: str) -> tuple[io.BytesIO, str]:
     try:
         markdown = converter.markdown_of(log_read.checkpoint, log_read.payloads())
     except checker.CheckerFailed:
-        # Busy, out of time or crashed: the document is not at fault, so the same read works later
         frappe.throw(_("The converter gave no answer. Try again in a moment."), frappe.RateLimitExceededError)
 
     return io.BytesIO(markdown.encode("utf-8")), MARKDOWN_MIME
@@ -293,7 +281,6 @@ SPEC = with_content(
         mime=MIME,
         node_field=NODE_FIELD,
         listing_type="document",
-        # Drive's Download sends no format; WebDAV hides documents by their node kind
         default_export=HTML_FORMAT,
         export_formats=(HTML_FORMAT, MARKDOWN_FORMAT),
         create_empty=create_empty,
@@ -330,10 +317,6 @@ def _version_payload(raw: bytes) -> dict:
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as invalid:
-        # `text` is unbound on this arm, so the rest of the function must not
-        # be reachable from it. Every other refusal here leaves its subject
-        # bound and can lean on `frappe.throw` raising; this one cannot, so the
-        # raise is written out. `throw` still runs, for the message log.
         message = _("This Writer version is not valid UTF-8")
         frappe.throw(message, frappe.ValidationError)
         raise frappe.ValidationError(message) from invalid
@@ -343,12 +326,6 @@ def _version_payload(raw: bytes) -> dict:
     except ValueError:
         payload = None
 
-    # A legacy `Writer Version.snapshot` is rendered Tiptap HTML, and HTML never
-    # parses as a JSON object. So the fork is the shape, not a key spelling: a
-    # JSON object is a native envelope and owes a schema, and everything else is
-    # the migrated form. Forking on `"schema" in payload` instead would read a
-    # truncated envelope, or one whose key is misspelled, as a document body and
-    # restore its own source text as HTML.
     if not isinstance(payload, dict):
         return {"content": EMPTY_BODY, "html": text, "collab": 0}
 
@@ -380,8 +357,6 @@ def _body_ids(content: str | None) -> set[str]:
         with _readable_body():
             found = node_ids(raw)
     except UnreadableBody:
-        # An unreadable body must never cost somebody a picture, so fall back
-        # to a raw scan. It over-reports, which only keeps media alive.
         frappe.log_error("Writer: could not read a document body for the media sweep", frappe.get_traceback())
         return ids_in(_raw_text(content))
     return found

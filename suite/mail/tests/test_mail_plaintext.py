@@ -70,12 +70,9 @@ class TestOutgoingPlaintext(StalwartIntegrationTestCase):
     def test_send_carries_a_text_alternative(self):
         message = self.delivered()
         self.assertEqual(message.get_content_type(), "multipart/alternative")
-        # Least faithful first, so a reader picks the richest part it can show.
         self.assertEqual([p.get_content_type() for p in message.iter_parts()], ["text/plain", "text/html"])
 
     def test_text_part_declares_format_flowed(self):
-        # The whole reason _get_draft spells out bodyStructure. If this fails, Stalwart dropped
-        # the parameters and the flowed encoding should be turned off with it.
         text = self.body_part(self.delivered(), "text/plain")
         self.assertEqual(text.get_param("format"), "flowed")
         self.assertEqual(text.get_param("delsp"), "no")
@@ -91,7 +88,6 @@ class TestOutgoingPlaintext(StalwartIntegrationTestCase):
         self.assertGreater(len(body.splitlines()), 5, "body arrived as one run: " + repr(body))
         self.assertIn("- First item", body)
         self.assertIn("- Second item", body)
-        # The old converter turned this into "support@example. com".
         self.assertIn("support@example.com", body)
         self.assertIn("<https://example.com/docs/spec>", body)
         self.assertRegex(body, r"Regards,\n *Alex")
@@ -102,7 +98,6 @@ class TestOutgoingPlaintext(StalwartIntegrationTestCase):
         self.assertTrue(wrapped, "no soft line breaks reached the reader: " + repr(body))
 
     def test_attachment_send_still_works(self):
-        # The bodyStructure switch replaced the `attachments` convenience property.
         message = self.delivered(
             attachments=[{"file_url": self._text_file(), "file_name": "note.txt", "type": "text/plain"}]
         )
@@ -125,8 +120,6 @@ class TestOutgoingPlaintext(StalwartIntegrationTestCase):
         )
 
     def test_signature_is_introduced_by_the_separator(self):
-        # The composer wraps the signature it inserts; without the marker the block is just
-        # more markup and a reader cannot tell where the message ends.
         html = (
             "<div>Regards,</div><div>Alex</div><div><br></div>"
             '<div class="frappe_mail_signature"><div>Alex Smith</div>'
@@ -135,12 +128,9 @@ class TestOutgoingPlaintext(StalwartIntegrationTestCase):
         body = self.text_body(self.delivered(html))
 
         self.assertIn("\n-- \nAlex Smith\nSupport Team", body)
-        # RFC 3676 4.3: the only fixed line allowed to end in a space.
         self.assertEqual([line for line in body.splitlines() if line.endswith(" ")], ["-- "])
 
     def test_a_text_only_mail_arrives_as_text(self):
-        # RFC 8621 lets htmlBody fall back to the text parts, so a mail with no HTML used to
-        # reach the reader through html_body, where prose is parsed as markup.
         from suite.mail.api.outbound import send
         from suite.mail.tests.test_mail_inbound_outbound_api import fake_request
 

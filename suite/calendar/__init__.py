@@ -93,7 +93,6 @@ def _with_attendee(client: SuiteJMAPClient, account: str, event_id: str, attende
         {"email": attendee, "roles": {"attendee": True}, "participation_status": "accepted"}
     ]
     if not present:
-        # A meeting lists its organizer too, or their own calendar would show it as someone else's.
         owner = get_default_participant_identity(account, raise_exception=True)
         joining.append({"email": owner, "roles": {"owner": True}, "participation_status": "accepted"})
     patch = {

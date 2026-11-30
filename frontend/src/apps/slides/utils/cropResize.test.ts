@@ -3,11 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { getCroppedImageBox, resizeCrop } from '@/apps/slides/utils/cropGeometry'
 import { getResizedBox } from '@/apps/slides/utils/resize'
 
-// resize.js reaches mediaUploads via helpers.ts, which drags in the whole app
 vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' }))
 
 describe('resizeCrop composed with getResizedBox', () => {
-  // image extent is frame / crop size: 400 wide, 250 tall; nothing symmetric, so axis mixups can't cancel
   const crop = { x: 0.25, y: 0.3, width: 0.5, height: 0.4 }
   const minFrame = { width: 20, height: 20 }
 
@@ -29,7 +27,6 @@ describe('resizeCrop composed with getResizedBox', () => {
       { rotation: 30, invertX: 1, invertY: -1 },
       { rotation: -17, invertX: -1, invertY: -1 },
     ]
-    // a free drag, then huge drags that engage every clamp in both directions
     const DELTAS = [
       { x: 30, y: -20 },
       { x: 4000, y: 4000 },
@@ -48,11 +45,9 @@ describe('resizeCrop composed with getResizedBox', () => {
             rotation: config.rotation,
           }
 
-          // fold flip into the logical space, the way the overlay does
           const folded = { x: delta.x * config.invertX, y: delta.y * config.invertY }
           const result = resizeCrop(crop, start, mirrorHandle(handle, config), folded, minFrame)
 
-          // unfold the clamped delta and move the frame with it
           const movement = rotatePoint(
             {
               x: result.localEdgeDelta.x * config.invertX,
@@ -65,7 +60,6 @@ describe('resizeCrop composed with getResizedBox', () => {
             clampMinSize: false,
           })
 
-          // a dead handle would pass the pinning check trivially
           if (delta == DELTAS[0]) {
             const grabsX = handle.includes('left') || handle.includes('right')
             const grabsY = handle.includes('top') || handle.includes('bottom')
@@ -117,7 +111,6 @@ interface Box {
   height: number
 }
 
-// image corners in slide space: crop, then flip about the frame centre, then rotation, like the CSS
 const contentCorners = (
   box: Box,
   crop: { x: number; y: number; width: number; height: number },

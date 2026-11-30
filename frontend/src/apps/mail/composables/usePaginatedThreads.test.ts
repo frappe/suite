@@ -1,12 +1,11 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, reactive } from 'vue'
 
 import { pageLengthFor, usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
 import type { Thread } from '@/apps/mail/types'
 import { draftInList, forgetDraftInList, showDraftInList } from '@/apps/mail/utils/draftsInList'
 
-// The server's side of the list: each read is out until `answer` brings it in with `rows`.
 const listOnServer = () => {
   const pending: (() => void)[] = []
   const rows: Thread[] = []
@@ -36,7 +35,6 @@ const listOnServer = () => {
   return { query, answer }
 }
 
-// Every promise chained on an answer, through.
 const settle = () => new Promise((resolve) => setTimeout(resolve))
 
 const mountList = (
@@ -79,7 +77,6 @@ describe('usePaginatedThreads reads the list again', () => {
     list.refresh()
     expect(server.query.reads).toBe(1)
 
-    // Mail changed elsewhere while the first read was out, twice over.
     list.refresh()
     list.refresh()
     expect(server.query.reads).toBe(1)
@@ -99,7 +96,6 @@ describe('usePaginatedThreads reads the list again', () => {
     let settled = false
     void list.refresh().then(() => (settled = true))
 
-    // The read under way went out before this refresh was asked: it doesn't answer it.
     await server.answer()
     await settle()
     expect(settled).toBe(false)
@@ -141,7 +137,6 @@ describe('usePaginatedThreads at the end of what is loaded', () => {
       })
     }
     const opened: string[] = []
-    // The last loaded thread is open, so the next window is already on its way
     const { list, unmount } = mountList(server, {
       open: 't2',
       onEdgeThread: (id) => opened.push(id),
@@ -160,12 +155,10 @@ describe('usePaginatedThreads at the end of what is loaded', () => {
 
 describe('the rows a window holds', () => {
   it('fill a short view with the fewest a list asks for', () => {
-    // 300 px holds 8 of the shortest rows; three conversations each, 25.
     expect(pageLengthFor(300)).toBe(25)
   })
 
   it('fill a view though stacks fold three conversations into a row', () => {
-    // 720 px holds 20 rows: 60 conversations, so three windows' worth.
     expect(pageLengthFor(720)).toBe(75)
   })
 
@@ -175,7 +168,6 @@ describe('the rows a window holds', () => {
 })
 
 describe('usePaginatedThreads as the reader scrolls', () => {
-  // A list 600 px tall over 6,000 px of rows, scrolled to `top`.
   const scrollTo = (element: HTMLElement, top: number) => {
     Object.defineProperties(element, {
       clientHeight: { value: 600, configurable: true },
@@ -252,5 +244,70 @@ describe('usePaginatedThreads when the list moved under it', () => {
 
     expect(server.query.reads).toBe(0)
     unmount()
+  })
+})
+
+describe('usePaginatedThreads with a list shorter than its view', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('asks for the window after the one that just landed, while the end of the list is still in view', async () => {
+    let inView!: (entries: Partial<IntersectionObserverEntry>[]) => void
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: typeof inView) {
+          inView = callback
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const server = listOnServer()
+    const thread = (id: string) => fromPartial<Thread>({ thread_id: id, message_count: 1 })
+    server.query.rows = [thread('t1')]
+    server.query.hasNext = true
+    let windows = 0
+    let land!: () => void
+    server.query.fetchNext = () => {
+      windows += 1
+      server.query.isFetching = true
+      return new Promise<void>((resolve) => {
+        land = () => {
+          server.query.rows = [...server.query.rows, thread(`w${windows}`)]
+          server.query.isFetching = false
+          list.topUpIfShort()
+          resolve()
+        }
+      })
+    }
+    let list!: ReturnType<typeof usePaginatedThreads>
+    const app = createApp(
+      defineComponent({
+        setup() {
+          list = usePaginatedThreads({
+            query: () => fromPartial(server.query),
+            rows: () => server.query.rows,
+            openThreadID: () => undefined,
+            onEdgeThread: () => {},
+          })
+          return () => h('div', { ref: 'mailList' }, [h('div', { ref: 'loadMoreSentinel' })])
+        },
+      }),
+    )
+    const host = document.createElement('div')
+    document.body.append(host)
+    app.mount(host)
+    await nextTick()
+    const box = fromPartial<DOMRect>({ top: 0, bottom: 100 })
+    host.querySelectorAll('div').forEach((el) => (el.getBoundingClientRect = () => box))
+
+    inView([{ isIntersecting: true }])
+    expect(windows).toBe(1)
+    land()
+    await settle()
+
+    expect(windows).toBe(2)
+    app.unmount()
+    host.remove()
   })
 })

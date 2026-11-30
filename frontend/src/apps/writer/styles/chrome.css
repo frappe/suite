@@ -1,5 +1,3 @@
-/* The editor's toolbar and bubble menu controls */
-
 .writer-tool,
 .writer-select {
   align-items: center;
@@ -36,13 +34,11 @@
   padding: 0 8px;
 }
 
-/* The bubble menu's smaller select */
 .writer-select-compact {
   height: 24px;
   padding: 0 6px 0 8px;
 }
 
-/* A divider takes its height from its bar: h-5 in the toolbar, h-4 in the bubble menu */
 .writer-divider {
   background-color: var(--surface-gray-3);
   flex-shrink: 0;
@@ -50,7 +46,6 @@
   width: 1px;
 }
 
-/* One row's worth of toolbar controls, which wraps as a unit */
 .writer-toolbar-group {
   align-items: center;
   display: flex;
@@ -80,7 +75,6 @@
   width: 24px;
 }
 
-/* A ring outside the swatch's own border, with a gap so the two read as separate lines */
 .writer-swatch:hover,
 .writer-swatch:focus-visible {
   outline: 1px solid var(--outline-gray-3);

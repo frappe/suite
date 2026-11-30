@@ -5,8 +5,6 @@ import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
-// Unit tests alias frappe-ui to a stub. The combobox is the real one here: the
-// bug lived in the order it closes, clears its query and commits a pick.
 vi.mock('frappe-ui', async (original) => ({
   ...(await original<object>()),
   Combobox: (
@@ -32,7 +30,6 @@ vi.hoisted(() => {
   }
 })
 
-// jsdom lays nothing out; reka scrolls the highlighted option into view.
 Element.prototype.scrollIntoView ??= () => {}
 
 let app: ReturnType<typeof createApp> | undefined
@@ -60,8 +57,6 @@ function mount() {
 
 describe('ParticipantSelector', () => {
   it('keeps the name and photo of a contact picked from the suggestions', async () => {
-    // The suggestions are portalled to the body; the participant list stays in
-    // the component's own element.
     const { participants, element } = mount()
     const input = document.querySelector('input')
     if (!input) throw new Error('No participant input')

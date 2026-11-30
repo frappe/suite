@@ -1,14 +1,5 @@
 <template>
-  <!-- Mail's own sidebar, in the shell's sidebar slot on a desktop and in the
-	     bottom nav's sheet on a phone. The page header's folder button and a tap
-	     on the active Mail tab open the sheet. -->
-  <!-- On a phone it is the folders sheet, as develop's was: each folder with its count and nothing
-       else (editing a folder is Settings' there), no title, and one height, so More opens in it. -->
   <AreaSidebar area="mail" :title="__('Mail')" :sheet-title="false" steady-sheet>
-    <!-- The active account leads. Its menu lists the accounts, and every account at once, each
-         with what is unread in its Inbox. With one account, or on the dashboard, there is nothing
-         to pick: it is just named. A phone switches accounts on the Profile page instead, so its
-         folders sheet is folders only. -->
     <AccountSwitcher
       v-if="!isMobile"
       :accounts="user.data?.accounts"
@@ -19,18 +10,12 @@
       :fixed="!!route.meta.isDashboard"
       @select="switchAccount"
     />
-    <!-- A section's own action (the folders' "+") sits over the right end of its heading:
-	     SidebarSection draws the heading itself and leaves no place in it for one. -->
-    <!-- Each section stands off what is above it; a phone's first has nothing above it but the
-         sheet's own top, so it starts there. -->
     <div
       v-for="(section, index) in sidebarItems"
       :key="section.key ?? section.label"
       class="relative"
       :class="isMobile && index === 0 ? 'mt-0' : 'mt-4'"
     >
-      <!-- Small and muted, lined up with the folders' counts below it. On a touch screen its area
-           is the heading's height, h-7, and stops short of the first folder row's ⋯ below. -->
       <Tooltip v-if="sectionAction(section)" :text="sectionAction(section)!.label">
         <button
           type="button"
@@ -66,12 +51,7 @@
           @drop="onFolderDrop($event, item)"
         >
           <template #suffix>
-            <!-- More says which way it opens with its own icon (see moreToggle), so it has no
-                 suffix. -->
             <div v-if="!isMoreToggle(item)" class="flex items-center">
-              <!-- The menu shows on hover, on a touch screen (no hover to show it), and when Tab
-                   reaches it: hidden then, its focus ring ringed nothing. Its touch area is the
-                   row's height, so it doesn't take taps meant for the rows above and below. -->
               <Dropdown v-if="item.menuOptions && !isMobile" :options="item.menuOptions">
                 <Button
                   variant="ghost"
@@ -101,8 +81,6 @@
       </SidebarSection>
     </div>
 
-    <!-- Personal widgets (quota) are meaningless while administering the
-		     server, and the phone's sheet is a folder switcher, not a dashboard. -->
     <AreaSidebarFooter v-if="showWidgets">
       <QuotaBar :is-collapsed="false" />
     </AreaSidebarFooter>
@@ -167,9 +145,6 @@ const router = useRouter()
 const { isMobile } = useScreenSize()
 const { switchAccount, switchToAll } = useAccountSwitch()
 
-// Per-section open/closed state for collapsible sections, keyed by the section's
-// stable `key` (labels are translated, so they can't be storage keys). More
-// starts collapsed for new users; every toggle is remembered.
 const collapsedSections = useStorage<Record<string, boolean>>('mail-sidebar-collapsed-sections', {
   more: true,
 })
@@ -179,10 +154,7 @@ const setSectionCollapsed = (key: string | undefined, collapsed: boolean) => {
 const isSectionCollapsed = (section: { key?: string }) =>
   !!section.key && !!collapsedSections.value[section.key]
 
-// Junk and Trash, and Outbox while it holds only history, wait behind a More row at the foot of the
-// lead folders: a row like theirs that opens in place, rather than a section heading of its own.
 const moreOpen = computed(() => !collapsedSections.value.more)
-// It opens in place, so its icon is the chevron saying which way: down to open, up to fold away.
 const moreToggle = (holds: string[]) => {
   const activeFor: string[] = []
   return {
@@ -192,7 +164,6 @@ const moreToggle = (holds: string[]) => {
     onClick: () => setSectionCollapsed('more', moreOpen.value),
     activeFor,
     moreToggle: true,
-    // What the folders behind it answer to, so the one open can be found there while they are hidden.
     holds,
   }
 }
@@ -220,27 +191,17 @@ const withMore = <T, M extends { activeFor?: string[] }>(items: T[], more: M[]) 
 const store = userStore()
 const { mailboxes, unifiedFolders } = store
 
-// "All accounts": the folder list is every account's, merged (see utils/unifiedFolders).
 const isUnified = computed(() => isUnifiedRoute(route.name))
-// How many sends are waiting, which decides where Outbox sits (see sidebarItems): the scheduled
-// ones and the ones stuck retrying, not a mail held for Undo send or on its way out. One row is
-// enough to be told the total.
 const queuedSends = useQuery(api.mail.scheduled.list, () =>
   store.accountId && !isUnified.value
     ? { account: store.accountId, waiting_only: true, start: 0, page_length: 1 }
     : false,
 )
-// Nothing on this page hears a scheduled send go or a delivery get stuck, so the count is asked
-// again: every 30 seconds while anything is waiting (as the Outbox's own list is), so a sent mail
-// stops being counted, and every 2 minutes otherwise, since a mail only reads as stuck minutes
-// after it was sent.
 useIntervalFn(
   () => void queuedSends.refetch().catch(() => {}),
   () => (queuedSends.data?.total ? 30_000 : 120_000),
 )
 
-// What an item's `activeFor` is matched against: the open mailbox in an account, the open folder
-// across all of them, and the route itself everywhere else.
 const activeKey = computed(() => {
   if (route.name === 'mail-mailbox' || route.name === 'mail-mail')
     return mailboxIdForParam(route.params.mailbox, mailboxes.data)
@@ -248,27 +209,13 @@ const activeKey = computed(() => {
   return route.name
 })
 
-// ── Threads dropped onto a folder ─────────────────────────────────────────────────────────────────
-// The rows are dragged in the view; the folders that take them are here. The move itself belongs to
-// the view too — the sidebar only says which folder the cursor is over, and hands the drop back.
 const threadDrag = useThreadDrag()
 
-/**
- * Folders that can take a drop: exactly the ones the "Move to" menu offers, read from the same
- * predicate — and from the same membership, which the drag carries over from the list — so the two
- * lists cannot drift. That rules out the folders the dragged threads are already in, along with
- * Sent, Drafts and the Screener; Junk and Trash stay in, since handleMoveThreads reads those as
- * "mark as spam" and "delete", which is what dropping there means. Sidebar entries that are not
- * real mailboxes — Starred, Outbox, the merged folders — have no id and fall out on their own.
- */
 const canDrop = (item: { mailboxId?: string }) =>
   threadDrag.isDragging.value &&
   !!mailboxes.data?.some((m: MailboxData) => m.id === item.mailboxId) &&
   canMoveToMailbox(item.mailboxId, threadDrag.filedIn.value, store.mailboxIds)
 
-// A thread dragged onto More and held there opens it, so it can go on into Junk, Archive or Trash.
-// Held, not passed over: on the way to a folder below, More opening would push the folder down
-// under the pointer. Opened this way, it closes again once the drag is over.
 const SPRING_OPEN_MS = 500
 let springTimer: ReturnType<typeof setTimeout> | undefined
 const springOpened = ref(false)
@@ -294,7 +241,6 @@ const onFolderDragOver = (e: DragEvent, item: SidebarItem) => {
     return
   }
   if (!canDrop(item)) return
-  // Without preventDefault the browser refuses the drop and shows the "no" cursor.
   e.preventDefault()
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
   threadDrag.overMailbox.value = item.mailboxId!
@@ -317,8 +263,6 @@ const showFolderModal = ref(false)
 const selectedMailbox = ref()
 const showDeleteMailbox = ref(false)
 
-// The account row shows the active mail account, not the Suite account [T010] — or that every
-// account is showing at once.
 const subtitle = computed(() =>
   isUnified.value
     ? __('All accounts')
@@ -329,9 +273,6 @@ const showWidgets = computed(
   () => !isMobile.value && user.data?.is_jmap_configured && !route.meta.isDashboard,
 )
 
-// Leave the dashboard for the active account's default mailbox (or the address
-// books, in People, when no mailbox exists yet). Shared by the account menu item and the
-// pinned "Back to Mail" sidebar item.
 const goToMailbox = () => {
   const mailbox = mailboxes.data?.[0]?.id
   if (mailbox)
@@ -346,8 +287,6 @@ const goToMailbox = () => {
     })
 }
 
-// Every account at once, below the accounts in the account menu, with what is unread across all
-// their Inboxes. A system folder's slug is its role.
 const unifiedInbox = computed(() => unifiedFolders.data?.find((folder) => folder.slug === 'inbox'))
 const allAccounts = computed(() => ({
   label: __('All accounts'),
@@ -405,16 +344,12 @@ const dashboardItems = [
   },
 ]
 
-// What's unread, where that means something: the mail you sent is yours, and "unread" there is
-// only a flag left over from somewhere else.
 const unreadSuffix = (role: string | null | undefined, unread?: number | null) =>
   role !== 'sent' && role !== 'snoozed' && unread ? String(unread) : ''
 
 const mailboxItems = computed(
   () =>
     mailboxes.data
-      // System folders always, others while subscribed, as the server lists them
-      // (is_listed_mailbox): a shared account's folders can start unsubscribed, its Inbox with them.
       ?.filter(
         (mailbox: MailboxData) =>
           (mailbox.subscribed || !!mailbox.role) && !isHiddenFolder(mailbox),
@@ -460,9 +395,6 @@ const mailboxItems = computed(
       }) || [],
 )
 
-// The folder list of "All accounts", grouped as an account's is: system folders and Starred, then the
-// custom folders, then Junk/Archive/Trash under More. Nothing account-bound — Outbox, New folder —
-// has a merged form, so none of it is offered here.
 const unifiedSidebarItems = computed(() => {
   const folders: UnifiedFolder[] = unifiedFolders.data ?? []
   const toItem = (folder: UnifiedFolder) => ({
@@ -499,7 +431,6 @@ const unifiedSidebarItems = computed(() => {
   ]
 })
 
-// The one thing a section's heading offers to do, if anything (only the folders' "New folder").
 type SectionAction = { label: string; onClick: () => void }
 interface SidebarSection {
   key?: string
@@ -514,10 +445,6 @@ const sidebarItems = computed<SidebarSection[]>(() => {
   if (isUnified.value) return unifiedSidebarItems.value
 
   if (route.meta.isDashboard) {
-    // A pinned, unlabelled group at the top of the nav: the exit back to the
-    // inbox (previously buried in the header dropdown) and the Overview home.
-    // Admins without a JMAP account (e.g. System Managers) have no inbox to
-    // go back to, so the exit is omitted for them.
     const pinned = [
       ...(user.data?.is_jmap_configured
         ? [
@@ -548,9 +475,6 @@ const sidebarItems = computed<SidebarSection[]>(() => {
     activeFor: ['starred'],
     role: null,
   }
-  // Synthetic like Starred, but backed by the server's held (FUTURERELEASE)
-  // EmailSubmissions rather than a mailbox, so it opens a dedicated page. It leads, with its count,
-  // only while something is waiting to go; otherwise it is history, and waits under More.
   const queued = queuedSends.data?.total ?? 0
   const outboxItem = {
     label: __('Outbox'),
@@ -571,7 +495,6 @@ const sidebarItems = computed<SidebarSection[]>(() => {
         (a, b) =>
           SECONDARY_MAILBOX_ROLES.indexOf(a.role!) - SECONDARY_MAILBOX_ROLES.indexOf(b.role!),
       )
-  // Outbox's history is your own mail, so it follows Archive, ahead of Junk and Trash.
   if (!queued)
     secondaryItems.splice(
       secondaryItems.findIndex((item) => 'role' in item && item.role === 'archive') + 1,
@@ -584,7 +507,6 @@ const sidebarItems = computed<SidebarSection[]>(() => {
     selectedMailbox.value = undefined
     showFolderModal.value = true
   }
-  // Only a nonempty folder list offers the heading action; otherwise its row creates a folder.
   const folders: SidebarSection = {
     label: __('My folders'),
     key: 'folders',
@@ -598,8 +520,6 @@ const sidebarItems = computed<SidebarSection[]>(() => {
   return groups
 })
 
-// A folder behind More that is open — reached by a link, a shortcut or a search — opens More, so
-// the sidebar shows where you are rather than a highlight hidden under a folded row.
 watch(
   () =>
     sidebarItems.value

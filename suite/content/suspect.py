@@ -17,20 +17,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import frappe
-from frappe.query_builder import Interval, Table
+from frappe.query_builder import Table
 from frappe.utils.background_jobs import get_redis_conn
 from redis import Redis
 
 from suite import drive
 from suite.content import admission, checker, compaction, db, live, quarantine
-from suite.content.db import PreciseNow
 from suite.content.log import Refusal
 from suite.content.pushes import SUSPECT_RETRY_MS
 from suite.content.scheduling import enqueue
 from suite.content.snapshot import Snapshot, read
 from suite.content.tables import table
 
-# The compaction failures that come from the CRDT library itself, not from the rows' shape or the host
 REASONS = frozenset({"unreadable", "content_mismatch", "reencode_mismatch", "not_contained", "fallback"})
 REPORT_EVERY_S = 60
 NO_NODE_DETAIL = "Node 24 or the product's checker is missing on this host"
@@ -60,14 +58,13 @@ def mark_suspect(app: str, doc_id: str, reason: str, method: str) -> None:
 def hear_report(app: str, doc_id: str) -> bool:
     """Claim the report slot and commit, unless a report came in the last `REPORT_EVERY_S` seconds."""
     doc = Table(table(app, "doc"))
+    now = db.precise_now()
+    cutoff = db.timestamp_before(now, seconds=REPORT_EVERY_S)
     return db.claim(
         frappe.qb.update(doc)
-        .set(doc.suspect_reported_at, PreciseNow(6))
+        .set(doc.suspect_reported_at, now)
         .where(doc.id == doc_id)
-        .where(
-            doc.suspect_reported_at.isnull()
-            | (doc.suspect_reported_at <= PreciseNow(6) - Interval(seconds=REPORT_EVERY_S))
-        )
+        .where(doc.suspect_reported_at.isnull() | (doc.suspect_reported_at <= cutoff))
     )
 
 
@@ -141,7 +138,6 @@ def verdict_of(judging: Judging, suspect_reason: str) -> str | None:
     """Judge the rows, settling the document as `judge_failed` when the judge itself throws."""
     try:
         return judge_rows(judging, suspect_reason)
-    # pycrdt panics derive from BaseException
     except BaseException as error:
         if isinstance(error, KeyboardInterrupt | SystemExit):
             raise
@@ -242,7 +238,7 @@ def rejudge(app: str, doc_id: str, method: str) -> bool:
 
     doc = Table(table(app, "doc"))
     frappe.qb.update(doc).set(doc.suspect_held, None).where(doc.id == doc_id).run()
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
     live.publish_change(app, doc_id, "released")
     redis = get_redis_conn()
     redis.set(rejudge_key(app, doc_id), 1, ex=admission.LEASE_SECONDS)
@@ -270,7 +266,6 @@ def first_refused(checkpoint: bytes | None, rows: list[bytes], part_map: Mapping
     if checkpoint and pycrdt_refuses(checkpoint, [], part_map):
         return -1
 
-    # Every prefix up to `good` rows compacts and the prefix of `bad` rows does not
     good = 0
     bad = len(rows)
     while bad - good > 1:
@@ -305,11 +300,12 @@ def judged_clean(app: str, doc_id: str) -> bool:
 def fallback_judged_lately(app: str, doc_id: str) -> bool:
     """Whether a judge found a fallback clean in the last day, so another fallback needs no judge."""
     doc = Table(table(app, "doc"))
+    cutoff = db.timestamp_before(db.precise_now(), days=1)
     found = (
         frappe.qb.from_(doc)
         .select(1)
         .where(doc.id == doc_id)
-        .where(doc.fallback_judged_clean_at > PreciseNow(6) - Interval(days=1))
+        .where(doc.fallback_judged_clean_at > cutoff)
         .run()
     )
     return bool(found)
@@ -379,13 +375,13 @@ def clear_suspect(app: str, doc_id: str, verdict: str, *, clean_mark: str | None
         query = query.set(doc.suspect_judged_clean, 1)
 
     if clean_mark == "fallback":
-        query = query.set(doc.fallback_judged_clean_at, PreciseNow(6))
+        query = query.set(doc.fallback_judged_clean_at, db.precise_now())
 
     if verdict in {"clean", "quarantined"}:
         query = query.set(doc.next_compaction_at, None)
 
     query.run()
-    frappe.db.commit()  # nosemgrep: frappe-manual-commit
+    frappe.db.commit()
 
 
 def alert(app: str, doc_id: str, title: str, message: str) -> None:

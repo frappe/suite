@@ -39,7 +39,7 @@ from suite.drive._core.upload import (
     upload_chunk,
 )
 from suite.drive.tests.fixtures import ensure_rootless_user
-from suite.tests.utils import ensure_user
+from suite.tests.utils import begin_test_write, ensure_user
 
 USER = "drive-upload-user@example.com"
 OTHER = "drive-upload-other@example.com"
@@ -432,8 +432,6 @@ class TestDriveFileAccounting(IntegrationTestCase):
     def test_a_file_above_the_site_limit_is_too_large_not_over_quota(self):
         frappe.set_user(USER)
         gigabyte = 1024 * 1024 * 1024
-        # The root is full as well: the size limit still decides, because it
-        # is what refuses this file whatever the root holds.
         frappe.db.set_value("Drive Root", self.root.name, "quota_bytes", 5)
         with (
             patch("frappe.core.api.file.get_max_file_size", return_value=gigabyte),
@@ -456,13 +454,9 @@ class TestDriveFileAccounting(IntegrationTestCase):
             self.assertEqual(opened["mode"], "chunked")
             with self.assertRaises(DriveFileTooLarge) as caught:
                 create_upload(self.principals, self.root.name, "over.bin", 1025)
-        # Just over the limit never reads as the limit itself.
         self.assertEqual(str(caught.exception), "Files can be up to 1 KB. This one is 1.1 KB.")
 
     def test_a_taken_filename_is_refused_with_the_free_title_before_a_session_exists(self):
-        # D11: the collision is caught before a byte moves. A Trashed sibling
-        # never blocks a title (§8.6), and the refusal names the title the
-        # dedupe rule would give instead.
         frappe.set_user(USER)
         with frappe.storage.fake():
             for title in ("report.pdf", "report (2).pdf"):
@@ -497,10 +491,6 @@ class TestDriveFileAccounting(IntegrationTestCase):
         self.assertTrue(opened["upload_id"])
 
     def test_a_replace_session_may_reuse_its_own_title_and_finishes_only_as_that_replace(self):
-        # Replace after a collision: the session names the file it replaces,
-        # so that file's own title does not block it. Another sibling's title
-        # still does, and the session cannot turn into a create or into a
-        # replace of a different file.
         frappe.set_user(USER)
         with frappe.storage.fake():
             nodes = {}
@@ -554,9 +544,6 @@ class TestDriveFileAccounting(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("Drive Node", target, "size"), len(payload))
 
     def test_a_browser_replace_keeps_no_version_and_releases_the_old_head(self):
-        # D13: an upload-session replace is the browser's, and keeps no auto
-        # version. The root pays for the new head only, so its counter moves by
-        # new - old, and the §7.7 recompute reaches the same number.
         frappe.set_user(USER)
         old_bytes = b"the old head, rather long"
         new_bytes = b"short new head"
@@ -586,9 +573,6 @@ class TestDriveFileAccounting(IntegrationTestCase):
         self.assertIsNone(detail["version"])
 
     def test_a_replace_session_preflights_only_the_growth_over_the_file_it_replaces(self):
-        # The finish releases the old head before it admits the new one, so a
-        # full root can still take a smaller or equal replacement. The
-        # preflight asks for the same number: new - old, never below zero.
         frappe.set_user(USER)
         with storage_v2_on(), frappe.storage.fake():
             for title, size in (("big.bin", 80), ("filler.bin", 20)):
@@ -678,7 +662,6 @@ class TestDriveFileAccounting(IntegrationTestCase):
         self.assertEqual(frappe.db.get_value("File Blob", row.blob, "file_size"), 0)
         self.assertEqual(frappe.db.get_value("Drive Root", self.root.name, "used_bytes"), used_before)
         self.assertFalse(frappe.cache().get_value(_binding_key(opened["upload_id"])))
-        # the session is gone with the finish: a replay has nothing to claim
         with self.assertRaises(frappe.ValidationError):
             finish_upload(self.principals, opened["upload_id"], parent_node=self.root.name, title="notes.txt")
 
@@ -1207,6 +1190,7 @@ class TestDriveFileAccounting(IntegrationTestCase):
             frappe.connect()
             try:
                 barrier.wait(timeout=10)
+                begin_test_write()
                 try:
                     admit(self.root.name, 6)
                     frappe.db.commit()
@@ -1253,6 +1237,7 @@ class TestDriveFileAccounting(IntegrationTestCase):
             frappe.set_user(USER)
             try:
                 barrier.wait(timeout=10)
+                begin_test_write()
                 try:
                     node = finish_upload(
                         self.principals,
@@ -1312,6 +1297,7 @@ class TestDriveFileAccounting(IntegrationTestCase):
             frappe.set_user(USER)
             try:
                 barrier.wait(timeout=10)
+                begin_test_write()
                 update(
                     self.principals,
                     node,
@@ -1350,9 +1336,6 @@ class TestDriveFileAccounting(IntegrationTestCase):
         )
 
     def test_the_loser_of_a_title_race_keeps_its_session_and_retries_with_the_free_title(self):
-        # Two sessions open under one free title. Both finish at once: one
-        # creates the file, the other is refused with the free title before
-        # its session is claimed, so its bytes are still there to finish.
         frappe.set_user(USER)
         marker = uuid4().hex
         title = f"race-{marker}.bin"
@@ -1375,6 +1358,7 @@ class TestDriveFileAccounting(IntegrationTestCase):
             frappe.set_user(USER)
             try:
                 barrier.wait(timeout=10)
+                begin_test_write()
                 try:
                     node = finish_upload(self.principals, upload_id, parent_node=self.root.name, title=title)
                     frappe.db.commit()
@@ -1421,6 +1405,7 @@ class TestDriveFileAccounting(IntegrationTestCase):
             frappe.set_user(USER)
             try:
                 barrier.wait(timeout=10)
+                begin_test_write()
                 try:
                     created = finish_upload(
                         self.principals,

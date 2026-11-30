@@ -3,7 +3,6 @@ import { createApp, defineComponent, h } from 'vue'
 
 import AdaptiveDropdown from './AdaptiveDropdown.vue'
 
-// A phone: the menu is a sheet, here a plain box.
 vi.mock('@/composables/useScreenSize', async () => {
   const { ref } = await import('vue')
   return { useScreenSize: () => ({ isMobile: ref(true) }) }

@@ -36,17 +36,13 @@ NODE_MAJOR = 24
 HEAP_MB = 512
 TIMEOUT_S = 120
 LOCK = "collab_checker"
-# Longer than one child can run, and short enough that a restore job's own child still ends inside its 300 s
 WAIT_S = 150
-# A request answers busy instead, so a web worker never waits out another child
 REQUEST_WAIT_S = 10
-# A reason is a few words of the error, never document text, so it stops where quoted content could start
 REASON_END = re.compile(r"[^A-Za-z0-9 _.:,-]")
 
 
 @dataclass
 class Verdict:
-    # The first row that breaks the document, -1 for the checkpoint; None when every row is fine
     index: int | None
     reason: str = ""
 
@@ -98,6 +94,7 @@ def ask(
     rows: Sequence[bytes] = (),
     *,
     minimum: tuple[int, int] = (NODE_MAJOR, 0),
+    timeout_s: float | None = None,
 ) -> dict | None:
     """Run `bundle` on one request and answer its reply, or None without a Node at `minimum` or the bundle."""
     wait_s = WAIT_S if getattr(frappe.local, "job", None) else REQUEST_WAIT_S
@@ -108,7 +105,11 @@ def ask(
     try:
         answer = json.loads(
             run_child(
-                node_path, bundle, framed([json.dumps(header).encode(), checkpoint or b"", *rows]), wait_s
+                node_path,
+                bundle,
+                framed([json.dumps(header).encode(), checkpoint or b"", *rows]),
+                wait_s,
+                TIMEOUT_S if timeout_s is None else timeout_s,
             )
         )
         if not isinstance(answer, dict):
@@ -125,14 +126,14 @@ def ask(
         raise CheckerFailed(repr(error)) from error
 
 
-def run_child(node_path: str, bundle: Path, frames: bytes, wait_s: int) -> bytes:
+def run_child(node_path: str, bundle: Path, frames: bytes, wait_s: int, timeout_s: float) -> bytes:
     """Run `bundle` on `frames` once no other child runs on the site, and answer what it printed."""
     with filelock(LOCK, timeout=wait_s):
         completed = subprocess.run(
             node_command(node_path, bundle),
             input=frames,
             capture_output=True,
-            timeout=TIMEOUT_S,
+            timeout=timeout_s,
             env={},
             check=True,
         )
@@ -147,16 +148,13 @@ def framed(parts: list[bytes]) -> bytes:
 
 def node_command(node_path: str, bundle: Path) -> list[str]:
     """Build the command that runs the bundle with reads allowed only from it."""
-    # Node checks the read permission against the real path
     bundle = bundle.resolve()
     return [
         node_path,
         "--permission",
         f"--allow-fs-read={bundle}",
         f"--max-old-space-size={HEAP_MB}",
-        # A small young generation cuts the peak resident memory by about a third, with the same answer
         "--max-semi-space-size=1",
-        # The checker collects each probe's document before building the next
         "--expose-gc",
         str(bundle),
     ]

@@ -1,8 +1,3 @@
-// Text that reaches the grid without a keydown: an IME (Hindi, Marathi,
-// Japanese…), the Windows emoji/symbol picker, a phone keyboard, or
-// Playwright's insertText. A focused <canvas> never sees it, so the edit
-// never started or lost its first character (`₹250` → `250`). The grid now
-// keeps focus in a hidden textarea that hears those events.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireTestElement } from '@/platform/testing/dom'

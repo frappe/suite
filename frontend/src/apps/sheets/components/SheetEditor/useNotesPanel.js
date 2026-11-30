@@ -1,12 +1,3 @@
-// The notes side panel: a global list of notes across all sheets, click to
-// jump. Extracted from SheetEditor/index.vue. The panel itself is
-// NotesPanel.vue; `allNotes` also feeds the topbar's notes badge.
-//
-// Usage:
-//   const { notesPanel, allNotes, notesGrouped, toggleNotesPanel, jumpToNote } =
-//     useNotesPanel({ comments, sheetNames, currentSheet, activeCell, getGrid,
-//       switchSheet, openCommentPanel, onOpened })
-
 import { computed, nextTick, reactive } from 'vue'
 
 import { parseCellId } from '../../utils/cells.js'
@@ -21,18 +12,13 @@ export function useNotesPanel({
   openCommentPanel,
   onOpened,
 }) {
-  // `rev` is bumped whenever a note is saved/deleted so the computed list
-  // re-runs (the comments engine is plain state, not reactive).
   const notesPanel = reactive({
     open: false,
     rev: 0,
   })
 
-  // All notes across all sheets, ordered: current sheet first, then by row/col.
-  // Re-runs when notesPanel.rev bumps (after save/delete) — the comments engine
-  // itself isn't reactive.
   const allNotes = computed(() => {
-    void notesPanel.rev // dep for re-run
+    void notesPanel.rev
     const cur = currentSheet.value
     const list = []
     for (const name of sheetNames.value) {
@@ -79,7 +65,7 @@ export function useNotesPanel({
       notesPanel.open = false
       return
     }
-    notesPanel.rev++ // force-refresh on open
+    notesPanel.rev++
     notesPanel.open = true
     onOpened()
   }

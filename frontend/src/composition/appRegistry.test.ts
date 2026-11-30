@@ -127,8 +127,6 @@ describe('app registry', () => {
     expect(deriveAreaBadges({ unread: -1, accounts: [] }).mail.count).toBe(0)
   })
 
-  // Mail in the reader's own account asks for them. Mail only in the accounts they share with
-  // others is there to be seen, without the alarm.
   it("quiets the Mail badge only while none of the unread mail is the reader's own", () => {
     const quiet = (own: number) =>
       deriveAreaBadges(inbox(account('me', own, true), account('team', 6))).mail.quiet
@@ -136,7 +134,6 @@ describe('app registry', () => {
     expect(quiet(0)).toBe(true)
   })
 
-  // With one account there is nowhere else the mail could be: the count says it all.
   it('names each account with unread mail, when there is more than one', () => {
     const me = account('me@example.com', 5, true)
     expect(

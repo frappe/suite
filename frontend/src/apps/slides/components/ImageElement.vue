@@ -96,7 +96,6 @@ const isGifImage = computed(() => {
 
 const boxShadow = useBoxShadow(element)
 
-// the mask carries the cosmetics and clips the image
 const maskStyle = computed(() => ({
   position: 'relative',
   overflow: 'hidden',
@@ -117,12 +116,10 @@ const imageClasses = computed(() => ({
 }))
 
 const imageStyle = computed(() => {
-  // no stored height: legacy path, the image sizes the element
   if (!element.value.height) {
     return { width: '100%', userSelect: 'none' }
   }
 
-  // percentages so the image tracks the frame through live gestures
   const box = getCroppedImageBox(element.value.crop, { width: 100, height: 100 })
   return {
     position: 'absolute',
@@ -130,7 +127,6 @@ const imageStyle = computed(() => {
     top: `${box.top}%`,
     width: `${box.width}%`,
     height: `${box.height}%`,
-    // preflight clamps img to max-width 100%
     maxWidth: 'none',
     userSelect: 'none',
   }

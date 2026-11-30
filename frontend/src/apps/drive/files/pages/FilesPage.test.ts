@@ -15,7 +15,6 @@ import { TransportError, type Operation } from '@/platform/transport'
 import { openingLocation } from '../features/document/openingLocation'
 import { rememberShown } from '../features/preview/lastShown'
 
-// A Drive server that keeps the caller's Recent, stars and one folder's children.
 const { fromAny, fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const server = vi.hoisted(() => ({
@@ -23,23 +22,14 @@ const server = vi.hoisted(() => ({
   nodes: new Map<string, DriveNode>(),
   folderRole: 30,
   calls: fromPartial<Array<{ id: string; input: Record<string, unknown> }>>([]),
-  /** The answer to a download request: a Preparing download, or an error to throw. */
   download: fromPartial<null | (() => unknown)>(null),
-  /** The answers to polling a download, one per poll. */
   polls: fromPartial<unknown[]>([]),
-  /** The cursor a folder listing answers with: set, the folder has more to load. */
   nextCursor: fromPartial<string | null>(null),
-  /** Set, trash and batch writes wait for it before they answer. */
   gate: fromPartial<Promise<void> | null>(null),
-  /** Set, a folder's details wait for it before they answer. */
   detailGate: fromPartial<Promise<void> | null>(null),
-  /** Set, a search waits for it before it answers. */
   searchGate: fromPartial<Promise<void> | null>(null),
-  /** Set, a folder's or saved view's listing waits for it before it answers. */
   listGate: fromPartial<Promise<void> | null>(null),
-  /** Set, trash and batch writes are refused with it. */
   refusal: fromPartial<Error | null>(null),
-  /** The nodes a batch answers as failed, and leaves unchanged. */
   batchFailures: fromPartial<string[]>([]),
 }))
 
@@ -54,7 +44,6 @@ vi.mock('@/platform/transport', async (original) => {
         switch (operation.id) {
           case 'roots_discover':
             return { personal: { node: 'root', title: 'My files' }, organization: null }
-          // Any other id is a folder of its own, so no test reads an answer another test cached.
           case 'node_get':
             await server.detailGate
             return {
@@ -189,7 +178,6 @@ interface ShownToast {
 }
 const feedback = vi.hoisted(() => ({
   toasts: fromPartial<ShownToast[]>([]),
-  /** Every confirmation the page asked for, answered yes unless a test says otherwise. */
   confirm: vi.fn(async (_options: { title: string; destructive?: boolean }) => true),
 }))
 vi.mock('@/platform/feedback', async () => {
@@ -204,7 +192,6 @@ vi.mock('@/platform/feedback', async () => {
     feedback.toasts.push({ kind, message, options })
     return feedback.toasts.length
   }
-  // A menu lists its options beside its trigger, so a test can choose one.
   type Option = { label?: string; onClick?: () => unknown; options?: Option[] }
   const menu = defineComponent({
     props: { options: { type: fromPartial<PropType<Option[]>>(Array), default: () => [] } },
@@ -235,17 +222,12 @@ vi.mock('@/platform/feedback', async () => {
   }
 })
 
-// The page is under test, not its parts. The listing hands its rows and row
-// menu to the test, and the parts that open their own dialogs stay closed.
 const listing = vi.hoisted(() => ({
   rows: fromPartial<DriveNode[]>([]),
   menu: fromPartial<null | ((row: DriveNode) => MenuGroup[])>(null),
-  /** The row that shows keyboard focus. */
   focused: fromPartial<DriveNode | null>(null),
   revealed: fromPartial<string[]>([]),
-  /** The revealed items asked to flash. */
   highlighted: fromPartial<string[]>([]),
-  /** Set, a reveal does not find its item. */
   missing: false,
 }))
 interface MenuGroup {
@@ -308,9 +290,7 @@ interface ShortcutConfig {
   enabled?: () => boolean
   handler: (event: KeyboardEvent) => void
 }
-/** The shortcuts the page registered. */
 const shortcuts = vi.hoisted((): ShortcutConfig[] => [])
-/** Presses `combo` as frappe-ui would: the live registration for it runs. */
 function press(combo: string): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { cancelable: true })
   const live = shortcuts.find((each) => each.combo === combo && (each.enabled?.() ?? true))
@@ -318,7 +298,6 @@ function press(combo: string): KeyboardEvent {
   return event
 }
 
-/** A stand-in that shows only its content, and its part's name when given one. */
 function quiet(part?: string) {
   return defineComponent({
     setup:
@@ -327,7 +306,6 @@ function quiet(part?: string) {
         h('div', { 'data-part': part }, slots.default?.()),
   })
 }
-// The search field is frappe-ui's own, since what it shows while typing is under test
 vi.mock('frappe-ui', async () => ({
   Alert: quiet(),
   Breadcrumbs: quiet(),
@@ -340,7 +318,6 @@ vi.mock('frappe-ui', async () => ({
   useKeyboardShortcut: (configs: ShortcutConfig[]) => shortcuts.push(...configs),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/TextInput')),
 }))
-/** What the page last handed the folder picker. */
 const picker = vi.hoisted(() => ({
   attrs: fromPartial<{
     open?: boolean
@@ -458,12 +435,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-/** When the Notifications page's code arrives, which is the router's to wait for. */
 let notificationsArrive = Promise.resolve()
-/**
- * A path the router holds until a promise settles: by a guard registered before
- * the page's, like Mail's, or by one that runs after them.
- */
 let held: { path: string; by: 'beforeEach' | 'beforeResolve'; until: Promise<void> } | null = null
 
 async function mount(
@@ -521,7 +493,6 @@ function menuItem(row: string, label: string) {
     .find((item) => item.label === label)
 }
 
-/** The options of the menu whose trigger is named `trigger`, or none when it is not shown. */
 function menuOf(root: HTMLElement, trigger: string): string[] {
   const menu = root.querySelector(`[aria-label="${trigger}"]`)?.closest('[data-menu]')
   return [...(menu?.querySelectorAll(':scope > [role="menuitem"]') ?? [])].map(
@@ -663,7 +634,6 @@ describe('Show in folder', () => {
       { name: 'folder-1', title: 'Talks', kind: 'folder', role: 50 },
     ],
   }
-  // The test server answers every saved view with `server.recents`.
   function starred(...rows: DriveNode[]) {
     for (const row of rows) server.nodes.set(row.name, row)
     server.recents = rows.map((row) => row.name)
@@ -708,7 +678,6 @@ describe('Show in folder', () => {
 })
 
 describe('opening a file', () => {
-  /** Opens `row` from its menu and answers the folder name the preview's history entry carries. */
   async function openedLocation(router: Router, row: string) {
     await vi.waitFor(() => expect(menuItem(row, 'Open')).toBeDefined())
     await menuItem(row, 'Open')?.onClick()
@@ -746,7 +715,6 @@ describe('opening a file', () => {
 })
 
 describe('back from a file preview', () => {
-  /** Opens the Talks folder, previews a file that steps on to `last`, and goes Back. */
   async function backFromPreview(last: string) {
     const { router } = await mount('/drive/f/folder-1/talks', createWebHistory())
     await vi.waitFor(() => expect(titles()).toHaveLength(3))
@@ -817,31 +785,15 @@ describe('The type filter and view settings', () => {
 const expansions = (id: string) =>
   server.calls.filter((call) => call.id === id).map((call) => call.input.expand)
 
-describe('Access column', () => {
-  it('asks for each row’s audience in a folder', async () => {
+describe('Listing expansions', () => {
+  it('asks for each row’s audience and each folder’s total in a folder', async () => {
     await mount('/drive/f/folder-1/talks')
     await vi.waitFor(() => expect(titles()).toHaveLength(3))
 
     expect(expansions('node_children')).toEqual(['access,audience,contents_size'])
   })
 
-  it('asks for none in Trash', async () => {
-    await mount('/drive/trash')
-    await vi.waitFor(() => expect(expansions('view_list')).toHaveLength(1))
-
-    expect(expansions('view_list')).toEqual(['access'])
-  })
-})
-
-describe('Folder size', () => {
-  it('asks for each folder’s total in a listed folder', async () => {
-    await mount('/drive/f/folder-1/talks')
-    await vi.waitFor(() => expect(titles()).toHaveLength(3))
-
-    expect(expansions('node_children')).toEqual(['access,audience,contents_size'])
-  })
-
-  it('asks for none in Trash', async () => {
+  it('asks for access without audiences or totals in Trash', async () => {
     await mount('/drive/trash')
     await vi.waitFor(() => expect(expansions('view_list')).toHaveLength(1))
 
@@ -860,7 +812,6 @@ describe('Details', () => {
   })
 })
 
-/** A paste as the browser sends it, carrying `items` from the clipboard. */
 function paste(
   items: Array<{ kind: string; type: string; file?: File }>,
   on: EventTarget = window,
@@ -875,7 +826,6 @@ function paste(
 }
 const screenshot = () => new File(['png'], 'image.png', { type: 'image/png' })
 
-/** Waits until the page has read the folder's details, which say whether it takes uploads. */
 async function opened(folder: string) {
   await vi.waitFor(() =>
     expect(server.calls.some((call) => call.id === 'node_get' && call.input.node === folder)).toBe(
@@ -985,7 +935,6 @@ describe('Downloading a folder', () => {
       message: 'Downloading “Photos”',
       options: { id: 'download-1', description: '2 KB', duration: 5000 },
     })
-    // The bell's notification for this zip is read: this tab delivered it.
     await vi.waitFor(() =>
       expect(
         server.calls.filter((call) => call.id === 'notifications_read.notification_names'),
@@ -1173,7 +1122,6 @@ describe('Keyboard shortcuts', () => {
     const shortcut = shortcuts.find((candidate) => candidate.description === description)
     shortcut?.handler(new KeyboardEvent('keydown', { cancelable: true }))
   }
-  /** Letter keys go through Suite's own listener, not frappe-ui's registry. */
   function type(...letters: string[]) {
     for (const key of letters) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))
@@ -1181,7 +1129,6 @@ describe('Keyboard shortcuts', () => {
   }
 
   it('run the item the menus show for them', async () => {
-    // A folder of its own, so its rows are not ones an earlier test cached.
     for (const name of ['x', 'y', 'z']) {
       server.nodes.set(
         name,
@@ -1425,7 +1372,6 @@ describe('Search', () => {
     expect(router.currentRoute.value.query.q).toBe('report')
   })
 
-  /** Every URL the router goes to, or refuses as the one it is on, from now on. */
   function navigations(router: Router): string[] {
     const seen: string[] = []
     router.afterEach((to) => void seen.push(to.fullPath))
@@ -1467,7 +1413,6 @@ describe('Search', () => {
     expect(field(root).value).toBe('')
   })
 
-  /** Has the field fire `change` as it leaves the page, as browsers do for a field typed in. */
   function changesAsItLeaves(input: HTMLInputElement) {
     const removeChild = Node.prototype.removeChild
     const spy = vi.spyOn(Node.prototype, 'removeChild')
@@ -1502,7 +1447,6 @@ describe('Search', () => {
     await vi.advanceTimersByTimeAsync(300)
     expect(router.currentRoute.value.query.q).toBe('report')
 
-    // Pressing the place's link takes focus from the field, which fires its change
     field(root).dispatchEvent(new Event('change'))
     await router.push('/drive/recent')
     await vi.advanceTimersByTimeAsync(300)

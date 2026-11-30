@@ -1,24 +1,26 @@
 <template>
-  <AppSettingsHeader :title="__('Calendars')" />
-  <AppSettingsBody>
-    <div class="flex flex-col gap-10">
-      <SettingsSection :title="__('Your calendars')">
-        <template #actions>
-          <Button
-            icon-left="lucide-plus"
-            :label="__('New calendar')"
-            :size="isMobile ? 'md' : 'sm'"
-            @click="create"
-          />
-        </template>
-        <div v-if="calendars.data?.length" class="mt-2">
-          <div
-            v-for="calendar in calendars.data"
+  <SettingsPage :title="__('Calendars')">
+    <template #actions>
+      <Button
+        icon-left="lucide-plus"
+        :label="isMobile ? __('New') : __('New calendar')"
+        :variant="isMobile ? 'ghost' : 'subtle'"
+        :size="buttonSize"
+        @click="create"
+      />
+    </template>
+    <div class="flex flex-col gap-8">
+      <SettingsSection v-for="group in groups" :key="group.key" :title="group.title">
+        <div v-if="group.calendars.length" class="mt-2">
+          <SettingsListRow
+            v-for="calendar in group.calendars"
             :key="calendar.name"
-            class="flex min-h-9 items-center justify-between gap-3 py-1 max-sm:min-h-12 max-sm:py-2"
+            :title="calendar._name ?? ''"
+            :options="rowOptions(calendar)"
+            :openable="canEdit(calendar)"
+            @open="edit(calendar)"
           >
-            <div class="flex min-w-0 items-center gap-2 max-sm:gap-3">
-              <!-- Dimmed when its events aren't drawn, as the sidebar dims it -->
+            <span class="flex min-w-0 flex-1 items-center gap-2 py-2 max-sm:gap-3 max-sm:py-3">
               <span
                 class="size-2.5 shrink-0 rounded-full"
                 :class="!calendar.visible && 'opacity-30'"
@@ -30,48 +32,17 @@
               >
                 {{ calendar._name }}
               </span>
-              <!-- Beside the name, where every list in Settings keeps what it says of a row -->
               <Badge v-if="calendar.default" :label="__('Default')" size="sm" class="shrink-0" />
-              <Badge
-                v-if="isReadOnly(calendar)"
-                :label="__('Read-only')"
-                size="sm"
-                class="shrink-0"
-              />
-            </div>
-            <!-- Show or Hide on every row, read-only ones included: the sidebar does it on a
-                 tap of the row, and this page is the phone's other way in -->
-            <div class="flex shrink-0 items-center gap-2">
-              <Button
-                :label="calendar.visible ? __('Hide') : __('Show')"
-                :size="buttonSize"
-                @click="toggleVisible(calendar)"
-              />
-              <Button
-                v-if="canEdit(calendar)"
-                :label="__('Edit')"
-                :size="buttonSize"
-                @click="edit(calendar)"
-              />
-            </div>
-          </div>
+              <Badge v-if="!calendar.visible" :label="__('Hidden')" size="sm" class="shrink-0" />
+            </span>
+          </SettingsListRow>
         </div>
       </SettingsSection>
-      <div class="divide-y divide-outline-gray-1">
-        <SettingsDialogRow
-          :title="__('Invite addresses')"
-          section="calendar.calendars.invite-addresses"
-          :description="__('The addresses you organize and attend events as.')"
-          :action="__('Manage')"
-        >
-          <ParticipantIdentitySettings />
-        </SettingsDialogRow>
-      </div>
     </div>
 
     <CalendarModal v-model="showEdit" :calendar="selected" @delete="deleteSelected" />
     <DeleteCalendarModal v-model="showDelete" :calendar="selected" />
-  </AppSettingsBody>
+  </SettingsPage>
 </template>
 
 <script setup lang="ts">
@@ -80,25 +51,29 @@ import { computed } from 'vue'
 
 import CalendarModal from '@/apps/calendar/components/Modals/CalendarModal.vue'
 import DeleteCalendarModal from '@/apps/calendar/components/Modals/DeleteCalendarModal.vue'
-import ParticipantIdentitySettings from '@/apps/calendar/components/Settings/ParticipantIdentitySettings.vue'
 import { useCalendarActions } from '@/apps/calendar/composables/useCalendarActions'
 import { userStore } from '@/apps/calendar/stores/user'
-import { calendarColor, type CalendarRow } from '@/apps/calendar/utils/calendars'
+import { calendarColor, calendarsByOwner, type CalendarRow } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
-import AppSettingsBody from '@/components/settings/AppSettingsBody.vue'
-import AppSettingsHeader from '@/components/settings/AppSettingsHeader.vue'
 import { useScreenSize } from '@/composables/useScreenSize'
-import SettingsDialogRow from '@/platform/settings/SettingsDialogRow.vue'
+import SettingsListRow from '@/platform/settings/SettingsListRow.vue'
+import SettingsPage from '@/platform/settings/SettingsPage.vue'
 import SettingsSection from '@/platform/settings/SettingsSection.vue'
+import { translate as __ } from '@/platform/translation'
 
-const { calendars } = userStore()
+const store = userStore()
+const { calendars } = store
+const groups = computed(() => {
+  const { own, shared } = calendarsByOwner(calendars.data ?? [], store.accountId)
+  return [
+    { key: 'own', title: __('My calendars'), calendars: own },
+    ...(shared.length ? [{ key: 'shared', title: __('Shared calendars'), calendars: shared }] : []),
+  ]
+})
 const { isMobile } = useScreenSize()
 const buttonSize = computed(() => (isMobile.value ? 'md' : 'sm'))
-const { selected, showEdit, showDelete, create, edit, canEdit, toggleVisible, deleteSelected } =
+const { selected, showEdit, showDelete, create, edit, canEdit, menuOptions, deleteSelected } =
   useCalendarActions()
 
-// A calendar shared for reading only: nothing about it but whether it is drawn can be changed
-function isReadOnly(calendar: CalendarRow) {
-  return !canEdit(calendar)
-}
+const rowOptions = (calendar: CalendarRow) => menuOptions(calendar, { visibility: true })
 </script>

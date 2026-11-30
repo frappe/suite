@@ -40,8 +40,6 @@ from suite.drive.patches.build.mapping import (
 
 FLAG_NAMES = ("read", "comment", "share", "upload", "write", "deny")
 
-# §14.5, read as "the highest content flag wins", highest first. `share` is
-# not a content flag, so it is not in this ladder.
 CONTENT_LADDER = (("write", EDIT), ("upload", UPLOAD), ("comment", COMMENT), ("read", READ))
 
 
@@ -112,8 +110,6 @@ class TestRoleForFlags(unittest.TestCase):
 
     def test_share_with_read_is_read_and_not_manage(self):
         """A legacy sharer who cannot write must not become a manager."""
-        # This is the row a naive `share -> MANAGE` reading gets wrong, and
-        # it would hand out grant and purge rights on the migrated site.
         self.assertEqual(role_for_flags({"share": 1, "read": 1}), READ)
 
     def test_share_alone_grants_nothing(self):
@@ -141,9 +137,6 @@ class TestCollapse(unittest.TestCase):
 
     def test_a_grant_row_adds_no_flags_to_a_deny_keeper(self):
         """Same polarity only: a grant must not widen what a deny row denies."""
-        # A deny row that picked up `write` from a grant would still deny,
-        # but the report would name the wrong flags and a later rerun of the
-        # patch would read a row the site never had.
         grant = {"name": "a", "creation": "2020-01-01", "write": 1, "share": 1}
         deny = {"name": "b", "creation": "2021-01-01", "deny": 1, "read": 1}
         keeper = collapse([grant, deny])
@@ -178,9 +171,6 @@ class TestCollapse(unittest.TestCase):
 
     def test_read_share_unioned_with_write_maps_to_manage(self):
         """Collapse runs before mapping, and the composition is why."""
-        # Mapped first, the rows give READ and EDIT and the higher is EDIT.
-        # Collapsed first, the union holds `share` and `write`, which §14.5
-        # maps to MANAGE. The patch collapses first, so MANAGE is right.
         keeper = collapse(
             [
                 {"name": "a", "creation": "2020-01-01", "read": 1, "share": 1},
@@ -260,9 +250,6 @@ class TestPrincipalKind(unittest.TestCase):
 
     def test_a_group_sentinel_with_an_empty_name(self):
         """The prefix alone still classifies as a group here."""
-        # The engine's `_principal_kind` refuses this one. Build classifies
-        # it as a group, so the row reaches the writer and is refused there
-        # rather than being counted as unknown.
         self.assertEqual(principal_kind("$GROUP:"), "group")
 
     def test_an_unknown_sentinel(self):
@@ -372,8 +359,6 @@ class TestDocshareRole(unittest.TestCase):
 
     def test_a_stray_share_grants_nothing(self):
         """`share` is not in the §14.5 DocShare table, so it maps to nothing."""
-        # Sheets passes `share=0`, but a hand-edited row could set it. It
-        # must not become MANAGE the way a Drive Permission row would.
         self.assertIsNone(docshare_role({"share": 1}))
 
 

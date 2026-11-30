@@ -1,6 +1,5 @@
 import { reactive, ref } from 'vue'
 
-/** Runs `run`, handing a refusal to `refused` on its way out. */
 async function attempt(run: () => unknown, refused: (refusal: Error) => void) {
   try {
     return await run()
@@ -13,11 +12,6 @@ async function attempt(run: () => unknown, refused: (refusal: Error) => void) {
   }
 }
 
-/**
- * Stands in for `useMutation` in a form's test. As the real one, it keeps why the last run was
- * refused until the next run or a reset, and hands the refusal to `toast` unless the form asked
- * for silence.
- */
 export function fakeMutation(
   run: (input: unknown) => unknown,
   toast: (message: string) => void,

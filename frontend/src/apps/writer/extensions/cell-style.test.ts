@@ -19,7 +19,6 @@ function cellsOf(json: JSONContent) {
   return json.content?.[0].content?.[0].content ?? []
 }
 
-// The background name and style the editor reads from a pasted cell with this style
 function pasted(style: string) {
   const [read] = cellsOf(generateJSON(table(cell(style)), writerSchema()))
   return { backgroundColor: read.attrs?.backgroundColor, style: read.attrs?.style }
@@ -132,7 +131,6 @@ describe('cell style drawn', () => {
   })
 })
 
-// frappe-ui names no pasted gray, so its parse can't vouch for that anchor
 const PASTED_ANCHORS = [...HIGHLIGHT_ANCHORS].filter(([name]) => name !== 'gray')
 
 describe('highlight anchors', () => {

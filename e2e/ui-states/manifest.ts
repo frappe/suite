@@ -3,7 +3,6 @@ import { dirname, resolve } from "node:path";
 import type { AnyStateMachine } from "xstate";
 import type { StateMeta } from "./flow";
 
-/** What the canvas needs about one flow: its states, how they connect, and a screenshot per state. */
 export interface FlowManifest {
 	id: string;
 	title: string;
@@ -17,13 +16,9 @@ interface StateRecord {
 	id: string;
 	description: string;
 	transient: boolean;
-	/** Old ids of a renamed state; left out when it has none. */
 	formerly?: string[];
-	/** Path relative to the out dir, or null when the state was never captured. */
 	screenshot: string | null;
-	/** The state the shortest path reached this one from, null for the initial state. */
 	parent: string | null;
-	/** The event on that shortest path. */
 	via: string | null;
 }
 

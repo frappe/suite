@@ -94,8 +94,6 @@ class TestCalendarMailInvites(StalwartIntegrationTestCase):
             self.assertEqual(detail["title"], title)
             self.assertEqual(detail["uid"], uid)
 
-            # Idempotent by UID: adding again returns the same event (poll - the uid lookup
-            # runs on the server's async search index).
             def add_again_is_same():
                 return add_invite_to_calendar(self.account, blob_id)["id"] == event_id or None
 
@@ -107,14 +105,12 @@ class TestCalendarMailInvites(StalwartIntegrationTestCase):
                 message="Invite details never flipped to exists=True.",
             )
 
-            # RSVP straight from the invite.
             rsvp_to_invite(self.account, blob_id, "accepted")
             detail = get_events_by_ids(self.account, [event_id])[0]
             me = next(p for p in detail["participants"] if p["email"] == self.member.email)
             self.assertEqual(me["participation_status"], "ACCEPTED")
 
     def test_non_calendar_blob(self):
-        # A plain attachment holds no VEVENT - the preview endpoint answers None.
         content = b"just text"
         file = frappe.get_doc(
             {"doctype": "File", "file_name": "note.txt", "content": content, "is_private": 1}

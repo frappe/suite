@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// The server, held until a test lets it answer.
 const pending: { resolve: (value: unknown) => void; reject: (error: unknown) => void }[] = []
 const calls: string[] = []
 vi.mock('@/api', () => ({

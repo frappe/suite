@@ -38,7 +38,6 @@
         :label="__('Cancel all')"
         @click="queue.cancelAll()"
       />
-      <!-- Offered once uploads are over: closing hides the list and clears the finished rows. -->
       <Button
         v-if="!busy"
         variant="ghost"
@@ -46,7 +45,6 @@
         :aria-label="__('Close uploads')"
         @click="queue.closeTracker()"
       />
-      <!-- One file has its bar on its row, so the header leaves it out. -->
       <Progress
         v-if="active && !single"
         :value="overallPercent"
@@ -68,9 +66,6 @@
       }"
     />
     <ul class="min-h-0 flex-1 divide-y divide-outline-gray-1 overflow-y-auto">
-      <!-- On a 4 px grid: rows inset to the header's edges, so dividers line up with the header's bar.
-           A row is 64 px with its divider, so the divided rows give up 1 px of top padding.
-           The height holds room for the bar, so a row keeps its size as the bar comes and goes. -->
       <li
         v-for="entry in entries"
         :key="entry.id"
@@ -78,7 +73,6 @@
         :data-state="entry.state"
         class="mx-4 flex min-h-16 gap-3 pb-2 pt-[7px] first:pt-2"
       >
-        <!-- The icon sits on the name's line, and a finished upload gets a filled check. -->
         <span class="flex h-5 shrink-0 items-center" aria-hidden="true">
           <span
             v-if="entry.state === 'done'"
@@ -89,7 +83,6 @@
           </span>
           <span v-else :class="iconClass(entry)" class="size-4" />
         </span>
-        <!-- Everything beside the icon, so the bar starts where the name and status start. -->
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-3">
             <div class="min-w-0 flex-1">
@@ -141,7 +134,6 @@
               @click="queue.dismiss(entry.id)"
             />
           </div>
-          <!-- The bar runs from the name's left edge to the row's right edge, centred in a 4 px slot under the status. -->
           <div v-if="showsProgress(entry)" class="mt-2 flex h-1 items-center">
             <Progress :value="percent(entry)" size="sm" />
           </div>
@@ -174,25 +166,20 @@ import {
   type UploadQueue,
 } from './queue'
 
-/** The upload list (spec §6.3). Opening it counts as seeing its failures. */
 const props = defineProps<{ queue?: UploadQueue }>()
 const queue = props.queue ?? uploadQueue()
 const entries = computed(() => queue.entries.value)
 const count = (state: UploadEntry['state']) =>
   entries.value.filter((entry) => entry.state === state).length
 const stopped = computed(() => count('interrupted'))
-/** Uploads still to send, held ones too. */
 const active = computed(() => entries.value.filter(isActive).length)
-/** Anything still uploading, or a folder still being read or created. */
 const busy = computed(() => active.value > 0 || !!queue.state.preparing || !!queue.state.reading)
 const retryable = computed(() => entries.value.filter(isInRetryAll).length)
-/** One file: its row shows the bytes and the bar, so the header does not repeat them. */
 const single = computed(() => entries.value.length === 1)
 const heading = computed(summaryHeading)
 const subline = computed(summaryLine)
 const overallPercent = computed(() => Math.round((queue.indicator.value?.fraction ?? 0) * 100))
 
-/** The header's heading, which sums up the run. First match wins. */
 function summaryHeading(): string {
   if (queue.state.reading) return __('Reading folder…')
   if (queue.state.preparing) return __('Creating folders…')
@@ -225,14 +212,12 @@ function summaryLine(): string | null {
   return timeLeft.value ? `${sent} · ${timeLeft.value}` : sent
 }
 
-// Time left, sampled once a second while files upload.
 const timeLeft = ref<string | null>(null)
 const estimate = new TimeLeft()
 let ticker: ReturnType<typeof setInterval> | undefined
 
 function tick() {
   const indicator = queue.indicator.value
-  // Paused or reconnecting: no estimate, and the next one starts afresh.
   if (!indicator?.bytes || indicator.tone !== 'running') {
     estimate.reset()
     timeLeft.value = null
@@ -282,10 +267,6 @@ function showsProgress(entry: UploadEntry) {
   )
 }
 
-/**
- * A finished upload needs nothing more, and closing the panel clears it, so
- * only failed, cancelled and stopped rows keep their Remove.
- */
 function dismissible(entry: UploadEntry) {
   return ['failed', 'cancelled', 'interrupted'].includes(entry.state)
 }
@@ -312,7 +293,6 @@ function status(entry: UploadEntry): string {
     case 'failed':
       return entry.error ?? __('The upload failed.')
     case 'interrupted':
-      // Why Resume did not start it, such as a picker the browser refused to open.
       if (entry.error) return entry.error
       return __('Stopped at {0} of {1}', [formatBytes(entry.sent), formatBytes(entry.size)])
     case 'skipped':

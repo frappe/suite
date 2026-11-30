@@ -4,13 +4,6 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 const key = new PluginKey<boolean>('blurredSelection')
 
-/**
- * Draws the selection while the editor is blurred, so it stays visible behind menus and dialogs.
- * Forked from `Selection` in `@tiptap/extensions`: that one drops the decoration in the focus
- * transaction, and the redraw writes the old selection into the DOM before a click places the
- * caret, so the click is lost. Here a click that focuses the editor keeps the decoration until the
- * click's own selection arrives.
- */
 export const BlurredSelection = Extension.create({
   name: 'blurredSelection',
 

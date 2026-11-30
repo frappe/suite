@@ -1,5 +1,3 @@
-// Vitest can warn and silently omit sources when an uncovered-file transform
-// fails. Keep CI's denominator tied to production sources, not to that report.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,7 +24,6 @@ const eligible = ['src', 'recorder']
       !/(^|\/)test-utils\.(js|ts)$/.test(file) &&
       !file.includes('/__fixtures__/') &&
       !file.startsWith('src/test/') &&
-      // The recorder adapter and the IronCalc compatibility corpus are test-only.
       file !== 'recorder/frappeUi.ts' &&
       !file.startsWith('src/apps/sheets/core/ironcalc-gate/'),
   )

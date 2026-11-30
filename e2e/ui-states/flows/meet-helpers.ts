@@ -4,25 +4,10 @@ import { DEMO_URL, demoUser, identityOf, type DemoPerson, type Identity } from "
 import { openBrowserScene, perScene, VIEWPORT, type BaseScene } from "../scene";
 import { loginViaApi, type Credentials } from "../../shared/auth";
 
-/**
- * Meet needs a media server (SFU) and a site secret to sign its tokens. The
- * demo site has neither, and its configuration must stay as it is, so the
- * meet flow brings its own:
- *
- * - An SFU started outside the bench from `suite/meet/sfu-server`, with
- *   `JWT_SECRET` set to `SFU_SECRET` below, listening on `SFU_URL`.
- * - Page routes that pass every Meet request to the site and replace only an
- *   answer that failed with "SFU secret not configured" by the details the
- *   site would have sent, signed with that same secret.
- *
- * A path that wants the site's own failure turns the replacement off with
- * `useSiteSfuConfig`.
- */
 export const SFU_URL = process.env.UI_STATES_SFU_URL ?? "http://127.0.0.1:3021";
 const SFU_SECRET = process.env.UI_STATES_SFU_SECRET ?? "ui-states-meet-sfu";
 const SITE = new URL(DEMO_URL).hostname;
 
-/** Fake camera, microphone and screen, so calls have media without devices. */
 const MEDIA_ARGS = [
 	`--unsafely-treat-insecure-origin-as-secure=${DEMO_URL}`,
 	"--use-fake-device-for-media-stream",
@@ -32,11 +17,6 @@ const MEDIA_ARGS = [
 
 export type MediaAnswer = "allow" | "deny";
 
-/**
- * The fake prompt answers getUserMedia but leaves the Permissions API at
- * "prompt", which a person who allowed the camera never sees. Granting both
- * makes the device pickers match what that person sees.
- */
 function allowMedia(context: BrowserContext): Promise<void> {
 	return context.grantPermissions(["camera", "microphone"]);
 }
@@ -72,7 +52,6 @@ function meetingIdOf(url: string, body: string | null): string {
 	return input.meeting_id;
 }
 
-/** What `_build_sfu_connection_details` answers for a signed-in person. */
 function memberDetails(person: Identity, meetingId: string, isHost: boolean, scope: "full" | "presence-preview") {
 	const now = Math.floor(Date.now() / 1000);
 	const claims = {
@@ -108,7 +87,6 @@ function memberDetails(person: Identity, meetingId: string, isHost: boolean, sco
 	};
 }
 
-/** What `_build_guest_connection_details` answers for an admitted guest. */
 function guestDetails(body: string | null) {
 	// SAFETY: the guest endpoints post the meeting, the guest id and its session token.
 	const input = JSON.parse(body ?? "{}") as { meeting_id: string; guest_id: string; guest_session_token?: string };
@@ -146,11 +124,6 @@ function guestDetails(body: string | null) {
 
 const SECRET_MISSING = "SFU secret not configured";
 
-/**
- * Passes a request on to the site. The bench restarts while other flows run,
- * and the harness only retries a path when the page itself sees the restart,
- * so a refused connection here is retried for a while.
- */
 async function fetchFromSite(route: Route, options?: Parameters<Route["fetch"]>[0]) {
 	for (let attempt = 1; ; attempt++) {
 		try {
@@ -162,10 +135,6 @@ async function fetchFromSite(route: Route, options?: Parameters<Route["fetch"]>[
 	}
 }
 
-/**
- * Lets `person` reach the SFU on a site without `sfu_secret`. `isHost` is
- * what the site would put in the token: Maya owns every meeting the flow makes.
- */
 async function shapeMemberRequests(context: BrowserContext, scene: BaseScene, person: Identity, isHost: boolean) {
 	await context.route(/\/api\/suite\/meet\/rooms\/(joins|connections|presence-tokens|tokens)(\?|$)/, async (route) => {
 		const response = await fetchFromSite(route);
@@ -189,10 +158,6 @@ async function shapeMemberRequests(context: BrowserContext, scene: BaseScene, pe
 	});
 }
 
-/**
- * The same for a signed-out guest. Each guest also gets an address of its own,
- * since the site allows ten fresh guest joins per address an hour.
- */
 async function shapeGuestRequests(context: BrowserContext) {
 	const address = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250) + 1}`;
 	await context.route(/\/api\/suite\/meet\/rooms\/(guest-joins|guest-connections|guest-tokens)(\?|$)/, async (route) => {
@@ -208,7 +173,6 @@ async function shapeGuestRequests(context: BrowserContext) {
 	});
 }
 
-/** From now on, this scene's Meet requests get the site's own answers, failures included. */
 export function useSiteSfuConfig(scene: BaseScene): void {
 	shapingOff.set(scene, true);
 }
@@ -226,12 +190,7 @@ function launchMeetBrowser(browser: Browser, answer: MediaAnswer): Promise<Brows
 	return browser.browserType().launch({ args: [...MEDIA_ARGS, ui] });
 }
 
-/**
- * Maya on the demo site, in a browser of the path's own with a fake camera,
- * microphone and screen. Pages opened with `pageAs` share that browser.
- */
 export async function openMeetScene(browser: Browser): Promise<BaseScene> {
-	// A path here joins calls with two or three browsers; the capture's default budget is for Drive flows.
 	test.setTimeout(60 * 60_000);
 	if (!(await sfuIsUp())) {
 		throw new Error(
@@ -256,7 +215,6 @@ export async function openMeetScene(browser: Browser): Promise<BaseScene> {
 	});
 }
 
-/** A second person on the demo site, in the scene's browser, closed with the scene. */
 export async function pageAsPerson(scene: BaseScene, who: DemoPerson): Promise<Page> {
 	const page = await scene.pageAs(demoUser(who));
 	await allowMedia(page.context());
@@ -264,7 +222,6 @@ export async function pageAsPerson(scene: BaseScene, who: DemoPerson): Promise<P
 	return page;
 }
 
-/** Another tab of Maya's, in a second browser context: a second device as far as Meet knows. */
 export async function hostElsewhere(scene: BaseScene): Promise<Page> {
 	const page = await scene.pageAs(demoUser("maya"));
 	await allowMedia(page.context());
@@ -272,7 +229,6 @@ export async function hostElsewhere(scene: BaseScene): Promise<Page> {
 	return page;
 }
 
-/** A signed-out visitor in the scene's browser. */
 export async function guestPage(scene: BaseScene): Promise<Page> {
 	const context = await meetBrowser.get(scene).newContext({ baseURL: DEMO_URL, viewport: VIEWPORT, colorScheme: "light" });
 	scene.defer(() => context.close());
@@ -281,7 +237,6 @@ export async function guestPage(scene: BaseScene): Promise<Page> {
 	return context.newPage();
 }
 
-/** Maya in a browser whose camera and microphone prompt is always answered Block. */
 export async function hostWithMediaBlocked(scene: BaseScene): Promise<Page> {
 	const blocked = await launchMeetBrowser(meetBrowser.get(scene), "deny");
 	scene.defer(() => blocked.close());
@@ -291,13 +246,11 @@ export async function hostWithMediaBlocked(scene: BaseScene): Promise<Page> {
 	return context.newPage();
 }
 
-/** Administrator, who alone may open the audio test, and who has no Calendar account. */
 export function adminPage(scene: BaseScene): Promise<Page> {
 	const admin: Credentials = { email: "Administrator", password: process.env.E2E_ADMIN_PASSWORD ?? "admin" };
 	return scene.pageAs(admin);
 }
 
-/** Creates a meeting owned by Maya and removes it when the scene closes. */
 export async function createMeeting(scene: BaseScene, type: "open" | "restricted" = "open"): Promise<string> {
 	const response = await scene.api.post("/api/suite/meet/rooms", { data: { type } });
 	if (!response.ok()) throw new Error(`Creating a meeting failed with ${response.status()}`);
@@ -307,7 +260,6 @@ export async function createMeeting(scene: BaseScene, type: "open" | "restricted
 	return data.code;
 }
 
-/** Removes a meeting the path made through the UI. One already gone is fine. */
 export function removeMeetingLater(scene: BaseScene, meetingId: string): void {
 	scene.defer(async () => {
 		const response = await scene.api.delete(`/api/v2/document/Meet Room/${meetingId}`);
@@ -321,7 +273,6 @@ export function meetingIdFromUrl(page: Page): string {
 	return id;
 }
 
-/** Joins from the preview and waits until the call's controls are up. */
 export async function joinFromPreview(page: Page): Promise<void> {
 	await page.getByRole("button", { name: "Join meeting" }).click();
 	await expect(page.getByRole("button", { name: "End call" })).toBeVisible({ timeout: 30_000 });

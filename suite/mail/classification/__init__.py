@@ -50,28 +50,19 @@ __all__ = [
     "take_echoes",
 ]
 
-# What the layers read of an Email beyond what a message is fetched with anyway.
 EMAIL_PROPERTIES = ["headers"]
 
 LAYERS: tuple[Callable[[dict], Category | None], ...] = (classify_by_headers,)
 
-# Mail the user wrote has no category, and mail thrown out or held as spam is not worth giving
-# one: moved back to the inbox it is fetched afresh, and classified then.
 UNCLASSIFIED_ROLES = frozenset({"sent", "drafts", "junk", "trash"})
 
-# How long a category written to the server is waited for to come back as a change. One that
-# outlasts this is treated like any other update, at the cost of fetching the message again.
 ECHO_TTL = 60 * 60
 
 
-# What the background pass reads of the mail a list found without a category: no body.
 OWED_PROPERTIES = ["id", "keywords", "mailboxIds", "from", *EMAIL_PROPERTIES]
 
-# How long mail a list found without a category waits for the pass that gives it one.
 OWED_TTL = 60 * 60
 
-# The method errors that say the server could not make a change just now, where every other says
-# it will not (RFC 8620 §3.6.2). Only the first kind is worth asking again.
 PASSING_ERRORS = frozenset({"serverFail", "serverUnavailable", "serverPartialFail"})
 
 
@@ -162,7 +153,6 @@ def classify_emails(
         if not categories:
             return set()
 
-        # Before the write, not after: its echo can reach a worker before this request resumes.
         _expect_echoes(account, list(categories))
 
         owed: set[str] = set()
@@ -175,8 +165,6 @@ def classify_emails(
         except ReadOnlyAccountError:
             return set()
         except Exception as error:
-            # A write goes out in chunks, and the ones before the chunk that failed stay written:
-            # chunked_set hands their outcome over with the error.
             applied: SetResult = getattr(error, "applied", None) or SetResult()
             written = applied.updated
             if not _is_refusal(error):

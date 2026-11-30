@@ -25,11 +25,8 @@ from frappe.utils import create_batch
 
 from suite.mail.store import Entity, get_data_store
 
-# The fewest messages a conversation is brought up to date for over as many changes as the server
-# tells at once; a shorter one is read again whole past `SHORT_CATCH_UP`.
 LONG = 100
 SHORT_CATCH_UP = 50
-# Days a kept conversation stays unread before it is let go.
 KEPT_FOR_DAYS = 30
 
 
@@ -39,7 +36,6 @@ class Kept(TypedDict):
 
     state: str
     emails: list[dict]
-    # The day it was last read, as an ISO date.
     read_on: NotRequired[str]
 
 

@@ -27,11 +27,9 @@ from suite.mail.classification.category import Category
 
 BLOCK_NAME = "Category"
 
-# The separators `_Headers.sender` drops from a sender's name, as a bracket expression.
 _SEPARATORS = "[-_.]*"
 _SPACE = "[[:space:]]*"
 
-# What a constant may hold to mean itself: in a pattern, and in a quoted string.
 _LITERAL = re.compile(r"[a-z0-9/-]+")
 _QUOTABLE = re.compile(r"[a-z0-9/.*-]+")
 
@@ -91,7 +89,6 @@ def _all(*tests: str) -> str:
     return "allof (" + ", ".join(tests) + ")"
 
 
-# Each rule of the header layer, as the Sieve test that matches the same mail.
 _TESTS: dict[Callable, str] = {
     headers._reports_on_sent_mail: _all(
         _value_is("content-type", "multipart/report"),

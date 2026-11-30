@@ -16,6 +16,7 @@ from suite.drive._core.errors import (
     rollback_savepoint,
 )
 from suite.drive._core.roots import validate_root_pair
+from suite.utils.db import affected_rows
 
 ADMIT_SQL = """
 UPDATE `tabDrive Root`
@@ -31,8 +32,6 @@ WHERE name = %(root)s
 """
 
 
-# A Single stores its values as text. Validate raw quota values because Frappe
-# casts malformed Int values to zero when loading a document.
 _INTEGER_TEXT = re.compile(r"[+-]?[0-9]+\Z")
 
 
@@ -57,7 +56,6 @@ def effective_quota(root: Mapping) -> int:
     from suite.suite_core.utils import is_suite_cloud_configured
 
     if is_suite_cloud_configured():
-        # Configured sites use combined policy; legacy root/default caps do not stack.
         return 0
     kind = root.get("kind")
     if kind not in ("Personal", "Shared"):
@@ -120,7 +118,7 @@ def admit(root: str, delta: int, *, source_root: str | None = None, site_limit_o
         limit = effective_quota(root_row)
 
     frappe.db.sql(ADMIT_SQL, {"root": root, "delta": delta, "effective_quota": limit})
-    if not frappe.db.sql("SELECT ROW_COUNT()")[0][0]:
+    if not affected_rows():
         raise DriveOverQuota(_("This write exceeds the Drive root quota"))
 
 
@@ -130,8 +128,6 @@ def _check_combined(
     from suite.suite_core.storage import StorageUnmeasured, check_addition, state
 
     _, policy, measurements = state(lock=lock)
-    # Current reads under a site lock prevent separate roots spending the same
-    # headroom. Existing Drive savepoints propagate deadlock errors for retry.
     rows = frappe.db.sql(
         "SELECT name, user, kind, used_bytes FROM `tabDrive Root` ORDER BY name"
         + (" FOR UPDATE" if lock else ""),
@@ -251,7 +247,6 @@ def bind_legacy_storage_reservation(root: str, key: str, reserved_bytes: int) ->
         validate_root_pair(root, for_update=True)
         current = _reservation(key, for_update=True)
         if current and current.root:
-            # Another worker bound it first; never move a charged reservation.
             return _reservation_shape(current)
         admit(root, reserved_bytes)
         if not current:
@@ -292,7 +287,6 @@ def release_storage_reservation(root: str | None, key: str) -> None:
         if not bound:
             return
         if root is None and not bound.root:
-            # An unbound legacy row was never charged to a root counter.
             current = _reservation(key, for_update=True)
             if current and not current.root:
                 frappe.db.delete("Drive Storage Reservation", key)

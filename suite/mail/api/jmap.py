@@ -39,7 +39,6 @@ def push_notification() -> dict:
         user = unquote(user)
         ctx["user"] = user
 
-        # A push names its user and accounts: act only for an enabled user, on accounts they hold.
         if not frappe.db.get_value("User", user, "enabled"):
             logger.warning("unknown-user")
             return {"status": "error", "message": _("Unknown user.")}
@@ -68,7 +67,6 @@ def push_notification() -> dict:
         else:
             logger.debug("using-plain-json-payload")
 
-        # Anything but the three push objects is refused here, as RFC 8620 §7 has it: discarded.
         pushed = read_jmap_push(frappe.request.get_data(), encrypted=bool(keys))
         ctx["type"] = pushed.TAG
         logger.debug("push-type-received")

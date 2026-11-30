@@ -41,7 +41,6 @@ class PageSizes(FixtureCase):
 class Ownership(FixtureCase):
     def test_a_list_read_by_someone_who_does_not_own_the_account_reads_no_mail(self):
         def owner_only(account, allow_system_manager=True, raise_exception=False, **_):
-            # A System Manager passes when System Managers are allowed, and is refused otherwise.
             if not allow_system_manager:
                 frappe.throw("not theirs", frappe.PermissionError)
             return "admin@example.test"
@@ -57,7 +56,6 @@ class SearchTotals(FixtureCase):
         thread_get = self.server.server.handlers["Thread/get"]
 
         def delete_one(arguments, server):
-            # Deleted on another device between the query and the read of its conversation.
             self.server.emails.pop("c05", None)
             return thread_get(arguments, server)
 
@@ -68,7 +66,6 @@ class SearchTotals(FixtureCase):
         self.assertEqual(page["total"], 5)
 
 
-# A message with an inline image and a plain attachment, as Stalwart sends it.
 EMAIL = {
     "id": "m1",
     "blobId": "b",
@@ -213,8 +210,6 @@ class MergedListOutage(UnitTestCase):
 
 class MisdatedRows(FixtureCase):
     def test_a_list_read_counts_the_rows_dated_apart_from_where_they_sort(self):
-        # Newer mail marked junk in the Inbox places its conversation by itself, but the row is dated
-        # by its newest mail the folder shows.
         self.server.add(
             FakeEmail(
                 id="c00-junk",

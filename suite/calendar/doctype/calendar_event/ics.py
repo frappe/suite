@@ -60,9 +60,6 @@ def build_event_ics(
             _stamp_outgoing(component, method)
             cal.add_component(component)
 
-    # RFC 5545 requires a VTIMEZONE for every TZID referenced; without it a receiving client
-    # can't resolve the zone and reads the wall clock in its own (e.g. a 10:00 IST meeting
-    # lands at 10:00 EST in Outlook).
     cal.add_missing_timezones()
 
     return cal.to_ical().decode("utf-8")
@@ -91,13 +88,8 @@ def _stamp_outgoing(component, method: str) -> None:
 def _instance_component(event: dict, recurrence_id: str, method: str):
     """Builds a single-occurrence VEVENT carrying RECURRENCE-ID (no RRULE/overrides)."""
 
-    # Deep-copied: the override below writes into nested maps (a participant's status), and
-    # the event dict belongs to the caller.
     base = deepcopy({k: v for k, v in event.items() if k not in ("recurrenceRule", "recurrenceOverrides")})
-    # RFC 5545: an instance component's DTSTART is that occurrence's start, not the series'.
     base["start"] = recurrence_id
-    # What the occurrence says about itself beats what the series says: a REPLY about one date
-    # carries the status stored on that date, not the one the series still holds.
     _apply_override(base, (event.get("recurrenceOverrides") or {}).get(recurrence_id) or {})
     component = jscalendar_to_vevent(base)
 

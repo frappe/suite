@@ -53,7 +53,6 @@ class Copy(TypedDict):
     junk: Flag
     flagged: Flag
     draft: Flag
-    # From a sender nobody has allowed or denied yet: the mail waits in the Inbox, marked new.
     unscreened: NotRequired[Flag]
 
 
@@ -66,18 +65,12 @@ class Reaction(TypedDict):
 class Message(Copy):
     message_id: str | None
     in_reply_to: str | None
-    # The folders it is pinned in, by id (see suite.mail.pins).
     pinned_in: NotRequired[list[str]]
-    # What this mail reacts with, when it is a reaction left standing as a message because its target
-    # isn't here. A reaction whose target is here shows under the target's `reactions` instead.
     reacts_with: list[str]
     reactions: NotRequired[list[Reaction]]
     subject: str | None
-    # 0 for a skeleton: read without content, as a list reads every message but the ones it shows
-    # (see suite.mail.conversations), so none of the fields below it are there.
     has_body: Flag
     mailing_list: NotRequired[Flag]
-    # Why this message can't be reacted to, in words for the reader.
     cannot_react: NotRequired[str | None]
     html_body: NotRequired[str | None]
     text_body: NotRequired[str | None]
@@ -103,7 +96,6 @@ class MessageContent(TypedDict):
     subject: str | None
     received_at: str
     has_body: Flag
-    # Its HTML was cut at an element's end to keep the answer small; `full` reads the rest.
     clipped: Flag
     reacts_with: list[str]
     mailing_list: Flag
@@ -171,31 +163,21 @@ class BeforeDraft(TypedDict):
 
 
 class Thread(Copy, AccountTag):
-    # The message the folder's query listed the row by.
     match_id: NotRequired[str]
-    # Listed here only by a reaction, so kept on the page for paging and left out of what is shown.
     reaction_only: NotRequired[Flag]
-    # The senders of this thread's unscreened mail, in the order they first wrote.
     unscreened_senders: NotRequired[list[str]]
-    # Held at the top of the folder it is listed from, which takes pins (see suite.mail.pins).
     pinned: NotRequired[Flag]
-    # Back from waiting, and held near the top of the Inbox until removed (see suite.mail.reminders).
     returned: NotRequired[Flag]
-    # Of the returned: your own mail nobody answered, back to chase.
     no_reply: NotRequired[Flag]
-    # On the Snoozed list: when it comes back, a UTC `...Z` time.
     snoozed_until: NotRequired[str | None]
-    # Of the returned, while its snooze is kept: when it was snoozed and came back, UTC `...Z` times.
     snoozed_at: NotRequired[str | None]
     returned_at: NotRequired[str | None]
-    # On the Sent list: when you are reminded if nobody answers, a UTC `...Z` time.
     remind_at: NotRequired[str | None]
     subject: str | None
     preview: str
     recipients: list[Recipient]
     attachments: list[Attachment]
     user_image: NotRequired[str | None]
-    # What the row says of its messages (see suite.mail.row_summary).
     participants: list[Participant]
     participant_count: int
     message_count: int
@@ -208,9 +190,7 @@ class Thread(Copy, AccountTag):
     can_archive: Flag
     can_unarchive: Flag
     draft_ids: list[str]
-    # Of a row led by a draft: what it says once the draft is discarded, from the message before.
     before_draft: NotRequired[BeforeDraft | None]
-    # In Drafts, the row's newest draft in full: it opens its composer from the list.
     draft_message: NotRequired[Message | None]
 
 
@@ -218,9 +198,7 @@ class ThreadPage(TypedDict):
     rows: list[Thread]
     mailbox: str
     has_more: bool
-    # Where the next page starts (see get_threads), while there is one.
     next_cursor: str | None
-    # The account's mail as this page saw it; a list read again only when it has moved on.
     query_state: str | None
 
 
@@ -228,7 +206,6 @@ class UnifiedThreadPage(TypedDict):
     rows: list[Thread]
     has_more: bool
     next_cursor: str | None
-    # The accounts the server could not answer for: their mail is missing from the page.
     unavailable_accounts: NotRequired[list[str]]
 
 
@@ -241,15 +218,11 @@ class TabMail(TypedDict):
 class TabCount(TypedDict):
     category: Literal["primary", "updates", "forums", "promotions", "social"]
     unread_threads: int
-    # The tab's newest conversations, newest first: a phone's card names who they are from, and a
-    # desktop orders its tabs by them. None for Primary.
     newest: list[TabMail]
 
 
 class SearchRow(Thread):
-    # The conversation's newest message that matched, which the row describes and opens on.
     match_id: str
-    # Its copies: what the row's actions reach (decision D4).
     match_copies: list[Copy]
 
 
@@ -342,7 +315,6 @@ class SubmissionDetail(Submission):
     priority: int
     next_retry: str | None
     dsn_count: int
-    # The thread of the newest delivery report mailed back, for the page to open it.
     dsn_thread_id: str | None
     mdn_count: int
 

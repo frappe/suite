@@ -12,8 +12,6 @@ import {
 
 const { alerts } = defineProps<{ alerts: any[] }>()
 
-// Adding a reminder is the user saying they want to be told: the one moment
-// to ask the browser for system notifications, while the click still counts.
 watch(
   () => alerts.length,
   (count, previous) => count > previous && requestAlertPermission(),

@@ -2,7 +2,6 @@ import { api, type OutputOf } from '@/api'
 import type { Attachment, Mail, Thread } from '@/apps/mail/types'
 
 type WireThread = OutputOf<typeof api.mail.threads.list>['rows'][number]
-// A message as a list sends it: a Drafts row's newest draft, in full (see serialize_mail).
 type WireMessage = NonNullable<WireThread['draft_message']>
 type SearchRow = OutputOf<typeof api.mail.messages.search>['rows'][number]
 function attachmentRow(value: NonNullable<WireMessage['attachments']>[number]): Attachment {
@@ -10,9 +9,7 @@ function attachmentRow(value: NonNullable<WireMessage['attachments']>[number]): 
     ...value,
     filename: value.filename ?? '',
     disposition: value.disposition ?? '',
-    // A part with no content id has none (see format_part).
     cid: value.cid ?? '',
-    // A received attachment is named by its blob; `url` is only its download link.
     file_url: null,
   }
 }

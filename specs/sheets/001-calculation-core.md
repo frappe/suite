@@ -79,6 +79,12 @@ IronCalc decides what typed text means. `1,000` is the number 1000, `$1,000` is 
 - **Pinned engine.** An upgrade of `@ironcalc/wasm` must pass `fe/engine/difftest/ironcalc.test.ts` with agreement not below the 0.8.4 baseline.
 - **No engine imports outside `fe/core/`.** Features and the grid reach the engine only through `client` and `cell-provider`.
 
+### Deleting rows and columns
+
+When a deleted row or column contains one endpoint of a formula range, the range shrinks to its surviving cells. Deleting row 1 from `=SUM(A1:A10)` yields `=SUM(A1:A9)`. A range wholly inside the deletion becomes `#REF!`.
+
+IronCalc 0.9.0 can emit `#REF!` for an endpoint inside the deleted span even when the range has surviving cells. Sheets moves that endpoint to the nearest surviving row or column before delegating the shift to IronCalc. The compatibility code can be retired after the engine handles the same deletion cases.
+
 ## Acceptance
 
 Each row is a test before it is called done.

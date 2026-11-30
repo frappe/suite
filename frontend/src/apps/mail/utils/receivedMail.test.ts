@@ -29,7 +29,6 @@ it('stops offering Archive once the received mail is archived, whatever your rep
   expect(archivable([{ mailboxes: in_('inbox') }, reply], boxes)).toBe(true)
   expect(archivable([{ mailboxes: in_('archive', 'projects') }, reply], boxes)).toBe(false)
   expect(archivable([reply], boxes)).toBe(false)
-  // A reply an earlier move filed in the Inbox: Archive still has it to clear.
   expect(archivable([{ mailboxes: in_('sent', 'inbox') }], boxes)).toBe(true)
 })
 
@@ -40,12 +39,9 @@ it('offers Unarchive exactly where Archive has nothing left to do', () => {
   expect(unarchivable([{ mailboxes: in_('inbox') }, reply], boxes)).toBe(false)
   expect(unarchivable([{ mailboxes: in_('projects') }, reply], boxes)).toBe(false)
   expect(unarchivable([reply], boxes)).toBe(false)
-  // Your own mail that an earlier Archive filed away, with nothing received beside it.
   expect(unarchivable([{ mailboxes: in_('sent', 'archive') }], boxes)).toBe(true)
 })
 
-// Where the mail is filed the server works out (see described_folders in row_summary.py): the
-// received mail's folders, or your own outreach's where nothing was received.
 const row = (holds_received: 0 | 1, ...folders: string[]) => ({
   holds_received,
   filed_in: in_(...folders),
@@ -59,7 +55,6 @@ it("names where a conversation's received mail is filed, apart from the usual pl
     'archive',
   ])
   expect(receivedFolders(row(1, 'inbox'), boxes, 'sent')).toEqual([])
-  // Nor the list being shown.
   expect(ids(receivedFolders(row(1, 'projects', 'archive'), boxes, 'archive'))).toEqual([
     'projects',
   ])

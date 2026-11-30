@@ -1,6 +1,4 @@
 <template>
-  <!-- A category with zero records renders nothing: an empty table with a
-	     "Required" badge would read as missing setup data. -->
   <div v-if="records.length" class="space-y-4 border-t p-4">
     <div class="space-y-2">
       <h3 class="flex items-center font-medium">
@@ -41,8 +39,6 @@ import { computed } from 'vue'
 import { copyToClipBoard } from '@/apps/mail/utils'
 import { DashboardList } from '@/platform/dashboard'
 
-// One record as Suite Cloud's Mail Domain holds it: the host is relative to the domain and the
-// SRV fields stay apart from the value, so the page reads like the record table on Suite Cloud.
 type DNSRecord = Record<string, string | number | boolean | null | undefined>
 
 const { title, description, records } = defineProps<{
@@ -57,8 +53,6 @@ const rows = computed(() =>
   records.map((record, index) => ({ ...record, key: `${record.type}-${record.fqdn}-${index}` })),
 )
 
-// Priority belongs to MX and SRV records and weight and port to SRV alone, so a table of TXT
-// records (SPF, DKIM, DMARC) leaves those columns out instead of showing a column of dashes.
 const columns = computed(() => {
   const types = new Set(records.map((record) => record.type))
   const hasPriority = types.has('MX') || types.has('SRV')

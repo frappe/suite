@@ -9,11 +9,8 @@ import { translate } from '@/platform/translation'
 import MailboxView from './MailboxView.vue'
 import UnifiedFolderView from './UnifiedFolderView.vue'
 
-// A small Frappe whose thread lists fail until told otherwise, and then hold one empty folder. While
-// `holding`, it keeps a list's reader waiting for the answer.
 const server = vi.hoisted(() => {
   const asked: string[] = []
-  // What each list request asked for: its query string and body.
   const sent: string[] = []
   const waiting: (() => void)[] = []
   return { failing: true, holding: false, asked, sent, waiting }
@@ -86,19 +83,16 @@ vi.mock('frappe-ui', async () => {
   }
 })
 
-// The page's chrome and the reading pane are not under test.
 const { none } = vi.hoisted(() => ({ none: () => ({ default: { render: () => null } }) }))
 vi.mock('@/apps/mail/components/HeaderActions.vue', none)
-// The reading pane's content: a mark where the thread, or the prompt to pick one, would stand.
 vi.mock('@/apps/mail/components/MailThread.vue', async () => {
   const { h } = await import('vue')
   return { default: { render: () => h('section', { 'data-reading-pane': '' }) } }
 })
 vi.mock('@/apps/mail/components/SnoozeMenu.vue', none)
 vi.mock('@/apps/mail/components/ListSelection/MobileSelectionBar.vue', none)
-vi.mock('@/apps/mail/components/mobile/MobileTitleHeader.vue', none)
+vi.mock('@/platform/phone-chrome/PhoneTitleHeader.vue', none)
 
-// The suite router, which the real store reaches for; these pages get their own.
 vi.mock('@/apps/mail/router', () => ({ default: {} }))
 vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
   const { reactive } = await import('vue')
@@ -124,7 +118,6 @@ vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
 })
 
 const apps: ReturnType<typeof createApp>[] = []
-// The reader's "group by date" setting, where the lists read it: the store.
 const groupByDate = (on: boolean) => {
   const settings = userStore().userResource.data
   if (settings) settings.group_by_date = on
@@ -176,7 +169,6 @@ async function open(path: string) {
   app.config.globalProperties.__ = translate
   app.config.errorHandler = (error) => errors.push(error)
   app.provide('$socket', { on: () => {}, off: () => {}, emit: () => {} })
-  // The loading outline lays its rows out by the reader's settings.
   app.provide('$user', { data: { show_reading_pane: true } })
   app.use(createPinia())
   app.use(router)
@@ -271,9 +263,7 @@ describe('a thread opened in an "All accounts" folder whose list is on its way',
         element.querySelector('[role="status"][aria-label="Loading conversation"]'),
       ).not.toBeNull(),
     )
-    // Above it, the thread's toolbar with its buttons in outline: the list has none of its own.
     expect(element.querySelector('[data-outline="thread-actions"]')).not.toBeNull()
-    // The pane itself waits for the row: what its buttons do is read off it.
     expect(element.querySelector('[data-reading-pane]')).toBeNull()
     expect(errors).toEqual([])
   })

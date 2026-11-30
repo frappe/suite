@@ -6,9 +6,6 @@ import { nextTick, ref } from 'vue'
 import { openNotificationTarget, pushNotification } from '@/platform/pwa/notification'
 import type { SessionStatus } from '@/platform/session'
 
-// The FCM client talks to the relay, to Firebase and to Frappe. The fake keeps
-// what the platform asks of it. Its token lives in localStorage, as the real
-// client's does.
 const TOKEN_KEY = 'firebase_token_mail'
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
@@ -18,7 +15,6 @@ const fcm = vi.hoisted(() => ({
   calls: fromPartial<string[]>([]),
   refreshed: fromPartial<string[]>([]),
   relayRequests: fromPartial<string[]>([]),
-  // The apps each client was made for, and the subscriptions it made for them.
   apps: fromPartial<string[][]>([]),
 }))
 vi.mock('@/platform/pwa/frappe-push-notification', () => ({
@@ -30,11 +26,9 @@ vi.mock('@/platform/pwa/frappe-push-notification', () => ({
     ) {
       fcm.apps.push(apps)
     }
-    // Firebase is asked for this device's token again.
     async refreshToken() {
       fcm.refreshed.push(localStorage.getItem('firebase_token_mail')!)
     }
-    // The relay hears of the apps the token is not subscribed for yet.
     async syncApps() {
       fcm.calls.push(`subscribe ${localStorage.getItem('firebase_token_mail')} for ${this.apps}`)
     }
@@ -49,19 +43,16 @@ vi.mock('@/platform/pwa/frappe-push-notification', () => ({
     isNotificationEnabled() {
       return localStorage.getItem('firebase_token_mail') !== null
     }
-    // Firebase and the server both drop the token.
     async disableNotification() {
       if (!this.isNotificationEnabled()) return
       fcm.calls.push(`unsubscribe ${localStorage.getItem('firebase_token_mail')}`)
       localStorage.removeItem('firebase_token_mail')
     }
-    // Notifications turned on here: a new token, subscribed.
     async enableNotification() {
       localStorage.setItem('firebase_token_mail', 'token-new')
       fcm.calls.push('subscribe token-new')
       return { permission_granted: true }
     }
-    // Firebase drops the token; the server is not told.
     async forgetToken() {
       fcm.calls.push(`forget ${localStorage.getItem('firebase_token_mail')}`)
       localStorage.removeItem('firebase_token_mail')
@@ -69,8 +60,6 @@ vi.mock('@/platform/pwa/frappe-push-notification', () => ({
   },
 }))
 
-// The URL and options Mail's layout registered the worker with before stage 5.
-// No `scope` option: the scope stays the default, `/assets/suite/frontend/`.
 const WORKER_URL = '/assets/suite/frontend/sw.js'
 
 let register: ReturnType<typeof vi.fn>
@@ -107,7 +96,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** A session double: status and user, and the logout that runs its cleanups the way the platform does. */
 function fakeSession(status: SessionStatus, user: string | null) {
   const signedIn: Array<() => unknown> = []
   return {
@@ -125,7 +113,6 @@ function fakeSession(status: SessionStatus, user: string | null) {
   }
 }
 
-// Mail and Calendar install from their own pages; the rest of Suite is the Suite.
 const APPS = [
   { id: 'mail', scope: '/mail' },
   { id: 'calendar', scope: '/calendar' },
@@ -143,7 +130,6 @@ async function install(status: SessionStatus, user: string | null = 'a@suite.tes
 const linked = (rel: string) =>
   [...document.head.querySelectorAll(`link[rel="${rel}"]`)].map((link) => link.getAttribute('href'))
 
-/** The browser's notification permission, answering `answer` when asked. */
 function stubNotification(answer: NotificationPermission) {
   const requestPermission = vi.fn(async () => answer)
   vi.stubGlobal('Notification', { permission: 'default', requestPermission })
@@ -215,7 +201,6 @@ describe('Suite PWA', () => {
     ])
     expect(fcm.initialized).toEqual([await register.mock.results[0]!.value])
 
-    // A sign-out and a new sign-in in the same page do not register it twice.
     session.status.value = 'guest'
     await settle()
     session.status.value = 'authenticated'
@@ -272,7 +257,6 @@ describe('Suite PWA', () => {
     await install('authenticated', 'a@suite.test')
     expect(fcm.apps).toEqual([['mail', 'calendar']])
 
-    // Calendar's own installed app: a session of its own.
     vi.resetModules()
     sessionStorage.clear()
     fcm.apps = []
@@ -289,10 +273,8 @@ describe('Suite PWA', () => {
     localStorage.setItem(TOKEN_KEY, 'token-a')
     Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })
     try {
-      // The Suite app opens at its start URL.
       path.value = '/suite/start'
       await install('authenticated', 'a@suite.test')
-      // Later in the same session it reloads on Calendar's page.
       vi.resetModules()
       fcm.apps = []
       path.value = '/calendar'
@@ -306,10 +288,8 @@ describe('Suite PWA', () => {
   it("drops another user's token at sign-in when the logout did not go through the platform", async () => {
     localStorage.setItem(TOKEN_KEY, 'token-a')
     await install('authenticated', 'a@suite.test')
-    // A's token is A's: it is kept, and subscribed for every app.
     expect(fcm.calls).toEqual(['subscribe token-a for mail,calendar'])
 
-    // User A leaves through a logout that runs no platform cleanup; user B signs in.
     vi.resetModules()
     fcm.calls = []
     await install('authenticated', 'b@suite.test')
@@ -358,7 +338,6 @@ describe('Suite PWA', () => {
     const { useDevicePush } = await import('@/platform/pwa')
     expect(await useDevicePush().enable()).toBe(true)
 
-    // User A leaves through a logout that runs no platform cleanup; user B signs in.
     vi.resetModules()
     fcm.calls = []
     await install('authenticated', 'b@suite.test')
@@ -425,7 +404,6 @@ describe('moving between apps on an iPhone', () => {
     const needed = await loadAt('/home', IPHONE)
     expect(needed('/mail/account/a/mailbox/inbox')).toBe(true)
     expect(needed('/calendar')).toBe(true)
-    // Still the Suite's pages: the manifest the page loaded with is the right one.
     expect(needed('/drive')).toBe(false)
   })
 

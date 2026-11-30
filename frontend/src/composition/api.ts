@@ -1,4 +1,3 @@
-/** Composition assembles only lightweight references; product policies load on first use. */
 import { watch } from 'vue'
 
 import { api as calendar } from '@/apps/calendar/client/api'

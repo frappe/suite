@@ -20,7 +20,6 @@ async function savedSlidesOf(
   }
 }
 
-// A converted source's rows stopped at its conversion, so its saved state replaces them
 export function withSavedSlides(
   answers: CompositeAnswer[],
   read: (node: string) => Promise<Y.Doc | null>,

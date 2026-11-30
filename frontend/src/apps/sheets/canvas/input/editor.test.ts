@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createEditor, type EditorOptions, type EditorOverlay, type LeaveMove } from './editor.js'
 
-// A real <textarea> with overlay.js's show/hide/getValue behaviour, and stub
-// picker/autocomplete that record calls.
 function setup(over: Partial<EditorOptions> = {}) {
   document.body.innerHTML = ''
   const el = document.createElement('textarea')
@@ -83,8 +81,6 @@ describe('opening', () => {
     h.editor.open('hi')
     expect(h.editor.isOpen()).toBe(true)
     expect(h.el.value).toBe('hi')
-    // The cell's logical rect: the overlay wraps and places text in the
-    // painter's units and zooms only its styles.
     expect(h.overlay.position).toHaveBeenCalledWith(10, 20, 100, 21, {}, 2)
     expect(h.opts.collapseSelection).toHaveBeenCalled()
     expect(h.opts.ensureVisible).toHaveBeenCalledWith(2, 3)
@@ -111,9 +107,7 @@ describe('opening', () => {
       h.editor.open(value, mode)
       return vi.mocked(h.overlay.position).mock.calls[0][4].align
     }
-    // F2, Enter or double-click on 1234: the text stays where it was drawn.
     expect(alignOn('1234', 'edit')).toBe('right')
-    // Typing over the cell or editing a formula starts from the left.
     expect(alignOn('5')).toBeUndefined()
     expect(alignOn('=A1*2', 'edit')).toBeUndefined()
   })
@@ -202,7 +196,7 @@ describe('keys', () => {
     const notCancelled = h.el.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
     )
-    expect(notCancelled).toBe(true) // the browser moves the caret
+    expect(notCancelled).toBe(true)
     expect(h.picker.keyStart).not.toHaveBeenCalled()
     expect(h.commits).toEqual([])
     expect(h.editor.isOpen()).toBe(true)

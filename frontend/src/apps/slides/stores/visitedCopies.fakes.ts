@@ -41,7 +41,6 @@ export function dataUrls(node: string, id: string) {
   ]
 }
 
-// what the Cache API does: a handle outlives a delete of its name, and match gives a fresh copy
 class FakeCache {
   store = new Map<string, Response>()
   putHook: ((key: string) => void | Promise<void>) | null = null
@@ -54,7 +53,6 @@ class FakeCache {
   }
   async put(key: string, response: Response) {
     await this.putHook?.(key)
-    // a real put reads the whole body first, so a body that errors rejects the put
     const body = await response.arrayBuffer()
     const { status, headers } = response
     this.store.set(key, new Response(body.byteLength ? body : null, { status, headers }))
@@ -88,7 +86,6 @@ export const stalledBodies = new Set<string>()
 export const TWO_MINUTES = 120_000
 export const lockLimits = new Set<() => void>()
 
-// what fetch gives: abort errors a body still on its way; one received whole is past that
 function bodyFor(url: string, text: string, signal?: AbortSignal | null) {
   const isWhole = fake.hasWholeBodies
   return new ReadableStream({
@@ -115,7 +112,6 @@ async function afterTurn(before: Promise<unknown>, run: () => Promise<unknown>) 
   return run()
 }
 
-// one holder at a time, across every tab, in the order they asked
 function fakeLocks() {
   let tail: Promise<unknown> = Promise.resolve()
   return {
@@ -246,7 +242,6 @@ function resetState() {
 
 function stubClock() {
   vi.spyOn(Date, 'now').mockImplementation(() => fake.clock)
-  // the wait for an idle moment has its own test
   vi.stubGlobal('requestIdleCallback', (run: () => void) => run())
   vi.stubGlobal('setTimeout', (run: () => void, wait?: number) => {
     if (wait === TWO_MINUTES) {
@@ -296,12 +291,10 @@ function dataResponse(url: string, signal?: AbortSignal | null) {
 }
 
 async function fakeFetch(url: string, init?: RequestInit) {
-  // frappe-ui asks for its translations on import
   if (url.includes('get_boot_translations')) {
     return new Response('{}')
   }
 
-  // the warm before the capture, not part of it
   if (url.includes('get_templates')) {
     return new Response('[]', { headers: { 'Content-Type': 'application/json' } })
   }

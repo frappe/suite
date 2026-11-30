@@ -19,7 +19,6 @@ const tab = (id: InboxTabId): InboxTab => ({ id, label: id, icon: '', unread: 0 
 it('orders the tabs by newest mail, keeping Primary first and All mail last', () => {
   const ids: InboxTabId[] = ['primary', 'updates', 'forums', 'promotions', 'social', 'all']
   const tabs = ids.map(tab)
-  // Social's newest mail is the newest; Updates has not loaded yet.
   const cards = [tab('social'), tab('forums'), tab('promotions')].map((t) => ({
     tab: t,
     senders: [],
@@ -35,7 +34,6 @@ it('orders the tabs by newest mail, keeping Primary first and All mail last', ()
 })
 
 it('dates a card by its newest mail, not the pinned mail the Inbox lists first', () => {
-  // As the Inbox lists them: a pinned thread from last month, then the rest newest first.
   const card = cardFor(tab('updates'), [
     { received_at: '2026-10-20T09:00:00Z', from_name: 'Old Pin', from_email: 'pin@example.com' },
     { received_at: '2026-11-21T09:00:00Z', from_name: 'Dana', from_email: 'dana@example.com' },
@@ -73,7 +71,6 @@ it("draws the cards from each tab's count, the category with the newest mail fir
     ],
   }
 
-  // Primary has no card; Forums has the newest mail; Social, with none, comes last.
   expect(ready.value).toBe(true)
   expect(cards.value.map((card) => [card.tab.id, card.senders])).toEqual([
     ['forums', ['Lee', 'Ash']],

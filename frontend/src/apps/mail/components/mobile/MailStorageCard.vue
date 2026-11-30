@@ -1,6 +1,4 @@
 <template>
-  <!-- The account's storage on the phone's Settings page, where a computer shows it in the sidebar
-       once the account is nearly full: a phone has no sidebar, and no Storage tab. -->
   <MobileSettingsCard v-if="quota.data">
     <div class="flex flex-col gap-2.5 p-3">
       <div class="flex items-center gap-3 text-base">

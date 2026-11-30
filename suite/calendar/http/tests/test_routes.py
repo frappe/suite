@@ -87,11 +87,8 @@ class TestHandlers(UnitTestCase):
     def test_recurrence_rule_is_an_object_or_null(self, _accounts, get_events):
         weekly = {"@type": "RecurrenceRule", "frequency": "weekly"}
         get_events.return_value = [
-            # Resolved through its series: the object itself.
             event(id="1", start="2026-09-15T09:00:00", recurrence_rule=weekly),
-            # Not resolved yet: the stored JSON text.
             event(id="2", start="2026-09-15T10:00:00", recurrence_rule='{"frequency": "daily"}'),
-            # One-off events, in each shape the read hands over.
             event(id="3", start="2026-09-15T11:00:00", recurrence_rule="{}"),
             event(id="4", start="2026-09-15T12:00:00", recurrence_rule={}),
             event(id="5", start="2026-09-15T13:00:00"),
@@ -101,5 +98,4 @@ class TestHandlers(UnitTestCase):
             [row["recurrence_rule"] for row in rows],
             [weekly, {"frequency": "daily"}, None, None, None],
         )
-        # The output schema the client validates against accepts every row.
         TypeAdapter(list[routes.CalendarEvent]).validate_python(rows, strict=True)

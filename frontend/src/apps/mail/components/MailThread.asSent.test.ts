@@ -11,16 +11,13 @@ import { contents } from '@/apps/mail/utils/conversationContent'
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 const { ref: hoistedRef } = await vi.hoisted(() => import('vue'))
 
-// The app's theme, switched by the test while the thread is open.
 const theme = vi.hoisted(() => hoistedRef<'light' | 'dark'>('dark'))
-// What the message's More menu was last told about its body, and a way to pick its item.
 interface Menu {
   bodyView?: string
   toggle: () => void
 }
 const menu = vi.hoisted((): Menu => ({ toggle: () => {} }))
 
-// The rest of the message's chrome, which the test doesn't read, left out.
 const empty = vi.hoisted(() => async () => {
   const { defineComponent } = await import('vue')
   return { default: defineComponent({ render: () => null }) }
@@ -118,7 +115,6 @@ afterEach(() => {
   root.remove()
 })
 
-// Opens thread `one` in an Inbox pane, as a list does, its messages whatever `query` holds.
 const openThread = async () => {
   window.__ = (text: string) => text
   const router = createRouter({
@@ -166,7 +162,6 @@ it('offers a recoloured message as sent, shows it so, and drops the offer when t
   await nextTick()
 
   expect(menu.bodyView).toBe('adapted')
-  // The frame waits for the date reader, so that the dates are in the first document it loads.
   await mailDatesLoaded()
   await nextTick()
   expect(colorScheme()).toBe('dark')
@@ -183,7 +178,6 @@ it('offers a recoloured message as sent, shows it so, and drops the offer when t
 })
 
 it('stands in outline until its messages arrive, then shows them in its place', async () => {
-  // Opened by its link: not in any list, so the pane fetches it, and the answer is still out.
   query.current = reactive({
     data: fromPartial<Partial<Mail>[] | undefined>(undefined),
     status: 'pending',

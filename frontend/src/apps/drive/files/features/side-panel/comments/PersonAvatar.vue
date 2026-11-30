@@ -15,7 +15,6 @@ import { Avatar } from 'frappe-ui'
 import { colourStyle, personColour } from '@/platform/collab/colours'
 import { initialsOf } from '@/platform/collab/peers'
 
-/** A person's photo, or their initials in their own colour, as the people in the header show them. */
 defineProps<{ user: string; name: string; image?: string | null }>()
 </script>
 
@@ -25,7 +24,6 @@ defineProps<{ user: string; name: string; image?: string | null }>()
   color: var(--peer-ink);
 }
 
-/* Drawn, not written, so the initials stay out of the row's text that is read or copied */
 .peer-colour::before {
   content: attr(data-initials);
 }

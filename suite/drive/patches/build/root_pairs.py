@@ -48,9 +48,6 @@ PERSONAL = "Personal"
 SHARED = "Shared"
 ARCHIVED = "Archived"
 
-# §3.2: "The Shared root pair has `owner = Administrator`". The legacy row
-# already is (`_create_root_folder` sets it), so this only matters when a
-# site has been hand-edited.
 SHARED_OWNER = "Administrator"
 
 
@@ -96,11 +93,6 @@ def convert_root_pairs(env, tree: TreeConversion, *, batch_size: int = BUILD_BAT
             continue
         plan, node, metadata, anchors = reconciled
 
-        # §14.2's batch size counts target rows, not source roots. A new
-        # Personal pair is three rows (node, metadata, anchor), while a
-        # repair can be only one. End the preceding batch before a whole
-        # pair would cross the limit; a pair larger than a deliberately
-        # tiny test batch remains one atomic, oversized batch.
         pair_rows = bool(node) + bool(metadata) + len(anchors)
         if pair_rows and written and written + pair_rows > batch_size:
             env.drive.commit()
@@ -158,9 +150,6 @@ def _reconcile(env, tree: TreeConversion, row: TreeRow, claimed_users: set[str])
     user = None if kind == SHARED else (row.file_name or "").strip()
 
     if row.status == REMOVED:
-        # §14.4: a Removed row and everything below it is not migrated. A
-        # Removed root means the whole namespace is gone, so publishing a
-        # root pair for it would resurrect a deleted space.
         tree.roots_skipped += 1
         tree.record_skip(SkippedRow(row.name, "root folder status is Removed"))
         return None
@@ -178,11 +167,6 @@ def _reconcile(env, tree: TreeConversion, row: TreeRow, claimed_users: set[str])
     existing_metadata = env.drive.root_metadata(row.name)
     _refuse_mismatch(row.name, existing_node, existing_metadata, metadata)
 
-    # Once a pair exists, its lifecycle is target state. A user can be
-    # offboarded after an interrupted Build and later return with a fresh
-    # Active root. A rerun must not revive the archived legacy namespace or
-    # refuse that valid §3.2 shape. Source mapping decides lifecycle only
-    # when Build creates the metadata row for the first time.
     state = existing_metadata.get("state") if existing_metadata else mapped_state
     if state == ARCHIVED:
         tree.roots_archived += 1
@@ -282,19 +266,12 @@ def _node_row(row: TreeRow, kind: str) -> dict:
 def _metadata_row(row: TreeRow, kind: str, user: str | None, state: str) -> dict:
     owner = SHARED_OWNER if kind == SHARED else (row.owner or SHARED_OWNER)
     return {
-        # `autoname: field:node`, so the two are the same string by
-        # definition. Written out rather than derived, because bulk SQL is
-        # what fills `name` here and nothing else would.
         "name": row.name,
         "node": row.name,
         "user": user or None,
         "kind": kind,
         "state": state,
-        # 0 means "inherit the site default for the kind" (§3.2). The legacy
-        # per-user quota on `Drive Settings` is §14.8's, not this step's.
         "quota_bytes": 0,
-        # §14.2 step 12 recomputes this after every node exists. Seeding it
-        # with anything else would be a number nobody measured.
         "used_bytes": 0,
         "owner": owner,
         "creation": row.creation,
@@ -324,10 +301,6 @@ def _anchor_grants(env, node: str, kind: str, user: str | None) -> list[dict]:
     if kind != PERSONAL or not user:
         return []
     if env.drive.grant_roles(node, (user,)):
-        # A repair run reaches a node whose anchor the first run already
-        # wrote. `Drive Grant` carries a unique index on `(node,
-        # principal)`, so inserting it again fails the whole pair
-        # transaction and every rerun after it fails the same way.
         return []
     stamp = env.now()
     return [
@@ -381,8 +354,6 @@ def _refuse_mismatch(node_id: str, existing_node, existing_metadata, intended: d
         }
         for field, expected in canonical.items():
             actual = existing_node.get(field)
-            # Database Check/Int values may arrive as bool/int, so
-            # ordinary equality is intentionally enough for zero fields.
             if actual != expected:
                 raise BuildPairError(
                     f"Drive Node {node_id!r} has {field}={actual!r}; "
@@ -391,9 +362,6 @@ def _refuse_mismatch(node_id: str, existing_node, existing_metadata, intended: d
     if not existing_metadata:
         return
     if existing_metadata.get("name") != node_id:
-        # `root_metadata` looks the row up by `node`, so only `name` can
-        # disagree. §14.3 makes both equal the node id, and `autoname:
-        # field:node` keeps them that way for any row the ORM wrote.
         raise BuildPairError(
             f"Drive Root metadata for node {node_id!r} is named "
             f"{existing_metadata.get('name')!r}. It must equal the node id (§14.3)."

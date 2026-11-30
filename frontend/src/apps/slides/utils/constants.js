@@ -24,7 +24,6 @@ const getHandleBaseStyles = (scale) => ({
 
 const STEM_GAP = 10
 
-// a circle tethered to the top edge of the selection box by a short stem
 const getStemHandleStyles = (scale, color = selectionColor) => {
   const size = 20 / scale
   const gap = STEM_GAP / scale

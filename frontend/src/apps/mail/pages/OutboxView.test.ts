@@ -8,7 +8,6 @@ import { translate } from '@/platform/translation'
 import OutboxView from './OutboxView.vue'
 import SubmissionDetailsView from './SubmissionDetailsView.vue'
 
-// A small Frappe whose Outbox refuses until told otherwise, and then holds nothing.
 const server = vi.hoisted(() => {
   const asked: string[] = []
   return { failing: true, asked }
@@ -62,12 +61,11 @@ vi.mock('frappe-ui', async () => {
   }
 })
 
-// The page's chrome and its dialogs are not under test.
 const { none } = vi.hoisted(() => ({ none: () => ({ default: { render: () => null } }) }))
 vi.mock('@/apps/mail/components/HeaderActions.vue', none)
 vi.mock('@/apps/mail/components/OutboxFilters.vue', none)
 vi.mock('@/apps/mail/components/Modals/ScheduleSendModal.vue', none)
-vi.mock('@/apps/mail/components/mobile/MobileTitleHeader.vue', none)
+vi.mock('@/platform/phone-chrome/PhoneTitleHeader.vue', none)
 
 vi.mock('@/apps/mail/router', () => ({ default: {} }))
 vi.mock('@/apps/mail/stores/user', async (importOriginal) => ({

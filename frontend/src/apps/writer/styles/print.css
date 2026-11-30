@@ -142,7 +142,6 @@
     font-size: 12px;
   }
 
-  /* Syntax Highlighting - Lowlight */
   .ProseMirror pre code .hljs-comment,
   .ProseMirror pre code .hljs-quote {
     color: #616161 !important;

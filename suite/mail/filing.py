@@ -40,8 +40,6 @@ Action = Literal["archive", "unarchive", "move", "junk", "not_junk", "trash", "s
 ACTIONS: tuple[Action, ...] = ("archive", "unarchive", "move", "junk", "not_junk", "trash", "snooze", "wake")
 
 
-# The folders each action files into or out of; without one the action can't be done. Any other
-# folder an action looks at is only checked for, so an account missing it is no matter.
 NEEDS: dict[Action, tuple[str, ...]] = {
     "archive": ("inbox", "archive"),
     "unarchive": ("inbox", "archive"),
@@ -61,7 +59,6 @@ class Roles(TypedDict):
     drafts: str | None
     junk: str
     trash: str
-    # Made on the first snooze, so most accounts have none.
     snoozed: NotRequired[str | None]
 
 
@@ -81,10 +78,8 @@ def plan(action: Action, emails: list[dict], roles: Roles, target: str | None = 
     if action == "move":
         if not target:
             raise ValueError("A move needs a target.")
-        # Sent and Drafts are filled by sending and writing; mail moved there would pass for yours.
         if target in (roles["sent"], roles["drafts"]):
             raise ValueError("Mail can't be moved to Sent or Drafts.")
-        # Junk and Trash are their own actions, whichever menu named them.
         if target == roles["junk"]:
             action = "junk"
         elif target == roles["trash"]:
@@ -96,22 +91,16 @@ def plan(action: Action, emails: list[dict], roles: Roles, target: str | None = 
         keywords = email.get("keywords") or {}
         if keywords.get("$draft") or (roles["drafts"] and roles["drafts"] in boxes):
             continue
-        # Yours while in Sent. Trash is the one thing that takes it out, and from there on it is
-        # filed like any other mail.
         own = bool(roles["sent"] and roles["sent"] in boxes)
         junked = bool(keywords.get("$junk"))
 
         if action == "archive":
             if own:
-                # Never archived; but out of the Inbox, where an earlier move could have filed it.
                 if roles["inbox"] not in boxes:
                     continue
                 updates[email["id"]] = {f"mailboxIds/{roles['inbox']}": None}
                 continue
-            # Out of the Inbox; and out of Junk or Trash too, mark and all, or it would gain Archive
-            # and still be shown only where it was.
             leaving = [roles[box] for box in ("inbox", "junk", "trash") if roles[box] in boxes]
-            # Snoozed mail is waiting to come back; archived, it has been dealt with.
             if roles.get("snoozed") in boxes:
                 leaving.append(roles["snoozed"])
             if not leaving and roles["archive"] in boxes:
@@ -121,8 +110,6 @@ def plan(action: Action, emails: list[dict], roles: Roles, target: str | None = 
             if junked:
                 update |= {"keywords/$junk": None, "keywords/$notjunk": True}
         elif action == "unarchive":
-            # Archive reversed: back in the Inbox, every other folder as it was. Your own mail never goes
-            # into the Inbox, but is let out of Archive all the same — Archive once filed it there too.
             if roles["archive"] not in boxes:
                 continue
             update = {f"mailboxIds/{roles['archive']}": None}
@@ -131,7 +118,6 @@ def plan(action: Action, emails: list[dict], roles: Roles, target: str | None = 
         elif action == "snooze":
             if not roles.get("snoozed"):
                 raise ValueError("Mail can't be snoozed without a Snoozed folder.")
-            # Yours keeps Sent, and waits only if it was in the Inbox.
             leaving = [
                 roles[box] for box in (("inbox",) if own else ("inbox", "archive")) if roles[box] in boxes
             ]
@@ -139,7 +125,6 @@ def plan(action: Action, emails: list[dict], roles: Roles, target: str | None = 
                 continue
             update = {f"mailboxIds/{roles['snoozed']}": True}
             update |= {f"mailboxIds/{box}": None for box in leaving}
-            # It comes back marked anew, or not at all if a reply wakes it first.
             for mark in (RETURNED_KEYWORD, NO_REPLY_KEYWORD):
                 if keywords.get(mark):
                     update[f"keywords/{mark}"] = None
@@ -149,7 +134,6 @@ def plan(action: Action, emails: list[dict], roles: Roles, target: str | None = 
             update = {f"mailboxIds/{roles['snoozed']}": None, f"mailboxIds/{roles['inbox']}": True}
         elif action == "move":
             if own:
-                # Filed with the conversation, but never into the Inbox: that holds mail you received.
                 kept = (
                     {roles["sent"]: True} if target == roles["inbox"] else {roles["sent"]: True, target: True}
                 )
@@ -167,7 +151,6 @@ def plan(action: Action, emails: list[dict], roles: Roles, target: str | None = 
                 continue
             update = {"mailboxIds": {roles["inbox"]: True}, "keywords/$junk": None, "keywords/$notjunk": True}
         elif action == "trash":
-            # A junked message would be hidden wherever it went but Junk, Trash included.
             update = {"mailboxIds": {roles["trash"]: True}}
             if junked:
                 update["keywords/$junk"] = None
@@ -222,7 +205,6 @@ def file_messages(account: str, ids: list[str], action: Action, target: str | No
         frappe.throw(_("Unknown action: {0}").format(action))
     get_user_for_jmap_account(account, allow_system_manager=False, raise_exception=True)
 
-    # Imported here: mail_message imports a great deal, this module is imported early.
     from suite.mail.doctype.mail_message.mail_message import _remove_cached_messages
 
     client = get_account_client(account)
@@ -244,8 +226,6 @@ def file_messages(account: str, ids: list[str], action: Action, target: str | No
 
     if not updates:
         return {"updated": [], "left_inbox": False}
-    # Marked as changed before the write as well as after: a read already on its way then can't
-    # cache the message as it was (see get_messages).
     _remove_cached_messages(account, list(updates))
     try:
         result = chunked_set(client, lambda b, chunk: b.mail.email.set(update=chunk), updates)
@@ -253,7 +233,6 @@ def file_messages(account: str, ids: list[str], action: Action, target: str | No
         log_mail_error(_("Failed to file mail(s)"), frappe.get_traceback(with_context=True))
         frappe.throw(_("Failed to file mail(s)."))
     finally:
-        # Whatever reached the server, nothing is left cached as it was.
         _remove_cached_messages(account, list(updates))
 
     updated = [id for id in updates if id in result.updated]

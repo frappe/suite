@@ -8,7 +8,6 @@ import {
   type LayoutSettings,
 } from '@/apps/writer/utils/editor-layout'
 
-/** Writer's page around a read-only editor, or what shows while it loads or can't be shown. */
 const props = defineProps<{
   editor: Editor | null
   settings: LayoutSettings

@@ -1,4 +1,4 @@
-"""Whether a readable copy a browser rendered holds what a Sheets state does.
+"""A Sheets state's readable copy: rendered where no tab is, and whether a copy holds what the state does.
 
 The copy is frontend/src/apps/sheets/collab/html.ts `docToHtml`: one table per sheet with every typed
 input. A cell counts when its sheet, row and column are still listed, as the copy leaves the others out.
@@ -9,7 +9,10 @@ from decimal import Decimal
 
 import pycrdt
 
-# Characters the copy's sanitizer (copies.cleaned, html5ever) drops from text
+from suite.content import checker, convert
+from suite.sheets import content as sheets_content
+
+NEEDS_BUILD = "the Sheets converter needs Node and its built bundle"
 DROPPED = {chr(0)}
 
 
@@ -32,7 +35,6 @@ def js_number(value: float) -> str:
         return "0"
 
     sign = "-" if value < 0 else ""
-    # repr gives the shortest digits that read back as the same float, as JavaScript picks them
     _, digits_tuple, exponent = Decimal(repr(abs(value))).normalize().as_tuple()
     digits = "".join(map(str, digits_tuple))
     k = len(digits)
@@ -70,7 +72,6 @@ def shown_text(doc: pycrdt.Doc) -> list[str]:
     sheet_meta = doc.get("sheetMeta", type=pycrdt.Map).to_py()
     row_lists = doc.get("rows", type=pycrdt.Map)
     col_lists = doc.get("cols", type=pycrdt.Map)
-    # As stores.ts docSheets: an id listed twice counts once, and a sheet needs its name and both lists
     order = dict.fromkeys(
         sheet for sheet in doc.get("sheets", type=pycrdt.Array).to_py() or [] if isinstance(sheet, str)
     )
@@ -103,3 +104,12 @@ def is_html_complete(state: bytes, html: str, text: str) -> bool:
     )
     copied = Counter(char for char in text if not char.isspace())
     return not characters - copied
+
+
+def render(state: bytes) -> str:
+    """Render `state` as its readable copy with the converter, as no tab is there to."""
+    answer = checker.ask(sheets_content.CONVERTER_BUILD, {"render": True}, state, minimum=convert.NODE_MIN)
+    if answer is None or "html" not in answer:
+        raise RuntimeError(NEEDS_BUILD)
+
+    return answer["html"]

@@ -6,7 +6,6 @@ vi.mock('@/apps/slides/utils/mediaUploads', () => ({ getAttachmentUrl: () => '' 
 vi.mock('@/apps/slides/router', () => ({ router: { replace: () => Promise.resolve() } }))
 
 const { slides: storeSlides, slideIndex } = await import('@/apps/slides/stores/slide')
-// the store types each slide's fields as unknown, and these tests read them
 const slides = fromAny<
   Ref<(Record<string, unknown> & { elements: Record<string, unknown>[] })[]>,
   unknown
@@ -18,8 +17,6 @@ const { activeEditor } = useTextEditor()
 
 const content = '<p>one</p><p>two</p>'
 
-// the store builds the editor itself, one tick to drop the old one and one to
-// mount the new
 const editText = async () => {
   slides.value = [{ clientId: 'c1', elements: [{ id: 't1', type: 'text', content }] }]
   slideIndex.value = 0
@@ -28,7 +25,6 @@ const editText = async () => {
   await nextTick()
 }
 
-// history writes the element's content, and the watch hands it to the mounted editor
 const rewriteContent = async (html: string) => {
   slides.value[0].elements[0].content = html
   await nextTick()
@@ -46,8 +42,6 @@ afterEach(() => {
   slides.value = []
 })
 
-// setContent replaces the whole doc and leaves the selection at its end, which
-// dropped the caret out of the line the user was typing in on every undo
 describe('the caret when history rewrites the content underneath the editor', () => {
   it('leaves a caret before the change where it was', async () => {
     await editText()

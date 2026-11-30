@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { cellId } from '../utils/cells.js'
 import { createSortFilter, formatsAfterSort } from './sortFilter.js'
 
-// The `cells` port over {cellId: input} plus {cellId: display} stores. A
-// cell without a display entry displays its input.
 function makeCells(inputs, displays = {}) {
   const writes = []
   const grid = (rect, pick) => {
@@ -26,7 +24,6 @@ function makeCells(inputs, displays = {}) {
   }
 }
 
-// A1:B4 — header row, then three data rows.
 const RANGE = { r0: 0, c0: 0, r1: 3, c1: 1 }
 
 describe('sort', () => {
@@ -38,7 +35,6 @@ describe('sort', () => {
     const sf = createSortFilter(cells)
     sf.setRange(RANGE, 'Sheet1')
     const res = await sf.sort(1, 'asc', 'Sheet1')
-    // 2 (formula), 3, 10 — numeric order, not '10' < '2'.
     expect(cells.writes).toEqual([
       ['Sheet1', { A2: 'b', B2: '=1+1', A3: 'a', B3: '3', A4: 'c', B4: '10' }],
     ])
@@ -53,7 +49,6 @@ describe('sort', () => {
     expect(cells.writes[0][1]).toEqual({ A2: '1', B2: '=A2*2', A3: '2', B3: '=A3*2' })
   })
 
-  // ISSUES #151 turned refs pasted off the sheet into #REF!; sort keeps its old handling.
   it('leaves a ref that would move above row 1 unchanged', async () => {
     const cells = makeCells({ A1: 'h', A2: '2', B2: '=5', A3: '1', B3: '=B1*2' })
     const sf = createSortFilter(cells)
@@ -283,7 +278,6 @@ describe('filtering from refreshed values', () => {
     sf.setRange(RANGE, 'Sheet1')
     sf.setFilter(1, { operator: 'gt', value: '5' }, 'Sheet1')
     await sf.refresh('Sheet1')
-    // Row 2 shows 10 (a formula), row 3 shows 3, row 4 is blank.
     expect([...sf.computeHiddenRows('Sheet1')]).toEqual([2, 3])
   })
 
@@ -305,9 +299,6 @@ describe('filtering from refreshed values', () => {
   })
 })
 
-// Values are compared as the numbers they show. IronCalc shows a typed
-// 1,000 as `1,000` and 50% as `50%`; parseFloat read those as 1 and 50, so
-// a descending sort put 12 and 3 above 1,000.
 describe('numbers IronCalc formatted', () => {
   const inputs = {
     A1: 'h',
@@ -347,9 +338,6 @@ describe('numbers IronCalc formatted', () => {
   })
 })
 
-// Dates show as text (`12/10/2025`); compared as strings, 12/10 sorted
-// before 12/9 and 1/5/2026 before both. Sort reads IronCalc's date format
-// with the cells and compares the dates.
 describe('dates', () => {
   function datesCells(shown, code) {
     const inputs = { A1: 'When' }
@@ -385,7 +373,6 @@ describe('dates', () => {
     expect(cells.writes[0][1]).toEqual({ A2: '2025-12-09', A3: '2025-12-10', A4: '2026-01-05' })
   })
 
-  // ISSUES #53: greater/less-than compared `12/9/2025` as the number 12.
   it('filters greater and less than a date, typed either way', async () => {
     const sf = createSortFilter(datesCells(['12/10/2025', '1/5/2026', '12/9/2025'], 'm/d/yyyy'))
     sf.setRange({ r0: 0, c0: 0, r1: 3, c1: 0 }, 'Sheet1')
@@ -397,8 +384,6 @@ describe('dates', () => {
   })
 })
 
-// Formats travel with their rows (ISSUES #48): sort reports the order it
-// used, and formatsAfterSort maps each target cell to its source's format.
 describe('formats move with their rows', () => {
   it('returns the order and the rect it sorted', async () => {
     const cells = makeCells({ A1: 'h', A2: '3', A3: '1', A4: '2' })

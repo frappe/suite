@@ -20,19 +20,15 @@ const interactionOffset = reactive({ left: 0, top: 0, width: 0, height: 0 })
 
 const rotationDelta = ref(0)
 
-// ports to show while an end is dragged over a target; `auto` lights the outline
 const bindPreview = ref(null)
 
-// the connector object an endpoint drag commits, in place of the detach rule
 /** @type {import('vue').Ref<{ route: string, start: { elementId: string, anchor: string } | null, end: { elementId: string, anchor: string } | null } | null>} */
 const pendingConnector = ref(null)
 
-// the routed points an elbow end drag commits; a box offset can't carry them
 const pendingPoints = ref(null)
 
 const isRotatable = (element) => ['shape', 'image'].includes(element.type)
 
-// rendered box: auto-sized text and tables have no stored size, active targets carry the gesture
 const getTargetBox = (elementId) => {
   const element = currentSlide.value?.elements.find((el) => el.id === elementId)
   if (!element) return null
@@ -56,7 +52,6 @@ const getTargetBox = (elementId) => {
   return box
 }
 
-// topmost element under `point` that a connector end can bind to
 const getBindableAt = (point, excludeIds) => {
   const hits = currentSlide.value.elements.filter(
     (element) => !excludeIds.includes(element.id) && element.shapeType !== 'line',
@@ -74,7 +69,6 @@ const hasLiveGesture = () =>
   interactionOffset.height ||
   rotationDelta.value
 
-// live geometry per following connector; one selected with all its targets moves rigidly instead
 const followerGeometry = computed(() => {
   /** @type {Record<string, object>} */
   const geometry = {}
@@ -112,7 +106,6 @@ const getGeometryCommands = (element, geometry) =>
       }),
     )
 
-// re-route commands for connectors bound into `movedBoxes` ({ [id]: partial box })
 const getFollowerCommands = (movedBoxes) => {
   const commands = []
   currentSlide.value.elements.forEach((element) => {
@@ -131,17 +124,12 @@ const getFollowerCommands = (movedBoxes) => {
   return commands
 }
 
-// a text box turns fixed on the first move of the gesture that resizes it, so the
-// width has to be recorded from auto for undo to reach the other side of it
 let turnedFixedId = null
 
 const markTurnedFixed = (elementId) => {
   turnedFixedId = elementId
 }
 
-// a table's frame can't move without its columns: they carry the width. Both callers
-// commit bare, so this belongs here rather than in an extraCommands argument, which
-// also gets a multi-selection right - each table rescales by its own ratio.
 const getColumnRescale = (element) => {
   if (element.type !== 'table' || !interactionOffset.width || !element.width) return null
 
@@ -149,7 +137,6 @@ const getColumnRescale = (element) => {
   return rescaleColumnWidths(element.content, ratio)
 }
 
-// extraCommands join the same batched history entry as the offset commands
 const commitInteraction = (extraCommands = []) => {
   const commands = []
   let rescaled = false
@@ -177,8 +164,6 @@ const commitInteraction = (extraCommands = []) => {
       const turnedFixed = key === 'width' && element.id === turnedFixedId
       if (!interactionOffset[key] && !turnedFixed) return
 
-      // rounded columns land the table on a width of its own, and the frame
-      // has to be recorded at that width rather than where the cursor stopped
       const resized = element[key] + interactionOffset[key]
       const oldValue = turnedFixed ? null : element[key]
       addCommand(key, oldValue, key === 'width' && rescale ? rescale.width : resized)
@@ -200,7 +185,6 @@ const commitInteraction = (extraCommands = []) => {
       addCommand('connector', element.connector, pendingConnector.value)
       commands.push(...getRaiseAboveCommands(element.id, getBoundTargetIds(pendingConnector.value)))
     } else if (
-      // a connector moved without its targets leaves them behind
       element.connector &&
       !getBoundTargetIds(element.connector).every((id) => activeElementIds.value.includes(id))
     ) {
@@ -238,7 +222,6 @@ const commitInteraction = (extraCommands = []) => {
   pendingConnector.value = null
   pendingPoints.value = null
 
-  // the box is drawn at the dragged width, the table lands on its rounded columns
   if (rescaled) nextTick(() => cropSelectionToFitContent(activeElementIds.value))
 }
 

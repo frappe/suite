@@ -11,7 +11,6 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { frappeData } from "../../shared/frappe";
 import { shareWriterDocument, writerEditor } from "./writer";
 
-/** Where a document's collab log stands, from `suite.writer.content.e2e_api.state`. */
 interface PushHeader {
 	lineage: string;
 	expected_user: string;
@@ -31,22 +30,18 @@ export interface CollabState {
 	tail_rows: number;
 }
 
-/** What Drive answers to a new version. */
 interface VersionReply {
 	data: { seq: string };
 }
 
-/** A paragraph's change as `e2e_api.paragraph_change` makes it. */
 interface ParagraphChange {
 	change: string;
 	lineage: string;
 	head_rev: number;
 }
 
-/** A run of text and the formatting keys it carries, as `e2e_api.block_runs` reads it. */
 type TextRun = [string, Record<string, unknown>];
 
-/** What `pushInPieces` saw: how many pieces it staged, the push's status, and its refusal if any. */
 interface PushOutcome {
 	pieces: number;
 	status: number;
@@ -60,12 +55,10 @@ async function callTestHook<T>(testApi: APIRequestContext, name: string, node: s
 	return frappeData<T>(response);
 }
 
-/** Turn collaboration on for the site and give `node` a collab log. Call before the document opens. */
 function enableCollab(testApi: APIRequestContext, node: string) {
 	return callTestHook<CollabState>(testApi, "enable_collab", node);
 }
 
-/** Give `node` a collab log and share it with `collaborator` for editing. */
 export async function openForCollab(
 	testApi: APIRequestContext,
 	owner: APIRequestContext,
@@ -84,7 +77,6 @@ export function collabState(testApi: APIRequestContext, node: string) {
 	return callTestHook<CollabState>(testApi, "state", node);
 }
 
-/** How big a document's compacted state is counted. */
 export function stateBytes(testApi: APIRequestContext, node: string) {
 	return callTestHook<number>(testApi, "state_bytes", node);
 }
@@ -93,22 +85,18 @@ export function logId(testApi: APIRequestContext, node: string) {
 	return callTestHook<string>(testApi, "log_id", node);
 }
 
-/** Age a document's edit rows past the evidence window and queue its trimming. */
 export function trimNow(testApi: APIRequestContext, node: string) {
 	return callTestHook<CollabState>(testApi, "trim_now", node);
 }
 
-/** Make a document's readable copy a minute old, so the next push asks for a render; its rev, 0 for none. */
 export function ageCopy(testApi: APIRequestContext, node: string) {
 	return callTestHook<number>(testApi, "age_copy", node);
 }
 
-/** The rev through which a document's edit rows may be gone. */
 export function trimmedRev(testApi: APIRequestContext, node: string) {
 	return callTestHook<number>(testApi, "trimmed_rev", node);
 }
 
-/** Hold a document for an admin; `why` is the judge's cause, and `bad_checkpoint` puts the whole document in question. */
 export async function holdDocument(testApi: APIRequestContext, node: string, why: string): Promise<CollabState> {
 	const response = await testApi.post("/api/method/suite.writer.content.e2e_api.hold", {
 		form: { node, why },
@@ -116,12 +104,10 @@ export async function holdDocument(testApi: APIRequestContext, node: string, why
 	return frappeData(response);
 }
 
-/** Clear a held document, as an admin does. */
 export function releaseDocument(testApi: APIRequestContext, node: string) {
 	return callTestHook<CollabState>(testApi, "release", node);
 }
 
-/** Quarantine a document's last row, as a judge that finds it bad does. */
 export async function quarantineLast(testApi: APIRequestContext, node: string, why: string): Promise<CollabState> {
 	const response = await testApi.post("/api/method/suite.writer.content.e2e_api.quarantine_last", {
 		form: { node, why },
@@ -129,22 +115,18 @@ export async function quarantineLast(testApi: APIRequestContext, node: string, w
 	return frappeData(response);
 }
 
-/** Count a document's state as big as its tail leaves room for, so its next adding push waits for a compaction. */
 export function leaveNoRoom(testApi: APIRequestContext, node: string) {
 	return callTestHook<CollabState>(testApi, "leave_no_room", node);
 }
 
-/** Count a document as big as one may be, so the server takes no more adding changes. */
 export function fillDocument(testApi: APIRequestContext, node: string) {
 	return callTestHook<CollabState>(testApi, "fill_up", node);
 }
 
-/** Mark a document as written from here on by a Writer one schema newer than this site's. */
 export function writeNewerSchema(testApi: APIRequestContext, node: string) {
 	return callTestHook<CollabState>(testApi, "write_newer_schema", node);
 }
 
-/** Make `node` an old Writer document holding `html`, with no collab log and no conversion record. */
 export async function makeOld(testApi: APIRequestContext, node: string, html: string): Promise<void> {
 	const response = await testApi.post("/api/method/suite.writer.content.e2e_api.make_old", {
 		form: { node, html },
@@ -152,12 +134,10 @@ export async function makeOld(testApi: APIRequestContext, node: string, html: st
 	expect(response.ok(), await response.text()).toBe(true);
 }
 
-/** Convert an old document now, as the queued conversion would; the outcome, or null if it didn't run. */
 export function convertNow(testApi: APIRequestContext, node: string) {
 	return callTestHook<string | null>(testApi, "convert_now", node);
 }
 
-/** How many rows each collab table holds for a log, keyed by table kind. */
 export async function logRowCounts(testApi: APIRequestContext, log: string): Promise<Record<string, number>> {
 	const response = await testApi.post("/api/method/suite.writer.content.e2e_api.log_rows", {
 		form: { log },
@@ -165,27 +145,22 @@ export async function logRowCounts(testApi: APIRequestContext, log: string): Pro
 	return frappeData(response);
 }
 
-/** Start `node`'s log from a paragraph ending in text both code and bold. Call before the document opens. */
 export function startCodeAndBold(testApi: APIRequestContext, node: string): Promise<CollabState> {
 	return callTestHook<CollabState>(testApi, "start_code_and_bold", node);
 }
 
-/** Each top-level block's runs of text with their formatting, as the server holds them. */
 export function blockRuns(testApi: APIRequestContext, node: string): Promise<TextRun[][]> {
 	return callTestHook<TextRun[][]>(testApi, "block_runs", node);
 }
 
-/** The text of each top-level block, as the server would serve it. */
 export function serverBlocks(testApi: APIRequestContext, node: string) {
 	return callTestHook<string[]>(testApi, "server_text", node);
 }
 
-/** The text of each top-level block in the editor, without other people's carets. */
 export function editorBlocks(page: Page): Promise<string[]> {
 	return writerEditor(page).evaluate(blockTexts);
 }
 
-// Runs in the page, so it reads nothing from this module
 function blockTexts(editor: Element): string[] {
 	function textWithoutCarets(block: Element) {
 		const copy = block.cloneNode(true);
@@ -204,7 +179,6 @@ export async function expectSaved(page: Page): Promise<void> {
 	await expect(page.locator('[data-save-state="clean"]')).toBeVisible();
 }
 
-/** Type at the end of the document, in a paragraph of its own. */
 export async function typeParagraph(page: Page, text: string): Promise<void> {
 	await writerEditor(page).click();
 	await page.keyboard.press("ControlOrMeta+End");
@@ -212,7 +186,6 @@ export async function typeParagraph(page: Page, text: string): Promise<void> {
 	await page.keyboard.type(text);
 }
 
-/** Wait until every page shows the same blocks as the server, and those blocks hold every text. */
 export async function expectConverged(
 	testApi: APIRequestContext,
 	node: string,
@@ -236,7 +209,6 @@ export async function expectConverged(
 	return lastStoredBlocks;
 }
 
-/** Store the document's current bytes as a named version, through Drive's versions route; answers its seq. */
 export async function saveNamedVersion(request: APIRequestContext, node: string, label: string): Promise<string> {
 	const version = {
 		kind: "named",
@@ -253,13 +225,11 @@ export async function saveNamedVersion(request: APIRequestContext, node: string,
 	return reply.data.seq;
 }
 
-/** Paste a 16 px PNG at the cursor, as a picture copied from another app would be. */
 export async function pastePicture(page: Page): Promise<void> {
 	const clipboard = await page.evaluateHandle(pictureClipboard);
 	await writerEditor(page).evaluate(dispatchPaste, clipboard);
 }
 
-/** Paste plain text at the end of the document, as text copied from another app would be. */
 export async function pasteText(page: Page, text: string): Promise<void> {
 	await writerEditor(page).click();
 	await page.keyboard.press("ControlOrMeta+End");
@@ -267,7 +237,6 @@ export async function pasteText(page: Page, text: string): Promise<void> {
 	await writerEditor(page).evaluate(dispatchPaste, clipboard);
 }
 
-/** Paste HTML at the end of the document, as content copied from another document would be. */
 export async function pasteHtml(page: Page, html: string): Promise<void> {
 	await writerEditor(page).click();
 	await page.keyboard.press("ControlOrMeta+End");
@@ -275,7 +244,6 @@ export async function pasteHtml(page: Page, html: string): Promise<void> {
 	await writerEditor(page).evaluate(dispatchPaste, clipboard);
 }
 
-// These four run in the page, so they read nothing from this module
 function pictureClipboard() {
 	const pngBase64 =
 		"iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR4nGP4z8BAEhrVMKphVMOohlENQ1UDAOWw/wF6FG3VAAAAAElFTkSuQmCC";
@@ -308,7 +276,6 @@ function dispatchPaste(editor: Element, clipboard: DataTransfer) {
 	editor.dispatchEvent(paste);
 }
 
-/** Whether each picture the editor shows has loaded. */
 export function picturesLoaded(page: Page): Promise<boolean[]> {
 	return writerEditor(page)
 		.locator("img[src]")
@@ -324,7 +291,6 @@ function buildFrame(header: unknown, bytes: Buffer): Buffer {
 	return Buffer.concat([headerLength, headerJson, bytes]);
 }
 
-/** Add a paragraph of `length` letters to `node` as `user`, staged over the piece route in reverse order and then pushed; `sendWhole` sends it in the push itself. */
 export async function pushInPieces(
 	userRequest: APIRequestContext,
 	testApi: APIRequestContext,
@@ -424,8 +390,6 @@ export async function pushInPieces(
 	};
 }
 
-/** A proxy in front of `target` that refuses request bodies over `limit` bytes with 413, as nginx's `client_max_body_size 1m` does.
- * With `bareRefusal` the 413 has no body, as some load balancers send. */
 export async function bodyLimitProxy(target: string, limit = 2 ** 20, bareRefusal = false) {
 	const upstream = new URL(target);
 	const bodyStats = {

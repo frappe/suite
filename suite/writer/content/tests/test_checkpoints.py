@@ -15,6 +15,8 @@ from suite.writer.content.tests.support import call_route, read_open
 
 class TestWriterCheckpoints(CompactionCase):
     def packet_limit_or_skip(self) -> int:
+        if frappe.db.db_type == "sqlite":
+            self.skipTest("Requires MariaDB's packet size limit")
         [[raw_packet_limit]] = frappe.db.sql("SELECT @@max_allowed_packet")
         packet_limit = int(raw_packet_limit)
         if packet_limit > 64 * 2**20:
@@ -57,7 +59,6 @@ class TestWriterCheckpoints(CompactionCase):
     def test_a_compaction_keeps_the_highest_schema_its_rows_reached(self):
         node = self.new_document()
         self.type_into(node, ["one", " two"])
-        # As if a newer editor wrote rev 2
         self.set_doc(node, schema_steps=json.dumps([[0, 1], [2, 2]]))
 
         self.compact(node)

@@ -30,7 +30,6 @@ class MailSignature(OwnerFromUser, Document):
 
     def before_save(self) -> None:
         before = self.get_doc_before_save()
-        # The JMAP calls act as the session user, so only the owner's own edit is carried.
         if frappe.session.user != self.user or not before or not self.identities:
             return
         if not same_signature(before.html_body, self.html_body):
@@ -90,7 +89,6 @@ def link_identity(identity: str, signature: str | None, html_signature: str | No
         filters={"parenttype": "Mail Signature", "identity": identity},
         pluck="parent",
     )
-    # A signature deleted meanwhile, or someone else's, is no link to keep or make
     names = frappe.get_all(
         "Mail Signature",
         filters={"name": ["in", [*linked, *([signature] if signature else [])]], "user": frappe.session.user},

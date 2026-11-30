@@ -1,7 +1,6 @@
 import click
 import frappe
 
-# Moved to the Suite Cloud app, child tables included.
 MOVED_DOCTYPES = (
     "Mail Cluster",
     "Mail Cluster Store",
@@ -17,7 +16,6 @@ MOVED_DOCTYPES = (
     "DNS Record",
 )
 
-# A row in any of these means the site deployed mail servers through Suite.
 DATA_DOCTYPES = ("Mail Cluster", "Mail Server", "DNS Record")
 
 
@@ -67,6 +65,4 @@ def has_rows(doctype: str) -> bool:
 
 
 def drop_table(doctype: str) -> None:
-    # DDL, so it goes through sql_ddl rather than the builder's run(); the builder still
-    # renders the name with the right quoting for the database in use.
     frappe.db.sql_ddl(frappe.qb.drop_table(frappe.qb.DocType(doctype)).if_exists().get_sql())

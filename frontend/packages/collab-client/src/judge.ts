@@ -2,10 +2,8 @@ import * as yjs from 'yjs'
 
 export type Verdict = { verdict: 'clean' } | { verdict: 'bad'; index: number; reason: string }
 
-// What is wrong with a document a product's editor can't take, or null
 export type Fault = (doc: yjs.Doc) => string | null
 
-// Called after each probe drops its document, so a caller can collect it before the next is built
 export type Release = () => void
 
 const HALVES = 2
@@ -37,7 +35,6 @@ function faultAfter(
 }
 
 function firstBadRow(rowCount: number, faultAt: (count: number) => string | null): Verdict {
-  // Every prefix up to `cleanPrefix` is fine and the prefix of `badPrefix` rows is not
   let cleanPrefix = 0
   let badPrefix = rowCount
   let reason = ''
@@ -59,11 +56,6 @@ function firstBadRow(rowCount: number, faultAt: (count: number) => string | null
   }
 }
 
-/**
- * Finds the first row that breaks a document, applying rows one at a time as a tab does.
- * Index -1 is the checkpoint itself. Each probe rebuilds from scratch, because a row that
- * throws leaves the document partly applied.
- */
 export function judge(
   checkpoint: Uint8Array | null,
   rows: Uint8Array[],

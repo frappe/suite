@@ -1,4 +1,3 @@
-<!-- Drive's area icon: a folder, with its front as a second layer. -->
 <template>
   <DuotoneIcon>
     <path

@@ -22,16 +22,12 @@ class Answer(TypedDict):
 
     state: str
     ids: list[str]
-    # Each matched message's thread, by message id.
     threads: dict[str, str]
     total: int
     position: int
     query_state: str | None
 
 
-# Conditions Stalwart answers from its full-text index, which it brings up to date after the mail
-# arrives, leaving the Email state where it was: an answer asked before the index caught up would
-# be kept without the mail it missed.
 FULL_TEXT = frozenset({"text", "from", "to", "cc", "bcc", "subject", "body", "header"})
 
 

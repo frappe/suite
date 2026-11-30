@@ -5,8 +5,6 @@ import type { Operation } from '@/platform/transport'
 
 import { registration } from './policy'
 
-// How a filing changes a cached list before the server answers: the conversation's rows leave the
-// list it names as left, and every other list keeps them until it is read again.
 const updateOf = (id = 'file_mails', publicName = 'messages.file') => {
   const policy = registration.policy(fromPartial<Operation>({ id, kind: 'mutation', publicName }))
   if (!policy.effects || policy.effects === 'none' || !policy.effects.optimisticReads)
@@ -60,8 +58,6 @@ it('keeps the row when only the time changes, in Snoozed', () => {
   expect(update(again, { account: 'a', mailbox: 'snoozed' }, list)).toBeUndefined()
 })
 
-// A conversation named by its thread (see conversation_actions.py) leaves the list it is said to
-// leave, on the click, and stays on every other until that is read again.
 it('takes a conversation an action names off the list it leaves, and no other', () => {
   const update = updateOf('act_on_conversations', 'conversations.act')
   const rows = { rows: [{ thread_id: 't1' }, { thread_id: 't2' }] }

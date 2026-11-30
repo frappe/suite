@@ -32,7 +32,6 @@ class CompactionCase(CheckpointCase):
 
             self.requested.append((method, kwargs["doc_id"]))
 
-        # The bench's live workers take places and run queued jobs, so each test keeps its own
         tag = secrets.token_hex(4)
         for patcher in (
             patch.object(admission, "KEY_PREFIX", f"suite:collab:test-{tag}:"),
@@ -64,7 +63,6 @@ class CompactionCase(CheckpointCase):
             parts.append(frame.checkpoint)
 
         revs = [rev for rev, _ in frame.rows]
-        # An empty row is a quarantined rev, which a reader skips
         state = compaction.pycrdt.merge_updates(*parts, *(payload for _, payload in frame.rows if payload))
         text = self.text_of(state)
         return Opened(frame.header, revs, text)

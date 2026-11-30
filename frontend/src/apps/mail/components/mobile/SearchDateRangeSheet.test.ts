@@ -4,7 +4,6 @@ import { createApp, h } from 'vue'
 import SearchDateRangeSheet from '@/apps/mail/components/mobile/SearchDateRangeSheet.vue'
 import { translationPlugin } from '@/platform/translation'
 
-// The sheet open, its days as buttons named by their date, and Apply.
 vi.mock('frappe-ui', async () => {
   const { defineComponent, h } = await import('vue')
   return {

@@ -99,7 +99,6 @@ async function updateMemberSubmit() {
     role: role.value,
     description: description.value?.trim(),
     locale: locale.value || '',
-    // Always sent: an empty value clears the time zone, which is how it is unset.
     time_zone: timeZone.value || '',
   }
   await updateMember.run(input)

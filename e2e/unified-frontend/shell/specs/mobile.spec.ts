@@ -2,12 +2,6 @@ import { expect, test } from "@playwright/test";
 
 import { MOBILE_VIEWPORT } from "../../helpers/shell";
 
-/**
- * Tickets 002 and 010: the phone shell replaces the rail with a bottom nav. A
- * tap on the active area opens that area's sidebar in a sheet. The avatar opens
- * the account sheet.
- */
-
 test.use({ viewport: MOBILE_VIEWPORT, hasTouch: true, isMobile: true });
 
 const navItems = (page: import("@playwright/test").Page) =>
@@ -22,7 +16,6 @@ test("the bottom nav replaces the rail and moves between areas", async ({ page }
 	await expect(nav.filter({ hasText: "Drive" })).toBeVisible();
 	await expect(nav.filter({ hasText: "Account" })).toBeVisible();
 	await expect(nav.filter({ hasText: "More" })).toHaveCount(0);
-	// Mail, Calendar and People open from the account sheet on a phone.
 	await expect(nav.filter({ hasText: "Mail" })).toHaveCount(0);
 	await expect(nav.filter({ hasText: "Calendar" })).toHaveCount(0);
 	await expect(nav.filter({ hasText: "People" })).toHaveCount(0);
@@ -89,9 +82,6 @@ test("Home has no sidebar, so a tap on the active Home item opens no sheet", asy
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-// BottomSheet has no trigger element. reka's focus scope returns focus to the
-// element that had it when the sheet opened. Each check first moves focus to a
-// row inside the sheet, so the close must bring it back out.
 test("closing a sheet returns focus to the control that opened it", async ({ page }) => {
 	await page.goto("/drive");
 	const filesSheet = page.getByRole("dialog", { name: "Drive" });

@@ -40,10 +40,6 @@ export interface InfiniteQueryState<Row> {
   readonly status: 'pending' | 'success' | 'error'
   readonly isFetching: boolean
   refetch(): Promise<void>
-  /**
-   * Read the first page again; the pages after it stay, less the rows it now holds (by `keyOf`).
-   * A row it dropped that `sortsAfter` its last row was pushed down rather than removed, and stays.
-   */
   refreshFirst?(
     keyOf: (row: Row) => string,
     sortsAfter?: (row: Row, last: Row) => boolean,
@@ -71,9 +67,7 @@ export interface UploadState<I, O> extends MutationState<I, O> {
 export interface Effects<I = unknown> {
   touches?: (input: I) => readonly string[]
   optimistic?: (input: I, entity: Record<string, unknown>) => Record<string, unknown> | void
-  /** The entity `optimistic` patches, for a write that does not answer with that entity, such as a batch. */
   entityTag?: string
-  /** The touched ids a write that succeeded did not change. Their optimistic patch is undone. */
   failed?: (input: I, output: unknown) => readonly string[]
   optimisticReads?: {
     references: readonly string[]

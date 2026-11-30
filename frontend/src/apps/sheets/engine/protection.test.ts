@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { createProtectionEngine } from './protection.js'
 
-// Ranges are 0-indexed, inclusive: { r0, c0, r1, c1 }.
 const rect = (r0, c0, r1, c1) => ({ r0, c0, r1, c1 })
 
 describe('ProtectionEngine — ranges & queries', () => {
@@ -19,13 +18,13 @@ describe('ProtectionEngine — ranges & queries', () => {
 
   it('protects cells inside an added range, inclusive of edges', () => {
     p.addRange(rect(1, 1, 3, 3))
-    expect(p.isProtected(1, 1)).toBe(true) // top-left corner
-    expect(p.isProtected(3, 3)).toBe(true) // bottom-right corner
-    expect(p.isProtected(2, 2)).toBe(true) // interior
-    expect(p.isProtected(0, 1)).toBe(false) // one row above
-    expect(p.isProtected(1, 0)).toBe(false) // one col left
-    expect(p.isProtected(4, 3)).toBe(false) // one row below
-    expect(p.isProtected(3, 4)).toBe(false) // one col right
+    expect(p.isProtected(1, 1)).toBe(true)
+    expect(p.isProtected(3, 3)).toBe(true)
+    expect(p.isProtected(2, 2)).toBe(true)
+    expect(p.isProtected(0, 1)).toBe(false)
+    expect(p.isProtected(1, 0)).toBe(false)
+    expect(p.isProtected(4, 3)).toBe(false)
+    expect(p.isProtected(3, 4)).toBe(false)
   })
 
   it('normalises a reversed rect', () => {
@@ -51,10 +50,10 @@ describe('ProtectionEngine — ranges & queries', () => {
 
   it('isAnyProtected detects rect overlap', () => {
     p.addRange(rect(5, 5, 7, 7))
-    expect(p.isAnyProtected(rect(0, 0, 5, 5))).toBe(true) // touches corner
-    expect(p.isAnyProtected(rect(6, 0, 6, 10))).toBe(true) // crosses through
-    expect(p.isAnyProtected(rect(0, 0, 4, 4))).toBe(false) // no overlap
-    expect(p.isAnyProtected(rect(8, 8, 9, 9))).toBe(false) // past it
+    expect(p.isAnyProtected(rect(0, 0, 5, 5))).toBe(true)
+    expect(p.isAnyProtected(rect(6, 0, 6, 10))).toBe(true)
+    expect(p.isAnyProtected(rect(0, 0, 4, 4))).toBe(false)
+    expect(p.isAnyProtected(rect(8, 8, 9, 9))).toBe(false)
   })
 
   it('isAnyProtected returns true for a locked sheet regardless of rect', () => {
@@ -120,9 +119,9 @@ describe('ProtectionEngine — row/col shifts', () => {
   it('col shifts mirror row shifts', () => {
     p.addRange(rect(0, 3, 0, 8))
     p.insertCol(5)
-    expect(p.getRanges()[0]).toMatchObject({ c0: 3, c1: 9 }) // grew
+    expect(p.getRanges()[0]).toMatchObject({ c0: 3, c1: 9 })
     p.deleteCol(5)
-    expect(p.getRanges()[0]).toMatchObject({ c0: 3, c1: 8 }) // shrank back
+    expect(p.getRanges()[0]).toMatchObject({ c0: 3, c1: 8 })
   })
 
   it('deleting the only col of a single-col range drops it', () => {
@@ -150,7 +149,7 @@ describe('ProtectionEngine — sheet lifecycle & snapshot', () => {
   it('duplicate deep-copies protection', () => {
     p.addRange(rect(0, 0, 1, 1), '', 'A')
     p.duplicateSheet('A', 'A copy')
-    p.insertRow(0, 'A') // mutate source only
+    p.insertRow(0, 'A')
     expect(p.getRanges('A copy')[0]).toMatchObject({ r0: 0, r1: 1 })
   })
 
@@ -161,19 +160,13 @@ describe('ProtectionEngine — sheet lifecycle & snapshot', () => {
   })
 
   it('restore advances the id counter past restored ids (no post-reload collision)', () => {
-    // A saved doc's range ids can exceed a freshly re-initialised module
-    // counter (the reload case). Restore a snapshot whose id is far above any
-    // the counter has reached, then add a range: its id must clear the restored
-    // one, or removeRange would later drop both. HIGH is picked well above the
-    // handful of addRange calls in this file so the assertion is real, not
-    // trivially satisfied by an already-advanced counter.
     const HIGH = 1_000_000
     const p2 = createProtectionEngine()
     p2.restore({ Sheet1: { locked: false, ranges: [{ id: HIGH, r0: 0, c0: 0, r1: 0, c1: 0 }] } })
     const newId = p2.addRange(rect(5, 5, 5, 5))
-    expect(newId).toBeGreaterThan(HIGH) // fails if restore didn't advance the counter
+    expect(newId).toBeGreaterThan(HIGH)
     p2.removeRange(newId)
-    expect(p2.isProtected(0, 0)).toBe(true) // restored range survives its own removal
+    expect(p2.isProtected(0, 0)).toBe(true)
     expect(p2.isProtected(5, 5)).toBe(false)
   })
 
@@ -181,10 +174,10 @@ describe('ProtectionEngine — sheet lifecycle & snapshot', () => {
     p.addRange(rect(2, 2, 4, 4))
     p.setSheetLocked(true, 'Locked')
     const snap = p.snapshot()
-    p.addRange(rect(0, 0, 0, 0)) // mutate after snapshot
+    p.addRange(rect(0, 0, 0, 0))
     p.restore(snap)
     expect(p.isProtected(3, 3)).toBe(true)
-    expect(p.isProtected(0, 0)).toBe(false) // the post-snapshot add is gone
+    expect(p.isProtected(0, 0)).toBe(false)
     expect(p.isSheetLocked('Locked')).toBe(true)
   })
 })

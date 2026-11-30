@@ -1,6 +1,3 @@
-// What happens when the worker dies or IronCalc panics. A real panic can't be
-// triggered on purpose, so createWorkbook is wrapped to throw the error a Rust
-// panic becomes (WebAssembly.RuntimeError) for one sentinel input.
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { initSync } from '@ironcalc/wasm'
@@ -18,7 +15,6 @@ vi.mock('./workbook.js', async (importOriginal) => {
       const wb = mod.createWorkbook(opts)
       const apply = wb.apply
       wb.apply = (command) => {
-        // The literal, not TRAP: vi.mock is hoisted above the constants.
         if (command?.payload?.input === '__trap__')
           throw new WebAssembly.RuntimeError('unreachable')
         return apply.call(wb, command)
@@ -38,8 +34,6 @@ const cmd = (type, payload) => ({ id: `c${seq++}`, actor: 'test', ts: seq, type,
 const setInput = (sheet, row, col, input) => cmd(CommandTypes.setInput, { sheet, row, col, input })
 const view = { sheet: 'Sheet1', r1: 1, c1: 1, r2: 1, c2: 1 }
 
-// Same stand-in for a Worker as client.test.js, plus `error` events and
-// `hold`, which leaves requests unanswered (a worker that died mid-request).
 function fakePort() {
   const host = createWorkerHost()
   const port = {
@@ -122,7 +116,6 @@ describe('client — crash', () => {
     port.onerror({ message: 'out of memory' })
     await expect(pending).rejects.toThrow('worker error: out of memory')
     expect(reasons).toEqual(['worker error: out of memory'])
-    // A second error event changes nothing.
     port.onerror({ message: 'again' })
     expect(reasons).toHaveLength(1)
   })
