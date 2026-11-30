@@ -669,9 +669,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  unified-e2e-suites:
+  unified-e2e:
     if: ${{ !inputs.sqlite_backend_only }}
-    name: Unified Frontend E2E (${{ matrix.suite }})
+    name: ${{ matrix.suite == 'all' && 'Unified Frontend E2E' || format('Unified Frontend E2E ({0})', matrix.suite) }}
     strategy:
       fail-fast: false
       matrix:
@@ -780,14 +780,3 @@ jobs:
             ${{ runner.temp }}/pilot.log
           compression-level: 1
           retention-days: 14
-
-  unified-e2e:
-    if: ${{ always() && !inputs.sqlite_backend_only }}
-    name: Unified Frontend E2E
-    needs: unified-e2e-suites
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check suite results
-        env:
-          RESULT: ${{ needs.unified-e2e-suites.result }}
-        run: test "$RESULT" = success
