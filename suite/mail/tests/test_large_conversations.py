@@ -62,15 +62,35 @@ class FixtureTestCase(UnitTestCase):
 
 
 class ListReads(FixtureTestCase):
-    def test_a_page_of_ordinary_conversations_is_two_requests_cold_and_no_thread_read_warm(self):
-        self.assertEqual(self.requests_for(lambda: self.rows(limit=20)), 2)
+    def test_a_page_of_ordinary_conversations_read_again_asks_no_query_and_reads_no_thread(self):
+        # Its conversations, their messages, and the rows' snippets.
+        self.assertEqual(self.requests_for(lambda: self.rows(limit=20)), 3)
 
         self.assertEqual(self.requests_for(lambda: self.rows(limit=20)), 2)
-        # Thread/get costs with the size of the account (implementation.md §Stage 4).
+        # Stalwart sorts the folder for a query, and Thread/get costs with the size of the account
+        # (implementation.md §Stage 4).
+        self.assertEqual(self.server.calls("Email/query"), [])
         self.assertEqual(self.server.calls("Thread/get"), [])
 
-    def test_a_page_holding_the_long_conversation_takes_at_most_three_requests(self):
-        self.assertLessEqual(self.requests_for(lambda: self.rows(limit=26)), 3)
+    def test_a_list_read_after_its_mail_changed_asks_its_query_again(self):
+        before = [row["thread_id"] for row in self.rows(limit=20)]
+        self.server.add(
+            FakeEmail(
+                id="new",
+                thread_id="N",
+                received_at="2027-01-01T00:00:00Z",
+                mailbox_ids={"inbox": True},
+                subject="Just in",
+                text="Hello",
+            )
+        )
+
+        after = [row["thread_id"] for row in self.rows(limit=20)]
+
+        self.assertEqual(after, ["N", *before[:19]])
+
+    def test_a_page_holding_the_long_conversation_takes_at_most_four_requests(self):
+        self.assertLessEqual(self.requests_for(lambda: self.rows(limit=26)), 4)
         self.assertLessEqual(self.requests_for(lambda: self.rows(limit=26)), 2)
 
     def test_a_list_carries_no_message_body(self):
@@ -252,6 +272,17 @@ class KeptConversations(FixtureTestCase):
         self.change(newest.id, keywords={**newest.keywords, "$seen": True})
 
         self.assertEqual(self.huge_row()["seen"], 1)
+
+    def test_a_conversation_read_again_on_a_later_day_is_dated_by_it(self):
+        mail_api.open_conversation(ACCOUNT, "S03", view="inbox")
+        store = get_data_store(ACCOUNT)
+        store.set_many(
+            Entity.KEPT_THREAD, {"S03": {**store.get(Entity.KEPT_THREAD, "S03"), "read_on": "2000-01-01"}}
+        )
+
+        mail_api.open_conversation(ACCOUNT, "S03", view="inbox")
+
+        self.assertGreater(store.get(Entity.KEPT_THREAD, "S03")["read_on"], "2000-01-01")
 
     def test_a_short_conversation_too_far_behind_is_read_again_whole(self):
         mail_api.open_conversation(ACCOUNT, "S03", view="inbox")

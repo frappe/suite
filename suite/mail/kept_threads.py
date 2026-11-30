@@ -13,9 +13,15 @@ again gives the same messages, so two reads that write one conversation at once 
 either way. One that can't be brought up to date, its state too old or its changes too many, is
 read again whole: a short one sooner, at `SHORT_CATCH_UP` changes, past which reading what changed
 costs more than reading it whole.
+
+A kept conversation is dated by the day it was last read, written at most once a day, and let go
+once it goes unread for `KEPT_FOR_DAYS` (see let_go_of_unread, run daily).
 """
 
-from typing import TypedDict
+from datetime import UTC, datetime, timedelta
+from typing import NotRequired, TypedDict
+
+from frappe.utils import create_batch
 
 from suite.mail.store import Entity, get_data_store
 
@@ -23,6 +29,8 @@ from suite.mail.store import Entity, get_data_store
 # tells at once; a shorter one is read again whole past `SHORT_CATCH_UP`.
 LONG = 100
 SHORT_CATCH_UP = 50
+# Days a kept conversation stays unread before it is let go.
+KEPT_FOR_DAYS = 30
 
 
 class Kept(TypedDict):
@@ -31,6 +39,8 @@ class Kept(TypedDict):
 
     state: str
     emails: list[dict]
+    # The day it was last read, as an ISO date.
+    read_on: NotRequired[str]
 
 
 def held(account: str, thread_ids: list[str]) -> dict[str, Kept]:
@@ -42,16 +52,15 @@ def held(account: str, thread_ids: list[str]) -> dict[str, Kept]:
     return {thread_id: value for thread_id, value in kept.items() if value}
 
 
-def holds_any(account: str) -> bool:
-    """Whether the account keeps any conversation, which a list then reads in two round trips."""
-
-    return get_data_store(account).count(Entity.KEPT_THREAD) > 0
-
-
 def keep(account: str, threads: dict[str, Kept]) -> None:
-    """Keep `threads`, and let go of those left without mail."""
+    """Keep `threads`, read today, and let go of those left without mail."""
 
-    with_mail = {thread_id: kept for thread_id, kept in threads.items() if kept["emails"]}
+    today = _today()
+    with_mail = {
+        thread_id: Kept(state=kept["state"], emails=kept["emails"], read_on=today)
+        for thread_id, kept in threads.items()
+        if kept["emails"]
+    }
     store = get_data_store(account)
     if with_mail:
         store.set_many(Entity.KEPT_THREAD, with_mail)
@@ -64,6 +73,31 @@ def catch_up_limit(conversations: list[Kept], limit: int) -> int:
     are read again whole."""
 
     return limit if any(len(kept["emails"]) >= LONG for kept in conversations) else min(limit, SHORT_CATCH_UP)
+
+
+def is_read_today(kept: Kept) -> bool:
+    return kept.get("read_on") == _today()
+
+
+def let_go_of_unread(account: str) -> int:
+    """Let go of the account's conversations not read for `KEPT_FOR_DAYS`. Returns how many went.
+
+    Only each one's date is read, a batch at a time: its messages are never decoded.
+    """
+
+    store = get_data_store(account)
+    since = (datetime.now(UTC).date() - timedelta(days=KEPT_FOR_DAYS)).isoformat()
+    unread = []
+    for batch in create_batch(list(store.get_value_sizes(Entity.KEPT_THREAD)), 500):
+        read_on = store.get_field_many(Entity.KEPT_THREAD, batch, "read_on")
+        unread += [thread_id for thread_id in batch if read_on.get(thread_id, "") < since]
+    if unread:
+        store.delete_many(Entity.KEPT_THREAD, unread)
+    return len(unread)
+
+
+def _today() -> str:
+    return datetime.now(UTC).date().isoformat()
 
 
 def forget(account: str, thread_ids: list[str]) -> None:

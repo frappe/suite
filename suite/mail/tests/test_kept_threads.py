@@ -1,9 +1,21 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+from datetime import UTC, datetime, timedelta
+
 from frappe.tests import UnitTestCase
 
-from suite.mail.kept_threads import LONG, SHORT_CATCH_UP, Kept, brought_up, catch_up_limit, held, keep
+from suite.mail.kept_threads import (
+    KEPT_FOR_DAYS,
+    LONG,
+    SHORT_CATCH_UP,
+    Kept,
+    brought_up,
+    catch_up_limit,
+    held,
+    keep,
+    let_go_of_unread,
+)
 from suite.mail.store import Entity, get_data_store
 
 ACCOUNT = "kept-threads-test"
@@ -31,6 +43,30 @@ class Keeping(UnitTestCase):
         keep(ACCOUNT, {"T": conversation(0, state="s2")})
 
         self.assertEqual(held(ACCOUNT, ["T"]), {})
+
+
+class LettingGo(UnitTestCase):
+    def setUp(self) -> None:
+        self.addCleanup(get_data_store(ACCOUNT).delete_all, Entity.KEPT_THREAD)
+
+    def read_days_ago(self, thread_id: str, days: int | None) -> None:
+        kept = dict(conversation(1))
+        if days is not None:
+            kept["read_on"] = (datetime.now(UTC).date() - timedelta(days=days)).isoformat()
+        get_data_store(ACCOUNT).set_many(Entity.KEPT_THREAD, {thread_id: kept})
+
+    def test_a_conversation_unread_for_a_month_is_let_go_and_one_read_lately_stays(self):
+        self.read_days_ago("old", KEPT_FOR_DAYS + 1)
+        self.read_days_ago("lately", KEPT_FOR_DAYS - 1)
+        self.read_days_ago("undated", None)
+
+        self.assertEqual(let_go_of_unread(ACCOUNT), 2)
+        self.assertEqual(list(held(ACCOUNT, ["old", "lately", "undated"])), ["lately"])
+
+    def test_a_conversation_kept_is_read_today(self):
+        keep(ACCOUNT, {"T": conversation(1)})
+
+        self.assertEqual(let_go_of_unread(ACCOUNT), 0)
 
 
 class CatchingUp(UnitTestCase):

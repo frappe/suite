@@ -31,7 +31,7 @@ from typing import Any, TypedDict
 from bs4 import BeautifulSoup
 from jmap.chunking import ChunkedHandle
 
-from suite.mail import classification
+from suite.mail import classification, kept_queries
 from suite.mail.doctype.mail_message.mail_message import (
     PREVIEW_MAX_LENGTH,
     format_attachment_parts,
@@ -40,7 +40,15 @@ from suite.mail.doctype.mail_message.mail_message import (
 )
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.jmap import SuiteJMAPClient, get_account_client, get_cached_mailboxes
-from suite.mail.kept_threads import Kept, brought_up, catch_up_limit, forget, held, holds_any, keep
+from suite.mail.kept_threads import (
+    Kept,
+    brought_up,
+    catch_up_limit,
+    forget,
+    held,
+    is_read_today,
+    keep,
+)
 from suite.mail.store import Entity, get_data_store
 from suite.mail.utils.dt import normalize_utc_z
 from suite.mail.utils.reaction import is_emoji, read_reactions
@@ -144,15 +152,17 @@ def list_page(
 
 
 def list_pages(windows: list[Window], *, isolate: bool = False) -> list[Page | None]:
-    """Several lists' windows, of one account or several, in the round trip one of them takes.
+    """Several lists' windows, of one account or several, in the round trips one of them takes.
 
     Calls to different accounts share a request (each names its account), so All Inboxes reads
     every account's window at once rather than one after another (P12). With `isolate`, a window
     that can't be read is None rather than a failure of them all, and a request that fails is made
     again a window at a time, so one account the server can't answer for costs only its own rows (B1).
 
-    An account that keeps conversations (see suite.mail.kept_threads) takes a second round
-    trip: what the page's conversations are must be known before asking only for those not kept.
+    Two round trips: what the page's conversations are, then their messages, those kept only for
+    what changed since (see suite.mail.kept_threads). A window asked before is answered as it was
+    while the account's mail hasn't moved (see suite.mail.kept_queries); one more round trip asks
+    again those whose mail has.
     """
 
     if not windows:
@@ -160,15 +170,26 @@ def list_pages(windows: list[Window], *, isolate: bool = False) -> list[Page | N
     try:
         client = get_account_client(windows[0].account)
         limit = _get_limit(client)
-        whole = not any(holds_any(account) for account in {window.account for window in windows})
+        held = [kept_queries.held(window) for window in windows]
         with client.batch() as b:
-            handles = [_queue_window(b, window, limit, whole) for window in windows]
-        if not whole:
+            asked = [
+                _queue_query(b, window, answer is None) for window, answer in zip(windows, held, strict=True)
+            ]
+        if moved := [
+            i for i, answer in enumerate(held) if answer and answer["state"] != asked[i].state.result.state
+        ]:
             with client.batch() as b:
-                handles = [
-                    _queue_threads_of(b, window, queued, limit)
-                    for window, queued in zip(windows, handles, strict=True)
-                ]
+                for i in moved:
+                    asked[i] = _queue_query(b, windows[i], True)
+                    held[i] = None
+        answers = [
+            _answer(window, query, answer) for window, query, answer in zip(windows, asked, held, strict=True)
+        ]
+        with client.batch() as b:
+            reads = [
+                _queue_threads(b, window.account, _thread_ids(answer), limit)
+                for window, answer in zip(windows, answers, strict=True)
+            ]
     except Exception:
         if not isolate:
             raise
@@ -176,9 +197,9 @@ def list_pages(windows: list[Window], *, isolate: bool = False) -> list[Page | N
             return [None]
         return [page for window in windows for page in list_pages([window], isolate=True)]
     pages: list[Page | None] = []
-    for window, queued in zip(windows, handles, strict=True):
+    for window, answer, read in zip(windows, answers, reads, strict=True):
         try:
-            pages.append(_read_window(window, *queued))
+            pages.append(_read_window(window, answer, read))
         except Exception:
             if not isolate:
                 raise
@@ -202,18 +223,15 @@ class ThreadsRead:
     catch_ups: list[tuple[list[str], Any, Any, Any]]
 
 
-def _queue_threads(b: Any, account: str, thread_ids: Any, limit: int, *, at: Any = None) -> ThreadsRead:
+def _queue_threads(b: Any, account: str, thread_ids: list[str], limit: int) -> ThreadsRead:
     """Ask for the messages of the conversations `thread_ids` names: those kept only for what
-    changed since, the rest whole. `thread_ids` may be a back-reference, read whole; `at`, an Email/get
-    queued before, stands for the one asked for the state."""
+    changed since, the rest whole."""
 
-    listed = isinstance(thread_ids, list)
-    kept = held(account, thread_ids) if listed else {}
-    fresh = [id for id in thread_ids if id not in kept] if listed else thread_ids
-    if at is None:
-        at = b.mail.email.get(ids=[], properties=["id"], accountId=account)
+    kept = held(account, thread_ids)
+    fresh = [id for id in thread_ids if id not in kept]
+    at = b.mail.email.get(ids=[], properties=["id"], accountId=account)
     thread = skeletons = None
-    if not listed or fresh:
+    if fresh:
         thread = b.mail.thread.get(ids=fresh, properties=["id", "emailIds"], accountId=account)
         skeletons = _queue_skeletons(b, thread.ref_list("emailIds"), accountId=account)
     catch_ups = []
@@ -251,7 +269,8 @@ def _read_threads(client: SuiteJMAPClient, read: ThreadsRead) -> tuple[dict[str,
     for thread_id, conversation in caught.items():
         email_ids[thread_id] = [email["id"] for email in conversation["emails"]]
         skeletons.update((email["id"], email) for email in conversation["emails"])
-        if conversation["state"] != read.kept[thread_id]["state"]:
+        kept = read.kept[thread_id]
+        if conversation["state"] != kept["state"] or not is_read_today(kept):
             changed[thread_id] = conversation
     keep(read.account, changed)
 
@@ -285,10 +304,22 @@ def _get_limit(client: SuiteJMAPClient) -> int:
     return client.capabilities.limits.max_objects_in_get
 
 
-def _queue_window(b: Any, window: Window, limit: int, whole: bool) -> tuple[Any, Any, ThreadsRead | None]:
-    """Ask for a window's conversations; with `whole`, for their messages too, in the same round
-    trip (see list_pages)."""
+@dataclass(frozen=True)
+class QueryAsked:
+    """The calls asking for a window's conversations: the account's Email state, and unless a kept
+    answer may still hold, the query and the thread of each message it matched."""
 
+    state: Any
+    query: Any | None = None
+    threads: Any | None = None
+
+
+def _queue_query(b: Any, window: Window, ask: bool) -> QueryAsked:
+    # The state before the query: mail that changes between the two moves the state past the one
+    # kept with the answer, so the answer is asked again rather than held past it.
+    state = b.mail.email.get(ids=[], properties=["id"], accountId=window.account)
+    if not ask:
+        return QueryAsked(state)
     at = {"anchor": window.anchor, "anchor_offset": 1} if window.anchor else {"position": window.position}
     q = b.mail.email.query(
         filter=window.filter or {},
@@ -300,36 +331,40 @@ def _queue_window(b: Any, window: Window, limit: int, whole: bool) -> tuple[Any,
         **at,
     )
     g = b.mail.email.get(ids=q.ref_ids(), properties=["id", "threadId"], accountId=window.account)
-    read = _queue_threads(b, window.account, g.ref_list("threadId"), limit, at=g) if whole else None
-    return q, g, read
+    return QueryAsked(state, q, g)
 
 
-def _queue_threads_of(
-    b: Any, window: Window, queued: tuple[Any, Any, Any], limit: int
-) -> tuple[Any, Any, Any]:
-    """Ask for the messages of the conversations a window's query found. A window whose query
-    failed is left as it is, for its read to raise what failed."""
+def _answer(window: Window, asked: QueryAsked, held: kept_queries.Answer | None) -> kept_queries.Answer:
+    """The window's query answer: the one kept, or the server's, kept for the next read. A query
+    the server failed raises what failed."""
 
-    q, g, _read = queued
-    if q.error or g.error:
-        return queued
-    thread_ids = list(dict.fromkeys(email["threadId"] for email in _items(g)))
-    return q, g, _queue_threads(b, window.account, thread_ids, limit)
+    if held is not None:
+        return held
+    query = asked.query.result
+    answer = kept_queries.Answer(
+        state=asked.state.result.state,
+        ids=list(query.ids),
+        threads={email["id"]: email["threadId"] for email in _items(asked.threads)},
+        total=query.total or 0,
+        position=query.position,
+        query_state=query.query_state,
+    )
+    kept_queries.keep(window, answer)
+    return answer
 
 
-def _read_window(window: Window, q: Any, g: Any, read: ThreadsRead | None) -> Page:
+def _thread_ids(answer: kept_queries.Answer) -> list[str]:
+    return list(dict.fromkeys(answer["threads"][id] for id in answer["ids"] if id in answer["threads"]))
+
+
+def _read_window(window: Window, answer: kept_queries.Answer, read: ThreadsRead) -> Page:
     client = get_account_client(window.account)
-    query = q.result
-    thread_of = {email["id"]: email["threadId"] for email in (e.to_wire() for e in g.result.items)}
-    if read is None:
-        raise RuntimeError("a window's conversations are asked for once its query answers")
     email_ids, skeletons = _read_threads(client, read)
-
-    conversations = _conversations(window.account, client, query.ids, thread_of, email_ids, skeletons)
-    total = query.total or 0
-    has_more = query.position + len(query.ids) < total
-    next_anchor = query.ids[-1] if has_more and query.ids else None
-    return Page(conversations, total, query.query_state, has_more, next_anchor, len(query.ids))
+    ids = answer["ids"]
+    conversations = _conversations(window.account, client, ids, answer["threads"], email_ids, skeletons)
+    has_more = answer["position"] + len(ids) < answer["total"]
+    next_anchor = ids[-1] if has_more and ids else None
+    return Page(conversations, answer["total"], answer["query_state"], has_more, next_anchor, len(ids))
 
 
 def read_conversation(account: str, thread_id: str) -> list[dict]:

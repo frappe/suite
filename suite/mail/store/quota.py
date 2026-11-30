@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import create_batch
 
+from suite.mail.kept_threads import let_go_of_unread
 from suite.mail.store import Entity, get_account_namespace, get_data_store
 from suite.mail.utils import log_mail_error
 from suite.store import get_data_base_path, list_namespaces
@@ -41,11 +42,13 @@ def enforce_message_cache_quotas() -> None:
 
 
 def enforce_quotas(quotas: dict[str, int]) -> None:
-    """Enforce each account's quota in MB, one account's failure not stopping the rest."""
+    """Enforce each account's quota in MB, and let go of the conversations it kept that went unread
+    (see suite.mail.kept_threads), one account's failure not stopping the rest."""
 
     for account, quota_mb in quotas.items():
         try:
             MessageCacheQuota(account).enforce(quota_mb)
+            let_go_of_unread(account)
         except Exception:
             log_mail_error(
                 _("Failed to enforce message cache quota for account {0}").format(account),
