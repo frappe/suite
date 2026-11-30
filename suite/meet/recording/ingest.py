@@ -2,13 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import os
 import re
-import subprocess
 from contextlib import suppress
 from datetime import UTC
-from fractions import Fraction
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -280,13 +277,6 @@ def process_upload(recording_name: str) -> dict:
                 raise DeterministicFinalizationError(
                     "size_hash_mismatch", _("Recording artifact size or hash does not match")
                 )
-            probe = _validate_media(path)
-            if abs(probe["duration_ms"] - cint(recording.upload_duration_ms)) > max(
-                1000, cint(recording.upload_duration_ms) * 0.05
-            ):
-                raise DeterministicFinalizationError(
-                    "duration_mismatch", _("Recording artifact duration does not match")
-                )
             recording = _locked_recording(recording_name)
             if recording.status != "Processing":
                 return {"status": recording.status}
@@ -527,105 +517,6 @@ def _file_digest(path: Path) -> tuple[int, str]:
     except FileNotFoundError:
         frappe.throw(_("Recording upload data is unavailable"))
     return size, digest.hexdigest()
-
-
-def _validate_media(path: Path) -> dict:
-    try:
-        result = subprocess.run(
-            [
-                frappe.conf.get("ffprobe_executable") or "ffprobe",
-                "-v",
-                "error",
-                "-show_streams",
-                "-show_format",
-                "-of",
-                "json",
-                str(path),
-            ],
-            capture_output=True,
-            check=True,
-            text=True,
-            timeout=120,
-        )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise InfrastructureFinalizationError(
-            "media_tool_unavailable", _("Recording media metadata could not be read")
-        ) from error
-    except subprocess.CalledProcessError as error:
-        raise DeterministicFinalizationError(
-            "invalid_media", _("Recording media metadata could not be read")
-        ) from error
-    if len(result.stdout) > 1024 * 1024:
-        raise DeterministicFinalizationError("invalid_media", _("Recording media metadata is too large"))
-    try:
-        media = json.loads(result.stdout)
-    except json.JSONDecodeError, TypeError:
-        raise DeterministicFinalizationError("invalid_media", _("Recording media metadata is invalid"))
-    if not isinstance(media, dict):
-        raise DeterministicFinalizationError("invalid_media", _("Recording media metadata is invalid"))
-    streams = media.get("streams", [])
-    if not isinstance(streams, list) or any(not isinstance(stream, dict) for stream in streams):
-        raise DeterministicFinalizationError("invalid_media", _("Recording media metadata is invalid"))
-    video = next((stream for stream in streams if stream.get("codec_type") == "video"), None)
-    audio = next((stream for stream in streams if stream.get("codec_type") == "audio"), None)
-    try:
-        valid_profile = (
-            len(streams) == 2
-            and video
-            and video.get("codec_name") == "h264"
-            and video.get("profile") == "High"
-            and video.get("pix_fmt") == "yuv420p"
-            and video.get("width") == 1920
-            and video.get("height") == 1080
-            and abs(float(Fraction(video.get("avg_frame_rate", "0/1"))) - 30) <= 1
-            and audio
-            and audio.get("codec_name") == "aac"
-            and audio.get("profile") == "LC"
-            and cint(audio.get("sample_rate")) == 48000
-            and audio.get("channels") == 2
-            and float(video.get("start_time", -1)) >= 0
-            and float(audio.get("start_time", -1)) >= 0
-            and abs(float(video.get("start_time", 0)) - float(audio.get("start_time", 0))) <= 0.1
-        )
-    except TypeError, ValueError, ZeroDivisionError:
-        valid_profile = False
-    if not valid_profile:
-        raise DeterministicFinalizationError(
-            "invalid_media_profile", _("Recording artifact media profile is invalid")
-        )
-    try:
-        media_format = media.get("format", {})
-        duration = float(media_format.get("duration", 0)) if isinstance(media_format, dict) else 0
-    except TypeError, ValueError:
-        duration = 0
-    if not math.isfinite(duration) or duration <= 0:
-        raise DeterministicFinalizationError("invalid_duration", _("Recording artifact duration is invalid"))
-    try:
-        subprocess.run(
-            [
-                frappe.conf.get("ffmpeg_executable") or "ffmpeg",
-                "-v",
-                "error",
-                "-i",
-                str(path),
-                "-f",
-                "null",
-                "-",
-            ],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=6 * 60 * 60,
-        )
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise InfrastructureFinalizationError(
-            "media_tool_unavailable", _("Recording artifact could not be decoded")
-        ) from error
-    except subprocess.CalledProcessError as error:
-        raise DeterministicFinalizationError(
-            "decode_failed", _("Recording artifact could not be decoded")
-        ) from error
-    return {"duration_ms": round(duration * 1000)}
 
 
 def _callback_datetime(value):
