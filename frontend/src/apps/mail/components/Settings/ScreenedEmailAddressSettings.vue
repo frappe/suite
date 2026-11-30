@@ -51,7 +51,7 @@
             :key="row.email"
             type="button"
             class="flex min-w-0 items-center gap-3 py-3 text-left text-base"
-            @click="picked = row.email"
+            @click="pick(row.email)"
           >
             <span class="text-ink-gray-8 min-w-0 flex-1 truncate">{{ row.email }}</span>
             <span class="text-ink-gray-5 shrink-0">{{ row.action }}</span>
@@ -60,12 +60,7 @@
         <p v-else class="text-ink-gray-6 text-base">
           {{ __('No screened senders match your search.') }}
         </p>
-        <AdaptiveDropdown
-          :open="!!picked"
-          :options="pickedOptions"
-          :title="picked"
-          @update:open="(open) => !open && (picked = undefined)"
-        />
+        <AdaptiveDropdown v-model:open="pickedOpen" :options="pickedOptions" :title="picked" />
       </template>
       <template v-else-if="screenedAddresses.data?.length">
         <div class="flex shrink-0 gap-2">
@@ -202,8 +197,14 @@ const removing = ref<string[]>([])
 
 // Read by name, as product settings bodies do: the shell sets it on its phone Settings.
 const onPhonePage = inject('app-settings-mobile-page', false)
-// The sender whose line was tapped on a phone, which its sheet acts on.
+// The sender whose line was tapped on a phone, which its sheet acts on. Kept once the sheet closes,
+// so the sheet still names it while it slides away; the next tap replaces it.
 const picked = ref<string>()
+const pickedOpen = ref(false)
+function pick(email: string) {
+  picked.value = email
+  pickedOpen.value = true
+}
 
 // Read from the shared user data, not a document draft, so the Inbox reacts to a change here
 // without a reload.
