@@ -42,6 +42,7 @@ from suite.mail.jmap import (
     get_mailbox_id_by_role,
     omit_none,
 )
+from suite.mail.notification_pictures import notification_icon
 from suite.mail.pins import pin_keyword, takes_pins
 from suite.mail.store import (
     Entity,
@@ -1949,7 +1950,7 @@ def fetch_changes(
                             message["from_name"] or message["from_email"],
                             message["subject"] or _("[No subject]"),
                             f"{url}/mail/account/{account}/mailbox/{mailbox_id}/{message['thread_id']}",
-                            f"{url}/assets/suite/mail/frontend/manifest/manifest-icon-192.maskable.png",
+                            notification_icon(message["from_email"]),
                         )
                 else:
                     logger.debug("push-notifications-disabled")
