@@ -115,6 +115,7 @@ test("renames, exports and comments without a legacy Drive call", async ({ page 
 });
 
 test("losing edit access freezes the deck, sends no write and offers the changes", async ({ page }) => {
+	await page.clock.install();
 	const seen = watchPage(page);
 	await openDeck(page);
 	// Every push fails, so the edit below stays unsent
@@ -137,7 +138,7 @@ test("losing edit access freezes the deck, sends no write and offers the changes
 	// The edit is still unsent, so the toast says it is kept, not only that the deck is view only
 	await expect(page.getByText("Can't edit now. Unsaved changes are kept on this device.")).toBeVisible();
 	const frozenAt = seen.requests.length;
-	await page.waitForTimeout(3_000);
+	await page.clock.runFor(3_000);
 	// The room may still send its unsent work once, within a short bound; this test's route aborts it
 	const writes = seen.requests
 		.slice(frozenAt)

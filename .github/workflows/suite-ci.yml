@@ -737,7 +737,7 @@ jobs:
         timeout-minutes: 20
         run: |
           yarn install --frozen-lockfile --non-interactive
-          yarn playwright install --with-deps --only-shell chromium
+          google-chrome --version
 
       - name: Wait for the test site
         run: |
@@ -758,6 +758,7 @@ jobs:
           BENCH_WEB_URL: http://unified.test:8000
           BENCH_PATH: /home/runner/pilot/benches/frappe-bench
           BENCH_SITE: unified.test
+          E2E_BROWSER_CHANNEL: chrome
           CI: true
 
       - name: Upload test results

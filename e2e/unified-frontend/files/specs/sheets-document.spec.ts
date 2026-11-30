@@ -127,6 +127,7 @@ test("renames, comments and opens versions without a legacy Drive call", async (
 test("losing edit access freezes the sheet, stops sending its edits and offers them as a download", async ({
 	page,
 }) => {
+	await page.clock.install();
 	const seen = watchPage(page);
 	await openSheet(page);
 
@@ -149,7 +150,7 @@ test("losing edit access freezes the sheet, stops sending its edits and offers t
 	// The room's strip says so. The header shows one badge, and Trashed comes before Not saved.
 	await expect(page.getByRole("status").filter({ hasText: "You can no longer edit this spreadsheet." })).toBeVisible();
 	await expect(page.getByText("Not saved", { exact: true })).toHaveCount(0);
-	await page.waitForTimeout(3_000);
+	await page.clock.runFor(3_000);
 
 	// What did not reach the server, the text still in the cell editor too, is
 	// offered as a download. SheetJS writes the .xlsx uncompressed, so the
