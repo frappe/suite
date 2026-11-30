@@ -259,7 +259,7 @@ jobs:
           pip install "mypy~=2.4"
           mypy
 
-      - name: Run SQLite backend tests
+      - name: Run Backend Tests
         if: ${{ env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1' }}
         shell: bash
         working-directory: /home/runner/pilot/benches/frappe-bench

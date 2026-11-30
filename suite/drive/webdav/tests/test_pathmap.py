@@ -115,6 +115,10 @@ class TestWebDAVPathmap(IntegrationTestCase):
         report = file_node(USER, self.docs, "Résumé.txt", b"resume")
         self.assertEqual(resolve("Docs/RÉSUMÉ.txt").node.name, report.name)
 
+    def test_lookup_preserves_meaningful_unicode_vowels(self):
+        file_node(USER, self.docs, "क.txt", b"first")
+        self.assertFalse(resolve("Docs/कि.txt").exists)
+
     def test_exact_case_wins_and_ambiguity_resolves_nothing(self):
         # `_refuse_sibling_collision` compares in the site collation, so Drive
         # will not create this pair itself; the BINARY-first walk still has to

@@ -1,13 +1,12 @@
 """Collation for Drive sibling titles on SQLite."""
 
-from unicodedata import category, normalize
+from unicodedata import normalize
 
 import frappe
 
 
 def _title_key(title: str) -> str:
-    decomposed = normalize("NFKD", title.rstrip(" ").casefold())
-    return "".join(char for char in decomposed if not category(char).startswith("M"))
+    return normalize("NFC", title.rstrip(" ").casefold())
 
 
 def _compare_titles(left: str, right: str) -> int:

@@ -171,6 +171,11 @@ class TestNodeLifecycle(IntegrationTestCase):
         with self.assertRaises(DriveConflict):
             create_folder(self.admin, self.root.name, "RÉSUMÉ")
 
+    def test_titles_with_distinct_unicode_vowels_can_be_siblings(self):
+        first = create_folder(self.admin, self.root.name, "क")
+        second = create_folder(self.admin, self.root.name, "कि")
+        self.assertNotEqual(first, second)
+
     def test_titles_are_stored_as_typed_and_collide_as_typed(self):
         title = "X & y <draft>"
         folder = create_folder(self.admin, self.root.name, title)
