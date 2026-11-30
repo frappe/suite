@@ -68,7 +68,6 @@ describe('styleToXlsx / styleFromXlsx', () => {
         { font },
       ),
     ).toEqual({ bold: true })
-    // Google's 16 pt title on its Arial 10 sheet.
     expect(styleFromXlsx({ font: { name: 'Arial', size: 16 } }, { font })).toEqual({ fontSize: 21 })
     expect(styleFromXlsx({ font: { name: 'Comic Sans MS' } }, { font }).fontFamily).toBe(
       `"Comic Sans MS", ${FONT_FAMILY_STACK.inter}`,
@@ -98,7 +97,6 @@ describe('styleToXlsx / styleFromXlsx', () => {
 
 describe('commonFont', () => {
   it('is the most common name and size, where a missing size counts too', () => {
-    // undefined: a cell with no style.
     const cells = [
       { font: { name: 'Arial' } },
       { font: { name: 'Arial' } },
@@ -114,7 +112,6 @@ describe('sizes', () => {
     expect(colWidthToXlsx(100)).toBe(13.57)
     for (const px of [30, 64, 100, 153, 200, 400])
       expect(colWidthFromXlsx(colWidthToXlsx(px))).toBe(px)
-    // Google's 21.88 characters.
     expect(colWidthFromXlsx(21.88)).toBe(158)
   })
   it('row heights round-trip through points', () => {
@@ -205,9 +202,6 @@ describe('cfToXlsx / cfFromXlsx', () => {
     })
   })
 
-  // ExcelJS writes a containsText rule with no `text` attribute, which Google
-  // reads as "contains nothing" and fills every cell; a quote in the text
-  // also broke its formula.
   it('writes "contains" as the formula Excel uses, with the text quoted', () => {
     const rule = { id: 1, range, condition: { type: 'contains', value: 'say "hi"' }, format: green }
     const x = cfToXlsx(fromPartial(rule))!
@@ -218,10 +212,6 @@ describe('cfToXlsx / cfFromXlsx', () => {
     expect(cfFromXlsx(x)).toEqual([{ range, condition: rule.condition, format: green }])
   })
 
-  // An Excel formula rule is worked out for each cell, relative to the
-  // range's top-left one. Ours can't evaluate formulas, so one that only
-  // compares that cell becomes the matching rule; any other is kept as it
-  // is, so it goes back out to Excel unchanged.
   it("reads a formula rule on the range's own cell as the matching rule", () => {
     const read = (f: string) =>
       cfFromXlsx({ ref: 'D2:D6', rules: [{ type: 'expression', formulae: [f], style: {} }] })[0]
@@ -233,7 +223,6 @@ describe('cfToXlsx / cfFromXlsx', () => {
     expect(read('LEN(TRIM(D2))=0')).toEqual({ type: 'empty' })
     expect(read('NOT(ISBLANK(D2))')).toEqual({ type: 'notempty' })
     expect(read('LEN(TRIM(D2))>0')).toEqual({ type: 'notempty' })
-    // Another cell, or text: kept as the formula.
     expect(read('$C2>100')).toEqual({ type: 'formula', value: '=$C2>100' })
     expect(read('D2="Done"')).toEqual({ type: 'formula', value: '=D2="Done"' })
     expect(read('D3>100')).toEqual({ type: 'formula', value: '=D3>100' })

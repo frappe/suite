@@ -72,7 +72,7 @@ describe('display cache — versions', () => {
     cache.clear(1)
     cache.clear(2)
     cache.clear(3)
-    expect(cache.get('Other', 1, 1)).toEqual({ display: 'kept' }) // a sheet you left
+    expect(cache.get('Other', 1, 1)).toEqual({ display: 'kept' })
     expect(cache.isFresh('Other', 1, 1)).toBe(false)
   })
 
@@ -82,7 +82,7 @@ describe('display cache — versions', () => {
     expect(cache.isFresh('Sheet1', 1, 1)).toBe(true)
     cache.clear(1)
     expect(cache.version).toBe(1)
-    expect(cache.get('Sheet1', 1, 1)).toEqual({ display: 'a' }) // still paintable
+    expect(cache.get('Sheet1', 1, 1)).toEqual({ display: 'a' })
     expect(cache.isFresh('Sheet1', 1, 1)).toBe(false)
     cache.clear(2)
     expect(cache.size).toBe(0)
@@ -127,8 +127,7 @@ describe('display cache — provisional echo', () => {
     expect(cache.get('Sheet1', 1, 1)?.display).toBe('typed')
 
     cache.settleProvisional('Sheet1', 1, 1, true)
-    cache.clear(2) // the version bump that comes with the apply
-    // The typed text stays on screen, stale, until the refill.
+    cache.clear(2)
     expect(cache.get('Sheet1', 1, 1)).toEqual({ display: 'typed', input: 'typed' })
     expect(cache.isFresh('Sheet1', 1, 1)).toBe(false)
     cache.fill('Sheet1', 1, 1, { values: [['engine']] }, 2)

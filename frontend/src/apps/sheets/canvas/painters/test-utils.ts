@@ -1,6 +1,3 @@
-// Test doubles for painter tests: a recording 2d context and a fixed-size
-// geometry (100px columns, 24px rows, headers at 50/24).
-
 import { vi } from 'vitest'
 
 export function createMockCtx() {

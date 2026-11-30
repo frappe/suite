@@ -1,13 +1,9 @@
-// Default alignment, as in Google Sheets: numbers right, text left. A number
-// is known by its cell type, not its shown text, so `1,000`, `$1,000` and
-// `50%` line up with plain `1000`.
 import { describe, expect, it } from 'vitest'
 
 import { createCellPainter } from './painters/cell-painter.js'
 import { createMockCtx, createMockGeo } from './painters/test-utils.js'
 import type { CellFormat } from './types.js'
 
-// Paints one cell and reports the text alignment its text was drawn with.
 function alignPaintedFor(value: string, isNumber?: boolean, fmt: CellFormat = {}) {
   const ctx = createMockCtx()
   const aligns: string[] = []

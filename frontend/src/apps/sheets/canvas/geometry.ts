@@ -3,9 +3,7 @@ import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
 import type { CanvasRect } from './input/hit-test.js'
 
 export interface Geometry {
-  /** Column width; 0 when hidden. */
   cw(c: number): number
-  /** Row height; 0 when hidden. */
   rh(r: number): number
   colX(c: number): number
   rowY(r: number): number
@@ -32,12 +30,7 @@ export function createGeometry(vm: ViewModel): Geometry {
   const { scroll, freeze } = vm
   const cw = (c: number): number => (vm.hiddenCols.has(c) ? 0 : vm.colWidth(c))
   const rh = (r: number): number => (vm.hiddenRows.has(r) ? 0 : vm.rowHeight(r))
-  // Distinguishes filter-hidden rows (transient, many small gaps) from
-  // manually-hidden rows so the grid painter can draw the bold "there's
-  // something hidden here" boundary only for the manual variety.
   const isFilterHidden = (r: number): boolean => vm.filterHiddenRows.has(r)
-  // Convert page coordinates into the renderer's *logical* coordinate system.
-  // Renderer scales ctx by zoom; mouse coords come in physical CSS pixels.
   const _logical = (ex: number, ey: number, canvasRect: CanvasRect) => {
     const z = vm.zoom || 1
     return { x: (ex - canvasRect.left) / z, y: (ey - canvasRect.top) / z }
@@ -122,7 +115,6 @@ export function createGeometry(vm: ViewModel): Geometry {
     const fc = freeze.cols || 0
     const fr = freeze.rows || 0
 
-    // Determine column (check frozen cols first)
     let c = 0,
       found = false
     let cx = ROW_HEADER_W
@@ -143,7 +135,6 @@ export function createGeometry(vm: ViewModel): Geometry {
       }
     }
 
-    // Determine row (check frozen rows first)
     let r = 0
     found = false
     let ry = COL_HEADER_H
@@ -179,9 +170,6 @@ export function createGeometry(vm: ViewModel): Geometry {
     return x < ROW_HEADER_W && y < COL_HEADER_H
   }
 
-  // mainX/Y: left/top edge of the scrollable region (= ROW_HEADER_W+frozenW,
-  // COL_HEADER_H+frozenH). Scrollable cells whose visible position is left/
-  // above these are occluded by the frozen pane and must not be hittable.
   function _mainX(): number {
     return ROW_HEADER_W + frozenW()
   }
@@ -196,9 +184,6 @@ export function createGeometry(vm: ViewModel): Geometry {
     const mainX = _mainX()
     for (let c = 0; c < totalCols(); c++) {
       const right = colX(c) + cw(c)
-      // Frozen cols only matter inside [ROW_HEADER_W, mainX]; scrollable cols
-      // only matter when their right edge is visible past mainX. Otherwise
-      // they're either off-canvas or hidden under the frozen pane.
       if (c < fc) {
         if (right > mainX) continue
       } else {
@@ -214,7 +199,6 @@ export function createGeometry(vm: ViewModel): Geometry {
     if (y >= COL_HEADER_H || x < ROW_HEADER_W) return null
     const fc = freeze.cols || 0
     const mainX = _mainX()
-    // Inside the frozen strip: walk frozen cols only.
     if (x < mainX) {
       let cx = ROW_HEADER_W
       for (let i = 0; i < fc; i++) {
@@ -223,7 +207,6 @@ export function createGeometry(vm: ViewModel): Geometry {
       }
       return null
     }
-    // Outside the frozen strip: walk scrollable cols starting at mainX.
     let cx = mainX - scroll.x
     let c = fc
     while (c < totalCols() - 1 && cx + cw(c) <= x) {
@@ -233,9 +216,6 @@ export function createGeometry(vm: ViewModel): Geometry {
     return c
   }
 
-  // Insertion boundary for a column drag: the index a dropped column would sit
-  // *before* (0..totalCols), decided by which side of the hovered column's
-  // midpoint the cursor sits on. Ignores the y coordinate so it tracks anywhere.
   function colInsertIndex(ex: number, canvasRect: CanvasRect): number {
     const { x } = _logical(ex, 0, canvasRect)
     const fc = freeze.cols || 0

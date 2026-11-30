@@ -5,7 +5,6 @@ import { PALETTE } from '@/platform/collab/colours'
 
 import SheetTabsBar from './SheetTabsBar.vue'
 
-// The real reka-based tabs: selection, keyboard and the highlight are theirs.
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tabs')),
@@ -19,7 +18,6 @@ afterEach(() => {
   cleanup = undefined
 })
 
-// startRenaming waits 50ms for a closing menu's click to finish.
 const settle = async () => {
   for (let i = 0; i < 5; i++) await nextTick()
   await new Promise((resolve) => setTimeout(resolve, 60))
@@ -113,8 +111,6 @@ describe('SheetTabsBar', () => {
     expect(root.querySelector('[aria-label$="options"]')).toBeNull()
   })
 
-  // switchSheet clears the grid, so it must wait for the blur that commits an
-  // open cell edit: that comes after mousedown and before click.
   it('switches sheet on click, not on mousedown', async () => {
     const { root, events } = mountBar()
     await settle()

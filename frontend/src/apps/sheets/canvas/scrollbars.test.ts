@@ -12,7 +12,6 @@ function model(y = 0, x = 0): ScrollModel {
   }
 }
 
-// jsdom has no PointerEvent. The handlers read only the fields MouseEvent has.
 const pointer = (type: string, init: MouseEventInit = {}, pointerType = 'mouse') =>
   Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init }), {
     pointerType,
@@ -75,7 +74,6 @@ describe('overlay scrollbars', () => {
   it('appears on scrolling and is hidden within 800ms of it stopping, fade included', () => {
     scrollDown(100)
     expect(isHidden()).toBe(false)
-    // The CSS fade runs after this, and takes 150ms.
     vi.advanceTimersByTime(650)
     expect(isHidden()).toBe(true)
   })
@@ -126,7 +124,6 @@ describe('overlay scrollbars', () => {
     scrollDown(0)
     thumb('v').dispatchEvent(pointer('pointerdown', { clientY: 0 }))
     thumb('v').dispatchEvent(pointer('pointermove', { clientY: 180 }))
-    // The other bar takes 12px of the 400px track, and its 39px thumb travels 349px.
     expect(scrollTo.mock.lastCall?.[1]).toBeCloseTo((180 / 349) * 3600)
   })
 

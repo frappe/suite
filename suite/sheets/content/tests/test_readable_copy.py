@@ -47,7 +47,6 @@ class TestReadableCopy(UnitTestCase):
         self.assertFalse(is_html_complete(state, "", "S 50"))
 
     def test_a_sheet_listed_twice_is_shown_once(self):
-        # Two tabs moving the same sheet at once list its id twice; docToHtml shows it once
         doc: pycrdt.Doc = pycrdt.Doc()
         doc.apply_update(sheet_state("Budget", {("r1", "c1"): "Rent"}))
         doc.get("sheets", type=pycrdt.Array).append("s1")

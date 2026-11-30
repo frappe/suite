@@ -5,12 +5,6 @@ import { useRootStore } from '@/stores/root'
 
 import { cellId } from '../../utils/cells.js'
 
-// AI Assist, extracted from SheetEditor/index.vue: the Ask bar state, asking
-// the backend, applying its plan as one undoable op, Keep / Undo, and the AI
-// settings entry in the command palette.
-//
-// The editor passes its helpers under their own names; the `_names` are kept
-// here so the code reads as it did in index.vue.
 export function useAiAssist({
   getGrid,
   getDocName,
@@ -27,24 +21,15 @@ export function useAiAssist({
   flashProtected: _flashProtected,
   refitRowsFor,
 }) {
-  //
-  // One primitive: select → ask in plain words → see it applied → Keep or Undo.
-  // The backend returns a validated action plan; the model emits formulas, the
-  // engine computes. Applying ends in one pushOp, as fill/paste do, so it is
-  // one commit to the room and a single Undo reverts the whole batch.
-
   const aiEnabled = ref(!!window.frappe?.boot?.ai_assist_enabled)
   const askOpen = ref(false)
   const askBusy = ref(false)
   const askError = ref('')
   const askAnswer = ref('')
-  const aiPending = ref(null) // null | { count }
+  const aiPending = ref(null)
   const askSelectionLabel = ref('')
 
-  // After saving AI settings, refresh the boot flag + reactive ref in-place so
-  // the "Ask" entry point appears/disappears without a full reload.
   function onAiSettingsSaved(s) {
-    // The keyless "mock"/"demo" model counts as configured too.
     const isMock = ['mock', 'demo'].includes(
       String(s?.model || '')
         .trim()
@@ -62,19 +47,11 @@ export function useAiAssist({
     askOpen.value = true
   }
   function closeAskBar() {
-    // Closing with a pending change is an implicit Keep — it's already applied
-    // and queued.
     askOpen.value = false
     askError.value = ''
     askAnswer.value = ''
     aiPending.value = null
   }
-  // The context the server builds for the model is the sheet as this editor
-  // shows it: the live room holds the sheet, and only the browser has formula
-  // results. Its top-left block, one row and column past what the server
-  // samples (25 rows, 40 columns: suite/sheets/ai/context.py), so it can say
-  // the view is partial. Typed values keep the column types readable; a
-  // formula sends its result.
   const CONTEXT_ROWS = 26
   const CONTEXT_COLS = 41
   async function _contextCells(sn) {
@@ -132,12 +109,9 @@ export function useAiAssist({
     }
   }
 
-  // Apply setCell actions as ONE undoable op (mirrors the fill/paste path).
-  // Returns the number of cells written.
   async function _applyAiActions(actions) {
     const sn = currentSheet.value
     let setCells = actions.filter((a) => a.type === 'setCell')
-    // Drop writes that land on protected cells (rest still apply).
     const allowed = setCells.filter((a) => !_cellSilentlyProtected(a.cell, sn))
     if (allowed.length !== setCells.length) _flashProtected(sn)
     setCells = allowed
@@ -154,10 +128,8 @@ export function useAiAssist({
     for (const a of setCells) after[a.cell] = String(a.formula ?? '')
     _writeInputs(sn, after)
     const refs = setCells.map((a) => a.cell)
-    // Rows with wrapped text refit to what the AI wrote, like a typed edit.
     const rowH = refitRowsFor?.(sn, after)
 
-    // One undo step, like fill.
     history.pushOp({
       opType: 'ai_assist',
       subSheet: sn,
@@ -173,16 +145,13 @@ export function useAiAssist({
     return refs.length
   }
   function onAskKeep() {
-    // Already applied and saved; just dismiss and close.
     closeAskBar()
   }
   function onAskUndo() {
-    // Reverts the whole batch in one step (single op).
     undo()
     aiPending.value = null
   }
 
-  // AI settings in the command palette, for those allowed to configure it.
   const aiSettingsOpen = ref(false)
   const unregisterPaletteGroups = useRootStore().registerPaletteGroups(
     'sheets-editor-settings',

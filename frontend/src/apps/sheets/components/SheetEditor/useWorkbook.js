@@ -1,19 +1,3 @@
-// The editor's IronCalc workbook. IronCalc (core/: worker, client, display
-// cache) holds every cell. The grid reads display values and inputs through
-// the cell provider; every write is a command sent with client.dispatch.
-// Extracted from SheetEditor/index.vue.
-//
-// Usage:
-//   const { startEngine, stopEngine, readRect, writeInputs, … } = useWorkbook({
-//     currentSheet, namedRanges, getGrid, sheetNames, syncNames, onVersion,
-//     onUsedExtent })
-//
-// sheetNames() is the tab list: IronCalc's sheets once everything sent so far
-// applies. What reacts to the workbook stays with the editor and comes in as
-// callbacks: syncNames when its sheet list changes, onVersion after every
-// applied edit, onUsedExtent when the open sheet's data extent is read,
-// onCrash(reason) if the worker dies (the workbook is lost with it).
-
 import { createCellProvider } from '../../core/cell-provider'
 import { createWorkbookClient } from '../../core/client'
 import { createDisplayCache } from '../../core/display-cache'
@@ -32,7 +16,6 @@ export function useWorkbook({
   onUsedExtent,
   onCrash,
 }) {
-  // { client, provider, offSheets, offVersion, offCrash } once started (see startEngine).
   let engine = null
 
   async function startEngine(snapshotBytes = null) {
@@ -47,8 +30,6 @@ export function useWorkbook({
       cache,
       requestRender: () => getGrid()?.render?.(),
     })
-    // Tabs follow the workbook: its sheets on load, and any later change. So
-    // do the names: one on a sheet an undo brings back is sent once it's back.
     const offSheets = client.onSheets(() => {
       syncNames()
       syncDefinedNames()
@@ -56,12 +37,10 @@ export function useWorkbook({
     const offVersion = client.onVersion(() => onVersion())
     const offCrash = client.onCrash((reason) => onCrash(reason))
     engine = { client, provider, offSheets, offVersion, offCrash }
-    // Nothing is sent yet: the next sync sends every name. A load restores
-    // the names after this and syncs then (usePersistence).
     namesInEngine = new Map()
     syncNames()
     syncDefinedNames()
-    refreshUsedCells() // size the grid to the loaded data
+    refreshUsedCells()
     getGrid()?.render?.()
   }
 
@@ -74,7 +53,6 @@ export function useWorkbook({
     engine = null
   }
 
-  // The running workbook client, or null before start and after stop.
   function engineClient() {
     return engine?.client ?? null
   }
@@ -84,8 +62,6 @@ export function useWorkbook({
     return engine.client.toBytes()
   }
 
-  // Where commands go: IronCalc, or (collab on) the glue, which passes them
-  // on to IronCalc and writes them into the shared doc (useCollabRoom.ts).
   let route = null
   function setRoute(next) {
     route = next
@@ -101,7 +77,6 @@ export function useWorkbook({
     return { id: `ui-${Date.now()}-${commandSeq++}`, actor: 'local', ts: Date.now(), type, payload }
   }
 
-  // One cell's write: setInput, or clearContents when the value is empty.
   function inputCommand(sn, id, value) {
     const p = parseCellId(id)
     if (!p) return null
@@ -113,8 +88,6 @@ export function useWorkbook({
       : command('setInput', { sheet: sn, row, col, input })
   }
 
-  // Writes a {cellId: value} map as one command, so a multi-cell edit or an
-  // undo recalculates once.
   function writeInputs(sn, map) {
     if (!engine) return
     const commands = Object.entries(map)
@@ -124,42 +97,26 @@ export function useWorkbook({
     else if (commands.length > 1) dispatch(command('batch', { commands }))
   }
 
-  // Named ranges live in their own store (the dialog edits it, the document
-  // saves it); IronCalc evaluates `=Name` from defined names. This sends
-  // IronCalc whatever differs from what it was last sent, so calling it after
-  // anything that may change the store (dialog, undo, load, sheet rename,
-  // row/column ops) is cheap.
-  let namesInEngine = new Map() // name → formula ('' when dropped)
+  let namesInEngine = new Map()
   function syncDefinedNames() {
     if (!engine) return
     const { sent, changes } = definedNameChanges(namesInEngine, namedRanges().list(), sheetNames())
     const commands = changes.map((c) => command(c.type, c.payload))
     namesInEngine = sent
-    // Straight to IronCalc, never through the glue: IronCalc's names follow the
-    // named-ranges store, which is what the collab doc keeps.
     if (commands.length === 1) engine.client.dispatch(commands[0])
     else if (commands.length > 1) engine.client.dispatch(command('batch', { commands }))
   }
 
-  // The cell's input (a formula, not its result) when its area is on screen,
-  // else undefined. Writes use it as the value they replace.
   function inputAt(id, sn = currentSheet.value) {
     const p = parseCellId(id)
     return p && engine ? engine.provider.getInput(sn, p.row + 1, p.col + 1) : undefined
   }
 
-  // The input a cell is painted with, kept through a refresh: lets the grid
-  // keep drawing a sparkline while its value is re-read. Not for edits.
   function paintedInput(id, sn = currentSheet.value) {
     const p = parseCellId(id)
     return p && engine ? engine.provider.peekInput(sn, p.row + 1, p.col + 1) : undefined
   }
 
-  // A rect's inputs and display strings (0-based rect), read from the worker in
-  // chunks of rows that fit one readViewport. `numFmts: true` also returns
-  // IronCalc's own number format per cell (what typing `$1.50` sets), for
-  // copy and fill to carry. `numbers: true` also returns the ids of the cells
-  // that hold a number.
   async function readRect(
     sn,
     rect,
@@ -197,8 +154,6 @@ export function useWorkbook({
       for (let i = 0; i < found.length; i += 2)
         numbers.add(cellId(r + found[i], rect.c0 + found[i + 1]))
     }
-    // A sparkline shows a chart, not IronCalc's #NAME?, to every reader
-    // (charts, copied text, filter lists), as it does in the grid.
     inputs.forEach((row, i) =>
       row.forEach((input, j) => {
         if (parseSparkline(input)) displays[i][j] = ''
@@ -207,7 +162,6 @@ export function useWorkbook({
     return result()
   }
 
-  // {cellId: input} for a rect: an edit op's before or after.
   async function readInputs(rect, sn = currentSheet.value) {
     const out = {}
     if (!rect) return out
@@ -218,7 +172,6 @@ export function useWorkbook({
     return out
   }
 
-  // Inputs of scattered cells, {cellId: input}, in one round trip.
   async function readIds(ids, sn = currentSheet.value) {
     const out = {}
     const cells = []
@@ -232,7 +185,6 @@ export function useWorkbook({
     return out
   }
 
-  // One cell's input: from the cache when on screen, else from the worker.
   async function readInput(id, sn = currentSheet.value) {
     const known = inputAt(id, sn)
     if (known !== undefined) return known
@@ -241,24 +193,18 @@ export function useWorkbook({
     return (await readInputs({ r0: p.row, c0: p.col, r1: p.row, c1: p.col }, sn))[id] ?? ''
   }
 
-  // A cell's computed display string. Readers that run during a paint use this,
-  // so values and conditional formats come from the same place.
   function displayValue(id, sn = currentSheet.value) {
     const p = parseCellId(id)
     return p && engine ? engine.provider.getDisplay(sn, p.row + 1, p.col + 1) : ''
   }
 
-  // Whether the cell holds a number (it aligns right), or undefined until read.
   function isNumberAt(id, sn = currentSheet.value) {
     const p = parseCellId(id)
     return p && engine ? engine.provider.isNumber(sn, p.row + 1, p.col + 1) : undefined
   }
 
-  // The open sheet's non-empty cells, from the worker: the grid's scroll extent,
-  // Ctrl+A's extent and column autofit read them. Refreshed after every edit
-  // and on switch; one read at a time, re-run when more changed meanwhile.
   let usedIds = []
-  let usedMax = null // { maxRow, maxCol } (0-based), null when the sheet is empty
+  let usedMax = null
   let usedReading = false
   let usedStale = false
   function refreshUsedCells() {
@@ -272,7 +218,7 @@ export function useWorkbook({
     engine.client
       .usedCells({ sheet: sn })
       .then(({ cells }) => {
-        if (currentSheet.value !== sn) return // a switch queued its own read
+        if (currentSheet.value !== sn) return
         const ids = []
         let maxRow = -1,
           maxCol = -1
@@ -288,9 +234,8 @@ export function useWorkbook({
         if (usedMax) onUsedExtent(usedMax)
       })
       .catch((e) => {
-        // An undo can remove the sheet while its read is out.
         if (engine && currentSheet.value === sn)
-          console.error('[sheets] reading used cells failed', e) // see readCells
+          console.error('[sheets] reading used cells failed', e)
       })
       .finally(() => {
         usedReading = false
@@ -301,17 +246,14 @@ export function useWorkbook({
       })
   }
 
-  // The open sheet's non-empty cell ids, as of the last read.
   function usedCellIds() {
     return usedIds
   }
 
-  // The open sheet's data extent, or null when it is empty.
   function usedExtent() {
     return usedMax
   }
 
-  // Any sheet's data extent (0-based), read from the worker; null when empty.
   async function sheetExtent(sn) {
     if (!engine) return null
     const { cells } = await engine.client.usedCells({ sheet: sn })
@@ -324,7 +266,6 @@ export function useWorkbook({
     return maxRow < 0 ? null : { maxRow, maxCol }
   }
 
-  // A sheet's filled cells as 0-based { row, col }.
   async function usedCells(sn) {
     if (!engine) return []
     const { cells } = await engine.client.usedCells({ sheet: sn })
@@ -334,20 +275,16 @@ export function useWorkbook({
     return used
   }
 
-  // A whole sheet's inputs and displays, A1 to its last used cell.
   async function readWholeSheet(sn, opts = {}) {
     const ext = await sheetExtent(sn)
     if (!ext) return { inputs: [], displays: [], numFmts: [], numbers: new Set() }
     return readRect(sn, { r0: 0, c0: 0, r1: ext.maxRow, c1: ext.maxCol }, opts)
   }
 
-  // A rect's shown values.
   async function readDisplays(sn, rect) {
     return (await readRect(sn, rect)).displays
   }
 
-  // A user-typed source range's shown values, cut to the sheet's data: a range
-  // like A1:Z1048576 reads only the rows that hold something.
   async function readSourceRange(sn, rect) {
     const ext = await sheetExtent(sn)
     const r1 = Math.min(rect.r1, ext?.maxRow ?? rect.r0)
@@ -355,7 +292,6 @@ export function useWorkbook({
     return readDisplays(sn, { ...rect, r1: Math.max(r1, rect.r0), c1: Math.max(c1, rect.c0) })
   }
 
-  // Empties a rect's cells (0-based; contents only, formats stay).
   function clearRect(sn, rect) {
     dispatch(
       command('clearContents', {
@@ -365,7 +301,6 @@ export function useWorkbook({
     )
   }
 
-  // Empties a sheet's cells (contents only; formats stay).
   async function clearSheet(sn) {
     const ext = await sheetExtent(sn)
     if (!ext || !engine) return

@@ -1,8 +1,3 @@
-// Everything drawn inside a cell other than its plain text: data bars and
-// icons from conditional formatting, the version-diff wash, comment and
-// invalid-value markers, list dropdown chips and arrows, checkboxes, and
-// sparklines. Each draw takes the cell's box in logical px.
-
 import { sparkGeometry } from '../../engine/sparkline.js'
 import { CHECKBOX, checkboxRect } from '../checkbox-geometry.js'
 import { CHIP, chipColor, chipMetrics } from '../chip-geometry.js'
@@ -13,7 +8,6 @@ import { cellMidY, centredBaseline, createCapHeight } from './text-anchor.js'
 
 export interface CellDecorations {
   drawDataBar(x: number, y: number, w: number, h: number, bar: DataBar): void
-  /** Returns the width it reserves, so text can shift right. */
   drawCellIcon(x: number, y: number, h: number, icon: CondIcon): number
   drawDiffOverlay(x: number, y: number, w: number, h: number): void
   drawCommentTriangle(x: number, y: number, w: number): void
@@ -33,15 +27,11 @@ export interface CellDecorations {
   drawSparkline(x: number, y: number, w: number, h: number, spec: SparkSpec): void
 }
 
-/** Width a cond-format icon takes on the cell's left: size + padding on both sides. */
 export const ICON_INSET = 11 + 4 * 2
 
 export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecorations {
   const capHeight = createCapHeight(ctx)
 
-  // Horizontal data bar inside the cell — width is the rule's normalised
-  // value (0..1). Stays a couple of px shy of the cell edges so it reads
-  // as a separate visual layer from the cell background.
   function drawDataBar(x: number, y: number, w: number, h: number, bar: DataBar): void {
     const PAD = 2
     const innerW = Math.max(0, w - PAD * 2)
@@ -52,8 +42,6 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     if (!fillW) return
     ctx.save()
     ctx.fillStyle = bar.negative ? bar.negativeColor || '#dc2626' : bar.color || '#0E7490'
-    // Faint background channel so partial bars don't look like fixed-width
-    // shapes drifting in space.
     ctx.globalAlpha = 0.18
     ctx.fillRect(x + PAD, y + PAD, innerW, innerH)
     ctx.globalAlpha = 0.55
@@ -61,8 +49,6 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     ctx.restore()
   }
 
-  // Render the icon at the left edge of the cell. Returns the reserved
-  // horizontal space so the text painter can shift right.
   function drawCellIcon(x: number, y: number, h: number, icon: CondIcon): number {
     const size = 11
     const PAD = 4
@@ -119,19 +105,15 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
         ring()
         break
       default:
-        // Unknown shape — fail quiet rather than crash a render.
         break
     }
     ctx.restore()
     return size + PAD * 2
   }
 
-  // Diff overlay: translucent teal wash painted on top of the cell background
-  // in version-preview mode.  Espresso-aligned colour, not the Google teal —
-  // keeps the editor in-theme while still signalling "this cell changed".
   function drawDiffOverlay(x: number, y: number, w: number, h: number): void {
     ctx.save()
-    ctx.fillStyle = 'rgba(14, 116, 144, 0.18)' // ink-teal-7 at 18 % alpha
+    ctx.fillStyle = 'rgba(14, 116, 144, 0.18)'
     ctx.fillRect(x, y, w, h)
     ctx.restore()
   }
@@ -149,9 +131,6 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     ctx.restore()
   }
 
-  // Red corner triangle marking a value that fails its validation rule.
-  // Anchored top-LEFT to stay clear of the top-right comment triangle, so a
-  // cell with both a note and a bad value shows two distinct markers.
   function drawInvalidTriangle(x: number, y: number): void {
     const sz = 7
     ctx.save()
@@ -165,14 +144,10 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     ctx.restore()
   }
 
-  // A soft, borderless chevron button on the cell's right edge — reads as a
-  // frappe-ui control rather than the old hard-bordered <select> box. Empty
-  // list cells get this; a cell with a value gets the same chevron inside its
-  // chip (see drawChevron below).
   function drawDropdownArrow(x: number, y: number, w: number, h: number): void {
     const btn = 18
     const bh = Math.min(h - 4, CHIP.maxH)
-    if (bh < CHIP.minH) return // row too short for a legible affordance
+    if (bh < CHIP.minH) return
     const bx = x + w - btn - 3
     const by = y + (h - bh) / 2
     ctx.save()
@@ -183,8 +158,6 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     ctx.restore()
   }
 
-  // A small rounded chevron (⌄) centred on (cx, cy). Stroked, not a filled
-  // triangle, so it matches frappe-ui's FeatherIcon "chevron-down".
   function drawChevron(cx: number, cy: number): void {
     ctx.strokeStyle = COLORS.chipCaret
     ctx.lineWidth = 1.5
@@ -197,13 +170,9 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     ctx.stroke()
   }
 
-  // Sheets-style checkbox: a rounded grey square centred in the cell. Checked
-  // is filled with a white tick; unchecked is a hollow outline. Geometry comes
-  // from checkbox-geometry so the painted box matches the click zone in
-  // canvas/input/mouse.ts exactly.
   function drawCheckbox(x: number, y: number, w: number, h: number, checked: boolean): void {
     const { x: ox, y: oy, size } = checkboxRect(w, h)
-    if (size < CHECKBOX.minSize) return // row too short for a legible box
+    if (size < CHECKBOX.minSize) return
     const bx = x + ox,
       by = y + oy
     const grey = '#6b7280'
@@ -212,7 +181,6 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     if (checked) {
       ctx.fillStyle = grey
       ctx.fill()
-      // Tick — three-point polyline scaled to the box.
       ctx.strokeStyle = '#ffffff'
       ctx.lineWidth = Math.max(1.5, size / 8)
       ctx.lineJoin = 'round'
@@ -230,9 +198,6 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     ctx.restore()
   }
 
-  // Sheets-style dropdown chip: a rounded pill holding the cell value with a
-  // caret on its right. Drawn in the bg pass; a single click anywhere in the
-  // cell opens the dropdown (canvas/input/mouse.ts).
   function drawValidationChip(
     x: number,
     y: number,
@@ -247,37 +212,28 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     if (chipH < CHIP.minH) {
       drawDropdownArrow(x, y, w, h)
       return
-    } // row too short for a pill
+    }
     ctx.save()
     setCellFont(ctx, fmt)
     const textColor = fmt.color || COLORS.cellText
     const { offsetX, chipW } = chipMetrics(ctx, text, fmt, w)
     const chipX = x + offsetX
-    // Centred like plain cell text: pill on the white area, label's capitals
-    // on the pill's middle.
     const chipMid = cellMidY(y, h)
     const chipY = chipMid - chipH / 2
-    // Pill — a known option gets its custom colour (or the auto palette slot);
-    // an out-of-list value stays neutral grey (it isn't one of the choices).
     roundRectPath(chipX, chipY, chipW, chipH, chipH / 2)
     ctx.fillStyle = valid ? chipColor(text, rule) : COLORS.chipFill
     ctx.fill()
-    // Value — ellipsised to the room left of the caret so a long option
-    // doesn't get hard-clipped mid-glyph.
     ctx.fillStyle = textColor
     ctx.textAlign = 'left'
     ctx.textBaseline = 'alphabetic'
     const textRoom = chipW - CHIP.innerPad - CHIP.caretW
     const textY = centredBaseline(chipMid, capHeight())
     ctx.fillText(ellipsize(text, textRoom), chipX + CHIP.innerPad, textY)
-    // Caret — same chevron as the empty-cell affordance, for consistency.
     drawChevron(chipX + chipW - CHIP.caretW / 2, chipMid)
     ctx.restore()
     if (!valid) drawInvalidTriangle(x, y)
   }
 
-  // Paint a sparkline spec into the cell box. Geometry (points / bars) comes
-  // from the pure sparkline module; here we just stroke/fill it.
   function drawSparkline(x: number, y: number, w: number, h: number, spec: SparkSpec): void {
     const geo = sparkGeometry(spec, w, h)
     if (!geo) return
@@ -285,12 +241,12 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     ctx.save()
     ctx.beginPath()
     ctx.rect(x, y, w, h)
-    ctx.clip() // dense charts can't spill into neighbours
+    ctx.clip()
     if (geo.kind === 'bars') {
       ctx.fillStyle = color
       for (const b of geo.bars) ctx.fillRect(x + b.x, y + b.y, b.w, b.h)
     } else if (geo.points.length === 1 && geo.points[0]) {
-      const p = geo.points[0] // a lone point renders as a dot, not an empty stroke
+      const p = geo.points[0]
       ctx.fillStyle = color
       ctx.beginPath()
       ctx.arc(x + p.x, y + p.y, 1.5, 0, Math.PI * 2)
@@ -308,7 +264,6 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     ctx.restore()
   }
 
-  // Trim `text` to fit `maxW` px (current ctx.font), appending an ellipsis.
   function ellipsize(text: string, maxW: number): string {
     if (maxW <= 0) return ''
     if (ctx.measureText(text).width <= maxW) return text
@@ -323,7 +278,6 @@ export function createCellDecorations(ctx: CanvasRenderingContext2D): CellDecora
     return lo > 0 ? text.slice(0, lo) + ell : ell
   }
 
-  // Rounded-rect path with a roundRect fallback for older canvas engines.
   function roundRectPath(x: number, y: number, w: number, h: number, r: number): void {
     ctx.beginPath()
     if ('roundRect' in ctx && typeof ctx.roundRect === 'function') {

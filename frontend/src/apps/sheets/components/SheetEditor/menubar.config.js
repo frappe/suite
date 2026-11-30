@@ -1,14 +1,7 @@
-// The menu bar's five menus (Edit, View, Insert, Format, Data). Every
-// action the toolbar, the right-click menu or a shortcut offers is listed here
-// by name, so the toolbar can stay short. `a` holds the editor's callbacks and
-// state; the factory only arranges them. Each menu has a `key` to find it
-// by, since its label is translated.
-
 import { translate as __ } from '@/platform/translation'
 
 const item = (label, icon, onClick, extra = {}) => ({ label, icon, onClick, ...extra })
 
-/** Drops the items a viewer can't use; a group left empty goes too. */
 function forViewers(groups, readOnly) {
   if (!readOnly) return groups
   return groups
@@ -16,7 +9,6 @@ function forViewers(groups, readOnly) {
     .filter((g) => g.options.length > 0)
 }
 
-/** Dropdown groups re-used as a submenu (alignment, borders, number formats). */
 const submenu = (label, icon, groups, extra = {}) => ({ label, icon, submenu: groups, ...extra })
 
 export function buildMenuBar(a) {

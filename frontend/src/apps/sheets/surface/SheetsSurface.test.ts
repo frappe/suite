@@ -17,7 +17,6 @@ const toast = vi.hoisted(() => ({
   dismiss: vi.fn(),
 }))
 vi.mock('frappe-ui', () => ({ toast }))
-/** The anchors comment drafts were started on. */
 const drafted = vi.hoisted((): string[] => [])
 vi.mock('@/apps/drive', () => ({
   useDocumentComments: () => ({ drafts: { start: (anchor: string) => drafted.push(anchor) } }),
@@ -54,13 +53,10 @@ vi.mock('./navigation', () => ({ useDocumentLeaveGuard: vi.fn() }))
 
 type Draft = { sheet: string; cell: string; value: string }
 
-/** The live-room editor as the surface sees it (its `defineExpose`). */
 const editor = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
   return reactive({
-    // The header's state: another tab's unsent edits make it 'unsaved' too.
     saveState: fromPartial<'clean' | 'saving' | 'unsaved' | 'failed'>('clean'),
-    /** This tab's own edits that have not reached the server. */
     unsent: false,
     draft: fromPartial<Draft | null>(null),
     hasLoadError: false,
@@ -71,15 +67,12 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
   default: defineComponent({
     props: { writable: Boolean, openComments: { type: Function, default: null } },
     setup(props, { expose, slots }) {
-      // As the real editor: once view only, the cell editor closes, and the
-      // room commits what it holds when access goes.
       watch(
         () => props.writable,
         (writable) => {
           if (!writable) editor.draft = null
         },
       )
-      // Unmounting stops the engine: a read still waiting for it fails.
       let stopped = false
       onUnmounted(() => (stopped = true))
       expose({
@@ -93,17 +86,12 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
         get hasLoadError() {
           return editor.hasLoadError
         },
-        // What the editor reported before the surface offered the download
-        // regardless: in Chromium the room keeps unsent work on the device
-        // too. The surface no longer reads it; it is kept so the old gate
-        // fails here.
         keepsUnsentWork: true,
         loseAccess: async (lost: string) => {
           editor.loseAccess(lost)
           editor.draft = null
         },
         regainAccess: async () => {},
-        // The draft is read when it is called, the bytes from the engine after.
         workbookJson: async () => {
           const draft = editor.draft
           await new Promise((resolve) => setTimeout(resolve, 0))
@@ -177,7 +165,6 @@ const settle = async () => {
   }
 }
 
-/** The toast offering the kept changes, if one was shown. */
 const downloadOffer = () =>
   toast.warning.mock.calls.find(([, options]) => options?.action?.label === 'Download')
 

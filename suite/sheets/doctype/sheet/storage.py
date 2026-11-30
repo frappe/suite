@@ -20,21 +20,8 @@ import gzip
 import io
 import json
 
-# Cap on the *uncompressed* (effective workbook) byte size. This is the real
-# constraint: the whole workbook is decompressed and parsed into memory on
-# every load, so the uncompressed size — not the on-disk compressed size —
-# bounds load RAM and parse time. The client now stores cells in a compact
-# row-major form (see frontend/src/utils/sheet-codec.js) that roughly halves
-# this number for the same data, so the cap is raised to 75 MB to give real
-# headroom (~6M cells of typical data) without inviting sheets so large they
-# lag on load.
 MAX_SHEETS_DATA_BYTES = 75 * 1024 * 1024
 
-# Hard upper bound on the size of a compressed base64 payload we are willing
-# to even *attempt* to decompress. Anything legitimately ≤ MAX_SHEETS_DATA_BYTES
-# uncompressed will compress to a small fraction of that — accepting up to the
-# raw cap as compressed input keeps a wide safety margin while shutting the
-# door on multi-GB envelopes that wedge a worker just decoding base64.
 _MAX_COMPRESSED_BYTES = MAX_SHEETS_DATA_BYTES
 
 _GZ_MARKER = "_z"
@@ -87,8 +74,6 @@ def _bounded_decompress(b64_payload: str) -> bytes:
     decompressed output exceeds ``MAX_SHEETS_DATA_BYTES``. Imported lazily
     to avoid pulling `frappe` into pure-storage callers (tests, patches).
     """
-    # Reject oversized base64 input up front — len(b64) ≈ 4/3 * len(decoded),
-    # so a string longer than 4/3 * _MAX_COMPRESSED_BYTES can't fit.
     if not isinstance(b64_payload, str) or len(b64_payload) > _MAX_COMPRESSED_BYTES * 2:
         _throw_bomb()
     try:
@@ -97,9 +82,6 @@ def _bounded_decompress(b64_payload: str) -> bytes:
         _throw_bomb(reason="invalid base64 in sheets_data envelope")
     if len(compressed) > _MAX_COMPRESSED_BYTES:
         _throw_bomb()
-    # Stream-decompress at most ``MAX_SHEETS_DATA_BYTES``, then peek one more
-    # byte — if there's anything past the cap we reject without ever
-    # materialising the full bomb in memory.
     try:
         with gzip.GzipFile(fileobj=io.BytesIO(compressed), mode="rb") as gz:
             out = gz.read(MAX_SHEETS_DATA_BYTES)

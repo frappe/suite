@@ -1,10 +1,3 @@
-// The fill handle: the dot on the selection's bottom-right corner.
-//
-// Dragging it extends the selection, and releasing reports the fill (source
-// block → extended block) to the host. Double-clicking it fills down as far
-// as the neighbouring column's data goes. The host decides copy vs series;
-// Cmd/Ctrl held flips that, as in Google Sheets.
-
 import type { SelRange } from '../selection.js'
 import type { CellBlock, GridHost } from '../types.js'
 
@@ -18,26 +11,15 @@ export interface FillHandleOptions {
 }
 
 export interface FillHandle {
-  /** A press on the handle at (x, y). */
   start(x: number, y: number): void
-  /** True while a fill drag is in progress. */
   active(): boolean
-  /** Pointer moved to (x, y) over cell `over`; ignores jitter at the start. */
   move(x: number, y: number, over: { r: number; c: number } | null): void
-  /** Released: report the fill if the selection grew. */
   end(withModifier: boolean): void
-  /** Double-click on the handle: fill down alongside the neighbour column. */
   fillDown(withModifier: boolean): void
 }
 
-/** Pointer travel, in px, before a press on the handle counts as a drag. */
 const DRAG_THRESHOLD = 4
 
-/**
- * Google Sheets' double-click rule: follow the neighbouring column's data
- * down (left neighbour first, then right). The last row to fill; `src.r1`
- * when there is nothing to follow.
- */
 export function autoFillDownExtent(
   src: CellBlock,
   hasValue: (r: number, c: number) => boolean,
@@ -68,8 +50,6 @@ export function createFillHandle(o: FillHandleOptions): FillHandle {
     move(x, y, over) {
       if (!drag) return
       if (!drag.moved) {
-        // Sub-pixel jitter during a click (or the first half of a
-        // double-click) isn't a fill.
         if (Math.hypot(x - drag.startX, y - drag.startY) < DRAG_THRESHOLD) return
         drag.moved = true
       }

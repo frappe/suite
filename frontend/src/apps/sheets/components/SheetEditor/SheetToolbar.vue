@@ -1,6 +1,4 @@
 <template>
-  <!-- Row 2 of the top area: history, then the formatting people reach for
-     most. Everything else is in the menus. -->
   <div class="sn-toolbar">
     <div class="sn-group" :class="tools" :aria-disabled="readOnly || undefined">
       <Button
@@ -36,7 +34,6 @@
 
     <div class="sn-vr" />
 
-    <!-- The tools scroll sideways when a narrow bar still can't fit them. -->
     <div class="sn-tools-scroll">
       <div class="sn-group" :class="tools" :aria-disabled="readOnly || undefined">
         <Dropdown :options="numberFormatDropdownOptions">
@@ -105,8 +102,6 @@
               :aria-label="__('Font: {0}', [fontFamilyLabel])"
               :tooltip="__('Font')"
             >
-              <!-- Every name in one cell, so the select keeps the width of the
-                   longest and the tools after it never move. -->
               <span class="sn-font-names">
                 <span
                   v-for="font in fontFamilyDropdownOptions"
@@ -119,9 +114,6 @@
             </Button>
           </template>
         </Dropdown>
-        <!-- Font size as in Google: − and + step it by 1, the field takes a
-             typed size (Enter), and clicking the field lists common sizes.
-             A phone keeps only the field, for room. -->
         <div class="sn-font-size">
           <Button
             class="sn-phone-hide"
@@ -135,9 +127,6 @@
           />
           <Popover v-model:open="sizesOpen" trigger="manual" :auto-focus="false" align="center">
             <template #trigger>
-              <!-- The wrapper carries the sizing: TextInput puts `class` on an
-                   inner element that does not get this component's scoped
-                   attribute. -->
               <div class="sn-font-size-field">
                 <Tooltip :text="__('Font size')">
                   <TextInput
@@ -157,8 +146,6 @@
                 </Tooltip>
               </div>
             </template>
-            <!-- A pointer shortcut: typing and the field's arrow keys cover the
-                 keyboard. mousedown.prevent keeps the caret in the field. -->
             <div class="sn-font-sizes" role="group" :aria-label="__('Font size')">
               <ItemListRow
                 v-for="n in FONT_SIZES"
@@ -281,7 +268,6 @@
         </ColorPicker>
       </div>
 
-      <!-- A narrow bar drops this group first: all four live in the Format menu. -->
       <div class="sn-vr sn-layout" />
       <div class="sn-group sn-layout" :class="tools" :aria-disabled="readOnly || undefined">
         <Dropdown :options="borderDropdownOptions">
@@ -333,8 +319,6 @@
         </Dropdown>
       </div>
 
-      <!-- All three are in the Insert menu. A viewer who can comment still can,
-           so this group is not inert for viewers as the others are. -->
       <div class="sn-vr sn-insert" />
       <div class="sn-group sn-insert">
         <Button
@@ -366,7 +350,6 @@
         />
       </div>
 
-      <!-- Then this one: both are in the Data menu. -->
       <div class="sn-vr sn-data" />
       <div class="sn-group sn-data" :class="tools" :aria-disabled="readOnly || undefined">
         <Button
@@ -389,7 +372,6 @@
       </div>
     </div>
 
-    <!-- Shown once a narrow bar has dropped tools: the Format menu holds them. -->
     <div class="sn-group sn-format-group" :class="tools" :aria-disabled="readOnly || undefined">
       <Dropdown :options="formatMenuOptions" align="end">
         <template #default="{ open }">
@@ -408,9 +390,6 @@
 </template>
 
 <script setup lang="ts">
-// Row 2 of the top area. It renders the active cell's format and the menus the
-// editor builds, and reports every action back; the formatting itself stays
-// in the editor.
 import {
   Button,
   Dropdown,
@@ -453,11 +432,9 @@ const props = defineProps<{
   textWrapDropdownOptions: DropdownOptions
   textWrapIcon: string
   borderDropdownOptions: DropdownOptions
-  /** The menu bar's Format menu, opened by the Format button. */
   formatMenuOptions: DropdownOptions
   fontFamilyDropdownOptions: { label: string; selected?: boolean; onClick: () => void }[]
   fontFamilyLabel: string
-  /** Opens the surface's comments panel; the editor alone has none. */
   openComments?: (() => void) | null
 }>()
 const emit = defineEmits<{
@@ -479,27 +456,19 @@ const emit = defineEmits<{
 
 const tools = computed(() => ({ 'sn-tools--readonly': props.readOnly }))
 
-// The editor clamps every size to 8–72 px.
 const FONT_MIN = 8
 const FONT_MAX = 72
 const FONT_SIZES = [8, 9, 10, 11, 12, 14, 18, 24, 36]
 const fontSize = computed(() => props.activeFormat.fontSize || 13)
 const sizesOpen = ref(false)
 const hoveredSize = ref<number | null>(null)
-// What the person has typed into the field, until it is applied or dropped
-// (a blur drops it after its change, if any). The field shows it, else the
-// selection's size.
 const typedSize = ref<string | null>(null)
 
-// Applies a size the selection doesn't have yet; dropping the typed text
-// shows the size the cell got (72 after typing 100).
 function setFontSize(n: number) {
   typedSize.value = null
   sizesOpen.value = false
   if (n !== fontSize.value) emit('set-font-size', n)
 }
-// The field's change: Enter blurs it, and a blur after an edit sends one.
-// Only a typed size counts, clamped as the editor clamps it.
 function applyTypedSize() {
   sizesOpen.value = false
   if (typedSize.value === null) return
@@ -508,8 +477,6 @@ function applyTypedSize() {
   else setFontSize(fontSize.value)
 }
 
-// Lucide draws each currency the toolbar offers, so the button keeps the
-// same stroke as its neighbours instead of a text glyph.
 const CURRENCY_ICONS = new Map<string, string>(
   Object.entries({
     $: 'lucide-dollar-sign',
@@ -525,8 +492,6 @@ const currencyIcon = computed(
 </script>
 
 <style scoped>
-/* ── Row 2 · tools (36 px) ───────────────────────────────────────────────── */
-/* Writer's padding, so Undo sits at the same x in both apps. */
 .sn-toolbar {
   container: sn-toolbar / inline-size;
   display: flex;
@@ -537,9 +502,6 @@ const currencyIcon = computed(
   background: var(--sn-bar-bg);
   flex-shrink: 0;
 }
-/* The tools scroll instead of clipping. Menus, tooltips and the colour
-   popovers are portalled, so the scroll box does not clip them. They hang from
-   the top, so the scrollbar's height can't nudge them off the row's centre. */
 .sn-tools-scroll {
   display: flex;
   align-items: flex-start;
@@ -553,9 +515,6 @@ const currencyIcon = computed(
 .sn-tools-scroll > .sn-vr {
   margin-top: 4px;
 }
-/* A 4px thumb fits under the 28px tools, so a mouse user can tell more are
-   there. Chrome ignores these while scrollbar-width is set; the app sets it to
-   thin everywhere, and a thin bar would not fit, so Firefox goes without. */
 @supports selector(::-webkit-scrollbar) {
   .sn-tools-scroll {
     scrollbar-width: auto;
@@ -576,16 +535,12 @@ const currencyIcon = computed(
   border-radius: 2px;
   background: var(--surface-gray-4);
 }
-/* Writer's toolbar ink (chrome.css .writer-tool), in place of the Button's
-   darker default; solid buttons keep their own. */
 .sn-toolbar :deep(button:not(.bg-surface-gray-10)) {
   color: var(--ink-gray-7);
 }
 .sn-toolbar :deep(button:disabled) {
   opacity: 0.4;
 }
-/* Hover and "on" fills follow the bar colours (SheetEditor.css --sn-bar-*);
-   solid buttons keep their own. */
 .sn-toolbar :deep(button:not(:disabled, .bg-surface-gray-10):hover) {
   background: var(--sn-bar-hover);
 }
@@ -593,7 +548,6 @@ const currencyIcon = computed(
 .sn-toolbar :deep(button[aria-pressed='true']) {
   background: var(--sn-bar-on);
 }
-/* A tool that opens a menu: Writer's select, with its smaller chevron. */
 .sn-toolbar :deep(button:has(> .lucide-chevron-down)) {
   gap: 4px;
 }
@@ -610,12 +564,10 @@ const currencyIcon = computed(
   gap: 2px;
   flex-shrink: 0;
 }
-/* Read-only: the tools dim and go inert. */
 .sn-tools--readonly {
   opacity: 0.45;
   pointer-events: none;
 }
-/* Writer's divider: tools 2 px apart, 6 px either side of the hairline. */
 .sn-vr {
   width: 1px;
   height: 20px;
@@ -624,13 +576,10 @@ const currencyIcon = computed(
   flex-shrink: 0;
 }
 
-/* Format is for a bar that has dropped tools; a wide one shows them all. */
 .sn-format-group {
   display: none;
   margin-left: auto;
 }
-/* Overflow only when the bar is narrow: the layout and insert tools go first,
-   then sort and filter. Nothing is lost, the menus hold all of them. */
 @container sn-toolbar (max-width: 800px) {
   .sn-layout,
   .sn-insert {
@@ -640,13 +589,10 @@ const currencyIcon = computed(
     display: flex;
   }
 }
-/* A phone keeps undo, a swipeable strip of tools and an icon-only Format;
-   redo and the painter are in the Edit and Format menus. */
 @container sn-toolbar (max-width: 620px) {
   .sn-toolbar :deep(.sn-phone-hide) {
     display: none;
   }
-  /* Format keeps its icon; the room goes to the tools, which scroll. */
   .sn-toolbar :deep(.sn-format-btn .truncate) {
     display: none;
   }
@@ -657,7 +603,6 @@ const currencyIcon = computed(
   }
 }
 
-/* Every font name in one grid cell; only the current one is visible. */
 .sn-font-names {
   display: grid;
   justify-items: start;
@@ -667,8 +612,6 @@ const currencyIcon = computed(
   white-space: nowrap;
 }
 
-/* − field +. flex-shrink:0 — the input has no min-content width, so a
-   narrow bar would squeeze it until the size is hidden. */
 .sn-font-size {
   display: flex;
   align-items: center;
@@ -685,14 +628,12 @@ const currencyIcon = computed(
   font-variant-numeric: tabular-nums;
   -moz-appearance: textfield;
 }
-/* No box at rest; it shows the field once it is pointed at or typed in. */
 .sn-font-size :deep(input:hover) {
   background: var(--sn-bar-hover);
 }
 .sn-font-size :deep(input:focus) {
   box-shadow: inset 0 0 0 1px var(--outline-gray-4);
 }
-/* The common sizes, under the field. */
 .sn-font-sizes {
   display: flex;
   flex-direction: column;
@@ -708,8 +649,6 @@ const currencyIcon = computed(
   margin-left: 4px;
 }
 
-/* Colour buttons: the Lucide glyph over a bar in the current colour, then a
-   chevron. They open the ColorPicker popover. */
 .sn-swatch-btn {
   position: relative;
   height: 28px;

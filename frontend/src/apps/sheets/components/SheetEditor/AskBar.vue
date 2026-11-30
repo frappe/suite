@@ -1,7 +1,6 @@
 <template>
   <div class="ab-wrap" @keydown.esc.stop="emit('close')">
     <div class="ab-card">
-      <!-- Input row -->
       <div class="ab-input-row">
         <span class="ab-spark" aria-hidden="true">✨</span>
         <input
@@ -26,7 +25,6 @@
         <button type="button" class="ab-close" aria-label="Close" @click="emit('close')">×</button>
       </div>
 
-      <!-- Error -->
       <Badge
         v-if="error"
         theme="red"
@@ -37,10 +35,8 @@
         :tooltip="error"
       />
 
-      <!-- Read-only answer -->
       <p v-if="answer" class="ab-answer">{{ answer }}</p>
 
-      <!-- Keep / Undo bar for an applied change -->
       <div v-if="pending" class="ab-keep-row">
         <span class="ab-keep-text">
           Applied to {{ pending.count }} cell{{ pending.count === 1 ? '' : 's' }}.
@@ -63,7 +59,6 @@ defineProps({
   selectionLabel: { type: String, default: '' },
   error: { type: String, default: '' },
   answer: { type: String, default: '' },
-  // null, or { count } when a change has been applied and awaits Keep/Undo
   pending: { type: Object, default: null },
 })
 const emit = defineEmits(['submit', 'close', 'keep', 'undo'])
@@ -85,8 +80,6 @@ onMounted(async () => {
 
 <style scoped>
 .ab-wrap {
-  /* Fixed below the topbar + toolbar (~92px) so it never depends on an
-     ancestor's positioning context. */
   position: fixed;
   top: 96px;
   left: 50%;
@@ -119,9 +112,6 @@ onMounted(async () => {
   color: var(--ink-gray-9);
   padding: 6px 2px;
 }
-/* Strip the global focus ring/box-shadow some base styles add to inputs —
-   the bordered card is the container, the input itself stays borderless
-   (Espresso style). */
 .ab-input:focus,
 .ab-input:focus-visible {
   outline: none !important;

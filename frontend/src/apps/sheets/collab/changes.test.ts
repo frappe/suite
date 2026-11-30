@@ -5,7 +5,6 @@ import * as Y from 'yjs'
 import { changedCellMap, changedCells } from './changes'
 import { addSheet, axis, cellKey, initDoc, roots } from './schema'
 
-/** A doc with one sheet holding `cells` ("row,col" → input), and its copy to edit as "now". */
 function versionAndNow(cells: Record<string, string>) {
   const version = new Y.Doc()
   initDoc(version)
@@ -44,10 +43,10 @@ describe('changedCells', () => {
     const { version, now, sheetId } = versionAndNow({ '0,0': '1', '1,0': '2', '4,3': 'x' })
     now.transact(() => {
       const inputs = roots(now).inputs
-      inputs.set(keyAt(now, sheetId, 0, 0), '10') // A1 edited
-      inputs.delete(keyAt(now, sheetId, 1, 0)) // A2 cleared
-      inputs.set(keyAt(now, sheetId, 2, 2), 'new') // C3 typed since
-      roots(now).formats.set(keyAt(now, sheetId, 4, 3), { bold: true }) // D5 made bold
+      inputs.set(keyAt(now, sheetId, 0, 0), '10')
+      inputs.delete(keyAt(now, sheetId, 1, 0))
+      inputs.set(keyAt(now, sheetId, 2, 2), 'new')
+      roots(now).formats.set(keyAt(now, sheetId, 4, 3), { bold: true })
     })
     expect(changedCells(version, now)).toEqual([
       { sheet: 'Sheet1', cell: 'A1' },

@@ -36,14 +36,12 @@ def execute():
 
 def _migrate_one(name: str) -> bool:
     """Returns True if the doc was migrated; False if already migrated / empty."""
-    # Skip if any Sheet Cell rows already exist for this parent.
     if frappe.db.exists("Sheet Cell", {"parent_sheet": name}):
         return False
 
     doc = frappe.get_doc("Sheet", name)
     blob = (doc.sheets_data or "").strip()
     if not blob or blob == "{}":
-        # Nothing to migrate; just initialize view + revision.
         doc.view_json = doc.view_json or "{}"
         doc.db_set("revision_id", 0, update_modified=False)
         return False
@@ -51,7 +49,6 @@ def _migrate_one(name: str) -> bool:
     try:
         parsed = json.loads(blob)
     except (ValueError, TypeError):
-        # Malformed blob — leave it alone so a developer can inspect.
         return False
 
     sheets = (parsed.get("sheet") or {}).get("sheets", {}) or {}
@@ -60,8 +57,6 @@ def _migrate_one(name: str) -> bool:
     view = parsed.get("view") or {}
     current = (parsed.get("sheet") or {}).get("current", "Sheet1")
 
-    # Each Sheet Cell row corresponds to one populated cell. Empty cells are
-    # not stored — same as the old blob.
     rows = []
     for sheet_name, cells in sheets.items():
         for cell_id, raw in cells.items():
@@ -86,11 +81,6 @@ def _migrate_one(name: str) -> bool:
             values=rows,
         )
 
-    # Stash workbook-level state on the parent. `view_json` carries everything
-    # the v2 reader needs to reconstitute the workbook beyond raw cells:
-    # - sheet order
-    # - which sheet was current
-    # - col widths / row heights / freeze / hidden / merge / zoom from grid
     combined_view = {
         "sheet_order": list(sheets.keys()),
         "current": current,

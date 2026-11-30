@@ -97,7 +97,6 @@ describe('sorting from a menu', () => {
   })
 })
 
-// The active filter is outlined on the canvas, under the selection (#106).
 describe('the filter outline', () => {
   it('hands the active filter range to the grid, and null once it is removed', async () => {
     const sortFilter = createSortFilter(

@@ -1,35 +1,12 @@
-// Charts in .xlsx, both ways (ISSUES #73). No JS xlsx library reads or
-// writes charts (ExcelJS, SheetJS), so export adds the DrawingML parts to the
-// zip ExcelJS wrote and import reads them out of the file's zip.
-//
-// A chart is xl/charts/chartN.xml (its type, its series as A1 refs, title,
-// options), placed by an anchor in xl/drawings/drawingN.xml (top-left cell +
-// offset, bottom-right cell + offset), which the sheet's <drawing r:id>
-// points at through the .rels files.
-//
-// Positions here are px from the top-left of A1, not of the canvas overlay
-// (the caller adds or takes off the row and column headers).
-//
-// Mapped: bar (Excel's vertical column chart), line, area, pie, scatter;
-// title, header row, series names, stacked, smooth, legend, data labels,
-// gridlines. On import Excel's horizontal bars, doughnuts and 3-D charts
-// become the nearest of ours. Skipped on import: other types (radar,
-// bubble, stock, surface, bar-of-pie), combo charts, series laid out in
-// rows or over several sheets, and charts with no category column. Not
-// mapped: colours, axis titles, `aggregate` (Excel has none, so such a
-// chart goes out as one point per source row).
-
 import { DEFAULT_COL_W, DEFAULT_ROW_H } from '../core/view-model.js'
 import { colLabel, parseCellId } from '../utils/cells.js'
 import type { ChartSpec, ChartType } from './charts.js'
 
-/** The part of a zip (JSZip) read and written here. */
 export interface Zip {
   file(path: string): { async(type: 'string'): Promise<string> } | null
   file(path: string, data: string): unknown
 }
 
-/** A sheet's sizes, px, as the view stores them. */
 export interface SheetLayout {
   colW?: Record<string, number>
   rowH?: Record<string, number>
@@ -37,7 +14,6 @@ export interface SheetLayout {
   hiddenRows?: number[]
 }
 
-/** A chart and where it sits, px from the top-left of A1. */
 export interface PlacedChart {
   spec: ChartSpec
   x: number
@@ -62,10 +38,7 @@ const CT = {
   chart: 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml',
 }
 const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-// English Metric Units per px (914400 per inch, 96 px per inch).
 const EMU = 9525
-
-// ── shared ──────────────────────────────────────────────────────────────────
 
 function _esc(s: unknown) {
   return String(s ?? '')
@@ -79,7 +52,6 @@ function _parse(xml: string) {
   return new DOMParser().parseFromString(xml, 'application/xml').documentElement
 }
 
-// Children by local name, whatever prefix the file uses.
 function _kids(el: Element | null | undefined, name: string): Element[] {
   return el ? Array.from(el.children).filter((k) => k.localName === name) : []
 }
@@ -88,7 +60,6 @@ function _kid(el: Element | null | undefined, ...path: string[]): Element | null
   for (const name of path) cur = _kids(cur, name)[0] ?? null
   return cur
 }
-// A CT_Boolean: present with no val, or val other than 0/false, is on.
 function _on(el: Element | null) {
   if (!el) return false
   const v = el.getAttribute('val')
@@ -97,7 +68,6 @@ function _on(el: Element | null) {
 function _num(el: Element | null) {
   return Number(el?.textContent) || 0
 }
-// The r:id of an element, whatever prefix the file gave the namespace.
 function _rid(el: Element | null) {
   return el ? Array.from(el.attributes).find((a) => a.localName === 'id')?.value : undefined
 }
@@ -123,7 +93,6 @@ async function _text(zip: Zip, path: string) {
   return (await zip.file(path)?.async('string')) ?? null
 }
 
-// A part's relationships: id → { type, path }.
 async function _rels(zip: Zip, path: string) {
   const out = new Map<string, { type: string; path: string }>()
   const xml = await _text(zip, _relsPath(path))
@@ -139,7 +108,6 @@ async function _rels(zip: Zip, path: string) {
   return out
 }
 
-/** Each worksheet's part path in the zip, by sheet name. */
 export async function sheetPaths(zip: Zip) {
   const out = new Map<string, string>()
   const xml = await _text(zip, 'xl/workbook.xml')
@@ -152,7 +120,6 @@ export async function sheetPaths(zip: Zip) {
   return out
 }
 
-// px ↔ (index, offset px) along a sheet's columns or rows. Hidden ones are 0.
 function _sizer(
   sizes: Record<string, number> | undefined,
   hidden: number[] | undefined,
@@ -185,8 +152,6 @@ interface Rect {
   c1: number
 }
 
-// `A1:C5` (or `$a$1`) as a rect; null for anything else, as the chart
-// overlay reads it (useChartIntegration's getSource).
 function _rect(range: string | undefined): Rect | null {
   const [start = '', end = start] = String(range || '')
     .replace(/\$/g, '')
@@ -203,8 +168,6 @@ function _rect(range: string | undefined): Rect | null {
   }
 }
 
-// `'Sales (2)'!$B$2:$B$6` → { sheet, rect }; null for anything else (a
-// literal, a name, a union).
 function _ref(f: string | null | undefined): { sheet: string; rect: Rect } | null {
   const m = String(f || '')
     .trim()
@@ -213,8 +176,6 @@ function _ref(f: string | null | undefined): { sheet: string; rect: Rect } | nul
   const rect = _rect(m[3])
   return rect ? { sheet: m[1] != null ? m[1].replace(/''/g, "'") : m[2]!, rect } : null
 }
-
-// ── export ──────────────────────────────────────────────────────────────────
 
 function _quote(sheet: string) {
   return `'${sheet.replace(/'/g, "''")}'`
@@ -226,11 +187,6 @@ function _a1(sheet: string, c: number, r0: number, r1 = r0) {
 
 const _flag = (name: string, on: boolean) => `<c:${name} val="${on ? 1 : 0}"/>`
 
-/**
- * One chart as xl/charts/chartN.xml, its refs on `sheet` (the source sheet's
- * name in the file). Null when there is nothing to plot: no valid range, no
- * series column, no data row.
- */
 export function chartXml(spec: ChartSpec, sheet: string): string | null {
   const rect = _rect(spec.sourceRange)
   if (!rect) return null
@@ -258,7 +214,6 @@ export function chartXml(spec: ChartSpec, sheet: string): string | null {
       const val = `<c:numRef><c:f>${_a1(sheet, col, d0, rect.r1)}</c:f></c:numRef>`
       const head = `<c:idx val="${i}"/><c:order val="${i}"/>${tx}`
       if (type === 'scatter')
-        // Points only: no line between them.
         return `<c:ser>${head}<c:spPr><a:ln w="19050"><a:noFill/></a:ln></c:spPr><c:xVal>${cat.replace(/strRef/g, 'numRef')}</c:xVal><c:yVal>${val}</c:yVal>${_flag('smooth', false)}</c:ser>`
       const smooth = type === 'line' ? _flag('smooth', !!o.smooth) : ''
       const bar = type === 'bar' ? _flag('invertIfNegative', false) : ''
@@ -290,8 +245,7 @@ export function chartXml(spec: ChartSpec, sheet: string): string | null {
 
   const title = spec.title
     ? `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${_esc(spec.title)}</a:t></a:r></a:p></c:rich></c:tx>${_flag('overlay', false)}</c:title>${_flag('autoTitleDeleted', false)}`
-    : // Else Excel titles a one-series chart with the series name.
-      _flag('autoTitleDeleted', true)
+    : _flag('autoTitleDeleted', true)
   const legend =
     o.showLegend !== false
       ? `<c:legend><c:legendPos val="b"/>${_flag('overlay', false)}</c:legend>`
@@ -327,23 +281,15 @@ function _relsXml(rels: { id: string; type: string; target: string }[]) {
   )
 }
 
-// The free part name `${prefix}N.xml` with N from `from` up.
 function _free(zip: Zip, prefix: string, from: number) {
   let n = from
   while (zip.file(`${prefix}${n}.xml`)) n++
   return n
 }
 
-// Worksheet children that come after <drawing> (CT_Worksheet's sequence).
 const AFTER_DRAWING =
   /<(?:legacyDrawing|legacyDrawingHF|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b|<\/worksheet>/
 
-/**
- * Adds each sheet's charts to the zip of a workbook ExcelJS wrote. `sheets`
- * names each worksheet as it is in the file; `fileName` maps a chart's
- * sourceSheet to its name in the file (undefined: not exported, the chart
- * is left out). Returns how many charts were written.
- */
 export async function writeCharts(
   zip: Zip,
   sheets: { name: string; charts: PlacedChart[]; layout?: SheetLayout }[],
@@ -357,7 +303,6 @@ export async function writeCharts(
   for (const { name, charts, layout } of sheets) {
     const sheetPath = paths.get(name)
     const sheetXml = sheetPath && (await _text(zip, sheetPath))
-    // A sheet with a drawing of its own (ExcelJS's images) is left as is.
     if (!sheetPath || !sheetXml || /<drawing\b/.test(sheetXml)) continue
     const anchors: string[] = []
     const drawingRels: { id: string; type: string; target: string }[] = []
@@ -385,7 +330,6 @@ export async function writeCharts(
     zip.file(_relsPath(drawingPath), _relsXml(drawingRels))
     parts.push({ path: drawingPath, type: CT.drawing })
 
-    // The sheet's own rels, with one more for the drawing.
     const relsPath = _relsPath(sheetPath)
     const relsXml = await _text(zip, relsPath)
     const ids = new Set(relsXml ? [...relsXml.matchAll(/\bId="([^"]*)"/g)].map((m) => m[1]) : [])
@@ -416,7 +360,6 @@ export async function writeCharts(
   return written
 }
 
-// `xl/drawings/drawing1.xml` from `xl/worksheets/sheet1.xml`: ../drawings/drawing1.xml
 function _relative(from: string, to: string) {
   const a = _dir(from).split('/').filter(Boolean)
   const b = to.split('/')
@@ -424,8 +367,6 @@ function _relative(from: string, to: string) {
   while (i < a.length && a[i] === b[i]) i++
   return [...a.slice(i).map(() => '..'), ...b.slice(i)].join('/')
 }
-
-// ── import ──────────────────────────────────────────────────────────────────
 
 const TYPES = new Map<string, ChartType>(
   Object.entries({
@@ -451,7 +392,6 @@ function _f(el: Element | null) {
 function _richText(el: Element | null) {
   const rich = _kid(el, 'tx', 'rich')
   if (rich) return Array.from(rich.getElementsByTagNameNS(NS.a, 't'), (t) => t.textContent).join('')
-  // A title read from a cell: its cached text.
   const cache = _kid(el, 'tx', 'strRef', 'strCache')
   return _kids(cache, 'pt')
     .map((pt) => _kid(pt, 'v')?.textContent ?? '')
@@ -462,15 +402,10 @@ function _labelsOn(dLbls: Element | null) {
   return ['showVal', 'showCatName', 'showPercent'].some((k) => _on(_kid(dLbls, k)))
 }
 
-/**
- * A chart from xl/charts/chartN.xml, or null when we can't draw it. Its
- * sourceSheet is the source sheet's name in the file.
- */
 export function chartFromXml(xml: string): ChartSpec | null {
   const chart = _kid(_parse(xml), 'chart')
   const plot = _kid(chart, 'plotArea')
   const groups = Array.from(plot?.children || []).filter((k) => k.localName.endsWith('Chart'))
-  // One chart per plot area: a combo (bars + line) is not one of ours.
   if (groups.length !== 1) return null
   const group = groups[0]!
   const chartType = TYPES.get(group.localName)
@@ -492,12 +427,9 @@ export function chartFromXml(xml: string): ChartSpec | null {
     ref.sheet === sheet &&
     ref.rect.c0 === ref.rect.c1 &&
     (!rows || (ref.rect.r0 === r0 && ref.rect.r1 === r1))
-  // Every series one column of the same rows, on one sheet, with the same
-  // categories: what a range + column indices can say.
   if (!sers.every((s) => column(s.val) && column(s.cat) && s.cat!.rect.c0 === first.cat!.rect.c0))
     return null
 
-  // The header row: every series is named by the cell above its values.
   const hasHeader =
     r0 > 0 &&
     sers.every(
@@ -532,7 +464,6 @@ export function chartFromXml(xml: string): ChartSpec | null {
   }
 }
 
-// Where an anchor puts its chart, px from A1's top-left.
 function _place(anchor: Element, layout: SheetLayout | undefined) {
   const col = _sizer(layout?.colW, layout?.hiddenCols, DEFAULT_COL_W)
   const row = _sizer(layout?.rowH, layout?.hiddenRows, DEFAULT_ROW_H)
@@ -559,11 +490,6 @@ function _place(anchor: Element, layout: SheetLayout | undefined) {
   return { ...from, width: to.x - from.x, height: to.y - from.y }
 }
 
-/**
- * Every chart in the file, by the sheet it sits on (its name in the file),
- * and how many were left out because we can't draw them. `layoutOf` gives a
- * sheet's sizes, to turn cell anchors into px.
- */
 export async function readCharts(zip: Zip, layoutOf: (sheet: string) => SheetLayout | undefined) {
   const charts: (PlacedChart & { sheet: string })[] = []
   let skipped = 0
@@ -578,7 +504,7 @@ export async function readCharts(zip: Zip, layoutOf: (sheet: string) => SheetLay
       for (const anchor of anchors) {
         const ref = _kid(anchor, 'graphicFrame', 'graphic', 'graphicData', 'chart')
         const chartPath = ref && drawingRels.get(_rid(ref) || '')?.path
-        if (!chartPath) continue // a picture, a shape
+        if (!chartPath) continue
         const chartXmlText = await _text(zip, chartPath)
         const spec = chartXmlText ? chartFromXml(chartXmlText) : null
         if (!spec) {

@@ -234,7 +234,7 @@ describe('worker host — rangeStats', () => {
         setInput('Sheet1', 2, 1, 'hi'),
         setInput('Sheet1', 3, 1, '=2*3'),
         setInput('Sheet1', 4, 1, '50%'),
-        setInput('Sheet1', 5, 2, '100'), // outside the columns asked for
+        setInput('Sheet1', 5, 2, '100'),
       ],
     })
     expect(ok('rangeStats', { sheet: 'Sheet1', r1: 1, c1: 1, r2: 1048576, c2: 1 })).toEqual({
@@ -245,8 +245,6 @@ describe('worker host — rangeStats', () => {
   })
 })
 
-// ISSUES #67: five dates showed Sum 10,130 (their years). A date counts,
-// but is not added up.
 describe('worker host — rangeStats over dates', () => {
   it('counts dates without adding them to Sum and Avg', () => {
     ok('init', { snapshotBytes: null })
@@ -282,10 +280,7 @@ describe('worker host — usedCells', () => {
   })
 })
 
-// Last in the file: IronCalc lists a row's columns in hash order, which
-// shifts with the wasm module's history (see usedCells above).
 describe('worker host — number cells', () => {
-  // The grid right-aligns numbers whatever their format (`1,000`, `$5`, `50%`).
   it('marks the cells holding a number, only when asked', () => {
     ok('init', { snapshotBytes: null })
     ok('apply', {
@@ -298,7 +293,6 @@ describe('worker host — number cells', () => {
       ],
     })
     const box = { sheet: 'Sheet1', r1: 5, c1: 1, r2: 6, c2: 3 }
-    // Flat [rowOffset, colOffset, …] within the box
     expect(ok('readViewport', { ...box, includeNumbers: true }).numbers).toEqual([0, 0, 0, 2, 1, 1])
     expect(ok('readViewport', box).numbers).toBeUndefined()
   })

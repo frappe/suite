@@ -1,17 +1,3 @@
-// Text-with-embedded-numbers detector.
-//
-// Tokenises each source cell into alternating literal segments and integer
-// tokens.  Cells must share the same skeleton (same literals in the same
-// positions, same number of integer tokens) — otherwise the pattern isn't
-// stable and we return null so a coarser detector can take over.
-//
-// Each integer slot is treated as its own arithmetic progression.  At least
-// one slot must advance; if all integer slots are constant the cells are
-// pure repeats and the caller defaults to copy mode.
-//
-// Zero-padding is preserved per slot — "Product-001, Product-002" extends to
-// "Product-003" not "Product-3".
-
 import type { Detector } from './types.js'
 
 type Token =
@@ -46,7 +32,7 @@ function _skeletonMatches(a: readonly Token[], b: readonly Token[]): boolean {
 }
 
 function _stepFor(values: readonly number[]): number | null {
-  if (values.length < 2) return 1 // single-cell case — Google defaults to +1
+  if (values.length < 2) return 1
   const step = (values[1] ?? 0) - (values[0] ?? 0)
   for (let i = 2; i < values.length; i++) {
     if ((values[i] ?? 0) - (values[i - 1] ?? 0) !== step) return null
@@ -60,9 +46,6 @@ export const textNumberDetector: Detector = {
     const tokens = values.map(_tokenize)
     const head = tokens[0]
     if (!head) return null
-    // Must have BOTH a literal and an integer to qualify as "text+number".
-    // Pure-number strings fall through to numeric; pure-text falls through
-    // to alphabetic / copy.
     const hasNum = head.some((t) => t.kind === 'num')
     const hasLit = head.some((t) => t.kind === 'lit')
     if (!hasNum || !hasLit) return null
@@ -70,14 +53,11 @@ export const textNumberDetector: Detector = {
       const candidate = tokens[i]
       if (!candidate || !_skeletonMatches(head, candidate)) return null
     }
-    // Compute a step for each numeric slot — if any slot is non-arithmetic
-    // we reject so the user doesn't get garbage at the tail.
     const numIdx: number[] = []
     for (let i = 0; i < head.length; i++) if (head[i]?.kind === 'num') numIdx.push(i)
 
     const stepsBySlot: number[] = []
     for (const i of numIdx) {
-      // Every skeleton matched, so slot i is a number token in every cell.
       const colVals = tokens.map((t) => {
         const token = t[i]
         if (token?.kind !== 'num') throw new Error('Numeric pattern slot is missing')
@@ -87,8 +67,6 @@ export const textNumberDetector: Detector = {
       if (step === null) return null
       stepsBySlot.push(step)
     }
-    // At least one slot must actually advance.  All-zero steps means the
-    // cells were identical — copy mode is the better default.
     if (stepsBySlot.every((s) => s === 0)) return null
 
     const anchorFwd = tokens[tokens.length - 1]

@@ -39,7 +39,6 @@ class CheckedSheet:
 
 def old_row(node: str, *, lock: bool = False) -> frappe._dict | None:
     """Load `node`'s row, the lowest name of any it has, or None when it has none."""
-    # Must order as app_row.body_row does, as Writer's old_row does
     lock_clause = " FOR UPDATE" if lock else ""
     found = frappe.db.sql(
         f"SELECT `name`, `modified`, `sheets_data` FROM `tab{DOCTYPE}` WHERE `node` = %s "
@@ -68,7 +67,6 @@ def read_old(node: str, *, lock: bool = False) -> OldSheet | None:
     if row is None:
         return None
 
-    # convert.py reads Writer's `collab` flag off every app's input; a sheet has none
     legacy = {"sheets_data": decoded(row.sheets_data), "collab": 0}
     [[newest]] = frappe.db.sql(f"SELECT MAX(`modified`) FROM `tab{DOCTYPE}` WHERE `node` = %s", node)
     return OldSheet(row.name, legacy, fingerprint_of(row), newest)
@@ -93,8 +91,6 @@ def check(node: str, old: OldSheet, converted: convert.Converted) -> CheckedShee
     except compaction.CompactionFailed as failed:
         raise ConversionRefused("check", failed.reason) from None
 
-    # Compaction read the state whole. A log holds only what a push could add, so a key the schema
-    # refuses never enters one through a conversion either
     schema = sheets_content.SCHEMA
     if not schema.allows(updates.parse(converted.state), schema.version):
         raise ConversionRefused("check", "schema")

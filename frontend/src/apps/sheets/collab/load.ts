@@ -1,10 +1,3 @@
-// Opening a collab doc, both ways:
-//   buildWorkbookFromDoc  doc → a fresh IronCalc workbook + the side stores
-//                         (every tab, on open: the doc is the source, Q11)
-//   writeWorkbookToDoc    IronCalc workbook + side stores → an empty doc
-//                         (a sheet opened for the first time; tests; the
-//                         reference for the server-side convert, collab 5)
-
 import type * as Y from 'yjs'
 
 import type { WorkbookClient } from '../core/client'
@@ -21,7 +14,6 @@ import {
   type GlueStores,
 } from './stores'
 
-/** One cell as IronCalc holds it: 1-based position and typed input. */
 export interface CellInput {
   row: number
   col: number
@@ -29,17 +21,14 @@ export interface CellInput {
 }
 
 let seq = 0
-/** A command the glue sends IronCalc itself. */
 export function glueCommand<Type extends NonBatchCommand['type']>(
   type: Type,
   payload: Extract<NonBatchCommand, { type: NoInfer<Type> }>['payload'],
 ): NonBatchCommand {
-  // SAFETY: Extract ties payload to this Type discriminator; the workbook client
-  // also validates the correlated command before it crosses the worker boundary.
+  // SAFETY: Extract ties payload to this Type discriminator; the workbook client also validates the correlated command before it crosses the worker boundary.
   return { id: `glue-${seq++}`, actor: 'glue', ts: Date.now(), type, payload } as NonBatchCommand
 }
 
-/** Several commands as one IronCalc apply (one recalc). */
 export function glueBatch(commands: NonBatchCommand[]): BatchCommand {
   return {
     id: `glue-${seq++}`,
@@ -50,10 +39,8 @@ export function glueBatch(commands: NonBatchCommand[]): BatchCommand {
   }
 }
 
-// readCells takes this many cells per request.
 const READ_CHUNK = 10_000
 
-/** Every non-empty cell of a sheet with its input, row by row. */
 export async function readSheetInputs(client: WorkbookClient, sheet: string): Promise<CellInput[]> {
   const { cells: flat } = await client.usedCells({ sheet })
   const out: CellInput[] = []
@@ -67,7 +54,6 @@ export async function readSheetInputs(client: WorkbookClient, sheet: string): Pr
   return out
 }
 
-/** A sheet's formula cells (inputs starting with "="), every one of them. */
 export async function readSheetFormulas(
   client: WorkbookClient,
   sheet: string,
@@ -75,10 +61,6 @@ export async function readSheetFormulas(
   return (await client.formulaCells({ sheet })).cells
 }
 
-/**
- * Write a cell's input under its row/col ids, growing the id lists to reach it.
- * Positions are 1-based (IronCalc's). Call inside a transaction.
- */
 export function putInput(doc: Y.Doc, sheetId: string, cell: CellInput): void {
   const key = cellKey(
     sheetId,
@@ -90,16 +72,9 @@ export function putInput(doc: Y.Doc, sheetId: string, cell: CellInput): void {
 }
 
 export interface WriteOptions {
-  /** The transaction origin (the glue's local origin, so the writes go out). */
   origin?: unknown
 }
 
-/**
- * Sets the output extent of each pivot that has not written its output this
- * session (an old sheet's, which saved it as cells): the table the pivot
- * computes from its source now, at its anchor, as the editor's rebuild writes
- * it. Cells beside the table are the person's and stay theirs.
- */
 async function setPivotExtents(
   client: WorkbookClient,
   stores: GlueStores,
@@ -110,7 +85,6 @@ async function setPivotExtents(
     const rect = parseRangeRect(p.sourceRange)
     const source = p.sourceSheet
     if (p._extent || !p.outputSheet || !source || !rect) continue
-    // A range like A1:Z1048576 reads only as far as the sheet holds data.
     let lastRow = -1
     let lastCol = -1
     for (const c of cells.get(source) ?? []) {
@@ -131,8 +105,6 @@ async function setPivotExtents(
       })
       values.push(...part.values)
     }
-    // Over the rows read only: past the data every row is empty, and the
-    // pivot leaves empty rows out.
     const sourceRange = `${cellId(read.r0, read.c0)}:${cellId(read.r1, read.c1)}`
     const table = computePivot({ ...p, sourceRange }, rangeReader(read, values))
     const extent = pivotExtent(table, p.anchorRow ?? 0, p.anchorCol ?? 0)
@@ -140,10 +112,6 @@ async function setPivotExtents(
   }
 }
 
-/**
- * Fill an empty doc from a running workbook and its side stores, in one
- * transaction. Pivot output stays out: every tab rebuilds it itself (Q8).
- */
 export async function writeWorkbookToDoc(
   doc: Y.Doc,
   client: WorkbookClient,
@@ -166,15 +134,8 @@ export async function writeWorkbookToDoc(
   }, origin)
 }
 
-// The starting sheet's name while the doc's sheets are added (one of them may
-// be called Sheet1 too). No user names a sheet this.
 const LOAD_TMP = '~glue~load'
 
-/**
- * Build a fresh workbook from the doc: its sheets, in order, and every input,
- * in one IronCalc batch (one recalc); then the side stores. `client` must be a
- * new workbook (IronCalc starts one with a single empty sheet).
- */
 export async function buildWorkbookFromDoc(
   doc: Y.Doc,
   client: WorkbookClient,

@@ -1,14 +1,3 @@
-// The agent API's work on a spreadsheet (suite/sheets/content/agent.py), done in the
-// converter child on the doc the server sends: a read of what was typed, the
-// readable copy, and a write answered as one Yjs update the server applies on
-// the write's session
-//
-// The server passes the agent's JSON through, so every check on it is here and
-// a refusal names a reason the server words. A write changes the doc as a tab
-// would: inputs under row and column ids grown with the tab's tail ids, a cleared
-// cell's key deleted, a new sheet made by addSheet. Anything it would leave
-// unchanged makes no update. Row heights land in the sheet's view as a tab's drag leaves them
-
 import * as Y from 'yjs'
 
 import type { WorkbookClient } from '../core/client'
@@ -26,29 +15,22 @@ import { buildWorkbookFromDoc } from './load'
 import { addSheet, axis, cellKey, initDoc, parseCellKey, roots, stateKey } from './schema'
 import { docSheets } from './stores'
 
-// One write's values and a doc's sheets, as Excel bounds them
 const CELLS_MAX = 10_000
 const INPUT_MAX = 32_767
 const SHEETS_MAX = 200
-// One write's row heights, and the tallest a tab's fit makes a row (canvas/autofit.ts)
 const HEIGHTS_MAX = 10_000
 const ROW_H_MAX = 400
-// A read's grid entries, its padding included, so a far cell can't make a huge answer
 const READ_MAX = 1_000_000
-// A values read's cells with a value: IronCalc builds the whole workbook to work each one out
 const VALUES_MAX = 50_000
-// IronCalc's reads go in chunks, as load.ts reads a sheet
 const READ_CHUNK = 10_000
 
 type Value = string | number | boolean | null
 
-/** What the server asks for, beside the doc's parts. */
 export interface AgentHeader {
   read?: true
   render?: true
   values?: true
   write?: unknown
-  /** The write session's client id: the update's structs are its. */
   client?: number
 }
 
@@ -91,7 +73,6 @@ function refuse(reason: Reason, sheet?: string, cell?: string): never {
   throw new Refusal(refused)
 }
 
-/** The answer for an agent header, or undefined when the header asks for none. */
 export function agentAnswer(header: AgentHeader, parts: Uint8Array[]) {
   if (!header.read && !header.render && header.write === undefined) return undefined
   const doc = docOf(parts, header.client)
@@ -105,12 +86,10 @@ export function agentAnswer(header: AgentHeader, parts: Uint8Array[]) {
   }
 }
 
-/** Each sheet as a tab shows it, in the typed read's shape: a formula as its result. */
 export async function valuesAnswer(parts: Uint8Array[]) {
   const doc = docOf(parts)
   try {
     const typed = readSheets(doc)
-    // Every typed cell holds a value, so this refuses before IronCalc starts
     let count = 0
     for (const sheet of typed)
       for (const row of sheet.rows) for (const input of row) if (input) count++
@@ -134,7 +113,6 @@ async function shownSheets(
 ) {
   const formats = createFormatsEngine()
   await buildWorkbookFromDoc(doc, client, { formats })
-  // A spill fills cells nothing was typed in: the workbook lists every cell with a value
   const used: number[][] = []
   for (const sheet of typed) used.push((await client.usedCells({ sheet: sheet.name })).cells)
   if (used.reduce((n, flat) => n + flat.length / 2, 0) > VALUES_MAX) refuse('too_many_values')
@@ -152,9 +130,7 @@ async function shownSheets(
         const row = cell.row - 1
         const col = cell.col - 1
         const display = cell.display ?? ''
-        // As the grid shows it: a toolbar format is in the formats store only, never in IronCalc
         const format = formats.get(cellId(row, col), sheet.name).numberFormat
-        // A tab draws a sparkline's chart in its cell and shows no text
         if (parseSparkline(sheet.rows[row]?.[col])) place(rows, row, col, '')
         else place(rows, row, col, format ? applyNumberFmt(display, format) : display)
       }
@@ -167,12 +143,10 @@ async function shownSheets(
 function docOf(parts: Uint8Array[], client?: number): Y.Doc {
   const doc = new Y.Doc()
   if (client !== undefined) doc.clientID = client
-  // A log with no checkpoint sends an empty frame in its place
   for (const part of parts) if (part.length) Y.applyUpdate(doc, part)
   return doc
 }
 
-/** Each sheet's typed inputs from A1 to its last used row, each row to its last used cell. */
 function readSheets(doc: Y.Doc): { name: string; rows: string[][] }[] {
   const sheets = docSheets(doc)
   const grids = new Map<string, string[][]>(sheets.map((s) => [s.id, []]))
@@ -192,11 +166,9 @@ function readSheets(doc: Y.Doc): { name: string; rows: string[][] }[] {
   return sheets.map((s) => ({ name: s.name, rows: grids.get(s.id)! }))
 }
 
-/** Puts a value in a grid, padding to reach it, under one count of entries for the whole answer. */
 function placer() {
   let entries = 0
   return (grid: string[][], row: number, col: number, value: string) => {
-    // Counted before the padding is built, so a far cell refuses without it
     entries += Math.max(0, row + 1 - grid.length)
     entries += Math.max(0, col + 1 - (grid[row]?.length ?? 0))
     if (entries > READ_MAX) refuse('too_large')
@@ -207,7 +179,6 @@ function placer() {
   }
 }
 
-/** The write's update in base64, or null when it changes nothing. */
 function writeUpdate(doc: Y.Doc, op: unknown): string | null {
   let update: Uint8Array | null = null
   doc.on('update', (u: Uint8Array) => (update = u))
@@ -236,7 +207,6 @@ type Write =
   | { kind: 'rows'; sheet: string; rows: Value[][] }
   | { kind: 'heights'; sheet: string; start: number; heights: (number | null)[] }
 
-// The agent's write in its shape, every value one a cell can take, or a refusal
 function checked(op: unknown): Write {
   const o: Record<string, unknown> = isRecord(op) ? op : {}
   if (o.kind === 'sheets') {
@@ -277,7 +247,6 @@ function checkedRows(rows: unknown, sheet: string): Value[][] {
   return rows
 }
 
-// `start` is 1-based, as a tab shows it, and a null height leaves its row
 function checkedHeights(sheet: string, start: unknown, heights: unknown): Write {
   if (typeof start !== 'number' || !Number.isInteger(start) || start < 1 || start > MAX_ROW)
     refuse('row', sheet)
@@ -289,12 +258,10 @@ function checkedHeights(sheet: string, start: unknown, heights: unknown): Write 
   return { kind: 'heights', sheet, start, heights }
 }
 
-// An empty row counts as one, so a list of them can't run past the cap
 function countCells(rows: Value[][]) {
   if (rows.reduce((n, row) => n + Math.max(1, row.length), 0) > CELLS_MAX) refuse('too_many_cells')
 }
 
-// A sheet as a tab names it, matched as IronCalc matches names: whatever the case
 function sheetNamed(doc: Y.Doc, name: string) {
   const sheet = docSheets(doc).find((s) => s.name.toLowerCase() === name.toLowerCase())
   return sheet ?? refuse('no_sheet', name)
@@ -306,7 +273,6 @@ function startCell(start: string, sheet: string) {
   return at
 }
 
-// The last row with a listed input, -1 on an empty sheet
 function lastRow(doc: Y.Doc, sheetId: string): number {
   const rows = axis(doc, sheetId, 'rows')
   const cols = axis(doc, sheetId, 'cols')
@@ -332,7 +298,6 @@ function addSheets(doc: Y.Doc, sheets: { name: string; rows: Value[][] }[]) {
   }
 }
 
-// The block's values from `at` (0-based): null leaves a cell, "" clears it, the rest are typed
 function putBlock(
   doc: Y.Doc,
   sheetId: string,
@@ -363,7 +328,6 @@ function putBlock(
       if (input === now) return
       const cell = colLabel(col) + (row + 1)
       if (input.length > INPUT_MAX) refuse('too_long', sheet, cell)
-      // A covered cell shows nothing, and a tab refuses edits to a protected one
       if (covered?.[cell]) refuse('merged', sheet, cell)
       if (locks && isLocked(locks, row, col)) refuse('protected', sheet, cell)
       writes.push({ row, col, input })
@@ -378,15 +342,12 @@ function putBlock(
   }
 }
 
-// Each row from `start` (0-based) sized by hand to its height, as a tab's drag leaves it; the
-// rest of the view as it was. A protected sheet takes it, as a tab's drag
 function putHeights(doc: Y.Doc, sheetId: string, start: number, heights: (number | null)[]) {
   const { sheetState } = roots(doc)
   const key = stateKey(sheetId, 'view')
   // SAFETY: only the glue writes this key (stores.ts STATE_KEY), as a tab's ViewSnapshot without zoom
   const view = (sheetState.get(key) as Partial<ViewSnapshot> | undefined) ?? {}
   const rowH = { ...view.rowH }
-  // A view saved before manual rows were tracked: every stored height is one, as a tab loads it
   const manual = Array.isArray(view.manualRows)
     ? [...view.manualRows]
     : Object.keys(rowH).map(Number)

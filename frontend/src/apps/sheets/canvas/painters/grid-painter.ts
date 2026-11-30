@@ -41,9 +41,6 @@ export function createGridPainter(
     ctx.strokeStyle = COLORS.gridLine
     ctx.lineWidth = 1
     ctx.beginPath()
-    // The closing line is the last row's bottom edge, not rowY(r1 + 1): in a
-    // frozen pane, row r1 + 1 is the first scrolled row, and its scrolled
-    // position can fall inside the pane. Same for columns.
     for (let r = r0; r <= r1 + 1; r++) {
       const y = (r <= r1 ? rowY(r) : rowY(r1) + rh(r1)) + 0.5
       ctx.moveTo(ROW_HEADER_W, y)
@@ -76,10 +73,6 @@ export function createGridPainter(
       }
     }
     for (let r = r0; r <= r1; r++) {
-      // Only draw the bold "rows hidden here" marker for manually-hidden
-      // rows. Filter hides produce many small gaps in normal use; a bold
-      // line at each transition reads as chart-junk. The regular gridline
-      // at this y is still drawn by _drawMainGridLines.
       if (rh(r) > 0 && rh(r + 1) === 0 && !_isFilterHidden(r + 1)) {
         const y = rowY(r) + rh(r) + 0.5
         ctx.moveTo(ROW_HEADER_W, y)

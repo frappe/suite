@@ -1,10 +1,7 @@
 <template>
   <Dialog v-model:open="show" :title="chartId ? 'Edit chart' : 'Insert chart'" size="4xl">
     <template #default>
-      <!-- The body scrolls inside a capped height, so Insert / Cancel stay
-           on screen in a short window instead of the whole page scrolling. -->
       <div class="cd-body">
-        <!-- ── Source range ─────────────────────────────────────────────── -->
         <div class="cd-section">
           <p class="cd-label">Source range</p>
           <div class="cd-range-row">
@@ -28,7 +25,6 @@
           <p v-if="rangeError" class="cd-error">{{ rangeError }}</p>
         </div>
 
-        <!-- ── Chart type picker ────────────────────────────────────────── -->
         <div class="cd-section">
           <p class="cd-label">Chart type</p>
           <div class="cd-type-grid">
@@ -45,7 +41,6 @@
           </div>
         </div>
 
-        <!-- ── Encoding + Preview side by side ────────────────────────────-->
         <div v-if="columns.length" class="cd-grid">
           <div class="cd-encoding">
             <p class="cd-label">Title</p>
@@ -54,9 +49,6 @@
             <p class="cd-label" style="margin-top: 14px">
               {{ chartType === 'pie' ? 'Labels' : 'X axis' }}
             </p>
-            <!-- Combobox keeps the dropdown anchored + scrollable + searchable.
-                Native <select> on macOS renders a system popover that grows to
-                fit all options and clips on top of the dialog body. -->
             <Combobox
               :model-value="String(xCol)"
               :options="columnOptions"
@@ -88,9 +80,6 @@
               class="cd-series-filter"
             />
             <div class="cd-series-list" ref="seriesListRef">
-              <!-- Master row: toggles every visible column. Indeterminate when
-                 only some of the visible columns are selected — same UX as
-                 file-manager multi-selects, so users don't have to scroll. -->
               <div class="cd-series-row cd-series-row--master" @click="toggleMasterSelection">
                 <FormControl
                   type="checkbox"
@@ -181,10 +170,6 @@
                 />
               </button>
             </div>
-            <!-- Per-series overrides only make sense for cartesian charts, where
-               the colour array maps positionally to series. A pie maps colours
-               to slices (rows), not series, so the palette presets above are the
-               only meaningful control there. -->
             <div v-if="chartType !== 'pie' && selectedSeries.length" class="cd-series-colors">
               <label v-for="s in selectedSeries" :key="s.idx" class="cd-series-color">
                 <input
@@ -244,7 +229,6 @@ import {
 import { columnShapes, guessEncoding, guessHasHeader } from '../../engine/data-shape.js'
 import { parseCellId } from '../../utils/cells.js'
 
-// Lazy-load — same rationale as in ChartOverlay.
 const ChartView = defineAsyncComponent(() => import('./ChartView.vue'))
 
 const CHART_ICONS = {
@@ -257,10 +241,7 @@ const CHART_ICONS = {
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
-  // (sheetName, rect) → Promise<{ displays, numFmts }>: the range's shown
-  // values and their number formats.
   readRange: { type: Function, required: true },
-  // () → { maxRow, maxCol } (0-based) of the open sheet's data, or null.
   usedExtent: { type: Function, required: true },
   currentSheet: { type: String, default: '' },
   initialRange: { type: String, default: '' },
@@ -274,15 +255,13 @@ const show = computed({
   set: (v) => emit('update:modelValue', v),
 })
 
-// ── State ───────────────────────────────────────────────────────────────────
-
 const rangeInput = ref('')
 const rangeError = ref('')
 const chartType = ref('bar')
 const title = ref('')
 const hasHeader = ref(true)
 const xCol = ref(0)
-const yCols = ref([]) // selected column indices
+const yCols = ref([])
 const opts = reactive({
   showLegend: true,
   smooth: false,
@@ -293,21 +272,14 @@ const opts = reactive({
   aggregate: 'none',
 })
 
-// Resolved each `detect()` — the actual values backing the preview.
 const matrix = ref([])
-// Their number formats, same shape: a scatter preview reads dates with them.
 const numFmts = ref(null)
-const columns = ref([]) // [{ idx, label, isNumeric }]
+const columns = ref([])
 const seriesFilter = ref('')
 
-// What the user set by hand in this dialog, which a guess must not undo.
-// The header box stays theirs until the dialog closes. X and the series
-// stay theirs until the range changes, since they are column positions in it.
 let headerSetByHand = false
 let encodingSetByHand = false
 let detectedRange = ''
-
-// ── Reset state when dialog opens ───────────────────────────────────────────
 
 watch(show, (open) => {
   if (!open) return
@@ -353,17 +325,11 @@ watch(show, (open) => {
   }
 })
 
-// ── Range detection ────────────────────────────────────────────────────────-
-
-// Only the newest detect may set the preview; typing a range fires several.
 let _detectSeq = 0
 
 async function detect() {
   const mine = ++_detectSeq
   let range = rangeInput.value.trim()
-  // Empty range → try to auto-find the data block on the source sheet so
-  // the user gets useful behaviour out of the Detect button instead of just
-  // "type a range first".
   if (!range) {
     range = _autoDetectRange()
     if (!range) {
@@ -402,16 +368,12 @@ async function detect() {
     encodingSetByHand = false
     detectedRange = rangeKey
   }
-  // A new chart guesses the header row from the data (ISSUES #153); an
-  // existing chart keeps the one it was saved with.
   if (!props.existingConfig && !headerSetByHand) hasHeader.value = guessHasHeader(data)
   const header = hasHeader.value ? data[0] : null
   columns.value = columnShapes(data, hasHeader.value ? 1 : 0).map((c) => ({
     ...c,
     label: header?.[c.idx] ? String(header[c.idx]) : `Column ${_colLetter(c.idx)}`,
   }))
-  // Default encoding: the first text column on X, the numeric columns
-  // (at most 8) as series.
   if (props.existingConfig ? yCols.value.length === 0 : !encodingSetByHand) {
     const guess = guessEncoding(columns.value)
     xCol.value = guess.x
@@ -432,15 +394,11 @@ function onXAxisChange(opt) {
   if (!opt) return
   encodingSetByHand = true
   xCol.value = parseInt(opt, 10)
-  // If the new X axis was previously selected as a Y series, drop it —
-  // otherwise the same column would feed both axes and the chart breaks.
   if (yCols.value.includes(xCol.value)) {
     yCols.value = yCols.value.filter((v) => v !== xCol.value)
   }
 }
 
-// Filter on label substring (case-insensitive). With 50+ columns the
-// checkbox list is otherwise unscannable.
 const filteredColumns = computed(() => {
   const q = seriesFilter.value.trim().toLowerCase()
   if (!q) return columns.value
@@ -458,14 +416,6 @@ function selectNumericSeries() {
   yCols.value = columns.value.filter((c) => c.idx !== xCol.value && c.isNumeric).map((c) => c.idx)
 }
 
-// ── Colors ─────────────────────────────────────────────────────────────────-
-//
-// `opts.colorScheme` is either undefined (→ default Espresso palette) or an
-// explicit hex array used verbatim as ECharts `color`. The array maps
-// positionally to series in encoding.y order, so series `pos` uses
-// colours[pos % len]. Editing one series materialises the palette into an
-// explicit array; picking a preset replaces it wholesale.
-
 const effectiveColors = computed(() =>
   opts.colorScheme && opts.colorScheme.length ? opts.colorScheme : ESPRESSO_PALETTE,
 )
@@ -473,9 +423,6 @@ const hasCustomColors = computed(
   () => Array.isArray(opts.colorScheme) && opts.colorScheme.length > 0,
 )
 
-// Highlight the matching preset chip. With no override we're on the default
-// (Espresso); an explicit array highlights whichever preset it equals, or none
-// once the user hand-tweaks an individual series.
 const activePaletteName = computed(() => {
   if (!hasCustomColors.value) return 'Espresso'
   const cur = opts.colorScheme
@@ -504,8 +451,6 @@ function setSeriesColor(colIdx, hex) {
   if (pos < 0) return
   const base =
     opts.colorScheme && opts.colorScheme.length ? [...opts.colorScheme] : [...ESPRESSO_PALETTE]
-  // Grow the array from the default palette so a high series index is still
-  // addressable without leaving holes.
   while (base.length <= pos) base.push(ESPRESSO_PALETTE[base.length % ESPRESSO_PALETTE.length])
   base[pos] = hex
   opts.colorScheme = base
@@ -514,12 +459,6 @@ function setSeriesColor(colIdx, hex) {
 function resetColors() {
   opts.colorScheme = undefined
 }
-
-// ── Master "select all visible" checkbox ──────────────────────────────────-
-//
-// "Visible" = whatever passes the current filter (and isn't the X-axis).
-// Tri-state label communicates "some selected" so users know clicking will
-// extend vs. clear, even though the checkbox itself is binary.
 
 const _selectableVisible = computed(() => filteredColumns.value.filter((c) => c.idx !== xCol.value))
 const masterCheckState = computed(() => {
@@ -541,7 +480,6 @@ function toggleMasterSelection() {
   encodingSetByHand = true
   const visibleIdx = _selectableVisible.value.map((c) => c.idx)
   if (masterCheckState.value === 'all') {
-    // Drop only the visible ones — keep selections that are filtered out.
     yCols.value = yCols.value.filter((idx) => !visibleIdx.includes(idx))
   } else {
     const merged = new Set(yCols.value)
@@ -549,8 +487,6 @@ function toggleMasterSelection() {
     yCols.value = [...merged].sort((a, b) => a - b)
   }
 }
-
-// ── Preview config (live) ──────────────────────────────────────────────────-
 
 const previewConfig = computed(() => {
   if (!matrix.value.length || !yCols.value.length) return null
@@ -563,8 +499,6 @@ const previewConfig = computed(() => {
   }
 })
 const previewMatrix = computed(() => matrix.value)
-
-// ── Confirm ────────────────────────────────────────────────────────────────-
 
 const canCommit = computed(
   () => !!previewConfig.value && !rangeError.value && rangeInput.value.trim().length > 0,
@@ -580,10 +514,6 @@ function onConfirm() {
     title: title.value,
     hasHeader: hasHeader.value,
     encoding: { x: xCol.value, y: [...yCols.value] },
-    // JSON round-trip strips Vue reactivity — the engine's history snapshot
-    // deep-clones configs with structuredClone, which throws DataCloneError on
-    // any reactive proxy (e.g. options.colorScheme). This drops undefined keys,
-    // which is exactly what we want (a missing colorScheme → default palette).
     options: JSON.parse(JSON.stringify({ ...opts })),
   })
   show.value = false
@@ -603,7 +533,6 @@ function _colLetter(idx) {
   return s
 }
 
-// The bounding box of the sheet's data from A1, as "A1:<col><row>".
 function _autoDetectRange() {
   const ext = props.usedExtent()
   if (!ext) return ''
@@ -612,13 +541,10 @@ function _autoDetectRange() {
 </script>
 
 <style scoped>
-/* The dialog's title, actions and margins take about 18rem; the body gets
-   the rest of the window and scrolls. */
 .cd-body {
   max-height: calc(100dvh - 18rem);
   min-height: 12rem;
   overflow-y: auto;
-  /* Room for the focus rings at the scroll edges. */
   margin: -4px;
   padding: 4px;
 }
@@ -642,8 +568,6 @@ function _autoDetectRange() {
 .cd-range-input {
   flex: 1;
 }
-/* FormControl(checkbox) renders its own label slot, so we only need
-   `flex-shrink: 0` + bottom-alignment to keep it level with the Detect button. */
 .cd-header-toggle {
   flex-shrink: 0;
 }
@@ -751,12 +675,6 @@ function _autoDetectRange() {
 .cd-series-row:hover {
   background: var(--surface-gray-2);
 }
-/* Sticky master "Select / Deselect" row. The list scrolls under it, so the
-   background must be fully opaque and the z-index high enough to keep
-   subsequent rows behind. `top: -6px` cancels the negative margin so the
-   row stays flush with the list's rounded top corner. A soft drop shadow
-   doubles the visual separation so a scrolled-in row never appears to peek
-   between the master's border and the first option below it. */
 .cd-series-row--master {
   position: sticky;
   top: -6px;
@@ -872,8 +790,6 @@ function _autoDetectRange() {
   border-radius: 5px;
   cursor: pointer;
 }
-/* Native color input renders an inset swatch with default chrome padding —
-   trim it so the whole control reads as one clean colour chip. */
 .cd-color-input::-webkit-color-swatch-wrapper {
   padding: 2px;
 }

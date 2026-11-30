@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 import type { ChartSpec } from './charts.js'
 import { chartFromXml, chartXml, readCharts, writeCharts } from './xlsx-charts.js'
 
-// A workbook as ExcelJS writes it: Sales holds Region | Units | Price.
 async function excelJsFile(sheets = ['Sales', 'Notes']) {
   const wb = new ExcelJS.Workbook()
   for (const name of sheets) {
@@ -58,7 +57,6 @@ describe('charts through .xlsx', () => {
     const spec = {
       ...SPEC,
       chartType: 'pie',
-      // Import narrows the range to the columns plotted.
       sourceRange: 'A1:B3',
       encoding: { x: 0, y: [1] },
       options: { ...SPEC.options, dataLabels: true, gridLines: false },
@@ -92,8 +90,6 @@ describe('charts through .xlsx', () => {
     const at = { x: 230, y: 70, width: 300, height: 200 }
     await writeCharts(zip, [{ name: 'Sales', charts: [{ spec: SPEC, ...at }], layout }], (s) => s)
     const drawing = await zip.file('xl/drawings/drawing1.xml')!.async('string')
-    // 230 px: past A (200) and the hidden B, 30 px into C; 70 px: 2 into row 3
-    // (row 1 is 28, row 2 is 40).
     expect(drawing).toContain(
       '<xdr:from><xdr:col>2</xdr:col><xdr:colOff>285750</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>19050</xdr:rowOff></xdr:from>',
     )
@@ -111,7 +107,6 @@ describe('charts through .xlsx', () => {
     const types = await zip.file('[Content_Types].xml')!.async('string')
     expect(types).toContain('PartName="/xl/charts/chart1.xml"')
     expect(types).toContain('PartName="/xl/drawings/drawing1.xml"')
-    // The other sheet has no chart and no drawing.
     expect(await zip.file('xl/worksheets/sheet2.xml')!.async('string')).not.toContain('<drawing')
 
     const wb = new ExcelJS.Workbook()
@@ -142,7 +137,6 @@ describe('charts through .xlsx', () => {
   })
 })
 
-// Google Sheets' export of a column chart over Sales!A1:B6 (trimmed styling).
 const GOOGLE_BAR = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr lvl="0"><a:defRPr b="0"/></a:pPr><a:r><a:rPr b="0"/><a:t>Units vs. Region</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:varyColors val="0"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:strRef><c:f>Sales!$B$1</c:f></c:strRef></c:tx><c:invertIfNegative val="0"/><c:cat><c:strRef><c:f>Sales!$A$2:$A$6</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>Sales!$B$2:$B$6</c:f><c:numCache/></c:numRef></c:val></c:ser><c:axId val="1673930945"/><c:axId val="428561431"/></c:barChart><c:catAx><c:axId val="1673930945"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:crossAx val="428561431"/></c:catAx><c:valAx><c:axId val="428561431"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/><c:crossAx val="1673930945"/></c:valAx></c:plotArea><c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/></c:chart></c:chartSpace>`
 
 describe('charts from other apps', () => {
@@ -173,9 +167,7 @@ describe('charts from other apps', () => {
     )
     expect(chartFromXml(doughnut)?.chartType).toBe('pie')
     expect(chartFromXml(GOOGLE_BAR.replace(/barChart>/g, 'radarChart>'))).toBeNull()
-    // Series in a row, not a column.
     expect(chartFromXml(GOOGLE_BAR.replace('Sales!$B$2:$B$6', 'Sales!$B$2:$F$2'))).toBeNull()
-    // A combo: bars and a line.
     const combo = GOOGLE_BAR.replace('</c:barChart>', '</c:barChart><c:lineChart></c:lineChart>')
     expect(chartFromXml(combo)).toBeNull()
   })
@@ -195,8 +187,8 @@ describe('charts from other apps', () => {
     const back = await readCharts(zip, () => undefined)
     expect(back.charts[0]).toMatchObject({
       sheet: 'Sales',
-      x: 299, // 2 columns of 120 + 59 px
-      y: 208, // 7 rows of 28 + 12 px
+      x: 299,
+      y: 208,
       width: 600,
       height: 371,
     })

@@ -36,7 +36,6 @@ describe('relativeLuminance', () => {
 
 describe('prefersLightInk', () => {
   it('asks for dark ink on pale fills and light ink on deep ones', () => {
-    // The two ends of the colour-scale palette in the bug report.
     expect(prefersLightInk('#ffffff')).toBe(false)
     expect(prefersLightInk('#0e7490')).toBe(true)
   })

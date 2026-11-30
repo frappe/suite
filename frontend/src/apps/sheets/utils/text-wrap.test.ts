@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { getTextWrap, isWrapText, lineHeightFor, WRAP_MODES, wrapLines } from './text-wrap.js'
 
-// Monospace stand-in: every char is 10px wide, matching the canvas mock style.
 const mono = (t) => t.length * 10
 
 describe('getTextWrap', () => {
@@ -23,9 +22,6 @@ describe('getTextWrap', () => {
   })
 
   it('legacy wrapText: false → "overflow" (new default, not "clip")', () => {
-    // Pre-3-mode users only ever opted into wrap or didn't. There's no
-    // legacy "clip" state to migrate from, so treat absence/false as the
-    // new default mode.
     expect(getTextWrap({ wrapText: false })).toBe('overflow')
   })
 
@@ -64,7 +60,6 @@ describe('lineHeightFor', () => {
   })
 
   it('scales with font size so large text does not overlap', () => {
-    // The old fixed 16px would overlap a 24px font — this must exceed it.
     expect(lineHeightFor({ fontSize: 24 })).toBe(30)
     expect(lineHeightFor({ fontSize: 24 })).toBeGreaterThan(24)
     expect(lineHeightFor({ fontSize: 40 })).toBe(50)
@@ -81,21 +76,16 @@ describe('wrapLines', () => {
   })
 
   it('soft-wraps a long paragraph — one hard line becomes several visual lines', () => {
-    // maxW=50px fits 5 chars; "hello world" wraps to two lines. The row sizer
-    // relies on this count, not the hard-newline count of 1.
     const lines = wrapLines('hello world', 50, mono)
     expect(lines.length).toBeGreaterThan(1)
     expect(lines).toEqual(['hello', 'world'])
   })
 
   it('combines hard newlines with soft-wrapping', () => {
-    // "aa bb" wraps to 2 at maxW=20; plus the "cc" paragraph = 3 visual lines.
     expect(wrapLines('aa bb\ncc', 20, mono)).toEqual(['aa', 'bb', 'cc'])
   })
 
   it('moves a whole word to the next line instead of splitting it', () => {
-    // 150px fits 15 chars. "Strike me through" is 17, so "through" starts
-    // the next line rather than leaving "throu" behind.
     expect(wrapLines('Strike me through on every wrapped line please', 150, mono)).toEqual([
       'Strike me',
       'through on',

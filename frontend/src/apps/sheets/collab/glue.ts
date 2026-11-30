@@ -1,40 +1,3 @@
-// The glue between one tab's workbook (IronCalc + side stores) and the
-// collab doc (schema.ts). The doc is the source of truth; IronCalc never
-// sees an id.
-//
-//   editor ──dispatch(cmd)──▶ glue ──▶ IronCalc (core/client.ts)
-//   side stores ◀────────────▶ glue ◀──▶ Y.Doc
-//                                ▲
-//                     receive(update): updates from other tabs
-//
-// Out (local → doc). Every command the editor sends IronCalc goes through
-// dispatch(), which passes it on and remembers it. commit(), called once at
-// the end of each user action, writes the action into the doc in one
-// transaction: each command turned into keys (positions → ids), then every
-// side store compared with the doc (stores.ts), then, after a row/col/sheet
-// change, every formula as IronCalc rewrote it. Pivot output is written
-// through localOnly() and never reaches the doc.
-//
-// In (doc → local). An update from another tab is applied to the doc with
-// remoteOrigin. The glue compares the doc's sheets and id lists with what
-// IronCalc holds (the mirror), sends IronCalc the inserts, deletes and moves
-// that turn one into the other, then every input that changed (ids →
-// positions), all in one batch, and restores the side stores the update
-// touched. After a row/col/sheet change it re-sends every formula from the
-// doc, so both tabs hold the doc's text whatever IronCalc rewrote.
-// Its own commits carry localOrigin, so they never come back in.
-//
-// An update that arrives while a local action is not committed yet waits
-// until the commit: its inserts would otherwise move rows under a command
-// that still names them by position. So does one that arrives while load()
-// builds IronCalc. The glue can't see a side store change until commit()
-// runs, so the editor commits in the same task as the change (before any
-// update can come in).
-//
-// The seam for collab 4: collab-client calls receive() with each update
-// from the server and sends every doc update whose origin isn't
-// remoteOrigin.
-
 import * as Y from 'yjs'
 
 import type { WorkbookClient } from '../core/client'
@@ -72,32 +35,20 @@ import {
   type StoreName,
 } from './stores'
 
-/** What a change from another tab touched, so the editor repaints what it must. */
 interface RemoteChange {
-  /** IronCalc changed: repaint the grid, refresh charts. */
   cells: boolean
-  /** Sheets were added, removed, renamed or reordered: refresh the tabs. */
   sheets: boolean
-  /** Side stores restored from the doc. */
   stores: StoreName[]
 }
 
 export interface Glue {
-  /** Origin of the glue's own doc writes. */
   readonly localOrigin: object
-  /** Origin of updates applied through receive(). */
   readonly remoteOrigin: object
-  /** Open the doc: build IronCalc + stores from it, or fill it from them when it is empty. */
   load(): Promise<void>
-  /** Send a command to IronCalc, and write it to the doc at the next commit. */
   dispatch(cmd: unknown): void
-  /** Run `fn`; commands it dispatches reach IronCalc but never the doc (pivot output). */
   localOnly<T>(fn: () => T): T
-  /** Write everything since the last commit to the doc, as one transaction. */
   commit(): Promise<void>
-  /** Apply an update from another tab (held while a local action is open). */
   receive(update: Uint8Array): void
-  /** Resolves once commits and held updates are done and IronCalc is idle. */
   settled(): Promise<void>
   onRemote(cb: (change: RemoteChange) => void): () => void
   stop(): void
@@ -114,18 +65,13 @@ interface Lists {
   cols: string[]
 }
 
-/** What IronCalc holds, in the doc's terms: sheets in tab order and their id lists. */
 interface Mirror {
   sheets: SheetRef[]
   lists: Map<string, Lists>
 }
 
-// Reads a commit needs from IronCalc, taken before its transaction (reads are
-// async, the transaction is not).
 interface Reads {
-  /** Every cell of the sheets the action created (added or duplicated), by final name. */
   created: Map<string, CellInput[]>
-  /** Every formula, by sheet name, when the action moved rows/cols or renamed/deleted a sheet. */
   formulas: Map<string, CellInput[]> | null
 }
 
@@ -140,13 +86,10 @@ const STRUCTURAL = new Set([
   'deleteSheet',
 ])
 
-// Clears up to this many cells by position; a bigger range scans the sheet's keys instead.
 const CLEAR_BY_POSITION = 4096
 
 type SheetRoot = ReturnType<typeof roots>[keyof ReturnType<typeof roots>]
 
-// Yjs reports typed roots through its common event type; compare their identities
-// without discarding the roots' specific value types.
 const touchedIn = (tr: Y.Transaction, type: SheetRoot) => {
   for (const changed of tr.changed.keys()) if (changed === type) return true
   return false
@@ -156,7 +99,6 @@ const changedKeys = (tr: Y.Transaction, type: SheetRoot): Iterable<string | null
   return []
 }
 
-// A sheet's name while sheets swap names (A ↔ B). No user names a sheet this.
 const renameTmp = (sheetId: string) => `~glue~${sheetId}`
 
 export function createGlue({ doc, client, stores }: GlueOptions): Glue {
@@ -176,16 +118,11 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
   const listeners = new Set<(change: RemoteChange) => void>()
   const warned = new Set<string>()
 
-  // Each store's snapshot, as JSON, when it last matched the doc. A commit
-  // skips the stores whose snapshot hasn't changed since: diffing 10k formats
-  // against the doc on every keystroke cost ~75 ms (glue.bench.test.ts).
   const synced = new Map<StoreName, string>()
   const fingerprint = (s: StoreName) => JSON.stringify(stores[s]?.snapshot() ?? null)
   function markSynced(names: readonly StoreName[]): void {
     for (const s of names) if (stores[s]) synced.set(s, fingerprint(s))
   }
-  // The stores that changed since they last matched the doc; all of them
-  // after a row/col/sheet change, which moves what their positions mean.
   function changedStores(all: boolean): GlueStores {
     const out: GlueStores = {}
     for (const s of STORE_NAMES) {
@@ -194,8 +131,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     }
     return out
   }
-
-  // ---- mirror ----
 
   function readMirror(tr?: Y.Transaction): Mirror {
     const sheets = docSheets(doc)
@@ -212,8 +147,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     return { sheets, lists }
   }
 
-  // ---- load ----
-
   async function load(): Promise<void> {
     if (docSheets(doc).length) {
       await buildWorkbookFromDoc(doc, client, stores)
@@ -226,8 +159,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     loaded = true
     flushHeld()
   }
-
-  // ---- out: local → doc ----
 
   function dispatch(cmd: unknown): void {
     const c = validateCommand(cmd)
@@ -258,7 +189,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     try {
       const commands: NonBatchCommand[] = []
       let reads: Reads
-      // Commands dispatched while the reads ran belong to this action too.
       do {
         commands.push(...pending)
         pending = []
@@ -273,7 +203,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     }
   }
 
-  // The final name of every sheet the commands create, following later renames.
   function createdNames(commands: NonBatchCommand[]): string[] {
     const names: string[] = []
     for (const c of commands) {
@@ -313,8 +242,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     for (const c of commands) writeCommand(c)
     const sheets = docSheets(doc)
     const idOf = new Map(sheets.map((s) => [s.name, s.id]))
-    // Sheets this action created: every cell, at the positions it ends with,
-    // minus pivot output (a new pivot's sheet).
     const derived = pivotOutput(stores)
     for (const [name, cells] of reads.created) {
       const sheetId = idOf.get(name)
@@ -322,15 +249,12 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
       for (const cell of cells)
         if (!derived?.(name, cell.row - 1, cell.col - 1)) putInput(doc, sheetId, cell)
     }
-    // Formulas IronCalc rewrote for a row/col/sheet change (Q10).
     for (const [name, cells] of reads.formulas ?? []) {
       const sheetId = idOf.get(name)
       if (sheetId) for (const cell of cells) putInput(doc, sheetId, cell)
     }
     reconcileSheetOrder()
     const moved = commands.some((c) => STRUCTURAL.has(c.type))
-    // Only the changed stores, but the pivot output of all: a rebuild changes
-    // the banding without changing the pivot store's snapshot.
     writeStores(doc, changedStores(moved), docSheets(doc), pivotOutput(stores))
   }
 
@@ -338,12 +262,11 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     switch (c.type) {
       case 'setDefinedName':
       case 'deleteDefinedName':
-        return // names live in the namedRanges store; the editor derives IronCalc's from it
+        return
       case 'setRangeStyle':
       case 'setColumnsWidth':
       case 'setRowsHeight':
       case 'setFrozen':
-        // The editor keeps these in side stores and never sends them; no doc key yet.
         if (!warned.has(c.type)) console.warn('[sheets] collab: not synced:', c.type)
         warned.add(c.type)
         return
@@ -363,7 +286,7 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
         return
       }
       case 'moveSheet':
-        return // reconcileSheetOrder follows IronCalc's final order
+        return
     }
     const sheetId = sheetIdOf(c.payload.sheet)
     if (sheetId === undefined) return
@@ -425,8 +348,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     }
   }
 
-  // Make the doc's tab order IronCalc's, and add any sheet IronCalc has that
-  // the doc doesn't (an addSheet without a name).
   function reconcileSheetOrder(): void {
     const want = client.sheets
     for (const name of want) if (sheetIdOf(name) === undefined) addSheet(doc, name)
@@ -438,14 +359,11 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
         .join()
     )
       return
-    // Re-append in IronCalc's order; every copy goes first, as in a row move.
     const moving = new Set(ids)
     const raw = r.sheets.toArray()
     for (let i = raw.length - 1; i >= 0; i--) if (moving.has(raw[i]!)) r.sheets.delete(i, 1)
     r.sheets.push(ids)
   }
-
-  // ---- in: doc → local ----
 
   function receive(update: Uint8Array): void {
     if (stopped) return
@@ -469,10 +387,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     const commands: NonBatchCommand[] = []
     const sheetsChanged = sheetCommands(before, after, commands)
     let structural = sheetsChanged
-    // Row/col ids that came into a list. Usually new rows, but an id can also
-    // come back: an update applied before one it depends on arrives in two
-    // halves (a moved row's delete first, its re-insert later), and cells keyed
-    // by the id never left the doc. Those cells go back into IronCalc.
     const appeared = new Map<string, Set<string>>()
     for (const s of after.sheets) {
       const old = before.lists.get(s.id)
@@ -512,7 +426,7 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
       if (!k || sheet === undefined) continue
       const row = axis(doc, k.sheetId, 'rows').posOf(k.rowId) + 1
       const col = axis(doc, k.sheetId, 'cols').posOf(k.colId) + 1
-      if (!row || !col) continue // its row or column was deleted: delete wins
+      if (!row || !col) continue
       const input = r.inputs.get(key)
       commands.push(
         input
@@ -528,7 +442,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     for (const type of tr.changed.keys()) {
       for (const s of storesOfRoot(rootName.get(type) ?? '')) touched.add(s)
     }
-    // A store with a key on an id that came back shows it again.
     if (appeared.size) {
       for (const [root, map] of [
         ['formats', r.formats],
@@ -564,7 +477,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     for (const cb of listeners) cb(change)
   }
 
-  // IronCalc commands that turn the mirror's sheets into the doc's. True if any.
   function sheetCommands(before: Mirror, after: Mirror, out: NonBatchCommand[]): boolean {
     const want = new Map(after.sheets.map((s) => [s.id, s.name]))
     const had = new Set(before.sheets.map((s) => s.id))
@@ -595,8 +507,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     return out.length > start
   }
 
-  // IronCalc commands that turn one id list into another: deletes, then moves,
-  // then inserts. Ids appended past the end need nothing (those rows are empty).
   function axisCommands(
     sheet: string,
     name: AxisName,
@@ -646,8 +556,6 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     }
     return out.length > start
   }
-
-  // ---- lifecycle ----
 
   async function settled(): Promise<void> {
     await chain

@@ -1,14 +1,3 @@
-// What is under the mouse: one answer, in one fixed priority order.
-//
-// A point can match more than one target (the right edge of a column header
-// is both the header and its resize edge), so the order decides:
-//   column resize edge > row resize edge > fill handle > corner >
-//   column header > row header > cell.
-// The pixel maths lives in canvas/geometry.ts; this module only orders it.
-//
-// Rows and columns are 0-based. Coordinates are mouse clientX/clientY plus
-// the canvas's bounding rect, as the event handlers have them.
-
 import type { Cell } from '../selection.js'
 
 export interface CanvasRect {
@@ -16,7 +5,6 @@ export interface CanvasRect {
   top: number
 }
 
-/** The parts of canvas/geometry.ts hit testing needs. */
 export interface HitGeometry {
   hitTest(ex: number, ey: number, rect: CanvasRect): Cell | null
   hitTestCorner(ex: number, ey: number, rect: CanvasRect): boolean
@@ -41,20 +29,13 @@ export type Hit =
   | { kind: 'none' }
 
 export interface HitOptions {
-  /** Resize edges are only targets for users who can edit. Default true. */
   resize?: boolean
-  /** Same for the fill handle. Default true. */
   fill?: boolean
 }
 
 export interface HitTesterOptions {
   geo: HitGeometry
   getZoom(): number
-  /**
-   * The cell whose bottom-right corner carries the fill handle (the
-   * selection's far corner, widened to a merge), or null when there is no
-   * handle, e.g. while the editor is open.
-   */
   fillCorner(): Cell | null
 }
 
@@ -63,14 +44,12 @@ export interface HitTester {
   onFillHandle(ex: number, ey: number, rect: CanvasRect): boolean
 }
 
-/** How close to the handle's centre a press still grabs it, in logical px. */
 export const FILL_HANDLE_RADIUS = 6
 
 export function createHitTester({ geo, getZoom, fillCorner }: HitTesterOptions): HitTester {
   function onFillHandle(ex: number, ey: number, rect: CanvasRect): boolean {
     const corner = fillCorner()
     if (!corner) return false
-    // Mouse coordinates are physical CSS px; geometry is logical. Undo zoom.
     const zoom = getZoom()
     const x = (ex - rect.left) / zoom
     const y = (ey - rect.top) / zoom

@@ -6,13 +6,9 @@
     :dismissible="pickerOpenCount === 0"
   >
     <template #default>
-      <!-- ── Source range ─────────────────────────────────────────────────── -->
       <div class="pv-section">
         <p class="pv-label">Source</p>
         <div class="pv-range-row">
-          <!-- Source sheet picker. Auto-derived but explicit so the user
-               can recover an existing pivot whose `sourceSheet` got
-               corrupted to its own output-sheet name (legacy bug). -->
           <FormControl
             type="select"
             v-model="sourceSheetInput"
@@ -40,9 +36,7 @@
         <p v-if="rangeError" class="pv-error">{{ rangeError }}</p>
       </div>
 
-      <!-- ── Buckets ──────────────────────────────────────────────────────── -->
       <div v-if="availableFields.length" class="pv-buckets">
-        <!-- Rows -->
         <div class="pv-bucket">
           <p class="pv-bucket-label">
             <FeatherIcon name="text-align-start" class="pv-bucket-icon" /> Rows
@@ -73,7 +67,6 @@
           </div>
         </div>
 
-        <!-- Columns -->
         <div class="pv-bucket">
           <p class="pv-bucket-label">
             <FeatherIcon name="columns-2" class="pv-bucket-icon" /> Columns
@@ -104,7 +97,6 @@
           </div>
         </div>
 
-        <!-- Values -->
         <div class="pv-bucket">
           <p class="pv-bucket-label"><FeatherIcon name="hash" class="pv-bucket-icon" /> Values</p>
           <div class="pv-bucket-body">
@@ -142,7 +134,6 @@
         </div>
       </div>
 
-      <!-- ── Preview ────────────────────────────────────────────────────────── -->
       <div v-if="previewTable.length" class="pv-section">
         <p class="pv-label">Preview <span class="pv-preview-hint">(first 6 rows)</span></p>
         <div class="pv-preview-wrap">
@@ -204,7 +195,6 @@ import PivotFieldPicker from './PivotFieldPicker.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
-  // (sheet, rect) → Promise of the rect's shown values.
   readRange: { type: Function, required: true },
   sheetNames: { type: Array, default: () => [] },
   currentSheet: { type: String, default: '' },
@@ -220,35 +210,19 @@ const show = computed({
   set: (v) => emit('update:modelValue', v),
 })
 
-// ── State ────────────────────────────────────────────────────────────────────
-
 const rangeInput = ref('')
 const rangeError = ref('')
 const availableFields = ref([])
 const rowFields = ref([])
 const colFields = ref([])
-const valueFields = ref([]) // { field, agg }[]
+const valueFields = ref([])
 const hasHeader = ref(true)
-// Once the user sets the header box, a guess no longer changes it.
 let headerSetByHand = false
 
-// Tracks how many field-pickers are currently open. While > 0 we tell the
-// frappe-ui Dialog NOT to close on outside-click, otherwise clicking a
-// field in the (teleported) picker popover counts as "outside" to radix
-// and the dialog closes mid-click — the user sees nothing happen.
 const pickerOpenCount = ref(0)
 
-// The actual sheet we read source data from. Lives as its own ref so the
-// user can explicitly switch it via the source-sheet dropdown — necessary
-// to recover pivots whose stored `sourceSheet` got pointed at their own
-// output sheet by a legacy bug. We seed it from existingConfig (when
-// editing) or currentSheet (when creating).
 const sourceSheetInput = ref('')
 
-// All sub-sheet names the user can pick as a source. We keep ALL sheets
-// in the list (including the current one) — filtering "looks like a
-// pivot output" would block valid cases like a user storing source data
-// in a sheet called "Pivot 2024". Trust the user to pick correctly.
 const sheetOptions = computed(() => {
   return props.sheetNames.map((n) => ({ label: n, value: n }))
 })
@@ -263,10 +237,6 @@ watch(show, (open) => {
     rowFields.value = [...(c.rows || [])]
     colFields.value = [...(c.cols || [])]
     valueFields.value = (c.values || []).map((v) => ({ ...v }))
-    // Seed source-sheet picker. If the stored sourceSheet equals the
-    // pivot's own outputSheet (legacy corruption), fall back to the first
-    // available non-output sheet so the user lands on a sensible default
-    // instead of a feedback loop.
     sourceSheetInput.value = _pickSourceSheet(c)
     detectFields()
   } else {
@@ -281,11 +251,6 @@ watch(show, (open) => {
   }
 })
 
-// ── Field detection ───────────────────────────────────────────────────────────
-
-// If the saved sourceSheet is the pivot's own outputSheet (a corrupted
-// state from the legacy save path), pick the first non-output sheet as a
-// safer default. Otherwise return what the user / engine saved.
 function _pickSourceSheet(cfg) {
   const saved = cfg?.sourceSheet
   if (saved && saved !== cfg?.outputSheet) return saved
@@ -293,9 +258,7 @@ function _pickSourceSheet(cfg) {
   return all.find((n) => n !== cfg?.outputSheet) || saved || props.currentSheet || ''
 }
 
-// The source as last read: the preview is computed from it, so it shows once
-// the fields are detected and only while the range and sheet still match.
-const source = ref(null) // { key, read }
+const source = ref(null)
 const _sourceKey = () => `${sourceSheetInput.value}\0${rangeInput.value.trim()}`
 
 async function _parseFields() {
@@ -307,17 +270,14 @@ async function _parseFields() {
   const rect = parseRangeRect(range)
   const key = _sourceKey()
   const data = rect ? await props.readRange(sourceSheetInput.value, rect) : null
-  if (key !== _sourceKey()) return false // the range or sheet changed meanwhile
+  if (key !== _sourceKey()) return false
   if (!data || !data[0]) {
     rangeError.value = 'Could not read range.'
     return false
   }
   rangeError.value = ''
   source.value = { key, read: rangeReader(rect, data) }
-  // A new pivot guesses the header row from the data (ISSUES #153); an
-  // existing pivot keeps the one it was saved with.
   if (!props.existingConfig && !headerSetByHand) hasHeader.value = guessHasHeader(data)
-  // A column with a blank header, or no values at all, is empty, not a field.
   const names = pivotFieldNames(data[0], hasHeader.value)
   availableFields.value = names.filter((_, i) =>
     hasHeader.value ? data[0][i] !== '' : data.some((row) => row[i] !== '' && row[i] != null),
@@ -325,8 +285,6 @@ async function _parseFields() {
   return true
 }
 
-// The field names change with the header box, so drop picks that no
-// longer name a field.
 function onHeaderToggle() {
   headerSetByHand = true
   _parseFields()
@@ -349,8 +307,6 @@ function detectFields() {
     console.error('[sheets] reading the pivot source failed', e)
   })
 }
-
-// ── Field assignment ──────────────────────────────────────────────────────────
 
 function pickableFields(bucket) {
   const taken =
@@ -384,15 +340,9 @@ function aggOpts(v) {
   }))
 }
 
-// Reuses the dialog's pickerOpenCount gate — when an agg dropdown is open,
-// the dialog must treat clicks on its portaled popover as "inside" the
-// modal, else picking COUNT/AVERAGE would dismiss the dialog before the
-// option's onClick fires.
 function onAggDropdownToggle(open) {
   pickerOpenCount.value += open ? 1 : -1
 }
-
-// ── Preview ───────────────────────────────────────────────────────────────────
 
 const previewTable = computed(() => {
   if (!rowFields.value.length || !valueFields.value.length || !rangeInput.value) return []
@@ -407,10 +357,8 @@ const previewTable = computed(() => {
     values: valueFields.value,
   }
   const table = computePivot(config, src.read)
-  return table.slice(0, 7) // header + 5 data rows + total
+  return table.slice(0, 7)
 })
-
-// ── Confirm ───────────────────────────────────────────────────────────────────
 
 const canCreate = computed(
   () =>
@@ -458,20 +406,10 @@ function onConfirm() {
 .pv-header-toggle {
   margin-top: 8px;
 }
-/* TextInput's outer flex item shrinks to zero by default because its inner
-   wrapper has no intrinsic width and our `flex: 1` doesn't propagate past
-   the FormControl root in some FormControl/TextInput render paths. Pin a
-   min-width so it always shows the range, and let flex grow from there. */
 .pv-range-input {
   flex: 1 1 0;
   min-width: 220px;
 }
-/* Frappe UI's Select trigger has a hidden sizer (`.select-trigger-sizer`)
-   whose `::after { content: <every-option-label> }` makes the button's
-   intrinsic min-width = widest option. A long sheet name like
-   "Pivot – Partner Member (Partner Certificate)" would then push the
-   range input off-screen. `min-width: 0` lets the trigger shrink to our
-   pinned width regardless of option contents. */
 .pv-source-sheet {
   flex: 0 0 160px;
   width: 160px;
@@ -484,7 +422,6 @@ function onConfirm() {
   margin: 4px 0 0;
 }
 
-/* ── Buckets ── */
 .pv-buckets {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
@@ -522,7 +459,6 @@ function onConfirm() {
   flex: 1;
 }
 
-/* ── Field chips ── */
 .pv-chip {
   display: flex;
   align-items: center;
@@ -595,7 +531,6 @@ function onConfirm() {
   font-size: 12px;
 }
 
-/* ── Preview table ── */
 .pv-preview-hint {
   font-weight: 400;
   text-transform: none;

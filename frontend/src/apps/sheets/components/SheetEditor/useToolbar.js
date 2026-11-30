@@ -2,14 +2,6 @@ import { ref } from 'vue'
 
 import { formatScope } from '../../engine/format-scope.js'
 
-// getGrid is a getter fn () => grid so the toolbar always has the live reference.
-// markDirty (optional) is called after every mutation so the SheetEditor can
-// trigger autosave — without it, format changes never persist.
-// getScope (optional) returns { rect, totalRows, totalCols } so full-column /
-// full-row selections format at the column/row level instead of per-cell.
-// readEngineFormats (optional) resolves {cellId: num_fmt} for the cells
-// IronCalc formatted itself (a typed 50% or $1.50); clearEngineFormats
-// (optional, async) drops that format and stores the plain value as the input.
 export function useToolbar({
   currentSheet,
   formats,
@@ -24,8 +16,6 @@ export function useToolbar({
 }) {
   const activeFormat = ref({})
 
-  // Last-action ledger — what F4 replays. Captured by every toolbar mutator
-  // *after* it runs so the record always reflects what was actually applied.
   let lastAction = null
 
   function refreshActiveFormat() {
@@ -53,17 +43,6 @@ export function useToolbar({
     return s ? formatScope(s.rect, s.totalRows, s.totalCols) : { kind: 'cells' }
   }
 
-  // Run a format mutation and record it as an op DIFF — never a full-workbook
-  // snapshot (that deep-clone was ~2s on a 2M-cell sheet, ×50 in the undo
-  // stack: the 10s toolbar INP). The op carries before/after for just the
-  // touched layer; applyOp/revertOp restore it. Full-column / full-row
-  // selections format the column/row LAYER (one entry each) instead of writing
-  // per-cell records — that's what stops "bold the whole sheet" from inflating
-  // the payload to 100MB+ and freezing on apply.
-  //
-  // `ops` supplies the three mutation variants: { cols, rows, cells }.
-  // Post-mutate ordering is preserved (push AFTER mutating) so one undo reverts
-  // one action — reversing it was the old format+type double-undo bug.
   function _formatOp(kind, args, ops) {
     const sn = currentSheet.value
     const scope = _scope()
@@ -110,12 +89,6 @@ export function useToolbar({
     _formatOp('setColor', [key, value], _patchOps({ [key]: value }))
   }
 
-  // A typed 50%, $1.50 or date is formatted by IronCalc itself, not the side
-  // store. Clear formatting clears that too (so 50% shows 0.5, as in Google
-  // Sheets, and a later typed 20% shows 20%) by storing the plain value as the
-  // input. That happens before the op is pushed, which commits the action, so
-  // one undo puts the typed input and the side store back. Read for
-  // selections up to 10,000 cells.
   async function clearFormatting() {
     const sn = currentSheet.value
     const sel = getGrid()?.getSelection()
@@ -132,7 +105,6 @@ export function useToolbar({
     })
   }
 
-  // Shared mutation triple for "apply this format patch" handlers.
   function _patchOps(patch) {
     return {
       cols: (cols, sn) => formats.applyToColumns(cols, patch, sn),

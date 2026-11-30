@@ -1,15 +1,3 @@
-// Formula autocomplete for the in-cell editor: the popup under the editor
-// while a formula is being typed.
-//
-// Three things it can show, decided from the text around the caret:
-//   - function and sheet names matching the token being typed (=SU → SUM);
-//   - a range suggestion for an empty SUM-style first argument, the run of
-//     numbers above or left of the cell ("Tab to fill range");
-//   - otherwise, read-only parameter help for the function the caret is in.
-//
-// Keys: Up/Down move the highlight, Tab (or Enter, except for a range)
-// accepts, Escape closes.
-
 import { colLabel } from '../../utils/cells.js'
 import {
   AC_FUN_KEYS,
@@ -28,27 +16,20 @@ export type AcItem =
   { kind: 'fn' | 'sheet'; name: string } | { kind: 'range'; name: string; rect: PickRect }
 
 export interface AutocompleteOptions {
-  /** Where the popup element is attached (the grid's wrapper). */
   parent: HTMLElement
-  /** The in-cell editor; the popup sits under it. */
   input: HTMLTextAreaElement
   picker: Pick<RangePicker, 'showSuggestion' | 'dropSuggestion' | 'acceptSuggestion'>
-  /** The cell being edited, for the range suggestion. */
   activeCell(): Cell
-  /** A cell's display text, for spotting numeric neighbours. */
   displayAt(r: number, c: number): string | undefined
   sheetNames(): string[]
   crossSheetName(): string | null
-  /** The editor's text changed (the host mirrors it in the formula bar). */
   onInput(value: string): void
   render(): void
 }
 
 export interface Autocomplete {
-  /** Recompute the popup for the editor's text and caret. */
   update(value: string, caret: number): void
   hide(): void
-  /** Handle a keydown in the editor; true when the popup used the key. */
   handleKey(e: KeyboardEvent): boolean
   readonly items: readonly AcItem[]
   remove(): void
@@ -79,7 +60,6 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
   let items: AcItem[] = []
   let idx = 0
 
-  // Drop a passive range-suggestion highlight (never touches a real pick).
   function clearSuggestion(): void {
     if (o.picker.dropSuggestion()) o.render()
   }
@@ -110,9 +90,6 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
     clearSuggestion()
     const token = parseAcToken(value, caret)
     if (!token) {
-      // No name being typed. In an empty SUM-style first argument, offer
-      // the adjacent numbers as a range (selectable); otherwise show
-      // passive parameter help (not selectable).
       const sug = rangeSuggestion(value, caret)
       if (sug && sug.kind === 'range') {
         items = [sug]
@@ -166,7 +143,6 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
       el.appendChild(row)
     })
     const { oy } = placeUnderEditor()
-    // Flip upward if the list clips the viewport bottom.
     if (el.getBoundingClientRect().bottom > window.innerHeight - 8) {
       el.style.top = Math.max(0, oy - el.offsetHeight - 2) + 'px'
     }
@@ -181,15 +157,10 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
   function hide(): void {
     items = []
     idx = 0
-    // A live range suggestion owns the picker highlight: drop it and
-    // repaint. An accepted suggestion is no longer a suggestion, so its
-    // inserted reference stays lit.
     clearSuggestion()
     el.style.display = 'none'
   }
 
-  // FN(a, b, c) with the argument the caret is on in bold. `items` stays
-  // empty so Up/Down/Enter/Tab are not captured.
   function showSignature(value: string, caret: number): void {
     const ctx = parseSignatureContext(value, caret)
     const desc = ctx && describeSignature(ctx.fn, ctx.argIndex)
@@ -220,12 +191,10 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
     const input = o.input
     const caret = input.selectionStart ?? input.value.length
     if (item.kind === 'range') {
-      // Splice the reference in at the caret, just after the '('.
       setValue(
         input.value.slice(0, caret) + item.name + input.value.slice(caret),
         caret + item.name.length,
       )
-      // The accepted suggestion becomes a real pick (range-picker.ts).
       o.picker.acceptSuggestion(item.rect)
       hide()
       input.focus()
@@ -238,23 +207,18 @@ export function createAutocomplete(o: AutocompleteOptions): Autocomplete {
       input.focus()
       return
     }
-    // A function gets '()' with the caret between; a sheet gets '!'.
-    // Either way the caret lands one character past the name.
     const suffix = item.kind === 'sheet' ? '!' : '()'
     const next =
       input.value.slice(0, token.tokStart) + item.name + suffix + input.value.slice(caret)
     const pos = token.tokStart + item.name.length + 1
     setValue(next, pos)
     input.focus()
-    // The caret now sits inside '(': offer a range or parameter help.
     update(next, pos)
   }
 
   function handleKey(e: KeyboardEvent): boolean {
     if (!items.length) return false
     const cur = items[idx]
-    // A range suggestion accepts on Tab only, so Enter still commits the
-    // formula and an unwanted guess never hijacks it.
     const acceptKey = cur?.kind === 'range' ? e.key === 'Tab' : e.key === 'Tab' || e.key === 'Enter'
     if (e.key === 'ArrowDown') {
       e.preventDefault()

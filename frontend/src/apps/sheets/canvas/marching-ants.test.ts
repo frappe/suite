@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMarchingAnts } from './marching-ants.js'
 import type { FrameScheduler } from './render-loop.js'
 
-// Frames run only when the test says so.
 function manualFrames() {
   let next = 1
   const queue = new Map<number, () => void>()
@@ -39,8 +38,6 @@ describe('marching ants', () => {
     expect(f.pending()).toBe(1)
   })
 
-  // A repaint draws the whole grid, so the ants step on a timer, not on
-  // every display frame (ISSUES #87: 138 paints/s on a fast screen).
   it('repaints 20 times a second and moves 30 px a second, whatever the screen', () => {
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],

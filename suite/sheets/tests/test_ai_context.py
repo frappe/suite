@@ -36,7 +36,6 @@ class TestAiContext(IntegrationTestCase):
         settings = frappe.get_doc(api.AI_SETTINGS)
         kept = (settings.enabled, settings.model)
         self.addCleanup(self._settings, *kept)
-        # The keyless model: heuristics only, nothing leaves the site
         self._settings(1, "mock")
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")

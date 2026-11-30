@@ -6,7 +6,7 @@ describe('sparkType', () => {
   it('accepts known types, defaults to line', () => {
     expect(sparkType('column')).toBe('column')
     expect(sparkType('COLUMN')).toBe('column')
-    expect(sparkType('bar')).toBe('line') // unimplemented → falls back to line
+    expect(sparkType('bar')).toBe('line')
     expect(sparkType('pie')).toBe('line')
     expect(sparkType(undefined)).toBe('line')
   })
@@ -24,8 +24,8 @@ describe('sparkSpec', () => {
     expect(sparkSpec([1], 'line', '  #f00 ').color).toBe('#f00')
     expect(sparkSpec([1], 'line', 'red').color).toBe('red')
     expect(sparkSpec([1], 'line', 'steelblue').color).toBe('steelblue')
-    expect(sparkSpec([1], 'line', 'bluee').color).toBe(null) // typo → default, not a leftover colour
-    expect(sparkSpec([1], 'line', '#REF!').color).toBe(null) // stray error text, not a colour
+    expect(sparkSpec([1], 'line', 'bluee').color).toBe(null)
+    expect(sparkSpec([1], 'line', '#REF!').color).toBe(null)
     expect(sparkSpec([1], 'line', '').color).toBe(null)
     expect(sparkSpec([1], 'line', 5).color).toBe(null)
   })
@@ -42,9 +42,9 @@ describe('sparkGeometry — line', () => {
     const g = sparkGeometry(sparkSpec([0, 10], 'line'), 26, 20, 3)
     expect(g.kind).toBe('line')
     expect(g.points).toHaveLength(2)
-    expect(g.points[0].x).toBe(3) // left inset
-    expect(g.points[1].x).toBe(23) // right inset (26 - 3)
-    expect(g.points[0].y).toBeGreaterThan(g.points[1].y) // 0 is lower (bigger y) than 10
+    expect(g.points[0].x).toBe(3)
+    expect(g.points[1].x).toBe(23)
+    expect(g.points[0].y).toBeGreaterThan(g.points[1].y)
   })
   it('a single point sits at the left', () => {
     const g = sparkGeometry(sparkSpec([5], 'line'), 26, 20)
@@ -67,7 +67,6 @@ describe('sparkGeometry — bars', () => {
     const g = sparkGeometry(sparkSpec([-2, 3], 'column'), 30, 20, 3)
     expect(g.bars[0].neg).toBe(true)
     expect(g.bars[1].neg).toBe(false)
-    // the negative bar's top is below the positive bar's top
     expect(g.bars[0].y).toBeGreaterThan(g.bars[1].y)
   })
 })
@@ -117,7 +116,7 @@ describe('parseSparkline', () => {
   it('is null for anything else', () => {
     expect(parseSparkline('=SUM(A1:A3)')).toBeNull()
     expect(parseSparkline('SPARKLINE(A1:A3)')).toBeNull()
-    expect(parseSparkline('=SPARKLINE(A1:A3, B1)')).toBeNull() // options must be literals
+    expect(parseSparkline('=SPARKLINE(A1:A3, B1)')).toBeNull()
     expect(parseSparkline(null)).toBeNull()
   })
 })

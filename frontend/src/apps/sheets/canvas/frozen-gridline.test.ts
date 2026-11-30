@@ -1,8 +1,4 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-// Gridlines in a frozen pane stay put while the sheet scrolls under it. The
-// frozen pane's closing line sits on the last frozen row's bottom (or the last
-// frozen column's right) edge, never at the first scrolled row or column's
-// moved position, which would land inside the frozen pane.
 import { describe, expect, it } from 'vitest'
 
 import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
@@ -31,8 +27,6 @@ function geometryWith(freeze: { rows: number; cols: number }, scroll: { x: numbe
   return createGeometry(fromPartial(vm))
 }
 
-// Draws the grid lines for one region and returns the y of every horizontal
-// line and the x of every vertical line, in drawing order.
 function gridLines(
   freeze: { rows: number; cols: number },
   scroll: { x: number; y: number },
@@ -52,7 +46,6 @@ function gridLines(
 }
 
 describe('frozen pane gridlines', () => {
-  // 2 frozen rows; scrolls of 1, 2 and 3 rows, and partial rows in between.
   for (const scrollY of [5, ROW_H, ROW_H + 10, 2 * ROW_H, 3 * ROW_H - 7]) {
     it(`frozen rows keep their own lines at scroll.y = ${scrollY}`, () => {
       const { ys } = gridLines({ rows: 2, cols: 0 }, { x: 0, y: scrollY }, [0, 0, 1, 3])
