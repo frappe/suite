@@ -11,13 +11,13 @@
     <PageHeader>
       <div class="flex w-full items-center justify-between gap-3">
         <Breadcrumbs
+          v-if="!narrow"
           :items="breadcrumbs"
           :data-drop-crumbs="dragOn ? '' : undefined"
-          :class="[
-            'hidden min-w-0 md:flex',
+          :class="
             dragOn &&
-              '[&_a:has([data-drop-over])]:!bg-surface-blue-2 [&_a:has([data-drop-over])]:ring-1 [&_a:has([data-drop-over])]:ring-inset [&_a:has([data-drop-over])]:ring-outline-blue-3',
-          ]"
+            '[&_a:has([data-drop-over])]:!bg-surface-blue-2 [&_a:has([data-drop-over])]:ring-1 [&_a:has([data-drop-over])]:ring-inset [&_a:has([data-drop-over])]:ring-outline-blue-3'
+          "
         >
           <template v-if="dragOn" #prefix="{ item }">
             <span
@@ -27,7 +27,7 @@
             />
           </template>
         </Breadcrumbs>
-        <div class="flex min-w-0 items-center gap-2 md:hidden">
+        <div v-else class="flex min-w-0 items-center gap-2">
           <PageHeaderBackButton v-if="folderParent" :route="folderParent" class="shrink-0" />
           <h1 class="min-w-0 truncate">
             <Button
