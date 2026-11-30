@@ -39,7 +39,7 @@ class OldBody(TypedDict):
     content: NotRequired[str]
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["GET"])
 @rate_limit(limit=30, seconds=60, user_based=True)
 def old_body(node: str) -> OldBody:
     """Answer the Yjs body of the latest `writer-document/1` version, the one conversion kept; none past one too large."""
@@ -82,7 +82,7 @@ def version_object(node: str, seq: int) -> dict:
             return {}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 def convert_version(node: str, seq: int) -> VersionConversion:
     """Convert an old `writer-document/1` version for a restore in a job, read here as the caller; EDIT only."""

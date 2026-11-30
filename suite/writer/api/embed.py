@@ -48,7 +48,7 @@ def add(file_id: str):
     return {"file_url": f"/api/method/suite.writer.api.embed.get?id={node}"}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["GET"])
 @rate_limit(limit=300, seconds=60, user_based=True)
 def get(id: str | None = None) -> Response:
     """Serve one embedded picture's or video's bytes.

@@ -173,7 +173,7 @@ def _mark_favourites(principals, answers: list[shapes.NodeShape]) -> None:
 # --------------------------------------------------------------------------
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def node_create(
@@ -239,7 +239,7 @@ def node_get(node: Given = None, expand: Given = None) -> shapes.NodeShape:
     return answer
 
 
-@frappe.whitelist(allow_guest=True, methods=["PATCH"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["PATCH"])
 @rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def node_patch(
@@ -375,7 +375,7 @@ def _add_contents_sizes(asked: frozenset, answers: list[shapes.NodeShape], rows:
             answer["contents_size"] = found[answer["name"]]
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=30, seconds=60, user_based=True)
 @_route
 def node_copy(node: Given = None, parent_node: Given = None, title: Given = None) -> shapes.NodeShape:
@@ -390,7 +390,7 @@ def node_copy(node: Given = None, parent_node: Given = None, title: Given = None
     return shapes.node_shape(node_core.stored(copied))
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=30, seconds=60, user_based=True)
 @_route
 def download_start(nodes: Given = None) -> shapes.DownloadShape:
@@ -405,7 +405,7 @@ def download_get(download: Given = None) -> shapes.DownloadShape:
     return shapes.download_shape(downloads.get(_principals(), shapes.required_text(download, "download")))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["GET"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def download_content(download: Given = None) -> Response:
@@ -431,7 +431,7 @@ def download_content(download: Given = None) -> Response:
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_batch(nodes: Given = None, patch: Given = None) -> shapes.BatchResult:
@@ -512,7 +512,7 @@ def _each(asked: tuple[str, ...], act) -> shapes.BatchResult:
     return {"ok": ok, "failed": failed}
 
 
-@frappe.whitelist(allow_guest=True, methods=["PUT"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["PUT"])
 @rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def node_put_content(
@@ -533,7 +533,7 @@ def node_put_content(
     return shapes.node_shape(node_core.stored(replaced))
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["GET"])
 @rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def node_get_content(node: Given = None, format: Given = None, download: Given = None) -> Response:
@@ -617,7 +617,7 @@ def node_media(node: Given = None) -> dict:
     return {"media": content.list_media(_principals(), shapes.required_text(node, "node"))}
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_preview(node: Given = None, image: Given = None, mime: Given = None) -> dict:
@@ -637,7 +637,7 @@ def node_preview(node: Given = None, image: Given = None, mime: Given = None) ->
 # --------------------------------------------------------------------------
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def upload_create(
@@ -665,7 +665,7 @@ def upload_create(
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["PUT"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["PUT"])
 @rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def upload_chunk(upload_id: Given = None, offset: Given = None) -> dict:
@@ -682,7 +682,7 @@ def upload_chunk(upload_id: Given = None, offset: Given = None) -> dict:
     return upload_core.upload_chunk(principals, wanted, where, _chunk_bytes(), binding=binding)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=300, seconds=60, user_based=True)
 @_route
 def upload_finish(
@@ -972,7 +972,7 @@ def grant_rotate(grant: Given = None) -> shapes.GrantShape:
     return shapes.grant_shape(access.rotate_link(shapes.required_text(grant, "grant"), _principals()))
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])
 @rate_limit(limit=30, seconds=60)
 @_route
 def link_unlock(token: Given = None, password: Given = None) -> shapes.UnlockTicket:
@@ -1124,7 +1124,7 @@ def node_versions(node: Given = None, limit: Given = None, cursor: Given = None)
     return shapes.page(result, shapes.version_shapes(result["rows"]))
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_version_create(node: Given = None, kind: Given = None, label: Given = None) -> shapes.VersionShape:
@@ -1145,7 +1145,7 @@ def node_version_create(node: Given = None, kind: Given = None, label: Given = N
     return shapes.version_shape(versions.get_version(principals, wanted, seq))
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_version_patch(
@@ -1211,7 +1211,7 @@ def node_version_content(node: Given = None, seq: Given = None) -> Response:
     return answer
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_version_restore(node: Given = None, seq: Given = None) -> shapes.VersionShape | None:
@@ -1252,7 +1252,7 @@ def node_threads(node: Given = None, resolved: Given = None) -> dict:
     }
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])
 @rate_limit(limit=60, seconds=60, user_based=True)
 @_route
 def node_thread_create(
@@ -1281,7 +1281,7 @@ def node_thread_create(
     )
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def node_threads_reanchor(node: Given = None, anchors: Given = None) -> dict:
@@ -1298,7 +1298,7 @@ def node_threads_reanchor(node: Given = None, anchors: Given = None) -> dict:
     return {"threads": shapes.thread_shapes(moved)}
 
 
-@frappe.whitelist(allow_guest=True, methods=["PATCH"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["PATCH"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def thread_patch(thread: Given = None, resolved: Given = None) -> shapes.ThreadShape:
@@ -1311,7 +1311,7 @@ def thread_patch(thread: Given = None, resolved: Given = None) -> shapes.ThreadS
     )
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["POST"])
 @rate_limit(limit=60, seconds=60, user_based=True)
 @_route
 def thread_comment_create(
@@ -1332,7 +1332,7 @@ def thread_comment_create(
     )
 
 
-@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, xss_safe=True, methods=["PATCH"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def comment_patch(comment: Given = None, text: Given = None) -> shapes.CommentShape:
@@ -1346,7 +1346,7 @@ def comment_patch(comment: Given = None, text: Given = None) -> shapes.CommentSh
     )
 
 
-@frappe.whitelist(allow_guest=True, methods=["DELETE"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["DELETE"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 @_route
 def comment_delete(comment: Given = None) -> shapes.Count:

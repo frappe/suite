@@ -39,7 +39,7 @@ class VersionConversion(TypedDict):
     pending: NotRequired[bool]
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=120, seconds=60, user_based=True)
 def convert_version(node: str, seq: int) -> VersionConversion:
     """Convert an old `presentation/1` version of a converted deck for a restore, in a job; EDIT only."""

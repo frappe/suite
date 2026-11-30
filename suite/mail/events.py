@@ -39,7 +39,7 @@ def delete_user_settings(doc: Document, method: str | None = None) -> None:
         frappe.delete_doc("User Settings", settings, ignore_permissions=True, delete_permanently=True)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=10, seconds=600, user_based=True)
 def update_password(
     new_password: str, logout_all_sessions: int = 0, key: str | None = None, old_password: str | None = None

@@ -15,7 +15,7 @@ MAX_TITLE_LEN = 280
 # ── The body ──────────────────────────────────────────────────────────────────
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 def get_sheet(name: str, compressed: int = 0) -> dict:
     # `frappe.get_doc` does NOT check read permission by itself — without
     # this guard, any logged-in user who knows a sheet id could exfiltrate
@@ -48,7 +48,7 @@ def get_sheet(name: str, compressed: int = 0) -> dict:
     }
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 def get_conversion(name: str) -> dict:
     """Answer whether the sheet is converted, waits for its conversion, or was refused; the reason for System Managers.
 
