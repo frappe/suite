@@ -679,7 +679,7 @@ jobs:
 
     services:
       mariadb:
-        image: mariadb:10.6
+        image: ${{ github.event_name == 'schedule' && 'mariadb:10.6' || '' }}
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:
@@ -717,6 +717,8 @@ jobs:
 
       - name: Set up Pilot
         run: bash .github/scripts/setup-pilot-e2e.sh
+        env:
+          DB_ENGINE: ${{ github.event_name == 'schedule' && 'mariadb' || 'sqlite' }}
 
       - name: Configure site for E2E
         working-directory: /home/runner/pilot/benches/frappe-bench

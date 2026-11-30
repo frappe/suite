@@ -50,6 +50,7 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "pyproject.toml"
+      - ".github/scripts/setup-pilot-e2e.sh"
       - ".github/workflows/meet-e2e.yml"
   pull_request_target:
     paths:
@@ -95,6 +96,7 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "pyproject.toml"
+      - ".github/scripts/setup-pilot-e2e.sh"
       - ".github/workflows/meet-e2e.yml"
   workflow_dispatch:
 
@@ -112,7 +114,7 @@ jobs:
 
     services:
       mariadb:
-        image: mariadb:10.6
+        image: ${{ github.event_name == 'schedule' && 'mariadb:10.6' || '' }}
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:
@@ -149,6 +151,8 @@ jobs:
 
       - name: Set up Pilot
         run: bash .github/scripts/setup-pilot-e2e.sh
+        env:
+          DB_ENGINE: ${{ github.event_name == 'schedule' && 'mariadb' || 'sqlite' }}
 
       - name: Configure Site for E2E
         working-directory: /home/runner/pilot/benches/frappe-bench
