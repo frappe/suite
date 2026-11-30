@@ -4,7 +4,6 @@ import { formatTimeLeft, TimeLeft } from './eta'
 
 const MB = 1_000_000
 
-/** Feeds one sample a second at `rate` bytes a second, each second jittered by `jitter`. */
 function feed(
   estimate: TimeLeft,
   seconds: number,
@@ -27,13 +26,11 @@ describe('time left', () => {
   })
 
   it('a steady rate with ±30% jitter reads as a stable "About 3 minutes left"', () => {
-    // 200 MB at 1 MB/s is 200 seconds: about 3 minutes once a few seconds have gone.
     const texts = feed(new TimeLeft('en'), 30, MB, (second) => 1 + 0.3 * Math.sin(second * 2))
     expect(texts.slice(6)).toEqual(Array(25).fill('About 3 minutes left'))
   })
 
   it('counts bytes that arrive one chunk at a time over the time the chunk took', () => {
-    // 2 MB every 7 seconds, sampled each second: 53 MB left at about 0.29 MB/s.
     const estimate = new TimeLeft('en')
     let text: string | null = null
     for (let second = 0; second <= 14; second++)
@@ -55,7 +52,6 @@ describe('time left', () => {
   it('files joining the run do not count as speed', () => {
     const estimate = new TimeLeft('en')
     feed(estimate, 10, MB, () => 1)
-    // A resumed 100 MB file joins with 90 MB already sent.
     expect(estimate.update({ sent: 101 * MB, total: 300 * MB, at: 11_000 })).toBe(
       'About 3 minutes left',
     )

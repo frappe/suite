@@ -1,5 +1,4 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
-# MIT License. See license.txt
 
 """Users and groups for the Playwright suites, named by a run id so one run
 can clean up after itself and never touch another's data.
@@ -90,7 +89,6 @@ def provision_users(run_id: str, password: str = DEFAULT_PASSWORD, user_count: i
         user.insert(ignore_permissions=True)
         user.reload()
         user.add_roles("Suite User")
-        # E2E users test the apps, not the first run: skip the welcome without the starter files.
         frappe.defaults.clear_user_default(NEEDS_WELCOME, email)
 
     return {"run_id": run_id, "users": [_user_result(email, password) for email in emails]}

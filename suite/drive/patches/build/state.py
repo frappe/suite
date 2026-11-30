@@ -22,8 +22,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 STATE_FILENAME = "drive-build-state.json"
-# Beside the record, not in it: the plan names people and nodes, and the
-# report copies the grant record into its evidence.
 KEPT_RIGHTS_FILENAME = "drive-build-kept-rights.json"
 STATE_VERSION = 1
 
@@ -34,63 +32,29 @@ CUMULATIVE_FIELDS = frozenset(
         "s3_objects_copied",
         "s3_bytes_copied",
         "s3_objects_reused",
-        # A minted link is minted once ever (§14.5): the second run finds the
-        # `$LINK:` grant on the node and leaves it alone. `links_minted` is
-        # the number owners must be told about, so it may not reset to zero
-        # on the rerun that finishes an interrupted migration.
         "links_minted",
-        # A creator grant is minted once, and an owner's deny is overridden
-        # once: the rerun finds the owner at EDIT and writes nothing, so
-        # either count would read zero after a resume.
         "creator_grants_minted",
         "creator_denies_overridden",
-        # Governed DocShare rows and content documents whose every File is
-        # Removed are deleted once. A later pass cannot derive the deleted or
-        # dropped totals from source rows that no longer exist.
         "docshare_rows_dropped",
         "docshare_dropped_by_reason",
         "docshare_rows_deleted",
         "removed_file_documents",
         "removed_file_docs",
         "removed_file_documents_purged",
-        # A double-encoded slide body is normalized once. The next slides pass
-        # sees the repaired array, so it cannot derive this repair count.
         "slide_elements_repaired",
-        # An existing deck node is flagged, granted, and linked once when Build
-        # adopts it as a template. A settled rerun has no adoption to count.
         "template_nodes_adopted",
-        # Write-ahead intents for a grant batch. They survive begin_run so a
-        # kill on either side of the database commit can be reconciled from
-        # the target table without counting a link twice or losing it.
         "pending_link_nodes",
-        # §14.9 counts the Personal Roots Build had to create for a
-        # reservation owner. A root is created once ever, and no later run
-        # can tell a root Build minted from one the site already had, so the
-        # total may not reset on the rerun that finishes an interrupted
-        # migration. `pending_reservation_roots` is its write-ahead ledger,
-        # for the same reason `pending_link_nodes` is one.
         "personal_roots_created_for_reservations",
         "pending_reservation_roots",
-        # A Writer body is rewritten once: the next history pass reads a body
-        # that names only the document's own pictures, wrapped, and writes
-        # nothing, so none of the three could be derived again.
         "writer_media_copied",
         "writer_bodies_rewritten",
         "writer_images_wrapped",
-        # The template copies, for the same reason: the next templates pass
-        # finds them under the template node and plans none.
         "template_media_copied",
     }
 )
 
-# `missing_bytes` is held whole in memory and rewritten after every batch, so
-# a site with a broken bucket must not turn the record into a multi-GB file.
-# Past this many entries only the count keeps rising.
 MISSING_BYTES_KEPT = 10000
 
-# The same ceiling, for every other evidence list Build keeps. A record that
-# cannot be written is worse than one that lists only the first ten thousand
-# renames, and every counter beside these lists stays exact.
 SAMPLE_KEPT = 10000
 
 
@@ -224,30 +188,14 @@ class TreeConversion:
     roots_skipped: int = 0
     nodes_written: int = 0
     nodes_already_present: int = 0
-    # §14.9, decided per source row so a rerun answers the same.
     blobless_nodes: int = 0
     title_renames: int = 0
     removed_rows_skipped: int = 0
     broken_chains_skipped: int = 0
-    # Not in §14.9. The spec fixes a depth cap of 40 and a `varchar(500)`
-    # path and asks for both to be validated against real migrated ids
-    # (§3.1); it names no behaviour for a tree that exceeds them. Build
-    # skips the subtree and says so rather than writing a row the engine
-    # would refuse on its next save.
     over_capacity_skipped: int = 0
     invalid_parent_skipped: int = 0
-    # A row whose target shape the engine would refuse on its next save: a
-    # link node with no URL, or one whose URL passes `varchar(500)`.
     unsaveable_skipped: int = 0
-    # Reachable, not Removed, and still without a node after the walk. Zero
-    # on a healthy site. It also carries the descendants of every subtree
-    # the three counters above refused, so read it with them: what is left
-    # over after those is a defect in the walk, and the report must not be
-    # silent about it.
     unmigrated_reachable: int = 0
-    # The §3.1 measurement: what the target database actually has to hold.
-    # Measured from the source rows, so a site that needed depth 44 reports
-    # 44 rather than the cap Build stopped at.
     max_depth: int = 0
     max_path_length: int = 0
     max_id_length: int = 0
@@ -287,19 +235,8 @@ class TreeConversion:
         return tree
 
 
-# §14.9's `grant_rows_dropped`, spelled exactly as the report prints it.
 DROP_REASONS = ("dead_principal", "unmigrated_entity", "no_flags", "root_guardrail")
 
-# §14.5 Kept rights, in §14.9's `legacy_rights`. Writes: `kept` is the sum of
-# `group_raises`, `person_grants`, and `pins`; `from_groups` is the part of
-# `person_grants` a group or `$GENERAL` row gave; `raises_skipped` counts the
-# group or `$GENERAL` raises left out because a deny row for a group or a
-# person sits on their path. Findings, in person-item pairs: `behind_deny`
-# stays below legacy behind a deny, `exceeded` ends above it
-# (`exceeded_by_public_deny` of them because of a public deny),
-# `upload_added` gets upload from a `write` row, `share_lost` loses a `share`
-# granted without `write`, and `pins_refused` keeps a role a pin would have
-# had to deny.
 LEGACY_RIGHTS_COUNTS = (
     "kept",
     "group_raises",
@@ -336,48 +273,21 @@ class GrantConversion:
     grants_written: int = 0
     grants_already_present: int = 0
     links_minted: int = 0
-    # A `user = ""` row above EDIT would mint a link the engine refuses
-    # (§5.9 refusal 9). Build clamps it and counts, so the report can say
-    # how many links sit one level below the row they came from.
     links_clamped: int = 0
     public_grants_written: int = 0
     composite_rows_dropped: int = 0
     docshare_rows_seen: int = 0
-    # A dropped Sheet `DocShare` is deleted with the rows that produce grants.
-    # The total and reason breakdown are cumulative because a rerun cannot
-    # classify a source row already deleted.
     docshare_rows_dropped: int = 0
     docshare_dropped_by_reason: dict = field(default_factory=_blank_drops)
-    # Not in §14.9. A Sheet `DocShare` row is deleted once its grant exists,
-    # because §5.13's read guards fail closed on a surviving one and
-    # `validate_content_registry` refuses the migration while any governed
-    # doctype still carries a share. Cumulative because a rerun cannot recount
-    # a source row Build already deleted.
     docshare_rows_deleted: int = 0
     grant_rows_dropped: dict = field(default_factory=_blank_drops)
-    # The §3.2 floor: a Shared root node whose legacy row mapped to nothing
-    # still has to carry a `$GENERAL` grant.
     shared_anchors_written: int = 0
-    # §4.2's creator rule applied to legacy owners (`grants._creator_grants`):
-    # EDIT for an owner whose effective role on their own node was lower.
-    # `creator_grants_minted` counts rows written or raised from a lower
-    # positive role; `creator_denies_overridden` counts the owner's own
-    # denies turned into EDIT. The two are disjoint.
     owned_nodes_seen: int = 0
     creator_grants_minted: int = 0
     creator_denies_overridden: int = 0
     creator_owners_dead: int = 0
-    # `grants._keep_legacy_rights`, §14.5 Kept rights: the grants written
-    # and what the comparison found (`KeptRightsPlan.counts`). Copied from
-    # the saved plan on every run, so a rerun reports the same numbers.
     legacy_rights: dict[str, int] = field(default_factory=dict)
-    # Node ids only. The tokens live in `Drive Grant.principal`, and a
-    # migration record on disk is not the place for a second copy of a
-    # secret that authorises access.
     link_nodes: list[str] = field(default_factory=list)
-    # A short write-ahead ledger, at most one grant batch. It is persisted
-    # before that batch is inserted, then cleared only after the database
-    # commit and the cumulative counter advance are durably recorded.
     pending_link_nodes: list[str] = field(default_factory=list)
 
     def drop(self, reason: str) -> None:
@@ -550,24 +460,8 @@ class ContentConversion:
     sheet_snapshots_missing: int = 0
     missing_sheet_snapshots: list[MissingSheetSnapshot] = field(default_factory=list)
     comments_seen: int = 0
-    # Not in §14.9, and owned by the history phase like `comments_seen` above.
-    # §14.6 makes the Yjs comment id the thread `anchor`; §3.6 keeps that
-    # anchor opaque and leaves `name` to `autoname: hash`. A Writer Document
-    # copied with its source's `ycomments` therefore brings ids another node
-    # already stored, and `name` is a primary key. Those rows take a name
-    # derived from `(node, id)` and keep the source id in the anchor. These
-    # count them, per pass: a rerun derives the same names and counts the
-    # same rows without writing any.
     comment_threads_renamed: int = 0
     comments_renamed: int = 0
-    # Not in §14.9, and owned by the history phase. §14.6's Writer body pass
-    # (`writer_bodies`): pictures another document owned that now have a node
-    # of their own under the document showing them, the bodies rewritten to
-    # name them or to wrap a loose image, and the images wrapped. The first
-    # three are cumulative. The rest are recounted every pass: a version's
-    # bytes are derived from its source on every pass, a reference that names
-    # no copyable picture stays in the body or version, and a body pycrdt
-    # cannot read stays as it is.
     writer_media_copied: int = 0
     writer_bodies_rewritten: int = 0
     writer_images_wrapped: int = 0
@@ -579,41 +473,15 @@ class ContentConversion:
     versions_to_thin: int = 0
     media_nodes_created: int = 0
     media_duplicates_collapsed: int = 0
-    # Not in §14.9, and owned by the slides phase like the counters above it.
-    # §14.7's `media_duplicates_collapsed` counts a deck's own `File` rows
-    # that share one node. This counts the extra `File Blob` rows a borrowed
-    # reference named on another deck, which are not this deck's own rows, so the
-    # two numbers stay apart.
     borrowed_duplicates_collapsed: int = 0
-    # Not in §14.9, and owned by the slides phase. A legacy media reference
-    # can outlive the File row that used to explain it. The body stays
-    # unchanged, while this counter and its issue keep the unresolved value
-    # visible in the evidence report.
     media_references_missing_file_rows: int = 0
     slide_elements_rewritten: int = 0
-    # Not in §14.9 either, and owned by the slides phase. §14.7's
-    # `slide_elements_rewritten` counts the bodies whose media references
-    # became node ids. This counts the legacy bodies stored as a JSON string
-    # holding the JSON array, which Build decodes twice and stores back as a
-    # plain array. Cumulative because a rerun reads a list and counts none.
     slide_elements_repaired: int = 0
     deck_previews_created: int = 0
-    # Decks with a thumbnail Build could not turn into a preview; each one
-    # also has an issue naming why.
     deck_previews_skipped: int = 0
     template_nodes_created: int = 0
-    # Not in §14.9, and owned by the templates phase like the counter above
-    # it. §14.7's `template_nodes_created` counts the nodes step 8 mints under
-    # `Templates`. This counts the template decks that already had a §14.4
-    # node from a legacy `File` row and were flagged where they stand instead.
-    # Cumulative because a rerun meets the flag, grant, and link already
-    # written, so it counts none.
     template_nodes_adopted: int = 0
     writer_templates_converted: int = 0
-    # Not in §14.9, and owned by the templates phase. The same picture pass
-    # as the `writer_*` counters above, for a Writer template's body: copies
-    # under the template node (cumulative), bodies that name a copy, and
-    # references left as they are (both recounted every pass).
     template_media_copied: int = 0
     template_bodies_rewritten: int = 0
     template_media_references_missing: int = 0
@@ -621,49 +489,17 @@ class ContentConversion:
     title_renames: int = 0
     template_title_renames: int = 0
     link_title_renames: int = 0
-    # Every governed content `DocShare` is deleted after it is mapped or
-    # dropped. Cumulative because a rerun cannot classify a deleted row.
     docshare_rows_dropped: int = 0
-    # Not in §14.9. The step-6 counter's twin, for the rows step 10 owns:
-    # `Writer Document` and `Presentation` shares, and the history-table
-    # shares it drops and counts. Cumulative because a rerun cannot recount a
-    # source row Build already deleted.
     docshare_rows_deleted: int = 0
-    # Not in §14.9. §14.4 skips a `File` row whose status is `Removed`, so a
-    # content document whose only `File` row is Removed has no node and no
-    # step can mint one. The spec names no behaviour for the document left
-    # behind, so Build skips it too and says which ones: its history and its
-    # comments are not ported. Step 10 owns the census, because it is the
-    # only phase that walks all three content doctypes. The census is
-    # cumulative because the same pass purges those documents.
     removed_file_documents: int = 0
     removed_file_docs: list[RemovedFileDocument] = field(default_factory=list)
-    # Not in §14.9 either. §5.13 has no "document without a node" state, so a
-    # document whose every `File` row is Removed cannot stay: `Drive` would
-    # refuse to govern the doctype and no request could read the row. It is
-    # purged through the app's own `on_purge`, which takes the satellites
-    # with it. A rerun finds no such document, so the count is cumulative.
     removed_file_documents_purged: int = 0
-    # Not in §14.9 either, and owned by no phase: `begin_phase` must not
-    # reset them. Every other counter is recomputed from sources Build never
-    # writes, so a rerun reproduces it. The first two count rows Build
-    # rewrote in the reused `Drive Comment` table, which no later pass sees
-    # as legacy, so they are cumulative. `port_legacy_comments` recounts the
-    # third itself: those rows stay legacy, and every sweep meets them.
     legacy_comments_superseded: int = 0
     legacy_comments_ported: int = 0
     legacy_comments_unported: int = 0
     legacy_comment_rows: list[LegacyComment] = field(default_factory=list)
-    # Not in §14.9, and owned by no phase either. §14.4 gave a media `File`
-    # reachable from a Drive root a node under its own `folder`, and §14.7
-    # makes the same row a child of the deck node. Step 8 moves the node it
-    # finds, so the next pass meets it already placed and moves nothing. The
-    # counter is cumulative for that reason, like the two comment rewrites
-    # above, and `begin_phase` must not reset it.
     media_nodes_relocated: int = 0
     relocated_media_nodes: list[RelocatedMediaNode] = field(default_factory=list)
-    # Owned by no phase either. A stop before a template's lowering commits
-    # lowers it again on the restart, and this keeps its issue line to one.
     templates_lowered: list[str] = field(default_factory=list)
     report_at: str | None = None
     issues: list[ContentIssue] = field(default_factory=list)
@@ -783,14 +619,9 @@ class RecordConversion:
     activity_rows_seen: int = 0
     activity_rows_written: int = 0
     activity_rows_already_present: int = 0
-    # §14.9's two activity keys.
     activity_rows_dropped: int = 0
     activity_verbs_derived: int = 0
-    # Evidence, not a §14.9 key: how the derived verb actually landed.
     derived_verbs: dict[str, int] = field(default_factory=dict)
-    # A mapped row whose `owner` names no live `User`. §14.6 drops a row that
-    # names no migrated node and says nothing about a dead actor, so the row
-    # is kept and counted rather than thrown away with its history.
     activity_actors_missing: int = 0
     notification_rows: int = 0
     notification_rows_dropped: int = 0
@@ -840,8 +671,6 @@ class SettingsConversion:
     """The result of §14.2 step 11: quotas in bytes, reservations on roots."""
 
     completed: bool = False
-    # What the mapping read and what it wrote, so the report can show the
-    # MB-to-bytes conversion rather than assert it.
     disk_quota_mb: int = 0
     default_personal_quota: int = 0
     shared_quota: int = 0
@@ -853,7 +682,6 @@ class SettingsConversion:
     reservations_bound: int = 0
     reservations_already_bound: int = 0
     reservations_unowned: int = 0
-    # §14.9.
     personal_roots_created_for_reservations: int = 0
     pending_reservation_roots: list[str] = field(default_factory=list)
     skipped: list[SkippedRow] = field(default_factory=list)
@@ -930,9 +758,6 @@ class UsageConversion:
     used_bytes: int = 0
     reconciled_roots: int = 0
     reconciliation_mismatches: int = 0
-    # Bytes the grouped pass found under a `root` value that no `Drive Root`
-    # row explains. Zero on a healthy site; anything else is charged to
-    # nobody and would never be recomputed away.
     unattributed_roots: int = 0
     unattributed_bytes: int = 0
     mismatches: list[UsageMismatch] = field(default_factory=list)
@@ -1015,10 +840,6 @@ class BuildState:
         except FileNotFoundError:
             return {"version": STATE_VERSION}
         except json.JSONDecodeError, UnicodeDecodeError:
-            # Unreadable content. A read error (EIO, EACCES) is not: losing
-            # the cumulative totals to a transient fault would make the
-            # report understate a migration that really did run, so it
-            # propagates and the run stops instead.
             data = None
         if not isinstance(data, dict):
             self._quarantine()
@@ -1075,8 +896,6 @@ class BuildState:
         """
         path = self._kept_rights_path()
         try:
-            # A fixed file name beside the record, never a caller's value.
-            # nosemgrep: frappe-semgrep-rules.rules.security.frappe-security-file-traversal
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
         except FileNotFoundError:

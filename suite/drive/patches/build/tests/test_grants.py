@@ -407,7 +407,6 @@ class AnonymousTest(GrantCase):
         self.assertEqual(report.links_minted, 0)
 
     def test_a_composite_read_row_is_dropped_when_the_deck_was_not_public(self):
-        # `presentation.py` writes it for every composite deck, so it is not a choice
         self.add_node("deck000001", PERSONAL_ROOT)
         self.legacy.composite_decks.add("deck000001")
         self.legacy.permissions_rows = [permission("p1", "deck000001", "", read=1)]
@@ -676,7 +675,6 @@ class CreatorGrantTest(GrantCase):
         self.assertEqual(report.creator_grants_minted, 0)
 
     def test_media_uploaded_into_someone_elses_presentation_follows_the_presentation(self):
-        # The uploader holds what the presentation gives them, nothing more
         self.owned("deck0000001", SHARED_ROOT, OWNER, kind="document", content_doctype="Presentation")
         self.owned("writer00001", SHARED_ROOT, OWNER, kind="document", content_doctype="Writer Document")
         self.owned("media000001", SHARED_ROOT, FRIEND, path="/deck0000001", parent_node="deck0000001")
@@ -773,11 +771,7 @@ class KeptRightsTest(GrantCase):
         self.legacy.users[self.OTHER] = True
         self.legacy.groups.update({"Design", "Ops"})
         self.legacy.members["Design"] = {FRIEND}
-        # One journal across runs, as on a site: a rerun reads back the
-        # `DocShare` rows the first run deleted.
         self.journal = FakeDocShareJournal()
-        # One id source across runs, as on a site: a rerun's new grant rows
-        # must not reuse the names of rows an earlier run committed.
         self.ids = Counter("kept")
 
     def run_grants(self, batch_size=1000, plans=()):
@@ -788,8 +782,6 @@ class KeptRightsTest(GrantCase):
             docshare_journal=self.journal,
             make_id=self.ids,
         )
-        # As `run_build` does before step 1, so a resume compares the plan's
-        # marker with the record's, two real markers, as on a site.
         refuse_foreign_record(self.env.state, self.drive)
         stamp_record(self.env.state, self.drive)
         grants_module.convert_grants(self.env, self.report, list(plans), batch_size=batch_size)
@@ -827,8 +819,6 @@ class KeptRightsTest(GrantCase):
             for user in (OWNER, FRIEND, self.OTHER)
             for node in self.NODES
         }
-
-    # -- what legacy merged comes back
 
     def test_upload_from_a_far_folder_survives_a_nearer_comment_row(self):
         """Upload on the upper folder and comment on the lower one gave upload on both."""
@@ -895,8 +885,6 @@ class KeptRightsTest(GrantCase):
         self.run_grants()
         self.assertEqual(self.role_of(FRIEND, "filelower1"), EDIT)
 
-    # -- nobody ends with more than legacy gave
-
     def test_a_kept_right_does_not_pass_a_public_deny_below_it(self):
         """The file's public row denied upload, so legacy gave comment there, not upload."""
         self.legacy.permissions_rows = [
@@ -926,7 +914,6 @@ class KeptRightsTest(GrantCase):
         self.assertEqual(self.role_of(FRIEND, "filelower1"), COMMENT)
         self.assertEqual(self.role_of(self.OTHER, "filelower1"), UPLOAD)
         self.assertEqual(self.role_of(OWNER, "folderlower"), UPLOAD)
-        # Owner and other on `folderlower`, the one compared node below the deny.
         self.assertEqual(report.legacy_rights["exceeded"], 2)
         self.assertEqual(report.legacy_rights["exceeded_by_public_deny"], 2)
 
@@ -1000,7 +987,6 @@ class KeptRightsTest(GrantCase):
             (OWNER, "folderlower"): EDIT,
             (OWNER, "filelower1"): EDIT,
             (FRIEND, "folderupper"): EDIT,
-            # Legacy gave upload; the friend's own deny row stays a total deny.
             (FRIEND, "folderlower"): NONE,
             (FRIEND, "filelower1"): UPLOAD,
             (self.OTHER, "folderupper"): NONE,
@@ -1188,8 +1174,6 @@ class KeptRightsTest(GrantCase):
         self.assertEqual(self.drive.grant_rows, rows)
         self.assertEqual(self.role_of(self.OTHER, "filelower1"), EDIT)
 
-    # -- what the report tells the owner
-
     def test_edit_kept_from_a_write_row_without_upload_is_counted(self):
         """Legacy let the friend edit below but not add files; EDIT adds upload, and the report says so."""
         self.legacy.permissions_rows = [
@@ -1256,8 +1240,6 @@ class KeptRightsTest(GrantCase):
         self.assertEqual(self.role_of(ADMIN, "folderlower"), UPLOAD)
         self.assertEqual(report.legacy_rights["exceeded"], 3 + 2)
         self.assertEqual(report.legacy_rights["exceeded_by_public_deny"], 3 + 2)
-
-    # -- the saved plan
 
     def plan_path(self):
         return self.path / "drive-build-kept-rights.json"

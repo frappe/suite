@@ -1,12 +1,5 @@
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const
 
-/**
- * A byte count as people read it: `0 B`, `12.4 MB`, `10 GB`. It counts in
- * 1024s, as the server words its limits (`_readable_size` in
- * `suite/drive/_core/upload.py`), with one decimal below 100 and the reader's
- * decimal separator. `roundUp` keeps a file just over a limit from reading as
- * the limit itself.
- */
 export function formatBytes(
   bytes: number,
   { roundUp = false, locale }: { roundUp?: boolean; locale?: string } = {},
@@ -19,9 +12,7 @@ export function formatBytes(
     unit += 1
   }
   const scale = unit === 0 || value >= 100 ? 1 : 10
-  // The epsilon keeps float noise (1.2 * 10 is 12.000000000000002) from rounding up.
   let rounded = (roundUp ? Math.ceil(value * scale - 1e-9) : Math.round(value * scale)) / scale
-  // Rounding can reach the next unit: 1,023.99 KB reads as 1 MB, not 1,024 KB.
   if (rounded >= 1024 && unit < UNITS.length - 1) {
     rounded = 1
     unit += 1
@@ -29,11 +20,6 @@ export function formatBytes(
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(rounded)} ${UNITS[unit]}`
 }
 
-/**
- * A listing date, relative while it is recent: `Just now`, `5 min ago`,
- * `3 hr ago`, `Yesterday`, then the day (`Sep 28`), with the year once it
- * is not this year's.
- */
 export function formatModified(value: string | null, now = new Date()): string {
   const date = parseDate(value)
   if (!date) return value ?? '—'
@@ -52,7 +38,6 @@ export function formatModified(value: string | null, now = new Date()): string {
   ).format(date)
 }
 
-/** A full date and time, for details where the exact moment matters. */
 export function formatDate(value: string | null): string {
   const date = parseDate(value)
   if (!date) return value ?? '—'
@@ -61,7 +46,6 @@ export function formatDate(value: string | null): string {
   )
 }
 
-/** Whole calendar days from `from` to `to`, in local time. */
 function calendarDaysBetween(from: Date, to: Date): number {
   const start = new Date(from.getFullYear(), from.getMonth(), from.getDate())
   const end = new Date(to.getFullYear(), to.getMonth(), to.getDate())

@@ -97,14 +97,10 @@ import MoveAccessDialog from './MoveAccessDialog.vue'
 const props = withDefaults(
   defineProps<{
     mode: PickerMode
-    /** The items the action places. A folder being moved cannot be opened, and items cannot move to where they are. */
     items?: readonly PickedItem[]
-    /** Keeps the picker inside one root: its node. A restore must stay in its root. */
     root?: string
-    /** The folder the user is looking at. The picker opens there when the items are in different folders. */
     folder?: string
     description?: string
-    /** The chosen action is running. */
     busy?: boolean
   }>(),
   { items: () => [] },
@@ -112,11 +108,8 @@ const props = withDefaults(
 const TITLES = { move: 'Move to', copy: 'Make a copy', restore: 'Restore to' } as const
 const ACTIONS = { move: 'Move here', copy: 'Copy here', restore: 'Restore here' } as const
 const open = defineModel<boolean>('open', { required: true })
-/** `title` is the folder's name as the picker shows it, for the message after the action. */
 const emit = defineEmits<{ choose: [node: string, title: string] }>()
 const discovered = useQuery(api.drive.roots.list, {})
-// Each time it opens, the picker shows the root the items are in, whichever
-// view they were picked from. A restore stays in its own root.
 const startingRoot = computed(() =>
   discovered.data ? itemsRoot(props.items, discovered.data) : null,
 )
@@ -124,7 +117,6 @@ const current = ref<BrowserLocation | null>(null)
 const currentDetail = useQuery(api.drive.nodes.get, () =>
   current.value ? { node: current.value.node, expand: 'access' } : false,
 )
-/** The caller's role on the open folder: its fresh details, else what the listing said. */
 const currentRole = computed(() => currentDetail.data?.access?.role ?? current.value?.access?.role)
 const target = computed(() =>
   current.value
@@ -132,9 +124,7 @@ const target = computed(() =>
     : { status: 'unknown' as const },
 )
 
-/** The items can go in a new folder here, which the picker then opens. */
 const canCreateFolder = computed(() => (currentRole.value ?? 0) >= DRIVE_ROLES.upload)
-/** The move preview is loading, before the confirmation or the move. */
 const checking = ref(false)
 const accessChange = ref<MoveAccessChange | null>(null)
 const { workspaceName: workspace } = useWorkspace()
@@ -151,7 +141,6 @@ async function choose() {
   confirmMove = () => emit('choose', node, label)
   reviewingAccess.value = true
 }
-/** A move that gives someone access, or lowers the mover's own role, asks first (unified frontend §5.7). */
 async function previewAccessChange(folder: string): Promise<MoveAccessChange | null> {
   checking.value = true
   try {

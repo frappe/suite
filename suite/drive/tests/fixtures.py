@@ -48,10 +48,6 @@ def drop_personal_root(user: str) -> None:
 def drop_root(root: str) -> None:
     """Remove one root and every node charged to it."""
     nodes = sorted({root, *frappe.get_all("Drive Node", filters={"root": root}, pluck="name")})
-    # `Drive DAV Lock.entity` and `Drive DAV Property.entity` are Links to
-    # `Drive Node`, and a version row is written on every replacing PUT. A
-    # committed fixture that dropped only the grants and the activity left all
-    # three dangling on the site for good.
     for table in ("Drive DAV Lock", "Drive DAV Property"):
         frappe.db.delete(table, {"entity": ["in", nodes]})
     drop_record_rows(nodes)

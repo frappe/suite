@@ -20,7 +20,6 @@ function memoryStorage() {
   }
 }
 
-/** A Drive server double that answers the unlock route, and records what it was sent. */
 function unlockServer(
   answer: (password: string) => { status: number; body: unknown; headers?: HeadersInit },
 ) {

@@ -9,9 +9,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-# Load the pure module without importing Build's package initializer, the way
-# `test_slide_journal` does: that initializer wires site ports, which is
-# outside this unit test's boundary.
 MODULE_PATH = Path(__file__).parents[1] / "docshare_journal.py"
 SPEC = importlib.util.spec_from_file_location("_build_docshare_journal", MODULE_PATH)
 docshare_journal = importlib.util.module_from_spec(SPEC)
@@ -130,7 +127,6 @@ class AppendTest(JournalCase):
         second = self.journal.append(share_row(), created_at="2026-09-09 00:00:00.000000")
         self.assertEqual(first.values, second.values)
         self.assertEqual(len(self.journal.preimages()), 1)
-        # The stamp is diagnostic, so the published record keeps its own.
         self.assertEqual(second.created_at, CREATED)
 
     def test_a_different_row_under_one_name_is_a_conflict(self):

@@ -53,7 +53,6 @@ class PlanTest(unittest.TestCase):
         """
         for columns in (
             ("user", "entity_name", "last_interaction"),
-            # Killed between the two `CHANGE COLUMN`s.
             ("user", "node", "last_interaction"),
         ):
             with self.subTest(columns=columns):
@@ -87,14 +86,10 @@ class StatementTest(unittest.TestCase):
         self.assertIn("ENGINE=InnoDB", ALTER_STATEMENTS[0])
 
     def test_the_name_column_is_retyped_in_two_steps(self):
-        # MariaDB will not retype a column that is still AUTO_INCREMENT, and
-        # the legacy doctype is autoincrement while `Drive Recent` is `hash`.
         self.assertIn("MODIFY COLUMN `name` bigint(20)", ALTER_STATEMENTS[1])
         self.assertIn("MODIFY COLUMN `name` varchar(140)", ALTER_STATEMENTS[2])
 
     def test_a_resumed_run_leaves_out_the_rename_the_killed_run_landed(self):
-        # `CHANGE COLUMN entity_name` is an error, not a no-op, once the
-        # column is called `node`.
         statements = alter_statements(("user", "node", "last_interaction"))
         self.assertNotIn("`entity_name`", " ".join(statements))
         self.assertIn("CHANGE COLUMN `last_interaction` `opened_at`", " ".join(statements))
@@ -106,8 +101,6 @@ class StatementTest(unittest.TestCase):
         self.assertEqual(alter_statements(LEGACY_COLUMNS), ALTER_STATEMENTS)
 
     def test_both_columns_are_renamed_rather_than_added(self):
-        # `CHANGE COLUMN` keeps the values. Adding `node` beside
-        # `entity_name` is what would lose them.
         self.assertIn("CHANGE COLUMN `entity_name` `node`", ALTER_STATEMENTS[3])
         self.assertIn("CHANGE COLUMN `last_interaction` `opened_at`", ALTER_STATEMENTS[4])
 
@@ -115,7 +108,6 @@ class StatementTest(unittest.TestCase):
         collapse = " ".join(patch.COLLAPSE_DUPLICATES.split())
         self.assertIn("DELETE stale", collapse)
         self.assertIn("newer.`last_interaction` > stale.`last_interaction`", collapse)
-        # The tie-break, so the survivor does not depend on row order.
         self.assertIn("newer.`name` > stale.`name`", collapse)
 
 
@@ -197,7 +189,6 @@ class ExecuteTest(ExecuteCase):
         self.gate.assert_called_once_with()
         self.frappe.rename_doc.assert_not_called()
         self.frappe.delete_doc.assert_not_called()
-        # No dedupe: it reads `entity_name`, which the killed run renamed.
         self.frappe.db.sql.assert_not_called()
         self.assertEqual(
             [call.args[0] for call in self.frappe.db.sql_ddl.call_args_list],

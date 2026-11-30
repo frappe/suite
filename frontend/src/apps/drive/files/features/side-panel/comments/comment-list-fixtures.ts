@@ -59,7 +59,6 @@ export function setMounted(app: App | null) {
   mounted = app
 }
 
-// jsdom lays nothing out, so has nothing to scroll
 Element.prototype.scrollIntoView = () => {}
 
 afterEach(() => {
@@ -77,8 +76,6 @@ afterEach(() => {
   access.blocked = []
 })
 
-// Drafts as useCommentDrafts shows them, each post answered in turn by the thread Drive made or null,
-// each anchor quoting the words `quotes` gives it
 export function fakeDrafts(
   shown: Partial<ShownDraft>[] = [],
   answers: (string | null)[] = [],
@@ -118,7 +115,6 @@ export function fakeDrafts(
   return { posted, list: fromPartial<ReturnType<typeof useCommentDrafts>>(list) }
 }
 
-// The list over the three threads, recording each change it asks for and each thread it opens or lights
 interface CommentListOptions {
   canComment?: boolean
   threads?: DocumentThread[]
@@ -170,7 +166,6 @@ export function showList({
     listed.value = listed.value.map(change)
   }
 
-  // Drive as the list reaches it: each change either goes in, read back at once, or is refused
   const comments = {
     reply: async (thread: string, text: string, _authorName?: string, clientId?: string) => {
       replyIds.push(clientId ?? '')
@@ -280,7 +275,6 @@ export function showList({
   return { host, asked, opened, lit, listed, replyIds, sent }
 }
 
-// Each row's words, one piece of text after another
 export function rows(host: Element) {
   return [...host.querySelectorAll('li:not([role="none"])')].map((row) => {
     const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
@@ -301,7 +295,6 @@ export function labelled(host: Element, label: string) {
   return host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? undefined
 }
 
-// The toggle of the row holding the text, open or closed
 export function rowButton(host: Element, text: string) {
   const row = [...host.querySelectorAll('li')].find((item) => item.textContent?.includes(text))
   return row!.querySelector<HTMLButtonElement>(':scope > button')!
@@ -317,7 +310,6 @@ export async function settled() {
   await nextTick()
 }
 
-// Vue skips a handler attached in the same millisecond as the event
 export async function letHandlersAttach() {
   const calledAt = Date.now()
   while (Date.now() <= calledAt) {
@@ -331,7 +323,6 @@ export function openRows(host: Element) {
   )
 }
 
-// "é" is two bytes, so these sit either side of Drive's 65,535-byte limit on a comment
 const LONGEST_CHARS = 32_767
 const TOO_LONG_CHARS = 32_768
 export const LONGEST = 'é'.repeat(LONGEST_CHARS) + 'x'

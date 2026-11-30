@@ -154,8 +154,6 @@ class SourceTest(ReportCase):
         self.assertEqual(summary["removed_skipped"], 3)
 
     def test_the_evidence_carries_the_removed_file_documents(self):
-        # §14.9 names no key for them, so they ride in the evidence block
-        # with the other skips the spec leaves unnamed, count and list.
         content = self.env.state.content()
         content.record_removed_file(RemovedFileDocument("Sheet", "sheet-1", "file-1"))
         self.env.state.put_content(content)
@@ -169,8 +167,6 @@ class SourceTest(ReportCase):
         )
 
     def test_the_evidence_carries_the_legacy_comment_census(self):
-        # §14.9 names no comment key at all, so the three legacy counters
-        # ride in the evidence block with the count and the list.
         content = self.env.state.content()
         content.legacy_comments_superseded = 246
         content.legacy_comments_ported = 3
@@ -185,9 +181,6 @@ class SourceTest(ReportCase):
         self.assertEqual(evidence["legacy_comment_rows"], [{"name": "comment-1", "file": "file-1"}])
 
     def test_the_evidence_carries_the_relocated_media_nodes(self):
-        # §14.9 names no key for them either. A media File the legacy tree
-        # also filed had a node before step 8 ran, and the report says how
-        # many moved under their deck and which ones.
         content = self.env.state.content()
         content.record_relocated_media(RelocatedMediaNode("deck-1", "media-a", "personal-root"))
         self.env.state.put_content(content)
@@ -222,8 +215,6 @@ class PrivacyTest(ReportCase):
         self.assertIn('"links_minted": 3', body)
 
     def test_it_is_saved_under_the_private_directory(self):
-        # The rest of the suite redirects the directory. This one test reads
-        # the real resolver, because "saved privately" is the requirement.
         with mock.patch.object(report_module, "_private_directory", self.real_directory):
             with mock.patch("frappe.get_site_path", return_value=str(self.private)) as site_path:
                 self.assertEqual(report_module._private_directory(), self.private)

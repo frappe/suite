@@ -187,7 +187,6 @@ class TestNodeLifecycle(IntegrationTestCase):
         self.assertEqual(update(self.admin, other, title="<b>A</b> &amp; B").title, "<b>A</b> &amp; B")
 
     def test_file_rename_keeps_the_extension(self):
-        # (current title, new title, refusal message or None when allowed)
         cases = (
             ("Report.pdf", "Report", "Keep the .pdf extension."),
             ("Report.pdf", "Report.txt", "Keep the .pdf extension."),
@@ -215,16 +214,12 @@ class TestNodeLifecycle(IntegrationTestCase):
         folder = create_folder(self.admin, self.root.name, "Photos.2024")
         self.assertEqual(update(self.admin, folder, title="Photos").title, "Photos")
 
-        # A WebDAV MOVE may change the extension, as a desktop app's save does.
         node = self._file(self.root.name, "Draft.docx")
         self.assertEqual(
             update(self.admin, node, title="~WRL0001.tmp", _keep_extension=False).title, "~WRL0001.tmp"
         )
 
     def test_every_create_kind_refuses_a_taken_title_and_names_the_free_one(self):
-        # §8.6: an Active sibling blocks the title and a Trashed one does not.
-        # The refusal carries the title the dedupe rule would give, so a client
-        # can offer Keep both without predicting a suffix.
         create_folder(self.admin, self.root.name, "Plan.txt")
         taken = create_folder(self.admin, self.root.name, "Plan (2).txt")
         update(self.admin, taken, state="Trashed")
@@ -278,9 +273,6 @@ class TestNodeLifecycle(IntegrationTestCase):
         self.assertEqual((leaf_row.state, leaf_row.trash_root), ("Trashed", inner))
 
     def test_a_move_naming_the_folder_it_expects_is_refused_once_the_node_moved_on(self):
-        # Safe Undo (§8.2): an undo says where it last saw the item. A match
-        # moves it; a later move elsewhere makes the undo a refusal that
-        # writes nothing, so it cannot pull the item out of its new place.
         source = create_folder(self.admin, self.root.name, "Source")
         first = create_folder(self.admin, self.root.name, "First")
         second = create_folder(self.admin, self.root.name, "Second")
@@ -296,7 +288,6 @@ class TestNodeLifecycle(IntegrationTestCase):
         after = frappe.db.get_value("Drive Node", source, ["parent_node", "path", "modified"], as_dict=True)
         self.assertEqual(after, before)
 
-        # Only a move can state the folder it expects.
         with self.assertRaises(frappe.ValidationError):
             update(self.admin, source, state="Trashed", expect_parent_node=second)
         self.assertEqual(frappe.db.get_value("Drive Node", source, "state"), "Active")
@@ -366,7 +357,6 @@ class TestNodeLifecycle(IntegrationTestCase):
         )
 
     def test_a_move_preview_names_who_gains_access_and_the_movers_role_after(self):
-        # UF §5.7: the client confirms a move that widens access, from this answer.
         from suite.drive.http import routes
 
         document = create_folder(self.admin, self.root.name, "Roadmap")
@@ -676,13 +666,13 @@ class TestNodeLifecycle(IntegrationTestCase):
             create_folder(owner, many, f"Child {index}")
 
         def queries(folder: str) -> tuple[int, set[str]]:
-            database = frappe.db.__class__  # frappe.db is a proxy; its __class__ is the real one
+            database = frappe.db.__class__
             with patch.object(database, "sql", autospec=True, side_effect=database.sql) as spy:
                 rows = routes.node_children(node=folder, expand="access")["rows"]
             return spy.call_count, {row["owner"]["id"] for row in rows}
 
         frappe.set_user(USER)
-        queries(single)  # the first request warms metadata caches
+        queries(single)
         single_count, single_owners = queries(single)
         many_count, many_owners = queries(many)
 
@@ -690,8 +680,6 @@ class TestNodeLifecycle(IntegrationTestCase):
         self.assertEqual(many_count, single_count)
 
     def test_a_trashed_folder_opens_read_only_on_what_was_trashed_with_it(self):
-        # §5.6: a node trashed with its folder is reached by opening the folder.
-        # A child trashed earlier on its own stays in Trash, not in the folder.
         from suite.drive.http import routes
 
         user = Principals(USER, (USER,), ("$PUBLIC",))
@@ -711,8 +699,6 @@ class TestNodeLifecycle(IntegrationTestCase):
         self.assertEqual(listed(sub), {"Leaf": outer})
         self.assertEqual(node_workflows.readable_child_counts(user, [outer, sub]), {outer: 1, sub: 1})
 
-        # Only the trash root restores (§8.8). Restoring it brings back what
-        # was trashed with it; the earlier trash keeps its own place in Trash.
         with self.assertRaises(DriveConflict):
             update(user, sub, state="Active")
         update(user, outer, state="Active")
@@ -721,8 +707,6 @@ class TestNodeLifecycle(IntegrationTestCase):
         self.assertEqual(routes.node_get(node=earlier)["trash_root"], earlier)
 
     def test_only_a_trash_root_is_deleted_forever(self):
-        # §8.8: purge takes what restore takes. An Active node goes to the
-        # trash first, and a node trashed with its folder goes with the folder.
         outer = create_folder(self.admin, self.root.name, "Outer")
         sub = create_folder(self.admin, outer, "Sub")
         with self.assertRaises(DriveConflict):
@@ -931,9 +915,6 @@ class TestNodeLifecycle(IntegrationTestCase):
         self.assertEqual(size, len(b"charged"))
 
     def test_empty_trash_purges_every_trashed_tree_in_one_root_only(self):
-        # Two trashings at two different times, one nested inside the other,
-        # and a loose file: every trashed row in the root goes, and nothing
-        # Active and nothing in another root moves.
         outer = create_folder(self.admin, self.root.name, "Outer")
         inner = create_folder(self.admin, outer, "Inner")
         inner_file = self._file(inner, "inner.bin", b"inner bytes")
@@ -1106,14 +1087,11 @@ class TestNodeLifecycle(IntegrationTestCase):
 
         counts = node_workflows.readable_child_counts(other, [folder])
 
-        # `plain` inherits the folder's READ, `elsewhere` keeps it despite a
-        # grant naming somebody else, and only the deny is subtracted.
         self.assertEqual(counts, {folder: 2})
         self.assertEqual(effective_role(_row(plain), other), READ)
         self.assertEqual(effective_role(_row(denied), other), 0)
 
     def test_child_counts_answer_every_named_folder_and_ignore_the_trash_and_templates(self):
-        # A folder counts what `children` lists, which leaves out templates.
         other = Principals(OTHER, (OTHER,), ())
         left = create_folder(self.admin, self.root.name, "Left")
         right = create_folder(self.admin, self.root.name, "Right")
@@ -1346,7 +1324,6 @@ class TestLifecyclePolicy(UnitTestCase):
                 "suite.drive._core.nodes.require", side_effect=lambda _node, _need, p: p.open[0]
             ) as require,
         ):
-            # The trasher restores with EDIT; another link needs MANAGE as well.
             guest_a = Principals("Guest", (), (LINK_A,))
             self.assertEqual(_require_restore_actor(node, guest_a), LINK_A)
             require.assert_called_once_with(node, 40, guest_a)

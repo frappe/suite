@@ -29,7 +29,6 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Skeleton')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/Switch')),
   ...(await import('../../../../../../../node_modules/frappe-ui/src/components/TextInput')),
-  // The menu's items show beside its trigger, in order, so a test can read and choose them.
   Dropdown: defineComponent({
     props: {
       options: {
@@ -77,7 +76,6 @@ const grant = (principal: string, role: number, extra: Partial<DriveGrant> = {})
   ...extra,
 })
 
-/** A server holding the item's own grants; `inherited` is what its folders give. */
 function server(inherited: GrantList['inherited'] = [], kind = 'file') {
   const local = new Map<string, DriveGrant>()
   const writes: Array<{ id: string; principal: unknown; role?: unknown; notify?: unknown }> = []

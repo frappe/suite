@@ -9,11 +9,6 @@ import type { PaletteSearch } from '@/platform/contracts'
 
 const RESULT_LIMIT = 20
 
-/**
- * Drive's search view, as palette rows: files, folders and documents by name,
- * each with its type icon and the folder it is in. A link is left out: opening
- * one leaves Suite, and the listing asks before it does.
- */
 export function usePaletteSearch(
   term: () => string | false,
   routeOf: (node: DriveNode) => RouteLocationRaw,
@@ -22,7 +17,6 @@ export function usePaletteSearch(
     const text = term()
     return text ? { view: 'search', term: text, limit: RESULT_LIMIT, expand: 'breadcrumbs' } : false
   })
-  // The caller's own roots read as the sidebar names them, such as "My files".
   const roots = useQuery(api.drive.roots.list, () => (term() ? {} : false))
   const results = computed(() =>
     (found.data?.rows ?? [])

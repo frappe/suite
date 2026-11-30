@@ -15,7 +15,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// Drive's thread list, answered by hand so a test decides when each read returns
 function driveThreads() {
   const reads: { answer: (names: string[]) => void; fail: () => void }[] = []
   function list() {

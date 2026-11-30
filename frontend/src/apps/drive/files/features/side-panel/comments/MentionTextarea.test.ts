@@ -7,14 +7,11 @@ import { translationPlugin } from '@/platform/translation'
 import MentionTextarea from './MentionTextarea.vue'
 import type { MentionUser } from './people'
 
-// The fixture factory runs before static imports, so load its typed builders first.
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
 const people = vi.hoisted(() => ({
   isLoggedIn: true,
-  /** While true, searches get no answer until the test gives one. */
   isHeld: false,
-  /** Names known now; a lookup learns the rest, once let through. */
   known: fromPartial<Record<string, string>>({}),
   later: fromPartial<Record<string, string>>({}),
   letLookupsThrough: (): void => {},
@@ -61,7 +58,6 @@ vi.mock('frappe-ui', async () => {
   const { defineComponent: define, h: render, ref: state } = await import('vue')
   return {
     Avatar: { render: () => null },
-    // A text box like frappe-ui's own: it writes on input and exposes its element
     Textarea: define({
       props: { modelValue: String },
       emits: ['update:modelValue'],
@@ -100,7 +96,6 @@ const OTHER_ANN = person('ann2@x.com', 'Ann Lee')
 
 let mounted: App | null = null
 
-// jsdom lays nothing out, so has nothing to scroll
 Element.prototype.scrollIntoView = () => {}
 
 beforeEach(() => {
@@ -120,7 +115,6 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-// A box holding `stored`, inside a form that records the keys reaching it
 function openBox(stored = '') {
   const text = ref(stored)
   const keys: string[] = []
@@ -142,7 +136,6 @@ function openBox(stored = '') {
   return { text, box, keys }
 }
 
-// Types as a browser does: the new value with the caret after what was typed
 async function type(box: HTMLTextAreaElement, typed: string, at = box.value.length) {
   box.value = box.value.slice(0, at) + typed + box.value.slice(at)
   box.setSelectionRange(at + typed.length, at + typed.length)
@@ -161,7 +154,6 @@ async function settled() {
   await nextTick()
 }
 
-// Each row's lines: the name, then the email and whether they can open the document when shown
 function rowLines(option: Element | null | undefined) {
   if (!option) {
     return []
@@ -173,7 +165,6 @@ function rowLines(option: Element | null | undefined) {
   return lines.map((line) => line.textContent?.trim())
 }
 
-// The name in each row
 function listed() {
   const list = document.querySelector('[role="listbox"]')
   return list && [...list.children].map((option) => rowLines(option)[0])

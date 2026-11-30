@@ -20,7 +20,6 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** Mounts a listing whose commands are `offered`, and returns the views it opened. */
 function listing(offered: ListingCommands, signedIn = true, inTrash = false) {
   const opened: ListingView[] = []
   const root = document.createElement('div')
@@ -80,7 +79,6 @@ describe('listing shortcuts', () => {
     const absent = press('a', { ctrlKey: true })
 
     expect(move.onClick).not.toHaveBeenCalled()
-    // The browser keeps the key, so Ctrl+A still selects the page's text.
     expect(refused.defaultPrevented).toBe(false)
     expect(absent.defaultPrevented).toBe(false)
   })
@@ -221,7 +219,6 @@ describe('Delete, F2, parent folder and Undo keys', () => {
   })
 })
 
-/** The descriptions the shortcuts dialog lists. */
 function listed() {
   return getShortcutGroups().flatMap((group) => group.shortcuts.map((entry) => entry.description))
 }

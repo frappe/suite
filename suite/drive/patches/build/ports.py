@@ -32,13 +32,8 @@ class LegacyRow:
     file_url: str
     file_name: str | None = None
     file_type: str | None = None
-    # Read for the preflight (§14.1), which sorts an object defect by the
-    # row's fate: a Removed row is not migrated, and `file_size` is what a
-    # truncated object is measured against. Build's writing steps ignore them.
     status: str | None = None
     file_size: int | None = None
-    # A Removed row is copied anyway while a document still names it: see
-    # `s3_copy.is_removed_for_good`.
     attached_to_doctype: str | None = None
 
 
@@ -156,8 +151,6 @@ class SiteStorage:
             return False
 
         try:
-            # path comes from locate(), which rejects absolute paths and any '..' segment
-            # nosemgrep: frappe-semgrep-rules.rules.security.frappe-security-file-traversal
             with open(get_files_path(found[1], is_private=found[0]), "rb"):
                 return True
         except OSError:
@@ -168,16 +161,10 @@ class SiteStorage:
 
         existing = frappe.db.get_value(
             "File Blob",
-            # `status` matters: a Pending row is an upload still in flight, so
-            # its object may not be there. Linking to one would leave the File
-            # pointing at nothing once the legacy objects are deleted.
             {"checksum": checksum, "is_private": 1, "driver": "s3", "status": "Ready"},
             ["name", "key"],
             as_dict=True,
         )
-        # revive_blob locks the row and pushes it out of the GC orphan window.
-        # It answers False when a concurrent GC pass already deleted it, and
-        # then the object has to be copied again.
         if existing and revive_blob(existing.name):
             return ClaimedBlob(existing.name, existing.key)
         return None
@@ -186,9 +173,6 @@ class SiteStorage:
         blob = frappe.new_doc("File Blob")
         blob.update(
             {
-                # Legacy Drive objects were only ever served through Drive's
-                # own authenticated fetch API, so every one of them is private
-                # whatever the legacy `File.is_private` says.
                 "key": key,
                 "checksum": checksum,
                 "file_size": size,
@@ -215,11 +199,7 @@ class SiteFiles:
         self.filters = list(filters or [])
 
     def _page(self, filters: list, after: str, limit: int) -> list[LegacyRow]:
-        # The read-only preflight runs before model sync adds File.blob (§14.1).
-        # Before that column exists every legacy row is necessarily blobless.
         blobless = [["blob", "is", "not set"]] if frappe.db.has_column("File", "blob") else []
-        # `File.status` is the legacy Drive column; a site that never carried
-        # Drive has none, and every row on it is live.
         status = ["status"] if frappe.db.has_column("File", "status") else []
         rows = frappe.get_all(
             "File",
@@ -256,8 +236,6 @@ class SiteFiles:
         ]
 
     def s3_rows_without_blob(self, after: str, limit: int) -> list[LegacyRow]:
-        # The prefix carries no LIKE wildcard of its own; `test_ports` fails
-        # if that stops being true and the pattern over-matches.
         return self._page([["file_url", "like", self.s3_url_prefix + "%"]], after, limit)
 
     def rows_outside(self, prefixes: tuple[str, ...], after: str, limit: int) -> list[LegacyRow]:
@@ -277,14 +255,11 @@ class SiteFiles:
 
     def commit(self) -> None:
         if not frappe.flags.in_test:
-            frappe.db.commit()  # batched migration: a stopped run resumes here  # nosemgrep
+            frappe.db.commit()
 
 
-# botocore's default `max_pool_connections`.
 BOTOCORE_POOL_CONNECTIONS = 10
 
-# `storage_driver_config` keys, and the boto3 client argument each one sets,
-# exactly as `frappe.storage.s3_driver.S3Driver` reads them.
 DRIVER_CLIENT_ARGUMENTS = (
     ("region", "region_name"),
     ("endpoint_url", "endpoint_url"),
@@ -345,7 +320,6 @@ class BotoBucket:
         return head["ContentLength"] if head else None
 
     def sizes_under(self, prefix: str) -> dict[str, int]:
-        # One page is enough: Build keeps at most one object per blob folder.
         listed = self.client.list_objects_v2(Bucket=self.bucket, Prefix=prefix)
         return {item["Key"]: item["Size"] for item in listed.get("Contents", [])}
 
@@ -418,30 +392,17 @@ class BotoBucket:
         return error.response.get("Error", {}).get("Code") in MISSING_KEY_CODES
 
 
-# --- §14.2 steps 4 to 6: the legacy tree, and Drive's own tables -----------
-
-# `File.status`, from the Drive custom field (`suite/fixtures/custom_field.json`).
 ACTIVE = "Active"
 TRASHED = "Trashed"
 REMOVED = "Removed"
 
-# The two pinned roots. They are `File` rows whose `name` is literally these
-# strings and whose `folder` is NULL (`suite/drive/utils/__init__.py:200-232`).
 DRIVE_ROOT_ROW = "Drive"
 USERS_ROW = "Users"
 
-# `Drive Root.kind` (§3.2). `root_pairs` names it too, but the Active-root
-# read below needs it here, and a port may not import the module that calls
-# it. `Drive Root.state` reuses ACTIVE above: both columns spell one word.
 PERSONAL = "Personal"
 
-# How many nodes one batched grant read names at once. The read is a cross
-# product of two IN lists, so a short node page keeps the principal list short
-# with it.
 GRANT_PAIR_NODES = 100
 
-# What Build reads off one legacy row. `frappe.get_all` returns `_dict`, so
-# the frozen shape below is what pins the column list in one place.
 TREE_COLUMNS = (
     "name",
     "file_name",
@@ -748,9 +709,6 @@ class DriveTarget(Protocol):
         """End the current batch."""
 
 
-# --- §14.2 steps 7, 8, and 10: content application data -----------------
-
-
 @dataclass(frozen=True)
 class ContentRow:
     """One Writer, Sheets, or Slides content document."""
@@ -868,10 +826,6 @@ class BlobRow:
     is_private: int
     status: str
     key: str | None = None
-    # The content checksum. `File Blob` allows several rows with one
-    # checksum, so one picture stored public and later made private is two
-    # rows with one checksum. Step 8 reads it to tell that pair apart from
-    # two rows that hold different bytes.
     checksum: str | None = None
 
 
@@ -1091,9 +1045,6 @@ class ContentTarget(Protocol):
     def commit(self) -> None: ...
 
 
-# The columns a bulk insert has to fill by hand. `docstatus` and `idx` carry
-# database defaults; the other five do not, and `Document.insert` is what
-# normally supplies them.
 NODE_COLUMNS = (
     "name",
     "title",
@@ -1151,9 +1102,6 @@ GRANT_COLUMNS = (
     "idx",
 )
 
-# §3.8. `detail` is a JSON column, so the value handed to `bulk_insert` is
-# already a JSON string; `at` is the moment the act happened, not the moment
-# Build copied it.
 ACTIVITY_COLUMNS = (
     "name",
     "node",
@@ -1171,8 +1119,6 @@ ACTIVITY_COLUMNS = (
     "idx",
 )
 
-# What a bulk-inserted row reads back as. `owner`/`modified_by` are Drive's
-# own bookkeeping, not access: §3.1 says `owner` "Grants no access".
 NODE_READ_COLUMNS = (
     "name",
     "title",
@@ -1229,17 +1175,8 @@ class SiteTree:
         if not parents:
             return []
         folder, name = after
-        # One placeholder per parent, not a tuple bound to `IN %(parents)s`.
-        # frappe's SQLite backend does not bind a named parameter at all: it
-        # quotes each value and string-formats the query
-        # (`frappe/database/sqlite/database.py:execute_query`), so a tuple
-        # renders as `IN '('a', 'b')'` and the statement will not parse.
-        # MariaDB and Postgres see the same `IN (?, ?)` either way.
         parent_values = {f"parent{index}": parent for index, parent in enumerate(parents)}
         placeholders = ", ".join(f"%({key})s" for key in parent_values)
-        # Keyset over the compound order. `frappe.get_all` cannot express
-        # "(folder, name) > (?, ?)", and OFFSET on a table this size is what
-        # turns a migration into an afternoon.
         rows = frappe.db.sql(
             f"""SELECT {", ".join(f"`{c}`" for c in _tree_read_columns())} FROM `tabFile`
                 WHERE `folder` IN ({placeholders})
@@ -1258,7 +1195,6 @@ class SiteTree:
         return _tree_rows(rows)
 
     def unreached(self, after: str, limit: int) -> list[ChainRow]:
-        # A dry run before model sync has no target tree to exclude (§14.1).
         has_nodes = frappe.db.table_exists("Drive Node")
         join = "LEFT JOIN `tabDrive Node` n ON n.`name` = f.`name`" if has_nodes else ""
         missing = "n.`name` IS NULL AND" if has_nodes else ""
@@ -1285,7 +1221,6 @@ class SiteTree:
 
     def permissions(self, after: tuple[str, str, str], limit: int) -> list[PermissionRow]:
         entity, user, name = after
-        # `entity` links `File.name`, so the same prefix narrows this table.
         rows = frappe.db.sql(
             f"""SELECT `name`, `entity`, `user`, `read`, `comment`, `share`, `write`,
                       `upload`, `deny`, `creation`
@@ -1313,10 +1248,6 @@ class SiteTree:
         ]
 
     def docshares(self, after: str, limit: int) -> list[DocShareRow]:
-        # Not narrowed, and it cannot be: `share_name` is a `Sheet` id, and
-        # a `Sheet` id says nothing about the `File` behind it. `sheet_entity`
-        # is where a row turns into a node id, and that read is narrowed, so
-        # a row from outside the prefix is read and then dropped.
         rows = frappe.get_all(
             "DocShare",
             filters=[["share_doctype", "=", "Sheet"], ["name", ">", after]],
@@ -1380,12 +1311,10 @@ class SiteTree:
     def is_composite_deck(self, entity: str) -> bool:
         """Whether this `File` backs a composite `Presentation`."""
         deck = self.deck_of(entity)
-        # `Presentation` is not a `File`, so the prefix has nothing to say here.
         return bool(deck and frappe.db.get_value("Presentation", deck, "is_composite"))
 
     def is_public_deck(self, entity: str) -> bool:
         """Whether this `File` backs a `Presentation` flagged `is_public`."""
-        # The doctype dropped this field, so only a site that predates that holds the column
         if not frappe.db.has_column("Presentation", "is_public"):
             return False
 
@@ -1438,7 +1367,6 @@ class SiteDrive:
         return frappe.db.count("Drive Root")
 
     def nodes(self, names: tuple[str, ...]) -> dict[str, dict]:
-        # Before model sync the dry-run census has no migrated parents (§14.1).
         if not names or not frappe.db.table_exists("Drive Node"):
             return {}
         rows = frappe.get_all(
@@ -1447,33 +1375,18 @@ class SiteDrive:
         return {row.name: dict(row) for row in rows}
 
     def root_metadata(self, node: str) -> dict | None:
-        # The primary key first. §3.2 gives `Drive Root` `autoname:
-        # field:node`, so `name` equals `node` on every row Build writes,
-        # and a row named this id whose `node` column points elsewhere is a
-        # row the `{"node": ...}` read cannot see. Missing it makes Build
-        # call the pair absent and die on a duplicate primary key, on this
-        # run and on every rerun after it.
         row = frappe.db.get_value("Drive Root", node, list(ROOT_READ_COLUMNS), as_dict=True)
         if not row:
             row = frappe.db.get_value("Drive Root", {"node": node}, list(ROOT_READ_COLUMNS), as_dict=True)
         return dict(row) if row else None
 
     def lock_root_identity(self, kind: str, user: str | None) -> None:
-        # Match `_core/roots.py._lock_identity`. Locking an existing root is
-        # insufficient: Postgres cannot lock a row that does not exist, so
-        # both creators use the stable User or DocType row instead.
         if kind == PERSONAL:
             frappe.db.get_value("User", user, "name", for_update=True)
         else:
             frappe.db.get_value("DocType", "Drive Root", "name", for_update=True)
 
     def active_roots(self, kind: str, user: str | None) -> tuple[str, ...]:
-        # The same identity filter `_core/roots.py active_root_for` uses,
-        # down to leaving `user` out for Shared roots, which name none. This
-        # must be a locking/current read after the stable identity lock:
-        # MariaDB's ordinary consistent read could otherwise keep an older
-        # transaction snapshot and miss the root a concurrent creator just
-        # committed before Build acquired that lock.
         filters = {"kind": kind, "state": ACTIVE}
         if kind == PERSONAL:
             filters["user"] = user
@@ -1489,10 +1402,6 @@ class SiteDrive:
         )
 
     def write_root_pair(self, node: dict | None, metadata: dict | None, grants: list[dict]) -> None:
-        # §3.2: "Create the root node first, then its metadata and anchor
-        # grants in one transaction. Publish no partial pair." A savepoint
-        # is what makes that true inside a batch that has already inserted
-        # other rows, and it behaves the same on both backends.
         savepoint = "drive_build_root_pair"
         frappe.db.savepoint(savepoint)
         try:
@@ -1504,10 +1413,6 @@ class SiteDrive:
                 )
             self.insert_grants(grants)
         except Exception as exc:
-            # InnoDB can roll back the whole deadlock victim transaction,
-            # including this savepoint. The shared helper preserves that
-            # original error and resets the handle with a full rollback;
-            # Postgres and ordinary errors keep the narrow rollback.
             rollback_savepoint(savepoint, exc)
             raise
         frappe.db.release_savepoint(savepoint)
@@ -1586,7 +1491,7 @@ class SiteDrive:
 
     def commit(self) -> None:
         if not frappe.flags.in_test:
-            frappe.db.commit()  # batched migration: a stopped run resumes here  # nosemgrep
+            frappe.db.commit()
 
 
 def _values(columns: tuple[str, ...], row: dict) -> tuple:
@@ -1633,16 +1538,10 @@ def _index_prefixes(doctype: str, width: int) -> set[tuple[str, ...]]:
     return {tuple(column for _, column in sorted(parts))[:width] for parts in columns.values()}
 
 
-# Steps 7 to 10 read these legacy columns once per document, and the legacy
-# schema never indexed them, so each `Writer Version` lookup by `doc` read the
-# whole history table. Each tuple is the keyset that read pages in.
-# `Sheet Snapshot.sheet` and `Slide.parent` were always indexed. Cleanup
-# drops these tables and columns, and their indexes with them (§14.10).
 DOCUMENT_READ_INDEXES = (
     ("Writer Version", ("doc", "creation", "name")),
     ("File", ("content_doctype", "content_docname")),
 )
-# MariaDB's "this ALTER cannot run with this ALGORITHM or LOCK" refusals.
 ONLINE_DDL_REFUSED = (1845, 1846)
 
 
@@ -1666,7 +1565,6 @@ class SiteContentSource:
             listed = ", ".join(f"`{column}`" for column in columns)
             add = f"ALTER TABLE `tab{doctype}` ADD INDEX `{'_'.join(columns)}_index` ({listed})"
             try:
-                # Online, so live writes to the table do not wait for the build.
                 frappe.db.sql_ddl(f"{add}, ALGORITHM=INPLACE, LOCK=NONE")
             except Exception as error:
                 if not error.args or error.args[0] not in ONLINE_DDL_REFUSED:
@@ -1679,11 +1577,9 @@ class SiteContentSource:
             "Sheet": ["node", "title", "sheets_data", "head_seq", "head_snapshot", "trashed", "trashed_on"],
             "Presentation": ["node", "title", "thumbnail", "is_template", "is_composite"],
         }[doctype]
-        # Content node links arrive at model sync too; preflight only reads.
         if not frappe.db.has_column(doctype, "node"):
             fields.remove("node")
 
-        # A site installed after Presentation's field left never had the column (Q19')
         if doctype == "Presentation" and not frappe.db.has_column(doctype, "thumbnail"):
             fields.remove("thumbnail")
 
@@ -1705,10 +1601,6 @@ class SiteContentSource:
         return _tree_rows(rows)
 
     def writer_versions(self, document: str, after: tuple[str, str], limit: int) -> list[WriterVersionRow]:
-        # Plan §13 keyset: `(doc, creation, name)`. A `snapshot` is the whole
-        # document body, so one page has to be bounded. `Writer Version` has no
-        # index on `(doc, creation, name)`, but `doc` alone narrows the scan to
-        # one document's history, which is what the page walks.
         creation, name = after
         cursor = "%(creation)s"
         if name and frappe.db.db_type == "sqlite":
@@ -1727,9 +1619,6 @@ class SiteContentSource:
         return [WriterVersionRow(**dict(row)) for row in rows]
 
     def sheet_snapshots(self, sheet: str, after: tuple[int, str], limit: int) -> list[SheetSnapshotRow]:
-        # Plan §13 keyset: `(sheet, seq, name)`. `sheets_data` reaches 75 MB per
-        # row, so a sheet with hundreds of snapshots must never be materialised
-        # in one list.
         seq, name = after
         rows = frappe.db.sql(
             """SELECT `name`, `sheet`, `seq`, `kind`, `label`, `pinned`, `actor`,
@@ -1743,7 +1632,6 @@ class SiteContentSource:
         return [SheetSnapshotRow(**dict(row)) for row in rows]
 
     def sheet_snapshot_exists(self, sheet: str, snapshot: str) -> bool:
-        # Include malformed sequences that the keyset page cannot reach.
         return bool(
             frappe.db.sql(
                 """SELECT `name` FROM `tabSheet Snapshot`
@@ -1753,8 +1641,6 @@ class SiteContentSource:
         )
 
     def residual_writer_versions(self, limit: int) -> list[str]:
-        # Ordered, because these ids are the sample §14.9 prints and a
-        # refusal a run cannot reproduce is a refusal nobody can chase.
         like = "WHERE `parent` LIKE %(like)s" if self.name_prefix else ""
         return frappe.db.sql(
             f"SELECT `name` FROM `tabWriter Doc Version` {like} ORDER BY `name` LIMIT %(limit)s",
@@ -1774,9 +1660,6 @@ class SiteContentSource:
         return [WriterTemplateRow(**dict(row)) for row in rows]
 
     def slides(self, deck: str, after: tuple[int, str], limit: int) -> list[SlideRow]:
-        # Plan §13 keyset: `(deck, idx, name)`. `elements` is a whole slide
-        # body, so the query is bounded even though §12 makes the caller hold
-        # one deck's slides at once to preflight them.
         idx, name = after
         rows = frappe.db.sql(
             """SELECT `name`, `parent`, `idx`, `elements`, `background`
@@ -1790,9 +1673,6 @@ class SiteContentSource:
         return [SlideRow(**dict(row)) for row in rows]
 
     def media_files(self, deck: str, after: tuple[str, str], limit: int) -> list[MediaFileRow]:
-        # Plan §13 keyset: `(deck, creation, name)`. Thumbnail classification
-        # and `(deck, blob)` grouping both need the whole set, so this bounds
-        # the query rather than the caller's memory.
         creation, name = after
         rows = frappe.db.sql(
             """SELECT `name`, `attached_to_name` AS `deck`, `file_name`, `file_url`, `blob`,
@@ -1881,9 +1761,6 @@ class SiteContentSource:
             "Sheet Op Log",
             "Sheet Collab State",
         )
-        # `share_name` names a content document, not a `File`, so `name_prefix`
-        # cannot narrow this read. A row from outside the fixture is read and
-        # then dropped because no target node carries its content pair.
         rows = frappe.get_all(
             "DocShare",
             filters=[["share_doctype", "in", doctypes], ["name", ">", after]],
@@ -2022,13 +1899,11 @@ WRITER_DOCUMENT_COLUMNS = (
 )
 
 
-# In `tabSingles` because it has to land in the commit of the rows it counts. No DocType owns it
 DOCSHARE_COUNTS = ("Drive Build State", "docshare_counts")
 
 
 def saved_docshare_counts() -> tuple[int, int] | None:
     """Read the one saved totals row, or None when there is none; any other row raises."""
-    # tabSingles has no unique key, so a second row can't be ruled out by the table
     rows = frappe.db.sql_list(
         "SELECT `value` FROM `tabSingles` WHERE `doctype` = %s AND `field` = %s", DOCSHARE_COUNTS
     )
@@ -2052,7 +1927,6 @@ class SiteContentTarget:
     def save_docshare_counts(self, dropped: int, deleted: int) -> None:
         doctype, field = DOCSHARE_COUNTS
         values = {"doctype": doctype, "field": field, "value": f"{dropped},{deleted}"}
-        # Build removes no rows but DocShares, so a later batch's totals overwrite the saved ones
         if saved_docshare_counts() is None:
             frappe.db.sql(
                 "INSERT INTO `tabSingles` (`doctype`, `field`, `value`) VALUES (%(doctype)s, %(field)s, %(value)s)",
@@ -2095,26 +1969,15 @@ class SiteContentTarget:
         ]
 
     def root_metadata(self, node: str) -> dict | None:
-        # The primary key first, for the reason `SiteDrive.root_metadata`
-        # gives: §3.2 names a `Drive Root` after its node, so a row named
-        # this id whose `node` column points elsewhere is invisible to the
-        # filter read. Missing it makes Build call the pair absent and then
-        # die on a duplicate primary key, on this run and on every rerun.
         row = frappe.db.get_value("Drive Root", node, list(ROOT_COLUMNS), as_dict=True)
         if not row:
             row = frappe.db.get_value("Drive Root", {"node": node}, list(ROOT_COLUMNS), as_dict=True)
         return dict(row) if row else None
 
     def lock_root_identity(self, user: str) -> None:
-        # The same stable identity `_core/roots.py._lock_identity` and
-        # `SiteDrive` lock. Postgres cannot lock a row that does not exist,
-        # so the User row stands in for the root Build may be about to mint.
         frappe.db.get_value("User", user, "name", for_update=True)
 
     def active_roots(self, user: str) -> tuple[str, ...]:
-        # A current read behind that lock. An ordinary consistent read can
-        # hold an older MariaDB snapshot and miss a root a concurrent
-        # creator committed, and Build would mint a second Active one.
         return tuple(
             frappe.db.get_values(
                 "Drive Root",
@@ -2255,9 +2118,6 @@ class SiteContentTarget:
         return SiteDrive().grant_roles(node, principals)
 
     def grant_pairs(self, pairs: tuple[tuple[str, str], ...]) -> dict[tuple[str, str], int]:
-        # One read for a whole share batch, not one per node. The two IN lists
-        # are a cross product, so only the pairs asked for are kept and the
-        # nodes are paged to keep either list short.
         found: dict[tuple[str, str], int] = {}
         wanted = set(pairs)
         nodes = sorted({node for node, _ in pairs})
@@ -2326,10 +2186,6 @@ class SiteContentTarget:
         frappe.db.delete("DocShare", {"name": name})
 
     def purge_content_document(self, doctype: str, docname: str) -> None:
-        # Exactly `_core/nodes.py:_purge_locked`'s own call: the registered
-        # `on_purge`, through `call_app`, so the callback runs with
-        # transaction control disabled and cannot commit Build's batch or
-        # destroy the savepoint around it.
         from suite.drive._core import content
 
         content.call_app(content.spec_for(doctype).on_purge, docname)
@@ -2351,8 +2207,6 @@ class SiteContentTarget:
             self.insert_nodes([node] if node else [])
             self.insert_grants(grants)
             if link:
-                # Plan §10 repair: a stored document keeps its blank reciprocal
-                # link only because an earlier run stopped inside this unit.
                 self.write_content_link("Writer Document", link, link)
 
         self._unit("drive_build_writer_template", write)
@@ -2384,10 +2238,6 @@ class SiteContentTarget:
         )
 
     def adopt_media_node(self, name: str, values: dict) -> None:
-        # `slides.ADOPTED_FIELDS` names the columns. A file node is a leaf
-        # (§3.1), so re-parenting one rewrites this row and no descendant
-        # path, and `update_modified` stays off for the reason every other
-        # Build write keeps it off: §14.7 preserves the source stamps.
         frappe.db.set_value("Drive Node", name, dict(values), update_modified=False)
 
     def update_slides(self, deck: str, rows: list[dict], modified: str) -> None:
@@ -2402,8 +2252,6 @@ class SiteContentTarget:
             )
 
     def update_writer_body(self, name: str, content: str | None, html: str | None) -> None:
-        # §14.7 preserves source stamps, so the body changes and `modified`
-        # does not, as with every other Build write.
         frappe.db.set_value(
             "Writer Document", name, {"content": content, "html": html}, update_modified=False
         )
@@ -2454,7 +2302,7 @@ class SiteContentTarget:
 
     def commit(self) -> None:
         if not frappe.flags.in_test:
-            frappe.db.commit()  # batched migration: a stopped run resumes here  # nosemgrep
+            frappe.db.commit()
 
     def _bulk(self, doctype: str, columns: tuple[str, ...], rows: list[dict]) -> None:
         if rows:
@@ -2467,24 +2315,13 @@ class SiteContentTarget:
         try:
             callback()
         except Exception as exc:
-            # InnoDB rolls back the whole deadlock victim transaction,
-            # savepoints included, so the narrow rollback would raise over
-            # the original error and leave the handle unusable. The shared
-            # helper keeps the original and resets with a full rollback.
             rollback_savepoint(savepoint, exc)
             raise
         frappe.db.release_savepoint(savepoint)
 
 
-# --- §14.2 step 9: favourites, recents, activity, routes, and DAV rows ------
-
-# `Drive Entity Activity Log.action_type`, the nine legacy verbs
-# (`suite/drive/doctype/drive_entity_activity_log/`). Eight map one for one
-# onto `Drive Activity.action`; `delete` is the one §14.6 derives.
 LEGACY_DELETE_VERB = "delete"
 
-# The four legacy payload columns §14.6 folds into `detail`, plus the column
-# that names which field `old_value` and `new_value` describe.
 ACTIVITY_DETAIL_COLUMNS = ("message", "document_field", "old_value", "new_value", "meta_value")
 
 
@@ -2585,9 +2422,6 @@ class RecordsTarget(Protocol):
         """End the current batch."""
 
 
-# --- §14.2 step 11: settings, quotas, and reservations ---------------------
-
-
 @dataclass(frozen=True)
 class UserQuotaRow:
     """One `Drive Settings` row that carries a per-user quota in MB."""
@@ -2640,9 +2474,6 @@ class SettingsTarget(Protocol):
 
     def commit(self) -> None:
         """End the current batch."""
-
-
-# --- §14.2 step 12: the usage recompute, and its independent check ---------
 
 
 @dataclass(frozen=True)
@@ -2714,9 +2545,6 @@ class SiteRecords:
         return [ActivityLogRow(**dict(row)) for row in rows]
 
     def notifications(self) -> tuple[int, int]:
-        # §14.6 drops these rows rather than mapping them, so the report says
-        # how many were left behind. Two counts, not a page: the evidence is
-        # the size of the inbox that does not migrate.
         return (
             frappe.db.count("Drive Notification", self._count_filters({})),
             frappe.db.count("Drive Notification", self._count_filters({"activity": ["is", "not set"]})),
@@ -2799,7 +2627,7 @@ class SiteRecordsTarget:
 
     def commit(self) -> None:
         if not frappe.flags.in_test:
-            frappe.db.commit()  # batched migration: a stopped run resumes here  # nosemgrep
+            frappe.db.commit()
 
 
 def legacy_single_value(doctype: str, field: str):
@@ -2873,10 +2701,6 @@ class SiteSettingsTarget:
         frappe.db.set_value("Drive Root", root, "quota_bytes", quota_bytes, update_modified=False)
 
     def bind_reservation(self, name: str, root: str) -> None:
-        # §3.12 and `DriveStorageReservation.validate`: exactly one accounting
-        # owner. The legacy column is emptied on the row it moves, which is
-        # what `_core.quota.bind_legacy_storage_reservation` does at runtime;
-        # the column itself stays until Cleanup drops it (§14.10).
         frappe.db.sql(
             """UPDATE `tabDrive Storage Reservation` SET `root` = %(root)s, `storage_owner` = NULL
                WHERE `name` = %(name)s""",
@@ -2885,7 +2709,7 @@ class SiteSettingsTarget:
 
     def commit(self) -> None:
         if not frappe.flags.in_test:
-            frappe.db.commit()  # batched migration: a stopped run resumes here  # nosemgrep
+            frappe.db.commit()
 
 
 class SiteUsage:
@@ -2949,4 +2773,4 @@ class SiteUsage:
 
     def commit(self) -> None:
         if not frappe.flags.in_test:
-            frappe.db.commit()  # batched migration: a stopped run resumes here  # nosemgrep
+            frappe.db.commit()

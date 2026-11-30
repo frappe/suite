@@ -116,12 +116,6 @@ class _RangedStore(MemoryDriver):
         return io.BytesIO(content)
 
 
-# PyAV and pymupdf are optional native packages. The fakes below stand in for
-# the two `import` statements inside `_render_webp`, so the video and PDF
-# branches run their real dispatch, zoom maths, and PIL encode on every
-# machine. Only the decode itself is faked.
-
-
 class _FakeAvStream:
     """One PyAV stream. `type` is what the video branch filters on."""
 
@@ -193,7 +187,6 @@ class _FakePdfPage:
 
     def get_pixmap(self, matrix=None, colorspace=None, alpha=None):
         self.pixmaps.append(frappe._dict(matrix=matrix, colorspace=colorspace, alpha=alpha))
-        # Rasterize at the zoom the caller asked for, the way pymupdf does.
         size = (int(self.rect.width * matrix.a), int(self.rect.height * matrix.d))
         return _FakePixmap(Image.new("RGB", size, self._color))
 
@@ -290,7 +283,6 @@ class TestPreviewContract(UnitTestCase):
                 {
                     "node-a": {
                         "url": "/f/preview-a/node-a.webp?e=1200&s=sig",
-                        # 100 + 15 minutes, rounded up to a 5-minute step.
                         "expires": 1200,
                     }
                 },
@@ -328,10 +320,8 @@ class TestPreviewContract(UnitTestCase):
         kwargs = enqueue.call_args.kwargs
         self.assertEqual(kwargs["queue"], "long")
         self.assertTrue(kwargs["enqueue_after_commit"])
-        # A fixed id, deduplicated: a second call while one runs adds nothing.
         self.assertTrue(kwargs["deduplicate"])
         self.assertTrue(kwargs["job_id"])
-        # Hours, not the long queue's default 25 minutes.
         self.assertGreaterEqual(kwargs["timeout"], 60 * 60)
         self.assertIs(frappe.get_attr(enqueue.call_args.args[0]), backfill_missing)
 
@@ -435,9 +425,7 @@ class TestPreviewContract(UnitTestCase):
                 render("node-a")
             return webp
 
-        # The shared preview blob vanished under GC: render fresh bytes.
         self.assertTrue(run("src").called)
-        # The head moved on: a newer job owns the node, so do no work.
         self.assertFalse(run("other").called)
 
     def test_video_renders_the_middle_frame_as_a_512_webp(self):
@@ -452,8 +440,6 @@ class TestPreviewContract(UnitTestCase):
             payload = _render_webp(source, "video/mp4")
 
         self.assertEqual(module.opened, [source])
-        # The audio stream is skipped, the seek lands mid-duration in the
-        # video stream's own time base, and the container is closed.
         self.assertEqual(container.seeks, [(100, video)])
         self.assertEqual(container.decoded, [video])
         self.assertTrue(container.closed)
@@ -487,7 +473,6 @@ class TestPreviewContract(UnitTestCase):
         pixmap = page.pixmaps[0]
         self.assertEqual(len(page.pixmaps), 1)
         self.assertEqual((pixmap.matrix.a, pixmap.matrix.d), (0.5, 0.5))
-        # Three-channel samples: `Image.frombytes("RGB", ...)` needs them.
         self.assertEqual(pixmap.colorspace, module.csRGB)
         self.assertFalse(pixmap.alpha)
         with _webp(payload) as image:
@@ -600,14 +585,10 @@ class TestPreviews(IntegrationTestCase):
         self.other_root = create_root(kind="Personal", title="Preview Other", user=OTHER)
         self.root_ids = (self.root.name, self.other_root.name)
         self.admin = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
-        # The sweep pages through every file on the site from a cursor. Start
-        # it where this test starts, so older files on the site that lack a
-        # preview stay out of the page, and put the site's own cursor back after.
         self._sweep_cursor_before = frappe.cache().get_value(_sweep_cursor_key())
         frappe.cache().set_value(
             _sweep_cursor_key(), frappe.as_json({"creation": str(now_datetime()), "name": ""})
         )
-        # The backfill pages through the site the same way, from its own cursor.
         self._backfill_cursor_before = frappe.cache().get_value(_backfill_cursor_key())
         self._start_backfill_here()
 
@@ -718,7 +699,7 @@ class TestPreviews(IntegrationTestCase):
         signatures = (f"https://bucket.test/preview?X-Amz-Signature={n}" for n in range(9))
 
         def listing_at(now):
-            frappe.local.cache.clear()  # each listing is its own request
+            frappe.local.cache.clear()
             with (
                 patch("time.time", return_value=now),
                 patch(
@@ -939,7 +920,6 @@ class TestPreviews(IntegrationTestCase):
         render(node)
         stale_source = frappe.db.get_value("Drive Node Preview", {"node": node}, "source_blob")
         replacement = self._blob(_png(color="blue"), "blue.png")
-        # Repoint the head the way a writer that forgot the delete would.
         frappe.db.set_value("Drive Node", node, "blob", replacement.name)
 
         with patch("suite.drive._core.previews.enqueue_render") as enqueue:
@@ -1021,8 +1001,6 @@ class TestPreviews(IntegrationTestCase):
         update(self.admin, trashed, state="Trashed")
         frappe.db.commit()
 
-        # Pages of two: five missing files need three pages, where the daily
-        # sweep would stop after one.
         with patch("suite.drive._core.previews.SWEEP_BATCH", 2):
             result = backfill_missing()
 
@@ -1033,7 +1011,6 @@ class TestPreviews(IntegrationTestCase):
         self.assertFalse(frappe.db.exists("Drive Node Preview", {"node": trashed}))
         self.assertIsNone(frappe.cache().get_value(_backfill_cursor_key()))
 
-        # A second run finds nothing left to render.
         self._start_backfill_here()
         with patch("suite.drive._core.previews._render_webp") as render_webp:
             again = backfill_missing()
@@ -1089,8 +1066,6 @@ class TestPreviews(IntegrationTestCase):
             tried.clear()
             result = backfill_missing()
 
-        # The rerun starts at the file the stopped run was on. The broken file
-        # before it is not tried again, and the finished file is not redone.
         self.assertEqual(tried, [interrupted, untouched])
         self.assertEqual((result["made"], result["skipped"], result["failed"]), (2, 0, 0))
         self.assertTrue(self._has_current_preview(interrupted))

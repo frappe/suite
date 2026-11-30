@@ -100,7 +100,6 @@ describe('replying in an open thread', () => {
     ])
   })
 
-  // Replies that wait until released, as on a slow network
   function holdReplies() {
     const held = { release() {} }
     const heldReplies = new Promise<void>((resolve) => {

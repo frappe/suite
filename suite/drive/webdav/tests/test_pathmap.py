@@ -58,7 +58,6 @@ class TestWebDAVPathmap(IntegrationTestCase):
         self.assertTrue(mount.is_collection)
         self.assertEqual(mount.node.name, self.root)
         self.assertEqual(mount.node.kind, "root")
-        # the pre-relink `.entity` spelling is gone; every verb reads `.node`
         self.assertFalse(hasattr(mount, "entity"))
 
     def test_legacy_mount_aliases_are_gone(self):
@@ -66,7 +65,6 @@ class TestWebDAVPathmap(IntegrationTestCase):
             result = resolve(alias)
             self.assertFalse(result.exists, f"/dav/{alias} must not resolve")
             self.assertFalse(result.is_mount)
-            # an alias is now an ordinary missing leaf below the root
             self.assertEqual(result.parent.name, self.root)
 
     def test_a_user_with_no_personal_root_has_no_mount(self):
@@ -120,9 +118,6 @@ class TestWebDAVPathmap(IntegrationTestCase):
         self.assertFalse(resolve("Docs/कि.txt").exists)
 
     def test_exact_case_wins_and_ambiguity_resolves_nothing(self):
-        # `_refuse_sibling_collision` compares in the site collation, so Drive
-        # will not create this pair itself; the BINARY-first walk still has to
-        # answer for one a legacy import or a restore left behind.
         lower = raw_child_node(self.docs, "report.txt")
         try:
             self.assertEqual(resolve("Docs/Report.txt").node.name, self.report.name)
@@ -146,8 +141,6 @@ class TestWebDAVPathmap(IntegrationTestCase):
             self.assertFalse(resolve("Docs/Deck").exists)
             self.assertFalse(pathmap.visible(pathmap.fetch(document)))
 
-            # the media node is an ordinary file; the only path to it runs
-            # through the hidden document segment, which stops the walk
             self.assertEqual(pathmap.fetch(media.name).kind, "file")
             through_document = resolve("Docs/Deck/slide-1.png")
             self.assertFalse(through_document.exists)
@@ -202,7 +195,6 @@ class TestWebDAVPathmap(IntegrationTestCase):
         slashed = folder_node(USER, self.docs, "a/b.txt")
         try:
             self.assertFalse(pathmap.visible(pathmap.fetch(slashed)))
-            # the client cannot spell it either: the slash splits into segments
             self.assertFalse(resolve("Docs/a/b.txt").exists)
         finally:
             drop_nodes([slashed])
@@ -219,8 +211,7 @@ class TestWebDAVPathmap(IntegrationTestCase):
     def test_validate_dav_name(self):
         parent = frappe._dict(name=self.docs)
         pathmap.validate_dav_name("fine.txt", parent)
-        pathmap.validate_dav_name(".DS_Store", parent)  # Finder writes these constantly
-        # the on-disk layout went with the `File` tree, so its names are free
+        pathmap.validate_dav_name(".DS_Store", parent)
         for freed in (".trash", ".uploads", ".Thumbnails", "Users"):
             pathmap.validate_dav_name(freed, parent)
 
@@ -247,7 +238,6 @@ class TestWebDAVPathmap(IntegrationTestCase):
         self.assertEqual(segments, ["Docs", "b.txt"])
         self.assertFalse(slash)
 
-        # a Host-rewriting proxy ($host) drops the port; only an explicit conflict rejects
         segments, _ = pathmap.parse_destination(
             request("http://s2.localhost:8001/dav/Docs/c", host="s2.localhost")
         )

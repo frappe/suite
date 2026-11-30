@@ -109,7 +109,6 @@ import { locationLabel, locationTitle } from '../internal/locations'
 import { useOpenedKey } from '../internal/openedKey'
 import { SKELETON_BAR } from './listSkeleton'
 
-/** The folder a Drive picker shows. `label` is its name as the breadcrumbs show it. */
 export interface BrowserLocation {
   node: string
   title: string
@@ -117,26 +116,16 @@ export interface BrowserLocation {
   access?: DriveAccess
 }
 
-/** Browses the caller's Drive roots folder by folder, for a picker. Each row is the caller's slot. */
 const props = withDefaults(
   defineProps<{
-    /** The picker is open. Each time it opens, the browser goes back to its start. */
     active: boolean
-    /** Keeps the browser inside one root: its node. */
     root?: string
-    /** The root to open on, when the caller knows a better one than My files. */
     startRoot?: 'personal' | 'organization' | null
-    /** The folder to open in, with the path down to it. */
     startFolder?: string | null
-    /** The listing's `type` filter, such as `folder`. All types when unset. */
     type?: string
-    /** Whether a folder on the path can be opened. */
     canOpen?: (folder: string) => boolean
-    /** Shown when the folder has no rows. */
     emptyLabel: string
-    /** The list's accessible name, from the folder's label. */
     listLabel: (folder: string) => string
-    /** Offers New folder in the shown folder, which then opens. */
     canCreateFolder?: boolean
   }>(),
   {
@@ -202,8 +191,6 @@ const startTrail = computed(() => {
   return path.every((crumb) => props.canOpen(crumb.node)) ? path : null
 })
 
-// Keyed on the root's node: a refetch of the roots returns a new object, and
-// must not send the user back to the top while they browse.
 watch(
   [() => selectedRoot.value?.node, () => props.active],
   () => {
@@ -212,8 +199,6 @@ watch(
   },
   { immediate: true },
 )
-// The starting folder can load after the picker opens. It replaces the top of
-// the root only while the user is still there.
 watch(
   () => startTrail.value?.map((crumb) => crumb.node).join('/'),
   () => {
@@ -254,10 +239,8 @@ const rows = useInfiniteQuery(api.drive.nodes.children, () =>
     : false,
 )
 
-/** The name of the folder being created in the shown folder, or `null` while none is. */
 const newFolderTitle = ref<string | null>(null)
 const newFolderInput = useTemplateRef<{ inputElement: HTMLInputElement | null }>('newFolderInput')
-// A refusal shows under the name, so it needs no toast.
 const createFolderMutation = useMutation(api.drive.nodes.createFolder, { silent: true })
 watch([() => props.active, () => location.value?.node], () => {
   newFolderTitle.value = null
@@ -287,7 +270,6 @@ function openCrumb(index: number) {
   trail.value = trail.value.slice(0, index + 1)
   focusList()
 }
-/** The row or crumb the user clicked leaves the page, so focus goes to the new list. */
 function focusList() {
   void nextTick(() => listElement.value?.focus())
 }

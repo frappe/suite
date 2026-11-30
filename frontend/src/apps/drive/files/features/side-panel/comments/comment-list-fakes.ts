@@ -17,7 +17,6 @@ export const warnings: string[] = []
 export const errors: string[] = []
 export const me = { id: 'Asha Rao' }
 
-// Who can't open the document, and who of them are blocked from it
 interface AccessFixture {
   locked: string[]
   blocked: string[]
@@ -81,7 +80,6 @@ export function fakeFeedback() {
 
 export async function fakeFrappeUi() {
   const { defineComponent: define, h: render, ref: state } = await import('vue')
-  // A text box whose parent can focus it, like frappe-ui's own
   function box(tag: 'input' | 'textarea') {
     return define({
       props: { modelValue: String },
@@ -121,7 +119,6 @@ export async function fakeFrappeUi() {
             props.label,
           ),
     }),
-    // Shows the menu's items beside its button, as if it were open; a pick reports closing a tick later
     Dropdown: define<{ options?: { label: string; onClick: () => void }[] }>({
       props: ['options'],
       emits: ['update:open'],

@@ -4,13 +4,11 @@ import { api } from '@/api'
 import type { ImperativeClient } from '@/platform/server-state/types'
 import { isRefusal, type RequestContext } from '@/platform/transport'
 
-// Signed media urls live 15 minutes; a read every 10 re-signs them in time.
 export const MEDIA_REFRESH_MS = 10 * 60_000
 const MEDIA_RETRY_MS = 2_000
 const MEDIA_RETRY_GROWTH = 2
 const MEDIA_RETRY_MAX_MS = 30_000
 
-/** `unanswered`: a read for this picture failed in passing and none has answered for it yet. */
 export type MediaStatus = 'loading' | 'unanswered' | 'ready' | 'refused'
 export interface MediaHandle {
   readonly id: string
@@ -20,7 +18,6 @@ export interface MediaHandle {
   refresh(): Promise<void>
 }
 
-/** The signed urls of one node's media, read from `nodes/<node>/media` and re-signed in time. */
 export interface MediaReader {
   media(id: string): MediaHandle
   dispose(): void
@@ -28,7 +25,6 @@ export interface MediaReader {
 
 export interface MediaReaderDependencies {
   client: ImperativeClient
-  /** The link credentials to read with. Without it the client sends the node's own codes. */
   context?: RequestContext
   window?: Pick<Window, 'addEventListener' | 'removeEventListener'>
   setInterval?: typeof globalThis.setInterval
@@ -43,11 +39,6 @@ interface InternalMediaHandle {
   public: MediaHandle
 }
 
-/**
- * Opens a reader for the media children of `nodeId`. A handle asks for its
- * picture on first use; one read answers every handle, and a picture the read
- * does not list is refused.
- */
 export function openMediaReader(
   nodeId: string,
   dependencies: MediaReaderDependencies,
@@ -66,7 +57,6 @@ export function openMediaReader(
 
     clearTimeout(mediaRetry)
 
-    // a handle made after the read began may name a picture newer than its answer
     const asked = new Set(handles.keys())
 
     mediaPromise = requester
@@ -99,7 +89,6 @@ export function openMediaReader(
       .catch((error) => {
         if (disposed) return
 
-        // a passing failure says nothing about a picture, so the next read settles it
         if (!isRefusal(error)) {
           markUnanswered(asked)
           retryMedia()
@@ -194,7 +183,6 @@ export function openMediaReader(
 function signatureFreeMediaKey(url: string, nodeId: string): string {
   try {
     const path = new URL(url, 'http://drive.local').pathname
-    // A Frappe blob URL, `[/private]/files/<blob>/<filename>`, keys on the blob alone.
     const blobPath = path.match(/^(?:\/private)?\/files\/[0-9a-z]{10}\//)?.[0] ?? path
     return `drive-media:${blobPath}`
   } catch {

@@ -74,7 +74,6 @@ from suite.drive.patches.build.content_mapping import child_path
 from suite.drive.patches.build.ports import ACTIVE, TRASHED, WriterBody
 from suite.drive.patches.build.titles import SiblingTitles
 
-# The Yjs root fragment the editor binds to.
 BODY_FRAGMENT = "default"
 
 NODE_ATTRIBUTE = "data-node"
@@ -85,16 +84,12 @@ MEDIA_PATTERNS = (
     re.compile(rf'{NODE_ATTRIBUTE}="({MEDIA_ID})"'),
 )
 BARE_MEDIA_ID = re.compile(MEDIA_ID)
-# The hosts old Frappe Drive was served from. A constant, not site config:
-# a key nobody set on prod would leave every address in place silently
 OLD_PROD_HOSTS = ("drive.frappe.io", "suite.bom.frappe.cloud", "suite.frappe.io")
 API_METHOD = "/api/method/"
 EMBED_PATH = re.compile(
     rf"{API_METHOD}(?:suite\.)?(?:writer\.api\.embed\.get|drive\.api\.embed\.get_file_content)\?"
 )
 DEFAULT_PORTS = {"http": 80, "https": 443}
-# A start tag with its name, quotes respected. A comment, and a text-only element up to
-# its closing tag, hold no tags and match with no name
 HTML_TAG = re.compile(
     r"""<!--.*?-->"""
     r"""|<(?P<text>textarea|script|style|title)(?=[\s/>])(?:"[^"]*"|'[^']*'|[^"'>])*>(?:.*?</(?P=text)\s*>|.*)"""
@@ -102,22 +97,14 @@ HTML_TAG = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 TAG_ATTRIBUTE = re.compile(r"""([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
-# Only these attributes hold a picture reference; an id anywhere else is someone's words
 ADDRESS_ATTRIBUTES = ("src", "href")
 MEDIA_ATTRIBUTES = (*ADDRESS_ATTRIBUTES, NODE_ATTRIBUTE)
 
 IMAGE = "image"
 PARAGRAPH = "paragraph"
-# The parents an image may sit in directly. `paragraph` and `heading` hold
-# inline content and `imageGroup` holds `image+`. A `codeBlock` holds only
-# text, so a paragraph inside it would be just as invalid, and an image there
-# is left alone. Every other parent, the root fragment included, accepts only
-# blocks.
 IMAGE_PARENTS = frozenset({"paragraph", "heading", "imageGroup", "codeBlock"})
-# The editor's inline atoms, which a paragraph holds and the root does not
 INLINE_NODES = frozenset({IMAGE, "hardBreak", "mention", "tagItem", "attachment"})
 
-# Called once per id that stays as it is, with the reason.
 ReportMissing = Callable[[str, str], None]
 
 
@@ -147,8 +134,6 @@ class DocumentPictures:
         self._env = env
         self._document = document
         self._node = node
-        # Step 8 passes the template node it is about to write. Step 7 reads
-        # the stored node only when it first needs a copy.
         self._node_row = node_row
         self._report = report
         self.own_hosts = own_hosts(env.content.site_host())
@@ -212,9 +197,6 @@ def convert_writer_body(env, content, document, node: str) -> DocumentPictures:
     source, target = env.content, env.content_target
     label = f"Writer Document:{document.name}"
     pictures = DocumentPictures(env, document, node, _history_report(content, label))
-    # Step 8 writes a template's document from its `Writer Template` row,
-    # pictures included (`convert_template_body`), and validates it field by
-    # field against that row, so step 7 leaves its body alone.
     if source.writer_document_is_template(document.name):
         return pictures
     body = source.writer_body(document.name)
@@ -227,8 +209,6 @@ def convert_writer_body(env, content, document, node: str) -> DocumentPictures:
         copies = pictures.claim(_html_ids(body.html or "", hosts) | _body_ids(body.content, hosts))
         rewrite = _rewritten(body, pictures)
     except UnreadableBody:
-        # The body stays as it is. A copy already claimed is still inserted
-        # below: the mapping names it, and a version may use it.
         content.writer_bodies_unreadable += 1
         content.record_issue(label, "body cannot be read; it was left as it is", phase="history")
 
@@ -237,8 +217,6 @@ def convert_writer_body(env, content, document, node: str) -> DocumentPictures:
     target.insert_nodes(copies)
     if rewrite is not None:
         target.update_writer_body(document.name, rewrite.body.content, rewrite.body.html)
-    # One commit for both, so the copies and the body that names them land
-    # together. A kill before it loses both, and the rerun redoes both.
     target.commit()
     content.writer_media_copied += len(copies)
     if rewrite is not None:
@@ -396,7 +374,6 @@ def _rewritten_content(
         if not changed and not runs and not wrapped:
             return content, 0
 
-        # Merged onto the stored bytes: an update from the document alone leaves out what Yjs holds back
         update = pycrdt.merge_updates(raw, document.get_update(before))
         return base64.b64encode(update).decode("ascii"), wrapped
 
@@ -442,9 +419,6 @@ def path_id(path: str) -> re.Match | None:
 
 def wrap_top_level_runs(fragment: pycrdt.XmlFragment) -> tuple[int, int]:
     """Put each run of loose inline content at the top in one paragraph, answering runs and images."""
-    # Old Writer drew a run so: ProseMirror fitted it into the paragraph the
-    # root needs, and the next block closed that paragraph. Yjs has no move,
-    # so the run is deleted and an equal one inserted in a paragraph at its index
     runs = 0
     images = 0
     for start, pieces in reversed(top_level_runs(fragment)):
@@ -535,8 +509,6 @@ def _wrap_loose_images(fragment) -> int:
 
 
 def _loose_image(child) -> bool:
-    # An image is an atom. One with children is not the editor's image, and
-    # copying only its attributes would lose them.
     return isinstance(child, pycrdt.XmlElement) and child.tag == IMAGE and not list(child.children)
 
 
@@ -546,7 +518,6 @@ def _html_ids(text: str, hosts: frozenset) -> set[str]:
 
 def attribute_ids(key: str, value: str, hosts: frozenset) -> set[str]:
     """Answer the ids a picture attribute names; none for any other attribute."""
-    # `data-node` holds the bare id, so the patterns alone never see it
     if key == NODE_ATTRIBUTE and BARE_MEDIA_ID.fullmatch(value):
         return {value}
 
@@ -561,7 +532,6 @@ def attribute_ids(key: str, value: str, hosts: frozenset) -> set[str]:
 def media_values(html: str) -> Iterator[tuple[int, int, str, str]]:
     """Yield the span, lowercase name and value of each picture attribute in a real start tag."""
     for tag in HTML_TAG.finditer(html):
-        # A comment matches with no tag name
         if tag.group("name") is not None:
             yield from tag_media_values(html, tag)
 
@@ -570,7 +540,6 @@ def tag_media_values(html: str, tag: re.Match) -> Iterator[tuple[int, int, str, 
     """Yield the span, lowercase name and value of each picture attribute in one start tag."""
     for attribute in TAG_ATTRIBUTE.finditer(html, tag.end("name"), tag.end() - 1):
         name = attribute.group(1).lower()
-        # The last group that matched is the value; group 1 alone is a bare attribute name
         value = attribute.lastindex
         if name not in MEDIA_ATTRIBUTES or value == 1:
             continue
@@ -621,7 +590,6 @@ def site_address(value: str, hosts: frozenset) -> str:
     if not value.lower().startswith(("http://", "https://")) or host_and_port(value) not in hosts:
         return value
 
-    # `urlsplit` drops tabs and newlines, so its parts may not line up with the value
     parts = urlsplit(value)
     prefix = f"{parts.scheme}://{parts.netloc}"
     rest = value[len(prefix) :]

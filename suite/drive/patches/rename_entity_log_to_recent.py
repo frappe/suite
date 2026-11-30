@@ -38,28 +38,17 @@ LEGACY = "Drive Entity Log"
 TARGET = "Drive Recent"
 TARGET_TABLE = f"tab{TARGET}"
 
-# What `plan` answers.
 SKIP = "skip"
 RENAME = "rename"
 CLEAR_TARGET = "clear-target"
 RESUME = "resume"
 
-# §14.6: the two columns the rename renames. Finding either one on the target
-# table is what says a previous run was killed part-way through.
 RENAMED_COLUMNS = (
     ("entity_name", "node", "varchar(140)"),
     ("last_interaction", "opened_at", "datetime(6)"),
 )
 LEGACY_COLUMNS = tuple(old for old, _new, _type in RENAMED_COLUMNS)
 
-# Verified against MariaDB before this patch was written. The two `name`
-# statements are one change in two steps: MariaDB will not retype a column
-# that is still `AUTO_INCREMENT`, and dropping that attribute is what the
-# first statement does. On a table that never had it the statement is a
-# no-op, which is the case on a site whose legacy table frappe created
-# without one. All three are safe to repeat on a resumed run: the values are
-# still the integers the legacy autoincrement gave them, because nothing
-# inserts a hash-named row until model sync applies `drive_recent.json`.
 NAME_STATEMENTS = (
     f"ALTER TABLE `{TARGET_TABLE}` ENGINE=InnoDB",
     f"ALTER TABLE `{TARGET_TABLE}` MODIFY COLUMN `name` bigint(20) NOT NULL",
@@ -84,12 +73,8 @@ def alter_statements(columns) -> tuple[str, ...]:
     )
 
 
-# The full first-run sequence, for a site whose table still holds both legacy
-# column names.
 ALTER_STATEMENTS = alter_statements(LEGACY_COLUMNS)
 
-# Keep the newest open per `(user, entity_name)`; break a tie by id so the
-# result does not depend on row order.
 COLLAPSE_DUPLICATES = f"""
     DELETE stale FROM `tab{LEGACY}` stale
     JOIN `tab{LEGACY}` newer
@@ -155,15 +140,11 @@ def execute() -> None:
 
     duplicates = 0
     if action != RESUME:
-        # The dedupe is committed by the `RENAME TABLE` below, so a resumed
-        # run has already had it. Repeating it would read a column the killed
-        # run may have renamed out from under it.
         duplicates = frappe.db.sql(COUNT_DUPLICATES)[0][0] or 0
         if duplicates:
             frappe.db.sql(COLLAPSE_DUPLICATES)
 
         if action == CLEAR_TARGET:
-            # Empty, and about to be replaced by the table that has the rows.
             frappe.delete_doc("DocType", TARGET, force=True, ignore_permissions=True)
 
         frappe.rename_doc("DocType", LEGACY, TARGET, force=True)

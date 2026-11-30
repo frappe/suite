@@ -66,8 +66,6 @@ class TestWebDAVPropfind(IntegrationTestCase):
         super().setUpClass()
         ensure_user_with_password(OWNER, PASSWORD)
         ensure_user_with_password(STRANGER, PASSWORD)
-        # a root of its own, so the quota properties have a stated limit rather
-        # than whichever site default `Drive Disk Settings` happens to carry
         drop_dav_root(OWNER)
         cls.root = personal_dav_root(OWNER, quota_bytes=QUOTA)
         personal_dav_root(STRANGER)
@@ -96,7 +94,6 @@ class TestWebDAVPropfind(IntegrationTestCase):
         self.assertEqual(prop.find(dav("getcontentlength")).text, str(len(REPORT)))
         self.assertEqual(prop.find(dav("getcontenttype")).text, self.report.mime)
         self.assertTrue(prop.find(dav("getlastmodified")).text.endswith(" GMT"))
-        # §12.4: the strong validator is the blob checksum, quoted
         self.assertEqual(prop.find(dav("getetag")).text, f'"{self.report.checksum}"')
         self.assertEqual(len(prop.find(dav("resourcetype"))), 0)
 
@@ -167,9 +164,6 @@ class TestWebDAVPropfind(IntegrationTestCase):
             self.assertIn("/dav/PropDocs/report.txt", listed)
             self.assertNotIn("/dav/PropDocs/hidden.txt", listed)
 
-            # the point check refuses with the engine's own refusal; the
-            # dispatcher maps it, and `test_drive_refusals_map_to_dav_statuses`
-            # is where that mapping is pinned
             with self.assertRaises(DriveNotFound):
                 propfind_response(OWNER, "/dav/PropDocs/hidden.txt", depth="0")
         finally:
@@ -195,15 +189,12 @@ class TestWebDAVPropfind(IntegrationTestCase):
         shared = file_node(OWNER, self.docs, "shared.txt", b"shared bytes")
         try:
             grant(shared.name, STRANGER, READ, node_principals(OWNER))
-            # the grant is real: the engine hands it to them
             self.assertGreaterEqual(effective_role(fetch(shared.name), node_principals(STRANGER)), READ)
 
-            # and their mount still lists only their own root's children
             listed = hrefs(multistatus(propfind_response(STRANGER, "/dav/")))
             self.assertNotIn("/dav/shared.txt", listed)
             self.assertNotIn("/dav/PropDocs/", listed)
 
-            # every spelling of it under their mount is absent, not forbidden
             for path in ("/dav/shared.txt", "/dav/PropDocs/shared.txt", "/dav/PropDocs"):
                 with self.subTest(path=path), self.assertRaises(NotFoundError):
                     propfind_response(STRANGER, path, depth="0")
@@ -260,7 +251,6 @@ class TestWebDAVPropfind(IntegrationTestCase):
         self.assertEqual(prop.find(dav("quota-used-bytes")).text, str(used))
 
     def test_allprop_leaves_quota_out(self):
-        # RFC 4331 §2: quota properties SHOULD NOT come back on allprop
         parsed = multistatus(propfind_response(OWNER, "/dav/", "0"))
         prop = parsed.find(f"{dav('response')}/{dav('propstat')}/{dav('prop')}")
         self.assertIsNone(prop.find(dav("quota-used-bytes")))
@@ -295,7 +285,6 @@ class TestWebDAVPropfind(IntegrationTestCase):
                 large_queries,
                 "PROPFIND Depth:1 must stay O(1) in child count",
             )
-            # path resolution (root lookup + one segment) plus the six above
             self.assertLessEqual(small_queries, 10)
         finally:
             drop_nodes(list(reversed(created)))
@@ -305,8 +294,6 @@ class TestWebDAVPropfind(IntegrationTestCase):
         that never asked for `getetag` should not pay it."""
         _small, _large, created = self._budget_folders()
         try:
-            # the batch is what reads `File Blob`; count it directly rather
-            # than inferring it from the raw query total
             self.assertEqual(self._batch_calls(b""), 1, "allprop pays for the validators")
             self.assertEqual(self._batch_calls(prop_body("displayname", "getetag")), 1)
             self.assertEqual(self._batch_calls(PROPNAME_BODY), 1)
@@ -316,7 +303,6 @@ class TestWebDAVPropfind(IntegrationTestCase):
                 "a prop body that does not name getetag must not read File Blob",
             )
 
-            # and the saved read is a real query off the total
             allprop = self._depth_one_queries("/dav/BudgetSmall")
             without_etag = self._depth_one_queries(
                 "/dav/BudgetSmall", body=prop_body("displayname", "getcontentlength")
@@ -341,8 +327,6 @@ class TestWebDAVPropfind(IntegrationTestCase):
             self.assertIsNone(found.find(f"{dav('prop')}/{dav('getetag')}"))
             self.assertEqual(found.find(f"{dav('prop')}/{dav('displayname')}").text, "unreadable.bin")
 
-            # a readable sibling on the same page still carries its validator,
-            # so the batch keyed both rows rather than giving up on the page
             sibling = self._propstat_for(parsed, "/dav/PropDocs/report.txt", 200)
             self.assertEqual(
                 sibling.find(f"{dav('prop')}/{dav('getetag')}").text, f'"{self.report.checksum}"'

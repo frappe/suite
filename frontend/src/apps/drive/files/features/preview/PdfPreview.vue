@@ -8,26 +8,19 @@ import { translate as __ } from '@/platform/translation'
 
 import PreviewFallback from './PreviewFallback.vue'
 
-/**
- * A PDF in a frame on a wide screen. Mobile Safari shows one page of a framed
- * PDF, or none, so a phone draws each page with pdf.js as it scrolls into view.
- */
 const props = defineProps<{ src: string; download: string; title: string }>()
 const emit = defineEmits<{
-  /** The phone's renderer could not load the document. */
   failed: []
 }>()
 
 const narrow = useMediaQuery('(max-width: 767px)')
 const pageCount = ref(0)
-/** Each page's box takes the first page's shape until the page is drawn. */
 const pageShape = ref('3 / 4')
 const failed = ref(false)
 const list = useTemplateRef<HTMLElement>('list')
 let pdf: PDFDocumentProxy | null = null
 let loading: PDFDocumentLoadingTask | null = null
 let observer: IntersectionObserver | null = null
-/** Counts each open, so the work of a closed document stops at its next step. */
 let opened = 0
 
 watch(
@@ -44,7 +37,6 @@ async function open() {
   const own = ++opened
   failed.value = false
   try {
-    // pdf.js loads only when a phone opens a PDF.
     const { pdfjs } = await import('@/platform/pdf')
     if (own !== opened) return
     loading = pdfjs.getDocument(props.src)
@@ -83,13 +75,11 @@ function observePages() {
         void drawPage(entry.target)
       }
     },
-    // A screen ahead, so a page is drawn before it shows.
     { root: list.value, rootMargin: '100% 0px' },
   )
   for (const box of list.value?.querySelectorAll('[data-page]') ?? []) observer.observe(box)
 }
 
-/** Draws the page at the box's width, sharp on a high-density screen. */
 async function drawPage(box: HTMLElement) {
   const own = opened
   const canvas = box.querySelector('canvas')

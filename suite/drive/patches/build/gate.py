@@ -21,17 +21,9 @@ from urllib.parse import urlsplit, urlunsplit
 
 import frappe
 
-# A key no blob can occupy: blob keys are `private/<site prefix>/<blob>/<filename>`.
-# Heading it answers "missing" on a healthy bucket and raises on an
-# unreachable one.
 PROBE_KEY = "private/.drive-build-gate-probe"
 
 
-# The oldest schema Build reads. Every alpha patch before this one was
-# deleted from `suite/patches.txt`, so a site that has not run it would reach
-# Build with tables Build no longer knows how to read (per-team `File` trees,
-# a `Drive Team` column on `Drive Permission`, Writer's first schema). The
-# string is the full `Patch Log.patch` value, suffix included.
 UPGRADE_FLOOR_PATCH = "suite.drive.patches.drop_team_doctypes #2"
 
 

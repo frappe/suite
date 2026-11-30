@@ -1,5 +1,4 @@
 <template>
-  <!-- Hidden pickers. A folder picker needs `webkitdirectory`, which phones ignore. -->
   <input
     ref="filesInput"
     data-slot="upload-files-input"
@@ -24,11 +23,6 @@ import { ref } from 'vue'
 import { uploadQueue, type UploadTarget } from './queue'
 import { foldersFromInput, type UploadSelection } from './sources'
 
-/**
- * Where a page starts uploads: the pickers and dropped selections. The queue,
- * its questions and the tracker live at the app root (`progress.ts`,
- * `UploadTracker.vue`), so uploads and their dialogs outlive the page.
- */
 const queue = uploadQueue()
 const filesInput = ref<HTMLInputElement>()
 const folderInput = ref<HTMLInputElement>()
@@ -46,7 +40,6 @@ function pickFolder(target: UploadTarget) {
   folderInput.value!.click()
 }
 
-/** Files and folders from a drop or any other source. */
 async function upload(selection: UploadSelection, target: UploadTarget) {
   if (selection.folders.length) await queue.uploadFolders(selection.folders, target)
   if (selection.files.length) await queue.uploadFiles(selection.files, target)

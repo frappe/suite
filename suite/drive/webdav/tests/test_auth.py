@@ -17,12 +17,10 @@ PASSWORD = "webdav-auth-pw-9000"
 
 
 def failed_logins(key: str) -> int | None:
-    # read through frappe's tracker, not its cache layout, which frappe has already changed once
     return LoginAttemptTracker(key).login_failed_count
 
 
 def make_user(slug: str) -> str:
-    # tracker state is keyed by user in redis, so every test gets its own user
     email = f"webdav-auth-{slug}@example.com"
     ensure_user_with_password(email, PASSWORD)
     return email
@@ -57,7 +55,6 @@ class TestWebDAVAuth(IntegrationTestCase):
                 with self.assertRaises(AuthRequired) as ctx:
                     auth.authenticate(frappe.local.request)
                 self.assertIn("WWW-Authenticate", ctx.exception.headers)
-            # unauthenticated probes must not have locked the account
             self.assertEqual(authenticate(user, PASSWORD), user)
 
     def test_malformed_headers_challenge(self):
@@ -70,8 +67,6 @@ class TestWebDAVAuth(IntegrationTestCase):
         with self.change_settings(
             "System Settings", allow_consecutive_login_attempts=3, allow_login_after_fail=60
         ):
-            # frappe locks only once failures exceed the threshold; case
-            # variants resolve to the same account and must share the counter
             for variant in (user, user.upper(), user.title(), user):
                 with self.assertRaises(AuthRequired):
                     authenticate(variant, "wrong-password")
@@ -80,14 +75,12 @@ class TestWebDAVAuth(IntegrationTestCase):
             self.assertIn("Retry-After", ctx.exception.headers)
 
     def test_lockout_uses_isolated_key_space(self):
-        # WebDAV failures must not feed frappe's web-login lockout counter
         user = make_user("isolate")
         with self.change_settings(
             "System Settings", allow_consecutive_login_attempts=3, allow_login_after_fail=60
         ):
             with self.assertRaises(AuthRequired):
                 authenticate(user, "wrong-password")
-            # the failure lands under the namespaced key, never frappe's web-login key
             self.assertFalse(failed_logins(user))
             self.assertTrue(failed_logins(f"{auth.LOCKOUT_KEY_NS}{user}"))
 
@@ -121,7 +114,6 @@ class TestWebDAVAuth(IntegrationTestCase):
         self.assertEqual(authenticate(user, password), user)
 
     def test_disabled_account_is_indistinguishable_from_wrong_password(self):
-        # a correct password for a disabled account must not be confirmable
         user = make_user("disabled")
         frappe.db.set_value("User", user, "enabled", 0)
         try:
@@ -134,7 +126,6 @@ class TestWebDAVAuth(IntegrationTestCase):
             frappe.db.set_value("User", user, "enabled", 1)
 
     def test_two_factor_user_is_indistinguishable_from_wrong_password(self):
-        # a correct password for a 2FA account must not be confirmable over DAV
         user = make_user("twofactor")
         with patch("frappe.twofactor.should_run_2fa", return_value=True):
             with self.assertRaises(AuthRequired) as ctx:
@@ -173,13 +164,12 @@ class TestWebDAVAuth(IntegrationTestCase):
             self.assertTrue(failed_logins(f"{auth.LOCKOUT_KEY_NS}{api_key.lower()}"))
 
     def test_api_keys_bypass_two_factor(self):
-        # API credentials are their own factor — the working path for 2FA accounts
         user = make_user("apikey-2fa")
         api_key, secret = self._make_api_keys(user)
         with patch("frappe.twofactor.should_run_2fa", return_value=True):
             self.assertEqual(authenticate(api_key, secret), user)
             with self.assertRaises(AuthRequired):
-                authenticate(user, PASSWORD)  # the password path stays blocked
+                authenticate(user, PASSWORD)
 
     def test_api_keys_work_when_password_login_disabled(self):
         user = make_user("apikey-nopass")

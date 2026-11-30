@@ -7,18 +7,11 @@ import { codeChrome, codeHighlight, codeKeymap, loadLanguage } from 'frappe-ui/c
 import type { TextLanguage } from '../../internal/previewKind'
 
 export interface CodeView {
-  /** Focuses the text and opens the find bar. */
   find(): void
-  /** True when focus is inside the view, find bar included. */
   hasFocus(): boolean
   destroy(): void
 }
 
-/**
- * A read-only CodeMirror view of `text`. The text can be focused, selected and
- * searched, but not changed. Escape gives focus back to the page, so the arrow
- * keys step between files again.
- */
 export async function mountCodeView(
   parent: HTMLElement,
   { text, language, label }: { text: string; language: TextLanguage; label: string },
@@ -30,11 +23,7 @@ export async function mountCodeView(
       extensions: [
         EditorState.readOnly.of(true),
         EditorState.phrases.of(PHRASES),
-        // `inputmode` keeps a phone's keyboard closed when the text is tapped.
         EditorView.contentAttributes.of({ 'aria-label': label, inputmode: 'none' }),
-        // The frappe-ui code box, colors and keys. Its Escape closes the find
-        // bar first, then blurs. Its Tab indents only an editable document, so
-        // here Tab moves focus as usual.
         codeChrome,
         codeHighlight,
         codeKeymap,
@@ -58,8 +47,6 @@ export async function mountCodeView(
   }
 }
 
-// Each language loads on first use, in its own chunk. frappe-ui has no
-// TypeScript grammar, and its JavaScript one leaves out JSX, so those two load here.
 async function languageSupport(language: TextLanguage): Promise<Extension | null> {
   switch (language) {
     case 'javascript':
@@ -76,7 +63,6 @@ async function languageSupport(language: TextLanguage): Promise<Extension | null
   }
 }
 
-// The find bar's labels, in the app's sentence case.
 const PHRASES = {
   next: 'Next',
   previous: 'Previous',
@@ -87,8 +73,6 @@ const PHRASES = {
   close: 'Close',
 }
 
-// The frappe-ui box fills the pane here: the page's surface, no corners and no
-// focus ring. The find bar is CodeMirror's own, so it gets the app's look here.
 const theme = EditorView.theme({
   '&': {
     height: '100%',

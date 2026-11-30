@@ -78,8 +78,6 @@ class TestAdminRaces(IntegrationTestCase):
                         return "completed"
                     except frappe.QueryDeadlockError:
                         frappe.local.request = None
-                        # Drive documents whole-transaction retry when different
-                        # roots acquire their own locks before the site lock.
                         frappe.db.rollback()
                         if retry == 2:
                             raise
@@ -105,8 +103,6 @@ class TestAdminRaces(IntegrationTestCase):
             self.assertNotIn("Suite Admin", frappe.get_roles(user))
             self.assertNotIn("System Manager", frappe.get_roles(user))
         stored = sum(row[0] for row in frappe.db.sql("SELECT used_bytes FROM `tabDrive Root`"))
-        # The allowance accounts for pre-existing test-site content; Mail
-        # leaves exactly ten bytes of effective space.
         allowance = (int(stored) + 100) * 10
         self.storage.measurements = frappe.as_json(
             {

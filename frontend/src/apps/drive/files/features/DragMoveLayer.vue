@@ -1,6 +1,4 @@
 <template>
-  <!-- The drag image follows the pointer. The pointer passes through it, so the
-       target under it is still found. It appears and moves without animation. -->
   <Teleport to="body">
     <div
       v-if="image"
@@ -39,7 +37,6 @@ import MoveAccessDialog from './MoveAccessDialog.vue'
 import type { DragMove } from './useDragMove'
 
 const props = defineProps<{ drag: DragMove }>()
-/** The image sits below and right of the pointer, clear of the target it points at. */
 const OFFSET = 12
 const { image, pointer } = props.drag
 

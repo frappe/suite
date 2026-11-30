@@ -6,7 +6,6 @@ import { TransportError, type Operation } from '@/platform/transport'
 
 import { downloadItems, settledDownload, type DriveDownload } from './downloads'
 
-// The download poll's server: each poll takes the next answer, an Error is thrown.
 const server = vi.hoisted(() => {
   const polls: unknown[] = []
   const signed: unknown[] = []
@@ -48,7 +47,6 @@ const dropped = () =>
   new TransportError({ type: 'NetworkError', message: 'Failed to fetch', status: 0 })
 
 beforeAll(async () => {
-  // Loads Drive's policy and validators under real timers, before the tests fake them.
   server.polls = [ready]
   await client.query(api.drive.downloads.get, { download: 'warm-up' })
 })

@@ -29,7 +29,6 @@ import frappe
 
 MARKER_FIELD = "database_marker"
 
-# Keys every record carries whether or not a step has run.
 UNCLAIMED_FIELDS = frozenset({"version", MARKER_FIELD})
 
 

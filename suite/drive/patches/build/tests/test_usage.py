@@ -157,8 +157,6 @@ class ReconciliationTest(UsageCase):
         self.assertEqual(result.unattributed_bytes, 12)
 
     def test_a_skipped_root_is_not_unattributed(self):
-        # A Removed root is not recomputed, but it is seen, so its bytes are
-        # accounted for rather than reported as charged to nobody.
         ledger = self.ledger(
             [self.root("r1", state="Removed")],
             {"r1": totals(10)},

@@ -62,14 +62,10 @@ from suite.drive.patches.cleanup.patch import PHASES
 from suite.drive.patches.cleanup.ports import FRAMEWORK_ROOTS, LegacyBucket
 from suite.drive.patches.cleanup.state import CleanupState
 
-# `DeleteObjects` takes at most this many keys per call, and one batch is
-# the unit of verification: every destination in it is HEADed before any
-# key in it is deleted.
 DELETE_BATCH_SIZE = 1000
 
 DELETED_FILENAME = "drive-legacy-objects-deleted.jsonl"
 
-# Why a ledger key is kept, as the report names it.
 UNDER_FRAMEWORK_ROOT = "under the framework's private/, public/ or sites/ root"
 OWN_DESTINATION = "is its own canonical copy"
 REFERENCED_BY_BLOB = "named by a File Blob"
@@ -87,9 +83,6 @@ class DestinationUnverifiedError(LegacyObjectDeleteError):
     def __init__(self, message: str, report: DeleteReport):
         super().__init__(message)
         self.report = report
-
-
-# --- ports -------------------------------------------------------------------
 
 
 class Ledger(Protocol):
@@ -195,9 +188,6 @@ class DeleteEnvironment:
         )
 
 
-# --- the report ----------------------------------------------------------------
-
-
 @dataclass
 class ShapeReport:
     """What the command found, and did, for one of `KEY_SHAPES`."""
@@ -279,9 +269,6 @@ def _human(size: int) -> str:
     return f"{size:,} B" if index == 0 else f"{value:,.1f} {units[index]}"
 
 
-# --- the command -------------------------------------------------------------------
-
-
 def run(confirm: bool | str = False) -> None:
     """Report, and with `confirm` delete, the legacy objects Build copied.
 
@@ -331,10 +318,6 @@ def run_delete(env: DeleteEnvironment, *, confirm: bool, batch_size: int = DELET
     def tally(entry: CopiedObject) -> ShapeReport:
         return report.shapes[key_shape(entry.legacy_key, root_folder)]
 
-    # A store that drops leading slashes (Garage) reaches the object stored
-    # as `team/id` through `/team/id`. Every keep records the name such a
-    # store holds, so a slashed key is judged against all of them once the
-    # whole ledger has been classified.
     kept_names: set[str] = set()
 
     def keep(entry: CopiedObject, reason: str) -> None:
@@ -353,8 +336,6 @@ def run_delete(env: DeleteEnvironment, *, confirm: bool, batch_size: int = DELET
         else:
             candidates.append(entry)
 
-    # Each key is also looked up by its name without leading slashes, so a
-    # slashed key whose bare name a `File Blob` names is kept below.
     referenced: set[str] = set()
     unreferenced: list[CopiedObject] = []
     for batch in _chunks(candidates, batch_size):
@@ -486,9 +467,6 @@ def _chunks(items: list, size: int) -> Iterator[list]:
         yield items[start : start + size]
 
 
-# --- real site ports ------------------------------------------------------------
-
-
 class SiteBucket:
     """`Bucket` over the framework S3 driver, opened on first use so building
     the environment on a site whose storage is not S3 still reaches the
@@ -523,8 +501,6 @@ class SiteBlobReferences:
     def referenced(self, keys: tuple[str, ...]) -> set[str]:
         if not keys:
             return set()
-        # A private blob's `key` occupies bucket key `private/<key>`, so a
-        # legacy key under `private/` is also looked up by its remainder.
         lookup: dict[str, set[str]] = {}
         for key in keys:
             lookup.setdefault(key, set()).add(key)

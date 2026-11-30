@@ -52,8 +52,6 @@ class StubbedDatabase(unittest.TestCase):
 
         def restore():
             if previous is missing:
-                # Leaving `frappe.local.db = None` behind would break every
-                # later module in the same process: `frappe.db` proxies to it.
                 del frappe.local.db
             else:
                 frappe.local.db = previous
@@ -106,13 +104,9 @@ class TestSiteFiles(StubbedDatabase):
     def test_linking_writes_the_blob_column_and_nothing_else(self):
         self.files.link_blob("file-1", "blob-1")
 
-        # No doc events, no `modified` bump: the source row is preserved for
-        # Cleanup, which ships a release later (§14.10).
         self.db.set_value.assert_called_once_with("File", "file-1", "blob", "blob-1", update_modified=False)
 
     def test_a_narrowing_filter_reaches_both_queries(self):
-        # A site-backed test uses this to stay off rows it did not create,
-        # the way `frappe.storage.backfill.run` takes its own `filters`.
         files = SiteFiles(S3_URL_PREFIX, [["name", "like", "abc%"]])
         for call in (
             lambda: files.s3_rows_without_blob("", 10),
@@ -123,7 +117,6 @@ class TestSiteFiles(StubbedDatabase):
             self.assertIn(["name", "like", "abc%"], get_all.call_args.kwargs["filters"])
 
     def test_the_fetch_url_prefix_carries_no_like_wildcard(self):
-        # `s3_rows_without_blob` appends "%" to this prefix unescaped.
         self.assertNotIn("%", S3_URL_PREFIX)
         self.assertNotIn("_", S3_URL_PREFIX)
 
@@ -135,8 +128,6 @@ class TestSiteFiles(StubbedDatabase):
         self.assertEqual(row.file_url, "")
 
     def test_a_batch_commits_only_outside_a_test_run(self):
-        # Every resume claim rests on this call. Under the framework test
-        # runner it must stay silent, or the class rollback loses its grip.
         previous = frappe.flags.in_test
         self.addCleanup(setattr, frappe.flags, "in_test", previous)
         for in_test, expected in ((False, 1), (True, 0)):
@@ -153,7 +144,6 @@ class TestSiteStorage(StubbedDatabase):
         self.storage = SiteStorage()
 
     def test_the_driver_name_and_config_are_the_site_config_keys(self):
-        # The gate reads both; a wrong key name would refuse every S3 site.
         with patch.object(
             frappe, "conf", frappe._dict(storage_driver="s3", storage_driver_config={"bucket": "b"})
         ):
@@ -169,8 +159,6 @@ class TestSiteStorage(StubbedDatabase):
         with patch("frappe.storage.blob.revive_blob", return_value=True) as revive:
             claimed = self.storage.claim_blob("abc")
 
-        # The key comes back too: a Ready row is not proof that its object
-        # is still in the bucket, and only the caller can head it.
         self.assertEqual((claimed.name, claimed.key), ("blob-1", "5e1f0c3a9b7d/b7x2k9q4mz/x.txt"))
         self.db.get_value.assert_called_once_with(
             "File Blob",
@@ -185,9 +173,6 @@ class TestSiteStorage(StubbedDatabase):
         with patch("frappe.storage.blob.revive_blob", return_value=False):
             self.assertIsNone(self.storage.claim_blob("abc"))
 
-    # Above the signed `int(11)` ceiling the column used to carry, and above
-    # the 5 GB single-part copy limit. This port is the only thing that
-    # writes `File Blob.file_size`, so a narrowing cast belongs here.
     LARGE_SIZE = 6 * 1024**3
 
     def test_the_inserted_blob_is_a_ready_private_s3_row(self):
@@ -242,7 +227,6 @@ class TestBotoBucketCopiesSlashNamedKeys(unittest.TestCase):
     def test_a_store_that_keeps_the_slash_copies_the_slash_named_object(self):
         for name, copy in self.copies():
             with self.subTest(name):
-                # `team/id` is a different object: the key Build asked for wins.
                 client = StoreClient({"/team/id": b"report", "team/id": b"other"}, trims_path_keys=False)
                 copy(bucket_over(client), "/team/id", "private/b1/report.pdf")
                 self.assertEqual(client.objects["private/b1/report.pdf"], b"report")
@@ -250,7 +234,6 @@ class TestBotoBucketCopiesSlashNamedKeys(unittest.TestCase):
     def test_a_store_that_dropped_the_slash_still_copies_the_object(self):
         for name, copy in self.copies():
             with self.subTest(name):
-                # What the store holds after `/team/id` was written to it.
                 client = StoreClient({"team/id": b"report"}, trims_path_keys=True)
                 copy(bucket_over(client), "/team/id", "private/b1/report.pdf")
                 self.assertEqual(client.objects["private/b1/report.pdf"], b"report")
@@ -258,7 +241,6 @@ class TestBotoBucketCopiesSlashNamedKeys(unittest.TestCase):
     def test_a_missing_slash_named_object_is_never_replaced_by_its_namesake(self):
         for name, copy in self.copies():
             with self.subTest(name):
-                # On AWS `/team/id` is gone, and `team/id` is someone else's file.
                 client = StoreClient({"team/id": b"other"}, trims_path_keys=False)
                 with self.assertRaises(StubClientError):
                     copy(bucket_over(client), "/team/id", "private/b1/report.pdf")
@@ -275,7 +257,6 @@ class TestBotoBucketCopiesSlashNamedKeys(unittest.TestCase):
     def test_a_refusal_is_not_retried_under_another_name(self):
         for name, copy in self.copies():
             with self.subTest(name):
-                # `team/id` exists, so a wrong retry without the slash would succeed.
                 client = RefusingStoreClient({"team/id": b"report"}, trims_path_keys=True)
                 with self.assertRaises(StubClientError):
                     copy(bucket_over(client), "/team/id", "private/b1/report.pdf")
@@ -291,8 +272,6 @@ class TestBotoBucket(unittest.TestCase):
         )
 
     def test_it_reads_the_legacy_key_verbatim(self):
-        # `?path=/team/id` keeps its leading slash on the wire, so the copy has
-        # to ask for the same key the live read asks for.
         self.client.get_object.return_value = {"Body": "stream"}
         self.assertEqual(self.bucket.open("/team/id"), "stream")
         self.client.get_object.assert_called_once_with(Bucket="drive-bucket", Key="/team/id")
@@ -316,7 +295,6 @@ class TestBotoBucket(unittest.TestCase):
         self.assertEqual(self.bucket.size("k"), 42)
 
     def test_it_never_writes_or_deletes_through_the_client(self):
-        # The whole copy path, then a check that only reads and copies ran.
         self.client.get_object.return_value = {"Body": "stream"}
         self.client.head_object.return_value = {"ContentLength": 3}
         self.bucket.open("src")
@@ -339,7 +317,6 @@ class TestBotoBucket(unittest.TestCase):
         self.assertEqual(self.bucket.sizes_under("private/p/b/"), {"private/p/b/a.txt": 7})
         self.client.list_objects_v2.assert_called_once_with(Bucket="drive-bucket", Prefix="private/p/b/")
 
-        # S3 leaves `Contents` out of an empty listing.
         self.client.list_objects_v2.return_value = {"KeyCount": 0}
         self.assertEqual(self.bucket.sizes_under("private/p/c/"), {})
 
@@ -396,8 +373,6 @@ class TestTheSiteWiring(StubbedDatabase):
     """
 
     def _singles(self, values):
-        # `Drive Disk Settings` no longer declares these fields, so the read
-        # is a plain `tabSingles` query, one field at a time.
         def sql(query, params, **_kwargs):
             self.assertIn("`tabSingles`", query)
             self.assertEqual(params["doctype"], "Drive Disk Settings")
@@ -442,8 +417,6 @@ class TestTheSiteWiring(StubbedDatabase):
         client.assert_not_called()
 
     def test_a_wider_copy_gets_a_client_with_a_pool_to_match(self):
-        # More threads than connections would drop a connection after every
-        # request. The second client reaches the same bucket the same way.
         from botocore.config import Config
 
         driver_client = MagicMock()
@@ -483,8 +456,6 @@ class TestTheSiteWiring(StubbedDatabase):
         self.assertEqual(config.signature_version, "s3v4")
 
     def test_the_environment_defers_building_the_driver(self):
-        # Constructing the driver makes a boto3 client, and the gate has to
-        # be able to refuse a misconfigured site before that happens.
         settings = frappe._dict(enabled=1, bucket="b", endpoint_url="")
         with (
             patch.object(frappe, "get_single", return_value=settings),
@@ -527,9 +498,6 @@ class TestTreeRow(unittest.TestCase):
         made = TreeRow.of(row)
 
         self.assertEqual((made.name, made.file_name, made.folder), ("f1", "a.txt", "F"))
-        # A NULL column keeps the dataclass default instead of becoming None,
-        # which is what makes `status` read as Active on an old row that has
-        # none. A column outside §14.4's map is not carried over at all.
         self.assertEqual(made.status, ACTIVE)
         self.assertFalse(hasattr(made, "unmapped"))
 
@@ -593,8 +561,6 @@ class TestSiteTree(StubbedDatabase):
             values,
             {"folder": "", "name": "", "limit": 100, "parent0": "a", "parent1": "b", "parent2": "c"},
         )
-        # A tuple bound to one placeholder is what frappe's SQLite backend
-        # string-formats into `IN '('a', 'b')'`, which will not parse.
         for key, value in values.items():
             with self.subTest(key=key):
                 self.assertNotIsInstance(value, tuple)
@@ -640,14 +606,10 @@ class TestSiteTree(StubbedDatabase):
         query, values = self.sql_call()
         self.assertIn("(`entity`, `user`, `name`) > (%(entity)s, %(user)s, %(name)s)", query)
         self.assertIn("ORDER BY `entity`, `user`, `name` LIMIT %(limit)s", query)
-        # Production passes no prefix, so the read stays exactly what it was.
         self.assertNotIn("LIKE", query)
         self.assertEqual(values, {"entity": "e1", "user": "u1", "name": "n1", "limit": 500})
 
     def test_a_prefix_narrows_the_permission_page_on_entity(self):
-        # `entity` links `File.name`, so this is the same prefix the `File`
-        # reads use. Without it a site-backed run pages every permission row
-        # on the site and writes grants outside its own cleanup net.
         self.db.sql.return_value = []
         SiteTree("bld").permissions(("", "", ""), 10)
 
@@ -720,7 +682,6 @@ class TestSiteTree(StubbedDatabase):
         with patch.object(frappe, "get_all", return_value=[]) as get_all:
             SiteTree("bld").docshares("after-me", 25)
 
-        # No prefix clause: a `DocShare` names a `Sheet`, not a `File`.
         self.assertEqual(
             get_all.call_args.kwargs["filters"],
             [["share_doctype", "=", "Sheet"], ["name", ">", "after-me"]],
@@ -747,12 +708,9 @@ class TestSiteTree(StubbedDatabase):
         with patch.object(frappe, "get_all", return_value=[stored]):
             (row,) = SiteTree().docshares("", 10)
 
-        # §14.11 puts the journaled row back as it was: NULL, not ""
         self.assertIsNone(row.preimage()["user"])
 
 
-# One root pair, in the shape `root_pairs` hands it over: only the columns
-# that row decides. Everything else is `_values`' job to default.
 PAIR_NODE = {"name": "n1", "title": "Report", "kind": "root", "owner": "a@b.co"}
 PAIR_METADATA = {"name": "n1", "node": "n1", "kind": "Personal", "user": "a@b.co", "state": ACTIVE}
 PAIR_GRANT = {"name": "g1", "node": "n1", "principal": "a@b.co", "role": MANAGE}
@@ -772,8 +730,6 @@ class TestSiteDrive(StubbedDatabase):
             for call in self.db.bulk_insert.call_args_list
         ]
 
-    # -- the pair, and its savepoint
-
     def test_a_root_pair_goes_in_node_then_metadata_then_anchors(self):
         self.drive.write_root_pair(PAIR_NODE, PAIR_METADATA, [PAIR_GRANT])
 
@@ -782,16 +738,11 @@ class TestSiteDrive(StubbedDatabase):
     def test_a_clean_pair_releases_its_savepoint(self):
         self.drive.write_root_pair(PAIR_NODE, PAIR_METADATA, [PAIR_GRANT])
 
-        # Released, not rolled back: the batch's own transaction is not this
-        # method's to undo.
         self.db.savepoint.assert_called_once_with("drive_build_root_pair")
         self.db.release_savepoint.assert_called_once_with("drive_build_root_pair")
         self.db.rollback.assert_not_called()
 
     def test_a_failed_metadata_insert_rolls_the_whole_pair_back(self):
-        # §3.2: "Publish no partial pair." The node half is already in when
-        # the metadata insert dies, so the rollback is the only thing between
-        # a killed run and a root node no metadata describes.
         def fail_on_metadata(doctype, **kwargs):
             if doctype == "Drive Root":
                 raise ValueError("duplicate primary key")
@@ -830,8 +781,6 @@ class TestSiteDrive(StubbedDatabase):
         self.assertEqual(row[ROOT_COLUMNS.index("user")], "a@b.co")
         self.assertIsNone(row[ROOT_COLUMNS.index("used_bytes")])
 
-    # -- the bulk inserts
-
     def test_the_node_insert_names_every_column_and_orders_the_row(self):
         self.drive.insert_nodes([dict(PAIR_NODE)])
 
@@ -842,8 +791,6 @@ class TestSiteDrive(StubbedDatabase):
         self.assertEqual(len(row), len(NODE_COLUMNS))
         self.assertEqual(row[NODE_COLUMNS.index("title")], "Report")
         self.assertEqual(row[NODE_COLUMNS.index("owner")], "a@b.co")
-        # A column the caller does not name goes in as NULL, not as its
-        # neighbour's value shifted one place along.
         self.assertIsNone(row[NODE_COLUMNS.index("parent_node")])
 
     def test_the_grant_insert_names_every_column_and_orders_the_row(self):
@@ -864,13 +811,7 @@ class TestSiteDrive(StubbedDatabase):
 
         self.db.bulk_insert.assert_not_called()
 
-    # -- the reads a rerun depends on
-
     def test_a_row_named_this_id_is_found_even_when_its_node_points_away(self):
-        # `autoname: field:node` (§3.2) makes `name` the id Build is about to
-        # write. A row named it whose `node` column points elsewhere is
-        # invisible to the `node` read, and the insert then dies on a
-        # duplicate primary key on this run and on every rerun after it.
         squatter = frappe._dict(name="n1", node="elsewhere", user=None, kind="Shared", state=ACTIVE)
         self.db.get_value.side_effect = [None, squatter]
 
@@ -884,9 +825,6 @@ class TestSiteDrive(StubbedDatabase):
         self.assertEqual(self.db.get_value.call_count, 2)
 
     def test_the_active_personal_roots_are_read_by_user_kind_and_state(self):
-        # The same filter `_core/roots.py active_root_for` uses. A `User`
-        # insert already provisions a Personal root at a fresh node id, so
-        # Build has to be able to see one before it writes a second.
         self.db.get_values.return_value = ["other-node", "second-node"]
 
         self.assertEqual(
@@ -938,8 +876,6 @@ class TestSiteDrive(StubbedDatabase):
         )
 
     def test_the_link_grant_probe_is_a_prefix_match_above_none(self):
-        # Link minting resumes on this. A probe that also matched a stored
-        # deny would hand out a second token for a row that already has one.
         self.db.exists.return_value = "g1"
 
         self.assertTrue(self.drive.has_link_grant("n1"))
@@ -992,7 +928,6 @@ class TestFakeDriveKeys(unittest.TestCase):
             self.drive.write_root_pair(None, dict(PAIR_METADATA), [])
 
     def test_a_second_row_claiming_one_node_raises(self):
-        # `unique: 1` on `node`. A different name is not a different row.
         with self.assertRaises(ValueError):
             self.drive.write_root_pair(None, {**PAIR_METADATA, "name": "other"}, [])
 
@@ -1068,9 +1003,6 @@ class TestSiteContentTarget(StubbedDatabase):
 
         found = self.target.root_metadata("root-1")
 
-        # §3.2 names a `Drive Root` after its node. A row named this id whose
-        # `node` column points elsewhere is invisible to the filter read, and
-        # Build would then insert a duplicate primary key on every run.
         first = self.db.get_value.call_args_list[0]
         self.assertEqual(first.args[1], "root-1")
         self.assertEqual(found["name"], "root-1")
@@ -1090,9 +1022,6 @@ class TestSiteContentTarget(StubbedDatabase):
         self.target.active_roots("owner@example.com")
         self.target.personal_roots("owner@example.com")
 
-        # Postgres cannot lock a root row that does not exist yet, so the
-        # User row is the identity both creators lock, and the reads behind
-        # it must be current or Build mints a second Active Personal Root.
         self.db.get_value.assert_called_once_with("User", "owner@example.com", "name", for_update=True)
         for call in self.db.get_values.call_args_list:
             self.assertTrue(call.kwargs["for_update"])
@@ -1113,9 +1042,6 @@ class TestSiteContentTarget(StubbedDatabase):
         with self.assertRaises(frappe.QueryDeadlockError):
             self.target._unit("drive_build_unit", fail)
 
-        # InnoDB already rolled the victim back, savepoints included. The
-        # narrow rollback raises over the original error, and the shared
-        # helper answers that with a full rollback.
         self.assertIn(((),), [(call.args,) for call in self.db.rollback.call_args_list])
 
 
@@ -1124,8 +1050,6 @@ class TestSiteContentSource(StubbedDatabase):
         self.db.sql.return_value = []
         SiteContentSource().residual_writer_versions(20)
 
-        # These ids are the sample §14.9 prints. An unordered `LIMIT 20`
-        # names different rows on every run.
         query, params = self.db.sql.call_args.args
         self.assertIn("ORDER BY `name`", query)
         self.assertEqual(params["limit"], 20)
@@ -1156,8 +1080,6 @@ class TestSiteContentHistory(StubbedDatabase):
         )
 
     def test_the_first_writer_page_starts_below_every_stored_stamp(self):
-        # An empty cursor must not compare as a string above a real datetime,
-        # or the first page would skip the whole document.
         self.source.writer_versions("doc-1", ("", ""), 10)
 
         self.assertEqual(self.db.sql.call_args.args[1]["creation"], "1000-01-01")
@@ -1170,7 +1092,6 @@ class TestSiteContentHistory(StubbedDatabase):
         self.assertIn("(`seq`, `name`) > (%(seq)s, %(name)s)", query)
         self.assertIn("ORDER BY `seq`, `name` LIMIT %(limit)s", query)
         self.assertEqual(values, {"sheet": "sheet-1", "seq": 7, "name": "s-2", "limit": 100})
-        # `sheets_data` is the 75 MB column, so it is read one page at a time.
         self.assertIn("`sheets_data`", query)
 
 
@@ -1185,8 +1106,6 @@ class TestGrantPairs(StubbedDatabase):
         pairs = (("node-a", "u1@example.com"), ("node-b", "u2@example.com"))
         rows = [
             frappe._dict(node="node-a", principal="u1@example.com", role=8),
-            # The cross product also matches this stored grant. It was not
-            # asked for, so merging it would move a role nobody shared.
             frappe._dict(node="node-b", principal="u1@example.com", role=1),
         ]
         calls = []
@@ -1216,7 +1135,6 @@ class TestGrantPairs(StubbedDatabase):
 
         self.assertEqual(len(calls), 3)
         self.assertEqual([len(call["filters"][0][2]) for call in calls], [100, 100, 50])
-        # Each page names only its own nodes' principals.
         self.assertEqual([len(call["filters"][1][2]) for call in calls], [100, 100, 50])
 
     def test_an_empty_batch_reads_nothing(self):
@@ -1270,8 +1188,6 @@ class TestVersionsToThin(StubbedDatabase):
         self.target = SiteContentTarget()
 
     def test_the_census_reads_pages_of_nodes_not_one_query_per_node(self):
-        # After Build every migrated document carries auto versions, so a
-        # per-node query is one round trip per document on the site.
         nodes = [f"node-{index}" for index in range(3)]
         rows = [
             frappe._dict(name=f"v-{node}", node=node, seq=1, creation="2020-01-01", size=10) for node in nodes
@@ -1291,12 +1207,9 @@ class TestVersionsToThin(StubbedDatabase):
             total = self.target.versions_to_thin("2024-04-01 00:00:00")
 
         self.assertEqual(total, 6)
-        # One node page and one row page. A short page ends the walk, so the
-        # three nodes cost two round trips instead of four.
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[1]["filters"][2], ["node", "in", nodes])
         self.assertEqual(picked.call_count, 3)
-        # Each node is projected against only its own rows.
         self.assertEqual([call.args[0] for call in picked.call_args_list], [[row] for row in rows])
 
 

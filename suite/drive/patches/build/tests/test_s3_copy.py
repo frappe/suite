@@ -38,11 +38,9 @@ SHA = hashlib.sha256(BYTES).hexdigest()
 OTHER = b"a different object"
 OTHER_SHA = hashlib.sha256(OTHER).hexdigest()
 
-# The blob name Build derives from SHA, and the folders SHA and OTHER_SHA go in.
 NAME = "731afb6f66"
 FOLDER = f"{KEY_PREFIX}{NAME}/"
 OTHER_FOLDER = f"{KEY_PREFIX}4732b13c57/"
-# A blob some other writer named, the way `put_blob` does: at random.
 THEIRS = f"{KEY_PREFIX}k3x9q2m7pa/a.txt"
 
 
@@ -93,8 +91,6 @@ class TestOneObject(S3CopyCase):
         self.assertEqual(self.bucket.opened, ["team/f1"])
 
     def test_the_legacy_object_is_left_where_it_was(self):
-        # Only the manual legacy-object delete removes it, after Cleanup; a
-        # backup restore has to find every legacy object where it was.
         self.assertEqual(self.bucket.objects["team/f1"], BYTES)
         self.assertEqual(self.files.rows["f1"]["file_url"], get_s3_url("team/f1"))
 
@@ -118,7 +114,6 @@ class TestDeduplication(S3CopyCase):
         self.assertEqual(len(storage.blobs), 1)
         self.assertEqual(files.blob_of("f1"), files.blob_of("f2"))
         self.assertEqual(len(bucket.copies), 1)
-        # Both objects are still read: the checksum is what proves they match.
         self.assertEqual(sorted(bucket.opened), ["personal/f2", "team/f1"])
         self.assertEqual(prep.s3_objects_copied, 1)
         self.assertEqual(prep.s3_objects_reused, 1)
@@ -149,8 +144,6 @@ class TestResume(S3CopyCase):
         self.assertEqual(prep.s3_objects_copied, 0)
 
     def test_a_blob_still_uploading_is_not_claimed(self):
-        # A Pending row is an upload in flight; its object may not be there.
-        # `File Blob` allows duplicate content, so Build stores its own blob.
         files = FakeFiles.with_s3_files(("f1", "team/f1", "a.txt"))
         bucket = FakeBucket().put("team/f1", BYTES)
         storage = FakeStorage().add_blob("blob-pending", key=THEIRS, checksum=SHA, status="Pending")
@@ -165,7 +158,6 @@ class TestResume(S3CopyCase):
         self.assertEqual(prep.missing_bytes, [])
 
     def test_a_complete_object_at_the_destination_is_not_copied_again(self):
-        # What an interrupted run leaves: the object copied, no blob row.
         destination = f"private/{FOLDER}a.txt"
         files = FakeFiles.with_s3_files(("f1", "team/f1", "a.txt"))
         bucket = FakeBucket().put("team/f1", BYTES).put(destination, BYTES)
@@ -187,9 +179,6 @@ class TestResume(S3CopyCase):
         self.assertEqual(bucket.objects[destination], BYTES)
 
     def test_an_oversized_object_at_the_destination_is_copied_again(self):
-        # The skip has to be an exact size match, the way the post-copy
-        # verification below it is. A `>=` would accept a longer object and
-        # link a blob whose checksum its bytes do not have.
         destination = f"private/{FOLDER}a.txt"
         files = FakeFiles.with_s3_files(("f1", "team/f1", "a.txt"))
         bucket = FakeBucket().put("team/f1", BYTES).put(destination, BYTES + b"trailing")
@@ -200,9 +189,6 @@ class TestResume(S3CopyCase):
         self.assertEqual(bucket.objects[destination], BYTES)
 
     def test_a_rerun_through_another_row_keeps_the_object_already_copied(self):
-        # The first run copies for f2 and dies before its blob row commits.
-        # The rerun meets the same content through f1 first, under another
-        # filename, and must neither copy again nor leave a second object.
         class DiesAfterTheCopy(FakeStorage):
             def insert_blob(self, **blob):
                 raise InterruptedRun("killed after the copy")
@@ -223,8 +209,6 @@ class TestResume(S3CopyCase):
         self.assertEqual(bucket.sizes_under(f"private/{FOLDER}"), {f"private/{FOLDER}a.txt": len(BYTES)})
         self.assertEqual(storage.blobs[NAME]["key"], f"{FOLDER}a.txt")
         self.assertEqual((files.blob_of("f1"), files.blob_of("f2")), (NAME, NAME))
-        # The delete command HEADs the ledger's destination, so it names the
-        # object the folder actually holds, not one under f1's filename.
         destinations = {entry.legacy_key: entry.destination for entry in env.ledger().entries()}
         self.assertEqual(destinations["team/f1"], f"private/{FOLDER}a.txt")
 
@@ -302,7 +286,6 @@ class TestBatching(S3CopyCase):
 
         _, prep = self.run_copy(files=files, bucket=bucket, batch_size=2)
 
-        # 2 + 2 + 1: the short last page ends the loop without a sixth query.
         self.assertEqual(files.commits, 3)
         self.assertEqual(prep.s3_objects_copied, 5)
         self.assertTrue(all(files.blob_of(name) for name, _, _ in specs))
@@ -321,8 +304,6 @@ class TestBatching(S3CopyCase):
 
 class TestTermination(S3CopyCase):
     def test_rows_that_can_never_be_linked_do_not_stall_the_cursor(self):
-        # Every one of these stays blobless, so a cursor that did not advance
-        # would hand back the same page forever.
         specs = [(f"f{i}", f"gone/f{i}", "a.txt") for i in range(3)]
         files = FakeFiles.with_s3_files(*specs)
 
@@ -369,11 +350,9 @@ class TestStreamingAcrossChunks(S3CopyCase):
         self.assertEqual(blob["file_size"], len(content))
         self.assertEqual(blob["checksum"], hashlib.sha256(content).hexdigest())
         self.assertEqual(blob["mime_type"], "image/svg+xml")
-        # Sniffing the tail instead would answer something else entirely.
         self.assertNotEqual(blob["mime_type"], sniff_mime(io.BytesIO(content[-64:])))
 
     def test_the_body_is_never_rewound(self):
-        # `FakeBucket.open` hands back a single-use stream, like botocore's.
         files = FakeFiles.with_s3_files(("f1", "team/f1", "a.txt"))
         bucket = FakeBucket().put("team/f1", BYTES)
 
@@ -412,8 +391,6 @@ class TestReuseVerifiesTheObject(S3CopyCase):
         self.assertEqual(prep.s3_objects_reused, 1)
 
     def test_the_object_is_healed_at_the_blobs_own_key_not_ours(self):
-        # The existing row has its own name and filename, so its key is not
-        # the one this row would produce.
         files = FakeFiles.with_s3_files(("f1", "team/f1", "a.txt"))
         bucket = FakeBucket().put("team/f1", BYTES)
         theirs = f"{KEY_PREFIX}k3x9q2m7pa/a.pdf"
@@ -518,8 +495,6 @@ class TestTheReadIsBounded(S3CopyCase):
         return bucket
 
     def test_every_read_asks_for_a_bounded_number_of_bytes(self):
-        # botocore hands back the whole remainder for a negative or absent
-        # size, so an unbounded read is a whole object in RAM.
         (body,) = self.read_one().bodies
         self.assertTrue(body.requested)
         for size in body.requested:
@@ -531,8 +506,6 @@ class TestTheReadIsBounded(S3CopyCase):
         self.assertEqual(set(body.requested), {READ_CHUNK})
 
     def test_the_body_is_closed_after_the_hash(self):
-        # One leaked connection per object exhausts botocore's pool part way
-        # through a large migration.
         (body,) = self.read_one().bodies
         self.assertTrue(body.closed)
 
@@ -553,7 +526,6 @@ class TestTheReadIsBounded(S3CopyCase):
         self.assertEqual(head, big[:SNIFF_BYTES])
 
     def test_the_sniff_window_is_the_frameworks_own(self):
-        # A smaller window answers a different MIME type from `put_blob`.
         self.assertEqual(SNIFF_BYTES, blob.SNIFF_BYTES)
 
 
@@ -566,7 +538,6 @@ class TestByteAccounting(S3CopyCase):
 
         self.assertEqual(prep.s3_objects_copied, 1)
         self.assertEqual(prep.s3_objects_reused, 1)
-        # §14.9 prints this. One object was moved, so one object's bytes were.
         self.assertEqual(prep.s3_bytes_copied, len(BYTES))
 
 
@@ -593,8 +564,6 @@ class TestBatchBoundaries(S3CopyCase):
 
         self.run_copy(files=files, bucket=bucket, batch_size=2)
 
-        # A commit taken before the loop would leave the last rows linked in
-        # memory only, while the durable record already claimed the copies.
         self.assertEqual(files.committed, files.rows)
         self.assertTrue(all(files.blob_of(f"f{i}") for i in range(5)))
 
@@ -718,8 +687,6 @@ class TestConcurrentCopy(S3CopyCase):
     """A page is read and placed by a pool; progress stays behind verification."""
 
     def test_the_reads_run_at_the_same_time(self):
-        # Each read waits for three others. Reading one object at a time
-        # would break the barrier instead of passing it.
         barrier = threading.Barrier(4, timeout=5)
 
         class Meeting(FakeBucket):
@@ -777,7 +744,6 @@ class TestConcurrentCopy(S3CopyCase):
 
         specs = [(f"f{i:02d}", f"team/f{i:02d}", f"{i}.txt") for i in range(12)]
         bucket = put_distinct(LoggedBucket(), specs)
-        # Two rows of one content in one page: one placement, two records.
         bucket.put("team/f03", bucket.objects["team/f02"])
         env = build_environment(
             self.path, files=LoggedFiles.with_s3_files(*specs), bucket=bucket, copy_workers=4
@@ -814,7 +780,6 @@ class TestResumeAfterAKillMidPage(S3CopyCase):
         files = FakeFiles.with_s3_files(*specs)
         bucket = put_distinct(FakeBucket(), specs)
         destinations = {name: destination_of(bucket, key, filename) for name, key, filename in specs}
-        # Page one (f00 to f03) commits; page two dies on its second copy.
         bucket.fail_copy_at = 6
 
         with self.assertRaises(InterruptedRun):
@@ -865,7 +830,6 @@ class TestRowsCleanupDeletes(S3CopyCase):
         self.assertNotIn("team/removed", {entry.legacy_key for entry in self.env.ledger().entries()})
 
     def test_removed_rows_are_counted_and_not_reported_missing(self):
-        # f5's object is already gone, the way legacy Drive left it.
         self.assertEqual(self.prep.s3_copy_run.removed_skipped, 2)
         self.assertEqual(self.prep.s3_rows_seen, 5)
         self.assertEqual(self.prep.missing_bytes, [])
@@ -874,7 +838,6 @@ class TestRowsCleanupDeletes(S3CopyCase):
         self.assertIsNotNone(self.files.blob_of("f2"))
 
     def test_a_removed_row_a_document_still_names_is_copied(self):
-        # Cleanup keeps a Home copy of a framework attachment, with its blob.
         self.assertIsNotNone(self.files.blob_of("f3"))
 
     def test_an_active_row_is_copied(self):
@@ -931,7 +894,6 @@ class TestTheWorkersSetting(unittest.TestCase):
         self.assertEqual(copy_workers(""), DEFAULT_COPY_WORKERS)
 
     def test_a_whole_number_or_its_spelling_is_taken(self):
-        # `bench set-config` stores a string unless it is told to parse.
         self.assertEqual(copy_workers(1), 1)
         self.assertEqual(copy_workers("16"), 16)
         self.assertEqual(copy_workers(MAX_COPY_WORKERS), MAX_COPY_WORKERS)

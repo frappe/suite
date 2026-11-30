@@ -31,12 +31,6 @@ from suite.drive._core.roles import EDIT, UPLOAD
 BINDING_TTL_SECONDS = 24 * 60 * 60
 BINDING_PREFIX = "drive:blob-upload"
 
-# `/api/suite/drive/uploads/` is a streaming request path, which is what lets a
-# chunk body arrive unparsed - and also clears the framework's own
-# `max_content_length`. Storage refuses a chunk that would pass the declared
-# size, but only after the bytes exist, so the bound that keeps one PUT from
-# pinning arbitrary memory has to be this one. It is the largest chunk a client
-# may send, not a limit on the file.
 MAX_CHUNK_BYTES = 16 * 1024 * 1024
 
 
@@ -68,15 +62,11 @@ def create_upload(
     parent_row = _node(parent)
     via_link = require(parent_row, UPLOAD, principals)
     _validate_parent(parent_row)
-    # Before the counter is read: a Guest with no bound link learns nothing
-    # about how full the root is.
     if principals.user == "Guest" and via_link is None:
         raise DriveForbidden(_("Guest uploads require a bound Drive link"))
     replaced_bytes = 0
     if replaces is not None:
         replaced_bytes = int(_require_replaceable(principals, replaces, parent_row.name).size or 0)
-    # Before the title and the quota: a file the site never accepts gets that
-    # answer, not a rename prompt or a full-storage refusal that stops a batch.
     _refuse_over_site_limit(size)
     _refuse_sibling_collision(parent_row.name, filename, exclude=replaces, for_update=False)
     root = root_for_node(parent_row)
@@ -133,7 +123,6 @@ def _readable_size(size: int, *, round_up: bool = False) -> str:
         value /= 1024
         unit += 1
     scale = 1 if unit == 0 or value >= 100 else 10
-    # The epsilon keeps float noise (1.2 * 10 is 12.000000000000002) from rounding up.
     value = math.ceil(value * scale - 1e-9) / scale if round_up else round(value * scale) / scale
     return f"{value:g} {units[unit]}"
 
@@ -196,23 +185,11 @@ def finish_upload(
     else:
         if parent_node != binding["parent_node"]:
             raise DriveForbidden(_("The finish destination does not match this upload"))
-        # The collision check runs under the parent-chain lock that
-        # `create_file` takes again below, and before storage claims the
-        # session. A finish that lost its title to a concurrent one is refused
-        # with the free title and keeps its session, so the client can retry.
         target = _lock_create_parent(parent_node)
         require(target, UPLOAD, principals)
         _validate_parent(target)
         _refuse_sibling_collision(target.name, title)
 
-    # Delete the binding only after storage successfully claims and finalizes
-    # the session. In particular, a session still waiting for its bytes
-    # remains retryable.
-    #
-    # The blob below is the one this bound session just stored, so neither
-    # write is a client naming bytes it learned: §8.4's binding is already the
-    # proof. `nodes.create`'s `_client_named_blob` proof is for the §11.2 door
-    # that has no session to show.
     if int(binding.get("declared_size") or 0) == 0:
         blob = _store_empty_file(upload_id, filename=title or binding["filename"], checksum=checksum)
     else:
@@ -229,7 +206,6 @@ def finish_upload(
             content_modified=normalized_content_time,
             _via_link=binding.get("via_link"),
             _bound_parent=binding["parent_node"],
-            # §8.5: a browser replace keeps no version of the old head.
             _keep_old_head=False,
         )
         return replaces
@@ -252,11 +228,8 @@ def _finish_stored_upload(upload_id: str, checksum: str | None):
     try:
         return finish_upload_to_blob(upload_id, checksum=checksum)
     except Exception as error:
-        # Storage drops a session it claimed even when the finish fails, so
-        # the binding goes too and a retry opens a new session.
         if read_session_meta(get_session_paths(upload_id)[0]) is None:
             frappe.cache().delete_value(_binding_key(upload_id))
-        # Not every Frappe version turns the PDF scan's parse error into a refusal.
         if isinstance(error, PyPdfError):
             frappe.throw(_("This PDF is damaged and can't be uploaded."), frappe.ValidationError)
         raise
@@ -279,7 +252,6 @@ def _store_empty_file(upload_id: str, *, filename: str, checksum: str | None):
     meta, meta_path, part_path = load_session(upload_id)
     delete_session(meta_path, part_path)
     if meta.get("mode") == "direct":
-        # A direct client may have sent its empty object to the bucket already.
         from frappe.storage.driver import get_driver
 
         try:
@@ -368,8 +340,6 @@ def _reauthorize_original_destination(principals: Principals, binding: dict) -> 
     _validate_parent(parent)
     via_link = binding.get("via_link")
     if via_link:
-        # Preserve own-principal deny semantics while proving the exact bound
-        # link remains current and unlocked. Another capability cannot take it over.
         require_link(parent, UPLOAD, principals, via_link)
         return
 

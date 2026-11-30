@@ -48,7 +48,6 @@ BACKUP = "rehearsal: no backup, throwaway site"
 
 LINK_PREFIX = "$LINK:"
 
-# The legacy columns Build reads once per document, by the keyset it pages in.
 INDEXED_READS = {
     "Writer Version": ("doc", "creation", "name"),
     "File": ("content_doctype", "content_docname"),
@@ -80,20 +79,14 @@ class TestBuildThenCleanup(IntegrationTestCase):
         try:
             cls.remove_seeded_drive()
             cls.seed()
-            # A rehearsal site may have run this once already: both patches
-            # would otherwise read "completed" from their state files and skip.
             for path in (build.BuildState.for_site().path, CleanupState.for_site().path):
                 path.unlink(missing_ok=True)
             frappe.conf["storage_v2"] = 1
-            # The seed holds one row Build refuses (`cls.stray`); the operator
-            # accepts it, and Cleanup must honour the same decision (§14.9).
             frappe.conf[ACCEPT_SKIPS_CONFIG_KEY] = 1
             reset_file_controller()
             build.execute()
             skipped = build.BuildState.for_site().path.parent / SKIPPED_FILENAME
             cls.skipped = json.loads(skipped.read_text(encoding="utf-8"))
-            # Cleanup drops the legacy tables, so Build's indexes are read now.
-            # A resumed Build indexes again, and must find its first index.
             SiteContentSource().index_document_reads()
             cls.indexes_after_build = {doctype: index_columns(doctype) for doctype in INDEXED_READS}
             cls.history_read_key = frappe.db.sql(
@@ -105,8 +98,6 @@ class TestBuildThenCleanup(IntegrationTestCase):
             frappe.conf[BACKUP_CONFIG_KEY] = BACKUP
             cleanup.execute()
         except BaseException:
-            # DDL has committed; a failed setup must still take the legacy
-            # schema back or the next run finds half of it in place.
             cls.tearDownClass()
             raise
         frappe.clear_cache()
@@ -158,7 +149,6 @@ class TestBuildThenCleanup(IntegrationTestCase):
             ("Slide", "parent"),
             ("Presentation", "name"),
             ("Drive Settings", "name"),
-            # Cleanup's `Home` copy of the avatar (§14.4).
             ("File", "attached_to_name"),
             ("User", "name"),
         ):
@@ -175,8 +165,6 @@ class TestBuildThenCleanup(IntegrationTestCase):
                 frappe.conf[key] = value
         reset_file_controller()
         super().tearDownClass()
-
-    # the pre-migration site
 
     @classmethod
     def seed(cls):
@@ -208,8 +196,6 @@ class TestBuildThenCleanup(IntegrationTestCase):
         cls.file_row(
             cls.file, folder=cls.folder, file_name="report.txt", owner=cls.owner, **cls.local_bytes(cls.bytes)
         )
-        # A row filed under a file, not a folder. Drive Node cannot hold
-        # that shape, so Build skips it and refuses unless it is accepted.
         cls.file_row(cls.stray, folder=cls.file, file_name="stray.txt", owner=cls.owner)
         cls.file_row(
             cls.trashed,
@@ -220,8 +206,6 @@ class TestBuildThenCleanup(IntegrationTestCase):
             **cls.local_bytes(b"superseded"),
         )
 
-        # A framework attachment legacy Drive filed under a Drive folder: a
-        # user's avatar, uploaded while the legacy hooks were live (B73).
         avatar = cls.local_bytes(b"not really a png")
         cls.avatar_url = avatar["file_url"]
         cls.file_row(
@@ -255,9 +239,6 @@ class TestBuildThenCleanup(IntegrationTestCase):
             manual=0,
         )
 
-        # A deck with one picture. Legacy Slides stored the picture as a `File`
-        # attached to the Presentation, under Frappe's `Home`, and named it in
-        # the slide body by its `/private/files/` url (B81).
         legacy_schema.insert_row(
             "Presentation", cls.deck, owner=cls.owner, title="Keynote", is_template=0, is_composite=0
         )
@@ -292,9 +273,6 @@ class TestBuildThenCleanup(IntegrationTestCase):
             ),
         )
 
-        # A named editor, everyone on the site as readers, and "anyone with
-        # the link" above READ, which Build turns into a `$PUBLIC` read plus
-        # one minted link token.
         legacy_schema.insert_row(
             "Drive Permission", cls.prefix + "p1", entity=cls.folder, user=cls.editor, write=1
         )
@@ -362,8 +340,6 @@ class TestBuildThenCleanup(IntegrationTestCase):
         frappe.set_user(user)
         self.addCleanup(frappe.set_user, "Administrator")
 
-    # what survived
-
     def test_the_tree_keeps_its_ids_shape_and_bytes(self):
         shared = self.node("Drive")
         self.assertEqual((shared.kind, shared.state, shared.parent_node), ("root", "Active", None))
@@ -379,8 +355,6 @@ class TestBuildThenCleanup(IntegrationTestCase):
         self.assertEqual(trashed.state, "Trashed")
         self.assertTrue(file.blob)
 
-        # §14.4: the type comes from the stored bytes, as for an upload, not
-        # from the legacy row's `text/plain`.
         self.as_user(self.owner)
         stream, mime = drive.read_file(self.file)
         stored = frappe.db.get_value("File Blob", file.blob, "mime_type")
@@ -430,19 +404,11 @@ class TestBuildThenCleanup(IntegrationTestCase):
             (picture.parent_node, picture.kind, picture.state), (self.deck_file, "file", "Active")
         )
         self.assertTrue(picture.blob)
-        # The sweep over-reports by design (every string in the body), so this
-        # checks the id is kept, not that it is the only one named. Drive reads
-        # it through the registered spec, as the unused-media sweep does.
         self.assertIn(element["src"], content.spec_for("Presentation").used_nodes(self.deck))
 
-        # What `GET /nodes/<deck>/media` answers the owner's browser.
         (listed,) = content.list_media(principals_for(self.owner), self.deck_file)
         self.assertEqual(listed["node"], element["src"])
         self.assertTrue(listed["url"].startswith(f"/private/files/{picture.blob}/"), listed["url"])
-        # The picture's legacy `File` row sat under frappe's `Home`, attached to
-        # the Presentation. Its node now holds the picture and nothing names
-        # the row, so Cleanup deletes it (§14.10); the picture still renders
-        # through the node above.
         self.assertIsNone(frappe.db.exists("File", self.picture))
         self.assertGreaterEqual(CleanupState.for_site().get("slides_media_rows").rows_deleted, 1)
 
@@ -472,16 +438,15 @@ class TestBuildThenCleanup(IntegrationTestCase):
         self.assertEqual(len([p for p in grants if p.startswith(LINK_PREFIX)]), 1)
 
         self.as_user(self.editor)
-        drive.check(self.file, EDIT)  # inherited from the folder, must not raise
+        drive.check(self.file, EDIT)
         self.as_user(self.owner)
-        drive.check(self.folder, EDIT)  # the owner, through the anchor and the row
+        drive.check(self.folder, EDIT)
 
     def test_old_urls_and_the_share_link_still_resolve(self):
         self.as_user(self.owner)
         new_url = drive.node_url(self.folder)
         self.assertEqual(resolve(f"/drive/folder/{self.folder}"), new_url)
         self.assertEqual(resolve(f"/drive/file/{self.file}"), drive.node_url(self.file))
-        # The old team id reaches the folder the team became.
         self.assertEqual(resolve(f"/drive/t/{self.old_team}"), new_url)
 
         (principal,) = frappe.get_all(
@@ -492,8 +457,6 @@ class TestBuildThenCleanup(IntegrationTestCase):
         token = principal[len(LINK_PREFIX) :]
         self.assertEqual(resolve(f"/drive/l/{token}"), f"/l/{token}")
         self.assertEqual(drive.resolve_share_link(token)["node"], self.folder)
-
-    # what is gone
 
     def test_no_legacy_table_column_row_or_custom_field_is_left(self):
         for doctype in legacy_schema.LEGACY_DOCTYPES:

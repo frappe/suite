@@ -35,10 +35,6 @@ export { MEDIA_REFRESH_MS, type MediaHandle, type MediaStatus } from './mediaRea
 export type SessionState = 'Active' | 'Trashed' | 'Refused'
 export { CredentialOverflowError } from './links'
 
-/**
- * `fetch` with the share-link credentials of one request. The response
- * updates the link store, as a Drive request's does.
- */
 export type CredentialFetch = (url: string, init?: RequestInit) => Promise<Response>
 export interface CredentialGroup {
   readonly context: RequestContext
@@ -49,23 +45,11 @@ export interface CredentialGroup {
 export type DocumentThread = NodeThreadsOutputThreadShape
 export type DocumentVersion = NodeVersionsOutputVersionShape
 
-/**
- * Share-link credentials for requests a product sends itself. Each one
- * includes the document's own code. The Drive client selects the codes; the
- * product never sees them.
- */
 export interface CredentialGrouper {
   readonly context: RequestContext
   readonly heldContext: RequestContext
-  /** Splits node ids into ordered groups that each fit one request. */
   group(nodeIds: readonly string[]): CredentialGroup[]
-  /** Sends one request about the document itself. */
   fetch: CredentialFetch
-  /**
-   * Sends one request with every held link code, at most 20, the document's
-   * own always among them. For a request that asks the server which nodes the
-   * caller can open, such as a composite's manifest.
-   */
   fetchHeld: CredentialFetch
 }
 export interface DocumentSession {
@@ -75,33 +59,20 @@ export interface DocumentSession {
   readonly title: Readonly<Ref<string>>
   readonly state: Readonly<Ref<SessionState>>
   readonly access: Readonly<Ref<DriveAccess>>
-  /** The caller may share: MANAGE (unified spec §7.2). A product shows Share only then. */
   readonly canShare: Readonly<Ref<boolean>>
-  /** The side panels the caller can open; the server refuses the others. */
   readonly panels: Readonly<Ref<readonly DocumentPanel[]>>
-  /** The folder the document was in when it opened; null when the caller cannot read it. */
   readonly folder: Readonly<Ref<DriveBreadcrumb | null>>
-  /** When the content last changed, as of opening. The wire's UTC time. */
   readonly editedAt: string | null
-  /** When the document was created, and the name of who created it. */
   readonly createdAt: string | null
   readonly createdBy: string | null
-  /** The caller's own star. */
   readonly isStarred: Readonly<Ref<boolean>>
-  /** Starred sends no link codes, so a node reached only through a link takes no star (spec §10.7). */
   readonly canStar: Readonly<Ref<boolean>>
-  /** Shows the new state at once, and the old one again if the server refuses. */
   setStarred(starred: boolean): Promise<void>
   rename(title: string): Promise<DriveNode>
-  /**
-   * Opens the Drive share dialog. Access is read again after each write in
-   * it, and once more when it closes.
-   */
   share(): Promise<void>
   copy(parent: string, title?: string): Promise<DriveNode>
   comments: {
     list(resolved?: boolean): Promise<NodeThreadsOutput>
-    /** `clientId`, made by the caller, makes a resend return the first post instead of posting twice. */
     create(
       anchor: string,
       text: string,
@@ -112,7 +83,6 @@ export interface DocumentSession {
     resolve(thread: string, resolved: boolean): Promise<unknown>
     edit(comment: string, text: string): Promise<unknown>
     remove(comment: string): Promise<unknown>
-    /** Moves threads, by name, to new anchors; only their anchors change. */
     reanchor(anchors: Record<string, string>): Promise<unknown>
   }
   versions: {
@@ -135,7 +105,6 @@ export interface DocumentSession {
   dispose(): void
 }
 
-/** Opens the share dialog for a node. Resolves when it closes. */
 export type ShareOpener = (node: string) => Promise<void>
 const openShareDialog: ShareOpener = async (node) => {
   const { presentShareDialog } = await import('@/apps/drive/files/features/share/present')
@@ -143,7 +112,6 @@ const openShareDialog: ShareOpener = async (node) => {
 }
 interface SessionDependencies {
   client?: ImperativeClient
-  /** The node, when the caller has read it with `access` expanded. The session then opens without reading it again. */
   node?: DriveNode
   share?: ShareOpener
   window?: Pick<Window, 'addEventListener' | 'removeEventListener'>
@@ -173,9 +141,6 @@ export async function openDriveDocumentSession(
   if (!node.content_doctype || !node.content_docname) {
     throw new Error(`Drive node ${nodeId} is not a content document`)
   }
-  // A node reached through a share link records no visit: Recent sends no link
-  // codes, so it could never show it (spec §10.13). The same rule as
-  // `isLinkOnly` in `files/features/linkAccess.ts`. A signed-out reader has no Recent.
   if (!node.access?.via_link && signedIn()) {
     void requester
       .mutation(
@@ -222,7 +187,6 @@ export async function openDriveDocumentSession(
     } catch (error) {
       if (!isRefusal(error)) return
 
-      // A guest is refused everything; that says nothing about this person's access
       if (!signedIn()) return
 
       state.value = 'Refused'
@@ -241,7 +205,6 @@ export async function openDriveDocumentSession(
   })
   const onFocus = () => void refreshAccess()
   targetWindow?.addEventListener('focus', onFocus)
-  // A share write can lower the caller's own access: react before the dialog closes.
   const stopAccessChanges = onAccessChange(nodeId, () => void refreshAccess())
   return {
     nodeId,
@@ -266,7 +229,6 @@ export async function openDriveDocumentSession(
         },
         {
           signal: controller.signal,
-          // The header shows the refusal beside the title, so no toast too.
           silent: true,
         },
       )
@@ -275,7 +237,6 @@ export async function openDriveDocumentSession(
     },
     async share() {
       await (dependencies.share ?? openShareDialog)(nodeId)
-      // A share write can change the caller's own access (spec §8.6).
       await refreshAccess()
     },
     copy: (parent, nextTitle) =>
@@ -463,7 +424,6 @@ export async function openDriveDocumentSession(
   }
 }
 
-/** The credentials of one open document. */
 export function documentCredentials(nodeId: string): CredentialGrouper {
   return {
     context: {
@@ -492,8 +452,6 @@ async function fetchWith(
   url: string,
   init: RequestInit = {},
 ): Promise<Response> {
-  // Link codes go to this site only. Drive's own routes answer a request that carries them
-  // from this origin, never with a redirect to the storage host.
   const own = new URL(url, window.location.href).origin === window.location.origin
   const headers = new Headers(own ? scope.headers : undefined)
   new Headers(init.headers).forEach((value, name) => headers.set(name, value))
@@ -501,7 +459,6 @@ async function fetchWith(
     ...init,
     headers,
   })
-  // Another host's refusal says nothing about a link, so only this site's answer is recorded.
   if (!own) return response
   if (response.ok)
     scope.settled?.({
@@ -516,7 +473,6 @@ async function fetchWith(
   return response
 }
 
-/** The error a Frappe response names: the v2 envelope type, or the v1 `exc_type`. */
 async function responseError(response: Response): Promise<TransportError> {
   const body: unknown = await response
     .clone()
@@ -535,7 +491,6 @@ async function responseError(response: Response): Promise<TransportError> {
   })
 }
 
-/** Share needs MANAGE on an Active node. The server refuses a grant on a trashed one. */
 export function canShare(state: SessionState, access: DriveAccess): boolean {
   return state === 'Active' && canManage({ access })
 }
