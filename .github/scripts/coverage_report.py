@@ -6,7 +6,7 @@ import os
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
-MAX_XML_BYTES = 10 * 1024 * 1024
+MAX_XML_BYTES = 20 * 1024 * 1024
 
 
 @dataclass
@@ -20,7 +20,7 @@ class Coverage:
 def parse_coverage(path: str) -> Coverage | None:
     try:
         if os.path.getsize(path) > MAX_XML_BYTES:
-            raise ValueError("report exceeds the 10 MiB limit")
+            raise ValueError(f"report exceeds the {MAX_XML_BYTES // (1024 * 1024)} MiB limit")
         with open(path, "rb") as handle:
             data = handle.read(MAX_XML_BYTES + 1)
         if b"<!ENTITY" in data.upper():
