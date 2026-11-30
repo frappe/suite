@@ -101,7 +101,7 @@
         <SettingsListRow
           v-for="identity in participantIdentities.data"
           :key="identity.name"
-          :title="titleOf(identity)"
+          :title="identity.email"
           :options="addressOptions(identity)"
           :menu-label="__('More for {0}', [identity.email])"
           @open="editAddress(identity)"
