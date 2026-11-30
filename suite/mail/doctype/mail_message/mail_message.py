@@ -1952,7 +1952,7 @@ def fetch_changes(
                                 message["from_name"] or message["from_email"],
                                 _("Unknown sender: {0}").format(subject) if unknown_sender else subject,
                                 f"{url}/mail/account/{account}/mailbox/{mailbox_id}/{message['thread_id']}",
-                                notification_icon(message["from_email"]),
+                                notification_icon(message["from_email"], message["from_name"]),
                             )
                     except Exception:
                         log_mail_error(
