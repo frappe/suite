@@ -189,7 +189,10 @@ interface Draft {
 
 // Unset, the list shows
 const draft = ref<Draft>()
+// Each clears the other: on a phone the last one's sheet may still be sliding away, and the form
+// shown is the draft's while there is one.
 function editAddress(identity: InviteAddress) {
+  newAddress.value = undefined
   draft.value = { identity, name: identity._name, email: identity.email }
   updateIdentity.reset()
   isSheetOpen.value = true
@@ -197,6 +200,7 @@ function editAddress(identity: InviteAddress) {
 
 const newAddress = ref<{ email: string; name: string }>()
 function addAddress() {
+  draft.value = undefined
   newAddress.value = { email: '', name: '' }
   triedEmail.value = undefined
   isSheetOpen.value = true

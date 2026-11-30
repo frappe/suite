@@ -1,4 +1,4 @@
-import { Pencil, Pin, Trash2 } from 'lucide-vue-next'
+import { Eye, EyeOff, Pencil, Pin, Trash2 } from 'lucide-vue-next'
 import { ref } from 'vue'
 
 import { api, client } from '@/api'
@@ -60,13 +60,26 @@ export const useCalendarActions = () => {
   // events and invitations to land.
   const canEdit = (calendar: CalendarRow) => !!calendar.may_write_all
 
-  const menuOptions = (calendar: CalendarRow) => [
+  /**
+   * A calendar's menu. With `visibility`, Show or Hide follows Edit: for a list whose rows have no
+   * other way to it (Settings), where the sidebar's rows toggle it on a tap.
+   */
+  const menuOptions = (calendar: CalendarRow, { visibility = false } = {}) => [
     {
       label: __('Edit'),
       icon: Pencil,
       condition: () => canEdit(calendar),
       onClick: () => edit(calendar),
     },
+    ...(visibility
+      ? [
+          {
+            label: calendar.visible ? __('Hide') : __('Show'),
+            icon: calendar.visible ? EyeOff : Eye,
+            onClick: () => toggleVisible(calendar),
+          },
+        ]
+      : []),
     {
       label: __('Set as default'),
       icon: Pin,

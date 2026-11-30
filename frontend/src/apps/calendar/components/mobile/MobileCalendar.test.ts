@@ -13,7 +13,10 @@ const translate = (text: string) => text
 vi.stubGlobal('__', translate)
 
 let cleanup: (() => void) | undefined
-afterEach(() => cleanup?.())
+afterEach(() => {
+  cleanup?.()
+  vi.useRealTimers()
+})
 
 function mount(selectDate: (date: string) => void) {
   const root = document.createElement('div')
@@ -48,7 +51,7 @@ function mount(selectDate: (date: string) => void) {
 }
 
 const header = (root: Element) =>
-  root.querySelector('button[aria-haspopup]:not([aria-label])')!.textContent
+  root.querySelector('button[aria-label$="pick a date"]')!.textContent
 
 describe('the calendar on a phone', () => {
   it('opens the views and calendars from the ☰ before the title', async () => {
@@ -86,6 +89,5 @@ describe('swiping the month on a phone', () => {
     touch('touchend', 100)
     await vi.runAllTimersAsync()
     expect(picked).toEqual(['2026-12-15'])
-    vi.useRealTimers()
   })
 })

@@ -56,7 +56,6 @@
 
 <script setup lang="ts">
 import { Badge, Button } from 'frappe-ui'
-import { Eye, EyeOff } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import CalendarModal from '@/apps/calendar/components/Modals/CalendarModal.vue'
@@ -83,29 +82,9 @@ const groups = computed(() => {
 })
 const { isMobile } = useScreenSize()
 const buttonSize = computed(() => (isMobile.value ? 'md' : 'sm'))
-const {
-  selected,
-  showEdit,
-  showDelete,
-  create,
-  edit,
-  canEdit,
-  toggleVisible,
-  menuOptions,
-  deleteSelected,
-} = useCalendarActions()
+const { selected, showEdit, showDelete, create, edit, canEdit, menuOptions, deleteSelected } =
+  useCalendarActions()
 
-const rowOptions = (calendar: CalendarRow) => {
-  // Edit first, where a phone's tap on the row lands, then Show or Hide, then the rest
-  const [editOption, ...rest] = menuOptions(calendar)
-  return [
-    editOption,
-    {
-      label: calendar.visible ? __('Hide') : __('Show'),
-      icon: calendar.visible ? EyeOff : Eye,
-      onClick: () => toggleVisible(calendar),
-    },
-    ...rest,
-  ]
-}
+// Edit first, where a phone's tap on the row lands, then Show or Hide, then the rest
+const rowOptions = (calendar: CalendarRow) => menuOptions(calendar, { visibility: true })
 </script>

@@ -5,8 +5,10 @@
   targets in one row read as one under a thumb, and the small one at the edge was the one missed.
 -->
 <template>
+  <!-- Lit under the pointer only where a click opens something -->
   <div
-    class="hover:bg-surface-gray-1 max-sm:active:bg-surface-gray-2 -mx-2 flex items-center rounded-4 px-3 max-sm:-mx-4 max-sm:px-4"
+    class="max-sm:active:bg-surface-gray-2 -mx-2 flex items-center rounded-4 px-3 max-sm:-mx-4 max-sm:px-4"
+    :class="{ 'hover:bg-surface-gray-1': isMobile || openable }"
   >
     <button
       type="button"

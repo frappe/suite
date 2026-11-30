@@ -104,7 +104,13 @@ function switchLabel(script: SieveScript) {
   return __('Turn on')
 }
 
+// Edit first, where a phone's tap on the row lands
 const scriptOptions = (script: SieveScript) => [
+  {
+    label: __('Edit'),
+    icon: 'lucide-edit-2',
+    onClick: () => editScript(script),
+  },
   {
     label: switchLabel(script),
     icon: script.active ? 'eye-off' : 'eye',
@@ -112,11 +118,6 @@ const scriptOptions = (script: SieveScript) => [
       selectedScript.value = script
       showSetScriptAsActive.value = true
     },
-  },
-  {
-    label: __('Edit'),
-    icon: 'lucide-edit-2',
-    onClick: () => editScript(script),
   },
   {
     label: __('Delete'),

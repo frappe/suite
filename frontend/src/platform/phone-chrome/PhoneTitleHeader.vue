@@ -27,6 +27,7 @@
       <button
         type="button"
         aria-haspopup="dialog"
+        :aria-label="menuLabel"
         class="touch-target flex h-10 min-w-0 items-center gap-1 pr-2 transition-opacity active:opacity-60"
         :class="navArea ? 'ml-1' : 'ml-3'"
         @click="menuArea ? openAreaSidebar(menuArea) : emit('menu')"
@@ -66,6 +67,8 @@ defineProps<{
   menuArea?: string
   /** The title opens something of the page's own (`menu`). */
   menu?: boolean
+  /** The title button's name, where the title alone does not say what it opens. */
+  menuLabel?: string
   /** The area whose sidebar sheet a ☰ before the title opens. */
   navArea?: string
   withBack?: boolean

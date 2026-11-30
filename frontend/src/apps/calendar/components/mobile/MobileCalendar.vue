@@ -23,6 +23,7 @@
     <PhoneTitleHeader
       :title="titleText"
       menu
+      :menu-label="__('{0}, pick a date', [titleText])"
       nav-area="calendar"
       class="shrink-0 border-outline-gray-1"
       :class="{ 'border-b': !isMonth && !isWeek }"
