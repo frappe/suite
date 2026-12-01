@@ -663,7 +663,7 @@ jobs:
         run: |
           mkdir -p frontend/test-results
           pnpm test:coverage-reporting
-          pnpm test:ci
+          VITEST_MAX_WORKERS="$(nproc)" pnpm test:ci
           test -s frontend/test-results/coverage/cobertura-coverage.xml
 
       - name: Upload Frontend Evidence
