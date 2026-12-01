@@ -1459,8 +1459,6 @@ const foldLabel = computed(() =>
     String(thread.value.filter((mail) => collapsedMailNames.value.has(mail.name)).length),
   ]),
 )
-// The next batch is being read: its cards come out of the fold only once their bodies are in, so
-// none of them shows empty first (a body that fails comes out saying so, with Try again).
 const unfolding = ref(false)
 const expandFold = async () => {
   if (unfolding.value) return

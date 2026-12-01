@@ -54,8 +54,6 @@ export const stillFolded = (folded: readonly string[], thread: Mail[]): Set<stri
   return new Set(folded.filter((name) => hideable.has(name)))
 }
 
-// The newest of the folded mail: the messages just before those already shown, which is where a
-// reader opening the fold is going, from the newest back towards the first message.
 export const nextFoldBatch = (thread: Mail[], folded: Set<string>): string[] =>
   thread
     .filter((mail) => folded.has(mail.name))
