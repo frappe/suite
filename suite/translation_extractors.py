@@ -20,7 +20,7 @@ class _VueMessages(HTMLParser):
         self.in_script = tag == "script"
         line, _ = self.getpos()
         for name, value in attrs:
-            if value and name.startswith((":", "@", "v-")):
+            if value and name.startswith((":", "@", "v-", "#", ".")):
                 self.expressions.append((line, value))
 
     def handle_endtag(self, tag: str) -> None:

@@ -20,6 +20,13 @@ class TestTranslationExtractors(TestCase):
   " />
   <p>{{ __('They can\'t look like cell references.',) }}</p>
   <span>{{ __('Open', null, 'status') }}</span>
+  <Panel .title="
+    __('Results for {0}', [
+      query,
+    ])
+  ">
+    <template #default="{ label = __('Can\'t find it.',) }">{{ label }}</template>
+  </Panel>
 </template>
 <script setup lang="ts">
 const message = __('Ready')
@@ -36,6 +43,8 @@ const message = __('Ready')
                 ("your selection", None),
                 ("They can't look like cell references.", None),
                 ("Open", "status"),
+                ("Results for {0}", None),
+                ("Can't find it.", None),
                 ("Ready", None),
             },
         )
