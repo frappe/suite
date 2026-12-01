@@ -1,0 +1,36 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index ee4d22f3573065fc10b4f8cbd4e4d800262035d0..8f3a3ad5b44e7d0de9b23421d00bf7a59ccad9cd 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -2158,6 +2158,7 @@ var DOMParser = function () {
+   return DOMParser;
+ }();
+ var blockTags = {
++  body: true,
+   address: true,
+   article: true,
+   aside: true,
+diff --git a/dist/index.js b/dist/index.js
+index 9d6d0a7ee12ac5dbedd721d5f596e4d318def225..6b00598d43a5e95bdd030592626fe4d5b1656fc1 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -2681,7 +2681,7 @@ class DOMParser {
+     }
+ }
+ const blockTags = {
+-    address: true, article: true, aside: true, blockquote: true, canvas: true,
++    address: true, article: true, aside: true, blockquote: true, body: true, canvas: true,
+     dd: true, div: true, dl: true, fieldset: true, figcaption: true, figure: true,
+     footer: true, form: true, h1: true, h2: true, h3: true, h4: true, h5: true,
+     h6: true, header: true, hgroup: true, hr: true, li: true, noscript: true, ol: true,
+diff --git a/src/from_dom.ts b/src/from_dom.ts
+index 451a96b57df02445ca72a68674cccb31c5da1090..e6ae3d4d0ebd2c8a48ba05120e93f221a96900e2 100644
+--- a/src/from_dom.ts
++++ b/src/from_dom.ts
+@@ -317,5 +317,5 @@ export class DOMParser {
+ const blockTags: {[tagName: string]: boolean} = {
+-  address: true, article: true, aside: true, blockquote: true, canvas: true,
++  address: true, article: true, aside: true, blockquote: true, body: true, canvas: true,
+   dd: true, div: true, dl: true, fieldset: true, figcaption: true, figure: true,
+   footer: true, form: true, h1: true, h2: true, h3: true, h4: true, h5: true,
+   h6: true, header: true, hgroup: true, hr: true, li: true, noscript: true, ol: true,

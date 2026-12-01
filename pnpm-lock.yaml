@@ -193,6 +193,9 @@ overrides:
   '@tiptap/vue-3': 3.26.0
   '@tiptap/y-tiptap': link:./frontend/packages/collab-prosemirror
 
+patchedDependencies:
+  prosemirror-model@1.25.9: c594cdde5a20ed9db3e66961961103dada2edd928e10bdde1008d95ffc20ac6e
+
 importers:
 
   .:
@@ -366,8 +369,8 @@ importers:
         specifier: ^12.2.1
         version: 12.15.0
       frappe-ui:
-        specifier: 1.1.0
-        version: 1.1.0(@codemirror/lang-css@6.3.1)(@codemirror/lang-html@6.4.11)(@codemirror/lang-javascript@6.2.5)(@codemirror/lang-json@6.0.2)(@codemirror/lang-markdown@6.5.0)(@codemirror/lang-python@6.2.1)(@codemirror/lang-sass@6.0.2)(@codemirror/lang-sql@6.10.0)(@codemirror/lang-xml@6.1.0)(@codemirror/lang-yaml@6.1.3)(@codemirror/lint@6.9.7)(@vue/compiler-dom@3.5.42)(rolldown@1.1.3)(rollup@4.62.2)(supports-color@11.0.0)(tailwindcss@3.4.19(yaml@2.9.0))(vite@8.1.0(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0))(vue-router@4.6.4(vue@3.5.39(typescript@6.0.3)))(vue@3.5.39(typescript@6.0.3))
+        specifier: ^1.2.0
+        version: 1.2.0(@codemirror/lang-css@6.3.1)(@codemirror/lang-html@6.4.11)(@codemirror/lang-javascript@6.2.5)(@codemirror/lang-json@6.0.2)(@codemirror/lang-markdown@6.5.0)(@codemirror/lang-python@6.2.1)(@codemirror/lang-sass@6.0.2)(@codemirror/lang-sql@6.10.0)(@codemirror/lang-xml@6.1.0)(@codemirror/lang-yaml@6.1.3)(@codemirror/lint@6.9.7)(@vue/compiler-dom@3.5.42)(rolldown@1.1.3)(rollup@4.62.2)(supports-color@11.0.0)(tailwindcss@3.4.19(yaml@2.9.0))(vite@8.1.0(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0))(vue-router@4.6.4(vue@3.5.39(typescript@6.0.3)))(vue@3.5.39(typescript@6.0.3))
       hash-wasm:
         specifier: ^4.12.0
         version: 4.12.0
@@ -415,7 +418,7 @@ importers:
         version: 3.0.4(typescript@6.0.3)(vue@3.5.39(typescript@6.0.3))
       prosemirror-model:
         specifier: ^1.25.9
-        version: 1.25.9
+        version: 1.25.9(patch_hash=c594cdde5a20ed9db3e66961961103dada2edd928e10bdde1008d95ffc20ac6e)
       prosemirror-state:
         specifier: ^1.4.4
         version: 1.4.4
@@ -3848,8 +3851,8 @@ packages:
   fraction.js@5.3.4:
     resolution: {integrity: sha512-1X1NTtiJphryn/uLQz3whtY6jK3fTqoE3ohKs0tT+Ujr1W59oopxmoEh7Lu5p6vBaPbgoM0bzveAW4Qi5RyWDQ==}
 
-  frappe-ui@1.1.0:
-    resolution: {integrity: sha512-O01jFVGcl3CW606f1QfcUQKPidsCVkXVtgbQG54REdvXAvgSY41ifEz1fnyjZRaBJAJ7e+0cfOROGjituF4+wQ==}
+  frappe-ui@1.2.0:
+    resolution: {integrity: sha512-H8g63X4YHwbGFx6beK0huszyBSOjWB44YP7LbPmD+x/0RAmcWflQjqhm181Kp1S6vk0FSai5/h4E6xJkKLTHRw==}
     engines: {node: '>=20.19.0'}
     hasBin: true
     peerDependencies:
@@ -8308,7 +8311,7 @@ snapshots:
       prosemirror-history: 1.5.0
       prosemirror-inputrules: 1.5.1
       prosemirror-keymap: 1.2.3
-      prosemirror-model: 1.25.9
+      prosemirror-model: 1.25.9(patch_hash=c594cdde5a20ed9db3e66961961103dada2edd928e10bdde1008d95ffc20ac6e)
       prosemirror-schema-list: 1.5.1
       prosemirror-state: 1.4.4
       prosemirror-tables: 1.8.5
@@ -9597,7 +9600,7 @@ snapshots:
 
   fraction.js@5.3.4: {}
 
-  frappe-ui@1.1.0(@codemirror/lang-css@6.3.1)(@codemirror/lang-html@6.4.11)(@codemirror/lang-javascript@6.2.5)(@codemirror/lang-json@6.0.2)(@codemirror/lang-markdown@6.5.0)(@codemirror/lang-python@6.2.1)(@codemirror/lang-sass@6.0.2)(@codemirror/lang-sql@6.10.0)(@codemirror/lang-xml@6.1.0)(@codemirror/lang-yaml@6.1.3)(@codemirror/lint@6.9.7)(@vue/compiler-dom@3.5.42)(rolldown@1.1.3)(rollup@4.62.2)(supports-color@11.0.0)(tailwindcss@3.4.19(yaml@2.9.0))(vite@8.1.0(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0))(vue-router@4.6.4(vue@3.5.39(typescript@6.0.3)))(vue@3.5.39(typescript@6.0.3)):
+  frappe-ui@1.2.0(@codemirror/lang-css@6.3.1)(@codemirror/lang-html@6.4.11)(@codemirror/lang-javascript@6.2.5)(@codemirror/lang-json@6.0.2)(@codemirror/lang-markdown@6.5.0)(@codemirror/lang-python@6.2.1)(@codemirror/lang-sass@6.0.2)(@codemirror/lang-sql@6.10.0)(@codemirror/lang-xml@6.1.0)(@codemirror/lang-yaml@6.1.3)(@codemirror/lint@6.9.7)(@vue/compiler-dom@3.5.42)(rolldown@1.1.3)(rollup@4.62.2)(supports-color@11.0.0)(tailwindcss@3.4.19(yaml@2.9.0))(vite@8.1.0(@types/node@26.6.4)(jiti@1.21.7)(sass@1.101.0)(terser@5.48.0)(yaml@2.9.0))(vue-router@4.6.4(vue@3.5.39(typescript@6.0.3)))(vue@3.5.39(typescript@6.0.3)):
     dependencies:
       '@codemirror/autocomplete': 6.20.3
       '@codemirror/commands': 6.10.4
@@ -9637,7 +9640,6 @@ snapshots:
       '@tiptap/extensions': 3.27.1(@tiptap/core@3.26.0(@tiptap/pm@3.26.0))(@tiptap/pm@3.26.0)
       '@tiptap/markdown': 3.27.3(@tiptap/core@3.26.0(@tiptap/pm@3.26.0))(@tiptap/pm@3.26.0)
       '@tiptap/pm': 3.26.0
-      '@tiptap/starter-kit': 3.27.1
       '@tiptap/suggestion': 3.27.1(@floating-ui/dom@1.7.6)(@tiptap/core@3.26.0(@tiptap/pm@3.26.0))(@tiptap/pm@3.26.0)
       '@tiptap/vue-3': 3.26.0(@floating-ui/dom@1.7.6)(@tiptap/core@3.26.0(@tiptap/pm@3.26.0))(@tiptap/pm@3.26.0)(vue@3.5.39(typescript@6.0.3))
       '@vue/compiler-sfc': 3.5.42
@@ -9656,7 +9658,6 @@ snapshots:
       reka-ui: 2.10.1(vue@3.5.39(typescript@6.0.3))
       socket.io-client: 4.8.3(supports-color@11.0.0)
       tailwindcss: 3.4.19(yaml@2.9.0)
-      tippy.js: 6.3.7
       typescript: 5.9.3
       unplugin-auto-import: 19.3.0(@vueuse/core@14.3.0(vue@3.5.39(typescript@6.0.3)))
       unplugin-icons: 22.5.0(@vue/compiler-sfc@3.5.42)(supports-color@11.0.0)
@@ -10723,7 +10724,7 @@ snapshots:
 
   prosemirror-commands@1.7.1:
     dependencies:
-      prosemirror-model: 1.25.9
+      prosemirror-model: 1.25.9(patch_hash=c594cdde5a20ed9db3e66961961103dada2edd928e10bdde1008d95ffc20ac6e)
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.0
 
@@ -10736,7 +10737,7 @@ snapshots:
   prosemirror-gapcursor@1.4.1:
     dependencies:
       prosemirror-keymap: 1.2.3
-      prosemirror-model: 1.25.9
+      prosemirror-model: 1.25.9(patch_hash=c594cdde5a20ed9db3e66961961103dada2edd928e10bdde1008d95ffc20ac6e)
       prosemirror-state: 1.4.4
       prosemirror-view: 1.41.9
 
@@ -10757,37 +10758,37 @@ snapshots:
       prosemirror-state: 1.4.4
       w3c-keyname: 2.2.8
 
-  prosemirror-model@1.25.9:
+  prosemirror-model@1.25.9(patch_hash=c594cdde5a20ed9db3e66961961103dada2edd928e10bdde1008d95ffc20ac6e):
     dependencies:
       orderedmap: 2.1.1
 
   prosemirror-schema-list@1.5.1:
     dependencies:
-      prosemirror-model: 1.25.9
+      prosemirror-model: 1.25.9(patch_hash=c594cdde5a20ed9db3e66961961103dada2edd928e10bdde1008d95ffc20ac6e)
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.0
 
   prosemirror-state@1.4.4:
     dependencies:
-      prosemirror-model: 1.25.9
+      prosemirror-model: 1.25.9(patch_hash=c594cdde5a20ed9db3e66961961103dada2edd928e10bdde1008d95ffc20ac6e)
       prosemirror-transform: 1.12.0
       prosemirror-view: 1.41.9
 
   prosemirror-tables@1.8.5:
     dependencies:
       prosemirror-keymap: 1.2.3
-      prosemirror-model: 1.25.9
+      prosemirror-model: 1.25.9(patch_hash=c594cdde5a20ed9db3e66961961103dada2edd928e10bdde1008d95ffc20ac6e)
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.0
       prosemirror-view: 1.41.9
 
   prosemirror-transform@1.12.0:
     dependencies:
-      prosemirror-model: 1.25.9
+      prosemirror-model: 1.25.9(patch_hash=c594cdde5a20ed9db3e66961961103dada2edd928e10bdde1008d95ffc20ac6e)
 
   prosemirror-view@1.41.9:
     dependencies:
-      prosemirror-model: 1.25.9
+      prosemirror-model: 1.25.9(patch_hash=c594cdde5a20ed9db3e66961961103dada2edd928e10bdde1008d95ffc20ac6e)
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.0
 
