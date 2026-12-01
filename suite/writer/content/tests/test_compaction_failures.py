@@ -1,4 +1,5 @@
 import os
+import resource
 import signal
 from datetime import timedelta
 from typing import NoReturn
@@ -15,6 +16,11 @@ from suite.writer.content.tests.compaction_case import CompactionCase
 
 
 def compact_in_horse(site: str, doc_id: str, compact_stub) -> NoReturn:
+    """Compact in a forked child; the stub crashes it on purpose, so core dumps are off.
+
+    Writing the core dump took minutes on CI.
+    """
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     try:
         frappe.init(site)
         frappe.connect()
