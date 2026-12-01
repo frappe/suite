@@ -3,7 +3,7 @@
     <AdaptiveDropdown :options="moreActions(mail)" align="end">
       <Button
         variant="ghost"
-        class="max-sm:!h-8 max-sm:!w-8 touch-target after:-z-10"
+        class="max-sm:!h-8 max-sm:!w-8 touch-target [@media(pointer:coarse)]:after:-z-10"
         :tooltip="isMobile ? undefined : __('More')"
         :aria-label="__('More')"
       >
@@ -18,7 +18,7 @@
     v-for="action in shown(mail).filter((d) => !d.star)"
     :key="action.label"
     variant="ghost"
-    class="max-sm:!h-8 max-sm:!w-8 touch-target after:-z-10"
+    class="max-sm:!h-8 max-sm:!w-8 touch-target [@media(pointer:coarse)]:after:-z-10"
     :tooltip="isMobile ? undefined : action.label"
     :aria-label="action.label"
     @click.stop="action.onClick"
@@ -32,7 +32,7 @@
     v-for="action in shown(mail).filter((d) => d.star)"
     :key="action.label"
     variant="ghost"
-    class="max-sm:!h-8 max-sm:!w-8 touch-target after:-z-10"
+    class="max-sm:!h-8 max-sm:!w-8 touch-target [@media(pointer:coarse)]:after:-z-10"
     :tooltip="isMobile ? undefined : action.label"
     :aria-label="action.label"
     @click.stop="action.onClick"
@@ -188,6 +188,7 @@ interface MailAction {
   condition?: boolean | (() => boolean)
   star?: boolean
 }
+const onlyMessage = () => thread.filter((m) => !m.draft).length === 1
 interface GroupedAction {
   group: string
   options: MailAction[]
@@ -239,6 +240,7 @@ const moreActions = (mail: Mail): GroupedAction[] => [
         onClick: () => emit('markMailSpam', mail, true),
         icon: CircleAlert,
         condition: () =>
+          !onlyMessage() &&
           mailbox !== mailboxIds.value.drafts &&
           mail.junk === 0 &&
           isReceived(mail, mailboxIds.value.sent),
@@ -247,25 +249,25 @@ const moreActions = (mail: Mail): GroupedAction[] => [
         label: __('Mark as Not Junk'),
         onClick: () => emit('markMailSpam', mail, false),
         icon: CircleCheck,
-        condition: () => mail.junk === 1,
+        condition: () => !onlyMessage() && mail.junk === 1,
       },
       {
         label: __('Move to Trash'),
         onClick: () => emit('moveMail', mail, mailboxIds.value.trash),
         icon: Trash2,
-        condition: () => mailbox !== mailboxIds.value.trash,
+        condition: () => !onlyMessage() && mailbox !== mailboxIds.value.trash,
       },
       {
         label: __('Delete Message'),
         onClick: () => emit('deleteMail', mail),
         icon: Trash2,
-        condition: () => mailbox === mailboxIds.value.trash,
+        condition: () => !onlyMessage() && mailbox === mailboxIds.value.trash,
       },
       {
-        label: thread.length === 1 ? __('Mark as Unread') : __('Mark Unread from Here'),
+        label: __('Mark Unread from Here'),
         onClick: () => handleMarkUnreadFromHere(),
         icon: MailIcon,
-        condition: () => !mail.draft,
+        condition: () => !onlyMessage() && !mail.draft,
       },
       {
         label: __("Filter Sender's Messages"),
@@ -308,7 +310,7 @@ const moreActions = (mail: Mail): GroupedAction[] => [
         label: __('Print'),
         onClick: () => emit('print', mail),
         icon: Printer,
-        condition: () => !mail.draft,
+        condition: () => !onlyMessage() && !mail.draft,
       },
       {
         label: __('Download Email'),
