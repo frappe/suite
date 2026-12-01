@@ -750,6 +750,666 @@
       "bytes": false
     },
     {
+      "id": "booking_pages_list",
+      "kind": "query",
+      "publicName": "bookingPages.list",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "booking-pages",
+      "pathParams": [],
+      "query": null,
+      "body": null,
+      "output": {
+        "$defs": {
+          "HostedBookingPage": {
+            "description": "A page as its host sees it in Calendar's settings.",
+            "properties": {
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "slug": {
+                "title": "Slug",
+                "type": "string"
+              },
+              "enabled": {
+                "title": "Enabled",
+                "type": "boolean"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Description"
+              },
+              "length": {
+                "title": "Length",
+                "type": "integer"
+              },
+              "slot_interval": {
+                "enum": [
+                  "Length",
+                  "15",
+                  "30"
+                ],
+                "title": "Slot Interval",
+                "type": "string"
+              },
+              "buffer": {
+                "title": "Buffer",
+                "type": "integer"
+              },
+              "minimum_notice": {
+                "title": "Minimum Notice",
+                "type": "integer"
+              },
+              "days_ahead": {
+                "title": "Days Ahead",
+                "type": "integer"
+              },
+              "time_zone": {
+                "title": "Time Zone",
+                "type": "string"
+              },
+              "weekly_hours": {
+                "items": {
+                  "$ref": "#/$defs/WeeklyHours"
+                },
+                "title": "Weekly Hours",
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "title",
+              "slug",
+              "enabled",
+              "description",
+              "length",
+              "slot_interval",
+              "buffer",
+              "minimum_notice",
+              "days_ahead",
+              "time_zone",
+              "weekly_hours"
+            ],
+            "title": "HostedBookingPage",
+            "type": "object"
+          },
+          "WeeklyHours": {
+            "description": "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
+            "properties": {
+              "weekday": {
+                "enum": [
+                  "Monday",
+                  "Tuesday",
+                  "Wednesday",
+                  "Thursday",
+                  "Friday",
+                  "Saturday",
+                  "Sunday"
+                ],
+                "title": "Weekday",
+                "type": "string"
+              },
+              "start_time": {
+                "title": "Start Time",
+                "type": "string"
+              },
+              "end_time": {
+                "title": "End Time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "weekday",
+              "start_time",
+              "end_time"
+            ],
+            "title": "WeeklyHours",
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/HostedBookingPage"
+        },
+        "type": "array"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "booking_page_create",
+      "kind": "mutation",
+      "publicName": "bookingPages.create",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "booking-pages",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "$defs": {
+          "WeeklyHours": {
+            "description": "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
+            "properties": {
+              "weekday": {
+                "enum": [
+                  "Monday",
+                  "Tuesday",
+                  "Wednesday",
+                  "Thursday",
+                  "Friday",
+                  "Saturday",
+                  "Sunday"
+                ],
+                "title": "Weekday",
+                "type": "string"
+              },
+              "start_time": {
+                "title": "Start Time",
+                "type": "string"
+              },
+              "end_time": {
+                "title": "End Time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "weekday",
+              "start_time",
+              "end_time"
+            ],
+            "title": "WeeklyHours",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "length": {
+            "title": "Length",
+            "type": "integer"
+          },
+          "slot_interval": {
+            "enum": [
+              "Length",
+              "15",
+              "30"
+            ],
+            "title": "Slot Interval",
+            "type": "string"
+          },
+          "buffer": {
+            "title": "Buffer",
+            "type": "integer"
+          },
+          "minimum_notice": {
+            "title": "Minimum Notice",
+            "type": "integer"
+          },
+          "days_ahead": {
+            "title": "Days Ahead",
+            "type": "integer"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "weekly_hours": {
+            "items": {
+              "$ref": "#/$defs/WeeklyHours"
+            },
+            "title": "Weekly Hours",
+            "type": "array"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "BookingPageCreate",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "WeeklyHours": {
+            "description": "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
+            "properties": {
+              "weekday": {
+                "enum": [
+                  "Monday",
+                  "Tuesday",
+                  "Wednesday",
+                  "Thursday",
+                  "Friday",
+                  "Saturday",
+                  "Sunday"
+                ],
+                "title": "Weekday",
+                "type": "string"
+              },
+              "start_time": {
+                "title": "Start Time",
+                "type": "string"
+              },
+              "end_time": {
+                "title": "End Time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "weekday",
+              "start_time",
+              "end_time"
+            ],
+            "title": "WeeklyHours",
+            "type": "object"
+          }
+        },
+        "description": "A page as its host sees it in Calendar's settings.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "length": {
+            "title": "Length",
+            "type": "integer"
+          },
+          "slot_interval": {
+            "enum": [
+              "Length",
+              "15",
+              "30"
+            ],
+            "title": "Slot Interval",
+            "type": "string"
+          },
+          "buffer": {
+            "title": "Buffer",
+            "type": "integer"
+          },
+          "minimum_notice": {
+            "title": "Minimum Notice",
+            "type": "integer"
+          },
+          "days_ahead": {
+            "title": "Days Ahead",
+            "type": "integer"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "weekly_hours": {
+            "items": {
+              "$ref": "#/$defs/WeeklyHours"
+            },
+            "title": "Weekly Hours",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "slug",
+          "enabled",
+          "description",
+          "length",
+          "slot_interval",
+          "buffer",
+          "minimum_notice",
+          "days_ahead",
+          "time_zone",
+          "weekly_hours"
+        ],
+        "title": "HostedBookingPage",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "BookingSlugRefused",
+        "BookingHoursRefused"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "booking_page_patch",
+      "kind": "mutation",
+      "publicName": "bookingPages.update",
+      "page": null,
+      "envelope": "data",
+      "method": "PATCH",
+      "path": "booking-pages/{page}",
+      "pathParams": [
+        "page"
+      ],
+      "query": null,
+      "body": {
+        "$defs": {
+          "WeeklyHours": {
+            "description": "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
+            "properties": {
+              "weekday": {
+                "enum": [
+                  "Monday",
+                  "Tuesday",
+                  "Wednesday",
+                  "Thursday",
+                  "Friday",
+                  "Saturday",
+                  "Sunday"
+                ],
+                "title": "Weekday",
+                "type": "string"
+              },
+              "start_time": {
+                "title": "Start Time",
+                "type": "string"
+              },
+              "end_time": {
+                "title": "End Time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "weekday",
+              "start_time",
+              "end_time"
+            ],
+            "title": "WeeklyHours",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "length": {
+            "title": "Length",
+            "type": "integer"
+          },
+          "slot_interval": {
+            "enum": [
+              "Length",
+              "15",
+              "30"
+            ],
+            "title": "Slot Interval",
+            "type": "string"
+          },
+          "buffer": {
+            "title": "Buffer",
+            "type": "integer"
+          },
+          "minimum_notice": {
+            "title": "Minimum Notice",
+            "type": "integer"
+          },
+          "days_ahead": {
+            "title": "Days Ahead",
+            "type": "integer"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "weekly_hours": {
+            "items": {
+              "$ref": "#/$defs/WeeklyHours"
+            },
+            "title": "Weekly Hours",
+            "type": "array"
+          }
+        },
+        "title": "BookingPageChange",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "WeeklyHours": {
+            "description": "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
+            "properties": {
+              "weekday": {
+                "enum": [
+                  "Monday",
+                  "Tuesday",
+                  "Wednesday",
+                  "Thursday",
+                  "Friday",
+                  "Saturday",
+                  "Sunday"
+                ],
+                "title": "Weekday",
+                "type": "string"
+              },
+              "start_time": {
+                "title": "Start Time",
+                "type": "string"
+              },
+              "end_time": {
+                "title": "End Time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "weekday",
+              "start_time",
+              "end_time"
+            ],
+            "title": "WeeklyHours",
+            "type": "object"
+          }
+        },
+        "description": "A page as its host sees it in Calendar's settings.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "length": {
+            "title": "Length",
+            "type": "integer"
+          },
+          "slot_interval": {
+            "enum": [
+              "Length",
+              "15",
+              "30"
+            ],
+            "title": "Slot Interval",
+            "type": "string"
+          },
+          "buffer": {
+            "title": "Buffer",
+            "type": "integer"
+          },
+          "minimum_notice": {
+            "title": "Minimum Notice",
+            "type": "integer"
+          },
+          "days_ahead": {
+            "title": "Days Ahead",
+            "type": "integer"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "weekly_hours": {
+            "items": {
+              "$ref": "#/$defs/WeeklyHours"
+            },
+            "title": "Weekly Hours",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "slug",
+          "enabled",
+          "description",
+          "length",
+          "slot_interval",
+          "buffer",
+          "minimum_notice",
+          "days_ahead",
+          "time_zone",
+          "weekly_hours"
+        ],
+        "title": "HostedBookingPage",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "BookingSlugRefused",
+        "BookingHoursRefused",
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "booking_page_delete",
+      "kind": "mutation",
+      "publicName": "bookingPages.delete",
+      "page": null,
+      "envelope": "data",
+      "method": "DELETE",
+      "path": "booking-pages/{page}",
+      "pathParams": [
+        "page"
+      ],
+      "query": null,
+      "body": null,
+      "output": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "Count",
+        "type": "object"
+      },
+      "errors": [
+        "DoesNotExistError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "calendar.get_calendar_events",
       "kind": "query",
       "publicName": "events.window",

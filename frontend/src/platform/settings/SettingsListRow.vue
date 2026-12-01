@@ -12,6 +12,7 @@
     >
       <slot />
     </button>
+    <slot name="trailing" />
     <AdaptiveDropdown v-if="isMobile" v-model:open="menuOpen" :options :title />
     <AdaptiveDropdown v-else :options :title>
       <Button variant="ghost" :aria-label="menuLabel ?? __('{0} options', [title])">
@@ -38,7 +39,7 @@ const { openable = true } = defineProps<{
   openable?: boolean
   menuLabel?: string
 }>()
-defineSlots<{ default?: () => unknown }>()
+defineSlots<{ default?: () => unknown; trailing?: () => unknown }>()
 const emit = defineEmits<{ open: [] }>()
 
 const { isMobile } = useScreenSize()

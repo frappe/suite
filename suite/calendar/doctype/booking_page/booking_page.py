@@ -32,6 +32,18 @@ SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 MAX_SLUG = 80
 
 
+class BookingPageRefused(frappe.ValidationError):
+    http_status_code = 400
+
+
+class BookingSlugRefused(BookingPageRefused):
+    """The slug is malformed or another page is at it."""
+
+
+class BookingHoursRefused(BookingPageRefused):
+    """A range of weekly hours ends before it starts, or two ranges on one day overlap."""
+
+
 class BookingPage(Document):
     # begin: auto-generated types
     # This code is auto-generated. Do not modify anything in this block.
@@ -101,9 +113,12 @@ class BookingPage(Document):
 
         self.slug = (self.slug or "").strip().lower() or slugify(self.title)
         if not SLUG.match(self.slug) or len(self.slug) > MAX_SLUG:
-            frappe.throw(_("A slug is lowercase letters and digits, with single hyphens between them."))
+            frappe.throw(
+                _("A slug is lowercase letters and digits, with single hyphens between them."),
+                BookingSlugRefused,
+            )
         if frappe.db.exists("Booking Page", {"slug": self.slug, "name": ("!=", self.name)}):
-            frappe.throw(_("Another booking page is at {0}.").format(frappe.bold(self.slug)))
+            frappe.throw(_("Another booking page is at {0}.").format(self.slug), BookingSlugRefused)
 
     def _validate_times(self) -> None:
         if not 0 < self.length <= MAX_LENGTH:
@@ -127,14 +142,17 @@ class BookingPage(Document):
         for row in self.weekly_hours:
             start, end = hours_span(row)
             if end <= start:
-                frappe.throw(_("Row {0}: the hours must end after they start.").format(row.idx))
+                frappe.throw(
+                    _("The hours on {0} must end after they start.").format(_(row.weekday)),
+                    BookingHoursRefused,
+                )
             by_day.setdefault(row.weekday, []).append((start, end))
 
         for weekday, spans in by_day.items():
             spans.sort()
             for (_start, end), (next_start, _end) in pairwise(spans):
                 if next_start < end:
-                    frappe.throw(_("The hours on {0} overlap.").format(_(weekday)))
+                    frappe.throw(_("The hours on {0} overlap.").format(_(weekday)), BookingHoursRefused)
 
 
 def host_users(page: Document) -> set[str]:

@@ -1,0 +1,154 @@
+# Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
+# For license information, please see license.txt
+
+"""A host makes and changes their own booking pages from Calendar's settings
+(specs/calendar/003-booking-pages.md, "The page" and "The link").
+
+Each test calls the host routes as a signed-in host who is a normal user. The host's default
+calendar is the faked boundary, since finding it asks the mail server.
+"""
+
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from suite.calendar import booking
+from suite.calendar.http import routes
+from suite.tests.utils import ensure_user
+
+HOST = "settings-host@example.com"
+OTHER = "settings-other@example.com"
+CALENDAR_OF = {HOST: "settings-host-account|work", OTHER: "settings-other-account|work"}
+
+
+class TestBookingPageSettings(IntegrationTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        for user, calendar in CALENDAR_OF.items():
+            ensure_user(user)
+            frappe.get_doc("User", user).add_roles("Suite User")
+            frappe.db.set_value("User", user, "time_zone", "Asia/Kolkata")
+            account = calendar.partition("|")[0]
+            if not frappe.db.exists("JMAP Account", account):
+                frappe.get_doc(
+                    {
+                        "doctype": "JMAP Account",
+                        "name": account,
+                        "account_id": account,
+                        "_name": user,
+                        "is_personal": 1,
+                    }
+                ).db_insert()
+            if not frappe.db.exists("User Account", {"account": account, "user": user}):
+                frappe.get_doc(
+                    {"doctype": "User Account", "name": account, "account": account, "user": user}
+                ).db_insert()
+
+    def setUp(self):
+        default = patch(
+            "suite.calendar.doctype.booking_page.booking_page._default_calendar",
+            side_effect=lambda account: f"{account}|work",
+        )
+        default.start()
+        self.addCleanup(default.stop)
+
+    def create(self, user: str = HOST, **fields) -> dict:
+        with self.set_user(user):
+            page = routes.booking_page_create(**{"title": "Intro call", **fields})
+        self.addCleanup(frappe.delete_doc, "Booking Page", page["name"], force=True, ignore_permissions=True)
+        return page
+
+    def test_a_new_page_is_the_hosts_and_starts_from_the_spec_defaults(self):
+        page = self.create(title="Intro Call: 2027")
+        self.assertEqual(
+            {key: value for key, value in page.items() if key != "name"},
+            {
+                "title": "Intro Call: 2027",
+                "slug": "intro-call-2027",
+                "enabled": True,
+                "description": None,
+                "length": 30,
+                "slot_interval": "Length",
+                "buffer": 0,
+                "minimum_notice": 240,
+                "days_ahead": 30,
+                "time_zone": "Asia/Kolkata",
+                "weekly_hours": [
+                    {"weekday": day, "start_time": "09:00", "end_time": "17:00"}
+                    for day in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
+                ],
+            },
+        )
+        hosts = frappe.get_all(
+            "Booking Page Host", filters={"parent": page["name"]}, fields=["user", "calendar"]
+        )
+        self.assertEqual(hosts, [{"user": HOST, "calendar": CALENDAR_OF[HOST]}])
+
+    def test_a_host_lists_only_their_own_pages(self):
+        mine = self.create(slug="mine")
+        self.create(OTHER, slug="theirs")
+        with self.set_user(HOST):
+            self.assertEqual([page["name"] for page in routes.booking_pages_list()], [mine["name"]])
+
+    def test_a_change_writes_only_what_was_sent_and_replaces_the_weekly_hours(self):
+        page = self.create(description="Say hello.")
+        with self.set_user(HOST):
+            changed = routes.booking_page_patch(
+                page=page["name"],
+                enabled=False,
+                slug="hello",
+                weekly_hours=[
+                    {"weekday": "Saturday", "start_time": "10:00", "end_time": "12:30"},
+                    {"weekday": "Saturday", "start_time": "22:00", "end_time": "00:00"},
+                ],
+            )
+        self.assertEqual(
+            {key: changed[key] for key in ("enabled", "slug", "title", "description", "weekly_hours")},
+            {
+                "enabled": False,
+                "slug": "hello",
+                "title": "Intro call",
+                "description": "Say hello.",
+                "weekly_hours": [
+                    {"weekday": "Saturday", "start_time": "10:00", "end_time": "12:30"},
+                    {"weekday": "Saturday", "start_time": "22:00", "end_time": "00:00"},
+                ],
+            },
+        )
+        with self.assertRaises(frappe.DoesNotExistError):
+            booking.public_page("hello")
+
+    def test_a_page_someone_else_hosts_answers_as_missing_and_stays_as_it_was(self):
+        page = self.create()
+        with self.set_user(OTHER):
+            with self.assertRaises(frappe.DoesNotExistError):
+                routes.booking_page_patch(page=page["name"], title="Taken over")
+            with self.assertRaises(frappe.DoesNotExistError):
+                routes.booking_page_delete(page=page["name"])
+        self.assertEqual(frappe.db.get_value("Booking Page", page["name"], "title"), "Intro call")
+
+    def test_a_host_deletes_their_page(self):
+        page = self.create()
+        with self.set_user(HOST):
+            self.assertEqual(routes.booking_page_delete(page=page["name"]), {"count": 1})
+        self.assertFalse(frappe.db.exists("Booking Page", page["name"]))
+
+    def test_a_taken_slug_and_overlapping_hours_are_refused_by_type(self):
+        self.create(OTHER, slug="taken")
+        page = self.create()
+        overlapping = [
+            {"weekday": "Monday", "start_time": "09:00", "end_time": "12:00"},
+            {"weekday": "Monday", "start_time": "11:00", "end_time": "13:00"},
+        ]
+        cases = (
+            ({"slug": "taken"}, booking.BookingSlugRefused),
+            ({"weekly_hours": overlapping}, booking.BookingHoursRefused),
+        )
+        with self.set_user(HOST):
+            for fields, refusal in cases:
+                with self.subTest(refusal=refusal.__name__):
+                    with self.assertRaises(refusal) as refused:
+                        routes.booking_page_patch(page=page["name"], **fields)
+                    self.assertEqual(refused.exception.http_status_code, 400)
