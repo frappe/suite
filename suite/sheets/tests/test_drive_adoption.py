@@ -751,6 +751,70 @@ class TestSheetsWorkbook(unittest.TestCase):
         self.assertEqual(list(views), ["Beta"])
         self.assertEqual(views["Beta"]["rowH"], {"0": 60})
 
+    def _layout(self, body: str) -> dict:
+        return self._import(respliced_workbook(**{"xl/worksheets/sheet1.xml": worksheet_xml(body)}))["view"]
+
+    def test_hidden_rows_and_columns_arrive_as_the_editor_reads_them(self):
+        view = self._layout(
+            '<cols><col min="2" max="3" hidden="1"/><col min="3" max="4" width="20" hidden="true"/>'
+            '<col min="6" max="6" width="20"/></cols>'
+            '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'
+            '<row r="3" hidden="1"/><row r="5" ht="30" hidden="true"/><row r="6" hidden="0"/></sheetData>'
+        )["Sheet"]
+        self.assertEqual(view["hiddenCols"], [1, 2, 3])
+        self.assertEqual(view["hiddenRows"], [2, 4])
+        self.assertEqual(view["rowH"], {"4": 40})
+        self.assertEqual(view["colW"], {"3": 145, "5": 145})
+
+    def test_a_frozen_pane_arrives_as_the_freeze(self):
+        def build(book):
+            sheet = book.active
+            sheet.title = "Data"
+            sheet["A1"] = "x"
+            sheet.freeze_panes = "C4"
+
+        view = self._import(workbook_bytes(build))["view"]["Data"]
+        self.assertEqual((view["freezeRows"], view["freezeCols"]), (3, 2))
+
+    def test_only_a_frozen_pane_freezes_and_the_first_one_wins(self):
+        cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+        split = self._layout(
+            '<sheetViews><sheetView workbookViewId="0"><pane xSplit="1200" ySplit="900"/></sheetView></sheetViews>'
+            + cell
+        )
+        self.assertEqual(split, {})
+        frozen = self._layout(
+            '<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" state="frozenSplit"/></sheetView>'
+            '<sheetView workbookViewId="1"><pane xSplit="4" ySplit="5" state="frozen"/></sheetView></sheetViews>'
+            + cell
+        )["Sheet"]
+        self.assertEqual((frozen["freezeRows"], frozen["freezeCols"]), (2, 0))
+
+    def test_a_default_row_height_counts_only_when_excel_marks_it_changed(self):
+        cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+        self.assertEqual(self._layout('<sheetFormatPr defaultRowHeight="30"/>' + cell), {})
+        self.assertEqual(self._layout('<sheetFormatPr defaultRowHeight="21" customHeight="1"/>' + cell), {})
+        view = self._layout('<sheetFormatPr defaultRowHeight="30" customHeight="1"/>' + cell)["Sheet"]
+        self.assertEqual(view, {"defaultRowH": 40})
+
+    def test_a_default_column_width_counts_whenever_the_file_sets_one(self):
+        cell = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+        self.assertEqual(self._layout('<sheetFormatPr defaultRowHeight="15"/>' + cell), {})
+        self.assertEqual(
+            self._layout('<sheetFormatPr defaultRowHeight="15" defaultColWidth="16.43"/>' + cell), {}
+        )
+        view = self._layout('<sheetFormatPr defaultRowHeight="15" defaultColWidth="2"/>' + cell)["Sheet"]
+        self.assertEqual(view, {"defaultColW": 30})
+
+    def test_the_layout_fixture_imports_as_the_editor_imports_it(self):
+        fixture = json.loads(
+            (
+                pathlib.Path(__file__).resolve().parents[3]
+                / "frontend/src/apps/sheets/engine/xlsx-layout.fixture.json"
+            ).read_text()
+        )
+        self.assertEqual(self._layout(fixture["worksheet"])["Sheet"], fixture["view"])
+
     def test_column_labels_match_the_client_and_the_cell_codec(self):
         from suite.sheets.doctype.sheet.cell_codec import _col_label
 

@@ -118,6 +118,25 @@ describe('serialize / restore', () => {
     expect([...vm.manualRows].sort()).toEqual([2, 7])
   })
 
+  it("sizes every row and column without its own from the sheet's default", () => {
+    const vm = createViewModel()
+    vm.restore({ rowH: { 2: 28 }, colW: { 1: 120 }, defaultRowH: 40, defaultColW: 145 })
+    expect([vm.rowHeight(0), vm.rowHeight(2), vm.colWidth(0), vm.colWidth(1)]).toEqual([
+      40, 28, 145, 120,
+    ])
+    expect(vm.serialize()).toMatchObject({ defaultRowH: 40, defaultColW: 145 })
+    vm.restore({})
+    expect([vm.rowHeight(0), vm.colWidth(0)]).toEqual([28, 120])
+    expect(vm.serialize()).not.toHaveProperty('defaultRowH')
+    expect(vm.serialize()).not.toHaveProperty('defaultColW')
+  })
+
+  it('reads a broken sheet default as the grid default, and never below the minimum', () => {
+    const vm = createViewModel()
+    vm.restore({ defaultRowH: Number.NaN, defaultColW: 4 })
+    expect([vm.rowHeight(0), vm.colWidth(0)]).toEqual([28, 30])
+  })
+
   it('a view without a size goes back to the default, and drops old filter tags', () => {
     const vm = createViewModel()
     vm.setTotalRows(100_000)

@@ -769,21 +769,29 @@ def _worksheet_parts(book, names: list[str]) -> dict[str, str]:
 
 
 def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tuple], dict[str, dict]]:
-    """Read every worksheet's merge ranges and row and column sizes out of the xlsx package.
+    """Read every worksheet's merge ranges and layout out of the xlsx package.
 
-    openpyxl's read-only worksheet carries neither, and loading the workbook in
-    write mode to get them would materialise the whole thing. The package stores
-    them inside each worksheet part as `<mergeCell ref="A1:B2"/>`,
-    `<row r="2" ht="30">` and `<col min="2" max="2" width="20">`, so they are
-    read from there in one streamed pass per part — from the part
-    `_worksheet_parts` named, never from a guess at the order.
+    openpyxl's read-only worksheet carries none of it, and loading the workbook
+    in write mode to get it would materialise the whole thing. The package
+    stores it inside each worksheet part as `<mergeCell ref="A1:B2"/>`,
+    `<row r="2" ht="30" hidden="1">`, `<col min="2" max="2" width="20">`,
+    `<pane xSplit="1" ySplit="2" state="frozen"/>` and
+    `<sheetFormatPr defaultRowHeight="30" defaultColWidth="20">`, so it is read
+    from there in one streamed pass per part — from the part `_worksheet_parts`
+    named, never from a guess at the order.
 
-    Sizes become the per-sheet view the browser importer writes
+    The layout becomes the per-sheet view the browser importer writes
     (`_ingestWorksheet` in `useExportImport.js`): `rowH` and `colW` in grid
-    pixels, and `manualRows` for the rows whose height Excel marks as set by
-    hand. Sizes are decoration, so a workbook that sizes more than
+    pixels, `manualRows` for the rows whose height Excel marks as set by hand,
+    `hiddenRows`, `hiddenCols`, the freeze, and the sheet's own default sizes.
+    Sizes are decoration, so a workbook that sizes more than
     `MAX_IMPORT_SIZED_ROWS` rows keeps the first ones and imports the rest at
     the default height instead of being refused.
+
+    The schema puts `<sheetViews>` and `<sheetFormatPr>` before `<cols>` and
+    `<sheetData>`, so the default sizes are known before the first row or
+    column is measured against them. A `<pane>` after `<sheetData>` belongs to
+    a custom view, which ExcelJS does not read either.
     """
     from xml.etree import ElementTree
 
@@ -798,22 +806,40 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                     continue
                 ranges = []
                 heights: dict[int, tuple[int, bool]] = {}
+                hidden_rows: set[int] = set()
                 columns = []
+                layout = _SheetLayout()
                 row = 0
                 with package.open(part) as handle:
                     for _event, element in ElementTree.iterparse(handle, ("end",)):
                         tag = element.tag.rpartition("}")[2]
                         if tag == "row":
                             row = _row_number(element.get("r"), row)
-                            height = _row_height(element)
+                            layout.in_data = True
+                            height = _row_height(element, layout.row_px)
                             if height and row <= MAX_IMPORT_ROWS and sized < MAX_IMPORT_SIZED_ROWS:
                                 if row - 1 not in heights:
                                     sized += 1
                                 heights[row - 1] = height
+                            if row <= MAX_IMPORT_ROWS:
+                                if _flag(element.get("hidden")):
+                                    hidden_rows.add(row - 1)
+                                else:
+                                    hidden_rows.discard(row - 1)
                         elif tag == "col" and len(columns) < MAX_IMPORT_COLUMNS:
-                            column = _column_size(element)
+                            column = _column_size(element, layout.col_px)
                             if column:
                                 columns.append(column)
+                        elif tag == "sheetData":
+                            layout.in_data = True
+                        elif tag == "pane" and not layout.in_data and layout.freeze is None:
+                            if element.get("state") in ("frozen", "frozenSplit"):
+                                layout.freeze = (
+                                    _leading_int(element.get("ySplit")),
+                                    _leading_int(element.get("xSplit")),
+                                )
+                        elif tag == "sheetFormatPr":
+                            layout.read_defaults(element)
                         elif tag == "mergeCell":
                             parsed = _parse_merge_ref(element.get("ref"))
                             if parsed:
@@ -829,7 +855,7 @@ def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tupl
                         element.clear()
                 if ranges:
                     merges[name] = tuple(ranges)
-                view = _sheet_view(heights, columns)
+                view = _sheet_view(heights, columns, hidden_rows, layout)
                 if view:
                     views[name] = view
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
@@ -845,7 +871,42 @@ def _row_number(ref: str | None, previous: int) -> int:
         return previous + 1
 
 
-def _row_height(element) -> tuple[int, bool] | None:
+@dataclasses.dataclass
+class _SheetLayout:
+    """What one worksheet part says about its layout besides its rows and columns.
+
+    `row_px` and `col_px` are the size a row or column without its own takes:
+    the grid's, or the sheet's own default once `<sheetFormatPr>` sets one.
+    `default_row` and `default_col` are that default, only when the sheet sets it.
+    """
+
+    row_px: int = DEFAULT_ROW_PX
+    col_px: int = DEFAULT_COL_PX
+    default_row: int | None = None
+    default_col: int | None = None
+    freeze: tuple[int, int] | None = None
+    in_data: bool = False
+
+    def read_defaults(self, element) -> None:
+        """Mirrors `_sheetDefaults` in `useExportImport.js`.
+
+        Every Excel file carries `defaultRowHeight`, the natural height of its
+        font, so it counts only with `customHeight`, Excel's mark that the
+        default was changed. `defaultColWidth` is written only when a default
+        is set, so it counts whenever it is present.
+        """
+        if _flag(element.get("customHeight")):
+            pixels = _round_half_up((_finite(element.get("defaultRowHeight")) or 0) * 4 / 3)
+            if pixels and pixels != DEFAULT_ROW_PX:
+                self.default_row = self.row_px = max(MIN_ROW_PX, pixels)
+        chars = _finite(element.get("defaultColWidth"))
+        if chars:
+            pixels = _round_half_up(chars * 7 + 5)
+            if pixels and pixels != DEFAULT_COL_PX:
+                self.default_col = self.col_px = max(MIN_COL_PX, pixels)
+
+
+def _row_height(element, default: int = DEFAULT_ROW_PX) -> tuple[int, bool] | None:
     """One `<row>`'s height in grid pixels and whether it was set by hand, or None for the default.
 
     Mirrors `_ingestWorksheet`: ExcelJS takes `ht` in points whenever it is set,
@@ -855,13 +916,13 @@ def _row_height(element) -> tuple[int, bool] | None:
     if not points:
         return None
     pixels = _round_half_up(points * 4 / 3)
-    if not pixels or pixels == DEFAULT_ROW_PX or (_flag(element.get("hidden")) and pixels < MIN_ROW_PX):
+    if not pixels or pixels == default or (_flag(element.get("hidden")) and pixels < MIN_ROW_PX):
         return None
     return max(MIN_ROW_PX, pixels), _flag(element.get("customHeight"))
 
 
-def _column_size(element) -> tuple[int, int, int | None] | None:
-    """One `<col>` as `(min, max, pixels)`, with pixels None when it sets no width; None if unreadable.
+def _column_size(element, default: int = DEFAULT_COL_PX) -> tuple[int, int, int | None, bool] | None:
+    """One `<col>` as `(min, max, pixels, hidden)`, pixels None when it sets no width; None if unreadable.
 
     A `<col>` with no width still claims its columns: ExcelJS lays the ranges
     out in order of `min` and the first range to reach a column owns it.
@@ -871,39 +932,68 @@ def _column_size(element) -> tuple[int, int, int | None] | None:
         high = int(element.get("max") or "0")
     except ValueError:
         return None
+    hidden = _flag(element.get("hidden"))
     width = element.get("width")
     pixels = None
     if width is not None:
         chars = _finite(width or "0")
         if chars is not None and chars != XLSX_DEFAULT_COL_CHARS:
             pixels = _round_half_up(chars * 7 + 5)
-            hidden = _flag(element.get("hidden"))
-            if not pixels or pixels == DEFAULT_COL_PX or (hidden and pixels < MIN_COL_PX):
+            if not pixels or pixels == default or (hidden and pixels < MIN_COL_PX):
                 pixels = None
             else:
                 pixels = max(MIN_COL_PX, pixels)
-    return low, high, pixels
+    return low, high, pixels, hidden
 
 
-def _sheet_view(heights: dict[int, tuple[int, bool]], columns: list[tuple]) -> dict:
-    """The `rowH`, `colW` and `manualRows` of one sheet's view, or `{}` when it sizes nothing."""
+def _sheet_view(
+    heights: dict[int, tuple[int, bool]],
+    columns: list[tuple],
+    hidden_rows: set[int],
+    layout: _SheetLayout,
+) -> dict:
+    """One sheet's view in the shape `_ingestWorksheet` writes, or `{}` when the sheet sets no layout.
+
+    Only what the sheet sets is written, so a sheet with no hidden rows, no
+    freeze and no default sizes keeps the view it had before those were read.
+    """
     widths: dict[str, int] = {}
+    hidden_cols: list[int] = []
     count = 1
-    for low, high, pixels in sorted(columns, key=lambda column: column[0]):
+    for low, high, pixels, hidden in sorted(columns, key=lambda column: column[0]):
         count = max(count, low)
         last = min(high, MAX_IMPORT_COLUMNS)
         if pixels is not None:
             for column in range(count, last + 1):
                 widths[str(column - 1)] = pixels
+        if hidden:
+            hidden_cols.extend(range(count - 1, last))
         count = max(count, last + 1)
     rows = sorted(heights.items())
-    if not rows and not widths:
-        return {}
-    return {
-        "colW": widths,
-        "rowH": {str(row): pixels for row, (pixels, _manual) in rows},
-        "manualRows": [row for row, (_pixels, manual) in rows if manual],
-    }
+    view: dict = {}
+    if rows or widths:
+        view = {
+            "colW": widths,
+            "rowH": {str(row): pixels for row, (pixels, _manual) in rows},
+            "manualRows": [row for row, (_pixels, manual) in rows if manual],
+        }
+    if hidden_rows:
+        view["hiddenRows"] = sorted(hidden_rows)
+    if hidden_cols:
+        view["hiddenCols"] = hidden_cols
+    if layout.freeze and any(layout.freeze):
+        view["freezeRows"], view["freezeCols"] = layout.freeze
+    if layout.default_row:
+        view["defaultRowH"] = layout.default_row
+    if layout.default_col:
+        view["defaultColW"] = layout.default_col
+    return view
+
+
+def _leading_int(text: str | None) -> int:
+    """`parseInt(text, 10) || 0`, as ExcelJS reads a pane's split, never below zero."""
+    found = re.match(r"\s*([+-]?\d+)", text or "")
+    return max(0, int(found.group(1))) if found else 0
 
 
 def _finite(text: str | None) -> float | None:
