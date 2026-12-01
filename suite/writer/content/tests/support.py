@@ -403,6 +403,8 @@ class CheckpointCase(IntegrationTestCase):
     def setUpClass(cls):
         super().setUpClass()
         ensure_user(WRITER)
+        ensure_user(OUTSIDER)
+        ensure_user(READER)
         logged.ensure_tables()
         frappe.db.commit()
 
