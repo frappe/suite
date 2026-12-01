@@ -51,7 +51,7 @@
         v-model="otp"
         :label="__('Verification Code')"
         :description="__('Enter the code sent to {0}.', [user.email])"
-        :placeholder="__('123456')"
+        placeholder="123456"
         autocomplete="one-time-code"
         class="w-full"
         required

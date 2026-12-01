@@ -39,7 +39,14 @@ const eslint = new ESLint({
     {
       files: ['**/*.vue'],
       rules: {
-        [RULE]: ['error', { attributes: ATTRIBUTES, directives: [] }],
+        [RULE]: [
+          'error',
+          {
+            attributes: ATTRIBUTES,
+            directives: [],
+            allowlist: ['/^[\\p{N}\\p{P}\\p{S}\\s]+$/u'],
+          },
+        ],
         'vue/block-lang': 'off',
         'vue/comment-directive': 'off',
       },

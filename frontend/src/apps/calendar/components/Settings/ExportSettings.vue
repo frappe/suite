@@ -37,7 +37,7 @@
         :label="__('Max number of events')"
         type="number"
         variant="outline"
-        :placeholder="__('1000')"
+        placeholder="1000"
       />
       <FormControl
         v-if="hasLimit"

@@ -13,12 +13,12 @@ export function translationRule(attributes) {
         if (!node) return
         switch (node.type) {
           case 'Literal':
-            if (typeof node.value === 'string' && /[\p{L}\p{N}]/u.test(node.value)) {
+            if (typeof node.value === 'string' && /\p{L}/u.test(node.value)) {
               context.report({ node, messageId: 'untranslated' })
             }
             break
           case 'TemplateLiteral':
-            if (node.quasis.some(({ value }) => /[\p{L}\p{N}]/u.test(value.cooked ?? ''))) {
+            if (node.quasis.some(({ value }) => /\p{L}/u.test(value.cooked ?? ''))) {
               context.report({ node, messageId: 'untranslated' })
             }
             break

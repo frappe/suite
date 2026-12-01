@@ -49,7 +49,7 @@
       :label="__('Max number of messages')"
       type="number"
       variant="outline"
-      :placeholder="__('1000')"
+      placeholder="1000"
     />
     <FormControl
       v-if="mailExport.limit && mailExport.limit > 0"

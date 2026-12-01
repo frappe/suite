@@ -555,7 +555,7 @@
             <FormControl
               v-model="customFormatDialog.pattern"
               :label="__('Format code')"
-              :placeholder="__('#,##0.00')"
+              placeholder="#,##0.00"
               @keydown.enter="confirmCustomFormat"
             />
             <div class="text-sm text-ink-gray-6">
@@ -563,13 +563,11 @@
               <span class="font-medium text-ink-gray-9">{{ customFormatPreview || '—' }}</span>
             </div>
             <div class="text-xs text-ink-gray-5 leading-relaxed">
-              <code>{{ __('0') }}</code> {{ __('padded digit ·') }} <code>#</code>
-              {{ __('optional digit ·') }} <code>,</code> {{ __('thousands ·') }} <code>.</code>
-              {{ __('decimal ·') }} <code>%</code> {{ __('percent ·') }}
-              <code>{{ __('"text"') }}</code> {{ __('literal. e.g.') }}
-              <code>{{ __('#,##0.00') }}</code
-              >, <code>{{ __('0.0%') }}</code
-              >, <code>{{ __('"$"#,##0') }}</code>
+              <code>0</code> {{ __('padded digit ·') }} <code>#</code> {{ __('optional digit ·') }}
+              <code>,</code> {{ __('thousands ·') }} <code>.</code> {{ __('decimal ·') }}
+              <code>%</code> {{ __('percent ·') }} <code>{{ __('"text"') }}</code>
+              {{ __('literal. e.g.') }} <code>#,##0.00</code>, <code>0.0%</code>,
+              <code>"$"#,##0</code>
             </div>
           </div>
         </template>

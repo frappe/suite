@@ -351,6 +351,7 @@ frontend/src/
   `__()` from the translation plugin. In scripts, import
   `translate as __` from `@/platform/translation`. Use placeholders for
   dynamic values so translators can reorder the message.
+  Keep standalone numeric examples and format codes literal.
 - `pnpm check:untranslated` rejects bare Vue template text and literal strings
   in interpolations, text attributes, and supported toast and dialog calls.
   Review strings supplied indirectly, such as labels defined in a data array.

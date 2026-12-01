@@ -44,7 +44,7 @@
               icon-right="lucide-chevron-down"
               :aria-label="__('Number format: {0}', [numberFormatLabel])"
               :tooltip="__('Number format: {0}', [numberFormatLabel])"
-              >{{ __('123') }}</Button
+              >123</Button
             >
           </template>
         </Dropdown>
