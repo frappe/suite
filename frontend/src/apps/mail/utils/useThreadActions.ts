@@ -3,7 +3,7 @@ import { Icon } from 'frappe-ui/experimental'
 import { computed, h, ref, type ComputedRef, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { api, useMutation, type InputOf } from '@/api'
+import { api, client, useMutation, type InputOf } from '@/api'
 import { closeComposeWindowFor } from '@/apps/mail/composables/useComposeWindow'
 import { useMailRemoval } from '@/apps/mail/composables/useMailRemoval'
 import { useScreener } from '@/apps/mail/composables/useScreener'
@@ -152,12 +152,9 @@ export function useThreadActions(deps: {
     await setFlagged.run(input)
   }
 
-  const fileMails = useMutation(api.mail.messages.file, afterUndos)
-  const snoozeMails = useMutation(api.mail.messages.snooze, afterUndos)
-  const unsnoozeMails = useMutation(api.mail.messages.unsnooze, afterUndos)
   const fileMailsSubmit = (input: Omit<InputOf<typeof api.mail.messages.file>, 'account'>) => {
     const account = store.accountId
-    return fileMails.run({ account, ...input })
+    return client.mutation(api.mail.messages.file, { account, ...input }, afterUndos)
   }
 
   const moveToOptions = computed(() => {
@@ -179,23 +176,21 @@ export function useThreadActions(deps: {
       mailbox.value !== store.mailboxIds.drafts &&
       !!moveToOptions.value?.length,
   )
-  const addMails = useMutation(api.mail.messages.addToFolder, afterUndos)
   async function addMailsSubmit({ ids, mailbox_id }: { ids: string[]; mailbox_id: string }) {
     const input: InputOf<typeof api.mail.messages.addToFolder> = {
       account: store.accountId,
       ids,
       mailbox_id,
     }
-    await addMails.run(input)
+    await client.mutation(api.mail.messages.addToFolder, input, afterUndos)
   }
-  const removeMails = useMutation(api.mail.messages.removeFromFolder, afterUndos)
   async function removeMailsSubmit({ ids, mailbox_id }: { ids: string[]; mailbox_id: string }) {
     const input: InputOf<typeof api.mail.messages.removeFromFolder> = {
       account: store.accountId,
       ids,
       mailbox_id,
     }
-    await removeMails.run(input)
+    await client.mutation(api.mail.messages.removeFromFolder, input, afterUndos)
   }
 
   type MailSnapshot = {
@@ -435,12 +430,11 @@ export function useThreadActions(deps: {
   const junkOrDeleteThreadsOptions = computed(() =>
     deleteForeverOptions(threadsToBeDeleted.value.length, handleDeleteConfirmed),
   )
-  const bulkDelete = useMutation(api.mail.messages.delete, afterUndos)
   async function bulkDeleteSubmit({ names }: { names: string[] }) {
     const input: InputOf<typeof api.mail.messages.delete> = {
       names,
     }
-    await bulkDelete.run(input)
+    await client.mutation(api.mail.messages.delete, input, afterUndos)
   }
 
   const handleSuccessAndRemoveFromList = (
@@ -772,12 +766,18 @@ export function useThreadActions(deps: {
     let undone = false
     const forward = (
       action === 'snooze'
-        ? snoozeMails.run({ account, ids, until: until!, leaves: leaving })
+        ? client.mutation(
+            api.mail.messages.snooze,
+            { account, ids, until: until!, leaves: leaving },
+            afterUndos,
+          )
         : action === 'wake'
-          ? unsnoozeMails.run({ account, ids, leaves: leaving }).then((answer) => {
-              waited = answer.waited
-              return answer
-            })
+          ? client
+              .mutation(api.mail.messages.unsnooze, { account, ids, leaves: leaving }, afterUndos)
+              .then((answer) => {
+                waited = answer.waited
+                return answer
+              })
           : fileMailsSubmit({
               ids,
               action,
