@@ -130,7 +130,6 @@ EventsQuery = TypedDict(
 
 UpcomingQuery = TypedDict("UpcomingQuery", {"from": str, "to": str})
 
-# The window a booker's browser asks slots for: two instants with their zone, `to` exclusive.
 SlotWindow = TypedDict("SlotWindow", {"from": str, "to": str})
 
 
@@ -150,9 +149,7 @@ class BookingPage(TypedDict):
 
 
 class BookingSlots(TypedDict):
-    # Slot starts as UTC instants, `...Z`, earliest first, inside the window asked for.
     slots: list[str]
-    # No slot starts at or after this UTC instant.
     bookable_until: str
 
 

@@ -37,7 +37,6 @@ __all__ = [
     "public_slots",
 ]
 
-# The widest window one lookup answers: a month's grid, with the days either side of it.
 MAX_RANGE = timedelta(days=42)
 
 
@@ -55,9 +54,7 @@ class PublicPage(TypedDict):
 
 
 class PublicSlots(TypedDict):
-    # Slot starts, earliest first. Each lasts the page's length.
     slots: list[datetime]
-    # No slot starts at or after this: the start of the day past how far ahead, in the page's zone.
     bookable_until: datetime
 
 

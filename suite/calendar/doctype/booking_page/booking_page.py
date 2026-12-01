@@ -23,10 +23,8 @@ from suite import mail
 
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
-# What a new page offers when the host names no hours of their own (§Settings).
 DEFAULT_HOURS = tuple((day, "09:00:00", "17:00:00") for day in WEEKDAYS[:5])
 
-# Bounds that keep a page's slot grid a size the server can work out per request.
 MAX_LENGTH = 24 * 60
 MAX_DAYS_AHEAD = 365
 
@@ -66,7 +64,6 @@ class BookingPage(Document):
                 self.append("weekly_hours", {"weekday": weekday, "start_time": start, "end_time": end})
 
     def validate(self) -> None:
-        # The model holds a list for team pages; the rest of v1 is built for one host.
         if len(self.hosts) != 1:
             frappe.throw(_("A booking page has exactly one host."))
         self._validate_editor()
@@ -92,8 +89,6 @@ class BookingPage(Document):
                 frappe.throw(_("{0} has no calendar to take bookings.").format(frappe.bold(host.user)))
             if not host.calendar:
                 host.calendar = _default_calendar(account)
-            # Busy time is read from the account the calendar is in, so it must be the host's
-            # own: a calendar shared with the host is someone else's time (002 §Your own conflicts).
             if host.calendar.partition("|")[0] != account:
                 frappe.throw(
                     _("Bookings for {0} must go to one of their own calendars.").format(

@@ -30,7 +30,6 @@ class HostEvents:
 
     account: str
     events: Sequence[Mapping]
-    # Each of the account's calendars (`account|id`) and its "include in availability".
     include_in_availability: Mapping[str, str]
     own_emails: frozenset[str]
 
@@ -56,6 +55,10 @@ def read_host_events(host: Host, start: datetime, end: datetime) -> HostEvents:
     checked is theirs. A calendar shared with them lives in its owner's account and is not read.
     The reads run as the host, since a booker is a guest who holds no mail account to read with,
     and the session is put back however they end.
+
+    Stalwart 0.16.20 reads a query's ends as wall-clock times in its `timeZone`, so the window
+    is asked in UTC. A day either side catches a floating or all-day event, whose place depends
+    on the host's zone; `busy_spans` cuts the answer to the window.
     """
 
     from suite.calendar.api import (
@@ -68,12 +71,7 @@ def read_host_events(host: Host, start: datetime, end: datetime) -> HostEvents:
 
     account = host.calendar.partition("|")[0]
     with _acting_as(host.user):
-        # Stalwart 0.16.20 reads a query's ends as wall-clock times in its `timeZone`, so the
-        # window is asked in UTC. A day either side catches a floating or all-day event, whose
-        # place depends on the host's zone; `busy_spans` cuts the answer to the window.
         events = _events_in_window(account, _utc(start - QUERY_MARGIN), _utc(end + QUERY_MARGIN), "UTC")
-        # An occurrence moved on its own comes back without its series' status, availability
-        # and guests; this puts them back, as for the calendar grid.
         enrich_events_with_master_data(account, events)
         calendars = fetch_calendars(account, limit=MAX_CALENDARS)
         own_emails = _own_emails(account)
@@ -111,7 +109,6 @@ def makes_busy(event: Mapping, held: HostEvents) -> bool:
         return False
     if event.get("status") == "Cancelled":
         return False
-    # JMAP reads an event that does not say as busy.
     if event.get("free_busy_status") == "Free":
         return False
     if any(
@@ -128,7 +125,6 @@ def _counted_by_calendar(event: Mapping, held: HostEvents) -> bool:
         return True
     if "Attending" not in rules:
         return False
-    # Counting only what the owner attends still counts an event with nobody on it.
     participants = event.get("participants") or []
     return not participants or _is_on(event, held.own_emails)
 

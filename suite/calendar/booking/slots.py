@@ -12,7 +12,6 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-# How the hosts' free time combines into the page's. v1 has one rule (§Free time).
 CombiningRule = Literal["every_host_free"]
 EVERY_HOST_FREE: CombiningRule = "every_host_free"
 
@@ -33,7 +32,6 @@ class Span:
     end: datetime
 
     def overlaps(self, other: Span) -> bool:
-        # Two that only touch, one ending at 10:00 and the next starting then, do not (002).
         return self.start < other.end and other.start < self.end
 
 
@@ -47,7 +45,6 @@ class Schedule:
     minimum_notice: timedelta
     days_ahead: int
     zone: ZoneInfo
-    # Offsets from midnight, by weekday (Monday is 0). An end of a whole day is the next midnight.
     weekly_hours: Mapping[int, Sequence[tuple[timedelta, timedelta]]]
 
 
