@@ -926,6 +926,17 @@ export type ChatHistoryOutputMessage = {
   fromUser: string
   timestamp: string
   replyTo?: ChatHistoryOutputQuote
+  roomId?: string
+  clientId?: string
+}
+
+export type ChatHistoryOutputPinnedMessage = {
+  messageId: string
+  fromName: string
+  message: string
+  fromUser: string
+  timestamp: string
+  replyTo?: ChatHistoryOutputQuote
 }
 
 export type ChatHistoryOutputPollOption = { id: string; text: string; votes: number }
@@ -964,7 +975,7 @@ export type ChatHistoryOutput = {
   pinnedId: string | null
   pinnedRetained: boolean
   hostOnlyChat: boolean
-  pinned: ChatHistoryOutputMessage | null
+  pinned: ChatHistoryOutputPinnedMessage | null
   channel: string
   revision: number
   hands: { [key: string]: string }
@@ -996,6 +1007,7 @@ export type ChatSendInput = {
   guest_session_token?: string
   message: string
   reply_to_id?: string
+  client_id?: string
 }
 
 export type ChatSendOutput = { messageId: string; timestamp: string; success: boolean }

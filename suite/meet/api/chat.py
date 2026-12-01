@@ -22,6 +22,14 @@ _EMOJI = regex.compile(
 )
 
 
+# String.prototype.trim whitespace, including BOM and excluding U+0085.
+_JS_WHITESPACE = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+
+
+class ChatRestricted(frappe.PermissionError):
+    pass
+
+
 class SentMessage(TypedDict):
     messageId: str
     timestamp: str
@@ -36,12 +44,8 @@ def is_emoji(emoji: str) -> bool:
     return len(emoji.encode("utf-16-le", errors="replace")) <= 64 and bool(_EMOJI.fullmatch(emoji))
 
 
-def _check_can_send(admitted: Admission) -> None:
-    if admitted.room.host_only_chat and not admitted.can_moderate:
-        frappe.throw(
-            _("Only hosts and co-hosts can send messages or add reactions right now."),
-            frappe.PermissionError,
-        )
+def _restricted(admitted: Admission) -> bool:
+    return bool(admitted.room.host_only_chat and not admitted.can_moderate)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -65,33 +69,42 @@ def send(
     reply_to_id: str | None = None,
     guest_id: str | None = None,
     guest_session_token: str | None = None,
+    client_id: str | None = None,
 ) -> SentMessage:
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
-    _check_can_send(admitted)
-    admitted.check_rate(_("Too many chat updates. Try again shortly."))
-    if not message.strip():
+    if not isinstance(message, str):
         frappe.throw(_("Invalid chat message"))
-    try:
-        message_size = len(message.encode("utf-8"))
-    except UnicodeEncodeError:
-        frappe.throw(_("Invalid chat message"))
+    # JS encodes an unpaired UTF-16 surrogate as a replacement character.
+    message_size = len(message.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").encode())
     if message_size > chat_history.MAX_TEXT_BYTES:
         frappe.throw(_("This message is too long. Shorten it and try again."))
+    if not message.strip(_JS_WHITESPACE) or not admitted.name:
+        frappe.throw(_("Invalid chat message"))
+    if _restricted(admitted):
+        frappe.throw(_("Only hosts and co-hosts can send messages right now."), ChatRestricted)
 
     outgoing: Message = {
+        "roomId": f"{frappe.local.site}::{meeting_id}",
         "messageId": str(uuid4()),
         "fromUser": admitted.participant,
         "fromName": admitted.name,
         "message": message,
-        "timestamp": datetime.now(UTC).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
     }
+    if client_id:
+        outgoing["clientId"] = client_id
     if reply_to_id is not None:
         pinned = admitted.history.pinned()
         original = (
             pinned
             if pinned and pinned["messageId"] == reply_to_id
             else next(
-                (item for item in admitted.history.messages() if item["messageId"] == reply_to_id), None
+                (
+                    item
+                    for item in admitted.history.visible_messages(admitted.participant)
+                    if item["messageId"] == reply_to_id
+                ),
+                None,
             )
         )
         if original is None:
@@ -117,11 +130,15 @@ def react(
     guest_session_token: str | None = None,
 ) -> ChatResult:
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
-    admitted.check_rate(_("Too many chat updates. Try again shortly."))
-    if not is_emoji(emoji):
+    if (
+        not isinstance(message_id, str)
+        or not isinstance(emoji, str)
+        or not is_emoji(emoji)
+        or type(active) is not bool
+    ):
         frappe.throw(_("Invalid chat reaction"))
-    if active:
-        _check_can_send(admitted)
+    if active and _restricted(admitted):
+        frappe.throw(_("Only hosts and co-hosts can add reactions right now."), frappe.PermissionError)
     if not any(item["messageId"] == message_id for item in admitted.history.messages()):
         frappe.throw(_("Message is no longer available to react to"))
     reactions = admitted.history.reactions(message_id)
@@ -136,8 +153,6 @@ def react(
         reaction["userIds"].remove(admitted.participant)
         if not reaction["userIds"]:
             reactions.remove(reaction)
-    else:
-        return {"ok": True}
     admitted.history.set_reactions({"messageId": message_id, "reactions": reactions})
     return {"ok": True}
 
@@ -155,7 +170,8 @@ def pin(
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
     if not admitted.can_moderate:
         frappe.throw(_("Only hosts and co-hosts can pin messages"), frappe.PermissionError)
-    admitted.check_rate(_("Too many chat updates. Try again shortly."))
+    if not isinstance(message_id, str) or not message_id or action not in ("pin", "unpin"):
+        frappe.throw(_("Invalid chat message"))
     existing = admitted.history.pinned()
     if action == "unpin":
         if existing and existing["messageId"] == message_id:
@@ -166,5 +182,14 @@ def pin(
         )
         if message is None:
             frappe.throw(_("Message is no longer available to pin"))
-        admitted.history.set_pin(message)
+        pinned: chat_history.PinnedMessage = {
+            "messageId": message["messageId"],
+            "fromUser": message["fromUser"],
+            "fromName": message["fromName"],
+            "message": message["message"],
+            "timestamp": message["timestamp"],
+        }
+        if "replyTo" in message:
+            pinned["replyTo"] = message["replyTo"]
+        admitted.history.set_pin(pinned)
     return {"ok": True}

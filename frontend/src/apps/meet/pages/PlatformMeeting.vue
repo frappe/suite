@@ -1,10 +1,14 @@
 <template>
   <MeetingShell :meeting-id="meetingId" :meeting-title="title" :preview="showPreview">
     <p v-if="route.e2ee_pending" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
-      This call is not end-to-end encrypted. End-to-end encryption is enabled for the next call.
+      {{
+        __(
+          'This call is not end-to-end encrypted. End-to-end encryption is enabled for the next call.',
+        )
+      }}
     </p>
     <p v-if="isRecovering" class="shrink-0 px-4 pb-2 text-sm text-ink-gray-7" role="status">
-      Reconnecting…
+      {{ __('Reconnecting…') }}
     </p>
     <p v-if="error" class="shrink-0 px-4 pb-2 text-sm text-ink-red-4" role="alert">
       {{ error }}
@@ -25,6 +29,7 @@
             v-if="chatStore.isChatOpen"
             :open="true"
             :messages="chatStore.chatMessages"
+            :avatar-by-user="chatAvatars"
             :name-by-user="chatNames"
             :user-id="chatUser.user_id"
             :user-name="chatUser.full_name"
@@ -102,7 +107,7 @@
     </template>
 
     <div v-else-if="state === 'closed'" class="grid flex-1 place-items-center p-5">
-      <Button label="Back to meeting preview" @click="$emit('reload-route')" />
+      <Button :label="__('Back to meeting preview')" @click="$emit('reload-route')" />
     </div>
 
     <template v-else>
@@ -131,7 +136,7 @@
       />
       <Dialog
         :open="state === 'conflict'"
-        title="Switch to this device?"
+        :title="__('Switch to this device?')"
         @update:open="
           (open) => {
             if (!open && state === 'conflict') state = 'preview'
@@ -139,11 +144,11 @@
         "
       >
         <template #body-content>
-          Joining here stops your audio and video on the other device.
+          {{ __('Joining here stops your audio and video on the other device.') }}
         </template>
         <template #actions>
-          <Button variant="solid" label="Switch here" @click="enter({ switchHere: true })" />
-          <Button label="Cancel" @click="state = 'preview'" />
+          <Button variant="solid" :label="__('Switch here')" @click="enter({ switchHere: true })" />
+          <Button :label="__('Cancel')" @click="state = 'preview'" />
         </template>
       </Dialog>
     </template>
@@ -153,12 +158,12 @@
       @approve-user="control('admit', $event)"
       @reject-user="control('deny', $event)"
     />
-    <Dialog v-model:open="departureOpen" title="Leave meeting?">
-      <template #body-content>You will be disconnected from the meeting.</template>
+    <Dialog v-model:open="departureOpen" :title="__('Leave meeting?')">
+      <template #body-content>{{ __('You will be disconnected from the meeting.') }}</template>
       <template #actions>
-        <Button label="Stay" @click="departureOpen = false" />
-        <Button v-if="canManage" label="End call for everyone" @click="endForEveryone" />
-        <Button label="Leave meeting" variant="solid" theme="red" @click="leave" />
+        <Button :label="__('Stay')" @click="departureOpen = false" />
+        <Button v-if="canManage" :label="__('End call for everyone')" @click="endForEveryone" />
+        <Button :label="__('Leave meeting')" variant="solid" theme="red" @click="leave" />
       </template>
     </Dialog>
   </MeetingShell>
@@ -197,6 +202,7 @@ import PeoplePanel from '../components/PeoplePanel.vue'
 import { useChat } from '../composables/useChat'
 import { useChatStore } from '../composables/useChatStore'
 import { meetingControls } from '../composables/useKeyboardShortcuts'
+import { useMeetingNotifications } from '../composables/useMeetingNotifications'
 import { useResponsiveGrid } from '../composables/useResponsiveGrid'
 import {
   cameraEnabled,
@@ -214,6 +220,7 @@ import type { AlternateMediaRoute } from '../media/route'
 import { usePlatformActivity } from '../media/usePlatformActivity'
 import { usePlatformConnection, type HostAction } from '../media/usePlatformConnection'
 import { usePlatformStage } from '../media/usePlatformStage'
+import audioNotificationManager from '../utils/audioNotifications'
 
 const session = useSession()
 
@@ -242,7 +249,7 @@ const local = computed(() => {
   const participant = snapshot.value?.participants.find((peer) => peer.local)
   return {
     user_id: participant?.connection ?? 'local',
-    full_name: participant?.name || guestName.value || session.user.value?.fullName || 'You',
+    full_name: participant?.name || guestName.value || session.user.value?.fullName || __('You'),
     is_guest: session.status.value !== 'authenticated',
   }
 })
@@ -272,7 +279,7 @@ const {
   (...args) => sdk.value!.attachTrack(...args),
   client,
   () => {
-    toast.error('Could not update video quality.')
+    toast.error(__('Could not update video quality.'))
   },
   waitingTracks,
   activity,
@@ -293,6 +300,7 @@ const chatUser = computed(() => ({
 const chatNames = computed(() =>
   Object.fromEntries(peers.value.map((peer) => [peer.subject, peer.name ?? peer.subject])),
 )
+const chatAvatars = computed(() => callState.value?.chatAvatars ?? {})
 const chat = useChat({
   chatStore,
   currentUser: { currentUser: chatUser },
@@ -308,6 +316,12 @@ function toggleChat() {
   peopleOpen.value = false
   chatStore.toggleChat()
 }
+const { showMeetingNotification, clearMeetingNotifications } = useMeetingNotifications({
+  chatOpen: () => chatStore.isChatOpen,
+  toggleChat,
+  avatarFor: (id) => chatAvatars.value[id],
+})
+
 function unpinChatMessage() {
   const id = chatStore.pinnedMessage?.messageId
   if (id) chat.pinMessage(id, 'unpin')
@@ -318,13 +332,14 @@ watch(
   (joined, _, onCleanup) => {
     chatStore.$reset()
     if (!joined) return
-    const disposeEvents = chat.setupChatEvents()
+    const disposeEvents = chat.setupChatEvents(showMeetingNotification)
     const disposeActivity = activity.setup()
     const stopAccess = watch(chatAccess, platformChat.setAccess, { immediate: true })
     onCleanup(() => {
       stopAccess()
       platformChat.setAccess(undefined)
       disposeEvents()
+      clearMeetingNotifications()
       disposeActivity()
       isReactionPickerOpen.value = false
       chatStore.$reset()
@@ -348,7 +363,7 @@ async function toggleFullscreen() {
     if (document.fullscreenElement) await document.exitFullscreen()
     else await document.documentElement.requestFullscreen()
   } catch {
-    toast.error('Could not change full screen mode.')
+    toast.error(__('Could not change full screen mode.'))
   }
 }
 
@@ -364,9 +379,10 @@ watch([peers, state], ([current, currentState], [previous, previousState]) => {
   for (const peer of current) {
     if (peer.local || existing.has(peer.subject)) continue
     const name = peer.name || peer.subject
+    audioNotificationManager.playJoinNotification(peer.subject)
     toast(__('{0} joined the meeting', [name]), {
       position: 'top-right',
-      icon: h(MeetAvatar, { label: name, size: 'sm' }),
+      icon: h(MeetAvatar, { image: chatAvatars.value[peer.subject], label: name, size: 'sm' }),
       duration: 3000,
     })
   }
@@ -375,7 +391,7 @@ watch([peers, state], ([current, currentState], [previous, previousState]) => {
     const name = peer.name || peer.subject
     toast(__('{0} left the meeting', [name]), {
       position: 'top-right',
-      icon: h(MeetAvatar, { label: name, size: 'xs' }),
+      icon: h(MeetAvatar, { image: chatAvatars.value[peer.subject], label: name, size: 'xs' }),
       duration: 3000,
     })
   }
@@ -410,10 +426,10 @@ async function endForEveryone() {
   departureOpen.value = false
   if (
     await confirm({
-      title: 'End call for everyone?',
-      message: 'Everyone will be disconnected from the meeting.',
-      confirmLabel: 'End call',
-      cancelLabel: 'Stay',
+      title: __('End call for everyone?'),
+      message: __('Everyone will be disconnected from the meeting.'),
+      confirmLabel: __('End call'),
+      cancelLabel: __('Stay'),
       destructive: true,
     })
   )
@@ -459,7 +475,7 @@ async function setPreview(source: 'mic' | 'camera', enabled: boolean) {
   } catch {
     if (previewGeneration[source] === generation) {
       error.value =
-        source === 'mic' ? 'Could not open the microphone.' : 'Could not open the camera.'
+        source === 'mic' ? __('Could not open the microphone.') : __('Could not open the camera.')
     }
   }
 }
@@ -480,7 +496,12 @@ async function toggleSource(source: Source) {
     if (source !== 'screen') (source === 'mic' ? setMicEnabled : setCameraEnabled)(enabled)
     if (source === 'mic' && enabled && isHandRaised.value) void activity.setHand(false)
   } catch {
-    error.value = `Could not change ${source === 'mic' ? 'the microphone' : source === 'camera' ? 'the camera' : 'screen sharing'}.`
+    error.value =
+      source === 'mic'
+        ? __('Could not change the microphone.')
+        : source === 'camera'
+          ? __('Could not change the camera.')
+          : __('Could not change screen sharing.')
   }
 }
 
@@ -492,7 +513,7 @@ async function changeDevice(event: unknown) {
   if (change.type === 'speaker') {
     if (state.value === 'joined' && client.value?.speakerSupported) {
       await client.value.selectSpeaker(id).catch(() => {
-        error.value = 'Could not change the speaker.'
+        error.value = __('Could not change the speaker.')
       })
     }
     return
@@ -501,7 +522,7 @@ async function changeDevice(event: unknown) {
   const source = change.type === 'microphone' ? 'mic' : 'camera'
   if (state.value === 'joined' && localTracks.value[source]) {
     await client.value?.selectDevice(source, id).catch(() => {
-      error.value = 'Could not change the input device.'
+      error.value = __('Could not change the input device.')
     })
   } else if (previewTrack(source).value) {
     await setPreview(source, true)
@@ -532,7 +553,7 @@ async function leave() {
   try {
     await disconnect()
   } catch {
-    error.value = 'Could not confirm your departure with the meeting service.'
+    error.value = __('Could not confirm your departure with the meeting service.')
   }
 }
 
@@ -545,10 +566,10 @@ onMounted(() => {
 onBeforeRouteLeave(() =>
   state.value === 'joined'
     ? confirm({
-        title: 'Leave meeting?',
-        message: 'You will be disconnected from the meeting.',
-        confirmLabel: 'Leave meeting',
-        cancelLabel: 'Stay',
+        title: __('Leave meeting?'),
+        message: __('You will be disconnected from the meeting.'),
+        confirmLabel: __('Leave meeting'),
+        cancelLabel: __('Stay'),
         destructive: true,
       })
     : true,

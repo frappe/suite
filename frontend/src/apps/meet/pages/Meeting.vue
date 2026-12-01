@@ -304,7 +304,6 @@
 import { Badge, Button, Dialog, toast, usePageMeta } from 'frappe-ui'
 import {
   computed,
-  h,
   onMounted,
   onScopeDispose,
   onUnmounted,
@@ -327,7 +326,6 @@ import CaptionOverlay from '../components/CaptionOverlay.vue'
 import ChatPanel from '../components/ChatPanel.vue'
 import JoinRequestNotifications from '../components/JoinRequestNotifications.vue'
 import LobbyOverlay from '../components/LobbyOverlay.vue'
-import MeetAvatar from '../components/MeetAvatar.vue'
 import MeetingHeader from '../components/MeetingHeader.vue'
 import MeetingLayout from '../components/MeetingLayout.vue'
 import MeetingPictureInPicture from '../components/MeetingPictureInPicture.vue'
@@ -360,6 +358,7 @@ import {
 } from '../composables/useMediaState'
 import { provideMeetingContext } from '../composables/useMeetingContext'
 import { useMeetingHandlers } from '../composables/useMeetingHandlers'
+import { useMeetingNotifications } from '../composables/useMeetingNotifications'
 import { useNetworkQuality } from '../composables/useNetworkQuality'
 import { useNoiseCancellation } from '../composables/useNoiseCancellation'
 import { useParticipantStore } from '../composables/useParticipantStore'
@@ -964,83 +963,11 @@ const {
   handleReportProblem,
   handleDeviceChanged,
 } = handlers
-const showMeetingNotification = (notification: {
-  message: string
-  fromUser: string
-  fromName: string
-  type: 'chat' | 'poll'
-}) => {
-  const participant = participantStore.participants[notification.fromUser]
-  const openChat = () => {
-    if (!chatStore.isChatOpen) toggleChat()
-  }
-  let toastId: string | number
-  const removeToastId = () => meetingNotificationIds.delete(toastId)
-  const handleClick = () => {
-    toast.dismiss(toastId)
-    openChat()
-  }
-  toastId = toast.custom(
-    () =>
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'flex w-full min-w-0 items-center gap-3 text-left focus-visible:outline-none',
-          onClick: handleClick,
-        },
-        [
-          h(MeetAvatar, {
-            image: participant?.avatar,
-            label: notification.fromName,
-            size: 'lg',
-          }),
-          h(
-            'span',
-            {
-              class: 'min-w-0 flex-1',
-            },
-            [
-              h(
-                'span',
-                {
-                  class: 'block truncate text-p-base font-medium text-ink-base',
-                },
-                notification.type === 'poll'
-                  ? __('{0} started a poll', [notification.fromName])
-                  : notification.fromName,
-              ),
-              h(
-                'span',
-                {
-                  class: 'block truncate text-p-base text-ink-base',
-                },
-                notification.message,
-              ),
-            ],
-          ),
-        ],
-      ),
-    {
-      position: 'top-right',
-      duration: 5000,
-      onDismiss: removeToastId,
-      onAutoClose: removeToastId,
-    },
-  )
-  meetingNotificationIds.add(toastId)
-}
-const meetingNotificationIds = new Set<string | number>()
-const clearMeetingNotifications = () => {
-  for (const id of meetingNotificationIds) toast.dismiss(id)
-  meetingNotificationIds.clear()
-}
-watch(
-  () => chatStore.isChatOpen,
-  (isOpen) => {
-    if (isOpen) clearMeetingNotifications()
-  },
-)
+const { showMeetingNotification, clearMeetingNotifications } = useMeetingNotifications({
+  chatOpen: () => chatStore.isChatOpen,
+  toggleChat,
+  avatarFor: (id) => participantStore.participants[id]?.avatar,
+})
 
 const togglePeople = () => {
   isPeopleOpen.value = !isPeopleOpen.value

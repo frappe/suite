@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 import { api } from '@/api'
 import type { SocketLike } from '@/platform/realtime'
+import { TransportError } from '@/platform/transport'
 
 import { createPlatformChat } from './platformChat'
 
@@ -19,13 +20,16 @@ const connection = {
   guest_session_token: 'proof',
 }
 const access = { channel: 'first', revision: 0, participantId: 'guest', hostOnlyChat: false }
-const snapshot = {
+const chatSnapshot = {
   messages: [],
   reactions: [],
-  pinned: null,
   pinnedId: null,
   pinnedRetained: false,
   hostOnlyChat: false,
+}
+const snapshot = {
+  ...chatSnapshot,
+  pinned: null,
   channel: 'first',
   revision: 0,
   hands: {},
@@ -78,7 +82,7 @@ it('joins the authorized Frappe room and reconciles live events against the snap
 
   expect(socket.emit).toHaveBeenCalledWith('task_subscribe', 'first')
   expect(mutation).toHaveBeenCalledWith(api.meet.chat.history, connection, { silent: true })
-  expect(history).toHaveBeenCalledWith(snapshot)
+  expect(history).toHaveBeenCalledWith(chatSnapshot)
   expect(pin).toHaveBeenCalledWith({ pinned: null })
   expect(messages).toHaveBeenCalledExactlyOnceWith(message)
 
@@ -91,7 +95,7 @@ it('rejoins after disconnect and ignores an in-flight snapshot for a rotated roo
   const { setAccess, transport, socket, receive } = setup()
   const stale = Promise.withResolvers<typeof snapshot>()
   mutation.mockReturnValueOnce(stale.promise)
-  const rotated = { ...snapshot, channel: 'new', revision: 2 }
+  const rotated = { ...snapshot, channel: 'new', revision: 2, hostOnlyChat: true }
   mutation.mockResolvedValue(rotated)
   const history = vi.fn()
   const messages = vi.fn()
@@ -104,7 +108,7 @@ it('rejoins after disconnect and ignores an in-flight snapshot for a rotated roo
   await Promise.resolve()
   expect(socket.emit).toHaveBeenCalledWith('task_unsubscribe', 'first')
   expect(socket.emit).toHaveBeenCalledWith('task_subscribe', 'new')
-  expect(history).toHaveBeenCalledExactlyOnceWith(rotated)
+  expect(history).toHaveBeenCalledExactlyOnceWith({ ...chatSnapshot, hostOnlyChat: true })
   receive('meet_chat', { channel: 'first', revision: 3, events: [['chat:message', 'old']] })
   expect(messages).not.toHaveBeenCalled()
 
@@ -127,14 +131,14 @@ it('loads history and fills missed updates using call status while realtime is o
   setAccess(access)
   await Promise.resolve()
 
-  expect(history).toHaveBeenCalledExactlyOnceWith(snapshot)
+  expect(history).toHaveBeenCalledExactlyOnceWith(chatSnapshot)
   expect(socket.emit).not.toHaveBeenCalled()
 
   const missedPin = { ...snapshot, pinnedId: 'pinned-while-offline', revision: 2 }
   mutation.mockResolvedValueOnce(missedPin)
   setAccess({ ...access, revision: 2 })
   await Promise.resolve()
-  expect(history).toHaveBeenLastCalledWith(missedPin)
+  expect(history).toHaveBeenLastCalledWith({ ...chatSnapshot, pinnedId: 'pinned-while-offline' })
 })
 
 it('uses admitted HTTP credentials for writes and maps chat actions to the API inputs', async () => {
@@ -145,7 +149,7 @@ it('uses admitted HTTP credentials for writes and maps chat actions to the API i
   expect(mutation.mock.calls).toEqual([
     [
       api.meet.chat.send,
-      { ...connection, message: 'Reply', reply_to_id: 'message' },
+      { ...connection, message: 'Reply', reply_to_id: 'message', client_id: 'untrusted' },
       { silent: true },
     ],
     [
@@ -216,4 +220,42 @@ it('authenticates each alternate activity command with the admitted connection',
     [api.meet.activity.vote, { ...connection, poll_id: 'p', option_id: 'a' }, opts],
     [api.meet.activity.close_poll, { ...connection, poll_id: 'p' }, opts],
   ])
+})
+
+it('delivers restriction changes in revision order while ignoring stale call status', async () => {
+  const { setAccess, transport, receive } = setup()
+  const restriction = vi.fn()
+  transport.on('chat:restriction_updated', restriction)
+  setAccess(access)
+  await Promise.resolve()
+
+  receive('meet_chat', {
+    channel: 'first',
+    revision: 1,
+    events: [['chat:restriction_updated', { enabled: true }]],
+  })
+  setAccess({ ...access, hostOnlyChat: false })
+
+  expect(restriction.mock.calls).toEqual([[{ enabled: false }], [{ enabled: true }]])
+})
+
+it('maps a restricted send to the stock host-only error event', async () => {
+  const { transport } = setup()
+  const failure = vi.fn()
+  transport.on('sfu_error', failure)
+  mutation.mockRejectedValueOnce(
+    new TransportError({
+      type: 'ChatRestricted',
+      message: 'Only hosts and co-hosts can send messages right now.',
+      status: 403,
+      fromServer: true,
+    }),
+  )
+
+  await expect(transport.sendChatMessage('Blocked')).rejects.toThrow('Only hosts and co-hosts')
+  expect(failure).toHaveBeenCalledExactlyOnceWith({
+    code: 'HOST_ONLY_CHAT',
+    error: 'Only hosts and co-hosts can send messages right now.',
+    timestamp: expect.stringMatching(/^.+Z$/),
+  })
 })

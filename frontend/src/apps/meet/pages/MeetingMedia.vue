@@ -10,9 +10,9 @@
   <div v-else class="fixed inset-0 grid place-items-center bg-surface-base" data-theme="dark">
     <div v-if="error" class="space-y-4 px-6 text-center text-ink-gray-9" role="alert">
       <p>{{ error }}</p>
-      <Button label="Try again" @click="load" />
+      <Button :label="__('Try again')" @click="load" />
     </div>
-    <p v-else class="text-ink-gray-7" role="status">Loading meeting…</p>
+    <p v-else class="text-ink-gray-7" role="status">{{ __('Loading meeting…') }}</p>
   </div>
 </template>
 
@@ -20,6 +20,8 @@
 import { Button } from 'frappe-ui'
 import { computed, defineAsyncComponent, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
+
+import { translate as __ } from '@/platform/translation'
 
 import { loadMeetingMediaRoute, type MediaRoute } from '../media/route'
 import Meeting from './Meeting.vue'
@@ -41,7 +43,7 @@ async function load() {
     const result = await loadMeetingMediaRoute(meetingId.value, request.signal)
     if (!request.signal.aborted) selected.value = result
   } catch {
-    if (!request.signal.aborted) error.value = 'Could not load the meeting. Try again.'
+    if (!request.signal.aborted) error.value = __('Could not load the meeting. Try again.')
   }
 }
 

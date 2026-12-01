@@ -1,9 +1,11 @@
 import { api, client, type InputOf, type OutputOf } from '@/api'
 import { getRealtimeSocket } from '@/platform/realtime'
 import { translate as __ } from '@/platform/translation'
+import { TransportError } from '@/platform/transport'
 
 import type { ChatTransport } from '../composables/useChat'
 import { isUnknownRecord } from '../types'
+import { SFUResponseError } from '../utils/SFUClient'
 
 const event = 'meet_chat'
 const durableEvents = new Set([
@@ -11,6 +13,7 @@ const durableEvents = new Set([
   'chat:message_evicted',
   'chat:pin_updated',
   'chat:reactions_updated',
+  'chat:restriction_updated',
   'hand_raised',
   'poll:new',
   'poll:update',
@@ -71,7 +74,8 @@ export function createPlatformChat(
       })
       if (started !== generation || snapshot.channel !== access?.channel) return
       revision = snapshot.revision
-      dispatch('chat:snapshot', snapshot)
+      const { messages, reactions, pinnedId, pinnedRetained, hostOnlyChat } = snapshot
+      dispatch('chat:snapshot', { messages, reactions, pinnedId, pinnedRetained, hostOnlyChat })
       dispatch('existing_pinned_message', { pinned: snapshot.pinned })
       dispatch('activity:snapshot', snapshot)
       flush()
@@ -145,10 +149,10 @@ export function createPlatformChat(
         socket.on('connect', subscribe)
         socket.on('disconnect', reset)
       }
+      dispatch('chat:restriction_updated', { enabled: next.hostOnlyChat })
       subscribe()
     }
     if (!next) return
-    dispatch('chat:restriction_updated', { enabled: next.hostOnlyChat })
     if (revision < next.revision || pending.size) void sync()
   }
 
@@ -160,26 +164,52 @@ export function createPlatformChat(
       listeners.delete(name)
     },
     isConnected: () => Boolean(access),
-    sendChatMessage(message, { replyToId } = {}) {
-      return client.mutation(
-        api.meet.chat.send,
-        { ...params(), message, reply_to_id: replyToId },
-        { silent: true },
-      )
+    async sendChatMessage(message, { clientId, replyToId } = {}) {
+      try {
+        return await client.mutation(
+          api.meet.chat.send,
+          {
+            ...params(),
+            message,
+            client_id: clientId ? String(clientId) : undefined,
+            reply_to_id: replyToId || undefined,
+          },
+          { silent: true },
+        )
+      } catch (error) {
+        if (!(error instanceof TransportError) || !error.details.fromServer) throw error
+        if (error.type === 'ChatRestricted') {
+          dispatch('sfu_error', {
+            code: 'HOST_ONLY_CHAT',
+            error: error.message,
+            timestamp: new Date().toISOString(),
+          })
+        }
+        throw new SFUResponseError(error.message)
+      }
     },
-    setChatReaction({ messageId, emoji, active }) {
-      return client.mutation(
-        api.meet.chat.react,
-        { ...params(), message_id: messageId, emoji, active },
-        { silent: true },
-      )
+    async setChatReaction({ messageId, emoji, active }) {
+      try {
+        const { ok } = await client.mutation(
+          api.meet.chat.react,
+          { ...params(), message_id: messageId, emoji, active },
+          { silent: true },
+        )
+        return { success: ok }
+      } catch (error) {
+        if (error instanceof TransportError && error.details.fromServer) {
+          throw new SFUResponseError(error.message)
+        }
+        throw error
+      }
     },
-    sendChatPin(messageId, action = 'pin') {
-      return client.mutation(
+    async sendChatPin(messageId, action = 'pin') {
+      const { ok } = await client.mutation(
         api.meet.chat.pin,
         { ...params(), message_id: messageId, action },
         { silent: true },
       )
+      return { success: ok }
     },
   }
 

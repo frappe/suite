@@ -16,7 +16,7 @@
             v-if="preview"
             size="sm"
             icon-left="lucide-link-2"
-            label="Copy link"
+            :label="__('Copy link')"
             @click="copyMeetingLink"
           />
           <Button
@@ -25,7 +25,7 @@
             size="sm"
             @click="redirectToLogin"
           >
-            Sign In
+            {{ __('Sign in') }}
           </Button>
         </template>
       </MeetingHeader>
@@ -38,6 +38,7 @@
 import { Button } from 'frappe-ui'
 
 import { useSession } from '@/platform/session'
+import { translate as __ } from '@/platform/translation'
 
 import { copyMeetingLink, redirectToLogin } from '../utils/meetingLink'
 import MeetingHeader from './MeetingHeader.vue'

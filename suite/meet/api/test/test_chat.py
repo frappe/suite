@@ -42,6 +42,7 @@ class TestAlternateCallChat(IntegrationTestCase):
         }
         media_route.save(room, self.call)
         history = History(self.call_id)
+        media.chat_access(room, self.call, self.host, None)
         self.addCleanup(history.clear)
         self.addCleanup(
             frappe.cache.delete,
@@ -62,7 +63,10 @@ class TestAlternateCallChat(IntegrationTestCase):
         connection = uuid4().hex
         if connected:
             self.call["connections"][lease.guest_id] = {"connection": connection, "endpoint": uuid4().hex}
-            media_route.save(frappe.get_doc("Meet Room", self.room), self.call)
+            room = frappe.get_doc("Meet Room", self.room)
+            media_route.save(room, self.call)
+            if admitted:
+                media.chat_access(room, self.call, lease.guest_id, lease)
         return {
             "meeting_id": self.room,
             "call_id": self.call_id,
@@ -127,6 +131,28 @@ class TestAlternateCallChat(IntegrationTestCase):
                 [entry.kwargs["room"] for entry in publish.call_args_list], [f"task_progress:{current}"]
             )
 
+    def test_departed_guest_cannot_use_old_connection_and_rejoin_preserves_history(self):
+        guest = self.make_guest()
+        other = self.make_guest()
+        frappe.set_user("Guest")
+        original = chat.history(**guest)["channel"]
+        sent = chat.send(**guest, message="Before leaving")
+        with patch("suite.meet.media_route.close_endpoint"):
+            media.leave(**guest)
+        with self.assertRaises(frappe.PermissionError):
+            chat.history(**guest)
+        self.assertNotEqual(chat.history(**other)["channel"], original)
+
+        frappe.set_user(self.host)
+        replacement = uuid4().hex
+        room = frappe.get_doc("Meet Room", self.room)
+        call = media_route.load(room)
+        call["connections"][guest["guest_id"]] = {"connection": replacement, "endpoint": uuid4().hex}
+        media_route.save(room, call)
+        frappe.set_user("Guest")
+        snapshot = chat.history(**{**guest, "connection_id": replacement})
+        self.assertEqual([message["messageId"] for message in snapshot["messages"]], [sent["messageId"]])
+
     def test_expired_guest_channels_and_disabled_guest_access_stop_receiving(self):
         guest = self.make_guest()
         frappe.set_user("Guest")
@@ -161,13 +187,16 @@ class TestAlternateCallChat(IntegrationTestCase):
             chat.pin(**guest, message_id=mid, action="pin")
 
         frappe.set_user(self.host)
-        frappe.db.set_value("Meet Room", self.room, "host_only_chat", 1)
+        with patch("frappe.publish_realtime") as publish:
+            frappe.get_doc("Meet Room", self.room).update_settings(host_only_chat=1)
+        self.assertIn(["chat:restriction_updated", {"enabled": True}], publish.call_args.args[1]["events"])
+        self.assertTrue(publish.call_args.kwargs["after_commit"])
         chat.send(self.room, self.call_id, self.host_connection, message="Host can still send")
         chat.pin(self.room, self.call_id, self.host_connection, message_id=mid, action="pin")
         frappe.set_user("Guest")
-        with self.assertRaises(frappe.PermissionError):
+        with self.assertRaisesRegex(frappe.PermissionError, "can send messages right now"):
             chat.send(**guest, message="Blocked")
-        with self.assertRaises(frappe.PermissionError):
+        with self.assertRaisesRegex(frappe.PermissionError, "can add reactions right now"):
             chat.react(**guest, message_id=mid, emoji="👍", active=True)
         chat.react(**guest, message_id=mid, emoji="❤️", active=False)
         snapshot = chat.history(**guest)
@@ -175,25 +204,101 @@ class TestAlternateCallChat(IntegrationTestCase):
         self.assertEqual(snapshot["reactions"], [])
         self.assertEqual(snapshot["pinned"]["message"], "Host message")
 
-    def test_size_and_rate_limits_are_enforced_per_participant(self):
+    def test_stock_utf8_size_whitespace_and_burst_rules(self):
         guest = self.make_guest()
-        other = self.make_guest()
         frappe.set_user("Guest")
 
-        chat.send(**guest, message="😀" * 8192)
+        sent = chat.send(**guest, message="😀" * 8192, client_id="local-client")
+        self.assertRegex(sent["timestamp"], r"^.+\.\d{3}Z$")
+        self.assertEqual(chat.history(**guest)["messages"][0]["clientId"], "local-client")
         with self.assertRaisesRegex(frappe.ValidationError, "too long"):
             chat.send(**guest, message="😀" * 8193)
+        with self.assertRaisesRegex(frappe.ValidationError, "Invalid chat message"):
+            chat.send(**guest, message=" \ufeff\u00a0")
+        chat.send(**guest, message="\u0085")
 
-        for _ in range(18):
-            chat.send(**guest, message="Burst")
-        with self.assertRaises(frappe.RateLimitExceededError):
-            chat.send(**guest, message="Rate limited")
-        chat.send(**other, message="Independent burst")
-        self.assertEqual(len(chat.history(**guest)["messages"]), 20)
+        for _ in range(25):
+            chat.send(**guest, message="  Preserved spaces  ")
+        snapshot = chat.history(**guest)
+        self.assertEqual(len(snapshot["messages"]), 27)
+        self.assertEqual(snapshot["messages"][-1]["message"], "  Preserved spaces  ")
+
+    def test_first_join_hides_old_history_except_pin_and_rejoin_keeps_visible_history(self):
+        host = (self.room, self.call_id, self.host_connection)
+        earlier = chat.send(*host, message="Earlier")["messageId"]
+        pinned = chat.send(*host, message="Pinned before join")["messageId"]
+        chat.pin(*host, message_id=pinned, action="pin")
+        chat.react(*host, message_id=pinned, emoji="👍", active=True)
+        guest = self.make_guest()
+        frappe.set_user("Guest")
+
+        initial = chat.history(**guest)
+        self.assertEqual(initial["messages"], [])
+        self.assertEqual(initial["pinned"]["messageId"], pinned)
+        self.assertTrue(initial["pinnedRetained"])
+        self.assertEqual(initial["reactions"][0]["messageId"], pinned)
+        with self.assertRaisesRegex(frappe.ValidationError, "no longer available to reply to"):
+            chat.send(**guest, message="Guess a message ID", reply_to_id=earlier)
+        reply = chat.send(**guest, message="Reply to the pin", reply_to_id=pinned)
+
+        frappe.set_user(self.host)
+        replacement = uuid4().hex
+        self.call["connections"][guest["guest_id"]]["connection"] = replacement
+        media_route.save(frappe.get_doc("Meet Room", self.room), self.call)
+
+        frappe.set_user("Guest")
+        snapshot = chat.history(**{**guest, "connection_id": replacement})
+        self.assertEqual([message["messageId"] for message in snapshot["messages"]], [reply["messageId"]])
+        self.assertEqual(
+            snapshot["messages"][0]["replyTo"],
+            {"messageId": pinned, "fromName": "Chat Host", "message": "Pinned before join"},
+        )
+
+    def test_existing_connected_participants_keep_history_created_before_the_upgrade(self):
+        original_guest = self.make_guest()
+        sent = chat.send(self.room, self.call_id, self.host_connection, message="Existing history")
+        state = History(self.call_id).state
+        frappe.cache.hdel(
+            state, "next_index", f"first_visible:{media_route.subject(original_guest['guest_id'])}"
+        )
+
+        room = frappe.get_doc("Meet Room", self.room)
+        media.chat_history_for(room, self.call, None)
+        new_guest = self.make_guest()
+
+        frappe.set_user("Guest")
+        self.assertEqual(chat.history(**original_guest)["messages"][0]["messageId"], sent["messageId"])
+        self.assertEqual(chat.history(**new_guest)["messages"], [])
+
+    def test_message_reactions_are_idempotent_and_limited_to_32_distinct_emojis(self):
+        guest = self.make_guest()
+        second_guest = self.make_guest()
+        host = (self.room, self.call_id, self.host_connection)
+        mid = chat.send(*host, message="React to this")["messageId"]
+        frappe.set_user("Guest")
+        for emoji in ("text", " 👍 ", "👍👍", "👍" + "\u200d👍" * 11):
+            with (
+                self.subTest(emoji=emoji),
+                self.assertRaisesRegex(frappe.ValidationError, "Invalid chat reaction"),
+            ):
+                chat.react(**guest, message_id=mid, emoji=emoji, active=True)
+
+        for codepoint in range(0x1F600, 0x1F620):
+            chat.react(**guest, message_id=mid, emoji=chr(codepoint), active=True)
+        with self.assertRaisesRegex(frappe.ValidationError, "limit for different reactions"):
+            chat.react(**guest, message_id=mid, emoji="👍", active=True)
+        chat.react(**guest, message_id=mid, emoji="😀", active=True)
+        chat.react(**second_guest, message_id=mid, emoji="😀", active=True)
+        chat.react(**guest, message_id=mid, emoji="😀", active=False)
+        first = chat.history(**guest)["reactions"][0]["reactions"][0]
+        self.assertEqual(first, {"emoji": "😀", "userIds": [media_route.subject(second_guest["guest_id"])]})
+        chat.react(**second_guest, message_id=mid, emoji="😀", active=False)
+        chat.react(**guest, message_id=mid, emoji="👍", active=True)
+        self.assertEqual(len(chat.history(**guest)["reactions"][0]["reactions"]), 32)
 
     def test_ring_evicts_oldest_and_its_reactions_but_preserves_pin(self):
         guest = self.make_guest()
-        with patch("suite.meet.chat_history.RATE_BURST", 250), patch("frappe.publish_realtime") as publish:
+        with patch("frappe.publish_realtime") as publish:
             first = chat.send(self.room, self.call_id, self.host_connection, message="First")
             mid = first["messageId"]
             chat.pin(self.room, self.call_id, self.host_connection, message_id=mid, action="pin")
@@ -212,11 +317,18 @@ class TestAlternateCallChat(IntegrationTestCase):
         self.assertEqual(snapshot["pinned"]["message"], "First")
         self.assertFalse(snapshot["pinnedRetained"])
         self.assertEqual(snapshot["pinnedId"], mid)
-        with (
-            patch("suite.meet.chat_history.RATE_BURST", 250),
-            self.assertRaisesRegex(frappe.ValidationError, "no longer available"),
-        ):
+        with self.assertRaisesRegex(frappe.ValidationError, "no longer available"):
             chat.react(**guest, message_id=mid, emoji="👍", active=False)
+        chat.send(**guest, message="Reply to evicted pin", reply_to_id=mid)
+        self.assertEqual(chat.history(**guest)["messages"][-1]["replyTo"]["message"], "First")
+        frappe.set_user(self.host)
+        host = (self.room, self.call_id, self.host_connection)
+        chat.pin(*host, message_id="different", action="unpin")
+        self.assertEqual(chat.history(*host)["pinnedId"], mid)
+        chat.pin(*host, message_id=mid, action="unpin")
+        self.assertIsNone(chat.history(*host)["pinnedId"])
+        with self.assertRaisesRegex(frappe.ValidationError, "no longer available to pin"):
+            chat.pin(*host, message_id=mid, action="pin")
 
     def test_reactions_are_transient_and_rate_limited_on_the_admitted_channel(self):
         guest = self.make_guest()
@@ -307,6 +419,9 @@ class TestAlternateCallChat(IntegrationTestCase):
         frappe.set_user(member)
         with self.assertRaises(frappe.PermissionError):
             activity.close_poll(*member_args, poll_id=poll_id)
+        message_id = chat.send(*member_args, message="A member can send")["messageId"]
+        with self.assertRaises(frappe.PermissionError):
+            chat.pin(*member_args, message_id=message_id, action="pin")
         activity.vote(*member_args, poll_id=poll_id, option_id=option_id)
         activity.hand(*member_args, raised=True)
         initial = chat.history(*member_args)
@@ -341,6 +456,8 @@ class TestAlternateCallChat(IntegrationTestCase):
         frappe.set_user(member)
         with self.assertRaises(frappe.PermissionError):
             activity.hand(*rejoined, raised=False, target=media_route.subject(self.host))
+        chat.pin(*rejoined, message_id=message_id, action="pin")
+        self.assertEqual(chat.history(*rejoined)["pinnedId"], message_id)
         cohost_poll = activity.create_poll(*rejoined, question="Next?", options=["Yes", "No"])
         activity.close_poll(*rejoined, poll_id=cohost_poll["pollId"])
         self.assertFalse(chat.history(*rejoined)["polls"][1]["isActive"])

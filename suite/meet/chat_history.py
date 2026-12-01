@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from secrets import token_urlsafe
 from time import time
 from typing import NotRequired, TypedDict
@@ -24,10 +25,15 @@ class Quote(TypedDict):
     message: str
 
 
-class Message(Quote):
+class PinnedMessage(Quote):
     fromUser: str
     timestamp: str
     replyTo: NotRequired[Quote]
+
+
+class Message(PinnedMessage):
+    roomId: NotRequired[str]
+    clientId: NotRequired[str]
 
 
 class Reaction(TypedDict):
@@ -76,7 +82,7 @@ class Snapshot(TypedDict):
     pinnedId: str | None
     pinnedRetained: bool
     hostOnlyChat: bool
-    pinned: Message | None
+    pinned: PinnedMessage | None
     channel: str
     revision: int
     hands: dict[str, str]
@@ -144,15 +150,52 @@ class History:
             rows = query.lrange(self.timeline, 0, -1).execute()[0]
         return [json.loads(row) for row in rows]
 
-    def pinned(self) -> Message | None:
+    def initialize_visibility(self, participants: Iterable[str]) -> None:
+        with frappe.cache.pipeline(transaction=False) as query:
+            index, length = query.hget(self.state, "next_index").llen(self.timeline).execute()
+        if index is not None or not length:
+            return
+
+        # A deployed call may already have chat from before visibility was tracked.
+        with frappe.cache.pipeline() as transaction:
+            transaction.hset(self.state, "next_index", length)
+            for participant in participants:
+                transaction.hsetnx(self.state, f"first_visible:{participant}", 0)
+            transaction.execute()
+
+    def mark_participant(self, participant: str) -> None:
+        key = f"first_visible:{participant}"
+        with frappe.cache.pipeline(transaction=False) as query:
+            first, index, length = (
+                query.hget(self.state, key).hget(self.state, "next_index").llen(self.timeline).execute()
+            )
+        if first is None:
+            frappe.cache.hsetnx(self.state, key, index if index is not None else length)
+
+    def visible_messages(self, participant: str) -> list[Message]:
+        return self._visible_messages(participant, self.messages())
+
+    def _visible_messages(self, participant: str, messages: list[Message]) -> list[Message]:
+        index, first = frappe.cache.hmget(self.state, "next_index", f"first_visible:{participant}")
+        end = int(index) if index is not None else len(messages)
+        start = int(first) if first is not None else end
+        return messages[max(0, start - (end - len(messages))) :]
+
+    def pinned(self) -> PinnedMessage | None:
         return json.loads(frappe.cache.hmget(self.state, "pinned")[0] or "null")
 
     def snapshot(self, host_only_chat: bool, *, participant: str = "") -> Snapshot:
         subscription = self.subscription()
-        messages = self.messages()
+        retained_messages = self.messages()
+        messages = self._visible_messages(participant, retained_messages)
         pinned = self.pinned()
         pinned_id = pinned["messageId"] if pinned else None
         message_ids = [message["messageId"] for message in messages]
+        retained = pinned_id is not None and any(
+            message["messageId"] == pinned_id for message in retained_messages
+        )
+        if retained and pinned_id not in message_ids:
+            message_ids.append(pinned_id)
         reactions = (
             frappe.cache.hmget(self.state, [self.reaction_key(mid) for mid in message_ids])
             if message_ids
@@ -164,11 +207,11 @@ class History:
             "reactions": [
                 {"messageId": message_id, "reactions": json.loads(reaction)}
                 for message_id, reaction in zip(message_ids, reactions, strict=True)
-                if reaction is not None
+                if reaction is not None and reaction != b"[]"
             ],
             "pinned": pinned,
             "pinnedId": pinned_id,
-            "pinnedRetained": any(message["messageId"] == pinned_id for message in messages),
+            "pinnedRetained": retained,
             "hostOnlyChat": host_only_chat,
             "hands": self.hands(),
             "polls": [
@@ -206,14 +249,19 @@ class History:
     def append(self, message: Message) -> None:
         subscription = self.subscription()
         eviction = frappe.cache.lindex(self.timeline, -MAX_MESSAGES)
+        with frappe.cache.pipeline(transaction=False) as query:
+            index, length = query.hget(self.state, "next_index").llen(self.timeline).execute()
         events = []
         with frappe.cache.pipeline() as transaction:
+            if index is None:
+                transaction.hsetnx(self.state, "next_index", length)
             if eviction:
                 message_id = json.loads(eviction)["messageId"]
                 transaction.lpop(self.timeline)
                 transaction.hdel(self.state, self.reaction_key(message_id))
                 events.append(["chat:message_evicted", {"messageId": message_id}])
             transaction.rpush(self.timeline, json.dumps(message))
+            transaction.hincrby(self.state, "next_index", 1)
             transaction.expire(self.timeline, IDLE_TTL)
             transaction.hincrby(self.state, "revision", 1)
             revision = transaction.execute()[-1]
@@ -231,8 +279,18 @@ class History:
             self.reaction_key(update["messageId"]), update["reactions"], "chat:reactions_updated", update
         )
 
-    def set_pin(self, pinned: Message | None) -> None:
+    def set_pin(self, pinned: PinnedMessage | None) -> None:
         self.update("pinned", pinned, "chat:pin_updated", {"pinned": pinned})
+
+    def publish_restriction(self, enabled: bool) -> None:
+        subscription = self.subscription()
+        revision = frappe.cache.hincrby(self.state, "revision", 1)
+        self.publish(
+            subscription["channel"],
+            revision,
+            [["chat:restriction_updated", {"enabled": enabled}]],
+            after_commit=True,
+        )
 
     def update(self, key: str, value: object, event: str, data: object) -> None:
         subscription = self.subscription()
@@ -246,9 +304,10 @@ class History:
         self.publish(subscription["channel"], revision, [[event, data]])
 
     @staticmethod
-    def publish(channel: str, revision: int | None, events: list) -> None:
+    def publish(channel: str, revision: int | None, events: list, *, after_commit: bool = False) -> None:
         frappe.publish_realtime(
             REALTIME_EVENT,
             {"channel": channel, "revision": revision, "events": events},
             room=f"task_progress:{channel}",
+            after_commit=after_commit,
         )

@@ -83,17 +83,24 @@ def admitted_connection(room, call, connection_id, guest_id, guest_session_token
 
 
 def chat_history_for(room, call, lease):
-    return chat_history.History(
+    history = chat_history.History(
         call["id"],
         allow_guests=bool(room.allow_guest and frappe.get_cached_doc("Meet Settings").allow_guest),
         guest_expiry=lease.expires_at if lease else None,
     )
+    history.initialize_visibility(
+        subject(user) for user, slot in call["connections"].items() if slot.get("endpoint")
+    )
+    return history
 
 
 def chat_access(room, call, user, lease):
+    history = chat_history_for(room, call, lease)
+    participant = subject(user)
+    history.mark_participant(participant)
     return {
-        **chat_history_for(room, call, lease).subscription(),
-        "participantId": subject(user),
+        **history.subscription(),
+        "participantId": participant,
         "hostOnlyChat": bool(room.host_only_chat),
     }
 
@@ -209,6 +216,7 @@ def enter(
         chat_history.History(call["id"]).rotate()
         slot = None
     if not slot or not slot.get("endpoint"):
+        chat_history_for(room, call, lease)
         slot = slots[user] = {"connection": requested, "endpoint": uuid4().hex}
         media_route.save(room, call)
     result = issue(room, call, user, lease, slot)
@@ -310,6 +318,13 @@ def status(
         role="host" if room.owner == user else "cohost" if room.is_host_or_cohost(user) else "member",
         mute=slot.get("mute"),
     )
+    member_users = room.get_members()
+    response["chatAvatars"] = {
+        subject(member): avatar
+        for member, item in call["connections"].items()
+        if item.get("endpoint") and member in member_users
+        if (avatar := frappe.get_cached_value("User", member, "user_image"))
+    }
     if room.is_host_or_cohost(user):
         response["waiting"] = room.get_waiting_room_details()["waiting_users"]
         response["participants"] = {

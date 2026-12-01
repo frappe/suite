@@ -9,7 +9,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from suite.meet import guest_access, media_route
+from suite.meet import chat_history, guest_access, media_route
 from suite.meet.utils.user import get_user_info
 from suite.utils.rate_limiter import dynamic_rate_limit
 
@@ -613,6 +613,7 @@ class MeetRoom(Document):
             frappe.throw(_("Only the meeting host or co-host can update settings"))
 
         updated_fields = {}
+        restriction_changed = host_only_chat is not None and bool(host_only_chat) != bool(self.host_only_chat)
         if allow_guest is not None:
             global_settings = frappe.get_cached_doc("Meet Settings")
             if not global_settings.allow_guest and allow_guest:
@@ -633,6 +634,12 @@ class MeetRoom(Document):
         if updated_fields:
             self.allow_controlled_update(*updated_fields)
             self.save()
+
+        if restriction_changed and (call := media_route.load(self)) and call["state"] == "active":
+            chat_history.History(
+                call["id"],
+                allow_guests=bool(self.allow_guest and frappe.get_cached_doc("Meet Settings").allow_guest),
+            ).publish_restriction(bool(self.host_only_chat))
 
         return updated_fields
 

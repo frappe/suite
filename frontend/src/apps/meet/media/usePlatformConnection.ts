@@ -1,7 +1,9 @@
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 
 import { client as apiClient, api as suiteApi, type InputOf } from '@/api'
+import { randomId } from '@/platform/random-id'
 import { useSession } from '@/platform/session'
+import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
 import type { PlatformChatAccess } from './platformChat'
@@ -32,23 +34,24 @@ interface CallStatus {
   mute?: string
   waiting?: { user_id: string; full_name: string; is_guest: boolean }[]
   participants?: Record<string, string>
+  chatAvatars?: Record<string, string>
 }
 
 export type HostAction = 'admit' | 'deny' | 'mute' | 'remove' | 'ban' | 'cohost' | 'end'
 
-const messages = {
-  removed: 'You were removed from the meeting.',
-  banned: 'You can’t join this meeting.',
-  session_ended: 'The meeting ended.',
-  room_ended: 'The meeting ended.',
-  attachment_replaced: 'Meeting moved to another device.',
-  turn_unavailable: 'The media relay is unavailable.',
-  authority_expired: 'Your meeting access expired.',
-  identity_in_use: 'This account is already connected to the meeting.',
-  replacement_unavailable: 'The previous connection is still closing. Try again.',
-  room_full: 'This meeting is full.',
-  room_busy: 'The meeting is busy. Try again.',
-}
+const messages = () => ({
+  removed: __('You were removed from the meeting.'),
+  banned: __('You can’t join this meeting.'),
+  session_ended: __('The meeting ended.'),
+  room_ended: __('The meeting ended.'),
+  attachment_replaced: __('Meeting moved to another device.'),
+  turn_unavailable: __('The media relay is unavailable.'),
+  authority_expired: __('Your meeting access expired.'),
+  identity_in_use: __('This account is already connected to the meeting.'),
+  replacement_unavailable: __('The previous connection is still closing. Try again.'),
+  room_full: __('This meeting is full.'),
+  room_busy: __('The meeting is busy. Try again.'),
+})
 
 export function usePlatformConnection(
   meetingId: string,
@@ -69,7 +72,7 @@ export function usePlatformConnection(
   const error = ref('')
   const guestName = ref('')
   const storageKey = `meet-connection:${meetingId}`
-  const connectionId = ref(sessionStorage.getItem(storageKey) || crypto.randomUUID())
+  const connectionId = ref(sessionStorage.getItem(storageKey) || randomId())
   const guestKey = `${storageKey}:guest`
   let conflict: string | undefined
   let guestProof: { guest_id: string; guest_session_token: string } | undefined
@@ -112,9 +115,9 @@ export function usePlatformConnection(
         ? cause.code
         : undefined
     return (
-      Object.entries(messages).find(([code]) => code === errorCode)?.[1] ||
+      Object.entries(messages()).find(([code]) => code === errorCode)?.[1] ||
       (cause instanceof TransportError && cause.message) ||
-      'Could not connect to the meeting media service. Try again.'
+      __('Could not connect to the meeting media service. Try again.')
     )
   }
 
@@ -297,10 +300,10 @@ export function usePlatformConnection(
           state.value = 'closed'
           error.value =
             result.status === 'denied'
-              ? 'Your request to join was declined.'
+              ? __('Your request to join was declined.')
               : result.status === 'ended'
-                ? messages.session_ended
-                : messages.removed
+                ? messages().session_ended
+                : messages().removed
           await client.value?.leave()
           return
         }
@@ -345,7 +348,7 @@ export function usePlatformConnection(
       guestProof = undefined
       sessionStorage.removeItem(guestKey)
     }
-    connectionId.value = crypto.randomUUID()
+    connectionId.value = randomId()
   }
 
   onScopeDispose(() => {

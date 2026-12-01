@@ -2163,6 +2163,14 @@
               },
               "replyTo": {
                 "$ref": "#/$defs/Quote"
+              },
+              "roomId": {
+                "title": "Roomid",
+                "type": "string"
+              },
+              "clientId": {
+                "title": "Clientid",
+                "type": "string"
               }
             },
             "required": [
@@ -2173,6 +2181,42 @@
               "timestamp"
             ],
             "title": "Message",
+            "type": "object"
+          },
+          "PinnedMessage": {
+            "properties": {
+              "messageId": {
+                "title": "Messageid",
+                "type": "string"
+              },
+              "fromName": {
+                "title": "Fromname",
+                "type": "string"
+              },
+              "message": {
+                "title": "Message",
+                "type": "string"
+              },
+              "fromUser": {
+                "title": "Fromuser",
+                "type": "string"
+              },
+              "timestamp": {
+                "title": "Timestamp",
+                "type": "string"
+              },
+              "replyTo": {
+                "$ref": "#/$defs/Quote"
+              }
+            },
+            "required": [
+              "messageId",
+              "fromName",
+              "message",
+              "fromUser",
+              "timestamp"
+            ],
+            "title": "PinnedMessage",
             "type": "object"
           },
           "PollOption": {
@@ -2352,7 +2396,7 @@
           "pinned": {
             "anyOf": [
               {
-                "$ref": "#/$defs/Message"
+                "$ref": "#/$defs/PinnedMessage"
               },
               {
                 "type": "null"
@@ -2441,6 +2485,10 @@
           },
           "reply_to_id": {
             "title": "Reply To Id",
+            "type": "string"
+          },
+          "client_id": {
+            "title": "Client Id",
             "type": "string"
           }
         },

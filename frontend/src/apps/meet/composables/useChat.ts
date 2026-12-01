@@ -1,7 +1,6 @@
 import { toast } from 'frappe-ui'
 
 import { translate as __ } from '@/platform/translation'
-import { TransportError } from '@/platform/transport'
 
 import type { ChatQuote } from '../../../../../suite/meet/types'
 import { E2EE_CHAT_PREFIX, MAX_CHAT_TEXT_BYTES } from '../../../../../suite/meet/types/chatLimits'
@@ -307,7 +306,13 @@ export function useChat(
       }
       chatStore.expiredPinnedMessageId = value.pinnedRetained === false ? pinnedId : null
       chatStore.hostOnlyChat = value.hostOnlyChat === true
-      void hydrateSnapshot()
+      if (sfuClient) {
+        void hydrateSnapshot()
+      } else {
+        for (const data of messages.values()) {
+          chatStore.addMessage(toChatMessage(data, data.message, data.replyTo))
+        }
+      }
     })
 
     listen('chat:message_evicted', (value: unknown) => {
@@ -317,6 +322,20 @@ export function useChat(
       pendingLiveMessages.delete(value.messageId)
       chatStore.evictMessage(value.messageId)
     })
+
+    function addLiveMessage(message: ChatMessage, own = false) {
+      chatStore.addMessage(message)
+      if (!own && !chatStore.isChatOpen) {
+        chatStore.hasUnreadMessages = true
+        notify?.({
+          message: message.message,
+          fromUser: message.user_id,
+          fromName: message.user_name,
+          type: 'chat',
+        })
+        audioNotificationManager.playChatNotification()
+      }
+    }
 
     async function receiveLiveMessage(data: IncomingChatMessage) {
       let plaintext: string
@@ -337,23 +356,18 @@ export function useChat(
         pendingLiveMessages.delete(data.messageId)
       }
 
-      const message = toChatMessage(data, plaintext, replyTo)
-      chatStore.addMessage(message)
-      if (!chatStore.isChatOpen) {
-        chatStore.hasUnreadMessages = true
-        notify?.({
-          message: message.message,
-          fromUser: data.fromUser,
-          fromName: data.fromName,
-          type: 'chat',
-        })
-        audioNotificationManager.playChatNotification()
-      }
+      addLiveMessage(toChatMessage(data, plaintext, replyTo))
     }
 
     listen('chat:message', (value: unknown) => {
       const data = normalizeChatMessage(value)
-      if (!data || data.fromUser === currentUser.currentUser.value?.user_id) return
+      if (!data) return
+      const own = data.fromUser === currentUser.currentUser.value?.user_id
+      if (!sfuClient) {
+        addLiveMessage(toChatMessage(data, data.message, data.replyTo), own)
+        return
+      }
+      if (own) return
       if (data.messageId) pendingLiveMessages.set(data.messageId, data)
       void receiveLiveMessage(data)
     })
@@ -444,7 +458,11 @@ export function useChat(
       return false
     }
     const original =
-      replyToId && chatStore.chatMessages.find((message) => message.messageId === replyToId)
+      replyToId &&
+      (chatStore.chatMessages.find((message) => message.messageId === replyToId) ??
+        (!sfuClient && chatStore.pinnedMessage?.messageId === replyToId
+          ? chatStore.pinnedMessage
+          : undefined))
     const replyTo =
       original && original.messageId
         ? { messageId: original.messageId, fromName: original.user_name, message: original.message }
@@ -486,8 +504,7 @@ export function useChat(
     } catch (error) {
       console.error('Failed to send chat message:', error)
       toast.error(
-        (replyToId && error instanceof SFUResponseError) ||
-          (!sfuClient && error instanceof TransportError)
+        replyToId && error instanceof SFUResponseError
           ? error.message
           : __('Could not send the message'),
       )
@@ -504,7 +521,7 @@ export function useChat(
       await transport.setChatReaction(data)
     } catch (error) {
       toast.error(
-        error instanceof SFUResponseError || (!sfuClient && error instanceof TransportError)
+        error instanceof SFUResponseError
           ? error.message
           : __('Failed to update reaction. Try again.'),
       )

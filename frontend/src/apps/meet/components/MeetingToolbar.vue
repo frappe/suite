@@ -81,11 +81,6 @@
               >
                 <template #icon>
                   <MeetMoreIcon />
-                  <span
-                    v-if="isMobile && mediaChatEnabled && hasUnread && !isChatOpen"
-                    data-testid="toolbar-chat-unread"
-                    class="absolute top-2 right-2 w-1.5 h-1.5 bg-red-500 rounded-full"
-                  />
                 </template>
               </Button>
             </template>

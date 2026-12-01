@@ -73,6 +73,7 @@ class ChatConnection(RoomRef):
 class ChatSend(ChatConnection):
     message: str
     reply_to_id: NotRequired[str]
+    client_id: NotRequired[str]
 
 
 class ChatReaction(ChatConnection):
@@ -487,7 +488,9 @@ def _required_text(value: Given, name: str) -> str:
 def room_document(name: str) -> shapes.RoomDocument:
     doc = frappe.get_doc("Meet Room", name)
     doc.check_permission("read")
-    return doc.as_dict()
+    result = doc.as_dict()
+    result.pop("media_call", None)
+    return result
 
 
 media_route = media.route
