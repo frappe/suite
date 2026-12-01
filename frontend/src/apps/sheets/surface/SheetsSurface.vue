@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useElementSize } from '@vueuse/core'
 import { dialog, toast } from 'frappe-ui'
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
@@ -97,6 +98,7 @@ let liveState: Uint8Array | null = null
 let previewPick = 0
 let pickLoad: Promise<void> = Promise.resolve()
 const sidePanel = useTemplateRef('sidePanel')
+const { width: menusWidth } = useElementSize(useTemplateRef('menusBox'))
 const panelDock = shallowRef<HTMLElement>()
 let scrolled: { list: Element; top: number } | null = null
 const account = useSession()
@@ -392,6 +394,7 @@ useDocumentLeaveGuard({
         >
           <DriveDocumentHeader
             class="sheets-header"
+            :style="{ '--sn-menus-w': `${menusWidth}px` }"
             :session="session"
             title-label="Spreadsheet title"
             :save-state="editor?.saveState ?? null"
@@ -401,6 +404,9 @@ useDocumentLeaveGuard({
           >
             <template #status>
               <component :is="EditorStatus" />
+              <div ref="menusBox" class="sheets-menus">
+                <component :is="EditorMenus" />
+              </div>
             </template>
             <template #actions>
               <component :is="EditorActions" />
@@ -416,9 +422,6 @@ useDocumentLeaveGuard({
               />
             </template>
           </DriveDocumentHeader>
-          <div class="sheets-menus">
-            <component :is="EditorMenus" />
-          </div>
         </template>
 
         <template v-if="preview" #banner>
@@ -469,29 +472,28 @@ useDocumentLeaveGuard({
   min-height: 0;
 }
 
-.sheets-header,
-.sheets-menus {
+.sheets-header {
   container: sn-topbar / inline-size;
   background: var(--sn-bar-bg);
-}
-.sheets-header {
-  border-bottom-color: var(--sn-bar-line);
+  border-bottom-color: transparent;
   position: relative;
   z-index: 10;
 }
-.sheets-menus {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  padding: 4px 12px;
-  border-bottom: 1px solid var(--sn-bar-line);
+.sheets-header > :deep(div:has(> .document-title)) {
+  max-width: calc(50cqw - var(--sn-menus-w) / 2 - 12px);
 }
-.sheets-header :deep(button:not(:disabled, .bg-surface-gray-10):hover),
-.sheets-menus :deep(button:not(:disabled):hover) {
+.sheets-menus {
+  position: absolute;
+  inset: 1px 0 0;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  margin-inline: auto;
+}
+.sheets-header :deep(button:not(:disabled, .bg-surface-gray-10):hover) {
   background: var(--sn-bar-hover);
 }
 .sheets-header :deep(button[data-state='open']),
-.sheets-menus :deep(button[data-state='open']),
 .sheets-header :deep(button[data-panel][aria-pressed='true']) {
   background: var(--sn-bar-on);
 }

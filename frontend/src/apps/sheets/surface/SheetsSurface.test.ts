@@ -27,7 +27,7 @@ vi.mock('@/apps/drive', () => ({
       () =>
         h('header', [
           h('output', { 'data-panels': '' }, props.panels.join()),
-          slots.menus?.(),
+          slots.status?.(),
           slots.menu?.(),
         ]),
   }),
@@ -226,6 +226,12 @@ it('keeps Comments and Versions out of the header row, in the ⋯ menu', async (
   comments.click()
   await nextTick()
   expect(document.querySelector('[data-comments]')).toBeNull()
+})
+
+it('puts the spreadsheet menus in the shared header, not in a row under it', async () => {
+  await mountSurface()
+
+  expect(document.querySelector('header [data-comment-menu]')).not.toBeNull()
 })
 
 it("starts a comment on the cursor cell from the editor's Comment, for a commenter only", async () => {
