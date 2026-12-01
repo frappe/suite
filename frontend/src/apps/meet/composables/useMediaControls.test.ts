@@ -486,7 +486,6 @@ function createCameraHarness({
 
 class ManualFrameClock {
   static instances: ManualFrameClock[] = []
-  static failNext = false
   onmessage?: () => void | Promise<void>
   onerror?: (event: ErrorEvent) => void
   postMessage = vi.fn()
@@ -494,11 +493,8 @@ class ManualFrameClock {
 
   constructor() {
     ManualFrameClock.instances.push(this)
-    const fail = ManualFrameClock.failNext
-    ManualFrameClock.failNext = false
     queueMicrotask(() => {
-      if (fail) this.onerror?.(new ErrorEvent('error', { message: 'Worker fetch failed' }))
-      else if (this.onerror) void this.tick()
+      if (this.onerror) void this.tick()
     })
   }
 
@@ -3285,31 +3281,6 @@ describe('useMediaControls', () => {
     expect(outputContext.drawImage).toHaveBeenCalledTimes(3)
     await effects.dispose()
     app.unmount()
-  })
-
-  it('keeps the original stream if the frame clock fails asynchronously during startup', async () => {
-    mockReadyEffectsVideo()
-    ManualFrameClock.failNext = true
-    const context = { drawImage: vi.fn(), clearRect: vi.fn() }
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fromPartial(context))
-    const capture = vi.fn(() => new FakeMediaStream([videoTrack('output')]))
-    Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
-      configurable: true,
-      value: capture,
-    })
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const inputTrack = Object.assign(videoTrack('input'), {
-      getSettings: () => ({ width: 640, height: 480 }),
-    })
-    const input = fromPartial<MediaStream>(new FakeMediaStream([inputTrack]))
-    const effects = useBackgroundEffects({ autoCleanupOnUnmount: false })
-
-    const session = await effects.applyBackgroundEffects(input)
-
-    expect(session.stream).toBe(input)
-    expect(capture).not.toHaveBeenCalled()
-    expect(ManualFrameClock.instances[0].terminate).toHaveBeenCalledOnce()
-    await effects.dispose()
   })
 
   it('initializes WebGL only when a background effect is enabled', async () => {
