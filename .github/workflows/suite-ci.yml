@@ -189,10 +189,15 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 \
             http://127.0.0.1:7000/api/v1/health
 
-      - name: Start Redis and create SQLite test site
+      - name: Create SQLite test site and check compaction with Yjs
         if: ${{ env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
+          (
+            ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
+            node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
+          ) > "$RUNNER_TEMP/yjs-comparison.log" 2>&1 &
+          comparison_pid=$!
           for service in cache queue; do
             redis-server "config/redis_$service.conf" > "$RUNNER_TEMP/redis-$service.log" 2>&1 &
             url=$(jq -r ".redis_$service" sites/common_site_config.json)
@@ -203,13 +208,10 @@ jobs:
           pilot frappe --site test_site disable-scheduler
           pilot frappe --site test_site set-config allow_tests true
           pilot frappe --site test_site set-config throttle_user_limit 1000 --parse
-
-      - name: Check Collab Compaction With Yjs
-        if: ${{ env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1' }}
-        working-directory: /home/runner/pilot/benches/frappe-bench
-        run: |
-          ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
-          node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
+          comparison_status=0
+          wait "$comparison_pid" || comparison_status=$?
+          cat "$RUNNER_TEMP/yjs-comparison.log"
+          exit "$comparison_status"
 
       - name: Create Test Site and Compare Collab Compaction With Yjs
         id: create-site
@@ -496,11 +498,19 @@ jobs:
         if: always() && steps.node-server-changes.outputs.run_meet == '1'
         working-directory: suite/meet/sfu-server
         run: |
-          if ! command -v ffmpeg >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
-          yarn install --frozen-lockfile
+          (
+            if ! command -v ffmpeg >/dev/null; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends ffmpeg
+            fi
+          ) > "$RUNNER_TEMP/ffmpeg-install.log" 2>&1 &
+          ffmpeg_pid=$!
+          yarn_status=0
+          yarn install --frozen-lockfile || yarn_status=$?
+          ffmpeg_status=0
+          wait "$ffmpeg_pid" || ffmpeg_status=$?
+          cat "$RUNNER_TEMP/ffmpeg-install.log"
+          test "$yarn_status" -eq 0 && test "$ffmpeg_status" -eq 0 || exit 1
           node -e 'require("mediasoup").createWorker().then(worker => worker.close())'
           mkdir -p test-results
           yarn test:ci
@@ -591,9 +601,17 @@ jobs:
         working-directory: e2e
         run: corepack yarn install --frozen-lockfile --non-interactive
 
-      - name: Check frontend formatting
+      - name: Check frontend formatting and types
         if: steps.frontend-changes.outputs.run == '1'
-        run: pnpm format:check
+        run: |
+          pnpm format:check > "$RUNNER_TEMP/frontend-format.log" 2>&1 &
+          format_pid=$!
+          typecheck_status=0
+          pnpm typecheck || typecheck_status=$?
+          format_status=0
+          wait "$format_pid" || format_status=$?
+          cat "$RUNNER_TEMP/frontend-format.log"
+          test "$typecheck_status" -eq 0 && test "$format_status" -eq 0 || exit 1
 
       - name: Test anti-slop integration
         if: steps.frontend-changes.outputs.run == '1'
@@ -629,10 +647,6 @@ jobs:
       - name: Check frontend import boundaries
         if: steps.frontend-changes.outputs.run == '1'
         run: pnpm check:import-boundaries
-
-      - name: Typecheck frontend
-        if: steps.frontend-changes.outputs.run == '1'
-        run: pnpm typecheck
 
       - name: Build
         if: steps.frontend-changes.outputs.run == '1'
@@ -716,8 +730,21 @@ jobs:
       - name: Add to hosts
         run: echo "127.0.0.1 $SITE" | sudo tee -a /etc/hosts
 
-      - name: Set up Pilot
-        run: bash .github/scripts/setup-pilot-e2e.sh
+      - name: Set up Pilot and install E2E dependencies
+        timeout-minutes: 20
+        run: |
+          (
+            cd e2e
+            yarn install --frozen-lockfile --non-interactive
+            yarn playwright install --with-deps --only-shell chromium
+          ) > "$RUNNER_TEMP/playwright-install.log" 2>&1 &
+          playwright_pid=$!
+          pilot_status=0
+          bash .github/scripts/setup-pilot-e2e.sh || pilot_status=$?
+          playwright_status=0
+          wait "$playwright_pid" || playwright_status=$?
+          cat "$RUNNER_TEMP/playwright-install.log"
+          test "$pilot_status" -eq 0 && test "$playwright_status" -eq 0 || exit 1
 
       - name: Configure site for E2E
         working-directory: /home/runner/pilot/benches/frappe-bench
@@ -730,13 +757,6 @@ jobs:
           pilot frappe --site "$SITE" disable-scheduler
           # A fresh site sends everyone to the setup wizard; the journeys start past it.
           pilot frappe --site "$SITE" execute suite.api.account.mark_onboarded
-
-      - name: Install E2E dependencies
-        working-directory: ${{ github.workspace }}/e2e
-        timeout-minutes: 20
-        run: |
-          yarn install --frozen-lockfile --non-interactive
-          yarn playwright install --with-deps --only-shell chromium
 
       - name: Wait for the test site
         run: |
