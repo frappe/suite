@@ -1,33 +1,57 @@
 import { toast } from 'frappe-ui'
-import { computed, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
 import type { MediaSnapshot, PlatformSession } from './platformSdk'
+
+interface CaptionLine {
+  id: string
+  participantId: string
+  participantName: string
+  text: string
+  isFinal: boolean
+}
 
 export function usePlatformCaptions(
   client: Ref<PlatformSession | undefined>,
   snapshot: Ref<MediaSnapshot | undefined>,
   isInCall: () => boolean,
 ) {
+  const active = ref(true)
+  onScopeDispose(() => {
+    active.value = false
+  })
   const areCaptionsAvailable = computed(
-    () => isInCall() && typeof client.value?.toggleCaptions === 'function',
+    () => active.value && isInCall() && typeof client.value?.toggleCaptions === 'function',
   )
   const connected = computed(() => snapshot.value?.state === 'joined')
   const captions = computed(() => snapshot.value?.captions)
   const isCaptionsEnabled = computed(
     () => areCaptionsAvailable.value && (captions.value?.enabled ?? false),
   )
-  const captionLines = computed(() =>
-    (captions.value?.items ?? [])
-      .filter((item) => item.text.trim())
-      .map((item) => ({
-        id: item.id,
-        participantId: item.connection,
-        participantName: item.displayName,
-        text: item.text.trim(),
-        isFinal: item.final,
-      })),
+  const captionLines = shallowRef<CaptionLine[]>([])
+  watch(
+    () => captions.value?.items,
+    (items) => {
+      if (!areCaptionsAvailable.value) return
+      const lines = new Map(
+        captionLines.value.filter((line) => line.isFinal).map((line) => [line.id, line]),
+      )
+      for (const item of items ?? []) {
+        const text = item.text.trim()
+        if (text) {
+          lines.set(item.id, {
+            id: item.id,
+            participantId: item.connection,
+            participantName: item.displayName,
+            text,
+            isFinal: item.final,
+          })
+        }
+      }
+      captionLines.value = [...lines.values()].slice(-50)
+    },
   )
   const failure = computed(() => {
     if (!isCaptionsEnabled.value) return
@@ -44,13 +68,12 @@ export function usePlatformCaptions(
   })
 
   let desiredEnabled = false
-  let pending = false
+  let pendingClient: PlatformSession | undefined
 
   async function reconcile() {
-    if (pending) return
     const instance = client.value
-    if (!instance?.toggleCaptions) return
-    pending = true
+    if (!instance?.toggleCaptions || pendingClient === instance) return
+    pendingClient = instance
     try {
       while (
         instance === client.value &&
@@ -81,13 +104,13 @@ export function usePlatformCaptions(
         }
       }
     } finally {
-      pending = false
+      if (pendingClient === instance) pendingClient = undefined
     }
   }
 
   function toggleCaptions() {
     if (!areCaptionsAvailable.value || !connected.value) return
-    desiredEnabled = !desiredEnabled
+    desiredEnabled = pendingClient === client.value ? !desiredEnabled : !isCaptionsEnabled.value
     return reconcile()
   }
 
@@ -95,6 +118,7 @@ export function usePlatformCaptions(
     [client, areCaptionsAvailable],
     () => {
       desiredEnabled = false
+      captionLines.value = []
     },
     { flush: 'sync' },
   )

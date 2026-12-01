@@ -36,7 +36,7 @@ function fixture() {
   const admitted = ref(true)
   const scope = effectScope()
   const captions = scope.run(() => usePlatformCaptions(client, snapshot, () => admitted.value))!
-  return { snapshot, toggle, admitted, captions, stop: () => scope.stop() }
+  return { client, snapshot, toggle, admitted, captions, stop: () => scope.stop() }
 }
 
 it('scopes captions to the admitted attendee and restores their subscription on reconnect', async () => {
@@ -61,6 +61,7 @@ it('scopes captions to the admitted attendee and restores their subscription on 
       ...snapshot.value,
       captions: { enabled: true, items: [partial], sources: { mic: 'ready' } },
     }
+    await nextTick()
     expect(captions.captionLines.value).toEqual([
       { id: 'line', participantId: 'peer', participantName: 'Avery', text: 'Good', isFinal: false },
     ])
@@ -72,6 +73,7 @@ it('scopes captions to the admitted attendee and restores their subscription on 
         sources: { mic: 'ready' },
       },
     }
+    await nextTick()
     expect(captions.captionLines.value).toHaveLength(1)
     expect(captions.captionLines.value[0]).toMatchObject({ id: 'line', isFinal: true })
 
@@ -82,6 +84,9 @@ it('scopes captions to the admitted attendee and restores their subscription on 
     expect(toggle.mock.calls).toEqual([[true], [true]])
     await captions.toggleCaptions()
     expect(captions.isCaptionsEnabled.value).toBe(false)
+    expect(captions.captionLines.value[0]).toMatchObject({ id: 'line', isFinal: true })
+    admitted.value = false
+    expect(captions.captionLines.value).toEqual([])
   } finally {
     stop()
   }
@@ -111,6 +116,31 @@ it('reports capacity and refuses an encrypted subscription', async () => {
     }
     await nextTick()
     expect(toast.error).toHaveBeenCalledWith('Live captions are temporarily unavailable.')
+  } finally {
+    stop()
+  }
+})
+
+it('lets a replacement call toggle while the previous request settles', async () => {
+  const { client, snapshot, toggle, captions, stop } = fixture()
+  const previous = Promise.withResolvers<{ enabled: boolean }>()
+  try {
+    toggle.mockReturnValueOnce(previous.promise)
+    const oldRequest = captions.toggleCaptions()
+    const toggleReplacement = vi.fn(async (enabled: boolean) => {
+      snapshot.value = { ...snapshot.value, captions: { enabled, items: [], sources: {} } }
+      return { enabled }
+    })
+
+    client.value = { ...client.value, toggleCaptions: toggleReplacement }
+    await captions.toggleCaptions()
+    expect(toggleReplacement).toHaveBeenCalledWith(true)
+
+    previous.resolve({ enabled: true })
+    await oldRequest
+    expect(captions.isCaptionsEnabled.value).toBe(true)
+    await captions.toggleCaptions()
+    expect(toggleReplacement).toHaveBeenLastCalledWith(false)
   } finally {
     stop()
   }
