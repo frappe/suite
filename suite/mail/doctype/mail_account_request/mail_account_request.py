@@ -323,7 +323,8 @@ class MailAccountRequest(Document):
             "invited_by_name": frappe.utils.get_fullname(inviter) if inviter else "",
             "invited_by_image": frappe.db.get_value("User", inviter, "user_image") if inviter else None,
             "invited_by_email": (
-                frappe.db.get_value("User Settings", {"user": inviter}, "username") or inviter
+                frappe.db.get_value("User Settings", {"user": inviter}, "username")
+                or frappe.utils.get_email_address(inviter)
                 if inviter
                 else ""
             ),
@@ -642,7 +643,6 @@ def create_user(
     user.last_name = last_name
     user.username = email
     user.email = email
-    user.owner = email
     user.send_welcome_email = 0
     if roles:
         user.append_roles(*roles)

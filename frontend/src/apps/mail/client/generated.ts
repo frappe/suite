@@ -1418,6 +1418,7 @@ const operationGetDomains: PageRef<
 
 export type GetMembersOutputMemberRow = {
   name: string
+  email: string
   full_name: string
   user_image: string | null
   last_active: string | null
@@ -4058,6 +4059,7 @@ export type GetMemberInput = { member_id: string }
 
 export type GetMemberOutput = {
   name: string
+  email: string
   full_name: string
   user_image: string | null
   description: string
@@ -4995,7 +4997,7 @@ export type GetOverviewOutputAttentionDomain = {
   last_verified_at: string | null
 }
 
-export type GetOverviewOutputDisabledAccount = { name: string; full_name: string }
+export type GetOverviewOutputDisabledAccount = { name: string; email: string; full_name: string }
 
 export type GetOverviewOutputInviteCount = {
   pending: number
@@ -5015,6 +5017,7 @@ export type GetOverviewOutputMemberCount = { total: number; disabled: number }
 
 export type GetOverviewOutputRecentAccount = {
   name: string
+  email: string
   full_name: string
   user_image: string | null
   enabled: boolean

@@ -3,7 +3,7 @@ from typing import Literal
 
 import frappe
 from frappe import _
-from frappe.utils import cint, get_datetime, get_system_timezone, get_url, now_datetime
+from frappe.utils import cint, get_datetime, get_system_timezone, get_url, get_user_by_email, now_datetime
 from frappe.utils.data import sha256_hash
 
 from suite.mail import classification
@@ -307,7 +307,7 @@ def get_user_info() -> dict | None:
         account["block_remote_images"] = bool(settings["block_remote_images"]) if settings else True
         account["on_block_old_mail"] = (settings["on_block_old_mail"] if settings else None) or "Ask"
 
-    data.user_image = data.user_image or get_avatar_url(user)
+    data.user_image = data.user_image or get_avatar_url(data.email)
 
     return data
 
@@ -425,14 +425,14 @@ def get_backup_email(user: str) -> str:
     frappe.throw(_("User {0} does not exist.").format(frappe.bold(user)))
 
 
-def set_reset_password_key(email: str) -> str:
+def set_reset_password_key(user: str) -> str:
     """Generate and store a reset password key for a user"""
 
     key = frappe.generate_hash()
     hashed_key = sha256_hash(key)
     frappe.db.set_value(
         "User",
-        email,
+        user,
         {"reset_password_key": hashed_key, "last_reset_password_key_generated_on": now_datetime()},
     )
     return key
@@ -441,21 +441,23 @@ def set_reset_password_key(email: str) -> str:
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @dynamic_rate_limit()
 def send_reset_password_link(user: str) -> None:
-    """Send reset password link to the user.
+    """Send reset password link to the user, given by their ID or email.
 
     The public "forgot password" form calls this, so it answers the same way whether or not the
     account exists and never returns where the link went: either would tell a stranger which
     addresses have accounts.
     """
 
-    if frappe.session.user != user:
+    user_id = get_user_by_email(user) or user
+
+    if frappe.session.user != user_id:
         log_admin_action("send reset password link", user)
 
-    if not frappe.db.exists("User", user):
+    if not frappe.db.exists("User", user_id):
         return
 
-    email = get_backup_email(user)
-    key = set_reset_password_key(user)
+    email = get_backup_email(user_id)
+    key = set_reset_password_key(user_id)
 
     link = get_url("/mail/reset-password/" + key)
     suite_email.send(
@@ -472,7 +474,7 @@ def get_user_for_reset_password_key(key: str) -> str:
     """Return the user for a reset password key"""
 
     hashed_key = sha256_hash(key)
-    return frappe.db.get_value("User", {"reset_password_key": hashed_key}, "name")
+    return frappe.db.get_value("User", {"reset_password_key": hashed_key}, "email")
 
 
 @frappe.whitelist()

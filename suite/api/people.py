@@ -1,7 +1,7 @@
 """Find the people a Suite user can name: users and user groups (ask S1).
 
-One search serves every picker. Drive's share dialog maps a user to its
-email principal and a group to `$GROUP:<name>`; "principal" stays a Drive
+One search serves every picker. Drive's share dialog maps a user to their
+ID as the principal and a group to `$GROUP:<name>`; "principal" stays a Drive
 word, so this module does not use it.
 """
 

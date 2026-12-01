@@ -161,6 +161,7 @@ describe('Suite API references and shared client', () => {
     const delayed = deferred<Response>()
     const members = ['alice', 'bob', 'cara'].map((name) => ({
       name,
+      email: `${name}@example.com`,
       full_name: name,
       user_image: '',
       last_active: null,

@@ -23,7 +23,7 @@ export function useAccountMenu(areas: () => readonly AccountArea[]): ComputedRef
   return computed<DropdownOptions>(() => {
     const user = session.user.value
     const name = user?.fullName || user?.id || __('Account')
-    const email = user?.email ?? user?.id ?? ''
+    const email = user?.email ?? ''
 
     return [
       {

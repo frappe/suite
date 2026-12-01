@@ -17,7 +17,7 @@
         :title="data.full_name || data.name"
         :badge-label="badge.label"
         :badge-theme="badge.theme"
-        :meta="[data.name, data.is_admin ? __('Admin') : __('Member')]"
+        :meta="[data.email, data.is_admin ? __('Admin') : __('Member')]"
       >
         <template #icon>
           <Avatar
@@ -292,6 +292,7 @@ import { translate as __ } from '@/platform/translation'
 
 type MemberData = {
   name: string
+  email: string
   full_name: string
   user_image: string | null
   description: string
@@ -325,7 +326,6 @@ const { accountId } = defineProps<{
 }>()
 const router = useRouter()
 const { localeLabel } = useAccountOptions()
-usePageMeta(() => appPageMeta(accountId, 'Mail'))
 const showDeleteMember = ref(false)
 const deletionConfirmation = ref('')
 const showResetPassword = ref(false)
@@ -359,8 +359,9 @@ watch(
 )
 // SAFETY: suite/mail/api/admin.py::get_member owns this response projection; undefined represents a pending query.
 const data = computed(() => member.data as MemberData | undefined)
+usePageMeta(() => appPageMeta(data.value?.email || accountId, 'Mail'))
 const accountAddress = computed(
-  () => data.value?.email_addresses.find((entry) => entry.is_primary)?.email || data.value?.name,
+  () => data.value?.email_addresses.find((entry) => entry.is_primary)?.email || data.value?.email,
 )
 const storage = useQuery(api.suite.storage.get)
 const storageUser = computed(() => storage.data?.users.find((user) => user.name === accountId))
@@ -469,7 +470,7 @@ const BREADCRUMBS = computed(() => [
     route: '/admin/users',
   },
   {
-    label: data.value?.full_name || data.value?.name || accountId,
+    label: data.value?.full_name || data.value?.email || accountId,
   },
 ])
 

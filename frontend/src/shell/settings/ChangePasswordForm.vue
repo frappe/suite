@@ -6,7 +6,7 @@
       autocomplete="username"
       tabindex="-1"
       aria-hidden="true"
-      :value="userId"
+      :value="email"
       readonly
       class="pointer-events-none absolute h-0 w-0 opacity-0"
     />
@@ -64,7 +64,7 @@ import { SETTINGS_PHONE_PAGE } from '@/shell/settings/settings'
 const emit = defineEmits<{ saved: [] }>()
 
 const phonePage = inject(SETTINGS_PHONE_PAGE, false)
-const userId = useSession().user.value?.id ?? ''
+const email = useSession().user.value?.email ?? ''
 const currentPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')

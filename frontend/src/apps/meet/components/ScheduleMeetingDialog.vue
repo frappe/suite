@@ -169,7 +169,7 @@ const duration = computed(() => {
     .toISOString()
 })
 const currentUserEmail = computed(
-  () => calendarStore.userResource.data?.name || userResource.data?.name,
+  () => calendarStore.userResource.data?.email || userResource.data?.email,
 )
 const scheduledParticipants = computed(() => {
   const attendees: CalendarParticipant[] = currentUserEmail.value

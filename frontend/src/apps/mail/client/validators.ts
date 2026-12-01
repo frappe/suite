@@ -2428,6 +2428,7 @@ export const operationGetMembers: Validators<GetMembersInput, GetMembersOutput> 
           MemberRow: {
             properties: {
               name: { title: 'Name', type: 'string' },
+              email: { title: 'Email', type: 'string' },
               full_name: { title: 'Full Name', type: 'string' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
               last_active: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Last Active' },
@@ -2439,6 +2440,7 @@ export const operationGetMembers: Validators<GetMembersInput, GetMembersOutput> 
             },
             required: [
               'name',
+              'email',
               'full_name',
               'user_image',
               'last_active',
@@ -5450,6 +5452,7 @@ export const operationGetMember: Validators<GetMemberInput, GetMemberOutput> = {
         },
         properties: {
           name: { title: 'Name', type: 'string' },
+          email: { title: 'Email', type: 'string' },
           full_name: { title: 'Full Name', type: 'string' },
           user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
           description: { title: 'Description', type: 'string' },
@@ -5476,6 +5479,7 @@ export const operationGetMember: Validators<GetMemberInput, GetMemberOutput> = {
         },
         required: [
           'name',
+          'email',
           'full_name',
           'user_image',
           'description',
@@ -6782,9 +6786,10 @@ export const operationGetOverview: Validators<GetOverviewInput, GetOverviewOutpu
           DisabledAccount: {
             properties: {
               name: { title: 'Name', type: 'string' },
+              email: { title: 'Email', type: 'string' },
               full_name: { title: 'Full Name', type: 'string' },
             },
-            required: ['name', 'full_name'],
+            required: ['name', 'email', 'full_name'],
             title: 'DisabledAccount',
             type: 'object',
           },
@@ -6821,12 +6826,13 @@ export const operationGetOverview: Validators<GetOverviewInput, GetOverviewOutpu
           RecentAccount: {
             properties: {
               name: { title: 'Name', type: 'string' },
+              email: { title: 'Email', type: 'string' },
               full_name: { title: 'Full Name', type: 'string' },
               user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
               enabled: { title: 'Enabled', type: 'boolean' },
               joined_on: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Joined On' },
             },
-            required: ['name', 'full_name', 'user_image', 'enabled', 'joined_on'],
+            required: ['name', 'email', 'full_name', 'user_image', 'enabled', 'joined_on'],
             title: 'RecentAccount',
             type: 'object',
           },
