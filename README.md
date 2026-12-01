@@ -41,7 +41,7 @@ Frappe Suite brings seven collaboration products into one Frappe app. Keep files
 ## Mail Servers, Mailroom and Suite Cloud
 
 Suite does not run or administer a mail server itself. The servers are Stalwart clusters managed by
-[Mailroom](https://github.com/s-aga-r/mailroom). [Suite Cloud](https://github.com/frappe/suite_cloud)
+[Mailroom](https://github.com/frappe/mailroom). [Suite Cloud](https://github.com/frappe/suite_cloud)
 manages the site as a customer. A Suite site is one tenant of each, and calls each directly:
 
 - **End users** read and send mail straight against the cluster over JMAP, with an app password
