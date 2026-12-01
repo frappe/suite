@@ -12,7 +12,7 @@ import { userStore, type MailboxRole } from '@/apps/mail/stores/user'
 import type { Mail, Mailbox, MailCopy, Thread } from '@/apps/mail/types'
 import {
   afterLanding,
-  afterUndoing,
+  afterUndos,
   commitAfterUndo,
   getIcon,
   raiseOptimisticToast,
@@ -152,12 +152,12 @@ export function useThreadActions(deps: {
     await setFlagged.run(input)
   }
 
-  const fileMails = useMutation(api.mail.messages.file)
-  const snoozeMails = useMutation(api.mail.messages.snooze)
-  const unsnoozeMails = useMutation(api.mail.messages.unsnooze)
+  const fileMails = useMutation(api.mail.messages.file, afterUndos)
+  const snoozeMails = useMutation(api.mail.messages.snooze, afterUndos)
+  const unsnoozeMails = useMutation(api.mail.messages.unsnooze, afterUndos)
   const fileMailsSubmit = (input: Omit<InputOf<typeof api.mail.messages.file>, 'account'>) => {
     const account = store.accountId
-    return afterUndoing(() => fileMails.run({ account, ...input }))
+    return fileMails.run({ account, ...input })
   }
 
   const moveToOptions = computed(() => {
@@ -179,23 +179,23 @@ export function useThreadActions(deps: {
       mailbox.value !== store.mailboxIds.drafts &&
       !!moveToOptions.value?.length,
   )
-  const addMails = useMutation(api.mail.messages.addToFolder)
+  const addMails = useMutation(api.mail.messages.addToFolder, afterUndos)
   async function addMailsSubmit({ ids, mailbox_id }: { ids: string[]; mailbox_id: string }) {
     const input: InputOf<typeof api.mail.messages.addToFolder> = {
       account: store.accountId,
       ids,
       mailbox_id,
     }
-    await afterUndoing(() => addMails.run(input))
+    await addMails.run(input)
   }
-  const removeMails = useMutation(api.mail.messages.removeFromFolder)
+  const removeMails = useMutation(api.mail.messages.removeFromFolder, afterUndos)
   async function removeMailsSubmit({ ids, mailbox_id }: { ids: string[]; mailbox_id: string }) {
     const input: InputOf<typeof api.mail.messages.removeFromFolder> = {
       account: store.accountId,
       ids,
       mailbox_id,
     }
-    await afterUndoing(() => removeMails.run(input))
+    await removeMails.run(input)
   }
 
   type MailSnapshot = {
@@ -435,12 +435,12 @@ export function useThreadActions(deps: {
   const junkOrDeleteThreadsOptions = computed(() =>
     deleteForeverOptions(threadsToBeDeleted.value.length, handleDeleteConfirmed),
   )
-  const bulkDelete = useMutation(api.mail.messages.delete)
+  const bulkDelete = useMutation(api.mail.messages.delete, afterUndos)
   async function bulkDeleteSubmit({ names }: { names: string[] }) {
     const input: InputOf<typeof api.mail.messages.delete> = {
       names,
     }
-    await afterUndoing(() => bulkDelete.run(input))
+    await bulkDelete.run(input)
   }
 
   const handleSuccessAndRemoveFromList = (
@@ -772,14 +772,12 @@ export function useThreadActions(deps: {
     let undone = false
     const forward = (
       action === 'snooze'
-        ? afterUndoing(() => snoozeMails.run({ account, ids, until: until!, leaves: leaving }))
+        ? snoozeMails.run({ account, ids, until: until!, leaves: leaving })
         : action === 'wake'
-          ? afterUndoing(() => unsnoozeMails.run({ account, ids, leaves: leaving })).then(
-              (answer) => {
-                waited = answer.waited
-                return answer
-              },
-            )
+          ? unsnoozeMails.run({ account, ids, leaves: leaving }).then((answer) => {
+              waited = answer.waited
+              return answer
+            })
           : fileMailsSubmit({
               ids,
               action,

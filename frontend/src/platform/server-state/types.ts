@@ -19,8 +19,10 @@ export interface ReadOptions {
   signal?: AbortSignal
 }
 export interface WriteOptions {
+  after?: () => Promise<unknown>
   context?: RequestContext
   keepalive?: boolean
+  queued?: boolean
   silent?: boolean
   signal?: AbortSignal
 }

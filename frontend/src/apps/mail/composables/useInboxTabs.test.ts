@@ -71,7 +71,7 @@ vi.mock('@/api', () => ({
   },
 }))
 vi.mock('@/apps/mail/utils', () => ({
-  afterUndoing: (send: () => Promise<unknown>) => send(),
+  afterUndos: { after: () => Promise.resolve() },
   raiseToast: (message: string) => toasts.push(message),
   raiseOptimisticToast: async (
     done: Promise<unknown>,

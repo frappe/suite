@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { afterUndoing, undoOnClick } from '@/apps/mail/utils'
+import { afterUndos, undoOnClick } from '@/apps/mail/utils'
 
 const deferred = () => {
   let resolve!: () => void
@@ -9,7 +9,7 @@ const deferred = () => {
 }
 const flush = () => new Promise((r) => setTimeout(r))
 
-describe('afterUndoing', () => {
+describe('afterUndos', () => {
   it('holds a new write behind every Undo still waiting, not only the latest', async () => {
     const archive = deferred()
     const trash = deferred()
@@ -20,7 +20,7 @@ describe('afterUndoing', () => {
     undoOnClick(trash.promise, () => {}, inverse('untrash'))()
     trash.resolve()
     await flush()
-    void afterUndoing(() => (sent.push('move'), Promise.resolve()))
+    void afterUndos.after().then(() => sent.push('move'))
     await flush()
     expect(sent).toEqual(['untrash'])
 
@@ -37,7 +37,7 @@ describe('afterUndoing', () => {
       (inverted) => void inverted.catch(() => {}),
       () => Promise.reject(new Error('refused')),
     )()
-    void afterUndoing(send)
+    void afterUndos.after().then(send)
     await flush()
     expect(send).not.toHaveBeenCalled()
 

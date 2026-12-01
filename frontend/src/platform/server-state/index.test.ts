@@ -275,6 +275,65 @@ describe('Suite API references and shared client', () => {
     expect(feedback).toHaveBeenCalledTimes(1)
   })
 
+  it('shows a write on the list while an earlier one is out, and takes back only the refused one', async () => {
+    const writes = [deferred<Response>(), deferred<Response>()]
+    let sent = 0
+    fetcher.mockImplementation(async (url) =>
+      String(url).endsWith('screen_email_addresses')
+        ? writes[sent++].promise
+        : new Response(JSON.stringify({ message: [] })),
+    )
+    const list = observe(() => engine.useQuery(api.mail.screening.list, { account: 'alice' }))
+    await vi.waitFor(() => expect(list.data).toEqual([]))
+    const block = (email: string) =>
+      engine.client
+        .mutation(api.mail.screening.set, { account: 'alice', emails: [email], action: 'Spam' })
+        .catch((cause) => cause)
+    const refused = block('first@example.com')
+    const blocked = block('second@example.com')
+
+    await vi.waitFor(() =>
+      expect(list.data?.map((row) => row.email)).toEqual([
+        'first@example.com',
+        'second@example.com',
+      ]),
+    )
+    expect(sent).toBe(1)
+    writes[0].resolve(answer({ type: 'Permission', message: 'Denied' }, 403))
+    expect(await refused).toBeInstanceOf(TransportError)
+    expect(list.data?.map((row) => row.email)).toEqual(['second@example.com'])
+    await vi.waitFor(() => expect(sent).toBe(2))
+    writes[1].resolve(new Response(JSON.stringify({ message: null })))
+    await blocked
+  })
+
+  it('shows a write held behind other work at once, and sends it once that work is done', async () => {
+    const undo = deferred<void>()
+    const sent: string[] = []
+    fetcher.mockImplementation(async (url, init) => {
+      if (init?.method !== 'PATCH') return answer(node('Budget'))
+      sent.push(String(url))
+      return answer(node('Held'))
+    })
+    const detail = observe(() => engine.useQuery(api.drive.nodes.get, { node: 'budget' }))
+    await vi.waitFor(() => expect(detail.data?.title).toBe('Budget'))
+
+    const held = engine.client.mutation(
+      api.drive.nodes.rename,
+      { node: 'budget', title: 'Held' },
+      { after: () => undo.promise },
+    )
+    const settled = engine.writesSettled()
+    await vi.waitFor(() => expect(detail.data?.title).toBe('Held'))
+    await flush()
+    expect(sent).toEqual([])
+
+    undo.resolve()
+    await held
+    await settled
+    expect(sent).toHaveLength(1)
+  })
+
   it('reads three owners and disables reactive selection without publishing an old reply', async () => {
     const old = deferred<Response>()
     fetcher.mockImplementation(async (url) => {
@@ -422,7 +481,7 @@ describe('Suite API references and shared client', () => {
       node: 'budget',
       title: 'Second',
     })
-    await vi.waitFor(() => expect(detail.data?.title).toBe('First'))
+    await vi.waitFor(() => expect(detail.data?.title).toBe('Second'))
     expect(sent).toEqual(['First'])
     first.cancel()
     expect((await canceled).name).toBe('AbortError')
@@ -459,6 +518,32 @@ describe('Suite API references and shared client', () => {
     pending.resolve(answer(node('First')))
     await settled
     expect(landed).toEqual(['First', 'Second', 'settled'])
+  })
+
+  it('sends a write at once past an unqueued write that never answers', async () => {
+    fetcher.mockImplementation(async (url, init) => {
+      if (String(url).includes('sync_changes'))
+        return new Promise<Response>((_, reject) =>
+          init?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          ),
+        )
+      return answer(node('Renamed'))
+    })
+    const giveUp = new AbortController()
+    const sync = engine.client
+      .mutation(api.mail.changes.sync, undefined, { queued: false, signal: giveUp.signal })
+      .catch(() => {})
+    await vi.waitFor(() => expect(String(fetcher.mock.calls[0]?.[0])).toContain('sync_changes'))
+
+    const renamed = await engine.client.mutation(api.drive.nodes.rename, {
+      node: 'budget',
+      title: 'Renamed',
+    })
+
+    expect(renamed.title).toBe('Renamed')
+    giveUp.abort()
+    await sync
   })
 
   it('isolates identity and Drive links and scopes named and covered-node calls', async () => {
