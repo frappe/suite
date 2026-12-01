@@ -1,15 +1,17 @@
-"""The site's mail directory as Suite Cloud holds it.
+"""The site's mail directory as Mailroom holds it.
 
 Accounts, groups, mailing lists and domains are identified by their addresses. Everything here
-goes through the Suite Cloud client; nothing touches the cluster directly.
+goes through the Mailroom client; nothing touches the cluster directly.
 """
 
 import frappe
 from frappe import _
 
-from suite.mail.suite_cloud import SuiteCloudUnavailableError, get_client, is_suite_cloud_configured
+from suite.mail import suite_cloud
+from suite.mail.mailroom import MailroomUnavailableError, get_client
 from suite.mail.utils import log_mail_error
 from suite.mail.utils.user import get_account_email
+from suite.suite_core.utils import is_suite_cloud_configured
 
 GB = 1024**3
 RECIPIENT_PAGE = 1000
@@ -26,13 +28,13 @@ class ListingCutShortError(frappe.ValidationError):
 
 
 def get_domains() -> list[dict]:
-    """The site's domains, read from Suite Cloud on every call so the dashboard is never stale."""
+    """The site's domains, read from Mailroom on every call so the dashboard is never stale."""
 
     return get_client().call("mail.domains.list_domains")
 
 
 def get_active_domain_names() -> list[str]:
-    """Domains that take new accounts, groups and lists: enabled and verified on Suite Cloud."""
+    """Domains that take new accounts, groups and lists: enabled and verified in Mailroom."""
 
     return sorted(d["domain"] for d in get_domains() if d.get("enabled") and d.get("is_verified"))
 
@@ -41,7 +43,7 @@ def get_mailing_list_index() -> dict[str, list[str]]:
     """``{list address: [recipient addresses]}`` for every list, refreshed once a minute.
 
     Membership edits are visible once the index expires; mail routing itself is unaffected, so the
-    only window is between a membership change and the next calendar invitation. When Suite Cloud
+    only window is between a membership change and the next calendar invitation. When Mailroom
     refuses or cannot answer a refresh, the last good index is served for another minute before
     the next attempt: a rate limit hit by other traffic must not turn a list invitation into one
     sent to nobody, and retrying on every lookup would only keep the site over the limit.
@@ -53,7 +55,7 @@ def get_mailing_list_index() -> dict[str, list[str]]:
 
     try:
         index = build_mailing_list_index()
-    except (frappe.TooManyRequestsError, SuiteCloudUnavailableError, ListingCutShortError) as e:
+    except (frappe.TooManyRequestsError, MailroomUnavailableError, ListingCutShortError) as e:
         if index is None:
             raise
         log_mail_error("Mailing list index could not be refreshed; the previous one is in use", str(e))
@@ -65,7 +67,7 @@ def get_mailing_list_index() -> dict[str, list[str]]:
 
 
 def build_mailing_list_index() -> dict[str, list[str]]:
-    """The index read from Suite Cloud: every list, with its enabled recipients in address order."""
+    """The index read from Mailroom: every list, with its enabled recipients in address order."""
 
     index = {ml["email"]: [] for ml in all_pages("mail.mailing_lists.list_mailing_lists")}
     for row in all_pages("mail.mailing_lists.list_all_recipients", limit=RECIPIENT_PAGE):
@@ -116,7 +118,7 @@ def get_account_metadata() -> dict:
 
 
 def find_account(email: str) -> dict | None:
-    """The account at ``email``, or ``None`` when Suite Cloud has none.
+    """The account at ``email``, or ``None`` when Mailroom has none.
 
     A miss is an answer here, not a refusal: the client's 404 message is dropped so it cannot
     reach the user ahead of whatever error the caller raises next.
@@ -225,6 +227,6 @@ def push_tenant_profile(**changes: str) -> None:
     if not changes or not is_suite_cloud_configured():
         return
     try:
-        get_client().call("tenant.update_tenant_profile", **changes)
+        suite_cloud.get_client().call("tenant.update_tenant_profile", **changes)
     except Exception:
         log_mail_error("Failed to push the tenant profile to Suite Cloud", frappe.get_traceback())

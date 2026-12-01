@@ -115,7 +115,7 @@ class Provider:
             return None
         if method == "mail.accounts.rotate_app_password":
             if not account["enabled"]:
-                frappe.throw("The mail server did not accept Suite Cloud's credentials.")
+                frappe.throw("The mail server did not accept Mailroom's credentials.")
             account["app_password"] += "-rotated"
             return {"app_password": account["app_password"]}
         if method == "mail.accounts.delete_account":
@@ -137,6 +137,7 @@ class TestAdminLifecycle(IntegrationTestCase):
             "suite.mail.directory.get_client",
             "suite.mail.account_lifecycle.get_client",
             "suite.mail.suite_cloud.get_client",
+            "suite.mail.mailroom.get_client",
             "suite.mail.storage.get_client",
         ):
             self.enterContext(patch(target, return_value=self.provider))

@@ -1,8 +1,8 @@
 """The mail dashboard's admin API: members, groups, mailing lists and domains.
 
 The site holds its members as Frappe Users; the mail directory behind them (accounts, groups,
-lists, domains) lives on Suite Cloud, which owns the cluster. Every directory read or change
-here goes through the Suite Cloud client, scoped to this site. Objects are identified by their
+lists, domains) lives in Mailroom, which owns the cluster. Every directory read or change
+here goes through the Mailroom client, scoped to this site. Objects are identified by their
 address, which the dashboard uses as the id.
 """
 
@@ -18,10 +18,11 @@ from frappe.query_builder.functions import Count, IfNull, Max
 from frappe.utils import cint, flt, validate_email_address
 from pypika import Case, Order
 
+from suite.mail import suite_cloud
 from suite.mail.api.utils import get_avatar_url
 from suite.mail.directory import GB, get_account_metadata, get_active_domain_names
 from suite.mail.directory import get_domains as get_site_domains
-from suite.mail.suite_cloud import get_client
+from suite.mail.mailroom import get_client
 from suite.mail.utils import log_mail_error
 from suite.mail.utils.dns import ZoneFileRecord
 from suite.mail.utils.dt import from_utc_z, to_utc_z
@@ -119,7 +120,7 @@ def _domain_row(domain: dict) -> dict:
 
 
 def _dns_record_row(record: dict) -> dict:
-    """The record as Suite Cloud's Mail Domain holds it: relative host, raw value, SRV fields apart."""
+    """The record as Mailroom's Mail Domain holds it: relative host, raw value, SRV fields apart."""
 
     record_type = record.get("type")
     has_priority = record_type in ("MX", "SRV")
@@ -152,7 +153,7 @@ def get_domain_ownership_record(name: str) -> dict:
 @frappe.whitelist(methods=["POST"])
 @dynamic_rate_limit()
 def add_domain(name: str, description: str | None = None) -> str:
-    """Adds the domain to the site; Suite Cloud requires its ownership record to resolve first."""
+    """Adds the domain to the site; Mailroom requires its ownership record to resolve first."""
 
     check_admin_permission("add domains", name)
     domain = get_client().call("mail.domains.create_domain", domain=name, description=description)
@@ -174,7 +175,7 @@ def get_domains(
 
 @frappe.whitelist()
 def get_domain(domain_id: str) -> dict:
-    """The domain with the DNS records its owner has to publish, as Suite Cloud lists them."""
+    """The domain with the DNS records its owner has to publish, as Mailroom lists them."""
 
     check_admin_permission("view domains")
     domain = get_client().call("mail.domains.get_domain", domain=domain_id)
@@ -187,7 +188,7 @@ def get_domain(domain_id: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def verify_domain(domain_id: str) -> dict:
-    """Asks Suite Cloud to resolve the domain's records now instead of at the next hourly check."""
+    """Asks Mailroom to resolve the domain's records now instead of at the next hourly check."""
 
     check_admin_permission("verify domains", domain_id)
     result = get_client().call("mail.domains.verify_dns_records", domain=domain_id)
@@ -228,7 +229,7 @@ def update_domain(
 
 @frappe.whitelist(methods=["POST"])
 def set_domain_enabled(domain_id: str, enabled: bool) -> dict:
-    """Disabling also drops the domain's verification on Suite Cloud; enabling needs a fresh verify."""
+    """Disabling also drops the domain's verification in Mailroom; enabling needs a fresh verify."""
 
     check_admin_permission("enable domains" if enabled else "disable domains", domain_id)
     return _domain_row(
@@ -246,7 +247,7 @@ def delete_domain(domain_id: str) -> None:
 def get_enabled_domains() -> list[str]:
     """Domains offered when adding accounts, groups and lists: only active ones take them.
 
-    A Suite Cloud that cannot be reached is an error, not an empty list: the dialogs that offer
+    A Mailroom that cannot be reached is an error, not an empty list: the dialogs that offer
     these would otherwise tell an admin that the site has no domains.
     """
 
@@ -534,7 +535,7 @@ def _tls_totals(row: dict) -> dict:
 
 
 def _report_domain(domain_id: str | None) -> str | None:
-    """A domain the way Suite Cloud names one, or None for all of the site's domains.
+    """A domain the way Mailroom names one, or None for all of the site's domains.
 
     Frappe checks the annotated types on the way in; this only settles the spelling.
     """
@@ -842,7 +843,7 @@ def get_members(
 
 
 def _attach_quotas(users: list[dict]) -> None:
-    """Allotted quota and usage per listed account, one Suite Cloud call for the page; None when unknown."""
+    """Allotted quota and usage per listed account, one Mailroom call for the page; None when unknown."""
 
     for user in users:
         user["quota_gb"] = None
@@ -854,7 +855,7 @@ def _attach_quotas(users: list[dict]) -> None:
         quotas = get_client().call("mail.accounts.get_quotas", emails=emails)
     except Exception as e:
         frappe.clear_last_message()
-        log_mail_error("Suite Cloud quota lookup failed", str(e))
+        log_mail_error("Mailroom quota lookup failed", str(e))
         return
     for user in users:
         quota = quotas.get(user.get("account"))
@@ -922,9 +923,9 @@ def _address_ref(email: str) -> dict:
 
 @frappe.whitelist()
 def get_member(member_id: str) -> dict:
-    """The member with their account as Suite Cloud holds it.
+    """The member with their account as Mailroom holds it.
 
-    When the member has no account, or Suite Cloud cannot be reached, the account sections come
+    When the member has no account, or Mailroom cannot be reached, the account sections come
     back empty rather than failing the whole page.
     """
 
@@ -1183,7 +1184,7 @@ def _set_receiving_enabled(kind: str, email_id: str, enabled: bool) -> None:
         f"mail.{kind}.{_RECEIVING_CALLS[kind]}", email=email_id, disable_receiving=not enabled
     )
     if bool(updated.get("disable_receiving")) == enabled:
-        frappe.throw(_("Suite Cloud cannot change whether an address receives mail yet."))
+        frappe.throw(_("Mailroom cannot change whether an address receives mail yet."))
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1309,7 +1310,7 @@ def _search(rows: list[dict], search: str | None, fields: tuple[str, ...]) -> li
 
 @frappe.whitelist()
 def get_accounts(search: str | None = None, limit: int = PICKER_PAGE) -> list[dict]:
-    """The accounts matching ``search``, for pickers; a short page, searched on Suite Cloud."""
+    """The accounts matching ``search``, for pickers; a short page, searched in Mailroom."""
 
     check_admin_permission("view accounts")
     page = get_client().call(
@@ -1383,7 +1384,7 @@ def add_group(
     )
     if disable_receiving and not group.get("disable_receiving"):
         get_client().call("mail.groups.delete_group", email=group["email"])
-        frappe.throw(_("Suite Cloud cannot create groups with receiving disabled yet."))
+        frappe.throw(_("Mailroom cannot create groups with receiving disabled yet."))
     return group["email"]
 
 
@@ -1505,7 +1506,7 @@ def get_mailing_list(list_id: str, start: int = 0, limit: int = 200, search: str
 def get_mailing_list_recipients(
     list_id: str, search: str | None = None, start: int = 0, page_length: int = DEFAULT_PAGE_LENGTH
 ) -> dict:
-    """One page of a list's recipients, searched and paged on Suite Cloud."""
+    """One page of a list's recipients, searched and paged in Mailroom."""
 
     check_admin_permission("view mailing lists")
     start, page_length = _paging(start, page_length)
@@ -1590,9 +1591,9 @@ def delete_mailing_lists(ids: list) -> None:
 def get_overview() -> dict:
     """Counts for the dashboard landing page.
 
-    The member figures are local; the directory counts come from Suite Cloud in one call and
-    degrade to ``None`` when it cannot be reached, so one unreachable subsystem doesn't blank the
-    whole page.
+    The member figures are local; the directory counts come from Mailroom and the customer's
+    details from Suite Cloud. Each degrades to ``None`` on its own, so one unreachable subsystem
+    doesn't blank the whole page.
     """
 
     check_admin_permission("view overview")
@@ -1616,22 +1617,20 @@ def get_overview() -> dict:
         overview["invites"] = invites
         overview["pending_invites"] = invites["pending"]
 
+    mail: dict = {}
     with suppress(Exception):
-        site = get_client().call("tenant.ping")
-        usage = site.get("usage") or {}
-        limits = site.get("limits") or {}
+        mail = get_client().call("tenant.ping")
+        usage = mail.get("usage") or {}
         overview["domains"] = usage.get("domains")
         overview["groups"] = usage.get("groups")
         overview["mailing_lists"] = usage.get("mailing_lists")
-        overview["limits"] = limits
-        overview["storage"] = {
-            "used_bytes": _bytes_or_none(usage.get("used_disk_bytes")),
-            "max_gb": limits.get("max_disk_gb"),
-        }
-        overview["site"] = {
-            k: site.get(k)
-            for k in ("tenant", "title", "status", "cluster", "mail_hostname", "jmap_url", "contact_email")
-        }
+
+    customer: dict = {}
+    with suppress(Exception):
+        customer = suite_cloud.get_client().call("tenant.ping")
+
+    if mail or customer:
+        overview |= _site_overview(customer, mail)
 
     with suppress(Exception):
         overview["domains_needing_attention"] = [
@@ -1648,6 +1647,26 @@ def get_overview() -> dict:
         overview["workspace"] = {"name": settings.workspace_name, "logo": settings.workspace_logo}
 
     return overview
+
+
+def _site_overview(customer: dict, mail: dict) -> dict:
+    """Suite Cloud's storage allowance covers Drive as well as Mail, so it is not Mailroom's limit."""
+
+    max_gb = (customer.get("limits") or {}).get("max_disk_gb")
+    limits = {k: v for k, v in (mail.get("limits") or {}).items() if k != "max_disk_gb"}
+    if max_gb is not None:
+        limits["max_disk_gb"] = max_gb
+    return {
+        "limits": limits,
+        "storage": {
+            "used_bytes": _bytes_or_none((mail.get("usage") or {}).get("used_disk_bytes")),
+            "max_gb": max_gb,
+        },
+        "site": {
+            **{field: customer.get(field) for field in ("tenant", "title", "status", "contact_email")},
+            **{field: mail.get(field) for field in ("cluster", "mail_hostname", "jmap_url")},
+        },
+    }
 
 
 RECENT_ACCOUNTS = 6

@@ -13,8 +13,8 @@ from frappe.utils.password import update_password as set_local_password
 
 from suite.mail.directory import get_active_domain_names, provision_account, set_account_enabled
 from suite.mail.jmap import clear_jmap_session, provisioning
+from suite.mail.mailroom import get_client
 from suite.mail.storage import queue_refresh
-from suite.mail.suite_cloud import get_client
 from suite.mail.utils import log_mail_error
 from suite.suite_core.account_state import read, write
 from suite.suite_core.administration import require_admin
@@ -46,7 +46,7 @@ def provision(user: str, address: str, *, password: str, operation: str, **optio
         from suite.mail.directory import delete_account_by_email
 
         delete_account_by_email(address)
-        frappe.throw(_("Suite Cloud cannot create accounts with receiving disabled yet."))
+        frappe.throw(_("Mailroom cannot create accounts with receiving disabled yet."))
     client = get_client()
     client.call("mail.accounts.set_account_enabled", email=address, enabled=True)
     try:
@@ -269,6 +269,7 @@ def forget_local_account(user: str) -> None:
 
 
 def onboarding_options() -> dict:
+    from suite.mail import suite_cloud
     from suite.mail.api.account import get_backup_email
     from suite.mail.directory import get_domains
     from suite.suite_core.utils import is_suite_cloud_configured
@@ -285,7 +286,7 @@ def onboarding_options() -> dict:
             "ready": True,
             "backup_email": backup_email,
         }
-    get_client().call("tenant.ping")
+    suite_cloud.get_client().call("tenant.ping")
     active = [domain for domain in get_domains() if domain.get("enabled") and domain.get("is_verified")]
     domains = [
         domain["domain"] for domain in sorted(active, key=lambda domain: domain.get("created_at") or "")

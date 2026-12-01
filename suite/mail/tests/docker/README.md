@@ -2,28 +2,35 @@
 
 The backend tests in `suite/mail/tests/` and `suite/calendar/tests/` come in two kinds:
 
-- **Directory tests** (`test_suite_cloud_directory.py`, `test_suite_cloud_client.py`) run against
-  an in-memory Suite Cloud (`suite/mail/tests/fake_suite_cloud.py`) and need no server at all. A
-  plain `bench run-tests --app suite` runs them.
+- **Directory tests** (`test_suite_cloud_directory.py`, `test_suite_cloud_client.py`,
+  `test_mailroom.py`) replace Suite Cloud and Mailroom, for example with
+  `suite/mail/tests/fake_suite_cloud.py`, and need no server at all. A plain
+  `bench run-tests --app suite` runs them.
 - **Live tests** (everything built on `StalwartIntegrationTestCase` in `suite/mail/tests/base.py`)
-  send and read real mail over JMAP. They need a Stalwart cluster **managed by a Suite Cloud** that
-  knows this site, because accounts are created through Suite Cloud's site API. Test classes skip
+  send and read real mail over JMAP. They need a Stalwart cluster **managed by a Mailroom**, and a
+  Suite Cloud that knows this site, because accounts are created through Mailroom's tenant API. Test classes skip
   themselves when the site has no mail server configured, so the default run stays green.
 
-## Live tests against a Suite Cloud
+## Live tests against Suite Cloud and Mailroom
 
-The simplest setup is one bench with both apps on the same site: install `suite_cloud`, register a
-cluster and bootstrap a node as its README describes, create a Suite Tenant for this site in the desk,
-and point Mail Settings and Suite Settings, or the site
-config, at it. Test domains are made-up `*.example.test` names, which can neither publish the TXT
-record Suite Cloud asks for as proof of control nor verify DNS records, so turn on **Skip Domain
-Verification** in that Suite Cloud's Suite Cloud Settings (a development cloud only):
+Use three sites, which can be on one bench: one for Suite, one for `suite_cloud`, and one for
+`mailroom`. `suite_cloud` and `mailroom` cannot share a site, because both have a DocType named
+DNS Record.
+
+1. On the Mailroom site, register a cluster and bootstrap a node as Mailroom's README describes.
+2. On the Suite Cloud site, connect to Mailroom as its `docs/mailroom.md` describes. Then create a
+   Suite Tenant for the Suite site in the desk, and its Mail Tenant.
+3. Point the Suite site's Suite Settings, or its site config, at Suite Cloud.
+
+Test domains are made-up `*.example.test` names. They can neither publish the TXT record Mailroom
+asks for as proof of control nor verify DNS records. Turn on **Skip Domain Verification** in
+Mailroom Settings (on a development site only). Then run these commands:
 
 ```sh
 bench --site <site> set-config allow_tests true
 bench --site <site> set-config mute_emails 1  # unless the site has an outgoing Email Account
 bench --site <site> set-config mail "{'server_url': 'https://mail.c1.frappemail.com', 'verify_ssl': 1}" --parse
-bench --site <site> set-config suite_cloud_url 'http://<site>:8000'
+bench --site <site> set-config suite_cloud_url 'http://<suite cloud site>:8000'
 bench --site <site> set-config suite_cloud_tenant '<tenant id>'
 bench --site <site> set-config suite_cloud_secret '<secret>'
 bench --site <site> clear-cache
@@ -36,7 +43,7 @@ cleanup is best-effort.
 ## A standalone Stalwart container
 
 The compose file here boots a plain Stalwart for exploring JMAP by hand. It is not managed by a
-Suite Cloud, so the live test classes above cannot create accounts on it.
+Mailroom, so the live test classes above cannot create accounts on it.
 
 ## Start Stalwart
 

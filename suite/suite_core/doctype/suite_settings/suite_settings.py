@@ -2,9 +2,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from suite.mail import suite_cloud
-from suite.mail.utils import get_config
-from suite.suite_core.utils import is_suite_cloud_configured
+from suite.mail import mailroom, suite_cloud
+from suite.suite_core.utils import is_suite_cloud_configured, uses_suite_cloud_fake
 
 
 class SuiteSettings(Document):
@@ -18,6 +17,10 @@ class SuiteSettings(Document):
 
         contact_email: DF.Data | None
         is_onboarded: DF.Check
+        mail_connection_source: DF.Data | None
+        mail_tenant: DF.Data | None
+        mail_tenant_secret: DF.Password | None
+        mailroom_url: DF.Data | None
         suite_cloud_secret: DF.Password | None
         suite_cloud_tenant: DF.Data | None
         suite_cloud_url: DF.Data | None
@@ -28,6 +31,7 @@ class SuiteSettings(Document):
     def validate(self) -> None:
         if not frappe.flags.in_migrate:
             self.warn_about_plain_http()
+        mailroom.prepare_settings(self)
 
     def warn_about_plain_http(self) -> None:
         """The tenant secret travels with every request; over http it is readable on the way."""
@@ -47,6 +51,7 @@ class SuiteSettings(Document):
         hold up, or undo, an admin saving the settings.
         """
 
+        mailroom.finish_settings(self)
         changes = self._profile_changes()
         if changes:
             frappe.enqueue(
@@ -70,26 +75,24 @@ class SuiteSettings(Document):
 
     @frappe.whitelist()
     def validate_suite_cloud_credentials(self) -> dict:
-        """Pings Suite Cloud with the configured URL, tenant id and secret and reports what it answered.
+        """Checks the Suite Cloud credentials, then reads and saves the site's mail settings again.
 
         Reads the effective configuration, so credentials written to the site config by Frappe
-        Cloud are checked too; unsaved edits on the form are not.
+        Cloud are checked too; unsaved edits on the form are not. Suite Cloud calls this after it
+        sets up a site or changes one of its secrets.
         """
 
         frappe.only_for("System Manager")
         is_suite_cloud_configured(raise_exception=True)
         site = suite_cloud.get_client().call("tenant.ping")
+        connection = None if uses_suite_cloud_fake() else mailroom.refresh()
 
-        message = _("Connected to Suite Cloud as tenant {0} on cluster {1}.").format(
-            frappe.bold(site.get("title")), frappe.bold(site.get("cluster") or site.get("jmap_url"))
-        )
+        message = _("Connected to Suite Cloud as tenant {0}.").format(frappe.bold(site.get("title")))
         indicator = "green"
-        jmap_url = (site.get("jmap_url") or "").rstrip("/")
-        server_url = (get_config("server_url") or "").rstrip("/")
-        if jmap_url and jmap_url != server_url:
-            message += "<br>" + _("Suite Cloud expects the JMAP URL {0}, but this site uses {1}.").format(
-                frappe.bold(jmap_url), frappe.bold(server_url or _("none"))
-            )
+        if connection:
+            message += "<br>" + _("Mail uses {0}.").format(frappe.bold(connection["mailroom_url"]))
+        else:
+            message += "<br>" + _("This tenant has no mail.")
             indicator = "orange"
         frappe.msgprint(message, title=_("Suite Cloud"), indicator=indicator)
         return site

@@ -377,7 +377,7 @@ def _get_client_config_from_dns() -> list[dict]:
     """
 
     try:
-        from suite.mail.suite_cloud import get_client
+        from suite.mail.mailroom import get_client
 
         domains = get_domains()
         if not domains:

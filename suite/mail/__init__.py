@@ -76,7 +76,7 @@ def require_account_ready(user: str, *, onboarding: bool = False) -> None:
     from frappe import _
 
     from suite.mail.directory import get_account_email
-    from suite.mail.suite_cloud import get_client
+    from suite.mail.mailroom import get_client
     from suite.mail.utils.user import is_jmap_configured
 
     email = get_account_email(user)

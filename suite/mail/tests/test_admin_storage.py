@@ -1,6 +1,6 @@
 """Provider-boundary expectations for batched, stale and incomplete usage."""
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -15,8 +15,6 @@ class Provider:
         self.batches = []
 
     def call(self, method, **args):
-        if method == "tenant.ping":
-            return {"limits": {"max_disk_gb": 100}}
         if method == "mail.accounts.list_accounts":
             emails = [f"user-{index}@example.test" for index in range(self.count)]
             return {
@@ -38,6 +36,18 @@ class Provider:
 
 
 class TestAdminStorage(IntegrationTestCase):
+    def setUp(self):
+        super().setUp()
+        cloud = Mock()
+        cloud.call.return_value = {"limits": {"max_disk_gb": 100}}
+        self.cloud = self.enterContext(patch("suite.mail.suite_cloud.get_client", return_value=cloud))
+
+    def test_a_suite_cloud_outage_keeps_the_allowance_and_still_measures_mail(self):
+        self.cloud.side_effect = frappe.ValidationError("offline")
+        with patch("suite.mail.storage.get_client", return_value=Provider(count=1)):
+            report = mail.storage_measurements({"allowance": 5}, refresh=True)
+        self.assertEqual((report["site_mail"], report["allowance"], report["stale"]), (1000, 5, True))
+
     def test_more_than_five_hundred_accounts_are_batched_and_groups_count(self):
         provider = Provider()
         with patch("suite.mail.storage.get_client", return_value=provider):

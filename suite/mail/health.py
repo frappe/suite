@@ -6,21 +6,18 @@ from frappe.utils import now_datetime
 
 from suite.mail.directory import get_domains
 from suite.mail.suite_cloud import get_client
-from suite.suite_core.utils import is_suite_cloud_configured
+from suite.suite_core.utils import is_suite_cloud_configured, muted_messages
 
 
 def ping(cached: dict) -> None:
     """Record whether Suite Cloud answers, with no message for the user whose request this is."""
-    muted = frappe.flags.mute_messages
-    frappe.flags.mute_messages = True
     try:
-        get_client().call("tenant.ping")
+        with muted_messages():
+            get_client().call("tenant.ping")
     except Exception:
         cached["stale"] = True
     else:
         cached.update(stale=False, fetched_at=now_datetime().isoformat())
-    finally:
-        frappe.flags.mute_messages = muted
 
 
 def status(*, refresh: bool = False, domains: bool = False) -> dict:

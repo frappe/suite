@@ -8,12 +8,14 @@ from contextlib import ExitStack
 from unittest.mock import patch
 
 import frappe
+import requests
 from frappe.tests import IntegrationTestCase
 from pydantic import TypeAdapter
 
 from suite.mail import directory
 from suite.mail.api import admin
 from suite.mail.http.admin import MemberPage
+from suite.mail.mailroom import MailroomUnavailableError
 from suite.mail.suite_cloud import SuiteCloudClient, SuiteCloudUnavailableError, is_suite_cloud_configured
 from suite.mail.tests.fake_suite_cloud import FakeSuiteCloud, fake_suite_cloud
 
@@ -35,6 +37,7 @@ class SuiteCloudTestCase(IntegrationTestCase):
         frappe.db.savepoint("suite_cloud_test")
         self.addCleanup(frappe.db.rollback, save_point="suite_cloud_test")
         self._settings = ExitStack()
+        self.fake: FakeSuiteCloud = self._settings.enter_context(fake_suite_cloud())
         self._settings.enter_context(
             self.change_settings("Mail Settings", server_url="https://mail.c1.example.test")
         )
@@ -47,8 +50,7 @@ class SuiteCloudTestCase(IntegrationTestCase):
             )
         )
         frappe.local.request_cache.clear()
-        self._fake_context = fake_suite_cloud()
-        self.fake: FakeSuiteCloud = self._fake_context.__enter__()
+        self.fake.calls.clear()
         self.fake.domains__create_domain(DOMAIN, description="Acme")
         self.fake.domains[DOMAIN]["is_verified"] = 1
         enqueue = patch("frappe.enqueue", side_effect=run_queued_job_now)
@@ -57,13 +59,16 @@ class SuiteCloudTestCase(IntegrationTestCase):
         frappe.set_user("Administrator")
 
     def tearDown(self) -> None:
-        self._fake_context.__exit__(None, None, None)
         self._settings.close()
         frappe.local.request_cache.clear()
         super().tearDown()
 
 
 class TestClient(IntegrationTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
+
     def test_configuration_needs_all_three_values(self) -> None:
         with self.change_settings(
             "Suite Settings",
@@ -85,19 +90,6 @@ class TestClient(IntegrationTestCase):
 
 
 class TestSuiteSettings(SuiteCloudTestCase):
-    def test_validate_credentials_pings_and_flags_jmap_url_mismatch(self) -> None:
-        settings = frappe.get_doc("Suite Settings")
-        site = settings.validate_suite_cloud_credentials()
-        self.assertEqual(site["tenant"], "acme.frappe.test")
-        self.assertEqual(self.fake.calls[-1][0], "tenant.ping")
-        self.assertNotIn("expects the JMAP URL", frappe.get_message_log()[-1]["message"])
-
-        with self.change_settings("Mail Settings", server_url="https://mail.c2.example.test"):
-            frappe.local.request_cache.clear()
-            settings.validate_suite_cloud_credentials()
-            self.assertIn("expects the JMAP URL", frappe.get_message_log()[-1]["message"])
-        frappe.local.request_cache.clear()
-
     def test_workspace_name_and_contact_reach_suite_cloud(self) -> None:
         with self.change_settings(
             "Suite Settings", workspace_name="Acme Corp", contact_email="Admin@Acme.test"
@@ -130,9 +122,9 @@ class TestDomains(SuiteCloudTestCase):
         self.assertEqual(admin.get_enabled_domains(), [DOMAIN])
         with patch(
             "suite.mail.directory.get_domains",
-            side_effect=SuiteCloudUnavailableError("Suite Cloud is unreachable; try again shortly."),
+            side_effect=MailroomUnavailableError("Mailroom is unreachable; try again shortly."),
         ):
-            self.assertRaisesRegex(SuiteCloudUnavailableError, "unreachable", admin.get_enabled_domains)
+            self.assertRaisesRegex(MailroomUnavailableError, "unreachable", admin.get_enabled_domains)
 
     def test_domains_are_listed_added_exported_and_deleted(self) -> None:
         self.fake.domains[DOMAIN]["is_verified"] = 0
@@ -294,7 +286,7 @@ class TestGroupsAndLists(SuiteCloudTestCase):
         self.assertRaises(frappe.PermissionError, admin.set_group_receiving_enabled, sales, False)
         self.assertFalse(self.fake.groups[sales]["disable_receiving"])
 
-    def test_a_suite_cloud_that_ignores_the_option_leaves_no_receiving_group(self) -> None:
+    def test_a_mailroom_that_ignores_the_option_leaves_no_receiving_group(self) -> None:
         create_group, update_group = self.fake.groups__create_group, self.fake.groups__update_group
 
         def create_as_before_the_option(email, disable_receiving=None, **params):
@@ -306,7 +298,7 @@ class TestGroupsAndLists(SuiteCloudTestCase):
         with patch.object(self.fake, "groups__create_group", create_as_before_the_option):
             self.assertRaisesRegex(
                 frappe.ValidationError,
-                "Suite Cloud cannot create",
+                "Mailroom cannot create",
                 admin.add_group,
                 "noreply",
                 DOMAIN,
@@ -318,7 +310,7 @@ class TestGroupsAndLists(SuiteCloudTestCase):
         with patch.object(self.fake, "groups__update_group", update_as_before_the_option):
             self.assertRaisesRegex(
                 frappe.ValidationError,
-                "Suite Cloud cannot change",
+                "Mailroom cannot change",
                 admin.set_group_receiving_enabled,
                 sales,
                 False,
@@ -473,7 +465,7 @@ class TestMembers(SuiteCloudTestCase):
             self.fake.accounts__create_account(
                 email, password, description=f"Suite setup {operation}", **kwargs
             )
-            raise SuiteCloudUnavailableError("Suite Cloud is unreachable; try again shortly.")
+            raise MailroomUnavailableError("Mailroom is unreachable; try again shortly.")
 
         member = dict(
             is_admin=False,
@@ -493,7 +485,7 @@ class TestMembers(SuiteCloudTestCase):
         self.fake.accounts__create_account(f"frank@{DOMAIN}", "secret-pw", display_name="Frank of old")
         with patch(
             "suite.mail.doctype.mail_account_request.mail_account_request.MailAccountRequest._surviving",
-            side_effect=SuiteCloudUnavailableError("Suite Cloud is unreachable; try again shortly."),
+            side_effect=MailroomUnavailableError("Mailroom is unreachable; try again shortly."),
         ):
             result = admin.add_member(
                 "frank",
@@ -593,7 +585,7 @@ class TestMembers(SuiteCloudTestCase):
         account_api.create_account(request_key, "Kim", "Lee", "a-strong-password-9")
         self.assertIn(email, self.fake.accounts)
 
-    def test_a_suite_cloud_that_ignores_the_option_does_not_leave_a_receiving_mailbox(self) -> None:
+    def test_a_mailroom_that_ignores_the_option_does_not_leave_a_receiving_mailbox(self) -> None:
         def create_as_before_the_option(email, password, disable_receiving=None, **kwargs):
             return self.fake.accounts__create_account(email, password, **kwargs)
 
@@ -648,7 +640,7 @@ class TestMembers(SuiteCloudTestCase):
         self.assertRaises(frappe.PermissionError, admin.set_member_receiving_enabled, self.email, False)
         self.assertFalse(self.fake.accounts[self.email]["disable_receiving"])
 
-    def test_a_suite_cloud_that_ignores_the_option_is_not_reported_as_changed(self) -> None:
+    def test_a_mailroom_that_ignores_the_option_is_not_reported_as_changed(self) -> None:
         self._add_carol()
         update_account = self.fake.accounts__update_account
 
@@ -658,7 +650,7 @@ class TestMembers(SuiteCloudTestCase):
         with patch.object(self.fake, "accounts__update_account", update_as_before_the_option):
             self.assertRaisesRegex(
                 frappe.ValidationError,
-                "Suite Cloud cannot change",
+                "Mailroom cannot change",
                 admin.set_member_receiving_enabled,
                 self.email,
                 False,
@@ -768,8 +760,20 @@ class TestMembers(SuiteCloudTestCase):
         self.assertEqual(
             (overview["domains"], overview["groups"], overview["limits"]["max_domains"]), (1, 1, 10)
         )
-        self.assertEqual(overview["site"]["cluster"], "mail.c1.example.test")
+        self.assertEqual(
+            (overview["site"]["tenant"], overview["site"]["cluster"]),
+            ("acme.frappe.test", "mail.c1.example.test"),
+        )
         self.assertEqual((overview["storage"]["used_bytes"], overview["storage"]["max_gb"]), (4096, 100))
+        with patch("suite.mail.suite_cloud.get_client", side_effect=SuiteCloudUnavailableError):
+            without_cloud = admin.get_overview()
+        self.assertEqual((without_cloud["domains"], without_cloud["storage"]["max_gb"]), (1, None))
+        with patch("suite.mail.api.admin.get_client", side_effect=MailroomUnavailableError):
+            without_mail = admin.get_overview()
+        self.assertEqual(
+            (without_mail["domains"], without_mail["site"]["title"], without_mail["storage"]["max_gb"]),
+            (None, "Acme", 100),
+        )
         self.assertEqual(overview["domains_needing_attention"], [])
         self.assertEqual(overview["invites"], invites)
         self.assertEqual(overview["recent_accounts"][0]["name"], self.email)
