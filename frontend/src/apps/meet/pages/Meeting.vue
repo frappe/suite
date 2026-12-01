@@ -241,7 +241,7 @@
           </div>
         </div>
 
-        <StatsForNerdsOverlay v-if="showStatsForNerds" />
+        <StatsForNerdsOverlay v-if="showStatsForNerds" :participant-names="participantNames" />
 
         <LobbyOverlay
           v-if="(isInLobby || isWaitingForApproval) && !isRejected"
@@ -997,6 +997,7 @@ const showMeetingNotification = (notification: {
         ],
       ),
     {
+      position: 'top-right',
       duration: 5000,
       onDismiss: removeToastId,
       onAutoClose: removeToastId,
@@ -1249,6 +1250,9 @@ onUnmounted(() => {
 </script>
 
 <style>
+html.meet-in-call [data-sonner-toaster][data-y-position='top'][data-x-position='right'] {
+  margin-top: 2.75rem;
+}
 html.meet-in-call [data-sonner-toaster][data-y-position='bottom'] {
   bottom: calc(var(--offset-bottom) + 3.75rem) !important;
 }

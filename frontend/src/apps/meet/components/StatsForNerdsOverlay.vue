@@ -95,7 +95,14 @@
         </StatsSection>
 
         <StatsSection :title="__('Receiving')" :badge="String(receiveStreams.length)">
-          <StreamStats v-for="stream in receiveStreams" :key="stream.id" :stream="stream" />
+          <StreamStats
+            v-for="stream in receiveStreams"
+            :key="stream.id"
+            :stream="stream"
+            :participant-name="
+              stream.participantId ? participantNames[stream.participantId] : undefined
+            "
+          />
           <p v-if="!receiveStreams.length" class="py-2 text-ink-gray-5">
             {{ __('No active incoming streams') }}
           </p>
@@ -134,11 +141,17 @@ import LucideX from '~icons/lucide/x'
 import { Tooltip } from 'frappe-ui'
 import { computed, defineComponent, h, ref } from 'vue'
 
+import { translate as __ } from '@/platform/translation'
+
 import { useConnectionState } from '../composables/useConnectionState'
 import { useE2EEState } from '../composables/useE2EEState'
 import { useParticipantConnectionState } from '../composables/useParticipantConnectionState'
 import { useRTCStats, type RTCStreamStats } from '../composables/useRTCStats'
 import { setShowStatsForNerds } from '../data/statsPreferences'
+
+defineProps<{
+  participantNames: Readonly<Record<string, string | undefined>>
+}>()
 
 const active = ref(true)
 const expanded = ref(false)
@@ -262,7 +275,10 @@ const StatsSection = defineComponent({
 
 const StreamStats = defineComponent({
   // SAFETY: useRTCStats supplies the RTCStreamStats projection; Vue's Object constructor checks the runtime prop while this annotation types its fields.
-  props: { stream: { type: Object as () => RTCStreamStats, required: true } },
+  props: {
+    stream: { type: Object as () => RTCStreamStats, required: true },
+    participantName: String,
+  },
   setup: (props) => () => {
     const stream = props.stream
     const resolution =
@@ -312,6 +328,9 @@ const StreamStats = defineComponent({
             )
           : null,
       ]),
+      props.participantName
+        ? h(StatsRow, { label: __('Participant'), value: props.participantName })
+        : null,
       ...rows.map(([label, value]) => h(StatsRow, { label, value })),
     ])
   },
