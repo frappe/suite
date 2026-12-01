@@ -172,7 +172,7 @@ it('shares the chat subscription for activity while keeping reactions outside sn
   const hand = vi.fn()
   const poll = vi.fn()
   const chat = vi.fn()
-  activity.on('activity:snapshot', history)
+  activity.on('existing_raised_hands', history)
   activity.on('reaction:message', reaction)
   activity.on('hand_raised', hand)
   activity.on('poll:update', poll)
@@ -180,7 +180,7 @@ it('shares the chat subscription for activity while keeping reactions outside sn
 
   const raised = { participantId: 'guest', raised: true, timestamp: 'now' }
   const emoji = { fromUser: 'guest', reaction: '🎉' }
-  const result = { pollId: 'p', isActive: false }
+  const result = { pollId: 'p', isActive: true }
   const message = { messageId: 'new', message: 'Hello' }
   setAccess(access)
   receive('meet_chat', { channel: 'first', revision: null, events: [['reaction:message', emoji]] })
@@ -194,7 +194,7 @@ it('shares the chat subscription for activity while keeping reactions outside sn
   expect(hand).not.toHaveBeenCalled()
   await Promise.resolve()
   expect(socket.emit).toHaveBeenCalledExactlyOnceWith('task_subscribe', 'first')
-  expect(history).toHaveBeenCalledWith(snapshot)
+  expect(history).toHaveBeenCalledWith({ hands: {} })
   expect(hand).toHaveBeenCalledExactlyOnceWith(raised)
   expect(poll).toHaveBeenCalledExactlyOnceWith(result)
   expect(chat).toHaveBeenCalledExactlyOnceWith(message)
@@ -202,11 +202,10 @@ it('shares the chat subscription for activity while keeping reactions outside sn
 
 it('authenticates each alternate activity command with the admitted connection', async () => {
   const { activity } = setup()
-  await activity.react('🎉')
-  await activity.hand(false, 'participant')
+  activity.sendReaction('🎉')
+  await activity.sendRaiseHand(false, 'participant')
   await activity.createPoll('Ready?', [{ text: 'Yes' }, { text: 'No' }])
   await activity.vote('p', 'a')
-  await activity.closePoll('p')
 
   const opts = { silent: true }
   expect(mutation.mock.calls).toEqual([
@@ -218,7 +217,6 @@ it('authenticates each alternate activity command with the admitted connection',
       opts,
     ],
     [api.meet.activity.vote, { ...connection, poll_id: 'p', option_id: 'a' }, opts],
-    [api.meet.activity.close_poll, { ...connection, poll_id: 'p' }, opts],
   ])
 })
 
@@ -256,6 +254,30 @@ it('maps a restricted send to the stock host-only error event', async () => {
   expect(failure).toHaveBeenCalledExactlyOnceWith({
     code: 'HOST_ONLY_CHAT',
     error: 'Only hosts and co-hosts can send messages right now.',
+    timestamp: expect.stringMatching(/^.+Z$/),
+  })
+})
+
+it('emits the stock host-control error and normalizes raise-hand acknowledgments', async () => {
+  const { activity, transport } = setup()
+  const failure = vi.fn()
+  transport.on('sfu_error', failure)
+  mutation.mockResolvedValueOnce({ ok: true })
+  await expect(activity.sendRaiseHand(true)).resolves.toEqual({ success: true })
+
+  mutation.mockRejectedValueOnce(
+    new TransportError({
+      type: 'ValidationError',
+      message: 'Participant does not have a raised hand',
+      status: 400,
+      fromServer: true,
+    }),
+  )
+  await expect(activity.sendRaiseHand(false, 'peer')).rejects.toThrow(
+    'Participant does not have a raised hand',
+  )
+  expect(failure).toHaveBeenCalledExactlyOnceWith({
+    error: 'Participant does not have a raised hand',
     timestamp: expect.stringMatching(/^.+Z$/),
   })
 })

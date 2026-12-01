@@ -59,7 +59,6 @@ const effects = {
   activity_hand: 'none',
   activity_create_poll: 'none',
   activity_vote: 'none',
-  activity_close_poll: 'none',
   room_join: { invalidates: ['room_access', 'room_preview'] },
   guest_room_join: { invalidates: ['room_access', 'room_preview'] },
   guest_room_connection: 'none',

@@ -3,8 +3,6 @@ import type { Validators } from '@/platform/transport'
 import { assertSchema } from '@/platform/transport/schema'
 
 import type {
-  ActivityClosePollInput,
-  ActivityClosePollOutput,
   ActivityCreatePollInput,
   ActivityCreatePollOutput,
   ActivityHandInput,
@@ -1643,44 +1641,6 @@ export const operationActivityVote: Validators<ActivityVoteInput, ActivityVoteOu
         type: 'object',
       },
       'activity_vote output',
-    )
-  },
-}
-
-export const operationActivityClosePoll: Validators<
-  ActivityClosePollInput,
-  ActivityClosePollOutput
-> = {
-  validateInput(value: unknown): asserts value is ActivityClosePollInput {
-    assertSchema(
-      value,
-      {
-        type: 'object',
-        properties: {
-          meeting_id: { title: 'Meeting Id', type: 'string' },
-          call_id: { title: 'Call Id', type: 'string' },
-          connection_id: { title: 'Connection Id', type: 'string' },
-          guest_id: { title: 'Guest Id', type: 'string' },
-          guest_session_token: { title: 'Guest Session Token', type: 'string' },
-          poll_id: { title: 'Poll Id', type: 'string' },
-        },
-        required: ['meeting_id', 'call_id', 'connection_id', 'poll_id'],
-        additionalProperties: false,
-        $defs: {},
-      },
-      'activity_close_poll input',
-    )
-  },
-  validateOutput(value: unknown): asserts value is ActivityClosePollOutput {
-    assertSchema(
-      value,
-      {
-        properties: { ok: { title: 'Ok', type: 'boolean' } },
-        required: ['ok'],
-        title: 'ChatResult',
-        type: 'object',
-      },
-      'activity_close_poll output',
     )
   },
 }

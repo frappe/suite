@@ -73,7 +73,7 @@
             :media-activity-enabled="Boolean(chatAccess) && state === 'joined'"
             :is-hand-raised="isHandRaised"
             v-model:is-reaction-picker-open="isReactionPickerOpen"
-            @toggle-raise-hand="activity.setHand(!isHandRaised)"
+            @toggle-raise-hand="activity.toggleHand"
             @toggle-reactions="activity.sendReaction"
             :is-chat-open="chatStore.isChatOpen"
             :has-unread="chatStore.hasUnreadMessages"
@@ -254,7 +254,11 @@ const local = computed(() => {
   }
 })
 const platformChat = createPlatformChat(chatParams)
-const activity = usePlatformActivity(platformChat.activity, () => chatAccess.value?.participantId)
+const chatUser = computed(() => ({
+  user_id: chatAccess.value?.participantId,
+  full_name: local.value.full_name,
+}))
+const activity = usePlatformActivity(platformChat.activity, { currentUser: chatUser })
 const isReactionPickerOpen = ref(false)
 const isHandRaised = computed(() =>
   activity.hands.isHandRaised(chatAccess.value?.participantId ?? ''),
@@ -293,10 +297,6 @@ const isCohost = computed(() => state.value === 'joined' && callState.value?.rol
 const canManage = computed(() => isHost.value || isCohost.value)
 const peopleOpen = ref(false)
 const chatStore = useChatStore()
-const chatUser = computed(() => ({
-  user_id: chatAccess.value?.participantId ?? '',
-  full_name: local.value.full_name,
-}))
 const chatNames = computed(() =>
   Object.fromEntries(peers.value.map((peer) => [peer.subject, peer.name ?? peer.subject])),
 )
@@ -333,7 +333,7 @@ watch(
     chatStore.$reset()
     if (!joined) return
     const disposeEvents = chat.setupChatEvents(showMeetingNotification)
-    const disposeActivity = activity.setup()
+    const disposeActivity = activity.setup(showMeetingNotification)
     const stopAccess = watch(chatAccess, platformChat.setAccess, { immediate: true })
     onCleanup(() => {
       stopAccess()
@@ -407,7 +407,7 @@ const waitingUsers = computed(() =>
 
 function lowerHand(connection: string) {
   const target = peers.value.find((participant) => participant.connection === connection)
-  if (target) void activity.setHand(false, target.subject)
+  if (target) void activity.lowerHand(target.subject)
 }
 function targetAction(action: HostAction, id: string) {
   const peer = peers.value.find((participant) => participant.connection === id)
@@ -494,7 +494,11 @@ async function toggleSource(source: Source) {
       source === 'screen' ? undefined : deviceId(source),
     )
     if (source !== 'screen') (source === 'mic' ? setMicEnabled : setCameraEnabled)(enabled)
-    if (source === 'mic' && enabled && isHandRaised.value) void activity.setHand(false)
+    if (source === 'mic' && enabled && isHandRaised.value) {
+      await platformChat.activity.sendRaiseHand(false).catch((error: unknown) => {
+        console.error('Failed to lower hand on unmute:', error)
+      })
+    }
   } catch {
     error.value =
       source === 'mic'

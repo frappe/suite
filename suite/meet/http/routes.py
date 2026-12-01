@@ -101,11 +101,8 @@ class PollCreate(ChatConnection):
     options: list[str]
 
 
-class PollClose(ChatConnection):
+class PollVote(ChatConnection):
     poll_id: str
-
-
-class PollVote(PollClose):
     option_id: str
 
 
@@ -507,7 +504,6 @@ activity_react = activity.react
 activity_hand = activity.hand
 activity_create_poll = activity.create_poll
 activity_vote = activity.vote
-activity_close_poll = activity.close_poll
 
 
 CONTRACT_ROUTES = (
@@ -558,7 +554,6 @@ CONTRACT_ROUTES = (
             ("hand", ActivityHand, chat.ChatResult),
             ("create_poll", PollCreate, activity.Poll),
             ("vote", PollVote, chat.ChatResult),
-            ("close_poll", PollClose, chat.ChatResult),
         )
     ),
     Route(

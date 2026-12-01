@@ -49,7 +49,7 @@
           v-if="!mediaOnly || mediaActivityEnabled"
           :variant="isHandRaised ? 'muted' : 'default'"
           :show-tooltip="isVisible"
-          :title="mediaActivityEnabled && isHandRaised ? __('Lower hand') : __('Raise hand')"
+          :title="__('Raise hand')"
           @click="$emit('toggle-raise-hand')"
         >
           <MeetHandIcon />

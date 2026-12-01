@@ -1223,38 +1223,6 @@ const operationActivityVote: MutationRef<ActivityVoteInput, ActivityVoteOutput, 
     loadValidators: async () => (await import('./validators')).operationActivityVote,
   }
 
-export type ActivityClosePollInput = {
-  meeting_id: string
-  call_id: string
-  connection_id: string
-  guest_id?: string
-  guest_session_token?: string
-  poll_id: string
-}
-
-export type ActivityClosePollOutput = { ok: boolean }
-
-export type ActivityClosePollError = never
-
-const operationActivityClosePoll: MutationRef<
-  ActivityClosePollInput,
-  ActivityClosePollOutput,
-  ActivityClosePollError
-> = {
-  id: 'activity_close_poll',
-  owner: 'meet',
-  kind: 'mutation',
-  publicName: 'activity.close_poll',
-  method: 'POST',
-  path: '/api/v2/method/suite.meet.api.activity.close_poll',
-  prefix: '/api/suite/meet/',
-  pathParams: [],
-  nodeParams: [],
-  entity: null,
-  errors: [],
-  loadValidators: async () => (await import('./validators')).operationActivityClosePoll,
-}
-
 export type RoomDocumentOutputRoomUser = { user: string }
 
 export type RoomDocumentInput = { name: string }
@@ -1562,6 +1530,5 @@ export const api = {
     hand: operationActivityHand,
     create_poll: operationActivityCreatePoll,
     vote: operationActivityVote,
-    close_poll: operationActivityClosePoll,
   },
 } as const

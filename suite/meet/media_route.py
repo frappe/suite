@@ -16,6 +16,7 @@ from frappe import _
 from suite.meet import chat_history
 
 MEET = {"backend": "meet"}
+HUMAN_EMPTY_GRACE_SECONDS = 60
 
 
 def load(room):
@@ -185,6 +186,12 @@ def check_session(call, observed):
 
 
 def release_retired_call(room, call):
+    if empty_until := call.get("empty_until"):
+        if time.time() < empty_until:
+            return False
+        call.pop("empty_until")
+        call["state"] = "ending"
+        save(room, call)
     if call["state"] == "ending":
         end_call(call)
     if call["state"] not in ("active", "ending"):

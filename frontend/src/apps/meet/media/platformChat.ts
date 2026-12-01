@@ -77,7 +77,8 @@ export function createPlatformChat(
       const { messages, reactions, pinnedId, pinnedRetained, hostOnlyChat } = snapshot
       dispatch('chat:snapshot', { messages, reactions, pinnedId, pinnedRetained, hostOnlyChat })
       dispatch('existing_pinned_message', { pinned: snapshot.pinned })
-      dispatch('activity:snapshot', snapshot)
+      dispatch('existing_raised_hands', { hands: snapshot.hands })
+      dispatch('existing_polls', { polls: snapshot.polls })
       flush()
     } catch {
       return
@@ -216,15 +217,26 @@ export function createPlatformChat(
   const activity = {
     on: transport.on,
     off: transport.off,
-    react(emoji: string) {
-      return client.mutation(api.meet.activity.react, { ...params(), emoji }, { silent: true })
+    isConnected: transport.isConnected,
+    sendReaction(emoji: string) {
+      void client
+        .mutation(api.meet.activity.react, { ...params(), emoji }, { silent: true })
+        .catch((error: unknown) => console.error('Failed to send reaction message:', error))
     },
-    hand(raised: boolean, target?: string) {
-      return client.mutation(
-        api.meet.activity.hand,
-        { ...params(), raised, target },
-        { silent: true },
-      )
+    async sendRaiseHand(raised: boolean, target?: string) {
+      try {
+        const { ok } = await client.mutation(
+          api.meet.activity.hand,
+          { ...params(), raised, target },
+          { silent: true },
+        )
+        return { success: ok }
+      } catch (error) {
+        if (!(error instanceof TransportError) || !error.details.fromServer) throw error
+        if (target === undefined) throw new SFUResponseError('Internal error')
+        dispatch('sfu_error', { error: error.message, timestamp: new Date().toISOString() })
+        throw new SFUResponseError(error.message)
+      }
     },
     createPoll(question: string, options: { text: string }[]) {
       return client.mutation(
@@ -237,13 +249,6 @@ export function createPlatformChat(
       return client.mutation(
         api.meet.activity.vote,
         { ...params(), poll_id: pollId, option_id: optionId },
-        { silent: true },
-      )
-    },
-    closePoll(pollId: string) {
-      return client.mutation(
-        api.meet.activity.close_poll,
-        { ...params(), poll_id: pollId },
         { silent: true },
       )
     },

@@ -1,5 +1,6 @@
 """Suite admission and application controls for a pinned alternate call."""
 
+from time import time
 from uuid import UUID, uuid4
 
 import frappe
@@ -218,6 +219,8 @@ def enter(
     if not slot or not slot.get("endpoint"):
         chat_history_for(room, call, lease)
         slot = slots[user] = {"connection": requested, "endpoint": uuid4().hex}
+        if call.pop("empty_until", None) is not None:
+            call.pop("end_operation", None)
         media_route.save(room, call)
     result = issue(room, call, user, lease, slot)
     return {**response, **result}
@@ -256,11 +259,11 @@ def leave(
     if slot.get("connection") == requested:
         media_route.close_endpoint(call, user, slot["endpoint"])
         del call["connections"][user]
+        chat_history.History(call["id"]).rotate(remove_hand=subject(user))
         if not any(item.get("endpoint") for item in call["connections"].values()):
-            finish_call(room, call)
-        else:
-            chat_history.History(call["id"]).rotate()
-            media_route.save(room, call)
+            call["empty_until"] = time() + media_route.HUMAN_EMPTY_GRACE_SECONDS
+            call["end_operation"] = uuid4().hex
+        media_route.save(room, call)
     elif lease and lease.status == "pending":
         guest_access.reject(room.name, user)
         room.publish_waiting_room_updated()
@@ -391,6 +394,7 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
 
 
 def finish_call(room, call):
+    call.pop("empty_until", None)
     call.update(state="ending", end_operation=uuid4().hex)
     media_route.save(room, call)
     chat_history.History(call["id"]).clear()

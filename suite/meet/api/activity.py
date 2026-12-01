@@ -7,24 +7,15 @@ import frappe
 from frappe import _
 
 from suite.meet import media_route
-from suite.meet.api.call_admission import Admission, admit
-from suite.meet.api.chat import ChatResult, is_emoji
+from suite.meet.api.call_admission import admit
+from suite.meet.api.chat import JS_WHITESPACE, ChatResult
 from suite.meet.chat_history import Poll
 
 MAX_ACTIVE_POLLS = 10
 
 
 def _timestamp() -> str:
-    return datetime.now(UTC).isoformat()
-
-
-def _check_rate(admitted: Admission) -> None:
-    admitted.check_rate(_("Too many meeting actions. Try again shortly."), activity="call")
-
-
-def _check_moderator(admitted: Admission) -> None:
-    if not admitted.can_moderate:
-        frappe.throw(_("Only hosts and co-hosts can manage polls"), frappe.PermissionError)
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -37,9 +28,8 @@ def react(
     guest_session_token: str | None = None,
 ) -> ChatResult:
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
-    _check_rate(admitted)
-    if not is_emoji(emoji):
-        frappe.throw(_("Invalid meeting reaction"))
+    if not emoji:
+        return {"ok": True}
     admitted.history.broadcast_reaction(
         {
             "roomId": meeting_id,
@@ -64,17 +54,22 @@ def hand(
 ) -> ChatResult:
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
     participant = admitted.participant
-    if target is not None and target != participant:
-        host = media_route.subject(admitted.room.owner)
-        if raised or not admitted.can_moderate or (target == host and participant != host):
+    if target is not None:
+        if raised:
             media_route.access_denied()
+        if not admitted.can_moderate:
+            frappe.throw(_("Only host or co-host can control participants"), frappe.PermissionError)
         if not any(
             slot.get("endpoint") and media_route.subject(user) == target
             for user, slot in admitted.connections.items()
         ):
-            media_route.access_denied()
+            frappe.throw(_("Target participant not found"))
+        host = media_route.subject(admitted.room.owner)
+        if target == host and participant != host:
+            frappe.throw(_("Only the host can control the host"), frappe.PermissionError)
+        if target not in admitted.history.hands():
+            frappe.throw(_("Participant does not have a raised hand"))
         participant = target
-    _check_rate(admitted)
     admitted.history.set_hand(participant, raised=raised, timestamp=_timestamp())
     return {"ok": True}
 
@@ -90,16 +85,18 @@ def create_poll(
     guest_session_token: str | None = None,
 ) -> Poll:
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
-    _check_moderator(admitted)
-    _check_rate(admitted)
-    if not question.strip() or len(question.encode("utf-16-le", errors="replace")) > 1000:
+    if not admitted.can_moderate:
+        frappe.throw(_("Only hosts can create polls"), frappe.PermissionError)
+    if not question:
+        frappe.throw(_("Invalid poll data"))
+    if not question.strip(JS_WHITESPACE) or len(question.encode("utf-16-le", errors="surrogatepass")) > 1000:
         frappe.throw(_("Question must be between 1 and 500 characters."))
     if not isinstance(options, list) or not 2 <= len(options) <= 10:
         frappe.throw(_("Poll must have between 2 and 10 options"))
     if any(
         not isinstance(option, str)
-        or not option.strip()
-        or len(option.encode("utf-16-le", errors="replace")) > 400
+        or not option.strip(JS_WHITESPACE)
+        or len(option.encode("utf-16-le", errors="surrogatepass")) > 400
         for option in options
     ):
         frappe.throw(_("Poll options must be between 1 and 200 characters."))
@@ -112,7 +109,9 @@ def create_poll(
         "createdBy": admitted.participant,
         "createdByName": admitted.name,
         "question": question,
-        "options": [{"id": f"opt-{uuid4()}", "text": option.strip(), "votes": 0} for option in options],
+        "options": [
+            {"id": f"opt-{uuid4()}", "text": option.strip(JS_WHITESPACE), "votes": 0} for option in options
+        ],
         "isActive": True,
         "createdAt": _timestamp(),
     }
@@ -134,8 +133,11 @@ def vote(
     admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
     if admitted.is_guest:
         frappe.throw(_("Guests are not permitted to perform this action."), frappe.PermissionError)
-    _check_rate(admitted)
+    if not poll_id or not option_id:
+        frappe.throw(_("Invalid vote data"))
     polls = admitted.history.polls()
+    if not polls:
+        frappe.throw(_("No polls in this room"))
     item = polls.get(poll_id)
     if not item:
         frappe.throw(_("Poll not found"))
@@ -150,26 +152,4 @@ def vote(
     option["votes"] += 1
     item["voters"].append(admitted.participant)
     admitted.history.set_polls(polls, "poll:update", poll)
-    return {"ok": True}
-
-
-@frappe.whitelist(allow_guest=True, methods=["POST"])
-def close_poll(
-    meeting_id: str,
-    call_id: str,
-    connection_id: str,
-    poll_id: str,
-    guest_id: str | None = None,
-    guest_session_token: str | None = None,
-) -> ChatResult:
-    admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
-    _check_moderator(admitted)
-    _check_rate(admitted)
-    polls = admitted.history.polls()
-    if (item := polls.get(poll_id)) is None:
-        frappe.throw(_("Poll not found"))
-    poll = item["poll"]
-    if poll["isActive"]:
-        poll["isActive"] = False
-        admitted.history.set_polls(polls, "poll:update", poll)
     return {"ok": True}

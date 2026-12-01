@@ -14,8 +14,6 @@ MAX_MESSAGES = 200
 MAX_TEXT_BYTES = 32 * 1024
 MAX_REACTIONS = 32
 IDLE_TTL = 60 * 60
-RATE_WINDOW = 10
-RATE_BURST = 20
 REALTIME_EVENT = "meet_chat"
 
 
@@ -97,7 +95,6 @@ class History:
         self.guest_expiry = guest_expiry
         self.state = frappe.cache.make_key(f"meet:chat:{call_id}:state")
         self.timeline = frappe.cache.make_key(f"meet:chat:{call_id}:messages")
-        self.rate_prefix = f"meet:chat:{call_id}:rate:"
 
     def subscription(self) -> Subscription:
         channel, revision, deadline = frappe.cache.hmget(self.state, "channel", "revision", "guest_deadline")
@@ -129,21 +126,6 @@ class History:
 
     def clear(self) -> None:
         frappe.cache.delete(self.state, self.timeline)
-
-    def consume_rate(self, participant: str, *, activity: str | None = None) -> bool:
-        subject = f"{activity}:{participant}" if activity else participant
-        key = frappe.cache.make_key(self.rate_prefix + subject)
-        count = frappe.cache.eval(
-            """
-            local count = redis.call('INCR', KEYS[1])
-            if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
-            return count
-            """,
-            1,
-            key,
-            RATE_WINDOW,
-        )
-        return count <= RATE_BURST
 
     def messages(self) -> list[Message]:
         with frappe.cache.pipeline(transaction=False) as query:
@@ -225,11 +207,9 @@ class History:
     def set_hand(self, participant: str, *, raised: bool, timestamp: str) -> None:
         hands = self.hands()
         if raised:
-            if participant in hands:
-                return
             hands[participant] = timestamp
-        elif hands.pop(participant, None) is None:
-            return
+        else:
+            hands.pop(participant, None)
         self.update(
             "hands",
             hands,

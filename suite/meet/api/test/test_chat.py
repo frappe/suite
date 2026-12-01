@@ -44,22 +44,10 @@ class TestAlternateCallChat(IntegrationTestCase):
         history = History(self.call_id)
         media.chat_access(room, self.call, self.host, None)
         self.addCleanup(history.clear)
-        self.addCleanup(
-            frappe.cache.delete,
-            frappe.cache.make_key(f"meet:chat:{self.call_id}:rate:{media_route.subject(self.host)}"),
-            frappe.cache.make_key(f"meet:chat:{self.call_id}:rate:call:{media_route.subject(self.host)}"),
-        )
 
     def make_guest(self, *, admitted=True, connected=True):
         lease, proof = guest_access.create_lease(self.room, "Chat Guest", admitted=admitted)
         self.addCleanup(guest_access.ban, self.room, lease.guest_id)
-        self.addCleanup(
-            frappe.cache.delete,
-            frappe.cache.make_key(f"meet:chat:{self.call_id}:rate:{media_route.subject(lease.guest_id)}"),
-            frappe.cache.make_key(
-                f"meet:chat:{self.call_id}:rate:call:{media_route.subject(lease.guest_id)}"
-            ),
-        )
         connection = uuid4().hex
         if connected:
             self.call["connections"][lease.guest_id] = {"connection": connection, "endpoint": uuid4().hex}
@@ -112,6 +100,7 @@ class TestAlternateCallChat(IntegrationTestCase):
             frappe.set_user("Guest")
             previous = chat.history(**target)["channel"]
             self.assertEqual(chat.history(**other)["channel"], previous)
+            activity.hand(**target, raised=True)
             frappe.set_user(self.host)
             with (
                 patch("suite.meet.media_route.close_endpoint"),
@@ -123,6 +112,13 @@ class TestAlternateCallChat(IntegrationTestCase):
                 chat.send(**target, message="Removed sender")
             with self.assertRaises(frappe.PermissionError):
                 chat.history(**target)
+            with self.assertRaises(frappe.PermissionError):
+                activity.hand(**target, raised=True)
+            with self.assertRaises(frappe.PermissionError):
+                activity.react(**target, emoji="🎉")
+            with self.assertRaises(frappe.PermissionError):
+                activity.vote(**target, poll_id="poll", option_id="option")
+            self.assertNotIn(media_route.subject(target["guest_id"]), chat.history(**other)["hands"])
             current = media.status(**other)["chat"]["channel"]
             self.assertNotEqual(current, previous)
             with patch("frappe.publish_realtime") as publish:
@@ -330,28 +326,128 @@ class TestAlternateCallChat(IntegrationTestCase):
         with self.assertRaisesRegex(frappe.ValidationError, "no longer available to pin"):
             chat.pin(*host, message_id=mid, action="pin")
 
-    def test_reactions_are_transient_and_rate_limited_on_the_admitted_channel(self):
+    def test_in_call_reactions_accept_nonempty_text_without_a_burst_limit(self):
         guest = self.make_guest()
         pending = self.make_guest(admitted=False)
-        other = self.make_guest()
         frappe.set_user("Guest")
         initial = chat.history(**guest)
         with self.assertRaises(frappe.PermissionError):
             activity.react(**pending, emoji="🎉")
-        with patch("suite.meet.chat_history.RATE_BURST", 2), patch("frappe.publish_realtime") as publish:
-            activity.react(**guest, emoji="🎉")
-            with self.assertRaisesRegex(frappe.ValidationError, "Invalid meeting reaction"):
-                activity.react(**guest, emoji="plain text")
-            with self.assertRaises(frappe.RateLimitExceededError):
-                activity.react(**guest, emoji="👍")
-            activity.react(**other, emoji="👍")
-        packet = publish.call_args_list[0].args[1]
+        with patch("frappe.publish_realtime") as publish:
+            activity.react(**guest, emoji="")
+            for _ in range(25):
+                activity.react(**guest, emoji="wave")
+        self.assertEqual(publish.call_count, 25)
+        packet = publish.call_args.args[1]
         self.assertEqual(packet["channel"], initial["channel"])
         self.assertIsNone(packet["revision"])
-        self.assertEqual(packet["events"][0][0], "reaction:message")
-        self.assertEqual(packet["events"][0][1]["reaction"], "🎉")
-        self.assertEqual(publish.call_count, 2)
+        event, payload = packet["events"][0]
+        self.assertEqual(event, "reaction:message")
+        self.assertEqual(
+            {key: value for key, value in payload.items() if key != "timestamp"},
+            {
+                "roomId": self.room,
+                "reaction": "wave",
+                "fromUser": media_route.subject(guest["guest_id"]),
+                "fromName": "Chat Guest",
+            },
+        )
+        self.assertRegex(payload["timestamp"], r"^\d{4}-.*\.\d{3}Z$")
         self.assertEqual(chat.history(**guest), initial)
+
+    def test_hand_round_trip_and_explicit_departure(self):
+        guest = self.make_guest()
+        other = self.make_guest()
+        participant = media_route.subject(guest["guest_id"])
+        frappe.set_user("Guest")
+        with patch("frappe.publish_realtime") as publish:
+            for raised in (True, True, False, False):
+                activity.hand(**guest, raised=raised)
+        events = [call.args[1]["events"][0] for call in publish.call_args_list]
+        self.assertEqual(
+            [(event, payload["participantId"], payload["raised"]) for event, payload in events],
+            [("hand_raised", participant, raised) for raised in (True, True, False, False)],
+        )
+        self.assertRegex(events[-1][1]["timestamp"], r"^\d{4}-.*\.\d{3}Z$")
+        activity.hand(**guest, raised=True)
+        self.assertIn(participant, chat.history(**other)["hands"])
+        with patch("suite.meet.media_route.close_endpoint"):
+            media.leave(**guest)
+        self.assertEqual(chat.history(**other)["hands"], {})
+
+    def test_final_departure_keeps_polls_during_stock_reconnect_grace(self):
+        host = (self.room, self.call_id, self.host_connection)
+        poll = activity.create_poll(*host, question="Still here?", options=["Yes", "No"])
+        activity.vote(*host, poll_id=poll["pollId"], option_id=poll["options"][0]["id"])
+        activity.hand(*host, raised=True)
+        with (
+            patch("suite.meet.api.media.time", return_value=100),
+            patch("suite.meet.media_route.close_endpoint"),
+        ):
+            media.leave(*host)
+
+        room = frappe.get_doc("Meet Room", self.room)
+        call = media_route.load(room)
+        self.assertEqual(call["state"], "active")
+        self.assertEqual(call["connections"], {})
+        self.assertEqual(History(self.call_id).hands(), {})
+        snapshot = History(self.call_id).snapshot(False, participant=media_route.subject(self.host))
+        self.assertTrue(snapshot["polls"][0]["hasVoted"])
+        with (
+            patch("suite.meet.media_route.time.time", return_value=159),
+            patch("suite.meet.media_route.platform") as platform,
+        ):
+            self.assertEqual(media_route.open_call(room, self.call_id)["id"], self.call_id)
+            platform.assert_not_called()
+
+        with (
+            patch("suite.meet.media_route.time.time", return_value=160),
+            patch("suite.meet.media_route.end_call"),
+            patch("suite.meet.media_route.platform", return_value={"status": "ending"}),
+            patch("suite.meet.media_route.check_session"),
+        ):
+            self.assertIsNone(media_route.open_call(room, self.call_id))
+        call = media_route.load(room)
+        self.assertEqual(call["state"], "ending")
+
+        with (
+            patch("suite.meet.media_route.end_call") as end,
+            patch("suite.meet.media_route.platform", return_value={"status": "ended"}),
+            patch("suite.meet.media_route.check_session"),
+            patch("suite.meet.media_route.exclusion", return_value="released"),
+        ):
+            self.assertTrue(media_route.release_retired_call(room, call))
+            end.assert_called_once_with(call)
+        self.assertFalse(frappe.cache.exists(History(self.call_id).state))
+        self.assertIsNone(media_route.load(room))
+
+    def test_poll_limits_keep_question_whitespace_and_trim_options(self):
+        host = (self.room, self.call_id, self.host_connection)
+        with self.assertRaisesRegex(frappe.ValidationError, "No polls in this room"):
+            activity.vote(*host, poll_id="missing", option_id="missing")
+        for question in ("\ufeff", "🎉" * 251):
+            with self.assertRaisesRegex(frappe.ValidationError, "between 1 and 500"):
+                activity.create_poll(*host, question=question, options=["A", "B"])
+        for options in (["A"], ["A"] * 11):
+            with self.assertRaisesRegex(frappe.ValidationError, "between 2 and 10"):
+                activity.create_poll(*host, question="Question", options=options)
+        for option in ("\ufeff", "🎉" * 101):
+            with self.assertRaisesRegex(frappe.ValidationError, "between 1 and 200"):
+                activity.create_poll(*host, question="Question", options=["A", option])
+
+        question = " " + "🎉" * 249 + " "
+        poll = activity.create_poll(*host, question=question, options=["\ufeffA ", "B"])
+        self.assertEqual(poll["question"], question)
+        self.assertEqual(poll["options"][0]["text"], "A")
+        self.assertRegex(poll["createdAt"], r"^\d{4}-.*\.\d{3}Z$")
+        with self.assertRaisesRegex(frappe.ValidationError, "Poll not found"):
+            activity.vote(*host, poll_id="missing", option_id="missing")
+        with self.assertRaisesRegex(frappe.ValidationError, "Invalid option"):
+            activity.vote(*host, poll_id=poll["pollId"], option_id="missing")
+        for _ in range(9):
+            activity.create_poll(*host, question="Question", options=["A"] * 10)
+        with self.assertRaisesRegex(frappe.ValidationError, "up to 10 active polls"):
+            activity.create_poll(*host, question="Question", options=["A", "B"])
 
     def test_moderators_can_lower_hands_and_removal_revokes_the_previous_channel(self):
         guest = self.make_guest()
@@ -370,6 +466,10 @@ class TestAlternateCallChat(IntegrationTestCase):
             activity.hand(*host, raised=True, target=participant)
         activity.hand(*host, raised=False, target=participant)
         self.assertEqual(chat.history(*host)["hands"], {})
+        with self.assertRaisesRegex(frappe.ValidationError, "does not have a raised hand"):
+            activity.hand(*host, raised=False, target=participant)
+        with self.assertRaisesRegex(frappe.ValidationError, "Target participant not found"):
+            activity.hand(*host, raised=False, target="missing")
 
         frappe.set_user("Guest")
         activity.hand(**guest, raised=True)
@@ -417,12 +517,20 @@ class TestAlternateCallChat(IntegrationTestCase):
             activity.vote(**guest, poll_id=poll_id, option_id=option_id)
 
         frappe.set_user(member)
-        with self.assertRaises(frappe.PermissionError):
-            activity.close_poll(*member_args, poll_id=poll_id)
+        with self.assertRaisesRegex(frappe.PermissionError, "Only hosts can create polls"):
+            activity.create_poll(*member_args, question="Blocked?", options=["Yes", "No"])
         message_id = chat.send(*member_args, message="A member can send")["messageId"]
         with self.assertRaises(frappe.PermissionError):
             chat.pin(*member_args, message_id=message_id, action="pin")
-        activity.vote(*member_args, poll_id=poll_id, option_id=option_id)
+        with patch("frappe.publish_realtime") as publish:
+            activity.vote(*member_args, poll_id=poll_id, option_id=option_id)
+        event, update = publish.call_args.args[1]["events"][0]
+        self.assertEqual(event, "poll:update")
+        self.assertEqual(
+            set(update),
+            {"pollId", "createdBy", "createdByName", "question", "options", "isActive", "createdAt"},
+        )
+        self.assertEqual([option["votes"] for option in update["options"]], [1, 0])
         activity.hand(*member_args, raised=True)
         initial = chat.history(*member_args)
         self.assertTrue(initial["polls"][0]["hasVoted"])
@@ -442,13 +550,16 @@ class TestAlternateCallChat(IntegrationTestCase):
         self.assertEqual(snapshot["hands"], initial["hands"])
         self.assertEqual(snapshot["polls"], initial["polls"])
         with self.assertRaisesRegex(frappe.ValidationError, "already voted"):
-            activity.vote(*rejoined, poll_id=poll_id, option_id=option_id)
+            activity.vote(*rejoined, poll_id=poll_id, option_id=poll["options"][1]["id"])
 
         frappe.set_user(self.host)
-        activity.close_poll(*host, poll_id=poll_id)
-        self.assertFalse(chat.history(*host)["polls"][0]["isActive"])
-        with self.assertRaisesRegex(frappe.ValidationError, "closed"):
-            activity.vote(*host, poll_id=poll_id, option_id=option_id)
+        activity.vote(*host, poll_id=poll_id, option_id=poll["options"][1]["id"])
+        late = self.make_guest()
+        frappe.set_user("Guest")
+        late_poll = chat.history(**late)["polls"][0]
+        self.assertFalse(late_poll["hasVoted"])
+        self.assertEqual([option["votes"] for option in late_poll["options"]], [1, 1])
+        frappe.set_user(self.host)
 
         room = frappe.get_doc("Meet Room", self.room)
         room.promote_to_cohost(member)
@@ -456,11 +567,15 @@ class TestAlternateCallChat(IntegrationTestCase):
         frappe.set_user(member)
         with self.assertRaises(frappe.PermissionError):
             activity.hand(*rejoined, raised=False, target=media_route.subject(self.host))
+        frappe.set_user("Guest")
+        activity.hand(**guest, raised=True)
+        frappe.set_user(member)
+        activity.hand(*rejoined, raised=False, target=media_route.subject(guest["guest_id"]))
+        self.assertNotIn(media_route.subject(guest["guest_id"]), chat.history(*rejoined)["hands"])
         chat.pin(*rejoined, message_id=message_id, action="pin")
         self.assertEqual(chat.history(*rejoined)["pinnedId"], message_id)
         cohost_poll = activity.create_poll(*rejoined, question="Next?", options=["Yes", "No"])
-        activity.close_poll(*rejoined, poll_id=cohost_poll["pollId"])
-        self.assertFalse(chat.history(*rejoined)["polls"][1]["isActive"])
+        self.assertEqual(chat.history(*rejoined)["polls"][1]["pollId"], cohost_poll["pollId"])
 
         frappe.set_user(self.host)
         self.assertGreater(frappe.cache.ttl(History(self.call_id).state), 0)

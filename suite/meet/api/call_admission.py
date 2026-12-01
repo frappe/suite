@@ -21,10 +21,6 @@ class Admission:
     is_guest: bool
     can_moderate: bool
 
-    def check_rate(self, message: str, *, activity: str | None = None) -> None:
-        if not self.history.consume_rate(self.participant, activity=activity):
-            frappe.throw(message, frappe.RateLimitExceededError)
-
 
 def admit(
     meeting_id: str, call_id: str, connection_id: str, guest_id: str | None, guest_session_token: str | None

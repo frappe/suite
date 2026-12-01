@@ -89,11 +89,7 @@
                     </template>
                     <span class="shrink-0 text-ink-gray-5">{{ time(item.timestamp) }}</span>
                   </div>
-                  <PollMessageCard
-                    :poll="item.poll"
-                    :is-guest="isGuest"
-                    :can-manage="isHost || isCohost"
-                  />
+                  <PollMessageCard :poll="item.poll" :is-guest="isGuest" />
                 </div>
               </div>
 
@@ -227,7 +223,7 @@ const showPollModal = ref(false)
 
 const visiblePolls = computed(() => {
   if (props.disablePolls) return []
-  return pollService?.closePoll ? Object.values(pollStore.polls) : pollStore.activePolls
+  return pollStore.activePolls
 })
 const pollMenuOptions = [
   {

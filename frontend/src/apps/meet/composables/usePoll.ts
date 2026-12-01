@@ -17,13 +17,9 @@ interface PollAPI {
   submitVote: (pollId: string, optionId: string) => Promise<void>
 }
 
-export type PollControls = Pick<PollAPI, 'createPoll' | 'submitVote'> & {
-  closePoll?: (pollId: string) => Promise<void>
-}
+export const pollKey: InjectionKey<Pick<PollAPI, 'createPoll' | 'submitVote'>> = Symbol('poll')
 
-export const pollKey: InjectionKey<PollControls> = Symbol('poll')
-
-interface PollNotification {
+export interface PollNotification {
   message: string
   fromUser: string
   fromName: string

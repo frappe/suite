@@ -4,9 +4,12 @@ import { provide } from 'vue'
 import { translate as __ } from '@/platform/translation'
 
 import { useChatStore } from '../composables/useChatStore'
-import { isPollPayload, pollKey } from '../composables/usePoll'
+import type { CurrentUser } from '../composables/useCurrentUser'
+import { isPollPayload, pollKey, type PollNotification } from '../composables/usePoll'
 import { usePollStore } from '../composables/usePollStore'
+import { useRaiseHand } from '../composables/useRaiseHand'
 import { useRaiseHandStore } from '../composables/useRaiseHandStore'
+import { useReactions } from '../composables/useReactions'
 import { useReactionStore } from '../composables/useReactionStore'
 import { isUnknownRecord } from '../types'
 import audioNotifications from '../utils/audioNotifications'
@@ -14,27 +17,25 @@ import type { createPlatformChat } from './platformChat'
 
 export function usePlatformActivity(
   transport: ReturnType<typeof createPlatformChat>['activity'],
-  participantId: () => string | undefined,
+  currentUser: Pick<CurrentUser, 'currentUser'>,
 ) {
   const hands = useRaiseHandStore()
   const reactions = useReactionStore()
   const polls = usePollStore()
   const chat = useChatStore()
   let generation = 0
+  const reaction = useReactions({ reactionStore: reactions, currentUser, sfuClient: transport })
+  const hand = useRaiseHand({ raiseHandStore: hands, currentUser, sfuClient: transport })
 
-  function setup() {
-    transport.on('activity:snapshot', (value) => {
-      if (!isUnknownRecord(value)) return
-      if (isUnknownRecord(value.hands)) {
-        hands.setHands(
-          Object.fromEntries(
-            Object.entries(value.hands).filter(
-              (entry): entry is [string, string] => typeof entry[1] === 'string',
-            ),
-          ),
-        )
-      }
-      if (Array.isArray(value.polls) && value.polls.every(isPollPayload)) {
+  function setup(notify: (notification: PollNotification) => void) {
+    reaction.setupReactionEvents()
+    hand.setupRaiseHandEvents()
+    transport.on('existing_polls', (value) => {
+      if (
+        isUnknownRecord(value) &&
+        Array.isArray(value.polls) &&
+        value.polls.every(isPollPayload)
+      ) {
         polls.polls = Object.fromEntries(
           value.polls.map((poll) => [
             poll.pollId,
@@ -43,36 +44,18 @@ export function usePlatformActivity(
         )
       }
     })
-    transport.on('reaction:message', (value) => {
-      if (
-        isUnknownRecord(value) &&
-        typeof value.fromUser === 'string' &&
-        typeof value.reaction === 'string'
-      ) {
-        reactions.showReactionForUser(value.fromUser, value.reaction)
-      }
-    })
-    transport.on('hand_raised', (value) => {
-      if (
-        !isUnknownRecord(value) ||
-        typeof value.participantId !== 'string' ||
-        typeof value.raised !== 'boolean' ||
-        typeof value.timestamp !== 'string'
-      )
-        return
-      if (value.raised) {
-        hands.raiseHand(value.participantId, value.timestamp)
-        audioNotifications.playRaiseHandNotification()
-      } else {
-        hands.lowerHand(value.participantId)
-      }
-    })
     transport.on('poll:new', (value) => {
       if (!isPollPayload(value)) return
       polls.updatePoll(value)
-      if (value.createdBy !== participantId() && !chat.isChatOpen) {
+      if (value.createdBy !== currentUser.currentUser.value.user_id && !chat.isChatOpen) {
         chat.hasUnreadMessages = true
-        audioNotifications.playChatNotification()
+        notify({
+          message: value.question,
+          fromUser: value.createdBy,
+          fromName: value.createdByName || value.createdBy,
+          type: 'poll',
+        })
+        void audioNotifications.playChatNotification()
       }
     })
     transport.on('poll:update', (value) => {
@@ -81,7 +64,8 @@ export function usePlatformActivity(
 
     return () => {
       generation += 1
-      transport.off('activity:snapshot')
+      transport.off('existing_raised_hands')
+      transport.off('existing_polls')
       transport.off('reaction:message')
       transport.off('hand_raised')
       transport.off('poll:new')
@@ -94,6 +78,10 @@ export function usePlatformActivity(
 
   provide(pollKey, {
     async createPoll(question, options) {
+      if (!transport.isConnected()) {
+        toast.error(__('Could not connect to the meeting server'))
+        return
+      }
       const started = generation
       try {
         const poll = await transport.createPoll(question, options)
@@ -106,6 +94,10 @@ export function usePlatformActivity(
       }
     },
     async submitVote(pollId, optionId) {
+      if (!transport.isConnected()) {
+        toast.error(__('Could not connect to the meeting server'))
+        return
+      }
       const started = generation
       try {
         await transport.vote(pollId, optionId)
@@ -115,30 +107,20 @@ export function usePlatformActivity(
         throw error
       }
     },
-    async closePoll(pollId) {
-      try {
-        await transport.closePoll(pollId)
-      } catch {
-        toast.error(__('Could not close the poll'))
-      }
-    },
   })
 
-  async function sendReaction(emoji: string) {
-    try {
-      await transport.react(emoji)
-    } catch {
-      toast.error(__('Could not send the reaction'))
-    }
+  return {
+    hands,
+    reactions,
+    setup,
+    sendReaction: reaction.onSendReaction,
+    toggleHand: hand.toggleRaiseHand,
+    async lowerHand(target: string) {
+      try {
+        await transport.sendRaiseHand(false, target)
+      } catch (error) {
+        console.error('Failed to lower hand:', error)
+      }
+    },
   }
-
-  async function setHand(raised: boolean, target?: string) {
-    try {
-      await transport.hand(raised, target)
-    } catch {
-      toast.error(__('Could not update the raised hand'))
-    }
-  }
-
-  return { hands, reactions, setup, sendReaction, setHand }
 }
