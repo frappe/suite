@@ -411,17 +411,20 @@ describe('SheetsSurface version preview', () => {
 
   it('downloads a version picked a moment before, once its one read has landed', async () => {
     await openVersions()
+    const live = lastEditor()
     let send = (_: Response) => {}
     fetchVersion.mockReturnValueOnce(new Promise((resolve) => (send = resolve)))
 
     await show(version)
     seen.panel!.emit('downloadVersion', version)
     send(new Response(stored))
-    await settle()
+    await vi.waitFor(() => expect(lastEditor().exports).toBe(1))
 
-    expect(lastEditor().props.version).not.toBeNull()
-    expect(lastEditor().exports).toBe(1)
-    expect(fetchVersion).toHaveBeenCalledOnce()
+    const bytes = lastEditor().props.version
+    const decoder = new TextDecoder()
+    expect(ArrayBuffer.isView(bytes) && decoder.decode(bytes)).toBe(decoder.decode(stored))
+    expect(live.exports).toBe(0)
+    expect(fetchVersion).toHaveBeenCalledExactlyOnceWith('/versions/3/content')
   })
 
   it('exports nothing when another version is picked while the download loads its sheet', async () => {
