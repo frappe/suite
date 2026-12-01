@@ -12,13 +12,35 @@
 
     <template v-if="state === 'joined' || state === 'waiting'">
       <MeetingStageFrame
-        :panel-width="peopleOpen && !isMobile ? '24rem' : '0px'"
-        :panel-open="peopleOpen"
+        :panel-width="panelOpen && !isMobile ? '24rem' : '0px'"
+        :panel-open="panelOpen"
         :is-mobile="isMobile"
       >
-        <MeetingLayout @open-people-panel="peopleOpen = true" />
+        <MeetingLayout @open-people-panel="openPeople" />
         <template #panel>
+          <ChatPanel
+            v-if="chatStore.isChatOpen"
+            :open="true"
+            :disable-polls="true"
+            :messages="chatStore.chatMessages"
+            :name-by-user="chatNames"
+            :user-id="chatUser.user_id"
+            :user-name="chatUser.full_name"
+            :is-host="isHost"
+            :is-cohost="isCohost"
+            :is-guest="local.is_guest"
+            :host-only-chat="chatStore.hostOnlyChat"
+            :pinned-message="chatStore.pinnedMessage"
+            :send-message="chat.onSendChat"
+            :reactions-by-message="chatStore.reactionsByMessage"
+            :expired-pinned-message-id="chatStore.expiredPinnedMessageId"
+            :set-reaction="chat.setReaction"
+            @close="chatStore.toggleChat()"
+            @pin="chat.pinMessage"
+            @unpin="unpinChatMessage"
+          />
           <PeoplePanel
+            v-else
             :open="true"
             :current-user="local"
             :participants="participants"
@@ -39,7 +61,9 @@
         <template #toolbar>
           <MeetingToolbar
             media-only
-            :is-chat-open="false"
+            :media-chat-enabled="state === 'joined'"
+            :is-chat-open="chatStore.isChatOpen"
+            :has-unread="chatStore.hasUnreadMessages"
             :are-captions-available="false"
             :meeting-id="meetingId"
             :meeting-title="title"
@@ -53,7 +77,8 @@
             @toggle-microphone="toggleSource('mic')"
             @toggle-camera="toggleSource('camera')"
             @toggle-screen-share="toggleSource('screen')"
-            @toggle-people="peopleOpen = !peopleOpen"
+            @toggle-people="peopleOpen ? (peopleOpen = false) : openPeople()"
+            @toggle-chat="toggleChat"
             @device-changed="changeDevice"
             @end-call="confirmDeparture"
           />
@@ -150,6 +175,7 @@ import { api, useQuery } from '@/api'
 import { confirm } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
 
+import ChatPanel from '../components/ChatPanel.vue'
 import JoinRequestNotifications from '../components/JoinRequestNotifications.vue'
 import LobbyOverlay from '../components/LobbyOverlay.vue'
 import MeetAvatar from '../components/MeetAvatar.vue'
@@ -159,6 +185,8 @@ import MeetingShell from '../components/MeetingShell.vue'
 import MeetingStageFrame from '../components/MeetingStageFrame.vue'
 import MeetingToolbar from '../components/MeetingToolbar.vue'
 import PeoplePanel from '../components/PeoplePanel.vue'
+import { useChat } from '../composables/useChat'
+import { useChatStore } from '../composables/useChatStore'
 import { meetingControls } from '../composables/useKeyboardShortcuts'
 import { useResponsiveGrid } from '../composables/useResponsiveGrid'
 import {
@@ -171,6 +199,7 @@ import {
   setCameraEnabled,
   setMicEnabled,
 } from '../data/mediaPreferences'
+import { createPlatformChat } from '../media/platformChat'
 import type { Source } from '../media/platformSdk'
 import type { AlternateMediaRoute } from '../media/route'
 import { usePlatformConnection, type HostAction } from '../media/usePlatformConnection'
@@ -188,6 +217,8 @@ const {
   error,
   route,
   callState,
+  chatAccess,
+  chatParams,
   guestName,
   enter,
   control,
@@ -225,12 +256,55 @@ const hostId = computed(() => peers.value.find((peer) => peer.role === 'host')?.
 const cohostIds = computed(() =>
   peers.value.filter((peer) => peer.role === 'cohost').map((peer) => peer.connection),
 )
-const canManage = computed(
-  () =>
-    state.value === 'joined' &&
-    (callState.value?.role === 'host' || callState.value?.role === 'cohost'),
-)
+const isHost = computed(() => state.value === 'joined' && callState.value?.role === 'host')
+const isCohost = computed(() => state.value === 'joined' && callState.value?.role === 'cohost')
+const canManage = computed(() => isHost.value || isCohost.value)
 const peopleOpen = ref(false)
+const chatStore = useChatStore()
+const chatUser = computed(() => ({
+  user_id: chatAccess.value?.participantId ?? '',
+  full_name: local.value.full_name,
+}))
+const chatNames = computed(() =>
+  Object.fromEntries(peers.value.map((peer) => [peer.subject, peer.name ?? peer.subject])),
+)
+const platformChat = createPlatformChat(chatParams)
+const chat = useChat({
+  chatStore,
+  currentUser: { currentUser: chatUser },
+  transport: platformChat.transport,
+})
+const panelOpen = computed(() => peopleOpen.value || chatStore.isChatOpen)
+
+function openPeople() {
+  chatStore.isChatOpen = false
+  peopleOpen.value = true
+}
+function toggleChat() {
+  peopleOpen.value = false
+  chatStore.toggleChat()
+}
+function unpinChatMessage() {
+  const id = chatStore.pinnedMessage?.messageId
+  if (id) chat.pinMessage(id, 'unpin')
+}
+
+watch(
+  () => state.value === 'joined',
+  (joined, _, onCleanup) => {
+    chatStore.$reset()
+    if (!joined) return
+    const disposeEvents = chat.setupChatEvents()
+    const stopAccess = watch(chatAccess, platformChat.setAccess, { immediate: true })
+    onCleanup(() => {
+      stopAccess()
+      platformChat.setAccess(undefined)
+      disposeEvents()
+      chatStore.$reset()
+    })
+  },
+  { immediate: true },
+)
 
 const showPreview = computed(() => ['preview', 'connecting', 'conflict'].includes(state.value))
 const { isMobile } = useResponsiveGrid()

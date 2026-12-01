@@ -13,6 +13,8 @@ import frappe
 import requests
 from frappe import _
 
+from suite.meet import chat_history
+
 MEET = {"backend": "meet"}
 
 
@@ -193,6 +195,7 @@ def release_retired_call(room, call):
         return False
     if exclusion(room, call, "release") != "released":
         unavailable()
+    chat_history.History(call["id"]).clear()
     save(room, None)
     return True
 
@@ -267,7 +270,8 @@ def ban_guest(room, guest_id):
     )
     if not result.get("accepted"):
         unavailable()
-    call["connections"].pop(guest_id, None)
+    if call["connections"].pop(guest_id, None):
+        chat_history.History(call["id"]).rotate()
     save(room, call)
 
 

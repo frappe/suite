@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 import frappe
 from frappe import _
 
-from suite.meet import guest_access, media_route
+from suite.meet import chat_history, guest_access, media_route
 from suite.meet.api.meeting import (
     _redact_guest_proof_from_request,
     _user_payload,
@@ -41,7 +41,7 @@ def route(meeting_id: str):
 def connection(value):
     try:
         return UUID(value).hex
-    except (AttributeError, ValueError, TypeError):
+    except AttributeError, ValueError, TypeError:
         frappe.throw(_("Invalid participant connection"))
 
 
@@ -72,9 +72,42 @@ def identity(room, guest_name=None, guest_id=None, guest_session_token=None):
     return lease.guest_id, lease, proof
 
 
+def admitted_connection(room, call, connection_id, guest_id, guest_session_token):
+    user, lease, proof = identity(room, guest_id=guest_id, guest_session_token=guest_session_token)
+    if (lease and lease.status != "admitted") or (not lease and user not in room.get_members()):
+        media_route.access_denied()
+    slot = call["connections"].get(user, {})
+    if not slot.get("endpoint") or slot.get("connection") != connection(connection_id):
+        media_route.access_denied()
+    return user, lease, proof
+
+
+def chat_history_for(room, call, lease):
+    return chat_history.History(
+        call["id"],
+        allow_guests=bool(room.allow_guest and frappe.get_cached_doc("Meet Settings").allow_guest),
+        guest_expiry=lease.expires_at if lease else None,
+    )
+
+
+def chat_access(room, call, user, lease):
+    return {
+        **chat_history_for(room, call, lease).subscription(),
+        "participantId": subject(user),
+        "hostOnlyChat": bool(room.host_only_chat),
+    }
+
+
 def issue(room, call, user, lease, slot):
-    name, _avatar, host, cohost = _user_payload(room, user) if not lease else (
-        lease.guest_name, None, False, False,
+    name, _avatar, host, cohost = (
+        _user_payload(room, user)
+        if not lease
+        else (
+            lease.guest_name,
+            None,
+            False,
+            False,
+        )
     )
     ttl = call.get("grant_ttl", 300)
     if lease:
@@ -96,9 +129,12 @@ def issue(room, call, user, lease, slot):
         operation_id=uuid4().hex,
     )
     if (
-        grant.get("protocol") != 1 or grant.get("project") != call["project"]
-        or grant.get("room") != call["room"] or grant.get("session") != call["session"]
-        or grant.get("incarnation") != call["incarnation"] or not grant.get("token")
+        grant.get("protocol") != 1
+        or grant.get("project") != call["project"]
+        or grant.get("room") != call["room"]
+        or grant.get("session") != call["session"]
+        or grant.get("incarnation") != call["incarnation"]
+        or not grant.get("token")
     ):
         media_route.unavailable()
     return {
@@ -106,6 +142,7 @@ def issue(room, call, user, lease, slot):
         "route": media_route.public_route(room, call),
         "signaling_url": call["signaling_url"],
         "grant": grant,
+        "chat": chat_access(room, call, user, lease),
     }
 
 
@@ -169,6 +206,7 @@ def enter(
         if switch_from != slot["endpoint"]:
             return {**response, "status": "conflict", "conflict": slot["endpoint"]}
         media_route.close_endpoint(call, user, slot["endpoint"])
+        chat_history.History(call["id"]).rotate()
         slot = None
     if not slot or not slot.get("endpoint"):
         slot = slots[user] = {"connection": requested, "endpoint": uuid4().hex}
@@ -179,22 +217,27 @@ def enter(
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
 @dynamic_rate_limit()
-def renew(meeting_id: str, call_id: str, connection_id: str, guest_id: str | None = None,
-          guest_session_token: str | None = None):
+def renew(
+    meeting_id: str,
+    call_id: str,
+    connection_id: str,
+    guest_id: str | None = None,
+    guest_session_token: str | None = None,
+):
     room = room_doc(meeting_id, lock=True)
     call = current_call(room, call_id)
-    user, lease, _proof = identity(room, guest_id=guest_id, guest_session_token=guest_session_token)
-    if (lease and lease.status != "admitted") or (not lease and user not in room.get_members()):
-        media_route.access_denied()
-    slot = call["connections"].get(user, {})
-    if slot.get("connection") != connection(connection_id):
-        media_route.access_denied()
-    return issue(room, call, user, lease, slot)
+    user, lease, _ = admitted_connection(room, call, connection_id, guest_id, guest_session_token)
+    return issue(room, call, user, lease, call["connections"][user])
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def leave(meeting_id: str, call_id: str, connection_id: str, guest_id: str | None = None,
-          guest_session_token: str | None = None):
+def leave(
+    meeting_id: str,
+    call_id: str,
+    connection_id: str,
+    guest_id: str | None = None,
+    guest_session_token: str | None = None,
+):
     room = room_doc(meeting_id, lock=True)
     call = media_route.load(room)
     if not call or call["id"] != call_id or call["state"] != "active":
@@ -208,6 +251,7 @@ def leave(meeting_id: str, call_id: str, connection_id: str, guest_id: str | Non
         if not any(item.get("endpoint") for item in call["connections"].values()):
             finish_call(room, call)
         else:
+            chat_history.History(call["id"]).rotate()
             media_route.save(room, call)
     elif lease and lease.status == "pending":
         guest_access.reject(room.name, user)
@@ -221,18 +265,29 @@ def leave(meeting_id: str, call_id: str, connection_id: str, guest_id: str | Non
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def status(meeting_id: str, call_id: str, connection_id: str, guest_id: str | None = None,
-           guest_session_token: str | None = None):
-    room = room_doc(meeting_id)
+def status(
+    meeting_id: str,
+    call_id: str,
+    connection_id: str,
+    guest_id: str | None = None,
+    guest_session_token: str | None = None,
+):
+    room = room_doc(meeting_id, lock=True)
     call = media_route.load(room)
     if not call or call["id"] != call_id or call["state"] == "ending":
         return {"status": "ended"}
+    lease = None
     if frappe.session.user == "Guest":
         _redact_guest_proof_from_request()
-        lease_status = guest_access.get_status(meeting_id, guest_id, guest_session_token)
-        if lease_status not in guest_access.ACTIVE_STATUSES:
+        if not room.allow_guest or not frappe.get_cached_doc("Meet Settings").allow_guest:
             return {"status": "denied"}
-        user = guest_id
+        try:
+            lease = guest_access.authorize(
+                meeting_id, guest_id, guest_session_token, statuses=guest_access.ACTIVE_STATUSES
+            )
+        except guest_access.GuestAccessDenied:
+            return {"status": "denied"}
+        user = lease.guest_id
     else:
         user = frappe.session.user
         if not room.can_join(user):
@@ -242,20 +297,24 @@ def status(meeting_id: str, call_id: str, connection_id: str, guest_id: str | No
     slot = call["connections"].get(user, {})
     requested = connection(connection_id)
     if slot.get("connection") != requested:
-        if slot.get("waiting") == requested or frappe.session.user == "Guest" and not slot:
-            if user in room.get_members() or frappe.session.user == "Guest" and lease_status == "admitted":
+        if slot.get("waiting") == requested or (lease and not slot):
+            if user in room.get_members() or (lease and lease.status == "admitted"):
                 return {**response, "status": "approved"}
             return {**response, "status": "waiting"}
         return {**response, "status": "removed"}
+    if not slot.get("endpoint") or (lease.status != "admitted" if lease else user not in room.get_members()):
+        return {"status": "denied"}
     response.update(
         status="joined",
+        chat=chat_access(room, call, user, lease),
         role="host" if room.owner == user else "cohost" if room.is_host_or_cohost(user) else "member",
         mute=slot.get("mute"),
     )
     if room.is_host_or_cohost(user):
         response["waiting"] = room.get_waiting_room_details()["waiting_users"]
         response["participants"] = {
-            subject(participant): participant for participant, item in call["connections"].items()
+            subject(participant): participant
+            for participant, item in call["connections"].items()
             if item.get("endpoint")
         }
     return response
@@ -268,7 +327,9 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
     call = current_call(room, call_id)
     actor = frappe.session.user
     slots = call["connections"]
-    if not room.is_host_or_cohost(actor) or slots.get(actor, {}).get("connection") != connection(connection_id):
+    if not room.is_host_or_cohost(actor) or slots.get(actor, {}).get("connection") != connection(
+        connection_id
+    ):
         media_route.access_denied()
 
     if action == "end":
@@ -288,6 +349,7 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
     elif action == "remove":
         media_route.close_endpoint(call, target, slot["endpoint"])
         del slots[target]
+        chat_history.History(call["id"]).rotate()
     elif action == "ban" and target.startswith("guest_"):
         room.ban_guest(target)
         return {"ok": True}
@@ -316,5 +378,6 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
 def finish_call(room, call):
     call.update(state="ending", end_operation=uuid4().hex)
     media_route.save(room, call)
+    chat_history.History(call["id"]).clear()
     frappe.db.commit()
     media_route.end_call(call)

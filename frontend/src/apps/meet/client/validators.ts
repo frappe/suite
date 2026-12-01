@@ -11,6 +11,14 @@ import type {
   BanGuestOutput,
   CalendarMeetingInput,
   CalendarMeetingOutput,
+  ChatHistoryInput,
+  ChatHistoryOutput,
+  ChatPinInput,
+  ChatPinOutput,
+  ChatReactInput,
+  ChatReactOutput,
+  ChatSendInput,
+  ChatSendOutput,
   DefaultInviteRoomInput,
   DefaultInviteRoomOutput,
   E2eeDeviceInput,
@@ -1186,6 +1194,218 @@ export const operationMediaControl: Validators<MediaControlInput, MediaControlOu
   },
   validateOutput(value: unknown): asserts value is MediaControlOutput {
     assertSchema(value, { additionalProperties: true, type: 'object' }, 'media_control output')
+  },
+}
+
+export const operationChatHistory: Validators<ChatHistoryInput, ChatHistoryOutput> = {
+  validateInput(value: unknown): asserts value is ChatHistoryInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'chat_history input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ChatHistoryOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          Message: {
+            properties: {
+              messageId: { title: 'Messageid', type: 'string' },
+              fromName: { title: 'Fromname', type: 'string' },
+              message: { title: 'Message', type: 'string' },
+              fromUser: { title: 'Fromuser', type: 'string' },
+              timestamp: { title: 'Timestamp', type: 'string' },
+              replyTo: { $ref: '#/$defs/Quote' },
+            },
+            required: ['messageId', 'fromName', 'message', 'fromUser', 'timestamp'],
+            title: 'Message',
+            type: 'object',
+          },
+          Quote: {
+            properties: {
+              messageId: { title: 'Messageid', type: 'string' },
+              fromName: { title: 'Fromname', type: 'string' },
+              message: { title: 'Message', type: 'string' },
+            },
+            required: ['messageId', 'fromName', 'message'],
+            title: 'Quote',
+            type: 'object',
+          },
+          Reaction: {
+            properties: {
+              emoji: { title: 'Emoji', type: 'string' },
+              userIds: { items: { type: 'string' }, title: 'Userids', type: 'array' },
+            },
+            required: ['emoji', 'userIds'],
+            title: 'Reaction',
+            type: 'object',
+          },
+          ReactionUpdate: {
+            properties: {
+              messageId: { title: 'Messageid', type: 'string' },
+              reactions: { items: { $ref: '#/$defs/Reaction' }, title: 'Reactions', type: 'array' },
+            },
+            required: ['messageId', 'reactions'],
+            title: 'ReactionUpdate',
+            type: 'object',
+          },
+        },
+        properties: {
+          messages: { items: { $ref: '#/$defs/Message' }, title: 'Messages', type: 'array' },
+          reactions: {
+            items: { $ref: '#/$defs/ReactionUpdate' },
+            title: 'Reactions',
+            type: 'array',
+          },
+          pinnedId: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Pinnedid' },
+          pinnedRetained: { title: 'Pinnedretained', type: 'boolean' },
+          hostOnlyChat: { title: 'Hostonlychat', type: 'boolean' },
+          pinned: { anyOf: [{ $ref: '#/$defs/Message' }, { type: 'null' }] },
+          channel: { title: 'Channel', type: 'string' },
+          revision: { title: 'Revision', type: 'integer' },
+        },
+        required: [
+          'messages',
+          'reactions',
+          'pinnedId',
+          'pinnedRetained',
+          'hostOnlyChat',
+          'pinned',
+          'channel',
+          'revision',
+        ],
+        title: 'Snapshot',
+        type: 'object',
+      },
+      'chat_history output',
+    )
+  },
+}
+
+export const operationChatSend: Validators<ChatSendInput, ChatSendOutput> = {
+  validateInput(value: unknown): asserts value is ChatSendInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          message: { title: 'Message', type: 'string' },
+          reply_to_id: { title: 'Reply To Id', type: 'string' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'message'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'chat_send input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ChatSendOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          messageId: { title: 'Messageid', type: 'string' },
+          timestamp: { title: 'Timestamp', type: 'string' },
+          success: { title: 'Success', type: 'boolean' },
+        },
+        required: ['messageId', 'timestamp', 'success'],
+        title: 'SentMessage',
+        type: 'object',
+      },
+      'chat_send output',
+    )
+  },
+}
+
+export const operationChatReact: Validators<ChatReactInput, ChatReactOutput> = {
+  validateInput(value: unknown): asserts value is ChatReactInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          message_id: { title: 'Message Id', type: 'string' },
+          emoji: { title: 'Emoji', type: 'string' },
+          active: { title: 'Active', type: 'boolean' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'message_id', 'emoji', 'active'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'chat_react input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ChatReactOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'ChatResult',
+        type: 'object',
+      },
+      'chat_react output',
+    )
+  },
+}
+
+export const operationChatPin: Validators<ChatPinInput, ChatPinOutput> = {
+  validateInput(value: unknown): asserts value is ChatPinInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          message_id: { title: 'Message Id', type: 'string' },
+          action: { enum: ['pin', 'unpin'], title: 'Action', type: 'string' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'message_id', 'action'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'chat_pin input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ChatPinOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'ChatResult',
+        type: 'object',
+      },
+      'chat_pin output',
+    )
   },
 }
 

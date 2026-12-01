@@ -81,6 +81,11 @@
               >
                 <template #icon>
                   <MeetMoreIcon />
+                  <span
+                    v-if="isMobile && mediaChatEnabled && hasUnread && !isChatOpen"
+                    data-testid="toolbar-chat-unread"
+                    class="absolute top-2 right-2 w-1.5 h-1.5 bg-red-500 rounded-full"
+                  />
                 </template>
               </Button>
             </template>
@@ -128,7 +133,7 @@
         </ToolbarButton>
 
         <ToolbarButton
-          v-if="!isMobile && !mediaOnly"
+          v-if="!isMobile && (!mediaOnly || mediaChatEnabled)"
           :active="isChatOpen"
           :show-tooltip="isVisible"
           variant="default"
@@ -212,6 +217,7 @@ interface MoreOption {
 const props = defineProps<{
   isChatOpen: boolean
   mediaOnly?: boolean
+  mediaChatEnabled?: boolean
   isPeopleOpen?: boolean
   hasUnread?: boolean
   lobbyUserCount?: number
@@ -269,6 +275,15 @@ const moreOptions = computed(() =>
                 },
               },
               { icon: 'lucide-users', label: __('People'), onClick: () => emit('toggle-people') },
+              ...(props.mediaChatEnabled
+                ? [
+                    {
+                      icon: 'lucide-message-square',
+                      label: __('Chat'),
+                      onClick: () => emit('toggle-chat'),
+                    },
+                  ]
+                : []),
             ]
           : []),
         {

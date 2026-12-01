@@ -1,0 +1,215 @@
+from unittest.mock import patch
+from uuid import uuid4
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from suite.meet import guest_access, media_route
+from suite.meet.api import chat, media
+from suite.meet.chat_history import History
+
+
+class TestAlternateCallChat(IntegrationTestCase):
+    def setUp(self):
+        frappe.set_user("Administrator")
+        self.addCleanup(frappe.set_user, "Administrator")
+        frappe.db.set_single_value("Meet Settings", "allow_guest", 1)
+        frappe.clear_document_cache("Meet Settings", "Meet Settings")
+        self.addCleanup(frappe.clear_document_cache, "Meet Settings", "Meet Settings")
+
+        self.host = "alternate-chat-host@example.com"
+        if not frappe.db.exists("User", self.host):
+            frappe.get_doc(
+                {
+                    "doctype": "User",
+                    "email": self.host,
+                    "first_name": "Chat Host",
+                    "send_welcome_email": 0,
+                }
+            ).insert(ignore_permissions=True)
+        frappe.set_user(self.host)
+        room = frappe.get_doc({"doctype": "Meet Room", "meeting_type": "open", "allow_guest": 1})
+        room.insert(ignore_permissions=True)
+        self.call_id = uuid4().hex
+        self.room = room.name
+        self.host_connection = uuid4().hex
+        self.call = {
+            "id": self.call_id,
+            "state": "active",
+            "session": "active-session",
+            "sdk_url": "/files/test-sdk.js",
+            "connections": {self.host: {"connection": self.host_connection, "endpoint": uuid4().hex}},
+        }
+        media_route.save(room, self.call)
+        history = History(self.call_id)
+        self.addCleanup(history.clear)
+        self.addCleanup(
+            frappe.cache.delete,
+            frappe.cache.make_key(f"meet:chat:{self.call_id}:rate:{media_route.subject(self.host)}"),
+        )
+
+    def make_guest(self, *, admitted=True, connected=True):
+        lease, proof = guest_access.create_lease(self.room, "Chat Guest", admitted=admitted)
+        self.addCleanup(guest_access.ban, self.room, lease.guest_id)
+        self.addCleanup(
+            frappe.cache.delete,
+            frappe.cache.make_key(f"meet:chat:{self.call_id}:rate:{media_route.subject(lease.guest_id)}"),
+        )
+        connection = uuid4().hex
+        if connected:
+            self.call["connections"][lease.guest_id] = {"connection": connection, "endpoint": uuid4().hex}
+            media_route.save(frappe.get_doc("Meet Room", self.room), self.call)
+        return {
+            "meeting_id": self.room,
+            "call_id": self.call_id,
+            "connection_id": connection,
+            "guest_id": lease.guest_id,
+            "guest_session_token": proof,
+        }
+
+    def test_only_the_admitted_guest_connection_can_send_or_fetch_history(self):
+        admitted = self.make_guest()
+        pending = self.make_guest(admitted=False)
+        disconnected = self.make_guest(connected=False)
+        frappe.set_user("Guest")
+
+        with patch("frappe.publish_realtime") as publish:
+            sent = chat.send(**admitted, message="Hello")
+            second = chat.send(**admitted, message="Reply", reply_to_id=sent["messageId"])
+            snapshot = chat.history(**admitted)
+        self.assertEqual([row["message"] for row in snapshot["messages"]], ["Hello", "Reply"])
+        self.assertEqual(snapshot["messages"][1]["replyTo"]["fromName"], "Chat Guest")
+        self.assertEqual(snapshot["messages"][1]["replyTo"]["message"], "Hello")
+        self.assertEqual(publish.call_args.kwargs["room"], f"task_progress:{snapshot['channel']}")
+        self.assertEqual(publish.call_args.args[1]["events"][0][1]["messageId"], second["messageId"])
+
+        for denied in (
+            pending,
+            disconnected,
+            {**admitted, "guest_session_token": "wrong"},
+            {**admitted, "connection_id": uuid4().hex},
+            {**admitted, "call_id": uuid4().hex},
+        ):
+            with self.subTest(denied_case=denied["guest_id"]):
+                with self.assertRaises(frappe.PermissionError):
+                    chat.send(**denied, message="Denied")
+                with self.assertRaises(frappe.PermissionError):
+                    chat.history(**denied)
+
+    def test_remove_and_ban_revoke_access_and_stop_publishing_to_the_old_room(self):
+        removed = self.make_guest()
+        banned = self.make_guest()
+        other = self.make_guest()
+        for action, target in (("remove", removed), ("ban", banned)):
+            frappe.set_user("Guest")
+            previous = chat.history(**target)["channel"]
+            self.assertEqual(chat.history(**other)["channel"], previous)
+            frappe.set_user(self.host)
+            with (
+                patch("suite.meet.media_route.close_endpoint"),
+                patch("suite.meet.media_route.platform", return_value={"accepted": True}),
+            ):
+                media.control(self.room, self.call_id, self.host_connection, action, target["guest_id"])
+            frappe.set_user("Guest")
+            with self.assertRaises(frappe.PermissionError):
+                chat.send(**target, message="Removed sender")
+            with self.assertRaises(frappe.PermissionError):
+                chat.history(**target)
+            current = media.status(**other)["chat"]["channel"]
+            self.assertNotEqual(current, previous)
+            with patch("frappe.publish_realtime") as publish:
+                chat.send(**other, message=f"Sent after {action}")
+            self.assertEqual(
+                [entry.kwargs["room"] for entry in publish.call_args_list], [f"task_progress:{current}"]
+            )
+
+    def test_expired_guest_channels_and_disabled_guest_access_stop_receiving(self):
+        guest = self.make_guest()
+        frappe.set_user("Guest")
+        previous = chat.history(**guest)["channel"]
+        lease = guest_access.get_guest(guest["guest_id"])
+
+        frappe.set_user(self.host)
+        with patch("suite.meet.chat_history.time", return_value=lease.expires_at):
+            with patch("frappe.publish_realtime") as publish:
+                chat.send(self.room, self.call_id, self.host_connection, message="After expiry")
+            room = publish.call_args.kwargs["room"]
+        self.assertNotEqual(room, f"task_progress:{previous}")
+
+        frappe.set_user("Guest")
+        current = chat.history(**guest)["channel"]
+        frappe.set_user(self.host)
+        frappe.db.set_value("Meet Room", self.room, "allow_guest", 0)
+        with patch("frappe.publish_realtime") as publish:
+            chat.send(self.room, self.call_id, self.host_connection, message="Guests disabled")
+        self.assertNotEqual(publish.call_args.kwargs["room"], f"task_progress:{current}")
+        frappe.set_user("Guest")
+        with self.assertRaises(frappe.PermissionError):
+            chat.history(**guest)
+
+    def test_host_only_chat_blocks_guest_sends_and_new_reactions_but_allows_removal(self):
+        guest = self.make_guest()
+        sent = chat.send(self.room, self.call_id, self.host_connection, message="Host message")
+        mid = sent["messageId"]
+        frappe.set_user("Guest")
+        chat.react(**guest, message_id=mid, emoji="❤️", active=True)
+        with self.assertRaises(frappe.PermissionError):
+            chat.pin(**guest, message_id=mid, action="pin")
+
+        frappe.set_user(self.host)
+        frappe.db.set_value("Meet Room", self.room, "host_only_chat", 1)
+        chat.send(self.room, self.call_id, self.host_connection, message="Host can still send")
+        chat.pin(self.room, self.call_id, self.host_connection, message_id=mid, action="pin")
+        frappe.set_user("Guest")
+        with self.assertRaises(frappe.PermissionError):
+            chat.send(**guest, message="Blocked")
+        with self.assertRaises(frappe.PermissionError):
+            chat.react(**guest, message_id=mid, emoji="👍", active=True)
+        chat.react(**guest, message_id=mid, emoji="❤️", active=False)
+        snapshot = chat.history(**guest)
+        self.assertTrue(snapshot["hostOnlyChat"])
+        self.assertEqual(snapshot["reactions"], [])
+        self.assertEqual(snapshot["pinned"]["message"], "Host message")
+
+    def test_size_and_rate_limits_are_enforced_per_participant(self):
+        guest = self.make_guest()
+        other = self.make_guest()
+        frappe.set_user("Guest")
+
+        chat.send(**guest, message="😀" * 8192)
+        with self.assertRaisesRegex(frappe.ValidationError, "too long"):
+            chat.send(**guest, message="😀" * 8193)
+
+        for _ in range(18):
+            chat.send(**guest, message="Burst")
+        with self.assertRaises(frappe.RateLimitExceededError):
+            chat.send(**guest, message="Rate limited")
+        chat.send(**other, message="Independent burst")
+        self.assertEqual(len(chat.history(**guest)["messages"]), 20)
+
+    def test_ring_evicts_oldest_and_its_reactions_but_preserves_pin(self):
+        guest = self.make_guest()
+        with patch("suite.meet.chat_history.RATE_BURST", 250), patch("frappe.publish_realtime") as publish:
+            first = chat.send(self.room, self.call_id, self.host_connection, message="First")
+            mid = first["messageId"]
+            chat.pin(self.room, self.call_id, self.host_connection, message_id=mid, action="pin")
+            frappe.set_user("Guest")
+            chat.react(**guest, message_id=mid, emoji="👍", active=True)
+            for index in range(200):
+                chat.send(**guest, message=f"Retained {index}")
+            self.assertEqual(
+                publish.call_args.args[1]["events"][0], ["chat:message_evicted", {"messageId": mid}]
+            )
+
+        snapshot = chat.history(**guest)
+        self.assertEqual(len(snapshot["messages"]), 200)
+        self.assertEqual(snapshot["messages"][0]["message"], "Retained 0")
+        self.assertEqual(snapshot["reactions"], [])
+        self.assertEqual(snapshot["pinned"]["message"], "First")
+        self.assertFalse(snapshot["pinnedRetained"])
+        self.assertEqual(snapshot["pinnedId"], mid)
+        with (
+            patch("suite.meet.chat_history.RATE_BURST", 250),
+            self.assertRaisesRegex(frappe.ValidationError, "no longer available"),
+        ):
+            chat.react(**guest, message_id=mid, emoji="👍", active=False)

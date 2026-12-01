@@ -919,6 +919,148 @@ const operationMediaControl: MutationRef<MediaControlInput, MediaControlOutput, 
     loadValidators: async () => (await import('./validators')).operationMediaControl,
   }
 
+export type ChatHistoryOutputMessage = {
+  messageId: string
+  fromName: string
+  message: string
+  fromUser: string
+  timestamp: string
+  replyTo?: ChatHistoryOutputQuote
+}
+
+export type ChatHistoryOutputQuote = { messageId: string; fromName: string; message: string }
+
+export type ChatHistoryOutputReaction = { emoji: string; userIds: Array<string> }
+
+export type ChatHistoryOutputReactionUpdate = {
+  messageId: string
+  reactions: Array<ChatHistoryOutputReaction>
+}
+
+export type ChatHistoryInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+}
+
+export type ChatHistoryOutput = {
+  messages: Array<ChatHistoryOutputMessage>
+  reactions: Array<ChatHistoryOutputReactionUpdate>
+  pinnedId: string | null
+  pinnedRetained: boolean
+  hostOnlyChat: boolean
+  pinned: ChatHistoryOutputMessage | null
+  channel: string
+  revision: number
+}
+
+export type ChatHistoryError = never
+
+const operationChatHistory: MutationRef<ChatHistoryInput, ChatHistoryOutput, ChatHistoryError> = {
+  id: 'chat_history',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'chat.history',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.chat.history',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationChatHistory,
+}
+
+export type ChatSendInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  message: string
+  reply_to_id?: string
+}
+
+export type ChatSendOutput = { messageId: string; timestamp: string; success: boolean }
+
+export type ChatSendError = never
+
+const operationChatSend: MutationRef<ChatSendInput, ChatSendOutput, ChatSendError> = {
+  id: 'chat_send',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'chat.send',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.chat.send',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationChatSend,
+}
+
+export type ChatReactInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  message_id: string
+  emoji: string
+  active: boolean
+}
+
+export type ChatReactOutput = { ok: boolean }
+
+export type ChatReactError = never
+
+const operationChatReact: MutationRef<ChatReactInput, ChatReactOutput, ChatReactError> = {
+  id: 'chat_react',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'chat.react',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.chat.react',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationChatReact,
+}
+
+export type ChatPinInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  message_id: string
+  action: 'pin' | 'unpin'
+}
+
+export type ChatPinOutput = { ok: boolean }
+
+export type ChatPinError = never
+
+const operationChatPin: MutationRef<ChatPinInput, ChatPinOutput, ChatPinError> = {
+  id: 'chat_pin',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'chat.pin',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.chat.pin',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationChatPin,
+}
+
 export type RoomDocumentOutputRoomUser = { user: string }
 
 export type RoomDocumentInput = { name: string }
@@ -1214,5 +1356,11 @@ export const api = {
     status: operationMediaStatus,
     leave: operationMediaLeave,
     control: operationMediaControl,
+  },
+  chat: {
+    history: operationChatHistory,
+    send: operationChatSend,
+    react: operationChatReact,
+    pin: operationChatPin,
   },
 } as const

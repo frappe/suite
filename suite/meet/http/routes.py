@@ -13,7 +13,7 @@ from frappe.utils import get_system_timezone
 from suite.composition.http import BadRequest, Route
 from suite.mail.doctype.user_account.user_account import get_user_personal_jmap_account
 from suite.meet import links
-from suite.meet.api import media, meeting, recording, recordings, schedule
+from suite.meet.api import chat, media, meeting, recording, recordings, schedule
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.http import shapes
 
@@ -61,6 +61,29 @@ class MediaConnection(RoomRef):
     switch_from: NotRequired[str]
     action: NotRequired[str]
     target: NotRequired[str]
+
+
+class ChatConnection(RoomRef):
+    call_id: str
+    connection_id: str
+    guest_id: NotRequired[str]
+    guest_session_token: NotRequired[str]
+
+
+class ChatSend(ChatConnection):
+    message: str
+    reply_to_id: NotRequired[str]
+
+
+class ChatReaction(ChatConnection):
+    message_id: str
+    emoji: str
+    active: bool
+
+
+class ChatPin(ChatConnection):
+    message_id: str
+    action: Literal["pin", "unpin"]
 
 
 class GuestRoomRef(RoomRef):
@@ -451,6 +474,10 @@ media_renew = media.renew
 media_status = media.status
 media_leave = media.leave
 media_control = media.control
+chat_history = chat.history
+chat_send = chat.send
+chat_react = chat.react
+chat_pin = chat.pin
 
 
 CONTRACT_ROUTES = (
@@ -466,6 +493,24 @@ CONTRACT_ROUTES = (
             public_name=f"media.{action}",
         )
         for action in ("route", "enter", "renew", "status", "leave", "control")
+    ),
+    *(
+        Route(
+            "POST",
+            f"/api/v2/method/suite.meet.api.chat.{action}",
+            f"chat_{action}",
+            body=body,
+            output=output,
+            kind="mutation",
+            allow_guest=True,
+            public_name=f"chat.{action}",
+        )
+        for action, body, output in (
+            ("history", ChatConnection, chat.Snapshot),
+            ("send", ChatSend, chat.SentMessage),
+            ("react", ChatReaction, chat.ChatResult),
+            ("pin", ChatPin, chat.ChatResult),
+        )
     ),
     Route(
         "GET",

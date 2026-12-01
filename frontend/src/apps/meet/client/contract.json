@@ -2097,6 +2097,451 @@
       "bytes": false
     },
     {
+      "id": "chat_history",
+      "kind": "mutation",
+      "publicName": "chat.history",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.chat.history",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id"
+        ],
+        "title": "ChatConnection",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "Message": {
+            "properties": {
+              "messageId": {
+                "title": "Messageid",
+                "type": "string"
+              },
+              "fromName": {
+                "title": "Fromname",
+                "type": "string"
+              },
+              "message": {
+                "title": "Message",
+                "type": "string"
+              },
+              "fromUser": {
+                "title": "Fromuser",
+                "type": "string"
+              },
+              "timestamp": {
+                "title": "Timestamp",
+                "type": "string"
+              },
+              "replyTo": {
+                "$ref": "#/$defs/Quote"
+              }
+            },
+            "required": [
+              "messageId",
+              "fromName",
+              "message",
+              "fromUser",
+              "timestamp"
+            ],
+            "title": "Message",
+            "type": "object"
+          },
+          "Quote": {
+            "properties": {
+              "messageId": {
+                "title": "Messageid",
+                "type": "string"
+              },
+              "fromName": {
+                "title": "Fromname",
+                "type": "string"
+              },
+              "message": {
+                "title": "Message",
+                "type": "string"
+              }
+            },
+            "required": [
+              "messageId",
+              "fromName",
+              "message"
+            ],
+            "title": "Quote",
+            "type": "object"
+          },
+          "Reaction": {
+            "properties": {
+              "emoji": {
+                "title": "Emoji",
+                "type": "string"
+              },
+              "userIds": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Userids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "emoji",
+              "userIds"
+            ],
+            "title": "Reaction",
+            "type": "object"
+          },
+          "ReactionUpdate": {
+            "properties": {
+              "messageId": {
+                "title": "Messageid",
+                "type": "string"
+              },
+              "reactions": {
+                "items": {
+                  "$ref": "#/$defs/Reaction"
+                },
+                "title": "Reactions",
+                "type": "array"
+              }
+            },
+            "required": [
+              "messageId",
+              "reactions"
+            ],
+            "title": "ReactionUpdate",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/$defs/Message"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "reactions": {
+            "items": {
+              "$ref": "#/$defs/ReactionUpdate"
+            },
+            "title": "Reactions",
+            "type": "array"
+          },
+          "pinnedId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinnedid"
+          },
+          "pinnedRetained": {
+            "title": "Pinnedretained",
+            "type": "boolean"
+          },
+          "hostOnlyChat": {
+            "title": "Hostonlychat",
+            "type": "boolean"
+          },
+          "pinned": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Message"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "messages",
+          "reactions",
+          "pinnedId",
+          "pinnedRetained",
+          "hostOnlyChat",
+          "pinned",
+          "channel",
+          "revision"
+        ],
+        "title": "Snapshot",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "chat_send",
+      "kind": "mutation",
+      "publicName": "chat.send",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.chat.send",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reply_to_id": {
+            "title": "Reply To Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "message"
+        ],
+        "title": "ChatSend",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "messageId": {
+            "title": "Messageid",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "messageId",
+          "timestamp",
+          "success"
+        ],
+        "title": "SentMessage",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "chat_react",
+      "kind": "mutation",
+      "publicName": "chat.react",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.chat.react",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "emoji": {
+            "title": "Emoji",
+            "type": "string"
+          },
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "message_id",
+          "emoji",
+          "active"
+        ],
+        "title": "ChatReaction",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ChatResult",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "chat_pin",
+      "kind": "mutation",
+      "publicName": "chat.pin",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.chat.pin",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "pin",
+              "unpin"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "message_id",
+          "action"
+        ],
+        "title": "ChatPin",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ChatResult",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "room_document",
       "kind": "query",
       "publicName": "rooms.get",

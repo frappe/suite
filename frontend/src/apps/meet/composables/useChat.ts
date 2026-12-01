@@ -1,6 +1,7 @@
 import { toast } from 'frappe-ui'
 
 import { translate as __ } from '@/platform/translation'
+import { TransportError } from '@/platform/transport'
 
 import type { ChatQuote } from '../../../../../suite/meet/types'
 import { E2EE_CHAT_PREFIX, MAX_CHAT_TEXT_BYTES } from '../../../../../suite/meet/types/chatLimits'
@@ -17,7 +18,7 @@ import type { ChatMessage, ChatStore } from './useChatStore'
 import type { CurrentUser } from './useCurrentUser'
 
 interface ChatAPI {
-  setupChatEvents: (notify: (notification: ChatNotification) => void) => () => void
+  setupChatEvents: (notify?: (notification: ChatNotification) => void) => () => void
   onSendChat: (text: string, replyToId?: string) => Promise<boolean>
   setReaction: (data: ChatReactionRequest) => Promise<void>
   toggleRestriction: (enabled: boolean) => void
@@ -88,10 +89,6 @@ function normalizeReactionUpdate(value: unknown): ChatReactionsUpdated | null {
   return { messageId: value.messageId, reactions }
 }
 
-function isEncryptedChatMessage(message: string): boolean {
-  return message.startsWith(E2EE_CHAT_PREFIX)
-}
-
 async function encryptChatMessage(key: CryptoKey, text: string): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const encoded = new TextEncoder().encode(text)
@@ -122,21 +119,27 @@ async function decryptChatMessage(key: CryptoKey, encryptedMessage: string): Pro
   return new TextDecoder().decode(decrypted)
 }
 
-function shouldEncryptChat(): boolean {
-  return E2EEMeeting.instance.hasMeetingContext()
-}
+export type ChatTransport = Pick<
+  SFUClient,
+  'on' | 'off' | 'isConnected' | 'sendChatMessage' | 'setChatReaction' | 'sendChatPin'
+>
 
-function isE2EERequired(sfuClient: SFUClient): boolean {
-  return sfuClient.isE2EERequired?.() ?? false
-}
-
-export function useChat(deps: {
-  chatStore: ChatStore
-  currentUser: CurrentUser
-  sfuClient: SFUClient
-  canPin?: () => boolean
-}): ChatAPI {
+export function useChat(
+  deps: {
+    chatStore: ChatStore
+    currentUser: Pick<CurrentUser, 'currentUser'>
+    canPin?: () => boolean
+  } & (
+    { sfuClient: SFUClient; transport?: never } | { transport: ChatTransport; sfuClient?: never }
+  ),
+): ChatAPI {
   const { chatStore, currentUser, sfuClient, canPin = () => false } = deps
+  const transport: ChatTransport = deps.transport === undefined ? deps.sfuClient : deps.transport
+
+  const shouldEncryptChat = () => Boolean(sfuClient && E2EEMeeting.instance.hasMeetingContext())
+  const isE2EERequired = () => sfuClient?.isE2EERequired?.() ?? false
+  const isEncryptedChatMessage = (message: string) =>
+    Boolean(sfuClient && message.startsWith(E2EE_CHAT_PREFIX))
 
   async function getChatKey(): Promise<CryptoKey | null> {
     return E2EEMeeting.instance.getE2EEChatKey()
@@ -157,7 +160,7 @@ export function useChat(deps: {
         return `[Encrypted: ${errName}]`
       }
     }
-    if (isE2EERequired(sfuClient)) {
+    if (isE2EERequired()) {
       return '[Unencrypted message blocked]'
     }
     return raw
@@ -206,12 +209,12 @@ export function useChat(deps: {
     }
   }
 
-  const setupChatEvents = (notify: (notification: ChatNotification) => void) => {
+  const setupChatEvents = (notify?: (notification: ChatNotification) => void) => {
     let disposed = false
     const subscriptions = new Map<string, (value: unknown) => void>()
     function listen(event: string, handler: (value: unknown) => void) {
       subscriptions.set(event, handler)
-      sfuClient.on(event, handler)
+      transport.on(event, handler)
     }
 
     let pendingPinnedMessage: IncomingChatMessage | null = null
@@ -251,7 +254,7 @@ export function useChat(deps: {
             if (!key) continue
             plaintext = await decryptIfAvailable(key, data.message)
           } else {
-            plaintext = isE2EERequired(sfuClient) ? null : data.message
+            plaintext = isE2EERequired() ? null : data.message
           }
           if (snapshot !== messages) return
           if (!messages.has(id)) continue
@@ -338,7 +341,7 @@ export function useChat(deps: {
       chatStore.addMessage(message)
       if (!chatStore.isChatOpen) {
         chatStore.hasUnreadMessages = true
-        notify({
+        notify?.({
           message: message.message,
           fromUser: data.fromUser,
           fromName: data.fromName,
@@ -395,7 +398,7 @@ export function useChat(deps: {
         void pinMessage(chatStore.pinnedMessage.messageId)
       }
     }
-    document.addEventListener('meet:e2ee-context-ready', onContextReady)
+    if (sfuClient) document.addEventListener('meet:e2ee-context-ready', onContextReady)
     listen('chat:reactions_updated', (value: unknown) => {
       const update = normalizeReactionUpdate(value)
       if (update) chatStore.setReactions(update)
@@ -423,14 +426,14 @@ export function useChat(deps: {
       pendingPinnedMessage = null
       pendingLiveMessages.clear()
       unavailableSnapshotIds.clear()
-      document.removeEventListener('meet:e2ee-context-ready', onContextReady)
-      for (const [event, handler] of subscriptions) sfuClient.off(event, handler)
+      if (sfuClient) document.removeEventListener('meet:e2ee-context-ready', onContextReady)
+      for (const [event, handler] of subscriptions) transport.off(event, handler)
       subscriptions.clear()
     }
   }
 
   const toggleRestriction = (enabled: boolean) => {
-    if (sfuClient.isConnected()) {
+    if (sfuClient?.isConnected()) {
       sfuClient.sendEvent('chat:toggle_restriction', { enabled })
     }
   }
@@ -449,7 +452,7 @@ export function useChat(deps: {
 
     try {
       let messageToSend = text
-      if (isE2EERequired(sfuClient) || shouldEncryptChat()) {
+      if (isE2EERequired() || shouldEncryptChat()) {
         const key = await getChatKey()
         if (!key) {
           toast.error(
@@ -460,7 +463,7 @@ export function useChat(deps: {
         messageToSend = await encryptChatMessage(key, text)
       }
 
-      const { timestamp, messageId } = await sfuClient.sendChatMessage(messageToSend, {
+      const { timestamp, messageId } = await transport.sendChatMessage(messageToSend, {
         clientId: currentUser.currentUser.value?.user_id,
         replyToId,
       })
@@ -483,7 +486,8 @@ export function useChat(deps: {
     } catch (error) {
       console.error('Failed to send chat message:', error)
       toast.error(
-        replyToId && error instanceof SFUResponseError
+        (replyToId && error instanceof SFUResponseError) ||
+          (!sfuClient && error instanceof TransportError)
           ? error.message
           : __('Could not send the message'),
       )
@@ -497,10 +501,10 @@ export function useChat(deps: {
     if (pendingReactions.has(key)) return
     pendingReactions.add(key)
     try {
-      await sfuClient.setChatReaction(data)
+      await transport.setChatReaction(data)
     } catch (error) {
       toast.error(
-        error instanceof SFUResponseError
+        error instanceof SFUResponseError || (!sfuClient && error instanceof TransportError)
           ? error.message
           : __('Failed to update reaction. Try again.'),
       )
@@ -511,7 +515,7 @@ export function useChat(deps: {
 
   const pinMessage = async (messageId: string, action: 'pin' | 'unpin' = 'pin') => {
     try {
-      if (sfuClient.isConnected()) {
+      if (transport.isConnected()) {
         let encryptedMessage: string | undefined
         if (action === 'pin' && shouldEncryptChat()) {
           const message = chatStore.chatMessages.find((item) => item.messageId === messageId)
@@ -520,7 +524,7 @@ export function useChat(deps: {
             encryptedMessage = await encryptChatMessage(key, message.message)
           }
         }
-        await sfuClient.sendChatPin(messageId, action, encryptedMessage)
+        await transport.sendChatPin(messageId, action, encryptedMessage)
       }
     } catch (error) {
       console.error('Failed to pin chat message:', error)

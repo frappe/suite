@@ -4,6 +4,7 @@ import { client as apiClient, api as suiteApi, type InputOf } from '@/api'
 import { useSession } from '@/platform/session'
 import { TransportError } from '@/platform/transport'
 
+import type { PlatformChatAccess } from './platformChat'
 import {
   loadPlatformSdk,
   type MediaGrant,
@@ -13,6 +14,7 @@ import {
 import type { AlternateMediaRoute } from './route'
 
 interface Admission {
+  chat?: PlatformChatAccess
   status: 'joined' | 'waiting' | 'conflict' | 'route_changed' | 'denied'
   route?: AlternateMediaRoute
   grant?: MediaGrant
@@ -23,6 +25,7 @@ interface Admission {
 }
 
 interface CallStatus {
+  chat?: PlatformChatAccess
   status: 'joined' | 'waiting' | 'approved' | 'denied' | 'removed' | 'ended'
   route?: AlternateMediaRoute
   role?: 'host' | 'cohost' | 'member'
@@ -59,6 +62,7 @@ export function usePlatformConnection(
   const client = shallowRef<PlatformSession>()
   const snapshot = shallowRef<MediaSnapshot>()
   const callState = shallowRef<CallStatus>()
+  const chatAccess = shallowRef<PlatformChatAccess>()
   const state = ref<'preview' | 'connecting' | 'waiting' | 'joined' | 'conflict' | 'closed'>(
     'preview',
   )
@@ -86,6 +90,11 @@ export function usePlatformConnection(
     connection_id: connectionId.value,
     ...guestProof,
   })
+  function chatParams() {
+    const params = callParams()
+    if (state.value === 'joined' && params.call_id) return { ...params, call_id: params.call_id }
+  }
+
   const api = async <T>(
     action: 'enter' | 'renew' | 'status' | 'leave' | 'control',
     params: Partial<InputOf<typeof suiteApi.meet.media.enter>> = {},
@@ -253,6 +262,7 @@ export function usePlatformConnection(
       } else if (response.status === 'joined') {
         await connect(response)
         if (disposed || activation !== epoch) return
+        chatAccess.value = response.chat
         state.value = 'joined'
         await onAdmitted?.()
       } else {
@@ -295,6 +305,7 @@ export function usePlatformConnection(
           return
         }
         callState.value = result
+        chatAccess.value = result.chat
         if (result.mute && result.mute !== muteCommand) {
           muteCommand = result.mute
           await client.value?.setSource('mic', false)
@@ -325,6 +336,7 @@ export function usePlatformConnection(
     const leaving = callParams()
     state.value = 'preview'
     callState.value = undefined
+    chatAccess.value = undefined
     error.value = ''
     await client.value?.leave()
     if (leaving.call_id) await api('leave', leaving)
@@ -351,6 +363,8 @@ export function usePlatformConnection(
     error,
     route,
     callState,
+    chatAccess,
+    chatParams,
     guestName,
     enter,
     control,
