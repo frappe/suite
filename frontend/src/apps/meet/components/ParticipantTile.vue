@@ -369,13 +369,13 @@ const resolvedDisplayName = computed(() => {
 })
 
 const currentReaction = computed(() => {
-  if (!meetingCtx?.reactionStore.reactions) return null
-  return meetingCtx.reactionStore.reactions[props.participant.user_id] || null
+  const reactions = stage?.activity?.reactions.value ?? meetingCtx?.reactionStore.reactions
+  return reactions?.[props.participant.user_id] ?? null
 })
 
 const isHandRaised = computed(() => {
-  if (!meetingCtx?.raiseHandStore.raisedHands) return false
-  return !!meetingCtx.raiseHandStore.raisedHands[props.participant.user_id]
+  const hands = stage?.activity?.raisedHands.value ?? meetingCtx?.raiseHandStore?.raisedHands
+  return Boolean(hands?.[props.participant.user_id])
 })
 
 const isAnimating = ref(false)

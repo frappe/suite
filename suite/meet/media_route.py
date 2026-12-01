@@ -271,7 +271,7 @@ def ban_guest(room, guest_id):
     if not result.get("accepted"):
         unavailable()
     if call["connections"].pop(guest_id, None):
-        chat_history.History(call["id"]).rotate()
+        chat_history.History(call["id"]).rotate(remove_hand=subject(guest_id))
     save(room, call)
 
 

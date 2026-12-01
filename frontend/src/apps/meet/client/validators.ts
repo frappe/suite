@@ -3,6 +3,16 @@ import type { Validators } from '@/platform/transport'
 import { assertSchema } from '@/platform/transport/schema'
 
 import type {
+  ActivityClosePollInput,
+  ActivityClosePollOutput,
+  ActivityCreatePollInput,
+  ActivityCreatePollOutput,
+  ActivityHandInput,
+  ActivityHandOutput,
+  ActivityReactInput,
+  ActivityReactOutput,
+  ActivityVoteInput,
+  ActivityVoteOutput,
   ApproveAllJoinRequestsInput,
   ApproveAllJoinRequestsOutput,
   ApproveJoinRequestInput,
@@ -1235,6 +1245,40 @@ export const operationChatHistory: Validators<ChatHistoryInput, ChatHistoryOutpu
             title: 'Message',
             type: 'object',
           },
+          PollOption: {
+            properties: {
+              id: { title: 'Id', type: 'string' },
+              text: { title: 'Text', type: 'string' },
+              votes: { title: 'Votes', type: 'integer' },
+            },
+            required: ['id', 'text', 'votes'],
+            title: 'PollOption',
+            type: 'object',
+          },
+          PollSnapshot: {
+            properties: {
+              pollId: { title: 'Pollid', type: 'string' },
+              createdBy: { title: 'Createdby', type: 'string' },
+              createdByName: { title: 'Createdbyname', type: 'string' },
+              question: { title: 'Question', type: 'string' },
+              options: { items: { $ref: '#/$defs/PollOption' }, title: 'Options', type: 'array' },
+              isActive: { title: 'Isactive', type: 'boolean' },
+              createdAt: { title: 'Createdat', type: 'string' },
+              hasVoted: { title: 'Hasvoted', type: 'boolean' },
+            },
+            required: [
+              'pollId',
+              'createdBy',
+              'createdByName',
+              'question',
+              'options',
+              'isActive',
+              'createdAt',
+              'hasVoted',
+            ],
+            title: 'PollSnapshot',
+            type: 'object',
+          },
           Quote: {
             properties: {
               messageId: { title: 'Messageid', type: 'string' },
@@ -1277,6 +1321,8 @@ export const operationChatHistory: Validators<ChatHistoryInput, ChatHistoryOutpu
           pinned: { anyOf: [{ $ref: '#/$defs/Message' }, { type: 'null' }] },
           channel: { title: 'Channel', type: 'string' },
           revision: { title: 'Revision', type: 'integer' },
+          hands: { additionalProperties: { type: 'string' }, title: 'Hands', type: 'object' },
+          polls: { items: { $ref: '#/$defs/PollSnapshot' }, title: 'Polls', type: 'array' },
         },
         required: [
           'messages',
@@ -1287,6 +1333,8 @@ export const operationChatHistory: Validators<ChatHistoryInput, ChatHistoryOutpu
           'pinned',
           'channel',
           'revision',
+          'hands',
+          'polls',
         ],
         title: 'Snapshot',
         type: 'object',
@@ -1405,6 +1453,218 @@ export const operationChatPin: Validators<ChatPinInput, ChatPinOutput> = {
         type: 'object',
       },
       'chat_pin output',
+    )
+  },
+}
+
+export const operationActivityReact: Validators<ActivityReactInput, ActivityReactOutput> = {
+  validateInput(value: unknown): asserts value is ActivityReactInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          emoji: { title: 'Emoji', type: 'string' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'emoji'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'activity_react input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ActivityReactOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'ChatResult',
+        type: 'object',
+      },
+      'activity_react output',
+    )
+  },
+}
+
+export const operationActivityHand: Validators<ActivityHandInput, ActivityHandOutput> = {
+  validateInput(value: unknown): asserts value is ActivityHandInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          raised: { title: 'Raised', type: 'boolean' },
+          target: { title: 'Target', type: 'string' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'raised'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'activity_hand input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ActivityHandOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'ChatResult',
+        type: 'object',
+      },
+      'activity_hand output',
+    )
+  },
+}
+
+export const operationActivityCreatePoll: Validators<
+  ActivityCreatePollInput,
+  ActivityCreatePollOutput
+> = {
+  validateInput(value: unknown): asserts value is ActivityCreatePollInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          question: { title: 'Question', type: 'string' },
+          options: { items: { type: 'string' }, title: 'Options', type: 'array' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'question', 'options'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'activity_create_poll input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ActivityCreatePollOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          PollOption: {
+            properties: {
+              id: { title: 'Id', type: 'string' },
+              text: { title: 'Text', type: 'string' },
+              votes: { title: 'Votes', type: 'integer' },
+            },
+            required: ['id', 'text', 'votes'],
+            title: 'PollOption',
+            type: 'object',
+          },
+        },
+        properties: {
+          pollId: { title: 'Pollid', type: 'string' },
+          createdBy: { title: 'Createdby', type: 'string' },
+          createdByName: { title: 'Createdbyname', type: 'string' },
+          question: { title: 'Question', type: 'string' },
+          options: { items: { $ref: '#/$defs/PollOption' }, title: 'Options', type: 'array' },
+          isActive: { title: 'Isactive', type: 'boolean' },
+          createdAt: { title: 'Createdat', type: 'string' },
+        },
+        required: [
+          'pollId',
+          'createdBy',
+          'createdByName',
+          'question',
+          'options',
+          'isActive',
+          'createdAt',
+        ],
+        title: 'Poll',
+        type: 'object',
+      },
+      'activity_create_poll output',
+    )
+  },
+}
+
+export const operationActivityVote: Validators<ActivityVoteInput, ActivityVoteOutput> = {
+  validateInput(value: unknown): asserts value is ActivityVoteInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          poll_id: { title: 'Poll Id', type: 'string' },
+          option_id: { title: 'Option Id', type: 'string' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'poll_id', 'option_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'activity_vote input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ActivityVoteOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'ChatResult',
+        type: 'object',
+      },
+      'activity_vote output',
+    )
+  },
+}
+
+export const operationActivityClosePoll: Validators<
+  ActivityClosePollInput,
+  ActivityClosePollOutput
+> = {
+  validateInput(value: unknown): asserts value is ActivityClosePollInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          meeting_id: { title: 'Meeting Id', type: 'string' },
+          call_id: { title: 'Call Id', type: 'string' },
+          connection_id: { title: 'Connection Id', type: 'string' },
+          guest_id: { title: 'Guest Id', type: 'string' },
+          guest_session_token: { title: 'Guest Session Token', type: 'string' },
+          poll_id: { title: 'Poll Id', type: 'string' },
+        },
+        required: ['meeting_id', 'call_id', 'connection_id', 'poll_id'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'activity_close_poll input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is ActivityClosePollOutput {
+    assertSchema(
+      value,
+      {
+        properties: { ok: { title: 'Ok', type: 'boolean' } },
+        required: ['ok'],
+        title: 'ChatResult',
+        type: 'object',
+      },
+      'activity_close_poll output',
     )
   },
 }

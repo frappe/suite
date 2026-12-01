@@ -24,7 +24,6 @@
           <ChatPanel
             v-if="chatStore.isChatOpen"
             :open="true"
-            :disable-polls="true"
             :messages="chatStore.chatMessages"
             :name-by-user="chatNames"
             :user-id="chatUser.user_id"
@@ -54,6 +53,7 @@
             :lobby-users="waitingUsers"
             @close="peopleOpen = false"
             @mute-participant="targetAction('mute', $event)"
+            @lower-hand="lowerHand"
             @kick-participant="(id, ban) => targetAction(ban ? 'ban' : 'remove', id)"
             @promote-to-cohost="targetAction('cohost', $event)"
             @approve-lobby-user="control('admit', $event)"
@@ -65,6 +65,11 @@
           <MeetingToolbar
             media-only
             :media-chat-enabled="state === 'joined'"
+            :media-activity-enabled="Boolean(chatAccess) && state === 'joined'"
+            :is-hand-raised="isHandRaised"
+            v-model:is-reaction-picker-open="isReactionPickerOpen"
+            @toggle-raise-hand="activity.setHand(!isHandRaised)"
+            @toggle-reactions="activity.sendReaction"
             :is-chat-open="chatStore.isChatOpen"
             :has-unread="chatStore.hasUnreadMessages"
             :are-captions-available="false"
@@ -206,6 +211,7 @@ import {
 import { createPlatformChat } from '../media/platformChat'
 import type { Source } from '../media/platformSdk'
 import type { AlternateMediaRoute } from '../media/route'
+import { usePlatformActivity } from '../media/usePlatformActivity'
 import { usePlatformConnection, type HostAction } from '../media/usePlatformConnection'
 import { usePlatformStage } from '../media/usePlatformStage'
 
@@ -240,6 +246,12 @@ const local = computed(() => {
     is_guest: session.status.value !== 'authenticated',
   }
 })
+const platformChat = createPlatformChat(chatParams)
+const activity = usePlatformActivity(platformChat.activity, () => chatAccess.value?.participantId)
+const isReactionPickerOpen = ref(false)
+const isHandRaised = computed(() =>
+  activity.hands.isHandRaised(chatAccess.value?.participantId ?? ''),
+)
 const previewMic = shallowRef<MediaStreamTrack>()
 const previewCamera = shallowRef<MediaStreamTrack>()
 const waitingTracks = computed(() =>
@@ -263,6 +275,7 @@ const {
     toast.error('Could not update video quality.')
   },
   waitingTracks,
+  activity,
 )
 const hostId = computed(() => peers.value.find((peer) => peer.role === 'host')?.connection ?? '')
 const cohostIds = computed(() =>
@@ -280,7 +293,6 @@ const chatUser = computed(() => ({
 const chatNames = computed(() =>
   Object.fromEntries(peers.value.map((peer) => [peer.subject, peer.name ?? peer.subject])),
 )
-const platformChat = createPlatformChat(chatParams)
 const chat = useChat({
   chatStore,
   currentUser: { currentUser: chatUser },
@@ -307,11 +319,14 @@ watch(
     chatStore.$reset()
     if (!joined) return
     const disposeEvents = chat.setupChatEvents()
+    const disposeActivity = activity.setup()
     const stopAccess = watch(chatAccess, platformChat.setAccess, { immediate: true })
     onCleanup(() => {
       stopAccess()
       platformChat.setAccess(undefined)
       disposeEvents()
+      disposeActivity()
+      isReactionPickerOpen.value = false
       chatStore.$reset()
     })
   },
@@ -358,6 +373,10 @@ const waitingUsers = computed(() =>
   })),
 )
 
+function lowerHand(connection: string) {
+  const target = peers.value.find((participant) => participant.connection === connection)
+  if (target) void activity.setHand(false, target.subject)
+}
 function targetAction(action: HostAction, id: string) {
   const peer = peers.value.find((participant) => participant.connection === id)
   const target = peer && callState.value?.participants?.[peer.subject]
@@ -443,6 +462,7 @@ async function toggleSource(source: Source) {
       source === 'screen' ? undefined : deviceId(source),
     )
     if (source !== 'screen') (source === 'mic' ? setMicEnabled : setCameraEnabled)(enabled)
+    if (source === 'mic' && enabled && isHandRaised.value) void activity.setHand(false)
   } catch {
     error.value = `Could not change ${source === 'mic' ? 'the microphone' : source === 'camera' ? 'the camera' : 'screen sharing'}.`
   }

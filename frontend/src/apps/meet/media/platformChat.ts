@@ -6,11 +6,14 @@ import type { ChatTransport } from '../composables/useChat'
 import { isUnknownRecord } from '../types'
 
 const event = 'meet_chat'
-const chatEvents = new Set([
+const durableEvents = new Set([
   'chat:message',
   'chat:message_evicted',
   'chat:pin_updated',
   'chat:reactions_updated',
+  'hand_raised',
+  'poll:new',
+  'poll:update',
 ])
 
 export interface PlatformChatAccess {
@@ -70,6 +73,7 @@ export function createPlatformChat(
       revision = snapshot.revision
       dispatch('chat:snapshot', snapshot)
       dispatch('existing_pinned_message', { pinned: snapshot.pinned })
+      dispatch('activity:snapshot', snapshot)
       flush()
     } catch {
       return
@@ -79,14 +83,19 @@ export function createPlatformChat(
   }
 
   function receive(value: unknown) {
+    if (!isUnknownRecord(value) || !access || value.channel !== access.channel) return
+    if (!Array.isArray(value.events)) return
+    if (value.revision === null) {
+      const entry: unknown = value.events.length === 1 ? value.events[0] : undefined
+      if (Array.isArray(entry) && entry[0] === 'reaction:message') {
+        dispatch('reaction:message', entry[1])
+      }
+      return
+    }
     if (
-      !isUnknownRecord(value) ||
-      !access ||
-      value.channel !== access.channel ||
       typeof value.revision !== 'number' ||
       !Number.isSafeInteger(value.revision) ||
-      value.revision <= revision ||
-      !Array.isArray(value.events)
+      value.revision <= revision
     )
       return
 
@@ -95,7 +104,7 @@ export function createPlatformChat(
     for (const entry of events) {
       if (!Array.isArray(entry)) return
       const [name, payload]: unknown[] = entry
-      if (typeof name !== 'string' || !chatEvents.has(name)) return
+      if (typeof name !== 'string' || !durableEvents.has(name)) return
       updates.push([name, payload])
     }
     pending.set(value.revision, updates)
@@ -174,5 +183,41 @@ export function createPlatformChat(
     },
   }
 
-  return { transport, setAccess }
+  const activity = {
+    on: transport.on,
+    off: transport.off,
+    react(emoji: string) {
+      return client.mutation(api.meet.activity.react, { ...params(), emoji }, { silent: true })
+    },
+    hand(raised: boolean, target?: string) {
+      return client.mutation(
+        api.meet.activity.hand,
+        { ...params(), raised, target },
+        { silent: true },
+      )
+    },
+    createPoll(question: string, options: { text: string }[]) {
+      return client.mutation(
+        api.meet.activity.create_poll,
+        { ...params(), question, options: options.map((option) => option.text) },
+        { silent: true },
+      )
+    },
+    vote(pollId: string, optionId: string) {
+      return client.mutation(
+        api.meet.activity.vote,
+        { ...params(), poll_id: pollId, option_id: optionId },
+        { silent: true },
+      )
+    },
+    closePoll(pollId: string) {
+      return client.mutation(
+        api.meet.activity.close_poll,
+        { ...params(), poll_id: pollId },
+        { silent: true },
+      )
+    },
+  }
+
+  return { transport, activity, setAccess }
 }

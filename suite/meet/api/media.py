@@ -349,7 +349,7 @@ def control(meeting_id: str, call_id: str, connection_id: str, action: str, targ
     elif action == "remove":
         media_route.close_endpoint(call, target, slot["endpoint"])
         del slots[target]
-        chat_history.History(call["id"]).rotate()
+        chat_history.History(call["id"]).rotate(remove_hand=subject(target))
     elif action == "ban" and target.startswith("guest_"):
         room.ban_guest(target)
         return {"ok": True}

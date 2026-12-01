@@ -89,7 +89,11 @@
                     </template>
                     <span class="shrink-0 text-ink-gray-5">{{ time(item.timestamp) }}</span>
                   </div>
-                  <PollMessageCard :poll="item.poll" :is-guest="isGuest" />
+                  <PollMessageCard
+                    :poll="item.poll"
+                    :is-guest="isGuest"
+                    :can-manage="isHost || isCohost"
+                  />
                 </div>
               </div>
 
@@ -221,7 +225,10 @@ const pollStore = usePollStore()
 const pollService = inject(pollKey)
 const showPollModal = ref(false)
 
-const activePolls = computed(() => (props.disablePolls ? [] : pollStore.activePolls))
+const visiblePolls = computed(() => {
+  if (props.disablePolls) return []
+  return pollService?.closePoll ? Object.values(pollStore.polls) : pollStore.activePolls
+})
 const pollMenuOptions = [
   {
     label: __('Create poll'),
@@ -310,7 +317,7 @@ onMounted(async () => {
 })
 
 const chatItems = computed(() =>
-  buildChatTimeline(props.messages || [], activePolls.value, props.userId),
+  buildChatTimeline(props.messages || [], visiblePolls.value, props.userId),
 )
 
 function time(ts: string) {

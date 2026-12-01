@@ -49,8 +49,8 @@
         :is-audio-enabled="isMicOn"
         :is-active-speaker="activeSpeakerIds.includes(localParticipant.user_id)"
         :video-ref="setLocalVideoRef"
-        :show-reaction="!stage && pinnedTiles.length === 0"
-        :show-raised-hand="!stage"
+        :show-reaction="showActivity && pinnedTiles.length === 0"
+        :show-raised-hand="showActivity"
         :show-network-state="!stage"
         :audio-stream="stage?.audioStream(localParticipant.user_id)"
         :style="tileStyle"
@@ -89,7 +89,7 @@
     </TransitionGroup>
 
     <FloatingReactions
-      v-if="!stage"
+      v-if="showActivity"
       class="!z-[60]"
       :reactions="floatingReactions"
       :container-ref="container || undefined"
@@ -136,6 +136,7 @@ const interactive = computed(() => props.interactive)
 
 const meetingCtx = useMeetingContext()
 const stage = useMeetingStage()
+const showActivity = !stage || Boolean(stage.activity)
 const grid = stage?.grid ?? meetingCtx!.gridLayout
 const sfuManager = inject<Ref<SFUMeetingManager | null>>('sfuManager')
 const legacyLocalVideoRef = inject<(el: unknown) => void>('setLocalVideoRef') || (() => {})
@@ -267,9 +268,9 @@ const getScreenShareTileBindings = (shareTile: ScreenShareTile) => {
     videoBackgroundClass: isPinned ? 'bg-gray-900' : undefined,
     tileBackgroundClass: isPinned ? 'bg-black' : undefined,
     showAvatar: !isPinned,
-    showReaction: !stage && !isPinned,
+    showReaction: showActivity && !isPinned,
     showPinButton: interactive.value,
-    showRaisedHand: !stage && !isPinned,
+    showRaisedHand: showActivity && !isPinned,
     showAudioState: !isPinned,
     showNetworkState: !stage && !isPinned,
   }
@@ -295,8 +296,8 @@ const getParticipantTileBindings = (
     isAudioEnabled: participant.audio_enabled,
     isActiveSpeaker: activeSpeakerIds.value.includes(participant.user_id),
     videoRef: getRemoteVideoRef(participant.user_id),
-    showReaction: !stage && pinnedTiles.value.length === 0,
-    showRaisedHand: !stage,
+    showReaction: showActivity && pinnedTiles.value.length === 0,
+    showRaisedHand: showActivity,
     showNetworkState: !stage,
     audioStream: stage?.audioStream(participant.user_id),
     showPinButton: interactive.value,
@@ -343,7 +344,9 @@ const {
   participants,
   pinnedTiles,
   {
-    raisedHands: computed(() => meetingCtx?.raiseHandStore.raisedHands ?? {}),
+    raisedHands: computed(
+      () => stage?.activity?.raisedHands.value ?? meetingCtx?.raiseHandStore.raisedHands ?? {},
+    ),
     activeSpeakerIds,
     sharedStageParticipantIds: computed(
       () => meetingCtx?.participantStore.sharedStage?.participantIds ?? [],
@@ -421,7 +424,7 @@ const { pinnedTileStyles } = usePinnedTileAnimation({
 })
 
 const floatingReactions = computed(() => {
-  const reactions = meetingCtx?.reactionStore.reactions ?? {}
+  const reactions = stage?.activity?.reactions.value ?? meetingCtx?.reactionStore.reactions ?? {}
   const currentUserId = currentUser.value?.user_id
 
   let sourceIds: Set<string>

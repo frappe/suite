@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, TypedDict
 from uuid import uuid4
@@ -11,11 +10,9 @@ import frappe
 import regex
 from frappe import _
 
-from suite.meet import chat_history, media_route
-from suite.meet.api import media
-from suite.meet.api.meeting import _redact_guest_proof_from_request
-from suite.meet.chat_history import History, Message, Snapshot
-from suite.meet.doctype.meet_room.meet_room import MeetRoom
+from suite.meet import chat_history
+from suite.meet.api.call_admission import Admission, admit
+from suite.meet.chat_history import Message, Snapshot
 
 _EMOJI_UNIT = r"(?:\p{Emoji_Presentation}|\p{Extended_Pictographic})\uFE0F?\p{Emoji_Modifier}?"
 _EMOJI = regex.compile(
@@ -35,41 +32,16 @@ class ChatResult(TypedDict):
     ok: bool
 
 
-@dataclass(frozen=True)
-class Admission:
-    room: MeetRoom
-    history: History
-    participant: str
-    name: str
-    can_moderate: bool
-
-    def check_can_send(self) -> None:
-        if self.room.host_only_chat and not self.can_moderate:
-            frappe.throw(
-                _("Only hosts and co-hosts can send messages or add reactions right now."),
-                frappe.PermissionError,
-            )
-
-    def check_rate(self) -> None:
-        if not self.history.consume_rate(self.participant):
-            frappe.throw(_("Too many chat updates. Try again shortly."), frappe.RateLimitExceededError)
+def is_emoji(emoji: str) -> bool:
+    return len(emoji.encode("utf-16-le", errors="replace")) <= 64 and bool(_EMOJI.fullmatch(emoji))
 
 
-def _admission(
-    meeting_id: str, call_id: str, connection_id: str, guest_id: str | None, guest_session_token: str | None
-) -> Admission:
-    _redact_guest_proof_from_request()
-    room = media.room_doc(meeting_id, lock=True)
-    call = media.current_call(room, call_id)
-    user, lease, _ = media.admitted_connection(room, call, connection_id, guest_id, guest_session_token)
-    name = lease.guest_name if lease else frappe.get_cached_value("User", user, "full_name") or user
-    return Admission(
-        room,
-        media.chat_history_for(room, call, lease),
-        media_route.subject(user),
-        name,
-        not lease and room.is_host_or_cohost(user),
-    )
+def _check_can_send(admitted: Admission) -> None:
+    if admitted.room.host_only_chat and not admitted.can_moderate:
+        frappe.throw(
+            _("Only hosts and co-hosts can send messages or add reactions right now."),
+            frappe.PermissionError,
+        )
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -80,8 +52,8 @@ def history(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ) -> Snapshot:
-    admitted = _admission(meeting_id, call_id, connection_id, guest_id, guest_session_token)
-    return admitted.history.snapshot(bool(admitted.room.host_only_chat))
+    admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
+    return admitted.history.snapshot(bool(admitted.room.host_only_chat), participant=admitted.participant)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -94,9 +66,9 @@ def send(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ) -> SentMessage:
-    admitted = _admission(meeting_id, call_id, connection_id, guest_id, guest_session_token)
-    admitted.check_can_send()
-    admitted.check_rate()
+    admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
+    _check_can_send(admitted)
+    admitted.check_rate(_("Too many chat updates. Try again shortly."))
     if not message.strip():
         frappe.throw(_("Invalid chat message"))
     try:
@@ -144,12 +116,12 @@ def react(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ) -> ChatResult:
-    admitted = _admission(meeting_id, call_id, connection_id, guest_id, guest_session_token)
-    admitted.check_rate()
-    if len(emoji.encode("utf-16-le", errors="replace")) > 64 or not _EMOJI.fullmatch(emoji):
+    admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
+    admitted.check_rate(_("Too many chat updates. Try again shortly."))
+    if not is_emoji(emoji):
         frappe.throw(_("Invalid chat reaction"))
     if active:
-        admitted.check_can_send()
+        _check_can_send(admitted)
     if not any(item["messageId"] == message_id for item in admitted.history.messages()):
         frappe.throw(_("Message is no longer available to react to"))
     reactions = admitted.history.reactions(message_id)
@@ -180,10 +152,10 @@ def pin(
     guest_id: str | None = None,
     guest_session_token: str | None = None,
 ) -> ChatResult:
-    admitted = _admission(meeting_id, call_id, connection_id, guest_id, guest_session_token)
+    admitted = admit(meeting_id, call_id, connection_id, guest_id, guest_session_token)
     if not admitted.can_moderate:
         frappe.throw(_("Only hosts and co-hosts can pin messages"), frappe.PermissionError)
-    admitted.check_rate()
+    admitted.check_rate(_("Too many chat updates. Try again shortly."))
     existing = admitted.history.pinned()
     if action == "unpin":
         if existing and existing["messageId"] == message_id:

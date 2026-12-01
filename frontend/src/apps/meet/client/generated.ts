@@ -928,6 +928,19 @@ export type ChatHistoryOutputMessage = {
   replyTo?: ChatHistoryOutputQuote
 }
 
+export type ChatHistoryOutputPollOption = { id: string; text: string; votes: number }
+
+export type ChatHistoryOutputPollSnapshot = {
+  pollId: string
+  createdBy: string
+  createdByName: string
+  question: string
+  options: Array<ChatHistoryOutputPollOption>
+  isActive: boolean
+  createdAt: string
+  hasVoted: boolean
+}
+
 export type ChatHistoryOutputQuote = { messageId: string; fromName: string; message: string }
 
 export type ChatHistoryOutputReaction = { emoji: string; userIds: Array<string> }
@@ -954,6 +967,8 @@ export type ChatHistoryOutput = {
   pinned: ChatHistoryOutputMessage | null
   channel: string
   revision: number
+  hands: { [key: string]: string }
+  polls: Array<ChatHistoryOutputPollSnapshot>
 }
 
 export type ChatHistoryError = never
@@ -1059,6 +1074,173 @@ const operationChatPin: MutationRef<ChatPinInput, ChatPinOutput, ChatPinError> =
   entity: null,
   errors: [],
   loadValidators: async () => (await import('./validators')).operationChatPin,
+}
+
+export type ActivityReactInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  emoji: string
+}
+
+export type ActivityReactOutput = { ok: boolean }
+
+export type ActivityReactError = never
+
+const operationActivityReact: MutationRef<
+  ActivityReactInput,
+  ActivityReactOutput,
+  ActivityReactError
+> = {
+  id: 'activity_react',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'activity.react',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.activity.react',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationActivityReact,
+}
+
+export type ActivityHandInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  raised: boolean
+  target?: string
+}
+
+export type ActivityHandOutput = { ok: boolean }
+
+export type ActivityHandError = never
+
+const operationActivityHand: MutationRef<ActivityHandInput, ActivityHandOutput, ActivityHandError> =
+  {
+    id: 'activity_hand',
+    owner: 'meet',
+    kind: 'mutation',
+    publicName: 'activity.hand',
+    method: 'POST',
+    path: '/api/v2/method/suite.meet.api.activity.hand',
+    prefix: '/api/suite/meet/',
+    pathParams: [],
+    nodeParams: [],
+    entity: null,
+    errors: [],
+    loadValidators: async () => (await import('./validators')).operationActivityHand,
+  }
+
+export type ActivityCreatePollOutputPollOption = { id: string; text: string; votes: number }
+
+export type ActivityCreatePollInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  question: string
+  options: Array<string>
+}
+
+export type ActivityCreatePollOutput = {
+  pollId: string
+  createdBy: string
+  createdByName: string
+  question: string
+  options: Array<ActivityCreatePollOutputPollOption>
+  isActive: boolean
+  createdAt: string
+}
+
+export type ActivityCreatePollError = never
+
+const operationActivityCreatePoll: MutationRef<
+  ActivityCreatePollInput,
+  ActivityCreatePollOutput,
+  ActivityCreatePollError
+> = {
+  id: 'activity_create_poll',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'activity.create_poll',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.activity.create_poll',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationActivityCreatePoll,
+}
+
+export type ActivityVoteInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  poll_id: string
+  option_id: string
+}
+
+export type ActivityVoteOutput = { ok: boolean }
+
+export type ActivityVoteError = never
+
+const operationActivityVote: MutationRef<ActivityVoteInput, ActivityVoteOutput, ActivityVoteError> =
+  {
+    id: 'activity_vote',
+    owner: 'meet',
+    kind: 'mutation',
+    publicName: 'activity.vote',
+    method: 'POST',
+    path: '/api/v2/method/suite.meet.api.activity.vote',
+    prefix: '/api/suite/meet/',
+    pathParams: [],
+    nodeParams: [],
+    entity: null,
+    errors: [],
+    loadValidators: async () => (await import('./validators')).operationActivityVote,
+  }
+
+export type ActivityClosePollInput = {
+  meeting_id: string
+  call_id: string
+  connection_id: string
+  guest_id?: string
+  guest_session_token?: string
+  poll_id: string
+}
+
+export type ActivityClosePollOutput = { ok: boolean }
+
+export type ActivityClosePollError = never
+
+const operationActivityClosePoll: MutationRef<
+  ActivityClosePollInput,
+  ActivityClosePollOutput,
+  ActivityClosePollError
+> = {
+  id: 'activity_close_poll',
+  owner: 'meet',
+  kind: 'mutation',
+  publicName: 'activity.close_poll',
+  method: 'POST',
+  path: '/api/v2/method/suite.meet.api.activity.close_poll',
+  prefix: '/api/suite/meet/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationActivityClosePoll,
 }
 
 export type RoomDocumentOutputRoomUser = { user: string }
@@ -1362,5 +1544,12 @@ export const api = {
     send: operationChatSend,
     react: operationChatReact,
     pin: operationChatPin,
+  },
+  activity: {
+    react: operationActivityReact,
+    hand: operationActivityHand,
+    create_poll: operationActivityCreatePoll,
+    vote: operationActivityVote,
+    close_poll: operationActivityClosePoll,
   },
 } as const

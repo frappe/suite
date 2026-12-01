@@ -1,0 +1,45 @@
+"""Shared admission for alternate call realtime commands."""
+
+from dataclasses import dataclass
+
+import frappe
+
+from suite.meet import media_route
+from suite.meet.api import media
+from suite.meet.api.meeting import _redact_guest_proof_from_request
+from suite.meet.chat_history import History
+from suite.meet.doctype.meet_room.meet_room import MeetRoom
+
+
+@dataclass(frozen=True)
+class Admission:
+    room: MeetRoom
+    history: History
+    connections: dict[str, dict[str, object]]
+    participant: str
+    name: str
+    is_guest: bool
+    can_moderate: bool
+
+    def check_rate(self, message: str, *, activity: str | None = None) -> None:
+        if not self.history.consume_rate(self.participant, activity=activity):
+            frappe.throw(message, frappe.RateLimitExceededError)
+
+
+def admit(
+    meeting_id: str, call_id: str, connection_id: str, guest_id: str | None, guest_session_token: str | None
+) -> Admission:
+    _redact_guest_proof_from_request()
+    room = media.room_doc(meeting_id, lock=True)
+    call = media.current_call(room, call_id)
+    user, lease, _ = media.admitted_connection(room, call, connection_id, guest_id, guest_session_token)
+    name = lease.guest_name if lease else frappe.get_cached_value("User", user, "full_name") or user
+    return Admission(
+        room,
+        media.chat_history_for(room, call, lease),
+        call["connections"],
+        media_route.subject(user),
+        name,
+        lease is not None,
+        lease is None and room.is_host_or_cohost(user),
+    )

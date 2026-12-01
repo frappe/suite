@@ -13,7 +13,7 @@ from frappe.utils import get_system_timezone
 from suite.composition.http import BadRequest, Route
 from suite.mail.doctype.user_account.user_account import get_user_personal_jmap_account
 from suite.meet import links
-from suite.meet.api import chat, media, meeting, recording, recordings, schedule
+from suite.meet.api import activity, chat, media, meeting, recording, recordings, schedule
 from suite.meet.doctype.meet_room.meet_room import MeetRoom
 from suite.meet.http import shapes
 
@@ -84,6 +84,28 @@ class ChatReaction(ChatConnection):
 class ChatPin(ChatConnection):
     message_id: str
     action: Literal["pin", "unpin"]
+
+
+class ActivityReaction(ChatConnection):
+    emoji: str
+
+
+class ActivityHand(ChatConnection):
+    raised: bool
+    target: NotRequired[str]
+
+
+class PollCreate(ChatConnection):
+    question: str
+    options: list[str]
+
+
+class PollClose(ChatConnection):
+    poll_id: str
+
+
+class PollVote(PollClose):
+    option_id: str
 
 
 class GuestRoomRef(RoomRef):
@@ -478,6 +500,11 @@ chat_history = chat.history
 chat_send = chat.send
 chat_react = chat.react
 chat_pin = chat.pin
+activity_react = activity.react
+activity_hand = activity.hand
+activity_create_poll = activity.create_poll
+activity_vote = activity.vote
+activity_close_poll = activity.close_poll
 
 
 CONTRACT_ROUTES = (
@@ -510,6 +537,25 @@ CONTRACT_ROUTES = (
             ("send", ChatSend, chat.SentMessage),
             ("react", ChatReaction, chat.ChatResult),
             ("pin", ChatPin, chat.ChatResult),
+        )
+    ),
+    *(
+        Route(
+            "POST",
+            f"/api/v2/method/suite.meet.api.activity.{action}",
+            f"activity_{action}",
+            body=body,
+            output=output,
+            kind="mutation",
+            allow_guest=True,
+            public_name=f"activity.{action}",
+        )
+        for action, body, output in (
+            ("react", ActivityReaction, chat.ChatResult),
+            ("hand", ActivityHand, chat.ChatResult),
+            ("create_poll", PollCreate, activity.Poll),
+            ("vote", PollVote, chat.ChatResult),
+            ("close_poll", PollClose, chat.ChatResult),
         )
     ),
     Route(

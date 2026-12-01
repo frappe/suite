@@ -46,17 +46,17 @@
         </ToolbarButton>
 
         <ToolbarButton
-          v-if="!mediaOnly"
+          v-if="!mediaOnly || mediaActivityEnabled"
           :variant="isHandRaised ? 'muted' : 'default'"
           :show-tooltip="isVisible"
-          :title="__('Raise hand')"
+          :title="mediaActivityEnabled && isHandRaised ? __('Lower hand') : __('Raise hand')"
           @click="$emit('toggle-raise-hand')"
         >
           <MeetHandIcon />
         </ToolbarButton>
 
         <ReactionPicker
-          v-if="!mediaOnly"
+          v-if="!mediaOnly || mediaActivityEnabled"
           :is-open="isReactionPickerOpen"
           @select="handleReactionSelect"
           @update:open="updateReactionPickerOpen"
@@ -218,6 +218,7 @@ const props = defineProps<{
   isChatOpen: boolean
   mediaOnly?: boolean
   mediaChatEnabled?: boolean
+  mediaActivityEnabled?: boolean
   isPeopleOpen?: boolean
   hasUnread?: boolean
   lobbyUserCount?: number

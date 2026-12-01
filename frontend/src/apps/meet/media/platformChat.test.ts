@@ -28,6 +28,8 @@ const snapshot = {
   hostOnlyChat: false,
   channel: 'first',
   revision: 0,
+  hands: {},
+  polls: [],
 }
 
 function setup() {
@@ -156,5 +158,62 @@ it('uses admitted HTTP credentials for writes and maps chat actions to the API i
       { ...connection, message_id: 'message', action: 'unpin' },
       { silent: true },
     ],
+  ])
+})
+
+it('shares the chat subscription for activity while keeping reactions outside snapshot sequencing', async () => {
+  const { setAccess, transport, activity, receive, socket } = setup()
+  const history = vi.fn()
+  const reaction = vi.fn()
+  const hand = vi.fn()
+  const poll = vi.fn()
+  const chat = vi.fn()
+  activity.on('activity:snapshot', history)
+  activity.on('reaction:message', reaction)
+  activity.on('hand_raised', hand)
+  activity.on('poll:update', poll)
+  transport.on('chat:message', chat)
+
+  const raised = { participantId: 'guest', raised: true, timestamp: 'now' }
+  const emoji = { fromUser: 'guest', reaction: '🎉' }
+  const result = { pollId: 'p', isActive: false }
+  const message = { messageId: 'new', message: 'Hello' }
+  setAccess(access)
+  receive('meet_chat', { channel: 'first', revision: null, events: [['reaction:message', emoji]] })
+  receive('meet_chat', { channel: 'first', revision: null, events: [['hand_raised', raised]] })
+  receive('meet_chat', { channel: 'old', revision: null, events: [['reaction:message', emoji]] })
+  receive('meet_chat', { channel: 'first', revision: 1, events: [['hand_raised', raised]] })
+  receive('meet_chat', { channel: 'first', revision: 2, events: [['poll:update', result]] })
+  receive('meet_chat', { channel: 'first', revision: 3, events: [['chat:message', message]] })
+
+  expect(reaction).toHaveBeenCalledExactlyOnceWith(emoji)
+  expect(hand).not.toHaveBeenCalled()
+  await Promise.resolve()
+  expect(socket.emit).toHaveBeenCalledExactlyOnceWith('task_subscribe', 'first')
+  expect(history).toHaveBeenCalledWith(snapshot)
+  expect(hand).toHaveBeenCalledExactlyOnceWith(raised)
+  expect(poll).toHaveBeenCalledExactlyOnceWith(result)
+  expect(chat).toHaveBeenCalledExactlyOnceWith(message)
+})
+
+it('authenticates each alternate activity command with the admitted connection', async () => {
+  const { activity } = setup()
+  await activity.react('🎉')
+  await activity.hand(false, 'participant')
+  await activity.createPoll('Ready?', [{ text: 'Yes' }, { text: 'No' }])
+  await activity.vote('p', 'a')
+  await activity.closePoll('p')
+
+  const opts = { silent: true }
+  expect(mutation.mock.calls).toEqual([
+    [api.meet.activity.react, { ...connection, emoji: '🎉' }, opts],
+    [api.meet.activity.hand, { ...connection, raised: false, target: 'participant' }, opts],
+    [
+      api.meet.activity.create_poll,
+      { ...connection, question: 'Ready?', options: ['Yes', 'No'] },
+      opts,
+    ],
+    [api.meet.activity.vote, { ...connection, poll_id: 'p', option_id: 'a' }, opts],
+    [api.meet.activity.close_poll, { ...connection, poll_id: 'p' }, opts],
   ])
 })

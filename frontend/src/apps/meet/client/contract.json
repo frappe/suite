@@ -2175,6 +2175,80 @@
             "title": "Message",
             "type": "object"
           },
+          "PollOption": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "text": {
+                "title": "Text",
+                "type": "string"
+              },
+              "votes": {
+                "title": "Votes",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "text",
+              "votes"
+            ],
+            "title": "PollOption",
+            "type": "object"
+          },
+          "PollSnapshot": {
+            "properties": {
+              "pollId": {
+                "title": "Pollid",
+                "type": "string"
+              },
+              "createdBy": {
+                "title": "Createdby",
+                "type": "string"
+              },
+              "createdByName": {
+                "title": "Createdbyname",
+                "type": "string"
+              },
+              "question": {
+                "title": "Question",
+                "type": "string"
+              },
+              "options": {
+                "items": {
+                  "$ref": "#/$defs/PollOption"
+                },
+                "title": "Options",
+                "type": "array"
+              },
+              "isActive": {
+                "title": "Isactive",
+                "type": "boolean"
+              },
+              "createdAt": {
+                "title": "Createdat",
+                "type": "string"
+              },
+              "hasVoted": {
+                "title": "Hasvoted",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "pollId",
+              "createdBy",
+              "createdByName",
+              "question",
+              "options",
+              "isActive",
+              "createdAt",
+              "hasVoted"
+            ],
+            "title": "PollSnapshot",
+            "type": "object"
+          },
           "Quote": {
             "properties": {
               "messageId": {
@@ -2292,6 +2366,20 @@
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "hands": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Hands",
+            "type": "object"
+          },
+          "polls": {
+            "items": {
+              "$ref": "#/$defs/PollSnapshot"
+            },
+            "title": "Polls",
+            "type": "array"
           }
         },
         "required": [
@@ -2302,7 +2390,9 @@
           "hostOnlyChat",
           "pinned",
           "channel",
-          "revision"
+          "revision",
+          "hands",
+          "polls"
         ],
         "title": "Snapshot",
         "type": "object"
@@ -2520,6 +2610,406 @@
           "action"
         ],
         "title": "ChatPin",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ChatResult",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "activity_react",
+      "kind": "mutation",
+      "publicName": "activity.react",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.activity.react",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "emoji": {
+            "title": "Emoji",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "emoji"
+        ],
+        "title": "ActivityReaction",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ChatResult",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "activity_hand",
+      "kind": "mutation",
+      "publicName": "activity.hand",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.activity.hand",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "raised": {
+            "title": "Raised",
+            "type": "boolean"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "raised"
+        ],
+        "title": "ActivityHand",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ChatResult",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "activity_create_poll",
+      "kind": "mutation",
+      "publicName": "activity.create_poll",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.activity.create_poll",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "question",
+          "options"
+        ],
+        "title": "PollCreate",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "PollOption": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "text": {
+                "title": "Text",
+                "type": "string"
+              },
+              "votes": {
+                "title": "Votes",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "text",
+              "votes"
+            ],
+            "title": "PollOption",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "pollId": {
+            "title": "Pollid",
+            "type": "string"
+          },
+          "createdBy": {
+            "title": "Createdby",
+            "type": "string"
+          },
+          "createdByName": {
+            "title": "Createdbyname",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/$defs/PollOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "isActive": {
+            "title": "Isactive",
+            "type": "boolean"
+          },
+          "createdAt": {
+            "title": "Createdat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pollId",
+          "createdBy",
+          "createdByName",
+          "question",
+          "options",
+          "isActive",
+          "createdAt"
+        ],
+        "title": "Poll",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "activity_vote",
+      "kind": "mutation",
+      "publicName": "activity.vote",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.activity.vote",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "poll_id": {
+            "title": "Poll Id",
+            "type": "string"
+          },
+          "option_id": {
+            "title": "Option Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "poll_id",
+          "option_id"
+        ],
+        "title": "PollVote",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ChatResult",
+        "type": "object"
+      },
+      "errors": [],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "activity_close_poll",
+      "kind": "mutation",
+      "publicName": "activity.close_poll",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "/api/v2/method/suite.meet.api.activity.close_poll",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "meeting_id": {
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "call_id": {
+            "title": "Call Id",
+            "type": "string"
+          },
+          "connection_id": {
+            "title": "Connection Id",
+            "type": "string"
+          },
+          "guest_id": {
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "guest_session_token": {
+            "title": "Guest Session Token",
+            "type": "string"
+          },
+          "poll_id": {
+            "title": "Poll Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "call_id",
+          "connection_id",
+          "poll_id"
+        ],
+        "title": "PollClose",
         "type": "object"
       },
       "output": {

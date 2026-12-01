@@ -45,6 +45,31 @@ class Subscription(TypedDict):
     revision: int
 
 
+class PollOption(TypedDict):
+    id: str
+    text: str
+    votes: int
+
+
+class Poll(TypedDict):
+    pollId: str
+    createdBy: str
+    createdByName: str
+    question: str
+    options: list[PollOption]
+    isActive: bool
+    createdAt: str
+
+
+class StoredPoll(TypedDict):
+    poll: Poll
+    voters: list[str]
+
+
+class PollSnapshot(Poll):
+    hasVoted: bool
+
+
 class Snapshot(TypedDict):
     messages: list[Message]
     reactions: list[ReactionUpdate]
@@ -54,6 +79,8 @@ class Snapshot(TypedDict):
     pinned: Message | None
     channel: str
     revision: int
+    hands: dict[str, str]
+    polls: list[PollSnapshot]
 
 
 class History:
@@ -83,15 +110,23 @@ class History:
             transaction.execute()
         return {"channel": channel.decode(), "revision": int(revision or 0)}
 
-    def rotate(self) -> None:
+    def rotate(self, *, remove_hand: str | None = None) -> None:
+        hands = self.hands() if remove_hand is not None else {}
         with frappe.cache.pipeline() as transaction:
-            transaction.hdel(self.state, "channel", "guest_deadline").execute()
+            transaction.hdel(self.state, "channel", "guest_deadline")
+            if remove_hand is not None and hands.pop(remove_hand, None) is not None:
+                if hands:
+                    transaction.hset(self.state, "hands", json.dumps(hands))
+                else:
+                    transaction.hdel(self.state, "hands")
+            transaction.execute()
 
     def clear(self) -> None:
         frappe.cache.delete(self.state, self.timeline)
 
-    def consume_rate(self, participant: str) -> bool:
-        key = frappe.cache.make_key(self.rate_prefix + participant)
+    def consume_rate(self, participant: str, *, activity: str | None = None) -> bool:
+        subject = f"{activity}:{participant}" if activity else participant
+        key = frappe.cache.make_key(self.rate_prefix + subject)
         count = frappe.cache.eval(
             """
             local count = redis.call('INCR', KEYS[1])
@@ -112,7 +147,7 @@ class History:
     def pinned(self) -> Message | None:
         return json.loads(frappe.cache.hmget(self.state, "pinned")[0] or "null")
 
-    def snapshot(self, host_only_chat: bool) -> Snapshot:
+    def snapshot(self, host_only_chat: bool, *, participant: str = "") -> Snapshot:
         subscription = self.subscription()
         messages = self.messages()
         pinned = self.pinned()
@@ -135,7 +170,38 @@ class History:
             "pinnedId": pinned_id,
             "pinnedRetained": any(message["messageId"] == pinned_id for message in messages),
             "hostOnlyChat": host_only_chat,
+            "hands": self.hands(),
+            "polls": [
+                {**item["poll"], "hasVoted": participant in item["voters"]} for item in self.polls().values()
+            ],
         }
+
+    def hands(self) -> dict[str, str]:
+        return json.loads(frappe.cache.hmget(self.state, "hands")[0] or "{}")
+
+    def set_hand(self, participant: str, *, raised: bool, timestamp: str) -> None:
+        hands = self.hands()
+        if raised:
+            if participant in hands:
+                return
+            hands[participant] = timestamp
+        elif hands.pop(participant, None) is None:
+            return
+        self.update(
+            "hands",
+            hands,
+            "hand_raised",
+            {"participantId": participant, "raised": raised, "timestamp": timestamp},
+        )
+
+    def polls(self) -> dict[str, StoredPoll]:
+        return json.loads(frappe.cache.hmget(self.state, "polls")[0] or "{}")
+
+    def set_polls(self, polls: dict[str, StoredPoll], event: str, poll: Poll) -> None:
+        self.update("polls", polls, event, poll)
+
+    def broadcast_reaction(self, reaction: dict[str, str]) -> None:
+        self.publish(self.subscription()["channel"], None, [["reaction:message", reaction]])
 
     def append(self, message: Message) -> None:
         subscription = self.subscription()
@@ -180,7 +246,7 @@ class History:
         self.publish(subscription["channel"], revision, [[event, data]])
 
     @staticmethod
-    def publish(channel: str, revision: int, events: list) -> None:
+    def publish(channel: str, revision: int | None, events: list) -> None:
         frappe.publish_realtime(
             REALTIME_EVENT,
             {"channel": channel, "revision": revision, "events": events},

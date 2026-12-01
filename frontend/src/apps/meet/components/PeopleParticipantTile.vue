@@ -80,6 +80,7 @@ import { computed } from 'vue'
 import { translate as __ } from '@/platform/translation'
 
 import { useMeetingContext } from '../composables/useMeetingContext'
+import { useMeetingStage } from '../composables/useMeetingStage'
 import MeetCameraIcon from '../icons/MeetCameraIcon.vue'
 import MeetCameraOffIcon from '../icons/MeetCameraOffIcon.vue'
 import MeetMicIcon from '../icons/MeetMicIcon.vue'
@@ -113,9 +114,10 @@ const emit = defineEmits<{
 }>()
 
 const meetingCtx = useMeetingContext()
+const stage = useMeetingStage()
 const isHandRaised = computed(() => {
-  if (!meetingCtx?.raiseHandStore?.raisedHands) return false
-  return !!meetingCtx.raiseHandStore.raisedHands[props.participant.user_id]
+  const hands = stage?.activity?.raisedHands.value ?? meetingCtx?.raiseHandStore?.raisedHands
+  return Boolean(hands?.[props.participant.user_id])
 })
 
 const confirmRemove = () =>

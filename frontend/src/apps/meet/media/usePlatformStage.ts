@@ -3,7 +3,7 @@ import { computed, onScopeDispose, ref, shallowReactive, watch, watchEffect, typ
 import type { User } from '../composables/useCurrentUser'
 import type { PinnedTile } from '../composables/useGridLayout'
 import type { DisplayScreenShare } from '../composables/useMediaState'
-import { provideMeetingStage } from '../composables/useMeetingStage'
+import { provideMeetingStage, type StageActivity } from '../composables/useMeetingStage'
 import type { Participant } from '../utils/media/ParticipantManager'
 import { getInitials } from '../utils/text'
 import type { MediaSnapshot, PlatformSdk, PlatformSession, Source } from './platformSdk'
@@ -15,6 +15,7 @@ export function usePlatformStage(
   client: Ref<PlatformSession | undefined>,
   reportDemandError: () => void = () => {},
   waitingTracks?: Ref<Partial<Record<'mic' | 'camera', MediaStreamTrack>>>,
+  activity?: StageActivity,
 ) {
   const pinnedTiles = ref<PinnedTile[]>([])
   const localTracks = computed(() => snapshot.value?.localTracks ?? {})
@@ -288,6 +289,15 @@ export function usePlatformStage(
     }, 250)
   }
 
+  // Layout uses device connection IDs, while call activity follows the participant on rejoin.
+  function activityByConnection<T>(bySubject: Record<string, T>) {
+    return Object.fromEntries(
+      peers.value.flatMap(({ subject, connection }) =>
+        subject in bySubject ? [[connection, bySubject[subject]] as const] : [],
+      ),
+    )
+  }
+
   provideMeetingStage({
     local,
     cameraOn: computed(() => Boolean(localTracks.value.camera ?? previewCamera.value)),
@@ -295,6 +305,10 @@ export function usePlatformStage(
     participants,
     activeSpeakerIds,
     grid,
+    activity: activity && {
+      raisedHands: computed(() => activityByConnection(activity.hands.raisedHands)),
+      reactions: computed(() => activityByConnection(activity.reactions.reactions)),
+    },
     video: {
       local: (element) => setElement(videoElements, 'local-camera', element),
       remote: setCameraTile,
