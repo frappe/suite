@@ -85,19 +85,19 @@
         @open="(tab) => openSettingsPage(tab.id as SettingsTabId)"
       />
 
-      <MobileSettingsCard v-if="push.available.value">
+      <MobileSettingsCard v-if="push.available.value && !notificationsPage">
         <MobileSettingsRow
           :icon="Bell"
           :label="__('Notifications')"
           :chevron="false"
-          @click="toggleNotifications"
+          @click="push.toggle"
         >
           <template #trailing>
             <Switch
               :model-value="push.enabled.value"
-              :disabled="switching"
+              :disabled="push.switching.value"
               @click.stop
-              @update:model-value="toggleNotifications"
+              @update:model-value="push.toggle"
             />
           </template>
         </MobileSettingsRow>
@@ -136,10 +136,9 @@ import { computed, inject, onMounted, ref } from 'vue'
 import MobileSettingsCard from '@/apps/mail/components/mobile/MobileSettingsCard.vue'
 import MobileSettingsRow from '@/apps/mail/components/mobile/MobileSettingsRow.vue'
 import { accountUnreadLabel, type AccountUnread } from '@/platform/area-sidebar'
-import { toast } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import PhoneTitleHeader from '@/platform/phone-chrome/PhoneTitleHeader.vue'
-import { useDevicePush } from '@/platform/pwa'
+import { useDevicePushSwitch } from '@/platform/pwa'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 import type { SettingsTabId } from '@/shell/settings/settings'
@@ -153,6 +152,7 @@ const props = defineProps<{
   unread?: AccountUnread
   logout: { submit: () => void }
   app?: string
+  notificationsPage?: boolean
 }>()
 
 const emit = defineEmits<{ switchAccount: [accountId: string]; switchToAll: [] }>()
@@ -191,21 +191,7 @@ onMounted(() => void settings.refresh())
 
 const showLogoutConfirm = ref(false)
 
-const push = useDevicePush()
-const switching = ref(false)
-const toggleNotifications = async () => {
-  if (switching.value) return
-  switching.value = true
-  try {
-    if (push.enabled.value) await push.disable()
-    else if (!(await push.enable()))
-      toast.error(__('Notifications are blocked for this site in the browser settings'))
-  } catch {
-    toast.error(__('Could not enable notifications'))
-  } finally {
-    switching.value = false
-  }
-}
+const push = useDevicePushSwitch()
 
 const session = useSession()
 const fullName = computed(() => session.user.value?.fullName ?? user?.data?.full_name ?? '')

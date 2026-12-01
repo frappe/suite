@@ -134,14 +134,14 @@
 }
 .sn-formula-divider {
   width: 1px;
-  height: 16px;
-  background: var(--sn-bar-line);
+  height: 20px;
+  background: var(--surface-gray-3);
   flex-shrink: 0;
 }
 
 .sn-cell-ref {
   box-sizing: border-box;
-  --sn-name-w: calc(12ch + 18px);
+  --sn-name-w: 98px;
   --sn-name-pad: 18px;
   width: var(--sn-name-w);
   height: 28px;

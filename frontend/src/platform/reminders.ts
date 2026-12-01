@@ -18,8 +18,10 @@ export function showReminderToast(reminder: Reminder, open: (path: string) => vo
   })
 }
 
-const pushReaches = async () => {
-  const registration = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
+const pushReaches = async (app: string) => {
+  const registration = await navigator.serviceWorker
+    ?.getRegistration(`/${app}`)
+    .catch(() => undefined)
   return !!(await registration?.pushManager?.getSubscription().catch(() => null))
 }
 
@@ -27,9 +29,10 @@ export async function showReminder(
   reminder: Reminder,
   open: (path: string) => void,
   icon: string,
+  app: 'mail' | 'calendar',
 ): Promise<void> {
   showReminderToast(reminder, open)
-  if (!(await pushReaches())) showSystemReminder(reminder, open, icon)
+  if (!(await pushReaches(app))) showSystemReminder(reminder, open, icon)
 }
 
 export function showSystemReminder(

@@ -1,9 +1,11 @@
 import { getTextWrap, lineHeightFor, wrapLines } from '../utils/text-wrap.js'
 import { chipFont } from './chip-geometry.js'
-import { COLORS, FRAME_W, GRID_LINE } from './constants.js'
+import { COLORS, FRAME_W, GRID_LINE, ROW_HEADER_W } from './constants.js'
 import type { EditorFormat, EditorOverlay } from './input/editor.js'
 import { inkFor, textAlignOf } from './painters/cell-text-style.js'
 import { cellMidY, centredBaseline, firstLineMid } from './painters/text-anchor.js'
+
+const CARET_ROOM = 2
 
 const FALLBACK = { ascent: 0.96875, descent: 0.2421875, cap: 0.727, emAscent: 0.8, emDescent: 0.2 }
 
@@ -128,6 +130,33 @@ export function createOverlay(parent: HTMLElement): Overlay {
     el.style.lineHeight = lineH + 'px'
     el.style.paddingTop = Math.max(0, padTop) + 'px'
     baseH = h * zoom + borderW
+    _fitWidth()
+  }
+
+  function _fitWidth(): void {
+    if (!box) return
+    const { x, w, fmt, zoom } = box
+    const left = x * zoom + GRID_LINE * zoom - borderW / 2
+    const width = w * zoom + borderW
+    let growLeft = 0
+    let growRight = 0
+    const ctx = _measure()
+    if (ctx && getTextWrap(fmt) !== 'wrap' && !el.value.includes('\n')) {
+      ctx.font = chipFont(fmt)
+      const inset = (fmt.insetLeft || 0) + (fmt.insetRight || 0)
+      const extra = (ctx.measureText(el.value).width + 8 + inset + CARET_ROOM - w) * zoom
+      if (extra > 0) {
+        const align = textAlignOf(fmt.align)
+        growRight = align === 'left' ? extra : align === 'center' ? extra / 2 : 0
+        growLeft = extra - growRight
+        const roomRight = (parent.clientWidth || Infinity) - left - width
+        const roomLeft = left - ROW_HEADER_W * zoom
+        growRight = Math.max(0, Math.min(growRight, roomRight))
+        growLeft = Math.max(0, Math.min(growLeft, roomLeft))
+      }
+    }
+    el.style.left = left - growLeft + 'px'
+    el.style.width = width + growLeft + growRight + 'px'
   }
 
   function _layoutBaseline(lineH: number): number | null {
@@ -234,6 +263,7 @@ export function createOverlay(parent: HTMLElement): Overlay {
   }
 
   function autosize(): void {
+    _fitWidth()
     el.style.height = baseH + 'px'
     if (el.scrollHeight > el.clientHeight) el.style.height = el.scrollHeight + 2 * usedBorder + 'px'
   }

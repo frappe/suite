@@ -217,8 +217,8 @@ export function createEditor(o: EditorOptions): Editor {
     open = false
     const value = o.overlay.getValue()
     o.overlay.hide()
-    o.render()
     o.onCommit(value)
+    o.render()
   })
 
   return {

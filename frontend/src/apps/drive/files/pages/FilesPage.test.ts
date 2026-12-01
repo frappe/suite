@@ -313,7 +313,7 @@ vi.mock('frappe-ui', async () => ({
   MultiSelect: quiet('type filter'),
   PageHeader: quiet(),
   PageHeaderBackButton: quiet(),
-  PageHeaderMobile: quiet(),
+  PageHeaderTitle: quiet(),
   TabButtons: quiet(),
   useKeyboardShortcut: (configs: ShortcutConfig[]) => shortcuts.push(...configs),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/TextInput')),

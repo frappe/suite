@@ -12,7 +12,7 @@ from suite.sheets.drive import DOCTYPE, NODE_FIELD, docname_for_node
 MAX_TITLE_LEN = 280
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 def get_sheet(name: str, compressed: int = 0) -> dict:
     sheets_drive.require_sheet(name)
     doc = frappe.get_doc("Sheet", name)
@@ -27,7 +27,7 @@ def get_sheet(name: str, compressed: int = 0) -> dict:
     }
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 def get_conversion(name: str) -> dict:
     """Answer whether the sheet is converted, waits for its conversion, or was refused; the reason for System Managers.
 

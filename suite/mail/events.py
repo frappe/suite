@@ -5,6 +5,7 @@ from frappe import _
 from frappe.core.doctype.user.user import _get_user_for_update_password
 from frappe.core.doctype.user.user import update_password as update_frappe_password
 from frappe.model.document import Document
+from frappe.rate_limiter import rate_limit
 from frappe.utils.data import sha256_hash
 
 from suite.mail.directory import delete_account as delete_mail_account
@@ -39,6 +40,7 @@ def delete_user_settings(doc: Document, method: str | None = None) -> None:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=10, seconds=600, user_based=True)
 def update_password(
     new_password: str, logout_all_sessions: int = 0, key: str | None = None, old_password: str | None = None
 ) -> Any:

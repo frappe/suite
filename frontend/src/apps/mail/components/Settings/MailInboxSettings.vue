@@ -4,7 +4,7 @@
     <div v-show="settled" class="flex flex-col gap-10">
       <InboxCategorySettings />
       <SettingsSection :title="__('Senders')">
-        <div class="divide-y divide-outline-gray-1">
+        <div>
           <ScreenedEmailAddressSettings />
           <SettingsRow
             v-if="preferences"

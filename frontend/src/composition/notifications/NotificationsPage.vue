@@ -1,28 +1,19 @@
 <template>
   <div class="flex h-full min-h-0 flex-col">
-    <PageHeader v-if="!isMobile">
+    <PageHeader>
       <div class="flex w-full items-center justify-between gap-3">
-        <PageHeaderTitle :title="__('Notifications')" />
+        <h1 class="min-w-0 truncate">
+          <PageHeaderTitle :title="__('Notifications')" />
+        </h1>
         <Button
           :disabled="unread === 0"
           :label="__('Mark all read')"
           :loading="markingAll"
-          variant="subtle"
+          :variant="isMobile ? 'ghost' : 'subtle'"
           @click="markAllRead"
         />
       </div>
     </PageHeader>
-    <PageHeaderMobile v-else :title="__('Notifications')">
-      <template #suffix>
-        <Button
-          :disabled="unread === 0"
-          :label="__('Mark all read')"
-          :loading="markingAll"
-          variant="ghost"
-          @click="markAllRead"
-        />
-      </template>
-    </PageHeaderMobile>
 
     <div class="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col md:px-5 md:py-4">
       <NotificationsList enabled />
@@ -31,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-import { Button, PageHeader, PageHeaderMobile, PageHeaderTitle } from 'frappe-ui'
+import { Button, PageHeader, PageHeaderTitle } from 'frappe-ui'
 
 import NotificationsList from '@/composition/notifications/NotificationsList.vue'
 import { useUnreadNotifications } from '@/composition/notifications/unread'

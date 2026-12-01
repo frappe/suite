@@ -3,7 +3,7 @@
   <AppSettingsBody>
     <div v-show="settled && autoReply.status !== 'pending'" class="flex flex-col gap-10">
       <SettingsSection :title="__('Identity')">
-        <div class="divide-y divide-outline-gray-1">
+        <div>
           <SettingsDialogRow
             :title="__('Send-as addresses')"
             section="mail.sending.send-as"
@@ -27,7 +27,7 @@
       </SettingsSection>
 
       <SettingsSection :title="__('Sending')">
-        <div class="divide-y divide-outline-gray-1">
+        <div>
           <ComposeSettings />
           <template v-if="preferences">
             <SettingsRow

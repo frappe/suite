@@ -62,6 +62,8 @@ vi.hoisted(() => {
     inbox_tabs: [],
     split_inbox: 0,
     all_mail_tab: 1,
+    notify_categories: [],
+    notify_unknown_senders: 0,
     email_classification: false,
     is_suite_cloud_configured: false,
     accounts: [account],

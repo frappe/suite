@@ -183,7 +183,7 @@ REQUEST_TEXT_LIMIT = 8192
 REFUSED = "Presentation is not public"
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 def composite_manifest(name: str) -> dict:
     """Answer the composite's reference list, with no reference content.
 
@@ -202,7 +202,7 @@ def composite_manifest(name: str) -> dict:
     }
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 def composite_group(name: str, references: object = None) -> dict:
     """Answer one bounded group of this composite's references.
 

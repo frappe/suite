@@ -8,9 +8,10 @@
     >
       <FilesPanel :drag="dragOn" />
     </AreaSidebar>
-    <PageHeader class="hidden md:flex">
+    <PageHeader>
       <div class="flex w-full items-center justify-between gap-3">
         <Breadcrumbs
+          v-if="!narrow"
           :items="breadcrumbs"
           :data-drop-crumbs="dragOn ? '' : undefined"
           :class="
@@ -26,42 +27,32 @@
             />
           </template>
         </Breadcrumbs>
+        <div v-else class="flex min-w-0 items-center gap-2">
+          <PageHeaderBackButton v-if="folderParent" :route="folderParent" class="shrink-0" />
+          <h1 class="min-w-0 truncate">
+            <Button
+              v-if="signedIn"
+              variant="ghost"
+              icon-right="lucide-chevron-down"
+              class="min-w-0 max-w-full !ps-0"
+              @click="requestPanel"
+            >
+              <PageHeaderTitle :title="destinationLabel" />
+            </Button>
+            <PageHeaderTitle v-else :title="destinationLabel" />
+          </h1>
+        </div>
         <Dropdown v-if="canCreate || newPending" :options="newOptions" align="end">
           <Button
             variant="subtle"
             label="New"
             icon-right="lucide-chevron-down"
+            class="shrink-0"
             :class="!canCreate && 'invisible'"
           />
         </Dropdown>
       </div>
     </PageHeader>
-    <PageHeaderMobile class="md:hidden">
-      <template #prefix>
-        <PageHeaderBackButton v-if="folderParent" :route="folderParent" />
-      </template>
-      <Button
-        v-if="signedIn"
-        variant="ghost"
-        :label="destinationLabel"
-        icon-right="lucide-chevron-down"
-        class="min-w-0 max-w-full text-lg font-medium"
-        @click="requestPanel"
-      />
-      <span v-else class="block truncate text-lg font-medium text-ink-gray-9">{{
-        destinationLabel
-      }}</span>
-      <template #suffix>
-        <Dropdown v-if="canCreate || newPending" :options="newOptions" align="end">
-          <Button
-            variant="subtle"
-            label="New"
-            icon-right="lucide-chevron-down"
-            :class="!canCreate && 'invisible'"
-          />
-        </Dropdown>
-      </template>
-    </PageHeaderMobile>
 
     <UnlockScreen v-if="locked" :node="parentId" @unlocked="reload" />
     <ContextMenu v-else v-model:open="contextOpen" :options="contextOptions">
@@ -274,7 +265,7 @@ import {
   MultiSelect,
   PageHeader,
   PageHeaderBackButton,
-  PageHeaderMobile,
+  PageHeaderTitle,
   TabButtons,
   TextInput,
   type AlertAction,

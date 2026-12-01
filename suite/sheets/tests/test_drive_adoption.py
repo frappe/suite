@@ -632,6 +632,125 @@ class TestSheetsWorkbook(unittest.TestCase):
                 sheets._workbook_from_xlsx(evil)
         self.assertIn("merged ranges", str(refusal.exception))
 
+    def test_custom_row_heights_arrive_in_the_editor_s_pixels(self):
+        def build(book):
+            sheet = book.active
+            sheet.title = "Data"
+            sheet["A1"] = "x"
+            sheet.row_dimensions[2].height = 30
+            sheet.row_dimensions[3].height = 60
+
+        view = self._import(workbook_bytes(build))["view"]["Data"]
+        self.assertEqual(view["rowH"], {"1": 40, "2": 80})
+        self.assertEqual(view["manualRows"], [1, 2])
+
+    def test_custom_column_widths_arrive_in_the_editor_s_pixels(self):
+        def build(book):
+            sheet = book.active
+            sheet.title = "Data"
+            sheet["A1"] = "x"
+            sheet.column_dimensions["B"].width = 20
+            sheet.column_dimensions["D"].width = 5
+
+        view = self._import(workbook_bytes(build))["view"]["Data"]
+        self.assertEqual(view["colW"], {"1": 145, "3": 40})
+
+    def test_a_workbook_with_no_sizes_writes_no_view_for_the_sheet(self):
+        self.assertEqual(self._import(simple_workbook())["view"], {})
+
+    def test_sizes_follow_the_editor_s_rules(self):
+        """The rules `_ingestWorksheet` applies to what ExcelJS reads.
+
+        A height counts whenever `ht` is set and is manual only with
+        `customHeight`. A width counts whenever `width` is set and is not
+        Excel's default of 9 characters. A size that rounds to the grid's default
+        is left out, a hidden size under the grid's minimum is dropped, and any
+        other is raised to that minimum.
+        """
+        evil = respliced_workbook(
+            **{
+                "xl/worksheets/sheet1.xml": worksheet_xml(
+                    "<cols>"
+                    '<col min="1" max="3" width="20" customWidth="1"/>'
+                    '<col min="5" max="5" width="9" customWidth="1"/>'
+                    '<col min="6" max="6" style="0"/>'
+                    '<col min="7" max="7" width="1" hidden="1"/>'
+                    '<col min="8" max="8" width="2"/>'
+                    '<col min="9" max="9" width="16.43"/>'
+                    "</cols>"
+                    "<sheetData>"
+                    '<row r="1" ht="21"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'
+                    '<row r="2" ht="30"/>'
+                    '<row r="3" ht="5" hidden="1" customHeight="1"/>'
+                    '<row r="4" ht="6" customHeight="true"/>'
+                    '<row r="5" ht="0" customHeight="1"/>'
+                    "</sheetData>"
+                )
+            }
+        )
+        view = self._import(evil)["view"]["Sheet"]
+        self.assertEqual(view["colW"], {"0": 145, "1": 145, "2": 145, "7": 30})
+        self.assertEqual(view["rowH"], {"1": 40, "3": 16})
+        self.assertEqual(view["manualRows"], [3])
+
+    def test_overlapping_columns_take_the_first_range_like_exceljs(self):
+        evil = respliced_workbook(
+            **{
+                "xl/worksheets/sheet1.xml": worksheet_xml(
+                    '<cols><col min="3" max="4" width="30"/><col min="1" max="3" width="20"/></cols>'
+                    '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+                )
+            }
+        )
+        view = self._import(evil)["view"]["Sheet"]
+        self.assertEqual(view["colW"], {"0": 145, "1": 145, "2": 145, "3": 215})
+
+    def test_a_column_range_cannot_reach_past_the_last_column(self):
+        evil = respliced_workbook(
+            **{
+                "xl/worksheets/sheet1.xml": worksheet_xml(
+                    '<cols><col min="1" max="999999999" width="20"/></cols>'
+                    '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+                )
+            }
+        )
+        view = self._import(evil)["view"]["Sheet"]
+        self.assertEqual(len(view["colW"]), 16384)
+
+    def test_sizes_past_the_bounds_are_dropped_and_the_file_still_imports(self):
+        evil = respliced_workbook(
+            **{
+                "xl/worksheets/sheet1.xml": worksheet_xml(
+                    '<cols><col min="1" max="1" width="20"/><col min="2" max="2" width="20"/>'
+                    '<col min="3" max="3" width="20"/></cols>'
+                    '<sheetData><row r="1" ht="30"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'
+                    '<row r="1" ht="45"/><row r="2" ht="30"/><row r="3" ht="30"/></sheetData>'
+                )
+            }
+        )
+        with (
+            mock.patch.object(sheets, "MAX_IMPORT_SIZED_ROWS", 2),
+            mock.patch.object(sheets, "MAX_IMPORT_COLUMNS", 2),
+        ):
+            workbook = self._import(evil)
+        view = workbook["view"]["Sheet"]
+        self.assertEqual(view["rowH"], {"0": 60, "1": 40})
+        self.assertEqual(view["colW"], {"0": 145, "1": 145})
+        self.assertEqual(workbook["sheet"]["sheets"]["Sheet"]["rows"]["0"], ["x"])
+
+    def test_sizes_stay_with_their_own_worksheet_whatever_the_part_order(self):
+        def build(book):
+            book.active.title = "Gamma"
+            book.active["A1"] = "g"
+            book.create_sheet("Alpha")["A1"] = "a"
+            beta = book.create_sheet("Beta")
+            beta["A1"] = "b"
+            beta.row_dimensions[1].height = 45
+
+        views = self._import(_reordered_tabs(workbook_bytes(build), ["Beta", "Gamma", "Alpha"]))["view"]
+        self.assertEqual(list(views), ["Beta"])
+        self.assertEqual(views["Beta"]["rowH"], {"0": 60})
+
     def test_column_labels_match_the_client_and_the_cell_codec(self):
         from suite.sheets.doctype.sheet.cell_codec import _col_label
 
