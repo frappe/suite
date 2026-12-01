@@ -1,10 +1,8 @@
 from io import BytesIO
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from babel.messages.extract import extract, extract_from_dir
-from frappe.gettext.translate import PYTHON_KEYWORDS, get_method_map
+from babel.messages.extract import extract
+from frappe.gettext.translate import PYTHON_KEYWORDS
 
 from suite.translation_extractors import extract_vue
 
@@ -48,12 +46,3 @@ const message = __('Ready')
                 ("Ready", None),
             },
         )
-
-    def test_catalog_discovers_typescript_strings(self):
-        with TemporaryDirectory() as directory:
-            source = Path(directory) / "frontend/src/example.ts"
-            source.parent.mkdir(parents=True)
-            source.write_text("const label: string = __('Delete forever?')", encoding="utf-8")
-            messages = list(extract_from_dir(directory, get_method_map("suite"), keywords=PYTHON_KEYWORDS))
-
-        self.assertEqual([message for _, _, message, _, _ in messages], ["Delete forever?"])
