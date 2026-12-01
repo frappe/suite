@@ -267,7 +267,8 @@ jobs:
           CI: "Yes"
           COVERAGE_RCFILE: ${{ github.workspace }}/.coveragerc
         run: |
-          pilot frappe --site test_site run-parallel-tests --app suite --total-builds 1 --with-coverage 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
+          bash "$GITHUB_WORKSPACE/.github/scripts/run-sqlite-backend-shards.sh" test_site "$(nproc)" "$RUNNER_TEMP/suite-sqlite-shards" 2>&1 | tee "$RUNNER_TEMP/suite-sqlite-tests.log"
+          exit "${PIPESTATUS[0]}"
 
       - name: Run MariaDB backend tests
         if: ${{ env.DB_ENGINE == 'mariadb' && steps.changes.outputs.backend == '1' }}
