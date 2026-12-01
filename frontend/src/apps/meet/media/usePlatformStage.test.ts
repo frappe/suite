@@ -56,3 +56,70 @@ it('requests full quality for a pinned camera within the automatic camera budget
     app.unmount()
   }
 })
+
+it('offers playback recovery for every blocked microphone without a camera', async () => {
+  // SAFETY: The stage uses track identity and hands the track to the mocked attachment function.
+  const track = () => new EventTarget() as MediaStreamTrack
+  const snapshot = shallowRef<MediaSnapshot>({
+    state: 'joined',
+    participants: [
+      { connection: 'first', subject: 'first' },
+      { connection: 'second', subject: 'second' },
+    ],
+    publications: [
+      { id: 'first-mic', source: 'mic', kind: 'audio', connection: 'first' },
+      { id: 'second-mic', source: 'mic', kind: 'audio', connection: 'second' },
+    ],
+    remoteTracks: [
+      { id: 'first-mic', track: track() },
+      { id: 'second-mic', track: track() },
+    ],
+    localTracks: {},
+    visibleCameraLimit: 16,
+  })
+  const first = document.createElement('audio')
+  const second = document.createElement('audio')
+  const firstPlay = vi.spyOn(first, 'play').mockResolvedValue()
+  const secondPlay = vi.spyOn(second, 'play').mockResolvedValue()
+  const reportPlayback = new Map<HTMLMediaElement, (blocked: boolean) => void>()
+  let stage: ReturnType<typeof usePlatformStage>
+  const app = createApp({
+    setup() {
+      stage = usePlatformStage(
+        snapshot,
+        ref({ user_id: 'local' }),
+        (element, _track, _onError, onBlocked) => {
+          if (onBlocked) reportPlayback.set(element, onBlocked)
+          return () => {}
+        },
+        shallowRef(),
+      )
+      stage.setRemoteAudio('first', first)
+      stage.setRemoteAudio('second', second)
+      return () => null
+    },
+  })
+  try {
+    app.mount(document.createElement('div'))
+    await nextTick()
+    const current = stage!
+    expect(current.remoteAudioIds.value).toEqual(['first', 'second'])
+    reportPlayback.get(first)?.(true)
+    reportPlayback.get(second)?.(true)
+    expect(current.remoteAudioBlocked.value).toBe(true)
+
+    current.resumeRemoteAudio()
+    await Promise.resolve()
+    expect(firstPlay).toHaveBeenCalledOnce()
+    expect(secondPlay).toHaveBeenCalledOnce()
+    expect(current.remoteAudioBlocked.value).toBe(false)
+
+    reportPlayback.get(first)?.(true)
+    current.setRemoteAudio('first', null)
+    await nextTick()
+    reportPlayback.get(first)?.(true)
+    expect(current.remoteAudioBlocked.value).toBe(false)
+  } finally {
+    app.unmount()
+  }
+})

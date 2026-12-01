@@ -11,6 +11,9 @@
     </p>
 
     <template v-if="state === 'joined' || state === 'waiting'">
+      <div v-if="remoteAudioBlocked" class="shrink-0 px-4 pb-2" role="status">
+        <Button :label="__('Enable audio')" @click="resumeRemoteAudio" />
+      </div>
       <MeetingStageFrame
         :panel-width="panelOpen && !isMobile ? '24rem' : '0px'"
         :panel-open="panelOpen"
@@ -174,6 +177,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 import { api, useQuery } from '@/api'
 import { confirm } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
+import { translate as __ } from '@/platform/translation'
 
 import ChatPanel from '../components/ChatPanel.vue'
 import JoinRequestNotifications from '../components/JoinRequestNotifications.vue'
@@ -241,17 +245,25 @@ const previewCamera = shallowRef<MediaStreamTrack>()
 const waitingTracks = computed(() =>
   state.value === 'waiting' ? { camera: previewCamera.value, mic: previewMic.value } : {},
 )
-const { participants, peers, localTracks, remoteAudioIds, setRemoteAudio, startSpeakerDetection } =
-  usePlatformStage(
-    snapshot,
-    local,
-    (...args) => sdk.value!.attachTrack(...args),
-    client,
-    () => {
-      toast.error('Could not update video quality.')
-    },
-    waitingTracks,
-  )
+const {
+  participants,
+  peers,
+  localTracks,
+  remoteAudioIds,
+  remoteAudioBlocked,
+  resumeRemoteAudio,
+  setRemoteAudio,
+  startSpeakerDetection,
+} = usePlatformStage(
+  snapshot,
+  local,
+  (...args) => sdk.value!.attachTrack(...args),
+  client,
+  () => {
+    toast.error('Could not update video quality.')
+  },
+  waitingTracks,
+)
 const hostId = computed(() => peers.value.find((peer) => peer.role === 'host')?.connection ?? '')
 const cohostIds = computed(() =>
   peers.value.filter((peer) => peer.role === 'cohost').map((peer) => peer.connection),

@@ -67,6 +67,7 @@ export interface PlatformSdk {
     element: HTMLMediaElement,
     track: MediaStreamTrack,
     onError: (error: unknown) => void,
+    onBlocked?: (blocked: boolean) => void,
   ): () => void
 }
 

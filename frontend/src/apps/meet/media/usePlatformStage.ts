@@ -97,6 +97,7 @@ export function usePlatformStage(
 
   const videoElements = shallowReactive(new Map<string, HTMLMediaElement>())
   const audioElements = shallowReactive(new Map<string, HTMLMediaElement>())
+  const blockedAudio = shallowReactive(new Set<HTMLMediaElement>())
   const attachments = new Map<HTMLMediaElement, { track: MediaStreamTrack; detach: () => void }>()
   function setElement(map: Map<string, HTMLMediaElement>, id: string, element: unknown) {
     if (element instanceof HTMLMediaElement) {
@@ -171,13 +172,45 @@ export function usePlatformStage(
         attachments.delete(element)
       }
       for (const [element, track] of wanted) {
-        if (!attachments.has(element)) {
-          attachments.set(element, { track, detach: createAttachment(element, track, () => {}) })
-        }
+        if (attachments.has(element)) continue
+        let active = true
+        const detach = createAttachment(
+          element,
+          track,
+          () => {},
+          element instanceof HTMLAudioElement
+            ? (blocked) => {
+                if (!active) return
+                if (blocked) blockedAudio.add(element)
+                else blockedAudio.delete(element)
+              }
+            : undefined,
+        )
+        attachments.set(element, {
+          track,
+          detach() {
+            active = false
+            blockedAudio.delete(element)
+            detach()
+          },
+        })
       }
     },
     { flush: 'post' },
   )
+
+  function resumeRemoteAudio() {
+    for (const element of audioElements.values()) {
+      const attachment = attachments.get(element)
+      if (!attachment || !element.paused) continue
+      void element.play().then(
+        () => {
+          if (attachments.get(element) === attachment) blockedAudio.delete(element)
+        },
+        () => {},
+      )
+    }
+  }
 
   function panelDemand() {
     const pins = new Set(
@@ -288,6 +321,8 @@ export function usePlatformStage(
         .filter((peer) => !peer.local && audioTracks.value.has(peer.connection))
         .map((peer) => peer.connection),
     ),
+    remoteAudioBlocked: computed(() => Boolean(blockedAudio.size)),
+    resumeRemoteAudio,
     setRemoteAudio: (id: string, element: unknown) => setElement(audioElements, id, element),
     startSpeakerDetection,
   }
