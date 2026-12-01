@@ -34,7 +34,7 @@
               v-if="!canOpenFolder(mode, items, node.name)"
               class="shrink-0 text-sm text-ink-gray-4"
             >
-              Being moved
+              {{ __('Being moved') }}
             </span>
             <span
               v-else
@@ -52,7 +52,7 @@
         >
           {{ target.reason }}
         </p>
-        <Button label="Cancel" @click="open = false" />
+        <Button :label="__('Cancel')" @click="open = false" />
         <Button
           variant="solid"
           theme="gray"

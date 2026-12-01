@@ -1,9 +1,9 @@
 <template>
-  <Dialog v-model:open="cfDialog.open" title="Conditional formatting" size="sm">
+  <Dialog v-model:open="cfDialog.open" :title="__('Conditional formatting')" size="sm">
     <template #default>
       <div class="sn-form-stack">
         <div v-if="cfRulesForSheet.length" class="sn-cf-rule-list">
-          <div class="sn-cf-rule-list-title">Rules on this sheet</div>
+          <div class="sn-cf-rule-list-title">{{ __('Rules on this sheet') }}</div>
           <div
             v-for="r in cfRulesForSheet"
             :key="r.id"
@@ -14,12 +14,12 @@
               {{ cfRuleLabel(r) }}
             </button>
             <Button
-              aria-label="Delete rule"
+              :aria-label="__('Delete rule')"
               variant="ghost"
               size="sm"
               icon="lucide-x"
               theme="red"
-              tooltip="Delete rule"
+              :tooltip="__('Delete rule')"
               @click="deleteCfRuleById(r.id)"
             />
           </div>
@@ -28,7 +28,7 @@
         <FormControl
           v-model="cfDialog.kind"
           type="select"
-          label="Rule type"
+          :label="__('Rule type')"
           :options="CF_KIND_OPTIONS"
         />
 
@@ -36,27 +36,27 @@
           <FormControl
             v-model="cfDialog.condType"
             type="select"
-            label="Condition"
+            :label="__('Condition')"
             :options="CF_COND_OPTIONS"
           />
           <FormControl
             v-if="!['empty', 'notempty'].includes(cfDialog.condType)"
             v-model="cfDialog.condValue"
-            label="Value"
-            placeholder="e.g. 0"
+            :label="__('Value')"
+            :placeholder="__('e.g. 0')"
           />
           <FormControl
             v-if="cfDialog.condType === 'between'"
             v-model="cfDialog.condValue2"
-            label="And"
-            placeholder="e.g. 100"
+            :label="__('And')"
+            :placeholder="__('e.g. 100')"
           />
           <div class="sn-cf-fmt">
             <ColorPicker
               v-model="cfDialog.fmtColor"
               allow-default
               default-label="Automatic"
-              title="Text colour"
+              :title="__('Text colour')"
               fallback="#171717"
             >
               <template #trigger="{ toggle, open }">
@@ -64,7 +64,7 @@
                   type="button"
                   class="sn-swatch-btn"
                   :class="{ 'is-open': open }"
-                  title="Text colour"
+                  :title="__('Text colour')"
                   @click="toggle()"
                 >
                   <FeatherIcon name="type" class="sn-swatch-glyph" />
@@ -79,7 +79,7 @@
               v-model="cfDialog.fmtBg"
               allow-default
               default-label="No fill"
-              title="Fill colour"
+              :title="__('Fill colour')"
               fallback="#ffffff"
             >
               <template #trigger="{ toggle, open }">
@@ -87,7 +87,7 @@
                   type="button"
                   class="sn-swatch-btn"
                   :class="{ 'is-open': open }"
-                  title="Fill colour"
+                  :title="__('Fill colour')"
                   @click="toggle()"
                 >
                   <FeatherIcon name="droplet" class="sn-swatch-glyph" />
@@ -98,7 +98,7 @@
                 </button>
               </template>
             </ColorPicker>
-            <span class="sn-cf-fmt-label">Apply to range: {{ cfRangeLabel }}</span>
+            <span class="sn-cf-fmt-label">{{ __('Apply to range:') }} {{ cfRangeLabel }}</span>
           </div>
         </template>
 
@@ -106,31 +106,31 @@
           <FormControl
             v-model="cfDialog.scaleVariant"
             type="select"
-            label="Variant"
+            :label="__('Variant')"
             :options="CF_SCALE_VARIANT_OPTIONS"
           />
           <div class="sn-cf-scale">
             <div class="sn-cf-stop">
-              <span>Min</span>
+              <span>{{ __('Min') }}</span>
               <ColorPicker
                 v-model="cfDialog.scaleMin"
-                title="Min colour"
+                :title="__('Min colour')"
                 :fallback="cfDialog.scaleMin"
               />
             </div>
             <div v-if="cfDialog.scaleVariant === '3color'" class="sn-cf-stop">
-              <span>Mid</span>
+              <span>{{ __('Mid') }}</span>
               <ColorPicker
                 v-model="cfDialog.scaleMid"
-                title="Mid colour"
+                :title="__('Mid colour')"
                 :fallback="cfDialog.scaleMid"
               />
             </div>
             <div class="sn-cf-stop">
-              <span>Max</span>
+              <span>{{ __('Max') }}</span>
               <ColorPicker
                 v-model="cfDialog.scaleMax"
-                title="Max colour"
+                :title="__('Max colour')"
                 :fallback="cfDialog.scaleMax"
               />
             </div>
@@ -144,15 +144,15 @@
                   : `linear-gradient(90deg, ${cfDialog.scaleMin}, ${cfDialog.scaleMax})`,
             }"
           />
-          <span class="sn-cf-fmt-label">Apply to range: {{ cfRangeLabel }}</span>
+          <span class="sn-cf-fmt-label">{{ __('Apply to range:') }} {{ cfRangeLabel }}</span>
         </template>
 
         <template v-else-if="cfDialog.kind === 'data-bar'">
           <div class="sn-cf-stop">
-            <span>Bar colour</span>
+            <span>{{ __('Bar colour') }}</span>
             <ColorPicker
               v-model="cfDialog.barColor"
-              title="Bar colour"
+              :title="__('Bar colour')"
               :fallback="cfDialog.barColor"
             />
           </div>
@@ -164,26 +164,30 @@
               />
             </div>
           </div>
-          <span class="sn-cf-fmt-label">Apply to range: {{ cfRangeLabel }}</span>
+          <span class="sn-cf-fmt-label">{{ __('Apply to range:') }} {{ cfRangeLabel }}</span>
         </template>
 
         <template v-else-if="cfDialog.kind === 'icon-set'">
           <FormControl
             v-model="cfDialog.iconSet"
             type="select"
-            label="Icon set"
+            :label="__('Icon set')"
             :options="CF_ICON_SET_OPTIONS"
           />
-          <span class="sn-cf-fmt-label">Apply to range: {{ cfRangeLabel }}</span>
-          <p class="sn-cf-hint">Values are split into three equal buckets across the range.</p>
+          <span class="sn-cf-fmt-label">{{ __('Apply to range:') }} {{ cfRangeLabel }}</span>
+          <p class="sn-cf-hint">
+            {{ __('Values are split into three equal buckets across the range.') }}
+          </p>
         </template>
       </div>
     </template>
     <template #actions>
       <div class="flex flex-row-reverse gap-2">
-        <Button variant="solid" @click="saveCfRule">Apply</Button>
-        <Button v-if="cfDialog.editId !== null" theme="red" @click="deleteCfRule">Delete</Button>
-        <Button @click="cfDialog.open = false">Cancel</Button>
+        <Button variant="solid" @click="saveCfRule">{{ __('Apply') }}</Button>
+        <Button v-if="cfDialog.editId !== null" theme="red" @click="deleteCfRule">{{
+          __('Delete')
+        }}</Button>
+        <Button @click="cfDialog.open = false">{{ __('Cancel') }}</Button>
       </div>
     </template>
   </Dialog>

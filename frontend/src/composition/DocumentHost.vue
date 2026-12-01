@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
 
     <div v-else-if="error" class="m-auto max-w-md px-6 text-center">
       <span class="lucide-circle-alert mx-auto block size-6 text-ink-gray-5" aria-hidden="true" />
-      <h1 class="mt-3 text-lg-semibold">Could not open this document</h1>
+      <h1 class="mt-3 text-lg-semibold">{{ __('Could not open this document') }}</h1>
       <p class="mt-1 text-p-sm text-ink-gray-6">{{ error }}</p>
       <Button v-if="nodeId" class="mt-4" :label="__('Try again')" @click="handleRetry" />
     </div>
@@ -268,9 +268,16 @@ onBeforeUnmount(() => {
 
     <div v-else class="m-auto max-w-md px-6 text-center">
       <span class="lucide-file-question mx-auto block size-6 text-ink-gray-5" aria-hidden="true" />
-      <h1 class="mt-3 text-lg-semibold">No preview</h1>
-      <p class="mt-1 text-p-sm text-ink-gray-6">This file type cannot be previewed here.</p>
-      <Button class="mt-4" label="Download" icon-left="lucide-download" :href="downloadUrl" />
+      <h1 class="mt-3 text-lg-semibold">{{ __('No preview') }}</h1>
+      <p class="mt-1 text-p-sm text-ink-gray-6">
+        {{ __('This file type cannot be previewed here.') }}
+      </p>
+      <Button
+        class="mt-4"
+        :label="__('Download')"
+        icon-left="lucide-download"
+        :href="downloadUrl"
+      />
     </div>
   </div>
 </template>

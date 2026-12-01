@@ -56,8 +56,8 @@
             <Input
               :key="revertKey"
               type="text"
-              placeholder="Set color"
-              :aria-label="'Hex color input'"
+              :placeholder="__('Set color')"
+              :aria-label="__('Hex color input')"
               :value="getDisplayColor()"
               class="max-w-[94px] border-none text-sm"
               @update:modelValue="
@@ -73,7 +73,7 @@
               <Button
                 @click="handleClipboardCopy"
                 class="flex items-center justify-center rounded-4 text-ink-gray-6 transition-colors hover:bg-surface-gray-3"
-                title="Copy color"
+                :title="__('Copy color')"
               >
                 <LucideClipboard class="size-3.5 text-ink-gray-7" />
               </Button>
@@ -84,7 +84,7 @@
                 v-if="isSupported"
                 @click="openEyeDropper"
                 class="flex items-center justify-center rounded-4 transition-colors hover:bg-surface-gray-3"
-                title="Pick color from screen"
+                :title="__('Pick color from screen')"
               >
                 <EyeDropper class="size-3.5 text-ink-gray-7" />
               </Button>

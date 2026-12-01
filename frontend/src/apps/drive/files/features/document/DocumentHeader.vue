@@ -10,8 +10,8 @@
           variant="ghost"
           icon="lucide-chevron-left"
           :route="shownLocation.to"
-          :tooltip="`Back to ${shownLocation.label}`"
-          :aria-label="`Back to ${shownLocation.label}`"
+          :tooltip="__('Back to {0}', [String(shownLocation.label)])"
+          :aria-label="__('Back to {0}', [String(shownLocation.label)])"
         />
         <slot name="icon" :icon="typeIcon">
           <span class="size-4.5 shrink-0" :class="typeIcon" aria-hidden="true" />
@@ -64,15 +64,15 @@
           class="shrink-0 max-md:hidden"
           variant="ghost"
           icon-left="lucide-download"
-          label="Download my changes"
+          :label="__('Download my changes')"
           @click="emit('downloadChanges')"
         />
         <Button
           class="md:hidden"
           variant="ghost"
           icon="lucide-download"
-          tooltip="Download my changes"
-          aria-label="Download my changes"
+          :tooltip="__('Download my changes')"
+          :aria-label="__('Download my changes')"
           @click="emit('downloadChanges')"
         />
       </template>
@@ -87,15 +87,15 @@
           class="max-md:hidden"
           variant="ghost"
           icon-left="lucide-share-2"
-          label="Share"
+          :label="__('Share')"
           @click="session.share()"
         />
         <Button
           class="md:hidden"
           variant="ghost"
           icon="lucide-share-2"
-          tooltip="Share"
-          aria-label="Share"
+          :tooltip="__('Share')"
+          :aria-label="__('Share')"
           @click="session.share()"
         />
       </template>

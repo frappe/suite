@@ -8,7 +8,7 @@
         <span :class="labelClasses">{{ selectionLabel }}</span>
         <button
           type="button"
-          :title="isSelectionLocked ? 'Unlock' : 'Lock'"
+          :title="isSelectionLocked ? __('Unlock') : __('Lock')"
           :class="lockClasses"
           @click="toggleLock()"
         >

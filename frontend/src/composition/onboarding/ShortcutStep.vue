@@ -2,6 +2,8 @@
 import { useKeyboardShortcut } from 'frappe-ui'
 import { ref } from 'vue'
 
+import { translate as __ } from '@/platform/translation'
+
 import { MOD_KEY } from './onboarding'
 import PracticePalette from './PracticePalette.vue'
 
@@ -10,9 +12,11 @@ const learned = defineModel<boolean>('learned', { required: true })
 const open = ref(false)
 const picked = ref('')
 
+const SEARCH_KEY = 'K'
+
 useKeyboardShortcut([
   {
-    combo: 'Mod+K',
+    combo: `Mod+${SEARCH_KEY}`,
     description: __('Search Suite'),
     allowInInput: true,
     handler: () => {
@@ -33,11 +37,11 @@ function onPick(label: string) {
     <button
       type="button"
       class="flex items-center gap-2 rounded-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-      :aria-label="__('Press {0} K', [MOD_KEY])"
+      :aria-label="__('Press {0} {1}', [MOD_KEY, SEARCH_KEY])"
       @click="open = true"
     >
       <kbd class="keycap" :class="{ pressed: open }">{{ MOD_KEY }}</kbd>
-      <kbd class="keycap" :class="{ pressed: open }">{{ 'K' }}</kbd>
+      <kbd class="keycap" :class="{ pressed: open }">{{ SEARCH_KEY }}</kbd>
     </button>
     <p v-if="learned" class="flex items-center gap-1.5 text-center text-base text-ink-gray-8">
       <span class="lucide-circle-check size-4 shrink-0 text-ink-green-5" aria-hidden="true" />

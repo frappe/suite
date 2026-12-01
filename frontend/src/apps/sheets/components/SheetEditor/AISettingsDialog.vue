@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model:open="show" title="AI Assist" size="md">
+  <Dialog v-model:open="show" :title="__('AI Assist')" size="md">
     <template #default>
       <Badge
         v-if="errorMessage"
@@ -15,41 +15,51 @@
 
       <template v-else>
         <p class="ai-help">
-          Lets people describe what they want in plain words and have it applied to the grid. The
-          API key is stored encrypted on the server and is never sent back to the browser.
+          {{
+            __(
+              'Lets people describe what they want in plain words and have it applied to the grid. The API key is stored encrypted on the server and is never sent back to the browser.',
+            )
+          }}
         </p>
 
         <div class="ai-row">
           <div class="ai-row-text">
-            <span class="ai-row-title">Enable AI Assist</span>
-            <span class="ai-row-sub">Show the “Ask” entry point for everyone on this site.</span>
+            <span class="ai-row-title">{{ __('Enable AI Assist') }}</span>
+            <span class="ai-row-sub">{{
+              __('Show the “Ask” entry point for everyone on this site.')
+            }}</span>
           </div>
           <Switch v-model="enabled" />
         </div>
 
         <div class="ai-divider" />
 
-        <p class="ai-label">Anthropic API key</p>
+        <p class="ai-label">{{ __('Anthropic API key') }}</p>
         <FormControl
           type="password"
           :model-value="apiKey"
-          :placeholder="keyIsSet ? '•••••••••• key on file — leave blank to keep' : 'sk-ant-...'"
+          :placeholder="
+            keyIsSet ? __('•••••••••• key on file — leave blank to keep') : API_KEY_PREFIX
+          "
           autocomplete="off"
           @update:model-value="apiKey = $event"
         />
-        <p v-if="keyIsSet" class="ai-key-state">A key is currently configured.</p>
+        <p v-if="keyIsSet" class="ai-key-state">{{ __('A key is currently configured.') }}</p>
 
-        <p class="ai-label ai-label--gap">Model</p>
+        <p class="ai-label ai-label--gap">{{ __('Model') }}</p>
         <FormControl
           type="text"
           :model-value="model"
-          placeholder="claude-opus-4-8"
+          :placeholder="DEFAULT_MODEL"
           @update:model-value="model = $event"
         />
         <p class="ai-key-state">
-          Tip: set this to <code>mock</code> for a keyless local demo — sums, averages, counts,
-          min/max/median, running totals, % of total, and text transforms (uppercase, trim,
-          first/last name, email domain) over a selection. No API key, no spend.
+          {{ __('Tip: set this to') }} <code>{{ DEMO_MODEL }}</code>
+          {{
+            __(
+              'for a keyless local demo — sums, averages, counts, min/max/median, running totals, % of total, and text transforms (uppercase, trim, first/last name, email domain) over a selection. No API key, no spend.',
+            )
+          }}
         </p>
       </template>
     </template>
@@ -59,12 +69,12 @@
         <Button
           variant="solid"
           size="sm"
-          label="Save"
+          :label="__('Save')"
           :loading="saving"
           :disabled="loading || saving"
           @click="save"
         />
-        <Button variant="outline" size="sm" label="Cancel" @click="show = false" />
+        <Button variant="outline" size="sm" :label="__('Cancel')" @click="show = false" />
       </div>
     </template>
   </Dialog>
@@ -75,6 +85,10 @@ import { Badge, Button, Dialog, FormControl, Spinner, Switch } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
 import { api, client } from '@/api'
+
+const DEFAULT_MODEL = 'claude-opus-4-8'
+const DEMO_MODEL = 'mock'
+const API_KEY_PREFIX = 'sk-ant-...'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -89,7 +103,7 @@ const show = computed({
 const loading = ref(false)
 const saving = ref(false)
 const enabled = ref(false)
-const model = ref('claude-opus-4-8')
+const model = ref(DEFAULT_MODEL)
 const apiKey = ref('')
 const keyIsSet = ref(false)
 
@@ -110,7 +124,7 @@ watch(show, async (open) => {
   try {
     const s = await client.query(api.sheets.assistant.settings)
     enabled.value = !!s.enabled
-    model.value = s.model || 'claude-opus-4-8'
+    model.value = s.model || DEFAULT_MODEL
     keyIsSet.value = !!s.keyIsSet
   } catch (err) {
     _flashError(err)

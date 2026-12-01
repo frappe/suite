@@ -44,7 +44,7 @@
               v-if="selectionMode || checkboxOnHover"
               role="checkbox"
               :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
-              aria-label="Select all"
+              :aria-label="__('Select all')"
               tabindex="0"
               class="mr-2 flex size-4 shrink-0 cursor-pointer items-center rounded-1 focus-visible:focus-ring"
               @click="toggleAll"
@@ -59,7 +59,7 @@
                 class="pointer-events-none [&_input]:mt-0"
               />
             </span>
-            <component :is="headerCell" v-bind="headerProps('title')">Name</component>
+            <component :is="headerCell" v-bind="headerProps('title')">{{ __('Name') }}</component>
           </div>
           <ListHeaderCell
             v-if="shows('access')"
@@ -72,30 +72,32 @@
             v-if="shows('kind')"
             :class="columnClass('kind')"
             v-bind="headerProps('kind')"
-            >Type</component
+            >{{ __('Type') }}</component
           >
           <component
             :is="headerCell"
             v-if="shows('owner')"
             :class="columnClass('owner')"
             v-bind="headerProps('owner')"
-            >Owner</component
+            >{{ __('Owner') }}</component
           >
           <component
             :is="headerCell"
             v-if="shows('size')"
             :class="columnClass('size')"
             v-bind="headerProps('size', 'end')"
-            >Size</component
+            >{{ __('Size') }}</component
           >
           <component
             :is="headerCell"
             v-if="shows('modified')"
             :class="columnClass('modified')"
             v-bind="headerProps('modified', 'end')"
-            >{{ byOpened ? 'Opened' : 'Modified' }}</component
+            >{{ byOpened ? __('Opened') : __('Modified') }}</component
           >
-          <ListHeaderCell><span class="sr-only">Actions</span></ListHeaderCell>
+          <ListHeaderCell
+            ><span class="sr-only">{{ __('Actions') }}</span></ListHeaderCell
+          >
         </ListHeader>
         <ListSkeletonRows v-if="loading" :cells="skeletonCells()" />
         <template v-else>
@@ -129,7 +131,7 @@
                   v-if="selectionMode || checkboxOnHover"
                   role="checkbox"
                   :aria-checked="isSelected(row)"
-                  :aria-label="`Select ${row.title}`"
+                  :aria-label="__('Select {0}', [String(row.title)])"
                   tabindex="-1"
                   class="mr-2 size-4 shrink-0 items-center rounded-1 focus-visible:focus-ring"
                   :class="
@@ -211,7 +213,7 @@
                 <Button
                   icon="lucide-ellipsis"
                   variant="ghost"
-                  :aria-label="`Actions for ${row.title}`"
+                  :aria-label="__('Actions for {0}', [String(row.title)])"
                   :tabindex="stopIndex(row)"
                   @click.stop
                 />
@@ -281,7 +283,7 @@
                   v-if="selectionMode || checkboxOnHover"
                   role="checkbox"
                   :aria-checked="isSelected(row)"
-                  :aria-label="`Select ${row.title}`"
+                  :aria-label="__('Select {0}', [String(row.title)])"
                   tabindex="-1"
                   data-card-checkbox
                   class="absolute start-3 top-3 flex size-5 cursor-pointer items-center justify-center before:absolute before:-inset-2"
@@ -307,7 +309,7 @@
                     ]"
                     icon="lucide-ellipsis"
                     variant="ghost"
-                    :aria-label="`Actions for ${row.title}`"
+                    :aria-label="__('Actions for {0}', [String(row.title)])"
                     :tabindex="stopIndex(row)"
                     @click.stop
                   />

@@ -17,9 +17,9 @@
       </div>
     </Tooltip>
 
-    <ToolDropdown tooltip="Shapes" :icon="Shapes" :options="shapeTools" />
+    <ToolDropdown :tooltip="__('Shapes')" :icon="Shapes" :options="shapeTools" />
 
-    <ToolDropdown tooltip="Lines" :icon="Polyline" :options="lineTools" />
+    <ToolDropdown :tooltip="__('Lines')" :icon="Polyline" :options="lineTools" />
 
     <TableDropdown />
 

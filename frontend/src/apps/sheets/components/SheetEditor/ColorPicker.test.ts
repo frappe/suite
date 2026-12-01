@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 
+import { translationPlugin } from '@/platform/translation'
+
 import ColorPicker from './ColorPicker.vue'
 
 vi.mock('frappe-ui', async () => ({
@@ -31,6 +33,7 @@ function mountPicker() {
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp({ setup: () => () => h(ColorPicker, { title: 'Min colour' }) })
+  app.use(translationPlugin)
   app.mount(root)
   cleanup = () => {
     app.unmount()

@@ -1,9 +1,9 @@
 <template>
-  <Section label="Appearance">
+  <Section :label="__('Appearance')">
     <NumberControl
       v-if="isMultiSelection || firstEditableElement.type == 'text'"
       :modelValue="selectionOpacity"
-      label="Opacity"
+      :label="__('Opacity')"
       suffix="%"
       :min="0"
       :max="100"
@@ -14,7 +14,7 @@
     <NumberControl
       v-else
       :modelValue="firstEditableElement.opacity"
-      label="Opacity"
+      :label="__('Opacity')"
       suffix="%"
       :min="0"
       :max="100"

@@ -9,20 +9,24 @@
         </svg>
       </div>
       <h2 class="sn-load-error-title">
-        <template v-if="loadError.kind === 'denied'">You don't have access to this sheet</template>
-        <template v-else-if="loadError.kind === 'missing'">this sheet doesn't exist</template>
+        <template v-if="loadError.kind === 'denied'">{{
+          __("You don't have access to this sheet")
+        }}</template>
+        <template v-else-if="loadError.kind === 'missing'">{{
+          __("this sheet doesn't exist")
+        }}</template>
         <template v-else-if="loadError.kind === 'crashed'">{{
           __('This sheet stopped working')
         }}</template>
-        <template v-else>Couldn't open this sheet</template>
+        <template v-else>{{ __("Couldn't open this sheet") }}</template>
       </h2>
       <p class="sn-load-error-sub">
-        <template v-if="loadError.kind === 'denied'"
-          >Ask the owner to share it with you, then reload.</template
-        >
-        <template v-else-if="loadError.kind === 'missing'"
-          >It may have been deleted, or the link is wrong.</template
-        >
+        <template v-if="loadError.kind === 'denied'">{{
+          __('Ask the owner to share it with you, then reload.')
+        }}</template>
+        <template v-else-if="loadError.kind === 'missing'">{{
+          __('It may have been deleted, or the link is wrong.')
+        }}</template>
         <template v-else-if="loadError.kind === 'crashed'">{{
           __('Reload to keep working. Edits from the last few seconds may not have been saved.')
         }}</template>
@@ -37,7 +41,7 @@
       <Button
         :variant="loadError.kind === 'crashed' || loadError.kind === 'collab' ? 'subtle' : 'solid'"
         @click="emit('close')"
-        >Back to home</Button
+        >{{ __('Back to home') }}</Button
       >
     </div>
 
@@ -150,15 +154,15 @@
             </Tooltip>
             <span class="sn-formula-divider" aria-hidden="true" />
             <div class="sn-formula-wrap">
-              <span class="sn-fx-label" aria-hidden="true">fx</span>
+              <span class="sn-fx-label" aria-hidden="true">{{ __('fx') }}</span>
               <input
                 ref="formulaInputRef"
                 name="formula-bar"
-                aria-label="Cell value or formula"
+                :aria-label="__('Cell value or formula')"
                 class="sn-formula-input"
                 :value="formulaValue"
                 :readonly="readOnly"
-                :placeholder="readOnly ? '' : 'Enter value or formula'"
+                :placeholder="readOnly ? '' : __('Enter value or formula')"
                 spellcheck="false"
                 autocomplete="off"
                 @input="onFormulaInput"
@@ -177,7 +181,7 @@
                   <span v-if="item.kind === 'fn'" class="sn-ac-sig">{{
                     AC_FUNS.get(item.name)
                   }}</span>
-                  <span v-else class="sn-ac-badge">sheet</span>
+                  <span v-else class="sn-ac-badge">{{ __('sheet') }}</span>
                 </div>
               </div>
             </div>
@@ -224,7 +228,7 @@
 
             <div v-if="pivotBuilding" class="sn-pivot-building" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
-              <span>Building pivot…</span>
+              <span>{{ __('Building pivot…') }}</span>
             </div>
 
             <ChartOverlay
@@ -284,7 +288,7 @@
                 class="sn-filter-btn"
                 :class="{ active: filterConfig[col.col] }"
                 :style="col.style"
-                :aria-label="`Filter column ${colLabel(col.col)}`"
+                :aria-label="__('Filter column {0}', [String(colLabel(col.col))])"
                 @click="openFilterPanel(col.col)"
               >
                 <FeatherIcon name="chevron-down" class="sn-filter-btn-icon" />
@@ -318,7 +322,7 @@
                   class="sn-pivot-fab"
                   :class="{ open }"
                   :style="pivotFabStyle"
-                  title="Pivot table options"
+                  :title="__('Pivot table options')"
                 >
                   <FeatherIcon name="pencil" class="sn-pivot-fab-icon" />
                 </button>
@@ -340,22 +344,22 @@
           </div>
 
           <div v-if="showAddRows" class="sn-addrows">
-            <span class="sn-addrows-label">Add</span>
+            <span class="sn-addrows-label">{{ __('Add') }}</span>
             <input
               v-model.number="addRowsCount"
               name="add-rows-count"
-              aria-label="Number of rows to add"
+              :aria-label="__('Number of rows to add')"
               class="sn-addrows-input"
               type="number"
               min="1"
               max="10000"
             />
-            <span class="sn-addrows-label">more rows at the bottom</span>
+            <span class="sn-addrows-label">{{ __('more rows at the bottom') }}</span>
             <Button
               variant="subtle"
               size="sm"
               icon-left="lucide-plus"
-              label="Add"
+              :label="__('Add')"
               @click="doAddMoreRows"
             />
           </div>
@@ -518,7 +522,7 @@
 
       <Dialog
         v-model:open="showInsertManyDialog"
-        :title="insertMany.kind === 'row' ? 'Insert rows' : 'Insert columns'"
+        :title="insertMany.kind === 'row' ? __('Insert rows') : __('Insert columns')"
         size="sm"
         @after-leave="_refocusGridAfterDialog"
       >
@@ -528,21 +532,21 @@
             type="number"
             :min="1"
             :max="1000"
-            :label="insertMany.kind === 'row' ? 'Number of rows' : 'Number of columns'"
+            :label="insertMany.kind === 'row' ? __('Number of rows') : __('Number of columns')"
             @keydown.enter="confirmInsertMany"
           />
         </template>
         <template #actions>
           <div class="flex flex-row-reverse gap-2">
-            <Button variant="solid" @click="confirmInsertMany">Insert</Button>
-            <Button @click="showInsertManyDialog = false">Cancel</Button>
+            <Button variant="solid" @click="confirmInsertMany">{{ __('Insert') }}</Button>
+            <Button @click="showInsertManyDialog = false">{{ __('Cancel') }}</Button>
           </div>
         </template>
       </Dialog>
 
       <Dialog
         v-model:open="customFormatDialog.open"
-        title="Custom number format"
+        :title="__('Custom number format')"
         size="sm"
         @after-leave="_refocusGridAfterDialog"
       >
@@ -550,25 +554,27 @@
           <div class="sn-form-stack">
             <FormControl
               v-model="customFormatDialog.pattern"
-              label="Format code"
+              :label="__('Format code')"
               placeholder="#,##0.00"
               @keydown.enter="confirmCustomFormat"
             />
             <div class="text-sm text-ink-gray-6">
-              Preview:
+              {{ __('Preview:') }}
               <span class="font-medium text-ink-gray-9">{{ customFormatPreview || '—' }}</span>
             </div>
             <div class="text-xs text-ink-gray-5 leading-relaxed">
-              <code>0</code> padded digit · <code>#</code> optional digit · <code>,</code> thousands
-              · <code>.</code> decimal · <code>%</code> percent · <code>"text"</code> literal. e.g.
-              <code>#,##0.00</code>, <code>0.0%</code>, <code>"$"#,##0</code>
+              <code>0</code> {{ __('padded digit ·') }} <code>#</code> {{ __('optional digit ·') }}
+              <code>,</code> {{ __('thousands ·') }} <code>.</code> {{ __('decimal ·') }}
+              <code>%</code> {{ __('percent ·') }} <code>{{ __('"text"') }}</code>
+              {{ __('literal. e.g.') }} <code>#,##0.00</code>, <code>0.0%</code>,
+              <code>"$"#,##0</code>
             </div>
           </div>
         </template>
         <template #actions>
           <div class="flex flex-row-reverse gap-2">
-            <Button variant="solid" @click="confirmCustomFormat">Apply</Button>
-            <Button @click="customFormatDialog.open = false">Cancel</Button>
+            <Button variant="solid" @click="confirmCustomFormat">{{ __('Apply') }}</Button>
+            <Button @click="customFormatDialog.open = false">{{ __('Cancel') }}</Button>
           </div>
         </template>
       </Dialog>
@@ -594,8 +600,10 @@
       >
         <div class="sn-comment-header">
           <span class="sn-comment-title">
-            Note
-            <span v-if="commentPanel.resolved" class="sn-comment-resolved">Resolved</span>
+            {{ __('Note') }}
+            <span v-if="commentPanel.resolved" class="sn-comment-resolved">{{
+              __('Resolved')
+            }}</span>
           </span>
           <div class="sn-comment-hactions">
             <Button
@@ -603,15 +611,15 @@
               variant="ghost"
               size="sm"
               :icon="commentPanel.resolved ? 'lucide-rotate-ccw' : 'lucide-check'"
-              :tooltip="commentPanel.resolved ? 'Reopen' : 'Mark resolved'"
-              :aria-label="commentPanel.resolved ? 'Reopen' : 'Mark resolved'"
+              :tooltip="commentPanel.resolved ? __('Reopen') : __('Mark resolved')"
+              :aria-label="commentPanel.resolved ? __('Reopen') : __('Mark resolved')"
               @click="toggleResolveComment"
             />
             <Button
               variant="ghost"
               size="sm"
               icon="lucide-x"
-              aria-label="Close note"
+              :aria-label="__('Close note')"
               @click="commentPanel.open = false"
             />
           </div>
@@ -624,15 +632,15 @@
             class="sn-comment-reply"
           >
             <div class="sn-comment-reply-head">
-              <span class="sn-comment-author">{{ r.name || r.author || 'Someone' }}</span>
+              <span class="sn-comment-author">{{ r.name || r.author || __('Someone') }}</span>
               <span class="sn-comment-time">{{ commentTime(r.ts) }}</span>
               <Button
                 v-if="r.author && r.author === userEmail"
-                aria-label="Delete reply"
+                :aria-label="__('Delete reply')"
                 variant="ghost"
                 size="sm"
                 icon="lucide-trash-2"
-                tooltip="Delete"
+                :tooltip="__('Delete')"
                 class="sn-comment-del"
                 @click="deleteCommentReply(i)"
               />
@@ -646,7 +654,7 @@
           v-model="commentPanel.draft"
           class="sn-comment-ta"
           rows="2"
-          :placeholder="commentPanel.thread.length ? 'Reply…' : 'Add a note…'"
+          :placeholder="commentPanel.thread.length ? __('Reply…') : __('Add a note…')"
           @keydown.enter.exact.prevent="addCommentReply"
         />
         <div class="sn-comment-actions">
@@ -656,7 +664,7 @@
             :disabled="!commentPanel.draft.trim()"
             @click="addCommentReply"
           >
-            {{ commentPanel.thread.length ? 'Reply' : 'Add note' }}
+            {{ commentPanel.thread.length ? __('Reply') : __('Add note') }}
           </Button>
           <Button
             v-if="commentPanel.thread.length"
@@ -664,7 +672,7 @@
             variant="ghost"
             theme="red"
             @click="deleteComment"
-            >Delete all</Button
+            >{{ __('Delete all') }}</Button
           >
         </div>
       </div>
@@ -702,7 +710,7 @@
           @mousedown.prevent="pickDropdownOption('')"
         >
           <FeatherIcon name="x" class="sn-dropdown-check" />
-          <span class="sn-dropdown-label">Clear</span>
+          <span class="sn-dropdown-label">{{ __('Clear') }}</span>
         </div>
       </div>
 

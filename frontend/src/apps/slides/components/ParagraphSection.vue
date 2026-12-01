@@ -1,13 +1,13 @@
 <template>
-  <Section label="Paragraph">
-    <PropertyRow label="Align">
+  <Section :label="__('Paragraph')">
+    <PropertyRow :label="__('Align')">
       <TabButtons
         :modelValue="editorStyles.textAlign"
         :options="alignOptions"
         @update:modelValue="(value) => updateProperty('textAlign', value)"
       />
     </PropertyRow>
-    <PropertyRow v-if="showListStyle" label="List style">
+    <PropertyRow v-if="showListStyle" :label="__('List style')">
       <TabButtons
         :modelValue="listStyle"
         :options="listStyleOptions"
@@ -16,7 +16,7 @@
     </PropertyRow>
     <NumberControl
       :modelValue="parseFloat(editorStyles.lineHeight) || 1.5"
-      label="Line height"
+      :label="__('Line height')"
       :min="1"
       :max="5"
       :max-digits="3"
@@ -25,7 +25,7 @@
     />
     <NumberControl
       :modelValue="editorStyles.letterSpacing || 0"
-      label="Letter spacing"
+      :label="__('Letter spacing')"
       suffix="px"
       :min="-10"
       :max="50"

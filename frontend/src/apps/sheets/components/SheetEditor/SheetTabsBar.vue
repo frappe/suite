@@ -2,12 +2,12 @@
   <div class="sn-bottom">
     <div v-if="!readOnly" class="sn-tab-add-wrap">
       <Button
-        aria-label="Add sheet"
+        :aria-label="__('Add sheet')"
         variant="ghost"
         size="sm"
         icon="lucide-plus"
         class="sn-tab-add"
-        tooltip="Add sheet"
+        :tooltip="__('Add sheet')"
         @click="emit('add-sheet')"
       />
     </div>
@@ -59,7 +59,7 @@
                     <span
                       v-if="peersBySubSheet.get(name)!.length > 3"
                       class="sn-tab-peer-more"
-                      :title="`${peersBySubSheet.get(name)!.length - 3} more`"
+                      :title="__('{0} more', [String(peersBySubSheet.get(name)!.length - 3)])"
                       >+{{ peersBySubSheet.get(name)!.length - 3 }}</span
                     >
                   </span>
@@ -85,9 +85,13 @@
     </div>
 
     <div v-if="selectionStats" class="sn-stats">
-      <span v-if="selectionStats.count > 0">Count: {{ selectionStats.count }}</span>
-      <span v-if="selectionStats.sum !== null">Sum: {{ formatStat(selectionStats.sum) }}</span>
-      <span v-if="selectionStats.avg !== null">Avg: {{ formatStat(selectionStats.avg) }}</span>
+      <span v-if="selectionStats.count > 0">{{ __('Count:') }} {{ selectionStats.count }}</span>
+      <span v-if="selectionStats.sum !== null"
+        >{{ __('Sum:') }} {{ formatStat(selectionStats.sum) }}</span
+      >
+      <span v-if="selectionStats.avg !== null"
+        >{{ __('Avg:') }} {{ formatStat(selectionStats.avg) }}</span
+      >
     </div>
   </div>
 </template>

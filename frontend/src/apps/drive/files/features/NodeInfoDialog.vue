@@ -1,11 +1,11 @@
 <template>
-  <Dialog v-model:open="open" title="Details" size="md">
+  <Dialog v-model:open="open" :title="__('Details')" size="md">
     <div v-if="detail.status === 'pending' && !detail.data" class="space-y-3">
       <Skeleton v-for="index in 5" :key="index" class="h-5 w-full" />
     </div>
     <ErrorMessage
       v-else-if="!detail.data"
-      :message="detail.error?.message ?? 'Could not load the details.'"
+      :message="detail.error?.message ?? __('Could not load the details.')"
     />
     <div v-else>
       <div class="flex items-center gap-3">

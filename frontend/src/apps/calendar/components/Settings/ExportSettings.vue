@@ -76,6 +76,7 @@ import { useCalendarSocket } from '@/apps/calendar/socket'
 import { userStore } from '@/apps/calendar/stores/user'
 import { utcDayEnd, utcDayStart } from '@/apps/calendar/utils/datetime'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
+import { translate as __ } from '@/platform/translation'
 
 const store = userStore()
 const { accountId } = store

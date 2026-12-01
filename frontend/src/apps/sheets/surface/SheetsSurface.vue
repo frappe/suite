@@ -366,7 +366,7 @@ useDocumentLeaveGuard({
     >
       <span class="lucide-lock-keyhole size-6 text-ink-gray-5" aria-hidden="true" />
       <p class="mt-2 text-p-sm text-ink-gray-6">
-        You no longer have permission to read this spreadsheet.
+        {{ __('You no longer have permission to read this spreadsheet.') }}
       </p>
     </div>
     <template v-else>

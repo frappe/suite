@@ -5,7 +5,7 @@
         <slot name="logo">
           <div class="mx-auto flex items-center space-x-2">
             <img :src="suiteLogo" alt="" class="inline-block h-7 w-7" />
-            <span class="select-none text-2xl-semibold tracking-tight">Suite</span>
+            <span class="select-none text-2xl-semibold tracking-tight">{{ __('Suite') }}</span>
           </div>
         </slot>
       </div>
@@ -33,6 +33,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
 import FrappeLogo from '@/apps/mail/components/Icons/FrappeLogo.vue'
+import { translate as __ } from '@/platform/translation'
 
 const suiteLogo = '/assets/suite/frontend/logo.svg'
 const route = useRoute()

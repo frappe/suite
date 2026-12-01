@@ -1,6 +1,6 @@
 <template>
   <div v-if="open" class="sn-sp-pop" :style="style" @click.stop>
-    <div class="sn-sp-header">Separator</div>
+    <div class="sn-sp-header">{{ __('Separator') }}</div>
     <button
       v-for="o in OPTIONS"
       :key="o.value"
@@ -41,21 +41,21 @@
           />
         </svg>
       </span>
-      <span class="sn-sp-label">Custom</span>
+      <span class="sn-sp-label">{{ __('Custom') }}</span>
       <FormControl
         ref="customInputRef"
         v-model="customValue"
         type="text"
         size="sm"
-        placeholder="e.g. ::"
+        :placeholder="__('e.g. ::')"
         class="sn-sp-custom-input"
         @click.stop
       />
     </div>
 
     <div class="sn-sp-actions">
-      <Button size="sm" variant="ghost" label="Cancel" @click="$emit('cancel')" />
-      <Button size="sm" variant="solid" label="Apply" @click="$emit('apply')" />
+      <Button size="sm" variant="ghost" :label="__('Cancel')" @click="$emit('cancel')" />
+      <Button size="sm" variant="solid" :label="__('Apply')" @click="$emit('apply')" />
     </div>
   </div>
 </template>

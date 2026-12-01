@@ -3,7 +3,7 @@
     <FormControl
       v-model="usr"
       :label="__('Email')"
-      placeholder="johndoe@example.com"
+      :placeholder="__('johndoe@example.com')"
       autocomplete="email"
       required
     />

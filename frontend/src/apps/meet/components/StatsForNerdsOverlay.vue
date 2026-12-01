@@ -1,22 +1,26 @@
 <template>
   <section
     class="absolute right-2 top-2.5 z-[55] flex max-h-[calc(100%-1.25rem)] w-[calc(100%-1rem)] max-w-[380px] flex-col overflow-hidden rounded-[10px] border border-outline-gray-2 bg-surface-gray-1 text-ink-gray-8 shadow-xl"
-    aria-label="Stats for nerds"
+    :aria-label="__('Stats for nerds')"
     data-testid="stats-for-nerds"
   >
     <header class="flex shrink-0 items-center justify-between gap-3 p-4">
       <div class="flex min-w-0 items-center gap-2.5">
         <span class="size-2.5 shrink-0 rounded-full" :class="qualityDot" />
         <div class="min-w-0">
-          <h2 class="truncate text-sm-medium tracking-[0.21px] text-ink-gray-8">Stats for nerds</h2>
-          <p class="text-xs capitalize text-ink-gray-5">{{ snapshot.quality }} connection</p>
+          <h2 class="truncate text-sm-medium tracking-[0.21px] text-ink-gray-8">
+            {{ __('Stats for nerds') }}
+          </h2>
+          <p class="text-xs capitalize text-ink-gray-5">
+            {{ snapshot.quality }} {{ __('connection') }}
+          </p>
         </div>
       </div>
       <div class="flex items-center gap-1">
         <Tooltip text="Copy diagnostics">
           <button
             class="rounded-4 p-1.5 text-ink-gray-5 hover:bg-surface-gray-2 hover:text-ink-gray-8"
-            aria-label="Copy diagnostics"
+            :aria-label="__('Copy diagnostics')"
             @click="copyDiagnostics"
           >
             <LucideCopy class="size-4" />
@@ -25,7 +29,7 @@
         <Tooltip :text="expanded ? 'Show less' : 'Show more'">
           <button
             class="rounded-4 p-1.5 text-ink-gray-5 hover:bg-surface-gray-2 hover:text-ink-gray-8"
-            :aria-label="expanded ? 'Show less' : 'Show more'"
+            :aria-label="expanded ? __('Show less') : __('Show more')"
             @click="expanded = !expanded"
           >
             <LucideChevronUp v-if="expanded" class="size-4" />
@@ -35,7 +39,7 @@
         <Tooltip text="Close">
           <button
             class="rounded-4 p-1.5 text-ink-gray-5 hover:bg-surface-gray-2 hover:text-ink-gray-8"
-            aria-label="Close"
+            :aria-label="__('Close')"
             @click="close"
           >
             <LucideX class="size-4" />
@@ -46,49 +50,60 @@
 
     <div class="overflow-y-auto px-4 pb-4 text-xs">
       <div class="grid grid-cols-2 gap-x-5 gap-y-2">
-        <StatValue label="Round-trip time" :value="formatMs(snapshot.rtt)" />
-        <StatValue label="Jitter" :value="formatMs(snapshot.jitter)" />
-        <StatValue label="Packet loss in" :value="formatPercent(snapshot.inboundPacketLoss)" />
-        <StatValue label="Packet loss out" :value="formatPercent(snapshot.outboundPacketLoss)" />
-        <StatValue label="Download" :value="formatBitrate(snapshot.downloadBitrate)" />
-        <StatValue label="Upload" :value="formatBitrate(snapshot.uploadBitrate)" />
+        <StatValue :label="__('Round-trip time')" :value="formatMs(snapshot.rtt)" />
+        <StatValue :label="__('Jitter')" :value="formatMs(snapshot.jitter)" />
         <StatValue
-          label="Available upload"
+          :label="__('Packet loss in')"
+          :value="formatPercent(snapshot.inboundPacketLoss)"
+        />
+        <StatValue
+          :label="__('Packet loss out')"
+          :value="formatPercent(snapshot.outboundPacketLoss)"
+        />
+        <StatValue :label="__('Download')" :value="formatBitrate(snapshot.downloadBitrate)" />
+        <StatValue :label="__('Upload')" :value="formatBitrate(snapshot.uploadBitrate)" />
+        <StatValue
+          :label="__('Available upload')"
           :value="formatBitrate(snapshot.availableOutgoingBitrate)"
         />
-        <StatValue label="Lifecycle" :value="humanize(participantConnectionState.lifecycleState)" />
+        <StatValue
+          :label="__('Lifecycle')"
+          :value="humanize(participantConnectionState.lifecycleState)"
+        />
       </div>
 
       <template v-if="expanded">
-        <StatsSection title="Connection">
-          <StatsRow label="Signaling" :value="connectionStatus" />
-          <StatsRow label="Send transport" :value="transportStates.send" />
-          <StatsRow label="Receive transport" :value="transportStates.receive" />
-          <StatsRow label="ICE route" :value="iceRoute" />
-          <StatsRow label="Protocol" :value="snapshot.protocol?.toUpperCase() || 'n/a'" />
+        <StatsSection :title="__('Connection')">
+          <StatsRow :label="__('Signaling')" :value="connectionStatus" />
+          <StatsRow :label="__('Send transport')" :value="transportStates.send" />
+          <StatsRow :label="__('Receive transport')" :value="transportStates.receive" />
+          <StatsRow :label="__('ICE route')" :value="iceRoute" />
+          <StatsRow :label="__('Protocol')" :value="snapshot.protocol?.toUpperCase() || 'n/a'" />
           <StatsRow
-            label="Encoding strategy"
+            :label="__('Encoding strategy')"
             :value="connectionState.codecStrategy?.toUpperCase() || 'n/a'"
           />
-          <StatsRow label="Encryption" :value="encryptionStatus" />
-          <StatsRow label="Recoveries" :value="String(recoveryCount)" />
+          <StatsRow :label="__('Encryption')" :value="encryptionStatus" />
+          <StatsRow :label="__('Recoveries')" :value="String(recoveryCount)" />
         </StatsSection>
 
-        <StatsSection title="Sending" :badge="String(sendStreams.length)">
+        <StatsSection :title="__('Sending')" :badge="String(sendStreams.length)">
           <StreamStats v-for="stream in sendStreams" :key="stream.id" :stream="stream" />
-          <p v-if="!sendStreams.length" class="py-2 text-ink-gray-5">No active outgoing streams</p>
+          <p v-if="!sendStreams.length" class="py-2 text-ink-gray-5">
+            {{ __('No active outgoing streams') }}
+          </p>
         </StatsSection>
 
-        <StatsSection title="Receiving" :badge="String(receiveStreams.length)">
+        <StatsSection :title="__('Receiving')" :badge="String(receiveStreams.length)">
           <StreamStats v-for="stream in receiveStreams" :key="stream.id" :stream="stream" />
           <p v-if="!receiveStreams.length" class="py-2 text-ink-gray-5">
-            No active incoming streams
+            {{ __('No active incoming streams') }}
           </p>
         </StatsSection>
 
         <StatsSection
           v-if="participantConnectionState.recoveryTimeline.length"
-          title="Recovery history"
+          :title="__('Recovery history')"
         >
           <div
             v-for="entry in recentRecoveryTimeline"

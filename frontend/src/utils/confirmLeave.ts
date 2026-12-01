@@ -1,9 +1,11 @@
 import { dialog } from 'frappe-ui'
 
+import { translate as __ } from '@/platform/translation'
+
 export function confirmLeave({
-  title = 'Leave this page?',
-  message = 'Your unsaved changes may be lost.',
-  confirmLabel = 'Leave',
+  title = __('Leave this page?'),
+  message = __('Your unsaved changes may be lost.'),
+  confirmLabel = __('Leave'),
   focusConfirm = false,
 } = {}) {
   return new Promise<boolean>((resolve) => {
@@ -17,7 +19,7 @@ export function confirmLeave({
     const actions = focusConfirm
       ? [
           {
-            label: 'Stay',
+            label: __('Stay'),
             variant: 'outline' as const,
             onClick: () => finish(false),
           },
@@ -35,7 +37,7 @@ export function confirmLeave({
       title,
       message,
       confirmLabel,
-      cancelLabel: 'Stay',
+      cancelLabel: __('Stay'),
       theme: 'red',
       onConfirm: () => finish(true),
       onCancel: () => finish(false),

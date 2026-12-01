@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import type { DocumentSession } from '@/apps/drive/client/session'
 import { requireTestElement } from '@/platform/testing/dom'
+import { translationPlugin } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
 import DocumentHeader from './DocumentHeader.vue'
@@ -155,6 +156,7 @@ function mount(
       routes: [{ path: '/:any(.*)', component: { render: () => null } }],
     }),
   )
+  app.use(translationPlugin)
   app.mount(root)
   cleanup = () => {
     app.unmount()
@@ -212,6 +214,7 @@ describe('DocumentHeader', () => {
           saveState: saveState.value,
         }),
     })
+    app.use(translationPlugin)
     app.mount(root)
     cleanup = () => {
       app.unmount()
@@ -516,6 +519,7 @@ describe('DocumentHeaderSkeleton', () => {
         }),
       ],
     }).use(router)
+    app.use(translationPlugin)
     app.mount(root)
     cleanup = () => {
       app.unmount()

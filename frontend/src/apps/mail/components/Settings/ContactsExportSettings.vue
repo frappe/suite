@@ -64,6 +64,7 @@ import { api, useMutation, useQuery, type InputOf } from '@/api'
 import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
+import { translate as __ } from '@/platform/translation'
 
 const { isActive } = defineProps<{
   isActive: boolean

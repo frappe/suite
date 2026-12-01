@@ -59,10 +59,10 @@
           <span class="sn-cp-hash">#</span>
           <input
             class="sn-cp-hex"
-            aria-label="Hex colour"
+            :aria-label="__('Hex colour')"
             :value="hexBody"
             maxlength="6"
-            placeholder="rrggbb"
+            :placeholder="__('rrggbb')"
             spellcheck="false"
             @input="hexBody = norm($event.target.value)"
             @keydown.enter.prevent="commitHex(close)"
@@ -73,7 +73,7 @@
               <FeatherIcon name="plus" class="sn-cp-icon" />
               <input
                 type="color"
-                aria-label="Custom colour"
+                :aria-label="__('Custom colour')"
                 :value="nativeValue()"
                 @input="choose($event.target.value, null)"
               />

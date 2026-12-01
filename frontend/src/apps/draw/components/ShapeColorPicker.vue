@@ -79,10 +79,14 @@ const propertyFillPalette = computed(() =>
 const propertyBorderPalette = computed(() =>
   propertyFamilies.map((family) => ({ family, color: family.base })),
 )
-const shadeLabel = computed(
-  () => `${family.value.name} ${selectionTarget.value === 'fill' ? 'Fill' : 'Border'} Shades`,
+const shadeLabel = computed(() =>
+  selectionTarget.value === 'fill'
+    ? __('{0} Fill Shades', [family.value.name])
+    : __('{0} Border Shades', [family.value.name]),
 )
-const hexLabel = computed(() => `${selectionTarget.value === 'fill' ? 'Fill' : 'Border'} Hex Code`)
+const hexLabel = computed(() =>
+  selectionTarget.value === 'fill' ? __('Fill Hex Code') : __('Border Hex Code'),
+)
 const isProperty = computed(() => props.mode !== undefined && props.mode !== 'sidebar')
 const isPropertyObject = computed(() => props.mode === 'property-object')
 const showBorderOptions = computed(() => Boolean(props.showBorderOptions))
@@ -95,21 +99,21 @@ const showStrokeStyleOptions = computed(
 const primaryLabel = computed(
   () =>
     ({
-      shape: 'Fill Color',
-      text: 'Background Color',
-      draw: 'Background Color',
-      arrow: 'Arrow Head Color',
-      line: 'Light Colors',
+      shape: __('Fill Color'),
+      text: __('Background Color'),
+      draw: __('Background Color'),
+      arrow: __('Arrow Head Color'),
+      line: __('Light Colors'),
     })[propertyKind.value],
 )
 const secondaryLabel = computed(
   () =>
     ({
-      shape: 'Border Color',
-      text: 'Text Color',
-      draw: 'Pen Color',
-      arrow: 'Body Color',
-      line: 'Dark Colors',
+      shape: __('Border Color'),
+      text: __('Text Color'),
+      draw: __('Pen Color'),
+      arrow: __('Body Color'),
+      line: __('Dark Colors'),
     })[propertyKind.value],
 )
 const primaryTarget = computed<ColorTarget>(() =>
@@ -268,7 +272,7 @@ async function pickScreenColor() {
                 : (displayColor(color, target) ?? 'transparent'),
           }"
           :label="label"
-          :tooltip="isProperty ? 'Custom' : label"
+          :tooltip="isProperty ? __('Custom') : label"
         />
       </template>
       <div
@@ -303,7 +307,7 @@ async function pickScreenColor() {
               <button
                 :class="['none-color', { selected: isSelectedColor(undefined, primaryTarget) }]"
                 :aria-pressed="isSelectedColor(undefined, primaryTarget)"
-                :aria-label="`No ${primaryLabel.toLowerCase()} (Q)`"
+                :aria-label="__('No {0} (Q)', [String(primaryLabel.toLowerCase())])"
                 aria-keyshortcuts="q"
                 :title="__('Q')"
                 @click="selectColor(undefined, undefined, primaryTarget)"
@@ -315,7 +319,13 @@ async function pickScreenColor() {
                 :key="option.family.name"
                 :aria-pressed="isSelectedColor(option.color, primaryTarget)"
                 :style="shortcutStyle(option.color, primaryTarget)"
-                :aria-label="`${option.family.name} ${primaryLabel.toLowerCase()} (${colorKeys[index + 1]})`"
+                :aria-label="
+                  __('{0} {1} ({2})', [
+                    option.family.name,
+                    primaryLabel.toLowerCase(),
+                    String(colorKeys[index + 1]),
+                  ])
+                "
                 :aria-keyshortcuts="colorKeys[index + 1]"
                 :title="colorKeys[index + 1]"
                 @click="selectColor(option.color, option.family, primaryTarget)"
@@ -330,7 +340,7 @@ async function pickScreenColor() {
               <button
                 :class="['none-color', { selected: isSelectedColor(undefined, secondaryTarget) }]"
                 :aria-pressed="isSelectedColor(undefined, secondaryTarget)"
-                :aria-label="`No ${secondaryLabel.toLowerCase()} (Shift+Q)`"
+                :aria-label="__('No {0} (Shift+Q)', [String(secondaryLabel.toLowerCase())])"
                 aria-keyshortcuts="Shift+q"
                 :title="__('Shift+Q')"
                 @click="selectColor(undefined, undefined, secondaryTarget)"
@@ -343,9 +353,15 @@ async function pickScreenColor() {
                 :key="option.family.name"
                 :aria-pressed="isSelectedColor(option.color, secondaryTarget)"
                 :style="shortcutStyle(option.color, secondaryTarget)"
-                :aria-label="`${option.family.name} ${secondaryLabel.toLowerCase()} (Shift+${colorKeys[index + 1]})`"
+                :aria-label="
+                  __('{0} {1} (Shift+{2})', [
+                    String(option.family.name),
+                    String(secondaryLabel.toLowerCase()),
+                    String(colorKeys[index + 1]),
+                  ])
+                "
                 :aria-keyshortcuts="`Shift+${colorKeys[index + 1]}`"
-                :title="`Shift+${colorKeys[index + 1]}`"
+                :title="__('Shift+{0}', [String(colorKeys[index + 1])])"
                 @click="selectColor(option.color, option.family, secondaryTarget)"
               >
                 <span class="color-shortcut" aria-hidden="true"
@@ -361,7 +377,7 @@ async function pickScreenColor() {
             <button
               class="none-color"
               :aria-pressed="isSelectedColor(undefined)"
-              :aria-label="`No ${selectionTarget} color`"
+              :aria-label="selectionTarget === 'fill' ? __('No fill color') : __('No border color')"
               @click="selectColor(undefined)"
             >
               {{ __('None') }}
@@ -384,9 +400,9 @@ async function pickScreenColor() {
               :key="color"
               :aria-pressed="isSelectedColor(color)"
               :style="shortcutStyle(color)"
-              :aria-label="`${color} (Shift+${index + 1})`"
+              :aria-label="__('{0} (Shift+{1})', [String(color), String(index + 1)])"
               :aria-keyshortcuts="`Shift+${index + 1}`"
-              :title="`Shift+${index + 1}`"
+              :title="__('Shift+{0}', [String(index + 1)])"
               @click="selectColor(color)"
             >
               <span class="color-shortcut" aria-hidden="true">{{ __('⇧') }}{{ index + 1 }}</span>

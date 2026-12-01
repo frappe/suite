@@ -5,6 +5,7 @@ import { computed, reactive } from 'vue'
 import { api, client, useMutation } from '@/api'
 import { toast } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
+import { translate as __ } from '@/platform/translation'
 
 import { isEmail } from './onboarding'
 
@@ -73,7 +74,7 @@ defineExpose({
       type="email"
       variant="outline"
       :label="__('Backup email (optional)')"
-      :placeholder="'you@gmail.com'"
+      :placeholder="__('you@gmail.com')"
       :description="
         __(
           'Where we send a reset link if you forget it. Without one, your Admin has to reset it for you.',
