@@ -586,9 +586,7 @@ class FetchChangesNotifyChoice(unittest.TestCase):
             mock.patch.object(mail_message, "get_sync_state", return_value="s1"),
             mock.patch.object(mail_message, "update_sync_state"),
             mock.patch.object(mail_message, "get_jmap_client", return_value=_client(server)),
-            mock.patch.object(
-                mail_message, "get_messages", side_effect=lambda _account, ids: [held[id] for id in ids]
-            ),
+            mock.patch.object(mail_message, "cache_fetched", return_value=held),
             mock.patch.object(
                 mail_message,
                 "get_cached_mailboxes",
