@@ -138,11 +138,13 @@
                   v-if="mail.name === firstMailOfCollapsedGroup"
                   class="text-ink-gray-5 hover:text-ink-gray-8 active:text-ink-gray-8 flex w-full cursor-pointer items-center transition-colors max-sm:px-3 max-sm:py-1.5"
                   data-fold
+                  :aria-busy="unfolding"
                   @click="expandFold"
                 >
                   <span class="flex-1 border-t" />
                   <span class="flex items-center gap-1.5 px-2 py-1 text-xs">
-                    <span class="lucide-chevrons-up-down size-3.5" aria-hidden="true" />
+                    <LoadingIndicator v-if="unfolding" class="size-3.5" />
+                    <span v-else class="lucide-chevrons-up-down size-3.5" aria-hidden="true" />
                     {{ foldLabel }}
                   </span>
                   <span class="flex-1 border-t" />
@@ -751,7 +753,7 @@
 
 <script setup lang="ts">
 import { onLongPress } from '@vueuse/core'
-import { Avatar, Badge, Button, Popover, toast } from 'frappe-ui'
+import { Avatar, Badge, Button, LoadingIndicator, Popover, toast } from 'frappe-ui'
 import {
   Ban,
   ChevronDown,
@@ -1452,20 +1454,27 @@ const foldedAway = ref<string[]>([])
 const isFolding = computed(() => collapsedMailNames.value.size > 0)
 const resetCollapsedGroup = () => (foldedAway.value = [])
 const setCollapsedGroup = (data: Mail[]) => (foldedAway.value = foldedNames(data, landOn))
-const foldLabel = computed(() => {
-  const folded = thread.value.filter((mail) => collapsedMailNames.value.has(mail.name))
-  const unread = folded.filter(isNewHere).length
-  return unread
-    ? __('{0} more messages · {1} unread', [String(folded.length), String(unread)])
-    : __('{0} more messages', [String(folded.length)])
-})
-const expandFold = () => {
+const foldLabel = computed(() =>
+  __('{0} more messages', [
+    String(thread.value.filter((mail) => collapsedMailNames.value.has(mail.name)).length),
+  ]),
+)
+// The next batch is being read: its cards come out of the fold only once their bodies are in, so
+// none of them shows empty first (a body that fails comes out saying so, with Try again).
+const unfolding = ref(false)
+const expandFold = async () => {
+  if (unfolding.value) return
   const batch = new Set(nextFoldBatch(thread.value, collapsedMailNames.value))
+  unfolding.value = true
+  try {
+    await readBodies(thread.value.filter((mail) => batch.has(mail.name)).map((mail) => mail.id))
+  } finally {
+    unfolding.value = false
+  }
   const container = threadContainerRef.value
   const fold = container?.querySelector<HTMLElement>('[data-fold]')
   const before = fold?.getBoundingClientRect().top
   foldedAway.value = foldedAway.value.filter((name) => !batch.has(name))
-  void readBodies(thread.value.filter((mail) => batch.has(mail.name)).map((mail) => mail.id))
   if (!container || before === undefined || !collapsedMailNames.value.size) return
   void nextTick(() => {
     const after = container.querySelector<HTMLElement>('[data-fold]')?.getBoundingClientRect().top

@@ -293,24 +293,24 @@ it('opens an unread flood on its first and newest twenty, the rest folded and co
   await openConversation(flood(), floodOpen)
 
   expect(cards()).toEqual(floodOpen)
-  expect(fold()?.textContent).toContain('179 more messages · 179 unread')
+  expect(fold()?.textContent).toContain('179 more messages')
   expect(server.reads).toEqual([])
 })
 
-it('reads the folded messages it brings out, twenty-five at a time, oldest first', async () => {
+it('reads the folded messages it brings out, twenty-five at a time, newest first', async () => {
   await openConversation(flood(), floodOpen)
 
   fold()!.click()
   await settle()
   expect(server.reads).toEqual([
-    { ids: Array.from({ length: 25 }, (_, i) => `m${1 + i}`), full: false },
+    { ids: Array.from({ length: 25 }, (_, i) => `m${155 + i}`), full: false },
   ])
   expect(cards()).toHaveLength(21 + 25)
   expect(fold()?.textContent).toContain('154 more messages')
 
   fold()!.click()
   await settle()
-  expect(server.reads.at(-1)?.ids).toEqual(Array.from({ length: 25 }, (_, i) => `m${26 + i}`))
+  expect(server.reads.at(-1)?.ids).toEqual(Array.from({ length: 25 }, (_, i) => `m${130 + i}`))
 })
 
 it('asks how to unsubscribe only from the messages drawn open, never the folded ones', async () => {
@@ -389,8 +389,27 @@ it('puts a message that arrives in its date order, and drops one deleted elsewhe
   expect(actedOn.get('alice@example.com|m2')?.seen).toBe(1)
 })
 
+it('brings folded messages out only once their bodies are read, spinning while they are', async () => {
+  await openConversation(flood(), floodOpen)
+  let land!: () => void
+  server.holding = new Promise((resolve) => (land = resolve))
+
+  fold()!.click()
+  await settle()
+  expect(cards()).toEqual(floodOpen)
+  expect(fold()?.getAttribute('aria-busy')).toBe('true')
+
+  land()
+  await settle()
+  expect(cards()).toHaveLength(21 + 25)
+  expect(
+    root.querySelector('[data-mail-name="alice@example.com|m179"] [data-body]')?.textContent,
+  ).toBe('<p>m179</p>')
+  expect(fold()?.getAttribute('aria-busy')).toBe('false')
+})
+
 it('knows whom a message brought out of the fold went to, for Reply all', async () => {
-  server.recipients.set('m1', [
+  server.recipients.set('m179', [
     { type: 'To', email: 'alice@example.com', display_name: 'Alice' },
     { type: 'Cc', email: 'carol@example.com', display_name: 'Carol' },
   ])
@@ -399,7 +418,7 @@ it('knows whom a message brought out of the fold went to, for Reply all', async 
   fold()!.click()
   await settle()
 
-  const cc = actedOn.get('alice@example.com|m1')?.groupedRecipients?.cc ?? []
+  const cc = actedOn.get('alice@example.com|m179')?.groupedRecipients?.cc ?? []
   expect(cc.map((recipient: { email: string }) => recipient.email)).toEqual(['carol@example.com'])
 })
 
@@ -416,8 +435,8 @@ it('says a message could not be loaded, and reads it again on asking', async () 
   await settle()
 
   expect(
-    root.querySelector('[data-mail-name="alice@example.com|m1"] [data-body]')?.textContent,
-  ).toBe('<p>m1</p>')
+    root.querySelector('[data-mail-name="alice@example.com|m155"] [data-body]')?.textContent,
+  ).toBe('<p>m155</p>')
 })
 
 it('keeps saying where the new messages begin once they are read', async () => {

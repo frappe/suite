@@ -154,12 +154,12 @@ describe('an unread flood', () => {
 })
 
 describe('nextFoldBatch', () => {
-  it('brings out the oldest of the folded mail, a batch at a time', () => {
+  it('brings out the newest of the folded mail, a batch at a time', () => {
     const thread = Array.from({ length: 200 }, (_, i) => mail(`m${i}`, { seen: 0 }))
     const folded = new Set(foldedNames(thread))
     const batch = nextFoldBatch(thread, folded)
     expect(batch).toHaveLength(FOLD_BATCH)
-    expect(batch[0]).toBe('m1')
-    expect(batch.at(-1)).toBe(`m${FOLD_BATCH}`)
+    expect(batch[0]).toBe(`m${180 - FOLD_BATCH}`)
+    expect(batch.at(-1)).toBe('m179')
   })
 })
