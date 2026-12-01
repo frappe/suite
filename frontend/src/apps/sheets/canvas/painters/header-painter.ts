@@ -1,6 +1,7 @@
 import { colLabel } from '../../utils/cells.js'
 import { COL_HEADER_H, COLORS, ROW_HEADER_W } from '../constants.js'
 import type { Geometry } from '../geometry.js'
+import type { SelMode } from '../selection.js'
 import type { CellBlock } from '../types.js'
 import { cellMidY, centredBaseline, createCapHeight } from './text-anchor.js'
 
@@ -15,6 +16,7 @@ export interface HeaderPainter {
     mainX: number,
     cssW: number,
     range: CellBlock,
+    mode: SelMode,
   ): void
   drawRowHeaders(
     r0Scroll: number,
@@ -23,6 +25,7 @@ export interface HeaderPainter {
     mainY: number,
     cssH: number,
     range: CellBlock,
+    mode: SelMode,
   ): void
   drawCorner(): void
 }
@@ -40,7 +43,9 @@ export function createHeaderPainter(
     mainX: number,
     cssW: number,
     range: CellBlock,
+    mode: SelMode,
   ): void {
+    const full = mode === 'col' || mode === 'all'
     ctx.fillStyle = COLORS.headerBg
     ctx.fillRect(ROW_HEADER_W, 0, cssW, COL_HEADER_H)
     ctx.font = HEADER_FONT
@@ -51,12 +56,12 @@ export function createHeaderPainter(
     ctx.beginPath()
     ctx.rect(mainX, 0, Math.max(0, cssW - mainX), COL_HEADER_H)
     ctx.clip()
-    for (let c = Math.max(c0Scroll, fc); c <= c1Scroll; c++) _drawOneColHeader(c, range)
+    for (let c = Math.max(c0Scroll, fc); c <= c1Scroll; c++) _drawOneColHeader(c, range, full)
     ctx.restore()
 
-    for (let c = 0; c < fc; c++) _drawOneColHeader(c, range)
+    for (let c = 0; c < fc; c++) _drawOneColHeader(c, range, full)
 
-    ctx.strokeStyle = COLORS.gridLine
+    ctx.strokeStyle = COLORS.headerEdge
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(ROW_HEADER_W, COL_HEADER_H + 0.5)
@@ -64,17 +69,22 @@ export function createHeaderPainter(
     ctx.stroke()
   }
 
-  function _drawOneColHeader(c: number, range: CellBlock): void {
+  function _drawOneColHeader(c: number, range: CellBlock, full: boolean): void {
     const x = colX(c),
       w = cw(c)
     const marked = c >= range.c0 && c <= range.c1
-    if (marked) _markHeader(x + 1, 0, w - 1, COL_HEADER_H)
+    if (marked) _markHeader(x + 1, 0, w - 1, COL_HEADER_H, full)
     else _plainLabel()
     if (w > 0) ctx.fillText(colLabel(c), x + w / 2, centredBaseline(COL_HEADER_H / 2, capHeight()))
-    _drawColHeaderSeparator(x, w, c, marked)
+    _drawColHeaderSeparator(x, w, c, _separatorColour(marked, full))
   }
 
-  function _drawColHeaderSeparator(x: number, w: number, c: number, marked: boolean): void {
+  function _separatorColour(marked: boolean, full: boolean): string {
+    if (!marked) return COLORS.gridLine
+    return full ? COLORS.fullHeaderLine : COLORS.activeHeaderLine
+  }
+
+  function _drawColHeaderSeparator(x: number, w: number, c: number, line: string): void {
     const nextHidden = cw(c + 1) === 0 && c + 1 < 9999
     if (w > 0 && nextHidden) {
       ctx.strokeStyle = COLORS.freezeLine
@@ -85,7 +95,7 @@ export function createHeaderPainter(
       ctx.stroke()
       _drawHiddenChevronsV(x + w, COL_HEADER_H / 2)
     } else {
-      ctx.strokeStyle = marked ? COLORS.activeHeaderLine : COLORS.gridLine
+      ctx.strokeStyle = line
       ctx.lineWidth = 1
       ctx.beginPath()
       ctx.moveTo(x + w + 0.5, 0)
@@ -94,8 +104,8 @@ export function createHeaderPainter(
     }
   }
 
-  function _markHeader(x: number, y: number, w: number, h: number): void {
-    ctx.fillStyle = COLORS.activeHeader
+  function _markHeader(x: number, y: number, w: number, h: number, full: boolean): void {
+    ctx.fillStyle = full ? COLORS.fullHeader : COLORS.activeHeader
     ctx.fillRect(x, y, w, h)
     ctx.font = MARKED_FONT
     ctx.fillStyle = COLORS.activeHeaderText
@@ -113,7 +123,9 @@ export function createHeaderPainter(
     mainY: number,
     cssH: number,
     range: CellBlock,
+    mode: SelMode,
   ): void {
+    const full = mode === 'row' || mode === 'all'
     ctx.fillStyle = COLORS.headerBg
     ctx.fillRect(0, COL_HEADER_H, ROW_HEADER_W, cssH)
     ctx.font = HEADER_FONT
@@ -124,12 +136,12 @@ export function createHeaderPainter(
     ctx.beginPath()
     ctx.rect(0, mainY, ROW_HEADER_W, Math.max(0, cssH - mainY))
     ctx.clip()
-    for (let r = Math.max(r0Scroll, fr); r <= r1Scroll; r++) _drawOneRowHeader(r, range)
+    for (let r = Math.max(r0Scroll, fr); r <= r1Scroll; r++) _drawOneRowHeader(r, range, full)
     ctx.restore()
 
-    for (let r = 0; r < fr; r++) _drawOneRowHeader(r, range)
+    for (let r = 0; r < fr; r++) _drawOneRowHeader(r, range, full)
 
-    ctx.strokeStyle = COLORS.gridLine
+    ctx.strokeStyle = COLORS.headerEdge
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(ROW_HEADER_W + 0.5, COL_HEADER_H)
@@ -137,18 +149,18 @@ export function createHeaderPainter(
     ctx.stroke()
   }
 
-  function _drawOneRowHeader(r: number, range: CellBlock): void {
+  function _drawOneRowHeader(r: number, range: CellBlock, full: boolean): void {
     const y = rowY(r),
       h = rh(r)
     if (h === 0) return
     const marked = r >= range.r0 && r <= range.r1
-    if (marked) _markHeader(0, y + 1, ROW_HEADER_W, h - 1)
+    if (marked) _markHeader(0, y + 1, ROW_HEADER_W, h - 1, full)
     else _plainLabel()
     ctx.fillText(String(r + 1), ROW_HEADER_W / 2, centredBaseline(cellMidY(y, h), capHeight()))
-    _drawRowHeaderSeparator(y, h, r, marked)
+    _drawRowHeaderSeparator(y, h, r, _separatorColour(marked, full))
   }
 
-  function _drawRowHeaderSeparator(y: number, h: number, r: number, marked: boolean): void {
+  function _drawRowHeaderSeparator(y: number, h: number, r: number, line: string): void {
     const nextHidden = rh(r + 1) === 0 && r + 1 < 9999
     if (nextHidden) {
       ctx.strokeStyle = COLORS.freezeLine
@@ -159,7 +171,7 @@ export function createHeaderPainter(
       ctx.stroke()
       _drawHiddenChevronsH(ROW_HEADER_W / 2, y + h)
     } else {
-      ctx.strokeStyle = marked ? COLORS.activeHeaderLine : COLORS.gridLine
+      ctx.strokeStyle = line
       ctx.lineWidth = 1
       ctx.beginPath()
       ctx.moveTo(0, y + h + 0.5)
@@ -171,7 +183,7 @@ export function createHeaderPainter(
   function drawCorner(): void {
     ctx.fillStyle = COLORS.headerBg
     ctx.fillRect(0, 0, ROW_HEADER_W, COL_HEADER_H)
-    ctx.strokeStyle = COLORS.gridLine
+    ctx.strokeStyle = COLORS.headerEdge
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(ROW_HEADER_W + 0.5, 0)

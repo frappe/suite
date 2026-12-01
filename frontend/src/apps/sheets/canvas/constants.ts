@@ -26,7 +26,10 @@ export const COLORS = {
     return _token('--outline-gray-2', '#E2E2E2')
   },
   get headerBg() {
-    return _token('--surface-base', '#FFFFFF')
+    return _token('--surface-gray-1', '#F8F8F8')
+  },
+  get headerEdge() {
+    return _token('--outline-gray-3', '#C7C7C7')
   },
   get headerText() {
     return _token('--ink-gray-5', '#7C7C7C')
@@ -56,13 +59,19 @@ export const COLORS = {
     return _token('--ink-gray-9', '#171717')
   },
   get activeHeader() {
-    return _token('--surface-gray-2', '#F3F3F3')
+    return _token('--surface-gray-4', '#E2E2E2')
+  },
+  get fullHeader() {
+    return _token('--surface-gray-5', '#C7C7C7')
+  },
+  get fullHeaderLine() {
+    return _token('--surface-gray-7', '#7C7C7C')
   },
   get filterOutline() {
     return _token('--ink-green-3', '#15803D')
   },
   get activeHeaderLine() {
-    return _token('--outline-gray-2', '#E2E2E2')
+    return _token('--surface-gray-5', '#C7C7C7')
   },
   get freezeLine() {
     return _token('--ink-gray-7', '#525252')
