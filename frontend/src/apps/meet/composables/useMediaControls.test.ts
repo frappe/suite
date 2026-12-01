@@ -3088,11 +3088,7 @@ describe('useMediaControls', () => {
 
   it('detaches the effects source while background image loading is pending', async () => {
     const imageLoadingStarted = deferred<void>()
-    let sourceVideo: HTMLMediaElement | undefined
-    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function () {
-      sourceVideo = this
-      return Promise.resolve()
-    })
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
     class PendingImage {
       crossOrigin = ''
       onload: (() => void) | null = null
@@ -3144,13 +3140,14 @@ describe('useMediaControls', () => {
       },
     )
     await imageLoadingStarted.promise
+    const sourceVideo = play.mock.contexts[0]
     app.unmount()
 
     await expect(withDeadline(applying)).rejects.toMatchObject({
       name: 'AbortError',
     })
     await effects.dispose()
-    expect(sourceVideo?.srcObject).toBeNull()
+    expect(sourceVideo).toHaveProperty('srcObject', null)
     expect(consoleError).not.toHaveBeenCalled()
     expect(consoleWarn).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalled()
@@ -3160,9 +3157,7 @@ describe('useMediaControls', () => {
   it('detaches provisional fallback video while playback is pending', async () => {
     const playbackEntered = deferred<void>()
     const releasePlayback = deferred<void>()
-    let fallbackVideo: HTMLMediaElement | null = null
-    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function () {
-      fallbackVideo = this
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => {
       playbackEntered.resolve()
       return releasePlayback.promise
     })
@@ -3202,12 +3197,13 @@ describe('useMediaControls', () => {
       },
     )
     await playbackEntered.promise
+    const sourceVideo = play.mock.contexts[0]
     await effects.dispose()
 
     await expect(withDeadline(applying)).rejects.toMatchObject({
       name: 'AbortError',
     })
-    expect(fallbackVideo?.srcObject).toBeNull()
+    expect(sourceVideo).toHaveProperty('srcObject', null)
     expect(consoleError).not.toHaveBeenCalled()
     expect(consoleWarn).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalled()
