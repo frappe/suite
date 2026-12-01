@@ -68,7 +68,11 @@ const row = (messages: Mail[]) =>
     thread_id: 't1',
     seen: 1,
     received_at: '2026-11-06T10:00:00Z',
-    messages,
+    participants: [],
+    filed_in: [],
+    message_count: messages.length,
+    draft_ids: messages.flatMap((m) => (m.draft ? [m.id] : [])),
+    draft_message: messages.findLast((m) => m.draft),
   })
 
 const mounted: ReturnType<typeof createApp>[] = []

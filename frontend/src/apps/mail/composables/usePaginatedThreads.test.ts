@@ -2,7 +2,7 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, reactive } from 'vue'
 
-import { usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
+import { pageLengthFor, usePaginatedThreads } from '@/apps/mail/composables/usePaginatedThreads'
 import type { Thread } from '@/apps/mail/types'
 import { draftInList, forgetDraftInList, showDraftInList } from '@/apps/mail/utils/draftsInList'
 
@@ -20,7 +20,10 @@ const listOnServer = () => {
       query.isFetching = true
       return new Promise<void>((resolve) => pending.push(resolve))
     },
-    fetchNext: async () => {},
+    nextReads: 0,
+    fetchNext: async () => {
+      query.nextReads += 1
+    },
   })
   const answer = async (rows: Thread[] = query.rows) => {
     query.rows = rows
@@ -48,12 +51,13 @@ const mountList = (
           openThreadID: () => open,
           onEdgeThread,
         })
-        return () => null
+        return () => h('div', { ref: 'mailList' })
       },
     }),
   )
-  app.mount(document.createElement('div'))
-  return { list, unmount: () => app.unmount() }
+  const root = document.createElement('div')
+  app.mount(root)
+  return { list, element: root.querySelector<HTMLElement>('div')!, unmount: () => app.unmount() }
 }
 
 const row = (messages: string[]) =>
@@ -149,6 +153,100 @@ describe('usePaginatedThreads at the end of what is loaded', () => {
   })
 })
 
+describe('the rows a window holds', () => {
+  it('fill a short view with the fewest a list asks for', () => {
+    expect(pageLengthFor(300)).toBe(25)
+  })
+
+  it('fill a view though stacks fold three conversations into a row', () => {
+    expect(pageLengthFor(720)).toBe(75)
+  })
+
+  it('never ask for more than the server gives in one window', () => {
+    expect(pageLengthFor(1440)).toBe(100)
+  })
+})
+
+describe('usePaginatedThreads as the reader scrolls', () => {
+  const scrollTo = (element: HTMLElement, top: number) => {
+    Object.defineProperties(element, {
+      clientHeight: { value: 600, configurable: true },
+      scrollHeight: { value: 6000, configurable: true },
+      scrollTop: { value: top, configurable: true },
+    })
+    element.dispatchEvent(new Event('scroll'))
+  }
+
+  it('asks for the next window while four views of rows are still below', async () => {
+    const server = listOnServer()
+    server.query.hasNext = true
+    const { element, unmount } = mountList(server)
+    await nextTick()
+
+    scrollTo(element, 3100)
+
+    expect(server.query.nextReads).toBe(1)
+    unmount()
+  })
+
+  it('asks for nothing while more is below, nor past the last window', async () => {
+    const server = listOnServer()
+    server.query.hasNext = true
+    const { element, unmount } = mountList(server)
+    await nextTick()
+
+    scrollTo(element, 2900)
+    expect(server.query.nextReads).toBe(0)
+
+    server.query.hasNext = false
+    scrollTo(element, 5400)
+    expect(server.query.nextReads).toBe(0)
+    unmount()
+  })
+})
+
+describe('usePaginatedThreads when the list moved under it', () => {
+  it('reads the list again once the next window can no longer start where it was', async () => {
+    const server = listOnServer()
+    server.query.hasNext = true
+    server.query.fetchNext = () =>
+      Promise.reject(Object.assign(new Error('moved'), { type: 'ListMoved' }))
+    const { element, unmount } = mountList(server)
+    await nextTick()
+
+    Object.defineProperties(element, {
+      clientHeight: { value: 600, configurable: true },
+      scrollHeight: { value: 6000, configurable: true },
+      scrollTop: { value: 5400, configurable: true },
+    })
+    element.dispatchEvent(new Event('scroll'))
+    await settle()
+
+    expect(server.query.reads).toBe(1)
+    unmount()
+  })
+
+  it('leaves any other refusal to the list', async () => {
+    const server = listOnServer()
+    server.query.hasNext = true
+    server.query.fetchNext = () =>
+      Promise.reject(Object.assign(new Error('down'), { type: 'ServerError' }))
+    const { element, unmount } = mountList(server)
+    await nextTick()
+
+    Object.defineProperties(element, {
+      clientHeight: { value: 600, configurable: true },
+      scrollHeight: { value: 6000, configurable: true },
+      scrollTop: { value: 5400, configurable: true },
+    })
+    element.dispatchEvent(new Event('scroll'))
+    await settle()
+
+    expect(server.query.reads).toBe(0)
+    unmount()
+  })
+})
+
 describe('usePaginatedThreads with a list shorter than its view', () => {
   afterEach(() => vi.unstubAllGlobals())
 
@@ -165,7 +263,7 @@ describe('usePaginatedThreads with a list shorter than its view', () => {
       },
     )
     const server = listOnServer()
-    const thread = (id: string) => fromPartial<Thread>({ thread_id: id, messages: [] })
+    const thread = (id: string) => fromPartial<Thread>({ thread_id: id, message_count: 1 })
     server.query.rows = [thread('t1')]
     server.query.hasNext = true
     let windows = 0

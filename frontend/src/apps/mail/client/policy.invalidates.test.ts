@@ -27,8 +27,17 @@ it('reading mail moves only the unread counts: the rows already say so', () => {
   expect(read).not.toContain('mail.get_contacts')
 })
 
-it('starring reads nothing again: the rows show the star, and nothing counts them', () => {
-  expect(readAgainAfter('set_flagged', 'messages.flag')).toEqual([])
+it('starring a conversation reads nothing again: the rows show the star, and nothing counts them', () => {
+  expect(readAgainAfter('act_on_conversations', 'conversations.act', { action: 'star' })).toEqual(
+    [],
+  )
+  expect(
+    readAgainAfter('act_on_conversations', 'conversations.act', { action: 'read' }),
+  ).not.toContain(LIST)
+})
+
+it('a star on a message of the open conversation reads the lists again: only they know the rest', () => {
+  expect(readAgainAfter('set_flagged', 'messages.flag')).toContain(LIST)
 })
 
 it('saving a draft reads nothing again but a new draft’s count', () => {
@@ -60,135 +69,61 @@ it('filing reads the lists and counts, and the senders only when it decides on o
   expect(junked).toContain('mail.get_screened_addresses')
 })
 
-it('unstarring in Starred takes a conversation with no star left off the list at once', () => {
+const actUpdate = () => {
   const policy = registration.policy(
     fromPartial<Operation>({
-      id: 'set_flagged',
+      id: 'act_on_conversations',
       kind: 'mutation',
-      publicName: 'messages.flag',
+      publicName: 'conversations.act',
     }),
   )
   if (!policy.effects || policy.effects === 'none' || !policy.effects.optimisticReads)
     throw new Error('Expected mutation cache effects')
-  const update = policy.effects.optimisticReads.update
+  return policy.effects.optimisticReads.update
+}
+
+it('unstarring in Starred takes the conversation off the list at once: no star is left on it', () => {
+  const update = actUpdate()
   const list = {
     rows: [
-      {
-        id: 'q',
-        flagged: 1,
-        messages: [
-          { id: 'q', flagged: 1 },
-          { id: 'r', flagged: 0 },
-        ],
-      },
-      {
-        id: 's',
-        flagged: 1,
-        messages: [
-          { id: 's', flagged: 1 },
-          { id: 't', flagged: 1 },
-        ],
-      },
+      { thread_id: 'q', flagged: 1 },
+      { thread_id: 's', flagged: 1 },
     ],
   }
-  const unstar = (ids: string[], mailbox: string) =>
+  const unstar = (query: Record<string, unknown>) =>
     fromAny<typeof list, unknown>(
-      update({ account: 'a', ids, flagged: false }, { account: 'a', mailbox }, list),
-    ).rows.map((row) => row.id)
+      update(
+        { account: 'a', thread_ids: ['q'], action: 'unstar' },
+        { account: 'a', ...query },
+        list,
+      ),
+    ).rows
 
-  expect(unstar(['q'], 'starred')).toEqual(['s'])
-  expect(unstar(['s'], 'starred')).toEqual(['q', 's'])
-  expect(unstar(['q'], 'inbox')).toEqual(['q', 's'])
-  const filtered = fromAny<typeof list, unknown>(
-    update(
-      { account: 'a', ids: ['q'], flagged: false },
-      { account: 'a', mailbox: 'inbox', filter_by: 'starred' },
-      list,
-    ),
-  ).rows.map((row) => row.id)
-  expect(filtered).toEqual(['s'])
-  const both = fromAny<typeof list, unknown>(
-    update(
-      { account: 'a', ids: ['q'], flagged: false },
-      { account: 'a', mailbox: 'inbox', filter_by: 'unread,starred' },
-      list,
-    ),
-  ).rows.map((row) => row.id)
-  expect(both).toEqual(['q', 's'])
-  const withCopy = {
-    rows: [
-      {
-        id: 'q',
-        flagged: 1,
-        messages: [
-          { id: 'q', flagged: 1 },
-          { id: 'r', flagged: 0, duplicates: [{ id: 'c', flagged: 1 }] },
-        ],
-      },
-    ],
-  }
-  const kept = fromAny<typeof withCopy, unknown>(
-    update(
-      { account: 'a', ids: ['q'], flagged: false },
-      { account: 'a', mailbox: 'inbox', filter_by: 'starred' },
-      withCopy,
-    ),
-  ).rows.map((row) => row.id)
-  expect(kept).toEqual(['q'])
+  expect(unstar({ mailbox: 'starred' }).map((row) => row.thread_id)).toEqual(['s'])
+  expect(unstar({ mailbox: 'inbox' })).toEqual([
+    { thread_id: 'q', flagged: 0 },
+    { thread_id: 's', flagged: 1 },
+  ])
+  expect(unstar({ mailbox: 'inbox', filter_by: 'starred' }).map((row) => row.thread_id)).toEqual([
+    's',
+  ])
+  expect(
+    unstar({ mailbox: 'inbox', filter_by: 'unread,starred' }).map((row) => row.thread_id),
+  ).toEqual(['q', 's'])
 })
 
-it('a conversation is starred while any of its messages is, whichever was starred', () => {
-  const policy = registration.policy(
-    fromPartial<Operation>({
-      id: 'set_flagged',
-      kind: 'mutation',
-      publicName: 'messages.flag',
-    }),
-  )
-  if (!policy.effects || policy.effects === 'none' || !policy.effects.optimisticReads)
-    throw new Error('Expected mutation cache effects')
-  const update = policy.effects.optimisticReads.update
+it('starring a conversation stars its row, and no other account’s row of the same id', () => {
+  const update = actUpdate()
   const list = {
     rows: [
-      {
-        id: 'n',
-        flagged: 0,
-        messages: [
-          { id: 'o', flagged: 0 },
-          { id: 'n', flagged: 0 },
-        ],
-      },
+      { thread_id: 'q', account: 'a', flagged: 0 },
+      { thread_id: 'q', account: 'b', flagged: 0 },
     ],
   }
-  const star = (ids: string[], flagged: boolean, data: unknown) =>
-    fromAny<typeof list, unknown>(
-      update({ account: 'a', ids, flagged }, { account: 'a', mailbox: 'inbox' }, data),
-    ).rows[0].flagged
-
-  expect(star(['o'], true, list)).toBe(1)
-  const both = {
-    rows: [
-      {
-        id: 'n',
-        flagged: 1,
-        messages: [
-          { id: 'o', flagged: 1 },
-          { id: 'n', flagged: 1 },
-        ],
-      },
-    ],
-  }
-  expect(star(['n'], false, both)).toBe(1)
-  const withCopy = {
-    rows: [
-      {
-        id: 'n',
-        flagged: 0,
-        messages: [{ id: 'n', flagged: 0, duplicates: [{ id: 'c', flagged: 0 }] }],
-      },
-    ],
-  }
-  expect(star(['c'], true, withCopy)).toBe(1)
+  const after = fromAny<typeof list, unknown>(
+    update({ account: 'a', thread_ids: ['q'], action: 'star' }, { folder: 'inbox' }, list),
+  )
+  expect(after.rows.map((row) => row.flagged)).toEqual([1, 0])
 })
 
 it('a star on one conversation leaves every other conversation’s star alone', () => {

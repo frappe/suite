@@ -42,8 +42,8 @@
       ]"
       :style="rowStyle"
       :draggable="draggable || undefined"
-      @mouseenter="isHovered = true"
-      @mouseleave="isHovered = false"
+      @mouseenter="onPointerOver(true)"
+      @mouseleave="onPointerOver(false)"
       @touchstart="onTouchStart"
       @touchmove="rowSwipe.onTouchMove"
       @touchend="onTouchEnd"
@@ -253,6 +253,7 @@ const emit = defineEmits<{
   dragStart: [event: DragEvent]
   dragEnd: []
   swipe: [side: SwipeSide]
+  hoverIntent: []
 }>()
 
 const { isMobile, isFullWidth, showCheckbox, showAvatar, showLeading } = useRowLayout(() => ({
@@ -308,6 +309,13 @@ const rowStyle = computed(() => {
 const pillsBelow = computed(() => isFullWidth.value && hasExtra)
 
 const isHovered = ref(false)
+const HOVER_INTENT_MS = 150
+let hoverIntent: ReturnType<typeof setTimeout> | undefined
+const onPointerOver = (over: boolean) => {
+  isHovered.value = over
+  clearTimeout(hoverIntent)
+  if (over) hoverIntent = setTimeout(() => emit('hoverIntent'), HOVER_INTENT_MS)
+}
 
 const onDragStart = (e: DragEvent) => {
   e.dataTransfer?.setData('text/plain', '')

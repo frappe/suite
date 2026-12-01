@@ -33,7 +33,7 @@ class Attachment(TypedDict):
     size: int
     blob_id: str
     disposition: str | None
-    cid: str
+    cid: str | None
     url: str | None
     part_id: NotRequired[str | None]
     charset: NotRequired[str | None]
@@ -68,9 +68,38 @@ class Message(Copy):
     pinned_in: NotRequired[list[str]]
     reacts_with: list[str]
     reactions: NotRequired[list[Reaction]]
+    subject: str | None
+    has_body: Flag
+    mailing_list: NotRequired[Flag]
+    cannot_react: NotRequired[str | None]
+    html_body: NotRequired[str | None]
+    text_body: NotRequired[str | None]
+    preview: NotRequired[str]
+    recipients: NotRequired[list[Recipient]]
+    reply_to: NotRequired[list[ReplyAddress]]
+    attachments: NotRequired[list[Attachment]]
+    dsn_blob_id: NotRequired[str | None]
+    duplicates: NotRequired[list[Copy]]
+    user_image: NotRequired[str | None]
+
+
+class MessageContent(TypedDict):
+    """What a message says, which never changes: read once, kept by the browser for the session."""
+
+    name: str
+    id: str
+    thread_id: str
+    message_id: str | None
+    in_reply_to: str | None
+    from_name: str | None
+    from_email: str
+    subject: str | None
+    received_at: str
+    has_body: Flag
+    clipped: Flag
+    reacts_with: list[str]
     mailing_list: Flag
     cannot_react: NotRequired[str | None]
-    subject: str | None
     html_body: str | None
     text_body: str | None
     preview: str
@@ -78,8 +107,37 @@ class Message(Copy):
     reply_to: list[ReplyAddress]
     attachments: list[Attachment]
     dsn_blob_id: str | None
-    duplicates: NotRequired[list[Copy]]
     user_image: NotRequired[str | None]
+
+
+class CopyEntry(TypedDict):
+    """A copy of a message in a conversation's index: what changes on it, and where it is filed."""
+
+    id: str
+    received_at: str
+    seen: Flag
+    draft: Flag
+    flagged: Flag
+    junk: Flag
+    mailbox_ids: list[str]
+
+
+class IndexEntry(CopyEntry):
+    """A message of a conversation as its view lists it, oldest first, with every copy of it."""
+
+    unscreened: Flag
+    pinned_in: NotRequired[list[str]]
+    reactions: NotRequired[list[Reaction]]
+    duplicates: NotRequired[list[CopyEntry]]
+
+
+class OpenedConversation(TypedDict):
+    """A conversation as a view opens it: the index of what it shows, and the open messages' content."""
+
+    thread_id: str
+    subject: str | None
+    index: list[IndexEntry]
+    messages: list[MessageContent]
 
 
 class AccountTag(TypedDict, total=False):
@@ -92,7 +150,20 @@ class AccountTag(TypedDict, total=False):
     trash: str | None
 
 
+class Participant(TypedDict):
+    name: str
+    email: str
+
+
+class BeforeDraft(TypedDict):
+    from_name: str | None
+    from_email: str | None
+    preview: str
+    recipients: list[Recipient]
+
+
 class Thread(Copy, AccountTag):
+    match_id: NotRequired[str]
     reaction_only: NotRequired[Flag]
     unscreened_senders: NotRequired[list[str]]
     pinned: NotRequired[Flag]
@@ -106,28 +177,53 @@ class Thread(Copy, AccountTag):
     preview: str
     recipients: list[Recipient]
     attachments: list[Attachment]
-    messages: list[Message]
     user_image: NotRequired[str | None]
+    participants: list[Participant]
+    participant_count: int
+    message_count: int
+    latest_received_at: str | None
+    lone_sender: str | None
+    filed_in: list[MailboxRef]
+    folder_ids: list[str]
+    sole_folder_ids: list[str]
+    holds_received: Flag
+    can_archive: Flag
+    can_unarchive: Flag
+    draft_ids: list[str]
+    before_draft: NotRequired[BeforeDraft | None]
+    draft_message: NotRequired[Message | None]
 
 
 class ThreadPage(TypedDict):
     rows: list[Thread]
     mailbox: str
     has_more: bool
+    next_cursor: str | None
+    query_state: str | None
 
 
 class UnifiedThreadPage(TypedDict):
     rows: list[Thread]
     has_more: bool
+    next_cursor: str | None
+    unavailable_accounts: NotRequired[list[str]]
+
+
+class TabMail(TypedDict):
+    received_at: str
+    from_name: str | None
+    from_email: str
 
 
 class TabCount(TypedDict):
     category: Literal["primary", "updates", "forums", "promotions", "social"]
     unread_threads: int
+    newest: list[TabMail]
 
 
 class SearchRow(Thread):
     match_id: str
+    match_copies: list[Copy]
 
 
 class SearchPage(TypedDict):

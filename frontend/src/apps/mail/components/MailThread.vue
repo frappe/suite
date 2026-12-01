@@ -37,8 +37,8 @@
           <LoadError
             v-if="loadFailed"
             :title="__('Couldn’t open this conversation')"
-            :error="threadFallback.error"
-            :retrying="threadFallback.isFetching"
+            :error="conversation.error"
+            :retrying="conversation.isFetching"
             @retry="retryThread"
           >
             <Button variant="ghost" :label="__('Back')" @click="goToMailbox" />
@@ -62,18 +62,18 @@
                 :class="hasStrip ? 'sm:pb-1' : 'sm:pb-2'"
               >
                 <span
-                  v-if="thread[0].subject"
+                  v-if="threadSubject"
                   ref="subjectText"
                   class="min-w-0 flex-1 break-words max-sm:select-none max-sm:[-webkit-touch-callout:none]"
                 >
-                  {{ thread[0].subject }}
+                  {{ threadSubject }}
                   <Button
                     v-if="!isMobile"
                     variant="ghost"
                     class="ml-1 align-top opacity-0 focus-visible:opacity-100 group-hover/subject:opacity-100 [@media(hover:none)]:opacity-100"
                     :tooltip="__('Copy subject')"
                     :aria-label="__('Copy subject')"
-                    @click="copyToClipBoard(thread[0].subject)"
+                    @click="copyToClipBoard(threadSubject)"
                   >
                     <template #icon>
                       <Copy class="icon" />
@@ -137,12 +137,15 @@
                 <button
                   v-if="mail.name === firstMailOfCollapsedGroup"
                   class="text-ink-gray-5 hover:text-ink-gray-8 active:text-ink-gray-8 flex w-full cursor-pointer items-center transition-colors max-sm:px-3 max-sm:py-1.5"
-                  @click="resetCollapsedGroup"
+                  data-fold
+                  :aria-busy="unfolding"
+                  @click="expandFold"
                 >
                   <span class="flex-1 border-t" />
                   <span class="flex items-center gap-1.5 px-2 py-1 text-xs">
-                    <span class="lucide-chevrons-up-down size-3.5" aria-hidden="true" />
-                    {{ __('{0} more messages', [String(collapsedMailNames.size)]) }}
+                    <LoadingIndicator v-if="unfolding" class="size-3.5" />
+                    <span v-else class="lucide-chevrons-up-down size-3.5" aria-hidden="true" />
+                    {{ foldLabel }}
                   </span>
                   <span class="flex-1 border-t" />
                 </button>
@@ -485,7 +488,7 @@
                       @allow-domain="(domain: string) => allowDomain(domain)"
                       @deny="denySenders()"
                     />
-                    <div v-show="!isCollapsed(mail)">
+                    <div v-if="openedNames.has(mail.name)" v-show="!isCollapsed(mail)">
                       <div
                         v-if="!readonly && isSenderBlocked(mail.from_email)"
                         class="bg-surface-gray-1 mb-4 flex items-center gap-3 rounded-6 px-3 py-2"
@@ -537,7 +540,25 @@
                         :sent-mailbox="mailboxIds.sent"
                         @loaded="dsnCardRendered[mail.name] = $event"
                       />
-                      <template v-if="!dsnReplacesBody(mail)">
+                      <div
+                        v-if="mail.has_body === 0 && unreadable.has(mail.id)"
+                        class="text-ink-gray-5 flex items-center gap-2 py-2 text-sm"
+                        role="alert"
+                      >
+                        {{ __('This message couldn’t be loaded.') }}
+                        <Button variant="ghost" size="sm" @click="readBodies([mail.id])">
+                          {{ __('Try again') }}
+                        </Button>
+                      </div>
+                      <div
+                        v-else-if="mail.has_body === 0"
+                        class="text-ink-gray-5 flex items-center gap-2 py-2 text-sm"
+                        role="status"
+                      >
+                        <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />
+                        {{ __('Loading message') }}
+                      </div>
+                      <template v-else-if="!dsnReplacesBody(mail)">
                         <EmailContent
                           v-if="hasHtmlContent(mail.html_body)"
                           :content="mail.html_body"
@@ -557,6 +578,14 @@
                           class="font-sans !font-normal text-base !leading-5 sm:text-sm"
                           @pick-date="createEventAt(mail, $event)"
                         />
+                        <button
+                          v-if="mail.clipped"
+                          type="button"
+                          class="text-ink-gray-6 hover:text-ink-gray-8 mt-3 text-sm underline underline-offset-2"
+                          @click.stop="viewEntireMessage(mail)"
+                        >
+                          {{ __('View entire message') }}
+                        </button>
                       </template>
 
                       <div v-if="filteredAttachments(mail).length" class="mt-8 max-sm:mt-6">
@@ -724,7 +753,7 @@
 
 <script setup lang="ts">
 import { onLongPress } from '@vueuse/core'
-import { Avatar, Badge, Button, Popover, toast } from 'frappe-ui'
+import { Avatar, Badge, Button, LoadingIndicator, Popover, toast } from 'frappe-ui'
 import {
   Ban,
   ChevronDown,
@@ -747,10 +776,19 @@ import {
   shallowRef,
   useTemplateRef,
   watch,
+  watchEffect,
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { api, client, useMutation, useQuery, type InputOf } from '@/api'
+import {
+  api,
+  client,
+  useMutation,
+  useQuery,
+  writesSettled,
+  type InputOf,
+  type OutputOf,
+} from '@/api'
 import { useNewEventDialog } from '@/apps/calendar'
 import AttachmentCapsule from '@/apps/mail/components/AttachmentCapsule.vue'
 import AttachmentViewer from '@/apps/mail/components/AttachmentViewer.vue'
@@ -794,7 +832,6 @@ import { useUnsubscribe } from '@/apps/mail/composables/useUnsubscribe'
 import { FLAGGED_STAR_STYLE } from '@/apps/mail/constants'
 import { getAttachmentsZipUrl } from '@/apps/mail/resources'
 import { isMailRoute } from '@/apps/mail/router'
-import { userStore } from '@/apps/mail/stores/user'
 import type {
   Attachment,
   BodyView,
@@ -806,6 +843,7 @@ import type {
   MailCopy,
   Recipient,
   ScreenedAddress,
+  Thread,
 } from '@/apps/mail/types'
 import {
   analyzeRemoteAssets,
@@ -837,6 +875,14 @@ import {
   useUndo,
 } from '@/apps/mail/utils/composables'
 import { containEmailHtml } from '@/apps/mail/utils/containEmailHtml'
+import {
+  fillContent,
+  holdsContent,
+  keepContents,
+  mailOf,
+  readContents,
+  type OpenInput,
+} from '@/apps/mail/utils/conversationContent'
 import { useMinuteClock } from '@/apps/mail/utils/datetime'
 import { eventFromMail } from '@/apps/mail/utils/eventFromMail'
 import {
@@ -850,6 +896,7 @@ import type { NamedDate } from '@/apps/mail/utils/mailDates'
 import { getSenderInitial } from '@/apps/mail/utils/participants'
 import { printMessages, type PrintedMessage } from '@/apps/mail/utils/printMail'
 import { isReceived } from '@/apps/mail/utils/receivedMail'
+import { useRemoteImageRule } from '@/apps/mail/utils/remoteImages'
 import { returnedStrip } from '@/apps/mail/utils/snoozeTimes'
 import { submissionRow } from '@/apps/mail/utils/submission'
 import {
@@ -857,10 +904,10 @@ import {
   holdNewestOpen,
   isCollapsed as isCollapsedIn,
   lastMessageOf,
+  nextFoldBatch,
   stillFolded,
 } from '@/apps/mail/utils/threadFolding'
 import { closeThreadNotifications } from '@/apps/mail/utils/threadNotifications'
-import { mailRow } from '@/apps/mail/utils/threadRows'
 import { UNIFIED_ROUTE, UNIFIED_THREAD_ROUTE } from '@/apps/mail/utils/unifiedFolders'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { liftToastsOver } from '@/platform/phone-chrome'
@@ -872,7 +919,7 @@ const {
   threadID,
   threads,
   threadsLoading,
-  messages,
+  listed,
   canGoNext,
   returned,
   noReply,
@@ -889,7 +936,7 @@ const {
   threadID?: string
   threads: string[]
   threadsLoading?: boolean
-  messages?: Mail[]
+  listed?: Thread
   landOn?: string
   canGoNext?: boolean
   returned?: boolean
@@ -957,27 +1004,14 @@ const { openSettings } = useSettings()
 const dayjs = inject('$dayjs')
 const scope = provideAccountScope(() => account)
 const { accountId: scopeAccountId, identities, screenedAddresses, mailboxIds } = scope
-const { globalScreenedAddresses } = userStore()
 
 const isSenderBlocked = (email: string) =>
   !!screenedAddresses.value.data?.some(
     (a: ScreenedAddress) => a.action === 'Spam' && matchesScreenedValue(email, a.email),
   )
 
-const blockRemoteImagesEnabled = computed(() => scope.account.value?.block_remote_images ?? true)
-const effectiveScreenedAddresses = computed(() => {
-  const merged = new Map<string, ScreenedAddress>()
-  for (const a of globalScreenedAddresses.data ?? []) merged.set(a.email.toLowerCase(), a)
-  for (const a of screenedAddresses.value.data ?? []) merged.set(a.email.toLowerCase(), a)
-  return [...merged.values()]
-})
-const isScreenedIn = (email: string) =>
-  !!identities.value.data?.some((i: Identity) => i.email === email) ||
-  effectiveScreenedAddresses.value.some(
-    (a: ScreenedAddress) => a.action === 'Accepted' && matchesScreenedValue(email, a.email),
-  )
-const shouldBlockImages = (mail: { from_email: string }) =>
-  blockRemoteImagesEnabled.value && !isScreenedIn(mail.from_email)
+const { blocksImagesFrom } = useRemoteImageRule(scope)
+const shouldBlockImages = (mail: { from_email: string }) => blocksImagesFrom(mail.from_email)
 const { dataTheme } = useTheme()
 const route = useRoute()
 const router = useRouter()
@@ -1030,13 +1064,15 @@ const recipientsSummary = (mail: Mail) => {
 }
 
 const collapsedMailNames = computed(() => stillFolded(foldedAway.value, thread.value || []))
-const isSomeSeen = computed(() => (thread.value || []).some(isMailSeen))
-const unseenCount = computed(
-  () => (thread.value || []).filter((m) => !isMailSeen(m) && !m.draft).length,
-)
+const newToReader = reactive(new Set<string>())
+const noteNewToReader = (mails: Mail[]) =>
+  mails.forEach((mail) => !mail.draft && !isMailSeen(mail) && newToReader.add(mail.id))
+const isNewHere = (mail: Mail) => !mail.draft && (newToReader.has(mail.id) || !isMailSeen(mail))
+const isSomeSeen = computed(() => (thread.value || []).some((m) => !isNewHere(m)))
+const unseenCount = computed(() => (thread.value || []).filter(isNewHere).length)
 
 const isDraftAlone = computed(() => thread.value.length === 1 && !!thread.value[0]?.draft)
-const firstUnseenMail = computed(() => thread.value?.find((m) => !isMailSeen(m) && !m.draft)?.id)
+const firstUnseenMail = computed(() => thread.value?.find(isNewHere)?.id)
 const unseenMessage = computed(() =>
   unseenCount.value === 1
     ? __('1 new message')
@@ -1071,25 +1107,98 @@ usePageTitle(() =>
     ? appDocumentTitle(thread.value[0].subject || __('[No subject]'), 'Mail')
     : '',
 )
-const fallbackInput = (): InputOf<typeof api.mail.threads.get> | false =>
-  !messages?.length && !threadsLoading && threadID
-    ? { account: scopeAccountId.value, thread_id: threadID }
-    : false
-const settledFallbackInput = shallowRef(fallbackInput())
-watch(fallbackInput, (input) => (settledFallbackInput.value = input))
-const threadFallback = useQuery(api.mail.threads.get, () => settledFallbackInput.value)
+const openInput = (): OpenInput | false => {
+  if (!threadID) return false
+  const input: OpenInput = {
+    account: scopeAccountId.value,
+    thread_id: threadID,
+    view: mailbox || null,
+  }
+  if (mailbox === 'search' && landOn) input.match = landOn
+  return input
+}
+const conversation = useQuery(api.mail.threads.open, openInput)
+type Opened = OutputOf<typeof api.mail.threads.open>
+const latest = shallowRef<Opened>()
 watch(
-  () => [threadFallback.data, threadFallback.error],
+  () => conversation.data,
+  (opened) => (latest.value = opened),
+  { immediate: true },
+)
+const readAgain = async (): Promise<Opened | undefined> => {
+  const input = openInput()
+  if (!input) return undefined
+  const fresh = await client.query(api.mail.threads.open, { ...input, contents: false })
+  if (fresh.thread_id === threadID) latest.value = fresh
+  return fresh
+}
+const folderNames = computed(
+  () =>
+    new Map<string, string>(
+      (scope.mailboxes.value.data ?? []).map((folder: MailboxData) => [folder.id, folder._name]),
+    ),
+)
+watch(
+  () => [latest.value, conversation.error],
   () => {
-    if (threadFallback.status === 'success' && !threadFallback.data?.length) {
+    const opened = latest.value
+    if (opened) keepContents(scopeAccountId.value, opened.messages)
+    if (
+      conversation.status === 'success' &&
+      opened &&
+      opened.thread_id === threadID &&
+      !opened.index.length
+    ) {
       if (beside) return
       goToMailbox()
       emit('reloadMails')
-    } else if (threadFallback.data?.length) rederive()
+    } else if (opened?.index.length) rederive()
   },
 )
-const loadFailed = computed(() => !!threadFallback.error && !thread.value.length)
-const retryThread = () => void threadFallback.refetch().catch(() => {})
+const loadFailed = computed(() => !!conversation.error && !thread.value.length)
+const retryThread = () => void conversation.refetch().catch(() => {})
+const threadSubject = computed(() => {
+  const opened = latest.value
+  return opened && opened.thread_id === threadID
+    ? (opened.subject ?? '')
+    : (thread.value[0]?.subject ?? '')
+})
+
+const fill = (mail: Mail) => {
+  const bare = mail.has_body === 0
+  fillContent(scopeAccountId.value, mail)
+  if (bare && mail.has_body !== 0)
+    mail.groupedRecipients = getGroupedRecipients(mail.recipients, false)
+}
+watchEffect(() => thread.value.forEach(fill))
+const unreadable = reactive(new Set<string>())
+const readBodies = (ids: string[]) => {
+  ids.forEach((id) => unreadable.delete(id))
+  return readContents(scopeAccountId.value, ids)
+    .then(() =>
+      ids
+        .filter((id) => !holdsContent(scopeAccountId.value, id))
+        .forEach((id) => unreadable.add(id)),
+    )
+    .catch(() => ids.forEach((id) => unreadable.add(id)))
+}
+watch(
+  () =>
+    thread.value.filter((mail) => mail.has_body === 0 && !collapsedMailNames.value.has(mail.name)),
+  (bare) => {
+    const asked = bare.filter((mail) => !unreadable.has(mail.id))
+    if (asked.length) void readBodies(asked.map((mail) => mail.id))
+  },
+)
+const openedNames = reactive(new Set<string>())
+watchEffect(() => thread.value.forEach((mail) => !isCollapsed(mail) && openedNames.add(mail.name)))
+const withWholeBody = async (mail: Mail) => {
+  if (mail.clipped || mail.has_body === 0)
+    await readContents(scopeAccountId.value, [mail.id], { full: true })
+  fill(mail)
+  return mail
+}
+const viewEntireMessage = (mail: Mail) => void withWholeBody(mail).catch(raiseError)
 
 const threadFolders = computed(() => {
   const ids = new Set(
@@ -1155,9 +1264,12 @@ const transformThreadMails = (mails: Mail[]) =>
     )
 
 const sourceMessages = (): Mail[] | undefined => {
-  if (messages?.length) return messages
-  const fetched = threadFallback.data?.map(mailRow)
-  return fetched?.[0]?.thread_id === threadID ? fetched : undefined
+  const opened = latest.value
+  if (!opened || opened.thread_id !== threadID) return undefined
+  keepContents(scopeAccountId.value, opened.messages)
+  return opened.index.map((entry) =>
+    mailOf(scopeAccountId.value, opened.thread_id, entry, folderNames.value),
+  )
 }
 let landsPending = true
 const searchTerm = computed(() =>
@@ -1221,11 +1333,7 @@ const foldersIn = computed(() => {
 const loadThread = () => {
   if (!threadID) return
   const source = sourceMessages()
-  if (!source?.length) {
-    if (!messages?.length && !threadFallback.isFetching)
-      void threadFallback.refetch().catch(() => {})
-    return
-  }
+  if (!source?.length) return
   if (!readonly && !foldersIn.value) return
   const data = transformThreadMails(source)
   if (!data.length) {
@@ -1235,6 +1343,7 @@ const loadThread = () => {
     return
   }
   thread.value = data
+  noteNewToReader(data)
   setCollapsedGroup(data)
   if (landsPending && scrollToLanding(thread.value)) landsPending = false
 
@@ -1288,6 +1397,7 @@ const syncWithSource = (source = sourceMessages()) => {
     mail.mailboxes = copy.mailboxes
     mail.unscreened = fresh.unscreened
     mail.flagged = copy.flagged
+    mail.seen = copy.seen
     mail.pinned_in = fresh.pinned_in
     mail.reactions = fresh.reactions
     mail.duplicates = copiesBeside(fresh, mail.id)
@@ -1302,37 +1412,73 @@ const syncWithSource = (source = sourceMessages()) => {
     if (draftIds(transformThreadMails(source)) !== draftIds(thread.value)) return loadThread()
   }
 
+  const present = new Set(transformThreadMails(source).flatMap(mailCopyIds))
+  const gone = thread.value.filter(
+    (mail) =>
+      !mail.draft &&
+      !mail.name.startsWith('draft') &&
+      !mailCopyIds(mail).some((id) => present.has(id)),
+  )
+  if (gone.length) thread.value = thread.value.filter((mail) => !gone.includes(mail))
+
   const existing = new Set(thread.value.flatMap(mailCopyIds))
   const additions = transformThreadMails(source).filter(
     (mail) => !existing.has(mail.id) && !mail.draft,
   )
   if (!additions.length) return
-  const lastMessage = thread.value.findLastIndex((mail) => !mail.draft)
+  noteNewToReader(additions)
   holdNewestOpen(thread.value)
-  thread.value.splice(lastMessage + 1, 0, ...additions)
+  for (const mail of additions) {
+    const later = thread.value.findIndex(
+      (other: Mail) => !other.draft && !!other.received_at && other.received_at > mail.received_at,
+    )
+    const last = thread.value.findLastIndex((other: Mail) => !other.draft)
+    thread.value.splice(later === -1 ? last + 1 : later, 0, mail)
+  }
   if (landsPending && scrollToLanding(thread.value)) landsPending = false
 }
 const refreshInPlace = () => {
-  if (messages?.length || !threadID) emit('reloadMails')
-  else void threadFallback.refetch().catch(() => {})
+  emit('reloadMails')
+  if (threadID) void conversation.refetch().catch(() => {})
 }
 const showSent = async (draft?: string) => {
   const opened = threadID
-  const rows = opened
-    ? await client
-        .query(api.mail.threads.get, { account: scopeAccountId.value, thread_id: opened })
-        .catch(() => undefined)
-    : undefined
-  refreshInPlace()
+  const reread = opened ? await conversation.refetch().catch(() => undefined) : undefined
+  emit('reloadMails')
   if (draft ? !thread.value.some((mail: Mail) => mail.name === draft) : threadID !== opened) return
   if (draft) dropDraftCard(draft)
-  if (rows?.length) syncWithSource(rows.map(mailRow))
+  if (reread?.index.length) syncWithSource()
   if (!thread.value.length) goToMailbox()
 }
 const foldedAway = ref<string[]>([])
 const isFolding = computed(() => collapsedMailNames.value.size > 0)
 const resetCollapsedGroup = () => (foldedAway.value = [])
-const setCollapsedGroup = (data: Mail[]) => (foldedAway.value = foldedNames(data))
+const setCollapsedGroup = (data: Mail[]) => (foldedAway.value = foldedNames(data, landOn))
+const foldLabel = computed(() =>
+  __('{0} more messages', [
+    String(thread.value.filter((mail) => collapsedMailNames.value.has(mail.name)).length),
+  ]),
+)
+const unfolding = ref(false)
+const expandFold = async () => {
+  if (unfolding.value) return
+  const batch = new Set(nextFoldBatch(thread.value, collapsedMailNames.value))
+  unfolding.value = true
+  try {
+    await readBodies(thread.value.filter((mail) => batch.has(mail.name)).map((mail) => mail.id))
+  } finally {
+    unfolding.value = false
+  }
+  const container = threadContainerRef.value
+  const fold = container?.querySelector<HTMLElement>('[data-fold]')
+  const before = fold?.getBoundingClientRect().top
+  foldedAway.value = foldedAway.value.filter((name) => !batch.has(name))
+  if (!container || before === undefined || !collapsedMailNames.value.size) return
+  void nextTick(() => {
+    const after = container.querySelector<HTMLElement>('[data-fold]')?.getBoundingClientRect().top
+    if (after !== undefined) container.scrollTop += after - before
+  })
+}
 const firstMailOfCollapsedGroup = computed(
   () => thread.value?.find((m) => collapsedMailNames.value.has(m.name))?.name ?? null,
 )
@@ -1351,7 +1497,12 @@ const {
   unsubscribe,
 } = useUnsubscribe(
   () => scopeAccountId.value,
-  () => (readonly ? [] : thread.value),
+  () =>
+    readonly
+      ? []
+      : thread.value.filter(
+          (mail) => !collapsedMailNames.value.has(mail.name) && !isCollapsed(mail),
+        ),
   (mail) =>
     isReceived(mail, mailboxIds.value.sent) &&
     !mail.junk &&
@@ -1497,7 +1648,7 @@ const reload = () => {
     return emit('reloadMails')
   }
   forceReload = true
-  if (!messages?.length) return void threadFallback.refetch().catch(() => {})
+  void conversation.refetch().catch(() => {})
   emit('reloadMails')
 }
 const { threadReloadRequest, requestThreadReload } = useThreadReload()
@@ -1523,6 +1674,7 @@ watch(
   () => {
     resetCollapsedGroup()
     removedMailIds.clear()
+    newToReader.clear()
     thread.value = []
     landsPending = true
     if (!threadID) {
@@ -1533,7 +1685,15 @@ watch(
     loadThread()
   },
 )
-watch(() => messages, rederive)
+watch(
+  () => listed,
+  () =>
+    threadID &&
+    !beside &&
+    void writesSettled()
+      .then(readAgain)
+      .catch(() => {}),
+)
 watch(foldersIn, (landed) => {
   if (landed && !thread.value.length) loadThread()
 })
@@ -1604,12 +1764,17 @@ const filteredAttachments = (mail: Mail) =>
     (a: Attachment) => a.disposition === 'attachment' || !a.type.startsWith('image/'),
   )
 
+const holdsSent = ref(false)
+watch(
+  () =>
+    thread.value.some(
+      (m) => !m.draft && m.mailboxes.some((b) => b.mailbox_id === mailboxIds.value.sent),
+    ),
+  (holds) => (holdsSent.value = holds),
+  { immediate: true },
+)
 const sentSubmissions = useQuery(api.mail.scheduled.list, () =>
-  !readonly &&
-  threadID &&
-  thread.value.some(
-    (m) => !m.draft && m.mailboxes.some((b) => b.mailbox_id === mailboxIds.value.sent),
-  )
+  !readonly && threadID && holdsSent.value
     ? { account: scopeAccountId.value, thread_id: threadID, undo_status: 'final' }
     : false,
 )
@@ -1682,8 +1847,9 @@ const populateDraftMails = (mail: Mail) => {
   draftMails[mail.name] = composeOfDraft(mail)
 }
 
-const reply = (mail: Mail) => {
+const reply = async (mail: Mail) => {
   allowOnReply()
+  await withWholeBody(mail)
   return createLocalDraft(mail, {
     ...getReplyDetails(mail),
     ...getReplyRecipients(mail),
@@ -1691,8 +1857,9 @@ const reply = (mail: Mail) => {
   })
 }
 
-const replyAll = (mail: Mail) => {
+const replyAll = async (mail: Mail) => {
   allowOnReply()
+  await withWholeBody(mail)
   return createLocalDraft(mail, {
     ...getReplyDetails(mail),
     ...getReplyAllRecipients(mail),
@@ -1700,8 +1867,8 @@ const replyAll = (mail: Mail) => {
   })
 }
 
-const forward = (mail: Mail) =>
-  createLocalDraft(mail, {
+const forward = async (mail: Mail) =>
+  createLocalDraft(await withWholeBody(mail), {
     subject: `Fwd: ${mail.subject || ''}`,
     html_body: getForwardHeader(mail),
     quoted_content: getForwardedBody(mail),
@@ -1845,10 +2012,13 @@ const dropMail = (mailId: string) => {
   if (emptied) goToMailbox()
   return rollback
 }
+const conversationMessages = (id: string): Mail[] =>
+  id === threadID ? (sourceMessages() ?? []) : []
 defineExpose({
   syncFlagged,
   syncMailboxMembership,
   removeMailFromView,
+  conversationMessages,
 })
 const focusedDraft = ref<string>()
 const showSendModal = ref(false)
@@ -2010,11 +2180,17 @@ const printed = (mail: Mail): PrintedMessage => {
     attachments: filteredAttachments(mail).map((attachment) => attachment.filename),
   }
 }
-const printMail = (mail: Mail) => printMessages(mail.subject, [printed(mail)])
+const printMail = async (mail: Mail) =>
+  printMessages(mail.subject, [printed(await withWholeBody(mail))])
 const printableMails = computed(() => thread.value.filter((mail) => !mail.draft))
 const printThread = () => {
-  const mails = printableMails.value
-  if (mails.length) printMessages(mails[0].subject, mails.map(printed))
+  if (!threadID || !printableMails.value.length) return
+  const page = router.resolve({
+    name: 'mail-print',
+    params: { accountId: scopeAccountId.value, threadID },
+    query: { view: mailbox },
+  })
+  window.open(page.href, '_blank', 'noopener')
 }
 
 const getQuotedContent = (mail: Mail) => `

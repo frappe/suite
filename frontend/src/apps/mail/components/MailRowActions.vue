@@ -65,6 +65,7 @@ import { useRowActions, type RowActionKey } from '@/apps/mail/composables/useRow
 import { FLAGGED_STAR_STYLE, PINNED_PIN_STYLE } from '@/apps/mail/constants'
 import type { Thread } from '@/apps/mail/types'
 import { useScreenSize } from '@/apps/mail/utils/composables'
+import { onlyDrafts } from '@/apps/mail/utils/threadSummary'
 
 const {
   isHovered,
@@ -97,9 +98,7 @@ const { isMobile } = useScreenSize()
 const flagged = computed(() => !!threads[0]?.flagged)
 const pinned = computed(() => !!threads[0]?.pinned)
 
-const starrable = computed(
-  () => showStar && !drafts && !threads.every((t) => t.draft && !t.messages?.length),
-)
+const starrable = computed(() => showStar && !drafts && !threads.every(onlyDrafts))
 
 const run: Record<RowActionKey, () => void> = {
   unread: () => emit('setSeen', false),

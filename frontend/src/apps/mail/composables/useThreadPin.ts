@@ -1,7 +1,7 @@
 import { api, client } from '@/api'
 import type { Thread } from '@/apps/mail/types'
 import { raiseOptimisticToast } from '@/apps/mail/utils'
-import { threadPinIds } from '@/apps/mail/utils/mailCopies'
+import { actingOn, actOnConversations } from '@/apps/mail/utils/conversationActs'
 import { translate as __ } from '@/platform/translation'
 
 export const useThreadPin = () => {
@@ -21,19 +21,25 @@ export const useThreadPin = () => {
     )
 
   const pinThreads = (threads: Thread[], pinned: boolean, mailbox?: string) => {
-    const byFolder = new Map<string, { account: string; mailbox: string; ids: string[] }>()
+    const byFolder = new Map<string, { account: string; mailbox: string; rows: Thread[] }>()
     for (const thread of threads) {
       const { account } = thread
       const folder = mailbox ?? thread.inbox ?? ''
       const key = `${account}|${folder}`
-      const entry = byFolder.get(key) ?? { account, mailbox: folder, ids: [] }
-      entry.ids.push(...threadPinIds(thread))
+      const entry = byFolder.get(key) ?? { account, mailbox: folder, rows: [] }
+      entry.rows.push(thread)
       byFolder.set(key, entry)
     }
     raiseOptimisticToast(
       Promise.all(
-        [...byFolder.values()].map(({ account, mailbox, ids }) =>
-          client.mutation(api.mail.messages.pin, { account, ids, pinned, mailbox }),
+        [...byFolder.values()].map(({ account, mailbox, rows }) =>
+          actOnConversations({
+            account,
+            view: mailbox,
+            ...actingOn(mailbox, rows),
+            action: pinned ? 'pin' : 'unpin',
+            mailbox,
+          }),
         ),
       ),
       { onClick: said(pinned, threads.length > 1) },

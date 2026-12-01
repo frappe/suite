@@ -8,6 +8,7 @@ import {
   mailboxForUnifiedFolder,
   mailboxIdForParam,
   mailboxParam,
+  namesList,
   openedMailboxId,
   unifiedFolderFor,
 } from './unifiedFolders'
@@ -99,5 +100,18 @@ describe('a folder renamed while it is open', () => {
 
   it('leaves views that are not mailboxes alone', () => {
     expect(currentMailboxParam('acct', 'starred', after)).toBe('starred')
+  })
+})
+
+describe('a list worth reading', () => {
+  it('is one of the account’s mailboxes, or Starred or a search', () => {
+    expect(namesList('a', mailboxes)).toBe(true)
+    expect(namesList('starred', mailboxes)).toBe(true)
+    expect(namesList('search', undefined)).toBe(true)
+  })
+
+  it('is not a slug standing in while the account’s mailboxes load', () => {
+    expect(namesList('inbox', undefined)).toBe(false)
+    expect(namesList('inbox', mailboxes)).toBe(false)
   })
 })

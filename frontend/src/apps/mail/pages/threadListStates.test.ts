@@ -39,7 +39,9 @@ vi.hoisted(() => {
         },
         503,
       )
-    return reply({ message: { rows: [], mailbox: 'a', has_more: false } })
+    return reply({
+      message: { rows: [], mailbox: 'a', has_more: false, next_cursor: null, query_state: null },
+    })
   }
 })
 

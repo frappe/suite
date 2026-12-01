@@ -11,7 +11,8 @@ from suite.mail.doctype.mail_message.mail_message import bulk_delete as delete_m
 from suite.mail.http.message_shapes import (
     Attachment,
     DraftResult,
-    Message,
+    MessageContent,
+    OpenedConversation,
     RecipientInput,
     SearchFilter,
     SearchPage,
@@ -29,9 +30,21 @@ class ThreadInput(AccountInput):
     thread_id: str
 
 
+class OpenInput(ThreadInput):
+    view: NotRequired[str | None]
+    match: NotRequired[str | None]
+    contents: NotRequired[bool]
+
+
+class ReadInput(AccountInput):
+    ids: list[str]
+    full: NotRequired[bool]
+
+
 class Window(TypedDict):
     limit: int
     start: NotRequired[int]
+    cursor: NotRequired[str]
     filter_by: NotRequired[str | None]
     category: NotRequired[str | None]
 
@@ -70,6 +83,46 @@ class SearchInput(AccountInput):
 
 class IdInput(AccountInput):
     id: str
+
+
+class ActInput(AccountInput):
+    view: str
+    thread_ids: list[str]
+    action: Literal[
+        "read",
+        "unread",
+        "star",
+        "unstar",
+        "pin",
+        "unpin",
+        "archive",
+        "unarchive",
+        "move",
+        "junk",
+        "not_junk",
+        "trash",
+        "snooze",
+        "unsnooze",
+        "add_to_folder",
+        "remove_from_folder",
+        "delete",
+        "discard",
+    ]
+    mailbox: NotRequired[str | None]
+    ids: NotRequired[list[str]]
+    screen_action: NotRequired[Literal["Spam", "Accepted"] | None]
+    leaves: NotRequired[str | None]
+    until: NotRequired[str | None]
+
+
+class Acted(TypedDict):
+    ids: list[str]
+    undo: str | None
+    left_inbox: bool
+
+
+class UndoInput(TypedDict):
+    token: str
 
 
 class IdsInput(AccountInput):
@@ -366,7 +419,7 @@ _OPERATIONS: tuple[
         "threads.list",
         ThreadsInput,
         ThreadPage,
-        {"offset": "start", "rows": "rows", "more": "has_more"},
+        {"cursor": "cursor", "rows": "rows", "next": "next_cursor"},
     ),
     (
         mail.get_unified_threads,
@@ -374,7 +427,7 @@ _OPERATIONS: tuple[
         "unified.threads",
         UnifiedThreadsInput,
         UnifiedThreadPage,
-        {"offset": "start", "rows": "rows", "more": "has_more"},
+        {"cursor": "cursor", "rows": "rows", "next": "next_cursor"},
     ),
     (mail.get_tab_counts, "query", "tabs.counts", TabCountsInput, list[TabCount], None),
     (
@@ -386,7 +439,8 @@ _OPERATIONS: tuple[
         None,
     ),
     (mail.clear_list, "mutation", "messages.clearList", ClearListInput, Cleared, None),
-    (mail.get_thread, "query", "threads.get", ThreadInput, list[Message], None),
+    (mail.open_conversation, "query", "threads.open", OpenInput, OpenedConversation, None),
+    (mail.read_messages, "query", "messages.read", ReadInput, list[MessageContent], None),
     (
         mail.search_mails,
         "query",
@@ -417,6 +471,8 @@ _OPERATIONS: tuple[
     (mail.react, "mutation", "messages.react", ReactInput, SendResult, None),
     (mail.update_draft_mail, "mutation", "messages.updateDraft", UpdateInput, DraftResult, None),
     (mail.delete_mail, "mutation", "messages.deleteDraft", IdInput, type(None), None),
+    (mail.act_on_conversations, "mutation", "conversations.act", ActInput, Acted, None),
+    (mail.undo_conversation_action, "mutation", "conversations.undo", UndoInput, list[str], None),
     (mail.set_flagged, "mutation", "messages.flag", FlagInput, FlagResult, None),
     (mail.pin_mails, "mutation", "messages.pin", PinInput, PinResult, None),
     (mail.snooze_mails, "mutation", "messages.snooze", SnoozeInput, FiledResult, None),

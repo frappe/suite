@@ -24,15 +24,17 @@ class TestClientBoundaries(TestCase):
                     preferences.update_preferences(**change)
             document.save.assert_called_once()
 
-    def test_unified_folder_ends_at_the_fetch_bound_without_repeating_an_earlier_window(self):
+    def test_unified_folder_read_to_its_end_reads_no_account_again(self):
         with (
             patch.object(mail, "get_user_jmap_accounts", return_value=[{"name": "a", "_name": "Work"}]),
-            patch.object(mail, "get_threads") as threads,
+            patch.object(mail, "get_cached_mailboxes", return_value=[{"id": "in", "role": "inbox"}]),
+            patch.object(mail, "list_view") as view,
         ):
             self.assertEqual(
-                mail.get_unified_threads("inbox", 25, start=500), {"rows": [], "has_more": False}
+                mail.get_unified_threads("inbox", 25, cursor='{"a|in":false}'),
+                {"rows": [], "has_more": False, "next_cursor": None, "unavailable_accounts": []},
             )
-            threads.assert_not_called()
+            view.assert_not_called()
 
     def test_cross_account_search_does_not_refetch_after_the_bound(self):
         with (

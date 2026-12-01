@@ -272,7 +272,7 @@ export const registration: OwnerRegistration = {
       }
     if (
       (reference.kind === 'mutation' &&
-        ['messages.', 'screener.', 'scheduled.'].some((prefix) =>
+        ['messages.', 'conversations.', 'screener.', 'scheduled.'].some((prefix) =>
           reference.publicName?.startsWith(prefix),
         )) ||
       reference.id === 'empty_user_mailbox'
@@ -328,7 +328,7 @@ function matchingAdminTarget(input: unknown, queryInput: unknown): boolean {
 const messageReaders = [
   'get_threads',
   'get_unified_threads',
-  'get_thread',
+  'open_conversation',
   'search_mails',
   'get_recent_threads_from',
   'get_mailboxes',
@@ -359,8 +359,11 @@ function messageInvalidates(id: string, publicName: string | undefined, input: u
     isRecord(input) &&
     ((id === 'create_mail' && !input.save_as_draft) ||
       (id === 'update_draft_mail' && !!input.submit))
-  if (id === 'set_mails_seen') return countReaders
-  if (id === 'set_flagged') return []
+  const acting = id === 'act_on_conversations' && isRecord(input) ? input.action : undefined
+  if (id === 'set_mails_seen' || acting === 'read' || acting === 'unread') return countReaders
+  if (acting === 'star' || acting === 'unstar') return []
+  if (id === 'set_flagged')
+    return ['mail.get_threads', 'mail.get_unified_threads', 'mail.search_mails']
   if ((id === 'create_mail' || id === 'update_draft_mail') && !sends)
     return id === 'create_mail' ? ['mail.get_mailboxes'] : []
   const readers = [...messageReaders]
@@ -377,6 +380,49 @@ function messageInvalidates(id: string, publicName: string | undefined, input: u
   return readers
 }
 
+const stateAfter = (action: string) => {
+  if (action === 'read' || action === 'unread') return { seen: action === 'read' ? 1 : 0 }
+  if (action === 'star' || action === 'unstar') return { flagged: action === 'star' ? 1 : 0 }
+  return undefined
+}
+
+function actedRows(input: Record<string, unknown>, queryInput: unknown, data: unknown) {
+  if (!isRecord(queryInput) || !isRecord(data) || !Array.isArray(data.rows)) return undefined
+  const threads = new Set(Array.isArray(input.thread_ids) ? input.thread_ids : [])
+  const touched = (row: unknown): row is Record<string, unknown> =>
+    isRecord(row) &&
+    threads.has(row.thread_id) &&
+    (typeof row.account !== 'string' || row.account === input.account)
+  const action = typeof input.action === 'string' ? input.action : ''
+  const listed = (row: Record<string, unknown>) =>
+    typeof queryInput.mailbox === 'string'
+      ? queryInput.mailbox
+      : typeof row.view_mailbox === 'string'
+        ? row.view_mailbox
+        : ''
+  const patch = (row: Record<string, unknown>) => {
+    const state = stateAfter(action)
+    if (state) return { ...row, ...state }
+    if ((action === 'pin' || action === 'unpin') && listed(row) === input.mailbox)
+      return { ...row, pinned: action === 'pin' ? 1 : 0 }
+    return row
+  }
+  const filters = typeof queryInput.filter_by === 'string' ? queryInput.filter_by.split(',') : []
+  const starredList =
+    queryInput.mailbox === 'starred' ||
+    queryInput.folder === 'starred' ||
+    (filters.includes('starred') && !filters.includes('unread'))
+  const leaves =
+    (typeof input.leaves === 'string' &&
+      (input.leaves === queryInput.mailbox || input.leaves === queryInput.folder)) ||
+    (action === 'unstar' && starredList)
+  const rows = data.rows.flatMap((row) => {
+    if (!touched(row)) return [row]
+    return leaves ? [] : [patch(row)]
+  })
+  return { ...data, rows }
+}
+
 function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
   return {
     effects: {
@@ -386,6 +432,7 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
         references: messageReaders,
         update(input, queryInput, data) {
           if (!isRecord(input) || !matchingAccount(input, queryInput)) return undefined
+          if (id === 'act_on_conversations') return actedRows(input, queryInput, data)
           const ids = new Set(Array.isArray(input.ids) ? input.ids : [])
           if (Array.isArray(input.names))
             for (const name of input.names)
@@ -444,69 +491,19 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
           }
           const patch = <Row>(row: Row): Row | Record<string, unknown> => {
             if (
+              !field ||
               !isRecord(row) ||
               (typeof row.account === 'string' &&
                 typeof input.account === 'string' &&
                 row.account !== input.account)
             )
               return row
-            const messages = Array.isArray(row.messages) ? row.messages.map(patch) : undefined
-            const duplicates = Array.isArray(row.duplicates) ? row.duplicates.map(patch) : undefined
-            if (!field) return row
-            const copies = (m: Record<string, unknown>) => [
-              m,
-              ...(Array.isArray(m.duplicates) ? m.duplicates.filter(isRecord) : []),
-            ]
-            const starred = (copy: Record<string, unknown>) => !!copy.flagged
-            const touched =
-              ids.has(row.id) ||
-              !!messages?.some((m) => isRecord(m) && copies(m).some((c) => ids.has(c.id)))
-            const flagged =
-              field === 'flagged' && touched && messages?.length
-                ? {
-                    flagged: messages.some((m) => isRecord(m) && copies(m).some(starred)) ? 1 : 0,
-                  }
-                : {}
-            const updated = { ...row }
-            if (messages) Object.assign(updated, { messages })
-            if (duplicates) Object.assign(updated, { duplicates })
-            Object.assign(updated, own(row, touched))
-            if ('flagged' in flagged) Object.assign(updated, { flagged: flagged.flagged })
-            return updated
+            return { ...row, ...own(row, ids.has(row.id)) }
           }
           if (field) {
             if (Array.isArray(data)) return data.map(patch)
-            if (isRecord(data) && Array.isArray(data.rows)) {
-              const rows = data.rows.map(patch)
-              const filters =
-                isRecord(queryInput) && typeof queryInput.filter_by === 'string'
-                  ? queryInput.filter_by.split(',')
-                  : []
-              const starredList =
-                isRecord(queryInput) &&
-                (queryInput.mailbox === 'starred' ||
-                  queryInput.folder === 'starred' ||
-                  (filters.includes('starred') && !filters.includes('unread')))
-              if (field !== 'flagged' || input.flagged || !starredList) return { ...data, rows }
-              const touched = (row: Record<string, unknown>) =>
-                ids.has(row.id) ||
-                (Array.isArray(row.messages) &&
-                  row.messages.some((m) => isRecord(m) && ids.has(m.id)))
-              const starred = (row: Record<string, unknown>) =>
-                Array.isArray(row.messages) && row.messages.length
-                  ? row.messages.some(
-                      (m) =>
-                        isRecord(m) &&
-                        (!!m.flagged ||
-                          (Array.isArray(m.duplicates) &&
-                            m.duplicates.some((d: unknown) => isRecord(d) && d.flagged))),
-                    )
-                  : !!row.flagged
-              return {
-                ...data,
-                rows: rows.filter((row) => !isRecord(row) || !touched(row) || starred(row)),
-              }
-            }
+            if (isRecord(data) && Array.isArray(data.rows))
+              return { ...data, rows: data.rows.map(patch) }
           }
           if (!isRecord(queryInput) || !isRecord(data) || !Array.isArray(data.rows))
             return undefined
@@ -527,9 +524,7 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
                 const refiled = refile(row)
                 if (!isRecord(refiled))
                   throw new TypeError('Refiling must preserve the mail record')
-                const updated = { ...refiled }
-                if (Array.isArray(row.messages)) updated.messages = row.messages.map(refile)
-                return updated
+                return refiled
               }),
             }
             if (!input.leaves) return data
@@ -569,13 +564,7 @@ function messagePolicy<I, O>(id: string, publicName?: string): Policy<I, O> {
               )
                 return true
               if (id === 'empty_user_mailbox') return queryInput.mailbox !== input.mailbox
-              return (
-                !ids.has(row.id) &&
-                (!Array.isArray(row.messages) ||
-                  !row.messages.every(
-                    (message: unknown) => isRecord(message) && ids.has(message.id),
-                  ))
-              )
+              return !ids.has(row.id)
             }),
           }
         },

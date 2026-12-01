@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import MailThread from '@/apps/mail/components/MailThread.vue'
 import { mailDatesLoaded } from '@/apps/mail/composables/useMailDates'
 import type { Mail } from '@/apps/mail/types'
+import { contents } from '@/apps/mail/utils/conversationContent'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 const { ref: hoistedRef } = await vi.hoisted(() => import('vue'))
@@ -53,11 +54,18 @@ const query = vi.hoisted(() => ({
     refetch: async () => {},
   },
 }))
-vi.mock('@/api', async (original) => ({
-  ...(await original<typeof import('@/api')>()),
-  useQuery: () => query.current,
-  useMutation: () => ({ run: vi.fn() }),
-}))
+vi.mock('@/api', async (original) => {
+  const actual = await original<typeof import('@/api')>()
+  const { conversationQuery } = await import('@/apps/mail/utils/conversation.test-support')
+  return {
+    ...actual,
+    useQuery: (reference: unknown, input: () => { thread_id?: string } | false) =>
+      reference === actual.api.mail.threads.open
+        ? conversationQuery(() => query.current, input)
+        : query.current,
+    useMutation: () => ({ run: vi.fn() }),
+  }
+})
 vi.mock('@/apps/mail/stores/user', () => ({
   userStore: () => ({ globalScreenedAddresses: { data: [] } }),
 }))
@@ -102,6 +110,7 @@ vi.mock('@/apps/mail/composables/useMessageReactions', () => ({
 let app: App | undefined
 const root = document.createElement('div')
 afterEach(() => {
+  contents.clear()
   app?.unmount()
   root.remove()
 })

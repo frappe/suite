@@ -87,12 +87,16 @@ vi.mock('vue-router', async (importOriginal) => ({
   useRoute: () => ({ name: 'mail-mailbox', params: { mailbox: 'inbox' }, meta: {} }),
   useRouter: () => ({ push: () => {} }),
 }))
+const subscription = vi.hoisted(() => ({ subscribed: true }))
 vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
-  const folder = (id: string, name: string, role: string) => ({
+  const folder = (id: string, name: string, role: string | null) => ({
     id,
     name,
+    _name: name,
     role,
-    subscribed: true,
+    get subscribed() {
+      return subscription.subscribed
+    },
     unread_threads: 0,
   })
   return {
@@ -106,6 +110,7 @@ vi.mock('@/apps/mail/stores/user', async (importOriginal) => {
           folder('m2', 'Sent', 'sent'),
           folder('m3', 'Archive', 'archive'),
           folder('m4', 'Trash', 'trash'),
+          folder('m5', 'Receipts', null),
         ],
       },
       unifiedFolders: { data: [] },
@@ -121,6 +126,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 beforeEach(() => {
+  subscription.subscribed = true
   localStorage.clear()
   Object.assign(held, { undoHolds: 0, goingOut: 0, stuck: 0, scheduled: 0 })
 })
@@ -210,5 +216,16 @@ describe('sidebar rows on a touch screen', () => {
       expect(row.className).not.toMatch(/pointer:coarse\)\]:!h-/)
       expect(row.parentElement!.classList).toContain('isolate')
     }
+  })
+})
+
+describe('the folders an account lists', () => {
+  it('always lists its system folders, and its own only while subscribed', async () => {
+    subscription.subscribed = false
+    const sidebar = await mount()
+    await sidebar.openMore()
+
+    expect(sidebar.labels()).toEqual(expect.arrayContaining(['Inbox', 'Sent', 'Archive', 'Trash']))
+    expect(sidebar.labels()).not.toContain('Receipts')
   })
 })

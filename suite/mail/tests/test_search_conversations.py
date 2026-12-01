@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from frappe.tests import UnitTestCase
 
+from suite.mail import conversations
 from suite.mail.api import mail
 
 MAILBOXES = [
@@ -48,7 +49,15 @@ LATER = message("l", "2026-10-05T09:00:00Z", "inbox", sender="bo@example.com")
 
 def search(conversation: list[dict], match: str) -> dict:
     with (
-        patch.object(mail, "query_threads", return_value=({"t": conversation}, {"t": match}, 1)),
+        patch.object(
+            mail.conversations,
+            "list_page",
+            return_value=conversations.Page(
+                [conversations.Conversation("t", match, conversation)], 1, None, False, listed=1
+            ),
+        ),
+        patch.object(mail.conversations, "get_snippets", return_value={}),
+        patch.object(mail, "get_user_for_jmap_account"),
         patch.object(mail, "get_cached_mailboxes", return_value=MAILBOXES),
         patch.object(mail, "add_user_images_to_emails"),
     ):
@@ -65,15 +74,17 @@ class TestSearchConversations(UnitTestCase):
         self.assertEqual(row["from_email"], "me@example.com")
         self.assertEqual(row["preview"], "preview of r")
         self.assertEqual(row["received_at"], REPLY["received_at"])
-        self.assertEqual([m["id"] for m in row["messages"]], ["q", "r", "l"])
+        self.assertEqual(row["message_count"], 3)
+        self.assertEqual([copy["id"] for copy in row["match_copies"]], ["r"])
 
     def test_a_match_outside_trash_leaves_the_trashed_mail_out(self):
         trashed = message("x", "2026-10-03T09:00:00Z", "trash")
         row = search([QUESTION, trashed, LATER], "q")
-        self.assertEqual([m["id"] for m in row["messages"]], ["q", "l"])
+        self.assertEqual(row["message_count"], 2)
 
     def test_a_match_in_trash_shows_the_conversation_as_trash_does(self):
         trashed = message("x", "2026-10-03T09:00:00Z", "trash")
         row = search([QUESTION, trashed, LATER], "x")
         self.assertEqual(row["match_id"], "x")
-        self.assertEqual([m["id"] for m in row["messages"]], ["x"])
+        self.assertEqual(row["message_count"], 1)
+        self.assertEqual([copy["id"] for copy in row["match_copies"]], ["x"])

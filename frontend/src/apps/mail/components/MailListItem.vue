@@ -18,6 +18,7 @@
     :has-extra="hasExtra(true)"
     :swipes
     @swipe="onSwipe"
+    @hover-intent="prefetch(mail)"
     @set-selected="(selected: boolean) => emit('setSelected', selected)"
     @drag-start="(e: DragEvent) => emit('dragStart', e)"
     @drag-end="emit('dragEnd')"
@@ -233,6 +234,7 @@ import MailRow from '@/apps/mail/components/MailRow.vue'
 import MailRowActions from '@/apps/mail/components/MailRowActions.vue'
 import { openComposePage } from '@/apps/mail/composables/composeHandoff'
 import { useClearReturned } from '@/apps/mail/composables/useClearReturned'
+import { useRowPrefetch } from '@/apps/mail/composables/useConversationPrefetch'
 import { useRowActions, type RowActionKey } from '@/apps/mail/composables/useRowActions'
 import type { RowSwipeAction, SwipeSide } from '@/apps/mail/composables/useRowSwipe'
 import { useScreener } from '@/apps/mail/composables/useScreener'
@@ -248,7 +250,6 @@ import {
 import { useOwnEmails, useScreenSize } from '@/apps/mail/utils/composables'
 import { formatDateTime } from '@/apps/mail/utils/datetime'
 import { draftInList } from '@/apps/mail/utils/draftsInList'
-import { mailCopies } from '@/apps/mail/utils/mailCopies'
 import {
   threadAvatarLabel,
   threadDisplayName,
@@ -336,16 +337,18 @@ const to = computed(() =>
 
 const { isMobile } = useScreenSize()
 const opensAsDraft = computed(
-  () => drafts && isMobile.value && mail.messages?.length === 1 && !!mail.messages[0].draft,
+  () => drafts && isMobile.value && mail.message_count === 1 && !!mail.draft_message,
 )
 const router = useRouter()
 const openDraft = (event: MouseEvent) => {
   if (!opensAsDraft.value) return
   if (event.target instanceof Element && event.target.closest('button')) return
-  const draft = { ...composeOfDraft(mail.messages[0]), in_reply_to: '', in_reply_to_id: '' }
+  if (!mail.draft_message) return
+  const draft = { ...composeOfDraft(mail.draft_message), in_reply_to: '', in_reply_to_id: '' }
   void openComposePage(router, String(accountId || route.params.accountId), draft)
 }
 
+const prefetch = useRowPrefetch()
 const rowActions = useRowActions(() => ({ threads: [mail], unarchive, drafts }))
 const offers = (key: RowActionKey) => rowActions.value.find((action) => action.key === key)
 const filing = computed(() => offers('archive') ?? offers('unarchive'))
@@ -374,14 +377,13 @@ const onSwipe = (side: SwipeSide) => {
 }
 
 const allMailboxesToShow = computed(() => {
-  const messages = mail.messages?.length ? mail.messages : [mail]
   if (mailbox === 'search')
-    return searchFolders(messages, {
+    return searchFolders(mail, {
       sent: mail.sent ?? user.mailboxIds.sent,
       drafts: user.mailboxIds.drafts,
     })
   return mailbox === user.mailboxIds.sent || mailbox === 'starred'
-    ? receivedFolders(messages, user.mailboxIds, mailbox)
+    ? receivedFolders(mail, user.mailboxIds, mailbox)
     : mail.mailboxes.filter(
         (m) => ![mailbox, user.mailboxIds.sent, user.mailboxIds.drafts].includes(m.mailbox_id),
       )
@@ -397,9 +399,7 @@ const attachments = computed(
 )
 
 const match = computed(() =>
-  mail.match_id
-    ? mail.messages?.flatMap(mailCopies).find((copy) => copy.id === mail.match_id)
-    : undefined,
+  mail.match_id ? mail.match_copies?.find((copy) => copy.id === mail.match_id) : undefined,
 )
 const isOutgoing = computed(() => {
   if (outgoing !== undefined) return outgoing
@@ -409,7 +409,7 @@ const isOutgoing = computed(() => {
 })
 
 const participants = computed(() =>
-  mailbox === 'search' ? [] : threadParticipants(mail.messages, ownEmails.value),
+  mailbox === 'search' ? [] : threadParticipants(mail, ownEmails.value),
 )
 
 const header = computed(() => {
@@ -424,7 +424,7 @@ const selectLabel = computed(() => {
   return recipients ? __('Select mail to {0}', [recipients]) : __('Select mail with no recipients')
 })
 
-const messageCount = computed(() => mail.messages?.length ?? 0)
+const messageCount = computed(() => mail.message_count)
 
 const avatarLabel = computed(() => threadAvatarLabel(participants.value, mail, ownEmails.value))
 

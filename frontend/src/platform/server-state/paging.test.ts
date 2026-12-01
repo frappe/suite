@@ -360,3 +360,76 @@ it('clears pending without recording a refusal when write access changes during 
   expect(save.isPending).toBe(false)
   expect(save.error).toBeNull()
 })
+
+describe('reading the first page again', () => {
+  type Mail = { id: string; at: number }
+  const list: PageRef<
+    { cursor?: string },
+    Mail,
+    string,
+    { rows: Mail[]; next_cursor: string | null }
+  > = {
+    kind: 'query',
+    owner: 'fixture',
+    id: 'mail',
+    method: 'GET',
+    path: '/mail',
+    page: { cursor: 'cursor', rows: 'rows', next: 'next_cursor' },
+  }
+  const serve = (rows: () => Mail[]) => {
+    const reads: (string | null)[] = []
+    const fetch = vi.fn(async (url: string | URL | Request) => {
+      const cursor = new URL(String(url), 'http://test').searchParams.get('cursor')
+      reads.push(cursor)
+      const sorted = [...rows()].sort((a, b) => b.at - a.at)
+      const start = cursor ? sorted.findIndex((row) => row.id === cursor) + 1 : 0
+      const window = sorted.slice(start, start + 3)
+      return json({
+        rows: window,
+        next_cursor: start + 3 < sorted.length ? window.at(-1)!.id : null,
+      })
+    })
+    return { fetch, reads }
+  }
+  const ids = (rows: readonly Mail[]) => rows.map((row) => row.id)
+
+  it('reads one page, moves a row up out of the pages below, and keeps what it pushed down', async () => {
+    let rows: Mail[] = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ id, at: 10 - i }))
+    const server = serve(() => rows)
+    const engine = client(server.fetch)
+    const mail = observer(() => engine.useInfiniteQuery(list, {}))
+    await vi.waitFor(() => expect(ids(mail.rows)).toEqual(['a', 'b', 'c']))
+    await mail.fetchNext()
+    expect(ids(mail.rows)).toEqual(['a', 'b', 'c', 'd', 'e', 'f'])
+
+    rows = rows.flatMap((row) =>
+      row.id === 'b' ? [] : row.id === 'e' ? [{ id: 'e', at: 20 }] : [row],
+    )
+    server.reads.length = 0
+    await mail.refreshFirst?.(
+      (row) => row.id,
+      (row, last) => row.at <= last.at,
+    )
+
+    expect(server.reads).toEqual([null])
+    expect(ids(mail.rows)).toEqual(['e', 'a', 'c', 'd', 'f'])
+  })
+})
+
+describe('reading rows', () => {
+  it('copies the loaded pages once per change, not on every read', async () => {
+    const engine = client(
+      vi.fn(async () => json({ rows: [{ id: 'a', read: false }], more: false })),
+    )
+    const list = observer(() => engine.useInfiniteQuery(page, { filter: 'all' }))
+    await vi.waitFor(() => expect(list.rows).toHaveLength(1))
+
+    const first = list.rows[0]
+    expect(list.rows[0]).toBe(first)
+    expect(list.hasNext).toBe(false)
+    expect(list.rows[0]).toBe(first)
+
+    await list.refetch()
+    expect(list.rows[0]).not.toBe(first)
+  })
+})

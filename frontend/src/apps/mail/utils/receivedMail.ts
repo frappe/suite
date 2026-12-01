@@ -26,34 +26,23 @@ export const unarchivable = (
     (mail) => !mail.draft && mail.mailboxes.some((mailbox) => mailbox.mailbox_id === boxes.archive),
   )
 
+type Described<F> = { filed_in: F[]; holds_received: 0 | 1 }
+
 export const receivedFolders = <F extends { mailbox_id: string }>(
-  mails: (Filed & { mailboxes: F[] })[],
+  row: Described<F>,
   boxes: { sent?: string; inbox?: string; drafts?: string },
   shown: string,
-): F[] => foldersOf(mails, boxes.sent, [boxes.inbox, boxes.sent, boxes.drafts, shown])
-
-export const searchFolders = <F extends { mailbox_id: string }>(
-  mails: (Filed & { mailboxes: F[] })[],
-  boxes: { sent?: string; drafts?: string },
 ): F[] =>
-  foldersOf(
-    mails,
-    boxes.sent,
-    holdsReceivedMail(mails, boxes.sent) ? [boxes.sent, boxes.drafts] : [boxes.drafts],
+  row.filed_in.filter(
+    (folder) => ![boxes.inbox, boxes.sent, boxes.drafts, shown].includes(folder.mailbox_id),
   )
 
-const foldersOf = <F extends { mailbox_id: string }>(
-  mails: (Filed & { mailboxes: F[] })[],
-  sent: string | undefined,
-  skipped: (string | undefined)[],
-): F[] => {
-  const described = holdsReceivedMail(mails, sent)
-    ? mails.filter((mail) => isReceived(mail, sent))
-    : mails.filter((mail) => !mail.draft)
-  const folders = new Map<string, F>()
-  for (const mail of described)
-    for (const folder of mail.mailboxes)
-      if (!skipped.includes(folder.mailbox_id) && !folders.has(folder.mailbox_id))
-        folders.set(folder.mailbox_id, folder)
-  return [...folders.values()]
-}
+export const searchFolders = <F extends { mailbox_id: string }>(
+  row: Described<F>,
+  boxes: { sent?: string; drafts?: string },
+): F[] =>
+  row.filed_in.filter(
+    (folder) =>
+      folder.mailbox_id !== boxes.drafts &&
+      (!row.holds_received || folder.mailbox_id !== boxes.sent),
+  )

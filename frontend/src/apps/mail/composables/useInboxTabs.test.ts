@@ -26,7 +26,7 @@ type InboxTabsStore = {
       split_inbox: 0 | 1
       inbox_tabs: InboxCategory[]
       all_mail_tab: 0 | 1
-    }
+    } | null
   }
 }
 
@@ -160,6 +160,28 @@ describe('the Inbox tabs', () => {
       ['Promotions', 2],
       ['All mail', 88],
     ])
+  })
+
+  it('are not known until the settings say which there are, so the Inbox does not read itself twice', () => {
+    const [settings, inboxTabs] = [state.store.userResource.data, state.store.inboxTabs]
+    state.store.userResource.data = null
+    state.store.inboxTabs = []
+    const { known, tabs, category } = tabsFor('account')
+
+    expect(tabs.value).toEqual([])
+    expect(category.value).toBeUndefined()
+    expect(known.value).toBe(false)
+
+    state.store.userResource.data = settings
+    state.store.inboxTabs = inboxTabs
+    expect(known.value).toBe(true)
+    expect(category.value).toBe('primary')
+  })
+
+  it('leave any other list free to read before the settings come', () => {
+    state.store.userResource.data = null
+
+    expect(tabsFor(false).known.value).toBe(true)
   })
 
   it('count every account at once in All accounts', () => {

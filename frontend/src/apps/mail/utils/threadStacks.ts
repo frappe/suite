@@ -3,30 +3,10 @@ import dayjs from '@/apps/mail/utils/dayjs'
 
 const MIN_STACK_SIZE = 3
 
-const loneSenderOf = (thread: Thread): string | null => {
-  const messages = thread.messages ?? []
-
-  const emails = new Set(
-    messages.map((m) => (m.from_email ?? '').trim().toLowerCase()).filter(Boolean),
-  )
-  if (emails.size > 1) return null
-
-  const names = new Set(
-    messages.map((m) => (m.from_name ?? '').trim().toLowerCase()).filter(Boolean),
-  )
-  if (names.size > 1) return null
-
-  const email = [...emails][0] || (thread.from_email ?? '').trim().toLowerCase()
-  if (!email) return null
-
-  const name = [...names][0] ?? (thread.from_name ?? '').trim().toLowerCase()
-  return `${name}|${email}`
-}
-
 export const stackKeyOf = (thread: Thread): string | null => {
   if (thread.pinned || thread.returned) return null
 
-  const sender = loneSenderOf(thread)
+  const sender = thread.lone_sender
   if (!sender) return null
 
   const day = dayjs(thread.received_at).format('YYYY-MM-DD')

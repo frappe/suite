@@ -7,8 +7,10 @@ import { phoneBar, selectActions, type SelectHandlers } from './selectActions'
 
 const thread = (seen: number, junk: number, mailbox: string) =>
   fromPartial<Thread>({
-    messages: [{ mailboxes: [{ mailbox_id: mailbox }] }],
     mailboxes: [{ mailbox_id: mailbox }],
+    holds_received: 1,
+    can_archive: mailbox === 'archive' ? 0 : 1,
+    can_unarchive: mailbox === 'archive' ? 1 : 0,
     seen,
     flagged: 0,
     junk,
