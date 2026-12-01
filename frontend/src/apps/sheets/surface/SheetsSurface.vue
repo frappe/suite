@@ -474,6 +474,7 @@ useDocumentLeaveGuard({
 
 .sheets-header {
   container: sn-topbar / inline-size;
+  justify-content: space-between;
   background: var(--sn-bar-bg);
   border-bottom-color: transparent;
   position: relative;
