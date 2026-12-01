@@ -334,6 +334,10 @@ watch(
 )
 
 const showPreview = computed(() => ['preview', 'connecting', 'conflict'].includes(state.value))
+watchEffect(() =>
+  document.documentElement.classList.toggle('meet-in-call', state.value === 'joined'),
+)
+onScopeDispose(() => document.documentElement.classList.remove('meet-in-call'))
 const { isMobile } = useResponsiveGrid()
 const isFullscreen = ref(false)
 const syncFullscreen = () => {
@@ -356,10 +360,22 @@ function confirmDeparture() {
 watch([peers, state], ([current, currentState], [previous, previousState]) => {
   if (currentState !== 'joined' || previousState !== 'joined' || isRecovering.value) return
   const existing = new Set(previous.map((peer) => peer.subject))
+  const present = new Set(current.map((peer) => peer.subject))
   for (const peer of current) {
-    if (peer.local || !peer.name || existing.has(peer.subject)) continue
-    toast(`${peer.name} joined the meeting`, {
-      icon: h(MeetAvatar, { label: peer.name, size: 'sm' }),
+    if (peer.local || existing.has(peer.subject)) continue
+    const name = peer.name || peer.subject
+    toast(__('{0} joined the meeting', [name]), {
+      position: 'top-right',
+      icon: h(MeetAvatar, { label: name, size: 'sm' }),
+      duration: 3000,
+    })
+  }
+  for (const peer of previous) {
+    if (peer.local || present.has(peer.subject)) continue
+    const name = peer.name || peer.subject
+    toast(__('{0} left the meeting', [name]), {
+      position: 'top-right',
+      icon: h(MeetAvatar, { label: name, size: 'xs' }),
       duration: 3000,
     })
   }
