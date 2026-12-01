@@ -11,6 +11,7 @@ from suite.mail.classification import normalize_tabs
 from suite.mail.doctype.user_account.user_account import is_jmap_account_belongs_to_user
 from suite.mail.http.auth import AccountOptions
 from suite.mail.http.shapes import AccountInput, Flag
+from suite.mail.notify import normalize_categories
 
 
 class UserPreferences(TypedDict, total=False):
@@ -20,6 +21,8 @@ class UserPreferences(TypedDict, total=False):
     inbox_tabs: list[Literal["primary", "updates", "forums", "promotions", "social"]]
     split_inbox: Flag
     all_mail_tab: Flag
+    notify_categories: list[Literal["updates", "forums", "promotions", "social"]]
+    notify_unknown_senders: Flag
 
 
 class Credentials(TypedDict):
@@ -148,6 +151,8 @@ def update_preferences(
     inbox_tabs: list[str] | None = None,
     split_inbox: Flag | None = None,
     all_mail_tab: Flag | None = None,
+    notify_categories: list[str] | None = None,
+    notify_unknown_senders: Flag | None = None,
 ) -> None:
     changes = {
         key: value
@@ -157,11 +162,16 @@ def update_preferences(
             "undo_send_period": undo_send_period,
             "split_inbox": split_inbox,
             "all_mail_tab": all_mail_tab,
+            "notify_unknown_senders": notify_unknown_senders,
         }.items()
         if value is not None
     }
     if inbox_tabs is not None:
         changes["inbox_tabs"] = json.dumps([tab.value for tab in normalize_tabs(inbox_tabs)])
+    if notify_categories is not None:
+        changes["notify_categories"] = json.dumps(
+            [category.value for category in normalize_categories(notify_categories)]
+        )
     doc = _user_settings()
     doc.check_permission("write")
     doc.update(changes)

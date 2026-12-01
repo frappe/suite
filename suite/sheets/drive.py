@@ -61,6 +61,7 @@ import datetime
 import io
 import itertools
 import json
+import math
 import re
 import zipfile
 
@@ -104,6 +105,15 @@ MAX_IMPORT_UNZIPPED = 400 * 1024 * 1024
 MAX_IMPORT_SLOTS = 4_000_000
 MAX_IMPORT_MERGED = 500_000
 MAX_IMPORT_MERGE_RANGES = 50_000
+MAX_IMPORT_ROWS = 1_048_576
+MAX_IMPORT_COLUMNS = 16_384
+MAX_IMPORT_SIZED_ROWS = 1_048_576
+
+DEFAULT_ROW_PX = 28
+DEFAULT_COL_PX = 120
+MIN_ROW_PX = 16
+MIN_COL_PX = 30
+XLSX_DEFAULT_COL_CHARS = 9.0
 
 MAX_VERSION_BYTES = MAX_SHEETS_DATA_BYTES + 1024 * 1024
 
@@ -154,7 +164,8 @@ def import_from_file(file_node: str, node: str) -> str:
     The import mirrors the browser importer
     (`frontend/src/apps/sheets/components/SheetEditor/useExportImport.js`): every
     worksheet becomes a sub-sheet, each cell carries its value or formula and its
-    number format, and the worksheet's merges come across. What the browser gets
+    number format, and the worksheet's merges, row heights, and column widths
+    come across. What the browser gets
     from SheetJS and this does not is a workbook-level style sheet, so borders,
     fills, and fonts are dropped. Losing decoration is recoverable; losing a
     formula or a merge is not, and neither is dropped here. A CSV becomes one
@@ -408,7 +419,7 @@ def _validate_package(raw: bytes) -> None:
 
     Entity expansion. `xml.etree.ElementTree` expands internal entities, so a
     worksheet part carrying a nested `<!ENTITY>` chain is a billion-laughs bomb
-    against both openpyxl's parser and `_merge_ranges`. A spreadsheet has no
+    against both openpyxl's parser and `_worksheet_layout`. A spreadsheet has no
     document type declaration, so the presence of one is the refusal.
     """
     try:
@@ -438,8 +449,9 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
     """Parse one xlsx into the workbook JSON the client reads.
 
     openpyxl is loaded read-only, so the whole workbook is never materialised in
-    memory. Read-only worksheets carry no merge ranges, so those are read from
-    the package XML directly — the same place openpyxl reads them from.
+    memory. Read-only worksheets carry no merge ranges and no row or column
+    sizes, so those are read from the package XML directly — the same place
+    openpyxl reads them from.
     """
     from openpyxl import load_workbook
     from openpyxl.utils.exceptions import InvalidFileException
@@ -453,7 +465,7 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
 
     try:
         names = list(book.sheetnames)[:MAX_IMPORT_SHEETS]
-        merges = _merge_ranges(raw, _worksheet_parts(book, names))
+        merges, views = _worksheet_layout(raw, _worksheet_parts(book, names))
         packed: dict[str, dict] = {}
         formats: dict[str, dict] = {}
         merged: dict[str, dict] = {}
@@ -470,7 +482,7 @@ def _workbook_from_xlsx(raw: bytes, source_title: str = "") -> str:
     finally:
         book.close()
 
-    return _workbook_json(packed, formats, merged, source_title)
+    return _workbook_json(packed, formats, merged, source_title, views)
 
 
 def _workbook_from_csv(raw: bytes, source_title: str = "") -> str:
@@ -532,7 +544,11 @@ def _csv_separator(text: str) -> str:
 
 
 def _workbook_json(
-    packed: dict[str, dict], formats: dict[str, dict], merged: dict[str, dict], source_title: str = ""
+    packed: dict[str, dict],
+    formats: dict[str, dict],
+    merged: dict[str, dict],
+    source_title: str = "",
+    views: dict[str, dict] | None = None,
 ) -> str:
     """The `sheets_data` JSON for imported sub-sheets, refused over the workbook limit."""
     workbook = {
@@ -543,6 +559,7 @@ def _workbook_json(
         },
         "formats": formats,
         "merge": merged or None,
+        "view": views or {},
         "imported_from": source_title,
     }
     plain = json.dumps(workbook)
@@ -751,18 +768,28 @@ def _worksheet_parts(book, names: list[str]) -> dict[str, str]:
     return parts
 
 
-def _merge_ranges(raw: bytes, parts: dict[str, str]) -> dict[str, tuple]:
-    """Read every worksheet's merge ranges out of the xlsx package.
+def _worksheet_layout(raw: bytes, parts: dict[str, str]) -> tuple[dict[str, tuple], dict[str, dict]]:
+    """Read every worksheet's merge ranges and row and column sizes out of the xlsx package.
 
-    openpyxl's read-only worksheet carries none, and loading the workbook in
+    openpyxl's read-only worksheet carries neither, and loading the workbook in
     write mode to get them would materialise the whole thing. The package stores
-    them as `<mergeCell ref="A1:B2"/>` inside each worksheet part, so they are
-    read from there — from the part `_worksheet_parts` named, never from a
-    guess at the order.
+    them inside each worksheet part as `<mergeCell ref="A1:B2"/>`,
+    `<row r="2" ht="30">` and `<col min="2" max="2" width="20">`, so they are
+    read from there in one streamed pass per part — from the part
+    `_worksheet_parts` named, never from a guess at the order.
+
+    Sizes become the per-sheet view the browser importer writes
+    (`_ingestWorksheet` in `useExportImport.js`): `rowH` and `colW` in grid
+    pixels, and `manualRows` for the rows whose height Excel marks as set by
+    hand. Sizes are decoration, so a workbook that sizes more than
+    `MAX_IMPORT_SIZED_ROWS` rows keeps the first ones and imports the rest at
+    the default height instead of being refused.
     """
     from xml.etree import ElementTree
 
-    found: dict[str, tuple] = {}
+    merges: dict[str, tuple] = {}
+    views: dict[str, dict] = {}
+    sized = 0
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as package:
             members = set(package.namelist())
@@ -770,28 +797,130 @@ def _merge_ranges(raw: bytes, parts: dict[str, str]) -> dict[str, tuple]:
                 if part not in members:
                     continue
                 ranges = []
+                heights: dict[int, tuple[int, bool]] = {}
+                columns = []
+                row = 0
                 with package.open(part) as handle:
                     for _event, element in ElementTree.iterparse(handle, ("end",)):
-                        if not element.tag.endswith("}mergeCell") and element.tag != "mergeCell":
-                            element.clear()
-                            continue
-                        parsed = _parse_merge_ref(element.get("ref"))
-                        if parsed:
-                            ranges.append(parsed)
+                        tag = element.tag.rpartition("}")[2]
+                        if tag == "row":
+                            row = _row_number(element.get("r"), row)
+                            height = _row_height(element)
+                            if height and row <= MAX_IMPORT_ROWS and sized < MAX_IMPORT_SIZED_ROWS:
+                                if row - 1 not in heights:
+                                    sized += 1
+                                heights[row - 1] = height
+                        elif tag == "col" and len(columns) < MAX_IMPORT_COLUMNS:
+                            column = _column_size(element)
+                            if column:
+                                columns.append(column)
+                        elif tag == "mergeCell":
+                            parsed = _parse_merge_ref(element.get("ref"))
+                            if parsed:
+                                ranges.append(parsed)
+                            if len(ranges) > MAX_IMPORT_MERGE_RANGES:
+                                frappe.throw(
+                                    _(
+                                        "That spreadsheet declares more than {0} merged ranges "
+                                        "and cannot be imported"
+                                    ).format(MAX_IMPORT_MERGE_RANGES),
+                                    frappe.ValidationError,
+                                )
                         element.clear()
-                        if len(ranges) > MAX_IMPORT_MERGE_RANGES:
-                            frappe.throw(
-                                _(
-                                    "That spreadsheet declares more than {0} merged ranges "
-                                    "and cannot be imported"
-                                ).format(MAX_IMPORT_MERGE_RANGES),
-                                frappe.ValidationError,
-                            )
                 if ranges:
-                    found[name] = tuple(ranges)
+                    merges[name] = tuple(ranges)
+                view = _sheet_view(heights, columns)
+                if view:
+                    views[name] = view
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError):
+        return {}, {}
+    return merges, views
+
+
+def _row_number(ref: str | None, previous: int) -> int:
+    """A `<row>`'s 1-based number: its `r`, or the next one when `r` is absent, as openpyxl reads it."""
+    try:
+        return int(ref)
+    except (TypeError, ValueError):
+        return previous + 1
+
+
+def _row_height(element) -> tuple[int, bool] | None:
+    """One `<row>`'s height in grid pixels and whether it was set by hand, or None for the default.
+
+    Mirrors `_ingestWorksheet`: ExcelJS takes `ht` in points whenever it is set,
+    and `customHeight` decides only whether the row is manual.
+    """
+    points = _finite(element.get("ht"))
+    if not points:
+        return None
+    pixels = _round_half_up(points * 4 / 3)
+    if not pixels or pixels == DEFAULT_ROW_PX or (_flag(element.get("hidden")) and pixels < MIN_ROW_PX):
+        return None
+    return max(MIN_ROW_PX, pixels), _flag(element.get("customHeight"))
+
+
+def _column_size(element) -> tuple[int, int, int | None] | None:
+    """One `<col>` as `(min, max, pixels)`, with pixels None when it sets no width; None if unreadable.
+
+    A `<col>` with no width still claims its columns: ExcelJS lays the ranges
+    out in order of `min` and the first range to reach a column owns it.
+    """
+    try:
+        low = int(element.get("min") or "0")
+        high = int(element.get("max") or "0")
+    except ValueError:
+        return None
+    width = element.get("width")
+    pixels = None
+    if width is not None:
+        chars = _finite(width or "0")
+        if chars is not None and chars != XLSX_DEFAULT_COL_CHARS:
+            pixels = _round_half_up(chars * 7 + 5)
+            hidden = _flag(element.get("hidden"))
+            if not pixels or pixels == DEFAULT_COL_PX or (hidden and pixels < MIN_COL_PX):
+                pixels = None
+            else:
+                pixels = max(MIN_COL_PX, pixels)
+    return low, high, pixels
+
+
+def _sheet_view(heights: dict[int, tuple[int, bool]], columns: list[tuple]) -> dict:
+    """The `rowH`, `colW` and `manualRows` of one sheet's view, or `{}` when it sizes nothing."""
+    widths: dict[str, int] = {}
+    count = 1
+    for low, high, pixels in sorted(columns, key=lambda column: column[0]):
+        count = max(count, low)
+        last = min(high, MAX_IMPORT_COLUMNS)
+        if pixels is not None:
+            for column in range(count, last + 1):
+                widths[str(column - 1)] = pixels
+        count = max(count, last + 1)
+    rows = sorted(heights.items())
+    if not rows and not widths:
         return {}
-    return found
+    return {
+        "colW": widths,
+        "rowH": {str(row): pixels for row, (pixels, _manual) in rows},
+        "manualRows": [row for row, (_pixels, manual) in rows if manual],
+    }
+
+
+def _finite(text: str | None) -> float | None:
+    try:
+        value = float(text) if text else None
+    except ValueError:
+        return None
+    return value if value is not None and math.isfinite(value) else None
+
+
+def _flag(value: str | None) -> bool:
+    return value in ("1", "true")
+
+
+def _round_half_up(value: float) -> int:
+    """`Math.round`, which rounds halves up where Python's `round` rounds them to even."""
+    return math.floor(value + 0.5)
 
 
 def _parse_merge_ref(ref: str | None) -> tuple | None:

@@ -24,7 +24,7 @@ function showing(...paths: string[]) {
   }))
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
-    value: { getRegistration: async () => ({ getNotifications: async () => shown }) },
+    value: { getRegistrations: async () => [{ getNotifications: async () => shown }] },
   })
   return shown
 }

@@ -200,10 +200,17 @@ export function createMouse(o: MouseOptions): Mouse {
       case 'colHeader': {
         editor.commit()
         const col = hit.col
+        if (e.shiftKey) {
+          S.mode = 'col'
+          S.head = { r: o.totalRows() - 1, c: col }
+          const c0 = Math.min(S.anchor.c, col)
+          const c1 = Math.max(S.anchor.c, col)
+          host.onSelect?.(colLabel(c0) + ':' + colLabel(c1))
+        }
         const range = S.range()
         const inBlock =
           S.mode === 'col' && range.c1 > range.c0 && col >= range.c0 && col <= range.c1
-        if (!inBlock) {
+        if (!inBlock && !e.shiftKey) {
           S.mode = 'col'
           S.anchor = { r: 0, c: col }
           S.head = { r: o.totalRows() - 1, c: col }
@@ -222,6 +229,12 @@ export function createMouse(o: MouseOptions): Mouse {
         const inRows = S.mode === 'row' && row >= range.r0 && row <= range.r1
         if (e.button === 2 && (inRows || S.mode === 'all')) {
           canvas.focus()
+          return
+        }
+        if (e.shiftKey) {
+          const r0 = Math.min(S.anchor.r, row)
+          const r1 = Math.max(S.anchor.r, row)
+          selectWhole('row', S.anchor, { r: row, c: o.totalCols() - 1 }, `${r0 + 1}:${r1 + 1}`)
           return
         }
         selectWhole(

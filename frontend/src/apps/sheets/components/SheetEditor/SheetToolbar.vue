@@ -498,8 +498,10 @@ const currencyIcon = computed(
   align-items: center;
   gap: 2px;
   height: 36px;
+  margin: 0 8px 6px;
   padding: 0 12px;
-  background: var(--sn-bar-bg);
+  border-radius: 9999px;
+  background: var(--surface-gray-1);
   flex-shrink: 0;
 }
 .sn-tools-scroll {

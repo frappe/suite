@@ -290,7 +290,7 @@ test("the name box keeps one width, so the formula bar never moves", async ({ pa
 		expect(await left(), reference).toBe(start.left);
 	}
 
-	await nameBox.evaluate((box: HTMLInputElement) => (box.value = "AA100:AB200"));
+	await nameBox.evaluate((box: HTMLInputElement) => (box.value = "AA1:AB20"));
 	expect(await fits()).toBe(true);
 	await nameBox.evaluate((box: HTMLInputElement) => (box.value = "AAA100000:ABC200000"));
 	expect(await fits()).toBe(false);

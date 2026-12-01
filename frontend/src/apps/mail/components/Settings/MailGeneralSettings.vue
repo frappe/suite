@@ -1,7 +1,7 @@
 <template>
   <AppSettingsHeader :title="__('Layout')" />
   <AppSettingsBody>
-    <div v-if="hasListLayout" class="divide-y divide-outline-gray-1 pt-2.5">
+    <div v-if="hasListLayout" class="pt-2.5">
       <SettingsRow
         :title="__('Split view')"
         :description="__('Preview a message beside the list.')"

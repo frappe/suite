@@ -3,6 +3,7 @@
     :accounts
     :account-id="store.accountId"
     app="mail"
+    notifications-page
     :all-accounts="{ active: showingAll, unread: unifiedInbox?.unread_threads }"
     :unread="unifiedInbox?.unread_by_account"
     :logout

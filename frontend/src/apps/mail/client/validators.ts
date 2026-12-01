@@ -273,6 +273,8 @@ import type {
   JunkSendersInboxMailOutput,
   MoveMailsInput,
   MoveMailsOutput,
+  NotificationPictureInput,
+  NotificationPictureOutput,
   OngoingCalendarExchangeInput,
   OngoingCalendarExchangeOutput,
   OngoingExchangeInput,
@@ -924,6 +926,16 @@ export const operationUpdatePreferences: Validators<
           },
           split_inbox: { enum: [0, 1], title: 'Split Inbox', type: 'integer' },
           all_mail_tab: { enum: [0, 1], title: 'All Mail Tab', type: 'integer' },
+          notify_categories: {
+            items: { enum: ['updates', 'forums', 'promotions', 'social'], type: 'string' },
+            title: 'Notify Categories',
+            type: 'array',
+          },
+          notify_unknown_senders: {
+            enum: [0, 1],
+            title: 'Notify Unknown Senders',
+            type: 'integer',
+          },
         },
         required: [],
         additionalProperties: false,
@@ -1661,6 +1673,28 @@ export const operationUpdateBook: Validators<UpdateBookInput, UpdateBookOutput> 
   },
 }
 
+export const operationNotificationPicture: Validators<
+  NotificationPictureInput,
+  NotificationPictureOutput
+> = {
+  validateInput(value: unknown): asserts value is NotificationPictureInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { token: { type: 'string' } },
+        required: ['token'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'notification_picture input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is NotificationPictureOutput {
+    if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
+  },
+}
+
 export const operationGetUserInfo: Validators<GetUserInfoInput, GetUserInfoOutput> = {
   validateInput(value: unknown): asserts value is GetUserInfoInput {
     assertSchema(
@@ -1745,6 +1779,16 @@ export const operationGetUserInfo: Validators<GetUserInfoInput, GetUserInfoOutpu
               },
               split_inbox: { enum: [0, 1], title: 'Split Inbox', type: 'integer' },
               all_mail_tab: { enum: [0, 1], title: 'All Mail Tab', type: 'integer' },
+              notify_categories: {
+                items: { enum: ['updates', 'forums', 'promotions', 'social'], type: 'string' },
+                title: 'Notify Categories',
+                type: 'array',
+              },
+              notify_unknown_senders: {
+                enum: [0, 1],
+                title: 'Notify Unknown Senders',
+                type: 'integer',
+              },
               email_classification: { title: 'Email Classification', type: 'boolean' },
               is_suite_cloud_configured: { title: 'Is Suite Cloud Configured', type: 'boolean' },
               accounts: {
@@ -1777,6 +1821,8 @@ export const operationGetUserInfo: Validators<GetUserInfoInput, GetUserInfoOutpu
               'inbox_tabs',
               'split_inbox',
               'all_mail_tab',
+              'notify_categories',
+              'notify_unknown_senders',
               'email_classification',
               'is_suite_cloud_configured',
               'accounts',

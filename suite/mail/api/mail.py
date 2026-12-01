@@ -2090,6 +2090,18 @@ def get_avatar(email: str, size: int = 128, strict: bool = False) -> None:
     if not email:
         frappe.throw(_("Email is required to fetch avatar."))
 
+    frappe.local.response.filename = f"{hashlib.md5(email.strip().lower().encode()).hexdigest()}.png"
+    frappe.local.response.filecontent = render_avatar(email, size, strict=strict)
+    frappe.local.response.mimetype = "image/png"
+    frappe.local.response.type = "binary"
+
+
+def render_avatar(email: str, size: int = 128, *, strict: bool = False) -> bytes:
+    """The PNG Mail shows for `email`: its Gravatar when Gravatar is on, else a generated identicon.
+
+    `strict` refuses with DoesNotExistError instead of generating one.
+    """
+
     email = email.strip().lower()
     email_hash = hashlib.md5(email.encode()).hexdigest()
 
@@ -2131,10 +2143,7 @@ def get_avatar(email: str, size: int = 128, strict: bool = False) -> None:
 
         frappe.cache.set_value(cache_key, avatar, expires_in_sec=AVATAR_CACHE_TTL)
 
-    frappe.local.response.filename = f"{email_hash}.png"
-    frappe.local.response.filecontent = avatar
-    frappe.local.response.mimetype = "image/png"
-    frappe.local.response.type = "binary"
+    return avatar
 
 
 @frappe.whitelist()

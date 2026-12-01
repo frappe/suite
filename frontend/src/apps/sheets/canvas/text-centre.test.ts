@@ -113,7 +113,7 @@ describe('header label centring', () => {
       geo.rowY.mockImplementation((r: number) => COL_HEADER_H + r * h)
       const hp = createHeaderPainter(ctx, geo)
       const far = { r0: 50, c0: 50, r1: 50, c1: 50 }
-      hp.drawRowHeaders(0, 0, 0, COL_HEADER_H, 600, far)
+      hp.drawRowHeaders(0, 0, 0, COL_HEADER_H, 600, far, 'cell')
       const one = draws.find((d) => d.text === '1')!
       expect(capCentre(one)).toBe(COL_HEADER_H + (h + 1) / 2)
     }
@@ -123,7 +123,7 @@ describe('header label centring', () => {
     const { ctx, draws } = recordingCtx()
     const hp = createHeaderPainter(ctx, createMockGeo())
     const far = { r0: 50, c0: 50, r1: 50, c1: 50 }
-    hp.drawColHeaders(0, 0, 0, ROW_HEADER_W, 600, far)
+    hp.drawColHeaders(0, 0, 0, ROW_HEADER_W, 600, far, 'cell')
     const a = draws.find((d) => d.text === 'A')!
     expect(capCentre(a)).toBe(COL_HEADER_H / 2)
   })

@@ -383,12 +383,12 @@ def get_updated_json(presentation: str, elements: list[dict]):
     return slides_drive.adopt_element_media(presentation, elements)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 def is_composite_presentation(name: str):
     return frappe.db.get_value("Presentation", name, "is_composite") == 1
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 def get_public_presentation(name: str):
     if not frappe.has_permission("Presentation", "read", name):
         frappe.throw("You cannot access this presentation", frappe.PermissionError)
@@ -452,7 +452,7 @@ def attach_row_layouts(templates: list[dict]) -> None:
             )
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 def get_composite_presentation(name: str):
     """Render one composite deck for this caller.
 
@@ -477,7 +477,7 @@ def get_composite_presentation(name: str):
     return answer
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 def get_editor_access(presentation_id: str) -> str:
     """Answer one deck's access level for this caller: "edit", "view", or "none".
 

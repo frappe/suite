@@ -1,5 +1,6 @@
+import { initializeApp } from 'firebase/app'
 import { getMessaging, getToken, isSupported } from 'firebase/messaging'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import FrappePushNotification from './frappe-push-notification'
 
@@ -36,38 +37,24 @@ beforeEach(() => {
   relay.calls = []
 })
 
-describe("a device's push subscriptions, per app", () => {
-  it('moves a token from before subscriptions were per app to the installed app it is in', async () => {
-    localStorage.setItem('firebase_token_mail', 'token-a')
-    relay.subscribed = new Set(['mail'])
-
-    await new FrappePushNotification('mail', 'https://relay.test', ['calendar']).syncApps()
-
-    expect([...relay.subscribed]).toEqual(['calendar'])
+it('runs Mail and Calendar side by side, each on a Firebase app of its own', async () => {
+  const firebase = await vi.importActual<typeof import('firebase/app')>('firebase/app')
+  vi.mocked(initializeApp).mockImplementation(firebase.initializeApp)
+  onTestFinished(async () => {
+    vi.mocked(initializeApp).mockReset()
+    await Promise.all(firebase.getApps().map((app) => firebase.deleteApp(app)))
   })
+  const configs = { mail: { appId: '1:2:web:mail' }, calendar: { appId: '1:2:web:calendar' } }
+  vi.stubGlobal('fetch', async (url: string) => ({
+    json: async () => ({ config: url.endsWith('calendar') ? configs.calendar : configs.mail }),
+  }))
 
-  it('keeps a browser tab, which is notified for every app, subscribed for Mail', async () => {
-    localStorage.setItem('firebase_token_mail', 'token-a')
-    relay.subscribed = new Set(['mail'])
+  const apps = (['mail', 'calendar'] as const).map(
+    (app) => new FrappePushNotification(app, 'https://relay.test'),
+  )
+  for (const push of apps) await push.initialize(fromPartial<ServiceWorkerRegistration>({}))
 
-    await new FrappePushNotification('mail', 'https://relay.test', ['mail', 'calendar']).syncApps()
-
-    expect([...relay.subscribed].sort()).toEqual(['calendar', 'mail'])
-    expect(relay.calls).toEqual(['subscribe calendar'])
-  })
-
-  it('adds an app installed since, and drops none it already recorded', async () => {
-    localStorage.setItem('firebase_token_mail', 'token-a')
-    localStorage.setItem('firebase_token_apps_mail', JSON.stringify(['mail']))
-    relay.subscribed = new Set(['mail'])
-
-    const client = new FrappePushNotification('mail', 'https://relay.test', ['calendar'])
-    await client.syncApps()
-    await client.syncApps()
-
-    expect([...relay.subscribed].sort()).toEqual(['calendar', 'mail'])
-    expect(relay.calls).toEqual(['subscribe calendar'])
-  })
+  expect(apps.every((push) => push.initialized)).toBe(true)
 })
 
 it('starts no messaging in a browser Firebase does not support, such as iPhone Safari', async () => {
@@ -83,7 +70,6 @@ it('starts no messaging in a browser Firebase does not support, such as iPhone S
 describe('a device already notified, as the app starts', () => {
   async function startedDevice(token: string) {
     localStorage.setItem('firebase_token_mail', token)
-    localStorage.setItem('firebase_token_apps_mail', '["mail"]')
     relay.subscribed = new Set(['mail'])
     vi.stubGlobal('Notification', { permission: 'granted' })
     vi.stubGlobal('fetch', async () => ({ json: async () => ({ vapid_public_key: 'vapid' }) }))

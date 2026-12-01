@@ -109,7 +109,7 @@ suite.mail.patches.drop_cached_drafts
 # Every existing account starts with the default message cache quota.
 suite.mail.patches.set_default_message_cache_quota
 # --- calendar ---
-# (no patches)
+suite.calendar.patches.add_booking_page_rate_limits
 # --- suite_core ---
 # Existing, already-set-up sites shouldn't be sent through Suite's onboarding.
 suite.suite_core.patches.grant_suite_admin_to_system_managers
