@@ -194,6 +194,32 @@ describe('client — optimistic echo', () => {
     await wb.idle()
   })
 
+  it('echoes clearing one cell, so its old text does not come back while the worker runs', async () => {
+    const { wb, cache, refill } = await connected()
+    wb.dispatch(setInput('Sheet1', 1, 1, 'long old text'))
+    await wb.idle()
+    await refill(1, 1, 1, 1)
+    const clear = cmd(CommandTypes.clearContents, {
+      sheet: 'Sheet1',
+      range: { r1: 1, c1: 1, r2: 1, c2: 1 },
+    })
+    wb.dispatch(clear)
+    expect(cache.get('Sheet1', 1, 1)).toEqual({ display: '', input: '', provisional: true })
+    expect(cache.isFresh('Sheet1', 1, 1)).toBe(true)
+    await wb.idle()
+    await refill(1, 1, 1, 1)
+    expect(cache.get('Sheet1', 1, 1)?.display).toBe('')
+  })
+
+  it('does not echo clearing a range', async () => {
+    const { wb, cache } = await connected()
+    wb.dispatch(
+      cmd(CommandTypes.clearContents, { sheet: 'Sheet1', range: { r1: 1, c1: 1, r2: 2, c2: 1 } }),
+    )
+    expect(cache.size).toBe(0)
+    await wb.idle()
+  })
+
   it('does not echo other command types', async () => {
     const { wb, cache } = await connected()
     wb.dispatch(cmd(CommandTypes.insertRows, { sheet: 'Sheet1', row: 1, count: 1 }))
