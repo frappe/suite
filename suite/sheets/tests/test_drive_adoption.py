@@ -717,6 +717,27 @@ class TestSheetsWorkbook(unittest.TestCase):
         view = self._import(evil)["view"]["Sheet"]
         self.assertEqual(len(view["colW"]), 16384)
 
+    def test_sizes_past_the_bounds_are_dropped_and_the_file_still_imports(self):
+        evil = respliced_workbook(
+            **{
+                "xl/worksheets/sheet1.xml": worksheet_xml(
+                    '<cols><col min="1" max="1" width="20"/><col min="2" max="2" width="20"/>'
+                    '<col min="3" max="3" width="20"/></cols>'
+                    '<sheetData><row r="1" ht="30"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row>'
+                    '<row r="1" ht="45"/><row r="2" ht="30"/><row r="3" ht="30"/></sheetData>'
+                )
+            }
+        )
+        with (
+            mock.patch.object(sheets, "MAX_IMPORT_SIZED_ROWS", 2),
+            mock.patch.object(sheets, "MAX_IMPORT_COLUMNS", 2),
+        ):
+            workbook = self._import(evil)
+        view = workbook["view"]["Sheet"]
+        self.assertEqual(view["rowH"], {"0": 60, "1": 40})
+        self.assertEqual(view["colW"], {"0": 145, "1": 145})
+        self.assertEqual(workbook["sheet"]["sheets"]["Sheet"]["rows"]["0"], ["x"])
+
     def test_sizes_stay_with_their_own_worksheet_whatever_the_part_order(self):
         def build(book):
             book.active.title = "Gamma"
