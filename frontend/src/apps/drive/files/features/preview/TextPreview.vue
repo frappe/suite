@@ -115,13 +115,13 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   <PreviewFallback
     v-else-if="content?.status === 'too-large'"
     :title="__('Too large to preview')"
-    :message="`This file is over ${LIMIT_MB} MB. Download it to open it.`"
+    :message="__('This file is over {0} MB. Download it to open it.', [LIMIT_MB])"
     :download="download"
   />
   <PreviewFallback
     v-else-if="content?.status === 'unreadable'"
     :title="__('No preview')"
-    message="This file is not plain text. Download it to open it."
+    :message="__('This file is not plain text. Download it to open it.')"
     :download="download"
   />
   <PreviewFailed v-else-if="content?.status === 'failed'" :download="download" />

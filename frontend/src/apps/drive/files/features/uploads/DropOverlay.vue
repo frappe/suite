@@ -8,7 +8,7 @@
       class="absolute bottom-4 left-1/2 flex h-8 max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full bg-surface-blue-2 px-3 text-base-medium text-ink-blue-7 shadow-lg"
     >
       <span class="lucide-upload size-4 shrink-0" aria-hidden="true" />
-      <span class="truncate">{{ __('Drop to upload to') }} {{ zone.label }}</span>
+      <span class="truncate">{{ __('Drop to upload to {0}', [zone.label]) }}</span>
     </p>
   </div>
 </template>

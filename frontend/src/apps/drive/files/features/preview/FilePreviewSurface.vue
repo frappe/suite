@@ -506,7 +506,7 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
       <PreviewFallback
         v-else-if="empty"
         :title="__('Empty file')"
-        message="This file has no content."
+        :message="__('This file has no content.')"
       />
       <PreviewImage
         v-else-if="preview.kind === 'image'"
@@ -560,7 +560,7 @@ const pagerLoading = computed(() => !!folder.value && siblings.status === 'pendi
       <PreviewFallback
         v-else
         :title="__('No preview')"
-        message="Download this file to open it."
+        :message="__('Download this file to open it.')"
         :download="downloadUrl"
       />
     </div>

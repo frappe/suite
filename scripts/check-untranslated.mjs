@@ -18,6 +18,7 @@ const ATTRIBUTES = {
     'placeholder',
     'label',
     'description',
+    'message',
     'alt',
     'tooltip',
   ],

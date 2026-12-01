@@ -5,7 +5,7 @@
     </div>
     <ErrorMessage
       v-else-if="!detail.data"
-      :message="detail.error?.message ?? 'Could not load the details.'"
+      :message="detail.error?.message ?? __('Could not load the details.')"
     />
     <div v-else>
       <div class="flex items-center gap-3">

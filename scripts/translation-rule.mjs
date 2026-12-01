@@ -68,11 +68,14 @@ export function translationRule(attributes) {
           }
         },
         CallExpression({ callee, arguments: args }) {
-          if (
-            callee.type === 'Identifier' &&
-            ['confirm', 'prompt'].includes(feedback.get(callee.name))
-          ) {
-            checkOptions(args[0], dialogKeys)
+          if (callee.type === 'Identifier') {
+            const api = feedback.get(callee.name)
+            if (api === 'confirm' || api === 'prompt') checkOptions(args[0], dialogKeys)
+            if (api === 'toast') {
+              check(args[0])
+              checkOptions(args[1], ['description'])
+            }
+            return
           }
           if (
             callee.type !== 'MemberExpression' ||

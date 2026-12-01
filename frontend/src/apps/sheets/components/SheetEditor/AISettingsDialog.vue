@@ -39,7 +39,7 @@
           type="password"
           :model-value="apiKey"
           :placeholder="
-            keyIsSet ? __('•••••••••• key on file — leave blank to keep') : __('sk-ant-...')
+            keyIsSet ? __('•••••••••• key on file — leave blank to keep') : API_KEY_PREFIX
           "
           autocomplete="off"
           @update:model-value="apiKey = $event"
@@ -50,11 +50,11 @@
         <FormControl
           type="text"
           :model-value="model"
-          :placeholder="__('claude-opus-4-8')"
+          :placeholder="DEFAULT_MODEL"
           @update:model-value="model = $event"
         />
         <p class="ai-key-state">
-          {{ __('Tip: set this to') }} <code>{{ __('mock') }}</code>
+          {{ __('Tip: set this to') }} <code>{{ DEMO_MODEL }}</code>
           {{
             __(
               'for a keyless local demo — sums, averages, counts, min/max/median, running totals, % of total, and text transforms (uppercase, trim, first/last name, email domain) over a selection. No API key, no spend.',
@@ -86,6 +86,10 @@ import { computed, ref, watch } from 'vue'
 
 import { api, client } from '@/api'
 
+const DEFAULT_MODEL = 'claude-opus-4-8'
+const DEMO_MODEL = 'mock'
+const API_KEY_PREFIX = 'sk-ant-...'
+
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
 })
@@ -99,7 +103,7 @@ const show = computed({
 const loading = ref(false)
 const saving = ref(false)
 const enabled = ref(false)
-const model = ref('claude-opus-4-8')
+const model = ref(DEFAULT_MODEL)
 const apiKey = ref('')
 const keyIsSet = ref(false)
 
@@ -120,7 +124,7 @@ watch(show, async (open) => {
   try {
     const s = await client.query(api.sheets.assistant.settings)
     enabled.value = !!s.enabled
-    model.value = s.model || 'claude-opus-4-8'
+    model.value = s.model || DEFAULT_MODEL
     keyIsSet.value = !!s.keyIsSet
   } catch (err) {
     _flashError(err)
