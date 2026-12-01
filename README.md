@@ -84,7 +84,8 @@ The two clients are in `suite/mail/suite_cloud/` and `suite/mail/mailroom/`, and
 The Admin Dashboard's endpoints are in `suite/mail/api/admin.py`.
 
 Sites that deployed servers through Suite itself, before Suite Cloud did that, keep those tables.
-Suite Cloud and Mailroom do not read them.
+Suite Cloud and Mailroom cannot manage that data. Do not install them on such a site, because they
+would reuse some of its tables.
 
 ## Under the Hood
 
