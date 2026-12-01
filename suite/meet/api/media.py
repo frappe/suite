@@ -14,6 +14,7 @@ from suite.meet.api.meeting import (
     guest_join_identity,
 )
 from suite.meet.media_route import subject
+from suite.meet.speech_context import make_hints
 from suite.meet.utils.user import validate_guest_name
 from suite.utils.rate_limiter import dynamic_rate_limit
 
@@ -132,7 +133,8 @@ def issue(room, call, user, lease, slot):
         role="guest" if lease else "host" if host else "cohost" if cohost else "member",
         display_name=name,
         approved=True,
-        actions=["publish_audio", "publish_video", "publish_screen", "subscribe"],
+        actions=["publish_audio", "publish_video", "publish_screen", "subscribe", "use_captions"],
+        caption_title=make_hints(room.title, ())["title"],
         ttl=ttl,
         operation_id=uuid4().hex,
     )

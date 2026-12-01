@@ -24,9 +24,25 @@ export interface MediaPeer {
   role?: 'host' | 'cohost' | 'member' | 'guest'
 }
 
+export type CaptionStatus =
+  'connecting' | 'ready' | 'unavailable' | 'capacity' | 'overloaded' | 'expired' | 'closed'
+
+interface MediaCaptions {
+  enabled: boolean
+  items: readonly {
+    id: string
+    connection: string
+    displayName: string
+    text: string
+    final: boolean
+  }[]
+  sources: Readonly<Record<string, CaptionStatus>>
+}
+
 export interface MediaSnapshot {
   state: 'idle' | 'connected' | 'joined' | 'closed'
   recovery?: string
+  captions?: MediaCaptions
   error?: Error & { code?: string }
   participants: readonly MediaPeer[]
   publications: readonly MediaPublication[]
@@ -46,6 +62,7 @@ export interface PlatformSession {
   subscribe(listener: () => void): () => void
   join(url: string, grant: MediaGrant): Promise<void>
   leave(): Promise<void> | void
+  toggleCaptions?(enabled: boolean): Promise<{ enabled: boolean }>
   setSource(source: Source, enabled: boolean, deviceId?: string): Promise<unknown>
   selectDevice(source: 'mic' | 'camera', deviceId: string): Promise<unknown>
   selectSpeaker(deviceId: string): Promise<unknown>

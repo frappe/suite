@@ -258,6 +258,20 @@ const emit = defineEmits<{
 const { isMobile } = useResponsiveGrid()
 const { isContextReady: isE2EEContextReady } = useE2EEState()
 
+const captionOptions = () =>
+  props.areCaptionsAvailable
+    ? [
+        {
+          icon: props.isCaptionsEnabled ? LucideCaptionsOff : LucideCaptions,
+          label: props.isCaptionsEnabled ? __('Disable captions') : __('Enable captions'),
+          onClick: () => {
+            emit('toggle-captions')
+            resetHideTimer()
+          },
+        },
+      ]
+    : []
+
 const moreOptions = computed(() =>
   props.mediaOnly
     ? [
@@ -282,6 +296,7 @@ const moreOptions = computed(() =>
                 : []),
             ]
           : []),
+        ...captionOptions(),
         {
           icon: props.isFullscreen ? 'lucide-minimize' : 'lucide-maximize',
           label: props.isFullscreen ? __('Exit full screen') : __('Enter full screen'),
@@ -311,18 +326,7 @@ const moreOptions = computed(() =>
               },
             ]
           : []),
-        ...(props.areCaptionsAvailable
-          ? [
-              {
-                icon: props.isCaptionsEnabled ? LucideCaptionsOff : LucideCaptions,
-                label: props.isCaptionsEnabled ? __('Disable captions') : __('Enable captions'),
-                onClick: () => {
-                  emit('toggle-captions')
-                  resetHideTimer()
-                },
-              },
-            ]
-          : []),
+        ...captionOptions(),
         {
           icon: 'lucide-activity',
           label: props.statsVisible ? __('Hide stats for nerds') : __('Stats for nerds'),

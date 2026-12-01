@@ -24,6 +24,12 @@
         :is-mobile="isMobile"
       >
         <MeetingLayout @open-people-panel="openPeople" />
+        <CaptionOverlay
+          :is-captions-enabled="isCaptionsEnabled"
+          :lines="captionLines"
+          :participants="captionParticipants"
+          :current-user="local"
+        />
         <template #panel>
           <ChatPanel
             v-if="chatStore.isChatOpen"
@@ -77,7 +83,9 @@
             @toggle-reactions="activity.sendReaction"
             :is-chat-open="chatStore.isChatOpen"
             :has-unread="chatStore.hasUnreadMessages"
-            :are-captions-available="false"
+            :are-captions-available="areCaptionsAvailable"
+            :is-captions-enabled="isCaptionsEnabled"
+            @toggle-captions="toggleCaptions"
             :meeting-id="meetingId"
             :meeting-title="title"
             :is-mic-on="Boolean(localTracks.mic)"
@@ -189,6 +197,7 @@ import { confirm } from '@/platform/feedback'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
+import CaptionOverlay from '../components/CaptionOverlay.vue'
 import ChatPanel from '../components/ChatPanel.vue'
 import JoinRequestNotifications from '../components/JoinRequestNotifications.vue'
 import LobbyOverlay from '../components/LobbyOverlay.vue'
@@ -218,6 +227,7 @@ import { createPlatformChat } from '../media/platformChat'
 import type { Source } from '../media/platformSdk'
 import type { AlternateMediaRoute } from '../media/route'
 import { usePlatformActivity } from '../media/usePlatformActivity'
+import { usePlatformCaptions } from '../media/usePlatformCaptions'
 import { usePlatformConnection, type HostAction } from '../media/usePlatformConnection'
 import { usePlatformStage } from '../media/usePlatformStage'
 import audioNotificationManager from '../utils/audioNotifications'
@@ -242,6 +252,9 @@ const {
   leave: disconnect,
   isRecovering,
 } = usePlatformConnection(props.meetingId, props.route, () => emit('reload-route'))
+
+const { areCaptionsAvailable, isCaptionsEnabled, captionLines, toggleCaptions } =
+  usePlatformCaptions(client, snapshot, () => state.value === 'joined')
 
 const previewDetails = useQuery(api.meet.rooms.preview, () => ({ meeting_id: props.meetingId }))
 const title = computed(() => previewDetails.data?.title || props.meetingId)
@@ -301,6 +314,15 @@ const chatNames = computed(() =>
   Object.fromEntries(peers.value.map((peer) => [peer.subject, peer.name ?? peer.subject])),
 )
 const chatAvatars = computed(() => callState.value?.chatAvatars ?? {})
+const captionParticipants = computed(() =>
+  Object.fromEntries(
+    peers.value.map((peer) => [
+      peer.connection,
+      { full_name: peer.name, avatar: chatAvatars.value[peer.subject] },
+    ]),
+  ),
+)
+
 const chat = useChat({
   chatStore,
   currentUser: { currentUser: chatUser },
