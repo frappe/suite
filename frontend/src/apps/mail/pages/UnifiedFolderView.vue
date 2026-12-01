@@ -367,7 +367,7 @@ import { userStore } from '@/apps/mail/stores/user'
 import type { Mail, Mailbox, MailboxData, MailCopy, Thread, UnifiedFolder } from '@/apps/mail/types'
 import {
   afterLanding,
-  afterUndoing,
+  afterUndos,
   commitAfterUndo,
   isMac,
   raiseError,
@@ -838,11 +838,9 @@ function runPaneCommand(command: PaneCommand, account?: string) {
   const acting = account ?? openRow.value?.account
   if (!acting) return Promise.reject(new Error(__('Conversation is no longer in the list.')))
   const input = { ...command.input, account: acting }
-  return afterUndoing(() =>
-    command.kind === 'add'
-      ? client.mutation(api.mail.messages.addToFolder, input)
-      : client.mutation(api.mail.messages.removeFromFolder, input),
-  )
+  return command.kind === 'add'
+    ? client.mutation(api.mail.messages.addToFolder, input, afterUndos)
+    : client.mutation(api.mail.messages.removeFromFolder, input, afterUndos)
 }
 const messageIdsOf = (thread: Thread) => thread.messages?.flatMap(mailCopyIds) ?? [thread.id]
 
@@ -1010,7 +1008,7 @@ const fileMail = (mail: Mail, account: string | undefined, action: Filing, targe
     mailbox: target ?? null,
     screen_action: action === 'not_junk' ? ('Accepted' as const) : null,
   }
-  return afterUndoing(() => client.mutation(api.mail.messages.file, input))
+  return client.mutation(api.mail.messages.file, input, afterUndos)
 }
 const handleMailMove = (mail: Mail, target: string) => {
   const account = openRow.value?.account
@@ -1193,14 +1191,18 @@ const fileThreads = (
     threads,
     (account, rows) =>
       client
-        .mutation(api.mail.messages.file, {
-          account,
-          ids: copyIds(rows),
-          action,
-          mailbox: target ?? null,
-          screen_action: screenAction ?? null,
-          leaves: leaves ? folder : null,
-        })
+        .mutation(
+          api.mail.messages.file,
+          {
+            account,
+            ids: copyIds(rows),
+            action,
+            mailbox: target ?? null,
+            screen_action: screenAction ?? null,
+            leaves: leaves ? folder : null,
+          },
+          afterUndos,
+        )
         .then((filed) => {
           if (!leaves) refreshThreads()
           return filed
@@ -1242,12 +1244,11 @@ const snoozeTo = (threads: Thread[], until: string) => {
   actPerAccount(
     threads,
     (account, rows) =>
-      client.mutation(api.mail.messages.snooze, {
-        account,
-        ids: copyIds(rows),
-        until,
-        leaves: leaves ? folder : null,
-      }),
+      client.mutation(
+        api.mail.messages.snooze,
+        { account, ids: copyIds(rows), until, leaves: leaves ? folder : null },
+        afterUndos,
+      ),
     { onClick: snoozedMessage(threads.length, until) },
     leaves
       ? {
@@ -1269,7 +1270,11 @@ const unsnoozeThreads = (threads: Thread[]) => {
     threads,
     (account, rows) =>
       client
-        .mutation(api.mail.messages.unsnooze, { account, ids: copyIds(rows), leaves: folder })
+        .mutation(
+          api.mail.messages.unsnooze,
+          { account, ids: copyIds(rows), leaves: folder },
+          afterUndos,
+        )
         .then((answer) => waited.set(account, answer.waited)),
     {
       onClick: threads.length === 1 ? __('Conversation unsnoozed') : __('Conversations unsnoozed'),
@@ -1318,9 +1323,7 @@ const actPerAccount = (
 ) => {
   const groups = byAccount(threads)
   const snapshots = groups.map(([account, rows]) => [account, copySnapshot(rows)] as const)
-  const settled = afterUndoing(() =>
-    Promise.allSettled(groups.map(([account, rows]) => request(account, rows))),
-  )
+  const settled = Promise.allSettled(groups.map(([account, rows]) => request(account, rows)))
   const landed = settled.then((results) =>
     groups.filter((_, i) => results[i].status === 'fulfilled').map(([account]) => account),
   )

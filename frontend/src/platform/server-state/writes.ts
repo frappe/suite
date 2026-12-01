@@ -6,6 +6,7 @@ import type { ChallengeHandler, OwnerRegistration, WriteOptions } from './types'
 
 export class Writes {
   private tail: Promise<unknown> = Promise.resolve()
+  private readonly held = new Set<Promise<unknown>>()
   private readonly challenges = new Map<string, ChallengeHandler>()
   private readonly listeners = new Map<string, Set<() => void>>()
 
@@ -21,7 +22,7 @@ export class Writes {
     registration: Promise<OwnerRegistration>,
     options: WriteOptions = {},
   ): Promise<O> {
-    const attempt = async () => {
+    const prepare = async () => {
       options.signal?.throwIfAborted()
       const owner = await registration
       options.signal?.throwIfAborted()
@@ -32,14 +33,25 @@ export class Writes {
       const touched = effects.touches?.(input) ?? []
       const partition = this.reads.access(policy, input, options.context)
       const optimisticReads = this.reads.optimistic(partition, input, effects.optimisticReads)
-      const rollback = this.reads.entities.optimistic(
+      const optimisticEntities = this.reads.entities.optimistic(
         partition,
         reference.entity?.tag ?? effects.entityTag,
         input,
         touched,
         effects.optimistic,
       )
+      const rollback = () => {
+        optimisticReads.rollback()
+        optimisticEntities.rollback()
+      }
+      options.signal?.addEventListener('abort', rollback, { once: true })
+      return { policy, effects, touched, partition, optimisticReads, optimisticEntities, rollback }
+    }
+    const attempt = async (prepared: ReturnType<typeof prepare>) => {
+      const { policy, effects, touched, partition, optimisticReads, optimisticEntities, rollback } =
+        await prepared
       try {
+        options.signal?.throwIfAborted()
         const operation = policy.operation?.(reference, input) ?? reference
         const output = await canceled(
           this.transport.request(operation, input, {
@@ -53,7 +65,8 @@ export class Writes {
         if (partition !== this.reads.access(policy, input, options.context))
           throw new DOMException('Aborted', 'AbortError')
         optimisticReads.commit()
-        if (effects.failed) rollback(effects.failed(input, output))
+        if (effects.failed) optimisticEntities.rollback(effects.failed(input, output))
+        optimisticEntities.commit()
         this.reads.commit(output, reference.entity, partition)
         const invalidates =
           typeof effects.invalidates === 'function'
@@ -75,13 +88,22 @@ export class Writes {
           }
         return output
       } catch (cause) {
-        optimisticReads.rollback()
         rollback()
         throw cause
+      } finally {
+        options.signal?.removeEventListener('abort', rollback)
       }
     }
+    const turn = (prepared: ReturnType<typeof prepare>) =>
+      options.queued === false ? attempt(prepared) : this.enqueue(() => attempt(prepared))
+    const first = prepare()
+    first.catch(() => {})
+    const retry = () => turn(prepare())
     try {
-      return await canceled(this.enqueue(attempt), options.signal)
+      return await canceled(
+        this.hold(options.after, () => turn(first)),
+        options.signal,
+      )
     } catch (cause) {
       if (isAbort(cause)) throw cause
       const challenge =
@@ -89,9 +111,7 @@ export class Writes {
       if (challenge) {
         try {
           const output = await canceled(
-            challenge(cause instanceof Error ? cause : new Error(String(cause)), () =>
-              this.enqueue(attempt),
-            ),
+            challenge(cause instanceof Error ? cause : new Error(String(cause)), retry),
             options.signal,
           )
           if (output !== undefined) {
@@ -107,6 +127,15 @@ export class Writes {
       if (!options.silent && cause instanceof Error) this.feedback(cause)
       throw cause
     }
+  }
+
+  private hold<O>(after: WriteOptions['after'], send: () => Promise<O>): Promise<O> {
+    if (!after) return send()
+    const sent = after().then(send, send)
+    const holding = sent.catch(() => {})
+    this.held.add(holding)
+    void holding.finally(() => this.held.delete(holding))
+    return sent
   }
 
   private enqueue<O>(attempt: () => Promise<O>): Promise<O> {
@@ -133,8 +162,8 @@ export class Writes {
     let tail: Promise<unknown>
     do {
       tail = this.tail
-      await tail
-    } while (tail !== this.tail)
+      await Promise.all([tail, ...this.held])
+    } while (tail !== this.tail || this.held.size)
   }
 
   onChallenge(type: string, handler: ChallengeHandler): () => void {
