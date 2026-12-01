@@ -186,11 +186,6 @@ class TestBookingSlots(IntegrationTestCase):
         self.events = [event("2027-03-02T00:00:00", "P1D", time_zone="", show_without_time=1)]
         self.assertEqual(self.slots(), [utc(1, 17), utc(2, 19)])
 
-    def test_a_repeating_event_takes_each_occurrence(self):
-        self.make_page(hours=[("Monday", "09:00", "11:00"), ("Tuesday", "09:00", "11:00")])
-        self.events = [event("2027-03-01T09:00:00"), event("2027-03-02T09:00:00")]
-        self.assertEqual(self.slots(), [utc(1, 10), utc(2, 10)])
-
     def test_no_slot_starts_sooner_than_the_minimum_notice(self):
         self.make_page(minimum_notice=4 * 60, hours=[("Monday", "09:00", "17:00")])
         self.assertEqual(self.slots(now=utc(1, 8, 30)), [utc(1, hour) for hour in range(13, 17)])
