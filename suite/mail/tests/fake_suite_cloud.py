@@ -726,12 +726,12 @@ def fake_suite_cloud(fake: FakeSuiteCloud | None = None):
 
     fake = fake or FakeSuiteCloud()
     targets = (
+        "suite.mail.suite_cloud.get_client",
         "suite.mail.directory.get_client",
         "suite.mail.api.admin.get_client",
         "suite.mail.account_lifecycle.get_client",
         "suite.mail.health.get_client",
         "suite.mail.storage.get_client",
-        "suite.mail.suite_cloud.get_client",
     )
     patches = [patch(target, return_value=fake) for target in targets]
     patches.append(

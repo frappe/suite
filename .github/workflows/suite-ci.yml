@@ -189,15 +189,10 @@ jobs:
           curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 \
             http://127.0.0.1:7000/api/v1/health
 
-      - name: Create SQLite test site and check compaction with Yjs
+      - name: Start Redis and create SQLite test site
         if: ${{ env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1' }}
         working-directory: /home/runner/pilot/benches/frappe-bench
         run: |
-          (
-            ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
-            node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
-          ) > "$RUNNER_TEMP/yjs-comparison.log" 2>&1 &
-          comparison_pid=$!
           for service in cache queue; do
             redis-server "config/redis_$service.conf" > "$RUNNER_TEMP/redis-$service.log" 2>&1 &
             url=$(jq -r ".redis_$service" sites/common_site_config.json)
@@ -208,10 +203,13 @@ jobs:
           pilot frappe --site test_site disable-scheduler
           pilot frappe --site test_site set-config allow_tests true
           pilot frappe --site test_site set-config throttle_user_limit 1000 --parse
-          comparison_status=0
-          wait "$comparison_pid" || comparison_status=$?
-          cat "$RUNNER_TEMP/yjs-comparison.log"
-          exit "$comparison_status"
+
+      - name: Check Collab Compaction With Yjs
+        if: ${{ env.DB_ENGINE == 'sqlite' && steps.changes.outputs.backend == '1' }}
+        working-directory: /home/runner/pilot/benches/frappe-bench
+        run: |
+          ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
+          node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
 
       - name: Create Test Site and Compare Collab Compaction With Yjs
         id: create-site
@@ -498,19 +496,11 @@ jobs:
         if: always() && steps.node-server-changes.outputs.run_meet == '1'
         working-directory: suite/meet/sfu-server
         run: |
-          (
-            if ! command -v ffmpeg >/dev/null; then
-              sudo apt-get update
-              sudo apt-get install -y --no-install-recommends ffmpeg
-            fi
-          ) > "$RUNNER_TEMP/ffmpeg-install.log" 2>&1 &
-          ffmpeg_pid=$!
-          yarn_status=0
-          yarn install --frozen-lockfile || yarn_status=$?
-          ffmpeg_status=0
-          wait "$ffmpeg_pid" || ffmpeg_status=$?
-          cat "$RUNNER_TEMP/ffmpeg-install.log"
-          test "$yarn_status" -eq 0 && test "$ffmpeg_status" -eq 0 || exit 1
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          yarn install --frozen-lockfile
           node -e 'require("mediasoup").createWorker().then(worker => worker.close())'
           mkdir -p test-results
           yarn test:ci
