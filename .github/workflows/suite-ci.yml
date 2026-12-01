@@ -736,7 +736,10 @@ jobs:
           (
             cd e2e
             yarn install --frozen-lockfile --non-interactive
-            yarn playwright install --with-deps --only-shell chromium
+            yarn playwright install --only-shell chromium
+            if ! node --input-type=module -e 'import { chromium } from "@playwright/test"; const browser = await chromium.launch(); await browser.close()'; then
+              yarn playwright install --with-deps --only-shell chromium
+            fi
           ) > "$RUNNER_TEMP/playwright-install.log" 2>&1 &
           playwright_pid=$!
           pilot_status=0
