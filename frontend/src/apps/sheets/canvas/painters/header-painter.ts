@@ -76,11 +76,11 @@ export function createHeaderPainter(
     if (marked) _markHeader(x + 1, 0, w - 1, COL_HEADER_H, full)
     else _plainLabel()
     if (w > 0) ctx.fillText(colLabel(c), x + w / 2, centredBaseline(COL_HEADER_H / 2, capHeight()))
-    _drawColHeaderSeparator(x, w, c, _separatorColour(marked, full))
+    _drawColHeaderSeparator(x, w, c, _separatorColour(marked && c < range.c1, full))
   }
 
-  function _separatorColour(marked: boolean, full: boolean): string {
-    if (!marked) return COLORS.gridLine
+  function _separatorColour(inside: boolean, full: boolean): string {
+    if (!inside) return COLORS.gridLine
     return full ? COLORS.fullHeaderLine : COLORS.activeHeaderLine
   }
 
@@ -157,7 +157,7 @@ export function createHeaderPainter(
     if (marked) _markHeader(0, y + 1, ROW_HEADER_W, h - 1, full)
     else _plainLabel()
     ctx.fillText(String(r + 1), ROW_HEADER_W / 2, centredBaseline(cellMidY(y, h), capHeight()))
-    _drawRowHeaderSeparator(y, h, r, _separatorColour(marked, full))
+    _drawRowHeaderSeparator(y, h, r, _separatorColour(marked && r < range.r1, full))
   }
 
   function _drawRowHeaderSeparator(y: number, h: number, r: number, line: string): void {

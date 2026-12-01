@@ -97,10 +97,18 @@ describe('separators between selected headers', () => {
   it.each(['light', 'dark'] as const)('stay visible on the tint in %s mode', (theme) => {
     applyTheme(theme)
     const { rows, cols } = separators()
-    for (const line of [rows['2'], rows['3'], cols['B'], cols['C']]) {
+    for (const line of [rows['2'], cols['B']]) {
       expect(line).toBe(COLORS.activeHeaderLine)
       expect(line).not.toBe(COLORS.activeHeader)
     }
+  })
+
+  it('match on both outer edges of the selection', () => {
+    const { rows, cols } = separators()
+    expect(rows['1']).toBe(COLORS.gridLine)
+    expect(rows['3']).toBe(COLORS.gridLine)
+    expect(cols['A']).toBe(COLORS.gridLine)
+    expect(cols['C']).toBe(COLORS.gridLine)
   })
 
   it('stay the plain gridline colour outside the selection', () => {
