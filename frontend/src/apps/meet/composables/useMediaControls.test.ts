@@ -486,12 +486,20 @@ function createCameraHarness({
 
 class ManualFrameClock {
   static instances: ManualFrameClock[] = []
-  onmessage?: () => Promise<void>
+  static failNext = false
+  onmessage?: () => void | Promise<void>
+  onerror?: (event: ErrorEvent) => void
   postMessage = vi.fn()
   terminate = vi.fn()
 
   constructor() {
     ManualFrameClock.instances.push(this)
+    const fail = ManualFrameClock.failNext
+    ManualFrameClock.failNext = false
+    queueMicrotask(() => {
+      if (fail) this.onerror?.(new ErrorEvent('error', { message: 'Worker fetch failed' }))
+      else if (this.onerror) void this.tick()
+    })
   }
 
   tick() {
@@ -3212,8 +3220,18 @@ describe('useMediaControls', () => {
     app.unmount()
   })
 
-  it('draws once per worker tick when auto framing is disabled', async () => {
+  it('draws once per new camera frame while the clock keeps ticking', async () => {
     mockReadyEffectsVideo()
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    let totalVideoFrames = 1
+    vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      Object.defineProperty(this, 'getVideoPlaybackQuality', {
+        value: () => fromPartial<VideoPlaybackQuality>({ totalVideoFrames }),
+      })
+      return Promise.resolve()
+    })
     const processingContext = { drawImage: vi.fn(), clearRect: vi.fn() }
     const outputContext = { drawImage: vi.fn(), clearRect: vi.fn() }
     const outputTrack = videoTrack('output')
@@ -3225,7 +3243,7 @@ describe('useMediaControls', () => {
       value: vi.fn(() => new FakeMediaStream([outputTrack])),
     })
     const inputTrack = Object.assign(videoTrack('input'), {
-      getSettings: () => ({ width: 640, height: 480 }),
+      getSettings: () => ({ width: 640, height: 480, frameRate: 24 }),
     })
     let effects!: ReturnType<typeof useBackgroundEffects>
     const app = createApp(
@@ -3242,19 +3260,56 @@ describe('useMediaControls', () => {
       fromPartial(new FakeMediaStream([inputTrack])),
       { autoFramingEnabled: false },
     )
+    expect(HTMLCanvasElement.prototype.captureStream).toHaveBeenCalledWith(24)
     const clock = ManualFrameClock.instances[0]
     expect(clock.postMessage).toHaveBeenCalledOnce()
     await clock.tick()
 
     expect(processingContext.drawImage).toHaveBeenCalledOnce()
     expect(outputContext.drawImage).toHaveBeenCalledOnce()
-    expect(clock.postMessage).toHaveBeenCalledTimes(2)
+    await clock.tick()
+    expect(processingContext.drawImage).toHaveBeenCalledOnce()
+    expect(outputContext.drawImage).toHaveBeenCalledOnce()
+    expect(clock.postMessage).toHaveBeenCalledTimes(3)
+
+    totalVideoFrames++
+    await clock.tick()
+    expect(outputContext.drawImage).toHaveBeenCalledTimes(2)
+    hidden.mockReturnValue(true)
+    await clock.tick()
+    expect(outputContext.drawImage).toHaveBeenCalledTimes(3)
+
     session.cleanup()
     expect(clock.terminate).toHaveBeenCalledOnce()
     await clock.tick()
-    expect(outputContext.drawImage).toHaveBeenCalledOnce()
+    expect(outputContext.drawImage).toHaveBeenCalledTimes(3)
     await effects.dispose()
     app.unmount()
+  })
+
+  it('keeps the original stream if the frame clock fails asynchronously during startup', async () => {
+    mockReadyEffectsVideo()
+    ManualFrameClock.failNext = true
+    const context = { drawImage: vi.fn(), clearRect: vi.fn() }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fromPartial(context))
+    const capture = vi.fn(() => new FakeMediaStream([videoTrack('output')]))
+    Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
+      configurable: true,
+      value: capture,
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const inputTrack = Object.assign(videoTrack('input'), {
+      getSettings: () => ({ width: 640, height: 480 }),
+    })
+    const input = fromPartial<MediaStream>(new FakeMediaStream([inputTrack]))
+    const effects = useBackgroundEffects({ autoCleanupOnUnmount: false })
+
+    const session = await effects.applyBackgroundEffects(input)
+
+    expect(session.stream).toBe(input)
+    expect(capture).not.toHaveBeenCalled()
+    expect(ManualFrameClock.instances[0].terminate).toHaveBeenCalledOnce()
+    await effects.dispose()
   })
 
   it('initializes WebGL only when a background effect is enabled', async () => {

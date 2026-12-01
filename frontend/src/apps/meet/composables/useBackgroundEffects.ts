@@ -349,6 +349,7 @@ export function useBackgroundEffects({
     }
     let video: HTMLVideoElement | null = null
     let frameClock: Worker | null = null
+    let cancelClockStartup: (() => void) | undefined
     let processedVideoTrack: MediaStreamTrack | null = null
     let cameraFraming: CameraFramingProcessor | null = null
     let framingUnavailable = false
@@ -373,6 +374,8 @@ export function useBackgroundEffects({
         mediaAttachments.removeBackgroundEffectsSource(backgroundAttachmentId)
         video = null
       }
+      cancelClockStartup?.()
+      cancelClockStartup = undefined
       frameClock?.terminate()
       frameClock = null
       const outputTrack = processedVideoTrack
@@ -635,8 +638,9 @@ export function useBackgroundEffects({
         }
       }
 
-      const frameRate = 30
+      const frameRate = Math.min(30, trackSettings.frameRate || 30)
       const frameInterval = 1000 / frameRate
+      let lastSourceFrame: number | undefined
       const processFrame = async () => {
         if (!shouldContinueProcessing(sessionId)) return
         const startedAt = performance.now()
@@ -649,6 +653,10 @@ export function useBackgroundEffects({
           ) {
             return
           }
+          const sourceFrame = document.hidden
+            ? undefined
+            : video.getVideoPlaybackQuality?.().totalVideoFrames
+          if (sourceFrame !== undefined && sourceFrame === lastSourceFrame) return
           await drawCameraFrame(video)
           if (!shouldContinueProcessing(sessionId)) return
 
@@ -666,6 +674,7 @@ export function useBackgroundEffects({
 
           outputCtx.clearRect(0, 0, outputCanvas.width, outputCanvas.height)
           applyEffectsToFrame(latestResults?.segmentationMask)
+          lastSourceFrame = sourceFrame
         } catch (err) {
           if (!shouldContinueProcessing(sessionId)) return
           console.error('Frame processing error:', err)
@@ -711,10 +720,25 @@ export function useBackgroundEffects({
         }
       }
 
-      frameClock = new Worker(new URL('./backgroundEffectsClock.ts', import.meta.url), {
+      const clock = new Worker(new URL('./backgroundEffectsClock.ts', import.meta.url), {
         type: 'module',
       })
-      frameClock.onmessage = processFrame
+      frameClock = clock
+      await racePendingWork(
+        new Promise<void>((resolve, reject) => {
+          cancelClockStartup = () => reject(ownerAbort())
+          clock.onmessage = () => resolve()
+          clock.onerror = (event) => {
+            event.preventDefault()
+            reject(new Error(event.message || 'Background effects clock failed to start'))
+          }
+        }),
+        signal,
+      )
+      cancelClockStartup = undefined
+      if (!shouldContinueProcessing(sessionId)) throw ownerAbort()
+      clock.onerror = null
+      clock.onmessage = processFrame
       const outputStream = outputCanvas.captureStream(frameRate)
       processedVideoTrack = outputStream.getVideoTracks()[0] ?? null
       if (!processedVideoTrack) throw new Error('Canvas capture has no video track')
@@ -747,6 +771,7 @@ export function useBackgroundEffects({
         }
 
         Object.assign(settings, normalizedOptions)
+        lastSourceFrame = undefined
         if (settings.backgroundBlurEnabled || settings.backgroundImageEnabled) {
           ensureWebGL()
         }
@@ -784,9 +809,10 @@ export function useBackgroundEffects({
       }
 
       assertOwnerActive(signal)
-      frameClock.postMessage(0)
+      clock.postMessage(0)
       return { stream: outputStream, cleanup, updateOptions }
     } catch (err) {
+      if (provisionalResourcesCleaned) throw err
       cleanupProvisionalResources()
       if (signal?.aborted || isDisposed) {
         await haltProcessing({ disposeWebGL: true })
