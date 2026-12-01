@@ -1,8 +1,10 @@
-"""User-owned push subscription operations."""
+"""User-owned push subscription operations, and the sender pictures push notifications show."""
 
 from typing import NotRequired, TypedDict
 
 import frappe
+from frappe.rate_limiter import rate_limit
+from werkzeug.wrappers import Response
 
 from suite.composition.http import Route, RouteKind
 from suite.mail.doctype.push_subscription.push_subscription import (
@@ -13,6 +15,7 @@ from suite.mail.doctype.push_subscription.push_subscription import (
 from suite.mail.doctype.push_subscription.push_subscription import (
     bulk_delete as delete_push_subscriptions,
 )
+from suite.mail.notification_pictures import read_picture
 
 
 class UserInput(TypedDict):
@@ -100,3 +103,29 @@ CONTRACT_ROUTES = tuple(
     )
     for path, handler, kind, public_name, body, output in _OPERATIONS
 )
+
+
+ROUTES = (
+    Route(
+        "GET",
+        "notification-pictures/{token}",
+        "notification_picture",
+        kind="query",
+        public_name="push.picture",
+        allow_guest=True,
+        stream=True,
+        errors=(frappe.DoesNotExistError, frappe.RateLimitExceededError),
+    ),
+)
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=120, seconds=60)
+def notification_picture(token: str) -> Response:
+    """Send the sender's picture a push notification's signed link names, to a device with no session."""
+    picture = read_picture(token)
+    answer = Response(picture.content, mimetype=picture.mimetype)
+    answer.headers["Cache-Control"] = "private, max-age=86400"
+    answer.headers["X-Content-Type-Options"] = "nosniff"
+    answer.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    return answer

@@ -42,6 +42,7 @@ from suite.mail.jmap import (
     get_mailbox_id_by_role,
     omit_none,
 )
+from suite.mail.notification_pictures import notification_icon
 from suite.mail.pins import pin_keyword, takes_pins
 from suite.mail.store import (
     Entity,
@@ -1924,7 +1925,7 @@ def fetch_changes(
                     ]
                     mailboxes_to_reload.update(in_subscribed)
 
-                    if message["draft"] or message["seen"] or is_unscreened_message(message):
+                    if message["draft"] or message["seen"]:
                         continue
 
                     if mailbox_id := next((m for m in in_subscribed if m not in disabled_mailboxes), None):
@@ -1932,24 +1933,31 @@ def fetch_changes(
 
                 logger.debug("computed-notify-candidates", notify_candidates_count=len(notify_candidates))
 
-                max_push_notifications = cint(get_config("max_push_notifications"))
-                recent_messages = notify_candidates[:max_push_notifications]
-
-                logger.debug("capped-notify-candidates", recent_notify_candidates_count=len(recent_messages))
-
                 pn = PushNotification("mail")
 
                 if pn.is_enabled():
-                    logger.info("sending-push-notifications", count=len(recent_messages))
+                    try:
+                        from suite.mail.notify import notices
 
-                    url = frappe.utils.get_url()
-                    for mailbox_id, message in recent_messages:
-                        pn.send_notification_to_user(
-                            user,
-                            message["from_name"] or message["from_email"],
-                            message["subject"] or _("[No subject]"),
-                            f"{url}/mail/account/{account}/mailbox/{mailbox_id}/{message['thread_id']}",
-                            f"{url}/assets/suite/mail/frontend/manifest/manifest-icon-192.maskable.png",
+                        inbox_ids = {m["id"] for m in mailboxes if m["role"] == "inbox"}
+                        chosen = notices(user, notify_candidates, inbox_ids)
+                        recent_messages = chosen[: cint(get_config("max_push_notifications"))]
+                        logger.info("sending-push-notifications", count=len(recent_messages))
+
+                        url = frappe.utils.get_url()
+                        for mailbox_id, message, unknown_sender in recent_messages:
+                            subject = message["subject"] or _("[No subject]")
+                            pn.send_notification_to_user(
+                                user,
+                                message["from_name"] or message["from_email"],
+                                _("Unknown sender: {0}").format(subject) if unknown_sender else subject,
+                                f"{url}/mail/account/{account}/mailbox/{mailbox_id}/{message['thread_id']}",
+                                notification_icon(message["from_email"], message["from_name"]),
+                            )
+                    except Exception:
+                        log_mail_error(
+                            _("Failed to send new mail notifications"),
+                            frappe.get_traceback(with_context=True),
                         )
                 else:
                     logger.debug("push-notifications-disabled")

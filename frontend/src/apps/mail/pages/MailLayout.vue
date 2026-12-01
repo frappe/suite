@@ -8,6 +8,7 @@
 </template>
 
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
 import { computed, onMounted, onScopeDispose, onUnmounted, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -26,6 +27,7 @@ import { useSettings, useShortcuts, useUndo } from '@/apps/mail/utils/composable
 import dayjs from '@/apps/mail/utils/dayjs'
 import { useGoToShortcuts } from '@/apps/mail/utils/goToShortcuts'
 import { useGPrefix } from '@/apps/mail/utils/listNavigation'
+import { closeReadElsewhere } from '@/apps/mail/utils/threadNotifications'
 import { mailServerUnavailable } from '@/boot/config'
 import { provideAreaShortcuts } from '@/platform/shortcuts'
 import { useRootStore } from '@/stores/root'
@@ -105,6 +107,12 @@ const socket = initSocket()
 provide('$socket', socket)
 onScopeDispose(() => socket.disconnect())
 provideChangeSync(useChangeSync(socket, () => mailServerUnavailable.value))
+const closeReadOnReturn = () => {
+  if (document.visibilityState === 'visible' && !mailServerUnavailable.value)
+    void closeReadElsewhere(router)
+}
+closeReadOnReturn()
+useEventListener(document, 'visibilitychange', closeReadOnReturn)
 
 const Layout = computed(() => {
   if (route.meta.noLayout) return 'div'

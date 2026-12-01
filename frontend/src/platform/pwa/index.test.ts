@@ -3,66 +3,75 @@ import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 
+import { PUSH_OWNER_KEY } from '@/platform/pwa'
 import { openNotificationTarget, pushNotification } from '@/platform/pwa/notification'
 import type { SessionStatus } from '@/platform/session'
 
-const TOKEN_KEY = 'firebase_token_mail'
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
+const tokenKey = (app: string) => `firebase_token_${app}`
+
 const fcm = vi.hoisted(() => ({
-  config: fromPartial<object | Error>({ projectId: 'suite-push', appId: '1:2:web:3' }),
-  initialized: fromPartial<unknown[]>([]),
+  config: fromPartial<(app: string) => object | Error>(() => ({})),
+  initialized: fromPartial<Array<[string, unknown]>>([]),
   calls: fromPartial<string[]>([]),
   refreshed: fromPartial<string[]>([]),
   relayRequests: fromPartial<string[]>([]),
-  apps: fromPartial<string[][]>([]),
 }))
 vi.mock('@/platform/pwa/frappe-push-notification', () => ({
   default: class {
     constructor(
       readonly projectName: string,
       readonly relayURL: string,
-      readonly apps: string[],
-    ) {
-      fcm.apps.push(apps)
+    ) {}
+    get token() {
+      return localStorage.getItem(`firebase_token_${this.projectName}`)
     }
     async refreshToken() {
-      fcm.refreshed.push(localStorage.getItem('firebase_token_mail')!)
-    }
-    async syncApps() {
-      fcm.calls.push(`subscribe ${localStorage.getItem('firebase_token_mail')} for ${this.apps}`)
+      fcm.refreshed.push(`${this.projectName} ${this.token}`)
     }
     async fetchWebConfig() {
-      fcm.relayRequests.push(`${this.relayURL}/api/method/notification_relay.api.get_config`)
-      if (fcm.config instanceof Error) throw fcm.config
-      return fcm.config
+      fcm.relayRequests.push(
+        `${this.relayURL}/api/method/notification_relay.api.get_config?project_name=${this.projectName}`,
+      )
+      const config = fcm.config(this.projectName)
+      if (config instanceof Error) throw config
+      return config
     }
     async initialize(registration: unknown) {
-      fcm.initialized.push(registration)
+      fcm.initialized.push([this.projectName, registration])
     }
     isNotificationEnabled() {
-      return localStorage.getItem('firebase_token_mail') !== null
+      return this.token !== null
     }
     async disableNotification() {
       if (!this.isNotificationEnabled()) return
-      fcm.calls.push(`unsubscribe ${localStorage.getItem('firebase_token_mail')}`)
-      localStorage.removeItem('firebase_token_mail')
+      fcm.calls.push(`unsubscribe ${this.token} from ${this.projectName}`)
+      localStorage.removeItem(`firebase_token_${this.projectName}`)
     }
     async enableNotification() {
-      localStorage.setItem('firebase_token_mail', 'token-new')
-      fcm.calls.push('subscribe token-new')
+      localStorage.setItem(`firebase_token_${this.projectName}`, `token-${this.projectName}`)
+      fcm.calls.push(`subscribe ${this.token} to ${this.projectName}`)
       return { permission_granted: true }
     }
     async forgetToken() {
-      fcm.calls.push(`forget ${localStorage.getItem('firebase_token_mail')}`)
-      localStorage.removeItem('firebase_token_mail')
+      fcm.calls.push(`forget ${this.token}`)
+      localStorage.removeItem(`firebase_token_${this.projectName}`)
+    }
+    async unregisterTokenHandler(token: string) {
+      fcm.calls.push(`unsubscribe ${token} from ${this.projectName}`)
+      return true
     }
   },
 }))
 
-const WORKER_URL = '/assets/suite/frontend/sw.js'
+const firebaseConfig = (app: string) => ({ projectId: 'suite-push', appId: `1:2:web:${app}` })
+const workerURL = (app: string) =>
+  `/push-worker.js?config=${encodeURIComponent(JSON.stringify(firebaseConfig(app)))}`
 
 let register: ReturnType<typeof vi.fn>
+let registrations: Array<{ scope: string; unregister?: () => Promise<boolean> }>
+let workerMessages: Array<(event: MessageEvent) => void>
 let showNotification: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
@@ -70,22 +79,30 @@ beforeEach(() => {
   document.head.innerHTML = ''
   localStorage.clear()
   sessionStorage.clear()
-  fcm.config = { projectId: 'suite-push', appId: '1:2:web:3' }
+  fcm.config = firebaseConfig
   fcm.initialized = []
   fcm.calls = []
   fcm.refreshed = []
   fcm.relayRequests = []
-  fcm.apps = []
   window.push_relay_server_url = 'https://relay.test'
   showNotification = vi.fn(async () => {})
-  register = vi.fn(async () => ({
-    scope: 'http://suite.test/assets/suite/frontend/',
+  registrations = []
+  register = vi.fn(async (_url: string, { scope }: { scope: string }) => ({
+    scope: new URL(scope, window.location.origin).href,
     showNotification,
   }))
+  workerMessages = []
   Object.defineProperty(navigator, 'serviceWorker', {
     configurable: true,
-    value: { register },
+    value: {
+      register,
+      getRegistrations: async () => registrations,
+      addEventListener: (type: string, listener: (event: MessageEvent) => void) => {
+        if (type === 'message') workerMessages.push(listener)
+      },
+    },
   })
+  vi.stubGlobal('Notification', { permission: 'granted', requestPermission: async () => 'granted' })
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -118,11 +135,13 @@ const APPS = [
   { id: 'calendar', scope: '/calendar' },
 ]
 const path = ref('/home')
+const opened: string[] = []
 
 async function install(status: SessionStatus, user: string | null = 'a@suite.test') {
   const { installPwa } = await import('@/platform/pwa')
   const session = fakeSession(status, user)
-  installPwa(session, { path: () => path.value, apps: APPS })
+  opened.length = 0
+  installPwa(session, { path: () => path.value, open: (to) => opened.push(to), apps: APPS })
   await settle()
   return session
 }
@@ -186,34 +205,48 @@ describe('Suite PWA', () => {
     }
   })
 
-  it('registers the push worker after sign-in, as Mail did, and starts FCM on that registration', async () => {
+  it("registers a push worker for each app at the app's own scope after sign-in, so Android names its notifications after the installed app", async () => {
     const session = await install('guest')
     expect(register).not.toHaveBeenCalled()
 
     session.status.value = 'authenticated'
     await settle()
 
-    const config = encodeURIComponent(JSON.stringify(fcm.config))
-    expect(register).toHaveBeenCalledTimes(1)
-    expect(register).toHaveBeenCalledWith(`${WORKER_URL}?config=${config}`, { type: 'module' })
-    expect(fcm.relayRequests).toEqual([
-      'https://relay.test/api/method/notification_relay.api.get_config',
+    expect(register.mock.calls).toEqual([
+      [workerURL('mail'), { scope: '/mail', type: 'module', updateViaCache: 'none' }],
+      [workerURL('calendar'), { scope: '/calendar', type: 'module', updateViaCache: 'none' }],
     ])
-    expect(fcm.initialized).toEqual([await register.mock.results[0]!.value])
+    expect(fcm.relayRequests).toEqual([
+      'https://relay.test/api/method/notification_relay.api.get_config?project_name=mail',
+      'https://relay.test/api/method/notification_relay.api.get_config?project_name=calendar',
+    ])
+    expect(fcm.initialized).toEqual([
+      ['mail', await register.mock.results[0]!.value],
+      ['calendar', await register.mock.results[1]!.value],
+    ])
 
     session.status.value = 'guest'
     await settle()
     session.status.value = 'authenticated'
     await settle()
-    expect(register).toHaveBeenCalledTimes(1)
+    expect(register).toHaveBeenCalledTimes(2)
   })
 
-  it('still registers the worker without FCM when the relay config fails', async () => {
-    fcm.config = new Error('relay down')
+  it("still starts Mail when Calendar's relay project fails, and turns on only what started", async () => {
+    fcm.config = (app) => (app === 'calendar' ? new Error('no such project') : firebaseConfig(app))
     await install('authenticated')
 
-    expect(register).toHaveBeenCalledWith(WORKER_URL, { type: 'module' })
-    expect(fcm.initialized).toEqual([])
+    expect(register.mock.calls.map(([, options]) => options.scope)).toEqual(['/mail'])
+    const { useDevicePush } = await import('@/platform/pwa')
+    expect(await useDevicePush().enable()).toBe(true)
+    expect(fcm.calls).toEqual(['subscribe token-mail to mail'])
+  })
+
+  it('starts no second app on a Firebase app another app holds, which would revoke its token', async () => {
+    fcm.config = () => firebaseConfig('shared')
+    await install('authenticated')
+
+    expect(fcm.initialized.map(([app]) => app)).toEqual(['mail'])
   })
 
   it.each([
@@ -228,85 +261,125 @@ describe('Suite PWA', () => {
     expect(console.error).not.toHaveBeenCalled()
   })
 
-  it('renews the token of a device already notified each time the app starts', async () => {
-    localStorage.setItem(TOKEN_KEY, 'token-a')
+  it('renews the token of each app already notified each time the app starts, and starts none for the rest', async () => {
+    localStorage.setItem(tokenKey('mail'), 'token-a')
     await install('authenticated')
 
-    expect(fcm.refreshed).toEqual(['token-a'])
+    expect(fcm.refreshed).toEqual(['mail token-a'])
   })
 
-  it('starts no token refresh on a device never notified', async () => {
-    await install('authenticated')
-
-    expect(fcm.refreshed).toEqual([])
-  })
-
-  it('drops the push token on logout, so the next user in this browser gets none of the mail', async () => {
-    localStorage.setItem(TOKEN_KEY, 'token-a')
+  it('drops every push token on logout, so the next user in this browser gets none of the mail', async () => {
+    localStorage.setItem(tokenKey('mail'), 'token-a')
+    localStorage.setItem(tokenKey('calendar'), 'token-b')
     const session = await install('authenticated', 'a@suite.test')
 
     await session.logout()
 
-    expect(fcm.calls).toEqual(['subscribe token-a for mail,calendar', 'unsubscribe token-a'])
-    expect(localStorage.getItem(TOKEN_KEY)).toBeNull()
+    expect(fcm.calls).toEqual([
+      'unsubscribe token-a from mail',
+      'unsubscribe token-b from calendar',
+    ])
+    expect(localStorage.getItem(tokenKey('mail'))).toBeNull()
+    expect(localStorage.getItem(tokenKey('calendar'))).toBeNull()
   })
 
-  it('subscribes a browser tab for every app, and an installed app for itself', async () => {
-    localStorage.setItem(TOKEN_KEY, 'token-a')
-    path.value = '/home'
-    await install('authenticated', 'a@suite.test')
-    expect(fcm.apps).toEqual([['mail', 'calendar']])
-
-    vi.resetModules()
-    sessionStorage.clear()
-    fcm.apps = []
-    fcm.calls = []
-    Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })
-    path.value = '/calendar'
-    await install('authenticated', 'a@suite.test')
-    Reflect.deleteProperty(navigator, 'standalone')
-    expect(fcm.apps).toEqual([['calendar']])
-    expect(fcm.calls).toEqual(['subscribe token-a for calendar'])
-  })
-
-  it("keeps the one Suite app subscribed for every app, reloaded on another app's page", async () => {
-    localStorage.setItem(TOKEN_KEY, 'token-a')
-    Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })
+  it.each([
+    ['a browser tab', '/home', false, ['mail', 'calendar']],
+    ['the one Suite app', '/suite/start', true, ['mail', 'calendar']],
+    ['the installed Calendar app', '/calendar', true, ['calendar']],
+  ])('turns on notifications in %s for its apps', async (_, start, installed, apps) => {
+    if (installed)
+      Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })
     try {
-      path.value = '/suite/start'
+      path.value = start
       await install('authenticated', 'a@suite.test')
-      vi.resetModules()
-      fcm.apps = []
-      path.value = '/calendar'
-      await install('authenticated', 'a@suite.test')
-      expect(fcm.apps).toEqual([['mail', 'calendar']])
+      const { useDevicePush } = await import('@/platform/pwa')
+      const push = useDevicePush()
+
+      expect(await push.enable()).toBe(true)
+      expect(push.enabled.value).toBe(true)
+      expect(fcm.calls).toEqual(apps.map((app) => `subscribe token-${app} to ${app}`))
+
+      fcm.calls = []
+      await push.disable()
+      expect(push.enabled.value).toBe(false)
+      expect(fcm.calls).toEqual(apps.map((app) => `unsubscribe token-${app} from ${app}`))
     } finally {
       Reflect.deleteProperty(navigator, 'standalone')
+      path.value = '/home'
     }
   })
 
-  it("drops another user's token at sign-in when the logout did not go through the platform", async () => {
-    localStorage.setItem(TOKEN_KEY, 'token-a')
+  it('moves a device notified through the shared worker to a worker per app, without asking again', async () => {
+    const unregister = vi.fn(async () => true)
+    registrations = [{ scope: `${window.location.origin}/assets/suite/frontend/`, unregister }]
+    localStorage.setItem(tokenKey('mail'), 'token-shared')
+    localStorage.setItem('firebase_token_apps_mail', '["mail","calendar"]')
+    localStorage.setItem(PUSH_OWNER_KEY, 'a@suite.test')
+
     await install('authenticated', 'a@suite.test')
-    expect(fcm.calls).toEqual(['subscribe token-a for mail,calendar'])
 
-    vi.resetModules()
-    fcm.calls = []
-    await install('authenticated', 'b@suite.test')
-
-    expect(fcm.calls).toEqual(['forget token-a'])
-    expect(localStorage.getItem(TOKEN_KEY)).toBeNull()
+    expect(unregister).toHaveBeenCalled()
+    expect(fcm.calls).toEqual([
+      'unsubscribe token-shared from mail',
+      'subscribe token-mail to mail',
+      'subscribe token-calendar to calendar',
+    ])
+    expect(localStorage.getItem('firebase_token_apps_mail')).toBeNull()
+    const { useDevicePush } = await import('@/platform/pwa')
+    expect(useDevicePush().enabled.value).toBe(true)
   })
 
-  it('asks for permission from the tap, before the push worker is ready', async () => {
+  it.each([
+    [
+      'turns on an app the move could not start once it starts',
+      false,
+      ['subscribe token-calendar to calendar'],
+    ],
+    ['leaves it off when notifications were turned off before then', true, []],
+  ])('%s', async (_, turnedOff, calls) => {
+    registrations = [
+      { scope: `${window.location.origin}/assets/suite/frontend/`, unregister: async () => true },
+    ]
+    localStorage.setItem(tokenKey('mail'), 'token-shared')
+    localStorage.setItem('firebase_token_apps_mail', '["mail","calendar"]')
+    localStorage.setItem(PUSH_OWNER_KEY, 'a@suite.test')
+    fcm.config = (app) => (app === 'calendar' ? new Error('no such project') : firebaseConfig(app))
+    await install('authenticated', 'a@suite.test')
+    expect(fcm.calls).toEqual([
+      'unsubscribe token-shared from mail',
+      'subscribe token-mail to mail',
+    ])
+    if (turnedOff) await (await import('@/platform/pwa')).useDevicePush().disable()
+
+    registrations = []
+    fcm.calls = []
+    fcm.config = firebaseConfig
+    vi.resetModules()
+    await install('authenticated', 'a@suite.test')
+    expect(fcm.calls).toEqual(calls)
+  })
+
+  it("drops another user's tokens at sign-in when the logout did not go through the platform", async () => {
+    localStorage.setItem(tokenKey('mail'), 'token-a')
+    localStorage.setItem(tokenKey('calendar'), 'token-b')
+    await install('authenticated', 'a@suite.test')
+    expect(fcm.calls).toEqual([])
+
+    vi.resetModules()
+    await install('authenticated', 'b@suite.test')
+
+    expect(fcm.calls).toEqual(['forget token-a', 'forget token-b'])
+    expect(localStorage.getItem(tokenKey('mail'))).toBeNull()
+  })
+
+  it('asks for permission from the tap, before the push workers are ready', async () => {
     const requestPermission = stubNotification('granted')
     let ready!: () => void
-    register.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          ready = () => resolve({ scope: 'http://suite.test/', showNotification })
-        }),
-    )
+    const registered = new Promise((resolve) => {
+      ready = () => resolve({ scope: 'http://suite.test/mail', showNotification })
+    })
+    register.mockImplementation(() => registered)
     await install('authenticated', 'a@suite.test')
     const { useDevicePush } = await import('@/platform/pwa')
 
@@ -332,7 +405,7 @@ describe('Suite PWA', () => {
     )
   })
 
-  it('drops a token turned on in this browser when the next user signs in', async () => {
+  it('drops the tokens turned on in this browser when the next user signs in', async () => {
     stubNotification('granted')
     await install('authenticated', 'a@suite.test')
     const { useDevicePush } = await import('@/platform/pwa')
@@ -342,8 +415,8 @@ describe('Suite PWA', () => {
     fcm.calls = []
     await install('authenticated', 'b@suite.test')
 
-    expect(fcm.calls).toEqual(['forget token-new'])
-    expect(localStorage.getItem(TOKEN_KEY)).toBeNull()
+    expect(fcm.calls).toEqual(['forget token-mail', 'forget token-calendar'])
+    expect(localStorage.getItem(tokenKey('mail'))).toBeNull()
   })
 
   it.each([
@@ -423,10 +496,37 @@ describe('moving between apps on an iPhone', () => {
 
 describe('push notification click', () => {
   const origin = 'https://suite.test'
-  const clientsWith = (urls: string[]) => {
-    const windows = urls.map((url) => ({ url, focus: vi.fn(async () => {}) }))
-    return { windows, matchAll: vi.fn(async () => windows), openWindow: vi.fn(async () => null) }
+  const target = `${origin}/mail/account/a/mailbox/inbox/t1`
+
+  const page = (url: string, answers = true) => {
+    const asked: unknown[] = []
+    return {
+      url,
+      asked,
+      focus: vi.fn(async () => {}),
+      postMessage(message: unknown, [port]: Transferable[]) {
+        asked.push(message)
+        if (answers && port instanceof MessagePort) port.postMessage('moving')
+      },
+    }
   }
+  type Page = ReturnType<typeof page>
+  const browser = (windows: Page[], opens: (url: string) => Page | null = () => null) => {
+    const clients = {
+      windows,
+      matchAll: vi.fn(async () => clients.windows),
+      openWindow: vi.fn(async (url: string) => opens(url)),
+    }
+    return clients
+  }
+  const asksToShow = (url: string) => expect.objectContaining({ url })
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
   it('gives every browser the target in the notification data, not only Chrome', () => {
     const [, options] = pushNotification({
@@ -435,16 +535,112 @@ describe('push notification click', () => {
     expect(options.data).toEqual({ url: '/mail/inbox' })
   })
 
-  it('focuses a Suite tab that already shows the target', async () => {
-    const clients = clientsWith([`${origin}/home`, `${origin}/mail/inbox`])
-    await openNotificationTarget(clients, origin, { url: '/mail/inbox' })
+  it('marks a push with its own app’s badge, from a file the build ships', () => {
+    const badge = (link: string) =>
+      pushNotification({ data: { title: 'Ana', click_action: link } })[1].badge
+    const served = '/assets/suite/frontend'
+    const mail = `${served}/pwa/mail/badge-96.png`
+    const calendar = `${served}/pwa/calendar/badge-96.png`
+
+    expect(badge(`${origin}/mail/account/ih/mailbox/inbox/t1`)).toBe(mail)
+    expect(badge(`${origin}/calendar/account/ih/day/2026/11/30`)).toBe(calendar)
+    for (const href of [mail, calendar]) {
+      const shipped = resolve(__dirname, `../../../public${href.slice(served.length)}`)
+      expect(existsSync(shipped), href).toBe(true)
+    }
+  })
+
+  it('brings forward a window that already shows the target', async () => {
+    const clients = browser([page(`${origin}/home`), page(target)])
+    await openNotificationTarget(clients, origin, { url: target })
     expect(clients.windows[1]!.focus).toHaveBeenCalled()
+    expect(clients.windows[1]!.asked).toEqual([])
     expect(clients.openWindow).not.toHaveBeenCalled()
   })
 
-  it('opens the target when no tab shows it', async () => {
-    const clients = clientsWith([`${origin}/home`])
-    await openNotificationTarget(clients, origin, { url: '/mail/inbox' })
-    expect(clients.openWindow).toHaveBeenCalledWith(`${origin}/mail/inbox`)
+  it('moves the Suite window in use to the target instead of opening the app again', async () => {
+    const clients = browser([page(`${origin}/mail/inbox`), page(`${origin}/calendar`)])
+    await openNotificationTarget(clients, origin, { url: target })
+    expect(clients.windows[0]!.focus).toHaveBeenCalled()
+    expect(clients.windows[0]!.asked).toEqual([asksToShow(target)])
+    expect(clients.openWindow).not.toHaveBeenCalled()
+  })
+
+  it('opens the target when the only window open is not a Suite page', async () => {
+    const clients = browser([page(`${origin}/app/todo`, false)], (url) => page(url))
+    const done = openNotificationTarget(clients, origin, { url: target })
+    await vi.advanceTimersByTimeAsync(1000)
+    await done
+    expect(clients.openWindow).toHaveBeenCalledWith(target)
+  })
+
+  it('opens the target when no window is open', async () => {
+    const clients = browser([], (url) => page(url))
+    await openNotificationTarget(clients, origin, { url: target })
+    expect(clients.openWindow).toHaveBeenCalledWith(target)
+  })
+
+  it('moves an app the browser opened at its start page to the target once it loads', async () => {
+    const clients = browser([])
+    const done = openNotificationTarget(clients, origin, { url: target })
+    await vi.advanceTimersByTimeAsync(2000)
+    const started = page(`${origin}/mail`)
+    clients.windows = [started]
+    await vi.advanceTimersByTimeAsync(1000)
+    await done
+    expect(started.asked).toEqual([asksToShow(target)])
+  })
+
+  it('moves the page to the target a tapped notification asks for, once per tap', async () => {
+    vi.useRealTimers()
+    await install('authenticated')
+    const { onNotificationOpened } = await import('@/platform/pwa')
+    const told: string[] = []
+    onNotificationOpened((path) => told.push(path))
+    const answers: unknown[] = []
+    const ask = (url: string, id: string) => {
+      const data = { type: 'suite:open-notification-target', id, url }
+      const port = { postMessage: (answer: unknown) => answers.push(answer) }
+      for (const listener of workerMessages)
+        listener(fromPartial<MessageEvent>({ data, ports: [fromPartial<MessagePort>(port)] }))
+    }
+    const path = '/mail/account/a/mailbox/inbox/t1'
+
+    ask(`${window.location.origin}${path}?x=1`, 'tap-1')
+    ask(`${window.location.origin}${path}?x=1`, 'tap-1')
+    ask(`https://elsewhere.test${path}`, 'tap-2')
+
+    expect(opened).toEqual([`${path}?x=1`])
+    expect(told).toEqual([`${path}?x=1`])
+    expect(answers).toHaveLength(2)
+  })
+})
+
+describe('closing notifications once read', () => {
+  function showing(...urls: string[]) {
+    const shown = urls.map((url) => ({ data: { url }, close: vi.fn() }))
+    Object.assign(navigator.serviceWorker, {
+      getRegistrations: async () => [
+        { getNotifications: async () => shown.slice(0, 1) },
+        { getNotifications: async () => shown.slice(1) },
+      ],
+    })
+    return shown
+  }
+
+  it('closes the notifications of this site that point to a page read here', async () => {
+    const { closeNotifications } = await import('@/platform/pwa')
+    const origin = window.location.origin
+    const [read, unread, elsewhere] = showing(
+      `${origin}/mail/account/a/mailbox/inbox/t1`,
+      `${origin}/mail/account/a/mailbox/inbox/t2`,
+      'https://elsewhere.test/mail/account/a/mailbox/inbox/t1',
+    )
+
+    await closeNotifications((path) => path.endsWith('/t1'))
+
+    expect(read!.close).toHaveBeenCalled()
+    expect(unread!.close).not.toHaveBeenCalled()
+    expect(elsewhere!.close).not.toHaveBeenCalled()
   })
 })

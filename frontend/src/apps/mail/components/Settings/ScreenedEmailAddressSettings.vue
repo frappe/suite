@@ -40,7 +40,7 @@
             />
           </AdaptiveDropdown>
         </div>
-        <div v-if="rows.length" class="divide-outline-gray-1 -mt-2 flex flex-col divide-y">
+        <div v-if="rows.length" class="-mt-2 flex flex-col">
           <button
             v-for="row in rows"
             :key="row.email"

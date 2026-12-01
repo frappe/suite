@@ -259,7 +259,10 @@ defineExpose({ reload })
       {{ __('Could not load meetings.') }}
       <Button variant="outline" :label="__('Retry')" @click="reload" />
     </div>
-    <p v-else-if="!meetings.length" class="text-base text-ink-gray-5">
+    <p
+      v-else-if="!meetings.length"
+      class="rounded-5 border border-outline-gray-1 px-3 py-8 text-center text-p-sm text-ink-gray-5"
+    >
       {{ __('No upcoming meetings') }}
     </p>
     <UpcomingEventList

@@ -1,7 +1,7 @@
 <template>
   <SettingsTabHeader :title="__('Preferences')" />
   <SettingsTabContent>
-    <div class="divide-y divide-outline-gray-1 pt-2.5">
+    <div class="pt-2.5">
       <SettingsRow
         :title="__('Appearance')"
         :description="__('Choose a light, dark or system-matched interface.')"

@@ -2,6 +2,7 @@ import mimetypes
 
 import frappe
 from frappe import _
+from frappe.rate_limiter import rate_limit
 from frappe.storage.serve import find_blob, stream_blob
 from frappe.storage.url import PRIVATE_PREFIX
 from werkzeug.exceptions import Forbidden, NotFound
@@ -97,7 +98,8 @@ def validate_media_file(src: str, presentation: str | None = None) -> None:
     raise Forbidden(_("You don't have permission to access this file"))
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=300, seconds=60, user_based=True)
 def get_media_file(src: str, public: str | None = None, presentation: str | None = None) -> Response:
     """
     Fetches permitted video file and returns a response.

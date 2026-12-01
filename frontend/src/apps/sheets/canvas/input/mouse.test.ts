@@ -198,6 +198,55 @@ describe('press', () => {
     })
   })
 
+  describe('shift-click on a header', () => {
+    it('extends a row selection from row 1 to row 3', () => {
+      const onSelect = vi.fn()
+      const h = setup({}, { onSelect })
+      h.hit({ kind: 'rowHeader', row: 0 })
+      h.down()
+      h.hit({ kind: 'rowHeader', row: 2 })
+      h.down({ shiftKey: true })
+      expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 2, c1: 25, mode: 'row' })
+      expect(onSelect).toHaveBeenLastCalledWith('1:3')
+    })
+
+    it('extends upwards from row 5 to row 2', () => {
+      const onSelect = vi.fn()
+      const h = setup({}, { onSelect })
+      h.hit({ kind: 'rowHeader', row: 4 })
+      h.down()
+      h.hit({ kind: 'rowHeader', row: 1 })
+      h.down({ shiftKey: true })
+      expect(h.sel.range()).toEqual({ r0: 1, c0: 0, r1: 4, c1: 25, mode: 'row' })
+      expect(onSelect).toHaveBeenLastCalledWith('2:5')
+    })
+
+    it('extends a column selection from A to C', () => {
+      const onSelect = vi.fn()
+      const h = setup({}, { onSelect })
+      h.hit({ kind: 'colHeader', col: 0 })
+      h.down()
+      h.up()
+      h.hit({ kind: 'colHeader', col: 2 })
+      h.down({ shiftKey: true })
+      expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 99, c1: 2, mode: 'col' })
+      expect(onSelect).toHaveBeenLastCalledWith('A:C')
+    })
+
+    it('from a cell selects the rows between, keeping the active cell', () => {
+      const onSelect = vi.fn()
+      const h = setup({}, { onSelect })
+      h.hit({ kind: 'cell', r: 4, c: 1 })
+      h.down()
+      h.up()
+      h.hit({ kind: 'rowHeader', row: 1 })
+      h.down({ shiftKey: true })
+      expect(h.sel.range()).toEqual({ r0: 1, c0: 0, r1: 4, c1: 25, mode: 'row' })
+      expect(h.sel.anchor).toEqual({ r: 4, c: 1 })
+      expect(onSelect).toHaveBeenLastCalledWith('2:5')
+    })
+  })
+
   it('a right-click on a row number keeps the whole sheet selected', () => {
     const h = setup()
     h.sel.set({ r0: 0, c0: 0, r1: 99, c1: 25, mode: 'all' })

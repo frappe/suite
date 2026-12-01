@@ -138,6 +138,23 @@ describe("a message's menu", () => {
   })
 })
 
+describe("a message's menu beside the conversation toolbar", () => {
+  const earlier = fromPartial<Mail>({ ...mail, name: 'm0', id: 'm0' })
+  const replyDraft = fromPartial<Mail>({ ...mail, name: 'd1', id: 'd1', draft: 1 })
+  const toolbarRepeats = ['Mark as Junk', 'Move to Trash', 'Mark Unread from Here', 'Print']
+
+  it('leaves the toolbar its actions when the message is the only one, a draft beside it or not', () => {
+    const { item } = menuFor(undefined, [mail, replyDraft])
+    for (const label of toolbarRepeats) expect(item(label)).toBeUndefined()
+    expect(item('Block Sender')).toBeDefined()
+  })
+
+  it('keeps them for this one message in a longer conversation', () => {
+    const { item } = menuFor(undefined, [earlier, mail])
+    for (const label of toolbarRepeats) expect(item(label)).toBeDefined()
+  })
+})
+
 describe("an open message's Reply beside its star", () => {
   const earlier = fromPartial<Mail>({ ...mail, name: 'm0', id: 'm0' })
   const replyDraft = fromPartial<Mail>({ ...mail, name: 'd1', id: 'd1', draft: 1 })

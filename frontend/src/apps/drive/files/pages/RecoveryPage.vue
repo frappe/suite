@@ -3,14 +3,9 @@
     <AreaSidebar area="files" :title="__('Drive')">
       <FilesPanel />
     </AreaSidebar>
-    <PageHeader class="hidden md:flex">
+    <PageHeader>
       <h1 class="text-lg-semibold text-ink-gray-9">{{ RECOVERY_COPIES_TITLE }}</h1>
     </PageHeader>
-    <PageHeaderMobile class="md:hidden">
-      <span class="block truncate text-lg font-medium text-ink-gray-9">{{
-        RECOVERY_COPIES_TITLE
-      }}</span>
-    </PageHeaderMobile>
     <div class="flex flex-1 flex-col px-5 py-4">
       <component
         :is="section"
@@ -35,7 +30,7 @@
 </template>
 
 <script setup lang="ts">
-import { PageHeader, PageHeaderMobile } from 'frappe-ui'
+import { PageHeader } from 'frappe-ui'
 import { computed, defineAsyncComponent, inject, reactive } from 'vue'
 
 import { AreaSidebar } from '@/platform/area-sidebar'

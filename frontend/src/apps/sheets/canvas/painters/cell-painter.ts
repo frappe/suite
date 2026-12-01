@@ -3,6 +3,7 @@ import { cellId } from '../../utils/cells.js'
 import { getTextWrap, lineHeightFor, wrapLines } from '../../utils/text-wrap.js'
 import { COLORS } from '../constants.js'
 import type { Geometry } from '../geometry.js'
+import type { Cell } from '../selection.js'
 import type {
   BorderSpec,
   CellFormat,
@@ -25,6 +26,7 @@ export interface CellPainter {
     getVal: (id: string) => CellValue,
     cells: CellProvider,
     getDiffFor: ((id: string) => boolean) | null,
+    hideText?: Cell | null,
   ): void
   drawRegionBorders(r0: number, c0: number, r1: number, c1: number, cells: CellProvider): void
 }
@@ -56,6 +58,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     getVal: (id: string) => CellValue,
     cells: CellProvider,
     getDiffFor: ((id: string) => boolean) | null,
+    hideText: Cell | null = null,
   ): void {
     ctx.textBaseline = 'middle'
     for (let r = r0; r <= r1; r++) {
@@ -64,7 +67,10 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     }
     for (let r = r0; r <= r1; r++) {
       if (rh(r) === 0) continue
-      for (let c = c0; c <= c1; c++) _paintTextAt(r, c, getVal, cells)
+      for (let c = c0; c <= c1; c++) {
+        if (hideText && hideText.r === r && hideText.c === c) continue
+        _paintTextAt(r, c, getVal, cells)
+      }
     }
   }
 

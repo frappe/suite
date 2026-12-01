@@ -77,20 +77,6 @@ describe('lock enforcement in commandHistory.execute', () => {
     expect(element('1').locked).toBeUndefined()
   })
 
-  it('allows magic move to write a refId onto a locked element', async () => {
-    await history.execute(
-      editElementCommand({
-        slideId,
-        elementIds: ['1'],
-        property: 'refId',
-        oldValue: null,
-        newValue: 'r1',
-      }),
-    )
-
-    expect(element('1').refId).toBe('r1')
-  })
-
   it('refuses to remove a locked element', async () => {
     await history.execute(removeElementCommand({ slideId, element: element('1') }))
 

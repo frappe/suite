@@ -1,7 +1,7 @@
 <template>
   <AppSettingsHeader :title="__('Import and export')" />
   <AppSettingsBody>
-    <div class="divide-y divide-outline-gray-1">
+    <div>
       <SettingsDialogRow
         :title="__('Import')"
         section="mail.import-export.import"

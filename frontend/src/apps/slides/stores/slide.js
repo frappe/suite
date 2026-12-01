@@ -18,6 +18,7 @@ import {
 } from '@/apps/slides/stores/presentation'
 import { remapElementIds } from '@/apps/slides/utils/connectors'
 import { cloneObj } from '@/apps/slides/utils/helpers'
+import { keepOrigins } from '@/apps/slides/utils/magicMove'
 import { randomId } from '@/platform/random-id'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
@@ -83,7 +84,12 @@ const getNewSlide = (toDuplicate = false, layoutObject, source = currentSlide.va
   let slide = {}
   if (layout) {
     slide = { ...layout }
-    slide.elements = remapElementIds(layout.elements.map(cloneObj))
+    const copies = layout.elements.map(cloneObj)
+    if (toDuplicate) {
+      keepOrigins(copies)
+    }
+
+    slide.elements = remapElementIds(copies)
   }
 
   slide.clientId = randomId()

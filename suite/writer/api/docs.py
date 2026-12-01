@@ -6,6 +6,7 @@ from typing import NotRequired, TypedDict
 
 import frappe
 import mimemapper
+from frappe.rate_limiter import rate_limit
 from frappe.utils.background_jobs import is_job_enqueued
 
 from suite import drive
@@ -36,6 +37,7 @@ class OldBody(TypedDict):
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
+@rate_limit(limit=30, seconds=60, user_based=True)
 def old_body(node: str) -> OldBody:
     """Answer the Yjs body of the latest `writer-document/1` version, the one conversion kept; none past one too large."""
     drive.check(node, drive.READ)
@@ -77,6 +79,7 @@ def version_object(node: str, seq: int) -> dict:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=120, seconds=60, user_based=True)
 def convert_version(node: str, seq: int) -> VersionConversion:
     """Convert an old `writer-document/1` version for a restore in a job, read here as the caller; EDIT only."""
     drive.check(node, drive.EDIT)

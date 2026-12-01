@@ -405,6 +405,7 @@ import {
 import { resnooze, type Waited } from '@/apps/mail/utils/resnooze'
 import { selectActions as buildSelectActions } from '@/apps/mail/utils/selectActions'
 import { snoozeChoices, snoozedMessage } from '@/apps/mail/utils/snoozeTimes'
+import { closeThreadNotifications } from '@/apps/mail/utils/threadNotifications'
 import { threadRow } from '@/apps/mail/utils/threadRows'
 import { timeMenuOptions } from '@/apps/mail/utils/timeMenuOptions'
 import {
@@ -1042,6 +1043,7 @@ const handleMailDelete = (mail: Mail) =>
 const closeThread = () =>
   router.push({ name: UNIFIED_ROUTE, params: { folder }, query: route.query })
 const handleSetSeen = (thread: Thread, seen: boolean, silent = false) => {
+  if (seen) closeThreadNotifications(router, thread.account, [thread.thread_id])
   if (thread.seen === (seen ? 1 : 0)) return
 
   if (!seen && openKey.value === threadKey(thread)) closeThread()
@@ -1358,6 +1360,14 @@ const actPerAccount = (
 }
 
 const setThreadsSeen = (threads: Thread[], seen: boolean) => {
+  if (seen)
+    byAccount(threads).forEach(([account, rows]) =>
+      closeThreadNotifications(
+        router,
+        account,
+        rows.map((t) => t.thread_id),
+      ),
+    )
   const changed = threads.filter((t) => t.seen !== (seen ? 1 : 0))
   if (!changed.length) return
   const applySeen = (value: 0 | 1) =>

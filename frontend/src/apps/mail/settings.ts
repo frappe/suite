@@ -1,5 +1,6 @@
 import { defineComponent, h, type Component } from 'vue'
 
+import { useDevicePush } from '@/platform/pwa'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
@@ -143,6 +144,32 @@ export const mailSettings = {
           id: 'your-folders',
           label: () => __('Your folders'),
           description: () => __('Rename, hide or delete your folders.'),
+        },
+      ],
+    },
+    {
+      id: 'mail.notifications',
+      label: () => __('Notifications'),
+      icon: 'lucide-bell',
+      condition: () => useDevicePush().available.value,
+      body: scoped(() => import('@/apps/mail/components/Settings/NotificationSettings.vue')),
+      sections: [
+        {
+          id: 'this-device',
+          label: () => __('Notifications on this device'),
+          keywords: () => __('push, alerts'),
+        },
+        {
+          id: 'categories',
+          label: () => __('Inbox categories'),
+          description: () => __('Which new Inbox mail notifies you, by category.'),
+          keywords: () => __('primary, promotions, forums, social, updates'),
+        },
+        {
+          id: 'unknown-senders',
+          label: () => __('Unknown senders'),
+          description: () => __('Notify of mail from senders you haven’t accepted yet.'),
+          keywords: () => __('screener'),
         },
       ],
     },

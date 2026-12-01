@@ -380,6 +380,8 @@ export type UpdatePreferencesInput = {
   inbox_tabs?: Array<'primary' | 'updates' | 'forums' | 'promotions' | 'social'>
   split_inbox?: 0 | 1
   all_mail_tab?: 0 | 1
+  notify_categories?: Array<'updates' | 'forums' | 'promotions' | 'social'>
+  notify_unknown_senders?: 0 | 1
 }
 
 export type UpdatePreferencesOutput = null
@@ -940,6 +942,32 @@ const operationUpdateBook: MutationRef<UpdateBookInput, UpdateBookOutput, Update
   loadValidators: async () => (await import('./validators')).operationUpdateBook,
 }
 
+export type NotificationPictureInput = { token: string }
+
+export type NotificationPictureOutput = Blob
+
+export type NotificationPictureError = 'DoesNotExistError' | 'RateLimitExceededError'
+
+const operationNotificationPicture: QueryRef<
+  NotificationPictureInput,
+  NotificationPictureOutput,
+  NotificationPictureError
+> = {
+  id: 'notification_picture',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'push.picture',
+  bytes: true,
+  method: 'GET',
+  path: 'notification-pictures/{token}',
+  prefix: '/api/suite/mail/',
+  pathParams: ['token'],
+  nodeParams: [],
+  entity: null,
+  errors: ['DoesNotExistError', 'RateLimitExceededError'],
+  loadValidators: async () => (await import('./validators')).operationNotificationPicture,
+}
+
 export type GetUserInfoOutputUserAccount = {
   account: string
   id: string
@@ -978,6 +1006,8 @@ export type GetUserInfoOutputUserInfo = {
   inbox_tabs: Array<'primary' | 'updates' | 'forums' | 'promotions' | 'social'>
   split_inbox: 0 | 1
   all_mail_tab: 0 | 1
+  notify_categories: Array<'updates' | 'forums' | 'promotions' | 'social'>
+  notify_unknown_senders: 0 | 1
   email_classification: boolean
   is_suite_cloud_configured: boolean
   accounts: Array<GetUserInfoOutputUserAccount>
@@ -6654,6 +6684,36 @@ const operationSetMailsSeen: MutationRef<SetMailsSeenInput, SetMailsSeenOutput, 
     loadValidators: async () => (await import('./validators')).operationSetMailsSeen,
   }
 
+export type GetReadThreadsInputThreadRef = { account: string; thread_id: string }
+
+export type GetReadThreadsOutputThreadRef = { account: string; thread_id: string }
+
+export type GetReadThreadsInput = { threads: Array<GetReadThreadsInputThreadRef> }
+
+export type GetReadThreadsOutput = Array<GetReadThreadsOutputThreadRef>
+
+export type GetReadThreadsError = 'PermissionError' | 'ValidationError'
+
+const operationGetReadThreads: QueryRef<
+  GetReadThreadsInput,
+  GetReadThreadsOutput,
+  GetReadThreadsError
+> = {
+  id: 'get_read_threads',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'threads.read',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.mail.get_read_threads',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationGetReadThreads,
+}
+
 export type MoveMailsInput = {
   account: string
   ids: Array<string>
@@ -7655,6 +7715,13 @@ export const api = {
     create: operationAddAddressBook,
     delete: operationDeleteAddressBooks,
   },
+  push: {
+    picture: operationNotificationPicture,
+    list: operationFetchPushSubscriptions,
+    create: operationAddPushSubscription,
+    renew: operationRenewPushSubscription,
+    delete: operationDeletePushSubscriptions,
+  },
   account: {
     get: operationGetUserInfo,
   },
@@ -7738,6 +7805,7 @@ export const api = {
   threads: {
     list: operationGetThreads,
     get: operationGetThread,
+    read: operationGetReadThreads,
   },
   tabs: {
     counts: operationGetTabCounts,
@@ -7755,11 +7823,5 @@ export const api = {
     cancel: operationCancelScheduledMail,
     retry: operationRetryFailedMail,
     dismiss: operationDismissFailedMail,
-  },
-  push: {
-    list: operationFetchPushSubscriptions,
-    create: operationAddPushSubscription,
-    renew: operationRenewPushSubscription,
-    delete: operationDeletePushSubscriptions,
   },
 } as const

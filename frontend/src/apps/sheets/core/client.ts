@@ -189,12 +189,19 @@ export async function createWorkbookClient(options: ClientOptions = {}): Promise
     for (const cb of versionListeners) cb(v)
   }
 
+  function echoedCell(command: Command): { sheet: string; row: number; col: number } | null {
+    if (command.type === CommandTypes.setInput) return command.payload
+    if (command.type !== CommandTypes.clearContents) return null
+    const { sheet, range } = command.payload
+    if (range.r1 !== range.r2 || range.c1 !== range.c2) return null
+    return { sheet, row: range.r1, col: range.c1 }
+  }
+
   function settle(batch: Command[], results: ApplyResult[] | null): void {
     if (!echo) return
     batch.forEach((command, i) => {
-      if (command.type !== CommandTypes.setInput) return
-      const p = command.payload
-      echo.settleProvisional(p.sheet, p.row, p.col, !!results?.[i]?.ok)
+      const cell = echoedCell(command)
+      if (cell) echo.settleProvisional(cell.sheet, cell.row, cell.col, !!results?.[i]?.ok)
     })
   }
 
@@ -225,9 +232,10 @@ export async function createWorkbookClient(options: ClientOptions = {}): Promise
 
   function dispatch(input: unknown): void {
     const cmd = validateCommand(input)
-    if (echo && cmd.type === CommandTypes.setInput) {
-      const p = cmd.payload
-      echo.setProvisional(p.sheet, p.row, p.col, p.input)
+    const cell = echoedCell(cmd)
+    if (echo && cell) {
+      const input = cmd.type === CommandTypes.setInput ? cmd.payload.input : ''
+      echo.setProvisional(cell.sheet, cell.row, cell.col, input)
     }
     queue.push(cmd)
     mutations++

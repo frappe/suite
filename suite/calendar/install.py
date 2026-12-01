@@ -1,5 +1,10 @@
 from suite.suite_core.doctype.rate_limit.rate_limit import create_rate_limit
 
+BOOKING_PAGE_RATE_LIMITS = [
+    {"method_path": "suite.calendar.http.routes.booking_page_get", "limit": 30, "seconds": 60},
+    {"method_path": "suite.calendar.http.routes.booking_page_slots", "limit": 30, "seconds": 60},
+]
+
 
 def after_install() -> None:
     add_rate_limits()
@@ -63,6 +68,7 @@ def add_rate_limits() -> None:
             "limit": 20,
             "seconds": 60,
         },
+        *BOOKING_PAGE_RATE_LIMITS,
     ]
 
     for rl in rate_limits:

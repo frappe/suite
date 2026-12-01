@@ -111,7 +111,7 @@ suite.mail.patches.set_default_message_cache_quota
 # The auto-reply moves into the automation Sieve script, so turning it on no longer stops the rules.
 suite.mail.patches.move_vacation_into_automation_sieve
 # --- calendar ---
-# (no patches)
+suite.calendar.patches.add_booking_page_rate_limits
 # --- suite_core ---
 # Existing, already-set-up sites shouldn't be sent through Suite's onboarding.
 suite.suite_core.patches.grant_suite_admin_to_system_managers

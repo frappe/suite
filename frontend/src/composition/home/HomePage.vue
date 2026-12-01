@@ -1,8 +1,10 @@
 <template>
   <div class="flex h-full min-h-0 flex-col">
-    <PageHeader v-if="!isMobile">
+    <PageHeader>
       <div class="flex w-full items-center justify-between gap-3">
-        <PageHeaderTitle class="md:-ms-1" :title="__('Home')" />
+        <h1 class="min-w-0 truncate md:-ms-1">
+          <PageHeaderTitle :title="__('Home')" />
+        </h1>
         <Dropdown :options="newMenuItems" align="end">
           <Button
             :loading="createDocumentMutation.isPending"
@@ -13,18 +15,6 @@
         </Dropdown>
       </div>
     </PageHeader>
-    <PageHeaderMobile v-else :title="__('Home')">
-      <template #suffix>
-        <Dropdown :options="newMenuItems" align="end">
-          <Button
-            :loading="createDocumentMutation.isPending"
-            :label="__('New')"
-            icon-right="lucide-chevron-down"
-            variant="subtle"
-          />
-        </Dropdown>
-      </template>
-    </PageHeaderMobile>
 
     <ScrollArea ref="home-scroll" class="min-h-0 flex-1">
       <div class="mx-auto flex w-full max-w-4xl flex-col gap-8 px-5 py-6">
@@ -198,15 +188,7 @@
 
 <script setup lang="ts">
 import { useNow } from '@vueuse/core'
-import {
-  Button,
-  PageHeader,
-  PageHeaderMobile,
-  PageHeaderTitle,
-  ScrollArea,
-  Skeleton,
-  Spinner,
-} from 'frappe-ui'
+import { Button, PageHeader, PageHeaderTitle, ScrollArea, Skeleton, Spinner } from 'frappe-ui'
 import { computed, ref, useTemplateRef } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
@@ -235,7 +217,6 @@ import { LoadFailed } from '@/platform/load-failed'
 import { useRestoredScroll } from '@/platform/scroll-restoration'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
-import { isMobile } from '@/shell/useIsMobile'
 
 const router = useRouter()
 const session = useSession()

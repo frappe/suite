@@ -1,8 +1,11 @@
 import { computed, readonly, ref, shallowRef, watch } from 'vue'
 
+import { toast } from '@/platform/feedback'
 import type { Session } from '@/platform/session'
 import { translate } from '@/platform/translation'
 
+import type { PushApp } from './frappe-push-notification'
+import { notificationPathIn, notificationTargetIn } from './notification'
 import SPLASH_DEVICES from './splash-devices.json'
 
 declare global {
@@ -29,23 +32,73 @@ export function installPwa(
   watch(
     session.status,
     (status) => {
-      if (pushClient || status !== 'authenticated') return
-      pushClient = registerPushServiceWorker(session.user.value?.id ?? null, pushApps())
+      if (pushClients || status !== 'authenticated') return
+      pushClients = registerPushWorkers(session.user.value?.id ?? null)
     },
     { immediate: true },
   )
+  followNotificationTaps(routes.open)
   session.onLogout(
     async () => {
-      const push = await pushClient
-      await push?.disableNotification()
+      for (const push of (await pushClients) ?? []) await push.disableNotification()
       pushEnabled.value = false
       localStorage.removeItem(PUSH_OWNER_KEY)
+      localStorage.removeItem(PUSH_RESUME_KEY)
     },
     { whileSignedIn: true },
   )
 }
 
-let pushClient: Promise<PushClient | null> | null = null
+function followNotificationTaps(open: (path: string) => void): void {
+  if (!('serviceWorker' in navigator)) return
+  let followed: string | null = null
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const target = notificationTargetIn(event.data, window.location.origin)
+    if (!target) return
+    event.ports[0]?.postMessage('moving')
+    if (target.id === followed) return
+    followed = target.id
+    open(target.path)
+    notificationOpenedListeners.forEach((listener) => listener(target.path))
+  })
+}
+
+const notificationOpenedListeners = new Set<(path: string) => void>()
+
+export function onNotificationOpened(listener: (path: string) => void): () => void {
+  notificationOpenedListeners.add(listener)
+  return () => notificationOpenedListeners.delete(listener)
+}
+
+export async function closeNotifications(seen: (path: string) => boolean): Promise<void> {
+  if (!('serviceWorker' in navigator)) return
+  try {
+    for (const shown of await notificationsShown()) {
+      const path = notificationPathIn(shown.data, window.location.origin)
+      if (path !== null && seen(path)) shown.close()
+    }
+  } catch (error) {
+    console.error('Failed to close notifications', error)
+  }
+}
+
+export async function shownNotificationPaths(): Promise<string[]> {
+  if (!('serviceWorker' in navigator)) return []
+  try {
+    return (await notificationsShown()).flatMap(
+      (shown) => notificationPathIn(shown.data, window.location.origin) ?? [],
+    )
+  } catch {
+    return []
+  }
+}
+
+async function notificationsShown(): Promise<Notification[]> {
+  const registrations = await navigator.serviceWorker.getRegistrations()
+  return (await Promise.all(registrations.map((each) => each.getNotifications()))).flat()
+}
+
+let pushClients: Promise<PushClient[]> | null = null
 let signedInUser: () => string | null = () => null
 const pushEnabled = ref(false)
 
@@ -53,6 +106,16 @@ function pushApps(): string[] {
   const app = launchedApp()
   if (standalone() && app !== 'suite') return [app]
   return installableApps.map((app) => app.id)
+}
+
+function chosenClients(clients: readonly PushClient[]): PushClient[] {
+  const apps = pushApps()
+  return clients.filter((client) => apps.includes(client.projectName))
+}
+
+function noteEnabled(clients: readonly PushClient[]): void {
+  const chosen = chosenClients(clients)
+  pushEnabled.value = chosen.length > 0 && chosen.every((client) => client.isNotificationEnabled())
 }
 
 const LAUNCHED_KEY = 'suite_launched_app'
@@ -74,19 +137,50 @@ export function useDevicePush() {
   const enable = async (): Promise<boolean> => {
     const permission = await Notification.requestPermission()
     if (permission !== 'granted') return false
-    const push = await pushClient
-    if (!push) throw new Error(translate('Notifications could not be set up on this device.'))
-    const { permission_granted } = await push.enableNotification()
-    pushEnabled.value = permission_granted
+    const clients = (await pushClients) ?? []
+    const chosen = chosenClients(clients)
+    if (!chosen.length)
+      throw new Error(translate('Notifications could not be set up on this device.'))
+    let granted = true
+    for (const push of chosen)
+      granted = (await push.enableNotification()).permission_granted && granted
+    noteEnabled(clients)
     const user = signedInUser()
-    if (permission_granted && user) localStorage.setItem(PUSH_OWNER_KEY, user)
-    return permission_granted
+    if (granted && user) localStorage.setItem(PUSH_OWNER_KEY, user)
+    return granted
   }
   const disable = async () => {
-    await (await pushClient)?.disableNotification()
-    pushEnabled.value = false
+    const clients = (await pushClients) ?? []
+    const chosen = chosenClients(clients)
+    for (const push of chosen) await push.disableNotification()
+    stopResuming(pushApps())
+    noteEnabled(clients)
   }
   return { available, enabled: readonly(pushEnabled), enable, disable }
+}
+
+export function useDevicePushSwitch() {
+  const push = useDevicePush()
+  const switching = ref(false)
+  const toggle = async () => {
+    if (switching.value) return
+    switching.value = true
+    try {
+      if (push.enabled.value) await push.disable()
+      else if (!(await push.enable()))
+        toast.error(translate('Notifications are blocked for this site in the browser settings'))
+    } catch {
+      toast.error(translate('Could not enable notifications'))
+    } finally {
+      switching.value = false
+    }
+  }
+  return {
+    available: push.available,
+    enabled: push.enabled,
+    switching: readonly(switching),
+    toggle,
+  }
 }
 
 export interface InstallableApp {
@@ -96,6 +190,7 @@ export interface InstallableApp {
 
 export interface PwaRoutes {
   path: () => string
+  open: (path: string) => void
   apps: readonly InstallableApp[]
 }
 
@@ -125,9 +220,12 @@ function onIos(): boolean {
   return /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)
 }
 
-export const PUSH_SERVICE_WORKER_URL = '/assets/suite/frontend/sw.js'
-
-const PUSH_PROJECT = 'mail'
+const PUSH_WORKER_URL = '/push-worker.js'
+const RETIRED_PUSH_SCOPE = '/assets/suite/frontend/'
+const RETIRED_TOKEN_KEY = 'firebase_token_mail'
+const RETIRED_APPS_KEY = 'firebase_token_apps_mail'
+const PUSH_APPS: readonly PushApp[] = ['mail', 'calendar']
+const PUSH_RESUME_KEY = 'suite_push_resume'
 
 export const PUSH_OWNER_KEY = 'suite_push_owner'
 
@@ -137,50 +235,132 @@ function pushRelayURL(): string | null {
   return window.push_relay_server_url || null
 }
 
-async function registerPushServiceWorker(
-  user: string | null,
-  apps: string[],
-): Promise<PushClient | null> {
+async function registerPushWorkers(user: string | null): Promise<PushClient[]> {
   try {
     const relayURL = pushRelayURL()
-    if (!relayURL || !('serviceWorker' in navigator)) return null
+    if (!relayURL || !('serviceWorker' in navigator)) return []
 
     const { default: FrappePushNotification } = await import('./frappe-push-notification')
-    const client = new FrappePushNotification(PUSH_PROJECT, relayURL, apps)
-
-    let url = PUSH_SERVICE_WORKER_URL
-    let config: unknown
-    try {
-      config = await client.fetchWebConfig()
-      url = `${url}?config=${encodeURIComponent(JSON.stringify(config))}`
-    } catch (error) {
-      console.error('Failed to fetch FCM config', error)
+    const workers = installableApps.flatMap(({ id, scope }) => {
+      const app = PUSH_APPS.find((each) => each === id)
+      return app ? [{ scope, client: new FrappePushNotification(app, relayURL) }] : []
+    })
+    await retireSharedPushWorker(
+      workers.map(({ client }) => client),
+      user,
+    )
+    const started = await startPushWorkers(workers)
+    await claimPushTokens(started, user)
+    const resuming = resumingApps(user)
+    for (const client of started) {
+      if (client.isNotificationEnabled()) {
+        await client
+          .refreshToken()
+          .catch((error) => console.error('Failed to refresh push token', error))
+      } else if (resuming.includes(client.projectName)) {
+        await client
+          .enableNotification()
+          .catch((error) => console.error('Failed to move push token', error))
+      }
     }
-
-    const registration = await navigator.serviceWorker.register(url, { type: 'module' })
-    if (!config) return client
-    await client.initialize(registration)
-    await claimPushToken(client, user)
-    if (client.isNotificationEnabled()) {
-      await client
-        .refreshToken()
-        .catch((error) => console.error('Failed to refresh push token', error))
-      await client.syncApps()
-    }
-    pushEnabled.value = client.isNotificationEnabled()
-    return client
+    stopResuming(
+      started
+        .filter((client) => client.isNotificationEnabled())
+        .map((client) => client.projectName),
+    )
+    noteEnabled(started)
+    return started
   } catch (error) {
     console.error('Failed to register service worker', error)
-    return null
+    return []
   }
 }
 
-async function claimPushToken(client: PushClient, user: string | null): Promise<void> {
-  if (!client.isNotificationEnabled() || !user) return
+async function startPushWorkers(
+  workers: ReadonlyArray<{ scope: string; client: PushClient }>,
+): Promise<PushClient[]> {
+  const firebaseApps = new Set<string>()
+  const started: PushClient[] = []
+  for (const { scope, client } of workers) {
+    try {
+      const config = await client.fetchWebConfig()
+      if (firebaseApps.has(config.appId)) {
+        console.error(
+          `The ${client.projectName} relay project shares a Firebase app with another app`,
+        )
+        continue
+      }
+      firebaseApps.add(config.appId)
+      const registration = await navigator.serviceWorker.register(
+        `${PUSH_WORKER_URL}?config=${encodeURIComponent(JSON.stringify(config))}`,
+        { scope, type: 'module', updateViaCache: 'none' },
+      )
+      await client.initialize(registration)
+      started.push(client)
+    } catch (error) {
+      console.error(`Failed to start ${client.projectName} notifications`, error)
+    }
+  }
+  return started
+}
+
+async function retireSharedPushWorker(
+  clients: readonly PushClient[],
+  user: string | null,
+): Promise<void> {
+  const scope = new URL(RETIRED_PUSH_SCOPE, window.location.origin).href
+  const shared = (await navigator.serviceWorker.getRegistrations()).find(
+    (registration) => registration.scope === scope,
+  )
+  if (!shared) return
+  const token = localStorage.getItem(RETIRED_TOKEN_KEY)
+  const apps = retiredApps()
+  localStorage.removeItem(RETIRED_TOKEN_KEY)
+  localStorage.removeItem(RETIRED_APPS_KEY)
+  await shared.unregister()
+  const owner = localStorage.getItem(PUSH_OWNER_KEY)
+  if (!token || !user || (owner && owner !== user)) return
+  if (apps.includes('mail'))
+    await clients.find((client) => client.projectName === 'mail')?.unregisterTokenHandler(token)
+  if (Notification.permission !== 'granted') return
+  localStorage.setItem(PUSH_OWNER_KEY, user)
+  localStorage.setItem(PUSH_RESUME_KEY, JSON.stringify(apps))
+}
+
+function resumingApps(user: string | null): PushApp[] {
+  if (!user || localStorage.getItem(PUSH_OWNER_KEY) !== user) return []
+  if (Notification.permission !== 'granted') return []
+  try {
+    const apps: unknown = JSON.parse(localStorage.getItem(PUSH_RESUME_KEY) ?? '[]')
+    return Array.isArray(apps) ? PUSH_APPS.filter((app) => apps.includes(app)) : []
+  } catch {
+    return []
+  }
+}
+
+function stopResuming(apps: readonly string[]): void {
+  const left = resumingApps(signedInUser()).filter((app) => !apps.includes(app))
+  if (left.length) localStorage.setItem(PUSH_RESUME_KEY, JSON.stringify(left))
+  else localStorage.removeItem(PUSH_RESUME_KEY)
+}
+
+function retiredApps(): PushApp[] {
+  try {
+    const apps: unknown = JSON.parse(localStorage.getItem(RETIRED_APPS_KEY) ?? '["mail"]')
+    return Array.isArray(apps) ? PUSH_APPS.filter((app) => apps.includes(app)) : ['mail']
+  } catch {
+    return ['mail']
+  }
+}
+
+async function claimPushTokens(clients: readonly PushClient[], user: string | null): Promise<void> {
+  const enabled = clients.filter((client) => client.isNotificationEnabled())
+  if (!enabled.length || !user) return
   const owner = localStorage.getItem(PUSH_OWNER_KEY)
   if (owner && owner !== user) {
-    await client.forgetToken()
+    for (const client of enabled) await client.forgetToken()
     localStorage.removeItem(PUSH_OWNER_KEY)
+    localStorage.removeItem(PUSH_RESUME_KEY)
     return
   }
   localStorage.setItem(PUSH_OWNER_KEY, user)

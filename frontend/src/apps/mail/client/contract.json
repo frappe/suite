@@ -1043,6 +1043,27 @@
             ],
             "title": "All Mail Tab",
             "type": "integer"
+          },
+          "notify_categories": {
+            "items": {
+              "enum": [
+                "updates",
+                "forums",
+                "promotions",
+                "social"
+              ],
+              "type": "string"
+            },
+            "title": "Notify Categories",
+            "type": "array"
+          },
+          "notify_unknown_senders": {
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Notify Unknown Senders",
+            "type": "integer"
           }
         },
         "title": "UserPreferences",
@@ -2874,6 +2895,29 @@
       "bytes": false
     },
     {
+      "id": "notification_picture",
+      "kind": "query",
+      "publicName": "push.picture",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "notification-pictures/{token}",
+      "pathParams": [
+        "token"
+      ],
+      "query": null,
+      "body": null,
+      "output": null,
+      "errors": [
+        "DoesNotExistError",
+        "RateLimitExceededError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": true,
+      "bytes": true
+    },
+    {
       "id": "get_user_info",
       "kind": "query",
       "publicName": "account.get",
@@ -3136,6 +3180,27 @@
                 "title": "All Mail Tab",
                 "type": "integer"
               },
+              "notify_categories": {
+                "items": {
+                  "enum": [
+                    "updates",
+                    "forums",
+                    "promotions",
+                    "social"
+                  ],
+                  "type": "string"
+                },
+                "title": "Notify Categories",
+                "type": "array"
+              },
+              "notify_unknown_senders": {
+                "enum": [
+                  0,
+                  1
+                ],
+                "title": "Notify Unknown Senders",
+                "type": "integer"
+              },
               "email_classification": {
                 "title": "Email Classification",
                 "type": "boolean"
@@ -3176,6 +3241,8 @@
               "inbox_tabs",
               "split_inbox",
               "all_mail_tab",
+              "notify_categories",
+              "notify_unknown_senders",
               "email_classification",
               "is_suite_cloud_configured",
               "accounts"
@@ -21070,6 +21137,87 @@
       "output": {
         "items": {
           "type": "string"
+        },
+        "type": "array"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "get_read_threads",
+      "kind": "query",
+      "publicName": "threads.read",
+      "page": null,
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.mail.get_read_threads",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "$defs": {
+          "ThreadRef": {
+            "properties": {
+              "account": {
+                "title": "Account",
+                "type": "string"
+              },
+              "thread_id": {
+                "title": "Thread Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "account",
+              "thread_id"
+            ],
+            "title": "ThreadRef",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "threads": {
+            "items": {
+              "$ref": "#/$defs/ThreadRef"
+            },
+            "title": "Threads",
+            "type": "array"
+          }
+        },
+        "required": [
+          "threads"
+        ],
+        "title": "ReadThreadsInput",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "ThreadRef": {
+            "properties": {
+              "account": {
+                "title": "Account",
+                "type": "string"
+              },
+              "thread_id": {
+                "title": "Thread Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "account",
+              "thread_id"
+            ],
+            "title": "ThreadRef",
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/ThreadRef"
         },
         "type": "array"
       },

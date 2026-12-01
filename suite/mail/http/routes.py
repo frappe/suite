@@ -115,6 +115,7 @@ from suite.mail.api.mail import (
     get_inbox_unread_by_account,
     get_mailboxes,
     get_mime_message,
+    get_read_threads,
     get_recent_threads_from,
     get_reply_reminder,
     get_screened_addresses,
@@ -239,10 +240,12 @@ from suite.mail.http.preferences import (
     update_regional_preferences,
 )
 from suite.mail.http.push import CONTRACT_ROUTES as PUSH_CONTRACT_ROUTES
+from suite.mail.http.push import ROUTES as PUSH_ROUTES
 from suite.mail.http.push import (
     add_push_subscription,
     delete_push_subscriptions,
     fetch_push_subscriptions,
+    notification_picture,
     renew_push_subscription,
 )
 from suite.mail.http.reports import CONTRACT_ROUTES as REPORT_CONTRACT_ROUTES
@@ -621,4 +624,5 @@ CONTRACT_ROUTES += CONTACT_CONTRACT_ROUTES
 CONTRACT_ROUTES += MESSAGE_CONTRACT_ROUTES
 
 
+ROUTES += PUSH_ROUTES
 CONTRACT_ROUTES += PUSH_CONTRACT_ROUTES

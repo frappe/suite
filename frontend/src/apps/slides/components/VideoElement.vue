@@ -89,10 +89,6 @@ const props = defineProps({
     type: String,
     default: 'editor',
   },
-  transitionStyles: {
-    type: Object,
-    default: () => ({}),
-  },
 })
 
 const element = defineModel('element', {
@@ -153,7 +149,6 @@ const videoStyles = computed(() => {
     borderWidth: `${element.value.borderWidth}px`,
     boxShadow: boxShadow.value,
     transform: `scale(${element.value.invertX || 1}, ${element.value.invertY || 1})`,
-    ...props.transitionStyles,
   }
 })
 
