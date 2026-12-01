@@ -243,7 +243,7 @@ def create(
         raise
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 @dynamic_rate_limit()
 def get_public_meeting_preview(meeting_id: str) -> dict:
     """Return title-only data for the meeting preview."""
@@ -546,7 +546,7 @@ def validate_guest_session(
     return result
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
 @dynamic_rate_limit()
 def check_meeting_access(meeting_id: str) -> dict:
     """
