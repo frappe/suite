@@ -109,6 +109,7 @@ describe('camera publisher quality control', () => {
         },
         rtpSender: { getParameters: () => ({ encodings: active.map((active) => ({ active })) }) },
         setMaxSpatialLayer: async (layer: number) => {
+          if (layer === cached) return
           cached = layer
           if (layer === 0) active = [true, false, false]
           else if (failUpgrade) failUpgrade = false
