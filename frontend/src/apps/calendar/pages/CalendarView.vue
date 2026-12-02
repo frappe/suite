@@ -534,7 +534,7 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('calendar-v
         id: 'calendar-new-booking-page',
         label: 'New booking page',
         enterHint: 'create booking page',
-        icon: 'lucide-calendar-check',
+        icon: 'lucide-calendar-clock',
         keywords: ['create', 'add', 'booking', 'scheduling', 'appointment', 'link'],
         run: () => openBookingPageForm(),
       },
@@ -545,8 +545,8 @@ onScopeDispose(unregisterPaletteGroups)
 
 const createOptions = [
   {
-    label: __('New booking page'),
-    icon: 'lucide-calendar-check',
+    label: __('Booking page'),
+    icon: 'lucide-calendar-clock',
     onClick: () => openBookingPageForm(),
   },
 ]

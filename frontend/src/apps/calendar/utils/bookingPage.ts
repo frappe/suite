@@ -143,9 +143,13 @@ export function minutesLabel(minutes: number): string {
   return __('{0} min', [minutes])
 }
 
-export function minuteChoices(standard: readonly number[], current: number) {
+export function choicesWith(
+  standard: readonly number[],
+  current: number,
+  label: (value: number) => string = minutesLabel,
+) {
   const values = standard.includes(current)
     ? standard
     : [...standard, current].sort((a, b) => a - b)
-  return values.map((value) => ({ label: minutesLabel(value), value: String(value) }))
+  return values.map((value) => ({ label: label(value), value }))
 }
