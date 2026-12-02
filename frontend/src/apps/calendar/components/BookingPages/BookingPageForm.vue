@@ -282,7 +282,7 @@ const BUFFERS = [0, 5, 10, 15, 30, 60]
 const NOTICES = [0, 30, 60, 120, 240, 480, 720, 1440, 2880, 10080]
 const HORIZONS = [7, 14, 30, 60, 90]
 
-const intervalChoices = [
+const intervalChoices: { label: string; value: BookingPageDraft['slot_interval'] }[] = [
   { label: __('Back to back'), value: 'Length' },
   { label: __('Every 15 min'), value: '15' },
   { label: __('Every 30 min'), value: '30' },
@@ -330,8 +330,10 @@ const rows = computed((): (SelectRow | ZoneRow)[] => [
     hint: __('How far apart the times people pick from are.'),
     options: intervalChoices,
     value: draft.slot_interval,
-    set: (value: Choice) =>
-      (draft.slot_interval = String(value) as BookingPageDraft['slot_interval']),
+    set: (value: Choice) => {
+      const choice = intervalChoices.find((option) => option.value === String(value))
+      if (choice) draft.slot_interval = choice.value
+    },
   },
   {
     kind: 'select',
