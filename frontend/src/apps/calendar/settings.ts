@@ -1,5 +1,6 @@
 import { defineComponent, h, type Component } from 'vue'
 
+import { isPhoneWidth } from '@/platform/phone-width'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
@@ -41,6 +42,15 @@ export const calendarSettings = {
       body: scoped(
         () => import('@/apps/calendar/components/Settings/ParticipantIdentitySettings.vue'),
       ),
+    },
+    {
+      id: 'calendar.booking-pages',
+      label: () => __('Booking pages'),
+      icon: 'lucide-calendar-check',
+      description: () => __('Pages where people outside your company pick a free time with you.'),
+      keywords: () => __('booking, scheduling, appointments, link'),
+      condition: () => isPhoneWidth.value,
+      body: scoped(() => import('@/apps/calendar/components/Settings/BookingPagesSettings.vue')),
     },
     {
       id: 'calendar.advanced',

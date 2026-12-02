@@ -99,69 +99,15 @@
 
 <script setup lang="ts">
 import { Button, SidebarItem, SidebarSection, Tooltip } from 'frappe-ui'
-import { Ellipsis, ExternalLink, Link, Pencil, Power, PowerOff } from 'lucide-vue-next'
-import { reactive, watch } from 'vue'
+import { Ellipsis } from 'lucide-vue-next'
 
-import { api, useMutation, useQuery } from '@/api'
 import { openBookingPageForm as openForm } from '@/apps/calendar/composables/bookingPageForm'
-import type { HostedBookingPage } from '@/apps/calendar/utils/bookingPage'
-import { toast } from '@/platform/feedback'
+import { useBookingPages } from '@/apps/calendar/composables/bookingPages'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { translate as __ } from '@/platform/translation'
 
 const { isMobile } = defineProps<{ isMobile: boolean }>()
 const collapsed = defineModel<boolean>('collapsed', { default: false })
 
-const pages = useQuery(api.calendar.bookingPages.list, {})
-
-function linkOf(page: HostedBookingPage) {
-  return new URL(`/book/${page.slug}`, window.location.origin).href
-}
-
-async function copyLink(page: HostedBookingPage) {
-  try {
-    await navigator.clipboard.writeText(linkOf(page))
-  } catch {
-    toast.error(__('Could not copy the link'))
-    return
-  }
-  toast.success(__('Link copied'))
-}
-
-const switching = reactive(new Map<string, boolean>())
-function isOn(page: HostedBookingPage) {
-  return switching.get(page.name) ?? page.enabled
-}
-
-const update = useMutation(api.calendar.bookingPages.update)
-async function switchPage(page: HostedBookingPage, on: boolean) {
-  switching.set(page.name, on)
-  try {
-    await update.run({ page: page.name, enabled: on })
-  } catch (error) {
-    switching.delete(page.name)
-    throw error
-  }
-  toast.success(on ? __('Booking page turned on') : __('Booking page turned off'))
-}
-watch(
-  () => pages.data,
-  () => switching.clear(),
-)
-
-function pageOptions(page: HostedBookingPage) {
-  const on = isOn(page)
-  return [
-    { label: __('Copy link'), icon: Link, onClick: () => copyLink(page) },
-    {
-      label: __('Open page'),
-      icon: ExternalLink,
-      onClick: () => window.open(linkOf(page), '_blank', 'noopener'),
-    },
-    { label: __('Edit'), icon: Pencil, onClick: () => openForm(page) },
-    on
-      ? { label: __('Turn off'), icon: PowerOff, onClick: () => switchPage(page, false) }
-      : { label: __('Turn on'), icon: Power, onClick: () => switchPage(page, true) },
-  ]
-}
+const { pages, isOn, pageOptions } = useBookingPages()
 </script>

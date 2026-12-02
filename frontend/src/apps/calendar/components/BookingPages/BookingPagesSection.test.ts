@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { createApp, Fragment, h, nextTick } from 'vue'
+import { createApp, Fragment, h, nextTick, type VNode } from 'vue'
 
 import { api, client } from '@/api'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import { translationPlugin } from '@/platform/translation'
 
+import BookingPagesSettings from '../Settings/BookingPagesSettings.vue'
 import BookingPageDialog from './BookingPageDialog.vue'
 import BookingPagesSection from './BookingPagesSection.vue'
 
@@ -13,6 +14,7 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Dialog')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/ErrorMessage')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/FormControl')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/SettingsDialog')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Sidebar')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/TextInput')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tooltip')),
@@ -136,15 +138,15 @@ async function settled() {
 }
 
 async function render(...pages: Record<string, unknown>[]) {
+  return mount(() => h(BookingPagesSection, { isMobile: false }), pages)
+}
+
+async function mount(view: () => VNode, pages: Record<string, unknown>[]) {
   server.pages = pages
   await client.query(api.calendar.bookingPages.list, {})
   const root = document.body.appendChild(document.createElement('div'))
   const app = createApp({
-    render: () =>
-      h(Fragment, [
-        h(BookingPagesSection, { isMobile: false }),
-        h(BookingPageDialog, { isPhone: false }),
-      ]),
+    render: () => h(Fragment, [view(), h(BookingPageDialog, { isPhone: false })]),
   })
   app.use(translationPlugin)
   app.config.errorHandler = () => undefined
@@ -330,5 +332,19 @@ describe('Booking pages in the Calendar sidebar', () => {
     expect(writeText).toHaveBeenCalledWith(link)
     expect(open).toHaveBeenCalledWith(link, '_blank', 'noopener')
     open.mockRestore()
+  })
+})
+
+describe('Booking pages in the phone Settings tab', () => {
+  it('offers a new booking page when the host has none, and opens the form for it', async () => {
+    const root = await mount(() => h(BookingPagesSettings), [])
+    await vi.waitFor(() => expect(root.textContent).toContain('No booking pages yet'))
+
+    button('New booking page').click()
+    await settled()
+    await type(field('Title'), 'Intro call')
+    await submit()
+
+    expect(server.writes).toMatchObject([{ method: 'POST', body: { title: 'Intro call' } }])
   })
 })
