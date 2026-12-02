@@ -61,6 +61,15 @@ export function useLayout(
   const getPinnedParticipantId = (): string[] =>
     pinnedTiles.value.filter((t) => t.type === 'participant').map((t) => t.id)
 
+  const sidebarColumnsFor = (): number => {
+    if (isMobile.value) return 1
+    const pinned = new Set(getPinnedParticipantId())
+    const count =
+      Object.keys(participants.value).filter((id) => !pinned.has(id)).length +
+      localTileCount +
+      extraTiles.value
+    return Math.min(sidebarMaxColumns.value, count > 4 ? 2 : 1)
+  }
   const sidebarColumns = shallowRef(1)
   watch(
     () =>
@@ -71,16 +80,16 @@ export function useLayout(
         extraTiles.value,
       ]),
     () => {
-      const pinned = new Set(getPinnedParticipantId())
-      const count =
-        Object.keys(participants.value).filter((id) => !pinned.has(id)).length +
-        localTileCount +
-        extraTiles.value
-      sidebarColumns.value = isMobile.value
-        ? 1
-        : Math.min(sidebarMaxColumns.value, count > 4 ? 2 : 1)
+      sidebarColumns.value = sidebarColumnsFor()
     },
     { immediate: true, flush: 'sync' },
+  )
+  watch(
+    () => Object.keys(participants.value).length,
+    () => {
+      sidebarColumns.value = Math.max(sidebarColumns.value, sidebarColumnsFor())
+    },
+    { flush: 'sync' },
   )
 
   const maxVisibleTiles = computed<number>(() => {
