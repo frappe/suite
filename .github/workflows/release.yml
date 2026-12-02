@@ -1,0 +1,62 @@
+# A release is a pull request that raises `__version__` in suite/__init__.py.
+# When it merges, this tags the merge commit `v<version>` and publishes a
+# GitHub release. Nothing happens unless the version went up.
+name: Release
+
+on:
+  push:
+    branches: [develop]
+    paths: [suite/__init__.py]
+
+permissions:
+  contents: write
+
+# One run at a time, so a release always finds the tag of the one before it.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tag the new version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag and publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          version_in() { sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$1"; }
+
+          git show "$BEFORE:suite/__init__.py" > "$RUNNER_TEMP/before.py"
+          old=$(version_in "$RUNNER_TEMP/before.py")
+          new=$(version_in suite/__init__.py)
+          if [ -z "$old" ] || [ -z "$new" ]; then
+            echo "Could not read __version__ from suite/__init__.py."
+            exit 1
+          fi
+
+          higher=$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n 1)
+          if [ "$new" = "$old" ] || [ "$higher" != "$new" ]; then
+            echo "The version did not go up ($old -> $new). Nothing to release."
+            exit 0
+          fi
+
+          tagged=$(git rev-parse --quiet --verify "refs/tags/v$new^{commit}" || true)
+          if [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+            git tag "v$new"
+            git push origin "v$new"
+          fi
+
+          if git rev-parse --quiet --verify "refs/tags/v$old" > /dev/null; then
+            gh release create "v$new" --verify-tag --title "v$new" \
+              --generate-notes --notes-start-tag "v$old"
+          else
+            gh release create "v$new" --verify-tag --title "v$new" \
+              --notes "First versioned release."
+          fi
