@@ -7,8 +7,16 @@ import type {
   AddCalendarEventOutput,
   AddInviteToCalendarInput,
   AddInviteToCalendarOutput,
+  BookingPageCreateInput,
+  BookingPageCreateOutput,
+  BookingPageDeleteInput,
+  BookingPageDeleteOutput,
   BookingPageGetInput,
   BookingPageGetOutput,
+  BookingPagePatchInput,
+  BookingPagePatchOutput,
+  BookingPagesListInput,
+  BookingPagesListOutput,
   BookingPageSlotsInput,
   BookingPageSlotsOutput,
   CalendarGetCalendarEventsInput,
@@ -382,6 +390,385 @@ export const operationBookingPageSlots: Validators<BookingPageSlotsInput, Bookin
       )
     },
   }
+
+export const operationBookingPagesList: Validators<BookingPagesListInput, BookingPagesListOutput> =
+  {
+    validateInput(value: unknown): asserts value is BookingPagesListInput {
+      assertSchema(
+        value,
+        { type: 'object', properties: {}, required: [], additionalProperties: false, $defs: {} },
+        'booking_pages_list input',
+      )
+    },
+    validateOutput(value: unknown): asserts value is BookingPagesListOutput {
+      assertSchema(
+        value,
+        {
+          $defs: {
+            HostedBookingPage: {
+              description: "A page as its host sees it in Calendar's settings.",
+              properties: {
+                name: { title: 'Name', type: 'string' },
+                title: { title: 'Title', type: 'string' },
+                slug: { title: 'Slug', type: 'string' },
+                enabled: { title: 'Enabled', type: 'boolean' },
+                description: {
+                  anyOf: [{ type: 'string' }, { type: 'null' }],
+                  title: 'Description',
+                },
+                length: { title: 'Length', type: 'integer' },
+                slot_interval: {
+                  enum: ['Length', '15', '30'],
+                  title: 'Slot Interval',
+                  type: 'string',
+                },
+                buffer: { title: 'Buffer', type: 'integer' },
+                minimum_notice: { title: 'Minimum Notice', type: 'integer' },
+                days_ahead: { title: 'Days Ahead', type: 'integer' },
+                time_zone: { title: 'Time Zone', type: 'string' },
+                weekly_hours: {
+                  items: { $ref: '#/$defs/WeeklyHours' },
+                  title: 'Weekly Hours',
+                  type: 'array',
+                },
+              },
+              required: [
+                'name',
+                'title',
+                'slug',
+                'enabled',
+                'description',
+                'length',
+                'slot_interval',
+                'buffer',
+                'minimum_notice',
+                'days_ahead',
+                'time_zone',
+                'weekly_hours',
+              ],
+              title: 'HostedBookingPage',
+              type: 'object',
+            },
+            WeeklyHours: {
+              description:
+                "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
+              properties: {
+                weekday: {
+                  enum: [
+                    'Monday',
+                    'Tuesday',
+                    'Wednesday',
+                    'Thursday',
+                    'Friday',
+                    'Saturday',
+                    'Sunday',
+                  ],
+                  title: 'Weekday',
+                  type: 'string',
+                },
+                start_time: { title: 'Start Time', type: 'string' },
+                end_time: { title: 'End Time', type: 'string' },
+              },
+              required: ['weekday', 'start_time', 'end_time'],
+              title: 'WeeklyHours',
+              type: 'object',
+            },
+          },
+          items: { $ref: '#/$defs/HostedBookingPage' },
+          type: 'array',
+        },
+        'booking_pages_list output',
+      )
+    },
+  }
+
+export const operationBookingPageCreate: Validators<
+  BookingPageCreateInput,
+  BookingPageCreateOutput
+> = {
+  validateInput(value: unknown): asserts value is BookingPageCreateInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          title: { title: 'Title', type: 'string' },
+          slug: { title: 'Slug', type: 'string' },
+          enabled: { title: 'Enabled', type: 'boolean' },
+          description: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Description' },
+          length: { title: 'Length', type: 'integer' },
+          slot_interval: { enum: ['Length', '15', '30'], title: 'Slot Interval', type: 'string' },
+          buffer: { title: 'Buffer', type: 'integer' },
+          minimum_notice: { title: 'Minimum Notice', type: 'integer' },
+          days_ahead: { title: 'Days Ahead', type: 'integer' },
+          time_zone: { title: 'Time Zone', type: 'string' },
+          weekly_hours: {
+            items: { $ref: '#/$defs/WeeklyHours' },
+            title: 'Weekly Hours',
+            type: 'array',
+          },
+        },
+        required: ['title'],
+        additionalProperties: false,
+        $defs: {
+          WeeklyHours: {
+            description:
+              "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
+            properties: {
+              weekday: {
+                enum: [
+                  'Monday',
+                  'Tuesday',
+                  'Wednesday',
+                  'Thursday',
+                  'Friday',
+                  'Saturday',
+                  'Sunday',
+                ],
+                title: 'Weekday',
+                type: 'string',
+              },
+              start_time: { title: 'Start Time', type: 'string' },
+              end_time: { title: 'End Time', type: 'string' },
+            },
+            required: ['weekday', 'start_time', 'end_time'],
+            title: 'WeeklyHours',
+            type: 'object',
+          },
+        },
+      },
+      'booking_page_create input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is BookingPageCreateOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          WeeklyHours: {
+            description:
+              "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
+            properties: {
+              weekday: {
+                enum: [
+                  'Monday',
+                  'Tuesday',
+                  'Wednesday',
+                  'Thursday',
+                  'Friday',
+                  'Saturday',
+                  'Sunday',
+                ],
+                title: 'Weekday',
+                type: 'string',
+              },
+              start_time: { title: 'Start Time', type: 'string' },
+              end_time: { title: 'End Time', type: 'string' },
+            },
+            required: ['weekday', 'start_time', 'end_time'],
+            title: 'WeeklyHours',
+            type: 'object',
+          },
+        },
+        description: "A page as its host sees it in Calendar's settings.",
+        properties: {
+          name: { title: 'Name', type: 'string' },
+          title: { title: 'Title', type: 'string' },
+          slug: { title: 'Slug', type: 'string' },
+          enabled: { title: 'Enabled', type: 'boolean' },
+          description: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Description' },
+          length: { title: 'Length', type: 'integer' },
+          slot_interval: { enum: ['Length', '15', '30'], title: 'Slot Interval', type: 'string' },
+          buffer: { title: 'Buffer', type: 'integer' },
+          minimum_notice: { title: 'Minimum Notice', type: 'integer' },
+          days_ahead: { title: 'Days Ahead', type: 'integer' },
+          time_zone: { title: 'Time Zone', type: 'string' },
+          weekly_hours: {
+            items: { $ref: '#/$defs/WeeklyHours' },
+            title: 'Weekly Hours',
+            type: 'array',
+          },
+        },
+        required: [
+          'name',
+          'title',
+          'slug',
+          'enabled',
+          'description',
+          'length',
+          'slot_interval',
+          'buffer',
+          'minimum_notice',
+          'days_ahead',
+          'time_zone',
+          'weekly_hours',
+        ],
+        title: 'HostedBookingPage',
+        type: 'object',
+      },
+      'booking_page_create output',
+    )
+  },
+}
+
+export const operationBookingPagePatch: Validators<BookingPagePatchInput, BookingPagePatchOutput> =
+  {
+    validateInput(value: unknown): asserts value is BookingPagePatchInput {
+      assertSchema(
+        value,
+        {
+          type: 'object',
+          properties: {
+            title: { title: 'Title', type: 'string' },
+            slug: { title: 'Slug', type: 'string' },
+            enabled: { title: 'Enabled', type: 'boolean' },
+            description: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Description' },
+            length: { title: 'Length', type: 'integer' },
+            slot_interval: { enum: ['Length', '15', '30'], title: 'Slot Interval', type: 'string' },
+            buffer: { title: 'Buffer', type: 'integer' },
+            minimum_notice: { title: 'Minimum Notice', type: 'integer' },
+            days_ahead: { title: 'Days Ahead', type: 'integer' },
+            time_zone: { title: 'Time Zone', type: 'string' },
+            weekly_hours: {
+              items: { $ref: '#/$defs/WeeklyHours' },
+              title: 'Weekly Hours',
+              type: 'array',
+            },
+            page: { type: 'string' },
+          },
+          required: ['page'],
+          additionalProperties: false,
+          $defs: {
+            WeeklyHours: {
+              description:
+                "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
+              properties: {
+                weekday: {
+                  enum: [
+                    'Monday',
+                    'Tuesday',
+                    'Wednesday',
+                    'Thursday',
+                    'Friday',
+                    'Saturday',
+                    'Sunday',
+                  ],
+                  title: 'Weekday',
+                  type: 'string',
+                },
+                start_time: { title: 'Start Time', type: 'string' },
+                end_time: { title: 'End Time', type: 'string' },
+              },
+              required: ['weekday', 'start_time', 'end_time'],
+              title: 'WeeklyHours',
+              type: 'object',
+            },
+          },
+        },
+        'booking_page_patch input',
+      )
+    },
+    validateOutput(value: unknown): asserts value is BookingPagePatchOutput {
+      assertSchema(
+        value,
+        {
+          $defs: {
+            WeeklyHours: {
+              description:
+                "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
+              properties: {
+                weekday: {
+                  enum: [
+                    'Monday',
+                    'Tuesday',
+                    'Wednesday',
+                    'Thursday',
+                    'Friday',
+                    'Saturday',
+                    'Sunday',
+                  ],
+                  title: 'Weekday',
+                  type: 'string',
+                },
+                start_time: { title: 'Start Time', type: 'string' },
+                end_time: { title: 'End Time', type: 'string' },
+              },
+              required: ['weekday', 'start_time', 'end_time'],
+              title: 'WeeklyHours',
+              type: 'object',
+            },
+          },
+          description: "A page as its host sees it in Calendar's settings.",
+          properties: {
+            name: { title: 'Name', type: 'string' },
+            title: { title: 'Title', type: 'string' },
+            slug: { title: 'Slug', type: 'string' },
+            enabled: { title: 'Enabled', type: 'boolean' },
+            description: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Description' },
+            length: { title: 'Length', type: 'integer' },
+            slot_interval: { enum: ['Length', '15', '30'], title: 'Slot Interval', type: 'string' },
+            buffer: { title: 'Buffer', type: 'integer' },
+            minimum_notice: { title: 'Minimum Notice', type: 'integer' },
+            days_ahead: { title: 'Days Ahead', type: 'integer' },
+            time_zone: { title: 'Time Zone', type: 'string' },
+            weekly_hours: {
+              items: { $ref: '#/$defs/WeeklyHours' },
+              title: 'Weekly Hours',
+              type: 'array',
+            },
+          },
+          required: [
+            'name',
+            'title',
+            'slug',
+            'enabled',
+            'description',
+            'length',
+            'slot_interval',
+            'buffer',
+            'minimum_notice',
+            'days_ahead',
+            'time_zone',
+            'weekly_hours',
+          ],
+          title: 'HostedBookingPage',
+          type: 'object',
+        },
+        'booking_page_patch output',
+      )
+    },
+  }
+
+export const operationBookingPageDelete: Validators<
+  BookingPageDeleteInput,
+  BookingPageDeleteOutput
+> = {
+  validateInput(value: unknown): asserts value is BookingPageDeleteInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { page: { type: 'string' } },
+        required: ['page'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'booking_page_delete input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is BookingPageDeleteOutput {
+    assertSchema(
+      value,
+      {
+        properties: { count: { title: 'Count', type: 'integer' } },
+        required: ['count'],
+        title: 'Count',
+        type: 'object',
+      },
+      'booking_page_delete output',
+    )
+  },
+}
 
 export const operationCalendarGetCalendarEvents: Validators<
   CalendarGetCalendarEventsInput,

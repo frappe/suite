@@ -12,27 +12,45 @@ that is switched off answers as one that does not exist: both raise `frappe.Does
 with the same message. Nothing about what a host is doing leaves this module, only when slots
 start.
 
-None of these calls writes anything.
+`own_pages`, `create_page`, `change_page` and `delete_page` are what a signed-in host asks for
+from Calendar's settings. They write through the Booking Page DocType, so its validation and its
+rule that only a page's hosts change it decide; a page the caller does not host raises
+`frappe.DoesNotExistError`. A refused slug raises `BookingSlugRefused` and refused weekly hours
+`BookingHoursRefused`, both `frappe.ValidationError`s; any other refused setting raises a plain
+`frappe.ValidationError`. None of them commits.
+
+`free_slots`, `public_page` and `public_slots` write nothing.
 """
 
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 import frappe
 from frappe import _
 
 from suite.calendar.booking.slots import EVERY_HOST_FREE, CombiningRule, Host, Schedule
+from suite.calendar.doctype.booking_page.booking_page import BookingHoursRefused, BookingSlugRefused
+
+if TYPE_CHECKING:
+    from frappe.model.document import Document
 
 __all__ = [
     "EVERY_HOST_FREE",
     "MAX_RANGE",
+    "BookingHoursRefused",
+    "BookingSlugRefused",
     "CombiningRule",
     "Host",
     "PublicHost",
     "PublicPage",
     "PublicSlots",
     "Schedule",
+    "change_page",
+    "create_page",
+    "delete_page",
     "free_slots",
+    "own_pages",
     "public_page",
     "public_slots",
 ]
@@ -133,3 +151,45 @@ def public_slots(slug: str, start: datetime, end: datetime, *, now: datetime | N
         "slots": free_slots(list(page.hosts), EVERY_HOST_FREE, start, end, schedule=page.schedule, now=now),
         "bookable_until": slots.horizon(page.schedule, now),
     }
+
+
+def own_pages() -> list[Document]:
+    """The session user's own booking pages, newest first."""
+
+    from suite.calendar.booking import hosting
+
+    return hosting.own_pages(frappe.session.user)
+
+
+def create_page(settings: Mapping[str, object], weekly_hours: Sequence[Mapping] | None = None) -> Document:
+    """Make a booking page with the session user as its host, and return it.
+
+    `settings` holds the page's own fields by their DocType names; anything else is ignored.
+    Without `weekly_hours` the page starts with Monday to Friday, 9:00 to 17:00. Bookings go to
+    the host's default calendar.
+    """
+
+    from suite.calendar.booking import hosting
+
+    return hosting.create_page(frappe.session.user, settings, weekly_hours)
+
+
+def change_page(
+    name: str, settings: Mapping[str, object], weekly_hours: Sequence[Mapping] | None = None
+) -> Document:
+    """Change the fields in `settings` on a page the session user hosts, and return it.
+
+    `weekly_hours`, when given, replaces every range the page had.
+    """
+
+    from suite.calendar.booking import hosting
+
+    return hosting.change_page(frappe.session.user, name, settings, weekly_hours)
+
+
+def delete_page(name: str) -> None:
+    """Delete a page the session user hosts. Its link stops working."""
+
+    from suite.calendar.booking import hosting
+
+    hosting.delete_page(frappe.session.user, name)

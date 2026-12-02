@@ -5,6 +5,7 @@ import { Ellipsis } from 'lucide-vue-next'
 import { computed, inject } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import BookingPagesSection from '@/apps/calendar/components/BookingPages/BookingPagesSection.vue'
 import MiniMonth from '@/apps/calendar/components/MiniMonth.vue'
 import CalendarModal from '@/apps/calendar/components/Modals/CalendarModal.vue'
 import DeleteCalendarModal from '@/apps/calendar/components/Modals/DeleteCalendarModal.vue'
@@ -236,7 +237,7 @@ const selectView = (view: MobileView) => {
         </Tooltip>
         <SidebarSection
           :label="group.label"
-          :collapsible="calendarGroups.length > 1"
+          collapsible
           :collapsed="collapsedSections.includes(group.key)"
           class="!mt-0"
           @update:collapsed="(collapsed) => setSectionCollapsed(group.key, collapsed)"
@@ -285,6 +286,12 @@ const selectView = (view: MobileView) => {
         </SidebarSection>
       </div>
     </template>
+
+    <BookingPagesSection
+      :is-mobile
+      :collapsed="collapsedSections.includes('booking-pages')"
+      @update:collapsed="(collapsed) => setSectionCollapsed('booking-pages', collapsed)"
+    />
 
     <AreaSidebarFooter v-if="!isMobile">
       <UpcomingEvents

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+import re
+from datetime import UTC, datetime, timedelta
 from typing import Literal, NotRequired, TypedDict
 from urllib.parse import urlparse
 
@@ -29,6 +30,7 @@ from suite.calendar.api import (
     split_calendar_event_series,
 )
 from suite.calendar.api.invites import add_invite_to_calendar, get_invite_details, rsvp_to_invite
+from suite.calendar.doctype.booking_page.booking_page import hours_span
 from suite.calendar.doctype.calendar_event.calendar_event import (
     add_calendar_event,
     delete_calendar_event_instance,
@@ -151,6 +153,59 @@ class BookingPage(TypedDict):
 class BookingSlots(TypedDict):
     slots: list[str]
     bookable_until: str
+
+
+Weekday = Literal["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+SlotInterval = Literal["Length", "15", "30"]
+
+
+class WeeklyHours(TypedDict):
+    """One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of
+    `00:00` is the midnight that ends the day."""
+
+    weekday: Weekday
+    start_time: str
+    end_time: str
+
+
+class HostedBookingPage(TypedDict):
+    """A page as its host sees it in Calendar's settings."""
+
+    name: str
+    title: str
+    slug: str
+    enabled: bool
+    description: str | None
+    length: int
+    slot_interval: SlotInterval
+    buffer: int
+    minimum_notice: int
+    days_ahead: int
+    time_zone: str
+    weekly_hours: list[WeeklyHours]
+
+
+class BookingPageChange(TypedDict, total=False):
+    title: str
+    slug: str
+    enabled: bool
+    description: str | None
+    length: int
+    slot_interval: SlotInterval
+    buffer: int
+    minimum_notice: int
+    days_ahead: int
+    time_zone: str
+    weekly_hours: list[WeeklyHours]
+
+
+class BookingPageCreate(BookingPageChange):
+    title: str  # type: ignore[misc]
+
+
+class Count(TypedDict):
+    count: int
 
 
 class UpcomingSummary(TypedDict):
@@ -525,6 +580,48 @@ ROUTES = (
         kind="query",
         public_name="bookingPages.slots",
     ),
+    Route(
+        "GET",
+        "booking-pages",
+        "booking_pages_list",
+        output=list[HostedBookingPage],
+        kind="query",
+        public_name="bookingPages.list",
+    ),
+    Route(
+        "POST",
+        "booking-pages",
+        "booking_page_create",
+        body=BookingPageCreate,
+        errors=(BadRequest, booking.BookingSlugRefused, booking.BookingHoursRefused),
+        output=HostedBookingPage,
+        kind="mutation",
+        public_name="bookingPages.create",
+    ),
+    Route(
+        "PATCH",
+        "booking-pages/{page}",
+        "booking_page_patch",
+        body=BookingPageChange,
+        errors=(
+            BadRequest,
+            booking.BookingSlugRefused,
+            booking.BookingHoursRefused,
+            frappe.DoesNotExistError,
+        ),
+        output=HostedBookingPage,
+        kind="mutation",
+        public_name="bookingPages.update",
+    ),
+    Route(
+        "DELETE",
+        "booking-pages/{page}",
+        "booking_page_delete",
+        errors=(frappe.DoesNotExistError,),
+        output=Count,
+        kind="mutation",
+        public_name="bookingPages.delete",
+    ),
 )
 
 
@@ -603,6 +700,118 @@ def booking_page_slots(slug: Given = None, to: Given = None, **kwargs: Given) ->
         "slots": [_utc(slot) for slot in answer["slots"]],
         "bookable_until": _utc(answer["bookable_until"]),
     }
+
+
+@frappe.whitelist(methods=["GET"])
+def booking_pages_list() -> list[HostedBookingPage]:
+    """The signed-in host's own booking pages, newest first."""
+
+    return [_hosted_page(page) for page in booking.own_pages()]
+
+
+@frappe.whitelist(methods=["POST"])
+@refusals_as_bad_request
+def booking_page_create(**fields: Given) -> HostedBookingPage:
+    """Make a booking page with the signed-in user as its host (003 §The page)."""
+
+    return _hosted_page(booking.create_page(_page_settings(fields), _weekly_hours(fields)))
+
+
+@frappe.whitelist(methods=["PATCH"])
+@refusals_as_bad_request
+def booking_page_patch(page: Given = None, **fields: Given) -> HostedBookingPage:
+    """Change the fields sent on a page the signed-in user hosts. Weekly hours, when sent, replace
+    every range the page had."""
+
+    name = _required_text(page, "page")
+    return _hosted_page(booking.change_page(name, _page_settings(fields), _weekly_hours(fields)))
+
+
+@frappe.whitelist(methods=["DELETE"])
+def booking_page_delete(page: Given = None) -> Count:
+    """Delete a page the signed-in user hosts. Its link stops working."""
+
+    booking.delete_page(_required_text(page, "page"))
+    return {"count": 1}
+
+
+def _hosted_page(page) -> HostedBookingPage:
+    return {
+        "name": page.name,
+        "title": page.title,
+        "slug": page.slug,
+        "enabled": bool(page.enabled),
+        "description": page.description or None,
+        "length": page.length,
+        "slot_interval": page.slot_interval,
+        "buffer": page.buffer or 0,
+        "minimum_notice": page.minimum_notice or 0,
+        "days_ahead": page.days_ahead,
+        "time_zone": page.time_zone,
+        "weekly_hours": [
+            {"weekday": row.weekday, "start_time": _clock(start), "end_time": _clock(end)}
+            for row in page.weekly_hours
+            for start, end in [hours_span(row)]
+        ],
+    }
+
+
+def _clock(offset: timedelta) -> str:
+    minutes = int(offset.total_seconds() // 60) % (24 * 60)
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+PAGE_TEXT = ("title", "slug", "description", "slot_interval", "time_zone")
+PAGE_NUMBERS = ("length", "buffer", "minimum_notice", "days_ahead")
+
+
+def _page_settings(fields: dict[str, Given]) -> dict[str, object]:
+    settings: dict[str, object] = {}
+    for name in PAGE_TEXT:
+        if name in fields:
+            value = fields[name]
+            if value is not None and not isinstance(value, str):
+                frappe.throw(_("Booking page field {0} must be text").format(name), BadRequest)
+            settings[name] = value
+    for name in PAGE_NUMBERS:
+        if name in fields:
+            value = fields[name]
+            if not isinstance(value, int) or isinstance(value, bool):
+                frappe.throw(_("Booking page field {0} must be a whole number").format(name), BadRequest)
+            settings[name] = value
+    if "enabled" in fields:
+        if not isinstance(fields["enabled"], bool):
+            frappe.throw(_("Booking page field enabled must be true or false"), BadRequest)
+        settings["enabled"] = int(fields["enabled"])
+    return settings
+
+
+def _weekly_hours(fields: dict[str, Given]) -> list[dict[str, str]] | None:
+    if "weekly_hours" not in fields:
+        return None
+    ranges = fields["weekly_hours"]
+    if not isinstance(ranges, list) or not all(isinstance(row, dict) for row in ranges):
+        frappe.throw(
+            _("Weekly hours are a list of ranges, each a weekday with a start and an end"), BadRequest
+        )
+    return [
+        {
+            "weekday": _required_text(row.get("weekday"), "weekday"),
+            "start_time": _wall_clock(row.get("start_time"), "start_time"),
+            "end_time": _wall_clock(row.get("end_time"), "end_time"),
+        }
+        for row in ranges
+    ]
+
+
+WALL_CLOCK = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def _wall_clock(value: Given, name: str) -> str:
+    text = _required_text(value, name)
+    if not WALL_CLOCK.match(text):
+        frappe.throw(_("Booking page field {0} must be a time as HH:MM").format(name), BadRequest)
+    return f"{text}:00"
 
 
 def _utc(instant: datetime) -> str:

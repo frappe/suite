@@ -7,6 +7,7 @@ const eventReaders = [
   'get_calendar_event_density_with_shared',
   'search_calendar_events_with_shared',
 ]
+const bookingPageReaders = ['booking_pages_list', 'booking_page_get', 'booking_page_slots']
 const effects = new Map<string, Effects>(
   Object.entries({
     add_invite_to_calendar: { invalidates: [...eventReaders, 'get_invite_details'] },
@@ -22,6 +23,9 @@ const effects = new Map<string, Effects>(
     delete_calendar_event_instance: { invalidates: eventReaders },
     split_calendar_event_series: { invalidates: eventReaders },
     delete_calendar_event_series_from: { invalidates: eventReaders },
+    booking_page_create: { invalidates: bookingPageReaders },
+    booking_page_patch: { invalidates: bookingPageReaders },
+    booking_page_delete: { invalidates: bookingPageReaders },
   }),
 )
 export const registration: OwnerRegistration = {

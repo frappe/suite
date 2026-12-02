@@ -1,0 +1,151 @@
+import type { api, InputOf, OutputOf } from '@/api'
+import { translate as __ } from '@/platform/translation'
+
+export type HostedBookingPage = OutputOf<typeof api.calendar.bookingPages.list>[number]
+type BookingPageSettings = InputOf<typeof api.calendar.bookingPages.create>
+type SlotInterval = HostedBookingPage['slot_interval']
+
+export const WEEKDAYS = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+] as const
+export type Weekday = (typeof WEEKDAYS)[number]
+
+export interface HoursRange {
+  start: string
+  end: string
+}
+
+export interface BookingPageDraft {
+  title: string
+  slug: string
+  description: string
+  length: number
+  slot_interval: SlotInterval
+  buffer: number
+  minimum_notice: number
+  days_ahead: number
+  time_zone: string
+  hours: Record<Weekday, HoursRange[]>
+}
+
+const MAX_SLUG = 80
+
+export function slugify(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, MAX_SLUG)
+    .replace(/-+$/, '')
+}
+
+function week(ranges: (day: Weekday) => HoursRange[]): Record<Weekday, HoursRange[]> {
+  return {
+    Monday: ranges('Monday'),
+    Tuesday: ranges('Tuesday'),
+    Wednesday: ranges('Wednesday'),
+    Thursday: ranges('Thursday'),
+    Friday: ranges('Friday'),
+    Saturday: ranges('Saturday'),
+    Sunday: ranges('Sunday'),
+  }
+}
+
+const WEEKEND: readonly Weekday[] = ['Saturday', 'Sunday']
+
+export function newDraft(timeZone: string): BookingPageDraft {
+  return {
+    title: '',
+    slug: '',
+    description: '',
+    length: 30,
+    slot_interval: 'Length',
+    buffer: 0,
+    minimum_notice: 240,
+    days_ahead: 30,
+    time_zone: timeZone,
+    hours: week((day) => (WEEKEND.includes(day) ? [] : [{ start: '09:00', end: '17:00' }])),
+  }
+}
+
+export function draftOf(page: HostedBookingPage): BookingPageDraft {
+  return {
+    title: page.title,
+    slug: page.slug,
+    description: page.description ?? '',
+    length: page.length,
+    slot_interval: page.slot_interval,
+    buffer: page.buffer,
+    minimum_notice: page.minimum_notice,
+    days_ahead: page.days_ahead,
+    time_zone: page.time_zone,
+    hours: week((day) =>
+      page.weekly_hours
+        .filter((range) => range.weekday === day)
+        .map((range) => ({ start: range.start_time, end: range.end_time }))
+        .sort((a, b) => a.start.localeCompare(b.start)),
+    ),
+  }
+}
+
+export function settingsOf(draft: BookingPageDraft): BookingPageSettings {
+  return {
+    title: draft.title.trim(),
+    slug: draft.slug.trim(),
+    description: draft.description.trim() || null,
+    length: draft.length,
+    slot_interval: draft.slot_interval,
+    buffer: draft.buffer,
+    minimum_notice: draft.minimum_notice,
+    days_ahead: draft.days_ahead,
+    time_zone: draft.time_zone,
+    weekly_hours: WEEKDAYS.flatMap((weekday) =>
+      draft.hours[weekday].map((range) => ({
+        weekday,
+        start_time: range.start,
+        end_time: range.end,
+      })),
+    ),
+  }
+}
+
+export function weekdayLabel(day: Weekday): string {
+  return {
+    Monday: __('Monday'),
+    Tuesday: __('Tuesday'),
+    Wednesday: __('Wednesday'),
+    Thursday: __('Thursday'),
+    Friday: __('Friday'),
+    Saturday: __('Saturday'),
+    Sunday: __('Sunday'),
+  }[day]
+}
+
+const MINUTES_IN_DAY = 24 * 60
+
+export function minutesLabel(minutes: number): string {
+  if (minutes === 0) return __('None')
+  if (minutes % MINUTES_IN_DAY === 0) {
+    const days = minutes / MINUTES_IN_DAY
+    return days === 1 ? __('1 day') : __('{0} days', [days])
+  }
+  if (minutes % 60 === 0) {
+    const hours = minutes / 60
+    return hours === 1 ? __('1 hour') : __('{0} hours', [hours])
+  }
+  if (minutes > 60) return __('{0} h {1} min', [Math.floor(minutes / 60), minutes % 60])
+  return __('{0} min', [minutes])
+}
+
+export function minuteChoices(standard: readonly number[], current: number) {
+  const values = standard.includes(current)
+    ? standard
+    : [...standard, current].sort((a, b) => a - b)
+  return values.map((value) => ({ label: minutesLabel(value), value: String(value) }))
+}

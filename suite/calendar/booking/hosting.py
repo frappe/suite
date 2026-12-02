@@ -1,0 +1,73 @@
+"""A host's own booking pages, as Calendar's settings list and change them
+(specs/calendar/003-booking-pages.md, "The page").
+
+Every write goes through the Booking Page DocType, so its validation and its rule that only a
+page's hosts change it decide. A page the caller does not host answers as one that does not exist.
+"""
+
+from collections.abc import Mapping, Sequence
+
+import frappe
+from frappe import _
+from frappe.model.document import Document
+
+from suite.calendar.doctype.booking_page.booking_page import host_users
+
+SETTINGS = (
+    "title",
+    "slug",
+    "enabled",
+    "description",
+    "length",
+    "slot_interval",
+    "buffer",
+    "minimum_notice",
+    "days_ahead",
+    "time_zone",
+)
+
+
+def own_pages(user: str) -> list[Document]:
+    names = frappe.get_all(
+        "Booking Page Host",
+        filters={"user": user, "parenttype": "Booking Page", "parentfield": "hosts"},
+        pluck="parent",
+    )
+    pages = [frappe.get_doc("Booking Page", name) for name in set(names)]
+    return sorted(pages, key=lambda page: page.creation, reverse=True)
+
+
+def create_page(
+    user: str, settings: Mapping[str, object], weekly_hours: Sequence[Mapping] | None
+) -> Document:
+    page = frappe.get_doc({"doctype": "Booking Page", **_known(settings), "hosts": [{"user": user}]})
+    if weekly_hours is not None:
+        page.set("weekly_hours", list(weekly_hours))
+    return page.insert()
+
+
+def change_page(
+    user: str, name: str, settings: Mapping[str, object], weekly_hours: Sequence[Mapping] | None
+) -> Document:
+    page = _hosted(user, name)
+    page.update(_known(settings))
+    if weekly_hours is not None:
+        page.set("weekly_hours", list(weekly_hours))
+    page.save()
+    return page
+
+
+def delete_page(user: str, name: str) -> None:
+    _hosted(user, name)
+    frappe.delete_doc("Booking Page", name)
+
+
+def _hosted(user: str, name: str) -> Document:
+    page = frappe.get_doc("Booking Page", name) if frappe.db.exists("Booking Page", name) else None
+    if page is None or user not in host_users(page):
+        raise frappe.DoesNotExistError(_("That booking page does not exist."))
+    return page
+
+
+def _known(settings: Mapping[str, object]) -> dict[str, object]:
+    return {field: value for field, value in settings.items() if field in SETTINGS}

@@ -178,6 +178,203 @@ const operationBookingPageSlots: QueryRef<
   loadValidators: async () => (await import('./validators')).operationBookingPageSlots,
 }
 
+export type BookingPagesListOutputHostedBookingPage = {
+  name: string
+  title: string
+  slug: string
+  enabled: boolean
+  description: string | null
+  length: number
+  slot_interval: 'Length' | '15' | '30'
+  buffer: number
+  minimum_notice: number
+  days_ahead: number
+  time_zone: string
+  weekly_hours: Array<BookingPagesListOutputWeeklyHours>
+}
+
+export type BookingPagesListOutputWeeklyHours = {
+  weekday: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
+  start_time: string
+  end_time: string
+}
+
+export type BookingPagesListInput = Record<string, never>
+
+export type BookingPagesListOutput = Array<BookingPagesListOutputHostedBookingPage>
+
+export type BookingPagesListError = never
+
+const operationBookingPagesList: QueryRef<
+  BookingPagesListInput,
+  BookingPagesListOutput,
+  BookingPagesListError
+> = {
+  id: 'booking_pages_list',
+  owner: 'calendar',
+  kind: 'query',
+  publicName: 'bookingPages.list',
+  method: 'GET',
+  path: 'booking-pages',
+  prefix: '/api/suite/calendar/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: [],
+  loadValidators: async () => (await import('./validators')).operationBookingPagesList,
+}
+
+export type BookingPageCreateInputWeeklyHours = {
+  weekday: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
+  start_time: string
+  end_time: string
+}
+
+export type BookingPageCreateOutputWeeklyHours = {
+  weekday: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
+  start_time: string
+  end_time: string
+}
+
+export type BookingPageCreateInput = {
+  title: string
+  slug?: string
+  enabled?: boolean
+  description?: string | null
+  length?: number
+  slot_interval?: 'Length' | '15' | '30'
+  buffer?: number
+  minimum_notice?: number
+  days_ahead?: number
+  time_zone?: string
+  weekly_hours?: Array<BookingPageCreateInputWeeklyHours>
+}
+
+export type BookingPageCreateOutput = {
+  name: string
+  title: string
+  slug: string
+  enabled: boolean
+  description: string | null
+  length: number
+  slot_interval: 'Length' | '15' | '30'
+  buffer: number
+  minimum_notice: number
+  days_ahead: number
+  time_zone: string
+  weekly_hours: Array<BookingPageCreateOutputWeeklyHours>
+}
+
+export type BookingPageCreateError = 'BadRequest' | 'BookingSlugRefused' | 'BookingHoursRefused'
+
+const operationBookingPageCreate: MutationRef<
+  BookingPageCreateInput,
+  BookingPageCreateOutput,
+  BookingPageCreateError
+> = {
+  id: 'booking_page_create',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'bookingPages.create',
+  method: 'POST',
+  path: 'booking-pages',
+  prefix: '/api/suite/calendar/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'BookingSlugRefused', 'BookingHoursRefused'],
+  loadValidators: async () => (await import('./validators')).operationBookingPageCreate,
+}
+
+export type BookingPagePatchInputWeeklyHours = {
+  weekday: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
+  start_time: string
+  end_time: string
+}
+
+export type BookingPagePatchOutputWeeklyHours = {
+  weekday: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
+  start_time: string
+  end_time: string
+}
+
+export type BookingPagePatchInput = {
+  title?: string
+  slug?: string
+  enabled?: boolean
+  description?: string | null
+  length?: number
+  slot_interval?: 'Length' | '15' | '30'
+  buffer?: number
+  minimum_notice?: number
+  days_ahead?: number
+  time_zone?: string
+  weekly_hours?: Array<BookingPagePatchInputWeeklyHours>
+  page: string
+}
+
+export type BookingPagePatchOutput = {
+  name: string
+  title: string
+  slug: string
+  enabled: boolean
+  description: string | null
+  length: number
+  slot_interval: 'Length' | '15' | '30'
+  buffer: number
+  minimum_notice: number
+  days_ahead: number
+  time_zone: string
+  weekly_hours: Array<BookingPagePatchOutputWeeklyHours>
+}
+
+export type BookingPagePatchError =
+  'BadRequest' | 'BookingSlugRefused' | 'BookingHoursRefused' | 'DoesNotExistError'
+
+const operationBookingPagePatch: MutationRef<
+  BookingPagePatchInput,
+  BookingPagePatchOutput,
+  BookingPagePatchError
+> = {
+  id: 'booking_page_patch',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'bookingPages.update',
+  method: 'PATCH',
+  path: 'booking-pages/{page}',
+  prefix: '/api/suite/calendar/',
+  pathParams: ['page'],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'BookingSlugRefused', 'BookingHoursRefused', 'DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationBookingPagePatch,
+}
+
+export type BookingPageDeleteInput = { page: string }
+
+export type BookingPageDeleteOutput = { count: number }
+
+export type BookingPageDeleteError = 'DoesNotExistError'
+
+const operationBookingPageDelete: MutationRef<
+  BookingPageDeleteInput,
+  BookingPageDeleteOutput,
+  BookingPageDeleteError
+> = {
+  id: 'booking_page_delete',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'bookingPages.delete',
+  method: 'DELETE',
+  path: 'booking-pages/{page}',
+  prefix: '/api/suite/calendar/',
+  pathParams: ['page'],
+  nodeParams: [],
+  entity: null,
+  errors: ['DoesNotExistError'],
+  loadValidators: async () => (await import('./validators')).operationBookingPageDelete,
+}
+
 export type CalendarGetCalendarEventsOutputCalendarEvent = {
   name: string
   account: string
@@ -1289,6 +1486,10 @@ export const api = {
   bookingPages: {
     get: operationBookingPageGet,
     slots: operationBookingPageSlots,
+    list: operationBookingPagesList,
+    create: operationBookingPageCreate,
+    update: operationBookingPagePatch,
+    delete: operationBookingPageDelete,
   },
   calendars: {
     list: operationGetCalendarsWithShared,

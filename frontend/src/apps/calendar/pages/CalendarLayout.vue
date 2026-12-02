@@ -2,6 +2,7 @@
 import { useKeyboardShortcut } from 'frappe-ui'
 import { provide } from 'vue'
 
+import BookingPageDialog from '@/apps/calendar/components/BookingPages/BookingPageDialog.vue'
 import ShortcutsModal from '@/apps/calendar/components/Modals/ShortcutsModal.vue'
 import { useCalendarBody } from '@/apps/calendar/composables/useCalendarBody'
 import { useShortcuts } from '@/apps/calendar/composables/useShortcuts'
@@ -40,4 +41,5 @@ useKeyboardShortcut({
   </div>
   <router-view v-else />
   <ShortcutsModal v-model:open="showShortcuts" />
+  <BookingPageDialog :is-phone="isMobile" />
 </template>
