@@ -39,8 +39,9 @@ const BASE_FONT = '13px InterVar, Inter, ui-sans-serif, system-ui, sans-serif'
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
 
-export function createAutofit(o: AutofitOptions, minRowH: number): Autofit {
+export function createAutofit(o: AutofitOptions, minRowH: number | (() => number)): Autofit {
   const { ctx } = o
+  const rowFloor = typeof minRowH === 'function' ? minRowH : () => minRowH
 
   function measureWidth(text: CellValue, fmt: CellFormat): number {
     ctx.save()
@@ -81,7 +82,8 @@ export function createAutofit(o: AutofitOptions, minRowH: number): Autofit {
   }
 
   function heightOf(cells: readonly RowCell[]): number {
-    let tallest = minRowH
+    const floor = rowFloor()
+    let tallest = floor
     for (const cell of cells) {
       const fmt = o.formatAt(cell.id)
       tallest = Math.max(
@@ -89,7 +91,7 @@ export function createAutofit(o: AutofitOptions, minRowH: number): Autofit {
         visualLines(cell.value, cell.col, fmt) * lineHeightFor(fmt) + ROW_PAD,
       )
     }
-    return clamp(Math.ceil(tallest), minRowH, MAX_ROW_H)
+    return clamp(Math.ceil(tallest), floor, MAX_ROW_H)
   }
 
   function tallIn(cells: readonly RowCell[]): boolean {

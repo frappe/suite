@@ -375,6 +375,7 @@ export { openingLocation, opensFile } from '@/apps/drive/files/features/document
 
 export type { DocumentPanel } from '@/apps/drive/client/types'
 export type { DocumentSaveState } from '@/apps/drive/files/features/document/header'
+export { starAction } from '@/apps/drive/files/features/document/header'
 export {
   imagesNotice,
   missingImages,

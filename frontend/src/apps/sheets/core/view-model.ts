@@ -22,6 +22,8 @@ export interface ViewSnapshot {
   totalCols: number
   zoom: number
   manualRows?: number[]
+  defaultRowH?: number
+  defaultColW?: number
 }
 
 export type IndexMap = (i: number) => number | null | undefined
@@ -48,6 +50,8 @@ export interface ViewModel {
   readonly totalRows: number
   readonly totalCols: number
   readonly zoom: number
+  readonly defaultRowHeight: number
+  readonly defaultColWidth: number
 
   colWidth(c: number): number
   rowHeight(r: number): number
@@ -128,6 +132,8 @@ function remap(sizes: Sizes, hidden: Set<number>, map: IndexMap): void {
 
 const clampZoom = (z: number): number => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z))
 const clampTotal = (n: number): number => Math.max(1, Math.floor(n))
+const sheetDefault = (v: unknown, grid: number, min: number): number =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.max(min, Math.round(v)) : grid
 
 export function createViewModel(): ViewModel {
   const colW: Sizes = {}
@@ -142,6 +148,8 @@ export function createViewModel(): ViewModel {
   let totalRows = DEFAULT_TOTAL_ROWS
   let totalCols = DEFAULT_TOTAL_COLS
   let zoom = 1
+  let defaultRowH = DEFAULT_ROW_H
+  let defaultColW = DEFAULT_COL_W
 
   return {
     colW,
@@ -162,9 +170,15 @@ export function createViewModel(): ViewModel {
     get zoom() {
       return zoom
     },
+    get defaultRowHeight() {
+      return defaultRowH
+    },
+    get defaultColWidth() {
+      return defaultColW
+    },
 
-    colWidth: (c) => colW[c] ?? DEFAULT_COL_W,
-    rowHeight: (r) => rowH[r] ?? DEFAULT_ROW_H,
+    colWidth: (c) => colW[c] ?? defaultColW,
+    rowHeight: (r) => rowH[r] ?? defaultRowH,
     setColWidth(c, w) {
       colW[c] = Math.max(MIN_COL_W, w)
     },
@@ -206,7 +220,7 @@ export function createViewModel(): ViewModel {
     },
 
     serialize() {
-      return {
+      const snap: ViewSnapshot = {
         colW: { ...colW },
         rowH: { ...rowH },
         freezeRows: freeze.rows,
@@ -218,6 +232,9 @@ export function createViewModel(): ViewModel {
         zoom,
         manualRows: [...manualRows],
       }
+      if (defaultRowH !== DEFAULT_ROW_H) snap.defaultRowH = defaultRowH
+      if (defaultColW !== DEFAULT_COL_W) snap.defaultColW = defaultColW
+      return snap
     },
 
     restore(snap) {
@@ -242,6 +259,8 @@ export function createViewModel(): ViewModel {
         typeof snap.totalCols === 'number' ? snap.totalCols : DEFAULT_TOTAL_COLS,
       )
       if (typeof snap.zoom === 'number') zoom = clampZoom(snap.zoom)
+      defaultRowH = sheetDefault(snap.defaultRowH, DEFAULT_ROW_H, MIN_ROW_H)
+      defaultColW = sheetDefault(snap.defaultColW, DEFAULT_COL_W, MIN_COL_W)
     },
   }
 }

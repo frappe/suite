@@ -12,6 +12,8 @@ export interface SheetLayout {
   rowH?: Record<string, number>
   hiddenCols?: number[]
   hiddenRows?: number[]
+  defaultColW?: number
+  defaultRowH?: number
 }
 
 export interface PlacedChart {
@@ -259,8 +261,8 @@ export function chartXml(spec: ChartSpec, sheet: string): string | null {
 }
 
 function _anchor(p: PlacedChart, layout: SheetLayout | undefined, rId: string, n: number) {
-  const col = _sizer(layout?.colW, layout?.hiddenCols, DEFAULT_COL_W)
-  const row = _sizer(layout?.rowH, layout?.hiddenRows, DEFAULT_ROW_H)
+  const col = _sizer(layout?.colW, layout?.hiddenCols, layout?.defaultColW ?? DEFAULT_COL_W)
+  const row = _sizer(layout?.rowH, layout?.hiddenRows, layout?.defaultRowH ?? DEFAULT_ROW_H)
   const point = (x: number, y: number) => {
     const c = _toCell(x, col, MAX_COLS)
     const r = _toCell(y, row, MAX_ROWS)
@@ -465,8 +467,8 @@ export function chartFromXml(xml: string): ChartSpec | null {
 }
 
 function _place(anchor: Element, layout: SheetLayout | undefined) {
-  const col = _sizer(layout?.colW, layout?.hiddenCols, DEFAULT_COL_W)
-  const row = _sizer(layout?.rowH, layout?.hiddenRows, DEFAULT_ROW_H)
+  const col = _sizer(layout?.colW, layout?.hiddenCols, layout?.defaultColW ?? DEFAULT_COL_W)
+  const row = _sizer(layout?.rowH, layout?.hiddenRows, layout?.defaultRowH ?? DEFAULT_ROW_H)
   const point = (el: Element | null) => ({
     x: _fromCell(_num(_kid(el, 'col')), _num(_kid(el, 'colOff')) / EMU, col),
     y: _fromCell(_num(_kid(el, 'row')), _num(_kid(el, 'rowOff')) / EMU, row),
