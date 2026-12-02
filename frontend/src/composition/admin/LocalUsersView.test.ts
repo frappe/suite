@@ -34,6 +34,7 @@ const server = vi.hoisted(() => {
     account: string
     writes: unknown[]
     bulk: boolean
+    bulkEnabled: boolean
     cloud: boolean
     failLeah: boolean
     transferMovesAll: boolean
@@ -46,6 +47,7 @@ const server = vi.hoisted(() => {
     account: 'leah@example.com',
     writes: [],
     bulk: false,
+    bulkEnabled: false,
     cloud: true,
     failLeah: true,
     transferMovesAll: false,
@@ -154,7 +156,7 @@ const server = vi.hoisted(() => {
           email: 'leah@example.com',
           full_name: 'Leah',
           user_image: null,
-          enabled: false,
+          enabled: state.bulkEnabled,
           is_admin: false,
           account: state.account || null,
           setup_status: state.status,
@@ -182,7 +184,7 @@ const server = vi.hoisted(() => {
                 email: 'maya@example.com',
                 full_name: 'Maya',
                 user_image: null,
-                enabled: false,
+                enabled: state.bulkEnabled,
                 is_admin: false,
                 account: 'maya@example.com',
                 setup_status: 'Active',
@@ -216,11 +218,13 @@ const server = vi.hoisted(() => {
 })
 
 let app: ReturnType<typeof createApp> | undefined
+let router: ReturnType<typeof createRouter>
 beforeEach(() => {
   server.status = 'Setup failed'
   server.account = 'leah@example.com'
   server.writes = []
   server.bulk = false
+  server.bulkEnabled = false
   server.cloud = true
   server.failLeah = true
   server.transferMovesAll = false
@@ -237,8 +241,12 @@ async function mount(openActions = true, initialTransferUser?: string, embedded 
   await client.query(api.suite.storage.get)
   const element = document.createElement('div')
   document.body.append(element)
-  app = createApp(LocalUsersView, { embedded, initialTransferUser, status: 'disabled' })
-  const router = createRouter({
+  app = createApp(LocalUsersView, {
+    embedded,
+    initialTransferUser,
+    status: server.bulkEnabled ? 'enabled' : 'disabled',
+  })
+  router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<div />' } },
@@ -283,6 +291,19 @@ async function click(label: string) {
     if (element instanceof HTMLElement) element.click()
   })
 }
+
+it('opens a user from their row', async () => {
+  server.status = 'Active'
+  await mount(false)
+  const emailCell = Array.from(document.querySelectorAll<HTMLElement>('[role="cell"]')).find(
+    (cell) => cell.textContent?.trim() === 'leah@example.com',
+  )
+  expect(emailCell).toBeDefined()
+  emailCell?.click()
+  await vi.waitFor(() =>
+    expect(router.currentRoute.value.fullPath).toBe('/account/leah@example.com'),
+  )
+})
 
 it('retries failed setup on the same Suite identity and claimed address', async () => {
   await mount()
@@ -337,22 +358,27 @@ it('requires the retained address before retrying failed deletion', async () => 
 it.each([
   {
     action: 'Reactivate',
+    unavailable: 'Disable',
     confirm: 'Reactivate users',
     enabled: true,
     outcome: 'Reactivated',
   },
   {
     action: 'Disable',
+    unavailable: 'Reactivate',
     confirm: 'Disable users',
     enabled: false,
     outcome: 'Disabled',
   },
 ])(
   'preserves successful $outcome outcomes and retries only failed users',
-  async ({ action, confirm, enabled, outcome }) => {
+  async ({ action, unavailable, confirm, enabled, outcome }) => {
     server.bulk = true
+    server.bulkEnabled = !enabled
     await mount(false)
     await click('Select all')
+    const labels = Array.from(document.querySelectorAll('button'), (b) => b.textContent?.trim())
+    expect(labels).not.toContain(unavailable)
     await click(action)
     await click(confirm)
     await vi.waitFor(() =>

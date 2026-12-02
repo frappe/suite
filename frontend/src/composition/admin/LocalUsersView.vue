@@ -29,7 +29,30 @@
           </template>
         </FormControl>
       </div>
-      <div class="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+      <div
+        v-if="selectedUsers.length"
+        class="flex w-full flex-wrap items-center gap-2 sm:w-auto"
+        role="toolbar"
+        :aria-label="__('Selected users')"
+      >
+        <span class="pr-1 text-base text-ink-gray-7 tabular-nums">{{
+          __('{0} selected', [selectedUsers.length])
+        }}</span>
+        <Button
+          v-if="selectedInState(false)"
+          icon-left="lucide-circle-play"
+          :label="__('Reactivate')"
+          @click="openLifecycle(true)"
+        />
+        <Button
+          v-if="selectedInState(true)"
+          icon-left="lucide-circle-off"
+          :label="__('Disable')"
+          @click="openLifecycle(false)"
+        />
+        <Button class="ml-auto" variant="ghost" :label="__('Done')" @click="selectedUsers = []" />
+      </div>
+      <div v-else class="flex w-full flex-wrap items-center gap-3 sm:w-auto">
         <DashboardSkeletonText v-if="loading" class="flex-none text-sm" width="4rem" />
         <p v-else class="text-sm text-ink-gray-5">{{ __('{0} users', [filtered.length]) }}</p>
         <div class="min-w-0 flex-1 sm:w-40 sm:flex-none">
@@ -56,19 +79,6 @@
           />
         </div>
       </div>
-    </div>
-
-    <div v-if="selectedUsers.length" class="flex min-h-7 flex-wrap items-center gap-2">
-      <span class="pr-1 text-base text-ink-gray-7 tabular-nums">{{
-        __('{0} selected', [selectedUsers.length])
-      }}</span>
-      <Button
-        icon-left="lucide-circle-play"
-        :label="__('Reactivate')"
-        @click="openLifecycle(true)"
-      />
-      <Button icon-left="lucide-circle-off" :label="__('Disable')" @click="openLifecycle(false)" />
-      <Button class="ml-auto" variant="ghost" :label="__('Done')" @click="selectedUsers = []" />
     </div>
 
     <LoadFailed
@@ -127,15 +137,22 @@
         </ListRow>
       </ListRows>
       <ListRows v-else v-slot="{ item: user }" :items="filtered" row-key="name">
-        <ListRow
-          :value="user.name"
-          :class="setupNote(user) ? '[--_list-row-height:auto] py-2' : undefined"
-        >
-          <ListCell>
+        <ListRow :value="user.name">
+          <ListCell
+            :class="detailsRoute(user) ? 'cursor-pointer' : undefined"
+            @click="openDetails(user, $event)"
+          >
             <Avatar :label="user.full_name" :image="user.user_image ?? undefined" size="sm" />
             <div class="ml-3 min-w-0">
               <div class="flex min-w-0 items-center gap-1.5">
-                <p class="truncate text-base text-ink-gray-8">{{ user.full_name }}</p>
+                <RouterLink
+                  v-if="detailsRoute(user)"
+                  :to="detailsRoute(user)!"
+                  class="truncate text-base text-ink-gray-8 focus-visible:underline focus-visible:outline-none"
+                  @click.stop
+                  >{{ user.full_name }}</RouterLink
+                >
+                <p v-else class="truncate text-base text-ink-gray-8">{{ user.full_name }}</p>
                 <Tooltip v-if="user.is_admin" :text="__('Admin')">
                   <span
                     class="lucide-shield-check size-3.5 shrink-0 text-ink-gray-5"
@@ -149,30 +166,39 @@
               </p>
             </div>
           </ListCell>
-          <ListCell class="max-sm:hidden">
+          <ListCell
+            class="max-sm:hidden"
+            :class="detailsRoute(user) ? 'cursor-pointer' : undefined"
+            @click="openDetails(user, $event)"
+          >
             <span class="truncate text-base text-ink-gray-6">{{ user.account || user.email }}</span>
           </ListCell>
-          <ListCell>
-            <div class="min-w-0">
+          <ListCell
+            :class="detailsRoute(user) ? 'cursor-pointer' : undefined"
+            @click="openDetails(user, $event)"
+          >
+            <div class="flex min-w-0 items-center gap-1.5">
               <Badge
                 :label="user.enabled ? __('Active') : __('Disabled')"
                 :theme="user.enabled ? 'green' : 'gray'"
                 variant="subtle"
               />
-              <p
-                v-if="setupNote(user)"
-                class="mt-1.5 flex min-w-0 items-center gap-1 text-p-sm text-ink-gray-6"
-                :title="setupNote(user)"
-              >
+              <Tooltip v-if="setupNote(user)" :text="setupNote(user)!.label">
                 <span
-                  class="lucide-triangle-alert size-3 shrink-0 text-ink-amber-6"
-                  aria-hidden="true"
+                  :class="setupNote(user)!.icon"
+                  class="size-3.5 shrink-0"
+                  role="img"
+                  :aria-label="setupNote(user)!.label"
                 />
-                <span class="truncate">{{ setupNote(user) }}</span>
-              </p>
+              </Tooltip>
             </div>
           </ListCell>
-          <ListCell v-if="storage.data?.cloud" class="max-sm:hidden">
+          <ListCell
+            v-if="storage.data?.cloud"
+            class="max-sm:hidden"
+            :class="detailsRoute(user) ? 'cursor-pointer' : undefined"
+            @click="openDetails(user, $event)"
+          >
             <StorageUsage v-if="userStorage(user)" :user="userStorage(user)!" />
           </ListCell>
           <ListCell class="justify-end" @click.stop>
@@ -574,6 +600,7 @@ import {
 } from 'frappe-ui'
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from 'frappe-ui/list'
 import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 
 import { api, client, useMutation, useQuery, type OutputOf } from '@/api'
 import { loadStorageLimitDialog } from '@/apps/mail'
@@ -581,10 +608,10 @@ import { DashboardLayout, DashboardSkeletonText } from '@/platform/dashboard'
 import { Dropdown, failureText } from '@/platform/feedback'
 import { LoadFailed } from '@/platform/load-failed'
 import { useSession } from '@/platform/session'
+import { formatStorage } from '@/platform/storage-format'
 import { translate as __ } from '@/platform/translation'
 import InviteStep from '@/shell/InviteStep.vue'
 
-import { formatStorage } from './storageFormat'
 import StorageUsage from './StorageUsage.vue'
 
 type User = OutputOf<typeof api.suite.users.list>[number]
@@ -625,6 +652,10 @@ function userStorage(user: User) {
   return storage.data?.users.find((entry) => entry.name === user.name)
 }
 const selectedUsers = ref<string[]>([])
+function selectedInState(enabled: boolean) {
+  const selected = new Set(selectedUsers.value)
+  return (users.data ?? []).some((user) => selected.has(user.name) && !!user.enabled === enabled)
+}
 const lifecycleOpen = ref(false)
 const lifecycleEnabled = ref(false)
 const lifecyclePending = ref(false)
@@ -638,7 +669,12 @@ function openLifecycle(enabled: boolean) {
 async function runLifecycle() {
   const targets = lifecycleResults.value.length
     ? lifecycleResults.value.filter((result) => !result.success).map((result) => result.user)
-    : [...selectedUsers.value]
+    : (users.data ?? [])
+        .filter(
+          (user) =>
+            selectedUsers.value.includes(user.name) && !!user.enabled !== lifecycleEnabled.value,
+        )
+        .map((user) => user.name)
   const enabled = lifecycleEnabled.value
   lifecyclePending.value = true
   try {
@@ -677,9 +713,37 @@ watch(filtered, (users) => {
   selectedUsers.value = selectedUsers.value.filter((name) => names.has(name))
 })
 
-function setupNote(user: User): string | undefined {
+const router = useRouter()
+function detailsRoute(user: User) {
+  if (!storage.data?.cloud || !user.account) return undefined
+  return { name: 'mail-account', params: { accountId: user.name } }
+}
+function openDetails(user: User, event: MouseEvent) {
+  const to = detailsRoute(user)
+  if (!to) return
+  event.stopPropagation()
+  if (event.metaKey || event.ctrlKey) window.open(router.resolve(to).href, '_blank')
+  else void router.push(to)
+}
+function setupNoteIcon(status: string): string {
+  switch (status) {
+    case 'Password change required':
+      return 'lucide-key-round text-ink-gray-5'
+    case 'Pending':
+      return 'lucide-clock text-ink-gray-5'
+    case 'Setup failed':
+    case 'Deletion failed':
+      return 'lucide-circle-alert text-ink-red-6'
+    default:
+      return 'lucide-triangle-alert text-ink-amber-6'
+  }
+}
+function setupNote(user: User): { label: string; icon: string } | undefined {
   if (!storage.data?.cloud || user.setup_status === 'Active') return undefined
-  return user.setup_status
+  return {
+    label: user.setup_status,
+    icon: setupNoteIcon(user.setup_status),
+  }
 }
 
 const inviting = ref(false)
@@ -960,10 +1024,10 @@ function userActions(user: User) {
       onClick: () => confirmUserChange(user, 'enabled'),
     },
     {
-      label: __('Mail settings'),
-      icon: 'lucide-at-sign',
-      condition: () => !!storage.data?.cloud && !!user.account,
-      route: { name: 'mail-account', params: { accountId: user.name } },
+      label: __('View details'),
+      icon: 'lucide-user-round',
+      condition: () => !!detailsRoute(user),
+      route: detailsRoute(user),
     },
     {
       label: __('Replace temporary password'),
