@@ -129,6 +129,7 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
   const held: Uint8Array[] = []
   let mirror: Mirror = { sheets: [], lists: new Map() }
   let loaded = false
+  let loading = false
   let catchingUp = false
   let stopped = false
   const listeners = new Set<(change: RemoteChange) => void>()
@@ -206,8 +207,14 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
   }
 
   async function load({ from = null, snapshot = false }: LoadOptions = {}): Promise<Loaded> {
-    const cached = from && docSheets(doc).length ? await catchUp(from, snapshot) : null
-    const result = cached ?? (await build(from, snapshot))
+    loading = true
+    let result: Loaded
+    try {
+      const cached = from && docSheets(doc).length ? await catchUp(from, snapshot) : null
+      result = cached ?? (await build(from, snapshot))
+    } finally {
+      loading = false
+    }
     mirror = readMirror()
     markSynced(STORE_NAMES)
     loaded = true
@@ -436,12 +443,12 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
 
   function receive(update: Uint8Array): void {
     if (stopped) return
-    if (!loaded || committing || pending.length) held.push(update)
+    if (!loaded || loading || committing || pending.length) held.push(update)
     else Y.applyUpdate(doc, update, remoteOrigin)
   }
 
   function flushHeld(): void {
-    while (held.length && loaded && !pending.length && !committing && !stopped)
+    while (held.length && loaded && !loading && !pending.length && !committing && !stopped)
       Y.applyUpdate(doc, held.shift()!, remoteOrigin)
   }
 

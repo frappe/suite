@@ -10,7 +10,7 @@ import { parseCellId } from '../utils/cells'
 import type { CachedEngine, EngineCache } from './engine-cache'
 import { openSheetRoom, type SheetRoom } from './room'
 import { randomEdit, rng } from './test-fuzz'
-import { fakeServer } from './test-room'
+import { fakeServer, SERVER } from './test-room'
 import {
   cmd,
   displays,
@@ -59,8 +59,12 @@ interface Opened {
 async function openFrom(
   doc: Y.Doc,
   cache: EngineCache,
-  { refuseCatchUp = false } = {},
+  {
+    refuseCatchUp = false,
+    whileRefused,
+  }: { refuseCatchUp?: boolean; whileRefused?: (room: Y.Doc) => void } = {},
 ): Promise<Opened> {
+  const server = fakeServer(doc)
   const client = await newClient()
   const sent: Command[] = []
   const dispatch = client.dispatch.bind(client)
@@ -82,6 +86,7 @@ async function openFrom(
     if (refuseCatchUp && catchUp) {
       refuseCatchUp = false
       for (const cb of refusals.slice()) cb({ command, error: 'refused' })
+      if (whileRefused) setTimeout(() => whileRefused(server.rooms[0]!.doc), 0)
       return
     }
     dispatch(c)
@@ -106,10 +111,12 @@ async function openFrom(
     session,
     client,
     stores,
-    open: fakeServer(doc).open,
+    open: server.open,
     cache,
   })
   if (opened.state !== 'live') throw new Error(opened.state)
+  await opened.sheet.glue.settled()
+  await new Promise((resolve) => setTimeout(resolve, 20))
   await opened.sheet.glue.settled()
   const fromCache = restored > 0
   return {
@@ -290,6 +297,30 @@ describe('opening from the saved IronCalc copy', { timeout: TIMEOUT }, () => {
     expect(third.setInputs()).toBe(0)
     expect(await view(third.client, third.stores)).toEqual(await rebuilt(a.doc))
     expect(entries.get('n1')!.pieces).toHaveLength(2)
+  })
+
+  it('keeps a remote edit that lands while a refused catch-up is undone out of the saved copy', async () => {
+    const a = await seeded()
+    const { cache } = memoryCache()
+    await closeAfterSave(await openFrom(a.doc, cache))
+    a.glue.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 2, col: 1, input: '7' }))
+    await a.glue.commit()
+    const late = await openTab('late', a.doc)
+    late.glue.dispatch(cmd('insertRows', { sheet: 'Sheet1', row: 1, count: 2 }))
+    await late.glue.commit()
+    const lateUpdate = Y.encodeStateAsUpdate(late.doc, Y.encodeStateVector(a.doc))
+
+    const second = await openFrom(a.doc, cache, {
+      refuseCatchUp: true,
+      whileRefused: (room) => Y.applyUpdate(room, lateUpdate, SERVER),
+    })
+    Y.applyUpdate(a.doc, lateUpdate)
+    expect(await view(second.client, second.stores)).toEqual(await rebuilt(a.doc))
+    await closeAfterSave(second)
+
+    const third = await openFrom(a.doc, cache)
+    expect(third.fromCache).toBe(true)
+    expect(await view(third.client, third.stores)).toEqual(await rebuilt(a.doc))
   })
 
   it('drops defined names kept in the saved bytes, as a fresh build has none', async () => {
