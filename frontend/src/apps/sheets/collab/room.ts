@@ -5,6 +5,7 @@ import { getCookieSessionUser } from '@/platform/session'
 
 import type { WorkbookClient } from '../core/client'
 import { sheetsAdapter } from './adapter'
+import { deviceEngineCache, readSavedEngine, startEngine, type EngineCache } from './engine-cache'
 import { createGlue, type Glue } from './glue'
 import type { GlueStores } from './stores'
 
@@ -23,6 +24,7 @@ export interface OpenSheetOptions {
   client: WorkbookClient
   stores: GlueStores
   open?: typeof openCollabRoom
+  cache?: EngineCache | null
 }
 
 const FORWARDED = Symbol('sheets-forwarded')
@@ -36,6 +38,7 @@ export async function openSheetRoom({
   client,
   stores,
   open = openCollabRoom,
+  cache: given,
 }: OpenSheetOptions): Promise<OpenedSheet> {
   let opened: Opened
   try {
@@ -54,24 +57,33 @@ export async function openSheetRoom({
   }
   const { room } = opened
   try {
-    return { state: 'live', sheet: await glueRoom(room, client, stores) }
+    const cache = given === undefined ? deviceEngineCache() : given
+    return { state: 'live', sheet: await glueRoom(room, client, stores, cache, session.nodeId) }
   } catch (error) {
     await room.close()
     throw error
   }
 }
 
+function newDoc(clientID: number): Y.Doc {
+  const doc = new Y.Doc()
+  pinClientID(doc, clientID)
+  return doc
+}
+
 async function glueRoom(
   room: CollabRoom,
   client: WorkbookClient,
   stores: GlueStores,
+  cache: EngineCache | null,
+  name: string,
 ): Promise<SheetRoom> {
-  const doc = new Y.Doc()
+  const saved = await readSavedEngine(cache, name)
   const clientID = room.doc.clientID
   pinClientID(room.doc, clientID)
-  pinClientID(doc, clientID)
+  const start = startEngine(cache, name, saved, room, () => newDoc(clientID))
+  const { doc } = start
   const glue = createGlue({ doc, client, stores })
-  Y.applyUpdate(doc, Y.encodeStateAsUpdate(room.doc), glue.remoteOrigin)
 
   const fromRoom = (update: Uint8Array, origin: unknown) => {
     if (origin !== FORWARDED) glue.receive(update)
@@ -88,7 +100,8 @@ async function glueRoom(
   }
 
   try {
-    await glue.load()
+    const loaded = await glue.load({ from: start.from, snapshot: start.snapshot })
+    void start.save(loaded.engine)
   } catch (error) {
     unhook()
     doc.destroy()
