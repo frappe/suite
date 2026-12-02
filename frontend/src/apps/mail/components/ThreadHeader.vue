@@ -8,7 +8,7 @@
       @click="action.onClick"
     >
       <template #icon>
-        <component :is="action.icon" class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+        <component :is="action.icon" class="icon max-sm:!size-4.5" />
       </template>
     </Button>
   </DefineAction>
@@ -62,7 +62,7 @@
       @click="$router.push(backRoute)"
     >
       <template #icon>
-        <ChevronLeft class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+        <ChevronLeft class="icon max-sm:!size-4.5" />
       </template>
     </Button>
     <div class="flex min-w-0 flex-1 items-center gap-4 max-sm:justify-end max-sm:gap-2">
@@ -81,7 +81,7 @@
                 :aria-label="__('Move To')"
               >
                 <template #icon>
-                  <FolderInput class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+                  <FolderInput class="icon max-sm:!size-4.5" />
                 </template>
               </Button>
             </AdaptiveDropdown>
@@ -97,7 +97,7 @@
                 :aria-label="__('Folders')"
               >
                 <template #icon>
-                  <Folders class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+                  <Folders class="icon max-sm:!size-4.5" />
                 </template>
               </Button>
             </AdaptiveDropdown>
@@ -144,7 +144,7 @@
             :aria-label="__('More')"
           >
             <template #icon>
-              <Ellipsis class="icon max-sm:!h-[18px] max-sm:!w-[18px]" />
+              <Ellipsis class="icon max-sm:!size-4.5" />
             </template>
           </Button>
         </AdaptiveDropdown>
