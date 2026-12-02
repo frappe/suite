@@ -32,7 +32,6 @@
   "frontend/src/apps/meet/components/GroupTile.vue|@typescript-eslint/no-unused-vars": 1,
   "frontend/src/apps/meet/components/JoinRequestNotifications.vue|@typescript-eslint/no-unused-vars": 1,
   "frontend/src/apps/meet/components/MeetingToolbar.vue|@typescript-eslint/no-unused-vars": 1,
-  "frontend/src/apps/meet/components/PeoplePanel.vue|@typescript-eslint/no-unused-vars": 1,
   "frontend/src/apps/meet/components/PeopleWaitingSection.vue|@typescript-eslint/no-unused-vars": 1,
   "frontend/src/apps/meet/components/PollMessageCard.vue|@typescript-eslint/no-unused-vars": 1,
   "frontend/src/apps/meet/components/ReactionPicker.vue|@typescript-eslint/no-unused-vars": 1,
