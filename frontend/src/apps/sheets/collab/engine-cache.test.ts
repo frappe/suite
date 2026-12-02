@@ -51,7 +51,9 @@ interface Opened {
   sheet: SheetRoom
   client: WorkbookClient
   stores: Stores
+  fromCache: boolean
   setInputs: () => number
+  saved: () => Promise<void>
 }
 
 async function openFrom(doc: Y.Doc, cache: EngineCache): Promise<Opened> {
@@ -62,6 +64,21 @@ async function openFrom(doc: Y.Doc, cache: EngineCache): Promise<Opened> {
     sent.push(validateCommand(c))
     dispatch(c)
   }
+  let restored = 0
+  const restore = client.restore.bind(client)
+  client.restore = async (bytes, options) => {
+    await restore(bytes, options)
+    restored++
+  }
+  const snapshots: Promise<Uint8Array>[] = []
+  const snapshot = client.snapshot.bind(client)
+  client.snapshot = () => {
+    const taken = snapshot()
+    snapshots.push(taken)
+    return taken
+  }
+  const writes = () => vi.mocked(cache.write).mock.calls.length
+  const before = writes()
   const stores = makeStores()
   const opened = await openSheetRoom({
     session,
@@ -72,11 +89,23 @@ async function openFrom(doc: Y.Doc, cache: EngineCache): Promise<Opened> {
   })
   if (opened.state !== 'live') throw new Error(opened.state)
   await opened.sheet.glue.settled()
-  return { sheet: opened.sheet, client, stores, setInputs: () => countInputs(sent) }
+  const fromCache = restored > 0
+  return {
+    sheet: opened.sheet,
+    client,
+    stores,
+    fromCache,
+    setInputs: () => countInputs(sent),
+    async saved() {
+      if (!snapshots.length) return
+      await Promise.all(snapshots)
+      await vi.waitFor(() => expect(writes()).toBeGreaterThan(before))
+    },
+  }
 }
 
 async function closeAfterSave(o: Opened): Promise<void> {
-  await o.sheet.cacheSaved
+  await o.saved()
   await o.sheet.close()
 }
 
@@ -141,7 +170,7 @@ describe('opening from the saved IronCalc copy', { timeout: TIMEOUT }, () => {
     await a.glue.commit()
 
     const second = await openFrom(a.doc, cache)
-    expect(second.sheet.fromCache).toBe(true)
+    expect(second.fromCache).toBe(true)
     expect(second.setInputs()).toBeLessThan(15)
     expect(await view(second.client, second.stores)).toEqual(await rebuilt(a.doc))
   })
@@ -171,7 +200,7 @@ describe('opening from the saved IronCalc copy', { timeout: TIMEOUT }, () => {
     await closeAfterSave(await openFrom(lost.doc, cache))
 
     const second = await openFrom(a.doc, cache)
-    expect(second.sheet.fromCache).toBe(false)
+    expect(second.fromCache).toBe(false)
     expect(second.setInputs()).toBeGreaterThan(10)
     expect(await view(second.client, second.stores)).toEqual(await rebuilt(a.doc))
   })
@@ -213,7 +242,7 @@ describe('opening from the saved IronCalc copy', { timeout: TIMEOUT }, () => {
     const a = await seeded()
     const { cache, entries } = memoryCache()
     const first = await openFrom(a.doc, cache)
-    await first.sheet.cacheSaved
+    await first.saved()
     first.client.dispatch(cmd('setDefinedName', { name: 'rate', formula: 'Sheet1!$A$1' }))
     const entry = entries.get('n1')!
     entry.engine = await first.client.toBytes()
@@ -280,7 +309,7 @@ describe('fuzz: a cached open matches a full rebuild', () => {
         expect({
           seed,
           open,
-          fromCache: o.sheet.fromCache,
+          fromCache: o.fromCache,
           ...(await formulaValues(o.client, o.stores)),
         }).toEqual({
           seed,

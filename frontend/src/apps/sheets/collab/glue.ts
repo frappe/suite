@@ -165,7 +165,7 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
 
   async function restoreEngine(bytes: Uint8Array): Promise<boolean> {
     try {
-      await client.restore(bytes, { definedNames: false })
+      await client.restore(bytes, { dropDefinedNames: true })
       return true
     } catch {
       return false

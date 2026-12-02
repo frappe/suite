@@ -122,8 +122,8 @@ export function createWorkerHost(): WorkerHost {
     const bytes = field(p, 'bytes')
     if (!isBytes(bytes)) throw new ProtocolError('"bytes" must be a Uint8Array')
     const startVersion = workbook().getVersion() + 1
-    const definedNames = field(p, 'definedNames') !== false
-    wb = createWorkbook({ loadBytes: bytes, startVersion, definedNames })
+    const dropDefinedNames = field(p, 'dropDefinedNames') === true
+    wb = createWorkbook({ loadBytes: bytes, startVersion, dropDefinedNames })
     return { version: wb.getVersion(), sheets: wb.getSheets() }
   }
 

@@ -1,5 +1,10 @@
 import * as Y from 'yjs'
 
+import { getCookieSessionUser } from '@/platform/session'
+
+import type { CachedStart } from './glue'
+import { roots } from './schema'
+
 export interface CachedEngine {
   build: string
   lineage: string
@@ -15,14 +20,14 @@ export interface EngineCache {
   drop(doc: string): Promise<void>
 }
 
-export const MIN_CACHED_CELLS = 20_000
-export const MAX_PIECES = 8
+const MIN_CACHED_CELLS = 20_000
+const MAX_PIECES = 8
 const KEEP_SHEETS = 4
 const STORE = 'engines'
 
-export type Cover = 'same' | 'behind' | 'apart'
+type Cover = 'same' | 'behind' | 'apart'
 
-export function compareDocs(room: Y.Doc, saved: Y.Doc): Cover {
+function compareDocs(room: Y.Doc, saved: Y.Doc): Cover {
   const have = Y.snapshot(room)
   const kept = Y.snapshot(saved)
   for (const [client, clock] of kept.sv) if ((have.sv.get(client) ?? 0) < clock) return 'apart'
@@ -111,6 +116,101 @@ export function openEngineCache(
       const tx = d.transaction(STORE, 'readwrite')
       tx.objectStore(STORE).delete(doc)
       await done(tx)
+    },
+  }
+}
+
+const deviceCaches = new Map<string, EngineCache | null>()
+
+export function deviceEngineCache(): EngineCache | null {
+  if (typeof indexedDB === 'undefined' || typeof __SUITE_BUILD__ === 'undefined') return null
+  const user = getCookieSessionUser() ?? 'Guest'
+  if (user === 'Guest') return null
+  const name = `sheets-engine-cache:${location.host}:${user}`
+  if (!deviceCaches.has(name)) deviceCaches.set(name, openEngineCache(name, __SUITE_BUILD__))
+  return deviceCaches.get(name)!
+}
+
+export interface RoomState {
+  readonly doc: Y.Doc
+  readonly lineage: string
+}
+
+export interface EngineStart {
+  doc: Y.Doc
+  from: CachedStart | null
+  snapshot: boolean
+  save(engine: Promise<Uint8Array> | null): Promise<void>
+}
+
+interface Resumed {
+  doc: Y.Doc
+  pieces: Uint8Array[]
+  from: CachedStart
+}
+
+function resume(room: RoomState, saved: CachedEngine, newDoc: () => Y.Doc): Resumed | null {
+  const doc = newDoc()
+  try {
+    for (const piece of saved.pieces) Y.applyUpdate(doc, piece)
+    const cover = compareDocs(room.doc, doc)
+    if (cover === 'same')
+      return { doc, pieces: saved.pieces, from: { engine: saved.engine, catchUp: null } }
+    if (cover === 'behind') {
+      const catchUp = Y.encodeStateAsUpdate(room.doc, Y.encodeStateVector(doc))
+      return { doc, pieces: [...saved.pieces, catchUp], from: { engine: saved.engine, catchUp } }
+    }
+  } catch {}
+  doc.destroy()
+  return null
+}
+
+export async function readSavedEngine(
+  cache: EngineCache | null,
+  name: string,
+): Promise<CachedEngine | null> {
+  return cache ? cache.read(name).catch(() => null) : null
+}
+
+export function startEngine(
+  cache: EngineCache | null,
+  name: string,
+  saved: CachedEngine | null,
+  room: RoomState,
+  newDoc: () => Y.Doc,
+): EngineStart {
+  const usable = saved && cache && saved.build === cache.build && saved.lineage === room.lineage
+  const resumed = usable ? resume(room, saved, newDoc) : null
+  if (saved && !resumed) void cache?.drop(name).catch(() => {})
+  let doc: Y.Doc
+  let pieces: Uint8Array[]
+  if (resumed) {
+    ;({ doc, pieces } = resumed)
+  } else {
+    doc = newDoc()
+    const copy = Y.encodeStateAsUpdate(room.doc)
+    Y.applyUpdate(doc, copy)
+    pieces = [copy]
+  }
+  const worth = !!cache && roots(room.doc).inputs.size >= cache.minCells
+  return {
+    doc,
+    from: resumed?.from ?? null,
+    snapshot: worth,
+    async save(engine) {
+      if (!cache) return
+      if (!worth) return void (await cache.drop(name).catch(() => {}))
+      if (!engine) return
+      try {
+        const bytes = await engine
+        const kept = pieces.length > MAX_PIECES ? [Y.mergeUpdates(pieces)] : pieces
+        await cache.write(name, {
+          build: cache.build,
+          lineage: room.lineage,
+          pieces: kept,
+          engine: bytes,
+        })
+      } catch {}
     },
   }
 }

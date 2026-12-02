@@ -87,7 +87,7 @@ export class WorkerRequestError extends Error {
 }
 
 export interface RestoreOptions {
-  definedNames?: boolean
+  dropDefinedNames?: boolean
 }
 
 export interface WorkbookClient {
