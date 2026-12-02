@@ -219,8 +219,6 @@ class BookingCancel(TypedDict, total=False):
     reason: str | None
 
 
-
-
 class BookingSlots(TypedDict):
     slots: list[str]
     bookable_until: str
@@ -1029,7 +1027,12 @@ def _hosted_page(page) -> HostedBookingPage:
         ],
         "phone": page.phone or "Optional",
         "questions": [
-            {"id": row.name, "label": row.label, "kind": row.kind or "Short text", "required": bool(row.required)}
+            {
+                "id": row.name,
+                "label": row.label,
+                "kind": row.kind or "Short text",
+                "required": bool(row.required),
+            }
             for row in page.questions
         ],
         "meet": page.meet or "New room",
@@ -1082,7 +1085,9 @@ def _page_tables(fields: dict[str, Given]) -> dict[str, list[dict]]:
 
 def _questions(rows: Given) -> list[dict]:
     if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
-        frappe.throw(_("Questions are a list, each with its words, its kind and whether it is required"), BadRequest)
+        frappe.throw(
+            _("Questions are a list, each with its words, its kind and whether it is required"), BadRequest
+        )
     questions = []
     for row in rows:
         kind = row.get("kind") or "Short text"
@@ -1090,7 +1095,11 @@ def _questions(rows: Given) -> list[dict]:
             frappe.throw(_("A question's kind is Short text or Long text"), BadRequest)
         if not isinstance(row.get("required", False), bool):
             frappe.throw(_("Booking page field required must be true or false"), BadRequest)
-        question = {"label": _required_text(row.get("label"), "label"), "kind": kind, "required": int(row.get("required", False))}
+        question = {
+            "label": _required_text(row.get("label"), "label"),
+            "kind": kind,
+            "required": int(row.get("required", False)),
+        }
         if row.get("id"):
             question["name"] = _required_text(row["id"], "id")
         questions.append(question)

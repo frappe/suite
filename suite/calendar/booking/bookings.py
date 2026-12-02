@@ -167,7 +167,9 @@ def view(token: str, now: datetime | None = None) -> BookingView:
     return shown
 
 
-def free_times(token: str, start: datetime, end: datetime, now: datetime | None = None) -> tuple[list[datetime], datetime]:
+def free_times(
+    token: str, start: datetime, end: datetime, now: datetime | None = None
+) -> tuple[list[datetime], datetime]:
     """The page's free slots for moving the booking, and the instant past which it offers none;
     the booking's own time does not count as busy."""
 
@@ -199,9 +201,7 @@ def move(token: str, start: datetime, now: datetime | None = None) -> BookingVie
 
     previous = _instant(booking.start)
     local = start.astimezone(page.schedule.zone)
-    _patch_event(
-        booking, {"start": local.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": page.schedule.zone.key}
-    )
+    _patch_event(booking, {"start": local.strftime("%Y-%m-%dT%H:%M:%S"), "timeZone": page.schedule.zone.key})
     booking.start = _stored(start)
     booking.end = _stored(start + page.schedule.length)
     booking.save(ignore_permissions=True)
@@ -248,7 +248,9 @@ def booker_of(page: LoadedPage, fields: Mapping[str, object]) -> Booker:
             frappe.throw(_("An answer is needed: {0}").format(question.label), BookingRefused)
         if len(answer) > MAX_ANSWER[question.kind]:
             frappe.throw(
-                _("An answer is at most {0} characters: {1}").format(MAX_ANSWER[question.kind], question.label),
+                _("An answer is at most {0} characters: {1}").format(
+                    MAX_ANSWER[question.kind], question.label
+                ),
                 BookingRefused,
             )
         if answer:
@@ -382,11 +384,18 @@ def _make_event(page: LoadedPage, host: Host, booker: Booker, start: datetime) -
         links=[{"href": url, "content_type": "text/html"}] if url else None,
         participants=[
             {"email": organizer, "name": host_name or organizer, "participation_status": "accepted"},
-            {"email": booker.email, "name": booker.name, "participation_status": "accepted", "expect_reply": True},
+            {
+                "email": booker.email,
+                "name": booker.name,
+                "participation_status": "accepted",
+                "expect_reply": True,
+            },
         ],
     )
     if room:
-        frappe.db.set_value("Meet Room", room, "calendar_event", f"{host.calendar.partition('|')[0]}|{event_id}")
+        frappe.db.set_value(
+            "Meet Room", room, "calendar_event", f"{host.calendar.partition('|')[0]}|{event_id}"
+        )
     return event_id, room
 
 
@@ -407,7 +416,11 @@ def _meet_url(event: dict) -> str | None:
     from suite.calendar.doctype.calendar_exchange.calendar_exchange import is_conference_link
 
     return next(
-        (link.get("href") for link in (event.get("links") or {}).values() if is_conference_link(link.get("href") or "")),
+        (
+            link.get("href")
+            for link in (event.get("links") or {}).values()
+            if is_conference_link(link.get("href") or "")
+        ),
         None,
     )
 

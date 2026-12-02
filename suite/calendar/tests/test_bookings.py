@@ -110,10 +110,18 @@ class TestBookings(IntegrationTestCase):
         frappe.db.set_value("User", HOST, {"time_zone": "UTC", "full_name": "Grace Host"})
         if not frappe.db.exists("JMAP Account", ACCOUNT):
             frappe.get_doc(
-                {"doctype": "JMAP Account", "name": ACCOUNT, "account_id": ACCOUNT, "_name": HOST, "is_personal": 1}
+                {
+                    "doctype": "JMAP Account",
+                    "name": ACCOUNT,
+                    "account_id": ACCOUNT,
+                    "_name": HOST,
+                    "is_personal": 1,
+                }
             ).db_insert()
         if not frappe.db.exists("User Account", {"account": ACCOUNT, "user": HOST}):
-            frappe.get_doc({"doctype": "User Account", "name": ACCOUNT, "account": ACCOUNT, "user": HOST}).db_insert()
+            frappe.get_doc(
+                {"doctype": "User Account", "name": ACCOUNT, "account": ACCOUNT, "user": HOST}
+            ).db_insert()
 
     def setUp(self):
         self.addCleanup(frappe.db.delete, "Booking", {"host": HOST})
@@ -128,8 +136,14 @@ class TestBookings(IntegrationTestCase):
             ("suite.calendar.booking.host_calendar.read_event", self.calendar.read),
             ("suite.calendar.booking.host_calendar.patch_event", self.calendar.patch),
             ("suite.calendar.booking.host_calendar.organizer", lambda host: HOST_EMAIL),
-            ("suite.calendar.booking.mails.enqueue", lambda *args, **kwargs: self.mailed.append((args, kwargs))),
-            ("suite.calendar.booking.mails.enqueue_code", lambda page, address, code: self.codes.append(code)),
+            (
+                "suite.calendar.booking.mails.enqueue",
+                lambda *args, **kwargs: self.mailed.append((args, kwargs)),
+            ),
+            (
+                "suite.calendar.booking.mails.enqueue_code",
+                lambda page, address, code: self.codes.append(code),
+            ),
         ):
             self.start(patch(target, side_effect=fake))
         for module in ("suite.calendar.booking.bookings", "suite.calendar.booking"):
@@ -186,31 +200,51 @@ class TestBookings(IntegrationTestCase):
 
     def free(self, day: int, slug: str = "intro-call") -> list[datetime]:
         with self.set_user("Guest"):
-            found = routes.booking_page_slots(slug=slug, **{"from": iso(utc(day, 0))}, to=iso(utc(day + 1, 0)))
+            found = routes.booking_page_slots(
+                slug=slug, **{"from": iso(utc(day, 0))}, to=iso(utc(day + 1, 0))
+            )
         return [datetime.fromisoformat(slot.replace("Z", "+00:00")) for slot in found["slots"]]
 
     def test_a_booking_puts_an_accepted_event_on_the_hosts_calendar_and_keeps_a_record(self):
-        slug = self.make_page(phone="Required", questions=[{"label": "Your site", "kind": "Short text", "required": 1}])
+        slug = self.make_page(
+            phone="Required", questions=[{"label": "Your site", "kind": "Short text", "required": 1}]
+        )
         question = self.question(slug)
         with self.assertRaises(booking.BookingRefused):
             self.book(utc(1, 9), slug=slug, phone="+91 98765 43210")
 
-        made = self.book(utc(1, 9), slug=slug, phone="+91 98765 43210", answers={question: "ada.frappe.cloud"})
+        made = self.book(
+            utc(1, 9), slug=slug, phone="+91 98765 43210", answers={question: "ada.frappe.cloud"}
+        )
 
-        self.assertEqual(made, {"start": "2027-03-01T09:00:00Z", "end": "2027-03-01T10:00:00Z", "time_zone": "Asia/Kolkata"})
+        self.assertEqual(
+            made,
+            {"start": "2027-03-01T09:00:00Z", "end": "2027-03-01T10:00:00Z", "time_zone": "Asia/Kolkata"},
+        )
         [event] = self.calendar.events.values()
         self.assertEqual(event["title"], "Intro call with Ada Lovelace")
-        self.assertEqual((event["start"], event["timeZone"], event["duration"]), ("2027-03-01T09:00:00", "UTC", "PT1H"))
+        self.assertEqual(
+            (event["start"], event["timeZone"], event["duration"]), ("2027-03-01T09:00:00", "UTC", "PT1H")
+        )
         self.assertIn("Your site\nada.frappe.cloud", event["description"])
         self.assertIn("+91 98765 43210", event["description"])
         self.assertIn(
-            {"email": BOOKER, "name": "Ada Lovelace", "participation_status": "accepted", "expect_reply": True},
+            {
+                "email": BOOKER,
+                "name": "Ada Lovelace",
+                "participation_status": "accepted",
+                "expect_reply": True,
+            },
             event["participants"],
         )
         self.assertIn("/meet/", next(iter(event["links"].values()))["href"])
         record = self.booking()
-        self.assertEqual((record.status, record.event_id, record.time_zone), ("Booked", event["id"], "Asia/Kolkata"))
-        self.assertEqual(frappe.parse_json(record.answers), [{"question": "Your site", "answer": "ada.frappe.cloud"}])
+        self.assertEqual(
+            (record.status, record.event_id, record.time_zone), ("Booked", event["id"], "Asia/Kolkata")
+        )
+        self.assertEqual(
+            frappe.parse_json(record.answers), [{"question": "Your site", "answer": "ada.frappe.cloud"}]
+        )
         self.assertEqual([args for args, kwargs in self.mailed], [(record.name, "booked")])
 
     def test_two_bookers_cannot_take_one_slot(self):
@@ -255,17 +289,40 @@ class TestBookings(IntegrationTestCase):
         self.assertEqual(len(self.calendar.events), 1)
 
     def test_a_holiday_takes_the_day_off_and_a_birthday_never_does(self):
-        holidays = external_store.upsert_calendar("Test Source", "holidays:test", "Holidays", site_wide=True, days_off=True)
-        birthdays = external_store.upsert_calendar("Test Source", "birthdays:test", "Birthdays", site_wide=True)
+        holidays = external_store.upsert_calendar(
+            "Test Source", "holidays:test", "Holidays", site_wide=True, days_off=True
+        )
+        birthdays = external_store.upsert_calendar(
+            "Test Source", "birthdays:test", "Birthdays", site_wide=True
+        )
         for calendar in (holidays, birthdays):
             self.addCleanup(external_store.remove_calendar, calendar)
         external_store.replace_events(
             holidays,
-            [{"uid": "h", "title": "Holi", "starts_on": "2027-03-02 00:00:00", "ends_on": "2027-03-03 00:00:00", "all_day": 1, "repeats": ""}],
+            [
+                {
+                    "uid": "h",
+                    "title": "Holi",
+                    "starts_on": "2027-03-02 00:00:00",
+                    "ends_on": "2027-03-03 00:00:00",
+                    "all_day": 1,
+                    "repeats": "",
+                }
+            ],
         )
         external_store.replace_events(
             birthdays,
-            [{"uid": "b", "title": "Birthday", "starts_on": "2027-03-03 00:00:00", "ends_on": "2027-03-04 00:00:00", "all_day": 1, "repeats": "Yearly", "month_day": "03-03"}],
+            [
+                {
+                    "uid": "b",
+                    "title": "Birthday",
+                    "starts_on": "2027-03-03 00:00:00",
+                    "ends_on": "2027-03-04 00:00:00",
+                    "all_day": 1,
+                    "repeats": "Yearly",
+                    "month_day": "03-03",
+                }
+            ],
         )
         self.make_page()
         self.make_page("holidays-open", no_bookings_on_holidays=0)
@@ -282,14 +339,21 @@ class TestBookings(IntegrationTestCase):
         token = self.token()
 
         with self.set_user("Guest"):
-            offered = routes.booking_slots(token=token, **{"from": iso(utc(1, 0))}, to=iso(utc(2, 0)))["slots"]
+            offered = routes.booking_slots(token=token, **{"from": iso(utc(1, 0))}, to=iso(utc(2, 0)))[
+                "slots"
+            ]
             self.assertIn("2027-03-01T09:30:00Z", offered)
             moved = routes.booking_move(token=token, start="2027-03-01T09:30:00Z")
 
-        self.assertEqual((moved["start"], moved["end"], moved["cancelled"]), ("2027-03-01T09:30:00Z", "2027-03-01T10:30:00Z", False))
+        self.assertEqual(
+            (moved["start"], moved["end"], moved["cancelled"]),
+            ("2027-03-01T09:30:00Z", "2027-03-01T10:30:00Z", False),
+        )
         [event] = self.calendar.events.values()
         self.assertEqual((event["start"], event["sequence"]), ("2027-03-01T09:30:00", 1))
-        self.assertEqual(self.mailed[-1], ((self.booking().name, "moved"), {"previous_start": "2027-03-01T09:00:00+00:00"}))
+        self.assertEqual(
+            self.mailed[-1], ((self.booking().name, "moved"), {"previous_start": "2027-03-01T09:00:00+00:00"})
+        )
 
     def test_the_link_cancels_until_the_minimum_notice_and_then_stops_working(self):
         self.make_page(minimum_notice=120)
@@ -336,7 +400,10 @@ class TestBookings(IntegrationTestCase):
         record = self.booking()
 
         sent = []
-        with patch("suite.mail.doctype.mail_queue.mail_queue.MailQueue._create", side_effect=lambda **kw: sent.append(kw)):
+        with patch(
+            "suite.mail.doctype.mail_queue.mail_queue.MailQueue._create",
+            side_effect=lambda **kw: sent.append(kw),
+        ):
             mails.send(record.name, "booked")
 
         to_booker = next(mail for mail in sent if mail["recipients"][0]["email"] == BOOKER)

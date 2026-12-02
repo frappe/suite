@@ -60,12 +60,12 @@ __all__ = [
     "BookingSlotTaken",
     "BookingSlugRefused",
     "BookingView",
-    "Made",
-    "PublicQuestion",
     "CombiningRule",
     "Host",
+    "Made",
     "PublicHost",
     "PublicPage",
+    "PublicQuestion",
     "PublicSlots",
     "Schedule",
     "book",
@@ -303,7 +303,9 @@ def booking_slots(token: str, start: datetime, end: datetime, *, now: datetime |
     from suite.calendar.booking import bookings
 
     if end <= start or end - start > MAX_RANGE:
-        frappe.throw(_("Free times are looked up for at most {0} days.").format(MAX_RANGE.days), frappe.ValidationError)
+        frappe.throw(
+            _("Free times are looked up for at most {0} days.").format(MAX_RANGE.days), frappe.ValidationError
+        )
     found, until = bookings.free_times(token, start, end, now)
     return {"slots": found, "bookable_until": until}
 

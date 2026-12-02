@@ -44,7 +44,9 @@ def own_pages(user: str) -> list[Document]:
     return sorted(pages, key=lambda page: page.creation, reverse=True)
 
 
-def create_page(user: str, settings: Mapping[str, object], tables: Mapping[str, Sequence[Mapping]]) -> Document:
+def create_page(
+    user: str, settings: Mapping[str, object], tables: Mapping[str, Sequence[Mapping]]
+) -> Document:
     page = frappe.get_doc({"doctype": "Booking Page", **_known(settings), "hosts": [{"user": user}]})
     _set_tables(page, tables)
     return page.insert()

@@ -166,7 +166,6 @@ class BookingPage(Document):
                 if next_start < end:
                     frappe.throw(_("The hours on {0} overlap.").format(_(weekday)), BookingHoursRefused)
 
-
     def _validate_questions(self) -> None:
         if len(self.questions) > MAX_QUESTIONS:
             frappe.throw(_("A booking page asks at most {0} questions of its own.").format(MAX_QUESTIONS))
@@ -185,7 +184,11 @@ class BookingPage(Document):
             return
         if not self.meet_room:
             frappe.throw(_("Pick the Meet room bookings use."))
-        room = frappe.get_doc("Meet Room", self.meet_room) if frappe.db.exists("Meet Room", self.meet_room) else None
+        room = (
+            frappe.get_doc("Meet Room", self.meet_room)
+            if frappe.db.exists("Meet Room", self.meet_room)
+            else None
+        )
         if room is None or not any(room.is_host_or_cohost(user) for user in host_users(self)):
             frappe.throw(_("Pick a Meet room you own or co-host."))
 

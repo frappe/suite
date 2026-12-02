@@ -55,7 +55,10 @@ def load_named(name: str) -> LoadedPage | None:
     if not name or not frappe.db.exists("Booking Page", name):
         return None
     page = frappe.get_doc("Booking Page", name)
-    return loaded(page, [_signed_in_person(host.user) or {"full_name": host.user, "user_image": None} for host in page.hosts])
+    return loaded(
+        page,
+        [_signed_in_person(host.user) or {"full_name": host.user, "user_image": None} for host in page.hosts],
+    )
 
 
 def loaded(page, people: list[dict]) -> LoadedPage:
@@ -69,7 +72,8 @@ def loaded(page, people: list[dict]) -> LoadedPage:
         schedule=schedule_of(page),
         phone=page.phone or "Optional",
         questions=tuple(
-            Question(row.name, row.label, row.kind or "Short text", bool(row.required)) for row in page.questions
+            Question(row.name, row.label, row.kind or "Short text", bool(row.required))
+            for row in page.questions
         ),
         meet=page.meet or "New room",
         meet_room=page.meet_room or None,

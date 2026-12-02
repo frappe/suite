@@ -61,7 +61,9 @@ def send(booking: str, kind: Kind, previous_start: str | None = None) -> None:
             try:
                 mail(doc, sender, kind, previous_start)
             except Exception:
-                log_error("Calendar", title=_("Failed to send booking {0} email for {1}").format(kind, booking))
+                log_error(
+                    "Calendar", title=_("Failed to send booking {0} email for {1}").format(kind, booking)
+                )
 
 
 def send_code(page: str, email: str, code: str) -> None:

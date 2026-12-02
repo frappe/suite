@@ -36,7 +36,9 @@ def issue(page: str, email: str) -> str:
         frappe.throw(_("Too many codes for this email. Try again later."), frappe.RateLimitExceededError)
 
     code = f"{secrets.randbelow(10**6):06d}"
-    frappe.cache.set_value(_key("code", page, email), {"hash": _hash(code), "tries": 0}, expires_in_sec=LIFETIME)
+    frappe.cache.set_value(
+        _key("code", page, email), {"hash": _hash(code), "tries": 0}, expires_in_sec=LIFETIME
+    )
     return code
 
 
