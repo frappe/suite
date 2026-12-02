@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+# One run at a time, so a release always finds the tag of the one before it.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   release:
     name: Tag the new version
