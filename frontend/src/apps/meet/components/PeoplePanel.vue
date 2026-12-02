@@ -14,7 +14,7 @@
       >
         <div class="flex items-center justify-between gap-3 px-4 py-5 shrink-0">
           <div class="min-w-0 truncate text-sm-medium text-ink-gray-8 tracking-[0.21px]">
-            {{ __('People') }}
+            {{ __('People ({0})', [participantsList.length + 1]) }}
           </div>
           <Button variant="ghost" icon="lucide-x" @click="$emit('close')" />
         </div>

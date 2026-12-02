@@ -113,14 +113,18 @@ test.describe("Multi participant", () => {
 		const guestOneName = `Guest One ${test.info().parallelIndex}`;
 		const guestTwoName = `Guest Two ${test.info().parallelIndex}`;
 
-		await Promise.all([
-			(async () => {
-				await hostPage.goto(appUrl(`/meet/${meetingId}`));
-				await joinFromPreview(hostPage);
-			})(),
-			guestOne.joinAsGuest(meetingId, guestOneName),
-			guestTwo.joinAsGuest(meetingId, guestTwoName),
-		]);
+		await hostPage.goto(appUrl(`/meet/${meetingId}`));
+		await joinFromPreview(hostPage);
+		await hostPage.getByRole("button", { name: "Show participants" }).click();
+
+		const peoplePanel = hostPage.getByTestId("people-panel");
+		await expect(peoplePanel.getByText("People (1)", { exact: true })).toBeVisible();
+
+		await guestOne.joinAsGuest(meetingId, guestOneName);
+		await expect(peoplePanel.getByText("People (2)", { exact: true })).toBeVisible();
+
+		await guestTwo.joinAsGuest(meetingId, guestTwoName);
+		await expect(peoplePanel.getByText("People (3)", { exact: true })).toBeVisible();
 
 		await expect(hostPage.locator("[data-participant-id]")).toHaveCount(3);
 		await Promise.all([
@@ -129,12 +133,12 @@ test.describe("Multi participant", () => {
 			expectRemoteVideoReceiving(guestOne.page, meetHostName),
 			expectRemoteVideoReceiving(guestTwo.page, meetHostName),
 		]);
-		await hostPage.getByRole("button", { name: "Show participants" }).click();
-
-		const peoplePanel = hostPage.getByTestId("people-panel");
-		await expect(peoplePanel).toContainText("People");
 		await expect(peoplePanel).toContainText(meetHostName);
 		await expect(peoplePanel).toContainText("Guest One");
 		await expect(peoplePanel).toContainText("Guest Two");
+
+		await guestTwo.page.getByRole("button", { name: "End call" }).click();
+		await guestTwo.page.getByRole("button", { name: "Leave meeting" }).click();
+		await expect(peoplePanel.getByText("People (2)", { exact: true })).toBeVisible();
 	});
 });
