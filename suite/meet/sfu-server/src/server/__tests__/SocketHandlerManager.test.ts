@@ -634,7 +634,7 @@ describe('SocketHandlerManager characterization', () => {
 			undefined,
 			undefined,
 			fromPartial({
-				setEmitToSubscribers: vi.fn(),
+				setEmitToSockets: vi.fn(),
 			}),
 		);
 		const socket = connectFullSocket(harness, { id: 'sock-A' });

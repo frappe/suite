@@ -28,6 +28,7 @@ import { SttDiagnostics } from './SttDiagnostics';
 
 interface AudioIngesterOptions {
 	onPcm?: (pcm: Buffer) => void;
+	onReady?: () => void;
 	speechDetector?: SpeechDetector;
 	roomId: string;
 	participantId: string;
@@ -77,6 +78,8 @@ const SHORT_UTTERANCE_SILENCE_CHECKS = Math.max(
 
 export class AudioIngester {
 	private readonly onPcm?: (pcm: Buffer) => void;
+	private readonly onReady?: () => void;
+	private ready = false;
 	private roomId: string;
 	private participantId: string;
 	private producer: Producer;
@@ -124,6 +127,7 @@ export class AudioIngester {
 
 	constructor(options: AudioIngesterOptions) {
 		this.onPcm = options.onPcm;
+		this.onReady = options.onReady;
 		this.speechDetector = options.speechDetector;
 		const configuredPreRoll = process.env.STT_PRE_ROLL_MS;
 		if (configuredPreRoll !== undefined) {
@@ -164,6 +168,7 @@ export class AudioIngester {
 		const generation = ++this.vadGeneration;
 		this.running = true;
 		this.failureNotified = false;
+		this.ready = false;
 		this.lastDecodedAudioAt = null;
 		this.diagnostics = SttDiagnostics.create({
 			roomId: this.roomId,
@@ -545,6 +550,15 @@ export class AudioIngester {
 			if (generation !== this.vadGeneration || stream !== this.sttStream)
 				return;
 			const isSpeech = decision.speech;
+			if (
+				stream &&
+				!this.ready &&
+				!this.failureNotified &&
+				!this.producer.paused
+			) {
+				this.ready = true;
+				this.onReady?.();
+			}
 			this.diagnostics?.event('vad.decision', {
 				speech: isSpeech,
 				probability: decision.probability,
