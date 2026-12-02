@@ -15,6 +15,18 @@ function escape(text: string): string {
   return text.replace(/[&<>"]/g, (c) => ESCAPES.get(c)!)
 }
 
+const MAX_COLSPAN = 1000
+
+function emptyCells(count: number): string {
+  let html = ''
+  for (let left = count; left > 0; left -= MAX_COLSPAN) {
+    const span = Math.min(left, MAX_COLSPAN)
+    html += span > 1 ? `<td colspan="${span}"></td>` : '<td></td>'
+  }
+
+  return html
+}
+
 function rowCells(cells: Map<number, string>, cols: number[]): string {
   let html = ''
   let gap = 0
@@ -25,10 +37,8 @@ function rowCells(cells: Map<number, string>, cols: number[]): string {
       continue
     }
 
-    if (gap > 1) html += `<td colspan="${gap}"></td>`
-    if (gap === 1) html += '<td></td>'
+    html += `${emptyCells(gap)}<td>${escape(input)}</td>`
     gap = 0
-    html += `<td>${escape(input)}</td>`
   }
 
   return html

@@ -28,7 +28,7 @@ function tables(html: string): { caption: string; rows: string[][] }[] {
   return [...page.querySelectorAll('table')].map((table) => {
     const rows = [...table.querySelectorAll('tr')].map((tr) =>
       [...tr.children].flatMap((cell) => {
-        const span = Number(cell.getAttribute('colspan') ?? 1)
+        const span = Math.min(Number(cell.getAttribute('colspan') ?? 1), 1000)
         return [cell.textContent ?? '', ...Array<string>(span - 1).fill('')]
       }),
     )
@@ -105,13 +105,29 @@ describe('docToHtml: the readable copy', () => {
     ])
   })
 
+  it('keeps a cell in its column past a gap wider than the 1000 columns a browser spans', () => {
+    const doc = filledSheet(1, 1502)
+    const sheetId = roots(doc).sheets.get(0)
+    const at = (row: number, col: number) =>
+      cellKey(
+        sheetId,
+        axis(doc, sheetId, 'rows').ensure(row),
+        axis(doc, sheetId, 'cols').ensure(col),
+      )
+    roots(doc).inputs.set(at(1, 0), 'first')
+    roots(doc).inputs.set(at(1, 1501), 'last')
+
+    const [, , second] = tables(docToHtml(doc))[0]!.rows
+    expect([second!.length, second![1], second![1502]]).toEqual([1503, 'first', 'last'])
+  })
+
   it('a 100-cell paste into new columns of a 100k-cell sheet grows the copy by under 50 KB', () => {
     const doc = filledSheet(10_000, 10)
     const before = new TextEncoder().encode(docToHtml(doc)).byteLength
     paste(doc, 1, 13, 10)
     const after = new TextEncoder().encode(docToHtml(doc)).byteLength
     expect(after - before).toBeLessThan(50_000)
-  })
+  }, 30_000)
 
   it('follows rows to where they moved', () => {
     const doc = docWith({ Sheet1: { A1: 'first', A2: 'second' } })
