@@ -111,17 +111,17 @@ export function useCollabRoom({
     sheet.value = s
     const { room, glue, doc } = s
     status.value = room.status
-    let isUndoneShown = false
+    let isNoticeShown = false
     offs.push(
       room.onChange(() => {
         status.value = room.status
         const st = room.status
-        const undone = undoneChangeNotice(st)
-        if (undone && !isUndoneShown) {
-          isUndoneShown = true
-          toast.warning(undone)
+        const notice = undoneChangeNotice(st)
+        if (notice && !isNoticeShown) {
+          isNoticeShown = true
+          toast.warning(notice)
         }
-        if (st.isReopenNeeded && (undone || !st.unsentCount || st.isKeptOnDevice)) onReopen()
+        if (st.isReopenNeeded && (notice || !st.unsentCount || st.isKeptOnDevice)) onReopen()
       }),
     )
     offs.push(

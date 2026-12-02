@@ -381,7 +381,7 @@ def push_locked(app: str, doc_id: str, doc: frappe._dict, incoming: Incoming, us
         rev, chain = commit_row(app, doc_id, doc, unsent, session)
     except Refusal as refusal:
         frappe.db.rollback()
-        drop_refused_stage(app, doc_id, incoming.header, refusal)
+        drop_stage_if_full(app, doc_id, incoming.header, refusal)
         raise
     except BaseException:
         frappe.db.rollback()
@@ -398,7 +398,7 @@ def push_locked(app: str, doc_id: str, doc: frappe._dict, incoming: Incoming, us
     return {"rev": rev, "head": rev, "chain": chain.hex(), "acked": unsent.header.seq_to, "pace_ms": PACE_MS}
 
 
-def drop_refused_stage(app: str, doc_id: str, header: PushHeader, refusal: Refusal) -> None:
+def drop_stage_if_full(app: str, doc_id: str, header: PushHeader, refusal: Refusal) -> None:
     """Delete the pieces of a staged push refused as `doc_full`: its tab never sends them again."""
     if header.stage_id is None or refusal.body["collab"] != "doc_full":
         return

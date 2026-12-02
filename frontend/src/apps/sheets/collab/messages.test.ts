@@ -103,7 +103,7 @@ describe('banner', () => {
     )
   })
 
-  it('shows no reload banner for a change too large for a full sheet, as the tab undoes it itself', () => {
+  it('says a change too large for a full sheet was not made, with no reload banner', () => {
     const undone = status({ stopReason: 'document_full', saveState: 'failed', unsentCount: 1 })
     expect(bannerFor(undone)).toBeNull()
     expect(undoneChangeNotice(undone)).toBe(
