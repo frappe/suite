@@ -98,8 +98,7 @@ const canGoBack = computed(
 const canGoForward = computed(
   () =>
     !!props.bookableUntil &&
-    Date.parse(monthStart(addMonths(month.value, 1), zone.value)) <
-      Date.parse(props.bookableUntil),
+    Date.parse(monthStart(addMonths(month.value, 1), zone.value)) < Date.parse(props.bookableUntil),
 )
 
 function turn(months: -1 | 1) {
@@ -124,21 +123,23 @@ let opened = false
 watch(
   freeDays,
   (free) => {
-  if (loading.value) return
-  const first = !opened
-  opened = true
-  if (!free.size) {
-    if (first && canGoForward.value) turn(1)
-    return
-  }
-  if (selectedDay.value && free.has(selectedDay.value)) return
-  if (slot.value && free.has(dayKey(slot.value, zone.value))) {
-    selectedDay.value = dayKey(slot.value, zone.value)
-    return
-  }
-  slot.value = undefined
-  selectedDay.value = [...free].sort()[0]
-}, { immediate: true })
+    if (loading.value) return
+    const first = !opened
+    opened = true
+    if (!free.size) {
+      if (first && canGoForward.value) turn(1)
+      return
+    }
+    if (selectedDay.value && free.has(selectedDay.value)) return
+    if (slot.value && free.has(dayKey(slot.value, zone.value))) {
+      selectedDay.value = dayKey(slot.value, zone.value)
+      return
+    }
+    slot.value = undefined
+    selectedDay.value = [...free].sort()[0]
+  },
+  { immediate: true },
+)
 
 const zones = computed(() => zoneOptions(zone.value))
 

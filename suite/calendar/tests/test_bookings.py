@@ -17,6 +17,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from suite import mail
 from suite.calendar import booking, external_store
 from suite.calendar.booking import links, mails
 from suite.calendar.booking.busy import HostEvents
@@ -400,14 +401,11 @@ class TestBookings(IntegrationTestCase):
         record = self.booking()
 
         sent = []
-        with patch(
-            "suite.mail.doctype.mail_queue.mail_queue.MailQueue._create",
-            side_effect=lambda **kw: sent.append(kw),
-        ):
+        with patch.object(mail, "queue_raw_message", side_effect=lambda **kw: sent.append(kw)):
             mails.send(record.name, "booked")
 
-        to_booker = next(mail for mail in sent if mail["recipients"][0]["email"] == BOOKER)
-        to_host = next(mail for mail in sent if mail["recipients"][0]["email"] == HOST_EMAIL)
+        to_booker = next(mail for mail in sent if mail["to"] == BOOKER)
+        to_host = next(mail for mail in sent if mail["to"] == HOST_EMAIL)
         self.assertEqual(to_booker["from_email"], HOST_EMAIL)
 
         booker_text = _text_of(to_booker["raw_message"])

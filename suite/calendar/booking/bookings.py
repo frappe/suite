@@ -356,9 +356,8 @@ def _make_event(page: LoadedPage, host: Host, booker: Booker, start: datetime) -
     """The event on the host's calendar, with its Meet room: the event's id and the room made for
     it, if one was (§A booking, §Where)."""
 
+    from suite import meet
     from suite.calendar.booking.busy import acting_as
-    from suite.meet.api.meeting import create as create_room
-    from suite.meet.links import meeting_url
 
     title = _("{0} with {1}").format(page.title, booker.name)
     organizer = host_calendar.organizer(host)
@@ -369,8 +368,8 @@ def _make_event(page: LoadedPage, host: Host, booker: Booker, start: datetime) -
     room = None
     if page.meet == "New room":
         with acting_as(host.user):
-            room = create_room(title=title)
-    url = meeting_url(room or page.meet_room) if (room or page.meet_room) else None
+            room = meet.create_room(title=title)
+    url = meet.room_url(room or page.meet_room) if (room or page.meet_room) else None
 
     event_id = host_calendar.make_event(
         host,

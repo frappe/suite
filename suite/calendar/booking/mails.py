@@ -280,16 +280,13 @@ def _message(sender: _Sender, to: str, subject: str, html: str) -> str:
 
 
 def _queue(sender: _Sender, to: str, message: str) -> None:
-    from suite.mail.doctype.mail_queue.mail_queue import MailQueue
+    from suite import mail
 
-    MailQueue._create(
+    mail.queue_raw_message(
         user=sender.user,
         account=sender.account,
         from_name=sender.name,
         from_email=sender.address,
-        recipients=[{"display_name": None, "email": to, "type": "To"}],
+        to=to,
         raw_message=message,
-        via_api=True,
-        delivery_mode="Enqueue",
-        destroy_after_submit=True,
     )

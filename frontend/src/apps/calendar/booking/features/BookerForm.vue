@@ -167,9 +167,7 @@ async function submit() {
       name: name.value.trim(),
       email: email.value.trim(),
       phone: props.page.phone === 'Off' ? null : phone.value.trim() || null,
-      answers: Object.fromEntries(
-        Object.entries(answers).filter(([, answer]) => answer?.trim()),
-      ),
+      answers: Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer?.trim())),
       code: step.value === 'code' ? code.value.trim() : null,
       website: website.value || null,
     })

@@ -14,10 +14,10 @@ from suite.calendar.booking.slots import Host
 def organizer(host: Host) -> str | None:
     """The address the host's bookings and their emails come from."""
 
-    from suite.mail.jmap import get_default_participant_identity
+    from suite import mail
 
     with acting_as(host.user):
-        return get_default_participant_identity(_account(host))
+        return mail.default_identity(_account(host))
 
 
 def make_event(host: Host, **fields) -> str:
@@ -36,13 +36,13 @@ def make_event(host: Host, **fields) -> str:
 def read_event(host: Host, event_id: str) -> dict | None:
     """The event as JSCalendar, or None once it is gone or the host can no longer sign in."""
 
+    from suite import mail
     from suite.calendar import jmap_events
-    from suite.mail.jmap import get_account_client
 
     if not event_id or not frappe.db.get_value("User", host.user, "enabled"):
         return None
     with acting_as(host.user):
-        events = jmap_events.get_events(get_account_client(_account(host)), [event_id])
+        events = jmap_events.get_events(mail.account_client(_account(host)), [event_id])
     return events[0] if events else None
 
 
@@ -50,12 +50,12 @@ def patch_event(host: Host, event_id: str, changes: dict) -> bool:
     """Change the event's properties in `changes`, raising its sequence so a booker's calendar
     takes the change over what it has. False when the event is gone."""
 
+    from suite import mail
     from suite.calendar import jmap_events
-    from suite.mail.jmap import format_set_error, get_account_client
     from suite.utils.dt import utcnow
 
     with acting_as(host.user):
-        client = get_account_client(_account(host))
+        client = mail.account_client(_account(host))
         events = jmap_events.get_events(client, [event_id])
         if not events:
             return False
@@ -66,7 +66,7 @@ def patch_event(host: Host, event_id: str, changes: dict) -> bool:
                 sendSchedulingMessages=False,
             )
     if handle.result.not_updated:
-        frappe.throw(_(format_set_error(next(iter(handle.result.not_updated.values())))))
+        frappe.throw(_(mail.set_error_message(next(iter(handle.result.not_updated.values())))))
     return True
 
 

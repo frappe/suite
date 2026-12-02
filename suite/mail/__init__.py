@@ -161,3 +161,43 @@ def resolve_business_user(address: str) -> str | None:
     if not is_suite_cloud_configured():
         return None
     return frappe.db.get_value("User Settings", {"username": address.strip().lower()}, "user")
+
+
+def account_client(account: str):
+    """A JMAP client for the session user's view of `account`."""
+    from suite.mail.jmap import get_account_client
+
+    return get_account_client(account)
+
+
+def default_identity(account: str) -> str | None:
+    """The address the session user sends from in `account`, or None without one."""
+    from suite.mail.jmap import get_default_participant_identity
+
+    return get_default_participant_identity(account)
+
+
+def set_error_message(error) -> str:
+    """A readable reason for a JMAP set error."""
+    from suite.mail.jmap import format_set_error
+
+    return format_set_error(error)
+
+
+def queue_raw_message(
+    *, user: str, account: str, from_name: str | None, from_email: str, to: str, raw_message: str
+) -> None:
+    """Queue a ready-made RFC 5322 message from `account` to one address, sent in the background."""
+    from suite.mail.doctype.mail_queue.mail_queue import MailQueue
+
+    MailQueue._create(
+        user=user,
+        account=account,
+        from_name=from_name,
+        from_email=from_email,
+        recipients=[{"display_name": None, "email": to, "type": "To"}],
+        raw_message=raw_message,
+        via_api=True,
+        delivery_mode="Enqueue",
+        destroy_after_submit=True,
+    )

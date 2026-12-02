@@ -123,15 +123,12 @@ describe('suite route table', () => {
     '/mail/login',
     '/book/onboarding-call',
     '/book/onboarding-call/eyJiIjoiYWJjIn0.c2lnbmF0dXJl',
-  ])(
-    'lets a guest reach %s without a login redirect',
-    async (path) => {
-      state.status = 'guest'
-      const settled = await settle(path)
-      expect(settled?.path).toBe(path)
-      expect(settled?.meta.allowGuest).toBe(true)
-    },
-  )
+  ])('lets a guest reach %s without a login redirect', async (path) => {
+    state.status = 'guest'
+    const settled = await settle(path)
+    expect(settled?.path).toBe(path)
+    expect(settled?.meta.allowGuest).toBe(true)
+  })
 
   it.each(['suite-start', 'suite-root', 'suite-launcher'])('sends %s to Home', (name) => {
     expect(redirectOf(router, name)).toBe('/home')

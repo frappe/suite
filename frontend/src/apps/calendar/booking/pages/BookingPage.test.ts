@@ -45,7 +45,9 @@ const server = vi.hoisted(() => {
   const bookings: Record<string, unknown>[] = []
   globalThis.fetch = async (url: RequestInfo | URL, init?: RequestInit) => {
     const address = new URL(String(url), 'http://suite.test')
-    const booking = address.pathname.match(/^\/api\/suite\/calendar\/booking-pages\/([^/]+)\/bookings$/)
+    const booking = address.pathname.match(
+      /^\/api\/suite\/calendar\/booking-pages\/([^/]+)\/bookings$/,
+    )
     const bookingPage = booking && pages.get(decodeURIComponent(booking[1]))
     if (bookingPage) {
       // SAFETY: the page sends its booking form as a JSON object.

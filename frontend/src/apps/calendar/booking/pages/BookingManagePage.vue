@@ -188,7 +188,9 @@ watch(
 )
 
 const slotsQuery = useQuery(api.calendar.bookings.slots, () =>
-  step.value === 'reschedule' ? { token: props.token, ...monthWindow(viewed.value, zone.value) } : false,
+  step.value === 'reschedule'
+    ? { token: props.token, ...monthWindow(viewed.value, zone.value) }
+    : false,
 )
 const slots = computed(() => slotsQuery.data)
 const bookableUntil = computed(() => slots.value?.bookable_until)
