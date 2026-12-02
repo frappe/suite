@@ -9,7 +9,7 @@ import { fakeServer } from '../../collab/test-room'
 import { cmd, makeStores, newClient, openTab } from '../../collab/test-tabs'
 import { useCollabRoom, type SheetConversion } from './useCollabRoom'
 
-const toast = vi.hoisted(() => ({ info: vi.fn() }))
+const toast = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
 vi.mock('frappe-ui', () => ({ toast }))
 vi.mock('@/api', () => ({ api: {}, client: {} }))
 vi.mock('@/platform/session', () => ({
@@ -22,6 +22,7 @@ const session = fromPartial<CollabSession>({ nodeId: 'n1' })
 
 afterEach(() => {
   toast.info.mockClear()
+  toast.warning.mockClear()
 })
 
 async function seeded() {
@@ -234,6 +235,32 @@ describe('useCollabRoom', { timeout: TIMEOUT }, () => {
     server.rooms[0]!.setStatus({ unsentCount: 0 })
     expect(onReopen).toHaveBeenCalled()
   })
+
+  it.each([true, false])(
+    'says a change refused as too large for a full sheet was undone, once, and reopens (kept on device: %s)',
+    async (isKeptOnDevice) => {
+      const server = await seeded()
+      const { collab, onReopen } = editor(server)
+      await collab.open(await newClient())
+      const room = server.rooms[0]!
+      room.setStatus({
+        canWrite: false,
+        saveState: 'failed',
+        stopReason: 'document_full',
+        unsentCount: 1,
+        isKeptOnDevice,
+      })
+      expect(toast.warning).toHaveBeenCalledTimes(1)
+      expect(onReopen).not.toHaveBeenCalled()
+      room.setStatus({ isReopenNeeded: true })
+      room.setStatus({ keptCopyCount: 1 })
+      expect(toast.warning).toHaveBeenCalledTimes(1)
+      expect(toast.warning).toHaveBeenCalledWith(
+        'This change is too large for this sheet. Nothing was changed.',
+      )
+      expect(onReopen).toHaveBeenCalled()
+    },
+  )
 
   it('shows a sheet waiting for its conversion read-only, then reopens once it is converted', async () => {
     let state: SheetConversion['state'] = 'pending'

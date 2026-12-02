@@ -10,8 +10,8 @@ from suite.mail.suite_cloud import (
     SuiteCloudClient,
     SuiteCloudCredentialsError,
     SuiteCloudUnavailableError,
-    verb_for,
 )
+from suite.mail.tenant_client import verb_for
 
 BASE = "https://cloud.frappemail.com/api/v2/method/suite_cloud.api."
 
@@ -33,7 +33,7 @@ class TestSuiteCloudClient(UnitTestCase):
     def setUp(self) -> None:
         self.client = SuiteCloudClient("https://cloud.frappemail.com", "key", "secret")
         self.addCleanup(patch.stopall)
-        patch("suite.mail.suite_cloud.log_mail_error").start()
+        patch("suite.mail.tenant_client.log_mail_error").start()
         self.addCleanup(frappe.cache.delete_value, "suite:provider_suspended")
 
     def _call(self, response: requests.Response, method: str = "mail.domains.get_domain", **params):

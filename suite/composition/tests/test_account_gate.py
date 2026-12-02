@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 import frappe
+import requests
 from cryptography.fernet import Fernet
 from frappe.auth import CookieManager, LoginManager
 from frappe.tests import IntegrationTestCase, UnitTestCase
@@ -13,6 +14,7 @@ from suite import mail
 from suite.composition import access
 from suite.composition.access import AccountSetupRequired, PasswordChangeRequired, require_access
 from suite.mail import health
+from suite.mail.mailroom import MailroomUnavailableError
 from suite.mail.suite_cloud import SuiteCloudClient, SuiteCloudUnavailableError, get_client
 from suite.mail.tests.test_suite_cloud_client import _frappe_error
 from suite.mail.tests.test_suite_cloud_directory import SuiteCloudTestCase
@@ -145,6 +147,7 @@ class TestUnreadableSecret(IntegrationTestCase):
             ignore_permissions=True
         )
         update_password(self.USER, self.PASSWORD)
+        self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
         self.enterContext(
             self.change_settings(
                 "Suite Settings",
@@ -218,7 +221,7 @@ class TestUnreadableSecret(IntegrationTestCase):
         with (
             patch("suite.mail.events.is_jmap_configured", return_value=True),
             patch("suite.mail.directory.get_account_email", return_value=self.USER),
-            self.assertRaises(SuiteCloudUnavailableError),
+            self.assertRaises(MailroomUnavailableError),
         ):
             user.save(ignore_permissions=True)
 

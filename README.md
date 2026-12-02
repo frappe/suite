@@ -38,40 +38,54 @@ Frappe Suite brings seven collaboration products into one Frappe app. Keep files
 | [Mail](https://github.com/frappe/mail) | Manage email in a modern client |
 | [Calendar](https://github.com/frappe/calendar_app) | Plan events and manage schedules |
 
-## Mail Servers and Suite Cloud
+## Mail Servers, Mailroom and Suite Cloud
 
-Suite does not run or administer a mail server itself. The servers are Stalwart clusters managed
-by the separate [Suite Cloud](https://github.com/frappe/suite_cloud) app, and a Suite site is one
-tenant of a cluster:
+Suite does not run or administer a mail server itself. The servers are Stalwart clusters managed by
+[Mailroom](https://github.com/frappe/mailroom). [Suite Cloud](https://github.com/frappe/suite_cloud)
+manages the site as a customer. A Suite site is one tenant of each, and calls each directly:
 
 - **End users** read and send mail straight against the cluster over JMAP, with an app password
   minted for each account. Suite only needs the cluster's URL for that.
-- **Every admin change** (domains, accounts, passwords, groups, mailing lists) goes through Suite
-  Cloud's site API. Suite Cloud checks that the site owns what it is touching and pushes the change
-  to the cluster. The site never holds cluster admin credentials.
+- **Every admin change** (domains, accounts, passwords, groups, mailing lists) goes to Mailroom.
+  Mailroom checks that the site owns what it is touching and pushes the change to the cluster. The
+  site never holds cluster admin credentials.
+- **The site's plan, status and emails** are Suite Cloud's. Only Suite Cloud can suspend the whole
+  site. A suspension in Mailroom stops only the mail administration.
 
-A site therefore carries five connection values, which Frappe Cloud writes into `site_config.json`
-when it registers the site (the settings override them on a self-managed site):
+You give a site three values: `suite_cloud_url`, `suite_cloud_tenant` and `suite_cloud_secret`. Set
+them in Suite Settings. A value left blank there comes from the top-level key of the same name in
+`site_config.json`. `get_suite_cloud_config` in `suite/suite_core/utils.py` reads them.
 
-- Mail Settings, or the `mail` key of the site config: `server_url` (the JMAP URL users connect to)
-  and `verify_ssl`.
-- Suite Settings, or top-level keys of the same name in the site config: `suite_cloud_url`,
-  `suite_cloud_tenant` and `suite_cloud_secret`. They are read through `get_suite_cloud_config` in
-  `suite/suite_core/utils.py`, and **Validate Suite Cloud Credentials** on Suite Settings confirms
-  them.
+Suite Cloud supplies the rest: Mailroom's URL, the site's tenant id and secret at Mailroom, and the
+JMAP URL. The site saves the first three in Suite Settings, with the secret encrypted. It saves the
+JMAP URL as `server_url` in Mail Settings. `verify_ssl` is also in Mail Settings.
+
+- **When you save new credentials**, the site checks them with Suite Cloud and reads the mail
+  settings. Refused credentials are not saved. If Suite Cloud cannot answer, the credentials are
+  saved and the old mail settings are cleared, because they can belong to another tenant.
+- **Validate Suite Cloud Credentials** in Suite Settings checks the saved credentials and reads the
+  mail settings again. Suite Cloud calls it after it sets up a site or changes one of its secrets.
+- **When the site has no mail settings, or Mailroom refuses its secret**, the site asks Suite Cloud
+  and uses the answer at once. A background job then saves it. The job replaces the JMAP URL only
+  when none is set. If the answer does not help, the site asks again after a minute.
+
+Update Suite Cloud to a release that has `tenant.get_mail_settings` before you update Suite. With an
+older one, users can still read and send mail, but the mail admin features do not work.
 
 The two halves stand apart. Mail and Calendar need only the JMAP server: a site with `server_url`
 and no Suite Cloud is fully usable by anyone who has an account. The Admin Dashboard, account
-creation and signup need Suite Cloud: without it the dashboard is hidden from admins, its routes
-lead back to the mailbox, and every endpoint in `suite/mail/api/admin.py` refuses.
+creation and signup need Suite Cloud and Mailroom: without Suite Cloud the dashboard is hidden from
+admins, its routes lead back to the mailbox, and every endpoint in `suite/mail/api/admin.py` refuses.
 
 Suite's own emails, such as invites, password resets and share notices, go through `suite/suite_core/suite_email.py`. On a site connected to Suite Cloud, Suite names the email and its parameters, and Suite Cloud sends it from its own template. A site without Suite Cloud renders it from the templates in `suite/templates/emails/` and sends it through its own Email Account. Any other mail of the site, such as Frappe's own notifications, always goes through an Email Account the site owner sets up.
 
-The client lives in `suite/mail/suite_cloud/`, the facade the rest of Mail uses in
-`suite/mail/directory.py`, and the Admin Dashboard's endpoints in `suite/mail/api/admin.py`.
+The two clients are in `suite/mail/suite_cloud/` and `suite/mail/mailroom/`, and share
+`suite/mail/tenant_client.py`. The rest of Mail uses the mail directory in `suite/mail/directory.py`.
+The Admin Dashboard's endpoints are in `suite/mail/api/admin.py`.
 
-Sites that deployed servers through Suite before this split keep their data: update Suite, run
-`bench --site yoursite migrate`, then `bench --site yoursite install-app suite_cloud`.
+Sites that deployed servers through Suite itself, before Suite Cloud did that, keep those tables.
+Suite Cloud and Mailroom cannot manage that data. Do not install them on such a site, because they
+would reuse some of its tables.
 
 ## Under the Hood
 

@@ -15,6 +15,7 @@ import {
   hasUnsentWork,
   notUpgradedBanner,
   saveStateOf,
+  undoneChangeNotice,
   upgradingBanner,
 } from '../../collab/messages'
 import { readPresence, sendSelection } from '../../collab/presence'
@@ -110,11 +111,17 @@ export function useCollabRoom({
     sheet.value = s
     const { room, glue, doc } = s
     status.value = room.status
+    let isNoticeShown = false
     offs.push(
       room.onChange(() => {
         status.value = room.status
         const st = room.status
-        if (st.isReopenNeeded && (!st.unsentCount || st.isKeptOnDevice)) onReopen()
+        const notice = undoneChangeNotice(st)
+        if (notice && !isNoticeShown) {
+          isNoticeShown = true
+          toast.warning(notice)
+        }
+        if (st.isReopenNeeded && (notice || !st.unsentCount || st.isKeptOnDevice)) onReopen()
       }),
     )
     offs.push(

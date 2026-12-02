@@ -1,8 +1,8 @@
+import { resolve } from "node:path";
 import { request, type APIRequestContext } from "@playwright/test";
 
-import { loginViaApi } from "../../shared/auth";
-
 export const DRIVE = "/api/suite/drive";
+export const adminStatePath = resolve(__dirname, "../.state/admin.json");
 
 export interface DriveNode {
 	name: string;
@@ -19,9 +19,7 @@ export interface DriveRoots {
 }
 
 export async function adminApi(baseURL: string): Promise<APIRequestContext> {
-	const api = await request.newContext({ baseURL });
-	await loginViaApi(api);
-	return api;
+	return request.newContext({ baseURL, storageState: adminStatePath });
 }
 
 async function send(

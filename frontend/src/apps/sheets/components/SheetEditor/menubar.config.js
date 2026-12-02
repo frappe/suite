@@ -2,16 +2,54 @@ import { translate as __ } from '@/platform/translation'
 
 const item = (label, icon, onClick, extra = {}) => ({ label, icon, onClick, ...extra })
 
-function forViewers(groups, readOnly) {
-  if (!readOnly) return groups
+function forAccess(groups, { mayEdit, readOnly }) {
   return groups
-    .map((g) => ({ ...g, options: g.options.filter((o) => !o.write) }))
+    .map((g) => ({
+      ...g,
+      options: g.options
+        .filter((o) => mayEdit || !o.write)
+        .map((o) => (o.write && readOnly ? { ...o, disabled: true } : o)),
+    }))
     .filter((g) => g.options.length > 0)
 }
 
 const submenu = (label, icon, groups, extra = {}) => ({ label, icon, submenu: groups, ...extra })
 
 export function buildMenuBar(a) {
+  const file = [
+    { group: 'Copy', hideLabel: true, options: a.file.copy },
+    {
+      group: 'Transfer',
+      hideLabel: true,
+      options: [
+        submenu(
+          __('Import'),
+          'lucide-upload',
+          [
+            item(__('CSV'), 'lucide-upload', a.importCSV),
+            item(__('XLSX'), 'lucide-upload', a.importXLSX),
+          ],
+          { write: true },
+        ),
+        submenu(__('Download'), 'lucide-download', [
+          item(__('CSV'), 'lucide-download', a.downloadCSV),
+          item(__('XLSX'), 'lucide-download', a.downloadXLSX),
+        ]),
+        submenu(__('Print'), 'lucide-printer', [
+          item(__('This sheet'), 'lucide-printer', () => a.print('sheet')),
+          item(__('All sheets'), 'lucide-printer', () => a.print('all')),
+        ]),
+      ],
+    },
+    { group: 'Document', hideLabel: true, options: a.file.document },
+    {
+      group: 'Settings',
+      hideLabel: true,
+      options: a.openAiSettings ? [item(__('AI settings'), 'lucide-cpu', a.openAiSettings)] : [],
+    },
+    { group: 'Remove', hideLabel: true, options: a.file.remove },
+  ]
+
   const edit = [
     {
       group: 'History',
@@ -235,10 +273,11 @@ export function buildMenuBar(a) {
   ]
 
   return [
-    { key: 'edit', label: __('Edit'), options: forViewers(edit, a.readOnly) },
-    { key: 'view', label: __('View'), options: forViewers(view, a.readOnly) },
-    { key: 'insert', label: __('Insert'), options: forViewers(insert, a.readOnly) },
-    { key: 'format', label: __('Format'), options: forViewers(format, a.readOnly) },
-    { key: 'data', label: __('Data'), options: forViewers(data, a.readOnly) },
+    { key: 'file', label: __('File'), options: forAccess(file, a) },
+    { key: 'edit', label: __('Edit'), options: forAccess(edit, a) },
+    { key: 'view', label: __('View'), options: forAccess(view, a) },
+    { key: 'insert', label: __('Insert'), options: forAccess(insert, a) },
+    { key: 'format', label: __('Format'), options: forAccess(format, a) },
+    { key: 'data', label: __('Data'), options: forAccess(data, a) },
   ].filter((m) => m.options.length > 0)
 }

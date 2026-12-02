@@ -81,8 +81,8 @@ test("renames, comments and opens versions without a legacy Drive call", async (
 	await page.locator("canvas").first().click({ position: { x: 80, y: 40 } });
 	await page.keyboard.type("777");
 	await page.keyboard.press("Enter");
-	await page.getByRole("button", { name: "More actions" }).click();
-	await page.getByRole("menuitem", { name: "Versions" }).click();
+	await page.getByRole("navigation", { name: "Spreadsheet menus" }).getByRole("menuitem", { name: "File", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Version history" }).click();
 	const versions = page.getByRole("complementary", { name: "Versions" });
 	await expect(versions.getByRole("heading", { name: "Versions" })).toBeVisible();
 	await expect(comments).toHaveCount(0);

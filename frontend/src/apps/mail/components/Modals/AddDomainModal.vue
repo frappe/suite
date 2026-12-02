@@ -26,7 +26,7 @@
         <FormControl
           v-model="domainName"
           :label="__('Domain name')"
-          placeholder="example.com"
+          :placeholder="__('example.com')"
           autocomplete="off"
           @blur="checkDomainSubmit().catch(() => {})"
         />

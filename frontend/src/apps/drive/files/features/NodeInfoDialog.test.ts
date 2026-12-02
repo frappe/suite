@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h } from 'vue'
 
 import { DOCUMENT_TYPES_KEY, type DocumentTypeDefinition } from '@/platform/contracts'
+import { translationPlugin } from '@/platform/translation'
 import type { Operation } from '@/platform/transport'
 
 import NodeInfoDialog from './NodeInfoDialog.vue'
@@ -114,6 +115,7 @@ function mount(node: string) {
   const root = document.createElement('div')
   const app = createApp({ render: () => h(NodeInfoDialog, { node, open: true }) })
   app.provide(DOCUMENT_TYPES_KEY, [spreadsheets])
+  app.use(translationPlugin)
   app.mount(root)
   unmount = () => app.unmount()
   return root

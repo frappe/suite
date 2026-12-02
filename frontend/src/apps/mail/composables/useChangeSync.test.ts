@@ -8,6 +8,7 @@ const server = vi.hoisted<{
   syncs: number
   failing: boolean
   hanging: boolean
+  queued?: boolean
   found: { new_mail_in: string[]; changed: boolean; failed: boolean }
   meanwhile?: () => void
 }>(() => ({
@@ -20,8 +21,13 @@ const server = vi.hoisted<{
 vi.mock('@/api', () => ({
   api: { mail: { changes: { sync: 'mail.sync_changes' } } },
   client: {
-    mutation: async (_ref: unknown, _input: unknown, options?: { signal?: AbortSignal }) => {
+    mutation: async (
+      _ref: unknown,
+      _input: unknown,
+      options?: { signal?: AbortSignal; queued?: boolean },
+    ) => {
       server.syncs += 1
+      server.queued = options?.queued
       if (server.hanging)
         return new Promise((_, reject) =>
           options?.signal?.addEventListener('abort', () => reject(new Error('Aborted'))),
@@ -266,11 +272,12 @@ describe('useChangeSync keeps the lists up with the mail server', () => {
     expect(server.syncs - answered).toBe(3)
   })
 
-  it('gives up an ask that never answers, and asks again', async () => {
+  it('gives up an ask that never answers, and asks again, holding up no action meanwhile', async () => {
     server.hanging = true
     start()
     await vi.advanceTimersByTimeAsync(0)
     expect(server.syncs).toBe(1)
+    expect(server.queued).toBe(false)
 
     await vi.advanceTimersByTimeAsync(2 * 60_000)
 

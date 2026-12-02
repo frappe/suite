@@ -4,6 +4,7 @@ import { createApp, h, ref } from 'vue'
 import type { DriveNode } from '@/apps/drive/client/types'
 import { DOCUMENT_TYPES_KEY, type DocumentTypeDefinition } from '@/platform/contracts'
 import { createApiClient, installApiErrorHandler } from '@/platform/server-state'
+import { translationPlugin } from '@/platform/translation'
 import { createTransport } from '@/platform/transport'
 
 import TemplatePicker from './TemplatePicker.vue'
@@ -102,6 +103,7 @@ function mountPicker(types = [writer]) {
   app.provide(DOCUMENT_TYPES_KEY, types)
   app.config.errorHandler = diagnostics
   installApiErrorHandler(app)
+  app.use(translationPlugin)
   app.mount(root)
   unmount = () => {
     app.unmount()

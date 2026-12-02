@@ -4,6 +4,7 @@ import sys
 from unittest.mock import patch
 
 import frappe
+import requests
 from frappe.tests import IntegrationTestCase
 
 from suite.mail.suite_cloud import SuiteCloudUnavailableError
@@ -27,6 +28,7 @@ class TestSuiteEmailProvider(IntegrationTestCase):
             if connected
             else {"suite_cloud_url": "", "suite_cloud_tenant": "", "suite_cloud_secret": ""}
         )
+        self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
         self.enterContext(self.change_settings("Suite Settings", **settings))
         frappe.local.request_cache.clear()
 

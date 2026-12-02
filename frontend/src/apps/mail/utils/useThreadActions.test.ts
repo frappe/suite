@@ -66,6 +66,7 @@ beforeEach(() => {
     { transport: createTransport({ fetch: fetcher, maxRetries: 0 }), feedback },
   )
   mocks.useMutation.mockImplementation(engine.useMutation)
+  mocks.mutation.mockImplementation(engine.client.mutation)
 })
 afterEach(() => {
   scope.stop()
@@ -152,14 +153,14 @@ it('undoing an unsnooze waits again for the time each conversation had, not just
   fetcher.mockResolvedValueOnce(
     new Response(JSON.stringify({ message: { updated: ['m1'], left_inbox: false, waited } })),
   )
-  mocks.mutation.mockResolvedValue({ updated: ['m1'], left_inbox: true })
 
   await actions.unsnoozeThreads(['t1'])
+  mocks.mutation.mockResolvedValue({ updated: ['m1'], left_inbox: true })
   const undo = mocks.setUndoAction.mock.calls.findLast(([action]) => action)![0]
   undo()
-  await vi.waitFor(() => expect(mocks.mutation).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(mocks.mutation).toHaveBeenCalledTimes(2))
 
-  expect(mocks.mutation.mock.calls[0][1]).toEqual({
+  expect(mocks.mutation.mock.calls[1][1]).toEqual({
     account: 'account-a',
     ids: ['m1'],
     until: '2026-11-20T03:30:00Z',
@@ -251,29 +252,40 @@ it('waits for the answer to say an archive from a list the row stays on', async 
   )
 })
 
-it('puts an archived row back on Undo at once, and takes the archive back only once it lands', async () => {
+it('puts an archived row back on Undo at once, takes the archive back once it lands, and sends the next action after, even once the mailbox closes', async () => {
   let land: ((response: Response) => void) | undefined
   fetcher.mockReturnValueOnce(
     new Promise((resolve) => {
       land = resolve
     }),
   )
-  fetcher.mockResolvedValue(new Response(JSON.stringify({ message: null })))
+  fetcher.mockImplementation(async (url) =>
+    String(url).includes('set_mails_mailboxes')
+      ? new Response(JSON.stringify({ message: null }))
+      : answer({ updated: ['m1'], left_inbox: true }),
+  )
   const restoreThreadsToList = vi.fn()
-  archiveFrom('inbox', restoreThreadsToList).handleArchiveThreads(['t1'])
-  await vi.waitFor(() => expect(land).toBeDefined())
+  const actions = archiveFrom('inbox', restoreThreadsToList)
+  actions.handleArchiveThreads(['t1'])
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce())
 
   mocks.setUndoAction.mock.calls.findLast(([action]) => action)![0]()
   expect(restoreThreadsToList).toHaveBeenCalledOnce()
   expect(restoreThreadsToList.mock.calls[0][0]).toMatchObject([{ thread_id: 't1' }])
   expect(restoreThreadsToList.mock.calls[0][1]).toBeInstanceOf(Promise)
+  actions.handleArchiveThreads(['t1'])
+  scope.stop()
   await new Promise((resolve) => setTimeout(resolve))
   expect(fetcher).toHaveBeenCalledOnce()
 
   land?.(answer({ updated: ['m1'], left_inbox: true }))
-  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3))
   expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toMatchObject({
     mails: [{ id: 'm1', mailbox_ids: ['inbox'], junk: 0 }],
+  })
+  expect(JSON.parse(String(fetcher.mock.calls[2][1]?.body))).toMatchObject({
+    ids: ['m1'],
+    action: 'archive',
   })
   expect(restoreThreadsToList).toHaveBeenCalledOnce()
 })

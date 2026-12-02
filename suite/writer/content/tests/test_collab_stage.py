@@ -50,6 +50,40 @@ class TestWriterCollabStage(CollabCase):
         self.assertEqual(self.staged(node), 0)
         self.assert_one_order(node, 1)
 
+    def test_a_staged_change_refused_as_full_leaves_no_pieces_or_room_used(self):
+        self.set_mode("on")
+        node = self.new_document()
+        sid, client_id = self.start_session(node)
+        change = big_change(client_id, 600_000)
+        stage_id = self.stage(node, sid, change)
+
+        with patch.object(capacity, "STATE_MAX", 2**19):
+            refused = self.push_staged(node, sid, client_id, change, stage_id)
+
+        self.assertEqual(refused, (423, {"collab": "doc_full", "retry_ms": capacity.FULL_RETRY_MS}))
+        self.assertEqual(self.staged(node), 0)
+        _, rows = self.open_document(node)
+        self.assertEqual(rows, [])
+
+    def test_a_staged_change_waiting_for_a_compaction_keeps_its_pieces_and_commits_after(self):
+        self.set_mode("on")
+        node = self.new_document()
+        typing_sid, typing_client = self.start_session(node)
+        status, _ = self.push(node, typing_sid, typing_client, 1, self.typed_update(typing_client, 1, "abc"))
+        self.assertEqual(status, 200)
+        sid, client_id = self.start_session(node)
+        change = big_change(client_id, 600_000)
+        stage_id = self.stage(node, sid, change)
+        pieces = len(pieces_of(change))
+
+        with patch.object(capacity, "STATE_MAX", 2**19):
+            waiting = self.push_staged(node, sid, client_id, change, stage_id)
+
+        self.assertEqual(waiting[1]["collab"], "compacting")
+        self.assertEqual(self.staged(node), pieces)
+        status, _ = self.push_staged(node, sid, client_id, change, stage_id)
+        self.assertEqual((status, self.staged(node)), (200, 0))
+
     def test_a_push_naming_a_stage_that_lacks_a_piece_stores_nothing_until_the_piece_arrives(self):
         self.set_mode("on")
         node = self.new_document()

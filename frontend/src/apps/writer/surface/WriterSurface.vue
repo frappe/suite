@@ -771,7 +771,7 @@ onBeforeUnmount(() => {
         v-if="shownBanner.canReload"
         size="sm"
         variant="ghost"
-        label="Reload"
+        :label="__('Reload')"
         @click="reloadPage"
       />
     </DocumentStrip>
@@ -780,7 +780,7 @@ onBeforeUnmount(() => {
       <div v-if="hasLostReadAccess" class="m-auto text-center">
         <span class="lucide-lock-keyhole mx-auto block size-6 text-ink-gray-5" aria-hidden="true" />
         <p class="mt-2 text-p-sm text-ink-gray-6">
-          You no longer have permission to read this document.
+          {{ __('You no longer have permission to read this document.') }}
         </p>
       </div>
       <template v-else-if="hasFailedToOpen && isOpening(session.nodeId)">
@@ -792,7 +792,7 @@ onBeforeUnmount(() => {
       </template>
       <div v-else-if="hasFailedToOpen" class="m-auto text-center">
         <p class="text-p-sm text-ink-gray-6">{{ failureMessage }}</p>
-        <Button class="mt-3" label="Try again" @click="tryOpeningAgain" />
+        <Button class="mt-3" :label="__('Try again')" @click="tryOpeningAgain" />
       </div>
       <OpeningEditor v-else-if="isLoading && isOpening(session.nodeId)" :node="session.nodeId" />
       <DocumentSkeleton v-else-if="isLoading" :has-toolbar="writes.writable.value" />
@@ -822,7 +822,9 @@ onBeforeUnmount(() => {
             </template>
             <template v-else-if="preview.copy" #toolbar>
               <DocumentStrip>
-                <p class="truncate">Viewing recovery copy from {{ savedAtLabel(preview.copy) }}</p>
+                <p class="truncate">
+                  {{ __('Viewing recovery copy from {0}', [savedAtLabel(preview.copy)]) }}
+                </p>
                 <RecoveryCopyActions
                   :copy="preview.copy"
                   can-go-back

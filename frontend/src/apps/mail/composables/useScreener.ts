@@ -3,7 +3,7 @@ import { computed, effectScope, reactive, ref, watch } from 'vue'
 
 import { api, client, type InputOf } from '@/api'
 import { userStore } from '@/apps/mail/stores/user'
-import { afterUndoing, raiseToast } from '@/apps/mail/utils'
+import { afterUndos, raiseToast } from '@/apps/mail/utils'
 import { useUndo } from '@/apps/mail/utils/composables'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
@@ -227,9 +227,7 @@ const createShared = () => {
         Promise.all([
           reverseVerdict(account, emails, junked),
           rest.length &&
-            afterUndoing(() =>
-              client.mutation(api.mail.messages.setFolders, { account, mails: rest }),
-            ),
+            client.mutation(api.mail.messages.setFolders, { account, mails: rest }, afterUndos),
         ]).then(settled)
       try {
         const blocked = await client.mutation(api.mail.screening.block, {

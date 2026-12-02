@@ -75,7 +75,7 @@ class RegionalPreferences(RegionalChanges, AccountOptions):
 @frappe.whitelist(methods=["GET"])
 def regional_preferences() -> RegionalPreferences:
     from suite.mail.directory import get_account_metadata
-    from suite.mail.suite_cloud import get_client
+    from suite.mail.mailroom import get_client
     from suite.mail.utils.user import get_account_email
 
     email = get_account_email(frappe.session.user)
@@ -94,7 +94,7 @@ def regional_preferences() -> RegionalPreferences:
 @frappe.whitelist(methods=["PATCH"])
 def update_regional_preferences(locale: str, time_zone: str) -> None:
     from suite.mail.directory import get_account_metadata
-    from suite.mail.suite_cloud import get_client
+    from suite.mail.mailroom import get_client
     from suite.mail.utils.user import get_account_email
 
     email = get_account_email(frappe.session.user)

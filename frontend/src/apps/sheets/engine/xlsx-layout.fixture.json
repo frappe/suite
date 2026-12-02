@@ -1,0 +1,14 @@
+{
+  "worksheet": "<sheetViews><sheetView workbookViewId=\"0\"><pane xSplit=\"1\" ySplit=\"2\" topLeftCell=\"B3\" activePane=\"bottomRight\" state=\"frozen\"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"30\" defaultColWidth=\"20\" customHeight=\"1\"/><cols><col min=\"2\" max=\"2\" width=\"9\" hidden=\"1\"/><col min=\"3\" max=\"3\" width=\"16.43\" customWidth=\"1\"/><col min=\"4\" max=\"4\" width=\"20\" customWidth=\"1\"/><col min=\"5\" max=\"6\" width=\"5\" customWidth=\"1\"/></cols><sheetData><row r=\"1\" ht=\"21\" customHeight=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>x</t></is></c></row><row r=\"2\" ht=\"30\" customHeight=\"1\"/><row r=\"3\" hidden=\"1\"/><row r=\"4\" ht=\"45\"/></sheetData>",
+  "view": {
+    "colW": { "2": 120, "4": 40, "5": 40 },
+    "rowH": { "0": 28, "3": 60 },
+    "manualRows": [0],
+    "hiddenRows": [2],
+    "hiddenCols": [1],
+    "freezeRows": 2,
+    "freezeCols": 1,
+    "defaultRowH": 40,
+    "defaultColW": 145
+  }
+}

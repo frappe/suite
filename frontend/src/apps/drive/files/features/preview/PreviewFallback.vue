@@ -11,7 +11,12 @@ defineProps<{ title: string; message: string; download?: string }>()
     <p class="mt-1 text-p-sm text-ink-gray-6">{{ message }}</p>
     <div class="mt-4 flex justify-center gap-2">
       <slot />
-      <Button v-if="download" label="Download" icon-left="lucide-download" :href="download" />
+      <Button
+        v-if="download"
+        :label="__('Download')"
+        icon-left="lucide-download"
+        :href="download"
+      />
     </div>
   </div>
 </template>

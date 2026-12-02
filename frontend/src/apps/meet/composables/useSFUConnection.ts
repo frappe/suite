@@ -266,6 +266,7 @@ export function useSFUConnection(deps: {
     audioNotificationManager.playJoinNotification(participant.user_id)
 
     toast(__('{0} joined the meeting', [participantName]), {
+      position: 'top-right',
       icon: h(MeetAvatar, {
         image: participant.avatar,
         label: participant.user_name || participant.user_id,
@@ -286,6 +287,7 @@ export function useSFUConnection(deps: {
     }
 
     toast(__('{0} left the meeting', [participantName]), {
+      position: 'top-right',
       icon: h(MeetAvatar, {
         image: participant?.avatar,
         label: participantName,

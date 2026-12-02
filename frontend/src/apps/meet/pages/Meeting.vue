@@ -241,7 +241,7 @@
           </div>
         </div>
 
-        <StatsForNerdsOverlay v-if="showStatsForNerds" />
+        <StatsForNerdsOverlay v-if="showStatsForNerds" :participant-names="participantNames" />
 
         <LobbyOverlay
           v-if="(isInLobby || isWaitingForApproval) && !isRejected"
@@ -997,6 +997,7 @@ const showMeetingNotification = (notification: {
         ],
       ),
     {
+      position: 'top-right',
       duration: 5000,
       onDismiss: removeToastId,
       onAutoClose: removeToastId,

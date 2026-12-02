@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, type App } from 'vue'
 
 import { requireTestElement } from '@/platform/testing/dom'
+import { translationPlugin } from '@/platform/translation'
 
 vi.mock('frappe-ui', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -32,6 +33,7 @@ async function present(activeSlideId = 2) {
   const host = document.createElement('div')
   document.body.append(host)
   app = createApp(Slideshow, { activeSlideId })
+  app.use(translationPlugin)
   app.mount(host)
   await nextTick()
   return trigger

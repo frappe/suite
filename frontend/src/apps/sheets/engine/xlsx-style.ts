@@ -309,6 +309,11 @@ export function customHeightRows(sheetXml: string): Set<number> {
   return rows
 }
 
+export function customDefaultHeight(sheetXml: string): boolean {
+  const tag = sheetXml.match(/<(?:\w+:)?sheetFormatPr\b[^>]*>/)?.[0] ?? ''
+  return /\bcustomHeight="(1|true)"/.test(tag)
+}
+
 const OPERATOR = new Map<string, string>(
   Object.entries({
     gt: 'greaterThan',

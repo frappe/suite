@@ -1,11 +1,11 @@
 <template>
-  <Dialog v-model:open="validationDialog.open" title="Data validation" size="sm">
+  <Dialog v-model:open="validationDialog.open" :title="__('Data validation')" size="sm">
     <template #default>
       <div class="sn-form-stack">
         <FormControl
           v-model="validationDialog.type"
           type="select"
-          label="Type"
+          :label="__('Type')"
           :options="[
             { label: 'Checkbox', value: 'checkbox' },
             { label: 'List of items', value: 'list' },
@@ -15,14 +15,14 @@
         />
 
         <div v-if="validationDialog.type === 'list'" ref="vdListEl" class="sn-vd-list">
-          <label class="sn-vd-list-label">Items</label>
+          <label class="sn-vd-list-label">{{ __('Items') }}</label>
           <div v-for="(item, i) in validationDialog.listItems" :key="i" class="sn-vd-item">
             <ColorPicker
               :model-value="item.color || ''"
               allow-default
               default-label="Automatic colour"
               :fallback="autoChipColor(i)"
-              title="Label colour"
+              :title="__('Label colour')"
               @update:model-value="item.color = $event"
             >
               <template #trigger="{ toggle, open }">
@@ -31,7 +31,7 @@
                   class="sn-vd-swatch"
                   :class="{ 'is-open': open }"
                   :style="{ background: item.color || autoChipColor(i) }"
-                  title="Label colour"
+                  :title="__('Label colour')"
                   @click="toggle()"
                 />
               </template>
@@ -39,21 +39,21 @@
             <input
               v-model="item.label"
               class="sn-vd-item-input"
-              placeholder="Item"
+              :placeholder="__('Item')"
               @keydown.enter.prevent="addListItem(i)"
               @paste="onListPaste($event, i)"
             />
             <button
               type="button"
               class="sn-vd-item-x"
-              title="Remove item"
+              :title="__('Remove item')"
               @click="removeListItem(i)"
             >
               <FeatherIcon name="x" class="sn-vd-item-xg" />
             </button>
           </div>
           <button type="button" class="sn-vd-add" @click="addListItem()">
-            <FeatherIcon name="plus" class="sn-vd-add-g" /> Add item
+            <FeatherIcon name="plus" class="sn-vd-add-g" /> {{ __('Add item') }}
           </button>
         </div>
 
@@ -61,7 +61,7 @@
           v-if="['number', 'text_length'].includes(validationDialog.type)"
           v-model="validationDialog.operator"
           type="select"
-          label="Condition"
+          :label="__('Condition')"
           :options="[
             { label: 'Between', value: 'between' },
             { label: 'Not between', value: 'not_between' },
@@ -79,14 +79,16 @@
             v-model="validationDialog.val1"
             type="number"
             :label="
-              ['between', 'not_between'].includes(validationDialog.operator) ? 'Min' : 'Value'
+              ['between', 'not_between'].includes(validationDialog.operator)
+                ? __('Min')
+                : __('Value')
             "
           />
           <FormControl
             v-if="['between', 'not_between'].includes(validationDialog.operator)"
             v-model="validationDialog.val2"
             type="number"
-            label="Max"
+            :label="__('Max')"
           />
         </div>
 
@@ -94,15 +96,15 @@
 
         <FormControl
           v-model="validationDialog.message"
-          label="Error message (optional)"
-          placeholder="This value is not allowed"
+          :label="__('Error message (optional)')"
+          :placeholder="__('This value is not allowed')"
         />
 
         <FormControl
           v-if="validationDialog.type !== 'checkbox'"
           v-model="validationDialog.severity"
           type="select"
-          label="When the value is invalid"
+          :label="__('When the value is invalid')"
           :options="[
             { label: 'Reject the input', value: 'reject' },
             { label: 'Allow, but show a warning', value: 'warn' },
@@ -113,10 +115,12 @@
     <template #actions>
       <div class="flex flex-row-reverse gap-2">
         <Button variant="solid" :disabled="Boolean(missing)" @click="confirmValidation">
-          Apply
+          {{ __('Apply') }}
         </Button>
-        <Button variant="ghost" theme="red" @click="removeValidation">Remove rule</Button>
-        <Button @click="validationDialog.open = false">Cancel</Button>
+        <Button variant="ghost" theme="red" @click="removeValidation">{{
+          __('Remove rule')
+        }}</Button>
+        <Button @click="validationDialog.open = false">{{ __('Cancel') }}</Button>
       </div>
     </template>
   </Dialog>

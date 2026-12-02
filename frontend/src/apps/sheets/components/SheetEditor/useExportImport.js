@@ -13,6 +13,7 @@ import {
   colWidthFromXlsx,
   colWidthToXlsx,
   commonFont,
+  customDefaultHeight,
   customHeightRows,
   refToRects,
   rowHeightFromXlsx,
@@ -80,8 +81,10 @@ async function _toXlsx(buf) {
 async function _customHeights(zip) {
   try {
     const out = new Map()
-    for (const [name, path] of await sheetPaths(zip))
-      out.set(name, customHeightRows((await zip.file(path)?.async('string')) ?? ''))
+    for (const [name, path] of await sheetPaths(zip)) {
+      const xml = (await zip.file(path)?.async('string')) ?? ''
+      out.set(name, { rows: customHeightRows(xml), sheet: customDefaultHeight(xml) })
+    }
     return out
   } catch {
     return null
@@ -233,10 +236,12 @@ export function useExportImport({
     const rowH = view?.rowH || {}
     for (const c of view?.hiddenCols || []) ws.getColumn(c + 1).hidden = true
     for (const r of view?.hiddenRows || []) ws.getRow(r + 1).hidden = true
-    ws.columns?.forEach((col, c) => (col.width = colWidthToXlsx(colW[c] ?? DEFAULT_COL_W)))
+    const defaultW = view?.defaultColW ?? DEFAULT_COL_W
+    const defaultH = view?.defaultRowH ?? DEFAULT_ROW_H
+    ws.columns?.forEach((col, c) => (col.width = colWidthToXlsx(colW[c] ?? defaultW)))
     for (const [c, px] of Object.entries(colW))
       ws.getColumn(Number(c) + 1).width = colWidthToXlsx(px)
-    for (const r of view?.hiddenRows || []) ws.getRow(r + 1).height = rowHeightToXlsx(DEFAULT_ROW_H)
+    for (const r of view?.hiddenRows || []) ws.getRow(r + 1).height = rowHeightToXlsx(defaultH)
     for (const [r, px] of Object.entries(rowH))
       ws.getRow(Number(r) + 1).height = rowHeightToXlsx(px)
   }
@@ -257,8 +262,8 @@ export function useExportImport({
       fileNames.set(sn, _excelSheetName(sn, used))
       const ws = wb.addWorksheet(fileNames.get(sn), {
         properties: {
-          defaultColWidth: colWidthToXlsx(DEFAULT_COL_W),
-          defaultRowHeight: rowHeightToXlsx(DEFAULT_ROW_H),
+          defaultColWidth: colWidthToXlsx(view?.defaultColW ?? DEFAULT_COL_W),
+          defaultRowHeight: rowHeightToXlsx(view?.defaultRowH ?? DEFAULT_ROW_H),
         },
         views:
           rows || cols
@@ -527,13 +532,18 @@ export function useExportImport({
       hiddenCols: [],
       manualRows: [],
     }
+    const defaults = _sheetDefaults(ws, custom)
+    if (defaults.rowH) view.defaultRowH = defaults.rowH
+    if (defaults.colW) view.defaultColW = defaults.colW
+    const defaultH = defaults.rowH ?? DEFAULT_ROW_H
+    const defaultW = defaults.colW ?? DEFAULT_COL_W
     const all = []
     ws.eachRow({ includeEmpty: true }, (row) => {
       const r = row.number - 1
       const h = row.height && rowHeightFromXlsx(row.height)
-      if (h && h !== DEFAULT_ROW_H && !(row.hidden && h < MIN_ROW_H)) {
+      if (h && h !== defaultH && !(row.hidden && h < MIN_ROW_H)) {
         view.rowH[r] = Math.max(MIN_ROW_H, h)
-        if (!custom || custom.has(r)) view.manualRows.push(r)
+        if (!custom || custom.rows.has(r)) view.manualRows.push(r)
       }
       if (row.hidden) view.hiddenRows.push(r)
       row.eachCell({ includeEmpty: true }, (cell) => {
@@ -557,7 +567,7 @@ export function useExportImport({
 
     ;(ws.columns || []).forEach((col, c) => {
       const w = col.isCustomWidth && colWidthFromXlsx(col.width)
-      if (w && w !== DEFAULT_COL_W && !(col.hidden && w < MIN_COL_W))
+      if (w && w !== defaultW && !(col.hidden && w < MIN_COL_W))
         view.colW[c] = Math.max(MIN_COL_W, w)
       if (col.hidden) view.hiddenCols.push(c)
       const f = _withNumFmt(
@@ -589,6 +599,16 @@ export function useExportImport({
       for (const cf of ws.conditionalFormattings || [])
         for (const rule of cfFromXlsx(cf, { theme })) condFormat.addRule(rule, name)
     return view
+  }
+
+  function _sheetDefaults(ws, custom) {
+    const out = {}
+    const h = custom?.sheet && rowHeightFromXlsx(ws.properties?.defaultRowHeight || 0)
+    if (h && h !== DEFAULT_ROW_H) out.rowH = Math.max(MIN_ROW_H, h)
+    const chars = ws.properties?.defaultColWidth
+    const w = chars && colWidthFromXlsx(chars)
+    if (w && w !== DEFAULT_COL_W) out.colW = Math.max(MIN_COL_W, w)
+    return out
   }
 
   function _uniqueSheetName(name, existing) {

@@ -1,8 +1,8 @@
 <template>
-  <Section label="Grid">
+  <Section :label="__('Grid')">
     <NumberControl
       :modelValue="activeElement.gridWidth ?? 1"
-      label="Weight"
+      :label="__('Weight')"
       suffix="px"
       :min="0"
       :max="3"
@@ -12,7 +12,7 @@
       @change-start="gridWidth.begin"
       @change-end="gridWidth.commit"
     />
-    <PropertyRow label="Color">
+    <PropertyRow :label="__('Color')">
       <ColorPicker
         :modelValue="activeElement.gridColor || getDefaultGridColor(activeElement.color)"
         @update:modelValue="gridColor.set"

@@ -88,6 +88,7 @@ import { useMailSocket } from '@/apps/mail/socket'
 import { userStore } from '@/apps/mail/stores/user'
 import { utcDayEnd, utcDayStart } from '@/apps/mail/utils/datetime'
 import SettingsDialogActions from '@/platform/settings/SettingsDialogActions.vue'
+import { translate as __ } from '@/platform/translation'
 
 const { isActive } = defineProps<{
   isActive: boolean

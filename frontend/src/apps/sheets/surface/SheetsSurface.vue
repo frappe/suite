@@ -7,7 +7,9 @@ import {
   DriveDocumentHeader,
   DriveDocumentMenu,
   driveNodeRoute,
+  starAction,
   useDocumentComments,
+  useDriveDocumentActions,
   type DocumentPanel,
   type DocumentSession,
   type DocumentVersion,
@@ -151,6 +153,29 @@ function commentOnCell() {
 
   showPanel('comments')
 }
+
+const header = useTemplateRef<{ focusTitle(): void }>('header')
+const documentActions = useDriveDocumentActions(props.session)
+const fileActions = computed(() => ({
+  copy: documentActions.value.file,
+  document: [
+    ...(access.writable.value
+      ? [{ label: __('Rename'), icon: 'lucide-pencil', onClick: () => header.value?.focusTitle() }]
+      : []),
+    ...starAction(props.session),
+    ...(props.session.panels.value.includes('versions')
+      ? [
+          {
+            label: __('Version history'),
+            icon: 'lucide-history',
+            onClick: () => showPanel('versions'),
+          },
+        ]
+      : []),
+  ],
+  remove: documentActions.value.remove,
+}))
+const menuPanels = computed(() => props.session.panels.value.filter((name) => name === 'comments'))
 
 const openComments = computed(() =>
   props.session.panels.value.includes('comments') ? commentOnCell : undefined,
@@ -366,7 +391,7 @@ useDocumentLeaveGuard({
     >
       <span class="lucide-lock-keyhole size-6 text-ink-gray-5" aria-hidden="true" />
       <p class="mt-2 text-p-sm text-ink-gray-6">
-        You no longer have permission to read this spreadsheet.
+        {{ __('You no longer have permission to read this spreadsheet.') }}
       </p>
     </div>
     <template v-else>
@@ -380,19 +405,15 @@ useDocumentLeaveGuard({
         :collab-session="preview ? undefined : session"
         :version="preview?.bytes"
         :open-comments="openComments"
+        :file-actions="fileActions"
         @reopen="bodyRevision += 1"
         @notes-opened="panel = null"
       >
         <template
-          #header="{
-            viewOnly,
-            status: EditorStatus,
-            menus: EditorMenus,
-            actions: EditorActions,
-            menuItems,
-          }"
+          #header="{ viewOnly, status: EditorStatus, menus: EditorMenus, actions: EditorActions }"
         >
           <DriveDocumentHeader
+            ref="header"
             class="sheets-header"
             :style="{ '--sn-menus-w': `${menusWidth}px` }"
             :session="session"
@@ -414,10 +435,10 @@ useDocumentLeaveGuard({
             <template #menu>
               <DriveDocumentMenu
                 :session="session"
-                :panels="session.panels.value"
+                :panels="menuPanels"
                 :panel="panel"
-                :transfer="menuItems.transfer"
-                :settings="menuItems.settings"
+                :file="[]"
+                :remove="[]"
                 @toggle-panel="togglePanel"
               />
             </template>

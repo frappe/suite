@@ -1,19 +1,23 @@
 <template>
-  <Section label="Playback">
-    <PropertyRow label="Replace">
+  <Section :label="__('Playback')">
+    <PropertyRow :label="__('Replace')">
       <Button variant="ghost" class="max-w-[45%]" :tooltip="fileName" @click="openFilePicker">
         <span class="min-w-0 truncate text-ink-gray-7">{{ fileName }}</span>
       </Button>
     </PropertyRow>
-    <PropertyRow label="Autoplay" class="cursor-pointer" @click="toggleFromRow($event, 'autoplay')">
+    <PropertyRow
+      :label="__('Autoplay')"
+      class="cursor-pointer"
+      @click="toggleFromRow($event, 'autoplay')"
+    >
       <Switch :modelValue="activeElement.autoplay" @update:modelValue="setAutoplay" />
     </PropertyRow>
-    <PropertyRow label="Loop" class="cursor-pointer" @click="toggleFromRow($event, 'loop')">
+    <PropertyRow :label="__('Loop')" class="cursor-pointer" @click="toggleFromRow($event, 'loop')">
       <Switch :modelValue="activeElement.loop" @update:modelValue="setLoop" />
     </PropertyRow>
     <NumberControl
       :modelValue="activeElement.playbackRate ?? 1"
-      label="Speed"
+      :label="__('Speed')"
       suffix="x"
       :min="0.5"
       :max="2"

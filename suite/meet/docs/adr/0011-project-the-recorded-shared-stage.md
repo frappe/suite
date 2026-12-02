@@ -45,5 +45,7 @@ priority; entrants fill vacancies. Interior vacancies remain empty when no
 replacement is available, so survivors do not move. The overflow tile reserves
 a vacancy when first needed and retains it through selection changes. Only the current personal layout is
 retained, without server histories for pin combinations. Pin/unpin, viewport and
-screen-layout changes may reset these slots. Sidebar column count follows viewport
-capacity so participant joins do not resize the pinned panel.
+screen-layout changes may reset these slots. Sidebar column count is set by
+viewport capacity when the layout session starts. A join that overflows a
+one-column strip widens it once to two columns, resetting its slots; departures
+never narrow it, so the pinned panel resizes at most once per session.

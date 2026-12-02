@@ -18,7 +18,7 @@
     <FormControl
       v-model="email"
       :label="__('Email')"
-      placeholder="johndoe@example.com"
+      :placeholder="__('johndoe@example.com')"
       autocomplete="email"
       required
     />

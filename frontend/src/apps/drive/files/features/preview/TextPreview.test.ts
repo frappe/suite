@@ -2,6 +2,8 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createApp, h } from 'vue'
 
+import { translationPlugin } from '@/platform/translation'
+
 import type { TextLanguage } from '../../internal/previewKind'
 import { TEXT_PREVIEW_LIMIT } from './textContent'
 import TextPreview from './TextPreview.vue'
@@ -31,6 +33,7 @@ async function mount(props: { size: number; language?: TextLanguage; rendered?: 
     render: () =>
       h(TextPreview, { src: SRC, download: DOWNLOAD, title: 'file', language: 'plain', ...props }),
   })
+  app.use(translationPlugin)
   app.mount(root)
   unmount = () => app.unmount()
   await vi.waitFor(

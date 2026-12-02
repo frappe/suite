@@ -9,6 +9,7 @@ import { createCondFormatEngine } from '../../engine/cond-format.js'
 import { createFormatsEngine } from '../../engine/formats.js'
 import { createMergeEngine } from '../../engine/merge.js'
 import { createValidationEngine } from '../../engine/validation.js'
+import layoutFixture from '../../engine/xlsx-layout.fixture.json'
 import { useExportImport } from './useExportImport.js'
 
 vi.mock('frappe-ui', () => ({ toast: { info: vi.fn(), error: vi.fn() } }))
@@ -414,6 +415,95 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
       manualRows: [0],
       hiddenRows: [3],
       hiddenCols: [3],
+    })
+  })
+})
+
+describe('xlsx layout: hidden rows and columns, freeze and default sizes', () => {
+  function editor(views: Record<string, unknown> = {}) {
+    const state = { views }
+    const out = useExportImport({
+      cells: {
+        readSheet: async () => ({ inputs: [], displays: [], numFmts: [] }),
+        write: vi.fn(),
+        addSheet: vi.fn(),
+        idle: async () => {},
+      },
+      sheetNames: () => [],
+      currentSheet: { value: 'Sheet1' },
+      getCurrentTitle: () => 't',
+      getFormats: () => createFormatsEngine(),
+      getMerge: () => createMergeEngine(),
+      getCondFormat: () => createCondFormatEngine(),
+      getViews: () => state.views,
+      setViews: (v: Record<string, unknown>) => (state.views = v),
+      repopulateGrid: vi.fn(),
+      syncNames: vi.fn(),
+      switchSheet: vi.fn(),
+      syncFlags: vi.fn(),
+      isDirty: { value: false },
+    })
+    return { ...out, state }
+  }
+
+  async function imported(body: string) {
+    const wb = new ExcelJS.Workbook()
+    wb.addWorksheet('Sheet').getCell('A1').value = 'x'
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer())
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${body}</worksheet>`,
+    )
+    const back = editor()
+    await back.importXLSX(file(await zip.generateAsync({ type: 'arraybuffer' })))
+    return back.state.views.Sheet
+  }
+
+  const cell =
+    '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+
+  it('imports the layout fixture as the Drive import reads it', async () => {
+    expect(await imported(layoutFixture.worksheet)).toMatchObject(layoutFixture.view)
+  })
+
+  it('takes the default row height only when Excel marks it changed', async () => {
+    expect(await imported(`<sheetFormatPr defaultRowHeight="30"/>${cell}`)).not.toHaveProperty(
+      'defaultRowH',
+    )
+    expect(
+      await imported(`<sheetFormatPr defaultRowHeight="30" customHeight="1"/>${cell}`),
+    ).toMatchObject({ defaultRowH: 40 })
+  })
+
+  it('takes a default column width whenever the file sets one', async () => {
+    expect(await imported(`<sheetFormatPr defaultRowHeight="15"/>${cell}`)).not.toHaveProperty(
+      'defaultColW',
+    )
+    expect(
+      await imported(`<sheetFormatPr defaultRowHeight="15" defaultColWidth="2"/>${cell}`),
+    ).toMatchObject({ defaultColW: 30 })
+  })
+
+  it("exports the sheet's default sizes as the file's defaults", async () => {
+    const views = { Sheet1: { defaultRowH: 40, defaultColW: 145 } }
+    const wb = new ExcelJS.Workbook()
+    const exporter = useExportImport({
+      cells: {
+        readSheet: async () => ({ inputs: [['x']], displays: [['x']], numFmts: [[]] }),
+        write: vi.fn(),
+        addSheet: vi.fn(),
+        idle: async () => {},
+      },
+      sheetNames: () => ['Sheet1'],
+      currentSheet: { value: 'Sheet1' },
+      getCurrentTitle: () => 't',
+      getViews: () => views,
+    })
+    await wb.xlsx.load(await exporter.buildXLSX())
+    expect(wb.getWorksheet('Sheet1')?.properties).toMatchObject({
+      defaultRowHeight: 30,
+      defaultColWidth: 20,
     })
   })
 })

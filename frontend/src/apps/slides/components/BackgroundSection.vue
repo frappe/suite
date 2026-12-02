@@ -1,6 +1,6 @@
 <template>
-  <Section label="Background">
-    <PropertyRow label="Fill">
+  <Section :label="__('Background')">
+    <PropertyRow :label="__('Fill')">
       <ColorPicker
         :modelValue="currentSlide.background"
         @update:modelValue="background.set"

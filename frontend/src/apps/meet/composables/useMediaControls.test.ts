@@ -484,10 +484,40 @@ function createCameraHarness({
   }
 }
 
+class ManualFrameClock {
+  static instances: ManualFrameClock[] = []
+  onmessage?: () => void | Promise<void>
+  onerror?: (event: ErrorEvent) => void
+  postMessage = vi.fn()
+  terminate = vi.fn()
+
+  constructor() {
+    ManualFrameClock.instances.push(this)
+    queueMicrotask(() => {
+      if (this.onerror) void this.tick()
+    })
+  }
+
+  tick() {
+    return this.onmessage?.()
+  }
+}
+
+function mockReadyEffectsVideo() {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(
+    HTMLMediaElement.HAVE_CURRENT_DATA,
+  )
+  vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(640)
+  vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(480)
+}
+
 describe('useMediaControls', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.stubGlobal('MediaStream', FakeMediaStream)
+    ManualFrameClock.instances = []
+    vi.stubGlobal('Worker', ManualFrameClock)
     localStorage.clear()
     cameraEnabled.value = false
     micEnabled.value = false
@@ -3056,19 +3086,9 @@ describe('useMediaControls', () => {
     app.unmount()
   })
 
-  it('cancels a provisional track reader while background image loading is pending', async () => {
-    const cancelError = new Error('reader cancel rejected')
-    const cancel = vi.fn().mockRejectedValue(cancelError)
-    const readerAllocated = deferred<void>()
+  it('detaches the effects source while background image loading is pending', async () => {
     const imageLoadingStarted = deferred<void>()
-    class FakeTrackProcessor {
-      readable = {
-        getReader: () => {
-          readerAllocated.resolve()
-          return { cancel, read: vi.fn(() => new Promise(() => {})) }
-        },
-      }
-    }
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
     class PendingImage {
       crossOrigin = ''
       onload: (() => void) | null = null
@@ -3090,7 +3110,6 @@ describe('useMediaControls', () => {
     }
     vi.stubGlobal('SelfieSegmentation', FakeSelfieSegmentation)
     vi.stubGlobal('Image', PendingImage)
-    vi.stubGlobal('MediaStreamTrackProcessor', FakeTrackProcessor)
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
       fromPartial({
         drawImage: vi.fn(),
@@ -3120,15 +3139,15 @@ describe('useMediaControls', () => {
         selectedBackgroundImage: 'beach',
       },
     )
-    await readerAllocated.promise
     await imageLoadingStarted.promise
+    const sourceVideo = play.mock.contexts[0]
     app.unmount()
 
     await expect(withDeadline(applying)).rejects.toMatchObject({
       name: 'AbortError',
     })
     await effects.dispose()
-    expect(cancel).toHaveBeenCalledOnce()
+    expect(sourceVideo).toHaveProperty('srcObject', null)
     expect(consoleError).not.toHaveBeenCalled()
     expect(consoleWarn).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalled()
@@ -3136,12 +3155,9 @@ describe('useMediaControls', () => {
   })
 
   it('detaches provisional fallback video while playback is pending', async () => {
-    Reflect.deleteProperty(window, 'MediaStreamTrackProcessor')
     const playbackEntered = deferred<void>()
     const releasePlayback = deferred<void>()
-    let fallbackVideo: HTMLMediaElement | null = null
-    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function () {
-      fallbackVideo = this
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => {
       playbackEntered.resolve()
       return releasePlayback.promise
     })
@@ -3181,12 +3197,13 @@ describe('useMediaControls', () => {
       },
     )
     await playbackEntered.promise
+    const sourceVideo = play.mock.contexts[0]
     await effects.dispose()
 
     await expect(withDeadline(applying)).rejects.toMatchObject({
       name: 'AbortError',
     })
-    expect(fallbackVideo?.srcObject).toBeNull()
+    expect(sourceVideo).toHaveProperty('srcObject', null)
     expect(consoleError).not.toHaveBeenCalled()
     expect(consoleWarn).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalled()
@@ -3195,27 +3212,21 @@ describe('useMediaControls', () => {
     app.unmount()
   })
 
-  it('draws each source frame once when auto framing is disabled', async () => {
-    const frame = fromPartial<VideoFrame>({ close: vi.fn() })
-    const bitmap = { close: vi.fn() }
-    const read = vi
-      .fn()
-      .mockResolvedValueOnce({ done: false, value: frame })
-      .mockImplementation(() => new Promise(() => {}))
-    class FakeTrackProcessor {
-      readable = {
-        getReader: () => ({
-          cancel: vi.fn().mockResolvedValue(undefined),
-          read,
-        }),
-      }
-    }
+  it('draws once per new camera frame while the clock keeps ticking', async () => {
+    mockReadyEffectsVideo()
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    let totalVideoFrames = 1
+    vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      Object.defineProperty(this, 'getVideoPlaybackQuality', {
+        value: () => fromPartial<VideoPlaybackQuality>({ totalVideoFrames }),
+      })
+      return Promise.resolve()
+    })
     const processingContext = { drawImage: vi.fn(), clearRect: vi.fn() }
     const outputContext = { drawImage: vi.fn(), clearRect: vi.fn() }
     const outputTrack = videoTrack('output')
-    vi.stubGlobal('MediaStreamTrackProcessor', FakeTrackProcessor)
-    vi.stubGlobal('OffscreenCanvas', undefined)
-    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap))
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
       .mockReturnValueOnce(fromPartial(processingContext))
       .mockReturnValueOnce(fromPartial(outputContext))
@@ -3224,7 +3235,7 @@ describe('useMediaControls', () => {
       value: vi.fn(() => new FakeMediaStream([outputTrack])),
     })
     const inputTrack = Object.assign(videoTrack('input'), {
-      getSettings: () => ({ width: 640, height: 480 }),
+      getSettings: () => ({ width: 640, height: 480, frameRate: 24 }),
     })
     let effects!: ReturnType<typeof useBackgroundEffects>
     const app = createApp(
@@ -3241,29 +3252,37 @@ describe('useMediaControls', () => {
       fromPartial(new FakeMediaStream([inputTrack])),
       { autoFramingEnabled: false },
     )
-    await vi.waitFor(() => expect(bitmap.close).toHaveBeenCalledOnce())
+    expect(HTMLCanvasElement.prototype.captureStream).toHaveBeenCalledWith(24)
+    const clock = ManualFrameClock.instances[0]
+    expect(clock.postMessage).toHaveBeenCalledOnce()
+    await clock.tick()
 
-    expect(
-      processingContext.drawImage.mock.calls.filter(([source]) => source === bitmap),
-    ).toHaveLength(1)
+    expect(processingContext.drawImage).toHaveBeenCalledOnce()
+    expect(outputContext.drawImage).toHaveBeenCalledOnce()
+    await clock.tick()
+    expect(processingContext.drawImage).toHaveBeenCalledOnce()
+    expect(outputContext.drawImage).toHaveBeenCalledOnce()
+    expect(clock.postMessage).toHaveBeenCalledTimes(3)
+
+    totalVideoFrames++
+    await clock.tick()
+    expect(outputContext.drawImage).toHaveBeenCalledTimes(2)
+    hidden.mockReturnValue(true)
+    await clock.tick()
+    expect(outputContext.drawImage).toHaveBeenCalledTimes(3)
+
     session.cleanup()
+    expect(clock.terminate).toHaveBeenCalledOnce()
+    await clock.tick()
+    expect(outputContext.drawImage).toHaveBeenCalledTimes(3)
     await effects.dispose()
     app.unmount()
   })
 
   it('initializes WebGL only when a background effect is enabled', async () => {
-    class FakeTrackProcessor {
-      readable = {
-        getReader: () => ({
-          cancel: vi.fn().mockResolvedValue(undefined),
-          read: vi.fn(() => new Promise(() => {})),
-        }),
-      }
-    }
+    mockReadyEffectsVideo()
     const context = { drawImage: vi.fn(), clearRect: vi.fn() }
     const outputTrack = videoTrack('output')
-    vi.stubGlobal('MediaStreamTrackProcessor', FakeTrackProcessor)
-    vi.stubGlobal('OffscreenCanvas', undefined)
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fromPartial(context))
     Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
       configurable: true,
@@ -3299,54 +3318,16 @@ describe('useMediaControls', () => {
 
   it('closes every provisional stream resource when allocation aborts', async () => {
     const operation = new AbortController()
-    const lateFrame = fromPartial<VideoFrame>({ close: vi.fn() })
-    const releaseRead = deferred<{
-      done: boolean
-      value?: VideoFrame
-    }>()
-    const cancel = vi.fn(() => {
-      releaseRead.resolve({ done: false, value: lateFrame })
-      return Promise.reject(new Error('reader cancel rejected'))
-    })
-    const closeWriter = vi.fn().mockRejectedValue(new Error('writer close rejected'))
-    const generatedTrack = Object.assign(videoTrack('generated'), {
-      writable: { getWriter: () => ({ close: closeWriter, write: vi.fn() }) },
-    })
-    class FakeTrackProcessor {
-      readable = {
-        getReader: () => ({ cancel, read: vi.fn(() => releaseRead.promise) }),
-      }
-    }
-    class FakeTrackGenerator {
-      id = generatedTrack.id
-      kind = generatedTrack.kind
-      readyState = generatedTrack.readyState
-      stop = generatedTrack.stop
-      writable = generatedTrack.writable
-    }
+    mockReadyEffectsVideo()
+    const outputTrack = videoTrack('output')
     const context = { drawImage: vi.fn(), clearRect: vi.fn() }
-    class FakeOffscreenCanvas {
-      width: number
-      height: number
-      constructor(width: number, height: number) {
-        this.width = width
-        this.height = height
-      }
-      getContext() {
-        return context
-      }
-      transferToImageBitmap() {
-        return { close: vi.fn() }
-      }
-    }
-    class AbortingMediaStream extends FakeMediaStream {
-      constructor(tracks: MediaStreamTrack[] = []) {
-        super(tracks)
-        if (tracks.some((track) => track.id === generatedTrack.id)) {
-          operation.abort(new DOMException('Allocation superseded', 'AbortError'))
-        }
-      }
-    }
+    Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
+      configurable: true,
+      value: vi.fn(() => {
+        operation.abort(new DOMException('Allocation superseded', 'AbortError'))
+        return new FakeMediaStream([outputTrack])
+      }),
+    })
     class FakeSelfieSegmentation {
       setOptions() {}
       onResults() {}
@@ -3355,10 +3336,6 @@ describe('useMediaControls', () => {
       send = vi.fn()
     }
     vi.stubGlobal('SelfieSegmentation', FakeSelfieSegmentation)
-    vi.stubGlobal('MediaStream', AbortingMediaStream)
-    vi.stubGlobal('MediaStreamTrackProcessor', FakeTrackProcessor)
-    vi.stubGlobal('MediaStreamTrackGenerator', FakeTrackGenerator)
-    vi.stubGlobal('OffscreenCanvas', FakeOffscreenCanvas)
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fromPartial(context))
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -3386,10 +3363,10 @@ describe('useMediaControls', () => {
       ),
     ).rejects.toMatchObject({ name: 'AbortError' })
 
-    expect(cancel).toHaveBeenCalledOnce()
-    expect(lateFrame.close).toHaveBeenCalledOnce()
-    expect(closeWriter).toHaveBeenCalledOnce()
-    expect(generatedTrack.stop).toHaveBeenCalledOnce()
+    const clock = ManualFrameClock.instances[0]
+    expect(clock.terminate).toHaveBeenCalledOnce()
+    expect(clock.postMessage).not.toHaveBeenCalled()
+    expect(outputTrack.stop).toHaveBeenCalledOnce()
     expect(consoleError).not.toHaveBeenCalled()
     expect(consoleWarn).not.toHaveBeenCalled()
     expect(toast.error).not.toHaveBeenCalled()
@@ -3399,19 +3376,7 @@ describe('useMediaControls', () => {
   })
 
   it('replaces a poisoned segmentation model after fatal reset failure', async () => {
-    const secondRead = deferred<{ done: boolean; value: VideoFrame }>()
-    const neverRead = new Promise<never>(() => {})
-    const firstFrame = fromPartial<VideoFrame>({ close: vi.fn() })
-    const secondFrame = fromPartial<VideoFrame>({ close: vi.fn() })
-    const read = vi
-      .fn()
-      .mockResolvedValueOnce({ done: false, value: firstFrame })
-      .mockImplementationOnce(() => secondRead.promise)
-      .mockImplementation(() => neverRead)
-    const cancel = vi.fn().mockResolvedValue(undefined)
-    class FakeTrackProcessor {
-      readable = { getReader: () => ({ cancel, read }) }
-    }
+    mockReadyEffectsVideo()
     const instances: FakeSelfieSegmentation[] = []
     class FakeSelfieSegmentation {
       readonly index = instances.length
@@ -3436,9 +3401,6 @@ describe('useMediaControls', () => {
     const outputTrack = videoTrack('output')
     const context = { drawImage: vi.fn(), clearRect: vi.fn() }
     vi.stubGlobal('SelfieSegmentation', FakeSelfieSegmentation)
-    vi.stubGlobal('MediaStreamTrackProcessor', FakeTrackProcessor)
-    vi.stubGlobal('OffscreenCanvas', undefined)
-    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ close: vi.fn() }))
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fromPartial(context))
     Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
       configurable: true,
@@ -3463,9 +3425,11 @@ describe('useMediaControls', () => {
       { backgroundBlurEnabled: true },
     )
 
-    await vi.waitFor(() => expect(instances).toHaveLength(2))
+    const clock = ManualFrameClock.instances[0]
+    await clock.tick()
+    expect(instances).toHaveLength(2)
     expect(instances[0].close).toHaveBeenCalledOnce()
-    secondRead.resolve({ done: false, value: secondFrame })
+    await clock.tick()
     await vi.waitFor(() => expect(instances[1].send).toHaveBeenCalledOnce())
 
     session.cleanup()
@@ -3480,36 +3444,7 @@ describe('useMediaControls', () => {
 
   it('moves another active effects owner onto a replacement model', async () => {
     const releaseFatalSend = deferred<void>()
-    const peerReadEntered = deferred<void>()
-    const releasePeerRead = deferred<{ done: boolean; value: VideoFrame }>()
-    const neverRead = new Promise<never>(() => {})
-    const ownerFrame = fromPartial<VideoFrame>({ close: vi.fn() })
-    const peerFrame = fromPartial<VideoFrame>({ close: vi.fn() })
-    let processorIndex = 0
-    class FakeTrackProcessor {
-      readonly index = processorIndex++
-      readable = {
-        getReader: () => ({
-          cancel: vi.fn().mockResolvedValue(undefined),
-          read:
-            this.index === 0
-              ? vi
-                  .fn()
-                  .mockResolvedValueOnce({ done: false, value: ownerFrame })
-                  .mockImplementation(() => neverRead)
-              : vi
-                  .fn(() => {
-                    peerReadEntered.resolve()
-                    return releasePeerRead.promise
-                  })
-                  .mockImplementationOnce(() => {
-                    peerReadEntered.resolve()
-                    return releasePeerRead.promise
-                  })
-                  .mockImplementation(() => neverRead),
-        }),
-      }
-    }
+    mockReadyEffectsVideo()
     const instances: FakeSelfieSegmentation[] = []
     class FakeSelfieSegmentation {
       readonly index = instances.length
@@ -3533,9 +3468,6 @@ describe('useMediaControls', () => {
     }
     const context = { drawImage: vi.fn(), clearRect: vi.fn() }
     vi.stubGlobal('SelfieSegmentation', FakeSelfieSegmentation)
-    vi.stubGlobal('MediaStreamTrackProcessor', FakeTrackProcessor)
-    vi.stubGlobal('OffscreenCanvas', undefined)
-    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ close: vi.fn() }))
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fromPartial(context))
     Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
       configurable: true,
@@ -3568,11 +3500,15 @@ describe('useMediaControls', () => {
       fromPartial(new FakeMediaStream([secondInput])),
       { backgroundBlurEnabled: true },
     )
-    await peerReadEntered.promise
+    const [firstClock, secondClock] = ManualFrameClock.instances
+    const fatalFrame = firstClock.tick()
+    await vi.waitFor(() => expect(instances[0].send).toHaveBeenCalledOnce())
+    expect(firstClock.postMessage).toHaveBeenCalledOnce()
     releaseFatalSend.resolve()
-    await vi.waitFor(() => expect(instances).toHaveLength(2))
+    await fatalFrame
+    expect(instances).toHaveLength(2)
 
-    releasePeerRead.resolve({ done: false, value: peerFrame })
+    await secondClock.tick()
     await vi.waitFor(() => expect(instances[1].send).toHaveBeenCalledOnce())
     expect(instances[0].send).toHaveBeenCalledOnce()
     expect(secondEffects.isProcessing.value).toBe(true)
@@ -3584,12 +3520,7 @@ describe('useMediaControls', () => {
   })
 
   it('halts fatal recovery when poisoned model invalidation cannot close', async () => {
-    const firstFrame = fromPartial<VideoFrame>({ close: vi.fn() })
-    const releaseRead = deferred<{ done: boolean }>()
-    const read = vi
-      .fn()
-      .mockResolvedValueOnce({ done: false, value: firstFrame })
-      .mockImplementation(() => releaseRead.promise)
+    mockReadyEffectsVideo()
     const closeError = new Error('fault close failed')
     const instances: FakeSelfieSegmentation[] = []
     class FakeSelfieSegmentation {
@@ -3613,20 +3544,9 @@ describe('useMediaControls', () => {
       onResults() {}
       initialize = vi.fn().mockResolvedValue(undefined)
     }
-    class FakeTrackProcessor {
-      readable = {
-        getReader: () => ({
-          cancel: vi.fn().mockResolvedValue(undefined),
-          read,
-        }),
-      }
-    }
     const outputTrack = videoTrack('output')
     const context = { drawImage: vi.fn(), clearRect: vi.fn() }
     vi.stubGlobal('SelfieSegmentation', FakeSelfieSegmentation)
-    vi.stubGlobal('MediaStreamTrackProcessor', FakeTrackProcessor)
-    vi.stubGlobal('OffscreenCanvas', undefined)
-    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ close: vi.fn() }))
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fromPartial(context))
     Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
       configurable: true,
@@ -3651,6 +3571,7 @@ describe('useMediaControls', () => {
       { backgroundBlurEnabled: true },
     )
 
+    await ManualFrameClock.instances[0].tick()
     await vi.waitFor(() =>
       expect(consoleError).toHaveBeenCalledWith('Failed to recover from frame error:', closeError),
     )
@@ -3661,7 +3582,6 @@ describe('useMediaControls', () => {
     expect(instances[0].close).toHaveBeenCalledTimes(2)
 
     session.cleanup()
-    releaseRead.resolve({ done: true })
     await effects.dispose()
     expect(instances).toHaveLength(1)
     expect(instances[0].close).toHaveBeenCalledTimes(3)

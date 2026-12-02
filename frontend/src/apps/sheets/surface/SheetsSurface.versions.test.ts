@@ -23,7 +23,13 @@ const seen = vi.hoisted(() => ({
   panel: fromPartial<{ emit: Emit; props: Record<string, unknown> } | null>(null),
   bar: fromPartial<{ emit: Emit; props: Record<string, unknown> } | null>(null),
   editors: fromPartial<
-    { props: Record<string, unknown>; showChanges: unknown[]; goTo: string[]; exports: number }[]
+    {
+      props: Record<string, unknown>
+      showChanges: unknown[]
+      goTo: string[]
+      exports: number
+      openVersionHistory: () => void
+    }[]
   >([]),
   panelMounts: 0,
   loadGate: fromPartial<Promise<void> | null>(null),
@@ -40,6 +46,8 @@ vi.mock('@/apps/drive', async () => {
     }),
     DriveDocumentMenu: capture('menu').default,
     useDocumentComments: () => ({ drafts: { start: () => {} } }),
+    useDriveDocumentActions: () => ({ value: { file: [], remove: [] } }),
+    starAction: () => [],
   }
 })
 function capture(key: 'menu' | 'panel' | 'bar') {
@@ -90,6 +98,7 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
       writable: Boolean,
       version: { type: Uint8Array, default: null },
       collabSession: { type: Object, default: null },
+      fileActions: { type: Object, default: null },
     },
     setup(props, { expose, slots }) {
       const record = {
@@ -97,6 +106,10 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
         showChanges: fromPartial<unknown[]>([]),
         goTo: fromPartial<string[]>([]),
         exports: 0,
+        openVersionHistory: () =>
+          props.fileActions?.document
+            .find((item: { label: string }) => item.label === 'Version history')
+            ?.onClick(),
       }
       seen.editors.push(record)
       const gate = seen.loadGate
@@ -129,7 +142,6 @@ vi.mock('@/apps/sheets/components/SheetEditor/index.vue', () => ({
             status: null,
             menus: null,
             actions: null,
-            menuItems: { transfer: [], settings: [] },
           }),
           slots.banner?.(),
           slots.aside?.(),
@@ -229,7 +241,7 @@ async function openVersions() {
     root.remove()
   }
   await settle()
-  seen.menu!.emit('togglePanel', 'versions')
+  lastEditor().openVersionHistory()
   await settle()
 }
 const lastEditor = () => seen.editors.at(-1)!

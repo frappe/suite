@@ -1009,14 +1009,14 @@ onBeforeUnmount(() => {
     <div v-if="!access.readable.value" class="m-auto max-w-md px-6 text-center">
       <span class="lucide-lock-keyhole mx-auto block size-6 text-ink-gray-5" aria-hidden="true" />
       <p class="mt-2 text-p-sm text-ink-gray-6">
-        You no longer have permission to read this presentation.
+        {{ __('You no longer have permission to read this presentation.') }}
       </p>
     </div>
     <div
       v-else-if="loading"
       class="flex min-h-0 flex-1 bg-surface-gray-1"
       role="status"
-      aria-label="Opening presentation"
+      :aria-label="__('Opening presentation')"
     >
       <div
         class="flex w-56 shrink-0 flex-col gap-4 border-r border-outline-elevation-1 bg-surface-elevation-1 p-4 max-md:hidden"
@@ -1069,21 +1069,21 @@ onBeforeUnmount(() => {
           <nav
             v-if="slidesLength"
             class="flex shrink-0 items-center justify-center gap-4 border-t border-outline-gray-1 bg-surface-base px-3 py-2"
-            aria-label="Slides"
+            :aria-label="__('Slides')"
           >
             <Button
               icon="lucide-chevron-left"
-              aria-label="Previous slide"
+              :aria-label="__('Previous slide')"
               variant="ghost"
               :disabled="slidePosition <= 1"
               @click="showSlide(-1)"
             />
-            <span class="text-sm tabular-nums text-ink-gray-6"
-              >{{ slidePosition }} of {{ slidesLength }}</span
-            >
+            <span class="text-sm tabular-nums text-ink-gray-6">{{
+              __('{0} of {1}', [slidePosition, slidesLength])
+            }}</span>
             <Button
               icon="lucide-chevron-right"
-              aria-label="Next slide"
+              :aria-label="__('Next slide')"
               variant="ghost"
               :disabled="slidePosition >= slidesLength"
               @click="showSlide(1)"

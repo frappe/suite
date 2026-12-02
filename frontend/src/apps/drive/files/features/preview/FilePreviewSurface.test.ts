@@ -22,6 +22,7 @@ import {
 
 import type { DriveNode } from '@/apps/drive/client/types'
 import type { SessionStatus } from '@/platform/session'
+import { translationPlugin } from '@/platform/translation'
 import type { Operation } from '@/platform/transport'
 
 import { previewImage } from './imageCache'
@@ -257,6 +258,7 @@ async function mount(
   document.body.append(root)
   const app = createApp({ render: () => h(RouterView) })
   app.use(router)
+  app.use(translationPlugin)
   app.mount(root)
   unmount = () => app.unmount()
   return { root, router }

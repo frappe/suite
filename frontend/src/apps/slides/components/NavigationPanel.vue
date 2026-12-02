@@ -1,8 +1,10 @@
 <template>
   <div :class="[panelClasses, attrs.class]" @click.stop>
     <div v-if="slidesLength" class="flex items-center justify-between px-4 pt-3">
-      <span :class="labelClasses">Slide</span>
-      <span :class="labelClasses">{{ (slideIndex ?? 0) + 1 }} of {{ slidesLength }}</span>
+      <span :class="labelClasses">{{ __('Slide') }}</span>
+      <span :class="labelClasses">{{
+        __('{0} of {1}', [(slideIndex ?? 0) + 1, slidesLength])
+      }}</span>
     </div>
     <div
       ref="scrollableArea"
@@ -35,7 +37,7 @@
         @click="openLayoutDialog(slidesLength - 1)"
       >
         <LucidePlus class="size-4 stroke-[1.5]" />
-        <span class="font-text text-base">Add slide</span>
+        <span class="font-text text-base">{{ __('Add slide') }}</span>
       </div>
     </div>
   </div>

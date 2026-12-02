@@ -1,12 +1,12 @@
 <template>
   <div ref="panelRef" class="fr-panel">
     <div class="fr-header">
-      <span class="fr-title">Find &amp; Replace</span>
+      <span class="fr-title">{{ __('Find & Replace') }}</span>
       <Button
         variant="ghost"
         size="sm"
         icon="lucide-x"
-        aria-label="Close find and replace"
+        :aria-label="__('Close find and replace')"
         @click="emit('close')"
       />
     </div>
@@ -14,7 +14,7 @@
       v-model="findQuery"
       type="text"
       size="sm"
-      placeholder="Find"
+      :placeholder="__('Find')"
       autocomplete="off"
       @keydown.enter="findNext"
       @keydown.escape="emit('close')"
@@ -23,13 +23,25 @@
       v-model="replaceQuery"
       type="text"
       size="sm"
-      placeholder="Replace with"
+      :placeholder="__('Replace with')"
       autocomplete="off"
     />
     <div class="fr-actions">
-      <Button class="fr-grow" variant="solid" size="sm" label="Find next" @click="findNext" />
-      <Button class="fr-grow" variant="outline" size="sm" label="Replace" @click="replaceCurrent" />
-      <Button class="fr-grow" variant="outline" size="sm" label="All" @click="replaceAll" />
+      <Button
+        class="fr-grow"
+        variant="solid"
+        size="sm"
+        :label="__('Find next')"
+        @click="findNext"
+      />
+      <Button
+        class="fr-grow"
+        variant="outline"
+        size="sm"
+        :label="__('Replace')"
+        @click="replaceCurrent"
+      />
+      <Button class="fr-grow" variant="outline" size="sm" :label="__('All')" @click="replaceAll" />
     </div>
     <div v-if="status" class="fr-status">{{ status }}</div>
   </div>

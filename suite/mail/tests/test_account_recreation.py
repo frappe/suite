@@ -170,6 +170,7 @@ class TestAccountRecreation(IntegrationTestCase):
             "suite.mail.directory.get_client",
             "suite.mail.account_lifecycle.get_client",
             "suite.mail.suite_cloud.get_client",
+            "suite.mail.mailroom.get_client",
         ):
             self.enterContext(patch(target, return_value=self.provider))
         for target in (

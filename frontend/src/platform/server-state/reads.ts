@@ -47,7 +47,7 @@ interface Flight {
 interface OptimisticRead {
   before: unknown
   pages: unknown[]
-  update(value: unknown): unknown
+  updates: Array<(value: unknown) => unknown>
 }
 
 export class Reads {
@@ -94,7 +94,10 @@ export class Reads {
   }
 
   optimistic<I>(partition: string, input: I, effect: Effects<I>['optimisticReads']) {
-    const changes = new Map<ReadRecord, OptimisticRead>()
+    const changes = new Map<
+      ReadRecord,
+      { layers: OptimisticRead; update: OptimisticRead['updates'][number] }
+    >()
     if (effect)
       for (const record of this.records.values()) {
         if (
@@ -102,36 +105,42 @@ export class Reads {
           !effect.references.includes(`${record.reference.owner}.${record.reference.id}`)
         )
           continue
-        const change: OptimisticRead = {
-          before: record.value,
-          pages: record.pages,
-          update: (value) =>
-            effect.update(input, record.input, this.entities.materialize(value)) ?? value,
+        let layers = this.optimisticUpdates.get(record)
+        if (!layers) {
+          layers = { before: record.value, pages: record.pages, updates: [] }
+          this.optimisticUpdates.set(record, layers)
         }
-        this.optimisticUpdates.set(record, change)
-        this.setValue(record, record.value, record.pages)
-        changes.set(record, change)
+        const update = (value: unknown) =>
+          effect.update(input, record.input, this.entities.materialize(value)) ?? value
+        layers.updates.push(update)
+        this.setValue(record, layers.before, layers.pages)
+        changes.set(record, { layers, update })
       }
     const finish = (rollback: boolean) => {
-      for (const [record, change] of changes) {
-        if (this.optimisticUpdates.get(record) !== change) continue
-        this.optimisticUpdates.delete(record)
-        if (rollback) {
-          record.value = change.before
-          record.pages = change.pages
+      for (const [record, { layers, update }] of changes) {
+        if (this.optimisticUpdates.get(record) !== layers) continue
+        const index = layers.updates.indexOf(update)
+        if (index < 0) continue
+        layers.updates.splice(index, 1)
+        if (!rollback) {
+          layers.before = update(layers.before)
+          layers.pages = layers.pages.map(update)
         }
+        if (!layers.updates.length) this.optimisticUpdates.delete(record)
+        if (rollback || layers.updates.length) this.setValue(record, layers.before, layers.pages)
       }
     }
     return { commit: () => finish(false), rollback: () => finish(true) }
   }
 
   private setValue(record: ReadRecord, value: unknown, pages: unknown[]): void {
-    const change = this.optimisticUpdates.get(record)
-    if (change) {
-      change.before = value
-      change.pages = pages
-      record.value = change.update(value)
-      record.pages = pages.map(change.update)
+    const layers = this.optimisticUpdates.get(record)
+    if (layers) {
+      const apply = (start: unknown) => layers.updates.reduce((next, update) => update(next), start)
+      layers.before = value
+      layers.pages = pages
+      record.value = apply(value)
+      record.pages = pages.map(apply)
     } else {
       record.value = value
       record.pages = pages
