@@ -81,7 +81,7 @@ def crc32_combine(first_crc: int, second_crc: int, second_length: int) -> int:
 
 def opened_up(stored: bytes) -> tuple[memoryview, int, int] | None:
     """Split a member `gzipped` wrote into its open stream, CRC and length; None for any other member."""
-    ends_open = stored[:-8].endswith(SYNC_MARK + EMPTY_LAST_BLOCK)
+    ends_open = stored.endswith(SYNC_MARK + EMPTY_LAST_BLOCK, 0, len(stored) - 8)
     if not stored.startswith(GZIP_HEAD) or not ends_open:
         return None
 
@@ -128,9 +128,18 @@ def load(app: str, doc_id: str, sha: bytes) -> bytes | None:
 
 
 def store(app: str, doc_id: str, state: bytes) -> None:
-    """Gzip `state` and keep it as the document's one stored copy, committed."""
+    """Gzip `state` and keep it as the document's one stored copy, committed, under the control row's lock;
+    a purged log gets none."""
     stored = gzipped(state)
     sha = hashlib.sha256(state).digest()
+    doc = Table(table(app, "doc"))
+    unpurged = (
+        frappe.qb.from_(doc).select(1).where(doc.id == doc_id).where(doc.mode != "purged").for_update().run()
+    )
+    if not unpurged:
+        frappe.db.rollback()
+        return
+
     zipped = Table(table(app, "zipped"))
     frappe.qb.from_(zipped).delete().where(zipped.doc_id == doc_id).run()
     insert_into(  # type: ignore[operator]  # frappe adds run() at runtime

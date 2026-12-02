@@ -100,6 +100,19 @@ class TestGzippedOpen(CompactionCase):
         self.assertEqual(self.zipped_rows(node), 1)
         self.assertEqual(gzip.decompress(encoded.get_data()), raw.get_data())
 
+    def test_a_purged_log_gets_no_stored_copy(self):
+        node = self.new_document()
+        self.type_into(node, ["one ", "two"])
+        self.compact(node)
+        doc_id = self.doc_row(node).id
+        frappe.db.sql("DELETE FROM `__writer_content_zipped` WHERE `doc_id` = %s", doc_id)
+        frappe.db.sql("UPDATE `__writer_content_doc` SET `mode` = 'purged' WHERE `id` = %s", doc_id)
+        frappe.db.commit()
+
+        zipped.store(writer_content.APP, doc_id, self.body_of(node))
+
+        self.assertEqual(self.zipped_rows(node), 0)
+
     def test_a_fallback_base_opens_gzipped_too(self):
         node = self.new_document()
         self.type_into(node, ["one ", "two"])
