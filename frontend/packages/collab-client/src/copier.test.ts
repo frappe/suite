@@ -180,6 +180,30 @@ describe('readable copy', () => {
     ])
   })
 
+  it('a tab that hides while its render of that rev is still going up sends it once', async () => {
+    const server = fakeServer()
+    server.copy.wanted = true
+    const endpoints = server.endpoints()
+    const render = endpoints.render
+    const { promise: held, resolve: release } = Promise.withResolvers<void>()
+    endpoints.render = async (stage) => {
+      await held
+      return render(stage)
+    }
+    const room = await join(endpoints, { adapter: rendering })
+    room.doc.getText('t').insert(0, 'one')
+    await room.flush()
+    await idle()
+
+    await hidePage()
+    release()
+    await idle()
+    room.notifyListeners()
+    await idle()
+
+    expect(server.copy.renders.map(({ rev }) => rev)).toEqual([1])
+  })
+
   it('a tab that opens on a copy of its head renders nothing when it hides', async () => {
     const server = fakeServer()
     const writer = await join(server.endpoints())
@@ -229,9 +253,7 @@ describe('readable copy', () => {
     await hidePage()
     await idle()
 
-    expect(server.copy.renders.map(({ rev, html }) => [rev, html])).toEqual([
-      [2, '<p>one two</p>'],
-    ])
+    expect(server.copy.renders.map(({ rev, html }) => [rev, html])).toEqual([[2, '<p>one two</p>']])
   })
 
   it('a tab that hides before its typing is saved renders it, whatever copy the server has', async () => {
@@ -245,9 +267,7 @@ describe('readable copy', () => {
     await hidePage()
     await idle()
 
-    expect(server.copy.renders.map(({ rev, html }) => [rev, html])).toEqual([
-      [2, '<p>one two</p>'],
-    ])
+    expect(server.copy.renders.map(({ rev, html }) => [rev, html])).toEqual([[2, '<p>one two</p>']])
   })
 })
 

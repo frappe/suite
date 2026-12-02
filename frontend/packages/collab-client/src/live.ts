@@ -25,7 +25,7 @@ export interface LiveHooks {
   appliedThrough(): number
   showsCaret(): boolean
   position(raw: unknown): object | null
-  controlHeard(heard: Record<string, unknown>): void
+  controlHeard(heard: Record<string, unknown>): { pull: boolean }
   reconnected(): void
 }
 
@@ -272,8 +272,7 @@ export class Live implements HubMember {
   private onControl = (heard: unknown) => {
     if (this.closed || !controlRecord(heard) || lineageOf(heard) !== this.lineage) return
 
-    this.hooks.controlHeard(heard)
-    if (heard.kind !== 'copied') {
+    if (this.hooks.controlHeard(heard).pull) {
       this.repair()
     }
   }

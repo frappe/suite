@@ -47,9 +47,7 @@ export class Copier {
   }
 
   pageHidden() {
-    const room = this.room
-    const covered = Math.max(this.renderedRev, this.copiedRev)
-    if (room.saveState !== 'clean' || room.appliedThrough > covered) {
+    if (this.room.saveState !== 'clean' || !this.isCovered) {
       this.asked = true
       this.sendWhenClean()
     }
@@ -59,7 +57,7 @@ export class Copier {
     if (!this.asked || this.sending || !this.isClean) return
 
     this.asked = false
-    if (this.room.appliedThrough <= this.copiedRev) return
+    if (this.isCovered) return
 
     this.sending = true
     this.lastSentAt = Date.now()
@@ -68,6 +66,10 @@ export class Copier {
       .finally(() => {
         this.sending = false
       })
+  }
+
+  private get isCovered() {
+    return this.room.appliedThrough <= Math.max(this.renderedRev, this.copiedRev)
   }
 
   private get isClean() {
