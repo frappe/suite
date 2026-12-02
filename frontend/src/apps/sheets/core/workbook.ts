@@ -52,6 +52,7 @@ export interface CreateWorkbookOptions {
   locale?: string
   timezone?: string
   startVersion?: number
+  definedNames?: boolean
 }
 
 export interface VersionResult {
@@ -107,12 +108,15 @@ export function createWorkbook({
   locale = 'en',
   timezone = 'UTC',
   startVersion = 0,
+  definedNames = true,
 }: CreateWorkbookOptions = {}): Workbook {
   let model: Model
   try {
     model = loadBytes
       ? Model.fromBytes(loadBytes, LANGUAGE)
       : new Model(name, locale, timezone, LANGUAGE)
+    if (!definedNames)
+      for (const { name, scope } of model.getDefinedNameList()) model.deleteDefinedName(name, scope)
   } catch (e) {
     throw asWorkbookError(e, null)
   }

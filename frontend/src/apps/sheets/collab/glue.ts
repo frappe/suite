@@ -41,10 +41,25 @@ interface RemoteChange {
   stores: StoreName[]
 }
 
+export interface CachedStart {
+  engine: Uint8Array
+  catchUp: Uint8Array | null
+}
+
+export interface Loaded {
+  fromCache: boolean
+  engine: Promise<Uint8Array> | null
+}
+
+export interface LoadOptions {
+  from?: CachedStart | null
+  snapshot?: boolean
+}
+
 export interface Glue {
   readonly localOrigin: object
   readonly remoteOrigin: object
-  load(): Promise<void>
+  load(options?: LoadOptions): Promise<Loaded>
   dispatch(cmd: unknown): void
   localOnly<T>(fn: () => T): T
   commit(): Promise<void>
@@ -114,6 +129,7 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
   const held: Uint8Array[] = []
   let mirror: Mirror = { sheets: [], lists: new Map() }
   let loaded = false
+  let catchingUp = false
   let stopped = false
   const listeners = new Set<(change: RemoteChange) => void>()
   const warned = new Set<string>()
@@ -147,17 +163,46 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     return { sheets, lists }
   }
 
-  async function load(): Promise<void> {
-    if (docSheets(doc).length) {
-      await buildWorkbookFromDoc(doc, client, stores)
+  async function restoreEngine(bytes: Uint8Array): Promise<boolean> {
+    try {
+      await client.restore(bytes, { definedNames: false })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function load({ from = null, snapshot = false }: LoadOptions = {}): Promise<Loaded> {
+    let engine: Promise<Uint8Array> | null = null
+    let fromCache = false
+    if (from && docSheets(doc).length && (await restoreEngine(from.engine))) {
+      mirror = readMirror()
+      loaded = true
+      catchingUp = true
+      try {
+        if (from.catchUp) Y.applyUpdate(doc, from.catchUp, remoteOrigin)
+      } finally {
+        catchingUp = false
+      }
+      if (snapshot && from.catchUp) engine = client.snapshot()
+      restoreStores(stores, readEntries(doc, docSheets(doc)))
+      fromCache = true
     } else {
-      await client.idle()
-      await writeWorkbookToDoc(doc, client, stores, { origin: localOrigin })
+      if (from?.catchUp) Y.applyUpdate(doc, from.catchUp, remoteOrigin)
+      if (docSheets(doc).length) {
+        const building = buildWorkbookFromDoc(doc, client, stores)
+        if (snapshot) engine = client.snapshot()
+        await building
+      } else {
+        await client.idle()
+        await writeWorkbookToDoc(doc, client, stores, { origin: localOrigin })
+      }
     }
     mirror = readMirror()
     markSynced(STORE_NAMES)
     loaded = true
     flushHeld()
+    return { fromCache, engine }
   }
 
   function dispatch(cmd: unknown): void {
@@ -378,10 +423,10 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
 
   function onAfterTransaction(tr: Y.Transaction): void {
     if (!loaded || stopped || tr.origin === localOrigin || tr.changed.size === 0) return
-    applyRemote(tr)
+    applyRemote(tr, catchingUp)
   }
 
-  function applyRemote(tr: Y.Transaction): void {
+  function applyRemote(tr: Y.Transaction, fresh: boolean): void {
     const before = mirror
     const after = readMirror(tr)
     const commands: NonBatchCommand[] = []
@@ -410,6 +455,7 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
 
     const keys = new Set<string>()
     for (const key of changedKeys(tr, r.inputs)) if (key) keys.add(key)
+    const edited = fresh ? new Set(keys) : null
     const added = new Set(after.sheets.filter((s) => !before.lists.has(s.id)).map((s) => s.id))
     if (structural || added.size || appeared.size) {
       for (const [key, input] of r.inputs.entries()) {
@@ -428,10 +474,13 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
       const col = axis(doc, k.sheetId, 'cols').posOf(k.colId) + 1
       if (!row || !col) continue
       const input = r.inputs.get(key)
+      const range = { r1: row, c1: col, r2: row, c2: col }
+      if (edited?.has(key) || (fresh && onAppeared(k)))
+        commands.push(glueCommand('setRangeStyle', { sheet, range, style: { num_fmt: 'general' } }))
       commands.push(
         input
           ? glueCommand('setInput', { sheet, row, col, input })
-          : glueCommand('clearContents', { sheet, range: { r1: row, c1: col, r2: row, c2: col } }),
+          : glueCommand('clearContents', { sheet, range }),
       )
     }
     if (commands.length === 1) client.dispatch(commands[0])

@@ -86,6 +86,10 @@ export class WorkerRequestError extends Error {
   }
 }
 
+export interface RestoreOptions {
+  definedNames?: boolean
+}
+
 export interface WorkbookClient {
   readonly sheets: string[]
   onSheets(cb: (sheets: string[]) => void): () => void
@@ -107,7 +111,7 @@ export interface WorkbookClient {
   }): Promise<RangeStats>
   toBytes(): Promise<Uint8Array>
   snapshot(): Promise<Uint8Array>
-  restore(bytes: Uint8Array | Promise<Uint8Array>): Promise<void>
+  restore(bytes: Uint8Array | Promise<Uint8Array>, options?: RestoreOptions): Promise<void>
   idle(): Promise<void>
   onCrash(cb: (reason: string) => void): () => void
   terminate(): void
@@ -211,6 +215,7 @@ export async function createWorkbookClient(options: ClientOptions = {}): Promise
 
   interface RestoreJob {
     restore: Uint8Array | Promise<Uint8Array>
+    options: RestoreOptions
     done(error?: Error): void
   }
   interface SnapshotJob {
@@ -278,6 +283,7 @@ export async function createWorkbookClient(options: ClientOptions = {}): Promise
       try {
         const res = await request<{ version: number; sheets: string[] }>('restore', {
           bytes: await head.restore,
+          ...head.options,
         })
         setSheets(res.sheets)
         setVersion(res.version)
@@ -379,10 +385,10 @@ export async function createWorkbookClient(options: ClientOptions = {}): Promise
       })
       return bytes
     },
-    restore(bytes) {
+    restore(bytes, options = {}) {
       mutations++
       return new Promise<void>((resolve, reject) => {
-        queue.push({ restore: bytes, done: (e) => (e ? reject(e) : resolve()) })
+        queue.push({ restore: bytes, options, done: (e) => (e ? reject(e) : resolve()) })
         scheduleFlush()
       })
     },
