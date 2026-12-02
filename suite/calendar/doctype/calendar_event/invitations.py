@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, get_datetime, get_system_timezone, strip_html_tags
+from frappe.utils import add_to_date, get_datetime, get_system_timezone
 
 from suite.calendar import jmap_events
 from suite.calendar.doctype.calendar_event.ics import _apply_override, build_event_ics
@@ -31,12 +31,14 @@ from suite.calendar.doctype.calendar_event.invite_templates import (
     template_path,
 )
 from suite.calendar.doctype.calendar_exchange.calendar_exchange import (
+    _parse_duration,
     _parse_local_datetime,
     is_conference_link,
 )
 from suite.mail.doctype.mail_queue.mail_queue import MailQueue
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.jmap import get_account_client, get_participant_identities
+from suite.mail.utils.html_to_text import html_to_text
 from suite.suite_core import suite_email
 from suite.utils import log_error
 from suite.utils.dt import get_utc_now
@@ -56,8 +58,6 @@ RESPONSE_LOGO_EMBED = "event-logo.png"
 EMAIL_FONT = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 
 SMTP_MAX_LINE_LENGTH = 998
-
-STYLE_BLOCK_PATTERN = re.compile(r"<style\b[^>]*>.*?</style>", re.IGNORECASE | re.DOTALL)
 
 
 def custom_event_invites_enabled() -> bool:
@@ -434,7 +434,7 @@ def _build_mime(from_name, organizer, to_email, subject, html, ics, method) -> s
     root["Message-ID"] = make_msgid(domain=organizer.rpartition("@")[2])
 
     alternative = MIMEMultipart("alternative")
-    alternative.attach(_text_part(_plain_text(html), "plain"))
+    alternative.attach(_text_part(html_to_text(html), "plain"))
     alternative.attach(_text_part(html, "html"))
 
     inline_calendar = _text_part(ics, "calendar")
@@ -482,12 +482,6 @@ def _text_part(text: str, subtype: str) -> MIMEPart:
     part = MIMEPart()
     part.set_content(text, subtype=subtype, charset="utf-8", cte="7bit" if is_7bit else "quoted-printable")
     return part
-
-
-def _plain_text(html: str) -> str:
-    """Returns the text/plain alternative for a rendered email body."""
-
-    return strip_html_tags(STYLE_BLOCK_PATTERN.sub("", html))
 
 
 _IMAGE_CACHE: dict[str, bytes] = {}
@@ -553,7 +547,7 @@ def _address(participant: dict) -> str:
 
 
 def _format_when(event: dict) -> str:
-    """Formats the event start for display, e.g. 'Monday, 21 Jul 2025, 10:00 AM'."""
+    """Formats the event date and time slot in its own time zone."""
 
     start = _parse_local_datetime(event.get("start"), event.get("timeZone"))
     if not start:
@@ -562,7 +556,16 @@ def _format_when(event: dict) -> str:
     if event.get("showWithoutTime"):
         return start.strftime("%A, %d %b %Y")
 
-    return start.strftime("%A, %d %b %Y, %I:%M %p")
+    date_format = "%A, %d %b %Y"
+    time_format = "%I:%M %p"
+    formatted_start = start.strftime(f"{date_format}, {time_format}")
+    duration = _parse_duration(event.get("duration"), start)
+    if not duration or duration.total_seconds() <= 0:
+        return formatted_start
+
+    end = start + duration
+    end_format = time_format if start.date() == end.date() else f"{date_format}, {time_format}"
+    return _("{0} to {1}").format(formatted_start, end.strftime(end_format))
 
 
 def _display_name(event: dict, email: str) -> str:
