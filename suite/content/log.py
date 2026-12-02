@@ -172,7 +172,7 @@ def delete_purged(app: str, doc_id: str) -> None:
     if not purged:
         return
 
-    for kind in ("update", "checkpoint", "session", "stage", "recovery", "projection", "copy"):
+    for kind in ("update", "checkpoint", "session", "stage", "recovery", "projection", "copy", "zipped"):
         delete_in_batches(app, kind, doc_id)
 
     frappe.qb.from_(doc).delete().where(doc.id == doc_id).where(doc.mode == "purged").run()

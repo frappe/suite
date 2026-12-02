@@ -13,6 +13,7 @@ from suite.content import (
     suspect,
     touches,
     trimming,
+    zipped,
 )
 from suite.content.editors import editors, spec_of
 
@@ -25,6 +26,7 @@ RENDER_OWED = "suite.content.jobs.render_owed"
 CONVERT = "suite.content.jobs.convert_pending"
 CONVERT_ONE = "suite.content.jobs.convert_one"
 CONVERT_OPENED = "suite.content.jobs.convert_opened"
+ZIP_BASE = "suite.content.jobs.zip_base"
 REQUEST_EVERY_S = 60
 
 
@@ -145,6 +147,17 @@ def request_owed_copy(app: str, doc_id: str) -> None:
     """Enqueue the render of the copy a write on the server owed, once."""
     job_id = f"suite-collab-copy-{app}-{doc_id}"
     scheduling.request_job(RENDER_OWED, job_id, "Collab readable copy: render request failed", app, doc_id)
+
+
+def zip_base(app: str, doc_id: str) -> None:
+    """Store a gzipped copy of the base the document opens from, as its queued job."""
+    zipped.store_base(app, doc_id)
+
+
+def request_zipped_base(app: str, doc_id: str) -> None:
+    """Enqueue the storing of the document's gzipped base, once."""
+    job_id = f"suite-collab-zip-{app}-{doc_id}"
+    scheduling.request_job(ZIP_BASE, job_id, "Collab gzipped base: request failed", app, doc_id)
 
 
 def sweep() -> None:

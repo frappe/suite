@@ -133,12 +133,15 @@ DRIVE_REFUSALS = (
 def document_get(node: str) -> Response:
     """Answer the document as it stands, and whether this user can edit it."""
 
-    def answer() -> bytes:
+    def answer() -> bytes | content.Gzipped:
         app = authorize_node(node, drive.READ, frappe.get_request_header(EXPECTED_USER_HEADER))
         can_write = frappe.session.user != "Guest" and can_access(node, drive.EDIT)
-        return content.open_document(app, node, can_write=can_write)
+        accepts_gzip = frappe.request.accept_encodings["gzip"] > 0
+        return content.open_document(app, node, can_write=can_write, accepts_gzip=accepts_gzip)
 
-    return respond_or_refuse(answer)
+    response = respond_or_refuse(answer)
+    response.vary.add("Accept-Encoding")
+    return response
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
@@ -279,12 +282,17 @@ def require_expected_user(expected_user: object) -> None:
     raise content.Refusal(409, "user_changed")
 
 
-def respond_or_refuse(answer: Callable[[], bytes | tuple[int, dict]]) -> Response:
+def respond_or_refuse(answer: Callable[[], bytes | content.Gzipped | tuple[int, dict]]) -> Response:
     """`answer`'s frame, or its status and JSON body, as the response; a refusal as its own."""
     try:
         reply = answer()
     except content.Refusal as refusal:
         return json_response(refusal.status, refusal.body)
+
+    if isinstance(reply, content.Gzipped):
+        response = Response(reply.body, status=200, mimetype="application/octet-stream")
+        response.content_encoding = "gzip"
+        return response
 
     if isinstance(reply, bytes):
         return Response(reply, status=200, mimetype="application/octet-stream")

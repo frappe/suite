@@ -8,7 +8,18 @@ import frappe
 from frappe.query_builder import Table
 
 TABLE_OPTIONS = "ENGINE=InnoDB ROW_FORMAT=DYNAMIC CHARACTER SET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-KINDS = ("doc", "update", "session", "checkpoint", "stage", "recovery", "projection", "copy", "conversion")
+KINDS = (
+    "doc",
+    "update",
+    "session",
+    "checkpoint",
+    "stage",
+    "recovery",
+    "projection",
+    "copy",
+    "conversion",
+    "zipped",
+)
 
 
 def table(app: str, kind: str) -> str:
@@ -297,6 +308,21 @@ def ensure_conversion_table(app: str) -> None:
     )
 
 
+def ensure_zipped_table(app: str) -> None:
+    """Create the table of each document's gzipped base."""
+    zipped_table = table(app, "zipped")
+    _create_table(
+        zipped_table,
+        """
+            `doc_id` varchar(20) NOT NULL,
+            `sha256` binary(32) NOT NULL,
+            `gz` longblob NOT NULL,
+            `created` datetime(6) NOT NULL,
+            PRIMARY KEY (`doc_id`)
+        """,
+    )
+
+
 def ensure_tables(app: str) -> None:
     """Create the product's tables if they are missing. Safe to run on every migrate."""
     ensure_doc_table(app)
@@ -308,3 +334,4 @@ def ensure_tables(app: str) -> None:
     ensure_projection_table(app)
     ensure_copy_table(app)
     ensure_conversion_table(app)
+    ensure_zipped_table(app)

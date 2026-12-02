@@ -31,7 +31,7 @@ class TestWriterPurges(DriveCallbackCase):
 
     def row_counts(self, doc_id: str) -> dict:
         counts: dict[str, int] = {}
-        for kind in ("doc", "update", "checkpoint", "session", "stage", "projection", "copy"):
+        for kind in ("doc", "update", "checkpoint", "session", "stage", "projection", "copy", "zipped"):
             doc_column = "id" if kind == "doc" else "doc_id"
             [[count]] = frappe.db.sql(
                 f"SELECT COUNT(*) FROM `__writer_content_{kind}` WHERE `{doc_column}` = %s",

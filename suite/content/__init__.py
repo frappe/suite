@@ -52,6 +52,7 @@ from suite.content.steps import (
 )
 from suite.content.wire import (
     PROTOCOL_VERSION,
+    Gzipped,
     encode_frame,
     limits,
     open_header,
@@ -65,6 +66,7 @@ __all__ = [
     "Conversion",
     "EditorSchema",
     "EditorSpec",
+    "Gzipped",
     "HtmlCopy",
     "MediaReferences",
     "NotReady",
