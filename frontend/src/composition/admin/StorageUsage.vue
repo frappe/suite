@@ -2,9 +2,8 @@
 import { Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 
+import { formatStorage, storageUsed } from '@/platform/storage-format'
 import { translate as __ } from '@/platform/translation'
-
-import { formatStorage, storageUsed } from './storageFormat'
 
 const { user } = defineProps<{
   user: { drive_bytes: number; mail_bytes: number | null; cap_bytes: number | null }

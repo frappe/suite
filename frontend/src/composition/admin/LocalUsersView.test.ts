@@ -218,6 +218,7 @@ const server = vi.hoisted(() => {
 })
 
 let app: ReturnType<typeof createApp> | undefined
+let router: ReturnType<typeof createRouter>
 beforeEach(() => {
   server.status = 'Setup failed'
   server.account = 'leah@example.com'
@@ -245,7 +246,7 @@ async function mount(openActions = true, initialTransferUser?: string, embedded 
     initialTransferUser,
     status: server.bulkEnabled ? 'enabled' : 'disabled',
   })
-  const router = createRouter({
+  router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: { template: '<div />' } },
@@ -290,6 +291,19 @@ async function click(label: string) {
     if (element instanceof HTMLElement) element.click()
   })
 }
+
+it('opens a user from their row', async () => {
+  server.status = 'Active'
+  await mount(false)
+  const emailCell = Array.from(document.querySelectorAll<HTMLElement>('[role="cell"]')).find(
+    (cell) => cell.textContent?.trim() === 'leah@example.com',
+  )
+  expect(emailCell).toBeDefined()
+  emailCell?.click()
+  await vi.waitFor(() =>
+    expect(router.currentRoute.value.fullPath).toBe('/account/leah@example.com'),
+  )
+})
 
 it('retries failed setup on the same Suite identity and claimed address', async () => {
   await mount()

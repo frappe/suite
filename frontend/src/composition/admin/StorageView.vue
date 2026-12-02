@@ -334,11 +334,11 @@ import { api, useMutation, useQuery, type OutputOf } from '@/api'
 import { loadStorageLimitDialog } from '@/apps/mail'
 import { DashboardLayout, DashboardSkeletonText } from '@/platform/dashboard'
 import { LoadFailed } from '@/platform/load-failed'
+import { formatStorage, storageUsed } from '@/platform/storage-format'
 import { translate as __ } from '@/platform/translation'
 
 import SiteStorageSummary from './SiteStorageSummary.vue'
 import SiteStorageSummarySkeleton from './SiteStorageSummarySkeleton.vue'
-import { formatStorage, storageUsed } from './storageFormat'
 import StorageUsage from './StorageUsage.vue'
 
 type StorageUser = OutputOf<typeof api.suite.storage.get>['users'][number]

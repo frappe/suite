@@ -1,264 +1,186 @@
 <template>
   <DashboardLayout area="admin" :breadcrumbs="BREADCRUMBS" :loading="!member.data">
     <template #loading>
-      <DashboardDetailHeaderSkeleton :actions="2" />
-      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <DashboardCard :title="__('General information')">
-          <div>
-            <InformationField :label="__('Role')"
-              ><DashboardSkeletonText width="40%"
-            /></InformationField>
-            <InformationField :label="__('Receiving')"
-              ><DashboardSkeletonText width="40%"
-            /></InformationField>
-            <InformationField :label="__('Locale')"
-              ><DashboardSkeletonText width="40%"
-            /></InformationField>
-            <InformationField :label="__('Time zone')"
-              ><DashboardSkeletonText width="40%"
-            /></InformationField>
-            <InformationField :label="__('Last active')"
-              ><DashboardSkeletonText width="40%"
-            /></InformationField>
-            <InformationField :label="__('Added')"
-              ><DashboardSkeletonText width="40%"
-            /></InformationField>
-          </div>
-        </DashboardCard>
-        <DashboardCard :title="__('Combined storage usage')">
-          <div class="space-y-2 p-5 text-base">
-            <DashboardSkeletonText width="30%" />
+      <div class="mx-auto w-full max-w-3xl space-y-8">
+        <DashboardDetailHeaderSkeleton :actions="2" />
+        <section v-for="section in SKELETON_SECTIONS" :key="section">
+          <h2 class="mb-3 text-lg font-semibold text-ink-gray-9">{{ section }}</h2>
+          <div class="space-y-3">
+            <DashboardSkeletonText width="60%" />
             <DashboardSkeletonText width="45%" />
-            <DashboardSkeletonText width="40%" />
           </div>
-        </DashboardCard>
-        <DashboardCard :title="__('Email addresses')">
-          <div class="flex flex-col">
-            <div
-              class="bg-surface-gray-2 text-ink-gray-5 flex items-center rounded-4 px-5 py-2.5 text-sm"
-            >
-              <span class="flex-1">{{ __('Email address') }}</span>
-              <span class="flex-1">{{ __('Full name') }}</span>
-              <span class="w-20 shrink-0 text-center">{{ __('Enabled') }}</span>
-              <span class="w-8 shrink-0" />
-            </div>
-            <DashboardRowsSkeleton :rows="1" />
-          </div>
-        </DashboardCard>
-        <DashboardCard :title="__('Groups')">
-          <div class="flex flex-col">
-            <div class="bg-surface-gray-2 text-ink-gray-5 rounded-4 px-5 py-2.5 text-sm">
-              {{ __('Group') }}
-            </div>
-            <DashboardRowsSkeleton :rows="2" />
-          </div>
-        </DashboardCard>
-        <DashboardCard :title="__('Mailing lists')">
-          <div class="flex flex-col">
-            <div class="bg-surface-gray-2 text-ink-gray-5 rounded-4 px-5 py-2.5 text-sm">
-              {{ __('Mailing list') }}
-            </div>
-            <DashboardRowsSkeleton :rows="2" />
-          </div>
-        </DashboardCard>
+        </section>
       </div>
     </template>
-    <template v-if="member.data">
+    <div v-if="data" class="mx-auto w-full max-w-3xl space-y-8">
       <DashboardDetailHeader
-        :title="member.data.description || member.data.name"
+        :title="data.full_name || data.name"
         :badge-label="badge.label"
         :badge-theme="badge.theme"
-        :meta="[member.data.name, member.data.is_admin ? __('Admin') : __('Member')]"
+        :meta="[data.name, data.is_admin ? __('Admin') : __('Member')]"
       >
+        <template #icon>
+          <Avatar
+            :label="data.full_name || data.name"
+            :image="data.user_image ?? undefined"
+            size="3xl"
+          />
+        </template>
         <template #actions>
           <Button :label="__('Edit')" @click="showEdit = true" />
-          <Dropdown
-            :options="dropdownOptions"
-            :button="{ icon: 'lucide-more-horizontal' }"
-            :aria-label="__('More')"
-          />
+          <Dropdown :options="dropdownOptions" align="end">
+            <Button variant="subtle" icon="lucide-ellipsis" :label="__('More')" />
+          </Dropdown>
         </template>
       </DashboardDetailHeader>
 
-      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <DashboardCard :title="__('General information')">
-          <div>
-            <InformationField
-              :label="__('Role')"
-              :value="member.data.is_admin ? __('Admin') : __('Member')"
-            />
-            <InformationField
-              :label="__('Receiving')"
-              :value="member.data.disable_receiving ? __('Disabled') : __('Enabled')"
-            />
-            <InformationField :label="__('Locale')" :value="localeLabel(member.data.locale)" />
-            <InformationField
-              :label="__('Time zone')"
-              :value="member.data.time_zone ?? undefined"
-            />
-            <InformationField :label="__('Last active')" :value="lastActive" />
-            <InformationField :label="__('Added')" :value="joinedOn" />
+      <section :aria-labelledby="`${uid}-details`">
+        <h2 :id="`${uid}-details`" class="mb-3 text-lg font-semibold text-ink-gray-9">
+          {{ __('Details') }}
+        </h2>
+        <dl class="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
+          <div v-for="field in details" :key="field.label" class="flex min-w-0 gap-4 text-base">
+            <dt class="w-28 shrink-0 text-ink-gray-5">{{ field.label }}</dt>
+            <dd class="min-w-0 truncate text-ink-gray-8">{{ field.value || '—' }}</dd>
           </div>
-        </DashboardCard>
+        </dl>
+      </section>
 
-        <DashboardCard
-          :title="__('Combined storage usage')"
-          :button-label="__('Edit')"
-          @action="showEditQuota = true"
-        >
-          <div class="space-y-2 p-5 text-base text-ink-gray-7">
-            <p>
-              {{
-                storageUser?.combined_bytes == null
-                  ? __('Usage unavailable')
-                  : __('{0} GB', [(storageUser.combined_bytes / 1_000_000_000).toLocaleString()])
-              }}
-            </p>
-            <p>
-              {{
-                storageUser?.cap_bytes == null
-                  ? __('Uncapped')
-                  : __('Personal cap: {0} GB', [storageUser.cap_bytes / 1_000_000_000])
-              }}
-            </p>
-            <p v-if="storage.data?.allowance_bytes">
-              {{
-                __('Workspace limit: {0} GB', [
-                  (storage.data.allowance_bytes / 1_000_000_000).toLocaleString(),
-                ])
-              }}
-            </p>
+      <section :aria-labelledby="`${uid}-storage`">
+        <div class="mb-3 flex items-center justify-between gap-3">
+          <h2 :id="`${uid}-storage`" class="text-lg font-semibold text-ink-gray-9">
+            {{ __('Storage') }}
+          </h2>
+          <Button variant="ghost" :label="__('Edit limit')" @click="showEditQuota = true" />
+        </div>
+        <p v-if="!storageUser" class="text-base text-ink-gray-5">{{ __('Usage unavailable') }}</p>
+        <div v-else class="space-y-2">
+          <div class="flex items-baseline justify-between gap-3 text-base">
+            <span class="text-ink-gray-8">{{ storageAmount }}</span>
+            <span class="text-ink-gray-5">{{ storageLimit(storageUser) }}</span>
           </div>
-        </DashboardCard>
+          <Progress v-if="storagePercent !== null" :value="storagePercent" size="sm" />
+          <div class="flex gap-4 text-p-sm text-ink-gray-5">
+            <span>{{ __('Drive {0}', [formatStorage(storageUser.drive_bytes)]) }}</span>
+            <span>{{
+              storageUser.mail_bytes === null
+                ? __('Mail unavailable')
+                : __('Mail {0}', [formatStorage(storageUser.mail_bytes)])
+            }}</span>
+          </div>
+        </div>
+      </section>
 
-        <DashboardCard
+      <section :aria-labelledby="`${uid}-addresses`">
+        <SectionHeading
+          :id="`${uid}-addresses`"
           :title="__('Email addresses')"
-          :button-label="__('Add')"
-          @action="showAddEmail = true"
+          :count="data.email_addresses.length"
+          @add="showAddEmail = true"
+        />
+        <List
+          :columns="['minmax(0,1fr)', 'auto', '2rem']"
+          class="-mx-3 list-row-px-3 [--_list-row-height:2.75rem]"
         >
-          <div class="flex flex-col">
-            <div
-              class="bg-surface-gray-2 text-ink-gray-5 flex items-center rounded-4 px-5 py-2.5 text-sm"
-            >
-              <span class="flex-1">{{ __('Email address') }}</span>
-              <span class="flex-1">{{ __('Full name') }}</span>
-              <span class="w-20 shrink-0 text-center">{{ __('Enabled') }}</span>
-              <span class="w-8 shrink-0" />
-            </div>
-            <template v-if="member.data.email_addresses.length">
-              <div
-                v-for="entry in member.data.email_addresses"
-                :key="entry.email"
-                class="group border-b px-5 py-3 text-base last:border-b-0"
-              >
-                <Tooltip
-                  class="block"
-                  :text="__('This is the primary address and cannot be removed.')"
-                  :disabled="!entry.is_primary"
+          <ListRows v-slot="{ item: entry }" :items="data.email_addresses" row-key="email">
+            <ListRow :value="entry.email">
+              <ListCell>
+                <span class="truncate text-base text-ink-gray-8">{{ entry.email }}</span>
+                <span
+                  v-if="entry.description"
+                  class="ml-3 truncate text-base text-ink-gray-5 max-sm:hidden"
+                  >{{ entry.description }}</span
                 >
-                  <div class="flex w-full items-center">
-                    <span class="flex-1 truncate">{{ entry.email }}</span>
-                    <span class="text-ink-gray-5 flex-1 truncate">
-                      {{ entry.description || '—' }}
-                    </span>
-                    <span class="flex w-20 shrink-0 justify-center">
-                      <Switch
-                        :model-value="entry.enabled"
-                        :disabled="entry.is_primary"
-                        @update:model-value="(value) => toggleEmailEnabled(entry, value)"
-                      />
-                    </span>
-                    <span class="flex w-8 shrink-0 justify-end">
-                      <Button
-                        v-if="!entry.is_primary"
-                        variant="ghost"
-                        theme="red"
-                        class="invisible group-hover:visible"
-                        :aria-label="__('Remove {0}', [entry.email])"
-                        @click="removeEmail(entry.email)"
-                      >
-                        <template #icon><FeatherIcon name="x" class="h-4 w-4" /></template>
-                      </Button>
-                    </span>
-                  </div>
-                </Tooltip>
-              </div>
-            </template>
-            <div v-else class="text-ink-gray-5 px-5 py-6 text-center text-sm">
-              {{ __('No email addresses found.') }}
-            </div>
-          </div>
-        </DashboardCard>
+              </ListCell>
+              <ListCell>
+                <Badge v-if="entry.is_primary" :label="__('Primary')" theme="gray" />
+                <Switch
+                  v-else
+                  :model-value="entry.enabled"
+                  :aria-label="__('Receive mail at {0}', [entry.email])"
+                  @update:model-value="(value) => toggleEmailEnabled(entry, value)"
+                />
+              </ListCell>
+              <ListCell class="justify-end">
+                <Dropdown
+                  v-if="!entry.is_primary"
+                  :options="[
+                    {
+                      label: __('Remove'),
+                      icon: 'lucide-trash-2',
+                      theme: 'red',
+                      onClick: () => removeEmail(entry.email),
+                    },
+                  ]"
+                  align="end"
+                >
+                  <Button
+                    variant="ghost"
+                    icon="lucide-ellipsis"
+                    :label="__('Actions for {0}', [entry.email])"
+                  />
+                </Dropdown>
+              </ListCell>
+            </ListRow>
+          </ListRows>
+        </List>
+      </section>
 
-        <DashboardCard
-          :title="__('Groups')"
-          :button-label="__('Add')"
-          @action="showAddGroups = true"
+      <section
+        v-for="membership in memberships"
+        :key="membership.key"
+        :aria-labelledby="`${uid}-${membership.key}`"
+      >
+        <SectionHeading
+          :id="`${uid}-${membership.key}`"
+          :title="membership.title"
+          :count="membership.items.length"
+          @add="membership.add"
+        />
+        <p v-if="!membership.items.length" class="py-2 text-base text-ink-gray-5">
+          {{ membership.empty }}
+        </p>
+        <List
+          v-else
+          :columns="['minmax(0,1fr)', '2rem']"
+          class="-mx-3 list-row-px-3 [--_list-row-height:2.75rem]"
         >
-          <div class="flex flex-col">
-            <div class="bg-surface-gray-2 text-ink-gray-5 rounded-4 px-5 py-2.5 text-sm">
-              {{ __('Group') }}
-            </div>
-            <template v-if="member.data.groups.length">
-              <div
-                v-for="group in member.data.groups"
-                :key="group.id"
-                class="group hover:bg-surface-gray-2 flex cursor-pointer items-center justify-between border-b px-5 py-3 text-base last:border-b-0"
-                @click="router.push({ name: 'mail-group', params: { groupId: group.id } })"
-              >
-                <span>{{ group.email || group.name }}</span>
-                <Button
-                  variant="ghost"
-                  theme="red"
-                  class="invisible group-hover:visible"
-                  :aria-label="__('Remove {0}', [group.email || group.name])"
-                  @click.stop="removeGroup(group.id)"
+          <ListRows v-slot="{ item }" :items="membership.items" row-key="id">
+            <ListRow :value="item.id" :route="membership.route(item.id)">
+              <ListCell>
+                <span class="truncate text-base text-ink-gray-8">{{
+                  item.email || item.name
+                }}</span>
+                <span
+                  v-if="item.email && item.name"
+                  class="ml-3 truncate text-base text-ink-gray-5 max-sm:hidden"
+                  >{{ item.name }}</span
                 >
-                  <template #icon><FeatherIcon name="x" class="h-4 w-4" /></template>
-                </Button>
-              </div>
-            </template>
-            <div v-else class="text-ink-gray-5 px-5 py-6 text-center text-sm">
-              {{ __('Not a member of any group.') }}
-            </div>
-          </div>
-        </DashboardCard>
-
-        <DashboardCard
-          :title="__('Mailing lists')"
-          :button-label="__('Add')"
-          @action="showAddLists = true"
-        >
-          <div class="flex flex-col">
-            <div class="bg-surface-gray-2 text-ink-gray-5 rounded-4 px-5 py-2.5 text-sm">
-              {{ __('Mailing list') }}
-            </div>
-            <template v-if="member.data.mailing_lists.length">
-              <div
-                v-for="list in member.data.mailing_lists"
-                :key="list.id"
-                class="group hover:bg-surface-gray-2 flex cursor-pointer items-center justify-between border-b px-5 py-3 text-base last:border-b-0"
-                @click="router.push({ name: 'mail-mailing-list', params: { listId: list.id } })"
-              >
-                <span>{{ list.email || list.name }}</span>
-                <Button
-                  variant="ghost"
-                  theme="red"
-                  class="invisible group-hover:visible"
-                  :aria-label="__('Remove {0}', [list.email || list.name])"
-                  @click.stop="removeList(list.id)"
+              </ListCell>
+              <ListCell class="justify-end" @click.stop.prevent>
+                <Dropdown
+                  :options="[
+                    {
+                      label: __('Remove'),
+                      icon: 'lucide-trash-2',
+                      theme: 'red',
+                      onClick: () => membership.remove(item.id),
+                    },
+                  ]"
+                  align="end"
                 >
-                  <template #icon><FeatherIcon name="x" class="h-4 w-4" /></template>
-                </Button>
-              </div>
-            </template>
-            <div v-else class="text-ink-gray-5 px-5 py-6 text-center text-sm">
-              {{ __('Not a recipient of any mailing list.') }}
-            </div>
-          </div>
-        </DashboardCard>
-      </div>
-    </template>
+                  <Button
+                    variant="ghost"
+                    icon="lucide-ellipsis"
+                    :label="__('Actions for {0}', [item.email || item.name])"
+                  />
+                </Dropdown>
+              </ListCell>
+            </ListRow>
+          </ListRows>
+        </List>
+      </section>
+    </div>
   </DashboardLayout>
   <Dialog v-model:open="showResetPassword" v-bind="RESET_PASSWORD_OPTIONS" />
   <Dialog v-model:open="showToggleEnabled" v-bind="TOGGLE_ENABLED_OPTIONS" />
@@ -335,20 +257,23 @@
 
 <script setup lang="ts">
 import {
+  Avatar,
+  Badge,
   Button,
   Dialog,
   Dropdown,
   ErrorMessage,
   FormControl,
+  Progress,
   Switch,
-  Tooltip,
   usePageMeta,
 } from 'frappe-ui'
-import { Icon as FeatherIcon } from 'frappe-ui/experimental'
-import { computed, ref, watch } from 'vue'
+import { List, ListCell, ListRow, ListRows } from 'frappe-ui/list'
+import { computed, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api, client, useMutation, useQuery, type InputOf } from '@/api'
+import SectionHeading from '@/apps/mail/components/AccountSectionHeading.vue'
 import DashboardDetailHeader from '@/apps/mail/components/DashboardDetailHeader.vue'
 import DashboardDetailHeaderSkeleton from '@/apps/mail/components/DashboardDetailHeaderSkeleton.vue'
 import AddAccountEmailModal from '@/apps/mail/components/Modals/AddAccountEmailModal.vue'
@@ -360,20 +285,18 @@ import { useAccountOptions } from '@/apps/mail/composables/useAccountOptions'
 import type { QuotaUsage } from '@/apps/mail/types'
 import { raiseError, raiseToast } from '@/apps/mail/utils'
 import { formatDateTime } from '@/apps/mail/utils/datetime'
-import {
-  DashboardCard,
-  DashboardLayout,
-  DashboardRowsSkeleton,
-  DashboardSkeletonText,
-  InformationField,
-} from '@/platform/dashboard'
+import { DashboardLayout, DashboardSkeletonText } from '@/platform/dashboard'
 import { appPageMeta } from '@/platform/page-meta'
+import { formatStorage, storageLimit, storageUsed } from '@/platform/storage-format'
 import { translate as __ } from '@/platform/translation'
 
 type MemberData = {
   name: string
   full_name: string
+  user_image: string | null
   description: string
+  locale: string | null
+  time_zone: string | null
   last_active: string | null
   joined_on: string
   enabled: boolean
@@ -441,6 +364,48 @@ const accountAddress = computed(
 )
 const storage = useQuery(api.suite.storage.get)
 const storageUser = computed(() => storage.data?.users.find((user) => user.name === accountId))
+const uid = useId()
+const SKELETON_SECTIONS = [__('Details'), __('Storage'), __('Email addresses')]
+const details = computed(() => {
+  const member = data.value
+  if (!member) return []
+  return [
+    { label: __('Role'), value: member.is_admin ? __('Admin') : __('Member') },
+    { label: __('Receiving'), value: member.disable_receiving ? __('Off') : __('On') },
+    { label: __('Language'), value: localeLabel(member.locale) },
+    { label: __('Time zone'), value: member.time_zone ?? '' },
+    { label: __('Last active'), value: lastActive.value },
+    { label: __('Added'), value: joinedOn.value },
+  ]
+})
+const storageAmount = computed(() =>
+  storageUser.value ? formatStorage(storageUsed(storageUser.value)) : '',
+)
+const storagePercent = computed(() => {
+  const cap = storageUser.value?.cap_bytes
+  if (!storageUser.value || !cap) return null
+  return Math.min(100, (storageUsed(storageUser.value) / cap) * 100)
+})
+const memberships = computed(() => [
+  {
+    key: 'groups',
+    title: __('Groups'),
+    empty: __('Not a member of any group.'),
+    items: data.value?.groups ?? [],
+    add: () => (showAddGroups.value = true),
+    remove: removeGroup,
+    route: (groupId: string) => ({ name: 'mail-group', params: { groupId } }),
+  },
+  {
+    key: 'lists',
+    title: __('Mailing lists'),
+    empty: __('Not a recipient of any mailing list.'),
+    items: data.value?.mailing_lists ?? [],
+    add: () => (showAddLists.value = true),
+    remove: removeList,
+    route: (listId: string) => ({ name: 'mail-mailing-list', params: { listId } }),
+  },
+])
 const currentGroupIds = computed(() => data.value?.groups.map((g) => g.id) || [])
 const currentListIds = computed(() => data.value?.mailing_lists.map((l) => l.id) || [])
 const toggleEmailEnabled = async (
@@ -487,7 +452,7 @@ const badge = computed<{
 }>(() =>
   data.value?.enabled
     ? {
-        label: __('Enabled'),
+        label: __('Active'),
         theme: 'green',
       }
     : {
@@ -504,7 +469,7 @@ const BREADCRUMBS = computed(() => [
     route: '/admin/users',
   },
   {
-    label: data.value?.name || accountId,
+    label: data.value?.full_name || data.value?.name || accountId,
   },
 ])
 

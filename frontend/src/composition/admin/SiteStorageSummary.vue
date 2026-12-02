@@ -3,9 +3,8 @@ import { Alert } from 'frappe-ui'
 import { computed } from 'vue'
 
 import type { api, OutputOf } from '@/api'
+import { formatStorage } from '@/platform/storage-format'
 import { translate as __ } from '@/platform/translation'
-
-import { formatStorage } from './storageFormat'
 
 const props = defineProps<{ report: OutputOf<typeof api.suite.storage.get> }>()
 

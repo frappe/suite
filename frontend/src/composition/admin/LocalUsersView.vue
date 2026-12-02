@@ -138,11 +138,21 @@
       </ListRows>
       <ListRows v-else v-slot="{ item: user }" :items="filtered" row-key="name">
         <ListRow :value="user.name">
-          <ListCell>
+          <ListCell
+            :class="detailsRoute(user) ? 'cursor-pointer' : undefined"
+            @click="openDetails(user, $event)"
+          >
             <Avatar :label="user.full_name" :image="user.user_image ?? undefined" size="sm" />
             <div class="ml-3 min-w-0">
               <div class="flex min-w-0 items-center gap-1.5">
-                <p class="truncate text-base text-ink-gray-8">{{ user.full_name }}</p>
+                <RouterLink
+                  v-if="detailsRoute(user)"
+                  :to="detailsRoute(user)!"
+                  class="truncate text-base text-ink-gray-8 focus-visible:underline focus-visible:outline-none"
+                  @click.stop
+                  >{{ user.full_name }}</RouterLink
+                >
+                <p v-else class="truncate text-base text-ink-gray-8">{{ user.full_name }}</p>
                 <Tooltip v-if="user.is_admin" :text="__('Admin')">
                   <span
                     class="lucide-shield-check size-3.5 shrink-0 text-ink-gray-5"
@@ -156,10 +166,17 @@
               </p>
             </div>
           </ListCell>
-          <ListCell class="max-sm:hidden">
+          <ListCell
+            class="max-sm:hidden"
+            :class="detailsRoute(user) ? 'cursor-pointer' : undefined"
+            @click="openDetails(user, $event)"
+          >
             <span class="truncate text-base text-ink-gray-6">{{ user.account || user.email }}</span>
           </ListCell>
-          <ListCell>
+          <ListCell
+            :class="detailsRoute(user) ? 'cursor-pointer' : undefined"
+            @click="openDetails(user, $event)"
+          >
             <div class="flex min-w-0 items-center gap-1.5">
               <Badge
                 :label="user.enabled ? __('Active') : __('Disabled')"
@@ -176,7 +193,12 @@
               </Tooltip>
             </div>
           </ListCell>
-          <ListCell v-if="storage.data?.cloud" class="max-sm:hidden">
+          <ListCell
+            v-if="storage.data?.cloud"
+            class="max-sm:hidden"
+            :class="detailsRoute(user) ? 'cursor-pointer' : undefined"
+            @click="openDetails(user, $event)"
+          >
             <StorageUsage v-if="userStorage(user)" :user="userStorage(user)!" />
           </ListCell>
           <ListCell class="justify-end" @click.stop>
@@ -578,6 +600,7 @@ import {
 } from 'frappe-ui'
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from 'frappe-ui/list'
 import { computed, defineAsyncComponent, ref, useTemplateRef, watch } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 
 import { api, client, useMutation, useQuery, type OutputOf } from '@/api'
 import { loadStorageLimitDialog } from '@/apps/mail'
@@ -585,10 +608,10 @@ import { DashboardLayout, DashboardSkeletonText } from '@/platform/dashboard'
 import { Dropdown, failureText } from '@/platform/feedback'
 import { LoadFailed } from '@/platform/load-failed'
 import { useSession } from '@/platform/session'
+import { formatStorage } from '@/platform/storage-format'
 import { translate as __ } from '@/platform/translation'
 import InviteStep from '@/shell/InviteStep.vue'
 
-import { formatStorage } from './storageFormat'
 import StorageUsage from './StorageUsage.vue'
 
 type User = OutputOf<typeof api.suite.users.list>[number]
@@ -690,6 +713,20 @@ watch(filtered, (users) => {
   selectedUsers.value = selectedUsers.value.filter((name) => names.has(name))
 })
 
+const router = useRouter()
+function detailsRoute(user: User) {
+  if (!storage.data?.cloud || !user.account) return undefined
+  return { name: 'mail-account', params: { accountId: user.name } }
+}
+// The list toggles selection on row click, so content cells open the user instead; the checkbox
+// still selects and the gaps between cells keep the list's own behavior.
+function openDetails(user: User, event: MouseEvent) {
+  const to = detailsRoute(user)
+  if (!to) return
+  event.stopPropagation()
+  if (event.metaKey || event.ctrlKey) window.open(router.resolve(to).href, '_blank')
+  else void router.push(to)
+}
 function setupNoteIcon(status: string): string {
   switch (status) {
     case 'Password change required':
@@ -989,10 +1026,10 @@ function userActions(user: User) {
       onClick: () => confirmUserChange(user, 'enabled'),
     },
     {
-      label: __('Mail settings'),
-      icon: 'lucide-at-sign',
-      condition: () => !!storage.data?.cloud && !!user.account,
-      route: { name: 'mail-account', params: { accountId: user.name } },
+      label: __('View details'),
+      icon: 'lucide-user-round',
+      condition: () => !!detailsRoute(user),
+      route: detailsRoute(user),
     },
     {
       label: __('Replace temporary password'),

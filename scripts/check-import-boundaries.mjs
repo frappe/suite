@@ -228,7 +228,6 @@ const unstableFrappeUIDebtGroups = [
       'mail/components/ThreadHeader.vue|frappe-ui/experimental',
       'mail/pages/OutboxView.vue|frappe-ui/experimental',
       'mail/pages/SignupView.vue|frappe-ui/experimental',
-      'mail/pages/dashboard/AccountView.vue|frappe-ui/experimental',
       'mail/pages/dashboard/GroupView.vue|frappe-ui/experimental',
       'mail/pages/dashboard/MailingListView.vue|frappe-ui/experimental',
       'mail/pages/dashboard/OverviewView.vue|frappe-ui/experimental',
