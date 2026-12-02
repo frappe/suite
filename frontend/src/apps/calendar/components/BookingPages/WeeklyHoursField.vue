@@ -1,73 +1,180 @@
 <template>
-  <fieldset class="flex flex-col gap-1.5">
-    <legend class="text-ink-gray-5 mb-1.5 text-xs">{{ __('Weekly hours') }}</legend>
-    <div class="divide-outline-gray-1 divide-y">
+  <fieldset class="flex flex-col gap-3">
+    <legend class="text-ink-gray-5 mb-2 text-xs">{{ __('Weekly hours') }}</legend>
+    <div class="flex w-fit max-w-full flex-col gap-3">
+      <WeekdayPills :days="dayChoices" :selected="openDays" @toggle="toggle" />
+
       <div
-        v-for="day in WEEKDAYS"
-        :key="day"
-        class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 py-2 sm:grid-cols-[7rem_minmax(0,1fr)_auto]"
+        v-if="!perDay"
+        class="grid w-0 min-w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-2"
       >
-        <span class="text-ink-gray-8 pt-1.5 text-base">{{ weekdayLabel(day) }}</span>
-        <div
-          class="col-span-2 row-start-2 flex flex-col gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1"
-        >
-          <p v-if="!hours[day].length" class="text-p-base text-ink-gray-5 sm:pt-1.5">
-            {{ __('Unavailable') }}
-          </p>
-          <div v-for="(range, index) in hours[day]" :key="index" class="flex items-center gap-2">
-            <TextInput
-              v-model="range.start"
-              type="time"
-              class="w-32"
-              variant="outline"
-              :aria-label="__('{0}, start of range {1}', [weekdayLabel(day), index + 1])"
-            />
-            <span class="text-ink-gray-5" aria-hidden="true">–</span>
-            <TextInput
-              v-model="range.end"
-              type="time"
-              class="w-32"
-              variant="outline"
-              :aria-label="__('{0}, end of range {1}', [weekdayLabel(day), index + 1])"
-            />
+        <template v-for="(range, index) in shared" :key="index">
+          <FormControl
+            v-model="range.start"
+            type="time"
+            :interval="15"
+            format="h:mm A"
+            class="w-full"
+            :aria-label="__('Start of range {0}', [index + 1])"
+          />
+          <span class="text-ink-gray-5" aria-hidden="true">–</span>
+          <FormControl
+            v-model="range.end"
+            type="time"
+            :interval="15"
+            format="h:mm A"
+            class="w-full"
+            :aria-label="__('End of range {0}', [index + 1])"
+          />
+          <div class="flex">
             <Button
+              v-if="shared.length > 1"
               variant="ghost"
               icon="lucide-x"
-              :aria-label="__('Remove range {1} on {0}', [weekdayLabel(day), index + 1])"
-              @click="hours[day].splice(index, 1)"
+              :aria-label="__('Remove range {0}', [index + 1])"
+              @click="shared.splice(index, 1)"
+            />
+            <Button
+              v-if="index === shared.length - 1"
+              variant="ghost"
+              icon="lucide-plus"
+              :aria-label="__('Add hours')"
+              @click="shared.push(nextRange(shared))"
             />
           </div>
+        </template>
+      </div>
+
+      <div v-else class="flex w-0 min-w-full flex-col gap-4 sm:w-auto sm:min-w-0 sm:gap-3">
+        <div
+          v-for="day in openDays"
+          :key="day"
+          class="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3"
+        >
+          <span class="text-ink-gray-7 text-sm sm:w-24 sm:shrink-0 sm:pt-1.5 sm:text-base">
+            {{ weekdayLabel(day) }}
+          </span>
+          <div
+            class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-2 sm:grid-cols-[7rem_auto_7rem_auto]"
+          >
+            <template v-for="(range, index) in hours[day]" :key="index">
+              <FormControl
+                v-model="range.start"
+                type="time"
+                :interval="15"
+                format="h:mm A"
+                class="w-full"
+                :aria-label="__('{0}, start of range {1}', [weekdayLabel(day), index + 1])"
+              />
+              <span class="text-ink-gray-5" aria-hidden="true">–</span>
+              <FormControl
+                v-model="range.end"
+                type="time"
+                :interval="15"
+                format="h:mm A"
+                class="w-full"
+                :aria-label="__('{0}, end of range {1}', [weekdayLabel(day), index + 1])"
+              />
+              <div class="flex">
+                <Button
+                  v-if="hours[day].length > 1"
+                  variant="ghost"
+                  icon="lucide-x"
+                  :aria-label="__('Remove range {1} on {0}', [weekdayLabel(day), index + 1])"
+                  @click="hours[day].splice(index, 1)"
+                />
+                <Button
+                  v-if="index === hours[day].length - 1"
+                  variant="ghost"
+                  icon="lucide-plus"
+                  :aria-label="__('Add hours on {0}', [weekdayLabel(day)])"
+                  @click="hours[day].push(nextRange(hours[day]))"
+                />
+              </div>
+            </template>
+          </div>
         </div>
-        <Button
-          class="col-start-2 row-start-1 sm:col-start-3"
-          variant="ghost"
-          icon="lucide-plus"
-          :aria-label="__('Add hours on {0}', [weekdayLabel(day)])"
-          @click="hours[day].push(nextRange(hours[day]))"
-        />
       </div>
     </div>
+    <p v-if="!perDay" class="text-p-sm text-ink-gray-5">{{ summary }}</p>
+
+    <Switch v-model="perDay" :label="__('Different hours on some days')" />
     <ErrorMessage :message="error" />
   </fieldset>
 </template>
 
 <script setup lang="ts">
-import { Button, ErrorMessage, TextInput } from 'frappe-ui'
+import { Button, ErrorMessage, FormControl, Switch } from 'frappe-ui'
+import { computed, ref, watch } from 'vue'
 
+import WeekdayPills from '@/apps/calendar/components/WeekdayPills.vue'
 import {
   weekdayLabel,
   WEEKDAYS,
   type HoursRange,
   type Weekday,
 } from '@/apps/calendar/utils/bookingPage'
+import dayjs from '@/apps/calendar/utils/dayjs'
 import { translate as __ } from '@/platform/translation'
 
 const hours = defineModel<Record<Weekday, HoursRange[]>>('hours', { required: true })
 defineProps<{ error?: string }>()
 
+const DEFAULT_RANGE: HoursRange = { start: '09:00', end: '17:00' }
+
+const clone = (ranges: readonly HoursRange[]) => ranges.map((range) => ({ ...range }))
+const same = (a: readonly HoursRange[], b: readonly HoursRange[]) =>
+  a.length === b.length &&
+  a.every((range, i) => range.start === b[i]?.start && range.end === b[i]?.end)
+
+const openDays = computed(() => WEEKDAYS.filter((day) => hours.value[day].length))
+const dayChoices = WEEKDAYS.map((day) => ({ label: weekdayLabel(day), value: day }))
+
+const firstRanges = () => hours.value[openDays.value[0] ?? 'Monday']
+const shared = ref<HoursRange[]>(
+  firstRanges().length ? clone(firstRanges()) : [{ ...DEFAULT_RANGE }],
+)
+const perDay = ref(openDays.value.some((day) => !same(hours.value[day], shared.value)))
+
+function toggle(day: Weekday) {
+  if (hours.value[day].length) {
+    hours.value[day] = []
+    return
+  }
+  const source = perDay.value ? firstRanges() : shared.value
+  hours.value[day] = clone(source.length ? source : [DEFAULT_RANGE])
+}
+
+watch(
+  shared,
+  (ranges) => {
+    if (perDay.value) return
+    for (const day of openDays.value) hours.value[day] = clone(ranges)
+  },
+  { deep: true },
+)
+
+watch(perDay, (different) => {
+  if (different) return
+  if (openDays.value.length) shared.value = clone(firstRanges())
+  if (!shared.value.length) shared.value = [{ ...DEFAULT_RANGE }]
+})
+
+function shortLabel(day: Weekday) {
+  return dayjs()
+    .day((WEEKDAYS.indexOf(day) + 1) % 7)
+    .format('ddd')
+}
+
+const summary = computed(() =>
+  openDays.value.length
+    ? __('Applies to {0}.', [openDays.value.map(shortLabel).join(', ')])
+    : __('No days picked, so nobody can book.'),
+)
+
 function nextRange(ranges: readonly HoursRange[]): HoursRange {
   const last = ranges.at(-1)
-  if (!last) return { start: '09:00', end: '17:00' }
+  if (!last) return { ...DEFAULT_RANGE }
   const [hour = 0, minute = 0] = last.end.split(':').map(Number)
   if (hour + 1 >= 24) return { start: last.end, end: '00:00' }
   return {

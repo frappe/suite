@@ -2,31 +2,37 @@ import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { createApp, Fragment, h, nextTick, type VNode } from 'vue'
 
 import { api, client } from '@/api'
-import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import { translationPlugin } from '@/platform/translation'
 
-import BookingPagesSettings from '../Settings/BookingPagesSettings.vue'
 import BookingPageDialog from './BookingPageDialog.vue'
 import BookingPagesSection from './BookingPagesSection.vue'
 
 vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Combobox')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Dialog')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/ErrorMessage')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/FormControl')),
-  ...(await import('../../../../../../node_modules/frappe-ui/src/components/SettingsDialog')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Select')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Sidebar')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Switch')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/TextInput')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tooltip')),
 }))
 
+interface ToastAction {
+  label: string
+  onClick: () => unknown
+}
 interface ShownFeedback {
   confirm: Mock<(options: { title: string; message?: string }) => Promise<boolean>>
   toasts: string[]
+  actions: ToastAction[]
 }
 const feedback = vi.hoisted((): ShownFeedback => ({
   confirm: vi.fn(async () => true),
   toasts: [],
+  actions: [],
 }))
 
 interface MenuOption {
@@ -51,7 +57,10 @@ vi.mock('@/platform/feedback', async () => {
   return {
     confirm: feedback.confirm,
     toast: {
-      success: (message: string) => feedback.toasts.push(message),
+      success: (message: string, options?: { action?: ToastAction }) => {
+        feedback.toasts.push(message)
+        if (options?.action) feedback.actions.push(options.action)
+      },
       error: (message: string) => feedback.toasts.push(message),
     },
     failureLine: (error: Error | null) => error?.message,
@@ -94,6 +103,10 @@ const server = vi.hoisted(() => {
     }
     const found = state.pages.find((row) => row.name === page)
     if (!found) return json({ errors: [{ type: 'DoesNotExistError', message: 'Gone' }] }, 404)
+    if (method === 'DELETE') {
+      state.pages = state.pages.filter((row) => row !== found)
+      return json({ data: { count: 1 } })
+    }
     Object.assign(found, body)
     return json({ data: found })
   }
@@ -132,6 +145,7 @@ afterEach(() => {
   server.refusal = undefined
   feedback.confirm.mockClear()
   feedback.toasts = []
+  feedback.actions = []
 })
 
 async function settled() {
@@ -161,7 +175,7 @@ async function mount(view: () => VNode, pages: Record<string, unknown>[]) {
     app.unmount()
     root.remove()
   }
-  if (pages.length) await vi.waitFor(() => expect(root.textContent).toContain('Booking pages'))
+  await vi.waitFor(() => expect(root.textContent).toContain('Booking pages'))
   await settled()
   return root
 }
@@ -215,9 +229,15 @@ async function submit() {
 }
 
 describe('Booking pages in the Calendar sidebar', () => {
-  it('fills a new page’s link from its title until the host edits it, and sends the hours as set', async () => {
-    await render()
-    openBookingPageForm()
+  it('fills a new page’s link from its title until the host edits it, sends the hours as set, and offers the new link to copy', async () => {
+    const root = await render()
+    const controls = [...root.querySelectorAll('button')].filter(
+      (candidate) =>
+        candidate.getAttribute('aria-label') === 'New booking page' ||
+        candidate.textContent?.trim() === 'New booking page',
+    )
+    expect(controls.map((control) => control.textContent?.trim())).toEqual(['New booking page'])
+    controls[0]?.click()
     await settled()
 
     await type(field('Title'), 'Onboarding Call: Q1')
@@ -227,7 +247,7 @@ describe('Booking pages in the Calendar sidebar', () => {
     await type(field('Title'), 'Onboarding call')
     expect(field('Link').value).toBe('welcome')
 
-    button('Add hours on Saturday').click()
+    button('Saturday').click()
     await nextTick()
     await submit()
 
@@ -244,20 +264,12 @@ describe('Booking pages in the Calendar sidebar', () => {
       })),
       { weekday: 'Saturday', start_time: '09:00', end_time: '17:00' },
     ])
-  })
 
-  it('shows the section only once the host has a page', async () => {
-    const root = await render()
-    expect(root.textContent).toBe('')
-
-    openBookingPageForm()
-    await settled()
-    await type(field('Title'), 'Intro call')
-    await submit()
-
-    await vi.waitFor(() => expect(root.textContent).toContain('Booking pages'))
-    expect(button('New booking page')).toBeTruthy()
-    await openPage('Intro call')
+    const writeText = vi.fn(async (_text: string) => undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    expect(feedback.actions.map((action) => action.label)).toEqual(['Copy link'])
+    await feedback.actions[0]?.onClick()
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/book/welcome`)
   })
 
   it('warns that the old link stops working before a changed slug is saved', async () => {
@@ -324,6 +336,20 @@ describe('Booking pages in the Calendar sidebar', () => {
     expect(button('Turn on')).toBeTruthy()
   })
 
+  it('deletes a page from its menu only once the host confirms', async () => {
+    await render(page())
+
+    feedback.confirm.mockResolvedValueOnce(false)
+    button('Delete').click()
+    await settled()
+    expect(server.writes).toEqual([])
+
+    button('Delete').click()
+    await settled()
+    expect(feedback.confirm).toHaveBeenCalledTimes(2)
+    expect(server.writes).toMatchObject([{ method: 'DELETE', page: 'intro' }])
+  })
+
   it('copies and opens the page’s public link', async () => {
     const writeText = vi.fn(async (_text: string) => undefined)
     Object.assign(navigator, { clipboard: { writeText } })
@@ -338,19 +364,5 @@ describe('Booking pages in the Calendar sidebar', () => {
     expect(writeText).toHaveBeenCalledWith(link)
     expect(open).toHaveBeenCalledWith(link, '_blank', 'noopener')
     open.mockRestore()
-  })
-})
-
-describe('Booking pages in the phone Settings tab', () => {
-  it('offers a new booking page when the host has none, and opens the form for it', async () => {
-    const root = await mount(() => h(BookingPagesSettings), [])
-    await vi.waitFor(() => expect(root.textContent).toContain('No booking pages yet'))
-
-    button('New booking page').click()
-    await settled()
-    await type(field('Title'), 'Intro call')
-    await submit()
-
-    expect(server.writes).toMatchObject([{ method: 'POST', body: { title: 'Intro call' } }])
   })
 })

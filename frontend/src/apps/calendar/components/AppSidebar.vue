@@ -237,8 +237,8 @@ const selectView = (view: MobileView) => {
         </Tooltip>
         <SidebarSection
           :label="group.label"
-          collapsible
-          :collapsed="collapsedSections.includes(group.key)"
+          :collapsible="group.key !== 'mine'"
+          :collapsed="group.key !== 'mine' && collapsedSections.includes(group.key)"
           class="!mt-0"
           @update:collapsed="(collapsed) => setSectionCollapsed(group.key, collapsed)"
         >
