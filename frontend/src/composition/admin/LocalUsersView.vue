@@ -718,8 +718,6 @@ function detailsRoute(user: User) {
   if (!storage.data?.cloud || !user.account) return undefined
   return { name: 'mail-account', params: { accountId: user.name } }
 }
-// The list toggles selection on row click, so content cells open the user instead; the checkbox
-// still selects and the gaps between cells keep the list's own behavior.
 function openDetails(user: User, event: MouseEvent) {
   const to = detailsRoute(user)
   if (!to) return
