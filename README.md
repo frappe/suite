@@ -199,9 +199,9 @@ not be comparable until a new baseline is collected.
 
 The version lives in `suite/__init__.py`. To release, open a pull request that only
 raises `__version__`. When it merges into `develop`, the `release.yml` workflow tags
-that commit `v<version>` and publishes a GitHub release listing the pull requests since
-the previous one. Before `1.0.0` the last number is a plain counter: `0.1.0`, `0.1.1`,
-`0.1.2`.
+that commit `v<version>` and publishes a GitHub release. After the first release, the
+notes list the pull requests since the previous one. Before `1.0.0` the last number is a
+plain counter: `0.1.0`, `0.1.1`, `0.1.2`.
 
 ## Contributing
 

@@ -42,8 +42,11 @@ jobs:
             exit 0
           fi
 
-          git tag "v$new"
-          git push origin "v$new"
+          tagged=$(git rev-parse --quiet --verify "refs/tags/v$new^{commit}" || true)
+          if [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+            git tag "v$new"
+            git push origin "v$new"
+          fi
 
           if git rev-parse --quiet --verify "refs/tags/v$old" > /dev/null; then
             gh release create "v$new" --verify-tag --title "v$new" \
