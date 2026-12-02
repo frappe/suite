@@ -118,13 +118,15 @@ test.describe("Multi participant", () => {
 		await hostPage.getByRole("button", { name: "Show participants" }).click();
 
 		const peoplePanel = hostPage.getByTestId("people-panel");
-		await expect(peoplePanel.getByText("People (1)", { exact: true })).toBeVisible();
+		const peopleHeading = (count: number) =>
+			peoplePanel.getByRole("heading", { name: `People ${count} in call`, exact: true });
+		await expect(peopleHeading(1)).toBeVisible();
 
 		await guestOne.joinAsGuest(meetingId, guestOneName);
-		await expect(peoplePanel.getByText("People (2)", { exact: true })).toBeVisible();
+		await expect(peopleHeading(2)).toBeVisible();
 
 		await guestTwo.joinAsGuest(meetingId, guestTwoName);
-		await expect(peoplePanel.getByText("People (3)", { exact: true })).toBeVisible();
+		await expect(peopleHeading(3)).toBeVisible();
 
 		await expect(hostPage.locator("[data-participant-id]")).toHaveCount(3);
 		await Promise.all([
@@ -139,6 +141,6 @@ test.describe("Multi participant", () => {
 
 		await guestTwo.page.getByRole("button", { name: "End call" }).click();
 		await guestTwo.page.getByRole("button", { name: "Leave meeting" }).click();
-		await expect(peoplePanel.getByText("People (2)", { exact: true })).toBeVisible();
+		await expect(peopleHeading(2)).toBeVisible();
 	});
 });
