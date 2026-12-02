@@ -195,6 +195,14 @@ unavailable; deltas use the latest successful scheduled run on the base branch.
 Exclusion changes also change the denominator, so old baseline percentages may
 not be comparable until a new baseline is collected.
 
+### Releasing
+
+The version lives in `suite/__init__.py`. To release, open a pull request that only
+raises `__version__`. When it merges into `develop`, the `release.yml` workflow tags
+that commit `v<version>` and publishes a GitHub release listing the pull requests since
+the previous one. Before `1.0.0` the last number is a plain counter: `0.1.0`, `0.1.1`,
+`0.1.2`.
+
 ## Contributing
 
 Contributions are welcome. Please open an issue to report a bug or propose a change before submitting a pull request.

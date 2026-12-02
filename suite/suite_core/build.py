@@ -4,6 +4,8 @@ The frontend build stamps its build time into `suite.html`. Every response
 carries it as `X-Suite-Build`, so a tab on an older bundle can offer a
 reload. Suite Settings' `min_builds` names, per product, the oldest build that
 may still edit it, and travels as `X-Suite-Min-Builds`.
+
+Backend error reports carry the Suite version as the `suite_version` tag.
 """
 
 import json
@@ -11,7 +13,10 @@ import os
 import re
 
 import frappe
+import sentry_sdk
 from werkzeug.wrappers import Response
+
+from suite import __version__
 
 PACKAGE_DIR = os.path.dirname(os.path.dirname(__file__))
 PAGE_PATH = os.path.join(PACKAGE_DIR, "www", "suite.html")
@@ -49,3 +54,12 @@ def after_request(response: Response) -> None:
     if min_builds:
         parsed = frappe.parse_json(min_builds)
         response.headers["X-Suite-Min-Builds"] = json.dumps(parsed)
+
+
+def tag_error_reports() -> None:
+    """Tag every Sentry event of this process with the Suite version.
+
+    Frappe sets the Sentry release to its own version, so the tag is what names
+    the Suite build behind a backend error.
+    """
+    sentry_sdk.get_global_scope().set_tag("suite_version", __version__)

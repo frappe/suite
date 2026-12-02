@@ -290,8 +290,10 @@ after_request = [
     "suite.suite_core.build.after_request",
 ]
 after_job = "suite.mail.framework.close_mail_clients"
+before_job = "suite.suite_core.build.tag_error_reports"
 
 before_request = [
+    "suite.suite_core.build.tag_error_reports",
     "suite.content.load",
     "suite.drive.webdav.dispatch.handle_before_request",
     "suite.composition.http.handle_before_request",
