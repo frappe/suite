@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import type { RoomStatus } from '@/platform/collab'
 
-import { bannerFor, editingStateOf, hasUnsentWork, saveStateOf } from './messages'
+import {
+  bannerFor,
+  editingStateOf,
+  hasUnsentWork,
+  saveStateOf,
+  undoneChangeNotice,
+} from './messages'
 import { CLEAN } from './test-room'
 
 const status = (patch: Partial<RoomStatus> = {}): RoomStatus => ({ ...CLEAN, ...patch })
@@ -95,6 +101,15 @@ describe('banner', () => {
     expect(bannerFor(status({ stopReason: 'poison' }))?.text).toContain(
       "can't hold a change made in this tab",
     )
+  })
+
+  it('shows no reload banner for a change too large for a full sheet, as the tab undoes it itself', () => {
+    const undone = status({ stopReason: 'document_full', saveState: 'failed', unsentCount: 1 })
+    expect(bannerFor(undone)).toBeNull()
+    expect(undoneChangeNotice(undone)).toBe(
+      'This change is too large for this sheet. Nothing was changed.',
+    )
+    expect(undoneChangeNotice(status({ stopReason: 'poison' }))).toBeNull()
   })
 
   it('ranks a refusal above a full sheet', () => {
