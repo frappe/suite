@@ -94,7 +94,6 @@
         :status="ReuseTopbarStatus"
         :menus="ReuseTopbarMenus"
         :actions="ReuseTopbarActions"
-        :menu-items="menuItems"
       />
 
       <div class="sn-body">
@@ -847,6 +846,10 @@ const props = defineProps({
     type: Uint8Array,
     default: null,
   },
+  fileActions: {
+    type: Object,
+    default: () => ({ copy: [], document: [], remove: [] }),
+  },
 })
 const emit = defineEmits(['close', 'notes-opened', 'reopen'])
 const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
@@ -1322,53 +1325,6 @@ const CURRENCY_QUICK_PICKS = [
     symbol: '¥',
   },
 ]
-const menuItems = computed(() => ({
-  transfer: [
-    {
-      label: __('Export as CSV'),
-      icon: 'lucide-download',
-      onClick: () => exportCSV(),
-    },
-    {
-      label: __('Export as XLSX'),
-      icon: 'lucide-download',
-      onClick: () => exportXLSX(),
-    },
-    {
-      label: __('Print'),
-      icon: 'lucide-printer',
-      submenu: [
-        { label: __('This sheet'), onClick: () => print('sheet') },
-        { label: __('All sheets'), onClick: () => print('all') },
-      ],
-    },
-    ...(readOnly.value
-      ? []
-      : [
-          {
-            label: __('Import CSV'),
-            icon: 'lucide-upload',
-            onClick: () => csvInputRef.value?.click(),
-          },
-          {
-            label: __('Import XLSX'),
-            icon: 'lucide-upload',
-            onClick: () => xlsxInputRef.value?.click(),
-          },
-        ]),
-  ],
-  settings: window.frappe?.boot?.ai_assist_can_configure
-    ? [
-        {
-          label: __('AI settings'),
-          icon: 'lucide-cpu',
-          onClick: () => {
-            aiSettingsOpen.value = true
-          },
-        },
-      ]
-    : [],
-}))
 
 const {
   aiEnabled,
@@ -1780,7 +1736,19 @@ function _clearContents() {
 }
 const menuBar = computed(() =>
   buildMenuBar({
+    mayEdit: props.writable,
     readOnly: readOnly.value,
+    file: props.fileActions,
+    importCSV: () => csvInputRef.value?.click(),
+    importXLSX: () => xlsxInputRef.value?.click(),
+    downloadCSV: () => exportCSV(),
+    downloadXLSX: () => exportXLSX(),
+    print: (kind) => print(kind),
+    openAiSettings: window.frappe?.boot?.ai_assist_can_configure
+      ? () => {
+          aiSettingsOpen.value = true
+        }
+      : null,
     undo,
     redo,
     canUndo: canUndo.value,
