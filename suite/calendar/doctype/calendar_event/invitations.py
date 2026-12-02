@@ -23,6 +23,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_to_date, get_datetime, get_system_timezone
 
+from suite import mail
 from suite.calendar import jmap_events
 from suite.calendar.doctype.calendar_event.ics import _apply_override, build_event_ics
 from suite.calendar.doctype.calendar_event.invite_templates import (
@@ -38,7 +39,6 @@ from suite.calendar.doctype.calendar_exchange.calendar_exchange import (
 from suite.mail.doctype.mail_queue.mail_queue import MailQueue
 from suite.mail.doctype.user_account.user_account import get_user_for_jmap_account
 from suite.mail.jmap import get_account_client, get_participant_identities
-from suite.mail.utils.html_to_text import html_to_text
 from suite.suite_core import suite_email
 from suite.utils import log_error
 from suite.utils.dt import get_utc_now
@@ -434,7 +434,7 @@ def _build_mime(from_name, organizer, to_email, subject, html, ics, method) -> s
     root["Message-ID"] = make_msgid(domain=organizer.rpartition("@")[2])
 
     alternative = MIMEMultipart("alternative")
-    alternative.attach(_text_part(html_to_text(html), "plain"))
+    alternative.attach(_text_part(mail.render_plain_text(html), "plain"))
     alternative.attach(_text_part(html, "html"))
 
     inline_calendar = _text_part(ics, "calendar")
