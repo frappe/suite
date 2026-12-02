@@ -839,6 +839,7 @@ import {
 import { containEmailHtml } from '@/apps/mail/utils/containEmailHtml'
 import { useMinuteClock } from '@/apps/mail/utils/datetime'
 import { eventFromMail } from '@/apps/mail/utils/eventFromMail'
+import { escapeHtml } from '@/apps/mail/utils/html'
 import {
   byCopyId,
   copiesBeside,
@@ -2019,7 +2020,7 @@ const printThread = () => {
 
 const getQuotedContent = (mail: Mail) => `
 		<div class="frappe_mail_quote">
-			On ${dayjs(mail.received_at).format('DD MMM YYYY [at] h:mm A')}, ${mail.from_email} wrote:
+			On ${dayjs(mail.received_at).format('DD MMM YYYY [at] h:mm A')}, ${escapeHtml(mail.from_email)} wrote:
 			<blockquote style="margin-left: 8px">
 				${getBodyContent(mail)}
 			</blockquote>
@@ -2032,11 +2033,11 @@ const getForwardHeader = (mail: Mail) => {
 		<div>
 			<br><br>
 			---------- Forwarded message ---------<br>
-			From: ${mail.from_name} &lt;${mail.from_email}&gt;<br>
+			From: ${escapeHtml(mail.from_name ? `${mail.from_name} <${mail.from_email}>` : mail.from_email)}<br>
 			Date: ${dayjs(mail.received_at).format('ddd, MMM D, YYYY [at] h:mm A')}<br>
-			Subject: ${mail.subject || ''}<br>
-			To: ${recipients.to}<br>
-			${recipients.cc ? `Cc: ${recipients.cc}<br>` : ''}
+			Subject: ${escapeHtml(mail.subject || '')}<br>
+			To: ${escapeHtml(recipients.to)}<br>
+			${recipients.cc ? `Cc: ${escapeHtml(recipients.cc)}<br>` : ''}
 		</div>
 	`
 }
