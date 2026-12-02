@@ -43,14 +43,6 @@ export const calendarSettings = {
       ),
     },
     {
-      id: 'calendar.booking-pages',
-      label: () => __('Booking pages'),
-      icon: 'lucide-calendar-check',
-      description: () => __('Pages where people outside your company pick a free time with you.'),
-      keywords: () => __('booking, scheduling, appointments, link'),
-      body: scoped(() => import('@/apps/calendar/components/Settings/BookingPagesSettings.vue')),
-    },
-    {
       id: 'calendar.advanced',
       label: () => __('Advanced'),
       icon: 'lucide-wrench',

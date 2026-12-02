@@ -106,7 +106,7 @@ import { Button, ErrorMessage, FormControl } from 'frappe-ui'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
-import WeeklyHoursField from '@/apps/calendar/components/Settings/WeeklyHoursField.vue'
+import WeeklyHoursField from '@/apps/calendar/components/BookingPages/WeeklyHoursField.vue'
 import {
   draftOf,
   minuteChoices,
