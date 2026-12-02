@@ -232,6 +232,16 @@ export function createWorkerHost(): WorkerHost {
     )
   }
 
+  function onNumberSpan(p: unknown) {
+    return workbook().numberSpan(
+      str(p, 'sheet'),
+      int(p, 'r1'),
+      int(p, 'c1'),
+      int(p, 'r2'),
+      int(p, 'c2'),
+    )
+  }
+
   function onToBytes() {
     return { bytes: workbook().toBytes() }
   }
@@ -258,6 +268,8 @@ export function createWorkerHost(): WorkerHost {
           return { reqId: id, result: onUsedCells(payload) }
         case 'rangeStats':
           return { reqId: id, result: onRangeStats(payload) }
+        case 'numberSpan':
+          return { reqId: id, result: onNumberSpan(payload) }
         case 'findCells':
           return { reqId: id, result: onFindCells(payload) }
         case 'formulaCells':

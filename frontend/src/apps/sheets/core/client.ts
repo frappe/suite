@@ -1,7 +1,7 @@
 import type { ExtendedCellStyle } from '@ironcalc/wasm'
 
 import { CommandTypes, validateCommand, type Command } from './commands.js'
-import type { FoundCell, RangeStats } from './workbook.js'
+import type { FoundCell, NumberSpan, RangeStats } from './workbook.js'
 import type { ApplyResult, CellRead, ReadWhat, WorkerResponse } from './worker.js'
 
 function isWorkerResponse(value: unknown): value is WorkerResponse {
@@ -109,6 +109,13 @@ export interface WorkbookClient {
     r2: number
     c2: number
   }): Promise<RangeStats>
+  numberSpan(args: {
+    sheet: string
+    r1: number
+    c1: number
+    r2: number
+    c2: number
+  }): Promise<NumberSpan>
   toBytes(): Promise<Uint8Array>
   snapshot(): Promise<Uint8Array>
   restore(bytes: Uint8Array | Promise<Uint8Array>, options?: RestoreOptions): Promise<void>
@@ -363,6 +370,10 @@ export async function createWorkbookClient(options: ClientOptions = {}): Promise
     async rangeStats(args) {
       await idle()
       return request<RangeStats>('rangeStats', args)
+    },
+    async numberSpan(args) {
+      await idle()
+      return request<NumberSpan>('numberSpan', args)
     },
     async findCells(args) {
       await idle()
