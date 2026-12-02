@@ -118,7 +118,12 @@ describe('suite route table', () => {
     expect(router.resolve('/drive/favourites').name).toBe('not-found')
   })
 
-  it.each(['/meet/demo', '/mail/login', '/book/onboarding-call'])(
+  it.each([
+    '/meet/demo',
+    '/mail/login',
+    '/book/onboarding-call',
+    '/book/onboarding-call/eyJiIjoiYWJjIn0.c2lnbmF0dXJl',
+  ])(
     'lets a guest reach %s without a login redirect',
     async (path) => {
       state.status = 'guest'

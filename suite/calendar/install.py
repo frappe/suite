@@ -3,6 +3,12 @@ from suite.suite_core.doctype.rate_limit.rate_limit import create_rate_limit
 BOOKING_PAGE_RATE_LIMITS = [
     {"method_path": "suite.calendar.http.routes.booking_page_get", "limit": 30, "seconds": 60},
     {"method_path": "suite.calendar.http.routes.booking_page_slots", "limit": 30, "seconds": 60},
+    {"method_path": "suite.calendar.http.routes.booking_page_code", "limit": 10, "seconds": 3600},
+    {"method_path": "suite.calendar.http.routes.booking_page_book", "limit": 10, "seconds": 3600},
+    {"method_path": "suite.calendar.http.routes.booking_get", "limit": 60, "seconds": 60},
+    {"method_path": "suite.calendar.http.routes.booking_slots", "limit": 30, "seconds": 60},
+    {"method_path": "suite.calendar.http.routes.booking_move", "limit": 10, "seconds": 3600},
+    {"method_path": "suite.calendar.http.routes.booking_cancel", "limit": 10, "seconds": 3600},
 ]
 
 

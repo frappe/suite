@@ -634,6 +634,38 @@
             ],
             "title": "BookingHost",
             "type": "object"
+          },
+          "BookingQuestion": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "Short text",
+                  "Long text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "required": {
+                "title": "Required",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "kind",
+              "required"
+            ],
+            "title": "BookingQuestion",
+            "type": "object"
           }
         },
         "description": "What a booker sees of a page. Nothing of what the host is doing.",
@@ -667,6 +699,26 @@
             },
             "title": "Hosts",
             "type": "array"
+          },
+          "phone": {
+            "enum": [
+              "Optional",
+              "Required",
+              "Off"
+            ],
+            "title": "Phone",
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/$defs/BookingQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "verify_email": {
+            "title": "Verify Email",
+            "type": "boolean"
           }
         },
         "required": [
@@ -674,7 +726,10 @@
           "title",
           "description",
           "length_minutes",
-          "hosts"
+          "hosts",
+          "phone",
+          "questions",
+          "verify_email"
         ],
         "title": "BookingPage",
         "type": "object"
@@ -750,6 +805,665 @@
       "bytes": false
     },
     {
+      "id": "booking_page_code",
+      "kind": "mutation",
+      "publicName": "bookingPages.sendCode",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "booking-pages/{slug}/codes",
+      "pathParams": [
+        "slug"
+      ],
+      "query": null,
+      "body": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "BookingCodeRequest",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "sent": {
+            "title": "Sent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sent"
+        ],
+        "title": "Sent",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "DoesNotExistError",
+        "RateLimitExceededError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "booking_page_book",
+      "kind": "mutation",
+      "publicName": "bookingPages.book",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "booking-pages/{slug}/bookings",
+      "pathParams": [
+        "slug"
+      ],
+      "query": null,
+      "body": {
+        "description": "A booker's form. `website` is the field people do not see; a booking that fills it is\ndropped as if it were made.",
+        "properties": {
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "answers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Answers",
+            "type": "object"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website"
+          }
+        },
+        "required": [
+          "start",
+          "time_zone",
+          "name",
+          "email"
+        ],
+        "title": "BookingRequest",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "time_zone"
+        ],
+        "title": "BookingMade",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "DoesNotExistError",
+        "RateLimitExceededError",
+        "BookingRefused",
+        "BookingSlotTaken",
+        "BookingCodeRefused"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "booking_get",
+      "kind": "query",
+      "publicName": "bookings.get",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "bookings/{token}",
+      "pathParams": [
+        "token"
+      ],
+      "query": null,
+      "body": null,
+      "output": {
+        "$defs": {
+          "BookingHost": {
+            "properties": {
+              "full_name": {
+                "title": "Full Name",
+                "type": "string"
+              },
+              "user_image": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "User Image"
+              }
+            },
+            "required": [
+              "full_name",
+              "user_image"
+            ],
+            "title": "BookingHost",
+            "type": "object"
+          }
+        },
+        "description": "A booking as the link in the booker's email shows it.",
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "host": {
+            "$ref": "#/$defs/BookingHost"
+          },
+          "host_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host Email"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "length_minutes": {
+            "title": "Length Minutes",
+            "type": "integer"
+          },
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "boolean"
+          },
+          "can_change": {
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "meet_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meet Url"
+          }
+        },
+        "required": [
+          "title",
+          "slug",
+          "host",
+          "host_email",
+          "start",
+          "end",
+          "time_zone",
+          "length_minutes",
+          "cancelled",
+          "can_change",
+          "meet_url"
+        ],
+        "title": "BookingDetails",
+        "type": "object"
+      },
+      "errors": [
+        "DoesNotExistError",
+        "RateLimitExceededError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "booking_slots",
+      "kind": "query",
+      "publicName": "bookings.slots",
+      "page": null,
+      "envelope": "data",
+      "method": "GET",
+      "path": "bookings/{token}/slots",
+      "pathParams": [
+        "token"
+      ],
+      "query": {
+        "properties": {
+          "from": {
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "SlotWindow",
+        "type": "object"
+      },
+      "body": null,
+      "output": {
+        "properties": {
+          "slots": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Slots",
+            "type": "array"
+          },
+          "bookable_until": {
+            "title": "Bookable Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slots",
+          "bookable_until"
+        ],
+        "title": "BookingSlots",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "DoesNotExistError",
+        "RateLimitExceededError",
+        "BookingClosed"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "booking_move",
+      "kind": "mutation",
+      "publicName": "bookings.move",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "bookings/{token}/move",
+      "pathParams": [
+        "token"
+      ],
+      "query": null,
+      "body": {
+        "properties": {
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start"
+        ],
+        "title": "BookingMove",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "BookingHost": {
+            "properties": {
+              "full_name": {
+                "title": "Full Name",
+                "type": "string"
+              },
+              "user_image": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "User Image"
+              }
+            },
+            "required": [
+              "full_name",
+              "user_image"
+            ],
+            "title": "BookingHost",
+            "type": "object"
+          }
+        },
+        "description": "A booking as the link in the booker's email shows it.",
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "host": {
+            "$ref": "#/$defs/BookingHost"
+          },
+          "host_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host Email"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "length_minutes": {
+            "title": "Length Minutes",
+            "type": "integer"
+          },
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "boolean"
+          },
+          "can_change": {
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "meet_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meet Url"
+          }
+        },
+        "required": [
+          "title",
+          "slug",
+          "host",
+          "host_email",
+          "start",
+          "end",
+          "time_zone",
+          "length_minutes",
+          "cancelled",
+          "can_change",
+          "meet_url"
+        ],
+        "title": "BookingDetails",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "DoesNotExistError",
+        "RateLimitExceededError",
+        "BookingClosed",
+        "BookingSlotTaken"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "booking_cancel",
+      "kind": "mutation",
+      "publicName": "bookings.cancel",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "bookings/{token}/cancel",
+      "pathParams": [
+        "token"
+      ],
+      "query": null,
+      "body": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "title": "BookingCancel",
+        "type": "object"
+      },
+      "output": {
+        "$defs": {
+          "BookingHost": {
+            "properties": {
+              "full_name": {
+                "title": "Full Name",
+                "type": "string"
+              },
+              "user_image": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "User Image"
+              }
+            },
+            "required": [
+              "full_name",
+              "user_image"
+            ],
+            "title": "BookingHost",
+            "type": "object"
+          }
+        },
+        "description": "A booking as the link in the booker's email shows it.",
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
+          },
+          "host": {
+            "$ref": "#/$defs/BookingHost"
+          },
+          "host_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host Email"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "length_minutes": {
+            "title": "Length Minutes",
+            "type": "integer"
+          },
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "boolean"
+          },
+          "can_change": {
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "meet_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meet Url"
+          }
+        },
+        "required": [
+          "title",
+          "slug",
+          "host",
+          "host_email",
+          "start",
+          "end",
+          "time_zone",
+          "length_minutes",
+          "cancelled",
+          "can_change",
+          "meet_url"
+        ],
+        "title": "BookingDetails",
+        "type": "object"
+      },
+      "errors": [
+        "BadRequest",
+        "DoesNotExistError",
+        "RateLimitExceededError",
+        "BookingClosed"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
       "id": "booking_pages_list",
       "kind": "query",
       "publicName": "bookingPages.list",
@@ -762,6 +1476,38 @@
       "body": null,
       "output": {
         "$defs": {
+          "BookingQuestion": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "Short text",
+                  "Long text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "required": {
+                "title": "Required",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "kind",
+              "required"
+            ],
+            "title": "BookingQuestion",
+            "type": "object"
+          },
           "HostedBookingPage": {
             "description": "A page as its host sees it in Calendar's settings.",
             "properties": {
@@ -827,6 +1573,49 @@
                 },
                 "title": "Weekly Hours",
                 "type": "array"
+              },
+              "phone": {
+                "enum": [
+                  "Optional",
+                  "Required",
+                  "Off"
+                ],
+                "title": "Phone",
+                "type": "string"
+              },
+              "questions": {
+                "items": {
+                  "$ref": "#/$defs/BookingQuestion"
+                },
+                "title": "Questions",
+                "type": "array"
+              },
+              "meet": {
+                "enum": [
+                  "New room",
+                  "One room"
+                ],
+                "title": "Meet",
+                "type": "string"
+              },
+              "meet_room": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Meet Room"
+              },
+              "no_bookings_on_holidays": {
+                "title": "No Bookings On Holidays",
+                "type": "boolean"
+              },
+              "verify_email": {
+                "title": "Verify Email",
+                "type": "boolean"
               }
             },
             "required": [
@@ -841,7 +1630,13 @@
               "minimum_notice",
               "days_ahead",
               "time_zone",
-              "weekly_hours"
+              "weekly_hours",
+              "phone",
+              "questions",
+              "meet",
+              "meet_room",
+              "no_bookings_on_holidays",
+              "verify_email"
             ],
             "title": "HostedBookingPage",
             "type": "object"
@@ -903,6 +1698,45 @@
       "query": null,
       "body": {
         "$defs": {
+          "PageQuestion": {
+            "description": "One of the host's own questions. `id` names a question the page already has; a question\nsent without one is new.",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Id"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "Short text",
+                  "Long text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "required": {
+                "title": "Required",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "label",
+              "kind",
+              "required"
+            ],
+            "title": "PageQuestion",
+            "type": "object"
+          },
           "WeeklyHours": {
             "description": "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
             "properties": {
@@ -996,6 +1830,49 @@
             },
             "title": "Weekly Hours",
             "type": "array"
+          },
+          "phone": {
+            "enum": [
+              "Optional",
+              "Required",
+              "Off"
+            ],
+            "title": "Phone",
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/$defs/PageQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "meet": {
+            "enum": [
+              "New room",
+              "One room"
+            ],
+            "title": "Meet",
+            "type": "string"
+          },
+          "meet_room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meet Room"
+          },
+          "no_bookings_on_holidays": {
+            "title": "No Bookings On Holidays",
+            "type": "boolean"
+          },
+          "verify_email": {
+            "title": "Verify Email",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1006,6 +1883,38 @@
       },
       "output": {
         "$defs": {
+          "BookingQuestion": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "Short text",
+                  "Long text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "required": {
+                "title": "Required",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "kind",
+              "required"
+            ],
+            "title": "BookingQuestion",
+            "type": "object"
+          },
           "WeeklyHours": {
             "description": "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
             "properties": {
@@ -1104,6 +2013,49 @@
             },
             "title": "Weekly Hours",
             "type": "array"
+          },
+          "phone": {
+            "enum": [
+              "Optional",
+              "Required",
+              "Off"
+            ],
+            "title": "Phone",
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/$defs/BookingQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "meet": {
+            "enum": [
+              "New room",
+              "One room"
+            ],
+            "title": "Meet",
+            "type": "string"
+          },
+          "meet_room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meet Room"
+          },
+          "no_bookings_on_holidays": {
+            "title": "No Bookings On Holidays",
+            "type": "boolean"
+          },
+          "verify_email": {
+            "title": "Verify Email",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1118,7 +2070,13 @@
           "minimum_notice",
           "days_ahead",
           "time_zone",
-          "weekly_hours"
+          "weekly_hours",
+          "phone",
+          "questions",
+          "meet",
+          "meet_room",
+          "no_bookings_on_holidays",
+          "verify_email"
         ],
         "title": "HostedBookingPage",
         "type": "object"
@@ -1147,6 +2105,45 @@
       "query": null,
       "body": {
         "$defs": {
+          "PageQuestion": {
+            "description": "One of the host's own questions. `id` names a question the page already has; a question\nsent without one is new.",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Id"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "Short text",
+                  "Long text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "required": {
+                "title": "Required",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "label",
+              "kind",
+              "required"
+            ],
+            "title": "PageQuestion",
+            "type": "object"
+          },
           "WeeklyHours": {
             "description": "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
             "properties": {
@@ -1240,6 +2237,49 @@
             },
             "title": "Weekly Hours",
             "type": "array"
+          },
+          "phone": {
+            "enum": [
+              "Optional",
+              "Required",
+              "Off"
+            ],
+            "title": "Phone",
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/$defs/PageQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "meet": {
+            "enum": [
+              "New room",
+              "One room"
+            ],
+            "title": "Meet",
+            "type": "string"
+          },
+          "meet_room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meet Room"
+          },
+          "no_bookings_on_holidays": {
+            "title": "No Bookings On Holidays",
+            "type": "boolean"
+          },
+          "verify_email": {
+            "title": "Verify Email",
+            "type": "boolean"
           }
         },
         "title": "BookingPageChange",
@@ -1247,6 +2287,38 @@
       },
       "output": {
         "$defs": {
+          "BookingQuestion": {
+            "properties": {
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "Short text",
+                  "Long text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "required": {
+                "title": "Required",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "kind",
+              "required"
+            ],
+            "title": "BookingQuestion",
+            "type": "object"
+          },
           "WeeklyHours": {
             "description": "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
             "properties": {
@@ -1345,6 +2417,49 @@
             },
             "title": "Weekly Hours",
             "type": "array"
+          },
+          "phone": {
+            "enum": [
+              "Optional",
+              "Required",
+              "Off"
+            ],
+            "title": "Phone",
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/$defs/BookingQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "meet": {
+            "enum": [
+              "New room",
+              "One room"
+            ],
+            "title": "Meet",
+            "type": "string"
+          },
+          "meet_room": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meet Room"
+          },
+          "no_bookings_on_holidays": {
+            "title": "No Bookings On Holidays",
+            "type": "boolean"
+          },
+          "verify_email": {
+            "title": "Verify Email",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1359,7 +2474,13 @@
           "minimum_notice",
           "days_ahead",
           "time_zone",
-          "weekly_hours"
+          "weekly_hours",
+          "phone",
+          "questions",
+          "meet",
+          "meet_room",
+          "no_bookings_on_holidays",
+          "verify_email"
         ],
         "title": "HostedBookingPage",
         "type": "object"

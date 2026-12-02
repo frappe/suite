@@ -1,198 +1,137 @@
 <template>
   <main class="min-h-full bg-surface-base text-ink-gray-8">
-    <div
-      v-if="state === 'missing' || state === 'failed'"
-      class="flex min-h-screen flex-col items-center justify-center gap-3 px-4 text-center"
-    >
-      <div class="rounded-full bg-surface-gray-2 p-3 text-ink-gray-5">
-        <span
-          class="size-6"
-          :class="state === 'missing' ? 'lucide-calendar-x' : 'lucide-wifi-off'"
-          aria-hidden="true"
-        />
-      </div>
-      <h1 class="text-lg-medium text-ink-gray-8">
-        {{
-          state === 'missing'
-            ? __('This booking page does not exist')
-            : __('Could not load this booking page')
-        }}
-      </h1>
-      <p class="max-w-sm text-p-base text-ink-gray-5">
-        {{
-          state === 'missing'
-            ? __('Check the link, or ask the person who sent it for a new one.')
-            : __('Check your connection and try again.')
-        }}
-      </p>
-      <Button v-if="state === 'failed'" class="mt-2" :label="__('Try again')" @click="retry" />
-    </div>
+    <BookingProblem
+      v-if="state !== 'ready'"
+      :missing="state === 'missing'"
+      :title="
+        state === 'missing'
+          ? __('This booking page does not exist')
+          : __('Could not load this booking page')
+      "
+      :message="
+        state === 'missing'
+          ? __('Check the link, or ask the person who sent it for a new one.')
+          : __('Check your connection and try again.')
+      "
+      @retry="retry"
+    />
 
     <div v-else class="mx-auto w-full max-w-5xl sm:px-5 sm:py-10">
       <div
         class="flex flex-col sm:rounded-7 sm:border sm:border-outline-gray-2 lg:flex-row lg:items-stretch"
       >
-        <header
-          class="space-y-4 border-b border-outline-gray-1 px-4 py-6 sm:px-6 lg:w-80 lg:shrink-0 lg:border-b-0 lg:border-r"
-        >
-          <template v-if="page">
-            <div class="flex items-center gap-3">
-              <Avatar
-                v-if="host"
-                size="2xl"
-                :image="host.user_image ?? undefined"
-                :label="host.full_name"
-              />
-              <span v-if="host" class="text-base text-ink-gray-6">{{ host.full_name }}</span>
-            </div>
-            <h1 class="text-2xl-semibold text-ink-gray-9">{{ page.title }}</h1>
-            <p class="flex items-center gap-2 text-base text-ink-gray-6">
-              <span class="lucide-clock size-4" aria-hidden="true" />
-              {{ lengthLabel(page.length_minutes) }}
-            </p>
-            <p v-if="chosenLabel" class="flex items-start gap-2 text-base text-ink-gray-8">
-              <span class="lucide-calendar-check mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              {{ chosenLabel }}
-            </p>
-            <p v-if="page.description" class="whitespace-pre-line text-p-base text-ink-gray-7">
-              {{ page.description }}
-            </p>
-          </template>
-          <template v-else>
-            <div class="flex items-center gap-3">
-              <Skeleton class="size-12 rounded-full" />
-              <Skeleton class="h-4 w-32" />
-            </div>
-            <Skeleton class="h-6 w-48" />
-            <Skeleton class="h-4 w-20" />
-          </template>
-        </header>
+        <BookingHeader
+          :title="page?.title"
+          :host="host"
+          :length-minutes="page?.length_minutes ?? 0"
+          :when="chosen"
+          :description="page?.description"
+        />
 
         <section
-          class="flex flex-1 flex-col gap-8 px-4 py-6 sm:px-6 md:flex-row"
-          :aria-busy="loadingSlots"
+          v-if="step === 'done' && booked"
+          class="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center sm:px-6"
         >
-          <BookingMonth
-            class="shrink-0 md:w-72"
-            :month="viewed"
-            :free="freeDays"
-            :selected="selectedDay"
-            :today="today"
-            :can-go-back="canGoBack"
-            :can-go-forward="canGoForward"
-            @select="pickDay"
-            @page="turn"
-          />
-
-          <div class="flex min-w-0 flex-1 flex-col gap-4">
-            <Combobox
-              trigger="button"
-              :label="__('Time zone')"
-              :model-value="zone"
-              :options="zoneOptions"
-              :placeholder="__('Time zone')"
-              @update:model-value="pickZone"
-            />
-
-            <div v-if="loadingSlots" class="grid grid-cols-2 gap-2 md:grid-cols-1">
-              <Skeleton v-for="index in 6" :key="index" class="h-10 rounded-4" />
-            </div>
-
-            <div v-else-if="!freeDays.size" class="py-6 text-center">
-              <p class="text-base text-ink-gray-7">
-                {{ __('No free times in {0}', [monthName]) }}
-              </p>
-              <Button
-                v-if="canGoForward"
-                class="mt-3"
-                :label="__('Next month')"
-                icon-right="lucide-arrow-right"
-                @click="turn(1)"
-              />
-            </div>
-
-            <template v-else-if="selectedDay">
-              <h2 class="text-base-medium text-ink-gray-9">{{ dayHeading }}</h2>
-              <div
-                class="grid grid-cols-2 gap-2 md:grid-cols-1"
-                role="group"
-                :aria-label="__('Free times')"
-              >
-                <Button
-                  v-for="slot in daySlots"
-                  :key="slot"
-                  size="md"
-                  :variant="slot === selectedSlot ? 'solid' : 'outline'"
-                  :aria-pressed="slot === selectedSlot"
-                  :label="timeLabel(slot)"
-                  @click="selectedSlot = slot"
-                />
-              </div>
-              <Button
-                class="mt-2"
-                size="md"
-                variant="solid"
-                :label="__('Continue')"
-                :disabled="true"
-              />
-            </template>
+          <div class="rounded-full bg-surface-green-2 p-3 text-ink-green-3">
+            <span class="lucide-check size-6" aria-hidden="true" />
           </div>
+          <h2 class="text-xl-semibold text-ink-gray-9">{{ __('You are booked') }}</h2>
+          <p class="text-base text-ink-gray-8">
+            {{ rangeLabel(booked.start, page?.length_minutes ?? 0, booked.time_zone) }}
+          </p>
+          <p class="max-w-sm text-p-base text-ink-gray-6">
+            {{
+              __(
+                'We emailed the details and an invitation to {0}. To change the time, use the link in that email.',
+                [bookerEmail],
+              )
+            }}
+          </p>
         </section>
+
+        <div v-else-if="step === 'details' && page && slot" class="flex-1 px-4 py-6 sm:px-6">
+          <BookerForm
+            class="max-w-md"
+            :page
+            :start="slot"
+            :zone
+            @back="step = 'pick'"
+            @booked="done"
+            @taken="taken"
+          />
+        </div>
+
+        <SlotPicker
+          v-else
+          v-model:zone="zone"
+          v-model:month="viewed"
+          v-model:slot="slot"
+          :slots="slots?.slots"
+          :bookable-until="slots?.bookable_until"
+        >
+          <template v-if="slotTaken" #above>
+            <Alert
+              theme="amber"
+              :title="__('That time was just taken')"
+              :description="__('Pick another time.')"
+            />
+          </template>
+          <Button
+            class="mt-2"
+            size="md"
+            variant="solid"
+            :label="__('Continue')"
+            :disabled="!slot"
+            @click="step = 'details'"
+          />
+        </SlotPicker>
       </div>
     </div>
   </main>
 </template>
 
 <script setup lang="ts">
-import { Avatar, Button, Combobox, Skeleton } from 'frappe-ui'
+import { Alert, Button } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
 import { api, useQuery } from '@/api'
-import BookingMonth from '@/apps/calendar/booking/features/BookingMonth.vue'
-import {
-  addMonths,
-  dayKey,
-  monthOf,
-  monthStart,
-  monthWindow,
-  slotsByDay,
-  type Month,
-} from '@/apps/calendar/booking/internal/slotDays'
+import BookerForm, { type Booked } from '@/apps/calendar/booking/features/BookerForm.vue'
+import BookingHeader from '@/apps/calendar/booking/features/BookingHeader.vue'
+import BookingProblem from '@/apps/calendar/booking/features/BookingProblem.vue'
+import SlotPicker from '@/apps/calendar/booking/features/SlotPicker.vue'
+import { rangeLabel } from '@/apps/calendar/booking/internal/labels'
+import { dayKey, monthOf, monthWindow, type Month } from '@/apps/calendar/booking/internal/slotDays'
 import { usePageTitle } from '@/platform/page-meta'
-import { detectTimezone, normalizeTimezone } from '@/platform/time-zone'
+import { detectTimezone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
 const props = defineProps<{ slug: string }>()
 
 const zone = ref(detectTimezone())
-const today = computed(() => dayKey(new Date(), zone.value))
-const viewed = ref<Month>(monthOf(today.value))
-const selectedDay = ref<string>()
-const selectedSlot = ref<string>()
+const viewed = ref<Month>(monthOf(dayKey(new Date(), zone.value)))
+const slot = ref<string>()
+const step = ref<'pick' | 'details' | 'done'>('pick')
+const slotTaken = ref(false)
+const booked = ref<Booked>()
+const bookerEmail = ref('')
 
 const pageQuery = useQuery(api.calendar.bookingPages.get, () => ({ slug: props.slug }))
 const page = computed(() => pageQuery.data)
 const host = computed(() => page.value?.hosts[0])
 
 const slotsQuery = useQuery(api.calendar.bookingPages.slots, () =>
-  page.value ? { slug: props.slug, ...monthWindow(viewed.value, zone.value) } : false,
+  page.value && step.value !== 'done'
+    ? { slug: props.slug, ...monthWindow(viewed.value, zone.value) }
+    : false,
 )
 const slots = computed(() => slotsQuery.data)
-const loadingSlots = computed(() => !slots.value)
 
-const byDay = computed(() => slotsByDay(slots.value?.slots ?? [], zone.value))
-const freeDays = computed(() => new Set(loadingSlots.value ? [] : byDay.value.keys()))
-const daySlots = computed(() => (selectedDay.value ? byDay.value.get(selectedDay.value) : []))
-
-const canGoBack = computed(() => monthStart(viewed.value, zone.value) > monthStartOfToday())
-const canGoForward = computed(() => {
-  const until = slots.value?.bookable_until
-  return (
-    !!until && Date.parse(monthStart(addMonths(viewed.value, 1), zone.value)) < Date.parse(until)
-  )
+const chosen = computed(() => {
+  const start = booked.value?.start ?? slot.value
+  if (!start || !page.value) return ''
+  return rangeLabel(start, page.value.length_minutes, booked.value?.time_zone ?? zone.value)
 })
-const monthStartOfToday = () => monthStart(monthOf(today.value), zone.value)
 
 const state = computed(() => {
   const error = pageQuery.error ?? slotsQuery.error
@@ -202,105 +141,25 @@ const state = computed(() => {
     : 'failed'
 })
 
+watch(slot, (value) => {
+  if (value) slotTaken.value = false
+})
+
 function retry() {
   void (pageQuery.error ? pageQuery.refetch() : slotsQuery.refetch())
 }
 
-function turn(months: -1 | 1) {
-  viewed.value = addMonths(viewed.value, months)
+function done(made: Booked, email: string) {
+  booked.value = made
+  bookerEmail.value = email
+  step.value = 'done'
 }
 
-function pickDay(day: string) {
-  if (day !== selectedDay.value) selectedSlot.value = undefined
-  selectedDay.value = day
-}
-
-function pickZone(next: unknown) {
-  if (typeof next !== 'string' || !next) return
-  zone.value = next
-  if (selectedSlot.value) {
-    selectedDay.value = dayKey(selectedSlot.value, next)
-    viewed.value = monthOf(selectedDay.value)
-  }
-}
-
-let opened = false
-watch(freeDays, (free) => {
-  if (loadingSlots.value) return
-  const first = !opened
-  opened = true
-  if (!free.size) {
-    if (first && canGoForward.value) turn(1)
-    return
-  }
-  if (selectedDay.value && free.has(selectedDay.value)) return
-  selectedSlot.value = undefined
-  selectedDay.value = [...free].sort()[0]
-})
-
-const zoneOptions = computed(() => {
-  const zones = new Set([zone.value, ...Intl.supportedValuesOf('timeZone').map(normalizeTimezone)])
-  const now = new Date()
-  return [...zones].sort().map((value) => ({
-    value,
-    label: value.replaceAll('_', ' '),
-    description: offsetLabel(value, now),
-  }))
-})
-
-function offsetLabel(timeZone: string, at: Date): string {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'shortOffset' })
-  return parts.formatToParts(at).find((part) => part.type === 'timeZoneName')?.value ?? ''
-}
-
-const timeFormat = computed(
-  () =>
-    new Intl.DateTimeFormat(undefined, {
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: zone.value,
-    }),
-)
-const timeLabel = (slot: string) => timeFormat.value.format(new Date(slot))
-
-const monthName = computed(() =>
-  new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(viewed.value.year, viewed.value.month, 1)),
-  ),
-)
-
-const dayHeading = computed(() =>
-  selectedDay.value
-    ? new Intl.DateTimeFormat(undefined, {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        timeZone: 'UTC',
-      }).format(new Date(`${selectedDay.value}T00:00:00Z`))
-    : '',
-)
-
-const chosenLabel = computed(() => {
-  if (!selectedSlot.value || !page.value) return ''
-  const start = new Date(selectedSlot.value)
-  const end = new Date(start.getTime() + page.value.length_minutes * 60_000)
-  const range = new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: zone.value,
-  })
-  return range.formatRange(start, end)
-})
-
-function lengthLabel(minutes: number): string {
-  const hours = Math.floor(minutes / 60)
-  const rest = minutes % 60
-  if (!hours) return __('{0} min', [String(rest)])
-  if (!rest) return __('{0} hr', [String(hours)])
-  return __('{0} hr {1} min', [String(hours), String(rest)])
+function taken() {
+  slot.value = undefined
+  slotTaken.value = true
+  step.value = 'pick'
+  void slotsQuery.refetch()
 }
 
 usePageTitle(() => page.value?.title ?? __('Book a time'))

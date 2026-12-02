@@ -24,7 +24,14 @@ SETTINGS = (
     "minimum_notice",
     "days_ahead",
     "time_zone",
+    "phone",
+    "meet",
+    "meet_room",
+    "no_bookings_on_holidays",
+    "verify_email",
 )
+
+TABLES = ("weekly_hours", "questions")
 
 
 def own_pages(user: str) -> list[Document]:
@@ -37,29 +44,43 @@ def own_pages(user: str) -> list[Document]:
     return sorted(pages, key=lambda page: page.creation, reverse=True)
 
 
-def create_page(
-    user: str, settings: Mapping[str, object], weekly_hours: Sequence[Mapping] | None
-) -> Document:
+def create_page(user: str, settings: Mapping[str, object], tables: Mapping[str, Sequence[Mapping]]) -> Document:
     page = frappe.get_doc({"doctype": "Booking Page", **_known(settings), "hosts": [{"user": user}]})
-    if weekly_hours is not None:
-        page.set("weekly_hours", list(weekly_hours))
+    _set_tables(page, tables)
     return page.insert()
 
 
 def change_page(
-    user: str, name: str, settings: Mapping[str, object], weekly_hours: Sequence[Mapping] | None
+    user: str, name: str, settings: Mapping[str, object], tables: Mapping[str, Sequence[Mapping]]
 ) -> Document:
     page = _hosted(user, name)
     page.update(_known(settings))
-    if weekly_hours is not None:
-        page.set("weekly_hours", list(weekly_hours))
+    _set_tables(page, tables)
     page.save()
     return page
 
 
 def delete_page(user: str, name: str) -> None:
+    """Its bookings are kept with their events; their links say to contact the host."""
+
     _hosted(user, name)
-    frappe.delete_doc("Booking Page", name)
+    frappe.delete_doc("Booking Page", name, force=True)
+
+
+def _set_tables(page: Document, tables: Mapping[str, Sequence[Mapping]]) -> None:
+    """Replace each table sent. A row keeps its name only when the page already has it, so a
+    question's answers stay tied to it and no other page's row can be taken over."""
+
+    for field in TABLES:
+        if field in tables:
+            kept = {row.name for row in page.get(field)}
+            page.set(field, [_own_row(dict(row), kept) for row in tables[field]])
+
+
+def _own_row(row: dict, kept: set[str]) -> dict:
+    if row.get("name") not in kept:
+        row.pop("name", None)
+    return row
 
 
 def _hosted(user: str, name: str) -> Document:

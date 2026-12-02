@@ -6,9 +6,13 @@ import { translationPlugin } from '@/platform/translation'
 import BookingPage from './BookingPage.vue'
 
 vi.mock('frappe-ui', async () => ({
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/Alert')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Avatar')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Button')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/ErrorMessage')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/FormControl')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Skeleton')),
+  toast: {},
   Combobox: defineComponent({
     props: {
       modelValue: String,
@@ -38,8 +42,26 @@ vi.mock('frappe-ui', async () => ({
 
 const server = vi.hoisted(() => {
   const pages = new Map<string, { slots: string[]; bookable_until: string }>()
-  globalThis.fetch = async (url: RequestInfo | URL) => {
+  const bookings: Record<string, unknown>[] = []
+  globalThis.fetch = async (url: RequestInfo | URL, init?: RequestInit) => {
     const address = new URL(String(url), 'http://suite.test')
+    const booking = address.pathname.match(/^\/api\/suite\/calendar\/booking-pages\/([^/]+)\/bookings$/)
+    const bookingPage = booking && pages.get(decodeURIComponent(booking[1]))
+    if (bookingPage) {
+      // SAFETY: the page sends its booking form as a JSON object.
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+      bookings.push(body)
+      if (!bookingPage.slots.includes(String(body.start)))
+        return new Response(
+          JSON.stringify({ errors: [{ type: 'BookingSlotTaken', message: 'Taken' }] }),
+          { status: 409 },
+        )
+      bookingPage.slots = bookingPage.slots.filter((slot) => slot !== body.start)
+      const end = new Date(Date.parse(String(body.start)) + 30 * 60_000).toISOString()
+      return new Response(
+        JSON.stringify({ data: { start: body.start, end, time_zone: body.time_zone } }),
+      )
+    }
     const match = address.pathname.match(
       /^\/api\/suite\/calendar\/booking-pages\/([^/]+)(\/slots)?$/,
     )
@@ -67,10 +89,13 @@ const server = vi.hoisted(() => {
           description: null,
           length_minutes: 30,
           hosts: [{ full_name: 'Sam Host', user_image: null }],
+          phone: 'Off',
+          questions: [],
+          verify_email: false,
         }
     return new Response(JSON.stringify({ data }))
   }
-  return { pages }
+  return { pages, bookings }
 })
 
 let cleanup: (() => void) | undefined
@@ -82,6 +107,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup?.()
+  server.bookings.length = 0
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -108,6 +134,35 @@ const day = (root: HTMLElement, label: string) => {
   const button = root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
   if (!button) throw new Error(`No day ${label}`)
   return button
+}
+
+const button = (root: HTMLElement, label: string) => {
+  const found = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (candidate) => candidate.textContent?.replace(/\s/g, ' ').trim() === label,
+  )
+  if (!found) throw new Error(`No button ${label}`)
+  return found
+}
+
+function type(root: HTMLElement, label: string, value: string) {
+  const field = [...root.querySelectorAll('label')]
+    .find((candidate) => candidate.textContent?.trim().startsWith(label))
+    ?.closest('div')
+    ?.querySelector('input')
+  if (!field) throw new Error(`No field ${label}`)
+  field.value = value
+  field.dispatchEvent(new Event('input'))
+}
+
+async function bookAt(root: HTMLElement, time: string) {
+  button(root, time).click()
+  await vi.waitFor(() => expect(button(root, 'Continue').disabled).toBe(false))
+  button(root, 'Continue').click()
+  await vi.waitFor(() => expect(root.textContent).toContain('Your details'))
+  type(root, 'Name', 'Ada Lovelace')
+  type(root, 'Email', 'ada@example.com')
+  await vi.waitFor(() => expect(button(root, 'Book').disabled).toBe(false))
+  button(root, 'Book').click()
 }
 
 const freeTimes = (root: HTMLElement) =>
@@ -158,6 +213,33 @@ describe('booking page', () => {
     expect(root.querySelector<HTMLButtonElement>('[aria-label="Previous month"]')!.disabled).toBe(
       true,
     )
+  })
+
+  it('books the picked time in the booker’s zone, and sends them back to the times when it was just taken', async () => {
+    server.pages.set('book', {
+      slots: ['2026-11-24T03:30:00Z', '2026-11-24T04:30:00Z'],
+      bookable_until: '2026-12-20T00:00:00Z',
+    })
+    const root = open('book', 'Asia/Kolkata')
+    await vi.waitFor(() => expect(freeTimes(root)).toEqual(['9:00 AM', '10:00 AM']))
+    server.pages.get('book')!.slots.shift()
+
+    await bookAt(root, '9:00 AM')
+    await vi.waitFor(() => expect(root.textContent).toContain('That time was just taken'))
+    await vi.waitFor(() => expect(freeTimes(root)).toEqual(['10:00 AM']))
+
+    await bookAt(root, '10:00 AM')
+    await vi.waitFor(() => expect(root.textContent).toContain('You are booked'))
+    expect(server.bookings.at(-1)).toEqual({
+      start: '2026-11-24T04:30:00Z',
+      time_zone: 'Asia/Kolkata',
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+      phone: null,
+      answers: {},
+      code: null,
+      website: null,
+    })
   })
 
   it('says a page the server does not know does not exist', async () => {

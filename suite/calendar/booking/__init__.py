@@ -20,6 +20,13 @@ rule that only a page's hosts change it decide; a page the caller does not host 
 `frappe.ValidationError`. None of them commits.
 
 `free_slots`, `public_page` and `public_slots` write nothing.
+
+`book`, `send_code`, `booking_view`, `booking_slots`, `move_booking` and `cancel_booking` are
+what a booker asks for, without signing in: making a booking, the emailed code a page may ask
+for first, and the signed link in their email that shows the booking and moves or cancels it.
+A refused booking raises `BookingRefused`, a slot taken meanwhile `BookingSlotTaken`, a wrong
+code `BookingCodeRefused`, and a booking too close to its start to change `BookingClosed`; a link
+that no longer works raises `frappe.DoesNotExistError`.
 """
 
 from collections.abc import Mapping, Sequence
@@ -29,6 +36,14 @@ from typing import TYPE_CHECKING, TypedDict
 import frappe
 from frappe import _
 
+from suite.calendar.booking.bookings import (
+    BookingClosed,
+    BookingRefused,
+    BookingSlotTaken,
+    BookingView,
+    Made,
+)
+from suite.calendar.booking.codes import BookingCodeRefused
 from suite.calendar.booking.slots import EVERY_HOST_FREE, CombiningRule, Host, Schedule
 from suite.calendar.doctype.booking_page.booking_page import BookingHoursRefused, BookingSlugRefused
 
@@ -38,21 +53,34 @@ if TYPE_CHECKING:
 __all__ = [
     "EVERY_HOST_FREE",
     "MAX_RANGE",
+    "BookingClosed",
+    "BookingCodeRefused",
     "BookingHoursRefused",
+    "BookingRefused",
+    "BookingSlotTaken",
     "BookingSlugRefused",
+    "BookingView",
+    "Made",
+    "PublicQuestion",
     "CombiningRule",
     "Host",
     "PublicHost",
     "PublicPage",
     "PublicSlots",
     "Schedule",
+    "book",
+    "booking_slots",
+    "booking_view",
+    "cancel_booking",
     "change_page",
     "create_page",
     "delete_page",
     "free_slots",
+    "move_booking",
     "own_pages",
     "public_page",
     "public_slots",
+    "send_code",
 ]
 
 MAX_RANGE = timedelta(days=42)
@@ -63,12 +91,22 @@ class PublicHost(TypedDict):
     user_image: str | None
 
 
+class PublicQuestion(TypedDict):
+    id: str
+    label: str
+    kind: str
+    required: bool
+
+
 class PublicPage(TypedDict):
     slug: str
     title: str
     description: str | None
     length_minutes: int
     hosts: list[PublicHost]
+    phone: str
+    questions: list[PublicQuestion]
+    verify_email: bool
 
 
 class PublicSlots(TypedDict):
@@ -84,12 +122,16 @@ def free_slots(
     *,
     schedule: Schedule,
     now: datetime | None = None,
+    skip_holidays: bool = False,
+    ignoring: str | None = None,
 ) -> list[datetime]:
     """The slot starts in [start, end) the page offers, earliest first, as UTC instants.
 
     A slot is offered when it lies inside the weekly hours, starts on the page's grid, meets the
     minimum notice and how far ahead (counted in the page's zone), and the hosts are free for it,
-    by `rule`, with the buffer on each side (003 §Free time).
+    by `rule`, with the buffer on each side (003 §Free time). With `skip_holidays` a host's days
+    off are busy too, on the page's days. `ignoring` names an event whose time stays free, as a
+    booking's own while it is moved.
     """
 
     from suite.calendar.booking import busy, slots
@@ -101,7 +143,13 @@ def free_slots(
 
     window_start = found[0] - schedule.buffer
     window_end = found[-1] + schedule.length + schedule.buffer
-    busy_by_host = [busy.busy_spans(host, window_start, window_end) for host in hosts]
+    busy_by_host = [
+        [
+            *busy.busy_spans(host, window_start, window_end, ignoring=ignoring),
+            *(busy.days_off(host.user, window_start, window_end, schedule.zone) if skip_holidays else ()),
+        ]
+        for host in hosts
+    ]
     return [
         slot
         for slot in found
@@ -125,6 +173,11 @@ def public_page(slug: str) -> PublicPage:
         "description": page.description,
         "length_minutes": int(page.schedule.length.total_seconds() // 60),
         "hosts": page.public_hosts,
+        "phone": page.phone,
+        "questions": [
+            {"id": q.id, "label": q.label, "kind": q.kind, "required": q.required} for q in page.questions
+        ],
+        "verify_email": page.verifies_email,
     }
 
 
@@ -148,7 +201,15 @@ def public_slots(slug: str, start: datetime, end: datetime, *, now: datetime | N
     page = load_public(slug)
     now = now or datetime.now(UTC)
     return {
-        "slots": free_slots(list(page.hosts), EVERY_HOST_FREE, start, end, schedule=page.schedule, now=now),
+        "slots": free_slots(
+            list(page.hosts),
+            EVERY_HOST_FREE,
+            start,
+            end,
+            schedule=page.schedule,
+            now=now,
+            skip_holidays=page.skips_holidays,
+        ),
         "bookable_until": slots.horizon(page.schedule, now),
     }
 
@@ -161,30 +222,32 @@ def own_pages() -> list[Document]:
     return hosting.own_pages(frappe.session.user)
 
 
-def create_page(settings: Mapping[str, object], weekly_hours: Sequence[Mapping] | None = None) -> Document:
+def create_page(
+    settings: Mapping[str, object], tables: Mapping[str, Sequence[Mapping]] | None = None
+) -> Document:
     """Make a booking page with the session user as its host, and return it.
 
     `settings` holds the page's own fields by their DocType names; anything else is ignored.
-    Without `weekly_hours` the page starts with Monday to Friday, 9:00 to 17:00. Bookings go to
-    the host's default calendar.
+    `tables` holds `weekly_hours` and `questions` rows. Without weekly hours the page starts with
+    Monday to Friday, 9:00 to 17:00. Bookings go to the host's default calendar.
     """
 
     from suite.calendar.booking import hosting
 
-    return hosting.create_page(frappe.session.user, settings, weekly_hours)
+    return hosting.create_page(frappe.session.user, settings, tables or {})
 
 
 def change_page(
-    name: str, settings: Mapping[str, object], weekly_hours: Sequence[Mapping] | None = None
+    name: str, settings: Mapping[str, object], tables: Mapping[str, Sequence[Mapping]] | None = None
 ) -> Document:
     """Change the fields in `settings` on a page the session user hosts, and return it.
 
-    `weekly_hours`, when given, replaces every range the page had.
+    A table in `tables`, when given, replaces every row the page had.
     """
 
     from suite.calendar.booking import hosting
 
-    return hosting.change_page(frappe.session.user, name, settings, weekly_hours)
+    return hosting.change_page(frappe.session.user, name, settings, tables or {})
 
 
 def delete_page(name: str) -> None:
@@ -193,3 +256,69 @@ def delete_page(name: str) -> None:
     from suite.calendar.booking import hosting
 
     hosting.delete_page(frappe.session.user, name)
+
+
+def book(
+    slug: str,
+    start: datetime,
+    time_zone: str,
+    fields: Mapping[str, object],
+    *,
+    code: str | None = None,
+    trap: str | None = None,
+    now: datetime | None = None,
+) -> Made:
+    """Book `start` on the page at `slug` for the booker in `fields` (`name`, `email`, `phone`,
+    and `answers` by question id), booked in `time_zone`, and mail both sides (003 §A booking).
+
+    A page that verifies the booker's email needs the `code` `send_code` mailed. A filled
+    `trap`, the field people do not see, drops the booking as if it were made.
+    """
+
+    from suite.calendar.booking import bookings
+
+    return bookings.book(slug, start, time_zone, fields, code=code, trap=trap, now=now)
+
+
+def send_code(slug: str, email: str) -> None:
+    """Mail a 6-digit code to `email` for a page that verifies the booker's email."""
+
+    from suite.calendar.booking import bookings
+
+    bookings.send_code(slug, email)
+
+
+def booking_view(token: str, now: datetime | None = None) -> BookingView:
+    """The booking a link leads to, with its time as the event now has it."""
+
+    from suite.calendar.booking import bookings
+
+    return bookings.view(token, now)
+
+
+def booking_slots(token: str, start: datetime, end: datetime, *, now: datetime | None = None) -> PublicSlots:
+    """The free slots in [start, end) the booking may move to, and the instant past which the
+    page offers none. The booking's own time counts as free."""
+
+    from suite.calendar.booking import bookings
+
+    if end <= start or end - start > MAX_RANGE:
+        frappe.throw(_("Free times are looked up for at most {0} days.").format(MAX_RANGE.days), frappe.ValidationError)
+    found, until = bookings.free_times(token, start, end, now)
+    return {"slots": found, "bookable_until": until}
+
+
+def move_booking(token: str, start: datetime, now: datetime | None = None) -> BookingView:
+    """Move the booking to `start`, and mail both sides."""
+
+    from suite.calendar.booking import bookings
+
+    return bookings.move(token, start, now)
+
+
+def cancel_booking(token: str, reason: str | None = None, now: datetime | None = None) -> BookingView:
+    """Cancel the booking and its event, with an optional reason, and mail both sides."""
+
+    from suite.calendar.booking import bookings
+
+    return bookings.cancel(token, reason, now)

@@ -140,6 +140,20 @@ class BookingHost(TypedDict):
     user_image: str | None
 
 
+QuestionKind = Literal["Short text", "Long text"]
+
+PhoneAsked = Literal["Optional", "Required", "Off"]
+
+MeetChoice = Literal["New room", "One room"]
+
+
+class BookingQuestion(TypedDict):
+    id: str
+    label: str
+    kind: QuestionKind
+    required: bool
+
+
 class BookingPage(TypedDict):
     """What a booker sees of a page. Nothing of what the host is doing."""
 
@@ -148,6 +162,63 @@ class BookingPage(TypedDict):
     description: str | None
     length_minutes: int
     hosts: list[BookingHost]
+    phone: PhoneAsked
+    questions: list[BookingQuestion]
+    verify_email: bool
+
+
+class BookingCodeRequest(TypedDict):
+    email: str
+
+
+class Sent(TypedDict):
+    sent: bool
+
+
+class BookingRequest(TypedDict):
+    """A booker's form. `website` is the field people do not see; a booking that fills it is
+    dropped as if it were made."""
+
+    start: str
+    time_zone: str
+    name: str
+    email: str
+    phone: NotRequired[str | None]
+    answers: NotRequired[dict[str, str]]
+    code: NotRequired[str | None]
+    website: NotRequired[str | None]
+
+
+class BookingMade(TypedDict):
+    start: str
+    end: str
+    time_zone: str
+
+
+class BookingDetails(TypedDict):
+    """A booking as the link in the booker's email shows it."""
+
+    title: str
+    slug: str | None
+    host: BookingHost
+    host_email: str | None
+    start: str
+    end: str
+    time_zone: str
+    length_minutes: int
+    cancelled: bool
+    can_change: bool
+    meet_url: str | None
+
+
+class BookingMove(TypedDict):
+    start: str
+
+
+class BookingCancel(TypedDict, total=False):
+    reason: str | None
+
+
 
 
 class BookingSlots(TypedDict):
@@ -169,6 +240,16 @@ class WeeklyHours(TypedDict):
     end_time: str
 
 
+class PageQuestion(TypedDict):
+    """One of the host's own questions. `id` names a question the page already has; a question
+    sent without one is new."""
+
+    id: NotRequired[str | None]
+    label: str
+    kind: QuestionKind
+    required: bool
+
+
 class HostedBookingPage(TypedDict):
     """A page as its host sees it in Calendar's settings."""
 
@@ -184,6 +265,12 @@ class HostedBookingPage(TypedDict):
     days_ahead: int
     time_zone: str
     weekly_hours: list[WeeklyHours]
+    phone: PhoneAsked
+    questions: list[BookingQuestion]
+    meet: MeetChoice
+    meet_room: str | None
+    no_bookings_on_holidays: bool
+    verify_email: bool
 
 
 class BookingPageChange(TypedDict, total=False):
@@ -198,6 +285,12 @@ class BookingPageChange(TypedDict, total=False):
     days_ahead: int
     time_zone: str
     weekly_hours: list[WeeklyHours]
+    phone: PhoneAsked
+    questions: list[PageQuestion]
+    meet: MeetChoice
+    meet_room: str | None
+    no_bookings_on_holidays: bool
+    verify_email: bool
 
 
 class BookingPageCreate(BookingPageChange):
@@ -581,6 +674,84 @@ ROUTES = (
         public_name="bookingPages.slots",
     ),
     Route(
+        "POST",
+        "booking-pages/{slug}/codes",
+        "booking_page_code",
+        allow_guest=True,
+        body=BookingCodeRequest,
+        errors=(BadRequest, frappe.DoesNotExistError, frappe.RateLimitExceededError),
+        output=Sent,
+        kind="mutation",
+        public_name="bookingPages.sendCode",
+    ),
+    Route(
+        "POST",
+        "booking-pages/{slug}/bookings",
+        "booking_page_book",
+        allow_guest=True,
+        body=BookingRequest,
+        errors=(
+            BadRequest,
+            frappe.DoesNotExistError,
+            frappe.RateLimitExceededError,
+            booking.BookingRefused,
+            booking.BookingSlotTaken,
+            booking.BookingCodeRefused,
+        ),
+        output=BookingMade,
+        kind="mutation",
+        public_name="bookingPages.book",
+    ),
+    Route(
+        "GET",
+        "bookings/{token}",
+        "booking_get",
+        allow_guest=True,
+        errors=(frappe.DoesNotExistError, frappe.RateLimitExceededError),
+        output=BookingDetails,
+        kind="query",
+        public_name="bookings.get",
+    ),
+    Route(
+        "GET",
+        "bookings/{token}/slots",
+        "booking_slots",
+        allow_guest=True,
+        errors=(BadRequest, frappe.DoesNotExistError, frappe.RateLimitExceededError, booking.BookingClosed),
+        query=SlotWindow,
+        output=BookingSlots,
+        kind="query",
+        public_name="bookings.slots",
+    ),
+    Route(
+        "POST",
+        "bookings/{token}/move",
+        "booking_move",
+        allow_guest=True,
+        body=BookingMove,
+        errors=(
+            BadRequest,
+            frappe.DoesNotExistError,
+            frappe.RateLimitExceededError,
+            booking.BookingClosed,
+            booking.BookingSlotTaken,
+        ),
+        output=BookingDetails,
+        kind="mutation",
+        public_name="bookings.move",
+    ),
+    Route(
+        "POST",
+        "bookings/{token}/cancel",
+        "booking_cancel",
+        allow_guest=True,
+        body=BookingCancel,
+        errors=(BadRequest, frappe.DoesNotExistError, frappe.RateLimitExceededError, booking.BookingClosed),
+        output=BookingDetails,
+        kind="mutation",
+        public_name="bookings.cancel",
+    ),
+    Route(
         "GET",
         "booking-pages",
         "booking_pages_list",
@@ -702,6 +873,109 @@ def booking_page_slots(slug: Given = None, to: Given = None, **kwargs: Given) ->
     }
 
 
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@dynamic_rate_limit()
+@refusals_as_bad_request
+def booking_page_code(slug: Given = None, email: Given = None) -> Sent:
+    """Mail a 6-digit code to the booker, for a page that verifies their email. Rate limited per
+    IP address, and per address in `booking.send_code`."""
+
+    booking.send_code(_required_text(slug, "slug"), _required_text(email, "email"))
+    return {"sent": True}
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@dynamic_rate_limit()
+@refusals_as_bad_request
+def booking_page_book(slug: Given = None, start: Given = None, **fields: Given) -> BookingMade:
+    """Book a slot on a public booking page (003 §A booking). Rate limited per IP address."""
+
+    answers = fields.get("answers") or {}
+    if not isinstance(answers, dict):
+        frappe.throw(_("Booking field answers must be text by question"), BadRequest)
+    made = booking.book(
+        _required_text(slug, "slug"),
+        _instant(start, "start"),
+        _required_text(fields.get("time_zone"), "time_zone"),
+        {
+            "name": fields.get("name"),
+            "email": fields.get("email"),
+            "phone": fields.get("phone"),
+            "answers": answers,
+        },
+        code=_optional_text(fields.get("code"), "code"),
+        trap=_optional_text(fields.get("website"), "website"),
+    )
+    return {"start": _utc(made.start), "end": _utc(made.end), "time_zone": made.time_zone}
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@dynamic_rate_limit()
+def booking_get(token: Given = None) -> BookingDetails:
+    """The booking a booker's link leads to, or 404 once the link no longer works."""
+
+    return _booking_details(booking.booking_view(_required_text(token, "token")))
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+@dynamic_rate_limit()
+@refusals_as_bad_request
+def booking_slots(token: Given = None, to: Given = None, **kwargs: Given) -> BookingSlots:
+    """The free slots a booking may move to in [from, to); its own time counts as free."""
+
+    answer = booking.booking_slots(
+        _required_text(token, "token"), _instant(kwargs.get("from"), "from"), _instant(to, "to")
+    )
+    return {
+        "slots": [_utc(slot) for slot in answer["slots"]],
+        "bookable_until": _utc(answer["bookable_until"]),
+    }
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@dynamic_rate_limit()
+@refusals_as_bad_request
+def booking_move(token: Given = None, start: Given = None) -> BookingDetails:
+    """Move a booking to another free slot, until the minimum notice before it starts."""
+
+    return _booking_details(booking.move_booking(_required_text(token, "token"), _instant(start, "start")))
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@dynamic_rate_limit()
+@refusals_as_bad_request
+def booking_cancel(token: Given = None, reason: Given = None) -> BookingDetails:
+    """Cancel a booking, with an optional reason, until the minimum notice before it starts."""
+
+    return _booking_details(
+        booking.cancel_booking(_required_text(token, "token"), _optional_text(reason, "reason"))
+    )
+
+
+def _booking_details(view: booking.BookingView) -> BookingDetails:
+    return {
+        "title": view.title,
+        "slug": view.slug,
+        "host": {"full_name": view.host_name, "user_image": view.host_image},
+        "host_email": view.host_email,
+        "start": _utc(view.start),
+        "end": _utc(view.end),
+        "time_zone": view.time_zone,
+        "length_minutes": view.length_minutes,
+        "cancelled": view.cancelled,
+        "can_change": view.can_change,
+        "meet_url": view.meet_url,
+    }
+
+
+def _optional_text(value: Given, name: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        frappe.throw(_("Booking field {0} must be text").format(name), BadRequest)
+    return value
+
+
 @frappe.whitelist(methods=["GET"])
 def booking_pages_list() -> list[HostedBookingPage]:
     """The signed-in host's own booking pages, newest first."""
@@ -714,7 +988,7 @@ def booking_pages_list() -> list[HostedBookingPage]:
 def booking_page_create(**fields: Given) -> HostedBookingPage:
     """Make a booking page with the signed-in user as its host (003 §The page)."""
 
-    return _hosted_page(booking.create_page(_page_settings(fields), _weekly_hours(fields)))
+    return _hosted_page(booking.create_page(_page_settings(fields), _page_tables(fields)))
 
 
 @frappe.whitelist(methods=["PATCH"])
@@ -724,7 +998,7 @@ def booking_page_patch(page: Given = None, **fields: Given) -> HostedBookingPage
     every range the page had."""
 
     name = _required_text(page, "page")
-    return _hosted_page(booking.change_page(name, _page_settings(fields), _weekly_hours(fields)))
+    return _hosted_page(booking.change_page(name, _page_settings(fields), _page_tables(fields)))
 
 
 @frappe.whitelist(methods=["DELETE"])
@@ -753,6 +1027,15 @@ def _hosted_page(page) -> HostedBookingPage:
             for row in page.weekly_hours
             for start, end in [hours_span(row)]
         ],
+        "phone": page.phone or "Optional",
+        "questions": [
+            {"id": row.name, "label": row.label, "kind": row.kind or "Short text", "required": bool(row.required)}
+            for row in page.questions
+        ],
+        "meet": page.meet or "New room",
+        "meet_room": page.meet_room or None,
+        "no_bookings_on_holidays": bool(page.no_bookings_on_holidays),
+        "verify_email": bool(page.verify_email),
     }
 
 
@@ -761,8 +1044,9 @@ def _clock(offset: timedelta) -> str:
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-PAGE_TEXT = ("title", "slug", "description", "slot_interval", "time_zone")
+PAGE_TEXT = ("title", "slug", "description", "slot_interval", "time_zone", "phone", "meet", "meet_room")
 PAGE_NUMBERS = ("length", "buffer", "minimum_notice", "days_ahead")
+PAGE_SWITCHES = ("enabled", "no_bookings_on_holidays", "verify_email")
 
 
 def _page_settings(fields: dict[str, Given]) -> dict[str, object]:
@@ -779,17 +1063,41 @@ def _page_settings(fields: dict[str, Given]) -> dict[str, object]:
             if not isinstance(value, int) or isinstance(value, bool):
                 frappe.throw(_("Booking page field {0} must be a whole number").format(name), BadRequest)
             settings[name] = value
-    if "enabled" in fields:
-        if not isinstance(fields["enabled"], bool):
-            frappe.throw(_("Booking page field enabled must be true or false"), BadRequest)
-        settings["enabled"] = int(fields["enabled"])
+    for name in PAGE_SWITCHES:
+        if name in fields:
+            if not isinstance(fields[name], bool):
+                frappe.throw(_("Booking page field {0} must be true or false").format(name), BadRequest)
+            settings[name] = int(fields[name])
     return settings
 
 
-def _weekly_hours(fields: dict[str, Given]) -> list[dict[str, str]] | None:
-    if "weekly_hours" not in fields:
-        return None
-    ranges = fields["weekly_hours"]
+def _page_tables(fields: dict[str, Given]) -> dict[str, list[dict]]:
+    tables: dict[str, list[dict]] = {}
+    if "weekly_hours" in fields:
+        tables["weekly_hours"] = _weekly_hours(fields["weekly_hours"])
+    if "questions" in fields:
+        tables["questions"] = _questions(fields["questions"])
+    return tables
+
+
+def _questions(rows: Given) -> list[dict]:
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        frappe.throw(_("Questions are a list, each with its words, its kind and whether it is required"), BadRequest)
+    questions = []
+    for row in rows:
+        kind = row.get("kind") or "Short text"
+        if kind not in ("Short text", "Long text"):
+            frappe.throw(_("A question's kind is Short text or Long text"), BadRequest)
+        if not isinstance(row.get("required", False), bool):
+            frappe.throw(_("Booking page field required must be true or false"), BadRequest)
+        question = {"label": _required_text(row.get("label"), "label"), "kind": kind, "required": int(row.get("required", False))}
+        if row.get("id"):
+            question["name"] = _required_text(row["id"], "id")
+        questions.append(question)
+    return questions
+
+
+def _weekly_hours(ranges: Given) -> list[dict[str, str]]:
     if not isinstance(ranges, list) or not all(isinstance(row, dict) for row in ranges):
         frappe.throw(
             _("Weekly hours are a list of ranges, each a weekday with a start and an end"), BadRequest

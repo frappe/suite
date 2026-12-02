@@ -73,6 +73,48 @@
       />
     </div>
     <WeeklyHoursField v-model:hours="draft.hours" :error="hoursError" />
+    <QuestionsField v-model:phone="draft.phone" v-model:questions="draft.questions" />
+    <fieldset class="flex flex-col gap-3">
+      <legend class="mb-1.5 text-xs text-ink-gray-5">{{ __('Where') }}</legend>
+      <FormControl
+        v-model="draft.meet"
+        type="select"
+        :label="__('Meet')"
+        variant="outline"
+        :options="meetChoices"
+      />
+      <template v-if="draft.meet === 'One room'">
+        <FormControl
+          type="select"
+          :label="__('Room')"
+          variant="outline"
+          :options="roomChoices"
+          :model-value="draft.meet_room ?? ''"
+          @update:model-value="(value: string) => (draft.meet_room = value || null)"
+        />
+        <p class="text-p-sm text-ink-gray-5">
+          {{
+            __(
+              'Everyone who books keeps a link to this room, and the link works for later calls too.',
+            )
+          }}
+        </p>
+      </template>
+    </fieldset>
+    <div class="flex flex-col">
+      <SettingsRow
+        :title="__('No bookings on holidays')"
+        :description="__('Days off on your holiday calendars offer no times.')"
+      >
+        <Switch v-model="draft.no_bookings_on_holidays" />
+      </SettingsRow>
+      <SettingsRow
+        :title="__('Verify the booker\'s email')"
+        :description="__('They type a 6-digit code we email them before the booking is made.')"
+      >
+        <Switch v-model="draft.verify_email" />
+      </SettingsRow>
+    </div>
     <ErrorMessage :message="otherError" />
     <div
       :class="
@@ -102,10 +144,11 @@
 </template>
 
 <script setup lang="ts">
-import { Button, ErrorMessage, FormControl } from 'frappe-ui'
+import { Button, ErrorMessage, FormControl, SettingsRow, Switch } from 'frappe-ui'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
+import QuestionsField from '@/apps/calendar/components/BookingPages/QuestionsField.vue'
 import WeeklyHoursField from '@/apps/calendar/components/BookingPages/WeeklyHoursField.vue'
 import {
   draftOf,
@@ -133,6 +176,11 @@ const intervalChoices = [
   { label: __('30 min'), value: '30' },
 ]
 
+const meetChoices = [
+  { label: __('A new room for each booking'), value: 'New room' },
+  { label: __('One room for every booking'), value: 'One room' },
+]
+
 const zones = useQuery(api.suite.locales.timezones)
 const timeZones = computed(() => {
   const known = zones.data?.timezones ?? []
@@ -141,6 +189,12 @@ const timeZones = computed(() => {
 })
 
 const draft = reactive(page ? draftOf(page) : newDraft(userTimeZone()))
+const rooms = useQuery(api.meet.rooms.defaultInvite, () => (draft.meet === 'One room' ? {} : false))
+const roomChoices = computed(() => [
+  { label: __('Pick a room'), value: '' },
+  ...(rooms.data?.rooms ?? []).map((room) => ({ label: room.title || room.room, value: room.room })),
+])
+
 const slugEdited = ref(Boolean(page))
 watch(
   () => draft.title,

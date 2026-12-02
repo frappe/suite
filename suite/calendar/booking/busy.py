@@ -34,12 +34,41 @@ class HostEvents:
     own_emails: frozenset[str]
 
 
-def busy_spans(host: Host, start: datetime, end: datetime) -> list[Span]:
-    """The stretches of [start, end) the host's own events make busy, earliest first."""
+def busy_spans(host: Host, start: datetime, end: datetime, *, ignoring: str | None = None) -> list[Span]:
+    """The stretches of [start, end) the host's own events make busy, earliest first.
+
+    `ignoring` names an event that does not count, as a booking's own while it is moved.
+    """
 
     zone = host_zone(host.user)
     held = read_host_events(host, start, end)
-    spans = [event_span(event, zone) for event in held.events if makes_busy(event, held)]
+    spans = [
+        event_span(event, zone)
+        for event in held.events
+        if makes_busy(event, held) and not (ignoring and event.get("id") == ignoring)
+    ]
+    return sorted((span for span in spans if span.end > start and span.start < end), key=lambda s: s.start)
+
+
+def days_off(user: str, start: datetime, end: datetime, zone: ZoneInfo) -> list[Span]:
+    """The whole days in [start, end), on `zone`'s days, that a holiday calendar `user` sees
+    takes off (003 §Free time). Only calendars their source marks as days off count, so a
+    birthday never blocks."""
+
+    from suite.calendar import external
+
+    shown = [calendar.name for calendar in external.calendars_for(user)]
+    holidays = frappe.get_all("External Calendar", {"name": ("in", shown), "days_off": 1}, pluck="name")
+    if not holidays:
+        return []
+
+    first = (start - QUERY_MARGIN).astimezone(zone).replace(tzinfo=None)
+    last = (end + QUERY_MARGIN).astimezone(zone).replace(tzinfo=None)
+    spans = []
+    for row in external.stored_events(holidays, first, last).run(as_dict=True):
+        length = _days_touched(row.starts_on, (row.ends_on or row.starts_on) - row.starts_on)
+        for day in external.occurrences(row, first, last):
+            spans.append(Span(_midnight(day, zone), _midnight(day + length, zone)))
     return sorted((span for span in spans if span.end > start and span.start < end), key=lambda s: s.start)
 
 
@@ -70,7 +99,7 @@ def read_host_events(host: Host, start: datetime, end: datetime) -> HostEvents:
     from suite.calendar.doctype.calendar.calendar import fetch_calendars
 
     account = host.calendar.partition("|")[0]
-    with _acting_as(host.user):
+    with acting_as(host.user):
         events = _events_in_window(account, _utc(start - QUERY_MARGIN), _utc(end + QUERY_MARGIN), "UTC")
         enrich_events_with_master_data(account, events)
         calendars = fetch_calendars(account, limit=MAX_CALENDARS)
@@ -85,7 +114,7 @@ def read_host_events(host: Host, start: datetime, end: datetime) -> HostEvents:
 
 
 @contextmanager
-def _acting_as(user: str) -> Iterator[None]:
+def acting_as(user: str) -> Iterator[None]:
     """Run as `user`, then put the request's own session back as it was.
 
     `frappe.set_user` empties the session's data and the form dict, which a signed-in visitor's

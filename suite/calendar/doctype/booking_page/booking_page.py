@@ -31,6 +31,9 @@ MAX_DAYS_AHEAD = 365
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 MAX_SLUG = 80
 
+MAX_QUESTIONS = 10
+MAX_QUESTION = 140
+
 
 class BookingPageRefused(frappe.ValidationError):
     http_status_code = 400
@@ -55,6 +58,7 @@ class BookingPage(Document):
 
         from suite.calendar.doctype.booking_page_host.booking_page_host import BookingPageHost
         from suite.calendar.doctype.booking_page_hours.booking_page_hours import BookingPageHours
+        from suite.calendar.doctype.booking_page_question.booking_page_question import BookingPageQuestion
 
         buffer: DF.Int
         days_ahead: DF.Int
@@ -62,11 +66,17 @@ class BookingPage(Document):
         enabled: DF.Check
         hosts: DF.Table[BookingPageHost]
         length: DF.Int
+        meet: DF.Literal["New room", "One room"]
+        meet_room: DF.Link | None
         minimum_notice: DF.Int
+        no_bookings_on_holidays: DF.Check
+        phone: DF.Literal["Optional", "Required", "Off"]
+        questions: DF.Table[BookingPageQuestion]
         slot_interval: DF.Literal["Length", "15", "30"]
         slug: DF.Data | None
         time_zone: DF.Autocomplete | None
         title: DF.Data
+        verify_email: DF.Check
         weekly_hours: DF.Table[BookingPageHours]
     # end: auto-generated types
 
@@ -84,6 +94,8 @@ class BookingPage(Document):
         self._validate_times()
         self._validate_time_zone()
         self._validate_weekly_hours()
+        self._validate_questions()
+        self._validate_meet()
 
     def _validate_editor(self) -> None:
         """Only a page's hosts change it (§The page). On a change it is the saved page's hosts
@@ -153,6 +165,29 @@ class BookingPage(Document):
             for (_start, end), (next_start, _end) in pairwise(spans):
                 if next_start < end:
                     frappe.throw(_("The hours on {0} overlap.").format(_(weekday)), BookingHoursRefused)
+
+
+    def _validate_questions(self) -> None:
+        if len(self.questions) > MAX_QUESTIONS:
+            frappe.throw(_("A booking page asks at most {0} questions of its own.").format(MAX_QUESTIONS))
+        for question in self.questions:
+            question.label = (question.label or "").strip()
+            if not question.label:
+                frappe.throw(_("Every question needs its words."))
+            if len(question.label) > MAX_QUESTION:
+                frappe.throw(_("A question is at most {0} characters.").format(MAX_QUESTION))
+
+    def _validate_meet(self) -> None:
+        """One room is a room the host runs, so they cannot hand out someone else's (§Where)."""
+
+        if self.meet != "One room":
+            self.meet_room = None
+            return
+        if not self.meet_room:
+            frappe.throw(_("Pick the Meet room bookings use."))
+        room = frappe.get_doc("Meet Room", self.meet_room) if frappe.db.exists("Meet Room", self.meet_room) else None
+        if room is None or not any(room.is_host_or_cohost(user) for user in host_users(self)):
+            frappe.throw(_("Pick a Meet room you own or co-host."))
 
 
 def host_users(page: Document) -> set[str]:

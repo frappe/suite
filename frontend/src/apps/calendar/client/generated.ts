@@ -122,6 +122,13 @@ const operationUpcomingSummary: QueryRef<
 
 export type BookingPageGetOutputBookingHost = { full_name: string; user_image: string | null }
 
+export type BookingPageGetOutputBookingQuestion = {
+  id: string
+  label: string
+  kind: 'Short text' | 'Long text'
+  required: boolean
+}
+
 export type BookingPageGetInput = { slug: string }
 
 export type BookingPageGetOutput = {
@@ -130,6 +137,9 @@ export type BookingPageGetOutput = {
   description: string | null
   length_minutes: number
   hosts: Array<BookingPageGetOutputBookingHost>
+  phone: 'Optional' | 'Required' | 'Off'
+  questions: Array<BookingPageGetOutputBookingQuestion>
+  verify_email: boolean
 }
 
 export type BookingPageGetError = 'DoesNotExistError' | 'RateLimitExceededError'
@@ -178,6 +188,229 @@ const operationBookingPageSlots: QueryRef<
   loadValidators: async () => (await import('./validators')).operationBookingPageSlots,
 }
 
+export type BookingPageCodeInput = { email: string; slug: string }
+
+export type BookingPageCodeOutput = { sent: boolean }
+
+export type BookingPageCodeError = 'BadRequest' | 'DoesNotExistError' | 'RateLimitExceededError'
+
+const operationBookingPageCode: MutationRef<
+  BookingPageCodeInput,
+  BookingPageCodeOutput,
+  BookingPageCodeError
+> = {
+  id: 'booking_page_code',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'bookingPages.sendCode',
+  method: 'POST',
+  path: 'booking-pages/{slug}/codes',
+  prefix: '/api/suite/calendar/',
+  pathParams: ['slug'],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'DoesNotExistError', 'RateLimitExceededError'],
+  loadValidators: async () => (await import('./validators')).operationBookingPageCode,
+}
+
+export type BookingPageBookInput = {
+  start: string
+  time_zone: string
+  name: string
+  email: string
+  phone?: string | null
+  answers?: { [key: string]: string }
+  code?: string | null
+  website?: string | null
+  slug: string
+}
+
+export type BookingPageBookOutput = { start: string; end: string; time_zone: string }
+
+export type BookingPageBookError =
+  | 'BadRequest'
+  | 'DoesNotExistError'
+  | 'RateLimitExceededError'
+  | 'BookingRefused'
+  | 'BookingSlotTaken'
+  | 'BookingCodeRefused'
+
+const operationBookingPageBook: MutationRef<
+  BookingPageBookInput,
+  BookingPageBookOutput,
+  BookingPageBookError
+> = {
+  id: 'booking_page_book',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'bookingPages.book',
+  method: 'POST',
+  path: 'booking-pages/{slug}/bookings',
+  prefix: '/api/suite/calendar/',
+  pathParams: ['slug'],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'DoesNotExistError',
+    'RateLimitExceededError',
+    'BookingRefused',
+    'BookingSlotTaken',
+    'BookingCodeRefused',
+  ],
+  loadValidators: async () => (await import('./validators')).operationBookingPageBook,
+}
+
+export type BookingGetOutputBookingHost = { full_name: string; user_image: string | null }
+
+export type BookingGetInput = { token: string }
+
+export type BookingGetOutput = {
+  title: string
+  slug: string | null
+  host: BookingGetOutputBookingHost
+  host_email: string | null
+  start: string
+  end: string
+  time_zone: string
+  length_minutes: number
+  cancelled: boolean
+  can_change: boolean
+  meet_url: string | null
+}
+
+export type BookingGetError = 'DoesNotExistError' | 'RateLimitExceededError'
+
+const operationBookingGet: QueryRef<BookingGetInput, BookingGetOutput, BookingGetError> = {
+  id: 'booking_get',
+  owner: 'calendar',
+  kind: 'query',
+  publicName: 'bookings.get',
+  method: 'GET',
+  path: 'bookings/{token}',
+  prefix: '/api/suite/calendar/',
+  pathParams: ['token'],
+  nodeParams: [],
+  entity: null,
+  errors: ['DoesNotExistError', 'RateLimitExceededError'],
+  loadValidators: async () => (await import('./validators')).operationBookingGet,
+}
+
+export type BookingSlotsInput = { from: string; to: string; token: string }
+
+export type BookingSlotsOutput = { slots: Array<string>; bookable_until: string }
+
+export type BookingSlotsError =
+  'BadRequest' | 'DoesNotExistError' | 'RateLimitExceededError' | 'BookingClosed'
+
+const operationBookingSlots: QueryRef<BookingSlotsInput, BookingSlotsOutput, BookingSlotsError> = {
+  id: 'booking_slots',
+  owner: 'calendar',
+  kind: 'query',
+  publicName: 'bookings.slots',
+  method: 'GET',
+  path: 'bookings/{token}/slots',
+  prefix: '/api/suite/calendar/',
+  pathParams: ['token'],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'DoesNotExistError', 'RateLimitExceededError', 'BookingClosed'],
+  loadValidators: async () => (await import('./validators')).operationBookingSlots,
+}
+
+export type BookingMoveOutputBookingHost = { full_name: string; user_image: string | null }
+
+export type BookingMoveInput = { start: string; token: string }
+
+export type BookingMoveOutput = {
+  title: string
+  slug: string | null
+  host: BookingMoveOutputBookingHost
+  host_email: string | null
+  start: string
+  end: string
+  time_zone: string
+  length_minutes: number
+  cancelled: boolean
+  can_change: boolean
+  meet_url: string | null
+}
+
+export type BookingMoveError =
+  | 'BadRequest'
+  | 'DoesNotExistError'
+  | 'RateLimitExceededError'
+  | 'BookingClosed'
+  | 'BookingSlotTaken'
+
+const operationBookingMove: MutationRef<BookingMoveInput, BookingMoveOutput, BookingMoveError> = {
+  id: 'booking_move',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'bookings.move',
+  method: 'POST',
+  path: 'bookings/{token}/move',
+  prefix: '/api/suite/calendar/',
+  pathParams: ['token'],
+  nodeParams: [],
+  entity: null,
+  errors: [
+    'BadRequest',
+    'DoesNotExistError',
+    'RateLimitExceededError',
+    'BookingClosed',
+    'BookingSlotTaken',
+  ],
+  loadValidators: async () => (await import('./validators')).operationBookingMove,
+}
+
+export type BookingCancelOutputBookingHost = { full_name: string; user_image: string | null }
+
+export type BookingCancelInput = { reason?: string | null; token: string }
+
+export type BookingCancelOutput = {
+  title: string
+  slug: string | null
+  host: BookingCancelOutputBookingHost
+  host_email: string | null
+  start: string
+  end: string
+  time_zone: string
+  length_minutes: number
+  cancelled: boolean
+  can_change: boolean
+  meet_url: string | null
+}
+
+export type BookingCancelError =
+  'BadRequest' | 'DoesNotExistError' | 'RateLimitExceededError' | 'BookingClosed'
+
+const operationBookingCancel: MutationRef<
+  BookingCancelInput,
+  BookingCancelOutput,
+  BookingCancelError
+> = {
+  id: 'booking_cancel',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'bookings.cancel',
+  method: 'POST',
+  path: 'bookings/{token}/cancel',
+  prefix: '/api/suite/calendar/',
+  pathParams: ['token'],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'DoesNotExistError', 'RateLimitExceededError', 'BookingClosed'],
+  loadValidators: async () => (await import('./validators')).operationBookingCancel,
+}
+
+export type BookingPagesListOutputBookingQuestion = {
+  id: string
+  label: string
+  kind: 'Short text' | 'Long text'
+  required: boolean
+}
+
 export type BookingPagesListOutputHostedBookingPage = {
   name: string
   title: string
@@ -191,6 +424,12 @@ export type BookingPagesListOutputHostedBookingPage = {
   days_ahead: number
   time_zone: string
   weekly_hours: Array<BookingPagesListOutputWeeklyHours>
+  phone: 'Optional' | 'Required' | 'Off'
+  questions: Array<BookingPagesListOutputBookingQuestion>
+  meet: 'New room' | 'One room'
+  meet_room: string | null
+  no_bookings_on_holidays: boolean
+  verify_email: boolean
 }
 
 export type BookingPagesListOutputWeeklyHours = {
@@ -224,10 +463,24 @@ const operationBookingPagesList: QueryRef<
   loadValidators: async () => (await import('./validators')).operationBookingPagesList,
 }
 
+export type BookingPageCreateInputPageQuestion = {
+  id?: string | null
+  label: string
+  kind: 'Short text' | 'Long text'
+  required: boolean
+}
+
 export type BookingPageCreateInputWeeklyHours = {
   weekday: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
   start_time: string
   end_time: string
+}
+
+export type BookingPageCreateOutputBookingQuestion = {
+  id: string
+  label: string
+  kind: 'Short text' | 'Long text'
+  required: boolean
 }
 
 export type BookingPageCreateOutputWeeklyHours = {
@@ -248,6 +501,12 @@ export type BookingPageCreateInput = {
   days_ahead?: number
   time_zone?: string
   weekly_hours?: Array<BookingPageCreateInputWeeklyHours>
+  phone?: 'Optional' | 'Required' | 'Off'
+  questions?: Array<BookingPageCreateInputPageQuestion>
+  meet?: 'New room' | 'One room'
+  meet_room?: string | null
+  no_bookings_on_holidays?: boolean
+  verify_email?: boolean
 }
 
 export type BookingPageCreateOutput = {
@@ -263,6 +522,12 @@ export type BookingPageCreateOutput = {
   days_ahead: number
   time_zone: string
   weekly_hours: Array<BookingPageCreateOutputWeeklyHours>
+  phone: 'Optional' | 'Required' | 'Off'
+  questions: Array<BookingPageCreateOutputBookingQuestion>
+  meet: 'New room' | 'One room'
+  meet_room: string | null
+  no_bookings_on_holidays: boolean
+  verify_email: boolean
 }
 
 export type BookingPageCreateError = 'BadRequest' | 'BookingSlugRefused' | 'BookingHoursRefused'
@@ -286,10 +551,24 @@ const operationBookingPageCreate: MutationRef<
   loadValidators: async () => (await import('./validators')).operationBookingPageCreate,
 }
 
+export type BookingPagePatchInputPageQuestion = {
+  id?: string | null
+  label: string
+  kind: 'Short text' | 'Long text'
+  required: boolean
+}
+
 export type BookingPagePatchInputWeeklyHours = {
   weekday: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
   start_time: string
   end_time: string
+}
+
+export type BookingPagePatchOutputBookingQuestion = {
+  id: string
+  label: string
+  kind: 'Short text' | 'Long text'
+  required: boolean
 }
 
 export type BookingPagePatchOutputWeeklyHours = {
@@ -310,6 +589,12 @@ export type BookingPagePatchInput = {
   days_ahead?: number
   time_zone?: string
   weekly_hours?: Array<BookingPagePatchInputWeeklyHours>
+  phone?: 'Optional' | 'Required' | 'Off'
+  questions?: Array<BookingPagePatchInputPageQuestion>
+  meet?: 'New room' | 'One room'
+  meet_room?: string | null
+  no_bookings_on_holidays?: boolean
+  verify_email?: boolean
   page: string
 }
 
@@ -326,6 +611,12 @@ export type BookingPagePatchOutput = {
   days_ahead: number
   time_zone: string
   weekly_hours: Array<BookingPagePatchOutputWeeklyHours>
+  phone: 'Optional' | 'Required' | 'Off'
+  questions: Array<BookingPagePatchOutputBookingQuestion>
+  meet: 'New room' | 'One room'
+  meet_room: string | null
+  no_bookings_on_holidays: boolean
+  verify_email: boolean
 }
 
 export type BookingPagePatchError =
@@ -1486,10 +1777,18 @@ export const api = {
   bookingPages: {
     get: operationBookingPageGet,
     slots: operationBookingPageSlots,
+    sendCode: operationBookingPageCode,
+    book: operationBookingPageBook,
     list: operationBookingPagesList,
     create: operationBookingPageCreate,
     update: operationBookingPagePatch,
     delete: operationBookingPageDelete,
+  },
+  bookings: {
+    get: operationBookingGet,
+    slots: operationBookingSlots,
+    move: operationBookingMove,
+    cancel: operationBookingCancel,
   },
   calendars: {
     list: operationGetCalendarsWithShared,

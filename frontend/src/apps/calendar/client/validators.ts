@@ -7,6 +7,16 @@ import type {
   AddCalendarEventOutput,
   AddInviteToCalendarInput,
   AddInviteToCalendarOutput,
+  BookingCancelInput,
+  BookingCancelOutput,
+  BookingGetInput,
+  BookingGetOutput,
+  BookingMoveInput,
+  BookingMoveOutput,
+  BookingPageBookInput,
+  BookingPageBookOutput,
+  BookingPageCodeInput,
+  BookingPageCodeOutput,
   BookingPageCreateInput,
   BookingPageCreateOutput,
   BookingPageDeleteInput,
@@ -19,6 +29,8 @@ import type {
   BookingPagesListOutput,
   BookingPageSlotsInput,
   BookingPageSlotsOutput,
+  BookingSlotsInput,
+  BookingSlotsOutput,
   CalendarGetCalendarEventsInput,
   CalendarGetCalendarEventsOutput,
   CreateCalendarInput,
@@ -337,6 +349,17 @@ export const operationBookingPageGet: Validators<BookingPageGetInput, BookingPag
             title: 'BookingHost',
             type: 'object',
           },
+          BookingQuestion: {
+            properties: {
+              id: { title: 'Id', type: 'string' },
+              label: { title: 'Label', type: 'string' },
+              kind: { enum: ['Short text', 'Long text'], title: 'Kind', type: 'string' },
+              required: { title: 'Required', type: 'boolean' },
+            },
+            required: ['id', 'label', 'kind', 'required'],
+            title: 'BookingQuestion',
+            type: 'object',
+          },
         },
         description: 'What a booker sees of a page. Nothing of what the host is doing.',
         properties: {
@@ -345,8 +368,24 @@ export const operationBookingPageGet: Validators<BookingPageGetInput, BookingPag
           description: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Description' },
           length_minutes: { title: 'Length Minutes', type: 'integer' },
           hosts: { items: { $ref: '#/$defs/BookingHost' }, title: 'Hosts', type: 'array' },
+          phone: { enum: ['Optional', 'Required', 'Off'], title: 'Phone', type: 'string' },
+          questions: {
+            items: { $ref: '#/$defs/BookingQuestion' },
+            title: 'Questions',
+            type: 'array',
+          },
+          verify_email: { title: 'Verify Email', type: 'boolean' },
         },
-        required: ['slug', 'title', 'description', 'length_minutes', 'hosts'],
+        required: [
+          'slug',
+          'title',
+          'description',
+          'length_minutes',
+          'hosts',
+          'phone',
+          'questions',
+          'verify_email',
+        ],
         title: 'BookingPage',
         type: 'object',
       },
@@ -391,6 +430,306 @@ export const operationBookingPageSlots: Validators<BookingPageSlotsInput, Bookin
     },
   }
 
+export const operationBookingPageCode: Validators<BookingPageCodeInput, BookingPageCodeOutput> = {
+  validateInput(value: unknown): asserts value is BookingPageCodeInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { email: { title: 'Email', type: 'string' }, slug: { type: 'string' } },
+        required: ['email', 'slug'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'booking_page_code input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is BookingPageCodeOutput {
+    assertSchema(
+      value,
+      {
+        properties: { sent: { title: 'Sent', type: 'boolean' } },
+        required: ['sent'],
+        title: 'Sent',
+        type: 'object',
+      },
+      'booking_page_code output',
+    )
+  },
+}
+
+export const operationBookingPageBook: Validators<BookingPageBookInput, BookingPageBookOutput> = {
+  validateInput(value: unknown): asserts value is BookingPageBookInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          start: { title: 'Start', type: 'string' },
+          time_zone: { title: 'Time Zone', type: 'string' },
+          name: { title: 'Name', type: 'string' },
+          email: { title: 'Email', type: 'string' },
+          phone: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Phone' },
+          answers: { additionalProperties: { type: 'string' }, title: 'Answers', type: 'object' },
+          code: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Code' },
+          website: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Website' },
+          slug: { type: 'string' },
+        },
+        required: ['start', 'time_zone', 'name', 'email', 'slug'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'booking_page_book input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is BookingPageBookOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          start: { title: 'Start', type: 'string' },
+          end: { title: 'End', type: 'string' },
+          time_zone: { title: 'Time Zone', type: 'string' },
+        },
+        required: ['start', 'end', 'time_zone'],
+        title: 'BookingMade',
+        type: 'object',
+      },
+      'booking_page_book output',
+    )
+  },
+}
+
+export const operationBookingGet: Validators<BookingGetInput, BookingGetOutput> = {
+  validateInput(value: unknown): asserts value is BookingGetInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { token: { type: 'string' } },
+        required: ['token'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'booking_get input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is BookingGetOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          BookingHost: {
+            properties: {
+              full_name: { title: 'Full Name', type: 'string' },
+              user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
+            },
+            required: ['full_name', 'user_image'],
+            title: 'BookingHost',
+            type: 'object',
+          },
+        },
+        description: "A booking as the link in the booker's email shows it.",
+        properties: {
+          title: { title: 'Title', type: 'string' },
+          slug: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Slug' },
+          host: { $ref: '#/$defs/BookingHost' },
+          host_email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Host Email' },
+          start: { title: 'Start', type: 'string' },
+          end: { title: 'End', type: 'string' },
+          time_zone: { title: 'Time Zone', type: 'string' },
+          length_minutes: { title: 'Length Minutes', type: 'integer' },
+          cancelled: { title: 'Cancelled', type: 'boolean' },
+          can_change: { title: 'Can Change', type: 'boolean' },
+          meet_url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Meet Url' },
+        },
+        required: [
+          'title',
+          'slug',
+          'host',
+          'host_email',
+          'start',
+          'end',
+          'time_zone',
+          'length_minutes',
+          'cancelled',
+          'can_change',
+          'meet_url',
+        ],
+        title: 'BookingDetails',
+        type: 'object',
+      },
+      'booking_get output',
+    )
+  },
+}
+
+export const operationBookingSlots: Validators<BookingSlotsInput, BookingSlotsOutput> = {
+  validateInput(value: unknown): asserts value is BookingSlotsInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          from: { title: 'From', type: 'string' },
+          to: { title: 'To', type: 'string' },
+          token: { type: 'string' },
+        },
+        required: ['from', 'to', 'token'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'booking_slots input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is BookingSlotsOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          slots: { items: { type: 'string' }, title: 'Slots', type: 'array' },
+          bookable_until: { title: 'Bookable Until', type: 'string' },
+        },
+        required: ['slots', 'bookable_until'],
+        title: 'BookingSlots',
+        type: 'object',
+      },
+      'booking_slots output',
+    )
+  },
+}
+
+export const operationBookingMove: Validators<BookingMoveInput, BookingMoveOutput> = {
+  validateInput(value: unknown): asserts value is BookingMoveInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { start: { title: 'Start', type: 'string' }, token: { type: 'string' } },
+        required: ['start', 'token'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'booking_move input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is BookingMoveOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          BookingHost: {
+            properties: {
+              full_name: { title: 'Full Name', type: 'string' },
+              user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
+            },
+            required: ['full_name', 'user_image'],
+            title: 'BookingHost',
+            type: 'object',
+          },
+        },
+        description: "A booking as the link in the booker's email shows it.",
+        properties: {
+          title: { title: 'Title', type: 'string' },
+          slug: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Slug' },
+          host: { $ref: '#/$defs/BookingHost' },
+          host_email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Host Email' },
+          start: { title: 'Start', type: 'string' },
+          end: { title: 'End', type: 'string' },
+          time_zone: { title: 'Time Zone', type: 'string' },
+          length_minutes: { title: 'Length Minutes', type: 'integer' },
+          cancelled: { title: 'Cancelled', type: 'boolean' },
+          can_change: { title: 'Can Change', type: 'boolean' },
+          meet_url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Meet Url' },
+        },
+        required: [
+          'title',
+          'slug',
+          'host',
+          'host_email',
+          'start',
+          'end',
+          'time_zone',
+          'length_minutes',
+          'cancelled',
+          'can_change',
+          'meet_url',
+        ],
+        title: 'BookingDetails',
+        type: 'object',
+      },
+      'booking_move output',
+    )
+  },
+}
+
+export const operationBookingCancel: Validators<BookingCancelInput, BookingCancelOutput> = {
+  validateInput(value: unknown): asserts value is BookingCancelInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          reason: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Reason' },
+          token: { type: 'string' },
+        },
+        required: ['token'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'booking_cancel input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is BookingCancelOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          BookingHost: {
+            properties: {
+              full_name: { title: 'Full Name', type: 'string' },
+              user_image: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'User Image' },
+            },
+            required: ['full_name', 'user_image'],
+            title: 'BookingHost',
+            type: 'object',
+          },
+        },
+        description: "A booking as the link in the booker's email shows it.",
+        properties: {
+          title: { title: 'Title', type: 'string' },
+          slug: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Slug' },
+          host: { $ref: '#/$defs/BookingHost' },
+          host_email: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Host Email' },
+          start: { title: 'Start', type: 'string' },
+          end: { title: 'End', type: 'string' },
+          time_zone: { title: 'Time Zone', type: 'string' },
+          length_minutes: { title: 'Length Minutes', type: 'integer' },
+          cancelled: { title: 'Cancelled', type: 'boolean' },
+          can_change: { title: 'Can Change', type: 'boolean' },
+          meet_url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Meet Url' },
+        },
+        required: [
+          'title',
+          'slug',
+          'host',
+          'host_email',
+          'start',
+          'end',
+          'time_zone',
+          'length_minutes',
+          'cancelled',
+          'can_change',
+          'meet_url',
+        ],
+        title: 'BookingDetails',
+        type: 'object',
+      },
+      'booking_cancel output',
+    )
+  },
+}
+
 export const operationBookingPagesList: Validators<BookingPagesListInput, BookingPagesListOutput> =
   {
     validateInput(value: unknown): asserts value is BookingPagesListInput {
@@ -405,6 +744,17 @@ export const operationBookingPagesList: Validators<BookingPagesListInput, Bookin
         value,
         {
           $defs: {
+            BookingQuestion: {
+              properties: {
+                id: { title: 'Id', type: 'string' },
+                label: { title: 'Label', type: 'string' },
+                kind: { enum: ['Short text', 'Long text'], title: 'Kind', type: 'string' },
+                required: { title: 'Required', type: 'boolean' },
+              },
+              required: ['id', 'label', 'kind', 'required'],
+              title: 'BookingQuestion',
+              type: 'object',
+            },
             HostedBookingPage: {
               description: "A page as its host sees it in Calendar's settings.",
               properties: {
@@ -431,6 +781,16 @@ export const operationBookingPagesList: Validators<BookingPagesListInput, Bookin
                   title: 'Weekly Hours',
                   type: 'array',
                 },
+                phone: { enum: ['Optional', 'Required', 'Off'], title: 'Phone', type: 'string' },
+                questions: {
+                  items: { $ref: '#/$defs/BookingQuestion' },
+                  title: 'Questions',
+                  type: 'array',
+                },
+                meet: { enum: ['New room', 'One room'], title: 'Meet', type: 'string' },
+                meet_room: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Meet Room' },
+                no_bookings_on_holidays: { title: 'No Bookings On Holidays', type: 'boolean' },
+                verify_email: { title: 'Verify Email', type: 'boolean' },
               },
               required: [
                 'name',
@@ -445,6 +805,12 @@ export const operationBookingPagesList: Validators<BookingPagesListInput, Bookin
                 'days_ahead',
                 'time_zone',
                 'weekly_hours',
+                'phone',
+                'questions',
+                'meet',
+                'meet_room',
+                'no_bookings_on_holidays',
+                'verify_email',
               ],
               title: 'HostedBookingPage',
               type: 'object',
@@ -507,10 +873,29 @@ export const operationBookingPageCreate: Validators<
             title: 'Weekly Hours',
             type: 'array',
           },
+          phone: { enum: ['Optional', 'Required', 'Off'], title: 'Phone', type: 'string' },
+          questions: { items: { $ref: '#/$defs/PageQuestion' }, title: 'Questions', type: 'array' },
+          meet: { enum: ['New room', 'One room'], title: 'Meet', type: 'string' },
+          meet_room: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Meet Room' },
+          no_bookings_on_holidays: { title: 'No Bookings On Holidays', type: 'boolean' },
+          verify_email: { title: 'Verify Email', type: 'boolean' },
         },
         required: ['title'],
         additionalProperties: false,
         $defs: {
+          PageQuestion: {
+            description:
+              "One of the host's own questions. `id` names a question the page already has; a question\nsent without one is new.",
+            properties: {
+              id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Id' },
+              label: { title: 'Label', type: 'string' },
+              kind: { enum: ['Short text', 'Long text'], title: 'Kind', type: 'string' },
+              required: { title: 'Required', type: 'boolean' },
+            },
+            required: ['label', 'kind', 'required'],
+            title: 'PageQuestion',
+            type: 'object',
+          },
           WeeklyHours: {
             description:
               "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
@@ -545,6 +930,17 @@ export const operationBookingPageCreate: Validators<
       value,
       {
         $defs: {
+          BookingQuestion: {
+            properties: {
+              id: { title: 'Id', type: 'string' },
+              label: { title: 'Label', type: 'string' },
+              kind: { enum: ['Short text', 'Long text'], title: 'Kind', type: 'string' },
+              required: { title: 'Required', type: 'boolean' },
+            },
+            required: ['id', 'label', 'kind', 'required'],
+            title: 'BookingQuestion',
+            type: 'object',
+          },
           WeeklyHours: {
             description:
               "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
@@ -588,6 +984,16 @@ export const operationBookingPageCreate: Validators<
             title: 'Weekly Hours',
             type: 'array',
           },
+          phone: { enum: ['Optional', 'Required', 'Off'], title: 'Phone', type: 'string' },
+          questions: {
+            items: { $ref: '#/$defs/BookingQuestion' },
+            title: 'Questions',
+            type: 'array',
+          },
+          meet: { enum: ['New room', 'One room'], title: 'Meet', type: 'string' },
+          meet_room: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Meet Room' },
+          no_bookings_on_holidays: { title: 'No Bookings On Holidays', type: 'boolean' },
+          verify_email: { title: 'Verify Email', type: 'boolean' },
         },
         required: [
           'name',
@@ -602,6 +1008,12 @@ export const operationBookingPageCreate: Validators<
           'days_ahead',
           'time_zone',
           'weekly_hours',
+          'phone',
+          'questions',
+          'meet',
+          'meet_room',
+          'no_bookings_on_holidays',
+          'verify_email',
         ],
         title: 'HostedBookingPage',
         type: 'object',
@@ -634,11 +1046,34 @@ export const operationBookingPagePatch: Validators<BookingPagePatchInput, Bookin
               title: 'Weekly Hours',
               type: 'array',
             },
+            phone: { enum: ['Optional', 'Required', 'Off'], title: 'Phone', type: 'string' },
+            questions: {
+              items: { $ref: '#/$defs/PageQuestion' },
+              title: 'Questions',
+              type: 'array',
+            },
+            meet: { enum: ['New room', 'One room'], title: 'Meet', type: 'string' },
+            meet_room: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Meet Room' },
+            no_bookings_on_holidays: { title: 'No Bookings On Holidays', type: 'boolean' },
+            verify_email: { title: 'Verify Email', type: 'boolean' },
             page: { type: 'string' },
           },
           required: ['page'],
           additionalProperties: false,
           $defs: {
+            PageQuestion: {
+              description:
+                "One of the host's own questions. `id` names a question the page already has; a question\nsent without one is new.",
+              properties: {
+                id: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Id' },
+                label: { title: 'Label', type: 'string' },
+                kind: { enum: ['Short text', 'Long text'], title: 'Kind', type: 'string' },
+                required: { title: 'Required', type: 'boolean' },
+              },
+              required: ['label', 'kind', 'required'],
+              title: 'PageQuestion',
+              type: 'object',
+            },
             WeeklyHours: {
               description:
                 "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
@@ -673,6 +1108,17 @@ export const operationBookingPagePatch: Validators<BookingPagePatchInput, Bookin
         value,
         {
           $defs: {
+            BookingQuestion: {
+              properties: {
+                id: { title: 'Id', type: 'string' },
+                label: { title: 'Label', type: 'string' },
+                kind: { enum: ['Short text', 'Long text'], title: 'Kind', type: 'string' },
+                required: { title: 'Required', type: 'boolean' },
+              },
+              required: ['id', 'label', 'kind', 'required'],
+              title: 'BookingQuestion',
+              type: 'object',
+            },
             WeeklyHours: {
               description:
                 "One range of a page's weekly hours, as wall-clock `HH:MM` in the page's zone. An end of\n`00:00` is the midnight that ends the day.",
@@ -716,6 +1162,16 @@ export const operationBookingPagePatch: Validators<BookingPagePatchInput, Bookin
               title: 'Weekly Hours',
               type: 'array',
             },
+            phone: { enum: ['Optional', 'Required', 'Off'], title: 'Phone', type: 'string' },
+            questions: {
+              items: { $ref: '#/$defs/BookingQuestion' },
+              title: 'Questions',
+              type: 'array',
+            },
+            meet: { enum: ['New room', 'One room'], title: 'Meet', type: 'string' },
+            meet_room: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Meet Room' },
+            no_bookings_on_holidays: { title: 'No Bookings On Holidays', type: 'boolean' },
+            verify_email: { title: 'Verify Email', type: 'boolean' },
           },
           required: [
             'name',
@@ -730,6 +1186,12 @@ export const operationBookingPagePatch: Validators<BookingPagePatchInput, Bookin
             'days_ahead',
             'time_zone',
             'weekly_hours',
+            'phone',
+            'questions',
+            'meet',
+            'meet_room',
+            'no_bookings_on_holidays',
+            'verify_email',
           ],
           title: 'HostedBookingPage',
           type: 'object',

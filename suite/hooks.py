@@ -48,6 +48,7 @@ website_route_rules = [
     {"from_route": "/join", "to_route": "suite"},
     {"from_route": "/join/<path:app_path>", "to_route": "suite"},
     {"from_route": "/book/<slug>", "to_route": "suite"},
+    {"from_route": "/book/<slug>/<token>", "to_route": "suite"},
 ]
 
 home_page = "suite"
