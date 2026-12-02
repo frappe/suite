@@ -15,6 +15,25 @@ function escape(text: string): string {
   return text.replace(/[&<>"]/g, (c) => ESCAPES.get(c)!)
 }
 
+function rowCells(cells: Map<number, string>, cols: number[]): string {
+  let html = ''
+  let gap = 0
+  for (const c of cols) {
+    const input = cells.get(c)
+    if (input === undefined) {
+      gap++
+      continue
+    }
+
+    if (gap > 1) html += `<td colspan="${gap}"></td>`
+    if (gap === 1) html += '<td></td>'
+    gap = 0
+    html += `<td>${escape(input)}</td>`
+  }
+
+  return html
+}
+
 export function docToHtml(doc: Y.Doc): string {
   const sheets = docSheets(doc)
   const grids = new Map(sheets.map((s) => [s.id, new Map<number, Map<number, string>>()]))
@@ -42,11 +61,7 @@ export function docToHtml(doc: Y.Doc): string {
       const body = rows.length
         ? [
             `<tr><th></th>${cols.map((c) => `<th>${colLabel(c)}</th>`).join('')}</tr>`,
-            ...rows.map((r) => {
-              const cells = grid.get(r)!
-              const tds = cols.map((c) => `<td>${escape(cells.get(c) ?? '')}</td>`).join('')
-              return `<tr><th>${r + 1}</th>${tds}</tr>`
-            }),
+            ...rows.map((r) => `<tr><th>${r + 1}</th>${rowCells(grid.get(r)!, cols)}</tr>`),
           ].join('')
         : ''
       return `<table><caption>${escape(s.name)}</caption><tbody>${body}</tbody></table>`

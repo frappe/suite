@@ -25,12 +25,50 @@ function docWith(sheets: Record<string, Record<string, string>>): Y.Doc {
 
 function tables(html: string): { caption: string; rows: string[][] }[] {
   const page = new DOMParser().parseFromString(html, 'text/html')
-  return [...page.querySelectorAll('table')].map((table) => ({
-    caption: table.querySelector('caption')?.textContent ?? '',
-    rows: [...table.querySelectorAll('tr')].map((tr) =>
-      [...tr.children].map((cell) => cell.textContent ?? ''),
-    ),
-  }))
+  return [...page.querySelectorAll('table')].map((table) => {
+    const rows = [...table.querySelectorAll('tr')].map((tr) =>
+      [...tr.children].flatMap((cell) => {
+        const span = Number(cell.getAttribute('colspan') ?? 1)
+        return [cell.textContent ?? '', ...Array<string>(span - 1).fill('')]
+      }),
+    )
+    const width = rows[0]?.length ?? 0
+    return {
+      caption: table.querySelector('caption')?.textContent ?? '',
+      rows: rows.map((row) => [...row, ...Array<string>(width - row.length).fill('')]),
+    }
+  })
+}
+
+function filledSheet(rowCount: number, colCount: number): Y.Doc {
+  const doc = new Y.Doc()
+  initDoc(doc)
+  const sheetId = addSheet(doc, 'Sheet1')
+  const rows = axis(doc, sheetId, 'rows')
+  const cols = axis(doc, sheetId, 'cols')
+  const colIds = Array.from({ length: colCount }, (_, c) => cols.ensure(c))
+  doc.transact(() => {
+    for (let r = 0; r < rowCount; r++) {
+      const rowId = rows.ensure(r)
+      colIds.forEach((colId, c) => {
+        roots(doc).inputs.set(cellKey(sheetId, rowId, colId), c ? String(r * c) : `item ${r}`)
+      })
+    }
+  })
+  return doc
+}
+
+function paste(doc: Y.Doc, top: number, left: number, size: number) {
+  const sheetId = roots(doc).sheets.get(0)
+  const rows = axis(doc, sheetId, 'rows')
+  const cols = axis(doc, sheetId, 'cols')
+  doc.transact(() => {
+    for (let r = top; r < top + size; r++) {
+      for (let c = left; c < left + size; c++) {
+        roots(doc).inputs.set(cellKey(sheetId, rows.ensure(r), cols.ensure(c)), String(r + c))
+      }
+    }
+  })
 }
 
 describe('docToHtml: the readable copy', () => {
@@ -55,6 +93,24 @@ describe('docToHtml: the readable copy', () => {
       ['2', 'x', ''],
       ['5', '', 'y'],
     ])
+  })
+
+  it('keeps every cell in its column when the gaps between them are left out', () => {
+    const html = docToHtml(docWith({ Sheet1: { A1: 'a', C2: 'c', E1: 'e', E3: 'last' } }))
+    expect(tables(html)[0]!.rows).toEqual([
+      ['', 'A', 'C', 'E'],
+      ['1', 'a', '', 'e'],
+      ['2', '', 'c', ''],
+      ['3', '', '', 'last'],
+    ])
+  })
+
+  it('a 100-cell paste into new columns of a 100k-cell sheet grows the copy by under 50 KB', () => {
+    const doc = filledSheet(10_000, 10)
+    const before = new TextEncoder().encode(docToHtml(doc)).byteLength
+    paste(doc, 1, 13, 10)
+    const after = new TextEncoder().encode(docToHtml(doc)).byteLength
+    expect(after - before).toBeLessThan(50_000)
   })
 
   it('follows rows to where they moved', () => {
