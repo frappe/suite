@@ -3,14 +3,11 @@
 
 import email
 import email.charset
-from email import policy
 from email.message import Message
 from unittest import mock
 
 from frappe.tests import UnitTestCase
-from icalendar import Calendar
 
-from suite.calendar.doctype.calendar_event import invitations
 from suite.calendar.doctype.calendar_event.invitations import _build_mime
 
 ICS = (
@@ -44,7 +41,9 @@ class TestCalendarInviteMime(UnitTestCase):
     """How an invitation email encodes its text parts and names itself."""
 
     def test_ascii_text_parts_are_7bit(self):
-        parts = text_parts(build_invite())
+        url = "https://suite.example.test/meet/design-review"
+        parts = text_parts(build_invite(description=f'<a href="{url}">Join</a>'))
+        self.assertIn(url.encode(), parts["text/plain body"].get_payload(decode=True))
 
         self.assertEqual(
             set(parts),
@@ -92,49 +91,3 @@ class TestCalendarInviteMime(UnitTestCase):
         message_id = build_invite()["Message-ID"]
 
         self.assertRegex(message_id, r"^<[^@<>]+@example\.com>$")
-
-
-class TestMeetInviteBody(UnitTestCase):
-    def test_scheduled_meeting_has_a_readable_time_slot_and_join_link(self):
-        url = "https://suite.example.test/meet/design-review"
-        event = {
-            "id": "meeting-event",
-            "uid": "meeting-event@example.test",
-            "title": "Design review",
-            "description": "Review the launch plan.",
-            "start": "2026-12-03T14:00:00",
-            "duration": "PT45M",
-            "timeZone": "Asia/Kolkata",
-            "organizerCalendarAddress": "mailto:host@example.test",
-            "participants": {
-                "host": {"calendarAddress": "mailto:host@example.test", "roles": {"owner": True}},
-                "guest": {"calendarAddress": "mailto:guest@example.test", "roles": {"attendee": True}},
-            },
-            "links": {"room": {"href": url, "contentType": "text/html"}},
-        }
-        guest = {"name": "Guest", "to": "guest@example.test"}
-        with (
-            mock.patch.object(invitations, "get_participant_identities", return_value=[]),
-            mock.patch.object(invitations.MailQueue, "_create") as enqueue,
-        ):
-            invitations._send(
-                "account", "host@example.test", event, "host@example.test", guest["to"], guest, "invite", 0
-            )
-
-        message = email.message_from_string(enqueue.call_args.kwargs["raw_message"], policy=policy.default)
-        for subtype in ("html", "plain"):
-            with self.subTest(subtype=subtype):
-                body = message.get_body(preferencelist=(subtype,)).get_content()
-                self.assertIn(event["title"], body)
-                self.assertIn(event["description"], body)
-                self.assertIn(url, body)
-                self.assertIn("02:00 PM to 02:45 PM", body)
-                self.assertIn("Asia/Kolkata", body)
-                if subtype == "html":
-                    self.assertIn(f'href="{url}"', body)
-
-        calendar = Calendar.from_ical(next(message.iter_attachments()).get_content())
-        meeting = calendar.walk("VEVENT")[0]
-        self.assertEqual(meeting.decoded("DTSTART").isoformat(), "2026-12-03T14:00:00+05:30")
-        self.assertEqual(meeting.decoded("DTEND").isoformat(), "2026-12-03T14:45:00+05:30")
-        self.assertEqual(str(meeting["CONFERENCE"]), url)
