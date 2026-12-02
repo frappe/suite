@@ -69,6 +69,7 @@ function liveOpening(header: LiveOpenHeader, checkpoint: Uint8Array | null, rows
     paceMs: header.pace_ms,
     restoringMs: header.restoring_ms,
     restoreRev: header.restore_rev,
+    copied: header.copied,
   }
 }
 

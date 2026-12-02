@@ -1,8 +1,12 @@
 import { fromPartial } from '@total-typescript/shoehorn'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as yjs from 'yjs'
 
 import { fakeServer, fakeTime, idle, join } from './test-support'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const rendering = {
   app: 'test',
@@ -172,6 +176,76 @@ describe('readable copy', () => {
 
     expect(server.copy.renders.map(({ rev, html }) => [rev, html])).toEqual([
       [1, '<p>one</p>'],
+      [2, '<p>one two</p>'],
+    ])
+  })
+
+  it('a tab that opens on a copy of its head renders nothing when it hides', async () => {
+    const server = fakeServer()
+    const writer = await join(server.endpoints())
+    writer.doc.getText('t').insert(0, 'one')
+    await writer.flush()
+    server.installCopy(1)
+    const reader = await join(server.endpoints(), { adapter: rendering })
+
+    await hidePage()
+    await idle()
+
+    expect([reader.appliedThrough, server.copy.renders]).toEqual([1, []])
+  })
+
+  it('a live tab that hears of a copy at its head renders nothing when it hides, and pulls nothing for it', async () => {
+    fakeTime()
+    const server = fakeServer()
+    const writer = await join(server.endpoints(), { adapter: rendering, socket: server.socket() })
+    const reader = await join(server.endpoints(), { adapter: rendering, socket: server.socket() })
+    await vi.advanceTimersByTimeAsync(0)
+    writer.doc.getText('t').insert(0, 'one')
+    await writer.flush()
+    await vi.advanceTimersByTimeAsync(0)
+    const pulls = server.pulls.length
+
+    server.installCopy(1)
+    await vi.advanceTimersByTimeAsync(31_000)
+    await hidePage()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect([reader.appliedThrough, server.pulls.length - pulls, server.copy.renders]).toEqual([
+      1,
+      0,
+      [],
+    ])
+  })
+
+  it('a tab whose head is past the copy a push answer names still renders it when it hides', async () => {
+    const server = fakeServer()
+    const room = await join(server.endpoints(), { adapter: rendering })
+    room.doc.getText('t').insert(0, 'one')
+    await room.flush()
+    server.copy.copied = 1
+    room.doc.getText('t').insert(3, ' two')
+    await room.flush()
+
+    await hidePage()
+    await idle()
+
+    expect(server.copy.renders.map(({ rev, html }) => [rev, html])).toEqual([
+      [2, '<p>one two</p>'],
+    ])
+  })
+
+  it('a tab that hides before its typing is saved renders it, whatever copy the server has', async () => {
+    const server = fakeServer()
+    const room = await join(server.endpoints(), { adapter: rendering })
+    room.doc.getText('t').insert(0, 'one')
+    await room.flush()
+    server.installCopy(1)
+    room.doc.getText('t').insert(3, ' two')
+
+    await hidePage()
+    await idle()
+
+    expect(server.copy.renders.map(({ rev, html }) => [rev, html])).toEqual([
       [2, '<p>one two</p>'],
     ])
   })

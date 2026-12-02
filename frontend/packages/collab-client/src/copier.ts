@@ -29,6 +29,7 @@ export class Copier {
   private sending = false
   private lastSentAt = -Infinity
   private renderedRev = 0
+  private copiedRev = 0
 
   constructor(private readonly room: CopierRoom) {}
 
@@ -39,9 +40,16 @@ export class Copier {
     }
   }
 
+  serverCopied(rev: unknown) {
+    if (typeof rev === 'number' && Number.isSafeInteger(rev)) {
+      this.copiedRev = Math.max(this.copiedRev, rev)
+    }
+  }
+
   pageHidden() {
     const room = this.room
-    if (room.saveState !== 'clean' || room.appliedThrough > this.renderedRev) {
+    const covered = Math.max(this.renderedRev, this.copiedRev)
+    if (room.saveState !== 'clean' || room.appliedThrough > covered) {
       this.asked = true
       this.sendWhenClean()
     }
@@ -51,6 +59,8 @@ export class Copier {
     if (!this.asked || this.sending || !this.isClean) return
 
     this.asked = false
+    if (this.room.appliedThrough <= this.copiedRev) return
+
     this.sending = true
     this.lastSentAt = Date.now()
     void this.send()

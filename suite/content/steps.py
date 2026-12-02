@@ -216,6 +216,8 @@ def push_and_follow(app: str, doc: frappe._dict, header: PushHeader, payload: by
     if not pushed:
         return answer
 
+    answer["copied"] = int(pushed.projected_rev)
+
     for follower in (touches.TOUCH, touches.VERSION):
         if touches.due(pushed, follower):
             touches.follow(app, doc.id, follower)
@@ -345,6 +347,7 @@ def live_fields(app: str, doc: frappe._dict) -> dict:
     return {
         "limits": limits(app, doc),
         "rooms": live.rooms(app, doc.id, doc.lineage),
+        "copied": copies.copied_rev(app, doc.id),
         **restores.header_fields(app, doc.id),
     }
 

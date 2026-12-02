@@ -273,7 +273,9 @@ export class Live implements HubMember {
     if (this.closed || !controlRecord(heard) || lineageOf(heard) !== this.lineage) return
 
     this.hooks.controlHeard(heard)
-    this.repair()
+    if (heard.kind !== 'copied') {
+      this.repair()
+    }
   }
 
   private onPeerAhead(peerAppliedThrough: number) {

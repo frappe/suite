@@ -28,6 +28,7 @@ interface DocumentHeader {
   rooms?: RoomKeys
   restore_rev?: number
   restoring_ms?: number
+  copied?: number
 }
 
 export interface LiveOpenHeader extends DocumentHeader {

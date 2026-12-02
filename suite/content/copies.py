@@ -32,7 +32,7 @@ from frappe.utils.html_utils import (
 from pypika.queries import QueryBuilder
 from pypika.terms import Values
 
-from suite.content import checker, compaction, convert, db, stage
+from suite.content import checker, compaction, convert, db, live, stage
 from suite.content.app_row import copy_row, forget_cached, locked_app_row, write_copy
 from suite.content.editors import HtmlCopy, ReadableCopy, spec_of
 from suite.content.log import Refusal
@@ -163,7 +163,20 @@ def install(
     if not write(app, doc_id, rev, clean, html_copy):
         return "stale"
 
+    live.publish_control(app, doc_id, lineage, kind="copied", rev=rev, q_epoch=q_epoch)
     return "installed"
+
+
+def copied_rev(app: str, doc_id: str) -> int:
+    """The rev of the document's readable copy, 0 when it has none."""
+    projection = Table(table(app, "projection"))
+    found = (
+        frappe.qb.from_(projection)
+        .select(projection.projected_rev)
+        .where(projection.doc_id == doc_id)
+        .run()
+    )
+    return int(found[0][0]) if found else 0
 
 
 def follow_write(app: str, doc_id: str, rev: int, lineage: str, q_epoch: int, *, is_wanted: bool) -> None:

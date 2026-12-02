@@ -23,6 +23,7 @@ export interface ReplyBody {
   retry_ms?: number
   pace_ms?: number
   copy?: boolean
+  copied?: number
   judged?: number
   verdict?: string
   token?: string
