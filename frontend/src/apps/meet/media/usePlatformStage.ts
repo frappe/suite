@@ -235,15 +235,24 @@ export function usePlatformStage(
   }
   let revision = 0
   watch(
-    [() => snapshot.value?.state, () => JSON.stringify(panelDemand())],
-    ([state]) => {
+    [
+      () => snapshot.value?.state,
+      () => snapshot.value?.recovery,
+      () => JSON.stringify(panelDemand()),
+    ],
+    ([state, recovery]) => {
       const instance = client.value
-      if (state !== 'joined' || !instance) return
+      if (state !== 'joined' || recovery === 'recovering' || !instance) return
       const demand = panelDemand()
       if (!revision && !demand.visible.length && !demand.pins.length) return
       const sent = ++revision
       void instance.setReceiverDemand(sent, demand).catch(() => {
-        if (revision === sent && client.value === instance && snapshot.value?.state === 'joined') {
+        if (
+          revision === sent &&
+          client.value === instance &&
+          snapshot.value?.state === 'joined' &&
+          snapshot.value.recovery !== 'recovering'
+        ) {
           reportDemandError()
         }
       })

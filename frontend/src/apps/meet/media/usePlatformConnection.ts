@@ -86,6 +86,7 @@ export function usePlatformConnection(
   let epoch = 0
   let muteCommand: string | undefined
   let poll: ReturnType<typeof setTimeout> | undefined
+  let pollDelay = 1100
   let unsubscribe: (() => void) | undefined
   const callParams = () => ({
     meeting_id: meetingId,
@@ -106,7 +107,10 @@ export function usePlatformConnection(
     (await apiClient.mutation(
       suiteApi.meet.media[action],
       { ...callParams(), ...params },
-      { silent: true },
+      {
+        silent: true,
+        signal: action === 'renew' || action === 'status' ? AbortSignal.timeout(8000) : undefined,
+      },
     )) as T
 
   function describeError(cause: unknown) {
@@ -156,10 +160,9 @@ export function usePlatformConnection(
           } catch (cause) {
             if (
               cause instanceof TransportError &&
-              (cause.status === 401 ||
-                cause.status === 403 ||
-                cause.type === 'PermissionError' ||
-                cause.type === 'GuestAccessDenied')
+              (cause.type === 'PermissionError' ||
+                cause.type === 'GuestAccessDenied' ||
+                (cause.details.fromServer && (cause.status === 401 || cause.status === 403)))
             ) {
               throw new platform.AuthorizationError('action_denied', 'Meeting access denied.')
             }
@@ -193,7 +196,12 @@ export function usePlatformConnection(
     client.value = instance
     snapshot.value = instance.getSnapshot()
     unsubscribe = instance.subscribe(() => {
-      snapshot.value = instance.getSnapshot()
+      const next = instance.getSnapshot()
+      const previous = snapshot.value
+      snapshot.value =
+        next.recovery === 'recovering' && previous
+          ? { ...next, participants: previous.participants }
+          : next
       queueMicrotask(() => {
         if (disposed || activation !== epoch || state.value !== 'joined') return
         const latest = instance.getSnapshot()
@@ -222,6 +230,7 @@ export function usePlatformConnection(
     const activation = ++epoch
     const previous = state.value
     state.value = 'connecting'
+    pollDelay = 1100
     error.value = ''
     if (options.name) guestName.value = options.name
     if (options.onJoined) onAdmitted = options.onJoined
@@ -287,6 +296,7 @@ export function usePlatformConnection(
       try {
         const result = await api<CallStatus>('status')
         if (disposed || activation !== epoch) return
+        pollDelay = 1100
         if (result.route) applyRoute(result.route)
         if (result.status === 'approved' && state.value === 'waiting') {
           await enter()
@@ -313,7 +323,10 @@ export function usePlatformConnection(
           muteCommand = result.mute
           await client.value?.setSource('mic', false)
         }
-      } catch {}
+      } catch {
+        if (disposed || activation !== epoch) return
+        pollDelay = Math.min(8000, pollDelay * 2)
+      }
       if (
         !disposed &&
         activation === epoch &&
@@ -321,7 +334,7 @@ export function usePlatformConnection(
       ) {
         schedulePoll()
       }
-    }, 1100)
+    }, pollDelay)
   }
 
   async function control(action: HostAction, target?: string) {
@@ -335,20 +348,29 @@ export function usePlatformConnection(
 
   async function leave() {
     clearTimeout(poll)
-    ++epoch
+    const activation = ++epoch
     const leaving = callParams()
     state.value = 'preview'
     callState.value = undefined
     chatAccess.value = undefined
     error.value = ''
-    await client.value?.leave()
-    if (leaving.call_id) await api('leave', leaving)
-    sessionStorage.removeItem(storageKey)
-    if (session.status.value !== 'authenticated') {
-      guestProof = undefined
-      sessionStorage.removeItem(guestKey)
+    try {
+      await client.value?.leave()
+    } catch {
+      // The SDK stops local media even if its signaling request fails.
     }
-    connectionId.value = randomId()
+    try {
+      if (leaving.call_id) await api('leave', leaving)
+    } finally {
+      if (!disposed && activation === epoch) {
+        sessionStorage.removeItem(storageKey)
+        if (session.status.value !== 'authenticated') {
+          guestProof = undefined
+          sessionStorage.removeItem(guestKey)
+        }
+        connectionId.value = randomId()
+      }
+    }
   }
 
   onScopeDispose(() => {
