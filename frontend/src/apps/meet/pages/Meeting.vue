@@ -1250,9 +1250,6 @@ onUnmounted(() => {
 </script>
 
 <style>
-html.meet-in-call [data-sonner-toaster][data-y-position='top'][data-x-position='right'] {
-  margin-top: 2.75rem;
-}
 html.meet-in-call [data-sonner-toaster][data-y-position='bottom'] {
   bottom: calc(var(--offset-bottom) + 3.75rem) !important;
 }
