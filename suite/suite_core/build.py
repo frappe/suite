@@ -57,9 +57,10 @@ def after_request(response: Response) -> None:
 
 
 def tag_error_reports() -> None:
-    """Tag every Sentry event of this process with the Suite version.
+    """Tag the Sentry events of this request or job with the Suite version.
 
     Frappe sets the Sentry release to its own version, so the tag is what names
-    the Suite build behind a backend error.
+    the Suite build behind a backend error. `set_tag` is the one call that both
+    Sentry SDK 1, which Frappe 16 ships, and SDK 2 have.
     """
-    sentry_sdk.get_global_scope().set_tag("suite_version", __version__)
+    sentry_sdk.set_tag("suite_version", __version__)

@@ -18,9 +18,8 @@ class BackendErrorReports(UnitTestCase):
             dsn="https://key@sentry.invalid/1",
             before_send=lambda event, hint: events.append(event),
         )
-        self.addCleanup(sentry_sdk.get_global_scope().remove_tag, "suite_version")
 
-        with patch.object(build, "__version__", "9.8.7"), sentry_sdk.new_scope() as scope:
+        with patch.object(build, "__version__", "9.8.7"), sentry_sdk.isolation_scope() as scope:
             scope.set_client(client)
             frappe.call(TAG_HOOK, method="a.job", kwargs={}, transaction_type="job")
             sentry_sdk.capture_message("the job failed")
