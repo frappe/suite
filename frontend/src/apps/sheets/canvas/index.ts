@@ -1,4 +1,4 @@
-import { createViewModel, DEFAULT_ROW_H } from '../core/view-model.js'
+import { createViewModel } from '../core/view-model.js'
 import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import { createAutofit, type PendingWrites } from './autofit.js'
 import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
@@ -80,7 +80,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       valueAt: getValue,
       formatAt: (id) => cells.getStyle?.(id) || {},
     },
-    DEFAULT_ROW_H,
+    () => vm.defaultRowHeight,
   )
   const act = createGridActions({
     vm,
@@ -336,7 +336,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     const sized = [...Object.keys(vm.rowH).map(Number), ...vm.manualRows].filter(fits)
     for (const row of new Set([r, ...measured.keys(), ...sized])) {
       vm.setRowManual(row, false)
-      vm.setRowHeight(row, measured.get(row)?.height ?? DEFAULT_ROW_H)
+      vm.setRowHeight(row, measured.get(row)?.height ?? vm.defaultRowHeight)
     }
     relayout()
   }
@@ -348,7 +348,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     const measured = fit.measureRows(match, writes)
     const rows = new Set(measured.keys())
     for (const k of Object.keys(vm.rowH)) if (match(Number(k))) rows.add(Number(k))
-    const change = planRowRefit(rows, measured, vm, DEFAULT_ROW_H)
+    const change = planRowRefit(rows, measured, vm, vm.defaultRowHeight)
     if (!change) return null
     for (const [r, h] of Object.entries(change.after)) vm.setRowHeight(Number(r), h)
     relayout()
