@@ -15,6 +15,12 @@
   "column_break_suite_cloud",
   "suite_cloud_tenant",
   "suite_cloud_secret",
+  "mail_section",
+  "mailroom_url",
+  "column_break_mail",
+  "mail_tenant",
+  "mail_tenant_secret",
+  "mail_connection_source",
   "setup_section",
   "is_onboarded",
   "min_builds"
@@ -63,7 +69,7 @@
    "fieldtype": "Data",
    "label": "Suite Cloud URL",
    "options": "URL",
-   "description": "Suite Cloud that manages this site's mail domains, accounts, groups and lists, e.g. https://cloud.frappemail.com. Frappe Cloud writes it into the site config; set it here to override."
+   "description": "Suite Cloud that manages this site, e.g. https://cloud.frappemail.com. It also connects the site to its mail. Frappe Cloud writes it into the site config; set it here to override."
   },
   {
    "fieldname": "column_break_suite_cloud",
@@ -82,6 +88,47 @@
    "label": "Suite Cloud Secret",
    "mandatory_depends_on": "eval: doc.suite_cloud_tenant",
    "description": "This site's secret at Suite Cloud, shown once by a Suite Cloud operator with Rotate Secret."
+  },
+  {
+   "fieldname": "mail_section",
+   "fieldtype": "Section Break",
+   "label": "Mail",
+   "description": "Suite Cloud supplies these when its credentials are saved or validated."
+  },
+  {
+   "fieldname": "mailroom_url",
+   "fieldtype": "Data",
+   "label": "Mailroom URL",
+   "no_copy": 1,
+   "read_only": 1,
+   "description": "The Mailroom that manages this site's mail domains, accounts, groups and lists."
+  },
+  {
+   "fieldname": "column_break_mail",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "mail_tenant",
+   "fieldtype": "Data",
+   "label": "Mail Tenant",
+   "no_copy": 1,
+   "read_only": 1,
+   "description": "This site's tenant id at Mailroom: the name of its Mail Tenant record."
+  },
+  {
+   "fieldname": "mail_tenant_secret",
+   "fieldtype": "Password",
+   "label": "Mail Tenant Secret",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "mail_connection_source",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Mail Connection Source",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "setup_section",
@@ -105,7 +152,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-10-15 23:00:00.000000",
+ "modified": "2026-12-01 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Suite Core",
  "name": "Suite Settings",

@@ -22,7 +22,7 @@ from frappe.utils import (
 
 from suite.mail.account_setup import InvitationClosed, setup_stage
 from suite.mail.directory import account_exists, create_account, delete_account_by_email, get_domains
-from suite.mail.suite_cloud import SuiteCloudUnavailableError
+from suite.mail.mailroom import MailroomUnavailableError
 from suite.mail.utils import is_jmap_server_configured, log_mail_error
 from suite.mail.utils.logger import log_admin_action
 from suite.mail.utils.validation import is_subaddressed_email
@@ -561,13 +561,13 @@ class MailAccountRequest(Document):
                     time_zone=time_zone,
                     disable_receiving=bool(self.disable_receiving),
                 )
-            except SuiteCloudUnavailableError:
+            except MailroomUnavailableError:
                 self._discard_cluster_account()
                 raise
 
             if self.disable_receiving and not account.get("disable_receiving"):
                 self._discard_cluster_account()
-                frappe.throw(_("Suite Cloud cannot create accounts with receiving disabled yet."))
+                frappe.throw(_("Mailroom cannot create accounts with receiving disabled yet."))
             return account
 
         return execute_with_logging(

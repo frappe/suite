@@ -250,7 +250,7 @@ def _email_of(participant: dict) -> str:
 def _expansion_enabled() -> bool:
     """True when mailing lists should be expanded into their members, per Mail Settings or site config.
 
-    The lists live in Suite Cloud's directory; a site with only a JMAP server has none to expand.
+    The lists live in Mailroom's directory; a site with only a JMAP server has none to expand.
     """
 
     return bool(get_config("expand_mailing_list_participants")) and is_suite_cloud_configured()

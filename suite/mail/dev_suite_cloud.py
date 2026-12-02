@@ -1,11 +1,11 @@
-"""A local Suite Cloud for development: the test fake, kept in a file between requests.
+"""A local Suite Cloud and Mailroom for development: the test fake, kept in a file between requests.
 
-Turn it on with ``"suite_cloud_fake": 1`` in a developer-mode site's config. Every Suite Cloud call
-then runs against ``FakeSuiteCloud`` instead of the network, so the admin pages work without a
-real Suite Cloud. Delete the state file to start again.
+Turn it on with ``"suite_cloud_fake": 1`` in a developer-mode site's config. Every call to either
+then runs against ``FakeSuiteCloud`` instead of the network, so the admin pages work without the
+real ones. Delete the state file to start again.
 
 Mailboxes are real: creating, deleting or rotating the app password of a mail account does the same
-on the Stalwart in the site's `mail` config (suite.mail.dev_stalwart), as Suite Cloud does on its
+on the Stalwart in the site's `mail` config (suite.mail.dev_stalwart), as Mailroom does on its
 mail cluster. So Mail and Calendar work for every account the fake makes. Groups and mailing lists
 stay in the fake only.
 """
@@ -24,7 +24,10 @@ SEED_DOMAIN = "example.com"
 
 
 class DevSuiteCloud:
-    """Same ``call`` as the real client; loads the fake, runs the call, saves the fake."""
+    """Same ``call`` as the client of ``service``; loads the fake, runs the call, saves the fake."""
+
+    def __init__(self, service: str) -> None:
+        self.service = service
 
     def call(self, method: str, **params: Any) -> Any:
         if method == "mail.accounts.create_account":
@@ -43,7 +46,7 @@ class DevSuiteCloud:
     def _call_fake(self, method: str, params: dict[str, Any]) -> Any:
         fake = _load()
         try:
-            return fake.call(method, **params)
+            return fake.call(self.service, method, **params)
         finally:
             _save(fake)
 

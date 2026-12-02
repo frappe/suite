@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import frappe
@@ -31,7 +33,7 @@ def get_suite_cloud_config(key: str | tuple[str, ...] | None = None) -> dict[str
     for field in keys:
         value = settings.get(field)
         if value and field == "suite_cloud_secret":
-            value = read_stored_secret(settings)
+            value = read_stored_secret(settings, field)
 
         config[field] = value or frappe.conf.get(field)
 
@@ -44,15 +46,24 @@ def get_suite_cloud_config(key: str | tuple[str, ...] | None = None) -> dict[str
     return tuple(config[field] for field in keys)
 
 
-def read_stored_secret(settings: Document) -> str | None:
+def read_stored_secret(settings: Document, field: str) -> str | None:
     """None when the row is gone or the encryption key can't open it, with no message for the user."""
+
+    try:
+        with muted_messages():
+            return settings.get_password(field, raise_exception=False)
+    except ValueError:
+        return None
+
+
+@contextmanager
+def muted_messages() -> Iterator[None]:
+    """What fails inside leaves no message for the user whose request this is."""
 
     muted = frappe.flags.mute_messages
     frappe.flags.mute_messages = True
     try:
-        return settings.get_password("suite_cloud_secret", raise_exception=False)
-    except ValueError:
-        return None
+        yield
     finally:
         frappe.flags.mute_messages = muted
 

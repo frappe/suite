@@ -4,6 +4,7 @@
 from unittest.mock import patch
 
 import frappe
+import requests
 from frappe.tests import IntegrationTestCase
 
 from suite.api.account import forget_logged_in_users, get_logged_in_user
@@ -27,6 +28,7 @@ class SiteConnectionTestCase(IntegrationTestCase):
     """A site whose JMAP server and Suite Cloud are configured, or not, independently of each other."""
 
     def connect(self, jmap: bool, suite_cloud: bool) -> None:
+        self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
         self.enterContext(self.change_settings("Mail Settings", server_url=JMAP_URL if jmap else ""))
         self.enterContext(
             self.change_settings("Suite Settings", **(SUITE_CLOUD if suite_cloud else NO_SUITE_CLOUD))

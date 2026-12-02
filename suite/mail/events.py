@@ -197,7 +197,7 @@ def clear_sessions_on_disable(doc: Document, method: str | None = None) -> None:
 def apply_disabled_account_role(doc: Document, method: str | None = None) -> None:
     """Locks the user's mail account when the user is disabled.
 
-    Suite Cloud swaps the account onto its locked role: it keeps receiving mail but can no
+    Mailroom swaps the account onto its locked role: it keeps receiving mail but can no
     longer log in, send or read.
     """
 

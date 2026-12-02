@@ -1,0 +1,306 @@
+"""The site's connection to Mailroom, with only the network replaced."""
+
+import json
+from unittest.mock import patch
+
+import frappe
+import requests
+from frappe.tests import IntegrationTestCase
+
+from suite import mail
+from suite.mail import mailroom, suite_cloud
+from suite.mail.mailroom import MailroomCredentialsError, MailroomUnavailableError
+from suite.mail.suite_cloud import SuiteCloudCredentialsError, SuiteCloudUnavailableError
+
+CLOUD = "https://cloud.example.test"
+MAILROOM = "https://mailroom.example.test"
+JMAP = "https://mail.c1.example.test"
+
+
+class Network:
+    """Suite Cloud and Mailroom as they answer over HTTP."""
+
+    def __init__(self) -> None:
+        self.tenants = {"acme": "cloud-secret", "other": "other-secret"}
+        self.mail = {"acme": ("mt-acme", "mail-secret"), "other": ("mt-other", "other-mail-secret")}
+        self.mail_secrets = dict(self.mail.values())
+        self.jmap_url = JMAP
+        self.down: set[str] = set()
+        self.suspended: set[str] = set()
+        self.requests: list[str] = []
+
+    def request(self, session, verb, url, **kwargs) -> requests.Response:
+        base, method = url.split("/api/v2/method/")
+        self.requests.append(method)
+        if base in self.down:
+            raise requests.ConnectionError("down")
+        tenant, secret = session.headers["Authorization"].removeprefix("Tenant ").split(":")
+        secrets = self.tenants if base == CLOUD else self.mail_secrets
+        if secrets.get(tenant) != secret:
+            return self.refuse(401, "TenantAuthError")
+        if tenant in self.suspended:
+            return self.refuse(403, "TenantSuspendedError")
+        if method == "suite_cloud.api.tenant.get_mail_settings":
+            return self.get_mail_settings(tenant)
+        return self.answer(200, {"data": {"tenant": tenant, "title": "Acme"}})
+
+    def get_mail_settings(self, tenant: str) -> requests.Response:
+        if tenant not in self.mail:
+            return self.refuse(422, "MailNotConfiguredError")
+        mail_tenant, secret = self.mail[tenant]
+        settings = {"mailroom_url": MAILROOM, "mail_tenant": mail_tenant, "mail_tenant_secret": secret}
+        return self.answer(200, {"data": {**settings, "jmap_url": self.jmap_url}})
+
+    def rotate_mail_secret(self) -> None:
+        self.mail["acme"] = ("mt-acme", "new-mail-secret")
+        self.mail_secrets["mt-acme"] = "new-mail-secret"
+
+    def refuse(self, status: int, exc_type: str) -> requests.Response:
+        return self.answer(status, {"errors": [{"type": exc_type, "message": f"Refused: {exc_type}"}]})
+
+    def answer(self, status: int, payload: dict) -> requests.Response:
+        response = requests.Response()
+        response.status_code = status
+        response._content = json.dumps(payload).encode()
+        return response
+
+
+class MailroomTestCase(IntegrationTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        frappe.set_user("Administrator")
+        frappe.db.savepoint("mailroom_test")
+        self.addCleanup(self.start_request)
+        self.addCleanup(frappe.db.rollback, save_point="mailroom_test")
+        health = ("suite:provider_health", "suite:provider_health_attempt")
+        for key in (mailroom.RETRY_KEY, suite_cloud.SUSPENDED_KEY, *health):
+            frappe.cache.delete_value(key)
+            self.addCleanup(frappe.cache.delete_value, key)
+        self.enterContext(patch.dict(frappe.local.conf, {"suite_cloud_fake": 0}))
+        self.network = network = Network()
+        self.enterContext(
+            patch("requests.Session.request", lambda session, *a, **kw: network.request(session, *a, **kw))
+        )
+        self.enqueue = self.enterContext(patch("frappe.enqueue"))
+        self.save(tenant="acme", secret="cloud-secret")
+        self.start_request()
+
+    def start_request(self) -> None:
+        for doctype in ("Suite Settings", "Mail Settings"):
+            frappe.clear_document_cache(doctype, doctype)
+        frappe.local.request_cache.clear()
+        frappe.clear_messages()
+        if hasattr(self, "network"):
+            self.network.requests.clear()
+            self.enqueue.reset_mock()
+
+    def save(self, tenant: str, secret: str) -> None:
+        settings = frappe.get_doc("Suite Settings")
+        settings.update(
+            {"suite_cloud_url": CLOUD, "suite_cloud_tenant": tenant, "suite_cloud_secret": secret}
+        )
+        settings.save()
+
+    def get_connection(self) -> tuple[str | None, str | None]:
+        settings = frappe.get_doc("Suite Settings")
+        return settings.mail_tenant, settings.get_password("mail_tenant_secret", raise_exception=False)
+
+    def assert_the_secret_is_encrypted(self) -> None:
+        self.assertNotIn("mail-secret", frappe.as_json(frappe.db.get_singles_dict("Suite Settings")))
+
+    def get_messages(self) -> str:
+        return " ".join(entry["message"] for entry in frappe.get_message_log())
+
+
+class TestSavingCredentials(MailroomTestCase):
+    def test_accepted_credentials_bring_the_mail_settings_with_them(self) -> None:
+        self.assertEqual(self.get_connection(), ("mt-acme", "mail-secret"))
+        self.assertEqual(frappe.db.get_single_value("Suite Settings", "mailroom_url"), MAILROOM)
+        self.assertEqual(frappe.db.get_single_value("Mail Settings", "server_url"), JMAP)
+        self.assert_the_secret_is_encrypted()
+
+        mailroom.get_client().call("mail.domains.list_domains")
+        self.assertEqual(self.network.requests, ["mailroom.api.mail.domains.list_domains"])
+
+    def test_refused_credentials_are_not_saved(self) -> None:
+        frappe.db.savepoint("refused_save")
+        with self.assertRaisesRegex(SuiteCloudCredentialsError, "not saved"):
+            self.save(tenant="other", secret="wrong")
+        frappe.db.rollback(save_point="refused_save")
+
+        self.assertEqual(frappe.db.get_single_value("Suite Settings", "suite_cloud_tenant"), "acme")
+        self.assertEqual(self.get_connection(), ("mt-acme", "mail-secret"))
+
+    def test_another_tenant_never_gets_the_previous_mail_credentials(self) -> None:
+        self.network.down.add(CLOUD)
+        self.save(tenant="other", secret="other-secret")
+        self.assertIn("could not confirm", self.get_messages())
+        self.assertEqual(self.get_connection(), (None, None))
+
+        self.network.down.clear()
+        self.start_request()
+        mailroom.get_client().call("tenant.ping")
+        self.assertEqual(
+            self.network.requests, ["suite_cloud.api.tenant.get_mail_settings", "mailroom.api.tenant.ping"]
+        )
+
+    def test_a_tenant_without_mail_and_removed_credentials_clear_the_connection(self) -> None:
+        del self.network.mail["other"]
+        self.save(tenant="other", secret="other-secret")
+        self.assertEqual(self.get_connection(), (None, None))
+        self.assertEqual(self.get_messages(), "")
+
+        self.save(tenant="acme", secret="cloud-secret")
+        self.assertEqual(self.get_connection(), ("mt-acme", "mail-secret"))
+        with patch.dict(frappe.local.conf, dict.fromkeys(mailroom.SUITE_CLOUD_CONFIG_KEYS)):
+            self.save(tenant="", secret="")
+        self.assertEqual(self.get_connection(), (None, None))
+
+    def test_other_changes_ask_nobody_and_cannot_replace_the_connection(self) -> None:
+        frappe.db.delete("Singles", {"doctype": "Suite Settings", "field": "mailroom_url"})
+        settings = frappe.get_doc("Suite Settings")
+        settings.workspace_name = "Acme Corp"
+        settings.mailroom_url = "https://elsewhere.example.test"
+        settings.mail_tenant = "mt-other"
+        settings.mail_tenant_secret = "forged"
+        settings.save()
+
+        self.assertEqual(self.network.requests, [])
+        self.assertEqual(self.get_connection(), ("mt-acme", "mail-secret"))
+        self.assertFalse(frappe.db.get_single_value("Suite Settings", "mailroom_url"))
+
+    def test_a_migration_does_not_depend_on_suite_cloud(self) -> None:
+        with patch.dict(frappe.flags, {"in_migrate": True}):
+            self.save(tenant="other", secret="other-secret")
+        self.assertEqual(self.network.requests, [])
+        self.assertEqual(self.get_connection(), (None, None))
+
+
+class TestValidatingCredentials(MailroomTestCase):
+    def validate(self) -> dict:
+        return frappe.get_doc("Suite Settings").validate_suite_cloud_credentials()
+
+    def test_it_replaces_the_mail_settings(self) -> None:
+        self.network.rotate_mail_secret()
+        self.network.jmap_url = "https://mail.c2.example.test"
+        self.assertEqual(self.validate()["tenant"], "acme")
+        self.assertEqual(self.get_connection(), ("mt-acme", "new-mail-secret"))
+        self.assertEqual(
+            frappe.db.get_single_value("Mail Settings", "server_url"), "https://mail.c2.example.test"
+        )
+        self.assertNotIn("new-mail-secret", self.get_messages())
+
+    def test_a_tenant_without_mail_is_reported_once_and_loses_the_old_connection(self) -> None:
+        del self.network.mail["acme"]
+        self.validate()
+        self.assertEqual(self.get_connection(), (None, None))
+        self.assertEqual(len(frappe.get_message_log()), 1)
+        self.assertIn("no mail", self.get_messages())
+
+    def test_an_outage_is_a_503_that_keeps_the_saved_connection(self) -> None:
+        self.network.down.add(CLOUD)
+        with self.assertRaises(SuiteCloudUnavailableError) as error:
+            self.validate()
+        self.assertEqual(error.exception.http_status_code, 503)
+        self.assertEqual(self.get_connection(), ("mt-acme", "mail-secret"))
+
+
+class TestRecovery(MailroomTestCase):
+    def test_a_site_from_before_mailroom_works_at_once_and_saves_its_connection_later(self) -> None:
+        mailroom._save(None)
+        self.start_request()
+        mailroom.get_client().call("tenant.ping")
+        self.assertEqual(self.get_connection(), (None, None))
+        self.assertNotIn("secret", str(self.enqueue.call_args))
+
+        with self.change_settings("Mail Settings", server_url="https://internal.example.test"):
+            self.start_request()
+            mailroom.refresh_job()
+            self.assertEqual(self.get_connection(), ("mt-acme", "mail-secret"))
+            self.assert_the_secret_is_encrypted()
+            self.assertEqual(
+                frappe.db.get_single_value("Mail Settings", "server_url"), "https://internal.example.test"
+            )
+
+    def test_a_new_mail_secret_is_fetched_once_and_the_call_sent_again(self) -> None:
+        self.network.rotate_mail_secret()
+        client = mailroom.get_client()
+        client.call("mail.domains.create_domain", domain="acme.test")
+        client.call("tenant.ping")
+        self.assertEqual(
+            self.network.requests,
+            [
+                "mailroom.api.mail.domains.create_domain",
+                "suite_cloud.api.tenant.get_mail_settings",
+                "mailroom.api.mail.domains.create_domain",
+                "mailroom.api.tenant.ping",
+            ],
+        )
+        self.assertEqual(self.get_messages(), "")
+        self.enqueue.assert_called_once()
+
+    def test_a_secret_that_suite_cloud_still_gives_is_refused_without_a_second_try(self) -> None:
+        self.network.mail_secrets["mt-acme"] = "known-only-to-mailroom"
+        for _attempt in range(2):
+            with self.assertRaises(MailroomCredentialsError):
+                mailroom.get_client().call("tenant.ping")
+        self.assertEqual(
+            self.network.requests,
+            [
+                "mailroom.api.tenant.ping",
+                "suite_cloud.api.tenant.get_mail_settings",
+                "mailroom.api.tenant.ping",
+            ],
+        )
+
+    def test_an_outage_is_asked_about_once_a_minute_and_reported_as_mail_being_unavailable(self) -> None:
+        mailroom._save(None)
+        self.network.down.add(CLOUD)
+        self.start_request()
+        for _attempt in range(2):
+            frappe.clear_messages()
+            with self.assertRaises(MailroomUnavailableError):
+                mailroom.get_client()
+            self.assertEqual(len(frappe.get_message_log()), 1)
+        self.assertEqual(self.network.requests, ["suite_cloud.api.tenant.get_mail_settings"])
+
+    def test_the_site_config_can_change_the_tenant_without_a_save(self) -> None:
+        settings = {"suite_cloud_tenant": "other", "suite_cloud_secret": "other-secret"}
+        frappe.db.delete("Singles", {"doctype": "Suite Settings", "field": ("in", list(settings))})
+        with patch.dict(frappe.local.conf, settings):
+            self.start_request()
+            self.assertEqual(mailroom.get_client().tenant, "mt-other")
+
+    def test_a_late_refresh_does_not_give_the_old_connection_to_the_new_tenant(self) -> None:
+        late = mailroom.fetch(suite_cloud.get_client())
+        self.save(tenant="other", secret="other-secret")
+        mailroom._save(late)
+        self.start_request()
+        self.assertEqual(mailroom.get_client().tenant, "mt-other")
+
+
+class TestSuspension(MailroomTestCase):
+    def test_only_suite_cloud_suspends_the_site(self) -> None:
+        mail.provider_health()
+        self.start_request()
+        self.network.suspended.add("mt-acme")
+        with self.assertRaisesRegex(frappe.PermissionError, "Refused"):
+            mailroom.get_client().call("mail.domains.list_domains")
+        self.assertFalse(mail.provider_health()["suspended"])
+
+        self.network.suspended.add("acme")
+        with self.assertRaises(frappe.PermissionError):
+            suite_cloud.get_client().call("tenant.ping")
+        self.assertTrue(mail.provider_health()["suspended"])
+
+        self.network.suspended.discard("mt-acme")
+        mailroom.get_client().call("tenant.ping")
+        self.assertTrue(mail.provider_health()["suspended"])
+        self.assertEqual(
+            self.network.requests,
+            [
+                "mailroom.api.mail.domains.list_domains",
+                "suite_cloud.api.tenant.ping",
+                "mailroom.api.tenant.ping",
+            ],
+        )

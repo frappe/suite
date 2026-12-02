@@ -4,6 +4,7 @@
 from unittest.mock import patch
 
 import frappe
+import requests
 from frappe.tests import IntegrationTestCase
 
 from suite.mail.utils import get_config
@@ -19,6 +20,7 @@ SITE_CONFIG = {
 class TestSuiteCloudConfig(IntegrationTestCase):
     def setUp(self) -> None:
         super().setUp()
+        self.enterContext(patch("requests.Session.request", side_effect=requests.ConnectionError))
         frappe.local.request_cache.clear()
         self.addCleanup(frappe.local.request_cache.clear)
 

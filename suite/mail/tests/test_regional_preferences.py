@@ -58,15 +58,23 @@ class TestRegionalPreferences(IntegrationTestCase):
 
         import requests
 
-        from suite.mail.suite_cloud import SuiteCloudClient
+        from suite.mail.mailroom import MailroomClient
 
-        client = SuiteCloudClient("https://provider.example.test", "tenant", "test-secret")
+        client = MailroomClient(
+            {
+                "mailroom_url": "https://provider.example.test",
+                "mail_tenant": "tenant",
+                "mail_tenant_secret": "test-secret",
+                "mail_connection_source": "",
+                "jmap_url": None,
+            }
+        )
         response = requests.Response()
         response.status_code = 200
         response._content = b'{"data":{"locale":"fr-FR","time_zone":"Europe/Paris"}}'
         with (
             patch("suite.mail.directory.get_account_metadata", return_value=OPTIONS),
-            patch("suite.mail.suite_cloud.get_client", return_value=client),
+            patch("suite.mail.mailroom.get_client", return_value=client),
             patch.object(client.session, "request", return_value=response) as request,
         ):
             self._insert_settings("regional-person@example.test", "personal@example.test")
@@ -76,7 +84,7 @@ class TestRegionalPreferences(IntegrationTestCase):
                 request.call_args.args,
                 (
                     "PATCH",
-                    "https://provider.example.test/api/v2/method/suite_cloud.api.mail.accounts.update_account",
+                    "https://provider.example.test/api/v2/method/mailroom.api.mail.accounts.update_account",
                 ),
             )
             self.assertEqual(
@@ -115,7 +123,7 @@ class TestRegionalPreferences(IntegrationTestCase):
         client.call.return_value = {"locale": "en-US", "time_zone": "UTC"}
         with (
             patch("suite.mail.directory.get_account_metadata", return_value=OPTIONS),
-            patch("suite.mail.suite_cloud.get_client", return_value=client),
+            patch("suite.mail.mailroom.get_client", return_value=client),
         ):
             for method, handler in [
                 ("GET", "regional_preferences"),
