@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, Fragment, h, nextTick } from 'vue'
 
 import { api, client } from '@/api'
+import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import { translationPlugin } from '@/platform/translation'
 
+import BookingPageDialog from './BookingPageDialog.vue'
 import BookingPagesSection from './BookingPagesSection.vue'
 
 vi.mock('frappe-ui', async () => ({
@@ -137,7 +139,13 @@ async function render(...pages: Record<string, unknown>[]) {
   server.pages = pages
   await client.query(api.calendar.bookingPages.list, {})
   const root = document.body.appendChild(document.createElement('div'))
-  const app = createApp({ render: () => h(BookingPagesSection, { isMobile: false }) })
+  const app = createApp({
+    render: () =>
+      h(Fragment, [
+        h(BookingPagesSection, { isMobile: false }),
+        h(BookingPageDialog, { isPhone: false }),
+      ]),
+  })
   app.use(translationPlugin)
   app.config.errorHandler = () => undefined
   app.mount(root)
@@ -145,7 +153,7 @@ async function render(...pages: Record<string, unknown>[]) {
     app.unmount()
     root.remove()
   }
-  await vi.waitFor(() => expect(root.textContent).toContain('Booking pages'))
+  if (pages.length) await vi.waitFor(() => expect(root.textContent).toContain('Booking pages'))
   await settled()
   return root
 }
@@ -201,7 +209,7 @@ async function submit() {
 describe('Booking pages in the Calendar sidebar', () => {
   it('fills a new page’s link from its title until the host edits it, and sends the hours as set', async () => {
     await render()
-    button('New booking page').click()
+    openBookingPageForm()
     await settled()
 
     await type(field('Title'), 'Onboarding Call: Q1')
@@ -228,6 +236,20 @@ describe('Booking pages in the Calendar sidebar', () => {
       })),
       { weekday: 'Saturday', start_time: '09:00', end_time: '17:00' },
     ])
+  })
+
+  it('shows the section only once the host has a page', async () => {
+    const root = await render()
+    expect(root.textContent).toBe('')
+
+    openBookingPageForm()
+    await settled()
+    await type(field('Title'), 'Intro call')
+    await submit()
+
+    await vi.waitFor(() => expect(root.textContent).toContain('Booking pages'))
+    expect(button('New booking page')).toBeTruthy()
+    await openPage('Intro call')
   })
 
   it('warns that the old link stops working before a changed slug is saved', async () => {

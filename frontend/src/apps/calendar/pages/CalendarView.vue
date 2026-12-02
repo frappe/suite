@@ -26,6 +26,7 @@ import MobileCalendar from '@/apps/calendar/components/mobile/MobileCalendar.vue
 import MobileSearch from '@/apps/calendar/components/mobile/MobileSearch.vue'
 import EventModal from '@/apps/calendar/components/Modals/EventModal.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
+import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import { useCalendarSearchFilters } from '@/apps/calendar/composables/useCalendarSearchFilters'
 import { useEmailParticipants } from '@/apps/calendar/composables/useEmailParticipants'
 import { userStore } from '@/apps/calendar/stores/user'
@@ -59,6 +60,7 @@ import {
   type RecurringScope,
 } from '@/apps/calendar/utils/recurringScope'
 import { useScreenSize } from '@/composables/useScreenSize'
+import { Dropdown } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { LoadFailed } from '@/platform/load-failed'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
@@ -528,10 +530,26 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('calendar-v
         keywords: ['create', 'add'],
         run: () => handleOpenEvent({ date: newEventDate() }),
       },
+      {
+        id: 'calendar-new-booking-page',
+        label: 'New booking page',
+        enterHint: 'create booking page',
+        icon: 'lucide-calendar-check',
+        keywords: ['create', 'add', 'booking', 'scheduling', 'appointment', 'link'],
+        run: () => openBookingPageForm(),
+      },
     ],
   },
 ])
 onScopeDispose(unregisterPaletteGroups)
+
+const createOptions = [
+  {
+    label: __('New booking page'),
+    icon: 'lucide-calendar-check',
+    onClick: () => openBookingPageForm(),
+  },
+]
 
 const calendarShortcut = (combo: string, description: string, handler: () => void) => ({
   combo,
@@ -1006,13 +1024,24 @@ const NOTIFY_MODAL_OPTIONS = {
                   :model-value="activeView"
                   @update:model-value="(view) => updateActiveView(view)"
                 />
-                <Button
-                  variant="subtle"
-                  icon-left="lucide-calendar-plus"
-                  :label="__('Event')"
-                  :tooltip="__('New event (E)')"
-                  @click="handleOpenEvent({ date: newEventDate() })"
-                />
+                <div class="flex">
+                  <Button
+                    variant="subtle"
+                    icon-left="lucide-calendar-plus"
+                    :label="__('Event')"
+                    :tooltip="__('New event (E)')"
+                    class="!rounded-r-none"
+                    @click="handleOpenEvent({ date: newEventDate() })"
+                  />
+                  <Dropdown :options="createOptions">
+                    <Button
+                      variant="subtle"
+                      icon="lucide-chevron-down"
+                      :aria-label="__('More to create')"
+                      class="!rounded-l-none border-l border-outline-gray-2"
+                    />
+                  </Dropdown>
+                </div>
               </div>
             </div>
           </template>
