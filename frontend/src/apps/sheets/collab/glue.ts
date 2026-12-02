@@ -172,37 +172,61 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     }
   }
 
-  async function load({ from = null, snapshot = false }: LoadOptions = {}): Promise<Loaded> {
+  async function catchUp(from: CachedStart, snapshot: boolean): Promise<Loaded | null> {
+    const blank = client.snapshot()
+    blank.catch(() => {})
+    if (!(await restoreEngine(from.engine))) return null
+    mirror = readMirror()
+    loaded = true
+    let failed = false
+    const off = client.onCommandError(() => (failed = true))
     let engine: Promise<Uint8Array> | null = null
-    let fromCache = false
-    if (from && docSheets(doc).length && (await restoreEngine(from.engine))) {
-      mirror = readMirror()
-      loaded = true
-      catchingUp = true
+    try {
       try {
+        catchingUp = true
         if (from.catchUp) Y.applyUpdate(doc, from.catchUp, remoteOrigin)
       } finally {
         catchingUp = false
       }
       if (snapshot && from.catchUp) engine = client.snapshot()
-      restoreStores(stores, readEntries(doc, docSheets(doc)))
-      fromCache = true
-    } else {
-      if (from?.catchUp) Y.applyUpdate(doc, from.catchUp, remoteOrigin)
-      if (docSheets(doc).length) {
-        const building = buildWorkbookFromDoc(doc, client, stores)
-        if (snapshot) engine = client.snapshot()
-        await building
-      } else {
-        await client.idle()
-        await writeWorkbookToDoc(doc, client, stores, { origin: localOrigin })
-      }
+      await client.idle()
+    } catch {
+      failed = true
+    } finally {
+      off()
     }
+    if (!failed) {
+      restoreStores(stores, readEntries(doc, docSheets(doc)))
+      return { fromCache: true, engine }
+    }
+    loaded = false
+    engine?.catch(() => {})
+    await client.restore(await blank)
+    return null
+  }
+
+  async function load({ from = null, snapshot = false }: LoadOptions = {}): Promise<Loaded> {
+    const cached = from && docSheets(doc).length ? await catchUp(from, snapshot) : null
+    const result = cached ?? (await build(from, snapshot))
     mirror = readMirror()
     markSynced(STORE_NAMES)
     loaded = true
     flushHeld()
-    return { fromCache, engine }
+    return result
+  }
+
+  async function build(from: CachedStart | null, snapshot: boolean): Promise<Loaded> {
+    let engine: Promise<Uint8Array> | null = null
+    if (from?.catchUp) Y.applyUpdate(doc, from.catchUp, remoteOrigin)
+    if (docSheets(doc).length) {
+      const building = buildWorkbookFromDoc(doc, client, stores)
+      if (snapshot) engine = client.snapshot()
+      await building
+    } else {
+      await client.idle()
+      await writeWorkbookToDoc(doc, client, stores, { origin: localOrigin })
+    }
+    return { fromCache: false, engine }
   }
 
   function dispatch(cmd: unknown): void {

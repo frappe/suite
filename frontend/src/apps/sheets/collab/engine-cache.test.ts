@@ -56,12 +56,34 @@ interface Opened {
   saved: () => Promise<void>
 }
 
-async function openFrom(doc: Y.Doc, cache: EngineCache): Promise<Opened> {
+async function openFrom(
+  doc: Y.Doc,
+  cache: EngineCache,
+  { refuseCatchUp = false } = {},
+): Promise<Opened> {
   const client = await newClient()
   const sent: Command[] = []
   const dispatch = client.dispatch.bind(client)
+  const refusals: ((f: { command: Command; error: string }) => void)[] = []
+  const onCommandError = client.onCommandError.bind(client)
+  client.onCommandError = (cb) => {
+    refusals.push(cb)
+    const off = onCommandError(cb)
+    return () => {
+      refusals.splice(refusals.indexOf(cb), 1)
+      off()
+    }
+  }
   client.dispatch = (c: unknown) => {
-    sent.push(validateCommand(c))
+    const command = validateCommand(c)
+    sent.push(command)
+    const catchUp =
+      command.type === 'batch' && command.payload.commands.some((x) => x.type === 'setRangeStyle')
+    if (refuseCatchUp && catchUp) {
+      refuseCatchUp = false
+      for (const cb of refusals.slice()) cb({ command, error: 'refused' })
+      return
+    }
     dispatch(c)
   }
   let restored = 0
@@ -236,6 +258,38 @@ describe('opening from the saved IronCalc copy', { timeout: TIMEOUT }, () => {
 
     const second = await openFrom(a.doc, cache)
     expect(second.setInputs()).toBeGreaterThan(10)
+  })
+
+  it('catches up when other people replaced the only sheet', async () => {
+    const a = await seeded()
+    const { cache } = memoryCache()
+    await closeAfterSave(await openFrom(a.doc, cache))
+    a.glue.dispatch(cmd('addSheet', { name: 'Data' }))
+    a.glue.dispatch(cmd('setInput', { sheet: 'Data', row: 1, col: 1, input: '5' }))
+    a.glue.dispatch(cmd('deleteSheet', { sheet: 'Sheet1' }))
+    await a.glue.commit()
+
+    const second = await openFrom(a.doc, cache)
+    expect(await view(second.client, second.stores)).toEqual(await rebuilt(a.doc))
+  })
+
+  it('rebuilds in full, and saves that, when IronCalc refuses part of the catch-up', async () => {
+    const a = await seeded()
+    const { cache, entries } = memoryCache()
+    await closeAfterSave(await openFrom(a.doc, cache))
+    a.glue.dispatch(cmd('setInput', { sheet: 'Sheet1', row: 2, col: 1, input: '7' }))
+    await a.glue.commit()
+
+    const second = await openFrom(a.doc, cache, { refuseCatchUp: true })
+    expect(second.fromCache).toBe(true)
+    expect(second.setInputs()).toBeGreaterThan(10)
+    expect(await view(second.client, second.stores)).toEqual(await rebuilt(a.doc))
+    await closeAfterSave(second)
+
+    const third = await openFrom(a.doc, cache)
+    expect(third.setInputs()).toBe(0)
+    expect(await view(third.client, third.stores)).toEqual(await rebuilt(a.doc))
+    expect(entries.get('n1')!.pieces).toHaveLength(2)
   })
 
   it('drops defined names kept in the saved bytes, as a fresh build has none', async () => {

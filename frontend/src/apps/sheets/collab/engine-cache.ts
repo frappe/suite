@@ -199,7 +199,10 @@ export function startEngine(
     snapshot: worth,
     async save(engine) {
       if (!cache) return
-      if (!worth) return void (await cache.drop(name).catch(() => {}))
+      if (!worth) {
+        await cache.drop(name).catch(() => {})
+        return
+      }
       if (!engine) return
       try {
         const bytes = await engine

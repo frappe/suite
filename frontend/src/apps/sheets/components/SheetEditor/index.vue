@@ -2515,6 +2515,7 @@ async function _openCollab() {
   }
   collabState.value = state
   if (state !== 'live') return false
+  _syncDefinedNames()
   _setRoute((cmd) => collab.dispatch(cmd))
   if (props.title != null) currentTitle.value = props.title
   _afterWorkbookLoaded()
