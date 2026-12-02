@@ -1,6 +1,8 @@
 name: Suite CI
 
 on:
+  push:
+    branches: [develop]
   schedule:
     - cron: "17 22 * * *"
   pull_request:
@@ -46,22 +48,22 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   backend:
     runs-on: ubuntu-latest
     name: Backend
-    timeout-minutes: ${{ github.event_name == 'schedule' && 30 || 60 }}
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'push') && 30 || 60 }}
     env:
-      DB_ENGINE: ${{ github.event_name == 'schedule' && 'mariadb' || 'sqlite' }}
+      DB_ENGINE: ${{ (github.event_name == 'schedule' || github.event_name == 'push') && 'mariadb' || 'sqlite' }}
 
     # Pilot runs with --ci, so it provisions no database server of its own;
     # the bench points at this container instead (see Setup Pilot).
     services:
       mariadb:
-        image: ${{ github.event_name == 'schedule' && 'mariadb:11.8' || '' }}
+        image: ${{ (github.event_name == 'schedule' || github.event_name == 'push') && 'mariadb:11.8' || '' }}
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:
@@ -432,7 +434,7 @@ jobs:
           retention-days: 7
 
   node-servers:
-    if: ${{ !inputs.sqlite_backend_only }}
+    if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only }}
     runs-on: ubuntu-latest
     name: Node Servers
     timeout-minutes: 30
@@ -540,7 +542,7 @@ jobs:
           retention-days: 30
 
   frontend:
-    if: ${{ !inputs.sqlite_backend_only }}
+    if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only }}
     runs-on: ubuntu-latest
     name: Frontend
     timeout-minutes: 15
@@ -675,7 +677,7 @@ jobs:
           retention-days: 7
 
   unified-e2e:
-    if: ${{ !inputs.sqlite_backend_only }}
+    if: ${{ github.event_name != 'push' && !inputs.sqlite_backend_only }}
     name: Unified Frontend E2E
     runs-on: suite-e2e-drive
     timeout-minutes: 60
