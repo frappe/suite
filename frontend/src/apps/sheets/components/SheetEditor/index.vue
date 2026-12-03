@@ -1724,9 +1724,10 @@ const textWrapDropdownOptions = computed(() => [
 
 const [DefineTopbarMenus, ReuseTopbarMenus] = createReusableTemplate()
 
-function _atActiveCell(action) {
+function _atActiveCell(action, skipMode = null) {
   return () => {
-    const p = parseCellId(activeCell.value)
+    if (skipMode && grid?.getSelection()?.mode === skipMode) return
+    const p = parseCellId(grid?.getActiveCell() ?? '')
     if (!p) return
     contextMenu.targetRow = p.row
     contextMenu.targetCol = p.col
@@ -1762,10 +1763,10 @@ const menuBar = computed(() =>
     pasteSpecial: doPasteSpecial,
     canPaste: clipboardHas.value,
     clearContents: _clearContents,
-    deleteRows: _atActiveCell(doDeleteRow),
-    deleteCols: _atActiveCell(doDeleteCol),
-    moveColLeft: _atActiveCell(doMoveColLeft),
-    moveColRight: _atActiveCell(doMoveColRight),
+    deleteRows: _atActiveCell(doDeleteRow, 'col'),
+    deleteCols: _atActiveCell(doDeleteCol, 'row'),
+    moveColLeft: _atActiveCell(doMoveColLeft, 'row'),
+    moveColRight: _atActiveCell(doMoveColRight, 'row'),
     zoomIn: () => zoomBy(+0.1),
     zoomOut: () => zoomBy(-0.1),
     resetZoom,
