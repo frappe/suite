@@ -51,23 +51,32 @@
           <h2 :id="`${uid}-storage`" class="text-lg font-semibold text-ink-gray-9">
             {{ __('Storage') }}
           </h2>
-          <Button variant="ghost" :label="__('Edit limit')" @click="showEditQuota = true" />
+          <Button
+            variant="ghost"
+            :label="storageUser?.cap_bytes ? __('Edit limit') : __('Set limit')"
+            @click="showEditQuota = true"
+          />
         </div>
         <p v-if="!storageUser" class="text-base text-ink-gray-5">{{ __('Usage unavailable') }}</p>
-        <div v-else class="space-y-2">
-          <div class="flex items-baseline justify-between gap-3 text-base">
-            <span class="text-ink-gray-8">{{ storageAmount }}</span>
-            <span class="text-ink-gray-5">{{ storageLimit(storageUser) }}</span>
+        <div v-else class="space-y-2.5">
+          <p class="text-base tabular-nums text-ink-gray-8">
+            {{ __('{0} used', [storageAmount]) }}
+            <span class="text-ink-gray-5">· {{ storageLimitNote }}</span>
+          </p>
+          <div class="flex h-1.5 overflow-hidden rounded-full bg-surface-gray-3" aria-hidden="true">
+            <div
+              v-for="part in storageParts"
+              :key="part.label"
+              :class="part.tone"
+              :style="{ width: `${part.share}%` }"
+            />
           </div>
-          <Progress v-if="storagePercent !== null" :value="storagePercent" size="sm" />
-          <div class="flex gap-4 text-p-sm text-ink-gray-5">
-            <span>{{ __('Drive {0}', [formatStorage(storageUser.drive_bytes)]) }}</span>
-            <span>{{
-              storageUser.mail_bytes === null
-                ? __('Mail unavailable')
-                : __('Mail {0}', [formatStorage(storageUser.mail_bytes)])
-            }}</span>
-          </div>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 text-p-sm text-ink-gray-5">
+            <li v-for="part in storageParts" :key="part.label" class="flex items-center gap-1.5">
+              <span :class="part.tone" class="size-2 shrink-0 rounded-full" aria-hidden="true" />
+              {{ part.text }}
+            </li>
+          </ul>
         </div>
       </section>
 
@@ -79,7 +88,7 @@
           @add="showAddEmail = true"
         />
         <List
-          :columns="['minmax(0,1fr)', 'auto', '2rem']"
+          :columns="['minmax(0,1fr)', 'auto', 'auto']"
           class="-mx-3 list-row-px-3 [--_list-row-height:2.75rem]"
         >
           <ListRows v-slot="{ item: entry }" :items="data.email_addresses" row-key="email">
@@ -87,23 +96,23 @@
               <ListCell>
                 <span class="truncate text-base text-ink-gray-8">{{ entry.email }}</span>
                 <span
-                  v-if="entry.description"
+                  v-if="entry.description && !entry.is_primary"
                   class="ml-3 truncate text-base text-ink-gray-5 max-sm:hidden"
                   >{{ entry.description }}</span
                 >
               </ListCell>
               <ListCell>
-                <Badge v-if="entry.is_primary" :label="__('Primary')" theme="gray" />
                 <Switch
-                  v-else
+                  v-if="!entry.is_primary"
                   :model-value="entry.enabled"
                   :aria-label="__('Receive mail at {0}', [entry.email])"
                   @update:model-value="(value) => toggleEmailEnabled(entry, value)"
                 />
               </ListCell>
               <ListCell class="justify-end">
+                <Badge v-if="entry.is_primary" :label="__('Primary')" theme="gray" />
                 <Dropdown
-                  v-if="!entry.is_primary"
+                  v-else
                   :options="[
                     {
                       label: __('Remove'),
@@ -264,7 +273,6 @@ import {
   Dropdown,
   ErrorMessage,
   FormControl,
-  Progress,
   Switch,
   usePageMeta,
 } from 'frappe-ui'
@@ -287,7 +295,7 @@ import { raiseError, raiseToast } from '@/apps/mail/utils'
 import { formatDateTime } from '@/apps/mail/utils/datetime'
 import { DashboardLayout, DashboardSkeletonText } from '@/platform/dashboard'
 import { appPageMeta } from '@/platform/page-meta'
-import { formatStorage, storageLimit, storageUsed } from '@/platform/storage-format'
+import { formatStorage, storageTone, storageUsed } from '@/platform/storage-format'
 import { translate as __ } from '@/platform/translation'
 
 type MemberData = {
@@ -381,10 +389,31 @@ const details = computed(() => {
 const storageAmount = computed(() =>
   storageUser.value ? formatStorage(storageUsed(storageUser.value)) : '',
 )
-const storagePercent = computed(() => {
+const storageLimitNote = computed(() => {
   const cap = storageUser.value?.cap_bytes
-  if (!storageUser.value || !cap) return null
-  return Math.min(100, (storageUsed(storageUser.value) / cap) * 100)
+  return cap ? __('of {0}', [formatStorage(cap)]) : __('No limit')
+})
+const storageParts = computed(() => {
+  const user = storageUser.value
+  if (!user) return []
+  const scale = Math.max(user.cap_bytes ?? 0, storageUsed(user), 1)
+  return [
+    {
+      label: 'drive',
+      tone: storageTone.drive,
+      share: (user.drive_bytes / scale) * 100,
+      text: __('Drive {0}', [formatStorage(user.drive_bytes)]),
+    },
+    {
+      label: 'mail',
+      tone: storageTone.mail,
+      share: ((user.mail_bytes ?? 0) / scale) * 100,
+      text:
+        user.mail_bytes === null
+          ? __('Mail unavailable')
+          : __('Mail {0}', [formatStorage(user.mail_bytes)]),
+    },
+  ]
 })
 const memberships = computed(() => [
   {

@@ -3,7 +3,7 @@ import { Alert } from 'frappe-ui'
 import { computed } from 'vue'
 
 import type { api, OutputOf } from '@/api'
-import { formatStorage } from '@/platform/storage-format'
+import { formatStorage, storageTone } from '@/platform/storage-format'
 import { translate as __ } from '@/platform/translation'
 
 const props = defineProps<{ report: OutputOf<typeof api.suite.storage.get> }>()
@@ -16,14 +16,14 @@ const segments = computed(() => [
   {
     label: __('Personal'),
     value: props.report.personal_drive_bytes,
-    tone: 'bg-surface-gray-7',
+    tone: storageTone.drive,
   },
-  { label: __('Shared'), value: props.report.shared_drive_bytes, tone: 'bg-surface-gray-5' },
+  { label: __('Shared'), value: props.report.shared_drive_bytes, tone: storageTone.sharedDrive },
   ...(props.report.cloud
-    ? [{ label: __('Mail'), value: props.report.mail_bytes, tone: 'bg-surface-gray-4' }]
+    ? [{ label: __('Mail'), value: props.report.mail_bytes, tone: storageTone.mail }]
     : []),
   ...(props.report.reserved_bytes
-    ? [{ label: __('In progress'), value: props.report.reserved_bytes, tone: 'bg-surface-gray-3' }]
+    ? [{ label: __('In progress'), value: props.report.reserved_bytes, tone: storageTone.pending }]
     : []),
 ])
 const knownCharge = computed(() =>
