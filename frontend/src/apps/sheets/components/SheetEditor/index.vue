@@ -1781,7 +1781,7 @@ const menuBar = computed(() =>
     frozenRows: freezeRows.value,
     frozenCols: freezeCols.value,
     hideRows: doHideRows,
-    hideCols: doHideCols,
+    hideCols: _atActiveCell(doHideCols),
     hasHiddenRows: manualHiddenRows.size > 0,
     hasHiddenCols: manualHiddenCols.size > 0,
     unhideAllRows: doUnhideAllRows,
@@ -2243,6 +2243,7 @@ function _setupGridInstance() {
       getDisplay: _cellDisplay,
       getEditValue: (id) => _inputAt(id) ?? (id === activeCell.value ? formulaValue.value : ''),
       getCellIds: () => _usedCellIds(),
+      readDisplays: _readDisplays,
       isNumber: (id) => (showFormulas.value ? undefined : _isNumberAt(id)),
       getMergeInfo: (id) => merge.getMasterInfo(id, currentSheet.value),
       isSlave: (id) => merge.isSlave(id, currentSheet.value),
@@ -3825,9 +3826,9 @@ function doMoveColRight() {
   const c = contextMenu.targetCol
   doMoveCol(c, c + 2, 1)
 }
-function doAutoFitCol() {
+async function doAutoFitCol() {
   contextMenu.open = false
-  grid?.autoFitCol(contextMenu.targetCol)
+  await grid?.autoFitCol(contextMenu.targetCol)
   history.push()
   isDirty.value = true
 }
@@ -3992,8 +3993,8 @@ function doHideRows() {
 function doHideCols() {
   contextMenu.open = false
   if (!grid) return
-  const { c0, c1 } = grid.getSelection()
-  for (let c = c0; c <= c1; c++) manualHiddenCols.add(c)
+  const { start, count } = _targetCols()
+  for (let c = start; c < start + count; c++) manualHiddenCols.add(c)
   _applyHiddenCols()
   history.push()
   isDirty.value = true
@@ -4047,10 +4048,26 @@ const { pushEditOp: _pushEditOp } = useEditOps({
 function _cellDisplay(id) {
   if (showFormulas.value) return _inputAt(id) ?? _paintedInput(id) ?? ''
   if (parseSparkline(_paintedInput(id))) return ''
-  const sn = currentSheet.value
-  const fmt = formats.get(id, sn)
-  const dv = _displayValue(id, sn)
-  return fmt.numberFormat ? applyNumberFmt(dv, fmt.numberFormat) : dv
+  return _withNumberFormat(id, _displayValue(id, currentSheet.value))
+}
+
+function _withNumberFormat(id, text) {
+  const { numberFormat } = formats.get(id, currentSheet.value)
+  return numberFormat ? applyNumberFmt(text, numberFormat) : text
+}
+
+async function _readDisplays(ids) {
+  const sheet = currentSheet.value
+  const cells = ids.map(parseCellId).map(({ row, col }) => ({ row: row + 1, col: col + 1 }))
+  const read = await _client()?.readCells({ sheet, cells, what: ['display', 'input'] })
+  if (!read || currentSheet.value !== sheet) return null
+  return new Map(
+    read.cells.map(({ row, col, display, input }) => {
+      const id = cellId(row - 1, col - 1)
+      if (showFormulas.value) return [id, input]
+      return [id, parseSparkline(input) ? '' : _withNumberFormat(id, display)]
+    }),
+  )
 }
 
 function _onEngineVersion() {

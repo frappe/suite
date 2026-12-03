@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createAutofit, type MeasureContext } from './autofit.js'
 import { createGrid } from './index.js'
 import { createMockCtx } from './painters/test-utils.js'
-import type { CellFormat, CellValue, SelRange, ViewSnapshot } from './types.js'
+import type { CellFormat, CellProvider, CellValue, SelRange, ViewSnapshot } from './types.js'
 
 function measureCtx(): MeasureContext {
   return {
@@ -36,20 +36,22 @@ function setup(
   )
 }
 
-describe('fitColWidth', () => {
+const firstCol = (fit: ReturnType<typeof setup>) => fit.fitColWidths((c) => c === 0).get(0)
+
+describe('fitting a column', () => {
   it('fits the longest value plus padding', () => {
     const fit = setup({ A1: 'abc', A2: 'abcdefghij', B1: 'a much longer value in another column' })
-    expect(fit.fitColWidth(0)).toBe(10 * 10 + 12)
+    expect(firstCol(fit)).toBe(10 * 10 + 12)
   })
 
   it('never goes below the minimum or above the maximum', () => {
-    expect(setup({}).fitColWidth(0)).toBe(40)
-    expect(setup({ A1: 'x'.repeat(200) }).fitColWidth(0)).toBe(600)
+    expect(firstCol(setup({ A1: 'x' }))).toBe(40)
+    expect(firstCol(setup({ A1: 'x'.repeat(200) }))).toBe(600)
   })
 
   it('ignores wrapped cells, which grow their row instead', () => {
-    const fit = setup({ A1: 'x'.repeat(30) }, { A1: { textWrap: 'wrap' } })
-    expect(fit.fitColWidth(0)).toBe(40)
+    const fit = setup({ A1: 'x'.repeat(30), A2: 'x' }, { A1: { textWrap: 'wrap' } })
+    expect(firstCol(fit)).toBe(40)
   })
 })
 
@@ -196,5 +198,75 @@ describe('fitting rows from a tab', () => {
       28,
     ])
     expect(g.viewSnapshot().manualRows).toEqual([])
+  })
+})
+
+describe('fitting columns from a tab', () => {
+  const START = { 0: 200, 1: 90, 2: 300, 3: 150, 4: 70 }
+  const COLS = [0, 1, 2, 3, 4]
+
+  function grid(sel: Partial<SelRange>, cells: CellProvider = {}) {
+    const parent = document.createElement('div')
+    const canvas = document.createElement('canvas')
+    vi.spyOn(canvas, 'getContext').mockReturnValue(
+      fromPartial({ ...createMockCtx(), ...measureCtx() }),
+    )
+    parent.appendChild(canvas)
+    document.body.appendChild(parent)
+    const g = createGrid(canvas, {
+      cells: { getStyle: (id) => (id === 'D1' ? { textWrap: 'wrap' } : {}), ...cells },
+      host: { canEdit: () => true },
+    })
+    g.resize(800, 600)
+    g.batchSetCells({
+      A1: 'x'.repeat(10),
+      B1: 'x'.repeat(20),
+      B2: 'x',
+      C1: 'x'.repeat(30),
+      D1: 'wrapped text',
+    })
+    g.viewRestore({ colW: START })
+    g.setSelection(sel)
+    return g
+  }
+  const widths = (g: ReturnType<typeof grid>) => COLS.map((c) => g.getColWidth(c))
+
+  it('fits each selected column to its own text', async () => {
+    const g = grid({ r0: 0, c0: 0, r1: 99, c1: 1, mode: 'col' })
+    await g.autoFitCol(1)
+    expect(widths(g)).toEqual([112, 212, 300, 150, 70])
+  })
+
+  it('fits only the column asked for when it is outside the selected columns', async () => {
+    const g = grid({ r0: 0, c0: 0, r1: 99, c1: 1, mode: 'col' })
+    await g.autoFitCol(2)
+    expect(widths(g)).toEqual([200, 90, 312, 150, 70])
+  })
+
+  it('fits only the column asked for when cells, not whole columns, are selected', async () => {
+    const g = grid({ r0: 0, c0: 0, r1: 3, c1: 2, mode: 'cell' })
+    await g.autoFitCol(1)
+    expect(widths(g)).toEqual([200, 212, 300, 150, 70])
+  })
+
+  it('fits the whole sheet, leaving empty and wrapped columns as wide as they were', async () => {
+    const g = grid({ r0: 0, c0: 0, r1: 0, c1: 0, mode: 'all' })
+    await g.autoFitCol(4)
+    expect(widths(g)).toEqual([112, 212, 312, 150, 70])
+  })
+
+  it('measures text the grid has not loaded yet', async () => {
+    const g = grid(
+      { r0: 0, c0: 0, r1: 0, c1: 0, mode: 'all' },
+      { readDisplays: async (ids) => new Map(ids.map((id) => [id, 'x'.repeat(40)])) },
+    )
+    await g.autoFitCol(0)
+    expect(widths(g)).toEqual([412, 412, 412, 150, 70])
+  })
+
+  it('changes nothing when the sheet was switched while its text was read', async () => {
+    const g = grid({ r0: 0, c0: 0, r1: 0, c1: 0, mode: 'all' }, { readDisplays: async () => null })
+    await g.autoFitCol(0)
+    expect(widths(g)).toEqual([200, 90, 300, 150, 70])
   })
 })
