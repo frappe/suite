@@ -147,7 +147,7 @@ function createGeometry() {
   }
 }
 
-function paint(fills: Record<string, string>, over: Partial<RenderOptions> = {}) {
+function paint(fills: Record<string, string>, over: Partial<RenderOptions> = {}, isHidden = false) {
   const ctx = createRasterCtx(CANVAS_W, CANVAS_H)
   const geo = createGeometry()
   const renderer = createRenderer(fromPartial(ctx), geo)
@@ -160,7 +160,7 @@ function paint(fills: Record<string, string>, over: Partial<RenderOptions> = {})
     cssW: CANVAS_W,
     cssH: CANVAS_H,
     getValue: () => '',
-    cells: { getStyle: (id: string) => byId.get(id) ?? {} },
+    cells: { getStyle: (id: string) => byId.get(id) ?? {}, hidesGridlines: () => isHidden },
     sel: { r: 6, c: 3 },
     selEnd: { r: 6, c: 3 },
     selMode: 'cell',
@@ -250,5 +250,22 @@ describe('a cell fill leaves the grid lines alone', () => {
       expect(ctx.at(...e.top), `row ${r} top`).toBe(r === 0 ? HEADER_EDGE : GRID_LINE)
       expect(ctx.at(...e.right), `row ${r} right`).toBe(GRID_LINE)
     }
+  })
+})
+
+describe('with the gridlines hidden', () => {
+  it('draws none, and leaves the headers as they are', () => {
+    const shown = paint({})
+    const hidden = paint({}, {}, true)
+    for (let y = COL_HEADER_H + 1; y < 150; y++)
+      for (let x = ROW_HEADER_W + 1; x < 340; x++) expect(hidden.at(x, y)).not.toBe(GRID_LINE)
+    for (let y = 0; y < CANVAS_H; y++) expect(hidden.at(20, y)).toBe(shown.at(20, y))
+    for (let x = 0; x < CANVAS_W; x++) expect(hidden.at(x, 10)).toBe(shown.at(x, 10))
+  })
+
+  it('leaves no gap between two filled neighbours', () => {
+    const ctx = paint({ '1,1': FILL, '1,2': FILL, '2,1': FILL }, {}, true)
+    const e = edgesOf(1, 1)
+    expect([ctx.at(...e.right), ctx.at(...e.bottom)]).toEqual([FILL, FILL])
   })
 })

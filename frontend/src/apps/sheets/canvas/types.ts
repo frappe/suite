@@ -89,6 +89,7 @@ export interface CellProvider {
   getSparkline?(id: string): SparkSpec | null | undefined
   getRightInset?(id: string): number
   isCellEditable?(r: number, c: number): boolean
+  hidesGridlines?(): boolean
 }
 
 export interface GridHost {

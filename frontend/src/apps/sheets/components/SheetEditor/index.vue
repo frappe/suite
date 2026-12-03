@@ -763,6 +763,7 @@ import { createPivotEngine } from '../../engine/pivot.js'
 import { createProtectionEngine } from '../../engine/protection.js'
 import { deleteMap, insertMap, moveMap } from '../../engine/ref-remap.js'
 import { selectedLines } from '../../engine/selected-lines.js'
+import { createSheetValues } from '../../engine/sheet-values.js'
 import { createSlicerEngine } from '../../engine/slicers.js'
 import { createSortFilter } from '../../engine/sortFilter.js'
 import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
@@ -912,6 +913,7 @@ const slicers = createSlicerEngine()
 const comments = createCommentsEngine()
 const validation = createValidationEngine()
 const protection = createProtectionEngine()
+const hiddenGridlines = createSheetValues(reactive({}))
 const condFormat = createCondFormatEngine({
   readStats: (sn, { r0, c0, r1, c1 }) =>
     _client()?.numberSpan({ sheet: sn, r1: r0 + 1, c1: c0 + 1, r2: r1 + 1, c2: c1 + 1 }) ?? null,
@@ -1007,6 +1009,7 @@ function _glueStores() {
       snapshot: () => _sheetTabs.viewSnapshot(),
       restore: (snap) => _sheetTabs.viewRestore(_withLocalZoom(snap)),
     },
+    hiddenGridlines,
     condFormat,
     slicers,
     charts,
@@ -1424,6 +1427,7 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   getCondFormat: () => condFormat,
   getCharts: () => charts,
   getSheetStores: () => [comments, validation, protection, slicers],
+  getHiddenGridlines: () => hiddenGridlines,
   getViews: () => _sheetTabs?.viewSnapshot(),
   setViews: (views) => _sheetTabs?.viewRestore(views),
   repopulateGrid: _repopulateGrid,
@@ -1794,6 +1798,8 @@ const menuBar = computed(() =>
     unhideAllCols: doUnhideAllCols,
     showFormulas: showFormulas.value,
     toggleShowFormulas,
+    gridlinesHidden: !!hiddenGridlines.get(currentSheet.value),
+    toggleGridlines,
     notesCount: allNotes.value.length,
     toggleNotes: toggleNotesPanel,
     openShortcuts: () => {
@@ -1891,7 +1897,18 @@ _sheetTabs = useSheetTabs({
   run: (type, payload) => _dispatch(_command(type, payload)),
   currentSheet,
   formats,
-  extras: [merge, comments, validation, protection, condFormat, sortFilter, slicers, charts, pivot],
+  extras: [
+    merge,
+    comments,
+    validation,
+    protection,
+    condFormat,
+    sortFilter,
+    slicers,
+    charts,
+    pivot,
+    hiddenGridlines,
+  ],
   getGrid: () => grid,
   activeCell,
   showInput: (id) => _showInputInFormulaBar(id),
@@ -2267,6 +2284,7 @@ function _setupGridInstance() {
         return p.row === range.r0 && p.col >= range.c0 && p.col <= range.c1 ? 19 : 0
       },
       isCellEditable: (r, c) => !protection.isProtected(r, c, currentSheet.value),
+      hidesGridlines: () => !!hiddenGridlines.get(currentSheet.value),
     },
     host: {
       onSelect(id) {
@@ -3901,6 +3919,12 @@ function doFreezeCol() {
   grid?.setFreeze(freezeRows.value, freezeCols.value)
   history.push()
   isDirty.value = true
+}
+function toggleGridlines() {
+  const sheet = currentSheet.value
+  hiddenGridlines.set(sheet, hiddenGridlines.get(sheet) ? null : true)
+  markEdited()
+  grid?.render()
 }
 function doUnfreezeRows() {
   contextMenu.open = false

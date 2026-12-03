@@ -134,6 +134,12 @@ export function buildMenuBar(a) {
           a.toggleShowFormulas,
         ),
         item(
+          a.gridlinesHidden ? __('Show gridlines') : __('Hide gridlines'),
+          'lucide-grid-3x3',
+          a.toggleGridlines,
+          { write: true },
+        ),
+        item(
           a.notesCount ? __('Notes ({0})', [a.notesCount]) : __('Notes'),
           'lucide-sticky-note',
           a.toggleNotes,

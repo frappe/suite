@@ -40,6 +40,7 @@ function actions(overrides: Record<string, unknown> = {}) {
       'unhideAllRows',
       'unhideAllCols',
       'toggleShowFormulas',
+      'toggleGridlines',
       'toggleNotes',
       'openShortcuts',
       'insertRowAbove',

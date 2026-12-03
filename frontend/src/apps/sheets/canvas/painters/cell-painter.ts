@@ -68,9 +68,10 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     hideText: Cell | null = null,
   ): void {
     ctx.textBaseline = 'middle'
+    const isGridHidden = !!cells.hidesGridlines?.()
     const rows = visibleRows(geo, r0, r1)
     for (const r of rows) {
-      for (let c = c0; c <= c1; c++) _paintBgAt(r, c, getVal, cells, getDiffFor)
+      for (let c = c0; c <= c1; c++) _paintBgAt(r, c, getVal, cells, getDiffFor, isGridHidden)
     }
     for (const r of rows) {
       for (let c = c0; c <= c1; c++) {
@@ -115,11 +116,12 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     getVal: (id: string) => CellValue,
     cells: CellProvider,
     getDiffFor: ((id: string) => boolean) | null,
+    isGridHidden: boolean,
   ): void {
     const g = _cellGeom(r, c, getVal, cells)
     if (!g) return
     const { id, val, fmt, condFmt, merge, x, y, w, h } = g
-    _drawCellBackground(x, y, w, h, merge, fmt, condFmt)
+    _drawCellBackground(x, y, w, h, merge, fmt, condFmt, isGridHidden)
     if (condFmt?.dataBar) deco.drawDataBar(x, y, w, h, condFmt.dataBar)
     if (getDiffFor?.(id)) deco.drawDiffOverlay(x, y, w, h)
     if (cells.getComment?.(id)) deco.drawCommentTriangle(x, y, w)
@@ -300,6 +302,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     merge: MergeInfo | null | undefined,
     fmt: CellFormat,
     condFmt: CondFormat | null | undefined,
+    isGridHidden: boolean,
   ): void {
     if (merge) {
       ctx.fillStyle = COLORS.white
@@ -308,7 +311,8 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     const bg = condFmt?.backgroundColor || fmt.backgroundColor
     if (bg) {
       ctx.fillStyle = bg
-      ctx.fillRect(x + 1, y + 1, w - 1, h - 1)
+      if (isGridHidden) ctx.fillRect(x, y, w + 1, h + 1)
+      else ctx.fillRect(x + 1, y + 1, w - 1, h - 1)
     }
   }
 
