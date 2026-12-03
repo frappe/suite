@@ -417,6 +417,11 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     getActiveCell: act.activeId,
     isEditingFormula: () => editor.isOpen() && editor.value().startsWith('='),
     isEditing: () => editor.isOpen(),
+    enterText(text) {
+      editor.open(text)
+      editor.commit()
+      canvas.focus()
+    },
     getSelection: () => S.range(),
     setSelection(range) {
       act.setSelRange(range)
