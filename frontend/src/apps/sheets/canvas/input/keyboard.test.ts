@@ -41,6 +41,8 @@ function setup(over: Partial<KeyboardOptions> = {}, host: KeyboardHost = {}) {
     canEdit: () => true,
     rangeEditable: () => true,
     moveSel: (r, c) => sel.moveTo(r, c),
+    stepSel: (r, c) => sel.moveTo(r, c),
+    moveFrom: () => sel.anchor,
     extendSel: (r, c) => sel.extendTo(r, c),
     setSelRange: (range: SelRange) => sel.set(range),
     jumpEdge: () => ({ r: 9, c: 0 }),

@@ -305,6 +305,8 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     canEdit,
     rangeEditable: act.rangeEditable,
     moveSel: act.moveSel,
+    stepSel: act.stepSel,
+    moveFrom: act.moveFrom,
     extendSel: act.extendSel,
     setSelRange: act.setSelRange,
     jumpEdge: act.jumpEdge,
@@ -394,10 +396,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       editor.reposition()
     },
     getPreMousedownSel: () => mouse?.preMousedownSel() ?? null,
-    moveTo(r, c) {
-      const master = act.resolveMaster(r, c)
-      act.moveSel(master.r, master.c)
-    },
+    moveTo: act.moveSel,
 
     getColWidth: (c) => vm.colWidth(c),
     setColWidth(c, w) {

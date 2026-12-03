@@ -102,9 +102,49 @@ describe('moving off a merged cell', () => {
     h.press('ArrowLeft')
     expect(h.grid.getActiveCell()).toBe('A1')
     h.press('ArrowDown')
-    expect(h.grid.getActiveCell()).toBe('A3')
-    h.press('ArrowUp', 'Tab')
+    expect(h.grid.getActiveCell()).toBe('C3')
+    h.grid.moveTo(0, 0)
+    h.press('Tab')
     expect(h.grid.getActiveCell()).toBe('D1')
+  })
+
+  it('Tab and Enter keep the row they crossed it on', () => {
+    const h = mount([0, 0, 2, 0])
+    for (const [text, key] of [
+      ['Fruits', 'Tab'],
+      ['apple', 'Enter'],
+    ] as const) {
+      h.type(text)
+      h.press(key)
+    }
+    expect(h.grid.getActiveCell()).toBe('A1')
+    h.press('Tab')
+    h.type('banana')
+    h.press('Enter')
+    expect(h.commits).toEqual([
+      ['A1', 'Fruits'],
+      ['B1', 'apple'],
+      ['B2', 'banana'],
+    ])
+  })
+
+  it('arrows keep the row and column they crossed it on', () => {
+    const h = mount([0, 1, 2, 1], [4, 0, 4, 2])
+    h.grid.moveTo(1, 0)
+    h.press('ArrowRight', 'ArrowRight')
+    expect(h.grid.getActiveCell()).toBe('C2')
+    h.grid.moveTo(3, 2)
+    h.press('ArrowDown', 'ArrowDown')
+    expect(h.grid.getActiveCell()).toBe('C6')
+    h.press('ArrowUp', 'ArrowUp')
+    expect(h.grid.getActiveCell()).toBe('C4')
+  })
+
+  it('leaves upwards in one press when entered on a lower row', () => {
+    const h = mount([1, 1, 3, 1])
+    h.grid.moveTo(3, 0)
+    h.press('ArrowRight', 'ArrowUp')
+    expect(h.grid.getActiveCell()).toBe('B1')
   })
 
   it('skips hidden rows below it', () => {

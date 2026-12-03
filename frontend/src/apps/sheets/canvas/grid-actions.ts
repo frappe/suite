@@ -20,6 +20,8 @@ export interface GridActionsOptions {
 export interface GridActions {
   activeId(): string
   moveSel(r: number, c: number): void
+  stepSel(r: number, c: number): void
+  moveFrom(): Cell
   selectMaster(): void
   extendSel(r: number, c: number): void
   setSelRange(range?: Partial<SelRange>): void
@@ -39,6 +41,7 @@ export interface GridActions {
 export function createGridActions(o: GridActionsOptions): GridActions {
   const { vm, geo, vp, sel: S, cells, host } = o
   const moveListeners: (() => void)[] = []
+  let entry: { anchor: Cell; cell: Cell } | null = null
 
   const activeId = (): string => cellId(S.anchor.r, S.anchor.c)
   const hasValue = (r: number, c: number): boolean => !!o.getValue(cellId(r, c))
@@ -58,35 +61,43 @@ export function createGridActions(o: GridActionsOptions): GridActions {
     return Math.max(0, Math.min(vm.totalCols - 1, c))
   }
 
-  function stepOffMerge(r: number, c: number): Cell {
-    const from = S.anchor
-    const master = resolveMaster(r, c)
-    const span = cells.getMergeInfo?.(activeId())
-    if (!span || master.r !== from.r || master.c !== from.c) return master
-    return resolveMaster(
-      r > from.r ? skipHiddenRow(from.r + span.rowSpan, 1) : r,
-      c > from.c ? skipHiddenCol(from.c + span.colSpan, 1) : c,
-    )
-  }
-
   function moveSel(r: number, c: number): void {
-    const to = stepOffMerge(r, c)
-    S.moveTo(to.r, to.c)
+    const master = resolveMaster(r, c)
+    S.moveTo(master.r, master.c)
+    entry = master.r === r && master.c === c ? null : { anchor: S.anchor, cell: { r, c } }
     vp.ensureVisible(S.anchor.r, S.anchor.c)
     for (const cb of moveListeners) cb()
     o.render()
     host.onSelect?.(activeId())
   }
 
+  const moveFrom = (): Cell => (entry?.anchor === S.anchor ? entry.cell : S.anchor)
+
+  function stepSel(r: number, c: number): void {
+    const { r: top, c: left } = S.anchor
+    const span = cells.getMergeInfo?.(activeId())
+    const master = resolveMaster(r, c)
+    if (!span || master.r !== top || master.c !== left) {
+      moveSel(r, c)
+      return
+    }
+    const from = moveFrom()
+    if (r > from.r) moveSel(skipHiddenRow(top + span.rowSpan, 1), c)
+    else if (r < from.r) moveSel(skipHiddenRow(top - 1, -1), c)
+    else if (c > from.c) moveSel(r, skipHiddenCol(left + span.colSpan, 1))
+    else if (c < from.c) moveSel(r, skipHiddenCol(left - 1, -1))
+  }
+
   return {
     activeId,
     hasValue,
     moveSel,
+    moveFrom,
+    stepSel,
 
     selectMaster() {
       const { r, c } = S.anchor
-      const master = resolveMaster(r, c)
-      if (master.r !== r || master.c !== c) moveSel(master.r, master.c)
+      if (cells.getMasterId?.(activeId())) moveSel(r, c)
     },
 
     extendSel(r, c) {

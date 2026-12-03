@@ -25,6 +25,8 @@ export interface KeyboardOptions {
   canEdit(): boolean
   rangeEditable(r0: number, c0: number, r1: number, c1: number): boolean
   moveSel(r: number, c: number): void
+  stepSel(r: number, c: number): void
+  moveFrom(): Cell
   extendSel(r: number, c: number): void
   setSelRange(range: SelRange): void
   jumpEdge(r: number, c: number, dr: number, dc: number): Cell
@@ -59,16 +61,16 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   let barPicking: HTMLInputElement | null = null
 
   function afterEdit(move: LeaveMove): void {
-    const { r, c } = S.anchor
+    const { r, c } = o.moveFrom()
     if (move.kind === 'arrow') {
-      o.moveSel(r + move.dr, c + move.dc)
+      o.stepSel(r + move.dr, c + move.dc)
     } else if (move.kind === 'enter') {
       const col = tabAnchorCol ?? c
       tabAnchorCol = null
-      o.moveSel(r + 1, col)
+      o.stepSel(r + 1, col)
     } else {
       if (tabAnchorCol === null) tabAnchorCol = c
-      o.moveSel(r, move.back ? c - 1 : c + 1)
+      o.stepSel(r, move.back ? c - 1 : c + 1)
     }
   }
 
@@ -130,7 +132,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
   }
 
   function onGridKey(e: KeyboardEvent): void {
-    const { r, c } = S.anchor
+    const { r, c } = o.moveFrom()
     const { r: er, c: ec } = S.head
     const mod = e.ctrlKey || e.metaKey
     const arrow = ARROWS.get(e.key)
@@ -150,7 +152,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
         o.extendSel(t.r, t.c)
       } else {
         const t = o.jumpEdge(r, c, dr, dc)
-        o.moveSel(t.r, t.c)
+        o.stepSel(t.r, t.c)
       }
       return
     }
@@ -196,7 +198,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       const dir = e.key === 'PageDown' ? 1 : -1
       const target = o.skipHiddenRow((e.shiftKey ? er : r) + dir * o.pageRows(), dir)
       if (e.shiftKey) o.extendSel(target, ec)
-      else o.moveSel(target, c)
+      else o.stepSel(target, c)
       return
     }
 
@@ -210,7 +212,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       e.preventDefault()
       if (tabAnchorCol === null) tabAnchorCol = c
       const dc = e.shiftKey ? -1 : 1
-      o.moveSel(r, o.skipHiddenCol(c + dc, dc))
+      o.stepSel(r, o.skipHiddenCol(c + dc, dc))
       return
     }
 
@@ -224,7 +226,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       const col = tabAnchorCol ?? c
       tabAnchorCol = null
       const dr = e.shiftKey ? -1 : 1
-      o.moveSel(o.skipHiddenRow(r + dr, dr), col)
+      o.stepSel(o.skipHiddenRow(r + dr, dr), col)
       return
     }
 
@@ -234,7 +236,7 @@ export function createKeyboard(o: KeyboardOptions): Keyboard {
       const [dr, dc] = arrow
       const tr = dr !== 0 ? o.skipHiddenRow(r + dr, dr) : r
       const tc = dc !== 0 ? o.skipHiddenCol(c + dc, dc) : c
-      o.moveSel(tr, tc)
+      o.stepSel(tr, tc)
     }
   }
 
