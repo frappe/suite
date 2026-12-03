@@ -286,6 +286,17 @@ export function useWorkbook({
     return readRect(sn, { r0: 0, c0: 0, r1: ext.maxRow, c1: ext.maxCol }, opts)
   }
 
+  async function readFormulas() {
+    if (!engine) return []
+    const { client } = engine
+    return Promise.all(
+      client.sheets.map(async (sheet) => ({
+        sheet,
+        cells: (await client.formulaCells({ sheet })).cells,
+      })),
+    )
+  }
+
   async function readDisplays(sn, rect) {
     return (await readRect(sn, rect)).displays
   }
@@ -342,6 +353,7 @@ export function useWorkbook({
     sheetExtent,
     usedCells,
     readWholeSheet,
+    readFormulas,
     readDisplays,
     readSourceRange,
     clearRect,

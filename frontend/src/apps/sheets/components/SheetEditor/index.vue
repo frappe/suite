@@ -884,6 +884,7 @@ const {
   readInputs: _readInputs,
   readIds: _readIds,
   readInput: _readInput,
+  readFormulas: _readFormulas,
   displayValue: _displayValue,
   isNumberAt: _isNumberAt,
   refreshUsedCells: _refreshUsedCells,
@@ -928,6 +929,7 @@ const clipboard = createClipboard({
   cells: {
     read: (sn, rect, opts) => _readRect(sn, rect, opts),
     write: (sn, map) => _writeInputs(sn, map),
+    formulas: () => _readFormulas(),
   },
   getCurrentSheet: () => currentSheet.value,
   formats,
