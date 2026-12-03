@@ -46,7 +46,9 @@ async function copyLink() {
       :class="showsLink && 'border-outline-gray-1 border-b'"
     >
       <MeetIcon class="size-5 shrink-0 text-[#E54E17]" />
-      <span :id class="flex-1 text-base font-medium">{{ __('Meet video call') }}</span>
+      <span :id class="leading-tighter flex-1 text-base font-medium">{{
+        __('Meet video call')
+      }}</span>
       <slot name="actions" />
       <Switch
         v-if="toggleable"
@@ -57,7 +59,7 @@ async function copyLink() {
     </div>
     <div v-if="showsLink" class="flex h-12 items-center gap-3 px-3.5">
       <span class="lucide-link text-ink-gray-5 size-4 shrink-0" aria-hidden="true" />
-      <span class="text-ink-gray-7 flex-1 text-base">{{ pickable ? __('Meet') : __('Link') }}</span>
+      <span class="text-ink-gray-7 leading-tighter flex-1 text-base">{{ __('Link') }}</span>
       <div class="-me-2 flex min-w-0 shrink items-center">
         <div v-if="pickable" class="flex min-w-0">
           <MeetRoomPicker :label :url :rooms :new-label @pick="emit('pick', $event)" />

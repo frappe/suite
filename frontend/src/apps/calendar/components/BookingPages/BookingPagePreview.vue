@@ -37,15 +37,12 @@
         v-for="(question, index) in askedQuestions"
         :key="question.id ?? `new-${index}`"
         :type="ANSWER_TYPE[question.kind]"
-        :label="question.required ? question.label : __('{0} (optional)', [question.label])"
+        :label="question.label"
         variant="outline"
         :rows="question.kind === 'Long text' ? 3 : undefined"
         :required="question.required"
         disabled
       />
-      <p v-if="draft.verify_email" class="text-p-sm text-ink-gray-5">
-        {{ __('Then they type the 6-digit code we email them.') }}
-      </p>
     </div>
 
     <div v-else class="flex flex-col gap-3">

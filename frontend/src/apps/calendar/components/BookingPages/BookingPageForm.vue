@@ -24,7 +24,7 @@
 
     <div class="flex min-h-0 flex-1" :class="isPhone ? 'flex-col' : ''">
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div :class="isPhone ? 'mb-4' : 'px-6 pt-5'">
+        <div v-if="page" :class="isPhone ? 'mb-4' : 'px-6 pt-5'">
           <TabButtons
             v-model="view"
             :options="tabs"
@@ -37,13 +37,15 @@
           :class="!isPhone && 'overflow-y-auto px-6 py-5'"
         >
           <template v-if="view === 'form'">
-            <Switch
-              v-model="draft.verify_email"
-              :label="__('Verify the booker\'s email')"
+            <SettingsRow
+              class="!py-0"
+              :title="__('Verify the booker\'s email')"
               :description="
                 __('They type a 6-digit code we email them before the booking is made.')
               "
-            />
+            >
+              <Switch v-model="draft.verify_email" />
+            </SettingsRow>
             <QuestionsField v-model:questions="draft.questions" />
           </template>
 
@@ -106,12 +108,16 @@
                   class="lucide-calendar-check text-ink-gray-5 size-4 shrink-0"
                   aria-hidden="true"
                 />
-                <span class="flex-1 text-base font-medium">{{ __('Booking rules') }}</span>
+                <span class="leading-tighter flex-1 text-base font-medium">{{
+                  __('Booking rules')
+                }}</span>
               </div>
               <dl class="flex flex-col px-3.5 py-1.5">
                 <div v-for="row in rows" :key="row.key" class="flex h-9 items-center gap-3">
                   <span :class="[row.icon, 'text-ink-gray-5 size-4 shrink-0']" aria-hidden="true" />
-                  <dt class="text-ink-gray-7 min-w-0 flex-1 truncate text-base">{{ row.label }}</dt>
+                  <dt class="text-ink-gray-7 leading-tighter min-w-0 flex-1 truncate text-base">
+                    {{ row.label }}
+                  </dt>
                   <dd class="-me-2 min-w-0 shrink">
                     <Combobox
                       v-if="row.kind === 'zone'"
@@ -143,7 +149,9 @@
                   class="lucide-calendar-clock text-ink-gray-5 size-4 shrink-0"
                   aria-hidden="true"
                 />
-                <span class="flex-1 text-base font-medium">{{ __('Weekly hours') }}</span>
+                <span class="leading-tighter flex-1 text-base font-medium">{{
+                  __('Weekly hours')
+                }}</span>
               </div>
               <div class="p-3.5">
                 <WeeklyHoursField v-model:hours="draft.hours" :error="hoursError" />
@@ -179,29 +187,57 @@
     <div v-if="isPhone" class="mt-6 flex flex-col gap-2 *:w-full">
       <Button
         type="submit"
-        :label="__('Save')"
+        :label="submitLabel"
         variant="solid"
         size="md"
+        :icon-right="continuing ? 'lucide-chevron-right' : undefined"
         :disabled="!draft.title.trim()"
         :loading="create.isPending || update.isPending"
+      />
+      <Button
+        v-if="!page && view === 'form'"
+        :label="__('Back')"
+        variant="subtle"
+        size="md"
+        icon-left="lucide-chevron-left"
+        @click="view = 'page'"
       />
     </div>
-    <div v-else class="flex justify-end gap-2 border-t px-6 py-3.5">
-      <Button :label="__('Cancel')" variant="outline" @click="emit('done')" />
+    <div v-else class="flex items-center gap-2 border-t px-6 py-3.5">
       <Button
-        type="submit"
-        :label="__('Save')"
-        variant="solid"
-        class="min-w-16"
-        :disabled="!draft.title.trim()"
-        :loading="create.isPending || update.isPending"
+        v-if="!page && view === 'form'"
+        :label="__('Back')"
+        variant="subtle"
+        icon-left="lucide-chevron-left"
+        @click="view = 'page'"
       />
+      <div class="ms-auto flex gap-2">
+        <Button :label="__('Cancel')" variant="outline" @click="emit('done')" />
+        <Button
+          type="submit"
+          :label="submitLabel"
+          variant="solid"
+          class="min-w-16"
+          :icon-right="continuing ? 'lucide-chevron-right' : undefined"
+          :disabled="!draft.title.trim()"
+          :loading="create.isPending || update.isPending"
+        />
+      </div>
     </div>
   </form>
 </template>
 
 <script setup lang="ts">
-import { Button, Combobox, ErrorMessage, FormControl, Select, Switch, TabButtons } from 'frappe-ui'
+import {
+  Button,
+  Combobox,
+  ErrorMessage,
+  FormControl,
+  Select,
+  SettingsRow,
+  Switch,
+  TabButtons,
+} from 'frappe-ui'
 import { Ellipsis, X } from 'lucide-vue-next'
 import { DialogTitle } from 'reka-ui'
 import { computed, nextTick, reactive, ref, useId, useTemplateRef, watch } from 'vue'
@@ -406,7 +442,17 @@ watch(
   { deep: true },
 )
 
+const continuing = computed(() => !page && view.value === 'page')
+const submitLabel = computed(() => {
+  if (page) return __('Save')
+  return continuing.value ? __('Continue') : __('Create')
+})
+
 async function save() {
+  if (continuing.value) {
+    view.value = 'form'
+    return
+  }
   const settings = settingsOf(draft)
   if (page && settings.slug !== page.slug) {
     const agreed = await confirm({
@@ -416,6 +462,16 @@ async function save() {
         [linkOf(page.slug)],
       ),
       confirmLabel: __('Change link'),
+    })
+    if (!agreed) return
+  }
+  if (!page) {
+    const agreed = await confirm({
+      title: __('Create this booking page?'),
+      message: __('Anyone with the link, {0}, can book time on your calendar.', [
+        linkOf(draft.slug.trim()),
+      ]),
+      confirmLabel: __('Create'),
     })
     if (!agreed) return
   }

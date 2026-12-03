@@ -5,7 +5,7 @@ export type HostedBookingPage = OutputOf<typeof api.calendar.bookingPages.list>[
 type BookingPageSettings = InputOf<typeof api.calendar.bookingPages.create>
 type SlotInterval = HostedBookingPage['slot_interval']
 type MeetChoice = HostedBookingPage['meet']
-type QuestionKind = HostedBookingPage['questions'][number]['kind']
+export type QuestionKind = HostedBookingPage['questions'][number]['kind']
 
 export interface QuestionDraft {
   id?: string

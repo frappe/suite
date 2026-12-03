@@ -14,6 +14,7 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/ErrorMessage')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/FormControl')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Select')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/SettingsDialog')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Sidebar')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Switch')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/TabButtons')),
@@ -249,7 +250,15 @@ describe('Booking pages in the Calendar sidebar', () => {
     button('Saturday').click()
     await nextTick()
     await submit()
+    expect(server.writes).toEqual([])
+    expect(button('Back')).toBeTruthy()
 
+    feedback.confirm.mockResolvedValueOnce(false)
+    await submit()
+    expect(feedback.confirm.mock.calls[0]?.[0].message).toContain('/book/welcome')
+    expect(server.writes).toEqual([])
+
+    await submit()
     expect(server.writes).toHaveLength(1)
     expect(server.writes[0]).toMatchObject({
       method: 'POST',

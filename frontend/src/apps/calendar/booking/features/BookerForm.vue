@@ -32,7 +32,7 @@
         :key="question.id"
         v-model="answers[question.id]"
         :type="ANSWER_TYPE[question.kind]"
-        :label="question.required ? question.label : __('{0} (optional)', [question.label])"
+        :label="question.label"
         variant="outline"
         :rows="question.kind === 'Long text' ? 4 : undefined"
         :autocomplete="question.kind === 'Phone' ? 'tel' : undefined"
