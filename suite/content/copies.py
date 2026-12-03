@@ -171,10 +171,7 @@ def copied_rev(app: str, doc_id: str) -> int:
     """The rev of the document's readable copy, 0 when it has none."""
     projection = Table(table(app, "projection"))
     found = (
-        frappe.qb.from_(projection)
-        .select(projection.projected_rev)
-        .where(projection.doc_id == doc_id)
-        .run()
+        frappe.qb.from_(projection).select(projection.projected_rev).where(projection.doc_id == doc_id).run()
     )
     return int(found[0][0]) if found else 0
 

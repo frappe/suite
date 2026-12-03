@@ -188,7 +188,9 @@ class TestReadableCopies(CheckpointCase):
 
         heard = [call.args[1] for call in publish.call_args_list if call.args[0] == "suite_collab_ctl"]
         q_epoch = int(self.doc.q_epoch)
-        self.assertEqual(heard, [{"lineage": self.doc.lineage, "kind": "copied", "rev": 1, "q_epoch": q_epoch}])
+        self.assertEqual(
+            heard, [{"lineage": self.doc.lineage, "kind": "copied", "rev": 1, "q_epoch": q_epoch}]
+        )
 
     def test_opening_pulling_and_pushing_answer_the_rev_of_the_copy(self):
         def opened() -> int:
