@@ -11,6 +11,8 @@ import type { CellBlock, CellProvider, CellValue } from './types.js'
 export interface RenderOptions {
   cssW: number
   cssH: number
+  sheetRight?: number
+  sheetBottom?: number
   getValue(id: string): CellValue
   cells: CellProvider
   sel: Cell
@@ -58,6 +60,8 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
   function render({
     cssW,
     cssH,
+    sheetRight = cssW,
+    sheetBottom = cssH,
     getValue,
     cells,
     sel,
@@ -109,6 +113,13 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
       filterRect,
     }
 
+    const edgeX = Math.min(cssW, Math.max(mainX, sheetRight) + 1),
+      edgeY = Math.min(cssH, Math.max(mainY, sheetBottom) + 1)
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, edgeX, edgeY)
+    ctx.clip()
+
     _renderRegion(r0s, c0s, r1s, c1s, mainX, mainY, cssW - mainX, cssH - mainY, state)
     if (fr > 0) _renderRegion(0, c0s, fr - 1, c1s, mainX, COL_HEADER_H, cssW - mainX, frozH_, state)
     if (fc > 0) _renderRegion(r0s, 0, r1s, fc - 1, ROW_HEADER_W, mainY, frozW_, cssH - mainY, state)
@@ -119,13 +130,14 @@ export function createRenderer(ctx: CanvasRenderingContext2D, geometry: Geometry
     headerPainter.drawRowHeaders(r0s, r1s, fr, mainY, cssH, fillRange, selMode)
     headerPainter.drawCorner()
     _repaintHeaderEdges(state)
+    ctx.restore()
 
     if (!editing && selMode === 'cell')
       selPainter.drawSelectionBorder(sel, range, fc, fr, mainX, mainY, cssW, cssH, (id) =>
         cells.getMergeInfo?.(id),
       )
 
-    if (frozW_ > 0 || frozH_ > 0) gridPainter.drawFreezeSeparators(frozW_, frozH_, cssW, cssH)
+    if (frozW_ > 0 || frozH_ > 0) gridPainter.drawFreezeSeparators(frozW_, frozH_, edgeX, edgeY)
 
     if (colDrag && colDrag.insertCol !== null)
       _drawColDrag(colDrag.fromCol, colDrag.count, colDrag.insertCol, cssH)

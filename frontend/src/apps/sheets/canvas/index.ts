@@ -201,6 +201,8 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     renderer.render({
       cssW: vp.cssW,
       cssH: vp.cssH,
+      sheetRight: vp.sheetRight,
+      sheetBottom: vp.sheetBottom,
       getValue,
       cells,
       sel: S.anchor,
