@@ -38,6 +38,7 @@ export interface GlueStores {
   sortFilter?: Store<Record<string, unknown>>
   view?: Store<Record<string, unknown>>
   hiddenGridlines?: Store<SheetValues<boolean>>
+  tabColors?: Store<SheetValues<string>>
   condFormat?: Store<CfSnapshot>
   slicers?: Store<SlicersSnapshot>
   charts?: Store<ChartSnapshot>
@@ -56,6 +57,7 @@ export const STORE_NAMES: readonly StoreName[] = [
   'sortFilter',
   'view',
   'hiddenGridlines',
+  'tabColors',
   'condFormat',
   'slicers',
   'charts',
@@ -128,6 +130,7 @@ const ROOTS_OF: Record<StoreName, EntryRoot[]> = {
   sortFilter: ['sheetState'],
   view: ['sheetState'],
   hiddenGridlines: ['sheetState'],
+  tabColors: ['sheetState'],
   condFormat: ['condFormats'],
   slicers: ['slicers'],
   charts: ['charts'],
@@ -141,6 +144,7 @@ const STATE_KEY = {
   sortFilter: 'filter',
   view: 'view',
   hiddenGridlines: 'hiddenGridlines',
+  tabColors: 'tabColor',
 }
 type StateStore = keyof typeof STATE_KEY
 const STATE_STORES = [
@@ -149,6 +153,7 @@ const STATE_STORES = [
   'sortFilter',
   'view',
   'hiddenGridlines',
+  'tabColors',
 ] satisfies StateStore[]
 const STATE_STORE_OF: Record<string, StateStore> = Object.fromEntries(
   STATE_STORES.map((s) => [STATE_KEY[s], s]),

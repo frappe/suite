@@ -20,6 +20,8 @@ import {
   rowHeightToXlsx,
   styleFromXlsx,
   styleToXlsx,
+  tabColorFromXlsx,
+  tabColorToXlsx,
   themePalette,
 } from '../../engine/xlsx-style.js'
 import { cellId, parseCellId } from '../../utils/cells.js'
@@ -152,6 +154,7 @@ export function useExportImport({
   getCharts,
   getSheetStores,
   getHiddenGridlines,
+  getTabColors,
   getViews,
   setViews,
   renameSheet,
@@ -270,6 +273,7 @@ export function useExportImport({
         properties: {
           defaultColWidth: colWidthToXlsx(view?.defaultColW ?? DEFAULT_COL_W),
           defaultRowHeight: rowHeightToXlsx(view?.defaultRowH ?? DEFAULT_ROW_H),
+          tabColor: tabColorToXlsx(getTabColors?.().get(sn)),
         },
         views: rows || cols || isGridHidden ? [{ ...frozen, showGridLines: !isGridHidden }] : [],
       })
@@ -593,6 +597,7 @@ export function useExportImport({
 
     const isGridHidden = (ws.views || []).some((v) => v.showGridLines === false)
     getHiddenGridlines?.().set(name, isGridHidden || null)
+    getTabColors?.().set(name, tabColorFromXlsx(ws.properties?.tabColor, theme))
     const frozen = (ws.views || []).find((v) => v.state === 'frozen')
     if (frozen) {
       view.freezeRows = frozen.ySplit || 0

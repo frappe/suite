@@ -195,6 +195,7 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     const merge = createMergeEngine()
     const condFormat = createCondFormatEngine()
     const hiddenGridlines = createSheetValues<boolean>()
+    const tabColors = createSheetValues<string>()
     const state = { views }
     const opts = {
       cells: {
@@ -211,6 +212,7 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
       getMerge: () => merge,
       getCondFormat: () => condFormat,
       getHiddenGridlines: () => hiddenGridlines,
+      getTabColors: () => tabColors,
       getViews: () => state.views,
       setViews: (v: Record<string, unknown>) => (state.views = v),
       repopulateGrid: vi.fn(),
@@ -226,6 +228,7 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
       merge,
       condFormat,
       hiddenGridlines,
+      tabColors,
       state,
     }
   }
@@ -294,6 +297,14 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     await back.importXLSX(file(buf))
     return { buf, back }
   }
+
+  it('keeps tab colours', async () => {
+    const out = editor({ Plain: sales, Red: sales })
+    out.tabColors.set('Red', '#ef4444')
+    const back = editor({})
+    await back.importXLSX(file(await out.buildXLSX()))
+    expect(back.tabColors.snapshot()).toEqual({ Red: '#ef4444' })
+  })
 
   it('keeps hidden gridlines, with or without frozen panes', async () => {
     const tabs = ['Plain', 'Frozen', 'Shown']

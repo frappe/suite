@@ -65,6 +65,12 @@
                   </span>
                 </template>
               </TabTrigger>
+              <span
+                v-if="tabColor(name)"
+                class="sn-tab-colour"
+                :style="{ backgroundColor: tabColor(name) }"
+                aria-hidden="true"
+              />
               <input
                 v-if="isRenaming(name)"
                 v-model="renamedLabel"
@@ -115,6 +121,7 @@ const props = defineProps<{
   tabDragName: string | null
   peersBySubSheet: Map<string, Peer[]>
   selectionStats: SelectionStats | null
+  tabColor: (name: string) => string | undefined
   renameSheet: (from: string, to: string) => boolean
 }>()
 const emit = defineEmits<{
@@ -247,6 +254,13 @@ function formatStat(n: number) {
 }
 .sn-tab-trigger > :deep(*) {
   max-width: 100%;
+}
+.sn-tab-colour {
+  align-self: end;
+  height: 3px;
+  margin: 0 6px;
+  border-radius: 2px;
+  pointer-events: none;
 }
 .sn-tab-trigger--renaming {
   opacity: 0;

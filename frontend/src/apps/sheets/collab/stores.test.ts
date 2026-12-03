@@ -256,19 +256,22 @@ describe('readEntries + restoreStores', () => {
   })
 })
 
-describe('hidden gridlines', () => {
+describe('hidden gridlines and tab colours', () => {
   const look = () => ({
     hiddenGridlines: createSheetValues<boolean>(),
+    tabColors: createSheetValues<string>(),
   })
 
   it('reach another tab, on their own sheet only', () => {
     const { doc } = sheetDoc('Budget', 'Costs')
     const mine = look()
     mine.hiddenGridlines.set('Budget', true)
+    mine.tabColors.set('Costs', '#ef4444')
     writeStores(doc, mine, docSheets(doc))
     const theirs = look()
     restoreStores(theirs, readEntries(doc, docSheets(doc)))
     expect(theirs.hiddenGridlines.snapshot()).toEqual({ Budget: true })
+    expect(theirs.tabColors.snapshot()).toEqual({ Costs: '#ef4444' })
   })
 
   it('survive an edit from a tab that does not know about them', () => {

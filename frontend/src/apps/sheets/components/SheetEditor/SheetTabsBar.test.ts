@@ -46,6 +46,7 @@ function mountBar(overrides: Partial<BarProps> = {}) {
     tabDragName: null,
     peersBySubSheet: new Map(),
     selectionStats: null,
+    tabColor: () => undefined,
     renameSheet,
     ...overrides,
   })
@@ -94,6 +95,15 @@ const type = async (input: HTMLInputElement, value: string) => {
 }
 
 describe('SheetTabsBar', () => {
+  it('marks a coloured tab, and no other', () => {
+    const { root } = mountBar({
+      tabColor: (name) => (name === 'Sheet2' ? 'rgb(239, 68, 68)' : undefined),
+    })
+    const marks = [...root.querySelectorAll<HTMLElement>('.sn-tab-colour')]
+    expect(marks.map((m) => m.parentElement!.textContent?.trim())).toEqual(['Sheet2'])
+    expect(marks[0]!.style.backgroundColor).toBe('rgb(239, 68, 68)')
+  })
+
   it("uses Writer's small ghost tab list, with the current sheet selected", async () => {
     const { root } = mountBar()
     await settle()

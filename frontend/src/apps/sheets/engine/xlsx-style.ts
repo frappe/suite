@@ -125,6 +125,14 @@ function _hex(color: XColor | undefined, theme: string[]): string | null {
   return '#' + ch.join('')
 }
 
+export function tabColorToXlsx(hex: string | undefined): XColor | undefined {
+  const argb = _argb(hex)
+  return argb ? { argb } : undefined
+}
+export function tabColorFromXlsx(color: XColor | undefined, theme = OFFICE_THEME): string | null {
+  return _hex(color, theme)
+}
+
 const STACK_NAME = {
   [FONT_FAMILY_STACK.inter!]: 'Inter',
   [FONT_FAMILY_STACK.serif!]: 'Georgia',

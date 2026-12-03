@@ -374,6 +374,7 @@
             :tab-drag-name="tabDragName"
             :peers-by-sub-sheet="peersBySubSheet"
             :selection-stats="selectionStats"
+            :tab-color="tabColors.get"
             :rename-sheet="renameSheetInPlace"
             @add-sheet="addSheet"
             @drag-start="onTabDragStart"
@@ -394,9 +395,12 @@
         :menu="tabMenu"
         :locked="tabMenuSheetLocked()"
         :can-delete="sheetNames.length > 1"
+        :color="tabColors.get(tabMenu.name) ?? ''"
         @rename="startTabRename(tabMenu.name)"
         @duplicate="doDuplicateSheet(tabMenu.name)"
         @toggle-protect="toggleSheetProtection(tabMenu.name)"
+        @set-color="setTabColor(tabMenu.name, $event)"
+        @close="tabMenu.open = false"
         @delete="doDeleteSheet(tabMenu.name)"
       />
 
@@ -914,6 +918,7 @@ const comments = createCommentsEngine()
 const validation = createValidationEngine()
 const protection = createProtectionEngine()
 const hiddenGridlines = createSheetValues(reactive({}))
+const tabColors = createSheetValues(reactive({}))
 const condFormat = createCondFormatEngine({
   readStats: (sn, { r0, c0, r1, c1 }) =>
     _client()?.numberSpan({ sheet: sn, r1: r0 + 1, c1: c0 + 1, r2: r1 + 1, c2: c1 + 1 }) ?? null,
@@ -1010,6 +1015,7 @@ function _glueStores() {
       restore: (snap) => _sheetTabs.viewRestore(_withLocalZoom(snap)),
     },
     hiddenGridlines,
+    tabColors,
     condFormat,
     slicers,
     charts,
@@ -1428,6 +1434,7 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   getCharts: () => charts,
   getSheetStores: () => [comments, validation, protection, slicers],
   getHiddenGridlines: () => hiddenGridlines,
+  getTabColors: () => tabColors,
   getViews: () => _sheetTabs?.viewSnapshot(),
   setViews: (views) => _sheetTabs?.viewRestore(views),
   repopulateGrid: _repopulateGrid,
@@ -1908,6 +1915,7 @@ _sheetTabs = useSheetTabs({
     charts,
     pivot,
     hiddenGridlines,
+    tabColors,
   ],
   getGrid: () => grid,
   activeCell,
@@ -3513,6 +3521,10 @@ function doDuplicateSheet(name) {
   history.push()
   isDirty.value = true
 }
+function setTabColor(name, color) {
+  tabColors.set(name, color || null)
+  markEdited()
+}
 function doDeleteSheet(name) {
   tabMenu.open = false
   if (_deleteSheet(name)) {
@@ -3524,7 +3536,7 @@ function doDeleteSheet(name) {
 }
 function _onDocMouseDown(e) {
   const menus = document.querySelectorAll(
-    '.sn-ctx-menu, .sn-comment-panel, .sn-dropdown-panel, .sn-sp-pop',
+    '.sn-ctx-menu, .sn-cp-pop, .sn-comment-panel, .sn-dropdown-panel, .sn-sp-pop',
   )
   let inside = false
   for (const el of menus)
