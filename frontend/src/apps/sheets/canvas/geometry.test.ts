@@ -17,10 +17,11 @@ function longSheet(customise: (vm: ViewModel) => void) {
   customise(vm)
   const geo = createGeometry(vm)
   const renderer = createRenderer(fromPartial(createMockCtx()), geo)
-  const { rowHeight, colWidth } = vm
   let reads = 0
-  vm.rowHeight = (r) => (reads++, rowHeight(r))
-  vm.colWidth = (c) => (reads++, colWidth(c))
+  for (const hidden of [vm.hiddenRows, vm.hiddenCols]) {
+    const has = hidden.has.bind(hidden)
+    hidden.has = (i) => (reads++, has(i))
+  }
   const draw = () =>
     renderer.render(
       fromPartial({
@@ -47,10 +48,11 @@ function longSheet(customise: (vm: ViewModel) => void) {
 }
 
 describe('drawing far from the start of a sheet', () => {
-  it.each<[string, (vm: ViewModel) => void]>([
-    ['plain', () => {}],
+  it.each<[string, number, (vm: ViewModel) => void]>([
+    ['plain', 9_900 * 28, () => {}],
     [
       'resized, hidden and frozen',
+      9_900 * 28,
       (vm) => {
         vm.setRowHeight(5_000, 60)
         vm.setColWidth(1_000, 200)
@@ -59,10 +61,15 @@ describe('drawing far from the start of a sheet', () => {
         vm.setFreeze(2, 1)
       },
     ],
-  ])('costs at most twice a frame at the start: %s', (_, customise) => {
+    [
+      'a long hidden run in view',
+      4_990 * 28,
+      (vm) => vm.setHiddenRows(Array.from({ length: 4_900 }, (_, i) => 5_000 + i)),
+    ],
+  ])('costs at most twice a frame at the start: %s', (_, bottom, customise) => {
     const { sizeReadsAt } = longSheet(customise)
     const start = sizeReadsAt(0, 0)
-    expect(sizeReadsAt(0, 9_900 * 28)).toBeLessThanOrEqual(2 * start)
+    expect(sizeReadsAt(0, bottom)).toBeLessThanOrEqual(2 * start)
     expect(sizeReadsAt(1_900 * 120, 0)).toBeLessThanOrEqual(2 * start)
   })
 })

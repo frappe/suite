@@ -39,18 +39,29 @@ function runningTotal(size: (i: number) => number, revision: () => number) {
   }
 }
 
-function firstEndingAfter(
-  offset: number,
-  start: (i: number) => number,
-  first: number,
-  last: number,
-): number {
+function firstWhere(first: number, last: number, test: (i: number) => boolean): number {
   while (first < last) {
     const mid = (first + last) >> 1
-    if (start(mid + 1) > offset) last = mid
+    if (test(mid)) last = mid
     else first = mid + 1
   }
   return first
+}
+
+export function visibleRows(
+  { rowY, rh }: Pick<Geometry, 'rowY' | 'rh'>,
+  r0: number,
+  r1: number,
+): number[] {
+  const rows: number[] = []
+  for (let r = r0; r <= r1; r++) {
+    if (rh(r) === 0) {
+      const y = rowY(r)
+      r = firstWhere(r, r1, (i) => rowY(i) + rh(i) > y)
+    }
+    if (rh(r) > 0) rows.push(r)
+  }
+  return rows
 }
 
 export function createGeometry(vm: ViewModel): Geometry {
@@ -80,23 +91,21 @@ export function createGeometry(vm: ViewModel): Geometry {
     return r < (freeze.rows || 0) ? y : y - scroll.y
   }
 
-  const firstVisCol = (): number =>
-    firstEndingAfter(frozenW() + scroll.x, colStart, freeze.cols || 0, totalCols() - 1)
-
-  const firstVisRow = (): number =>
-    firstEndingAfter(frozenH() + scroll.y, rowStart, freeze.rows || 0, totalRows() - 1)
-
-  function lastVisCol(c0: number, cssW: number): number {
-    let c = c0
-    while (c < totalCols() - 1 && colX(c) < cssW) c++
-    return c
+  function firstVisCol(): number {
+    const x = frozenW() + scroll.x
+    return firstWhere(freeze.cols || 0, totalCols() - 1, (c) => colStart(c + 1) > x)
   }
 
-  function lastVisRow(r0: number, cssH: number): number {
-    let r = r0
-    while (r < totalRows() - 1 && rowY(r) < cssH) r++
-    return r
+  function firstVisRow(): number {
+    const y = frozenH() + scroll.y
+    return firstWhere(freeze.rows || 0, totalRows() - 1, (r) => rowStart(r + 1) > y)
   }
+
+  const lastVisCol = (c0: number, cssW: number): number =>
+    firstWhere(c0, totalCols() - 1, (c) => colX(c) >= cssW)
+
+  const lastVisRow = (r0: number, cssH: number): number =>
+    firstWhere(r0, totalRows() - 1, (r) => rowY(r) >= cssH)
 
   function hitTest(ex: number, ey: number, canvasRect: CanvasRect): Cell | null {
     const { x, y } = _logical(ex, ey, canvasRect)
