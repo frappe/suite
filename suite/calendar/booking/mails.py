@@ -254,7 +254,8 @@ def _message(sender: _Sender, to: str, subject: str, html: str) -> str:
 
     from email.mime.image import MIMEImage
 
-    from suite.calendar.doctype.calendar_event.invitations import _image_bytes, _plain_text, _text_part
+    from suite import mail
+    from suite.calendar.doctype.calendar_event.invitations import _image_bytes, _text_part
 
     root = MIMEMultipart("mixed")
     root["Subject"] = subject
@@ -264,7 +265,7 @@ def _message(sender: _Sender, to: str, subject: str, html: str) -> str:
     root["Message-ID"] = make_msgid(domain=sender.address.rpartition("@")[2])
 
     alternative = MIMEMultipart("alternative")
-    alternative.attach(_text_part(_plain_text(html), "plain"))
+    alternative.attach(_text_part(mail.render_plain_text(html), "plain"))
     alternative.attach(_text_part(html, "html"))
     related = MIMEMultipart("related")
     related.attach(alternative)
