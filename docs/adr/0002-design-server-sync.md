@@ -15,7 +15,7 @@ One user action is one op, or a few ops that share an `action_id`. Cells, rows, 
 | Field | What it holds |
 |---|---|
 | `op_v` | The version of the op format. The server accepts the current and the previous one. |
-| `frame_rev` | The rev at which the op's positions and formula text were taken. For a fresh edit this is the newest rev the author had. For undo, redo, paste and agent writes it is older. |
+| `frame_rev` | The rev at which the op's positions and formula text were taken. For a fresh edit this is the newest rev the author had. For undo, redo and agent writes it is older. A paste carries two revs (see [Cut, copy and paste](#cut-copy-and-paste)). |
 | `engine` | The IronCalc version of the sender (in the push header). |
 | `author`, `batch` | The user, and for agents the agent and its batch. |
 | `action_id` | Groups the ops of one user action. |
@@ -40,7 +40,7 @@ It refuses an op when one of these happened after the op's `frame_rev`:
 
 - For rule d the server counts every cell an op names as written. It cannot know which writes were skipped.
 - After the first refused op in a push, the server also refuses the later ops from that browser. One action lands whole or not at all.
-- The control row keeps `last_structural_rev`. If no layout change landed since `frame_rev`, rules a and b need one number comparison.
+- The control row keeps `last_structural_rev`, the rev of the last change of any kind listed under rules a and b, renames included. If it is not newer than `frame_rev`, those two rules need only that one comparison.
 - The server also refuses ops over its size limits (cells per op, rows per insert, formula length and depth), ids that are not new, ops from another engine version, and senders over their rate limit.
 - An op that breaks the engine is marked void, and every browser skips it. It is never taken out of the order.
 
@@ -78,6 +78,8 @@ The before value is never worked out again from `frame_rev`. A rebase moves `fra
 ## Undo
 
 Undo and redo are ops too, with the `frame_rev` of what they reverse. They work per person and per tab.
+
+The undo of a row delete brings dead ids back. So rule c and the check for new ids do not apply to it.
 
 | Undo of | What happens |
 |---|---|
@@ -266,7 +268,7 @@ The Python package 0.9.1 could not read IronCalc bytes written by 0.9.0.
 
 ### A8. Opening from a saved IronCalc copy
 
-**Method:** the open path of [#1439](https://github.com/frappe/suite/pull/1439). The second open loads IronCalc's saved bytes and applies 20 cells that others changed meanwhile.
+**Method:** the open path of [#1439](https://github.com/frappe/suite/pull/1439), one run per size. The second open loads IronCalc's saved bytes and applies 20 cells that others changed meanwhile.
 
 | | 1M cells | 2M cells |
 |---|---|---|
@@ -282,6 +284,6 @@ The Python package 0.9.1 could not read IronCalc bytes written by 0.9.0.
 | IronCalc 0.9.0, wasm | 267 ms | 3.6 s |
 | IronCalc main, native, with [#1622](https://github.com/ironcalc/IronCalc/pull/1622) | 123 ms | 0.28 s |
 | HyperFormula 3.5.0 | 15 ms | 77 ms |
-| Formualizer 0.13, wasm | 1.4 ms | not in its wasm build |
+| Formualizer 0.13, wasm, undo log off | 1.4 ms | not in its wasm build |
 
 #1622 makes row inserts much cheaper. It is merged upstream and not in a release yet. Its wasm speed is not measured.

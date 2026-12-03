@@ -53,7 +53,7 @@ Cells are named by row id and column id, not by position, so most edits made at 
 
 Yjs merges text. It has no single order, so it cannot move the references in a formula when somebody else inserts a row.
 
-IronCalc's own collaboration work ([#1477](https://github.com/ironcalc/IronCalc/pull/1477), [#1478](https://github.com/ironcalc/IronCalc/pull/1478), [#1479](https://github.com/ironcalc/IronCalc/pull/1479), not merged) also avoids general libraries such as Yjs. Its authors say they get slow and large at spreadsheet scale. They are building a CRDT made for spreadsheets, so this supports leaving Yjs, not server order as such.
+IronCalc's own collaboration work ([#1477](https://github.com/ironcalc/IronCalc/pull/1477), [#1478](https://github.com/ironcalc/IronCalc/pull/1478), [#1479](https://github.com/ironcalc/IronCalc/pull/1479), not merged) also avoids general libraries such as Yjs. Its authors say they get slow and large at spreadsheet scale ([#1428](https://github.com/ironcalc/IronCalc/pull/1428), the first version of that work). They are building a CRDT made for spreadsheets, so this supports leaving Yjs, not server order as such.
 
 Rejected: keeping Yjs and patching around it.
 
@@ -105,7 +105,7 @@ Rejected:
 - **A running engine for each open sheet.** Shared Frappe Cloud benches cannot host one.
 - **Calculating only on the server.** Every keystroke would wait for a round trip.
 
-We may need a dedicated bench for sheets over 500k cells.
+A short background job gives the same result as a running service.
 
 ### 7. Formulas stay as the text people type
 
@@ -166,7 +166,7 @@ We will raise the limits towards 2M cells and 100 editors when IronCalc recalcul
 Decide these before stage 2:
 
 1. **Row ids.** Today's 8 random characters can collide on a big sheet. The server must be able to tell that a new id is new.
-2. **The op format.** Every op needs a format version, the rev it was based on, the engine version, the author, the old values, the action it belongs to, and for a sort the row order.
+2. **The op format.** Every op needs a format version, the rev it was based on (two for a paste), the engine version, the author, the old values, the action it belongs to, and for a sort the row order.
 3. **The plain snapshot format,** and how it is split into chunks.
 4. **The Drive version format.** Old Yjs versions still need a reader.
 5. **Revs continue through the move,** because agents store them.
