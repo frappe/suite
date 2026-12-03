@@ -136,6 +136,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     picker: pick,
     autocomplete: ac,
     activeCell: () => S.anchor,
+    selectMaster: act.selectMaster,
     cellRect: (r, c) => cellBox(r, c, cells.getMergeInfo?.(cellId(r, c)), geo),
     formatAt: (r, c) => {
       const id = cellId(r, c)
@@ -393,7 +394,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       editor.reposition()
     },
     getPreMousedownSel: () => mouse?.preMousedownSel() ?? null,
-    moveTo: act.moveSel,
+    moveTo(r, c) {
+      const master = act.resolveMaster(r, c)
+      act.moveSel(master.r, master.c)
+    },
 
     getColWidth: (c) => vm.colWidth(c),
     setColWidth(c, w) {

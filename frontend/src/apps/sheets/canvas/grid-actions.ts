@@ -20,6 +20,7 @@ export interface GridActionsOptions {
 export interface GridActions {
   activeId(): string
   moveSel(r: number, c: number): void
+  selectMaster(): void
   extendSel(r: number, c: number): void
   setSelRange(range?: Partial<SelRange>): void
   onMove(cb: () => void): void
@@ -42,16 +43,50 @@ export function createGridActions(o: GridActionsOptions): GridActions {
   const activeId = (): string => cellId(S.anchor.r, S.anchor.c)
   const hasValue = (r: number, c: number): boolean => !!o.getValue(cellId(r, c))
 
+  function resolveMaster(r: number, c: number): Cell {
+    const mid = cells.getMasterId?.(cellId(r, c))
+    const p = mid ? parseCellId(mid) : null
+    return p ? { r: p.row, c: p.col } : { r, c }
+  }
+
+  function skipHiddenRow(r: number, d: number): number {
+    while (r >= 0 && r < vm.totalRows && geo.rh(r) === 0) r += d
+    return Math.max(0, Math.min(vm.totalRows - 1, r))
+  }
+  function skipHiddenCol(c: number, d: number): number {
+    while (c >= 0 && c < vm.totalCols && geo.cw(c) === 0) c += d
+    return Math.max(0, Math.min(vm.totalCols - 1, c))
+  }
+
+  function stepOffMerge(r: number, c: number): Cell {
+    const from = S.anchor
+    const master = resolveMaster(r, c)
+    const span = cells.getMergeInfo?.(activeId())
+    if (!span || master.r !== from.r || master.c !== from.c) return master
+    return resolveMaster(
+      r > from.r ? skipHiddenRow(from.r + span.rowSpan, 1) : r,
+      c > from.c ? skipHiddenCol(from.c + span.colSpan, 1) : c,
+    )
+  }
+
+  function moveSel(r: number, c: number): void {
+    const to = stepOffMerge(r, c)
+    S.moveTo(to.r, to.c)
+    vp.ensureVisible(S.anchor.r, S.anchor.c)
+    for (const cb of moveListeners) cb()
+    o.render()
+    host.onSelect?.(activeId())
+  }
+
   return {
     activeId,
     hasValue,
+    moveSel,
 
-    moveSel(r, c) {
-      S.moveTo(r, c)
-      vp.ensureVisible(S.anchor.r, S.anchor.c)
-      for (const cb of moveListeners) cb()
-      o.render()
-      host.onSelect?.(activeId())
+    selectMaster() {
+      const { r, c } = S.anchor
+      const master = resolveMaster(r, c)
+      if (master.r !== r || master.c !== c) moveSel(master.r, master.c)
     },
 
     extendSel(r, c) {
@@ -76,7 +111,8 @@ export function createGridActions(o: GridActionsOptions): GridActions {
     },
 
     editValue(r, c) {
-      const id = cellId(r, c)
+      const master = resolveMaster(r, c)
+      const id = cellId(master.r, master.c)
       const v = cells.getEditValue ? cells.getEditValue(id) : o.getValue(id)
       return v == null ? '' : String(v)
     },
@@ -87,20 +123,9 @@ export function createGridActions(o: GridActionsOptions): GridActions {
       return home && cur && cur !== home ? cur : null
     },
 
-    resolveMaster(r, c) {
-      const mid = cells.getMasterId?.(cellId(r, c))
-      const p = mid ? parseCellId(mid) : null
-      return p ? { r: p.row, c: p.col } : { r, c }
-    },
-
-    skipHiddenRow(r, d) {
-      while (r >= 0 && r < vm.totalRows && geo.rh(r) === 0) r += d
-      return Math.max(0, Math.min(vm.totalRows - 1, r))
-    },
-    skipHiddenCol(c, d) {
-      while (c >= 0 && c < vm.totalCols && geo.cw(c) === 0) c += d
-      return Math.max(0, Math.min(vm.totalCols - 1, c))
-    },
+    resolveMaster,
+    skipHiddenRow,
+    skipHiddenCol,
 
     jumpEdge(r, c, dr, dc) {
       const filled = new Set(o.cellIds())
