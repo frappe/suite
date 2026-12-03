@@ -468,16 +468,7 @@ class CheckpointCase(IntegrationTestCase):
     def delete_log(self, node: str):
         doc = routes.content.find(writer_content.APP, node)
         if doc:
-            for kind in (
-                "update",
-                "session",
-                "stage",
-                "checkpoint",
-                "recovery",
-                "projection",
-                "copy",
-                "zipped",
-            ):
+            for kind in tables.LOG_KINDS:
                 frappe.db.sql(f"DELETE FROM `__writer_content_{kind}` WHERE `doc_id` = %s", doc.id)
 
             frappe.db.sql("DELETE FROM `__writer_content_doc` WHERE `id` = %s", doc.id)

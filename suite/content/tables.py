@@ -20,6 +20,7 @@ KINDS = (
     "conversion",
     "zipped",
 )
+LOG_KINDS = tuple(kind for kind in KINDS if kind not in {"doc", "conversion"})
 
 
 def table(app: str, kind: str) -> str:
@@ -309,14 +310,14 @@ def ensure_conversion_table(app: str) -> None:
 
 
 def ensure_zipped_table(app: str) -> None:
-    """Create the table of each document's gzipped base."""
+    """Create the table of each document's compressed base."""
     zipped_table = table(app, "zipped")
     _create_table(
         zipped_table,
         """
             `doc_id` varchar(20) NOT NULL,
             `sha256` binary(32) NOT NULL,
-            `gz` longblob NOT NULL,
+            `deflated` longblob NOT NULL,
             `created` datetime(6) NOT NULL,
             PRIMARY KEY (`doc_id`)
         """,

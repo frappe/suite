@@ -37,10 +37,10 @@ class Snapshot:
     schema: int
     base: int
     checkpoint: bytes | None
+    checkpoint_sha: bytes | None
     rows: list[tuple[int, bytes]]
     quarantined: list[int]
     q_epoch: int
-    checkpoint_sha: bytes | None = None
 
     def payloads(self) -> list[bytes]:
         """Answer the rows' payloads in rev order."""
@@ -138,9 +138,9 @@ class Base:
 
     rev: int
     checkpoint: bytes | None
+    sha: bytes | None
     chain: bytes
     is_intact: bool
-    sha: bytes | None = None
 
 
 def pick_base(app: str, doc_id: str, doc: frappe._dict, body: bytes, integrated: bool) -> Base:
@@ -164,9 +164,9 @@ def pick_base(app: str, doc_id: str, doc: frappe._dict, body: bytes, integrated:
         through, compressed_state, stored_chain, stored_sha = fallback_rows[0]
         state = gzip.decompress(bytes(compressed_state))
         if hashlib.sha256(state).digest() == bytes(stored_sha):
-            return Base(int(through), state, bytes(stored_chain), True, bytes(stored_sha))
+            return Base(int(through), state, bytes(stored_sha), bytes(stored_chain), True)
 
-    return Base(rev, checkpoint, chain, is_intact, sha)
+    return Base(rev, checkpoint, sha, chain, is_intact)
 
 
 def newest_fallback(app: str, doc_id: str, rev: int) -> Sequence:
@@ -289,10 +289,10 @@ def read_once(app: str, doc_id: str, integrated: bool, own_snapshot: bool) -> Sn
         schema=steps[-1][1],
         base=base.rev,
         checkpoint=base.checkpoint,
+        checkpoint_sha=base.sha,
         rows=walk.rows,
         quarantined=walk.quarantined,
         q_epoch=int(doc.q_epoch),
-        checkpoint_sha=base.sha,
     )
 
 

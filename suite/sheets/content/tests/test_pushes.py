@@ -90,7 +90,7 @@ class TestPushes(IntegrationTestCase):
         frappe.set_user("Administrator")
         doc = log.find(sheets_content.APP, node)
         if doc:
-            for kind in ("update", "session", "stage", "checkpoint", "copy", "recovery", "projection"):
+            for kind in tables.LOG_KINDS:
                 frappe.db.sql(f"DELETE FROM `{tables.table('sheets', kind)}` WHERE `doc_id` = %s", doc.id)
 
             frappe.db.sql(f"DELETE FROM `{tables.table('sheets', 'doc')}` WHERE `id` = %s", doc.id)

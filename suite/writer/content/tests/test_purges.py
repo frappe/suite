@@ -7,7 +7,7 @@ import pycrdt
 from frappe.utils.logging import connection_for
 
 from suite import content
-from suite.content import copies, jobs, log, logged, scheduling
+from suite.content import copies, jobs, log, logged, scheduling, tables
 from suite.content.http import routes
 from suite.drive._core.nodes import _trash, purge
 from suite.drive._core.principals import Principals
@@ -31,7 +31,7 @@ class TestWriterPurges(DriveCallbackCase):
 
     def row_counts(self, doc_id: str) -> dict:
         counts: dict[str, int] = {}
-        for kind in ("doc", "update", "checkpoint", "session", "stage", "projection", "copy", "zipped"):
+        for kind in ("doc", *tables.LOG_KINDS):
             doc_column = "id" if kind == "doc" else "doc_id"
             [[count]] = frappe.db.sql(
                 f"SELECT COUNT(*) FROM `__writer_content_{kind}` WHERE `{doc_column}` = %s",

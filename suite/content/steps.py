@@ -90,11 +90,8 @@ def gzipped_frame(
         jobs.request_zipped_base(app, doc_id)
         return None
 
-    body = zipped.joined(frame_head(header, len(snapshot.checkpoint)), stored, frame_tail(rows))
-    if body is None:
-        return None
-
-    return Gzipped(body)
+    head = frame_head(header, len(snapshot.checkpoint))
+    return Gzipped(zipped.joined(head, snapshot.checkpoint, stored, frame_tail(rows)))
 
 
 def parsed_cursor(since_rev: str | None, q_epoch: str | None) -> tuple[int, int | None]:
