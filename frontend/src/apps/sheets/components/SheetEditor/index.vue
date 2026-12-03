@@ -219,7 +219,7 @@
             @mousemove="remoteCursorNames.trackPointer"
             @mouseleave="remoteCursorNames.clearPointer"
           >
-            <canvas ref="canvasRef" />
+            <canvas ref="canvasRef" @mousedown="_startPainting" />
 
             <div v-if="isInitialLoad" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
@@ -749,6 +749,7 @@ import { createClipboard } from '../../engine/clipboard.js'
 import { createCommentsEngine } from '../../engine/comments.js'
 import { createCondFormatEngine } from '../../engine/cond-format.js'
 import { fontSizeOps } from '../../engine/font-size.js'
+import { formatPainterOps } from '../../engine/format-painter.js'
 import { formatScope } from '../../engine/format-scope.js'
 import { createFormatsEngine } from '../../engine/formats.js'
 import { detectHyperlink, isAutoLinkText } from '../../engine/links.js'
@@ -2267,7 +2268,7 @@ function _setupGridInstance() {
         refreshActiveFormat()
         _syncNumberFormat(id)
         computeSelectionStats()
-        if (isPaintingFormat.value) _applyPaintedFormat()
+        _paintTargetPicked = true
         const p = parseCellId(id)
         if (p) {
           const sel = grid?.getSelection?.()
@@ -3070,26 +3071,36 @@ function toggleNumberFmt(type) {
 }
 
 let _copiedFormat = null
+let _paintTargetPicked = false
 function toggleFormatPainter() {
   if (isPaintingFormat.value) {
     isPaintingFormat.value = false
     _copiedFormat = null
     return
   }
-  const srcId = activeCell.value
-  _copiedFormat = {
-    ...formats.get(srcId, currentSheet.value),
-  }
+  _copiedFormat = { ...formats.get(grid?.getActiveCell() ?? 'A1', currentSheet.value) }
+  if (activeNumberFormat.value) _copiedFormat.numberFormat = activeNumberFormat.value
   isPaintingFormat.value = true
+}
+function _startPainting(e) {
+  if (!isPaintingFormat.value || e.button !== 0) return
+  _paintTargetPicked = false
+  window.addEventListener('mouseup', () => _paintTargetPicked && _applyPaintedFormat(), {
+    once: true,
+  })
 }
 function _applyPaintedFormat() {
   if (!isPaintingFormat.value || !_copiedFormat) return
-  _recordScopedFormatOp(_patchFmtOps(_copiedFormat))
+  _recordScopedFormatOp(formatPainterOps(formats, _copiedFormat))
+  const { r0, r1 } = grid.getSelection()
+  if (_copiedFormat.textWrap) grid.refitRows(r0, r1)
+  grid.render()
   syncFlags()
   isDirty.value = true
   isPaintingFormat.value = false
   _copiedFormat = null
   refreshActiveFormat()
+  _syncNumberFormat(grid.getActiveCell())
 }
 async function onNumberFormatChange(value) {
   const sn = currentSheet.value

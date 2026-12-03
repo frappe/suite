@@ -304,7 +304,7 @@
 }
 
 .sn-painting-format canvas {
-  cursor: crosshair;
+  cursor: crosshair !important;
 }
 
 .sn-filter-overlay {

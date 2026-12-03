@@ -127,25 +127,39 @@ export function createFormatsEngine() {
     for (const r of rows) setRow(r, format, sheet)
   }
 
-  function overridesInCols(cols: readonly number[], key: string, sheet = 'Sheet1'): string[] {
+  const _has = (fmt: Format, key: string | null) => (key === null ? !_empty(fmt) : fmt[key] != null)
+
+  function overridesInCols(
+    cols: readonly number[],
+    key: string | null,
+    sheet = 'Sheet1',
+  ): string[] {
     const s = store[sheet]
     if (!s) return []
     const inCols = new Set(cols)
     const ids = new Set(
       _entries(s.cells, (p) => inCols.has(p.col))
-        .filter((e) => e.fmt[key] != null)
+        .filter((e) => _has(e.fmt, key))
         .map((e) => e.id),
     )
     for (const [r, fmt] of Object.entries(s.rows))
-      if (fmt[key] != null) for (const c of cols) ids.add(cellId(Number(r), c))
+      if (_has(fmt, key)) for (const c of cols) ids.add(cellId(Number(r), c))
     return [...ids]
   }
-  function overridesInRows(rows: readonly number[], key: string, sheet = 'Sheet1'): string[] {
+  function colKeys(sheet = 'Sheet1'): string[] {
+    return Object.values(store[sheet]?.cols ?? {}).flatMap(Object.keys)
+  }
+
+  function overridesInRows(
+    rows: readonly number[],
+    key: string | null,
+    sheet = 'Sheet1',
+  ): string[] {
     const s = store[sheet]
     if (!s) return []
     const inRows = new Set(rows)
     return _entries(s.cells, (p) => inRows.has(p.row))
-      .filter((e) => e.fmt[key] != null)
+      .filter((e) => _has(e.fmt, key))
       .map((e) => e.id)
   }
 
@@ -330,6 +344,7 @@ export function createFormatsEngine() {
     applyToColumns,
     applyToRows,
     overridesInCols,
+    colKeys,
     overridesInRows,
     toggleColumns,
     toggleRows,
