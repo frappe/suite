@@ -64,7 +64,7 @@ export interface MouseOptions {
   setColWidths(cols: readonly number[], w: number): void
   setRowHeights(rows: readonly number[], h: number): void
   onResizeEnd?(): void
-  autoFitCol(c: number): void
+  autoFitCol(c: number): Promise<void>
   autoFitRow(r: number): void
   scrollBy(dx: number, dy: number): void
   render(): void
@@ -198,6 +198,10 @@ export function createMouse(o: MouseOptions): Mouse {
         selectWhole('all', { r: 0, c: 0 }, { r: o.totalRows() - 1, c: o.totalCols() - 1 }, 'A1')
         return
       case 'colHeader': {
+        if (e.button === 2 && S.mode === 'all') {
+          canvas.focus()
+          return
+        }
         editor.commit()
         const col = hit.col
         if (e.shiftKey) {
@@ -320,7 +324,7 @@ export function createMouse(o: MouseOptions): Mouse {
         return
       case 'colResize':
       case 'colHeader':
-        o.autoFitCol(hit.col)
+        void o.autoFitCol(hit.col).then(() => host.onResizeEnd?.())
         return
       case 'rowResize':
       case 'rowHeader':

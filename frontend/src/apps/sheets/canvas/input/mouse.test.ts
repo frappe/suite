@@ -65,7 +65,7 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
       for (const c of cols) widths[c] = w
     }),
     setRowHeights: vi.fn(),
-    autoFitCol: vi.fn(),
+    autoFitCol: vi.fn(async () => {}),
     autoFitRow: vi.fn(),
     scrollBy: vi.fn(),
     render: vi.fn(),
@@ -247,10 +247,13 @@ describe('press', () => {
     })
   })
 
-  it('a right-click on a row number keeps the whole sheet selected', () => {
+  it.each<Hit>([
+    { kind: 'rowHeader', row: 10 },
+    { kind: 'colHeader', col: 3 },
+  ])('a right-click on a $kind keeps the whole sheet selected', (hit) => {
     const h = setup()
     h.sel.set({ r0: 0, c0: 0, r1: 99, c1: 25, mode: 'all' })
-    h.hit({ kind: 'rowHeader', row: 10 })
+    h.hit(hit)
     h.down({ button: 2 })
     expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 99, c1: 25, mode: 'all' })
   })
@@ -338,18 +341,25 @@ describe('double-click', () => {
     expect(h.opts.autoFitRow).toHaveBeenCalledWith(5)
   })
 
-  it('records a row fit from a double-click as one undo step, after the fit', () => {
-    const onResizeEnd = vi.fn()
-    const h = setup({}, { onResizeEnd })
-    h.hit({ kind: 'rowResize', row: 5 })
-    h.dbl()
-    const fitted = vi.mocked(h.opts.autoFitRow)
-    expect(fitted).toHaveBeenCalledTimes(1)
-    expect(onResizeEnd).toHaveBeenCalledTimes(1)
-    expect(onResizeEnd.mock.invocationCallOrder[0]).toBeGreaterThan(
-      fitted.mock.invocationCallOrder[0] ?? Infinity,
-    )
-  })
+  it.each([
+    { hit: { kind: 'rowResize', row: 5 }, fit: 'autoFitRow' },
+    { hit: { kind: 'colResize', col: 5 }, fit: 'autoFitCol' },
+  ] as const)(
+    'records $fit from a double-click as one undo step, after the fit',
+    async ({ hit, fit }) => {
+      const onResizeEnd = vi.fn()
+      const h = setup({}, { onResizeEnd })
+      h.hit(hit)
+      h.dbl()
+      await Promise.resolve()
+      const fitted = vi.mocked(h.opts[fit])
+      expect(fitted).toHaveBeenCalledTimes(1)
+      expect(onResizeEnd).toHaveBeenCalledTimes(1)
+      expect(onResizeEnd.mock.invocationCallOrder[0]).toBeGreaterThan(
+        fitted.mock.invocationCallOrder[0] ?? Infinity,
+      )
+    },
+  )
 
   it('lets the host drill into a pivot instead of editing', () => {
     const h = setup({}, { onPivotDrill: () => true })

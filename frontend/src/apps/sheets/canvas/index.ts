@@ -12,6 +12,7 @@ import { createKeyboard, type Keyboard } from './input/keyboard.js'
 import { createMouse, type Mouse } from './input/mouse.js'
 import { createRangePicker } from './input/range-picker.js'
 import { createTextSink } from './input/text-sink.js'
+import { createTouchScroll } from './input/touch-scroll.js'
 import { createMarchingAnts } from './marching-ants.js'
 import { createOverlay } from './overlay.js'
 import { cellBox, cellText } from './painters/cell-text-box.js'
@@ -233,6 +234,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     render()
   }
 
+  function scrollBy(dx: number, dy: number): void {
+    scrollTo(vm.scroll.x + dx, vm.scroll.y + dy)
+  }
+
   function applyCanvasSize(): void {
     const size = vp.layout()
     canvas.width = size.backingW
@@ -291,9 +296,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     autoFitCol,
     autoFitRow,
-    scrollBy: (dx, dy) => scrollTo(vm.scroll.x + dx, vm.scroll.y + dy),
+    scrollBy,
     render: () => render(),
   })
+  const touch = createTouchScroll({ canvas, getZoom: () => vm.zoom, scrollBy })
 
   keys = createKeyboard({
     canvas,
@@ -327,9 +333,17 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     render: () => render(),
   })
 
-  function autoFitCol(c: number): void {
-    vm.setColWidth(c, fit.fitColWidth(c))
-    refitForCols(new Set([c]))
+  async function autoFitCol(c: number): Promise<void> {
+    const range = S.range()
+    const inBlock = S.mode === 'col' && c >= range.c0 && c <= range.c1
+    const [lo, hi] = resizeSpan(c, inBlock, S.mode === 'all', range.c0, range.c1, vm.totalCols)
+    const fits = (col: number) => col >= lo && col <= hi
+    const ids = cellIds().filter((id) => fits(parseCellId(id)?.col ?? -1))
+    const shown = cells.readDisplays ? await cells.readDisplays(ids) : new Map<string, CellValue>()
+    if (!shown) return
+    const widths = fit.fitColWidths(fits, (id) => shown.get(id) ?? getValue(id))
+    for (const [col, w] of widths) vm.setColWidth(col, w)
+    refitForCols(new Set(widths.keys()))
     relayout()
   }
   function autoFitRow(r: number): void {
@@ -549,6 +563,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       stopWatchingTheme()
       ants.cancel()
       mouse?.destroy()
+      touch.destroy()
       keys?.destroy()
     },
   }

@@ -77,6 +77,7 @@ export interface CellProvider {
   getDisplay?(id: string): CellValue
   getEditValue?(id: string): CellValue
   getCellIds?(): string[]
+  readDisplays?(ids: readonly string[]): Promise<ReadonlyMap<string, CellValue> | null>
   getStyle?(id: string): CellFormat | null | undefined
   isNumber?(id: string): boolean | undefined
   getMergeInfo?(id: string): MergeInfo | null | undefined
@@ -177,7 +178,7 @@ export interface Grid {
   setDiffOverlay(diffBySheet: { [sheet: string]: { [id: string]: boolean } } | null): void
   setActiveDiffSheet(sheet: string | null): void
 
-  autoFitCol(c: number): void
+  autoFitCol(c: number): Promise<void>
   autoFitRow(r: number): void
   refitRows(r0: number, r1: number): void
   refitRowsFor(writes: { [id: string]: CellValue }): RowHeightChange | null
