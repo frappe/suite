@@ -343,6 +343,7 @@ export function useExportImport({
     const { shown, numbers } = isPrintable(rows, cols)
       ? await _readPrinted(name, rows, cols)
       : { shown: new Map(), numbers: new Set() }
+    await condFormat?.loadStats(name)
     const valueOf = (id) => shown.get(id) ?? ''
     return {
       name,

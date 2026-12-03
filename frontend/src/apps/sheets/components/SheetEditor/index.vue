@@ -906,7 +906,11 @@ const slicers = createSlicerEngine()
 const comments = createCommentsEngine()
 const validation = createValidationEngine()
 const protection = createProtectionEngine()
-const condFormat = createCondFormatEngine()
+const condFormat = createCondFormatEngine({
+  readStats: (sn, { r0, c0, r1, c1 }) =>
+    _client()?.numberSpan({ sheet: sn, r1: r0 + 1, c1: c0 + 1, r2: r1 + 1, c2: c1 + 1 }) ?? null,
+  onStats: () => grid?.render(),
+})
 const clipboard = createClipboard({
   cells: {
     read: (sn, rect, opts) => _readRect(sn, rect, opts),

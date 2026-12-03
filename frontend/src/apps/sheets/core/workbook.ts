@@ -1,5 +1,6 @@
 import { Model, type ExtendedCellStyle } from '@ironcalc/wasm'
 
+import { displayNumber } from '../utils/format-number.js'
 import { CommandTypes, validateCommand, type Command, type CommandType } from './commands.js'
 import { isDateDifference, isDateFormat } from './date-diff.js'
 import { shrinkRangesForDelete, type DeleteSpan } from './delete-ranges.js'
@@ -71,6 +72,12 @@ export interface RangeStats {
   sum: number
 }
 
+export interface NumberSpan {
+  min: number
+  max: number
+  count: number
+}
+
 const NUMBER_CELL = 1
 
 const PLAIN_NUMBER = /^-?(\d+\.?\d*|\.\d+)$/
@@ -98,6 +105,7 @@ export interface Workbook {
   formulaCells(sheet: string): FoundCell[]
   usedCells(sheet: string): number[]
   rangeStats(sheet: string, r1: number, c1: number, r2: number, c2: number): RangeStats
+  numberSpan(sheet: string, r1: number, c1: number, r2: number, c2: number): NumberSpan
   toBytes(): Uint8Array
   getVersion(): number
 }
@@ -170,6 +178,25 @@ export function createWorkbook({
           ? shape.DynamicAnchor
           : null)
     return size ? Math.min(MAX_ROWS, row + size[1] - 1) : 0
+  }
+
+  function eachFilledCell(
+    idx: number,
+    r1: number,
+    c1: number,
+    r2: number,
+    c2: number,
+    visit: (row: number, col: number) => void,
+  ): void {
+    const top = Math.max(1, r1)
+    let bottom = Math.min(r2, MAX_ROWS)
+    if (bottom - top + 1 > inputRows()) bottom = Math.min(bottom, lastCellRow(idx))
+    for (let row = top; row <= bottom; row++) {
+      for (const col of model.getColumnsWithData(idx, row)) {
+        if (col < c1 || col > c2 || model.getCellContent(idx, row, col) === '') continue
+        visit(row, col)
+      }
+    }
   }
 
   function lastCellRow(idx: number): number {
@@ -568,25 +595,32 @@ export function createWorkbook({
       read(() => {
         const idx = sheetIndex(sheet)
         const stats: RangeStats = { count: 0, numCount: 0, sum: 0 }
-        const top = Math.max(1, r1)
-        let bottom = Math.min(r2, MAX_ROWS)
-        if (bottom - top + 1 > inputRows()) bottom = Math.min(bottom, lastCellRow(idx))
-        for (let row = top; row <= bottom; row++) {
-          for (const col of model.getColumnsWithData(idx, row)) {
-            if (col < c1 || col > c2 || model.getCellContent(idx, row, col) === '') continue
-            stats.count++
-            if (model.getCellType(idx, row, col) !== NUMBER_CELL) continue
-            const shown = model.getFormattedCellValue(idx, row, col)
-            const dateLike = /\d[-/]\d|[A-Za-z]{3}/.test(shown)
-            if (dateLike && isDateFormat(model.getCellStyle(idx, row, col).style.num_fmt)) continue
-            const n = numberFromShown(shown)
-            if (Number.isFinite(n)) {
-              stats.numCount++
-              stats.sum += n
-            }
+        eachFilledCell(idx, r1, c1, r2, c2, (row, col) => {
+          stats.count++
+          if (model.getCellType(idx, row, col) !== NUMBER_CELL) return
+          const shown = model.getFormattedCellValue(idx, row, col)
+          const dateLike = /\d[-/]\d|[A-Za-z]{3}/.test(shown)
+          if (dateLike && isDateFormat(model.getCellStyle(idx, row, col).style.num_fmt)) return
+          const n = numberFromShown(shown)
+          if (Number.isFinite(n)) {
+            stats.numCount++
+            stats.sum += n
           }
-        }
+        })
         return stats
+      }),
+    numberSpan: (sheet, r1, c1, r2, c2) =>
+      read(() => {
+        const idx = sheetIndex(sheet)
+        const span: NumberSpan = { min: 0, max: 0, count: 0 }
+        eachFilledCell(idx, r1, c1, r2, c2, (row, col) => {
+          const n = displayNumber(model.getFormattedCellValue(idx, row, col))
+          if (isNaN(n)) return
+          if (span.count === 0 || n < span.min) span.min = n
+          if (span.count === 0 || n > span.max) span.max = n
+          span.count++
+        })
+        return span
       }),
     toBytes: () => read(() => model.toBytes()),
     getVersion: () => version,
