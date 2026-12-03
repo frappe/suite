@@ -183,7 +183,7 @@ const submit = async () => {
         <div
           :id="statusId"
           role="status"
-          class="mt-1.5 flex items-center gap-1 px-0.5 text-sm"
+          class="mt-1.5 flex min-h-9 items-start gap-1 px-0.5 text-sm sm:min-h-0"
           :class="{
             'text-ink-green-6': status === 'available',
             'text-ink-red-4': status && status !== 'available',
