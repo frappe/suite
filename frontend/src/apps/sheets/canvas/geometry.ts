@@ -26,6 +26,33 @@ export interface Geometry {
   colInsertIndex(ex: number, rect: CanvasRect): number
 }
 
+function runningTotal(size: (i: number) => number, revision: () => number) {
+  let starts = [0]
+  let builtFor = revision()
+  return (i: number): number => {
+    if (builtFor !== revision()) {
+      starts = [0]
+      builtFor = revision()
+    }
+    for (let n = starts.length; n <= i; n++) starts.push(starts[n - 1]! + size(n - 1))
+    return starts[i] ?? 0
+  }
+}
+
+function firstEndingAfter(
+  offset: number,
+  start: (i: number) => number,
+  first: number,
+  last: number,
+): number {
+  while (first < last) {
+    const mid = (first + last) >> 1
+    if (start(mid + 1) > offset) last = mid
+    else first = mid + 1
+  }
+  return first
+}
+
 export function createGeometry(vm: ViewModel): Geometry {
   const { scroll, freeze } = vm
   const cw = (c: number): number => (vm.hiddenCols.has(c) ? 0 : vm.colWidth(c))
@@ -38,63 +65,26 @@ export function createGeometry(vm: ViewModel): Geometry {
   const totalRows = (): number => vm.totalRows
   const totalCols = (): number => vm.totalCols
 
-  function frozenW(): number {
-    let w = 0
-    for (let i = 0; i < (freeze.cols || 0); i++) w += cw(i)
-    return w
-  }
-
-  function frozenH(): number {
-    let h = 0
-    for (let i = 0; i < (freeze.rows || 0); i++) h += rh(i)
-    return h
-  }
+  const colStart = runningTotal(cw, () => vm.sizesRevision)
+  const rowStart = runningTotal(rh, () => vm.sizesRevision)
+  const frozenW = (): number => colStart(freeze.cols || 0)
+  const frozenH = (): number => rowStart(freeze.rows || 0)
 
   function colX(c: number): number {
-    const fc = freeze.cols || 0
-    if (c < fc) {
-      let x = ROW_HEADER_W
-      for (let i = 0; i < c; i++) x += cw(i)
-      return x
-    }
-    let x = ROW_HEADER_W + frozenW()
-    for (let i = fc; i < c; i++) x += cw(i)
-    return x - scroll.x
+    const x = ROW_HEADER_W + colStart(c)
+    return c < (freeze.cols || 0) ? x : x - scroll.x
   }
 
   function rowY(r: number): number {
-    const fr = freeze.rows || 0
-    if (r < fr) {
-      let y = COL_HEADER_H
-      for (let i = 0; i < r; i++) y += rh(i)
-      return y
-    }
-    let y = COL_HEADER_H + frozenH()
-    for (let i = fr; i < r; i++) y += rh(i)
-    return y - scroll.y
+    const y = COL_HEADER_H + rowStart(r)
+    return r < (freeze.rows || 0) ? y : y - scroll.y
   }
 
-  function firstVisCol(): number {
-    const fc = freeze.cols || 0
-    let c = fc,
-      x = 0
-    while (c < totalCols() - 1 && x + cw(c) <= scroll.x) {
-      x += cw(c)
-      c++
-    }
-    return c
-  }
+  const firstVisCol = (): number =>
+    firstEndingAfter(frozenW() + scroll.x, colStart, freeze.cols || 0, totalCols() - 1)
 
-  function firstVisRow(): number {
-    const fr = freeze.rows || 0
-    let r = fr,
-      y = 0
-    while (r < totalRows() - 1 && y + rh(r) <= scroll.y) {
-      y += rh(r)
-      r++
-    }
-    return r
-  }
+  const firstVisRow = (): number =>
+    firstEndingAfter(frozenH() + scroll.y, rowStart, freeze.rows || 0, totalRows() - 1)
 
   function lastVisCol(c0: number, cssW: number): number {
     let c = c0

@@ -1,0 +1,110 @@
+import { fromPartial } from '@total-typescript/shoehorn'
+import { describe, expect, it } from 'vitest'
+
+import { createViewModel, type ViewModel } from '../core/view-model.js'
+import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
+import { createGeometry } from './geometry.js'
+import { createMockCtx } from './painters/test-utils.js'
+import { createRenderer } from './renderer.js'
+
+const CSS_W = 1000
+const CSS_H = 600
+
+function longSheet(customise: (vm: ViewModel) => void) {
+  const vm = createViewModel()
+  vm.setTotalRows(10_000)
+  vm.setTotalCols(2_000)
+  customise(vm)
+  const geo = createGeometry(vm)
+  const renderer = createRenderer(fromPartial(createMockCtx()), geo)
+  const { rowHeight, colWidth } = vm
+  let reads = 0
+  vm.rowHeight = (r) => (reads++, rowHeight(r))
+  vm.colWidth = (c) => (reads++, colWidth(c))
+  const draw = () =>
+    renderer.render(
+      fromPartial({
+        cssW: CSS_W,
+        cssH: CSS_H,
+        getValue: () => '',
+        cells: {},
+        sel: vm.sel.anchor,
+        selEnd: vm.sel.head,
+        selMode: 'cell',
+        freeze: vm.freeze,
+        zoom: 1,
+      }),
+    )
+  return {
+    sizeReadsAt(x: number, y: number) {
+      Object.assign(vm.scroll, { x, y })
+      draw()
+      reads = 0
+      draw()
+      return reads
+    },
+  }
+}
+
+describe('drawing far from the start of a sheet', () => {
+  it.each<[string, (vm: ViewModel) => void]>([
+    ['plain', () => {}],
+    [
+      'resized, hidden and frozen',
+      (vm) => {
+        vm.setRowHeight(5_000, 60)
+        vm.setColWidth(1_000, 200)
+        vm.setHiddenRows([10, 7_000])
+        vm.setHiddenCols([5, 1_100])
+        vm.setFreeze(2, 1)
+      },
+    ],
+  ])('costs at most twice a frame at the start: %s', (_, customise) => {
+    const { sizeReadsAt } = longSheet(customise)
+    const start = sizeReadsAt(0, 0)
+    expect(sizeReadsAt(0, 9_900 * 28)).toBeLessThanOrEqual(2 * start)
+    expect(sizeReadsAt(1_900 * 120, 0)).toBeLessThanOrEqual(2 * start)
+  })
+})
+
+describe('positions follow every size change', () => {
+  it.each<[string, (vm: ViewModel) => void, number, number]>([
+    ['a row resize', (vm) => vm.setRowHeight(2, 40), 364, 1280],
+    ['a column resize', (vm) => vm.setColWidth(2, 150), 352, 1310],
+    ['hidden rows', (vm) => vm.setHiddenRows([2, 3]), 296, 1280],
+    ['hidden columns', (vm) => vm.setHiddenCols([4]), 352, 1160],
+    ['inserted rows', (vm) => vm.shiftRows(8, 2), 280, 1280],
+    ['inserted columns', (vm) => vm.shiftCols(8, 2), 352, 1200],
+    ['moved rows', (vm) => vm.remapRows((r) => (r === 8 ? 20 : r)), 280, 1280],
+    ['moved columns', (vm) => vm.remapCols((c) => (c === 8 ? 20 : c)), 352, 1200],
+    ['a loaded view', (vm) => vm.restore({ defaultRowH: 20, defaultColW: 80 }), 200, 800],
+  ])('%s', (_, change, rowsAbove, colsBefore) => {
+    const vm = createViewModel()
+    vm.setRowHeight(8, 100)
+    vm.setColWidth(8, 200)
+    const geo = createGeometry(vm)
+    expect([geo.rowY(10), geo.colX(10)]).toEqual([COL_HEADER_H + 352, ROW_HEADER_W + 1280])
+    change(vm)
+    expect([geo.rowY(10), geo.colX(10)]).toEqual([
+      COL_HEADER_H + rowsAbove,
+      ROW_HEADER_W + colsBefore,
+    ])
+  })
+})
+
+describe('the first visible row and column', () => {
+  it('skips hidden ones and starts after the frozen ones', () => {
+    const vm = createViewModel()
+    vm.setFreeze(2, 1)
+    vm.setHiddenRows([4, 5])
+    vm.setHiddenCols([2])
+    const geo = createGeometry(vm)
+    expect([geo.firstVisRow(), geo.firstVisCol()]).toEqual([2, 1])
+    Object.assign(vm.scroll, { x: 120, y: 55 })
+    expect([geo.firstVisRow(), geo.firstVisCol()]).toEqual([3, 3])
+    vm.scroll.y = 56
+    expect(geo.firstVisRow()).toBe(6)
+    Object.assign(vm.scroll, { x: 1e9, y: 1e9 })
+    expect([geo.firstVisRow(), geo.firstVisCol()]).toEqual([999, 25])
+  })
+})
