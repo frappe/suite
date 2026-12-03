@@ -153,7 +153,8 @@ def create_account(
     ``disable_receiving`` makes it send-only: mail addressed to it bounces back to the sender.
     """
 
-    return get_client().call(
+    client = get_client()
+    account = client.call(
         "mail.accounts.create_account",
         email=email,
         password=password,
@@ -167,6 +168,8 @@ def create_account(
         disable_receiving=disable_receiving or None,
         description=f"Suite setup {operation}" if operation else None,
     )
+    # Mailroom makes the app password only on request.
+    return {**account, **client.call("mail.accounts.rotate_app_password", email=email)}
 
 
 def provision_account(email: str, password: str, *, operation: str, **options) -> dict:
