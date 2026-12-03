@@ -24,6 +24,30 @@ describe('formats.remapCols', () => {
   })
 })
 
+describe('formats on inserted rows and columns', () => {
+  it('copies the look of the row beside them, but no links', () => {
+    const f = createFormatsEngine()
+    f.setRow(1, { italic: true })
+    f.set('A2', { bold: true, hyperlink: 'https://a.example' })
+    f.set('A3', { color: 'red' })
+    f.remapRows(insertMap(2, 2))
+    f.copyRow(1, 2, 2)
+    for (const id of ['A3', 'A4']) expect(f.get(id)).toEqual({ italic: true, bold: true })
+    expect(f.get('B4')).toEqual({ italic: true })
+    expect(f.get('A5')).toEqual({ color: 'red' })
+  })
+
+  it('copies the look of the column beside them', () => {
+    const f = createFormatsEngine()
+    f.setCol(1, { italic: true })
+    f.set('B1', { bold: true })
+    f.remapCols(insertMap(1, 2))
+    f.copyCol(3, 1, 2)
+    for (const id of ['B1', 'C1', 'D1']) expect(f.get(id)).toEqual({ italic: true, bold: true })
+    expect(f.get('C9')).toEqual({ italic: true })
+  })
+})
+
 describe('validation.remapCols', () => {
   it('relocates a rule to the moved column and drops deleted ones', () => {
     const v = createValidationEngine()

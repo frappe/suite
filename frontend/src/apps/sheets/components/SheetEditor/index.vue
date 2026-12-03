@@ -219,7 +219,7 @@
             @mousemove="remoteCursorNames.trackPointer"
             @mouseleave="remoteCursorNames.clearPointer"
           >
-            <canvas ref="canvasRef" />
+            <canvas ref="canvasRef" @mousedown="_startPainting" />
 
             <div v-if="isInitialLoad" class="sn-canvas-loading" aria-busy="true">
               <Spinner class="sn-canvas-loading-spinner" />
@@ -408,6 +408,8 @@
         :has-hidden-cols="manualHiddenCols.size > 0"
         :can-paste="clipboardHas"
         :range-protected="selectionHasProtectedRange()"
+        :row-count="_targetRows().count"
+        :col-count="_targetCols().count"
         @insert-row="doInsertRow"
         @insert-col="doInsertCol"
         @insert-many="(kind) => openInsertMany(kind, false)"
@@ -749,6 +751,7 @@ import { createClipboard } from '../../engine/clipboard.js'
 import { createCommentsEngine } from '../../engine/comments.js'
 import { createCondFormatEngine } from '../../engine/cond-format.js'
 import { fontSizeOps } from '../../engine/font-size.js'
+import { formatPainterOps } from '../../engine/format-painter.js'
 import { formatScope } from '../../engine/format-scope.js'
 import { createFormatsEngine } from '../../engine/formats.js'
 import { detectHyperlink, isAutoLinkText } from '../../engine/links.js'
@@ -757,6 +760,7 @@ import { createNamedRanges } from '../../engine/named-ranges.js'
 import { createPivotEngine } from '../../engine/pivot.js'
 import { createProtectionEngine } from '../../engine/protection.js'
 import { deleteMap, insertMap, moveMap } from '../../engine/ref-remap.js'
+import { selectedLines } from '../../engine/selected-lines.js'
 import { createSlicerEngine } from '../../engine/slicers.js'
 import { createSortFilter } from '../../engine/sortFilter.js'
 import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
@@ -1724,9 +1728,10 @@ const textWrapDropdownOptions = computed(() => [
 
 const [DefineTopbarMenus, ReuseTopbarMenus] = createReusableTemplate()
 
-function _atActiveCell(action) {
+function _atActiveCell(action, skipMode = null) {
   return () => {
-    const p = parseCellId(activeCell.value)
+    if (skipMode && grid?.getSelection()?.mode === skipMode) return
+    const p = parseCellId(grid?.getActiveCell() ?? '')
     if (!p) return
     contextMenu.targetRow = p.row
     contextMenu.targetCol = p.col
@@ -1762,10 +1767,10 @@ const menuBar = computed(() =>
     pasteSpecial: doPasteSpecial,
     canPaste: clipboardHas.value,
     clearContents: _clearContents,
-    deleteRows: _atActiveCell(doDeleteRow),
-    deleteCols: _atActiveCell(doDeleteCol),
-    moveColLeft: _atActiveCell(doMoveColLeft),
-    moveColRight: _atActiveCell(doMoveColRight),
+    deleteRows: _atActiveCell(doDeleteRow, 'col'),
+    deleteCols: _atActiveCell(doDeleteCol, 'row'),
+    moveColLeft: _atActiveCell(doMoveColLeft, 'row'),
+    moveColRight: _atActiveCell(doMoveColRight, 'row'),
     zoomIn: () => zoomBy(+0.1),
     zoomOut: () => zoomBy(-0.1),
     resetZoom,
@@ -2266,7 +2271,7 @@ function _setupGridInstance() {
         refreshActiveFormat()
         _syncNumberFormat(id)
         computeSelectionStats()
-        if (isPaintingFormat.value) _applyPaintedFormat()
+        _paintTargetPicked = true
         const p = parseCellId(id)
         if (p) {
           const sel = grid?.getSelection?.()
@@ -3069,26 +3074,36 @@ function toggleNumberFmt(type) {
 }
 
 let _copiedFormat = null
+let _paintTargetPicked = false
 function toggleFormatPainter() {
   if (isPaintingFormat.value) {
     isPaintingFormat.value = false
     _copiedFormat = null
     return
   }
-  const srcId = activeCell.value
-  _copiedFormat = {
-    ...formats.get(srcId, currentSheet.value),
-  }
+  _copiedFormat = { ...formats.get(grid?.getActiveCell() ?? 'A1', currentSheet.value) }
+  if (activeNumberFormat.value) _copiedFormat.numberFormat = activeNumberFormat.value
   isPaintingFormat.value = true
+}
+function _startPainting(e) {
+  if (!isPaintingFormat.value || e.button !== 0) return
+  _paintTargetPicked = false
+  window.addEventListener('mouseup', () => _paintTargetPicked && _applyPaintedFormat(), {
+    once: true,
+  })
 }
 function _applyPaintedFormat() {
   if (!isPaintingFormat.value || !_copiedFormat) return
-  _recordScopedFormatOp(_patchFmtOps(_copiedFormat))
+  _recordScopedFormatOp(formatPainterOps(formats, _copiedFormat))
+  const { r0, r1 } = grid.getSelection()
+  if (_copiedFormat.textWrap) grid.refitRows(r0, r1)
+  grid.render()
   syncFlags()
   isDirty.value = true
   isPaintingFormat.value = false
   _copiedFormat = null
   refreshActiveFormat()
+  _syncNumberFormat(grid.getActiveCell())
 }
 async function onNumberFormatChange(value) {
   const sn = currentSheet.value
@@ -3503,7 +3518,7 @@ function _onDocMouseDown(e) {
   }
 }
 
-function _structural(axis, map, forward) {
+function _structural(axis, map, forward, copyFormats) {
   const sn = currentSheet.value
   _dispatch(_command(forward.type, { sheet: sn, ...forward.payload }))
   const engines = [
@@ -3525,6 +3540,7 @@ function _structural(axis, map, forward) {
     for (const e of [...engines, slicers]) e.remapCols(map, sn)
     grid.remapColsMeta(map)
   }
+  copyFormats?.(sn)
   _syncDefinedNames()
   history.push()
   syncFlags()
@@ -3538,13 +3554,23 @@ function _afterStructural(sn) {
   recomputePivotsForSheet(sn)
 }
 
-function doInsertRow(below = false, count = 1) {
+function _targetRows() {
+  return selectedLines('row', grid?.getSelection(), contextMenu.targetRow)
+}
+function _targetCols() {
+  return selectedLines('col', grid?.getSelection(), contextMenu.targetCol)
+}
+
+function doInsertRow(below = false, count = _targetRows().count) {
   contextMenu.open = false
-  const atRow = contextMenu.targetRow + (below ? 1 : 0)
-  _structural('row', insertMap(atRow, count), {
-    type: 'insertRows',
-    payload: { row: atRow + 1, count },
-  })
+  const rows = _targetRows()
+  const at = below ? rows.start + rows.count : rows.start
+  _structural(
+    'row',
+    insertMap(at, count),
+    { type: 'insertRows', payload: { row: at + 1, count } },
+    (sn) => formats.copyRow(below ? at - 1 : at + count, at, count, sn),
+  )
 }
 
 const zoomLevel = ref(1)
@@ -3734,7 +3760,8 @@ function openInsertMany(kind, below = false) {
   contextMenu.open = false
   insertMany.kind = kind
   insertMany.below = below
-  insertMany.count = 5
+  const selected = (kind === 'row' ? _targetRows() : _targetCols()).count
+  insertMany.count = selected > 1 ? selected : 5
   showInsertManyDialog.value = true
 }
 function confirmInsertMany() {
@@ -3745,32 +3772,27 @@ function confirmInsertMany() {
 }
 function doDeleteRow() {
   contextMenu.open = false
-  const sel = grid.getSelection()
-  const rowSpan = sel && (sel.mode === 'row' || sel.mode === 'cell')
-  const within = rowSpan && contextMenu.targetRow >= sel.r0 && contextMenu.targetRow <= sel.r1
-  const start = within ? sel.r0 : contextMenu.targetRow
-  const count = within ? sel.r1 - sel.r0 + 1 : 1
+  const { start, count } = _targetRows()
   _structural('row', deleteMap(start, count), {
     type: 'deleteRows',
     payload: { row: start + 1, count },
   })
 }
 
-function doInsertCol(right = false, count = 1) {
+function doInsertCol(right = false, count = _targetCols().count) {
   contextMenu.open = false
-  const atCol = contextMenu.targetCol + (right ? 1 : 0)
-  _structural('col', insertMap(atCol, count), {
-    type: 'insertColumns',
-    payload: { col: atCol + 1, count },
-  })
+  const cols = _targetCols()
+  const at = right ? cols.start + cols.count : cols.start
+  _structural(
+    'col',
+    insertMap(at, count),
+    { type: 'insertColumns', payload: { col: at + 1, count } },
+    (sn) => formats.copyCol(right ? at - 1 : at + count, at, count, sn),
+  )
 }
 function doDeleteCol() {
   contextMenu.open = false
-  const sel = grid.getSelection()
-  const colSpan = sel && (sel.mode === 'col' || sel.mode === 'cell')
-  const within = colSpan && contextMenu.targetCol >= sel.c0 && contextMenu.targetCol <= sel.c1
-  const start = within ? sel.c0 : contextMenu.targetCol
-  const count = within ? sel.c1 - sel.c0 + 1 : 1
+  const { start, count } = _targetCols()
   _structural('col', deleteMap(start, count), {
     type: 'deleteColumns',
     payload: { col: start + 1, count },
