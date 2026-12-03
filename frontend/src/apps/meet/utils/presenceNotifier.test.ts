@@ -1,117 +1,192 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createPresenceNotifier, type PresenceToast } from './presenceNotifier'
+import { createPresenceNotifier } from './presenceNotifier'
+
+const TOAST_LIFETIME_MS = 4000
+
+interface ShownToast {
+  id: string
+  message: string
+  description?: string
+}
 
 function setup(overrides: { participants?: number; enabled?: boolean; presenting?: boolean } = {}) {
-  let time = 0
-  const shown: PresenceToast[] = []
-  const dismissed: string[] = []
   const state = { participants: 6, enabled: true, presenting: false, ...overrides }
+  const toasts = new Map<string, ShownToast & { until: number }>()
+  const ids: string[] = []
   const notifier = createPresenceNotifier({
-    sink: { show: (toast) => shown.push(toast), dismiss: (id) => dismissed.push(id) },
+    sink: {
+      show: (toast) => {
+        ids.push(toast.id)
+        toasts.set(toast.id, { ...toast, until: Date.now() + TOAST_LIFETIME_MS })
+      },
+      dismiss: (id) => toasts.delete(id),
+    },
     participantCount: () => state.participants,
     isEnabled: () => state.enabled,
     isPresenting: () => state.presenting,
-    now: () => time,
   })
-  return {
-    notifier,
-    shown,
-    dismissed,
-    state,
-    advance: (ms: number) => {
-      time += ms
-    },
-    visible: () => {
-      const latest = new Map<string, string>()
-      for (const toast of shown) latest.set(toast.id, toast.message)
-      for (const id of dismissed) latest.delete(id)
-      return [...latest.values()]
-    },
-  }
+  const toastsOnScreen = () =>
+    [...toasts.values()].flatMap(({ message, description, until }) =>
+      until > Date.now() ? [description ? `${message} | ${description}` : message] : [],
+    )
+  return { notifier, state, ids, toastsOnScreen }
 }
 
 const person = (name: string) => ({ id: name.toLowerCase(), name })
+const advance = (ms: number) => vi.advanceTimersByTime(ms)
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('join and leave notifications', () => {
-  it('names a single person who joins or leaves', () => {
-    const { notifier, visible, advance } = setup()
+  it('names a single person once the burst window closes', () => {
+    const { notifier, toastsOnScreen } = setup()
     notifier.joined(person('Ann'))
-    advance(20_000)
-    notifier.left(person('Ben'))
-    expect(visible()).toEqual(['Ann joined the meeting', 'Ben left the meeting'])
+    expect(toastsOnScreen()).toEqual([])
+    advance(2000)
+    expect(toastsOnScreen()).toEqual(['Ann joined the meeting'])
   })
 
-  it('folds a burst of joins into one toast', () => {
-    const { notifier, visible, advance } = setup()
-    notifier.joined(person('Ann'))
-    advance(500)
-    notifier.joined(person('Ben'))
-    expect(visible()).toEqual(['Ann and Ben joined the meeting'])
-    for (const name of ['Cy', 'Di', 'Ed', 'Flo']) {
-      advance(1000)
+  it('folds ten joins within two seconds into one toast that names the count', () => {
+    const { notifier, ids, toastsOnScreen } = setup()
+    for (const name of ['Ann', 'Ben', 'Cy', 'Di', 'Ed', 'Flo', 'Gus', 'Hal', 'Ivy', 'Jo']) {
       notifier.joined(person(name))
+      advance(150)
     }
-    expect(visible()).toEqual(['Ann and 5 others joined the meeting'])
+    advance(2000)
+    expect(toastsOnScreen()).toEqual(['Ann and 9 others joined the meeting'])
+    expect(new Set(ids).size).toBe(1)
   })
 
-  it('folds a burst of leaves into one toast', () => {
-    const { notifier, visible } = setup()
-    for (const name of ['Ann', 'Ben', 'Cy']) notifier.left(person(name))
-    expect(visible()).toEqual(['Ann and 2 others left the meeting'])
-  })
-
-  it('starts a new toast once the burst is over', () => {
-    const { notifier, visible, advance } = setup()
+  it('puts joins and leaves from the same burst in one toast', () => {
+    const { notifier, toastsOnScreen } = setup()
     notifier.joined(person('Ann'))
-    advance(3000)
     notifier.joined(person('Ben'))
-    expect(visible()).toEqual(['Ann joined the meeting', 'Ben joined the meeting'])
+    notifier.left(person('Cy'))
+    advance(2000)
+    expect(toastsOnScreen()).toEqual(['Ann and Ben joined the meeting | Cy left the meeting'])
+  })
+
+  it('updates the visible toast in place when more people arrive', () => {
+    const { notifier, ids, toastsOnScreen } = setup()
+    notifier.joined(person('Ann'))
+    advance(2000)
+    notifier.joined(person('Ben'))
+    advance(2000)
+    expect(toastsOnScreen()).toEqual(['Ann and Ben joined the meeting'])
+    expect(new Set(ids).size).toBe(1)
+  })
+
+  it('does not keep one toast alive forever under steady churn', () => {
+    const { notifier, ids, toastsOnScreen } = setup()
+    for (let i = 0; i < 20; i += 1) {
+      notifier.joined(person(`P${i}`))
+      advance(1000)
+      expect(toastsOnScreen().length).toBeLessThanOrEqual(1)
+    }
+    expect(new Set(ids).size).toBeGreaterThan(1)
   })
 
   it('stays quiet in meetings with more than 15 people', () => {
-    const { notifier, shown, state, advance } = setup({ participants: 16 })
+    const { notifier, state, toastsOnScreen } = setup({ participants: 16 })
     notifier.joined(person('Ann'))
     notifier.left(person('Ben'))
-    expect(shown).toEqual([])
+    advance(2000)
+    expect(toastsOnScreen()).toEqual([])
 
     state.participants = 15
-    advance(20_000)
     notifier.joined(person('Cy'))
-    expect(shown.map((t) => t.message)).toEqual(['Cy joined the meeting'])
+    advance(2000)
+    expect(toastsOnScreen()).toEqual(['Cy joined the meeting'])
+  })
+
+  it('removes the visible toast once the meeting grows past 15 people', () => {
+    const { notifier, state, toastsOnScreen } = setup({ participants: 15 })
+    notifier.joined(person('Ann'))
+    advance(2000)
+    state.participants = 16
+    notifier.joined(person('Ben'))
+    advance(2000)
+    expect(toastsOnScreen()).toEqual([])
   })
 
   it('stays quiet while presenting or when turned off', () => {
     const presenting = setup({ presenting: true })
     presenting.notifier.joined(person('Ann'))
-    presenting.notifier.left(person('Ben'))
-    expect(presenting.shown).toEqual([])
+    advance(2000)
+    expect(presenting.toastsOnScreen()).toEqual([])
 
     const off = setup({ enabled: false })
-    off.notifier.joined(person('Ann'))
-    off.notifier.left(person('Ben'))
-    expect(off.shown).toEqual([])
+    off.notifier.left(person('Ann'))
+    advance(2000)
+    expect(off.toastsOnScreen()).toEqual([])
   })
 
-  it('stays quiet when someone drops and quickly rejoins', () => {
-    const { notifier, visible, advance } = setup()
+  it('hides the visible toast when presenting starts or the setting is turned off', () => {
+    const { notifier, state, toastsOnScreen } = setup()
+    notifier.joined(person('Ann'))
+    advance(2000)
+    state.presenting = true
+    notifier.sync()
+    expect(toastsOnScreen()).toEqual([])
+
+    state.presenting = false
+    notifier.joined(person('Ben'))
+    advance(2000)
+    state.enabled = false
+    notifier.sync()
+    expect(toastsOnScreen()).toEqual([])
+  })
+
+  it('never shows a leave for someone who drops and rejoins within the burst', () => {
+    const { notifier, ids } = setup()
     notifier.left(person('Ann'))
     advance(1000)
     notifier.joined(person('Ann'))
-    expect(visible()).toEqual([])
+    advance(5000)
+    expect(ids).toEqual([])
+  })
 
+  it('never shows a join for someone who joins and leaves within the burst', () => {
+    const { notifier, ids } = setup()
+    notifier.joined(person('Ann'))
+    advance(500)
+    notifier.left(person('Ann'))
+    advance(5000)
+    expect(ids).toEqual([])
+  })
+
+  it('takes back a shown leave when that person rejoins soon after', () => {
+    const { notifier, toastsOnScreen } = setup()
+    notifier.left(person('Ann'))
     notifier.left(person('Ben'))
-    notifier.left(person('Cy'))
-    advance(1000)
-    notifier.joined(person('Ben'))
-    expect(visible()).toEqual(['Cy left the meeting'])
+    advance(2000)
+    notifier.joined(person('Ann'))
+    expect(toastsOnScreen()).toEqual(['Ben left the meeting'])
+  })
+
+  it('hides the toast when someone rejoins after the meeting grows past 15 people', () => {
+    const { notifier, state, toastsOnScreen } = setup()
+    notifier.left(person('Ann'))
+    notifier.left(person('Ben'))
+    advance(2000)
+    state.participants = 16
+    notifier.joined(person('Ann'))
+    expect(toastsOnScreen()).toEqual([])
   })
 
   it('announces a rejoin after a longer absence', () => {
-    const { notifier, visible, advance } = setup()
+    const { notifier, toastsOnScreen } = setup()
     notifier.left(person('Ann'))
     advance(10_000)
     notifier.joined(person('Ann'))
-    expect(visible()).toContain('Ann joined the meeting')
+    advance(2000)
+    expect(toastsOnScreen()).toEqual(['Ann joined the meeting'])
   })
 })

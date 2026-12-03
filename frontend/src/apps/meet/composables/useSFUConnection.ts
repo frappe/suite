@@ -1,8 +1,9 @@
-import { dialog, toast } from 'frappe-ui'
-import { computed, defineAsyncComponent, h, onUnmounted, shallowRef, type Ref } from 'vue'
+import { dialog } from 'frappe-ui'
+import { computed, defineAsyncComponent, h, onUnmounted, shallowRef, watch, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api, client, useMutation } from '@/api'
+import { toast } from '@/platform/feedback'
 import { translate as __ } from '@/platform/translation'
 
 import MeetAvatar from '../components/MeetAvatar.vue'
@@ -23,7 +24,7 @@ import {
   VideoElementManager,
   type AttachmentTrackOwnership,
 } from '../utils/media/VideoElementManager'
-import { createPresenceNotifier, PRESENCE_GROUP_WINDOW_MS } from '../utils/presenceNotifier'
+import { createPresenceNotifier, PRESENCE_TOAST_DURATION_MS } from '../utils/presenceNotifier'
 import type {
   ParticipantConnectionState,
   SFUEventHandlers,
@@ -246,16 +247,13 @@ export function useSFUConnection(deps: {
 
   const presenceNotifier = createPresenceNotifier({
     sink: {
-      show: ({ id, kind, message, person }) => {
+      show: ({ id, message, description, person }) => {
         toast(message, {
           id,
+          description,
           position: 'top-right',
-          icon: h(MeetAvatar, {
-            image: person.avatar,
-            label: person.name,
-            size: kind === 'join' ? 'sm' : 'xs',
-          }),
-          duration: PRESENCE_GROUP_WINDOW_MS,
+          icon: h(MeetAvatar, { image: person.avatar, label: person.name, size: 'sm' }),
+          duration: PRESENCE_TOAST_DURATION_MS,
         })
       },
       dismiss: (id) => toast.dismiss(id),
@@ -264,6 +262,8 @@ export function useSFUConnection(deps: {
     isEnabled: () => presenceToastsEnabled.value,
     isPresenting: () => mediaState.isScreenSharing,
   })
+  watch([() => mediaState.isScreenSharing, presenceToastsEnabled], () => presenceNotifier.sync())
+  onUnmounted(() => presenceNotifier.dispose())
 
   const handleParticipantJoined = (participant: Participant) => {
     const participantName = participant?.user_name || participant?.user_id
@@ -289,7 +289,7 @@ export function useSFUConnection(deps: {
     audioNotificationManager.playJoinNotification(participant.user_id)
 
     presenceNotifier.joined({
-      id: participant.user_id || participantId,
+      id: participantId,
       name: participantName,
       avatar: participant.avatar,
     })

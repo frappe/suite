@@ -9,7 +9,7 @@
         :title="__('Enable notification sounds')"
         :description="__('Play sounds for all meeting events')"
       >
-        <Switch v-model="notificationChimesEnabledLocal" />
+        <Switch v-model="notificationChimesEnabled" />
       </SettingsRow>
       <SettingsRow
         :title="__('Show join and leave notifications')"
@@ -20,7 +20,7 @@
           )
         "
       >
-        <Switch v-model="presenceToastsEnabledLocal" />
+        <Switch v-model="presenceToastsEnabled" />
       </SettingsRow>
     </div>
   </AppSettingsBody>
@@ -28,7 +28,6 @@
 
 <script setup lang="ts">
 import { SettingsRow, Switch } from 'frappe-ui'
-import { ref, watch, type Ref } from 'vue'
 
 import AppSettingsBody from '@/components/settings/AppSettingsBody.vue'
 import AppSettingsHeader from '@/components/settings/AppSettingsHeader.vue'
@@ -37,19 +36,6 @@ import { translate as __ } from '@/platform/translation'
 import {
   notificationChimesEnabled,
   presenceToastsEnabled,
-  setNotificationChimesEnabled,
-  setPresenceToastsEnabled,
 } from '../../data/notificationPreferences'
 import { PRESENCE_TOAST_MAX_PARTICIPANTS } from '../../utils/presenceNotifier'
-
-const notificationChimesEnabledLocal: Ref<boolean> = ref(notificationChimesEnabled.value)
-const presenceToastsEnabledLocal: Ref<boolean> = ref(presenceToastsEnabled.value)
-
-watch(notificationChimesEnabledLocal, (newValue) => {
-  setNotificationChimesEnabled(newValue)
-})
-
-watch(presenceToastsEnabledLocal, (newValue) => {
-  setPresenceToastsEnabled(newValue)
-})
 </script>
