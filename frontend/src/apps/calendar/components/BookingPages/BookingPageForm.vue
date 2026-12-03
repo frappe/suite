@@ -1,7 +1,7 @@
 <template>
   <form
     class="text-ink-gray-8 flex flex-col"
-    :class="!isPhone && 'h-[min(85vh,50rem)]'"
+    :class="!isPhone && 'h-[min(90vh,56rem)]'"
     @submit.prevent="save"
   >
     <div v-if="!isPhone" class="flex items-center border-b px-6 py-4">
@@ -24,13 +24,6 @@
 
     <div class="flex min-h-0 flex-1" :class="isPhone ? 'flex-col' : ''">
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div v-if="page" :class="isPhone ? 'mb-4' : 'px-6 pt-5'">
-          <TabButtons
-            v-model="view"
-            :options="tabs"
-            class="w-full [&>div>[data-slot=tab-button]]:flex-1 [&>div]:w-full [&_[data-slot=tab-button]>span]:w-full"
-          />
-        </div>
         <div
           ref="column"
           class="flex min-w-0 flex-1 flex-col gap-4"
@@ -103,7 +96,7 @@
             />
 
             <div class="rounded-7 border-outline-gray-2 border">
-              <div class="flex items-center gap-3 border-b px-3.5 py-3">
+              <div class="flex h-10 items-center gap-3 border-b px-3.5">
                 <span
                   class="lucide-calendar-check text-ink-gray-5 size-4 shrink-0"
                   aria-hidden="true"
@@ -119,32 +112,28 @@
                     {{ row.label }}
                   </dt>
                   <dd class="-me-2 min-w-0 shrink">
-                    <Combobox
-                      v-if="row.kind === 'zone'"
-                      v-model="draft.time_zone"
-                      trigger="button"
-                      align="end"
-                      variant="ghost"
-                      class="max-w-44"
-                      :options="timeZones"
-                      :aria-label="row.label"
-                    />
                     <Select
-                      v-else
                       :model-value="row.value"
                       variant="ghost"
                       class="w-auto max-w-44"
                       :options="row.options"
                       :aria-label="row.label"
                       @update:model-value="(value) => value != null && row.set(value)"
-                    />
+                    >
+                      <template v-if="row.key === 'calendar'" #item-prefix="{ item }">
+                        <span
+                          class="size-2.5 shrink-0 rounded-full"
+                          :style="{ background: eventColor(item.color) }"
+                        />
+                      </template>
+                    </Select>
                   </dd>
                 </div>
               </dl>
             </div>
 
             <div class="rounded-7 border-outline-gray-2 border">
-              <div class="flex items-center gap-3 border-b px-3.5 py-3">
+              <div class="flex h-10 items-center gap-3 border-b px-3.5">
                 <span
                   class="lucide-calendar-clock text-ink-gray-5 size-4 shrink-0"
                   aria-hidden="true"
@@ -152,6 +141,15 @@
                 <span class="leading-tighter flex-1 text-base font-medium">{{
                   __('Weekly hours')
                 }}</span>
+                <Combobox
+                  v-model="draft.time_zone"
+                  trigger="button"
+                  align="end"
+                  variant="ghost"
+                  class="-me-2 max-w-44"
+                  :options="timeZones"
+                  :aria-label="__('Time zone')"
+                />
               </div>
               <div class="p-3.5">
                 <WeeklyHoursField v-model:hours="draft.hours" :error="hoursError" />
@@ -195,21 +193,36 @@
         :loading="create.isPending || update.isPending"
       />
       <Button
-        v-if="!page && view === 'form'"
+        v-if="view === 'form'"
         :label="__('Back')"
         variant="subtle"
         size="md"
         icon-left="lucide-chevron-left"
         @click="view = 'page'"
       />
+      <Button
+        v-else-if="page"
+        :label="__('Booking form')"
+        variant="subtle"
+        size="md"
+        icon-right="lucide-chevron-right"
+        @click="view = 'form'"
+      />
     </div>
     <div v-else class="flex items-center gap-2 border-t px-6 py-3.5">
       <Button
-        v-if="!page && view === 'form'"
+        v-if="view === 'form'"
         :label="__('Back')"
         variant="subtle"
         icon-left="lucide-chevron-left"
         @click="view = 'page'"
+      />
+      <Button
+        v-else-if="page"
+        :label="__('Booking form')"
+        variant="subtle"
+        icon-right="lucide-chevron-right"
+        @click="view = 'form'"
       />
       <div class="ms-auto flex gap-2">
         <Button :label="__('Cancel')" variant="outline" @click="emit('done')" />
@@ -228,16 +241,7 @@
 </template>
 
 <script setup lang="ts">
-import {
-  Button,
-  Combobox,
-  ErrorMessage,
-  FormControl,
-  Select,
-  SettingsRow,
-  Switch,
-  TabButtons,
-} from 'frappe-ui'
+import { Button, Combobox, ErrorMessage, FormControl, Select, SettingsRow, Switch } from 'frappe-ui'
 import { Ellipsis, X } from 'lucide-vue-next'
 import { DialogTitle } from 'reka-ui'
 import { computed, nextTick, reactive, ref, useId, useTemplateRef, watch } from 'vue'
@@ -258,6 +262,8 @@ import {
   type BookingPageDraft,
   type HostedBookingPage,
 } from '@/apps/calendar/utils/bookingPage'
+import { calendarColor, defaultCalendar } from '@/apps/calendar/utils/calendars'
+import { eventColor } from '@/apps/calendar/utils/color'
 import { confirm, failureLine, toast } from '@/platform/feedback'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { userTimeZone } from '@/platform/time-zone'
@@ -270,10 +276,6 @@ const emit = defineEmits<{ done: [] }>()
 const id = useId()
 const view = ref<'page' | 'form'>('page')
 const column = useTemplateRef('column')
-const tabs = [
-  { label: __('Details'), value: 'page' },
-  { label: __('Booking form'), value: 'form' },
-]
 
 watch(view, async () => {
   await nextTick()
@@ -293,24 +295,28 @@ const intervalChoices: { label: string; value: BookingPageDraft['slot_interval']
 
 type Choice = string | number
 interface SelectRow {
-  kind: 'select'
   key: string
   label: string
   icon: string
-  options: { label: string; value: Choice }[]
+  options: { label: string; value: Choice; color?: string }[]
   value: Choice
   set: (value: Choice) => void
 }
-interface ZoneRow {
-  kind: 'zone'
-  key: string
-  label: string
-  icon: string
-}
 
-const rows = computed((): (SelectRow | ZoneRow)[] => [
+const rows = computed((): SelectRow[] => [
+  ...(calendarChoices.value.length > 1
+    ? [
+        {
+          key: 'calendar',
+          label: __('Calendar'),
+          icon: 'lucide-calendar',
+          options: calendarChoices.value,
+          value: draft.calendar,
+          set: (value: Choice) => (draft.calendar = String(value)),
+        },
+      ]
+    : []),
   {
-    kind: 'select',
     key: 'length',
     label: __('Length'),
     icon: 'lucide-clock',
@@ -318,9 +324,7 @@ const rows = computed((): (SelectRow | ZoneRow)[] => [
     value: draft.length,
     set: (value) => (draft.length = Number(value)),
   },
-  { kind: 'zone', key: 'zone', label: __('Time zone'), icon: 'lucide-globe' },
   {
-    kind: 'select',
     key: 'interval',
     label: __('Start times'),
     icon: 'lucide-list-ordered',
@@ -332,7 +336,6 @@ const rows = computed((): (SelectRow | ZoneRow)[] => [
     },
   },
   {
-    kind: 'select',
     key: 'buffer',
     label: __('Buffer'),
     icon: 'lucide-coffee',
@@ -341,7 +344,6 @@ const rows = computed((): (SelectRow | ZoneRow)[] => [
     set: (value: Choice) => (draft.buffer = Number(value)),
   },
   {
-    kind: 'select',
     key: 'notice',
     label: __('Minimum notice'),
     icon: 'lucide-hourglass',
@@ -350,7 +352,6 @@ const rows = computed((): (SelectRow | ZoneRow)[] => [
     set: (value: Choice) => (draft.minimum_notice = Number(value)),
   },
   {
-    kind: 'select',
     key: 'days',
     label: __('Bookable within'),
     icon: 'lucide-calendar-range',
@@ -368,6 +369,35 @@ const timeZones = computed(() => {
 })
 
 const draft = reactive(page ? draftOf(page) : newDraft(userTimeZone()))
+
+const mailAccount = useQuery(api.mail.account.get, {})
+const personalAccount = computed(
+  () => mailAccount.data?.accounts.find((account) => account.is_personal)?.id,
+)
+const ownCalendars = useQuery(api.calendar.calendars.list, () =>
+  personalAccount.value ? { account: personalAccount.value } : false,
+)
+const calendarChoices = computed(() =>
+  (ownCalendars.data ?? [])
+    .filter(
+      (calendar) =>
+        calendar.account === personalAccount.value &&
+        (calendar.may_write_all || calendar.name === draft.calendar),
+    )
+    .map((calendar) => ({
+      label: calendar._name,
+      value: calendar.name,
+      color: calendarColor(ownCalendars.data, calendar.name),
+    })),
+)
+watch(
+  () => ownCalendars.data,
+  (calendars) => {
+    const own = calendars?.filter((calendar) => calendar.account === personalAccount.value)
+    if (!draft.calendar) draft.calendar = defaultCalendar(own)?.name ?? ''
+  },
+  { immediate: true },
+)
 
 const rooms = useQuery(api.meet.rooms.defaultInvite, () => (draft.meet !== 'No room' ? {} : false))
 const pickedRoom = computed(() =>

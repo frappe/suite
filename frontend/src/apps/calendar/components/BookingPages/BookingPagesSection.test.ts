@@ -17,7 +17,6 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/SettingsDialog')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Sidebar')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Switch')),
-  ...(await import('../../../../../../node_modules/frappe-ui/src/components/TabButtons')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/TextInput')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tooltip')),
 }))
@@ -99,7 +98,13 @@ const server = vi.hoisted(() => {
     state.writes.push({ method, page, body })
     if (state.refusal) return json({ errors: [state.refusal] }, 400)
     if (method === 'POST') {
-      const created = { ...state.pages[0], ...body, name: 'created', enabled: true }
+      const created = {
+        calendar: 'host|work',
+        ...state.pages[0],
+        ...body,
+        name: 'created',
+        enabled: true,
+      }
       state.pages.unshift(created)
       return json({ data: created })
     }
@@ -133,6 +138,7 @@ function page(overrides: Record<string, unknown> = {}) {
     meet: 'New room',
     meet_room: null,
     verify_email: false,
+    calendar: 'host|work',
     ...overrides,
   }
 }
@@ -262,7 +268,7 @@ describe('Booking pages in the Calendar sidebar', () => {
     expect(server.writes).toHaveLength(1)
     expect(server.writes[0]).toMatchObject({
       method: 'POST',
-      body: { title: 'Onboarding call', slug: 'welcome' },
+      body: { title: 'Onboarding call', slug: 'welcome', meet: 'New room' },
     })
     expect(server.writes[0]?.body?.weekly_hours).toEqual([
       ...['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map((weekday) => ({
@@ -297,10 +303,12 @@ describe('Booking pages in the Calendar sidebar', () => {
     ])
   })
 
-  it('saves an unchanged slug without asking', async () => {
+  it('saves an unchanged slug without asking, from either step', async () => {
     await render(page())
     await openPage('Intro call')
     await type(field('Title'), 'Intro chat')
+    button('Booking form').click()
+    await nextTick()
     await submit()
 
     expect(feedback.confirm).not.toHaveBeenCalled()

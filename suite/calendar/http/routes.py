@@ -263,6 +263,7 @@ class HostedBookingPage(TypedDict):
     meet: MeetChoice
     meet_room: str | None
     verify_email: bool
+    calendar: str
 
 
 class BookingPageChange(TypedDict, total=False):
@@ -281,6 +282,7 @@ class BookingPageChange(TypedDict, total=False):
     meet: MeetChoice
     meet_room: str | None
     verify_email: bool
+    calendar: str
 
 
 class BookingPageCreate(BookingPageChange):
@@ -1028,6 +1030,7 @@ def _hosted_page(page) -> HostedBookingPage:
         "meet": page.meet or "No room",
         "meet_room": page.meet_room or None,
         "verify_email": bool(page.verify_email),
+        "calendar": next((host.calendar for host in page.hosts if host.user == frappe.session.user), ""),
     }
 
 
@@ -1036,7 +1039,7 @@ def _clock(offset: timedelta) -> str:
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-PAGE_TEXT = ("title", "slug", "description", "slot_interval", "time_zone", "meet", "meet_room")
+PAGE_TEXT = ("title", "slug", "description", "slot_interval", "time_zone", "meet", "meet_room", "calendar")
 PAGE_NUMBERS = ("length", "buffer", "minimum_notice", "days_ahead")
 PAGE_SWITCHES = ("enabled", "verify_email")
 
@@ -1080,8 +1083,8 @@ def _questions(rows: Given) -> list[dict]:
     questions = []
     for row in rows:
         kind = row.get("kind") or "Short text"
-        if kind not in ("Short text", "Long text"):
-            frappe.throw(_("A question's kind is Short text or Long text"), BadRequest)
+        if kind not in ("Short text", "Long text", "Phone"):
+            frappe.throw(_("A question's kind is Short text, Long text or Phone"), BadRequest)
         if not isinstance(row.get("required", False), bool):
             frappe.throw(_("Booking page field required must be true or false"), BadRequest)
         question = {

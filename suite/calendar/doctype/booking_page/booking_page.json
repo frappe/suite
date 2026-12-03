@@ -141,7 +141,7 @@
    "label": "Where"
   },
   {
-   "default": "No room",
+   "default": "New room",
    "fieldname": "meet",
    "fieldtype": "Select",
    "label": "Meet",
@@ -182,7 +182,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-02 12:00:00.000000",
+ "modified": "2026-12-03 22:45:00.000000",
  "modified_by": "Administrator",
  "module": "Calendar",
  "name": "Booking Page",

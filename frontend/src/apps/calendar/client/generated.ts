@@ -426,6 +426,7 @@ export type BookingPagesListOutputHostedBookingPage = {
   meet: 'New room' | 'One room' | 'No room'
   meet_room: string | null
   verify_email: boolean
+  calendar: string
 }
 
 export type BookingPagesListOutputWeeklyHours = {
@@ -501,6 +502,7 @@ export type BookingPageCreateInput = {
   meet?: 'New room' | 'One room' | 'No room'
   meet_room?: string | null
   verify_email?: boolean
+  calendar?: string
 }
 
 export type BookingPageCreateOutput = {
@@ -520,6 +522,7 @@ export type BookingPageCreateOutput = {
   meet: 'New room' | 'One room' | 'No room'
   meet_room: string | null
   verify_email: boolean
+  calendar: string
 }
 
 export type BookingPageCreateError = 'BadRequest' | 'BookingSlugRefused' | 'BookingHoursRefused'
@@ -585,6 +588,7 @@ export type BookingPagePatchInput = {
   meet?: 'New room' | 'One room' | 'No room'
   meet_room?: string | null
   verify_email?: boolean
+  calendar?: string
   page: string
 }
 
@@ -605,6 +609,7 @@ export type BookingPagePatchOutput = {
   meet: 'New room' | 'One room' | 'No room'
   meet_room: string | null
   verify_email: boolean
+  calendar: string
 }
 
 export type BookingPagePatchError =

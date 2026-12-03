@@ -40,6 +40,8 @@ team pages, which come later. Booking pages follow the busy rules of
   14:00–18:00. They start as Monday to Friday, 9:00–17:00.
 - **Time zone** of the weekly hours. It starts as the host's. Minimum notice and how far ahead
   count days in this zone too.
+- **Calendar** the bookings go to: one of the host's own calendars that they can add events to.
+  It starts as their default calendar.
 - **Verify the booker's email**, off by default. See [Abuse](#abuse).
 - Hours for one date, or a day off, come later. Until then a host takes a day off with a Busy
   all-day event.
@@ -75,11 +77,11 @@ team pages, which come later. Booking pages follow the busy rules of
 
 ## Where
 
-- A **Frappe Meet video call** is off by default. Then the event and the emails carry no link,
-  and the host can ask for a phone number to call instead.
-- The host can switch it on, with **a new room for each booking** or **one room** the host
-  picks. With one room, everyone who ever booked keeps a link that works for later calls too,
-  so the settings say so.
+- A **Frappe Meet video call** is on by default, with **a new room for each booking**. The
+  host can pick **one room** instead, or switch the call off. With it off, the event and the
+  emails carry no link, and the host can ask for a phone number to call instead.
+- With one room, everyone who ever booked keeps a link that works for later calls too, so the
+  settings say so.
 - Other places (another video link, an address) come later.
 
 ## A booking

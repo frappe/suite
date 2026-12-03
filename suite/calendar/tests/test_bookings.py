@@ -137,6 +137,10 @@ class TestBookings(IntegrationTestCase):
             ("suite.calendar.booking.host_calendar.patch_event", self.calendar.patch),
             ("suite.calendar.booking.host_calendar.organizer", lambda host: HOST_EMAIL),
             (
+                "suite.calendar.doctype.booking_page.booking_page._own_calendars",
+                lambda account: [{"name": CALENDAR, "default": 1, "may_write_all": 1}],
+            ),
+            (
                 "suite.calendar.booking.mails.enqueue",
                 lambda *args, **kwargs: self.mailed.append((args, kwargs)),
             ),
@@ -357,7 +361,7 @@ class TestBookings(IntegrationTestCase):
             routes.booking_get(token=token)
 
     def test_a_page_without_a_video_call_books_an_event_with_no_meet_room(self):
-        slug = self.make_page()
+        slug = self.make_page(meet="No room")
 
         self.book(utc(1, 9), slug=slug)
 

@@ -1585,6 +1585,10 @@
               "verify_email": {
                 "title": "Verify Email",
                 "type": "boolean"
+              },
+              "calendar": {
+                "title": "Calendar",
+                "type": "string"
               }
             },
             "required": [
@@ -1603,7 +1607,8 @@
               "questions",
               "meet",
               "meet_room",
-              "verify_email"
+              "verify_email",
+              "calendar"
             ],
             "title": "HostedBookingPage",
             "type": "object"
@@ -1829,6 +1834,10 @@
           "verify_email": {
             "title": "Verify Email",
             "type": "boolean"
+          },
+          "calendar": {
+            "title": "Calendar",
+            "type": "string"
           }
         },
         "required": [
@@ -2001,6 +2010,10 @@
           "verify_email": {
             "title": "Verify Email",
             "type": "boolean"
+          },
+          "calendar": {
+            "title": "Calendar",
+            "type": "string"
           }
         },
         "required": [
@@ -2019,7 +2032,8 @@
           "questions",
           "meet",
           "meet_room",
-          "verify_email"
+          "verify_email",
+          "calendar"
         ],
         "title": "HostedBookingPage",
         "type": "object"
@@ -2212,6 +2226,10 @@
           "verify_email": {
             "title": "Verify Email",
             "type": "boolean"
+          },
+          "calendar": {
+            "title": "Calendar",
+            "type": "string"
           }
         },
         "title": "BookingPageChange",
@@ -2381,6 +2399,10 @@
           "verify_email": {
             "title": "Verify Email",
             "type": "boolean"
+          },
+          "calendar": {
+            "title": "Calendar",
+            "type": "string"
           }
         },
         "required": [
@@ -2399,7 +2421,8 @@
           "questions",
           "meet",
           "meet_room",
-          "verify_email"
+          "verify_email",
+          "calendar"
         ],
         "title": "HostedBookingPage",
         "type": "object"

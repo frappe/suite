@@ -80,9 +80,10 @@ class TestBookingPageSettings(IntegrationTestCase):
                     for day in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
                 ],
                 "questions": [],
-                "meet": "No room",
+                "meet": "New room",
                 "meet_room": None,
                 "verify_email": False,
+                "calendar": CALENDAR_OF[HOST],
             },
         )
         hosts = frappe.get_all(
@@ -103,18 +104,30 @@ class TestBookingPageSettings(IntegrationTestCase):
                 page=page["name"],
                 enabled=False,
                 slug="hello",
+                questions=[{"label": "Phone number", "kind": "Phone", "required": False}],
                 weekly_hours=[
                     {"weekday": "Saturday", "start_time": "10:00", "end_time": "12:30"},
                     {"weekday": "Saturday", "start_time": "22:00", "end_time": "00:00"},
                 ],
             )
         self.assertEqual(
-            {key: changed[key] for key in ("enabled", "slug", "title", "description", "weekly_hours")},
+            {
+                key: changed[key]
+                for key in ("enabled", "slug", "title", "description", "weekly_hours", "questions")
+            },
             {
                 "enabled": False,
                 "slug": "hello",
                 "title": "Intro call",
                 "description": "Say hello.",
+                "questions": [
+                    {
+                        "id": changed["questions"][0]["id"],
+                        "label": "Phone number",
+                        "kind": "Phone",
+                        "required": False,
+                    }
+                ],
                 "weekly_hours": [
                     {"weekday": "Saturday", "start_time": "10:00", "end_time": "12:30"},
                     {"weekday": "Saturday", "start_time": "22:00", "end_time": "00:00"},
@@ -123,6 +136,27 @@ class TestBookingPageSettings(IntegrationTestCase):
         )
         with self.assertRaises(frappe.DoesNotExistError):
             booking.public_page("hello")
+
+    def test_bookings_go_to_a_calendar_the_host_owns_and_can_add_events_to(self):
+        account = CALENDAR_OF[HOST].partition("|")[0]
+        own = [
+            {"name": f"{account}|work", "default": 1, "may_write_all": 1},
+            {"name": f"{account}|team", "default": 0, "may_write_all": 1},
+            {"name": f"{account}|holidays", "default": 0, "may_write_all": 0},
+        ]
+        page = self.create()
+        with (
+            patch("suite.calendar.doctype.booking_page.booking_page._own_calendars", return_value=own),
+            self.set_user(HOST),
+        ):
+            changed = routes.booking_page_patch(page=page["name"], calendar=f"{account}|team")
+            self.assertEqual(changed["calendar"], f"{account}|team")
+            for calendar in (f"{account}|holidays", CALENDAR_OF[OTHER]):
+                with self.subTest(calendar=calendar):
+                    with self.assertRaises(frappe.ValidationError):
+                        routes.booking_page_patch(page=page["name"], calendar=calendar)
+        hosts = frappe.get_all("Booking Page Host", filters={"parent": page["name"]}, pluck="calendar")
+        self.assertEqual(hosts, [f"{account}|team"])
 
     def test_a_page_someone_else_hosts_answers_as_missing_and_stays_as_it_was(self):
         page = self.create()

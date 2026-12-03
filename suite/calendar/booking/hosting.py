@@ -45,7 +45,8 @@ def own_pages(user: str) -> list[Document]:
 def create_page(
     user: str, settings: Mapping[str, object], tables: Mapping[str, Sequence[Mapping]]
 ) -> Document:
-    page = frappe.get_doc({"doctype": "Booking Page", **_known(settings), "hosts": [{"user": user}]})
+    host = {"user": user, "calendar": settings.get("calendar") or None}
+    page = frappe.get_doc({"doctype": "Booking Page", **_known(settings), "hosts": [host]})
     _set_tables(page, tables)
     return page.insert()
 
@@ -55,6 +56,10 @@ def change_page(
 ) -> Document:
     page = _hosted(user, name)
     page.update(_known(settings))
+    if "calendar" in settings:
+        for host in page.hosts:
+            if host.user == user:
+                host.calendar = settings["calendar"] or None
     _set_tables(page, tables)
     page.save()
     return page

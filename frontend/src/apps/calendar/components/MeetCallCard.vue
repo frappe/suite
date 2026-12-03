@@ -42,7 +42,7 @@ async function copyLink() {
 <template>
   <div class="rounded-7 border-outline-gray-2 border">
     <div
-      class="flex items-center gap-2 px-3.5 py-3"
+      class="flex h-10 items-center gap-2 px-3.5"
       :class="showsLink && 'border-outline-gray-1 border-b'"
     >
       <MeetIcon class="size-5 shrink-0 text-[#E54E17]" />

@@ -1,7 +1,7 @@
 <template>
   <fieldset class="rounded-7 border-outline-gray-2 border">
     <legend class="sr-only">{{ __('Booking form') }}</legend>
-    <div class="flex items-center gap-3 border-b px-3.5 py-3" aria-hidden="true">
+    <div class="flex h-10 items-center gap-3 border-b px-3.5" aria-hidden="true">
       <span class="lucide-clipboard-list text-ink-gray-5 size-4 shrink-0" />
       <span class="leading-tighter flex-1 text-base font-medium">{{ __('Booking form') }}</span>
     </div>

@@ -45,6 +45,7 @@ export interface BookingPageDraft {
   meet: MeetChoice
   meet_room: string | null
   verify_email: boolean
+  calendar: string
 }
 
 const MAX_SLUG = 80
@@ -85,9 +86,10 @@ export function newDraft(timeZone: string): BookingPageDraft {
     time_zone: timeZone,
     hours: week((day) => (WEEKEND.includes(day) ? [] : [{ start: '09:00', end: '17:00' }])),
     questions: [],
-    meet: 'No room',
+    meet: 'New room',
     meet_room: null,
     verify_email: false,
+    calendar: '',
   }
 }
 
@@ -112,6 +114,7 @@ export function draftOf(page: HostedBookingPage): BookingPageDraft {
     meet: page.meet,
     meet_room: page.meet_room,
     verify_email: page.verify_email,
+    calendar: page.calendar,
   }
 }
 
@@ -139,6 +142,7 @@ export function settingsOf(draft: BookingPageDraft): BookingPageSettings {
     meet: draft.meet,
     meet_room: draft.meet === 'One room' ? draft.meet_room : null,
     verify_email: draft.verify_email,
+    ...(draft.calendar ? { calendar: draft.calendar } : {}),
   }
 }
 

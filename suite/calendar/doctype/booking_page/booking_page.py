@@ -105,13 +105,20 @@ class BookingPage(Document):
             frappe.throw(_("Only the page's hosts can change it."), frappe.PermissionError)
 
     def _validate_hosts(self) -> None:
+        before = self.get_doc_before_save()
+        saved = {host.user: host.calendar for host in before.hosts} if before else {}
         for host in self.hosts:
             account = mail.personal_account(host.user)
             if not account:
                 frappe.throw(_("{0} has no calendar to take bookings.").format(frappe.bold(host.user)))
             if not host.calendar:
                 host.calendar = _default_calendar(account)
-            if host.calendar.partition("|")[0] != account:
+                continue
+            if host.calendar == saved.get(host.user):
+                continue
+            if host.calendar.partition("|")[0] != account or host.calendar not in _writable_calendars(
+                account
+            ):
                 frappe.throw(
                     _("Bookings for {0} must go to one of their own calendars.").format(
                         frappe.bold(host.user)
@@ -213,15 +220,21 @@ def slugify(title: str) -> str:
 
 
 def _default_calendar(account: str) -> str:
-    from suite.calendar.api import MAX_CALENDARS
-    from suite.calendar.doctype.calendar.calendar import fetch_calendars
-
-    calendar = next(
-        (c["name"] for c in fetch_calendars(account, limit=MAX_CALENDARS) if c.get("default")), None
-    )
+    calendar = next((c["name"] for c in _own_calendars(account) if c.get("default")), None)
     if not calendar:
         frappe.throw(_("Pick the calendar bookings go to."))
     return calendar
+
+
+def _writable_calendars(account: str) -> set[str]:
+    return {c["name"] for c in _own_calendars(account) if c.get("may_write_all")}
+
+
+def _own_calendars(account: str) -> list[dict]:
+    from suite.calendar.api import MAX_CALENDARS
+    from suite.calendar.doctype.calendar.calendar import fetch_calendars
+
+    return fetch_calendars(account, limit=MAX_CALENDARS)
 
 
 def has_permission(doc: Document, ptype: str, user: str | None = None) -> bool:
