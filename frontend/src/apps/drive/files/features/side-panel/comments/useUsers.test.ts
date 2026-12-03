@@ -139,12 +139,12 @@ describe('people for mentions and names', () => {
     expect(queries).toEqual(['', '', 'z', 'z'])
   })
 
-  it('a name reads as the user id until one lookup answers, and then as the full name', async () => {
+  it('a name reads as Unknown until one lookup answers, and then as the full name', async () => {
     const server = heldServer()
     const people = createUsers(server.search)
     const shown = computed(() => [people.fullName('ann'), people.getUser('ann')?.full_name])
 
-    expect(shown.value).toEqual(['ann', undefined])
+    expect(shown.value).toEqual(['Unknown', undefined])
     people.fullName('ann')
     server.asked[0].answer([person('ann', 'Ann Lee')])
     await people.lookUp('ann')

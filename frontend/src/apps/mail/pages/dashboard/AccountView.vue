@@ -359,7 +359,7 @@ watch(
 )
 // SAFETY: suite/mail/api/admin.py::get_member owns this response projection; undefined represents a pending query.
 const data = computed(() => member.data as MemberData | undefined)
-usePageMeta(() => appPageMeta(data.value?.email || accountId, 'Mail'))
+usePageMeta(() => appPageMeta(data.value?.email, 'Mail'))
 const accountAddress = computed(
   () => data.value?.email_addresses.find((entry) => entry.is_primary)?.email || data.value?.email,
 )
@@ -470,7 +470,7 @@ const BREADCRUMBS = computed(() => [
     route: '/admin/users',
   },
   {
-    label: data.value?.full_name || data.value?.email || accountId,
+    label: data.value?.full_name || data.value?.email || '',
   },
 ])
 

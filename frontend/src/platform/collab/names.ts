@@ -1,6 +1,7 @@
 import { shallowRef } from 'vue'
 
 import { api, client } from '@/api'
+import { translate as __ } from '@/platform/translation'
 
 export interface Person {
   name: string
@@ -10,6 +11,8 @@ export interface Person {
 }
 
 type FindPerson = (user: string) => Promise<Person[]>
+
+const READABLE_IDS = new Set(['Administrator', 'Guest'])
 
 export function createPeople(find: FindPerson) {
   const known = new Map<string, Person>()
@@ -52,7 +55,7 @@ export function createPeople(find: FindPerson) {
       void lookUp(user)
     }
 
-    return found?.full_name || user
+    return found?.full_name || (READABLE_IDS.has(user) ? user : __('Unknown'))
   }
 
   return { remember, getUser, lookUp, fullName }
