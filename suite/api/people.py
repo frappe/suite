@@ -19,7 +19,7 @@ PAGE_SIZE = 20
 _CURSOR_DIGITS = 9
 
 _DIRECTORY_USERS = f"""
-    SELECT 'user' AS kind, name, IF(IFNULL(full_name, '') = '', name, full_name) AS label
+    SELECT 'user' AS kind, name, COALESCE(NULLIF(full_name, ''), email, name) AS label
     FROM `tabUser`
     WHERE {drive.IN_DIRECTORY_SQL}
 """
@@ -48,7 +48,7 @@ _PEOPLE = f"""
 
 
 _NAMED_USERS = f"""
-    SELECT name, IF(IFNULL(full_name, '') = '', name, full_name) AS label
+    SELECT name, COALESCE(NULLIF(full_name, ''), email, name) AS label
     FROM `tabUser`
     WHERE name IN %(users)s AND enabled = 1 AND name != 'Guest' AND {_MATCHES_TEXT}
 """

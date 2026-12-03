@@ -268,7 +268,7 @@ defineExpose({ reload })
     <UpcomingEventList
       v-else
       :events="meetingRows"
-      :current-user="session.user.value?.id"
+      :current-user="session.user.value?.email"
       @select="joinRow"
     />
   </section>

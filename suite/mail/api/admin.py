@@ -15,7 +15,7 @@ from typing import Any, Literal
 import frappe
 from frappe import _
 from frappe.query_builder.functions import Count, IfNull, Max
-from frappe.utils import cint, flt, validate_email_address
+from frappe.utils import cint, flt, get_user_display_id, validate_email_address
 from pypika import Case, Order
 
 from suite.mail import suite_cloud
@@ -1028,7 +1028,10 @@ def get_account_requests(
     elif status == "Expired":
         query = query.where(~failed & (ACC_REQ.is_verified == 0) & (ACC_REQ.expires_at <= frappe.utils.now()))
     total = frappe.qb.from_(query.as_("requests")).select(Count("*")).run()[0][0]
-    return {"items": query.limit(page_length).offset(start).run(as_dict=True), "total": total}
+    items = query.limit(page_length).offset(start).run(as_dict=True)
+    for item in items:
+        item.invited_by = item.invited_by and get_user_display_id(item.invited_by)
+    return {"items": items, "total": total}
 
 
 @frappe.whitelist(methods=["POST"])

@@ -238,7 +238,7 @@
               class="text-p-sm"
               :class="result.success ? 'text-ink-green-6' : 'text-ink-red-6'"
             >
-              {{ result.user }}:
+              {{ userEmail(result.user) }}:
               {{
                 result.success
                   ? lifecycleEnabled
@@ -903,6 +903,10 @@ const TRANSFER_BATCH = 50
 const me = computed(() => useSession().user.value?.id)
 function personName(email: string) {
   return users.data?.find((user) => user.name === email)?.full_name || email
+}
+
+function userEmail(user: string) {
+  return users.data?.find((entry) => entry.name === user)?.email || user
 }
 const itemsText = computed(() => {
   const preview = transferPreview.value
