@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 
 from suite import drive
-from suite.content import log
+from suite.content import jobs, log
 from suite.content.conversions import refused_attempt, status_of
 from suite.sheets import content as sheets_content
 from suite.sheets import drive as sheets_drive
@@ -31,6 +31,9 @@ def get_sheet(name: str, compressed: int = 0) -> dict:
 def get_conversion(name: str) -> dict:
     """Answer whether the sheet is converted, waits for its conversion, or was refused; the reason for System Managers.
 
+    A page waiting on the sheet asks this every few seconds, so asking also requests the conversion again if its
+    job failed.
+
     A refusal names its outcome, a fixed code such as `too_large` or `check` and never the sheet's data, so
     every reader can be told what kind of refusal it is.
     """
@@ -40,6 +43,9 @@ def get_conversion(name: str) -> dict:
         return {"state": "converted"}
 
     held = refused_attempt(sheets_content.APP, node)
+    if held is None:
+        jobs.request_conversion(sheets_content.APP, node)
+
     status = status_of(sheets_content.APP, node, held)
     answer = {"state": status["state"]}
     if held is not None:
