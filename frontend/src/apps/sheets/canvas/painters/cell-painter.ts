@@ -2,7 +2,7 @@ import { checkRule } from '../../engine/validation.js'
 import { cellId } from '../../utils/cells.js'
 import { getTextWrap, lineHeightFor, wrapLines } from '../../utils/text-wrap.js'
 import { COLORS } from '../constants.js'
-import type { Geometry } from '../geometry.js'
+import { visibleRows, type Geometry } from '../geometry.js'
 import type { Cell } from '../selection.js'
 import type {
   BorderSpec,
@@ -61,12 +61,11 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     hideText: Cell | null = null,
   ): void {
     ctx.textBaseline = 'middle'
-    for (let r = r0; r <= r1; r++) {
-      if (rh(r) === 0) continue
+    const rows = visibleRows(geo, r0, r1)
+    for (const r of rows) {
       for (let c = c0; c <= c1; c++) _paintBgAt(r, c, getVal, cells, getDiffFor)
     }
-    for (let r = r0; r <= r1; r++) {
-      if (rh(r) === 0) continue
+    for (const r of rows) {
       for (let c = c0; c <= c1; c++) {
         if (hideText && hideText.r === r && hideText.c === c) continue
         _paintTextAt(r, c, getVal, cells)
@@ -82,8 +81,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     cells: CellProvider,
   ): void {
     if (!cells.getStyle) return
-    for (let r = r0; r <= r1; r++) {
-      if (rh(r) === 0) continue
+    for (const r of visibleRows(geo, r0, r1)) {
       for (let c = c0; c <= c1; c++) _drawCellBorders(r, c, cells)
     }
   }

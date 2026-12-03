@@ -26,6 +26,44 @@ export interface Geometry {
   colInsertIndex(ex: number, rect: CanvasRect): number
 }
 
+function runningTotal(size: (i: number) => number, revision: () => number) {
+  let starts = [0]
+  let builtFor = revision()
+  return (i: number): number => {
+    if (builtFor !== revision()) {
+      starts = [0]
+      builtFor = revision()
+    }
+    for (let n = starts.length; n <= i; n++) starts.push(starts[n - 1]! + size(n - 1))
+    return starts[i] ?? 0
+  }
+}
+
+function firstWhere(first: number, last: number, test: (i: number) => boolean): number {
+  while (first < last) {
+    const mid = (first + last) >> 1
+    if (test(mid)) last = mid
+    else first = mid + 1
+  }
+  return first
+}
+
+export function visibleRows(
+  { rowY, rh }: Pick<Geometry, 'rowY' | 'rh'>,
+  r0: number,
+  r1: number,
+): number[] {
+  const rows: number[] = []
+  for (let r = r0; r <= r1; r++) {
+    if (rh(r) === 0) {
+      const y = rowY(r)
+      r = firstWhere(r, r1, (i) => rowY(i) + rh(i) > y)
+    }
+    if (rh(r) > 0) rows.push(r)
+  }
+  return rows
+}
+
 export function createGeometry(vm: ViewModel): Geometry {
   const { scroll, freeze } = vm
   const cw = (c: number): number => (vm.hiddenCols.has(c) ? 0 : vm.colWidth(c))
@@ -38,75 +76,36 @@ export function createGeometry(vm: ViewModel): Geometry {
   const totalRows = (): number => vm.totalRows
   const totalCols = (): number => vm.totalCols
 
-  function frozenW(): number {
-    let w = 0
-    for (let i = 0; i < (freeze.cols || 0); i++) w += cw(i)
-    return w
-  }
-
-  function frozenH(): number {
-    let h = 0
-    for (let i = 0; i < (freeze.rows || 0); i++) h += rh(i)
-    return h
-  }
+  const colStart = runningTotal(cw, () => vm.sizesRevision)
+  const rowStart = runningTotal(rh, () => vm.sizesRevision)
+  const frozenW = (): number => colStart(freeze.cols || 0)
+  const frozenH = (): number => rowStart(freeze.rows || 0)
 
   function colX(c: number): number {
-    const fc = freeze.cols || 0
-    if (c < fc) {
-      let x = ROW_HEADER_W
-      for (let i = 0; i < c; i++) x += cw(i)
-      return x
-    }
-    let x = ROW_HEADER_W + frozenW()
-    for (let i = fc; i < c; i++) x += cw(i)
-    return x - scroll.x
+    const x = ROW_HEADER_W + colStart(c)
+    return c < (freeze.cols || 0) ? x : x - scroll.x
   }
 
   function rowY(r: number): number {
-    const fr = freeze.rows || 0
-    if (r < fr) {
-      let y = COL_HEADER_H
-      for (let i = 0; i < r; i++) y += rh(i)
-      return y
-    }
-    let y = COL_HEADER_H + frozenH()
-    for (let i = fr; i < r; i++) y += rh(i)
-    return y - scroll.y
+    const y = COL_HEADER_H + rowStart(r)
+    return r < (freeze.rows || 0) ? y : y - scroll.y
   }
 
   function firstVisCol(): number {
-    const fc = freeze.cols || 0
-    let c = fc,
-      x = 0
-    while (c < totalCols() - 1 && x + cw(c) <= scroll.x) {
-      x += cw(c)
-      c++
-    }
-    return c
+    const x = frozenW() + scroll.x
+    return firstWhere(freeze.cols || 0, totalCols() - 1, (c) => colStart(c + 1) > x)
   }
 
   function firstVisRow(): number {
-    const fr = freeze.rows || 0
-    let r = fr,
-      y = 0
-    while (r < totalRows() - 1 && y + rh(r) <= scroll.y) {
-      y += rh(r)
-      r++
-    }
-    return r
+    const y = frozenH() + scroll.y
+    return firstWhere(freeze.rows || 0, totalRows() - 1, (r) => rowStart(r + 1) > y)
   }
 
-  function lastVisCol(c0: number, cssW: number): number {
-    let c = c0
-    while (c < totalCols() - 1 && colX(c) < cssW) c++
-    return c
-  }
+  const lastVisCol = (c0: number, cssW: number): number =>
+    firstWhere(c0, totalCols() - 1, (c) => colX(c) >= cssW)
 
-  function lastVisRow(r0: number, cssH: number): number {
-    let r = r0
-    while (r < totalRows() - 1 && rowY(r) < cssH) r++
-    return r
-  }
+  const lastVisRow = (r0: number, cssH: number): number =>
+    firstWhere(r0, totalRows() - 1, (r) => rowY(r) >= cssH)
 
   function hitTest(ex: number, ey: number, canvasRect: CanvasRect): Cell | null {
     const { x, y } = _logical(ex, ey, canvasRect)

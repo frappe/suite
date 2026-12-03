@@ -1,6 +1,6 @@
 import { colLabel } from '../../utils/cells.js'
 import { COL_HEADER_H, COLORS, ROW_HEADER_W } from '../constants.js'
-import type { Geometry } from '../geometry.js'
+import { visibleRows, type Geometry } from '../geometry.js'
 import type { SelMode } from '../selection.js'
 import type { CellBlock } from '../types.js'
 import { cellMidY, centredBaseline, createCapHeight } from './text-anchor.js'
@@ -127,7 +127,8 @@ export function createHeaderPainter(
     ctx.beginPath()
     ctx.rect(0, mainY, ROW_HEADER_W, Math.max(0, cssH - mainY))
     ctx.clip()
-    for (let r = Math.max(r0Scroll, fr); r <= r1Scroll; r++) _drawOneRowHeader(r, range, full)
+    for (const r of visibleRows({ rowY, rh }, Math.max(r0Scroll, fr), r1Scroll))
+      _drawOneRowHeader(r, range, full)
     ctx.restore()
 
     for (let r = 0; r < fr; r++) _drawOneRowHeader(r, range, full)
