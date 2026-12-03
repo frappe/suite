@@ -26,6 +26,7 @@ export interface Autofit {
   measureRows(
     match: (row: number) => boolean,
     writes?: PendingWrites,
+    valueAt?: AutofitOptions['valueAt'],
   ): Map<number, { height: number; tall: boolean }>
   wrappedRows(cols: ReadonlySet<number>): number[]
 }
@@ -111,7 +112,11 @@ export function createAutofit(o: AutofitOptions, minRowH: number | (() => number
   const isFormula = (v: CellValue) => typeof v === 'string' && v.startsWith('=')
   const blank = (v: CellValue) => v == null || v === ''
 
-  function measureRows(match: (row: number) => boolean, writes: PendingWrites = {}) {
+  function measureRows(
+    match: (row: number) => boolean,
+    writes: PendingWrites = {},
+    valueAt = o.valueAt,
+  ) {
     const byRow = new Map<number, RowCell[]>()
     const add = (cell: RowCell) => {
       const list = byRow.get(cell.row)
@@ -120,7 +125,7 @@ export function createAutofit(o: AutofitOptions, minRowH: number | (() => number
     }
     const written = new Map<string, CellValue>()
     for (const [id, value] of Object.entries(writes)) if (!isFormula(value)) written.set(id, value)
-    for (const cell of cellsWhere((row) => match(row))) {
+    for (const cell of cellsWhere((row) => match(row), valueAt)) {
       if (!written.has(cell.id)) add(cell)
     }
     for (const [id, value] of written) {

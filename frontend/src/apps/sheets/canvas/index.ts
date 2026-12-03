@@ -333,25 +333,30 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     render: () => render(),
   })
 
+  async function readShown(ids: string[]): Promise<((id: string) => CellValue) | null> {
+    const shown = cells.readDisplays ? await cells.readDisplays(ids) : new Map<string, CellValue>()
+    return shown && ((id) => shown.get(id) ?? getValue(id))
+  }
   async function autoFitCol(c: number): Promise<void> {
     const range = S.range()
     const inBlock = S.mode === 'col' && c >= range.c0 && c <= range.c1
     const [lo, hi] = resizeSpan(c, inBlock, S.mode === 'all', range.c0, range.c1, vm.totalCols)
     const fits = (col: number) => col >= lo && col <= hi
-    const ids = cellIds().filter((id) => fits(parseCellId(id)?.col ?? -1))
-    const shown = cells.readDisplays ? await cells.readDisplays(ids) : new Map<string, CellValue>()
-    if (!shown) return
-    const widths = fit.fitColWidths(fits, (id) => shown.get(id) ?? getValue(id))
+    const shownAt = await readShown(cellIds().filter((id) => fits(parseCellId(id)?.col ?? -1)))
+    if (!shownAt) return
+    const widths = fit.fitColWidths(fits, shownAt)
     for (const [col, w] of widths) vm.setColWidth(col, w)
     refitForCols(new Set(widths.keys()))
     relayout()
   }
-  function autoFitRow(r: number): void {
+  async function autoFitRow(r: number): Promise<void> {
     const range = S.range()
     const inBlock = S.mode === 'row' && r >= range.r0 && r <= range.r1
     const [lo, hi] = resizeSpan(r, inBlock, S.mode === 'all', range.r0, range.r1, vm.totalRows)
     const fits = (row: number) => row >= lo && row <= hi
-    const measured = fit.measureRows(fits)
+    const shownAt = await readShown(cellIds().filter((id) => fits(parseCellId(id)?.row ?? -1)))
+    if (!shownAt) return
+    const measured = fit.measureRows(fits, {}, shownAt)
     const sized = [...Object.keys(vm.rowH).map(Number), ...vm.manualRows].filter(fits)
     for (const row of new Set([r, ...measured.keys(), ...sized])) {
       vm.setRowManual(row, false)

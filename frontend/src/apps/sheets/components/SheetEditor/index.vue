@@ -3868,9 +3868,9 @@ async function doAutoFitCol() {
   history.push()
   isDirty.value = true
 }
-function doAutoFitRow() {
+async function doAutoFitRow() {
   contextMenu.open = false
-  grid?.autoFitRow(contextMenu.targetRow)
+  await grid?.autoFitRow(contextMenu.targetRow)
   history.push()
   isDirty.value = true
 }

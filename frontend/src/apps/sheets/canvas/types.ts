@@ -180,7 +180,7 @@ export interface Grid {
   setActiveDiffSheet(sheet: string | null): void
 
   autoFitCol(c: number): Promise<void>
-  autoFitRow(r: number): void
+  autoFitRow(r: number): Promise<void>
   refitRows(r0: number, r1: number): void
   refitRowsFor(writes: { [id: string]: CellValue }): RowHeightChange | null
 

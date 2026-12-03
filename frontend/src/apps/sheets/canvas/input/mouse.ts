@@ -65,7 +65,7 @@ export interface MouseOptions {
   setRowHeights(rows: readonly number[], h: number): void
   onResizeEnd?(): void
   autoFitCol(c: number): Promise<void>
-  autoFitRow(r: number): void
+  autoFitRow(r: number): Promise<void>
   scrollBy(dx: number, dy: number): void
   render(): void
 }
@@ -328,8 +328,7 @@ export function createMouse(o: MouseOptions): Mouse {
         return
       case 'rowResize':
       case 'rowHeader':
-        o.autoFitRow(hit.row)
-        host.onResizeEnd?.()
+        void o.autoFitRow(hit.row).then(() => host.onResizeEnd?.())
         return
       case 'cell':
         if (host.onPivotDrill?.(hit.r, hit.c)) return

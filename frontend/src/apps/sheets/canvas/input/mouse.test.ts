@@ -66,7 +66,7 @@ function setup(over: Partial<MouseOptions> = {}, host: MouseHost = {}) {
     }),
     setRowHeights: vi.fn(),
     autoFitCol: vi.fn(async () => {}),
-    autoFitRow: vi.fn(),
+    autoFitRow: vi.fn(async () => {}),
     scrollBy: vi.fn(),
     render: vi.fn(),
     ...over,
@@ -349,15 +349,16 @@ describe('double-click', () => {
     async ({ hit, fit }) => {
       const onResizeEnd = vi.fn()
       const h = setup({}, { onResizeEnd })
+      let finishFit = () => {}
+      vi.mocked(h.opts[fit]).mockReturnValue(new Promise((done) => (finishFit = done)))
       h.hit(hit)
       h.dbl()
       await Promise.resolve()
-      const fitted = vi.mocked(h.opts[fit])
-      expect(fitted).toHaveBeenCalledTimes(1)
+      expect(h.opts[fit]).toHaveBeenCalledTimes(1)
+      expect(onResizeEnd).not.toHaveBeenCalled()
+      finishFit()
+      await Promise.resolve()
       expect(onResizeEnd).toHaveBeenCalledTimes(1)
-      expect(onResizeEnd.mock.invocationCallOrder[0]).toBeGreaterThan(
-        fitted.mock.invocationCallOrder[0] ?? Infinity,
-      )
     },
   )
 
