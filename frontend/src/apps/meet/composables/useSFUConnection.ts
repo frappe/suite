@@ -6,6 +6,7 @@ import { api, client, useMutation } from '@/api'
 import { translate as __ } from '@/platform/translation'
 
 import MeetAvatar from '../components/MeetAvatar.vue'
+import { presenceToastsEnabled } from '../data/notificationPreferences'
 import { useSocket } from '../socket'
 import {
   isUnknownRecord,
@@ -22,6 +23,7 @@ import {
   VideoElementManager,
   type AttachmentTrackOwnership,
 } from '../utils/media/VideoElementManager'
+import { createPresenceNotifier, PRESENCE_GROUP_WINDOW_MS } from '../utils/presenceNotifier'
 import type {
   ParticipantConnectionState,
   SFUEventHandlers,
@@ -242,6 +244,27 @@ export function useSFUConnection(deps: {
     lobbyStore.isWaitingForApproval = false
   }
 
+  const presenceNotifier = createPresenceNotifier({
+    sink: {
+      show: ({ id, kind, message, person }) => {
+        toast(message, {
+          id,
+          position: 'top-right',
+          icon: h(MeetAvatar, {
+            image: person.avatar,
+            label: person.name,
+            size: kind === 'join' ? 'sm' : 'xs',
+          }),
+          duration: PRESENCE_GROUP_WINDOW_MS,
+        })
+      },
+      dismiss: (id) => toast.dismiss(id),
+    },
+    participantCount: () => Object.keys(participantStore.participants).length + 1,
+    isEnabled: () => presenceToastsEnabled.value,
+    isPresenting: () => mediaState.isScreenSharing,
+  })
+
   const handleParticipantJoined = (participant: Participant) => {
     const participantName = participant?.user_name || participant?.user_id
     const participantId = participant.participantId || participant?.user_id
@@ -265,14 +288,10 @@ export function useSFUConnection(deps: {
 
     audioNotificationManager.playJoinNotification(participant.user_id)
 
-    toast(__('{0} joined the meeting', [participantName]), {
-      position: 'top-right',
-      icon: h(MeetAvatar, {
-        image: participant.avatar,
-        label: participant.user_name || participant.user_id,
-        size: 'sm',
-      }),
-      duration: 3000,
+    presenceNotifier.joined({
+      id: participant.user_id || participantId,
+      name: participantName,
+      avatar: participant.avatar,
     })
   }
 
@@ -286,15 +305,7 @@ export function useSFUConnection(deps: {
       return
     }
 
-    toast(__('{0} left the meeting', [participantName]), {
-      position: 'top-right',
-      icon: h(MeetAvatar, {
-        image: participant?.avatar,
-        label: participantName,
-        size: 'xs',
-      }),
-      duration: 3000,
-    })
+    presenceNotifier.left({ id: participantId, name: participantName, avatar: participant?.avatar })
   }
 
   const handleParticipantUpdated = (
