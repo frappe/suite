@@ -14,7 +14,7 @@ import frappe
 import httpx
 from cachetools import TTLCache
 from frappe import _
-from frappe.utils import cint
+from frappe.utils import cint, get_user_display_id
 from frappe.utils.caching import request_cache
 from jmap import AuthenticationError, Id, MethodError, RequestError, SetError, TransportError
 from jmap.auth import BasicAuth
@@ -567,7 +567,9 @@ def get_jmap_client(
 
     enabled = frappe.get_cached_value("User", user, "enabled")
     if enabled is None or (not enabled and not allow_disabled and not is_provisioning(user)):
-        frappe.throw(_("User {0} does not exist or is disabled.").format(frappe.bold(user)))
+        frappe.throw(
+            _("User {0} does not exist or is disabled.").format(frappe.bold(get_user_display_id(user)))
+        )
 
     return _connect_jmap_client(user, timeout)
 
@@ -576,7 +578,11 @@ def get_jmap_client(
 def _connect_jmap_client(user: str, timeout: tuple[float, float]) -> SuiteJMAPClient:
     settings = frappe.db.exists("User Settings", {"user": user, "username": ["!=", None]})
     if not settings:
-        frappe.throw(_("User {0} does not have JMAP settings configured.").format(frappe.bold(user)))
+        frappe.throw(
+            _("User {0} does not have JMAP settings configured.").format(
+                frappe.bold(get_user_display_id(user))
+            )
+        )
 
     user_settings = frappe.get_cached_doc("User Settings", settings)
     server_url, verify_ssl = get_config(("server_url", "verify_ssl"))

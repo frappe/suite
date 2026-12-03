@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import get_system_timezone, to_timedelta
+from frappe.utils import get_system_timezone, get_user_display_id, to_timedelta
 
 from suite import mail
 
@@ -86,13 +86,17 @@ class BookingPage(Document):
         for host in self.hosts:
             account = mail.personal_account(host.user)
             if not account:
-                frappe.throw(_("{0} has no calendar to take bookings.").format(frappe.bold(host.user)))
+                frappe.throw(
+                    _("{0} has no calendar to take bookings.").format(
+                        frappe.bold(get_user_display_id(host.user))
+                    )
+                )
             if not host.calendar:
                 host.calendar = _default_calendar(account)
             if host.calendar.partition("|")[0] != account:
                 frappe.throw(
                     _("Bookings for {0} must go to one of their own calendars.").format(
-                        frappe.bold(host.user)
+                        frappe.bold(get_user_display_id(host.user))
                     )
                 )
 

@@ -10,7 +10,7 @@ from uuid import uuid7
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint, today
+from frappe.utils import cint, get_user_display_id, today
 from frappe.utils.file_lock import LockTimeoutError
 from frappe.utils.synchronization import filelock
 from jmap import MethodError
@@ -175,7 +175,7 @@ def is_push_subscription_disabled(user: str, raise_exception: bool = False) -> b
     if disabled and raise_exception:
         frappe.throw(
             _("Push subscriptions are disabled for user {0} in their User Settings.").format(
-                frappe.bold(user)
+                frappe.bold(get_user_display_id(user))
             ),
             title=_("Push Subscriptions Disabled"),
         )
@@ -360,7 +360,7 @@ def _add_push_subscription(
         frappe.throw(
             _(
                 "Push subscriptions for {0} are currently being updated. Please try again in a few moments."
-            ).format(frappe.bold(user)),
+            ).format(frappe.bold(get_user_display_id(user))),
             title=_("Push Subscription Creation Error"),
         )
 
@@ -454,7 +454,7 @@ def get_push_subscription(user: str, id: str, raise_exception: bool = True) -> d
     if raise_exception:
         frappe.throw(
             _("Push Subscription with ID {0} not found for user {1}.").format(
-                frappe.bold(id), frappe.bold(user)
+                frappe.bold(id), frappe.bold(get_user_display_id(user))
             ),
             title=_("Push Subscription Not Found"),
         )
@@ -544,14 +544,18 @@ def renew_expiring_push_subscriptions() -> None:
                 errors = "<br>".join(f"{id}: {format_set_error(error)}" for id, error in not_updated.items())
                 log_mail_error(
                     _("Push Subscription Renewal Failed"),
-                    _("Failed to renew push subscriptions for user {0}:<br>{1}").format(user, errors),
+                    _("Failed to renew push subscriptions for user {0}:<br>{1}").format(
+                        get_user_display_id(user), errors
+                    ),
                 )
         except LockTimeoutError:
             continue
         except Exception as e:
             log_mail_error(
                 _("Push Subscription Renewal Failed"),
-                _("Failed to renew push subscriptions for user {0}: {1}").format(user, str(e)),
+                _("Failed to renew push subscriptions for user {0}: {1}").format(
+                    get_user_display_id(user), str(e)
+                ),
             )
 
 

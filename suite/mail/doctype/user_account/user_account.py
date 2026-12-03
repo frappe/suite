@@ -7,6 +7,7 @@ from uuid import uuid7
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import get_user_display_id
 from frappe.utils.caching import request_cache
 
 from suite.utils.permissions import OwnerFromUser
@@ -64,7 +65,7 @@ def get_user_for_jmap_account(
             elif raise_exception:
                 frappe.throw(
                     _("JMAP account {0} does not belong to the user {1}.").format(
-                        frappe.bold(account), frappe.bold(user)
+                        frappe.bold(account), frappe.bold(get_user_display_id(user))
                     )
                 )
 
@@ -86,7 +87,11 @@ def get_user_jmap_accounts(user: str | None = None, raise_exception: bool = Fals
     accounts = frappe.db.get_all("User Account", {"user": user}, pluck="account")
 
     if not accounts and raise_exception:
-        frappe.throw(_("User {0} does not have any JMAP accounts configured.").format(frappe.bold(user)))
+        frappe.throw(
+            _("User {0} does not have any JMAP accounts configured.").format(
+                frappe.bold(get_user_display_id(user))
+            )
+        )
 
     return accounts
 
@@ -108,7 +113,7 @@ def is_jmap_account_belongs_to_user(
     if raise_exception and not exists:
         frappe.throw(
             _("JMAP account {0} does not belong to the user {1}.").format(
-                frappe.bold(account), frappe.bold(user)
+                frappe.bold(account), frappe.bold(get_user_display_id(user))
             )
         )
 
@@ -129,12 +134,16 @@ def get_user_personal_jmap_account(user: str | None = None, raise_exception: boo
             return account
         if raise_exception:
             frappe.throw(
-                _("User {0} has multiple personal JMAP accounts configured.").format(frappe.bold(user))
+                _("User {0} has multiple personal JMAP accounts configured.").format(
+                    frappe.bold(get_user_display_id(user))
+                )
             )
 
     elif raise_exception:
         frappe.throw(
-            _("User {0} does not have a personal JMAP account configured.").format(frappe.bold(user))
+            _("User {0} does not have a personal JMAP account configured.").format(
+                frappe.bold(get_user_display_id(user))
+            )
         )
 
 

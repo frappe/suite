@@ -59,7 +59,9 @@ def check_admin_permission(action: str, target: Any = None) -> str:
     user = frappe.session.user
     if (user != "Administrator" and not is_suite_admin(user)) or not is_user_enabled(user):
         frappe.throw(
-            _("User {0} does not have permission to {1}.").format(frappe.bold(user), action),
+            _("User {0} does not have permission to {1}.").format(
+                frappe.bold(get_user_display_id(user)), action
+            ),
             frappe.PermissionError,
         )
     is_suite_cloud_configured(raise_exception=True)
@@ -83,10 +85,15 @@ def check_member_target(member_id: str) -> str:
     if not member_id or member_id in frappe.STANDARD_USERS:
         frappe.throw(_("{0} is not a mail account.").format(frappe.bold(member_id)), frappe.PermissionError)
     if not frappe.db.exists("User Settings", {"user": member_id, "username": ["is", "set"]}):
-        frappe.throw(_("{0} is not a mail account.").format(frappe.bold(member_id)), frappe.PermissionError)
+        frappe.throw(
+            _("{0} is not a mail account.").format(frappe.bold(get_user_display_id(member_id))),
+            frappe.PermissionError,
+        )
     if is_system_manager(member_id) and not is_system_manager(frappe.session.user):
         frappe.throw(
-            _("You do not have permission to act on {0}.").format(frappe.bold(member_id)),
+            _("You do not have permission to act on {0}.").format(
+                frappe.bold(get_user_display_id(member_id))
+            ),
             frappe.PermissionError,
         )
     return member_id

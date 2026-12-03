@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import frappe
 import pycrdt
 from frappe.query_builder import Table
-from frappe.utils import now_datetime
+from frappe.utils import get_user_display_id, now_datetime
 
 from suite import drive
 from suite.content import compaction, ingest, live, updates
@@ -173,7 +173,7 @@ def record_quarantine(
     if sessionless_revs:
         frappe.log_error(
             title="Collab recovery copies kept for the document owner",
-            message=f"{app} document {doc_id}: revs {sessionless_revs} had no session, so {document_owner} keeps their copies",
+            message=f"{app} document {doc_id}: revs {sessionless_revs} had no session, so {get_user_display_id(document_owner)} keeps their copies",
             reference_doctype="Suite Collab Settings",
         )
 
