@@ -107,6 +107,11 @@ export function useWorkbook({
     else if (commands.length > 1) engine.client.dispatch(command('batch', { commands }))
   }
 
+  function resyncDefinedNames() {
+    namesInEngine = new Map([...namesInEngine.keys()].map((name) => [name, null]))
+    syncDefinedNames()
+  }
+
   function inputAt(id, sn = currentSheet.value) {
     const p = parseCellId(id)
     return p && engine ? engine.provider.getInput(sn, p.row + 1, p.col + 1) : undefined
@@ -322,6 +327,7 @@ export function useWorkbook({
     setRoute,
     writeInputs,
     syncDefinedNames,
+    resyncDefinedNames,
     inputAt,
     paintedInput,
     readRect,
