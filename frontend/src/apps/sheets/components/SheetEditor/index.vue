@@ -866,6 +866,7 @@ const {
   setRoute: _setRoute,
   writeInputs: _writeInputs,
   syncDefinedNames: _syncDefinedNames,
+  resyncDefinedNames: _resyncDefinedNames,
   inputAt: _inputAt,
   paintedInput: _paintedInput,
   readRect: _readRect,
@@ -2515,7 +2516,7 @@ async function _openCollab() {
   }
   collabState.value = state
   if (state !== 'live') return false
-  _syncDefinedNames()
+  _resyncDefinedNames()
   _setRoute((cmd) => collab.dispatch(cmd))
   if (props.title != null) currentTitle.value = props.title
   _afterWorkbookLoaded()
