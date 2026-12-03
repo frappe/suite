@@ -585,8 +585,6 @@
         </template>
       </Dialog>
 
-      <ShortcutsDialog v-model:open="showShortcutsHelp" />
-
       <SlicerPanel
         v-for="sl in activeSlicers"
         :key="sl.id"
@@ -729,6 +727,8 @@
         @changed="_onCfChanged"
       />
     </template>
+
+    <ShortcutsDialog v-model:open="showShortcutsHelp" />
   </div>
 </template>
 
@@ -3027,6 +3027,11 @@ const { onGlobalKey } = useShortcuts({
   deleteRowsCols: _deleteRowsColsFromSelection,
   applyNumberFormat: onNumberFormatChange,
   pasteValues: () => doPasteSpecial('values'),
+  clearFormatting,
+  hideRows: doHideRows,
+  hideCols: _atActiveCell(doHideCols),
+  enterText: (text) => grid?.enterText(text),
+  shortcutsOpen: showShortcutsHelp,
   readOnly: () => readOnly.value,
 })
 

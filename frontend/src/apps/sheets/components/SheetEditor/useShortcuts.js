@@ -1,5 +1,8 @@
 import { useKeyboardShortcut } from 'frappe-ui'
 
+import { provideAreaShortcuts } from '@/platform/shortcuts'
+import { translate as __ } from '@/platform/translation'
+
 /**
  * Keyboard shortcut dispatch for SheetEditor.
  *
@@ -34,6 +37,9 @@ import { useKeyboardShortcut } from 'frappe-ui'
  *   runSmartFill: () => void,
  *   insertRowsCols: () => void, deleteRowsCols: () => void,
  *   applyNumberFormat: (fmt: string) => void, pasteValues: () => void,
+ *   clearFormatting: () => void, hideRows: () => void, hideCols: () => void,
+ *   enterText: (text: string) => void,
+ *   shortcutsOpen: import('vue').Ref<boolean>,
  *   readOnly?: () => boolean,
  * }} actions
  */
@@ -44,6 +50,18 @@ const NUMBER_FORMAT_KEYS = {
   Digit3: 'date',
   Digit4: 'currency:USD:2',
   Digit5: 'percentage',
+}
+
+const twoDigits = (n) => String(n).padStart(2, '0')
+
+function today() {
+  const now = new Date()
+  return [now.getFullYear(), twoDigits(now.getMonth() + 1), twoDigits(now.getDate())].join('-')
+}
+
+function timeNow() {
+  const now = new Date()
+  return `${twoDigits(now.getHours())}:${twoDigits(now.getMinutes())}`
 }
 
 export function useShortcuts(actions) {
@@ -77,6 +95,11 @@ export function useShortcuts(actions) {
     deleteRowsCols,
     applyNumberFormat,
     pasteValues,
+    clearFormatting,
+    hideRows,
+    hideCols,
+    enterText,
+    shortcutsOpen,
     readOnly = () => false,
   } = actions
 
@@ -93,7 +116,33 @@ export function useShortcuts(actions) {
     else if (showFindReplace) showFindReplace.value = true
   }
 
+  function openShortcuts() {
+    shortcutsOpen.value = true
+  }
+
+  provideAreaShortcuts(openShortcuts)
+
   useKeyboardShortcut([
+    {
+      combo: 'Mod+Slash',
+      description: __('View shortcuts'),
+      group: 'Suite',
+      allowInInput: true,
+      handler: openShortcuts,
+    },
+    {
+      combo: 'Shift+Slash',
+      description: __('View shortcuts'),
+      group: 'Suite',
+      enabled: () => !shortcutsOpen.value,
+      preventDefault: false,
+      handler: (e) => {
+        if (e.defaultPrevented) return
+        e.preventDefault()
+        openShortcuts()
+      },
+    },
+
     { combo: 'Mod+S', description: 'Save', group: 'View', handler: onSave },
     {
       combo: 'Mod+F',
@@ -181,6 +230,41 @@ export function useShortcuts(actions) {
       enabled: notReadOnly,
       handler: openQuickFilterForActive,
     },
+    {
+      combo: 'Mod+Shift+Equal',
+      description: __('Insert rows / columns'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      handler: () => insertRowsCols(),
+    },
+    {
+      combo: 'Mod+Semicolon',
+      description: __("Insert today's date"),
+      group: 'Editing',
+      enabled: notReadOnly,
+      handler: () => enterText(today()),
+    },
+    {
+      combo: 'Mod+Shift+Semicolon',
+      description: __('Insert the time'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      handler: () => enterText(timeNow()),
+    },
+    {
+      combo: 'Mod+Alt+Digit9',
+      description: __('Hide rows'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      handler: () => hideRows(),
+    },
+    {
+      combo: 'Mod+Alt+Digit0',
+      description: __('Hide columns'),
+      group: 'Editing',
+      enabled: notReadOnly,
+      handler: () => hideCols(),
+    },
 
     {
       combo: 'Mod+B',
@@ -209,6 +293,13 @@ export function useShortcuts(actions) {
       group: 'Formatting',
       enabled: notReadOnly,
       handler: () => toggleFmt('strikethrough'),
+    },
+    {
+      combo: 'Mod+Backslash',
+      description: __('Clear formatting'),
+      group: 'Formatting',
+      enabled: notReadOnly,
+      handler: () => clearFormatting(),
     },
   ])
 
@@ -313,7 +404,7 @@ export function useShortcuts(actions) {
     },
     {
       combo: 'Mod+Alt+Equal',
-      description: 'Insert rows / columns',
+      description: __('Insert rows / columns'),
       group: 'Editing',
       enabled: notReadOnly,
       preventDefault: false,

@@ -18,6 +18,7 @@ import type { ChangedCell } from '@/apps/sheets/collab/changes'
 import SheetEditor from '@/apps/sheets/components/SheetEditor/index.vue'
 import { useHideRail } from '@/platform/rail'
 import { useSession } from '@/platform/session'
+import { openAreaShortcuts } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
 
 import { createSheetAccess } from './access'
@@ -175,6 +176,9 @@ const fileActions = computed(() => ({
   ],
   remove: documentActions.value.remove,
 }))
+const menuSettings = [
+  { label: __('Keyboard shortcuts'), icon: 'lucide-keyboard', onClick: () => openAreaShortcuts() },
+]
 const menuPanels = computed(() => props.session.panels.value.filter((name) => name === 'comments'))
 
 const openComments = computed(() =>
@@ -437,6 +441,7 @@ useDocumentLeaveGuard({
                 :session="session"
                 :panels="menuPanels"
                 :panel="panel"
+                :settings="menuSettings"
                 :file="[]"
                 :remove="[]"
                 @toggle-panel="togglePanel"

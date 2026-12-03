@@ -67,6 +67,20 @@ describe('text typed without a keydown', () => {
     expect(h.grid.getActiveCell()).toBe('A2')
   })
 
+  it('enterText fills the active cell in one step and stays on it', () => {
+    const onCommit = vi.fn()
+    document.body.innerHTML = ''
+    h = mount({ onCommit })
+    const sink = h.focused()
+
+    h.grid.enterText('2026-01-05')
+
+    expect(onCommit.mock.calls).toEqual([['A1', '2026-01-05']])
+    expect(h.grid.isEditing()).toBe(false)
+    expect(h.grid.getActiveCell()).toBe('A1')
+    expect(h.focused()).toBe(sink)
+  })
+
   it('does nothing for a viewer', () => {
     document.body.innerHTML = ''
     h = mount({ canEdit: () => false })

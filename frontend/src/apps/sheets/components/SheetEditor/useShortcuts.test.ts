@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
+import { openAreaShortcuts } from '@/platform/shortcuts'
+
 import { useShortcuts } from './useShortcuts.js'
 
 const { registered } = vi.hoisted(() => ({ registered: [] }))
@@ -47,6 +49,11 @@ function makeActions(overrides = {}) {
     deleteRowsCols: vi.fn(),
     applyNumberFormat: vi.fn(),
     pasteValues: vi.fn(),
+    clearFormatting: vi.fn(),
+    hideRows: vi.fn(),
+    hideCols: vi.fn(),
+    enterText: vi.fn(),
+    shortcutsOpen: ref(false),
     readOnly: () => false,
     ...overrides,
   }
@@ -143,6 +150,8 @@ describe('registered shortcuts', () => {
     useShortcuts(makeActions())
     for (const key of ['=', '+', '-', '0']) {
       expect(find({ key, ctrl: true }), key).toBeUndefined()
+    }
+    for (const key of ['-', '0']) {
       expect(find({ key, ctrl: true, shift: true }), key).toBeUndefined()
     }
   })
@@ -171,6 +180,84 @@ describe('registered shortcuts', () => {
     useShortcuts(a)
     fire({ key: 'v', ctrl: true, shift: true })
     expect(a.pasteValues).toHaveBeenCalled()
+  })
+})
+
+const handlerOf = (combo) => registered.find((c) => c.combo === combo && c.handler)
+
+describe('Excel and Google Sheets shortcuts', () => {
+  it.each([
+    ['Mod+Shift+Equal', 'insertRowsCols'],
+    ['Mod+Backslash', 'clearFormatting'],
+    ['Mod+Alt+Digit9', 'hideRows'],
+    ['Mod+Alt+Digit0', 'hideCols'],
+  ])('%s runs %s, and only where the sheet can be edited', (combo, action) => {
+    let readOnly = false
+    const a = makeActions({ readOnly: () => readOnly })
+    useShortcuts(a)
+
+    handlerOf(combo).handler()
+
+    expect(a[action]).toHaveBeenCalledTimes(1)
+    expect(handlerOf(combo).enabled()).toBe(true)
+    readOnly = true
+    expect(handlerOf(combo).enabled()).toBe(false)
+  })
+
+  it('Mod+; enters today’s date and Mod+Shift+; the time, as the clock on the wall has them', () => {
+    vi.useFakeTimers({ now: new Date(2026, 0, 5, 9, 7, 30) })
+    const a = makeActions()
+    useShortcuts(a)
+
+    handlerOf('Mod+Semicolon').handler()
+    handlerOf('Mod+Shift+Semicolon').handler()
+    vi.useRealTimers()
+
+    expect(a.enterText.mock.calls).toEqual([['2026-01-05'], ['09:07']])
+  })
+})
+
+describe('the shortcuts panel', () => {
+  it('opens with Mod+/, also while typing and for a viewer', () => {
+    const a = makeActions({ readOnly: () => true })
+    useShortcuts(a)
+
+    const config = handlerOf('Mod+Slash')
+    config.handler()
+
+    expect(a.shortcutsOpen.value).toBe(true)
+    expect(config.allowInInput).toBe(true)
+    expect(config.enabled).toBeUndefined()
+  })
+
+  it('opens from the suite’s own Keyboard shortcuts items', () => {
+    const a = makeActions()
+    useShortcuts(a)
+
+    openAreaShortcuts()
+
+    expect(a.shortcutsOpen.value).toBe(true)
+  })
+
+  it('opens with ? outside the grid, never with a ? typed into a cell', () => {
+    const a = makeActions()
+    useShortcuts(a)
+    const { handler, preventDefault } = handlerOf('Shift+Slash')
+
+    expect(preventDefault).toBe(false)
+    handler({ defaultPrevented: true })
+    expect(a.shortcutsOpen.value).toBe(false)
+    handler({ defaultPrevented: false, preventDefault: vi.fn() })
+    expect(a.shortcutsOpen.value).toBe(true)
+  })
+
+  it('does not list ? while it is open', () => {
+    const a = makeActions()
+    useShortcuts(a)
+
+    a.shortcutsOpen.value = true
+
+    expect(handlerOf('Shift+Slash').enabled()).toBe(false)
   })
 })
 
