@@ -2,7 +2,7 @@
 import { Tooltip } from 'frappe-ui'
 import { computed } from 'vue'
 
-import { formatStorage, storageUsed } from '@/platform/storage-format'
+import { formatStorage, storageTone, storageUsed } from '@/platform/storage-format'
 import { translate as __ } from '@/platform/translation'
 
 const { user } = defineProps<{
@@ -23,8 +23,8 @@ const usageText = computed(() => {
     : measured
 })
 const parts = computed(() => [
-  { label: __('Drive'), bytes: user.drive_bytes },
-  { label: __('Mail'), bytes: user.mail_bytes },
+  { label: __('Drive'), bytes: user.drive_bytes, tone: storageTone.drive },
+  { label: __('Mail'), bytes: user.mail_bytes, tone: storageTone.mail },
 ])
 
 const validLimit = computed(
@@ -40,7 +40,10 @@ const validLimit = computed(
         <p v-if="partial">{{ __('Partial usage: Mail unavailable; total may be higher.') }}</p>
         <p v-if="user.cap_bytes === null">{{ __('No limit') }}</p>
         <div v-for="part in parts" :key="part.label" class="flex justify-between gap-6">
-          <span>{{ part.label }}</span>
+          <span class="flex items-center gap-1.5">
+            <span :class="part.tone" class="size-2 shrink-0 rounded-full" aria-hidden="true" />
+            {{ part.label }}
+          </span>
           <span>{{
             part.bytes === null || !Number.isFinite(part.bytes)
               ? __('Unavailable')
