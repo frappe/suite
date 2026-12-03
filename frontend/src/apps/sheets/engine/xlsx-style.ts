@@ -1,6 +1,7 @@
 import { cellId, parseCellId } from '../utils/cells.js'
 import { FONT_FAMILY_STACK } from '../utils/font-stacks.js'
 import { displayNumber } from '../utils/format-number.js'
+import { isBorderStyle } from './borders.js'
 import type { CfCondition, CfRule } from './cond-format.js'
 import type { Format } from './formats.js'
 import type { Rect } from './types.js'
@@ -222,7 +223,7 @@ export function styleToXlsx(fmt: Format | null | undefined): XStyle {
   for (const [ours, side] of BORDER_SIDES) {
     const b = f[ours]
     if (!b) continue
-    const s = b.style === 'medium' || b.style === 'thick' ? b.style : 'thin'
+    const s = isBorderStyle(b.style) ? b.style : 'thin'
     border[side] = { style: s, color: { argb: _argb(b.color) || 'FF000000' } }
   }
   if (Object.keys(border).length) style.border = border
@@ -277,11 +278,7 @@ export function styleFromXlsx(
   for (const [ours, side] of BORDER_SIDES) {
     const b = style?.border?.[side]
     if (!b?.style) continue
-    const s = ['medium', 'thick'].includes(b.style)
-      ? b.style
-      : /double|thick/.test(b.style)
-        ? 'thick'
-        : 'thin'
+    const s = isBorderStyle(b.style) ? b.style : /double|thick/.test(b.style) ? 'thick' : 'thin'
     fmt[ours] = { style: s, color: _hex(b.color, theme) || '#000000' }
   }
   return fmt

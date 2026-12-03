@@ -43,6 +43,13 @@ interface CellGeom {
   h: number
 }
 
+type Point = [x: number, y: number]
+
+const BORDER_DASH = new Map([
+  ['dashed', [4, 2]],
+  ['dotted', [1, 2]],
+])
+
 type PaintGeometry = Pick<Geometry, 'cw' | 'rh' | 'colX' | 'rowY' | 'totalCols'>
 
 export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeometry): CellPainter {
@@ -431,36 +438,46 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     const fmt = cells.getStyle?.(id)
     if (!fmt) return
 
+    const { borderTop, borderBottom, borderLeft, borderRight } = fmt
+    if (!borderTop && !borderBottom && !borderLeft && !borderRight) return
+
     const merge = cells.getMergeInfo?.(id)
     const spanC = merge ? merge.colSpan : 1
     const spanR = merge ? merge.rowSpan : 1
-    let w = 0,
-      h = 0
-    for (let i = 0; i < spanC; i++) w += cw(c + i)
-    for (let i = 0; i < spanR; i++) h += rh(r + i)
-    const x = colX(c),
-      y = rowY(r)
+    const xs = [colX(c)]
+    const ys = [rowY(r)]
+    for (let i = 0; i < spanC; i++) xs.push(xs[i]! + cw(c + i))
+    for (let i = 0; i < spanR; i++) ys.push(ys[i]! + rh(r + i))
+    const right = xs[spanC]!
+    const bottom = ys[spanR]!
 
-    if (fmt.borderTop) _drawBorderLine(x, y, x + w, y, fmt.borderTop)
-    if (fmt.borderBottom) _drawBorderLine(x, y + h, x + w, y + h, fmt.borderBottom)
-    if (fmt.borderLeft) _drawBorderLine(x, y, x, y + h, fmt.borderLeft)
-    if (fmt.borderRight) _drawBorderLine(x + w, y, x + w, y + h, fmt.borderRight)
+    if (borderTop) _drawBorderLine(_row(xs, ys[0]!), borderTop)
+    if (borderBottom) _drawBorderLine(_row(xs, bottom), borderBottom)
+    if (borderLeft) _drawBorderLine(_column(xs[0]!, ys), borderLeft)
+    if (borderRight) _drawBorderLine(_column(right, ys), borderRight)
   }
 
-  function _drawBorderLine(
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    border: BorderSpec,
-  ): void {
+  function _row(xs: number[], y: number): Point[] {
+    return xs.map((x) => [x + 0.5, y + 0.5])
+  }
+  function _column(x: number, ys: number[]): Point[] {
+    return ys.map((y) => [x + 0.5, y + 0.5])
+  }
+
+  function _drawBorderLine(points: Point[], border: BorderSpec): void {
     const { style = 'thin', color = '#000000' } = border
+    const dash = BORDER_DASH.get(style)
+    const stops = dash ? points : [points[0]!, points[points.length - 1]!]
     ctx.strokeStyle = color
     ctx.lineWidth = style === 'thick' ? 3 : style === 'medium' ? 2 : 1
+    if (dash) ctx.setLineDash(dash)
     ctx.beginPath()
-    ctx.moveTo(x1 + 0.5, y1 + 0.5)
-    ctx.lineTo(x2 + 0.5, y2 + 0.5)
+    for (let i = 1; i < stops.length; i++) {
+      ctx.moveTo(...stops[i - 1]!)
+      ctx.lineTo(...stops[i]!)
+    }
     ctx.stroke()
+    if (dash) ctx.setLineDash([])
   }
 
   return { drawRegionCells, drawRegionBorders }

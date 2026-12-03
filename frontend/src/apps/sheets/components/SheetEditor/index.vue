@@ -100,6 +100,7 @@
         <div class="sn-main">
           <SheetToolbar
             v-model:show-sort-filter="showSortFilter"
+            v-model:border-color="borderColor"
             :read-only="readOnly"
             :active-format="activeFormat"
             :number-format-dropdown-options="numberFormatDropdownOptions"
@@ -746,6 +747,7 @@ import { createGrid } from '../../canvas/index'
 import { changedCellMap } from '../../collab/changes'
 import { buildWorkbookFromDoc } from '../../collab/load'
 import { readStoredVersion } from '../../collab/restore'
+import { drawBorders } from '../../engine/borders.js'
 import { createChartEngine } from '../../engine/charts.js'
 import { createClipboard } from '../../engine/clipboard.js'
 import { createCommentsEngine } from '../../engine/comments.js'
@@ -1565,9 +1567,13 @@ const alignDropdownOptions = buildAlignOptions({
   setAlign,
   setValign,
 })
-const borderDropdownOptions = buildBorderOptions({
-  applyBorder,
-})
+const borderDropdownOptions = computed(() =>
+  buildBorderOptions({
+    applyBorder,
+    borderStyle: borderStyle.value,
+    setBorderStyle: (style) => (borderStyle.value = style),
+  }),
+)
 
 const activeFontFamilyKey = computed(() => {
   const f = activeFormat.value?.fontFamily
@@ -1815,7 +1821,7 @@ const menuBar = computed(() =>
     alignOptions: alignDropdownOptions,
     wrapOptions: textWrapDropdownOptions.value,
     toggleMerge,
-    borderOptions: borderDropdownOptions,
+    borderOptions: borderDropdownOptions.value,
     autoFitRows: _atActiveCell(doAutoFitRow),
     autoFitCols: _atActiveCell(doAutoFitCol),
     openConditionalFormat: () => openCfDialog(null),
@@ -3841,60 +3847,11 @@ function doAutoFitRow() {
 
 function applyBorder(preset) {
   if (!grid) return
-  const { r0, c0, r1, c1 } = grid.getSelection()
-  const sheetName = currentSheet.value
-  const b = {
-    style: borderStyle.value,
-    color: borderColor.value,
-  }
-  for (let r = r0; r <= r1; r++) {
-    for (let c = c0; c <= c1; c++) {
-      const id = colLabel(c) + (r + 1)
-      const isTop = r === r0,
-        isBottom = r === r1
-      const isLeft = c === c0,
-        isRight = c === c1
-      let upd = {}
-      if (preset === 'none') {
-        upd = {
-          borderTop: null,
-          borderBottom: null,
-          borderLeft: null,
-          borderRight: null,
-        }
-      } else if (preset === 'all') {
-        upd = {
-          borderTop: b,
-          borderBottom: b,
-          borderLeft: b,
-          borderRight: b,
-        }
-      } else if (preset === 'outside') {
-        if (isTop) upd.borderTop = b
-        if (isBottom) upd.borderBottom = b
-        if (isLeft) upd.borderLeft = b
-        if (isRight) upd.borderRight = b
-      } else if (preset === 'inner') {
-        if (!isTop) upd.borderTop = b
-        if (!isBottom) upd.borderBottom = b
-        if (!isLeft) upd.borderLeft = b
-        if (!isRight) upd.borderRight = b
-      } else if (preset === 'top') {
-        upd.borderTop = b
-      } else if (preset === 'bottom') {
-        upd.borderBottom = b
-      } else if (preset === 'left') {
-        upd.borderLeft = b
-      } else if (preset === 'right') {
-        upd.borderRight = b
-      }
-      if (Object.keys(upd).length) formats.applyToRange([id], upd, sheetName)
-    }
-  }
+  const border = { style: borderStyle.value, color: borderColor.value }
+  drawBorders(formats, merge, currentSheet.value, grid.getSelection(), preset, border)
   markEdited()
   grid.render()
 }
-
 function toggleMerge() {
   if (!grid) return
   const sn = currentSheet.value

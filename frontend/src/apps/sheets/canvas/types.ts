@@ -6,7 +6,7 @@ import type { SelRange } from './selection.js'
 export type CellValue = string | number | boolean | null | undefined
 
 export interface BorderSpec {
-  style?: 'thin' | 'medium' | 'thick' | string
+  style?: 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted' | string
   color?: string
 }
 
