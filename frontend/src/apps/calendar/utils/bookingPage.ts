@@ -119,7 +119,7 @@ export function draftOf(page: HostedBookingPage): BookingPageDraft {
 }
 
 export function settingsOf(draft: BookingPageDraft): BookingPageSettings {
-  return {
+  const settings: BookingPageSettings = {
     title: draft.title.trim(),
     slug: draft.slug.trim(),
     description: draft.description.trim() || null,
@@ -142,8 +142,9 @@ export function settingsOf(draft: BookingPageDraft): BookingPageSettings {
     meet: draft.meet,
     meet_room: draft.meet === 'One room' ? draft.meet_room : null,
     verify_email: draft.verify_email,
-    ...(draft.calendar ? { calendar: draft.calendar } : {}),
   }
+  if (draft.calendar) settings.calendar = draft.calendar
+  return settings
 }
 
 export function weekdayLabel(day: Weekday): string {
