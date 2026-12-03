@@ -12,6 +12,7 @@ import { createKeyboard, type Keyboard } from './input/keyboard.js'
 import { createMouse, type Mouse } from './input/mouse.js'
 import { createRangePicker } from './input/range-picker.js'
 import { createTextSink } from './input/text-sink.js'
+import { createTouchScroll } from './input/touch-scroll.js'
 import { createMarchingAnts } from './marching-ants.js'
 import { createOverlay } from './overlay.js'
 import { cellBox, cellText } from './painters/cell-text-box.js'
@@ -233,6 +234,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     render()
   }
 
+  function scrollBy(dx: number, dy: number): void {
+    scrollTo(vm.scroll.x + dx, vm.scroll.y + dy)
+  }
+
   function applyCanvasSize(): void {
     const size = vp.layout()
     canvas.width = size.backingW
@@ -291,9 +296,10 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     },
     autoFitCol,
     autoFitRow,
-    scrollBy: (dx, dy) => scrollTo(vm.scroll.x + dx, vm.scroll.y + dy),
+    scrollBy,
     render: () => render(),
   })
+  const touch = createTouchScroll({ canvas, getZoom: () => vm.zoom, scrollBy })
 
   keys = createKeyboard({
     canvas,
@@ -557,6 +563,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
       stopWatchingTheme()
       ants.cancel()
       mouse?.destroy()
+      touch.destroy()
       keys?.destroy()
     },
   }
