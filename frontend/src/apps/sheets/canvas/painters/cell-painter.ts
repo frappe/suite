@@ -254,8 +254,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     if (cells.isSlave?.(id)) return true
     if (cells.getMergeInfo?.(id)) return true
     const v = getVal(id)
-    if (v != null && v !== '') return true
-    return !!cells.getStyle?.(id)?.backgroundColor
+    return v != null && v !== ''
   }
 
   function _drawCellBackground(
