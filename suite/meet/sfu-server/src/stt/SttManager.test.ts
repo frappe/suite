@@ -102,7 +102,7 @@ describe('SttManager', () => {
 		const manager = new SttManager({ sttClient: sttClient.client });
 		const emit = vi.fn();
 		manager.beginSession('room-1', 'socket-1');
-		manager.setEmitToSubscribers(emit);
+		manager.setEmitToSockets(emit);
 
 		const internals = manager;
 		internals['handleTranscript'](
@@ -129,7 +129,7 @@ describe('SttManager', () => {
 		const emit = vi.fn();
 		manager.setGetRouter(() => fromPartial<Router>({}));
 		manager.beginSession('room-1', 'socket-1');
-		manager.setEmitToSubscribers(emit);
+		manager.setEmitToSockets(emit);
 		const start = manager.startTranscription;
 
 		await start.call(

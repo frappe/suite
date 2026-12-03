@@ -18,6 +18,7 @@ export interface EngineCache {
   read(doc: string): Promise<CachedEngine | null>
   write(doc: string, entry: CachedEngine): Promise<void>
   drop(doc: string): Promise<void>
+  touch(doc: string): Promise<void>
 }
 
 const MIN_CACHED_CELLS = 20_000
@@ -100,13 +101,26 @@ export function openEngineCache(
     async write(doc, entry) {
       const d = await ready()
       if (!d) return
-      const tx = d.transaction(STORE, 'readwrite')
-      const store = tx.objectStore(STORE)
-      store.put({ doc, ...entry, used: Date.now() })
+      const evict = d.transaction(STORE, 'readwrite')
+      const store = evict.objectStore(STORE)
       const keys = store.index('used').getAllKeys()
       keys.onsuccess = () => {
         const old = keys.result.filter((k) => k !== doc)
         for (const k of old.slice(0, Math.max(0, old.length - (KEEP_SHEETS - 1)))) store.delete(k)
+      }
+      await done(evict)
+      const tx = d.transaction(STORE, 'readwrite')
+      tx.objectStore(STORE).put({ doc, ...entry, used: Date.now() })
+      await done(tx)
+    },
+    async touch(doc) {
+      const d = await ready()
+      if (!d) return
+      const tx = d.transaction(STORE, 'readwrite')
+      const store = tx.objectStore(STORE)
+      const row = store.get(doc)
+      row.onsuccess = () => {
+        if (row.result) store.put({ ...row.result, used: Date.now() })
       }
       await done(tx)
     },
@@ -203,7 +217,10 @@ export function startEngine(
         await cache.drop(name).catch(() => {})
         return
       }
-      if (!engine) return
+      if (!engine) {
+        if (resumed) await cache.touch(name).catch(() => {})
+        return
+      }
       try {
         const bytes = await engine
         const kept = pieces.length > MAX_PIECES ? [Y.mergeUpdates(pieces)] : pieces

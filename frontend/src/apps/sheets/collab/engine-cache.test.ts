@@ -7,7 +7,7 @@ import type { CollabSession } from '@/platform/collab'
 import type { WorkbookClient } from '../core/client'
 import { validateCommand, type Command } from '../core/commands'
 import { parseCellId } from '../utils/cells'
-import type { CachedEngine, EngineCache } from './engine-cache'
+import { openEngineCache, type CachedEngine, type EngineCache } from './engine-cache'
 import { openSheetRoom, type SheetRoom } from './room'
 import { randomEdit, rng } from './test-fuzz'
 import { fakeServer, SERVER } from './test-room'
@@ -34,8 +34,30 @@ function memoryCache({ build = 'b1', minCells = 0 } = {}) {
     read: vi.fn(async (doc: string) => entries.get(doc) ?? null),
     write: vi.fn(async (doc: string, entry: CachedEngine) => void entries.set(doc, entry)),
     drop: vi.fn(async (doc: string) => void entries.delete(doc)),
+    touch: vi.fn(async () => {}),
   }
   return { cache, entries }
+}
+
+let dbs = 0
+
+function deviceCache() {
+  const real = openEngineCache(`engine-cache-test-${dbs++}`, 'b1', 0)!
+  const cache: EngineCache = {
+    build: real.build,
+    minCells: real.minCells,
+    read: vi.fn((doc: string) => real.read(doc)),
+    write: vi.fn((doc: string, entry: CachedEngine) => real.write(doc, entry)),
+    drop: vi.fn((doc: string) => real.drop(doc)),
+    touch: vi.fn((doc: string) => real.touch(doc)),
+  }
+  return cache
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+function anyEntry(): CachedEngine {
+  return { build: 'b1', lineage: 'l', pieces: [], engine: new Uint8Array([1]) }
 }
 
 function countInputs(cmds: Command[]): number {
@@ -344,6 +366,68 @@ describe('opening from the saved IronCalc copy', { timeout: TIMEOUT }, () => {
     const { cache, entries } = memoryCache({ minCells: 1000 })
     await closeAfterSave(await openFrom(a.doc, cache))
     expect(entries.size).toBe(0)
+  })
+})
+
+describe('the saved copies on this device', { timeout: TIMEOUT }, () => {
+  it('keeps the sheet opened most recently, even when other sheets changed after it', async () => {
+    const a = await seeded()
+    const cache = deviceCache()
+    await closeAfterSave(await openFrom(a.doc, cache))
+    for (const other of ['x1', 'x2', 'x3']) {
+      await tick()
+      await cache.write(other, anyEntry())
+    }
+    await tick()
+    const again = await openFrom(a.doc, cache)
+    expect(again.fromCache).toBe(true)
+    await vi.mocked(cache.touch).mock.results[0]?.value
+    await again.sheet.close()
+    await tick()
+    await cache.write('x4', anyEntry())
+
+    expect(await cache.read('n1')).not.toBeNull()
+    expect(await cache.read('x1')).toBeNull()
+  })
+
+  it('makes room before saving, so a full disk still keeps the newest sheet', async () => {
+    const cache = openEngineCache(`engine-cache-test-${dbs++}`, 'b1', 0)!
+    for (const k of ['a', 'b', 'c', 'd']) {
+      await tick()
+      await cache.write(k, anyEntry())
+    }
+    const held = new Set(['a', 'b', 'c', 'd'])
+    const put = IDBObjectStore.prototype.put
+    const del = IDBObjectStore.prototype.delete
+    const putSpy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value: { doc: string },
+      key,
+    ) {
+      const req = put.call(this, value, key)
+      if (!held.has(value.doc) && held.size >= 4) this.transaction.abort()
+      else req.addEventListener('success', () => held.add(value.doc))
+      return req
+    })
+    const delSpy = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (
+      this: IDBObjectStore,
+      key: IDBValidKey | IDBKeyRange,
+    ) {
+      const req = del.call(this, key)
+      req.addEventListener('success', () => held.delete(String(key)))
+      return req
+    })
+    try {
+      await tick()
+      await cache.write('e', anyEntry()).catch(() => {})
+    } finally {
+      putSpy.mockRestore()
+      delSpy.mockRestore()
+    }
+
+    expect(await cache.read('e')).not.toBeNull()
+    expect(await cache.read('a')).toBeNull()
+    expect(await cache.read('d')).not.toBeNull()
   })
 })
 

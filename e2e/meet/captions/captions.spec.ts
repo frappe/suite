@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 import { loginViaApi } from "../../shared/auth";
 import { meetHost } from "../helpers/auth";
 import { clearMeetingRateLimits, createMeetingViaApi } from "../helpers/meeting";
-import { CaptionCaseError, runCaptionCase, type CaptionPhase } from "./browser";
+import { CAPTION_INGESTION_TIMEOUT_MS, CaptionCaseError, runCaptionCase, type CaptionPhase } from "./browser";
 // @ts-expect-error observations.mjs uses the harness runtime interface.
 import { predictionFromObservations } from "./observations.mjs";
 // @ts-expect-error report.mjs has a runtime-validated JSON interface.
@@ -43,7 +43,7 @@ test("audio reaches rendered captions and meets corpus thresholds", async ({ bro
 	if (existingRoom && manifest.clips.length !== 1) throw new Error("MEET_CAPTION_ROOM_ID requires exactly one clip");
 	const privateClips: unknown[] = [];
 	const audioInputs: unknown[] = [];
-	const failureCategories: { id: string; category: string; phase?: CaptionPhase }[] = [];
+	const failureCategories: { id: string; category: string; phase?: CaptionPhase; readiness?: CaptionCaseError["readiness"] }[] = [];
 	const predictions: Prediction[] = [];
 	await loginViaApi(request, meetHost);
 	test.setTimeout(Math.max(180_000, manifest.clips.length * 75_000));
@@ -95,8 +95,9 @@ test("audio reaches rendered captions and meets corpus thresholds", async ({ bro
 		} catch (error) {
 			const category = error instanceof CaptionCaseError ? error.category : "browser-or-service";
 			const phase = error instanceof CaptionCaseError ? error.phase : undefined;
-			failureCategories.push({ id: clip.id, category, phase });
-			console.log(JSON.stringify({ captionClip: clip.id, status: "failed", category, phase }));
+			const readiness = error instanceof CaptionCaseError ? error.readiness : undefined;
+			failureCategories.push({ id: clip.id, category, phase, readiness });
+			console.log(JSON.stringify({ captionClip: clip.id, status: "failed", category, phase, readiness }));
 			predictions.push({ id: clip.id, transcript: "", failed: true });
 		}
 	}
@@ -114,7 +115,7 @@ test("audio reaches rendered captions and meets corpus thresholds", async ({ bro
 		operatorSettings: process.env.MEET_CAPTION_RUN_SETTINGS ? JSON.parse(process.env.MEET_CAPTION_RUN_SETTINGS) : null,
 		manifestSha256: createHash("sha256").update(manifestBytes).digest("hex"),
 		collectionTailMs: 15000,
-		startupSettleMs: 3000,
+		captionIngestionTimeoutMs: CAPTION_INGESTION_TIMEOUT_MS,
 		failureCategories,
 		modelLabel: process.env.MEET_CAPTION_MODEL_LABEL ?? "operator-unspecified",
 		backendIdentityVerified: false,

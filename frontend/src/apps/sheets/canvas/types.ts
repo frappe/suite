@@ -6,7 +6,7 @@ import type { SelRange } from './selection.js'
 export type CellValue = string | number | boolean | null | undefined
 
 export interface BorderSpec {
-  style?: 'thin' | 'medium' | 'thick' | string
+  style?: 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted' | string
   color?: string
 }
 
@@ -77,6 +77,7 @@ export interface CellProvider {
   getDisplay?(id: string): CellValue
   getEditValue?(id: string): CellValue
   getCellIds?(): string[]
+  readDisplays?(ids: readonly string[]): Promise<ReadonlyMap<string, CellValue> | null>
   getStyle?(id: string): CellFormat | null | undefined
   isNumber?(id: string): boolean | undefined
   getMergeInfo?(id: string): MergeInfo | null | undefined
@@ -88,6 +89,7 @@ export interface CellProvider {
   getSparkline?(id: string): SparkSpec | null | undefined
   getRightInset?(id: string): number
   isCellEditable?(r: number, c: number): boolean
+  hidesGridlines?(): boolean
 }
 
 export interface GridHost {
@@ -140,6 +142,7 @@ export interface Grid {
   getActiveCell(): string
   isEditingFormula(): boolean
   isEditing(): boolean
+  enterText(text: string): void
   getSelection(): SelRange
   setSelection(range?: Partial<SelRange>): void
   getPreMousedownSel(): SelRange | null
@@ -177,8 +180,8 @@ export interface Grid {
   setDiffOverlay(diffBySheet: { [sheet: string]: { [id: string]: boolean } } | null): void
   setActiveDiffSheet(sheet: string | null): void
 
-  autoFitCol(c: number): void
-  autoFitRow(r: number): void
+  autoFitCol(c: number, last?: number): Promise<void>
+  autoFitRow(r: number, last?: number): Promise<void>
   refitRows(r0: number, r1: number): void
   refitRowsFor(writes: { [id: string]: CellValue }): RowHeightChange | null
 

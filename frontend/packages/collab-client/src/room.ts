@@ -120,6 +120,7 @@ export class Room implements CollabRoom {
     this.limits = opening.limits ?? null
     this.fence.follow(opening.restoringMs)
     this.restoreRev = opening.restoreRev ?? 0
+    this.copier.serverCopied(opening.copied)
     this.follow(opening.schema)
     this.puller.applyRows(opening.rows, opening)
   }
@@ -464,6 +465,14 @@ export class Room implements CollabRoom {
   }
 
   controlHeard(heard: Record<string, unknown>) {
+    if (heard.kind === 'copied') {
+      if (heard.q_epoch === this.epoch) {
+        this.copier.serverCopied(heard.rev)
+      }
+
+      return { pull: false }
+    }
+
     if (heard.kind === 'restoring') {
       this.fence.follow(heard.fence_ms)
     } else if (heard.kind === 'restored') {
@@ -478,6 +487,8 @@ export class Room implements CollabRoom {
     } else if (heard.kind === 'threads') {
       this.options.threadsChanged?.()
     }
+
+    return { pull: true }
   }
 
   noticeHeard(notice: Record<string, unknown> | undefined) {

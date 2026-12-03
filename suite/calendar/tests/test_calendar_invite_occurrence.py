@@ -43,7 +43,9 @@ class TestInviteOccurrenceView(IntegrationTestCase):
         event = weekly_series({SERIES_START: {"start": MOVED_TO}})
 
         self.assertEqual(_occurrence_view(event, SERIES_START)["start"], MOVED_TO)
-        self.assertEqual(_format_when(_occurrence_view(event, SERIES_START)), "Friday, 11 Sep 2026, 06:00 PM")
+        self.assertEqual(
+            _format_when(_occurrence_view(event, SERIES_START)), "Friday, 11 Sep 2026, 06:00 PM to 07:00 PM"
+        )
 
     def test_an_occurrence_that_did_not_move_is_named_by_its_own_date(self):
         """Its override says nothing about the start, so the date it was expanded at is the date."""

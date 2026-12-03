@@ -20,14 +20,14 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-left"
-        :label="__('Insert column left')"
+        :label="insertLabels.left"
         @click="emit('insert-col', false)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-right"
-        :label="__('Insert column right')"
+        :label="insertLabels.right"
         @click="emit('insert-col', true)"
       />
       <Button
@@ -41,7 +41,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-trash-2"
-        :label="__('Delete column')"
+        :label="removeLabels.deleteCols"
         @click="emit('delete-col')"
       />
       <hr class="sn-ctx-sep" />
@@ -94,7 +94,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-eye-off"
-        :label="__('Hide column')"
+        :label="removeLabels.hideCols"
         @click="emit('hide-cols')"
       />
       <Button
@@ -128,14 +128,14 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-up"
-        :label="__('Insert row above')"
+        :label="insertLabels.above"
         @click="emit('insert-row', false)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-down"
-        :label="__('Insert row below')"
+        :label="insertLabels.below"
         @click="emit('insert-row', true)"
       />
       <Button
@@ -149,7 +149,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-trash-2"
-        :label="__('Delete row')"
+        :label="removeLabels.deleteRows"
         @click="emit('delete-row')"
       />
       <hr class="sn-ctx-sep" />
@@ -164,7 +164,7 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-eye-off"
-        :label="__('Hide row')"
+        :label="removeLabels.hideRows"
         @click="emit('hide-rows')"
       />
       <Button
@@ -223,21 +223,21 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-up"
-        :label="__('Insert row above')"
+        :label="insertLabels.above"
         @click="emit('insert-row', false)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-down"
-        :label="__('Insert row below')"
+        :label="insertLabels.below"
         @click="emit('insert-row', true)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-trash-2"
-        :label="__('Delete row')"
+        :label="removeLabels.deleteRows"
         @click="emit('delete-row')"
       />
       <hr class="sn-ctx-sep" />
@@ -245,22 +245,37 @@
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-left"
-        :label="__('Insert column left')"
+        :label="insertLabels.left"
         @click="emit('insert-col', false)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-right"
-        :label="__('Insert column right')"
+        :label="insertLabels.right"
         @click="emit('insert-col', true)"
       />
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-trash-2"
-        :label="__('Delete column')"
+        :label="removeLabels.deleteCols"
         @click="emit('delete-col')"
+      />
+      <hr class="sn-ctx-sep" />
+      <Button
+        variant="ghost"
+        size="sm"
+        icon-left="lucide-maximize-2"
+        :label="__('Auto-fit width')"
+        @click="emit('auto-fit-col')"
+      />
+      <Button
+        variant="ghost"
+        size="sm"
+        icon-left="lucide-maximize-2"
+        :label="__('Auto-fit height')"
+        @click="emit('auto-fit-row')"
       />
       <hr class="sn-ctx-sep" />
       <Button
@@ -382,6 +397,7 @@
 
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
+import { computed } from 'vue'
 
 import { translate as __ } from '@/platform/translation'
 
@@ -395,7 +411,7 @@ type ContextMenu = {
   mode: 'cell' | 'colHeader' | 'rowHeader'
 }
 
-defineProps<{
+const props = defineProps<{
   menu: ContextMenu
   freezeRows: number
   freezeCols: number
@@ -403,7 +419,27 @@ defineProps<{
   hasHiddenCols: boolean
   canPaste: boolean
   rangeProtected: boolean
+  rowCount: number
+  colCount: number
 }>()
+const insertLabels = computed(() => {
+  const { rowCount: rows, colCount: cols } = props
+  return {
+    above: rows > 1 ? __('Insert {0} rows above', [rows]) : __('Insert row above'),
+    below: rows > 1 ? __('Insert {0} rows below', [rows]) : __('Insert row below'),
+    left: cols > 1 ? __('Insert {0} columns left', [cols]) : __('Insert column left'),
+    right: cols > 1 ? __('Insert {0} columns right', [cols]) : __('Insert column right'),
+  }
+})
+const removeLabels = computed(() => {
+  const { rowCount: rows, colCount: cols } = props
+  return {
+    deleteRows: rows > 1 ? __('Delete {0} rows', [rows]) : __('Delete row'),
+    deleteCols: cols > 1 ? __('Delete {0} columns', [cols]) : __('Delete column'),
+    hideRows: rows > 1 ? __('Hide {0} rows', [rows]) : __('Hide row'),
+    hideCols: cols > 1 ? __('Hide {0} columns', [cols]) : __('Hide column'),
+  }
+})
 const emit = defineEmits<{
   'insert-row': [below: boolean]
   'insert-col': [right: boolean]

@@ -42,6 +42,7 @@ function setup(over: Partial<EditorOptions> = {}) {
     picker,
     autocomplete,
     activeCell: () => ({ r: 2, c: 3 }),
+    selectMaster: vi.fn(),
     cellRect: () => ({ x: 10, y: 20, w: 100, h: 21 }),
     formatAt: () => ({}),
     getZoom: () => 2,

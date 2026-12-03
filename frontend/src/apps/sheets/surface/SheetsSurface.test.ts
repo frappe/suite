@@ -3,6 +3,7 @@ import { computed, createApp, defineComponent, h, nextTick, onUnmounted, ref, wa
 
 import type { DocumentSession } from '@/apps/drive'
 import { railHidden } from '@/platform/rail'
+import { shellShortcutsOpen } from '@/platform/shortcuts'
 
 import { readRecovery } from './recovery'
 import SheetsSurface from './SheetsSurface.vue'
@@ -51,14 +52,20 @@ vi.mock('@/apps/drive', async () => {
       },
     }),
     DriveDocumentMenu: defineComponent({
-      props: { panels: { type: Array, default: () => [] } },
+      props: {
+        panels: { type: Array, default: () => [] },
+        settings: { type: Array<FileItem>, default: () => [] },
+      },
       emits: ['togglePanel'],
       setup: (props, { emit, attrs }) => {
         return () => {
           shown.menu = attrs
-          return props.panels.map((name) =>
-            h('button', { 'data-toggle': name, onClick: () => emit('togglePanel', name) }),
-          )
+          return [
+            ...props.panels.map((name) =>
+              h('button', { 'data-toggle': name, onClick: () => emit('togglePanel', name) }),
+            ),
+            ...props.settings.map(({ label, onClick }) => h('button', { onClick }, label)),
+          ]
         }
       },
     }),
@@ -270,18 +277,30 @@ it('keeps Comments out of the header row, in the ⋯ menu', async () => {
   expect(document.querySelector('[data-comments]')).toBeNull()
 })
 
-it('leaves the ⋯ menu only Comments and Copy link, and moves the file actions to File', async () => {
+it('leaves the ⋯ menu only Comments, Copy link and shortcuts, and moves the file actions to File', async () => {
   await mountSurface()
 
   expect(shown.menu.file).toEqual([])
   expect(shown.menu.remove).toEqual([])
-  for (const prop of ['transfer', 'settings', 'review', 'link', 'discard'])
+  for (const prop of ['transfer', 'review', 'link', 'discard'])
     expect(shown.menu[prop]).toBeUndefined()
   expect(toggles()).toEqual(['comments'])
 
   expect(fileLabels('copy')).toEqual(['Make a copy'])
   expect(fileLabels('document')).toEqual(['Rename', 'Star', 'Version history'])
   expect(fileLabels('remove')).toEqual(['Move to trash'])
+})
+
+it('opens the keyboard shortcuts from the ⋯ menu', async () => {
+  await mountSurface()
+
+  const option = [...document.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Keyboard shortcuts',
+  )
+  option?.click()
+
+  expect(shellShortcutsOpen.value).toBe(true)
+  shellShortcutsOpen.value = false
 })
 
 it("runs File's Drive actions as the ⋯ menu ran them", async () => {

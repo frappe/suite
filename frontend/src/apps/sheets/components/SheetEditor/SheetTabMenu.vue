@@ -14,6 +14,18 @@
       :label="__('Duplicate')"
       @click="emit('duplicate')"
     />
+    <ColorPicker
+      :model-value="color"
+      allow-default
+      :default-label="__('No colour')"
+      :title="__('Tab colour')"
+      @update:model-value="emit('set-color', $event)"
+      @done="emit('close')"
+    >
+      <template #trigger>
+        <Button variant="ghost" size="sm" icon-left="lucide-palette" :label="__('Tab colour')" />
+      </template>
+    </ColorPicker>
     <Button
       variant="ghost"
       size="sm"
@@ -35,14 +47,19 @@
 <script setup lang="ts">
 import { Button } from 'frappe-ui'
 
+import ColorPicker from './ColorPicker.vue'
+
 defineProps<{
   menu: { x: number; bottom: number }
   locked: boolean
+  color: string
   canDelete: boolean
 }>()
 const emit = defineEmits<{
   rename: []
   duplicate: []
+  'set-color': [color: string]
+  close: []
   'toggle-protect': []
   delete: []
 }>()

@@ -693,6 +693,17 @@ describe('workbook — the cell scans stop at the last used row', () => {
     expect(rowReads(() => expect(stats()).toEqual({ count: 11, numCount: 11, sum }))).toBe(12)
   })
 
+  it('the number span of formula results, skipping text and blanks', () => {
+    const wb = createWorkbook()
+    setInput(wb, 'Sheet1', 1, 1, '3')
+    setInput(wb, 'Sheet1', 1, 2, '4')
+    for (let r = 1; r <= 3; r++) setInput(wb, 'Sheet1', r, 6, `=SUM(A${r}:B${r})`)
+    setInput(wb, 'Sheet1', 2, 1, '-10')
+    setInput(wb, 'Sheet1', 4, 6, 'total')
+    expect(wb.numberSpan('Sheet1', 1, 6, 6, 6)).toEqual({ min: -10, max: 7, count: 3 })
+    expect(wb.numberSpan('Sheet1', 1, 3, 6, 3)).toEqual({ min: 0, max: 0, count: 0 })
+  })
+
   it('the range stats of a few rows read only those rows', () => {
     const wb = createWorkbook()
     for (let r = 1; r <= 50; r++) setInput(wb, 'Sheet1', r, 1, '1')

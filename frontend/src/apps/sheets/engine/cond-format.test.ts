@@ -1,10 +1,36 @@
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+import { initSync } from '@ironcalc/wasm'
 import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it, vi } from 'vitest'
 
-async function freshEngine() {
+import { CommandTypes } from '../core/commands.js'
+import { createWorkbook } from '../core/workbook.js'
+import type { CondFormatOptions } from './cond-format.js'
+
+const require = createRequire(import.meta.url)
+initSync({ module: fs.readFileSync(require.resolve('@ironcalc/wasm/wasm_bg.wasm')) })
+
+async function freshEngine(options?: CondFormatOptions) {
   vi.resetModules()
   const { createCondFormatEngine } = await import('./cond-format.js')
-  return createCondFormatEngine()
+  return createCondFormatEngine(options)
+}
+
+function workbookWith(inputs: string[]) {
+  const wb = createWorkbook()
+  inputs.forEach((input, i) =>
+    wb.apply({
+      id: `c${i}`,
+      actor: 'test',
+      ts: i,
+      type: CommandTypes.setInput,
+      payload: { sheet: 'Sheet1', row: i + 1, col: 1, input },
+    }),
+  )
+  const readStats: CondFormatOptions['readStats'] = async (sheet, { r0, c0, r1, c1 }) =>
+    wb.numberSpan(sheet, r0 + 1, c0 + 1, r1 + 1, c1 + 1)
+  return { readStats, shown: (row: number) => wb.getDisplayValue('Sheet1', row, 1) }
 }
 
 const saved = {
@@ -79,20 +105,73 @@ describe('CondFormatEngine on formatted numbers', () => {
   })
 
   it('scales colours over formatted numbers', async () => {
-    const cf = await freshEngine()
-    const shown = { A1: '1,000', A2: '$0', A3: '50%' } satisfies Record<string, string>
+    const { readStats, shown } = workbookWith(['$1,000', '$0', '50%'])
+    const cf = await freshEngine({ readStats })
     cf.addRule(
       fromPartial({
         kind: 'color-scale',
         range: { r0: 0, c0: 0, r1: 2, c1: 0 },
         scale: { variant: '2color' },
       }),
-      'S',
     )
-    const get = (id: string) => shown[id] ?? ''
-    const top = cf.getFormatOverride('A1', '1,000', 'S', get)
-    const bottom = cf.getFormatOverride('A2', '$0', 'S', get)
-    expect(top?.backgroundColor).toBe('#0e7490')
-    expect(bottom?.backgroundColor).toBe('#ffffff')
+    await cf.loadStats('Sheet1')
+    expect(cf.getFormatOverride('A1', shown(1))?.backgroundColor).toBe('#0e7490')
+    expect(cf.getFormatOverride('A2', shown(2))?.backgroundColor).toBe('#ffffff')
+  })
+})
+
+describe('CondFormatEngine rules that compare a range', () => {
+  const range = { r0: 0, c0: 0, r1: 2, c1: 0 }
+
+  it('a data bar on formulas has its length though the grid has read no values yet', async () => {
+    const { readStats, shown } = workbookWith(['=8*3', '=8*4', '=8*6'])
+    const onStats = vi.fn()
+    const cf = await freshEngine({ readStats, onStats })
+    cf.addRule({ range, kind: 'data-bar' })
+    cf.getFormatOverride('A1', '', 'Sheet1', () => '')
+    await vi.waitFor(() => expect(onStats).toHaveBeenCalled())
+    const bars = [1, 2, 3].map((r) => cf.getFormatOverride(`A${r}`, shown(r), 'Sheet1', () => ''))
+    expect(bars.map((o) => o?.dataBar?.value)).toEqual([0, 1 / 3, 1])
+  })
+
+  it('keeps the old bars while a change is read, and reads again if one came in between', async () => {
+    const answers: ((max: number) => void)[] = []
+    const cf = await freshEngine({
+      readStats: () =>
+        new Promise((resolve) => answers.push((max) => resolve({ min: 0, max, count: 3 }))),
+    })
+    cf.addRule({ range, kind: 'data-bar' })
+    const bar = () => cf.getFormatOverride('A1', '10')?.dataBar?.value
+    const answer = async (max: number) => {
+      answers.shift()?.(max)
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+    bar()
+    await answer(20)
+    expect(bar()).toBe(0.5)
+
+    cf.invalidate()
+    expect(bar()).toBe(0.5)
+    cf.invalidate()
+    expect(bar()).toBe(0.5)
+    expect(answers).toHaveLength(1)
+    await answer(40)
+    expect(bar()).toBe(0.25)
+    await answer(100)
+    expect(bar()).toBe(0.1)
+  })
+
+  it('reads again on the next paint after a failed read', async () => {
+    const readStats = vi
+      .fn<NonNullable<CondFormatOptions['readStats']>>()
+      .mockRejectedValueOnce(new Error('worker terminated'))
+      .mockResolvedValue({ min: 0, max: 20, count: 3 })
+    const cf = await freshEngine({ readStats })
+    cf.addRule({ range, kind: 'data-bar' })
+    await cf.loadStats('Sheet1')
+    expect(cf.getFormatOverride('A1', '10')).toBeNull()
+    await cf.loadStats('Sheet1')
+    expect(cf.getFormatOverride('A1', '10')?.dataBar?.value).toBe(0.5)
   })
 })

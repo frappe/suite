@@ -8,6 +8,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from suite import draw, drive
+from suite.draw.http.routes import save_document
 from suite.drive._core.access import grant
 from suite.drive._core.roots import personal_root_for
 from suite.drive.framework import principals_for
@@ -67,6 +68,16 @@ class TestDrawingDocuments(IntegrationTestCase):
         current = draw.get_drawing(self.node)
         self.assertEqual(json.loads(current["content"]), json.loads(EDITED_SCENE))
         self.assertEqual(current["modified"], saved["modified"])
+
+    def test_a_refused_stale_save_tells_the_editor_why(self):
+        frappe.clear_messages()
+        with self.assertRaises(draw.DrawingConflict):
+            save_document(self.node, SCENE, "2001-01-01 00:00:00.000000")
+
+        self.assertEqual(
+            [answer["message"] for answer in frappe.get_message_log()],
+            ["This drawing changed elsewhere. Your draft has been kept."],
+        )
 
     def test_generic_document_save_cannot_replace_a_linked_scene(self):
         frappe.set_user(OWNER)

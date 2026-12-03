@@ -8,6 +8,7 @@ import { createChartEngine } from '../../engine/charts.js'
 import { createCondFormatEngine } from '../../engine/cond-format.js'
 import { createFormatsEngine } from '../../engine/formats.js'
 import { createMergeEngine } from '../../engine/merge.js'
+import { createSheetValues } from '../../engine/sheet-values'
 import { createValidationEngine } from '../../engine/validation.js'
 import layoutFixture from '../../engine/xlsx-layout.fixture.json'
 import { useExportImport } from './useExportImport.js'
@@ -193,6 +194,8 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     const formats = createFormatsEngine()
     const merge = createMergeEngine()
     const condFormat = createCondFormatEngine()
+    const hiddenGridlines = createSheetValues<boolean>()
+    const tabColors = createSheetValues<string>()
     const state = { views }
     const opts = {
       cells: {
@@ -208,6 +211,8 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
       getFormats: () => formats,
       getMerge: () => merge,
       getCondFormat: () => condFormat,
+      getHiddenGridlines: () => hiddenGridlines,
+      getTabColors: () => tabColors,
       getViews: () => state.views,
       setViews: (v: Record<string, unknown>) => (state.views = v),
       repopulateGrid: vi.fn(),
@@ -216,7 +221,16 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
       syncFlags: vi.fn(),
       isDirty: { value: false },
     }
-    return { ...useExportImport(opts), writes, formats, merge, condFormat, state }
+    return {
+      ...useExportImport(opts),
+      writes,
+      formats,
+      merge,
+      condFormat,
+      hiddenGridlines,
+      tabColors,
+      state,
+    }
   }
 
   const sales: Sheet = {
@@ -283,6 +297,27 @@ describe('xlsx round trip of styling, sizes, freeze, merges and conditional form
     await back.importXLSX(file(buf))
     return { buf, back }
   }
+
+  it('keeps tab colours', async () => {
+    const out = editor({ Plain: sales, Red: sales })
+    out.tabColors.set('Red', '#ef4444')
+    const back = editor({})
+    await back.importXLSX(file(await out.buildXLSX()))
+    expect(back.tabColors.snapshot()).toEqual({ Red: '#ef4444' })
+  })
+
+  it('keeps hidden gridlines, with or without frozen panes', async () => {
+    const tabs = ['Plain', 'Frozen', 'Shown']
+    const out = editor(Object.fromEntries(tabs.map((sn) => [sn, sales])), {
+      Frozen: { freezeRows: 1 },
+    })
+    out.hiddenGridlines.set('Plain', true)
+    out.hiddenGridlines.set('Frozen', true)
+    const back = editor({})
+    await back.importXLSX(file(await out.buildXLSX()))
+    expect(back.hiddenGridlines.snapshot()).toEqual({ Plain: true, Frozen: true })
+    expect(back.state.views.Frozen).toMatchObject({ freezeRows: 1 })
+  })
 
   it('keeps bold, italic, colour, fill, font size, alignment, wrap and borders', async () => {
     const { back } = await roundTrip()

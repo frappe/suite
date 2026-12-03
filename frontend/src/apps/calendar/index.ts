@@ -77,6 +77,8 @@ export interface EventReminderOptions {
   connection?: Pick<Realtime, 'subscribe'>
 }
 
+const EVENT_REMINDER_DUPLICATE_WINDOW_MS = 15_000
+
 export function installEventReminders({
   open,
   session = useSession(),
@@ -88,11 +90,18 @@ export function installEventReminders({
       session.status.value === 'authenticated' && hasCapabilities(calendarArea.requires, session),
     (hasCalendar) => {
       stopListening?.()
+      const recentReminders = new Map<string, number>()
       stopListening = hasCalendar
-        ? connection.subscribe<EventReminder>(
-            'calendar_alert',
-            (reminder) => void showEventReminder(reminder, open),
-          )
+        ? connection.subscribe<EventReminder>('calendar_alert', (reminder) => {
+            const now = Date.now()
+            for (const [key, expiresAt] of recentReminders) {
+              if (expiresAt <= now) recentReminders.delete(key)
+            }
+            const key = JSON.stringify([reminder.path, reminder.title, reminder.body])
+            if (recentReminders.has(key)) return
+            recentReminders.set(key, now + EVENT_REMINDER_DUPLICATE_WINDOW_MS)
+            void showEventReminder(reminder, open)
+          })
         : undefined
     },
     { immediate: true },

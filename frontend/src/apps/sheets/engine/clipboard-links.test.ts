@@ -17,6 +17,7 @@ function makeSheet(initial = {}) {
   return {
     read: async (_sn, rect) => ({ inputs: grid(rect), displays: grid(rect) }),
     write: (_sn, map) => Object.assign(store, map),
+    formulas: async () => [],
     getCell: (id) => store[id] ?? '',
     _store: () => store,
   }

@@ -152,6 +152,7 @@ export interface ServerToClientEvents {
 	hand_raised: (data: HandRaisedEvent) => void;
 	existing_raised_hands: (data: ExistingRaisedHandsEvent) => void;
 	network_quality_update: (data: NetworkQualityUpdateEvent) => void;
+	'stt:ingestion-ready': (ready: true) => void;
 	'stt:segment': (data: SttSegmentEvent) => void;
 	'e2ee:epoch': (data: E2eeEpochEnvelope) => void;
 }

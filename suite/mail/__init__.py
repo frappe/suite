@@ -9,6 +9,13 @@ from collections.abc import Mapping
 from typing import Any
 
 
+def render_plain_text(html: str) -> str:
+    """Render the plain-text alternative for an HTML email, preserving link destinations."""
+    from suite.mail.utils.html_to_text import html_to_text
+
+    return html_to_text(html)
+
+
 def is_configured() -> bool:
     """Return whether this site has the Suite Cloud credentials required for email delivery."""
     from suite.suite_core.utils import is_suite_cloud_configured

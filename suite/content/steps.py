@@ -25,6 +25,7 @@ from suite.content import (
     stage,
     suspect,
     touches,
+    zipped,
 )
 from suite.content.editors import spec_of
 from suite.content.pushes import push, put_piece
@@ -32,8 +33,11 @@ from suite.content.snapshot import Snapshot, read, rows_after, with_tombstones
 from suite.content.tables import table
 from suite.content.wire import (
     PROTOCOL_VERSION,
+    Gzipped,
     PushHeader,
     encode_frame,
+    frame_head,
+    frame_tail,
     limits,
     open_header,
     parse_piece,
@@ -41,8 +45,11 @@ from suite.content.wire import (
 )
 
 
-def open_document(app: str, node: str, *, can_write: bool) -> bytes:
-    """Open the document as one frame: its base and every row after it, or the state it is in."""
+def open_document(app: str, node: str, *, can_write: bool, accepts_gzip: bool = False) -> bytes | Gzipped:
+    """Open the document as one frame: its base and every row after it, or the state it is in.
+
+    With `accepts_gzip`, a base with a stored compressed copy answers the frame gzipped around that copy.
+    """
     if not log.enabled(app):
         return state_frame("disabled")
 
@@ -62,7 +69,29 @@ def open_document(app: str, node: str, *, can_write: bool) -> bytes:
 
     scheduling.request_if_due(app, doc.id, jobs.COMPACT)
     header = {**open_header(snapshot, can_write=can_write), **live_fields(app, doc)}
-    return encode_frame(header, with_tombstones(snapshot), snapshot.checkpoint)
+    rows = with_tombstones(snapshot)
+    if accepts_gzip:
+        gzipped = gzipped_frame(app, doc.id, header, rows, snapshot)
+        if gzipped is not None:
+            return gzipped
+
+    return encode_frame(header, rows, snapshot.checkpoint)
+
+
+def gzipped_frame(
+    app: str, doc_id: str, header: dict, rows: list[tuple[int, bytes]], snapshot: Snapshot
+) -> Gzipped | None:
+    """Gzip the open frame around its base's stored copy; None, asking for a copy, when the base has none."""
+    if not snapshot.checkpoint or snapshot.checkpoint_sha is None:
+        return None
+
+    stored = zipped.load(app, doc_id, snapshot.checkpoint_sha)
+    if stored is None:
+        jobs.request_zipped_base(app, doc_id)
+        return None
+
+    head = frame_head(header, len(snapshot.checkpoint))
+    return Gzipped(zipped.joined(head, snapshot.checkpoint, stored, frame_tail(rows)))
 
 
 def parsed_cursor(since_rev: str | None, q_epoch: str | None) -> tuple[int, int | None]:
@@ -186,6 +215,8 @@ def push_and_follow(app: str, doc: frappe._dict, header: PushHeader, payload: by
     answer["copy"] = bool(pushed) and copies.wanted_on(app, pushed)
     if not pushed:
         return answer
+
+    answer["copied"] = int(pushed.projected_rev)
 
     for follower in (touches.TOUCH, touches.VERSION):
         if touches.due(pushed, follower):
@@ -316,6 +347,7 @@ def live_fields(app: str, doc: frappe._dict) -> dict:
     return {
         "limits": limits(app, doc),
         "rooms": live.rooms(app, doc.id, doc.lineage),
+        "copied": copies.copied_rev(app, doc.id),
         **restores.header_fields(app, doc.id),
     }
 

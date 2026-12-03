@@ -266,6 +266,32 @@
             </Tooltip>
           </template>
         </ColorPicker>
+        <ColorPicker
+          :model-value="borderColor"
+          allow-default
+          default-value="#000000"
+          :default-label="__('Black')"
+          :title="__('Border colour')"
+          @update:model-value="emit('update:borderColor', $event)"
+        >
+          <template #trigger="{ toggle, open }">
+            <Tooltip :text="__('Border colour')">
+              <button
+                type="button"
+                class="sn-swatch-btn"
+                :class="{ 'is-open': open }"
+                :aria-label="__('Border colour')"
+                @click="toggle()"
+              >
+                <span class="sn-swatch">
+                  <span class="lucide-square sn-swatch-glyph" aria-hidden="true" />
+                  <span class="sn-swatch-underline" :style="{ background: borderColor }"></span>
+                </span>
+                <span class="lucide-chevron-down size-3.5" aria-hidden="true" />
+              </button>
+            </Tooltip>
+          </template>
+        </ColorPicker>
       </div>
 
       <div class="sn-vr sn-layout" />
@@ -432,6 +458,7 @@ const props = defineProps<{
   textWrapDropdownOptions: DropdownOptions
   textWrapIcon: string
   borderDropdownOptions: DropdownOptions
+  borderColor: string
   formatMenuOptions: DropdownOptions
   fontFamilyDropdownOptions: { label: string; selected?: boolean; onClick: () => void }[]
   fontFamilyLabel: string
@@ -444,6 +471,7 @@ const emit = defineEmits<{
   'set-font-size': [px: number]
   'toggle-format': [key: 'bold' | 'italic' | 'strikethrough']
   'set-color': [key: 'color' | 'backgroundColor', value: string]
+  'update:borderColor': [value: string]
   undo: []
   redo: []
   'toggle-format-painter': []

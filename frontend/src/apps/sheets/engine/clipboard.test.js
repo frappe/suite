@@ -17,6 +17,7 @@ function makeSheet(initial = {}) {
   return {
     read: async (_sn, rect) => ({ inputs: grid(rect), displays: grid(rect) }),
     write: (_sn, map) => Object.assign(store, map),
+    formulas: async () => [],
     getCell: (id) => store[id] ?? '',
     _store: () => store,
   }
@@ -277,12 +278,12 @@ describe('clipboard — refs pasted off the sheet become #REF! (ISSUES #151)', (
     expect(sheet.getCell('F7')).toBe('=D5+$B5+E$2+$A$1+Sheet2!D5+SUM(D5:E6)')
   })
 
-  it('cut-paste keeps its current behaviour (no #REF!)', async () => {
+  it('cut-paste near the top edge gives no #REF!', async () => {
     const sheet = makeSheet({ A6: '=SUM(A1:A5)' })
     const cb = createClipboard({ cells: sheet, getCurrentSheet: () => 'Sheet1' })
     await cb.cut({ r0: 5, c0: 0, r1: 5, c1: 0 })
     await cb.paste('H2', null, 'all', H2)
-    expect(sheet.getCell('H2')).toBe('=SUM(A1:H1)')
+    expect(sheet.getCell('H2')).toBe('=SUM(A1:A5)')
   })
 })
 
@@ -357,6 +358,7 @@ describe('clipboard — reading the source', () => {
     const cells = {
       read: async () => ({ inputs: [['1']], displays: [['1']] }),
       write: (sn, map) => writes.push([sn, map]),
+      formulas: async () => [],
     }
     let sn = 'Sheet1'
     const cb = createClipboard({ cells, getCurrentSheet: () => sn })

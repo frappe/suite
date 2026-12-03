@@ -63,7 +63,7 @@ describe('adjustFormula — refs that move off the sheet become #REF! (ISSUES #1
     expect(adjustFormula("=SUM('My Sheet'!A1:B2)", 0, -1)).toBe('=SUM(#REF!)')
   })
 
-  it('keeps the old behaviour when asked to (cut-paste, sort)', () => {
+  it('keeps the old behaviour when asked to (sort)', () => {
     expect(adjustFormula('=SUM(A1:A5)', -4, 7, { keepOffSheet: true })).toBe('=SUM(A1:H1)')
     expect(adjustFormula('=I1*3', -3, 0, { keepOffSheet: true })).toBe('=I1*3')
   })

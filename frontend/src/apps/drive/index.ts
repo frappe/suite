@@ -12,7 +12,7 @@ import { useRouter, type RouteLocationPathRaw, type Router } from 'vue-router'
 import { api, client, useQuery } from '@/api'
 import FilesIcon from '@/apps/drive/AreaIcon.vue'
 import { driveLinks } from '@/apps/drive/client/links'
-import { createDocument, recordVisit } from '@/apps/drive/client/nodes'
+import { createDocument, defaultDocumentTitle, recordVisit } from '@/apps/drive/client/nodes'
 import { openDriveDocumentSession, type DocumentSession } from '@/apps/drive/client/session'
 import { DRIVE_ROLES, type DriveBreadcrumb, type DriveNode } from '@/apps/drive/client/types'
 import { announceTrash } from '@/apps/drive/files/features/changeToast'
@@ -29,7 +29,7 @@ import { toast } from '@/platform/feedback'
 import { newDocumentState, openingTitleState } from '@/platform/page-meta'
 import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
-import { buildUrl, TransportError } from '@/platform/transport'
+import { buildUrl, isRefusal, TransportError, type RequestContext } from '@/platform/transport'
 
 export type {
   CredentialGroup,
@@ -149,7 +149,34 @@ export { driveSettings } from '@/apps/drive/files/features/settings/settingsGrou
 export interface DriveDocumentCreation {
   readonly isPending: boolean
   readonly canCreate: boolean
-  run(input: { content_doctype: string }): Promise<DriveNodeSummary>
+  run(input: { content_doctype: string; beside?: DocumentSession }): Promise<DriveNodeSummary>
+}
+
+const withoutShareLinks: RequestContext = { partition: () => '', scope: () => ({}) }
+
+async function createBeside(
+  session: DocumentSession,
+  contentDoctype: string,
+): Promise<DriveNodeSummary | null> {
+  const folder = session.folder.value
+  if (!folder || folder.role < DRIVE_ROLES.upload) return null
+
+  try {
+    return await client.mutation(
+      api.drive.nodes.createDocument,
+      {
+        kind: 'document',
+        parent_node: folder.name,
+        content_doctype: contentDoctype,
+        title: defaultDocumentTitle(contentDoctype),
+        deduplicate_title: true,
+      },
+      { context: withoutShareLinks, silent: true },
+    )
+  } catch (error) {
+    if (isRefusal(error)) return null
+    throw error
+  }
 }
 
 export function useDriveDocumentCreation(): DriveDocumentCreation {
@@ -164,7 +191,10 @@ export function useDriveDocumentCreation(): DriveDocumentCreation {
       const refusal = discovered.error
       return !(refusal instanceof TransportError && refusal.type === 'DriveNotFound')
     },
-    async run({ content_doctype }) {
+    async run({ content_doctype, beside }) {
+      const sibling = beside && (await createBeside(beside, content_doctype))
+      if (sibling) return sibling
+
       resolving.value = true
       let parent: string | undefined
       try {

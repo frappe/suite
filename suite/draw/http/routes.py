@@ -5,7 +5,7 @@ from typing import TypedDict
 import frappe
 
 from suite import draw
-from suite.composition.http import Route
+from suite.composition.http import Route, refuse
 
 
 class SaveDrawing(TypedDict):
@@ -20,7 +20,10 @@ def document(node: str) -> draw.DrawingBody:
 
 @frappe.whitelist(methods=["PUT"])
 def save_document(node: str, content: str, base_modified: str) -> draw.DrawingBody:
-    return draw.save_drawing(node, content, base_modified)
+    try:
+        return draw.save_drawing(node, content, base_modified)
+    except draw.DrawingConflict as conflict:
+        refuse(draw.DrawingConflict, str(conflict))
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"])

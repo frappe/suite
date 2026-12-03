@@ -27,7 +27,7 @@ class CompactionCase(CheckpointCase):
         real_enqueue = frappe.enqueue
 
         def enqueue(method, **kwargs):
-            if method not in {jobs.COMPACT, jobs.JUDGE}:
+            if method not in {jobs.COMPACT, jobs.JUDGE, jobs.ZIP_BASE}:
                 return real_enqueue(method, **kwargs)
 
             self.requested.append((method, kwargs["doc_id"]))

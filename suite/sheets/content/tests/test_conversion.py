@@ -11,7 +11,7 @@ from bs4 import BeautifulSoup
 from frappe.tests import IntegrationTestCase
 
 from suite import content, drive
-from suite.content import capacity, conversions, convert, log, logged, scheduling, tables
+from suite.content import capacity, conversions, convert, jobs, log, logged, scheduling, tables
 from suite.content.conversions import ConversionRefused
 from suite.drive._core.access import grant
 from suite.drive.framework import principals_for
@@ -273,12 +273,46 @@ class TestConvertDocument(IntegrationTestCase):
         def status(node: str) -> dict:
             return get_conversion(frappe.db.get_value("Drive Node", node, "content_docname"))
 
-        self.assertEqual(
-            [status(node) for node in (waiting, refused, done)],
-            [{"state": "pending"}, {"state": "refused", "outcome": "check"}, {"state": "converted"}],
-        )
-        frappe.set_user("Administrator")
-        self.assertEqual(status(refused), {"state": "refused", "outcome": "check", "reason": "check"})
+        with patch.object(scheduling, "enqueue") as enqueue:
+            self.assertEqual(
+                [status(node) for node in (waiting, refused, done)],
+                [{"state": "pending"}, {"state": "refused", "outcome": "check"}, {"state": "converted"}],
+            )
+            frappe.set_user("Administrator")
+            self.assertEqual(status(refused), {"state": "refused", "outcome": "check", "reason": "check"})
+
+        self.assertEqual([call.kwargs["node"] for call in enqueue.call_args_list], [waiting])
+
+    def test_a_page_waiting_on_a_failed_conversion_asks_again_at_most_once_a_minute(self):
+        node = self.old_sheet(CURRENT_BODY)
+        docname = frappe.db.get_value("Drive Node", node, "content_docname")
+        grant(node, READER, drive.READ, principals_for())
+        frappe.db.commit()
+
+        def states_seen() -> list[str]:
+            """The state each of two waiting people's pages reads."""
+            seen = []
+            for user in (OWNER, READER):
+                frappe.set_user(user)
+                seen.append(get_conversion(docname)["state"])
+
+            return seen
+
+        with patch.object(scheduling, "enqueue") as enqueue:
+            content.open_document(sheets_content.APP, node, can_write=True)
+            with patch.object(convert, "convert", side_effect=RuntimeError):
+                jobs.convert_opened(sheets_content.APP, node)
+
+            self.assertEqual(states_seen(), ["pending", "pending"])
+            self.assertEqual(enqueue.call_count, 1)
+
+            frappe.cache.delete_value(f"suite-convert-opened-{sheets_content.APP}-{node}")
+            self.assertEqual(states_seen(), ["pending", "pending"])
+            self.assertEqual(enqueue.call_count, 2)
+
+        queued = enqueue.call_args
+        frappe.get_attr(queued.args[0])(app=queued.kwargs["app"], node=queued.kwargs["node"])
+        self.assertEqual(states_seen(), ["converted", "converted"])
 
     def test_a_reader_learns_a_sheet_was_refused_as_too_large(self):
         node = self.old_sheet(CURRENT_BODY)

@@ -488,7 +488,7 @@ class FakeSuiteCloud:
             self._require(self.groups, group)["members"].append(email)
         for mailing_list in mailing_lists or []:
             self._require(self.lists, mailing_list)["recipients"][email] = True
-        return {**self._account(email), "app_password": f"apppassword-{email}"}
+        return self._account(email)
 
     def accounts__update_account(self, email, **changes) -> dict:
         self._require(self.accounts, email).update({k: v for k, v in changes.items() if v is not None})
@@ -504,7 +504,7 @@ class FakeSuiteCloud:
 
     def accounts__rotate_app_password(self, email) -> dict:
         self._require(self.accounts, email)
-        return {"app_password": f"apppassword-rotated-{email}"}
+        return {"app_password": f"apppassword-{email}"}
 
     def accounts__set_aliases(self, email, aliases=None) -> dict:
         self._require(self.accounts, email)["aliases"] = self._alias_rows(aliases)

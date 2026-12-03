@@ -52,6 +52,7 @@ export interface ViewModel {
   readonly zoom: number
   readonly defaultRowHeight: number
   readonly defaultColWidth: number
+  readonly sizesRevision: number
 
   colWidth(c: number): number
   rowHeight(r: number): number
@@ -150,6 +151,7 @@ export function createViewModel(): ViewModel {
   let zoom = 1
   let defaultRowH = DEFAULT_ROW_H
   let defaultColW = DEFAULT_COL_W
+  let sizesRevision = 0
 
   return {
     colW,
@@ -176,28 +178,41 @@ export function createViewModel(): ViewModel {
     get defaultColWidth() {
       return defaultColW
     },
+    get sizesRevision() {
+      return sizesRevision
+    },
 
     colWidth: (c) => colW[c] ?? defaultColW,
     rowHeight: (r) => rowH[r] ?? defaultRowH,
     setColWidth(c, w) {
       colW[c] = Math.max(MIN_COL_W, w)
+      sizesRevision++
     },
     setRowHeight(r, h) {
       rowH[r] = Math.max(MIN_ROW_H, h)
+      sizesRevision++
     },
     setRowManual(r, manual) {
       if (manual) manualRows.add(r)
       else manualRows.delete(r)
     },
-    shiftCols: (at, delta) => shiftSizes(colW, at, delta),
+    shiftCols(at, delta) {
+      shiftSizes(colW, at, delta)
+      sizesRevision++
+    },
     shiftRows(at, delta) {
       shiftSizes(rowH, at, delta)
       shiftSet(manualRows, at, delta)
+      sizesRevision++
     },
-    remapCols: (map) => remap(colW, hiddenCols, map),
+    remapCols(map) {
+      remap(colW, hiddenCols, map)
+      sizesRevision++
+    },
     remapRows(map) {
       remap(rowH, hiddenRows, map)
       remapSet(manualRows, map)
+      sizesRevision++
     },
 
     setFreeze(rows, cols) {
@@ -206,8 +221,14 @@ export function createViewModel(): ViewModel {
       scroll.x = 0
       scroll.y = 0
     },
-    setHiddenRows: (rows) => replace(hiddenRows, rows),
-    setHiddenCols: (cols) => replace(hiddenCols, cols),
+    setHiddenRows(rows) {
+      replace(hiddenRows, rows)
+      sizesRevision++
+    },
+    setHiddenCols(cols) {
+      replace(hiddenCols, cols)
+      sizesRevision++
+    },
     setFilterHiddenRows: (rows) => replace(filterHiddenRows, rows),
     setTotalRows(n) {
       totalRows = clampTotal(n)
@@ -261,6 +282,7 @@ export function createViewModel(): ViewModel {
       if (typeof snap.zoom === 'number') zoom = clampZoom(snap.zoom)
       defaultRowH = sheetDefault(snap.defaultRowH, DEFAULT_ROW_H, MIN_ROW_H)
       defaultColW = sheetDefault(snap.defaultColW, DEFAULT_COL_W, MIN_COL_W)
+      sizesRevision++
     },
   }
 }

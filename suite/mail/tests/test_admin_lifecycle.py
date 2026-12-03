@@ -99,7 +99,7 @@ class Provider:
                 **args,
                 "content": [],
                 "enabled": True,
-                "app_password": f"app-secret-{self.created}",
+                "app_passwords": 0,
             }
             return dict(self.accounts[email])
         if email not in self.accounts:
@@ -116,8 +116,8 @@ class Provider:
         if method == "mail.accounts.rotate_app_password":
             if not account["enabled"]:
                 frappe.throw("The mail server did not accept Mailroom's credentials.")
-            account["app_password"] += "-rotated"
-            return {"app_password": account["app_password"]}
+            account["app_passwords"] += 1
+            return {"app_password": f"app-secret-{account['app_passwords']}"}
         if method == "mail.accounts.delete_account":
             del self.accounts[email]
             return None

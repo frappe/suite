@@ -53,7 +53,7 @@ async function saveRecoveredCopy() {
   try {
     if (!recoveryAllowed.value) throw new Error(__('Sign in again to recover your drawing.'))
     recoveredCopy.value ??= await persistence.saveRecoveryCopy(
-      async () => (await creation.run({ content_doctype: 'Drawing' })).name,
+      async () => (await creation.run({ content_doctype: 'Drawing', beside: props.session })).name,
     )
     const navigation = await router.push(driveNodeRoute(recoveredCopy.value))
     if (isNavigationFailure(navigation)) {

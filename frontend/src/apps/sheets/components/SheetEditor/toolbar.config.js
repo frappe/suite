@@ -1,3 +1,7 @@
+import { translate as __ } from '@/platform/translation'
+
+import { BORDER_STYLES } from '../../engine/borders.js'
+
 export function buildAlignOptions({ setAlign, setValign }) {
   return [
     {
@@ -19,7 +23,14 @@ export function buildAlignOptions({ setAlign, setValign }) {
   ]
 }
 
-export function buildBorderOptions({ applyBorder }) {
+export function buildBorderOptions({ applyBorder, borderStyle, setBorderStyle }) {
+  const styleLabels = {
+    thin: __('Thin'),
+    medium: __('Medium'),
+    thick: __('Thick'),
+    dashed: __('Dashed'),
+    dotted: __('Dotted'),
+  }
   return [
     {
       group: 'Apply to selection',
@@ -36,6 +47,24 @@ export function buildBorderOptions({ applyBorder }) {
         { label: 'Bottom border', icon: 'lucide-arrow-down', onClick: () => applyBorder('bottom') },
         { label: 'Left border', icon: 'lucide-arrow-left', onClick: () => applyBorder('left') },
         { label: 'Right border', icon: 'lucide-arrow-right', onClick: () => applyBorder('right') },
+      ],
+    },
+    {
+      group: 'Line',
+      hideLabel: true,
+      options: [
+        {
+          label: __('Line style'),
+          icon: 'lucide-ruler',
+          submenu: BORDER_STYLES.map((style) => ({
+            label: styleLabels[style],
+            selected: style === borderStyle,
+            onClick: (event) => {
+              event.preventDefault()
+              setBorderStyle(style)
+            },
+          })),
+        },
       ],
     },
     {

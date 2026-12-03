@@ -107,6 +107,11 @@ export function useWorkbook({
     else if (commands.length > 1) engine.client.dispatch(command('batch', { commands }))
   }
 
+  function resyncDefinedNames() {
+    namesInEngine = new Map([...namesInEngine.keys()].map((name) => [name, null]))
+    syncDefinedNames()
+  }
+
   function inputAt(id, sn = currentSheet.value) {
     const p = parseCellId(id)
     return p && engine ? engine.provider.getInput(sn, p.row + 1, p.col + 1) : undefined
@@ -281,6 +286,17 @@ export function useWorkbook({
     return readRect(sn, { r0: 0, c0: 0, r1: ext.maxRow, c1: ext.maxCol }, opts)
   }
 
+  async function readFormulas() {
+    if (!engine) return []
+    const { client } = engine
+    return Promise.all(
+      client.sheets.map(async (sheet) => ({
+        sheet,
+        cells: (await client.formulaCells({ sheet })).cells,
+      })),
+    )
+  }
+
   async function readDisplays(sn, rect) {
     return (await readRect(sn, rect)).displays
   }
@@ -322,6 +338,7 @@ export function useWorkbook({
     setRoute,
     writeInputs,
     syncDefinedNames,
+    resyncDefinedNames,
     inputAt,
     paintedInput,
     readRect,
@@ -336,6 +353,7 @@ export function useWorkbook({
     sheetExtent,
     usedCells,
     readWholeSheet,
+    readFormulas,
     readDisplays,
     readSourceRange,
     clearRect,

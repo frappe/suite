@@ -87,8 +87,10 @@ writes so an older write cannot recreate a cleared draft. When a tab misses a
 save response, a recovered draft matching the stored scene is already saved.
 Comparison ignores JSON object key order. Conflicting drafts remain
 available for download or a recovered copy. Recovery actions require the same
-signed-in account. When Draw reopens unfinished text, the draft stays local.
-The user can download it or save a recovered copy.
+signed-in account. A recovered copy goes in the folder of the original when the
+user can add files there without a share link, and in My files otherwise. When
+Draw reopens unfinished text, the draft stays local. The user can download it or
+save a recovered copy.
 
 Read-only sessions hide the property bar and disable editing and history
 actions. Navigation attempts to save first. If changes remain unsynced, it keeps

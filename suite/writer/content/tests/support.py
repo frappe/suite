@@ -40,9 +40,17 @@ READER = "writer-collab-reader@example.com"
 
 
 def call_route(
-    handler, node: str, *, body: bytes = b"", expected_user: str | None = None, links: str | None = None
+    handler,
+    node: str,
+    *,
+    body: bytes = b"",
+    expected_user: str | None = None,
+    links: str | None = None,
+    accept_encoding: str | None = None,
 ):
     headers = {routes.EXPECTED_USER_HEADER: expected_user or frappe.session.user}
+    if accept_encoding:
+        headers["Accept-Encoding"] = accept_encoding
     if links:
         headers["X-Drive-Links"] = links
     method = "GET" if handler.__name__.endswith("_get") else "POST"
@@ -460,7 +468,7 @@ class CheckpointCase(IntegrationTestCase):
     def delete_log(self, node: str):
         doc = routes.content.find(writer_content.APP, node)
         if doc:
-            for kind in ("update", "session", "stage", "checkpoint", "recovery", "projection", "copy"):
+            for kind in tables.LOG_KINDS:
                 frappe.db.sql(f"DELETE FROM `__writer_content_{kind}` WHERE `doc_id` = %s", doc.id)
 
             frappe.db.sql("DELETE FROM `__writer_content_doc` WHERE `id` = %s", doc.id)

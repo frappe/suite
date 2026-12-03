@@ -29,7 +29,7 @@ function colLetters(n: number): string {
   return s
 }
 
-function sheetOf(prefix: string | undefined, formulaSheet: string): string {
+export function sheetOf(prefix: string | undefined, formulaSheet: string): string {
   if (!prefix) return formulaSheet
   const name = prefix.slice(0, -1)
   return name.startsWith("'") ? name.slice(1, -1).replace(/''/g, "'") : name

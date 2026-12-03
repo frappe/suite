@@ -1,12 +1,26 @@
-import { ref, type Ref } from 'vue'
+import { computed, ref, type WritableComputedRef } from 'vue'
 
 import { readBoolean, writeBoolean } from '@/utils/localStorage'
 
-export const notificationChimesEnabled: Ref<boolean> = ref(
-  readBoolean('notificationPref.chimesEnabled', true),
-)
-
-export function setNotificationChimesEnabled(val: boolean): void {
-  notificationChimesEnabled.value = !!val
-  writeBoolean('notificationPref.chimesEnabled', notificationChimesEnabled.value)
+function storedBoolean(key: string, fallback: boolean): WritableComputedRef<boolean> {
+  const value = ref(readBoolean(key, fallback))
+  return computed({
+    get: () => value.value,
+    set: (next) => {
+      value.value = next
+      writeBoolean(key, next)
+    },
+  })
 }
+
+export function createNotificationPreferences() {
+  return {
+    chimesEnabled: storedBoolean('notificationPref.chimesEnabled', true),
+    presenceToastsEnabled: storedBoolean('notificationPref.presenceToastsEnabled', true),
+  }
+}
+
+const preferences = createNotificationPreferences()
+
+export const notificationChimesEnabled = preferences.chimesEnabled
+export const presenceToastsEnabled = preferences.presenceToastsEnabled

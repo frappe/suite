@@ -1,9 +1,12 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { WebSocketServer } from "ws";
 
-import { CaptionCaseError, installAudioCapture, observeCaptions } from "./browser";
+import { CaptionCaseError, installAudioCapture, observeCaptionIngestion, observeCaptions } from "./browser";
 // @ts-expect-error publication.mjs has a runtime browser-statistics interface.
 import { verifyAudioPublication } from "./publication.mjs";
 
@@ -31,14 +34,21 @@ function toneWav(): Buffer {
 
 test("fixture microphone carries audio only during playback", async ({ page }) => {
 	const directory = await mkdtemp(join(tmpdir(), "meet-caption-smoke-"));
+	const server = createServer((_request, response) => {
+		response.setHeader("Content-Type", "text/html");
+		response.end("<body>capture smoke</body>");
+	});
+	const signaling = new WebSocketServer({ server });
+	server.listen(0, "127.0.0.1");
 	try {
+		await once(server, "listening");
 		const audioPath = join(directory, "tone.wav");
 		await writeFile(audioPath, toneWav());
 		await installAudioCapture(page, audioPath, true);
-		await page.route("http://localhost/caption-smoke", (route) =>
-			route.fulfill({ contentType: "text/html", body: "<body>capture smoke</body>" }),
-		);
-		await page.goto("http://localhost/caption-smoke");
+		const waitForIngestion = observeCaptionIngestion(page);
+		const address = signaling.address();
+		if (!address || typeof address === "string") throw new Error("Expected a listening port");
+		await page.goto(`http://127.0.0.1:${address.port}/caption-smoke`);
 		const track = await page.evaluate(async () => {
 			const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
 			const audio = new AudioContext();
@@ -60,7 +70,21 @@ test("fixture microphone carries audio only during playback", async ({ page }) =
 				return Math.max(...data.map(Math.abs));
 			});
 		expect(await amplitude()).toBeLessThan(0.001);
-		const playback = await page.evaluate(() => window.__captionAudio.play());
+		await page.evaluate(() => {
+			const socket = new WebSocket(`ws://${location.host}/socket.io/`);
+			return new Promise<void>((resolve, reject) => {
+				socket.addEventListener("open", () => resolve(), { once: true });
+				socket.addEventListener("error", () => reject(new Error("Smoke WebSocket failed")), { once: true });
+			});
+		});
+		await expect(waitForIngestion(250).catch((error: unknown) => {
+			return new CaptionCaseError("caption-ingestion", error).readiness;
+		})).resolves.toEqual({ timeoutMs: 250, microphoneRunning: true, speakerIngestionReady: false });
+
+		const playbackPromise = waitForIngestion(5000).then(() => page.evaluate(() => window.__captionAudio.play()));
+		expect(await amplitude()).toBeLessThan(0.001);
+		for (const socket of signaling.clients) socket.send('42["stt:ingestion-ready",true]');
+		const playback = await playbackPromise;
 		expect(playback.durationSeconds).toBeCloseTo(1, 2);
 		expect(playback.startedAt).toBeGreaterThan(Date.now() - 5000);
 		await expect.poll(amplitude, { intervals: [20], timeout: 800 }).toBeGreaterThan(0.1);
@@ -74,6 +98,9 @@ test("fixture microphone carries audio only during playback", async ({ page }) =
 		expect(diagnostic.connections).toHaveLength(1);
 		expect(diagnostic.connections[0].senders).toHaveLength(1);
 	} finally {
+		for (const socket of signaling.clients) socket.terminate();
+		await new Promise<void>((resolve) => signaling.close(() => resolve()));
+		await new Promise<void>((resolve) => server.close(() => resolve()));
 		await rm(directory, { recursive: true, force: true });
 	}
 });

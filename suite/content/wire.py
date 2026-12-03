@@ -49,23 +49,34 @@ def busy_refusal() -> Refusal:
     return Refusal(423, "busy", retry_ms=retry_ms)
 
 
-def encode_frame(
-    header: dict, rows: Sequence[tuple[int, bytes]] = (), checkpoint: bytes | None = None
-) -> bytes:
-    """`u32 hlen | header JSON | u32 checkpoint len | checkpoint | u32 n | (u64 rev | u32 len | bytes)*`"""
+@dataclass(frozen=True)
+class Gzipped:
+    """A frame gzipped whole, to answer as `Content-Encoding: gzip`."""
+
+    body: bytes
+
+
+def frame_head(header: dict, checkpoint_length: int) -> bytes:
+    """`u32 hlen | header JSON | u32 checkpoint len`: what a frame holds before its checkpoint."""
     header_json = json.dumps(header, separators=(",", ":")).encode()
-    checkpoint = checkpoint or b""
-    parts = [
-        struct.pack(">I", len(header_json)),
-        header_json,
-        struct.pack(">I", len(checkpoint)),
-        checkpoint,
-        struct.pack(">I", len(rows)),
-    ]
+    return b"".join((struct.pack(">I", len(header_json)), header_json, struct.pack(">I", checkpoint_length)))
+
+
+def frame_tail(rows: Sequence[tuple[int, bytes]]) -> bytes:
+    """`u32 n | (u64 rev | u32 len | bytes)*`: what a frame holds after its checkpoint."""
+    parts = [struct.pack(">I", len(rows))]
     for rev, payload in rows:
         parts += [struct.pack(">QI", rev, len(payload)), payload]
 
     return b"".join(parts)
+
+
+def encode_frame(
+    header: dict, rows: Sequence[tuple[int, bytes]] = (), checkpoint: bytes | None = None
+) -> bytes:
+    """`u32 hlen | header JSON | u32 checkpoint len | checkpoint | u32 n | (u64 rev | u32 len | bytes)*`"""
+    checkpoint = checkpoint or b""
+    return b"".join((frame_head(header, len(checkpoint)), checkpoint, frame_tail(rows)))
 
 
 def open_header(log_read: Snapshot, *, can_write: bool) -> dict:
