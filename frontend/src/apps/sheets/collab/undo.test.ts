@@ -128,6 +128,25 @@ describe('undo: own steps', () => {
     await expectConverged(a, b)
   })
 
+  it('undoes inserted rows and the formatting copied into them in one step', async () => {
+    const [a, b, ua] = await undoTabs()
+    await type(a, 'Sheet1', 'A1', '1')
+    a.stores.formats.set('A1', { bold: true })
+    await a.glue.commit()
+    const before = storeState(a)
+    a.glue.dispatch(cmd('insertRows', { sheet: 'Sheet1', row: 2, count: 3 }))
+    a.stores.formats.copyRow(0, 1, 3)
+    await a.glue.commit()
+    expect(a.stores.formats.get('A4')).toEqual({ bold: true })
+    expect(await inputs(a)).toEqual({ 'Sheet1!A1': '1' })
+    await ua.undo()
+    expect(storeState(a)).toEqual(before)
+    expect(a.stores.formats.get('A2')).toEqual({})
+    await ua.redo()
+    expect(a.stores.formats.get('A4')).toEqual({ bold: true })
+    await expectConverged(a, b)
+  })
+
   it('undoes a row delete: its cells and the formulas that read them come back', async () => {
     const [a, b, ua] = await undoTabs()
     await type(a, 'Sheet1', 'A1', '1')
