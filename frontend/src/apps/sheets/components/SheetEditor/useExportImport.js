@@ -20,6 +20,8 @@ import {
   rowHeightToXlsx,
   styleFromXlsx,
   styleToXlsx,
+  tabColorFromXlsx,
+  tabColorToXlsx,
   themePalette,
 } from '../../engine/xlsx-style.js'
 import { cellId, parseCellId } from '../../utils/cells.js'
@@ -151,6 +153,8 @@ export function useExportImport({
   getCondFormat,
   getCharts,
   getSheetStores,
+  getHiddenGridlines,
+  getTabColors,
   getViews,
   setViews,
   renameSheet,
@@ -259,16 +263,19 @@ export function useExportImport({
       const view = views[sn]
       const rows = view?.freezeRows || 0
       const cols = view?.freezeCols || 0
+      const isGridHidden = !!getHiddenGridlines?.().get(sn)
+      const frozen =
+        rows || cols
+          ? { state: 'frozen', xSplit: cols, ySplit: rows, topLeftCell: cellId(rows, cols) }
+          : {}
       fileNames.set(sn, _excelSheetName(sn, used))
       const ws = wb.addWorksheet(fileNames.get(sn), {
         properties: {
           defaultColWidth: colWidthToXlsx(view?.defaultColW ?? DEFAULT_COL_W),
           defaultRowHeight: rowHeightToXlsx(view?.defaultRowH ?? DEFAULT_ROW_H),
+          tabColor: tabColorToXlsx(getTabColors?.().get(sn)),
         },
-        views:
-          rows || cols
-            ? [{ state: 'frozen', xSplit: cols, ySplit: rows, topLeftCell: cellId(rows, cols) }]
-            : [],
+        views: rows || cols || isGridHidden ? [{ ...frozen, showGridLines: !isGridHidden }] : [],
       })
       await _buildWorksheet(ws, sn, { formats, merge, condFormat, view })
     }
@@ -588,6 +595,9 @@ export function useExportImport({
       for (const [id, f] of fmts) formats.set(id, f, name)
     }
 
+    const isGridHidden = (ws.views || []).some((v) => v.showGridLines === false)
+    getHiddenGridlines?.().set(name, isGridHidden || null)
+    getTabColors?.().set(name, tabColorFromXlsx(ws.properties?.tabColor, theme))
     const frozen = (ws.views || []).find((v) => v.state === 'frozen')
     if (frozen) {
       view.freezeRows = frozen.ySplit || 0

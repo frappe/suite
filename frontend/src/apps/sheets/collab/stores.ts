@@ -8,6 +8,7 @@ import type { MergeSnapshot } from '../engine/merge'
 import type { NamedRangesSnapshot } from '../engine/named-ranges'
 import type { PivotEngine, PivotSnapshot } from '../engine/pivot'
 import type { ProtectionSnapshot } from '../engine/protection'
+import type { SheetValues } from '../engine/sheet-values'
 import type { SlicersSnapshot } from '../engine/slicers'
 import type { ValidationSnapshot } from '../engine/validation'
 import { cellId, parseCellId } from '../utils/cells'
@@ -36,6 +37,8 @@ export interface GlueStores {
   protection?: Store<ProtectionSnapshot>
   sortFilter?: Store<Record<string, unknown>>
   view?: Store<Record<string, unknown>>
+  hiddenGridlines?: Store<SheetValues<boolean>>
+  tabColors?: Store<SheetValues<string>>
   condFormat?: Store<CfSnapshot>
   slicers?: Store<SlicersSnapshot>
   charts?: Store<ChartSnapshot>
@@ -53,6 +56,8 @@ export const STORE_NAMES: readonly StoreName[] = [
   'protection',
   'sortFilter',
   'view',
+  'hiddenGridlines',
+  'tabColors',
   'condFormat',
   'slicers',
   'charts',
@@ -124,6 +129,8 @@ const ROOTS_OF: Record<StoreName, EntryRoot[]> = {
   protection: ['sheetState'],
   sortFilter: ['sheetState'],
   view: ['sheetState'],
+  hiddenGridlines: ['sheetState'],
+  tabColors: ['sheetState'],
   condFormat: ['condFormats'],
   slicers: ['slicers'],
   charts: ['charts'],
@@ -131,9 +138,23 @@ const ROOTS_OF: Record<StoreName, EntryRoot[]> = {
   namedRanges: ['names'],
 }
 
-const STATE_KEY = { merge: 'merge', protection: 'protection', sortFilter: 'filter', view: 'view' }
+const STATE_KEY = {
+  merge: 'merge',
+  protection: 'protection',
+  sortFilter: 'filter',
+  view: 'view',
+  hiddenGridlines: 'hiddenGridlines',
+  tabColors: 'tabColor',
+}
 type StateStore = keyof typeof STATE_KEY
-const STATE_STORES = ['merge', 'protection', 'sortFilter', 'view'] satisfies StateStore[]
+const STATE_STORES = [
+  'merge',
+  'protection',
+  'sortFilter',
+  'view',
+  'hiddenGridlines',
+  'tabColors',
+] satisfies StateStore[]
 const STATE_STORE_OF: Record<string, StateStore> = Object.fromEntries(
   STATE_STORES.map((s) => [STATE_KEY[s], s]),
 )

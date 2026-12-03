@@ -201,7 +201,7 @@ const props = defineProps({
   title: { type: String, default: 'Colour' },
   fallback: { type: String, default: '#000000' },
 })
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'done'])
 
 const isHex = (v) => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)
 const eqHex = (a, b) => isHex(a) && isHex(b) && a.toLowerCase() === b.toLowerCase()
@@ -220,7 +220,9 @@ watch(
 
 function choose(v, close) {
   emit('update:modelValue', v)
-  if (close) close()
+  if (!close) return
+  close()
+  emit('done')
 }
 
 function commitHex(close) {
