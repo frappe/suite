@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import frappe
 
-from suite.content import compaction, jobs, zipped
+from suite.content import compaction, jobs, log, zipped
 from suite.content.http import routes
 from suite.writer import content as writer_content
 from suite.writer.content.tests.compaction_case import CompactionCase
@@ -108,6 +108,7 @@ class TestGzippedOpen(CompactionCase):
         frappe.db.sql("DELETE FROM `__writer_content_zipped` WHERE `doc_id` = %s", doc_id)
         frappe.db.sql("UPDATE `__writer_content_doc` SET `mode` = 'purged' WHERE `id` = %s", doc_id)
         frappe.db.commit()
+        self.addCleanup(log.delete_purged, writer_content.APP, doc_id)
 
         zipped.store(writer_content.APP, doc_id, self.body_of(node))
 

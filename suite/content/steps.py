@@ -48,7 +48,7 @@ from suite.content.wire import (
 def open_document(app: str, node: str, *, can_write: bool, accepts_gzip: bool = False) -> bytes | Gzipped:
     """Open the document as one frame: its base and every row after it, or the state it is in.
 
-    With `accepts_gzip`, a base with a stored gzipped copy answers the frame gzipped around that copy.
+    With `accepts_gzip`, a base with a stored compressed copy answers the frame gzipped around that copy.
     """
     if not log.enabled(app):
         return state_frame("disabled")

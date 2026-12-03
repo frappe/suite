@@ -150,12 +150,12 @@ def request_owed_copy(app: str, doc_id: str) -> None:
 
 
 def zip_base(app: str, doc_id: str) -> None:
-    """Store a gzipped copy of the base the document opens from, as its queued job."""
+    """Store a compressed copy of the base the document opens from, as its queued job."""
     zipped.store_base(app, doc_id)
 
 
 def request_zipped_base(app: str, doc_id: str) -> None:
-    """Enqueue the storing of the document's gzipped base, once."""
+    """Enqueue the storing of the document's compressed base, once."""
     job_id = f"suite-collab-zip-{app}-{doc_id}"
     scheduling.request_job(ZIP_BASE, job_id, "Collab gzipped base: request failed", app, doc_id)
 

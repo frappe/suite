@@ -188,7 +188,7 @@ class Compaction:
             suspect.mark_suspect(self.app, self.doc_id, "fallback", self.judge_method)
 
     def store_zipped(self, state: bytes) -> None:
-        """Store the installed state's gzipped copy for opens; a failure leaves opens to ask for one."""
+        """Store the installed state's compressed copy for opens; a failure leaves opens to ask for one."""
         try:
             zipped.store(self.app, self.doc_id, state)
         except Exception:
