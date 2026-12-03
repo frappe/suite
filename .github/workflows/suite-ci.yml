@@ -53,17 +53,18 @@ concurrency:
 
 jobs:
   backend:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     name: Backend
-    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'push') && 30 || 60 }}
+    timeout-minutes: ${{ github.event_name == 'push' && 30 || 60 }}
     env:
-      DB_ENGINE: ${{ (github.event_name == 'schedule' || github.event_name == 'push') && 'mariadb' || 'sqlite' }}
+      DB_ENGINE: ${{ github.event_name == 'push' && 'mariadb' || 'sqlite' }}
 
     # Pilot runs with --ci, so it provisions no database server of its own;
     # the bench points at this container instead (see Setup Pilot).
     services:
       mariadb:
-        image: ${{ (github.event_name == 'schedule' || github.event_name == 'push') && 'mariadb:11.8' || '' }}
+        image: ${{ github.event_name == 'push' && 'mariadb:11.8' || '' }}
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:

@@ -10,8 +10,8 @@ import zipfile
 from urllib.parse import quote
 
 ARTIFACTS = {
-    "suite-backend-coverage": ("coverage.xml", "backend.xml"),
-    "suite-frontend-coverage": ("cobertura-coverage.xml", "frontend.xml"),
+    "suite-backend-coverage": ("push", "coverage.xml", "backend.xml"),
+    "suite-frontend-coverage": ("schedule", "cobertura-coverage.xml", "frontend.xml"),
 }
 MAX_ARTIFACT_BYTES = 20 * 1024 * 1024
 
@@ -32,9 +32,11 @@ def main() -> None:
 
     query = (
         f"repos/{args.repo}/actions/workflows/suite-ci.yml/runs"
-        f"?branch={quote(args.branch, safe='')}&event=schedule&status=success&per_page=100"
+        f"?branch={quote(args.branch, safe='')}&status=success&per_page=100"
     )
-    runs = json.loads(gh(query))["workflow_runs"]
+    runs = []
+    for event, _, _ in ARTIFACTS.values():
+        runs.extend(json.loads(gh(f"{query}&event={event}"))["workflow_runs"])
     remaining = dict(ARTIFACTS)
     os.makedirs(args.output, exist_ok=True)
 
@@ -43,7 +45,9 @@ def main() -> None:
         for artifact in artifacts:
             if artifact["name"] not in remaining or artifact["expired"]:
                 continue
-            source_name, output_name = remaining[artifact["name"]]
+            event, source_name, output_name = remaining[artifact["name"]]
+            if run["event"] != event:
+                continue
             try:
                 archive = gh(f"repos/{args.repo}/actions/artifacts/{artifact['id']}/zip")
                 if len(archive) > MAX_ARTIFACT_BYTES:
