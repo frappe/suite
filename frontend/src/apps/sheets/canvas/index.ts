@@ -337,10 +337,13 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     const shown = cells.readDisplays ? await cells.readDisplays(ids) : new Map<string, CellValue>()
     return shown && ((id) => shown.get(id) ?? getValue(id))
   }
-  async function autoFitCol(c: number): Promise<void> {
+  async function autoFitCol(c: number, last = c): Promise<void> {
     const range = S.range()
     const inBlock = S.mode === 'col' && c >= range.c0 && c <= range.c1
-    const [lo, hi] = resizeSpan(c, inBlock, S.mode === 'all', range.c0, range.c1, vm.totalCols)
+    const [lo, hi] =
+      last > c
+        ? [c, last]
+        : resizeSpan(c, inBlock, S.mode === 'all', range.c0, range.c1, vm.totalCols)
     const fits = (col: number) => col >= lo && col <= hi
     const shownAt = await readShown(cellIds().filter((id) => fits(parseCellId(id)?.col ?? -1)))
     if (!shownAt) return
@@ -349,10 +352,13 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     refitForCols(new Set(widths.keys()))
     relayout()
   }
-  async function autoFitRow(r: number): Promise<void> {
+  async function autoFitRow(r: number, last = r): Promise<void> {
     const range = S.range()
     const inBlock = S.mode === 'row' && r >= range.r0 && r <= range.r1
-    const [lo, hi] = resizeSpan(r, inBlock, S.mode === 'all', range.r0, range.r1, vm.totalRows)
+    const [lo, hi] =
+      last > r
+        ? [r, last]
+        : resizeSpan(r, inBlock, S.mode === 'all', range.r0, range.r1, vm.totalRows)
     const fits = (row: number) => row >= lo && row <= hi
     const shownAt = await readShown(cellIds().filter((id) => fits(parseCellId(id)?.row ?? -1)))
     if (!shownAt) return

@@ -3864,13 +3864,15 @@ function doMoveColRight() {
 }
 async function doAutoFitCol() {
   contextMenu.open = false
-  await grid?.autoFitCol(contextMenu.targetCol)
+  const { start, count } = _targetCols()
+  await grid?.autoFitCol(start, start + count - 1)
   history.push()
   isDirty.value = true
 }
 async function doAutoFitRow() {
   contextMenu.open = false
-  await grid?.autoFitRow(contextMenu.targetRow)
+  const { start, count } = _targetRows()
+  await grid?.autoFitRow(start, start + count - 1)
   history.push()
   isDirty.value = true
 }

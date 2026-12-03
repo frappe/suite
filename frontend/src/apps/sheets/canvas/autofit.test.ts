@@ -188,6 +188,12 @@ describe('fitting rows from a tab', () => {
     expect(heights(g, [1, 2, 3])).toEqual([100, THREE_LINES, 70])
   })
 
+  it('fits every row it is given when cells are selected', async () => {
+    const g = grid({ r0: 1, c0: 0, r1: 3, c1: 1, mode: 'cell' })
+    await g.autoFitRow(1, 3)
+    expect(heights(g, [1, 2, 3, 5])).toEqual([TWO_LINES, THREE_LINES, ONE_LINE, 90])
+  })
+
   it('fits every row when the whole sheet is selected, an empty one to the default', async () => {
     const g = grid({ r0: 0, c0: 0, r1: 0, c1: 0, mode: 'all' })
     await g.autoFitRow(0)
@@ -273,6 +279,12 @@ describe('fitting columns from a tab', () => {
     const g = grid({ r0: 0, c0: 0, r1: 3, c1: 2, mode: 'cell' })
     await g.autoFitCol(1)
     expect(widths(g)).toEqual([200, 212, 300, 150, 70])
+  })
+
+  it('fits every column it is given when cells are selected', async () => {
+    const g = grid({ r0: 0, c0: 0, r1: 3, c1: 2, mode: 'cell' })
+    await g.autoFitCol(0, 2)
+    expect(widths(g)).toEqual([112, 212, 312, 150, 70])
   })
 
   it('fits the whole sheet, leaving empty and wrapped columns as wide as they were', async () => {

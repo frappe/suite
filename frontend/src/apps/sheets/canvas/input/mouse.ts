@@ -215,10 +215,12 @@ export function createMouse(o: MouseOptions): Mouse {
         const inBlock =
           S.mode === 'col' && range.c1 > range.c0 && col >= range.c0 && col <= range.c1
         if (!inBlock && !e.shiftKey) {
+          const ofCells = e.button === 2 && S.mode === 'cell' && col >= range.c0 && col <= range.c1
+          const [c0, c1] = ofCells ? [range.c0, range.c1] : [col, col]
           S.mode = 'col'
-          S.anchor = { r: 0, c: col }
-          S.head = { r: o.totalRows() - 1, c: col }
-          host.onSelect?.(colLabel(col) + ':' + colLabel(col))
+          S.anchor = { r: 0, c: c0 }
+          S.head = { r: o.totalRows() - 1, c: c1 }
+          host.onSelect?.(colLabel(c0) + ':' + colLabel(c1))
         }
         if (o.canEdit() && host.onColMove) {
           if (inBlock) drags.armColMove(range.c0, range.c1 - range.c0 + 1, e.clientX, e.clientY)
@@ -241,12 +243,9 @@ export function createMouse(o: MouseOptions): Mouse {
           selectWhole('row', S.anchor, { r: row, c: o.totalCols() - 1 }, `${r0 + 1}:${r1 + 1}`)
           return
         }
-        selectWhole(
-          'row',
-          { r: row, c: 0 },
-          { r: row, c: o.totalCols() - 1 },
-          `${row + 1}:${row + 1}`,
-        )
+        const ofCells = e.button === 2 && S.mode === 'cell' && row >= range.r0 && row <= range.r1
+        const [r0, r1] = ofCells ? [range.r0, range.r1] : [row, row]
+        selectWhole('row', { r: r0, c: 0 }, { r: r1, c: o.totalCols() - 1 }, `${r0 + 1}:${r1 + 1}`)
         return
       }
       case 'none':

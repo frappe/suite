@@ -179,8 +179,8 @@ export interface Grid {
   setDiffOverlay(diffBySheet: { [sheet: string]: { [id: string]: boolean } } | null): void
   setActiveDiffSheet(sheet: string | null): void
 
-  autoFitCol(c: number): Promise<void>
-  autoFitRow(r: number): Promise<void>
+  autoFitCol(c: number, last?: number): Promise<void>
+  autoFitRow(r: number, last?: number): Promise<void>
   refitRows(r0: number, r1: number): void
   refitRowsFor(writes: { [id: string]: CellValue }): RowHeightChange | null
 

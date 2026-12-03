@@ -247,6 +247,49 @@ describe('press', () => {
     })
   })
 
+  describe('right-click on a header with cells A1:F12 selected', () => {
+    const cellsSelected = () => {
+      const onSelect = vi.fn()
+      const h = setup({}, { onSelect })
+      h.sel.set({ r0: 0, c0: 0, r1: 11, c1: 5, mode: 'cell' })
+      return { ...h, onSelect }
+    }
+
+    it('selects all of their columns', () => {
+      const h = cellsSelected()
+      h.hit({ kind: 'colHeader', col: 2 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 99, c1: 5, mode: 'col' })
+      expect(h.onSelect).toHaveBeenLastCalledWith('A:F')
+    })
+
+    it('selects all of their rows', () => {
+      const h = cellsSelected()
+      h.hit({ kind: 'rowHeader', row: 4 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 0, c0: 0, r1: 11, c1: 25, mode: 'row' })
+      expect(h.onSelect).toHaveBeenLastCalledWith('1:12')
+    })
+
+    it('selects only a header outside them', () => {
+      const h = cellsSelected()
+      h.hit({ kind: 'colHeader', col: 8 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 0, c0: 8, r1: 99, c1: 8, mode: 'col' })
+      h.sel.set({ r0: 0, c0: 0, r1: 11, c1: 5, mode: 'cell' })
+      h.hit({ kind: 'rowHeader', row: 20 })
+      h.down({ button: 2 })
+      expect(h.sel.range()).toEqual({ r0: 20, c0: 0, r1: 20, c1: 25, mode: 'row' })
+    })
+
+    it('a left-click selects only the header clicked', () => {
+      const h = cellsSelected()
+      h.hit({ kind: 'colHeader', col: 2 })
+      h.down()
+      expect(h.sel.range()).toEqual({ r0: 0, c0: 2, r1: 99, c1: 2, mode: 'col' })
+    })
+  })
+
   it.each<Hit>([
     { kind: 'rowHeader', row: 10 },
     { kind: 'colHeader', col: 3 },
