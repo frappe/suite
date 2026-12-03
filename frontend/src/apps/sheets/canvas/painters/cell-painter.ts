@@ -173,7 +173,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
         drawX -= ext.left
         drawW += ext.left + ext.right
         if (ext.left || ext.right) {
-          _drawSpillingText(drawX, y, drawW, h, s, efmt, rightInset, x, x + w)
+          _drawSpillingText(r, c, x, drawX, y, drawW, h, s, efmt, rightInset, getVal, cells)
           return
         }
       }
@@ -182,6 +182,9 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
   }
 
   function _drawSpillingText(
+    r: number,
+    c: number,
+    cellX: number,
     drawX: number,
     y: number,
     drawW: number,
@@ -189,25 +192,49 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     s: string,
     fmt: CellFormat,
     rightInset: number,
-    cellX0: number,
-    cellX1: number,
+    getVal: (id: string) => CellValue,
+    cells: CellProvider,
   ): void {
-    const unfilled: CellFormat = { ...fmt }
-    delete unfilled.backgroundColor
-    const ownInk = inkFor(fmt)
-    const spillInk = inkFor(unfilled)
-    if (ownInk === spillInk) {
+    const end = drawX + drawW
+    let nc = c
+    let x = cellX
+    while (nc > 0 && x > drawX) x -= cw(--nc)
+    const bands: { x0: number; x1: number; fmt: CellFormat; ink: string }[] = []
+    for (; x < end && nc < totalCols(); x += cw(nc++)) {
+      if (cw(nc) === 0) continue
+      const over = nc === c ? fmt : _onFillOf(r, nc, fmt, getVal, cells)
+      const ink = inkFor(over)
+      const last = bands.at(-1)
+      if (last?.ink === ink) last.x1 = x + cw(nc)
+      else bands.push({ x0: x, x1: x + cw(nc), fmt: over, ink })
+    }
+    if (bands.length < 2) {
       _drawCellText(drawX, y, drawW, h, s, fmt, rightInset)
       return
     }
-    ctx.fillStyle = ownInk
-    _drawCellText(drawX, y, drawW, h, s, fmt, rightInset, [cellX0, cellX1])
-    ctx.fillStyle = spillInk
-    if (drawX < cellX0) _drawCellText(drawX, y, drawW, h, s, unfilled, rightInset, [drawX, cellX0])
-    const drawX1 = drawX + drawW
-    if (drawX1 > cellX1)
-      _drawCellText(drawX, y, drawW, h, s, unfilled, rightInset, [cellX1, drawX1])
+    for (const band of bands) {
+      ctx.fillStyle = band.ink
+      _drawCellText(drawX, y, drawW, h, s, band.fmt, rightInset, [band.x0, band.x1])
+    }
   }
+
+  function _onFillOf(
+    r: number,
+    c: number,
+    fmt: CellFormat,
+    getVal: (id: string) => CellValue,
+    cells: CellProvider,
+  ): CellFormat {
+    const id = cellId(r, c)
+    const fill =
+      cells.getCondFormat?.(id, getVal(id) ?? '')?.backgroundColor ||
+      cells.getStyle?.(id)?.backgroundColor
+    const over: CellFormat = { ...fmt }
+    delete over.backgroundColor
+    if (fill) over.backgroundColor = fill
+    return over
+  }
+
   interface OverflowExtensionResult {
     left: number
     right: number
@@ -253,6 +280,7 @@ export function createCellPainter(ctx: CanvasRenderingContext2D, geo: PaintGeome
     const id = cellId(r, c)
     if (cells.isSlave?.(id)) return true
     if (cells.getMergeInfo?.(id)) return true
+    if (cells.getSparkline?.(id) || cells.getValidation?.(id)?.type === 'checkbox') return true
     const v = getVal(id)
     return v != null && v !== ''
   }
