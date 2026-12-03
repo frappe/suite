@@ -40,6 +40,7 @@ from suite.content import (
     quarantine,
     scheduling,
     suspect,
+    zipped,
 )
 from suite.content.app_row import body_row, forget_cached, write_body
 from suite.content.db import Unhex, insert_into
@@ -178,10 +179,23 @@ class Compaction:
             if installed is not None:
                 break
 
+        if installed:
+            self.store_zipped(result.state)
+
         kept_fallback = installed and not result.integrated
         if kept_fallback and not suspect.fallback_judged_lately(self.app, self.doc_id):
             self.alert("fallback", "The compaction kept the merged rows as an open base only")
             suspect.mark_suspect(self.app, self.doc_id, "fallback", self.judge_method)
+
+    def store_zipped(self, state: bytes) -> None:
+        """Store the installed state's compressed copy for opens; a failure leaves opens to ask for one."""
+        try:
+            zipped.store(self.app, self.doc_id, state)
+        except Exception:
+            frappe.db.rollback()
+            frappe.log_error(
+                title="Collab gzipped base: store failed", message=f"{self.app} document {self.doc_id}"
+            )
 
     def write_checked_body(self, snapshot: Snapshot, result: compaction.Compacted, app_row_name: str) -> None:
         """Write the body, its newest edit's time and its stamp, and delete the fallbacks it covers."""

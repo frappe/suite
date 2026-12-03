@@ -9,7 +9,7 @@ from frappe.query_builder import Table
 from frappe.utils import now_datetime
 
 from suite.content.db import Unhex, changed_rows, insert_into
-from suite.content.tables import table
+from suite.content.tables import LOG_KINDS, table
 
 PURGE_BATCH = 500
 
@@ -172,7 +172,7 @@ def delete_purged(app: str, doc_id: str) -> None:
     if not purged:
         return
 
-    for kind in ("update", "checkpoint", "session", "stage", "recovery", "projection", "copy"):
+    for kind in LOG_KINDS:
         delete_in_batches(app, kind, doc_id)
 
     frappe.qb.from_(doc).delete().where(doc.id == doc_id).where(doc.mode == "purged").run()

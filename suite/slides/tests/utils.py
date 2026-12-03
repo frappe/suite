@@ -99,13 +99,10 @@ def make_presentation(title, parent=None, **fields):
     return deck
 
 
-LOG_KINDS = ("update", "session", "stage", "checkpoint", "copy", "recovery", "projection")
-
-
 def drop_log(node: str) -> None:
     doc = log.find(APP, node)
     if doc:
-        for kind in LOG_KINDS:
+        for kind in tables.LOG_KINDS:
             kind_table = tables.table(APP, kind)
             frappe.db.sql(f"DELETE FROM `{kind_table}` WHERE `doc_id` = %s", doc.id)
 
