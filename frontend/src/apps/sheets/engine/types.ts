@@ -14,6 +14,11 @@ export interface CellPort {
   write(sheet: string, map: Record<string, string>): unknown
 }
 
+export interface SheetFormulas {
+  sheet: string
+  cells: { row: number; col: number; input: string }[]
+}
+
 export interface CellPos {
   row: number
   col: number
