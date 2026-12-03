@@ -13,7 +13,7 @@ class BookingPageQuestion(Document):
     if TYPE_CHECKING:
         from frappe.types import DF
 
-        kind: DF.Literal["Short text", "Long text"]
+        kind: DF.Literal["Short text", "Long text", "Phone"]
         label: DF.Data
         parent: DF.Data
         parentfield: DF.Data

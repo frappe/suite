@@ -1,10 +1,12 @@
 <template>
-  <aside class="flex flex-col gap-4" :aria-label="__('What people see')">
-    <p class="flex items-center gap-2">
-      <span class="lucide-eye text-ink-gray-5 size-4" aria-hidden="true" />
-      <span class="text-base font-medium">{{ __('What people see') }}</span>
-    </p>
-
+  <aside
+    class="rounded-7 border-outline-gray-1 bg-surface-base flex flex-col gap-4 border p-5 shadow-sm"
+    :aria-label="__('What people see')"
+  >
+    <div v-if="host" class="flex min-w-0 items-center gap-2">
+      <Avatar size="md" :image="host.avatar ?? undefined" :label="host.fullName" />
+      <span class="text-ink-gray-6 truncate text-sm">{{ host.fullName }}</span>
+    </div>
     <div class="flex flex-col gap-1.5">
       <p
         class="text-lg-semibold truncate"
@@ -27,8 +29,27 @@
       </div>
     </div>
 
-    <div class="flex flex-col gap-3">
-      <div class="rounded-5 bg-surface-gray-2 grid grid-cols-5 gap-0.5 p-0.5">
+    <div v-if="showing === 'form'" class="flex flex-col gap-3">
+      <p class="text-ink-gray-9 text-base font-medium">{{ __('Your details') }}</p>
+      <FormControl :label="__('Name')" variant="outline" :required="true" disabled />
+      <FormControl :label="__('Email')" variant="outline" :required="true" disabled />
+      <FormControl
+        v-for="(question, index) in askedQuestions"
+        :key="question.id ?? `new-${index}`"
+        :type="ANSWER_TYPE[question.kind]"
+        :label="question.required ? question.label : __('{0} (optional)', [question.label])"
+        variant="outline"
+        :rows="question.kind === 'Long text' ? 3 : undefined"
+        :required="question.required"
+        disabled
+      />
+      <p v-if="draft.verify_email" class="text-p-sm text-ink-gray-5">
+        {{ __('Then they type the 6-digit code we email them.') }}
+      </p>
+    </div>
+
+    <div v-else class="flex flex-col gap-3">
+      <div class="rounded-5 bg-surface-gray-2 grid grid-cols-7 gap-0.5 p-0.5">
         <button
           v-for="(day, index) in days"
           :key="index"
@@ -54,7 +75,7 @@
       </div>
 
       <template v-if="shown">
-        <ul class="grid grid-cols-2 gap-1.5">
+        <ul class="grid grid-cols-3 gap-1.5">
           <li
             v-for="slot in shown.slots.slice(0, SLOTS_SHOWN)"
             :key="slot.minutes"
@@ -74,7 +95,7 @@
         </p>
       </template>
       <p v-else class="text-p-sm text-ink-gray-5">
-        {{ __('Nobody can book in the next 5 days with these settings.') }}
+        {{ __('Nobody can book in the next {0} days with these settings.', [days.length]) }}
       </p>
 
       <div v-if="notes.length" class="flex flex-col gap-1">
@@ -85,16 +106,31 @@
 </template>
 
 <script setup lang="ts">
+import { Avatar, FormControl } from 'frappe-ui'
 import { computed, ref } from 'vue'
 
 import { minutesLabel, type BookingPageDraft } from '@/apps/calendar/utils/bookingPage'
 import { previewDays } from '@/apps/calendar/utils/bookingPreview'
 import dayjs from '@/apps/calendar/utils/dayjs'
+import { useSession } from '@/platform/session'
 import { translate as __ } from '@/platform/translation'
 
-const { draft } = defineProps<{ draft: BookingPageDraft }>()
+const { draft, showing = 'page' } = defineProps<{
+  draft: BookingPageDraft
+  showing?: 'page' | 'form'
+}>()
 
-const SLOTS_SHOWN = 6
+const ANSWER_TYPE = {
+  'Short text': 'text',
+  'Long text': 'textarea',
+  Phone: 'tel',
+} as const satisfies Record<BookingPageDraft['questions'][number]['kind'], string>
+
+const host = useSession().user
+
+const askedQuestions = computed(() => draft.questions.filter((question) => question.label.trim()))
+
+const SLOTS_SHOWN = 18
 const ROOMY_DAY = 3
 const picked = ref<number | null>(null)
 

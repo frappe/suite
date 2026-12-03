@@ -5,7 +5,6 @@ import {
   Dropdown,
   FormControl,
   LoadingIndicator,
-  Switch,
   toast,
   Tooltip,
   type DialogAction,
@@ -17,7 +16,6 @@ import {
   CalendarDays,
   ChevronDown,
   Clock,
-  Copy,
   MapPin,
   MoreHorizontal,
   Pencil,
@@ -30,7 +28,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { api, useMutation, useQuery } from '@/api'
 import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import EventAlertList from '@/apps/calendar/components/EventAlertList.vue'
-import MeetRoomPicker from '@/apps/calendar/components/MeetRoomPicker.vue'
+import MeetCallCard from '@/apps/calendar/components/MeetCallCard.vue'
 import MobileEventForm from '@/apps/calendar/components/mobile/MobileEventForm.vue'
 import MobileScreenHeader from '@/apps/calendar/components/mobile/MobileScreenHeader.vue'
 import EventRepeatSettingsModal from '@/apps/calendar/components/Modals/EventRepeatSettingsModal.vue'
@@ -70,7 +68,6 @@ import {
   scopeOptions,
   type RecurringScope,
 } from '@/apps/calendar/utils/recurringScope'
-import { MeetIcon } from '@/apps/meet'
 import { useScreenSize } from '@/composables/useScreenSize'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { userTimeZone } from '@/platform/time-zone'
@@ -341,7 +338,7 @@ const pickInviteRoom = (url: string | null) => {
   useRoom(url)
   void rememberInviteRoom.run({ room: room.room }).catch(() => {})
 }
-const roomChoiceLabel = computed(() => meetAddress(meetUrl.value) || __('New link'))
+const roomChoiceLabel = computed(() => meetAddress(meetUrl.value) || __('New for this event'))
 const joinMeet = () => {
   if (meetUrl.value) window.open(meetUrl.value, '_blank', 'noopener')
 }
@@ -349,10 +346,6 @@ const joinMeet = () => {
 const pendingMeetAttach = computed(
   () => !isNew.value && event.addMeetLink && !hasMeetLink(selectedEvent?.calendarEvent),
 )
-const copyMeetLink = async () => {
-  await navigator.clipboard.writeText(new URL(meetUrl.value, window.location.origin).href)
-  toast.success(__('Frappe Meet link copied'))
-}
 const meetLinkDisplay = computed(() =>
   meetUrl.value
     ? new URL(meetUrl.value, window.location.origin).href.replace(/^https?:\/\//, '')
@@ -1076,72 +1069,21 @@ const recurringScopeModalProps = computed(() => ({
               </div>
             </div>
 
-            <div
-              class="mt-4 flex items-center gap-3 rounded-6 border border-outline-gray-2 px-3.5 py-3"
+            <MeetCallCard
+              class="mt-4"
+              :on="!!meetUrl || !!event.addMeetLink"
+              :toggleable="isNew || !meetUrl"
+              :pickable="isNew"
+              :rooms="inviteRooms"
+              :label="roomChoiceLabel"
+              :url="meetUrl"
+              @toggle="setMeet"
+              @pick="pickInviteRoom"
             >
-              <template v-if="isNew && inviteRooms.length && (meetUrl || event.addMeetLink)">
-                <MeetIcon class="size-6 shrink-0 text-[#E54E17]" />
-                <div class="flex min-w-0 flex-1 items-center gap-1">
-                  <span class="sr-only">{{ __('Frappe Meet') }}</span>
-                  <div class="-ms-2 min-w-0">
-                    <MeetRoomPicker
-                      :label="roomChoiceLabel"
-                      :url="meetUrl"
-                      :rooms="inviteRooms"
-                      @pick="pickInviteRoom"
-                    />
-                  </div>
-                  <Button
-                    v-if="meetUrl"
-                    variant="ghost"
-                    class="shrink-0"
-                    :tooltip="__('Copy Frappe Meet link')"
-                    @click="copyMeetLink"
-                  >
-                    <template #icon><Copy :size="14" class="icon text-ink-gray-5" /></template>
-                  </Button>
-                </div>
-                <Switch
-                  :model-value="true"
-                  :aria-label="__('Frappe Meet video call')"
-                  @update:model-value="setMeet"
-                />
-              </template>
-              <template v-else-if="meetUrl">
-                <MeetIcon class="size-6 shrink-0 text-[#E54E17]" />
-                <div class="min-w-0 flex-1">
-                  <div class="text-sm font-medium text-ink-gray-8 mb-0.5">
-                    {{ __('Frappe Meet') }}
-                  </div>
-                  <div class="truncate text-xs text-ink-gray-5">{{ meetLinkDisplay }}</div>
-                </div>
-                <Button
-                  variant="ghost"
-                  :tooltip="__('Copy Frappe Meet link')"
-                  @click="copyMeetLink"
-                >
-                  <template #icon><Copy :size="14" class="icon text-ink-gray-5" /></template>
-                </Button>
+              <template v-if="!isNew && meetUrl" #actions>
                 <Button :label="__('Join')" @click="joinMeet" />
-                <Switch
-                  v-if="isNew"
-                  :model-value="true"
-                  :aria-label="__('Frappe Meet video call')"
-                  @update:model-value="setMeet"
-                />
               </template>
-              <template v-else>
-                <MeetIcon class="size-6 shrink-0 text-[#E54E17]" />
-                <span class="flex-1 text-base leading-7">{{
-                  __('Add Frappe Meet video call')
-                }}</span>
-                <Switch
-                  :model-value="event.addMeetLink"
-                  :aria-label="__('Frappe Meet video call')"
-                  @update:model-value="setMeet"
-                />
-              </template>
-            </div>
+            </MeetCallCard>
 
             <div class="mt-4 flex flex-col gap-4">
               <div class="flex gap-3">

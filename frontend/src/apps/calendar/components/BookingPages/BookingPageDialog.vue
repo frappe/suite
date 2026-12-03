@@ -3,7 +3,7 @@
     v-model:open="open"
     :title="isPhone ? title : undefined"
     :bare="!isPhone"
-    size="4xl"
+    size="5xl"
   >
     <BookingPageForm
       v-if="open"

@@ -24,10 +24,8 @@ SETTINGS = (
     "minimum_notice",
     "days_ahead",
     "time_zone",
-    "phone",
     "meet",
     "meet_room",
-    "no_bookings_on_holidays",
     "verify_email",
 )
 

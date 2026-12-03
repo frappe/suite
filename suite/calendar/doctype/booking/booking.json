@@ -12,7 +12,6 @@
   "column_break_booker",
   "booker_name",
   "booker_email",
-  "booker_phone",
   "when_section",
   "start",
   "end",
@@ -75,11 +74,6 @@
    "options": "Email",
    "reqd": 1,
    "search_index": 1
-  },
-  {
-   "fieldname": "booker_phone",
-   "fieldtype": "Data",
-   "label": "Phone"
   },
   {
    "fieldname": "when_section",

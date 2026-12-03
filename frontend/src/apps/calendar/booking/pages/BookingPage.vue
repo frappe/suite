@@ -68,6 +68,7 @@
           v-model:slot="slot"
           :slots="slots?.slots"
           :bookable-until="slots?.bookable_until"
+          @pick="step = 'details'"
         >
           <template v-if="slotTaken" #above>
             <Alert
@@ -76,14 +77,6 @@
               :description="__('Pick another time.')"
             />
           </template>
-          <Button
-            class="mt-2"
-            size="md"
-            variant="solid"
-            :label="__('Continue')"
-            :disabled="!slot"
-            @click="step = 'details'"
-          />
         </SlotPicker>
       </div>
     </div>
@@ -91,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { Alert, Button } from 'frappe-ui'
+import { Alert } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
 import { api, useQuery } from '@/api'

@@ -66,11 +66,9 @@ class BookingPage(Document):
         enabled: DF.Check
         hosts: DF.Table[BookingPageHost]
         length: DF.Int
-        meet: DF.Literal["New room", "One room"]
+        meet: DF.Literal["New room", "One room", "No room"]
         meet_room: DF.Link | None
         minimum_notice: DF.Int
-        no_bookings_on_holidays: DF.Check
-        phone: DF.Literal["Optional", "Required", "Off"]
         questions: DF.Table[BookingPageQuestion]
         slot_interval: DF.Literal["Length", "15", "30"]
         slug: DF.Data | None
@@ -183,14 +181,14 @@ class BookingPage(Document):
             self.meet_room = None
             return
         if not self.meet_room:
-            frappe.throw(_("Pick the Meet room bookings use."))
+            frappe.throw(_("Pick the meet that bookings use."))
         room = (
             frappe.get_doc("Meet Room", self.meet_room)
             if frappe.db.exists("Meet Room", self.meet_room)
             else None
         )
         if room is None or not any(room.is_host_or_cohost(user) for user in host_users(self)):
-            frappe.throw(_("Pick a Meet room you own or co-host."))
+            frappe.throw(_("Pick a meet you own or co-host."))
 
 
 def host_users(page: Document) -> set[str]:

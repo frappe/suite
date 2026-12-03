@@ -19,7 +19,7 @@ type SlotRules = Pick<
 >
 
 const MINUTES_IN_DAY = 24 * 60
-const DAYS_SHOWN = 5
+const DAYS_SHOWN = 7
 
 function minutesOf(time: string): number {
   const [hour = 0, minute = 0] = time.split(':').map(Number)

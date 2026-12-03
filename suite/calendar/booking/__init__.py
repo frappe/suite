@@ -104,7 +104,6 @@ class PublicPage(TypedDict):
     description: str | None
     length_minutes: int
     hosts: list[PublicHost]
-    phone: str
     questions: list[PublicQuestion]
     verify_email: bool
 
@@ -122,16 +121,14 @@ def free_slots(
     *,
     schedule: Schedule,
     now: datetime | None = None,
-    skip_holidays: bool = False,
     ignoring: str | None = None,
 ) -> list[datetime]:
     """The slot starts in [start, end) the page offers, earliest first, as UTC instants.
 
     A slot is offered when it lies inside the weekly hours, starts on the page's grid, meets the
     minimum notice and how far ahead (counted in the page's zone), and the hosts are free for it,
-    by `rule`, with the buffer on each side (003 §Free time). With `skip_holidays` a host's days
-    off are busy too, on the page's days. `ignoring` names an event whose time stays free, as a
-    booking's own while it is moved.
+    by `rule`, with the buffer on each side (003 §Free time). `ignoring` names an event whose time
+    stays free, as a booking's own while it is moved.
     """
 
     from suite.calendar.booking import busy, slots
@@ -143,13 +140,7 @@ def free_slots(
 
     window_start = found[0] - schedule.buffer
     window_end = found[-1] + schedule.length + schedule.buffer
-    busy_by_host = [
-        [
-            *busy.busy_spans(host, window_start, window_end, ignoring=ignoring),
-            *(busy.days_off(host.user, window_start, window_end, schedule.zone) if skip_holidays else ()),
-        ]
-        for host in hosts
-    ]
+    busy_by_host = [busy.busy_spans(host, window_start, window_end, ignoring=ignoring) for host in hosts]
     return [
         slot
         for slot in found
@@ -173,7 +164,6 @@ def public_page(slug: str) -> PublicPage:
         "description": page.description,
         "length_minutes": int(page.schedule.length.total_seconds() // 60),
         "hosts": page.public_hosts,
-        "phone": page.phone,
         "questions": [
             {"id": q.id, "label": q.label, "kind": q.kind, "required": q.required} for q in page.questions
         ],
@@ -208,7 +198,6 @@ def public_slots(slug: str, start: datetime, end: datetime, *, now: datetime | N
             end,
             schedule=page.schedule,
             now=now,
-            skip_holidays=page.skips_holidays,
         ),
         "bookable_until": slots.horizon(page.schedule, now),
     }
@@ -268,7 +257,7 @@ def book(
     trap: str | None = None,
     now: datetime | None = None,
 ) -> Made:
-    """Book `start` on the page at `slug` for the booker in `fields` (`name`, `email`, `phone`,
+    """Book `start` on the page at `slug` for the booker in `fields` (`name`, `email`,
     and `answers` by question id), booked in `time_zone`, and mail both sides (003 §A booking).
 
     A page that verifies the booker's email needs the `code` `send_code` mailed. A filled

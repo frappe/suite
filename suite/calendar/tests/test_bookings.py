@@ -2,8 +2,7 @@
 # For license information, please see license.txt
 
 """A booker books a time and later moves or cancels it through the link in their email
-(specs/calendar/003-booking-pages.md, "A booking", "Reschedule and cancel", "Abuse" and the
-holidays rule of "Free time").
+(specs/calendar/003-booking-pages.md, "A booking", "Reschedule and cancel" and "Abuse").
 
 Every booker call goes through the public routes as a guest. The host's calendar on the mail
 server is the faked boundary: a fake keeps the events bookings make and serves them back as
@@ -18,7 +17,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from suite import mail
-from suite.calendar import booking, external_store
+from suite.calendar import booking
 from suite.calendar.booking import links, mails
 from suite.calendar.booking.busy import HostEvents
 from suite.calendar.http import routes
@@ -190,8 +189,8 @@ class TestBookings(IntegrationTestCase):
                 **fields,
             )
 
-    def question(self, slug: str) -> str:
-        return frappe.get_doc("Booking Page", {"slug": slug}).questions[0].name
+    def question(self, slug: str, index: int = 0) -> str:
+        return frappe.get_doc("Booking Page", {"slug": slug}).questions[index].name
 
     def booking(self, address: str = BOOKER):
         return frappe.get_doc("Booking", {"booker_email": address})
@@ -208,14 +207,18 @@ class TestBookings(IntegrationTestCase):
 
     def test_a_booking_puts_an_accepted_event_on_the_hosts_calendar_and_keeps_a_record(self):
         slug = self.make_page(
-            phone="Required", questions=[{"label": "Your site", "kind": "Short text", "required": 1}]
+            meet="New room",
+            questions=[
+                {"label": "Your site", "kind": "Short text", "required": 1},
+                {"label": "Phone number", "kind": "Phone", "required": 1},
+            ],
         )
-        question = self.question(slug)
+        site, phone = self.question(slug), self.question(slug, 1)
         with self.assertRaises(booking.BookingRefused):
-            self.book(utc(1, 9), slug=slug, phone="+91 98765 43210")
+            self.book(utc(1, 9), slug=slug, answers={site: "ada.frappe.cloud"})
 
         made = self.book(
-            utc(1, 9), slug=slug, phone="+91 98765 43210", answers={question: "ada.frappe.cloud"}
+            utc(1, 9), slug=slug, answers={site: "ada.frappe.cloud", phone: " +91  98765\n43210 "}
         )
 
         self.assertEqual(
@@ -228,7 +231,7 @@ class TestBookings(IntegrationTestCase):
             (event["start"], event["timeZone"], event["duration"]), ("2027-03-01T09:00:00", "UTC", "PT1H")
         )
         self.assertIn("Your site\nada.frappe.cloud", event["description"])
-        self.assertIn("+91 98765 43210", event["description"])
+        self.assertIn("Phone number\n+91 98765 43210", event["description"])
         self.assertIn(
             {
                 "email": BOOKER,
@@ -244,7 +247,11 @@ class TestBookings(IntegrationTestCase):
             (record.status, record.event_id, record.time_zone), ("Booked", event["id"], "Asia/Kolkata")
         )
         self.assertEqual(
-            frappe.parse_json(record.answers), [{"question": "Your site", "answer": "ada.frappe.cloud"}]
+            frappe.parse_json(record.answers),
+            [
+                {"question": "Your site", "answer": "ada.frappe.cloud"},
+                {"question": "Phone number", "answer": "+91 98765 43210"},
+            ],
         )
         self.assertEqual([args for args, kwargs in self.mailed], [(record.name, "booked")])
 
@@ -288,51 +295,6 @@ class TestBookings(IntegrationTestCase):
         with self.assertRaises(booking.BookingCodeRefused):
             self.book(utc(1, 10), slug=slug, code=code)
         self.assertEqual(len(self.calendar.events), 1)
-
-    def test_a_holiday_takes_the_day_off_and_a_birthday_never_does(self):
-        holidays = external_store.upsert_calendar(
-            "Test Source", "holidays:test", "Holidays", site_wide=True, days_off=True
-        )
-        birthdays = external_store.upsert_calendar(
-            "Test Source", "birthdays:test", "Birthdays", site_wide=True
-        )
-        for calendar in (holidays, birthdays):
-            self.addCleanup(external_store.remove_calendar, calendar)
-        external_store.replace_events(
-            holidays,
-            [
-                {
-                    "uid": "h",
-                    "title": "Holi",
-                    "starts_on": "2027-03-02 00:00:00",
-                    "ends_on": "2027-03-03 00:00:00",
-                    "all_day": 1,
-                    "repeats": "",
-                }
-            ],
-        )
-        external_store.replace_events(
-            birthdays,
-            [
-                {
-                    "uid": "b",
-                    "title": "Birthday",
-                    "starts_on": "2027-03-03 00:00:00",
-                    "ends_on": "2027-03-04 00:00:00",
-                    "all_day": 1,
-                    "repeats": "Yearly",
-                    "month_day": "03-03",
-                }
-            ],
-        )
-        self.make_page()
-        self.make_page("holidays-open", no_bookings_on_holidays=0)
-
-        self.assertEqual(self.free(2), [])
-        self.assertEqual(len(self.free(3)), 8)
-        self.assertEqual(len(self.free(2, "holidays-open")), 8)
-        with self.assertRaises(booking.BookingSlotTaken):
-            self.book(utc(2, 9))
 
     def test_the_link_moves_the_booking_and_its_own_time_counts_as_free(self):
         self.make_page(slot_interval="30")
@@ -394,10 +356,25 @@ class TestBookings(IntegrationTestCase):
         with self.set_user("Guest"), self.assertRaises(frappe.DoesNotExistError):
             routes.booking_get(token=token)
 
+    def test_a_page_without_a_video_call_books_an_event_with_no_meet_room(self):
+        slug = self.make_page()
+
+        self.book(utc(1, 9), slug=slug)
+
+        [event] = self.calendar.events.values()
+        self.assertFalse(event.get("links"))
+        self.assertIsNone(self.booking().meet_room)
+        self.assertFalse(frappe.db.exists("Meet Room", {"owner": HOST}))
+
     def test_the_bookers_email_carries_only_the_page_host_and_time_and_the_host_gets_the_answers(self):
-        slug = self.make_page(questions=[{"label": "Your site", "kind": "Short text"}])
-        question = self.question(slug)
-        self.book(utc(1, 9), slug=slug, phone="+91 98765 43210", answers={question: "<b>buy now</b>"})
+        slug = self.make_page(
+            questions=[
+                {"label": "Your site", "kind": "Short text"},
+                {"label": "Phone number", "kind": "Phone"},
+            ]
+        )
+        answers = {self.question(slug): "<b>buy now</b>", self.question(slug, 1): "+91 98765 43210"}
+        self.book(utc(1, 9), slug=slug, answers=answers)
         record = self.booking()
 
         sent = []

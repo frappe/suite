@@ -148,8 +148,6 @@ def _to_host(doc, sender: _Sender, kind: Kind, previous_start: str | None) -> No
     if kind == "moved" and previous_start:
         rows.append((_("Was"), _when(previous_start, host_zone)))
     rows += [(_("Name"), escape_html(doc.booker_name)), (_("Email"), escape_html(doc.booker_email))]
-    if doc.booker_phone:
-        rows.append((_("Phone"), escape_html(doc.booker_phone)))
     for row in frappe.parse_json(doc.answers or "[]"):
         rows.append((escape_html(row["question"]), escape_html(row["answer"])))
     if kind == "cancelled" and doc.cancel_reason:

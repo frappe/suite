@@ -16,7 +16,6 @@ class Booking(Document):
         answers: DF.JSON | None
         booker_email: DF.Data
         booker_name: DF.Data
-        booker_phone: DF.Data | None
         booking_page: DF.Link
         calendar: DF.Data | None
         cancel_reason: DF.SmallText | None

@@ -79,11 +79,9 @@ class TestBookingPageSettings(IntegrationTestCase):
                     {"weekday": day, "start_time": "09:00", "end_time": "17:00"}
                     for day in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
                 ],
-                "phone": "Optional",
                 "questions": [],
-                "meet": "New room",
+                "meet": "No room",
                 "meet_room": None,
-                "no_bookings_on_holidays": True,
                 "verify_email": False,
             },
         )

@@ -648,7 +648,8 @@
               "kind": {
                 "enum": [
                   "Short text",
-                  "Long text"
+                  "Long text",
+                  "Phone"
                 ],
                 "title": "Kind",
                 "type": "string"
@@ -700,15 +701,6 @@
             "title": "Hosts",
             "type": "array"
           },
-          "phone": {
-            "enum": [
-              "Optional",
-              "Required",
-              "Off"
-            ],
-            "title": "Phone",
-            "type": "string"
-          },
           "questions": {
             "items": {
               "$ref": "#/$defs/BookingQuestion"
@@ -727,7 +719,6 @@
           "description",
           "length_minutes",
           "hosts",
-          "phone",
           "questions",
           "verify_email"
         ],
@@ -882,17 +873,6 @@
           "email": {
             "title": "Email",
             "type": "string"
-          },
-          "phone": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Phone"
           },
           "answers": {
             "additionalProperties": {
@@ -1489,7 +1469,8 @@
               "kind": {
                 "enum": [
                   "Short text",
-                  "Long text"
+                  "Long text",
+                  "Phone"
                 ],
                 "title": "Kind",
                 "type": "string"
@@ -1574,15 +1555,6 @@
                 "title": "Weekly Hours",
                 "type": "array"
               },
-              "phone": {
-                "enum": [
-                  "Optional",
-                  "Required",
-                  "Off"
-                ],
-                "title": "Phone",
-                "type": "string"
-              },
               "questions": {
                 "items": {
                   "$ref": "#/$defs/BookingQuestion"
@@ -1593,7 +1565,8 @@
               "meet": {
                 "enum": [
                   "New room",
-                  "One room"
+                  "One room",
+                  "No room"
                 ],
                 "title": "Meet",
                 "type": "string"
@@ -1608,10 +1581,6 @@
                   }
                 ],
                 "title": "Meet Room"
-              },
-              "no_bookings_on_holidays": {
-                "title": "No Bookings On Holidays",
-                "type": "boolean"
               },
               "verify_email": {
                 "title": "Verify Email",
@@ -1631,11 +1600,9 @@
               "days_ahead",
               "time_zone",
               "weekly_hours",
-              "phone",
               "questions",
               "meet",
               "meet_room",
-              "no_bookings_on_holidays",
               "verify_email"
             ],
             "title": "HostedBookingPage",
@@ -1719,7 +1686,8 @@
               "kind": {
                 "enum": [
                   "Short text",
-                  "Long text"
+                  "Long text",
+                  "Phone"
                 ],
                 "title": "Kind",
                 "type": "string"
@@ -1831,15 +1799,6 @@
             "title": "Weekly Hours",
             "type": "array"
           },
-          "phone": {
-            "enum": [
-              "Optional",
-              "Required",
-              "Off"
-            ],
-            "title": "Phone",
-            "type": "string"
-          },
           "questions": {
             "items": {
               "$ref": "#/$defs/PageQuestion"
@@ -1850,7 +1809,8 @@
           "meet": {
             "enum": [
               "New room",
-              "One room"
+              "One room",
+              "No room"
             ],
             "title": "Meet",
             "type": "string"
@@ -1865,10 +1825,6 @@
               }
             ],
             "title": "Meet Room"
-          },
-          "no_bookings_on_holidays": {
-            "title": "No Bookings On Holidays",
-            "type": "boolean"
           },
           "verify_email": {
             "title": "Verify Email",
@@ -1896,7 +1852,8 @@
               "kind": {
                 "enum": [
                   "Short text",
-                  "Long text"
+                  "Long text",
+                  "Phone"
                 ],
                 "title": "Kind",
                 "type": "string"
@@ -2014,15 +1971,6 @@
             "title": "Weekly Hours",
             "type": "array"
           },
-          "phone": {
-            "enum": [
-              "Optional",
-              "Required",
-              "Off"
-            ],
-            "title": "Phone",
-            "type": "string"
-          },
           "questions": {
             "items": {
               "$ref": "#/$defs/BookingQuestion"
@@ -2033,7 +1981,8 @@
           "meet": {
             "enum": [
               "New room",
-              "One room"
+              "One room",
+              "No room"
             ],
             "title": "Meet",
             "type": "string"
@@ -2048,10 +1997,6 @@
               }
             ],
             "title": "Meet Room"
-          },
-          "no_bookings_on_holidays": {
-            "title": "No Bookings On Holidays",
-            "type": "boolean"
           },
           "verify_email": {
             "title": "Verify Email",
@@ -2071,11 +2016,9 @@
           "days_ahead",
           "time_zone",
           "weekly_hours",
-          "phone",
           "questions",
           "meet",
           "meet_room",
-          "no_bookings_on_holidays",
           "verify_email"
         ],
         "title": "HostedBookingPage",
@@ -2126,7 +2069,8 @@
               "kind": {
                 "enum": [
                   "Short text",
-                  "Long text"
+                  "Long text",
+                  "Phone"
                 ],
                 "title": "Kind",
                 "type": "string"
@@ -2238,15 +2182,6 @@
             "title": "Weekly Hours",
             "type": "array"
           },
-          "phone": {
-            "enum": [
-              "Optional",
-              "Required",
-              "Off"
-            ],
-            "title": "Phone",
-            "type": "string"
-          },
           "questions": {
             "items": {
               "$ref": "#/$defs/PageQuestion"
@@ -2257,7 +2192,8 @@
           "meet": {
             "enum": [
               "New room",
-              "One room"
+              "One room",
+              "No room"
             ],
             "title": "Meet",
             "type": "string"
@@ -2272,10 +2208,6 @@
               }
             ],
             "title": "Meet Room"
-          },
-          "no_bookings_on_holidays": {
-            "title": "No Bookings On Holidays",
-            "type": "boolean"
           },
           "verify_email": {
             "title": "Verify Email",
@@ -2300,7 +2232,8 @@
               "kind": {
                 "enum": [
                   "Short text",
-                  "Long text"
+                  "Long text",
+                  "Phone"
                 ],
                 "title": "Kind",
                 "type": "string"
@@ -2418,15 +2351,6 @@
             "title": "Weekly Hours",
             "type": "array"
           },
-          "phone": {
-            "enum": [
-              "Optional",
-              "Required",
-              "Off"
-            ],
-            "title": "Phone",
-            "type": "string"
-          },
           "questions": {
             "items": {
               "$ref": "#/$defs/BookingQuestion"
@@ -2437,7 +2361,8 @@
           "meet": {
             "enum": [
               "New room",
-              "One room"
+              "One room",
+              "No room"
             ],
             "title": "Meet",
             "type": "string"
@@ -2452,10 +2377,6 @@
               }
             ],
             "title": "Meet Room"
-          },
-          "no_bookings_on_holidays": {
-            "title": "No Bookings On Holidays",
-            "type": "boolean"
           },
           "verify_email": {
             "title": "Verify Email",
@@ -2475,11 +2396,9 @@
           "days_ahead",
           "time_zone",
           "weekly_hours",
-          "phone",
           "questions",
           "meet",
           "meet_room",
-          "no_bookings_on_holidays",
           "verify_email"
         ],
         "title": "HostedBookingPage",

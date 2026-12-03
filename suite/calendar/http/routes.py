@@ -140,11 +140,9 @@ class BookingHost(TypedDict):
     user_image: str | None
 
 
-QuestionKind = Literal["Short text", "Long text"]
+QuestionKind = Literal["Short text", "Long text", "Phone"]
 
-PhoneAsked = Literal["Optional", "Required", "Off"]
-
-MeetChoice = Literal["New room", "One room"]
+MeetChoice = Literal["New room", "One room", "No room"]
 
 
 class BookingQuestion(TypedDict):
@@ -162,7 +160,6 @@ class BookingPage(TypedDict):
     description: str | None
     length_minutes: int
     hosts: list[BookingHost]
-    phone: PhoneAsked
     questions: list[BookingQuestion]
     verify_email: bool
 
@@ -183,7 +180,6 @@ class BookingRequest(TypedDict):
     time_zone: str
     name: str
     email: str
-    phone: NotRequired[str | None]
     answers: NotRequired[dict[str, str]]
     code: NotRequired[str | None]
     website: NotRequired[str | None]
@@ -263,11 +259,9 @@ class HostedBookingPage(TypedDict):
     days_ahead: int
     time_zone: str
     weekly_hours: list[WeeklyHours]
-    phone: PhoneAsked
     questions: list[BookingQuestion]
     meet: MeetChoice
     meet_room: str | None
-    no_bookings_on_holidays: bool
     verify_email: bool
 
 
@@ -283,11 +277,9 @@ class BookingPageChange(TypedDict, total=False):
     days_ahead: int
     time_zone: str
     weekly_hours: list[WeeklyHours]
-    phone: PhoneAsked
     questions: list[PageQuestion]
     meet: MeetChoice
     meet_room: str | None
-    no_bookings_on_holidays: bool
     verify_email: bool
 
 
@@ -898,7 +890,6 @@ def booking_page_book(slug: Given = None, start: Given = None, **fields: Given) 
         {
             "name": fields.get("name"),
             "email": fields.get("email"),
-            "phone": fields.get("phone"),
             "answers": answers,
         },
         code=_optional_text(fields.get("code"), "code"),
@@ -1025,7 +1016,6 @@ def _hosted_page(page) -> HostedBookingPage:
             for row in page.weekly_hours
             for start, end in [hours_span(row)]
         ],
-        "phone": page.phone or "Optional",
         "questions": [
             {
                 "id": row.name,
@@ -1035,9 +1025,8 @@ def _hosted_page(page) -> HostedBookingPage:
             }
             for row in page.questions
         ],
-        "meet": page.meet or "New room",
+        "meet": page.meet or "No room",
         "meet_room": page.meet_room or None,
-        "no_bookings_on_holidays": bool(page.no_bookings_on_holidays),
         "verify_email": bool(page.verify_email),
     }
 
@@ -1047,9 +1036,9 @@ def _clock(offset: timedelta) -> str:
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
-PAGE_TEXT = ("title", "slug", "description", "slot_interval", "time_zone", "phone", "meet", "meet_room")
+PAGE_TEXT = ("title", "slug", "description", "slot_interval", "time_zone", "meet", "meet_room")
 PAGE_NUMBERS = ("length", "buffer", "minimum_notice", "days_ahead")
-PAGE_SWITCHES = ("enabled", "no_bookings_on_holidays", "verify_email")
+PAGE_SWITCHES = ("enabled", "verify_email")
 
 
 def _page_settings(fields: dict[str, Given]) -> dict[str, object]:

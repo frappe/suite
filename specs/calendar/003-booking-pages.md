@@ -40,7 +40,6 @@ team pages, which come later. Booking pages follow the busy rules of
   14:00–18:00. They start as Monday to Friday, 9:00–17:00.
 - **Time zone** of the weekly hours. It starts as the host's. Minimum notice and how far ahead
   count days in this zone too.
-- **No bookings on holidays**, on by default. See [Free time](#free-time).
 - **Verify the booker's email**, off by default. See [Abuse](#abuse).
 - Hours for one date, or a day off, come later. Until then a host takes a day off with a Busy
   all-day event.
@@ -58,10 +57,6 @@ team pages, which come later. Booking pages follow the busy rules of
   wrong, Suite applies these rules to the host's events itself instead.
 - The mail server tells nothing about busy time beyond start and end, so a page cannot show
   what the host is doing.
-- **No bookings on holidays**: a page picks times for its host, so unlike the event form it
-  treats holidays as days off. A day on a holiday calendar the host can see offers no slots.
-  A source of site calendars says which of its calendars are days off. Birthday calendars never
-  block. The host can turn this off for a page.
 - A slot is offered when it lies inside the weekly hours, starts on the page's grid, meets the
   minimum notice and how far ahead, and every host is free for it with the buffer on each side.
 
@@ -73,17 +68,19 @@ team pages, which come later. Booking pages follow the busy rules of
 
 ## Questions
 
-- Every booker gives their **name** and **email**.
-- **Phone** is asked by default and is optional. The host can make it required or take it off.
-- The host adds their own questions, each short text or long text, and each required or not.
-  A Frappe Cloud site URL is a short-text question. Choice lists and checkboxes come later.
+- Every booker gives their **name** and **email**. Nothing else is asked by default.
+- The host adds their own questions, each short text, long text or a phone number, and each
+  required or not. A Frappe Cloud site URL is a short-text question. Choice lists and
+  checkboxes come later.
 
 ## Where
 
-- **A new Meet room for each booking**, the default, or **one Meet room** the host picks. With
-  one room, everyone who ever booked keeps a link that works for later calls too, so the
-  settings say so.
-- Other places (another video link, a phone call, an address) come later.
+- A **Frappe Meet video call** is off by default. Then the event and the emails carry no link,
+  and the host can ask for a phone number to call instead.
+- The host can switch it on, with **a new room for each booking** or **one room** the host
+  picks. With one room, everyone who ever booked keeps a link that works for later calls too,
+  so the settings say so.
+- Other places (another video link, an address) come later.
 
 ## A booking
 
@@ -143,3 +140,6 @@ Not in version one:
 - A CAPTCHA, and a blocklist of emails and domains.
 - Reminders to the booker, and putting a page on another website.
 - An old slug that still leads to its page.
+- No bookings on holidays: a page switch, on by default, that treats days on the holiday
+  calendars the host can see as days off, while birthday calendars never block. It waits for a
+  source that marks its holiday calendars as days off, such as the Frappe HR sync.

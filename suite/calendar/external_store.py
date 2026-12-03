@@ -17,33 +17,21 @@ from suite.calendar.external import EVENT_FIELDS
 
 
 def upsert_calendar(
-    source: str,
-    source_key: str,
-    calendar_name: str,
-    color: str | None = None,
-    site_wide: bool = False,
-    days_off: bool = False,
+    source: str, source_key: str, calendar_name: str, color: str | None = None, site_wide: bool = False
 ) -> str:
     """The calendar this source keeps for `source_key`, made if it isn't there yet.
 
-    Its name, its colour, whether it is site-wide and whether its events are days off are
-    written on every run, not only the day it was made: changed where the source states them,
-    they are changed here. A holiday calendar is days off, so a booking page that skips holidays
-    offers no slots on them; a birthday calendar is not.
+    Its name, its colour and whether it is site-wide are written on every run, not only the day
+    it was made: changed where the source states them, they are changed here.
     """
 
     existing = frappe.db.get_value(
         "External Calendar",
         {"source": source, "source_key": source_key},
-        ["name", "calendar_name", "color", "site_wide", "days_off"],
+        ["name", "calendar_name", "color", "site_wide"],
         as_dict=True,
     )
-    wanted = {
-        "calendar_name": calendar_name,
-        "color": color,
-        "site_wide": int(site_wide),
-        "days_off": int(days_off),
-    }
+    wanted = {"calendar_name": calendar_name, "color": color, "site_wide": int(site_wide)}
 
     if not existing:
         made = None

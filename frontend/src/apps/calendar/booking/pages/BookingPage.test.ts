@@ -91,7 +91,6 @@ const server = vi.hoisted(() => {
           description: null,
           length_minutes: 30,
           hosts: [{ full_name: 'Sam Host', user_image: null }],
-          phone: 'Off',
           questions: [],
           verify_email: false,
         }
@@ -158,8 +157,6 @@ function type(root: HTMLElement, label: string, value: string) {
 
 async function bookAt(root: HTMLElement, time: string) {
   button(root, time).click()
-  await vi.waitFor(() => expect(button(root, 'Continue').disabled).toBe(false))
-  button(root, 'Continue').click()
   await vi.waitFor(() => expect(root.textContent).toContain('Your details'))
   type(root, 'Name', 'Ada Lovelace')
   type(root, 'Email', 'ada@example.com')
@@ -237,7 +234,6 @@ describe('booking page', () => {
       time_zone: 'Asia/Kolkata',
       name: 'Ada Lovelace',
       email: 'ada@example.com',
-      phone: null,
       answers: {},
       code: null,
       website: null,

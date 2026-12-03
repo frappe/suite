@@ -86,13 +86,14 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function mount() {
+function mount(props: Record<string, unknown> = {}) {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const open = ref(true)
   const app = createApp({
     setup: () => () =>
       h(NewMeetDialog, {
+        ...props,
         open: open.value,
         'onUpdate:open': (value: boolean) => {
           open.value = value
@@ -159,6 +160,28 @@ describe('New meet', () => {
       name: 'meet-meeting',
       params: { meetingId: 'sales-team' },
     })
+    expect(root.querySelector('section')).toBeNull()
+  })
+
+  it('hands back a meet made from another app without joining it', async () => {
+    const created = vi.fn()
+    const { root, input, button } = mount({
+      join: false,
+      initialTitle: 'Sales sync',
+      onCreated: created,
+    })
+    expect(input('Meet title')?.value).toBe('Sales sync')
+    button('Create').click()
+    await nextTick()
+    await nextTick()
+
+    expect(state.create).toHaveBeenCalledWith({
+      type: 'open',
+      title: 'Sales sync',
+      link: undefined,
+    })
+    expect(created).toHaveBeenCalledWith({ code: 'sales-team' })
+    expect(state.push).not.toHaveBeenCalled()
     expect(root.querySelector('section')).toBeNull()
   })
 

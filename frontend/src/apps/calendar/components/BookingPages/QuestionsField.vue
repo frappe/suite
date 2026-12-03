@@ -1,16 +1,6 @@
 <template>
   <fieldset class="flex flex-col gap-3">
-    <legend class="mb-1.5 text-xs text-ink-gray-5">{{ __('Questions') }}</legend>
-    <p class="text-p-sm text-ink-gray-5">
-      {{ __('Everyone gives their name and email.') }}
-    </p>
-    <FormControl
-      v-model="phone"
-      type="select"
-      :label="__('Phone number')"
-      variant="outline"
-      :options="phoneChoices"
-    />
+    <legend class="sr-only">{{ __('Questions') }}</legend>
     <div
       v-for="(question, index) in questions"
       :key="question.id ?? `new-${index}`"
@@ -21,7 +11,7 @@
           v-model="question.label"
           class="flex-1"
           variant="outline"
-          :placeholder="__('Your Frappe Cloud site')"
+          :placeholder="__('Question')"
           :aria-label="__('Question {0}', [index + 1])"
           :maxlength="140"
         />
@@ -48,30 +38,33 @@
       class="self-start"
       icon-left="lucide-plus"
       :label="__('Add question')"
-      @click="questions.push({ label: '', kind: 'Short text', required: false })"
+      @click="addQuestion"
     />
   </fieldset>
 </template>
 
 <script setup lang="ts">
-import { Button, Checkbox, FormControl, Select, TextInput } from 'frappe-ui'
+import { Button, Checkbox, Select, TextInput } from 'frappe-ui'
 
-import type { BookingPageDraft, QuestionDraft } from '@/apps/calendar/utils/bookingPage'
+import type { QuestionDraft } from '@/apps/calendar/utils/bookingPage'
 import { translate as __ } from '@/platform/translation'
 
 const MAX_QUESTIONS = 10
 
-const phone = defineModel<BookingPageDraft['phone']>('phone', { required: true })
 const questions = defineModel<QuestionDraft[]>('questions', { required: true })
-
-const phoneChoices = [
-  { label: __('Asked, optional'), value: 'Optional' },
-  { label: __('Asked, required'), value: 'Required' },
-  { label: __('Not asked'), value: 'Off' },
-]
 
 const kindChoices = [
   { label: __('Short answer'), value: 'Short text' },
   { label: __('Long answer'), value: 'Long text' },
+  { label: __('Phone number'), value: 'Phone' },
 ]
+
+function addQuestion() {
+  const askingPhone = questions.value.some((question) => question.kind === 'Phone')
+  questions.value.push(
+    askingPhone
+      ? { label: '', kind: 'Short text', required: false }
+      : { label: __('Phone number'), kind: 'Phone', required: false },
+  )
+}
 </script>

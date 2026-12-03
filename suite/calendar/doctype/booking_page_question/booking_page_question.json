@@ -23,7 +23,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Answer",
-   "options": "Short text\nLong text"
+   "options": "Short text\nLong text\nPhone"
   },
   {
    "default": "0",

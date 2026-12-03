@@ -4,7 +4,6 @@ import { translate as __ } from '@/platform/translation'
 export type HostedBookingPage = OutputOf<typeof api.calendar.bookingPages.list>[number]
 type BookingPageSettings = InputOf<typeof api.calendar.bookingPages.create>
 type SlotInterval = HostedBookingPage['slot_interval']
-type PhoneAsked = HostedBookingPage['phone']
 type MeetChoice = HostedBookingPage['meet']
 type QuestionKind = HostedBookingPage['questions'][number]['kind']
 
@@ -42,11 +41,9 @@ export interface BookingPageDraft {
   days_ahead: number
   time_zone: string
   hours: Record<Weekday, HoursRange[]>
-  phone: PhoneAsked
   questions: QuestionDraft[]
   meet: MeetChoice
   meet_room: string | null
-  no_bookings_on_holidays: boolean
   verify_email: boolean
 }
 
@@ -87,11 +84,9 @@ export function newDraft(timeZone: string): BookingPageDraft {
     days_ahead: 30,
     time_zone: timeZone,
     hours: week((day) => (WEEKEND.includes(day) ? [] : [{ start: '09:00', end: '17:00' }])),
-    phone: 'Optional',
     questions: [],
-    meet: 'New room',
+    meet: 'No room',
     meet_room: null,
-    no_bookings_on_holidays: true,
     verify_email: false,
   }
 }
@@ -113,11 +108,9 @@ export function draftOf(page: HostedBookingPage): BookingPageDraft {
         .map((range) => ({ start: range.start_time, end: range.end_time }))
         .sort((a, b) => a.start.localeCompare(b.start)),
     ),
-    phone: page.phone,
     questions: page.questions.map((question) => ({ ...question })),
     meet: page.meet,
     meet_room: page.meet_room,
-    no_bookings_on_holidays: page.no_bookings_on_holidays,
     verify_email: page.verify_email,
   }
 }
@@ -140,13 +133,11 @@ export function settingsOf(draft: BookingPageDraft): BookingPageSettings {
         end_time: range.end,
       })),
     ),
-    phone: draft.phone,
     questions: draft.questions
       .filter((question) => question.label.trim())
       .map((question) => ({ ...question, label: question.label.trim() })),
     meet: draft.meet,
     meet_room: draft.meet === 'One room' ? draft.meet_room : null,
-    no_bookings_on_holidays: draft.no_bookings_on_holidays,
     verify_email: draft.verify_email,
   }
 }
@@ -160,6 +151,18 @@ export function weekdayLabel(day: Weekday): string {
     Friday: __('Friday'),
     Saturday: __('Saturday'),
     Sunday: __('Sunday'),
+  }[day]
+}
+
+export function weekdayShortLabel(day: Weekday): string {
+  return {
+    Monday: __('Mon'),
+    Tuesday: __('Tue'),
+    Wednesday: __('Wed'),
+    Thursday: __('Thu'),
+    Friday: __('Fri'),
+    Saturday: __('Sat'),
+    Sunday: __('Sun'),
   }[day]
 }
 

@@ -51,10 +51,10 @@
             v-for="start in daySlots"
             :key="start"
             size="md"
-            :variant="start === slot ? 'solid' : 'outline'"
+            :variant="start === slot ? 'subtle' : 'outline'"
             :aria-pressed="start === slot"
             :label="timeLabel(start, zone)"
-            @click="slot = start"
+            @click="choose(start)"
           />
         </div>
         <slot />
@@ -83,6 +83,7 @@ const props = defineProps<{ slots?: string[]; bookableUntil?: string }>()
 const zone = defineModel<string>('zone', { required: true })
 const month = defineModel<Month>('month', { required: true })
 const slot = defineModel<string>('slot')
+const emit = defineEmits<{ pick: [start: string] }>()
 
 const selectedDay = ref<string>()
 const today = computed(() => dayKey(new Date(), zone.value))
@@ -108,6 +109,11 @@ function turn(months: -1 | 1) {
 function pickDay(day: string) {
   if (day !== selectedDay.value) slot.value = undefined
   selectedDay.value = day
+}
+
+function choose(start: string) {
+  slot.value = start
+  emit('pick', start)
 }
 
 function pickZone(next: unknown) {

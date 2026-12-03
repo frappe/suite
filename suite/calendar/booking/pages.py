@@ -28,11 +28,9 @@ class LoadedPage:
     hosts: tuple[Host, ...]
     public_hosts: list[dict]
     schedule: Schedule
-    phone: str
     questions: tuple[Question, ...]
     meet: str
     meet_room: str | None
-    skips_holidays: bool
     verifies_email: bool
 
 
@@ -70,14 +68,12 @@ def loaded(page, people: list[dict]) -> LoadedPage:
         hosts=tuple(Host(host.user, host.calendar) for host in page.hosts),
         public_hosts=people,
         schedule=schedule_of(page),
-        phone=page.phone or "Optional",
         questions=tuple(
             Question(row.name, row.label, row.kind or "Short text", bool(row.required))
             for row in page.questions
         ),
-        meet=page.meet or "New room",
+        meet=page.meet or "No room",
         meet_room=page.meet_room or None,
-        skips_holidays=bool(page.no_bookings_on_holidays),
         verifies_email=bool(page.verify_email),
     )
 

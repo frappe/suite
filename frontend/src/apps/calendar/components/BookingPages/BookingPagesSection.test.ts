@@ -16,6 +16,7 @@ vi.mock('frappe-ui', async () => ({
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Select')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Sidebar')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Switch')),
+  ...(await import('../../../../../../node_modules/frappe-ui/src/components/TabButtons')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/TextInput')),
   ...(await import('../../../../../../node_modules/frappe-ui/src/components/Tooltip')),
 }))
@@ -127,11 +128,9 @@ function page(overrides: Record<string, unknown> = {}) {
     days_ahead: 30,
     time_zone: 'Asia/Kolkata',
     weekly_hours: [{ weekday: 'Monday', start_time: '09:00', end_time: '17:00' }],
-    phone: 'Optional',
     questions: [],
     meet: 'New room',
     meet_room: null,
-    no_bookings_on_holidays: true,
     verify_email: false,
     ...overrides,
   }

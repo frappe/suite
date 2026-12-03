@@ -25,9 +25,8 @@ from suite.calendar.booking.slots import EVERY_HOST_FREE, Host
 
 MAX_UPCOMING = 2
 MAX_NAME = 140
-MAX_PHONE = 40
 MAX_REASON = 1000
-MAX_ANSWER = {"Short text": 500, "Long text": 5000}
+MAX_ANSWER = {"Short text": 500, "Long text": 5000, "Phone": 40}
 ONE_SECOND = timedelta(seconds=1)
 
 
@@ -54,7 +53,6 @@ class BookingClosed(BookingRefused):
 class Booker:
     name: str
     email: str
-    phone: str | None
     answers: tuple[tuple[str, str], ...]
 
 
@@ -95,7 +93,7 @@ def book(
     trap: str | None = None,
     now: datetime | None = None,
 ) -> Made:
-    """Book `start` on the page at `slug` for the booker in `fields` (`name`, `email`, `phone`,
+    """Book `start` on the page at `slug` for the booker in `fields` (`name`, `email`,
     `answers` by question id), and mail both sides.
 
     A filled `trap`, the field people do not see, drops the booking as if it were made.
@@ -133,7 +131,6 @@ def book(
             "status": "Booked",
             "booker_name": booker.name,
             "booker_email": booker.email,
-            "booker_phone": booker.phone,
             "answers": frappe.as_json([{"question": q, "answer": a} for q, a in booker.answers]),
             "start": _stored(start),
             "end": _stored(made.end),
@@ -184,7 +181,6 @@ def free_times(
         end,
         schedule=page.schedule,
         now=now,
-        skip_holidays=page.skips_holidays,
         ignoring=booking.event_id,
     ), slots.horizon(page.schedule, now)
 
@@ -230,20 +226,14 @@ def booker_of(page: LoadedPage, fields: Mapping[str, object]) -> Booker:
     if len(name) > MAX_NAME:
         frappe.throw(_("Your name is at most {0} characters.").format(MAX_NAME), BookingRefused)
 
-    phone = " ".join(_text(fields.get("phone")).split()) or None
-    if page.phone == "Off":
-        phone = None
-    elif page.phone == "Required" and not phone:
-        frappe.throw(_("Your phone number is needed."), BookingRefused)
-    if phone and len(phone) > MAX_PHONE:
-        frappe.throw(_("A phone number is at most {0} characters.").format(MAX_PHONE), BookingRefused)
-
     given = fields.get("answers") or {}
     if not isinstance(given, Mapping):
         frappe.throw(_("Answers are text by question."), BookingRefused)
     answers = []
     for question in page.questions:
         answer = _text(given.get(question.id)).strip()
+        if question.kind == "Phone":
+            answer = " ".join(answer.split())
         if question.required and not answer:
             frappe.throw(_("An answer is needed: {0}").format(question.label), BookingRefused)
         if len(answer) > MAX_ANSWER[question.kind]:
@@ -256,7 +246,7 @@ def booker_of(page: LoadedPage, fields: Mapping[str, object]) -> Booker:
         if answer:
             answers.append((question.label, answer))
 
-    return Booker(name, _email(fields.get("email")), phone, tuple(answers))
+    return Booker(name, _email(fields.get("email")), tuple(answers))
 
 
 def upcoming(page: str, email: str, now: datetime) -> int:
@@ -270,8 +260,6 @@ def notes(booker: Booker) -> str:
     """What the event's notes say: who booked and their answers, for the host (§A booking)."""
 
     lines = [_("Name: {0}").format(booker.name), _("Email: {0}").format(booker.email)]
-    if booker.phone:
-        lines.append(_("Phone: {0}").format(booker.phone))
     for question, answer in booker.answers:
         lines += ["", question, answer]
     return "\n".join(lines)
@@ -346,7 +334,6 @@ def _is_free(page: LoadedPage, start: datetime, now: datetime, ignoring: str | N
         start + ONE_SECOND,
         schedule=page.schedule,
         now=now,
-        skip_holidays=page.skips_holidays,
         ignoring=ignoring,
     )
     return start in found

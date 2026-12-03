@@ -125,7 +125,7 @@ export type BookingPageGetOutputBookingHost = { full_name: string; user_image: s
 export type BookingPageGetOutputBookingQuestion = {
   id: string
   label: string
-  kind: 'Short text' | 'Long text'
+  kind: 'Short text' | 'Long text' | 'Phone'
   required: boolean
 }
 
@@ -137,7 +137,6 @@ export type BookingPageGetOutput = {
   description: string | null
   length_minutes: number
   hosts: Array<BookingPageGetOutputBookingHost>
-  phone: 'Optional' | 'Required' | 'Off'
   questions: Array<BookingPageGetOutputBookingQuestion>
   verify_email: boolean
 }
@@ -218,7 +217,6 @@ export type BookingPageBookInput = {
   time_zone: string
   name: string
   email: string
-  phone?: string | null
   answers?: { [key: string]: string }
   code?: string | null
   website?: string | null
@@ -407,7 +405,7 @@ const operationBookingCancel: MutationRef<
 export type BookingPagesListOutputBookingQuestion = {
   id: string
   label: string
-  kind: 'Short text' | 'Long text'
+  kind: 'Short text' | 'Long text' | 'Phone'
   required: boolean
 }
 
@@ -424,11 +422,9 @@ export type BookingPagesListOutputHostedBookingPage = {
   days_ahead: number
   time_zone: string
   weekly_hours: Array<BookingPagesListOutputWeeklyHours>
-  phone: 'Optional' | 'Required' | 'Off'
   questions: Array<BookingPagesListOutputBookingQuestion>
-  meet: 'New room' | 'One room'
+  meet: 'New room' | 'One room' | 'No room'
   meet_room: string | null
-  no_bookings_on_holidays: boolean
   verify_email: boolean
 }
 
@@ -466,7 +462,7 @@ const operationBookingPagesList: QueryRef<
 export type BookingPageCreateInputPageQuestion = {
   id?: string | null
   label: string
-  kind: 'Short text' | 'Long text'
+  kind: 'Short text' | 'Long text' | 'Phone'
   required: boolean
 }
 
@@ -479,7 +475,7 @@ export type BookingPageCreateInputWeeklyHours = {
 export type BookingPageCreateOutputBookingQuestion = {
   id: string
   label: string
-  kind: 'Short text' | 'Long text'
+  kind: 'Short text' | 'Long text' | 'Phone'
   required: boolean
 }
 
@@ -501,11 +497,9 @@ export type BookingPageCreateInput = {
   days_ahead?: number
   time_zone?: string
   weekly_hours?: Array<BookingPageCreateInputWeeklyHours>
-  phone?: 'Optional' | 'Required' | 'Off'
   questions?: Array<BookingPageCreateInputPageQuestion>
-  meet?: 'New room' | 'One room'
+  meet?: 'New room' | 'One room' | 'No room'
   meet_room?: string | null
-  no_bookings_on_holidays?: boolean
   verify_email?: boolean
 }
 
@@ -522,11 +516,9 @@ export type BookingPageCreateOutput = {
   days_ahead: number
   time_zone: string
   weekly_hours: Array<BookingPageCreateOutputWeeklyHours>
-  phone: 'Optional' | 'Required' | 'Off'
   questions: Array<BookingPageCreateOutputBookingQuestion>
-  meet: 'New room' | 'One room'
+  meet: 'New room' | 'One room' | 'No room'
   meet_room: string | null
-  no_bookings_on_holidays: boolean
   verify_email: boolean
 }
 
@@ -554,7 +546,7 @@ const operationBookingPageCreate: MutationRef<
 export type BookingPagePatchInputPageQuestion = {
   id?: string | null
   label: string
-  kind: 'Short text' | 'Long text'
+  kind: 'Short text' | 'Long text' | 'Phone'
   required: boolean
 }
 
@@ -567,7 +559,7 @@ export type BookingPagePatchInputWeeklyHours = {
 export type BookingPagePatchOutputBookingQuestion = {
   id: string
   label: string
-  kind: 'Short text' | 'Long text'
+  kind: 'Short text' | 'Long text' | 'Phone'
   required: boolean
 }
 
@@ -589,11 +581,9 @@ export type BookingPagePatchInput = {
   days_ahead?: number
   time_zone?: string
   weekly_hours?: Array<BookingPagePatchInputWeeklyHours>
-  phone?: 'Optional' | 'Required' | 'Off'
   questions?: Array<BookingPagePatchInputPageQuestion>
-  meet?: 'New room' | 'One room'
+  meet?: 'New room' | 'One room' | 'No room'
   meet_room?: string | null
-  no_bookings_on_holidays?: boolean
   verify_email?: boolean
   page: string
 }
@@ -611,11 +601,9 @@ export type BookingPagePatchOutput = {
   days_ahead: number
   time_zone: string
   weekly_hours: Array<BookingPagePatchOutputWeeklyHours>
-  phone: 'Optional' | 'Required' | 'Off'
   questions: Array<BookingPagePatchOutputBookingQuestion>
-  meet: 'New room' | 'One room'
+  meet: 'New room' | 'One room' | 'No room'
   meet_room: string | null
-  no_bookings_on_holidays: boolean
   verify_email: boolean
 }
 

@@ -28,25 +28,16 @@
         :required="true"
       />
       <FormControl
-        v-if="page.phone !== 'Off'"
-        v-model="phone"
-        type="tel"
-        :label="page.phone === 'Required' ? __('Phone number') : __('Phone number (optional)')"
-        variant="outline"
-        autocomplete="tel"
-        :required="page.phone === 'Required'"
-        :maxlength="40"
-      />
-      <FormControl
         v-for="question in page.questions"
         :key="question.id"
         v-model="answers[question.id]"
-        :type="question.kind === 'Long text' ? 'textarea' : 'text'"
+        :type="ANSWER_TYPE[question.kind]"
         :label="question.required ? question.label : __('{0} (optional)', [question.label])"
         variant="outline"
         :rows="question.kind === 'Long text' ? 4 : undefined"
+        :autocomplete="question.kind === 'Phone' ? 'tel' : undefined"
         :required="question.required"
-        :maxlength="question.kind === 'Long text' ? 5000 : 500"
+        :maxlength="MAX_ANSWER[question.kind]"
       />
       <div aria-hidden="true" class="absolute -left-full top-0 size-px overflow-hidden opacity-0">
         <label>
@@ -101,6 +92,14 @@ import { TransportError } from '@/platform/transport'
 
 type Page = OutputOf<typeof api.calendar.bookingPages.get>
 export type Booked = OutputOf<typeof api.calendar.bookingPages.book>
+type Kind = Page['questions'][number]['kind']
+
+const ANSWER_TYPE = {
+  'Short text': 'text',
+  'Long text': 'textarea',
+  Phone: 'tel',
+} as const satisfies Record<Kind, string>
+const MAX_ANSWER: Record<Kind, number> = { 'Short text': 500, 'Long text': 5000, Phone: 40 }
 
 const props = defineProps<{ page: Page; start: string; zone: string }>()
 const emit = defineEmits<{ back: []; booked: [Booked, string]; taken: [] }>()
@@ -108,7 +107,6 @@ const emit = defineEmits<{ back: []; booked: [Booked, string]; taken: [] }>()
 const step = ref<'details' | 'code'>('details')
 const name = ref('')
 const email = ref('')
-const phone = ref('')
 const answers = reactive<Record<string, string>>({})
 const website = ref('')
 const code = ref('')
@@ -121,7 +119,6 @@ const ready = computed(() => {
   return (
     !!name.value.trim() &&
     /^\S+@\S+\.\S+$/.test(email.value.trim()) &&
-    (props.page.phone !== 'Required' || !!phone.value.trim()) &&
     props.page.questions.every((question) => !question.required || answers[question.id]?.trim())
   )
 })
@@ -134,7 +131,7 @@ const problem = computed(() => {
   return failureLine(error)
 })
 
-watch([name, email, phone, code], () => {
+watch([name, email, code], () => {
   book.reset()
   sendCode.reset()
 })
@@ -166,7 +163,6 @@ async function submit() {
       time_zone: props.zone,
       name: name.value.trim(),
       email: email.value.trim(),
-      phone: props.page.phone === 'Off' ? null : phone.value.trim() || null,
       answers: Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer?.trim())),
       code: step.value === 'code' ? code.value.trim() : null,
       website: website.value || null,

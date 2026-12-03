@@ -50,28 +50,6 @@ def busy_spans(host: Host, start: datetime, end: datetime, *, ignoring: str | No
     return sorted((span for span in spans if span.end > start and span.start < end), key=lambda s: s.start)
 
 
-def days_off(user: str, start: datetime, end: datetime, zone: ZoneInfo) -> list[Span]:
-    """The whole days in [start, end), on `zone`'s days, that a holiday calendar `user` sees
-    takes off (003 §Free time). Only calendars their source marks as days off count, so a
-    birthday never blocks."""
-
-    from suite.calendar import external
-
-    shown = [calendar.name for calendar in external.calendars_for(user)]
-    holidays = frappe.get_all("External Calendar", {"name": ("in", shown), "days_off": 1}, pluck="name")
-    if not holidays:
-        return []
-
-    first = (start - QUERY_MARGIN).astimezone(zone).replace(tzinfo=None)
-    last = (end + QUERY_MARGIN).astimezone(zone).replace(tzinfo=None)
-    spans = []
-    for row in external.stored_events(holidays, first, last).run(as_dict=True):
-        length = _days_touched(row.starts_on, (row.ends_on or row.starts_on) - row.starts_on)
-        for day in external.occurrences(row, first, last):
-            spans.append(Span(_midnight(day, zone), _midnight(day + length, zone)))
-    return sorted((span for span in spans if span.end > start and span.start < end), key=lambda s: s.start)
-
-
 def host_zone(user: str) -> ZoneInfo:
     return ZoneInfo(frappe.db.get_value("User", user, "time_zone") or get_system_timezone())
 

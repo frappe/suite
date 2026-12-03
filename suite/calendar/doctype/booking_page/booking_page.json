@@ -19,13 +19,11 @@
   "hours_section",
   "weekly_hours",
   "questions_section",
-  "phone",
   "questions",
   "where_section",
   "meet",
   "meet_room",
   "rules_section",
-  "no_bookings_on_holidays",
   "verify_email",
   "hosts_section",
   "hosts"
@@ -132,14 +130,6 @@
    "label": "Questions"
   },
   {
-   "default": "Optional",
-   "description": "Every booker gives their name and email.",
-   "fieldname": "phone",
-   "fieldtype": "Select",
-   "label": "Phone",
-   "options": "Optional\nRequired\nOff"
-  },
-  {
    "fieldname": "questions",
    "fieldtype": "Table",
    "label": "Questions",
@@ -151,11 +141,11 @@
    "label": "Where"
   },
   {
-   "default": "New room",
+   "default": "No room",
    "fieldname": "meet",
    "fieldtype": "Select",
    "label": "Meet",
-   "options": "New room\nOne room"
+   "options": "New room\nOne room\nNo room"
   },
   {
    "depends_on": "eval:doc.meet=='One room'",
@@ -169,12 +159,6 @@
    "fieldname": "rules_section",
    "fieldtype": "Section Break",
    "label": "Rules"
-  },
-  {
-   "default": "1",
-   "fieldname": "no_bookings_on_holidays",
-   "fieldtype": "Check",
-   "label": "No bookings on holidays"
   },
   {
    "default": "0",
