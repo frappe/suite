@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { cellId } from '../utils/cells.js'
 import { COL_HEADER_H, ROW_HEADER_W } from './constants.js'
-import { createRenderer } from './renderer.js'
+import { createRenderer, type RenderOptions } from './renderer.js'
 
 const GRID_LINE = '#E2E2E2'
 const HEADER_EDGE = '#C7C7C7'
@@ -147,7 +147,7 @@ function createGeometry() {
   }
 }
 
-function paint(fills: Record<string, string>) {
+function paint(fills: Record<string, string>, over: Partial<RenderOptions> = {}) {
   const ctx = createRasterCtx(CANVAS_W, CANVAS_H)
   const geo = createGeometry()
   const renderer = createRenderer(fromPartial(ctx), geo)
@@ -172,6 +172,7 @@ function paint(fills: Record<string, string>) {
     pickerRect: null,
     colDrag: null,
     zoom: 1,
+    ...over,
   })
   return ctx
 }
@@ -189,6 +190,22 @@ function edgesOf(r: number, c: number) {
     insideBottomRight: [x + COL_W - 1, y + ROW_H - 1] as const,
   }
 }
+
+describe('past the edge of the sheet', () => {
+  it('paints no grid lines or headers, and closes the last row and column', () => {
+    const last = edgesOf(5, 2)
+    const right = last.right[0]
+    const bottom = last.bottom[1]
+    const first = { r: 0, c: 0 }
+    const ctx = paint({}, { sheetRight: right, sheetBottom: bottom, sel: first, selEnd: first })
+    const blank = ctx.at(CANVAS_W - 1, CANVAS_H - 1)
+
+    expect(ctx.at(...last.right)).toBe(GRID_LINE)
+    expect(ctx.at(...last.bottom)).toBe(GRID_LINE)
+    for (let y = 0; y < CANVAS_H; y++) expect(ctx.at(right + 5, y)).toBe(blank)
+    for (let x = 0; x < CANVAS_W; x++) expect(ctx.at(x, bottom + 5)).toBe(blank)
+  })
+})
 
 describe('a cell fill leaves the grid lines alone', () => {
   beforeEach(() => document.documentElement.removeAttribute('style'))
