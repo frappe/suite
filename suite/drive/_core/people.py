@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from typing import NotRequired, TypedDict
 
 import frappe
+from frappe import _
 
 MAX_MENTIONS = 50
 
@@ -45,7 +46,7 @@ def people(ids: Iterable[str | None]) -> dict[str, Person]:
     """Answer one Person per distinct id in one query.
 
     A deleted user, or an id that never named one, answers a fallback Person
-    whose name is the id, so a row that names them still publishes.
+    named "Unknown", so a row that names them still publishes.
     """
     wanted = sorted({user for user in ids if user})
     if not wanted:
@@ -56,7 +57,7 @@ def people(ids: Iterable[str | None]) -> dict[str, Person]:
         fields=["name", "full_name", "user_image"],
     )
     found = {row.name: person(row.name, row.full_name, row.user_image) for row in rows}
-    return {user: found.get(user) or person(user, None, None) for user in wanted}
+    return {user: found.get(user) or person(user, _("Unknown"), None) for user in wanted}
 
 
 def enabled_people(ids: Iterable[str]) -> dict[str, bool]:
