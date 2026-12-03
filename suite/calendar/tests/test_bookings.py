@@ -378,7 +378,10 @@ class TestBookings(IntegrationTestCase):
         record = self.booking()
 
         sent = []
-        with patch.object(mail, "queue_raw_message", side_effect=lambda **kw: sent.append(kw)):
+        with (
+            patch.object(mail, "queue_raw_message", side_effect=lambda **kw: sent.append(kw)),
+            patch.object(mails, "log_error", side_effect=_reraise),
+        ):
             mails.send(record.name, "booked")
 
         to_booker = next(mail for mail in sent if mail["to"] == BOOKER)
@@ -395,6 +398,10 @@ class TestBookings(IntegrationTestCase):
         host_text = _text_of(to_host["raw_message"])
         for shown in ("Ada Lovelace", BOOKER, "+91 98765 43210", "Your site", "&lt;b&gt;buy now&lt;/b&gt;"):
             self.assertIn(shown, host_text)
+
+
+def _reraise(*args, **kwargs):
+    raise
 
 
 def _text_of(raw: str) -> str:

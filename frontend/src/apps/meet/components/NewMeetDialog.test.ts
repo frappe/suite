@@ -86,7 +86,13 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function mount(props: Record<string, unknown> = {}) {
+interface DialogProps {
+  join?: boolean
+  initialTitle?: string
+  onCreated?: (room: { code: string }) => void
+}
+
+function mount(props: DialogProps = {}) {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const open = ref(true)
