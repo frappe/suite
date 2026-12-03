@@ -146,13 +146,16 @@ describe('fitting rows from a tab', () => {
   const THREE_LINES = 54
   const ONE_LINE = 28
 
-  function grid(sel: Partial<SelRange>) {
+  function grid(sel: Partial<SelRange>, cells: CellProvider = {}) {
     const parent = document.createElement('div')
     const canvas = document.createElement('canvas')
     vi.spyOn(canvas, 'getContext').mockReturnValue(createMockCtx())
     parent.appendChild(canvas)
     document.body.appendChild(parent)
-    const g = createGrid(canvas, { cells: { getStyle: () => ({}) }, host: { canEdit: () => true } })
+    const g = createGrid(canvas, {
+      cells: { getStyle: () => ({}), ...cells },
+      host: { canEdit: () => true },
+    })
     g.resize(800, 600)
     g.batchSetCells({ A2: 'a\nb', B3: 'a\nb\nc', A4: 'a', A6: 'a\nb' })
     const view: Partial<ViewSnapshot> = {
@@ -165,29 +168,35 @@ describe('fitting rows from a tab', () => {
   }
   const heights = (g: ReturnType<typeof grid>, rows: number[]) => rows.map((r) => g.getRowHeight(r))
 
-  it('fits each selected row to its own text, none of them sized by hand after', () => {
+  it('fits each selected row to its own text, none of them sized by hand after', async () => {
     const g = grid({ r0: 1, c0: 0, r1: 3, c1: 0, mode: 'row' })
-    g.autoFitRow(2)
+    await g.autoFitRow(2)
     expect(heights(g, [1, 2, 3, 5])).toEqual([TWO_LINES, THREE_LINES, ONE_LINE, 90])
     expect(g.viewSnapshot().manualRows).toEqual([5, 6])
   })
 
-  it('fits only the row asked for when it is outside the selected rows', () => {
+  it('fits only the row asked for when it is outside the selected rows', async () => {
     const g = grid({ r0: 1, c0: 0, r1: 3, c1: 0, mode: 'row' })
-    g.autoFitRow(5)
+    await g.autoFitRow(5)
     expect(heights(g, [1, 2, 3, 5])).toEqual([100, 28, 70, TWO_LINES])
     expect(g.viewSnapshot().manualRows).toEqual([1, 3, 6])
   })
 
-  it('fits only the row asked for when cells, not whole rows, are selected', () => {
+  it('fits only the row asked for when cells, not whole rows, are selected', async () => {
     const g = grid({ r0: 1, c0: 0, r1: 3, c1: 1, mode: 'cell' })
-    g.autoFitRow(2)
+    await g.autoFitRow(2)
     expect(heights(g, [1, 2, 3])).toEqual([100, THREE_LINES, 70])
   })
 
-  it('fits every row when the whole sheet is selected, an empty one to the default', () => {
+  it('fits every row it is given when cells are selected', async () => {
+    const g = grid({ r0: 1, c0: 0, r1: 3, c1: 1, mode: 'cell' })
+    await g.autoFitRow(1, 3)
+    expect(heights(g, [1, 2, 3, 5])).toEqual([TWO_LINES, THREE_LINES, ONE_LINE, 90])
+  })
+
+  it('fits every row when the whole sheet is selected, an empty one to the default', async () => {
     const g = grid({ r0: 0, c0: 0, r1: 0, c1: 0, mode: 'all' })
-    g.autoFitRow(0)
+    await g.autoFitRow(0)
     expect(heights(g, [0, 1, 2, 3, 4, 5, 6])).toEqual([
       28,
       TWO_LINES,
@@ -198,6 +207,29 @@ describe('fitting rows from a tab', () => {
       28,
     ])
     expect(g.viewSnapshot().manualRows).toEqual([])
+  })
+
+  it('measures text the grid has not loaded yet', async () => {
+    const g = grid(
+      { r0: 0, c0: 0, r1: 0, c1: 0, mode: 'all' },
+      { readDisplays: async (ids) => new Map(ids.map((id) => [id, 'a\nb\nc'])) },
+    )
+    await g.autoFitRow(0)
+    expect(heights(g, [0, 1, 2, 3, 4, 5])).toEqual([
+      ONE_LINE,
+      THREE_LINES,
+      THREE_LINES,
+      THREE_LINES,
+      ONE_LINE,
+      THREE_LINES,
+    ])
+  })
+
+  it('changes nothing when the sheet was switched while its text was read', async () => {
+    const g = grid({ r0: 0, c0: 0, r1: 0, c1: 0, mode: 'all' }, { readDisplays: async () => null })
+    await g.autoFitRow(0)
+    expect(heights(g, [1, 3, 5, 6])).toEqual([100, 70, 90, 80])
+    expect(g.viewSnapshot().manualRows).toEqual([1, 3, 5, 6])
   })
 })
 
@@ -247,6 +279,12 @@ describe('fitting columns from a tab', () => {
     const g = grid({ r0: 0, c0: 0, r1: 3, c1: 2, mode: 'cell' })
     await g.autoFitCol(1)
     expect(widths(g)).toEqual([200, 212, 300, 150, 70])
+  })
+
+  it('fits every column it is given when cells are selected', async () => {
+    const g = grid({ r0: 0, c0: 0, r1: 3, c1: 2, mode: 'cell' })
+    await g.autoFitCol(0, 2)
+    expect(widths(g)).toEqual([112, 212, 312, 150, 70])
   })
 
   it('fits the whole sheet, leaving empty and wrapped columns as wide as they were', async () => {
