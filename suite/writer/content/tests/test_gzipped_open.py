@@ -1,9 +1,10 @@
 import gzip
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
 
-from suite.content import compaction, jobs, log, zipped
+from suite.content import compaction, jobs, live, log, zipped
 from suite.content.http import routes
 from suite.writer import content as writer_content
 from suite.writer.content.tests.compaction_case import CompactionCase
@@ -15,7 +16,7 @@ BROWSER_ENCODINGS = "gzip, deflate, br, zstd"
 class TestGzippedOpen(CompactionCase):
     def setUp(self):
         super().setUp()
-        clock = patch("suite.content.live.time.time", return_value=1_800_000_000.0)
+        clock = patch.object(live, "time", SimpleNamespace(time=lambda: 1_800_000_000.0))
         clock.start()
         self.addCleanup(clock.stop)
 
