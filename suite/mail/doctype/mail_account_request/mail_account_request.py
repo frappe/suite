@@ -14,6 +14,7 @@ from frappe.utils import (
     get_datetime,
     get_url,
     get_user_by_email,
+    get_user_display_id,
     now,
     now_datetime,
     random_string,
@@ -386,7 +387,7 @@ class MailAccountRequest(Document):
             "account-invite",
             self.backup_email,
             {
-                "inviter": self.invited_by,
+                "inviter": self.invited_by and get_user_display_id(self.invited_by),
                 "link": link,
                 "invited_by_name": inviter,
                 "workspace_name": workspace,
