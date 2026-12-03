@@ -1,4 +1,5 @@
 import { useKeyboardShortcut } from 'frappe-ui'
+import { watch } from 'vue'
 
 import { provideAreaShortcuts } from '@/platform/shortcuts'
 import { translate as __ } from '@/platform/translation'
@@ -64,6 +65,17 @@ function timeNow() {
   return `${twoDigits(now.getHours())}:${twoDigits(now.getMinutes())}`
 }
 
+function whenTyped(characters, run) {
+  return {
+    preventDefault: false,
+    handler: (e) => {
+      if (!characters.includes(e.key)) return
+      e.preventDefault()
+      run()
+    },
+  }
+}
+
 export function useShortcuts(actions) {
   const {
     formulaInputEl,
@@ -122,19 +134,22 @@ export function useShortcuts(actions) {
 
   provideAreaShortcuts(openShortcuts)
 
+  let isPanelOpen = shortcutsOpen.value
+  watch(shortcutsOpen, (open) => (isPanelOpen = open), { flush: 'sync' })
+
   useKeyboardShortcut([
     {
       combo: 'Mod+Slash',
       description: __('View shortcuts'),
       group: 'Suite',
       allowInInput: true,
-      handler: openShortcuts,
+      ...whenTyped(['/'], openShortcuts),
     },
     {
       combo: 'Shift+Slash',
       description: __('View shortcuts'),
       group: 'Suite',
-      enabled: () => !shortcutsOpen.value,
+      enabled: () => !isPanelOpen,
       preventDefault: false,
       handler: (e) => {
         if (e.defaultPrevented) return
@@ -143,7 +158,6 @@ export function useShortcuts(actions) {
       },
     },
 
-    { combo: 'Mod+S', description: 'Save', group: 'View', handler: onSave },
     {
       combo: 'Mod+F',
       description: 'Find & replace',
@@ -235,21 +249,21 @@ export function useShortcuts(actions) {
       description: __('Insert rows / columns'),
       group: 'Editing',
       enabled: notReadOnly,
-      handler: () => insertRowsCols(),
+      ...whenTyped(['+', '='], () => insertRowsCols()),
     },
     {
       combo: 'Mod+Semicolon',
       description: __("Insert today's date"),
       group: 'Editing',
       enabled: notReadOnly,
-      handler: () => enterText(today()),
+      ...whenTyped([';'], () => enterText(today())),
     },
     {
       combo: 'Mod+Shift+Semicolon',
       description: __('Insert the time'),
       group: 'Editing',
       enabled: notReadOnly,
-      handler: () => enterText(timeNow()),
+      ...whenTyped([':', ';'], () => enterText(timeNow())),
     },
     {
       combo: 'Mod+Alt+Digit9',
@@ -299,8 +313,10 @@ export function useShortcuts(actions) {
       description: __('Clear formatting'),
       group: 'Formatting',
       enabled: notReadOnly,
-      handler: () => clearFormatting(),
+      ...whenTyped(['\\'], () => clearFormatting()),
     },
+
+    { combo: 'Mod+S', description: 'Save', group: 'View', handler: onSave },
   ])
 
   useKeyboardShortcut([

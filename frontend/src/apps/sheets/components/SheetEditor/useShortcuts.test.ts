@@ -187,16 +187,16 @@ const handlerOf = (combo) => registered.find((c) => c.combo === combo && c.handl
 
 describe('Excel and Google Sheets shortcuts', () => {
   it.each([
-    ['Mod+Shift+Equal', 'insertRowsCols'],
-    ['Mod+Backslash', 'clearFormatting'],
-    ['Mod+Alt+Digit9', 'hideRows'],
-    ['Mod+Alt+Digit0', 'hideCols'],
-  ])('%s runs %s, and only where the sheet can be edited', (combo, action) => {
+    ['Mod+Shift+Equal', '+', 'insertRowsCols'],
+    ['Mod+Backslash', '\\', 'clearFormatting'],
+    ['Mod+Alt+Digit9', '9', 'hideRows'],
+    ['Mod+Alt+Digit0', '0', 'hideCols'],
+  ])('%s (%s) runs %s, and only where the sheet can be edited', (combo, typed, action) => {
     let readOnly = false
     const a = makeActions({ readOnly: () => readOnly })
     useShortcuts(a)
 
-    handlerOf(combo).handler()
+    handlerOf(combo).handler(key({ key: typed }))
 
     expect(a[action]).toHaveBeenCalledTimes(1)
     expect(handlerOf(combo).enabled()).toBe(true)
@@ -209,8 +209,8 @@ describe('Excel and Google Sheets shortcuts', () => {
     const a = makeActions()
     useShortcuts(a)
 
-    handlerOf('Mod+Semicolon').handler()
-    handlerOf('Mod+Shift+Semicolon').handler()
+    handlerOf('Mod+Semicolon').handler(key({ key: ';' }))
+    handlerOf('Mod+Shift+Semicolon').handler(key({ key: ':' }))
     vi.useRealTimers()
 
     expect(a.enterText.mock.calls).toEqual([['2026-01-05'], ['09:07']])
@@ -223,7 +223,7 @@ describe('the shortcuts panel', () => {
     useShortcuts(a)
 
     const config = handlerOf('Mod+Slash')
-    config.handler()
+    config.handler(key({ key: '/' }))
 
     expect(a.shortcutsOpen.value).toBe(true)
     expect(config.allowInInput).toBe(true)
