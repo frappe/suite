@@ -31,8 +31,7 @@ class DevSuiteCloud:
 
     def call(self, method: str, **params: Any) -> Any:
         if method == "mail.accounts.create_account":
-            app_password = _create_mailbox(params["email"], params["password"], params.get("display_name"))
-            return {**self._call_fake(method, params), "app_password": app_password}
+            _create_mailbox(params["email"], params["password"], params.get("display_name"))
         result = self._call_fake(method, params)
         if method == "mail.accounts.rotate_app_password":
             with Stalwart() as stalwart:
@@ -51,8 +50,8 @@ class DevSuiteCloud:
             _save(fake)
 
 
-def _create_mailbox(email: str, password: str, display_name: str | None) -> str:
-    """Make the account on Stalwart, unless an earlier attempt did, and return a new app password."""
+def _create_mailbox(email: str, password: str, display_name: str | None) -> None:
+    """Make the account on Stalwart, unless an earlier attempt did."""
 
     name, domain = email.split("@", 1)
     with Stalwart() as stalwart:
@@ -68,7 +67,6 @@ def _create_mailbox(email: str, password: str, display_name: str | None) -> str:
                 "locale": "en_US",
             }
             stalwart.create("Account", account)
-        return _new_app_password(stalwart, email)
 
 
 def _new_app_password(stalwart: Stalwart, email: str) -> str:
