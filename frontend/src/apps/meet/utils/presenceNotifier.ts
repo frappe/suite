@@ -1,10 +1,7 @@
 import { translate as __ } from '@/platform/translation'
 
-/** Above this many people in the meeting, join/leave toasts are not shown. */
 export const PRESENCE_TOAST_MAX_PARTICIPANTS = 15
-/** Joins (or leaves) this close together share one toast. Matches the toast duration. */
 export const PRESENCE_GROUP_WINDOW_MS = 3000
-/** A person who rejoins within this time of leaving produces no toast. */
 export const PRESENCE_REJOIN_GRACE_MS = 10_000
 
 export type PresenceKind = 'join' | 'leave'
@@ -19,7 +16,6 @@ export interface PresenceToast {
   id: string
   kind: PresenceKind
   message: string
-  /** The most recent person in the group, for the toast's avatar. */
   person: PresencePerson
 }
 
@@ -30,7 +26,6 @@ export interface PresenceToastSink {
 
 export interface PresenceNotifierOptions {
   sink: PresenceToastSink
-  /** People in the meeting, including the local user, after the change. */
   participantCount: () => number
   isEnabled: () => boolean
   isPresenting: () => boolean
@@ -60,11 +55,6 @@ function summarize(kind: PresenceKind, people: readonly PresencePerson[]): strin
   return __('{0} and {1} others left the meeting', [first.name, people.length - 1])
 }
 
-/**
- * Turns participant joins and leaves into few, grouped toasts: bursts share one
- * toast that updates in place, quick rejoins are silent, and nothing is shown
- * in large meetings, while presenting, or when the user turned them off.
- */
 export function createPresenceNotifier(options: PresenceNotifierOptions): PresenceNotifier {
   const { sink, participantCount, isEnabled, isPresenting, now = Date.now } = options
   const groups: Record<PresenceKind, Group | null> = { join: null, leave: null }
