@@ -136,6 +136,7 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     picker: pick,
     autocomplete: ac,
     activeCell: () => S.anchor,
+    selectMaster: act.selectMaster,
     cellRect: (r, c) => cellBox(r, c, cells.getMergeInfo?.(cellId(r, c)), geo),
     formatAt: (r, c) => {
       const id = cellId(r, c)
@@ -304,6 +305,8 @@ export function createGrid(canvas: HTMLCanvasElement, opts: GridOptions = {}): G
     canEdit,
     rangeEditable: act.rangeEditable,
     moveSel: act.moveSel,
+    stepSel: act.stepSel,
+    moveFrom: act.moveFrom,
     extendSel: act.extendSel,
     setSelRange: act.setSelRange,
     jumpEdge: act.jumpEdge,

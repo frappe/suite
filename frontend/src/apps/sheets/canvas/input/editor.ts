@@ -39,6 +39,7 @@ export interface EditorOptions {
   >
   autocomplete: Pick<Autocomplete, 'update' | 'hide' | 'handleKey'>
   activeCell(): Cell
+  selectMaster(): void
   cellRect(r: number, c: number): CellRect
   formatAt(r: number, c: number): EditorFormat
   getZoom(): number
@@ -91,6 +92,7 @@ export function createEditor(o: EditorOptions): Editor {
 
   function openEditor(value: string, m: EditMode = 'enter'): void {
     if (!o.canEdit()) return
+    o.selectMaster()
     const { r, c } = o.activeCell()
     if (!o.isCellEditable(r, c)) {
       o.onBlockedEdit()
