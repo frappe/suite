@@ -10,8 +10,8 @@ import zipfile
 from urllib.parse import quote
 
 ARTIFACTS = {
-    "suite-backend-coverage": ("push", "coverage.xml", "backend.xml"),
-    "suite-frontend-coverage": ("schedule", "cobertura-coverage.xml", "frontend.xml"),
+    ("push", "suite-backend-coverage"): ("coverage.xml", "backend.xml"),
+    ("schedule", "suite-frontend-coverage"): ("cobertura-coverage.xml", "frontend.xml"),
 }
 MAX_ARTIFACT_BYTES = 20 * 1024 * 1024
 
@@ -30,24 +30,19 @@ def main() -> None:
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
-    query = (
-        f"repos/{args.repo}/actions/workflows/suite-ci.yml/runs"
-        f"?branch={quote(args.branch, safe='')}&status=success&per_page=100"
-    )
-    runs = []
-    for event, _, _ in ARTIFACTS.values():
-        runs.extend(json.loads(gh(f"{query}&event={event}"))["workflow_runs"])
+    runs_url = f"repos/{args.repo}/actions/workflows/suite-ci.yml/runs"
+    query = f"branch={quote(args.branch, safe='')}&status=success&per_page=100"
+    runs = json.loads(gh(f"{runs_url}?{query}"))["workflow_runs"]
     remaining = dict(ARTIFACTS)
     os.makedirs(args.output, exist_ok=True)
 
     for run in runs:
         artifacts = json.loads(gh(f"repos/{args.repo}/actions/runs/{run['id']}/artifacts"))["artifacts"]
         for artifact in artifacts:
-            if artifact["name"] not in remaining or artifact["expired"]:
+            key = (run["event"], artifact["name"])
+            if key not in remaining or artifact["expired"]:
                 continue
-            event, source_name, output_name = remaining[artifact["name"]]
-            if run["event"] != event:
-                continue
+            source_name, output_name = remaining[key]
             try:
                 archive = gh(f"repos/{args.repo}/actions/artifacts/{artifact['id']}/zip")
                 if len(archive) > MAX_ARTIFACT_BYTES:
@@ -68,13 +63,13 @@ def main() -> None:
                         open(os.path.join(args.output, output_name), "wb") as target,
                     ):
                         target.write(source.read())
-                remaining.pop(artifact["name"])
+                remaining.pop(key)
             except (RuntimeError, OSError, zipfile.BadZipFile) as error:
                 print(f"Could not use baseline artifact {artifact['name']}: {error}")
         if not remaining:
             break
 
-    for artifact_name in remaining:
+    for _, artifact_name in remaining:
         print(f"No {artifact_name} baseline found on {args.branch}.")
 
 
