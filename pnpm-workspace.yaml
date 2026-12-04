@@ -23,3 +23,6 @@ allowBuilds:
 
 patchedDependencies:
   prosemirror-model@1.25.9: patches/prosemirror-model@1.25.9.patch
+
+minimumReleaseAgeExclude:
+  - frappe-ui@1.3.0
