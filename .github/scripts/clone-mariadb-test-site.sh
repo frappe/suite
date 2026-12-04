@@ -12,6 +12,7 @@ mariadb-dump "${client[@]}" --single-transaction --hex-blob "$(jq -er .db_name "
 for site in "$@"; do
   case "$site" in
     test_site_peer) database=suitepeer ;;
+    test_site_third) database=suitethird ;;
     rehearsal_site) database=suiterehearsal ;;
     *) exit 2 ;;
   esac

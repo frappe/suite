@@ -3,8 +3,8 @@ set -euo pipefail
 results="$GITHUB_WORKSPACE/test-results/backend"
 mkdir -p "$results"
 case $1 in
-  0) shards=(1 0) ;;
-  1) shards=(2 3) ;;
+  0) shards=(0 1 5) ;;
+  1) shards=(2 3 4) ;;
   *) exit 2 ;;
 esac
 
@@ -16,11 +16,10 @@ run_shard() {
   ../env/bin/python "$GITHUB_WORKSPACE/.github/scripts/mariadb_test_shard.py" "$shard" "$site" "$results"
 }
 
+sites=(test_site test_site_peer test_site_third)
 pids=()
 for index in "${!shards[@]}"; do
-  site=test_site
-  if (( index > 0 )); then site=test_site_peer; fi
-  (set -e; run_shard "${shards[index]}" "$site") > "$RUNNER_TEMP/backend-${shards[index]}.log" 2>&1 &
+  (set -e; run_shard "${shards[index]}" "${sites[index]}") > "$RUNNER_TEMP/backend-${shards[index]}.log" 2>&1 &
   pids+=("$!")
 done
 status=0
