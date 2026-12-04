@@ -264,6 +264,19 @@ class TestBuildIsOnlyAPatch(unittest.TestCase):
                         self.assertIsInstance(node.value.value, str)
                     else:
                         self.assertIsInstance(node, allowed)
+                    if isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None:
+                        nested = {
+                            deferred
+                            for expression in ast.walk(node.value)
+                            if isinstance(expression, ast.Lambda)
+                            for deferred in ast.walk(expression.body)
+                        }
+                        calls = (
+                            ast.unparse(call.func)
+                            for call in ast.walk(node.value)
+                            if isinstance(call, ast.Call) and call not in nested
+                        )
+                        self.assertLessEqual(set(calls), {"frozenset", "range", "re.compile", "tuple"})
 
 
 if __name__ == "__main__":

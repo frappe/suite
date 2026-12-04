@@ -1622,9 +1622,13 @@ class TestLitmusVerdict(UnitTestCase):
             lines.append(" 0. init.................. pass")
             lines.append(" 1. begin................. pass")
             if group == "basic":
-                lines.append(f" 9. delete_fragment....... {fragment}")
-            lines.append(" 2. finish................ pass")
-            lines.append(f"<- summary for `{group}': of 3 tests run: 3 passed, 0 failed. 100.0%")
+                lines.append(f" 2. delete_fragment....... {fragment}")
+                lines.append(" 3. finish................ pass")
+                failed = int(fragment.startswith("FAIL"))
+                lines.append(f"<- summary for `basic': of 4 tests run: {4 - failed} passed, {failed} failed.")
+            else:
+                lines.append(" 2. finish................ pass")
+                lines.append(f"<- summary for `{group}': of 3 tests run: 3 passed, 0 failed.")
         return "\n".join(lines) + "\n"
 
     def aborted(self):
@@ -1672,6 +1676,18 @@ class TestLitmusVerdict(UnitTestCase):
         self.assertEqual(status, 1)
         self.assertNotIn("all groups clean", out)
 
+    def test_refuses_a_missing_or_inconsistent_group_summary(self):
+        transcript = self.transcript()
+        summary = "<- summary for `locks': of 3 tests run: 3 passed, 0 failed."
+        for incomplete in (
+            transcript[: transcript.index(summary)],
+            transcript.replace(summary, "<- summary for `locks': of 4 tests run: 4 passed, 0 failed."),
+        ):
+            with self.subTest(transcript=incomplete):
+                status, out = self.rule(incomplete)
+                self.assertEqual(status, 1, out)
+                self.assertIn("GROUP DID NOT COMPLETE: locks", out)
+
     def test_a_ledgered_warning_that_still_warns_is_clean(self):
         """The reason prose after the kind is prose. Reading it as part of the
         kind is what reported this entry stale on every run."""
@@ -1702,10 +1718,7 @@ class TestLitmusVerdict(UnitTestCase):
     def test_an_unledgered_warning_alone_does_not_fail_the_run(self):
         """A WARNING is litmus reporting a tolerated deviation. Only a FAIL
         turns the gate red; the WARNING is printed so it can be ledgered."""
-        transcript = self.transcript(groups=("http", "copymove", "props", "locks"))
-        transcript += "-> running `basic':\n 1. begin................. pass\n"
-        transcript += " 9. delete_fragment....... WARNING (unreported)\n"
-        status, out = self.rule(transcript, ledger="")
+        status, out = self.rule(self.transcript(), ledger="")
 
         self.assertEqual(status, 0)
         self.assertIn("UNLEDGERED WARNING: basic:delete_fragment", out)
@@ -1762,6 +1775,11 @@ class TestLitmusVerdict(UnitTestCase):
                 lines.append(f"27. complex_cond_put...... {complex_verdict}")
                 lines.append(f"28. fail_complex_cond_put. {complex_verdict}")
             lines.append(" 2. finish................ pass")
+            tests = {"basic": 4, "locks": 5}.get(group, 3)
+            failed = 2 if group == "locks" and complex_verdict.startswith("FAIL") else 0
+            lines.append(
+                f"<- summary for `{group}': of {tests} tests run: {tests - failed} passed, {failed} failed."
+            )
         return "\n".join(lines) + "\n"
 
     def test_the_shipped_ledger_covers_gate_run_7(self):
