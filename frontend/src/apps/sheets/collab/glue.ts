@@ -35,7 +35,7 @@ import {
   type StoreName,
 } from './stores'
 
-interface RemoteChange {
+export interface RemoteChange {
   cells: boolean
   sheets: boolean
   stores: StoreName[]
