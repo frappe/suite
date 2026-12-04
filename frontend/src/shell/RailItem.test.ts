@@ -33,7 +33,9 @@ async function mount(props: InstanceType<typeof RailItem>['$props']) {
   app.mount(root)
   cleanup = () => app.unmount()
   const dot = root.querySelector<HTMLElement>('[data-icon-dot]')
+  const item = root.querySelector<HTMLElement>('[data-description]') ?? root.firstElementChild
   return {
+    item,
     dot: dot ? (dot.className.includes('bg-surface-red-6') ? 'red' : 'gray') : null,
     tooltip: root.querySelector<HTMLElement>('[data-description]')?.dataset.description,
   }
@@ -66,5 +68,14 @@ describe('the rail unread dot', () => {
       ],
     })
     expect(item.tooltip).toBe('me@example.com · 5\nteam@example.com · 4')
+  })
+
+  it('emits preload when hovered or focused', async () => {
+    const onPreload = vi.fn()
+    const { item } = await mount({ label: 'Mail', icon, to: '/mail', onPreload })
+    expect(item).not.toBeNull()
+    item?.dispatchEvent(new Event('pointerenter'))
+    item?.dispatchEvent(new Event('focus'))
+    expect(onPreload).toHaveBeenCalledTimes(2)
   })
 })

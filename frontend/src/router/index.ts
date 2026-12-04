@@ -37,6 +37,7 @@ const router = createRouter({
 
 const session = useSession()
 const registeredAreas = new Set<string>()
+const preloadedAreas = new Set<string>()
 
 type OnboardingState = { isOnboarded: boolean; canOnboard: boolean }
 
@@ -178,9 +179,28 @@ router.afterEach(async (to, from, failure) => {
 })
 
 export function preloadPage(path: string): void {
-  import('@/shell/AppContainer.vue').catch(() => {})
-  const area = findArea(areaPlaceholderId(router.resolve(path)) ?? '')
+  const resolved = router.resolve(path)
+  const areaId = areaPlaceholderId(resolved)
+  if (!areaId || registeredAreas.has(areaId) || preloadedAreas.has(areaId)) return
+  const area = findArea(areaId)
   if (!area) return
+  if (
+    session.status.value === 'authenticated' &&
+    !areaIsAvailable(area, session) &&
+    !isMailPathWithoutAccount(path)
+  ) {
+    return
+  }
+  if (
+    session.status.value === 'guest' &&
+    !resolved.meta.allowGuest &&
+    !isMailGuestPath(path) &&
+    areaId !== 'meet'
+  ) {
+    return
+  }
+  preloadedAreas.add(areaId)
+  import('@/shell/AppContainer.vue').catch(() => {})
   void area.loadRoutes().then(
     ({ routes: children }) => {
       const matcher = createRouter({
@@ -196,8 +216,63 @@ export function preloadPage(path: string): void {
         }
       }
     },
-    () => {},
+    () => {
+      preloadedAreas.delete(areaId)
+    },
   )
+}
+
+export function preloadAvailableAreas(): () => void {
+  if (typeof window === 'undefined') return () => {}
+  if (session.status.value !== 'authenticated') return () => {}
+  if (saveDataEnabled()) return () => {}
+
+  const queue = areaDefinitions.filter(
+    (area) =>
+      areaIsAvailable(area, session) &&
+      !registeredAreas.has(area.id) &&
+      !preloadedAreas.has(area.id),
+  )
+  if (queue.length === 0) return () => {}
+
+  let cancelled = false
+  let pendingCancel: (() => void) | undefined
+
+  const scheduleNext = () => {
+    if (cancelled || queue.length === 0) return
+    pendingCancel = scheduleIdle(() => {
+      if (cancelled) return
+      const next = queue.shift()
+      if (next) preloadPage(next.to)
+      scheduleNext()
+    })
+  }
+
+  scheduleNext()
+  return () => {
+    cancelled = true
+    pendingCancel?.()
+  }
+}
+
+function saveDataEnabled(): boolean {
+  if (typeof navigator === 'undefined' || !('connection' in navigator)) return false
+  const connection = navigator.connection
+  return (
+    typeof connection === 'object' &&
+    connection !== null &&
+    'saveData' in connection &&
+    connection.saveData === true
+  )
+}
+
+function scheduleIdle(callback: () => void): () => void {
+  if (typeof window.requestIdleCallback === 'function') {
+    const id = window.requestIdleCallback(() => callback())
+    return () => window.cancelIdleCallback(id)
+  }
+  const id = window.setTimeout(callback, 1000)
+  return () => window.clearTimeout(id)
 }
 
 function areaPlaceholderId(to: Pick<RouteLocationNormalizedLoaded, 'matched'>): string | null {

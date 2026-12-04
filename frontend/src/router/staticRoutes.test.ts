@@ -65,7 +65,13 @@ async function settle(path: string, target = router): Promise<RouteLocationNorma
 }
 
 describe('first page preload', () => {
-  it('fetches the code of the page opened, and nothing for a path outside an area', async () => {
+  afterEach(() => {
+    state.status = 'authenticated'
+    state.jmap = true
+    vi.restoreAllMocks()
+  })
+
+  it('fetches the code of the page opened once per area, and nothing for a path outside an area', async () => {
     const recent = vi.fn(async () => ({ default: {} }))
     const myFiles = vi.fn(async () => ({ default: {} }))
     const files = findArea('files')!
@@ -79,13 +85,55 @@ describe('first page preload', () => {
     )
 
     preloadPage('/drive/recent')
+    preloadPage('/drive/recent')
     await vi.waitFor(() => expect(recent).toHaveBeenCalled())
+    expect(loadRoutes).toHaveBeenCalledTimes(1)
     expect(myFiles).not.toHaveBeenCalled()
 
     loadRoutes.mockClear()
     preloadPage('/no/such/page')
     expect(loadRoutes).not.toHaveBeenCalled()
-    loadRoutes.mockRestore()
+  })
+
+  it('skips areas the signed-in user cannot access and warms only available areas on idle', async () => {
+    vi.resetModules()
+    state.jmap = false
+    const freshRouter = await import('./index')
+    const freshRegistry = await import('@/composition/appRegistry')
+
+    const idleQueue: IdleRequestCallback[] = []
+    vi.stubGlobal('requestIdleCallback', (cb: IdleRequestCallback) => {
+      idleQueue.push(cb)
+      return idleQueue.length
+    })
+    vi.stubGlobal('cancelIdleCallback', vi.fn())
+
+    const spies = new Map(
+      freshRegistry.areaDefinitions.map((area) => [
+        area.id,
+        vi.spyOn(area, 'loadRoutes').mockResolvedValue({ routes: [] }),
+      ]),
+    )
+
+    freshRouter.preloadPage('/calendar')
+    expect(spies.get('calendar')).not.toHaveBeenCalled()
+
+    const stop = freshRouter.preloadAvailableAreas()
+    while (idleQueue.length > 0) {
+      const next = idleQueue.shift()!
+      next({ didTimeout: false, timeRemaining: () => 50 })
+    }
+    stop()
+
+    expect(spies.get('home')).toHaveBeenCalledTimes(1)
+    expect(spies.get('files')).toHaveBeenCalledTimes(1)
+    expect(spies.get('meet')).toHaveBeenCalledTimes(1)
+    expect(spies.get('mail')).not.toHaveBeenCalled()
+    expect(spies.get('calendar')).not.toHaveBeenCalled()
+    expect(spies.get('people')).not.toHaveBeenCalled()
+
+    vi.unstubAllGlobals()
+    freshRouter.default.options.history.destroy()
   })
 })
 

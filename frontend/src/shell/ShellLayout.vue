@@ -26,7 +26,7 @@
       class="h-full suite-area-shell"
     >
       <template v-if="railShown" #rail>
-        <Rail :areas="areas" :badges="badges">
+        <Rail :areas="areas" :badges="badges" :preload-area="preloadArea">
           <template #bell><slot name="bell" /></template>
         </Rail>
       </template>
@@ -119,6 +119,7 @@ const props = defineProps<{
   areas: readonly AreaDefinition[]
   activeArea?: AreaDefinition
   badges: Readonly<Record<string, AreaBadge | undefined>>
+  preloadArea?: (area: AreaDefinition) => void
 }>()
 
 defineSlots<{
