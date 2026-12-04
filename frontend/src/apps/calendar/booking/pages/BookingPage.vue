@@ -74,7 +74,6 @@
             />
           </template>
           <Button
-            class="mt-2"
             size="md"
             variant="solid"
             :label="__('Continue')"
@@ -83,6 +82,7 @@
           />
         </SlotPicker>
       </div>
+      <BookingFooter />
     </div>
   </main>
 </template>
@@ -93,6 +93,7 @@ import { computed, ref, watch } from 'vue'
 
 import { api, useQuery } from '@/api'
 import BookerForm, { type Booked } from '@/apps/calendar/booking/features/BookerForm.vue'
+import BookingFooter from '@/apps/calendar/booking/features/BookingFooter.vue'
 import BookingHeader from '@/apps/calendar/booking/features/BookingHeader.vue'
 import BookingProblem from '@/apps/calendar/booking/features/BookingProblem.vue'
 import SlotPicker from '@/apps/calendar/booking/features/SlotPicker.vue'
