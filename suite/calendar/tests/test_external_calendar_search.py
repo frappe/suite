@@ -8,8 +8,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from suite.calendar import api as calendar_api
-from suite.calendar import external, external_store
-from suite.calendar.external import yearly_occurrence
+from suite.calendar import external, external_search, external_store
 from suite.calendar.external_search import _matching_events
 from suite.calendar.tests.fixtures import BIRTHDAY, HOLIDAY
 from suite.tests.utils import ensure_user
@@ -21,6 +20,9 @@ class IntegrationTestExternalCalendarSearch(IntegrationTestCase):
 
     def setUp(self) -> None:
         super().setUp()
+        clock = patch.object(external_search, "now_datetime", return_value=datetime(2028, 2, 29, 12))
+        clock.start()
+        self.addCleanup(clock.stop)
         self.user, self.stranger = "holiday-reader@calendar.test", "stranger@calendar.test"
         ensure_user(self.user)
         ensure_user(self.stranger)
@@ -72,39 +74,25 @@ class IntegrationTestExternalCalendarSearch(IntegrationTestCase):
         self.assertEqual(self.titles(["closed"], title_only=True), [])
 
     def test_a_yearly_event_answers_as_its_occurrences_nearest_today(self):
-        today = date.today()
-        month_day = f"{today:%m-%d}"
-        external_store.replace_events(
-            self.calendar, [self.yearly(yearly_occurrence(month_day, today.year - 30))]
-        )
+        external_store.replace_events(self.calendar, [self.yearly(date(2000, 2, 29))])
         external_store.replace_assignments(self.calendar, [self.user])
 
         found = self.search(self.user, ["birthday"])
 
-        expected = sorted(yearly_occurrence(month_day, today.year + offset) for offset in (-1, 0, 1))
-        self.assertEqual(
-            sorted(event["start"][:10] for event in found), [day.isoformat() for day in expected]
-        )
+        expected = ["2027-02-28T00:00:00", "2028-02-29T00:00:00", "2029-02-28T00:00:00"]
+        self.assertEqual(sorted(event["start"] for event in found), expected)
         [series] = {event["master_id"] for event in found}
         self.assertEqual(len({event["id"] for event in found}), 3)
-        self.assertEqual({event["recurrence_id"] for event in found}, {f"{day}T00:00:00" for day in expected})
-        [drawn] = external.events_in_window(self.user, today.isoformat(), today.isoformat())
-        self.assertEqual((drawn["master_id"], drawn["recurrence_id"]), (series, f"{today}T00:00:00"))
+        self.assertEqual({event["recurrence_id"] for event in found}, set(expected))
+        [drawn] = external.events_in_window(self.user, "2028-02-29", "2028-02-29")
+        self.assertEqual((drawn["master_id"], drawn["recurrence_id"]), (series, "2028-02-29T00:00:00"))
 
     def test_a_range_narrows_to_what_falls_in_it(self):
-        today = date.today()
-        month_day = f"{today:%m-%d}"
-        external_store.replace_events(
-            self.calendar, [self.yearly(yearly_occurrence(month_day, today.year - 30)), HOLIDAY]
-        )
+        external_store.replace_events(self.calendar, [self.yearly(date(2000, 2, 29)), HOLIDAY])
         external_store.replace_assignments(self.calendar, [self.user])
-        next_year = datetime(today.year + 1, 1, 1)
 
-        found = self.search(self.user, ["birthday"], start=next_year, end=datetime(today.year + 2, 1, 1))
-        self.assertEqual(
-            [event["start"][:10] for event in found],
-            [yearly_occurrence(month_day, today.year + 1).isoformat()],
-        )
+        found = self.search(self.user, ["birthday"], start=datetime(2029, 1, 1), end=datetime(2030, 1, 1))
+        self.assertEqual([event["start"] for event in found], ["2029-02-28T00:00:00"])
         self.assertEqual(
             len(self.search(self.user, ["gandhi"], start=datetime(2026, 10, 1), end=datetime(2026, 10, 3))), 1
         )
@@ -125,10 +113,11 @@ class IntegrationTestExternalCalendarSearch(IntegrationTestCase):
         self.assertEqual(drawn["start"], "2026-10-02T00:00:00")
 
     def test_a_range_is_narrowed_on_before_the_count_is(self):
-        today = date.today()
-        elsewhere = yearly_occurrence(f"{today:%m-%d}", today.year - 30)
-        crowd = [self.yearly(elsewhere, f"Person {n}'s birthday", uid=f"birthday-EMP-{n}") for n in range(5)]
-        external_store.replace_events(self.calendar, [*crowd, HOLIDAY])
+        birthdays = [
+            self.yearly(date(2000, 2, 29), f"Person {n}'s birthday", uid=f"birthday-EMP-{n}")
+            for n in range(5)
+        ]
+        external_store.replace_events(self.calendar, [*birthdays, HOLIDAY])
         external_store.replace_assignments(self.calendar, [self.user])
 
         found = self.search(
@@ -138,12 +127,11 @@ class IntegrationTestExternalCalendarSearch(IntegrationTestCase):
         self.assertEqual([event["title"] for event in found], ["Gandhi Jayanti"])
 
     def test_only_the_nearest_few_events_are_expanded(self):
-        today = date.today()
         external_store.replace_events(
             self.calendar,
             [
-                self.dated("far", "Republic Day 2029", today + timedelta(days=3 * 365)),
-                self.dated("near", "Republic Day", today + timedelta(days=3)),
+                self.dated("far", "Republic Day 2031", date(2031, 1, 26)),
+                self.dated("near", "Republic Day", date(2028, 1, 26)),
             ],
         )
         external_store.replace_assignments(self.calendar, [self.user])

@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 
 import { useCalendarSearchFilters } from './useCalendarSearchFilters'
@@ -9,6 +9,7 @@ vi.mock('frappe-ui', () => ({
 }))
 
 beforeEach(() => setActivePinia(createPinia()))
+afterEach(() => vi.restoreAllMocks())
 
 const named = (value: string) => (value === 'te|s' ? 'Milestones' : value)
 
@@ -39,15 +40,18 @@ describe('useCalendarSearchFilters', () => {
   })
 
   it('widens a picked day to the whole of it', () => {
+    const browser = Intl.DateTimeFormat().resolvedOptions()
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      ...browser,
+      timeZone: 'Asia/Kolkata',
+    })
     const { filter, params } = useCalendarSearchFilters()
 
     filter.after = '2026-07-01'
     filter.before = '2026-07-31'
 
-    expect(params.value.after).toMatch(/^2026-06-30|^2026-07-01/)
-    expect(params.value.before).toMatch(/^2026-07-31|^2026-08-01/)
-    expect(params.value.after).toContain('T')
-    expect(params.value.before).toContain('T')
+    expect(params.value.after).toBe('2026-06-30T18:30:00Z')
+    expect(params.value.before).toBe('2026-07-31T18:29:59Z')
   })
 
   it('closes the range on the same day when only its start is picked', () => {

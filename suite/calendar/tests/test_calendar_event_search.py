@@ -54,7 +54,7 @@ class TestCalendarEventSearch(StalwartIntegrationTestCase):
     def _days_from_now(days: int) -> str:
         return (datetime.now(UTC) + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
 
-    def test_finds_an_event_by_a_word_in_its_title(self):
+    def test_finds_a_one_off_event_by_a_word_in_its_title(self):
         word = unique_name("kickoff")
         event_id = self._add(f"Project {word} with the team", "2026-05-04T10:00:00")
 
@@ -62,6 +62,7 @@ class TestCalendarEventSearch(StalwartIntegrationTestCase):
 
         self.assertEqual([event["id"] for event in found], [event_id])
         self.assertEqual(found[0]["account"], self.account)
+        self.assertIsNone(found[0].get("master_id"))
 
     def test_answers_nearest_today_first_whichever_side_of_it_they_fall(self):
         word = unique_name("review")
@@ -174,15 +175,6 @@ class TestCalendarEventSearch(StalwartIntegrationTestCase):
             for row in found
         )
         self.assertEqual(days, [-7, 0, 7])
-
-    def test_a_one_off_event_is_still_one_row(self):
-        word = unique_name("offsite")
-        event_id = self._add(f"Team {word}", "2026-11-05T10:00:00")
-
-        found = self._wait_for_search(word, 1)
-
-        self.assertEqual([row["id"] for row in found], [event_id])
-        self.assertIsNone(found[0].get("master_id"))
 
 
 class TestCalendarSearchBoundary(UnitTestCase):

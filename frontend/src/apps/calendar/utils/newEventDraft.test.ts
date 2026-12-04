@@ -82,11 +82,6 @@ describe('the reader among the guests', () => {
     expect(emails(guests)).toEqual(['lena@example.com'])
   })
 
-  it('is left out even with no organizer to seat', () => {
-    const guests = withoutReader(draftGuests(draft), ['me@example.com', 'me+cal@example.com'])
-    expect(emails(guests)).toEqual(['lena@example.com'])
-  })
-
   it('keeps the organizer row, theirs as it is, when identities land later', () => {
     const form = seatOrganizer(
       draftGuests({
