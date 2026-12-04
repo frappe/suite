@@ -20,6 +20,7 @@ import type {
 
 type Answering = (request: SyncRequest) => SyncAnswer | undefined
 
+const ADA = 'ada@example.com'
 let lastNode = 0
 
 class Net {
@@ -28,9 +29,10 @@ class Net {
   readonly node = `sheet-${++lastNode}`
   isOnline = true
   answer: Answering = () => undefined
+  private device?: MemoryDevice
   private readonly sessions = new Set<SheetSession>()
 
-  host(user = 'ada@example.com'): SessionHost {
+  host(user = ADA): SessionHost {
     return {
       node: this.node,
       user,
@@ -56,6 +58,7 @@ class Net {
 
   async open(user?: string, events: SessionEvents = {}, device?: MemoryDevice): Promise<Tab> {
     const host = this.host(user)
+    this.device = device
     const opened = await (device ? openSession(host, device) : openSheet(host))
     if (opened.state !== 'open') throw new Error('The sheet is on the old system')
     this.sessions.add(opened.session)
@@ -66,12 +69,24 @@ class Net {
     return tab
   }
 
+  private async stored(): Promise<void> {
+    const device = this.device ?? (await openDevice(ADA, this.node))
+    for (let i = 0; i < 200; i++) {
+      const held = await device?.copy()
+      const rev = held && (held.changes.at(-1)?.rev ?? held.copy.head.rev)
+      if (rev === this.server.head) return
+      await settle()
+    }
+    throw new Error('The sheet was never stored')
+  }
+
   crash({ session }: Tab): void {
     this.sessions.delete(session)
     if (session instanceof Session) session.stop()
   }
 
   async go(isOnline: boolean): Promise<void> {
+    if (!isOnline) await this.stored()
     this.isOnline = isOnline
     for (const session of this.sessions) session.heard({ kind: isOnline ? 'online' : 'offline' })
     await settle()
@@ -306,8 +321,9 @@ describe('unsent changes', () => {
 
   it('of several tabs opened offline are sent in the order the tabs were opened', async () => {
     const net = new Net()
-    net.crash(await net.open())
-    net.isOnline = false
+    const opened = await net.open()
+    await net.go(false)
+    net.crash(opened)
     for (const text of ['1', '2', '3', '4', '5', '6']) {
       const tab = await net.open()
       tab.type('A1', text)
@@ -473,8 +489,8 @@ describe('without internet', () => {
     const tab = await net.open()
     tab.type('A1', 'seen')
     await settle(100)
+    await net.go(false)
     net.crash(tab)
-    net.isOnline = false
 
     await expect(openSheet(net.host('eve@example.com'))).rejects.toThrow('Failed to fetch')
     const offline = await net.open()
