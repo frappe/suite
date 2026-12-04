@@ -5,7 +5,7 @@
       class="box-content h-full min-w-0 overflow-x-auto pb-px [scrollbar-width:none]"
       :class="fade"
     >
-      <TabList variant="underline" size="md" class="h-full data-[slot=tab-list]:border-b-0">
+      <TabList variant="underline" size="md" class="h-full w-max overflow-x-clip data-[slot=tab-list]:border-b-0">
         <TabTrigger
           v-for="tab in tabs"
           :key="tab.id"
