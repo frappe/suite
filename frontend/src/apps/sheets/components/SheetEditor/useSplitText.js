@@ -18,7 +18,7 @@ import { cellId } from '../../utils/cells.js'
  * split tokens on top, written as one edit.
  *
  * @param {{
- *   readInputs:     (rect: object, sheetName: string) => Promise<Record<string, string>>,
+ *   readTyped:      (rect: object, sheetName: string) => Promise<{ inputs: Record<string, string>, typed: Record<string, string> }>,
  *   writeInputs:    (sheetName: string, map: Record<string, string>) => void,
  *   getGrid:        () => object | null,
  *   getGridWrap:    () => HTMLElement | null,
@@ -29,7 +29,7 @@ import { cellId } from '../../utils/cells.js'
  * }} deps
  */
 export function useSplitText({
-  readInputs,
+  readTyped,
   writeInputs,
   getGrid,
   getGridWrap,
@@ -44,6 +44,7 @@ export function useSplitText({
     range: null,
     choice: 'auto',
     original: null,
+    source: null,
     writeRect: null,
     current: null,
   })
@@ -132,16 +133,17 @@ export function useSplitText({
     const selectionRange = splitText.range
 
     if (!splitText.original) {
-      const original = await readInputs(selectionRange, subSheetName)
+      const { inputs, typed } = await readTyped(selectionRange, subSheetName)
       if (mine !== _previewSeq) return
-      splitText.original = original
+      splitText.original = typed
+      splitText.source = inputs
       splitText.writeRect = { ...selectionRange }
     }
 
     const sourceCells = []
     for (let row = selectionRange.r0; row <= selectionRange.r1; row++) {
       for (let col = selectionRange.c0; col <= selectionRange.c1; col++) {
-        const raw = splitText.original[cellId(row, col)] ?? ''
+        const raw = splitText.source[cellId(row, col)] ?? ''
         sourceCells.push({ row, col, value: raw.startsWith('=') ? null : raw })
       }
     }
@@ -176,18 +178,19 @@ export function useSplitText({
     }
 
     if (newRect.c1 > splitText.writeRect.c1) {
-      const extra = await readInputs(
+      const extra = await readTyped(
         { r0: newRect.r0, r1: newRect.r1, c0: splitText.writeRect.c1 + 1, c1: newRect.c1 },
         subSheetName,
       )
       if (mine !== _previewSeq) return
-      Object.assign(splitText.original, extra)
+      Object.assign(splitText.original, extra.typed)
       splitText.writeRect.c1 = newRect.c1
     }
 
     const next = { ...splitText.original }
     for (const split of splits) {
       if (split.tokens == null) continue
+      if (split.tokens.length === 1 && split.tokens[0] === split.value) continue
       split.tokens.forEach((token, i) => {
         next[cellId(split.row, split.col + i)] = token != null ? String(token) : ''
       })

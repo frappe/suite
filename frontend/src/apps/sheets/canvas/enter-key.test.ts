@@ -55,7 +55,7 @@ describe('Enter on the selected cell', () => {
     h.editor()!.value = 'hello there'
     h.press('Enter')
     expect(h.grid.isEditing()).toBe(false)
-    expect(onCommit).toHaveBeenCalledWith('A1', 'hello there')
+    expect(onCommit).toHaveBeenCalledWith('A1', 'hello there', false)
     expect(h.grid.getActiveCell()).toBe('A2')
   })
 

@@ -1,5 +1,6 @@
 import { parseCellId } from '../utils/cells'
-import { displayNumber } from '../utils/format-number'
+import { displayNumber, parseNumberFmt } from '../utils/format-number'
+import { numFmtToZ, zToNumFmt } from './xlsx-io'
 
 type Command = (type: string, payload: unknown) => unknown
 
@@ -39,6 +40,17 @@ export function exactInput(input: string, typed: string | undefined): string {
   const exact = NUMBER.test(typed) ? typed : String(displayNumber(typed))
   const n = Number(exact)
   return Math.abs(n - Number(input)) <= Math.abs(n) * 1e-14 ? exact : input
+}
+
+export function showsPercent(shown: string, numberFormat: unknown): boolean {
+  if (!numberFormat) return SHOWN.exec(shown)?.[3] === '%'
+  return parseNumberFmt(zToNumFmt(numFmtToZ(numberFormat))).type === 'percentage'
+}
+
+export function typedAsPercent(input: string): string {
+  const n = Number(input)
+  if (!NUMBER.test(input) || Math.abs(n) < 1) return input
+  return String(Number((n / 100).toPrecision(ENGINE_DIGITS)))
 }
 
 function resetFormatCommands(ids: string[], sheet: string, command: Command): unknown[] {
