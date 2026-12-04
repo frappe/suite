@@ -206,6 +206,7 @@ export function startCopy(seed: number, { rows, cols }: Mix, rowsMade = rows + 4
       schema: 1,
       engine: '0.9.0',
       rev: 0,
+      cells: 0,
       locale: 'en',
       names: [{ name: 'Rate', formula: 'Data!$B$2' }],
       styles: [null],

@@ -1,12 +1,13 @@
 import { dateSerialFromShown } from '../utils/format-number'
-import { openCopy, saveCopy, type SavedCopy } from './copy'
+import { openCopy, saveCopy, type CopyHead, type OpenedCopy, type SavedCopy } from './copy'
 import { GENERAL } from './engine'
-import { Grid, type HeldFormula, type PivotTable, type Place } from './grid'
+import { writeFast } from './fastFile'
+import type { Grid, HeldFormula, PivotTable, Place } from './grid'
 import { fromRuns, type Axis, type Run } from './ids'
-import { heldLines, Layout } from './layout'
+import { heldLines } from './layout'
 import type { Lists } from './lists'
 import { applyFormat, applySize } from './looks'
-import { Objects, type Box, type DefinedName, type Outcome } from './objects'
+import type { Box, DefinedName, Outcome } from './objects'
 import { carry, fromIds, type CellText } from './refs'
 import {
   editsOf,
@@ -73,28 +74,15 @@ interface Trial {
   takeBack: () => void
 }
 
-interface Parts {
-  grid: Grid
-  objects: Objects
-  layout: Layout
-}
-
-function open(copy: SavedCopy): Parts {
-  const grid = new Grid(copy.head.tabs)
-  const objects = new Objects(grid)
-  const layout = new Layout(grid, objects)
-  openCopy(copy, grid, objects, layout)
-  return { grid, objects, layout }
-}
-
 export class SharedWorkbook {
-  private parts: Parts
+  private parts: OpenedCopy
+  private savedHead: CopyHead | null = null
 
   constructor(
-    copy: SavedCopy,
+    copy: SavedCopy | OpenedCopy,
     private oldCopy: OldCopy,
   ) {
-    this.parts = open(copy)
+    this.parts = 'grid' in copy ? copy : openCopy(copy)
   }
 
   private get grid(): Grid {
@@ -110,7 +98,7 @@ export class SharedWorkbook {
   }
 
   evaluate(): void {
-    this.grid.engine.evaluate()
+    this.grid.evaluate()
   }
 
   cellText(tab: string, r: string, c: string): string | null {
@@ -211,7 +199,14 @@ export class SharedWorkbook {
   }
 
   save(rev: number): SavedCopy {
-    return saveCopy(this.grid, this.parts.objects, rev)
+    const copy = saveCopy(this.grid, this.parts.objects, rev)
+    this.savedHead = copy.head
+    return copy
+  }
+
+  saveFast(head: CopyHead, applyVersion: number): Uint8Array {
+    if (head !== this.savedHead) throw new Error('The workbook changed since this copy was saved')
+    return writeFast(this.grid, head, applyVersion)
   }
 
   apply({ ops }: Pick<Change, 'ops'>): StepResult[] {
@@ -228,6 +223,7 @@ export class SharedWorkbook {
     const journal: (() => void)[] = []
     const takeBack = () => {
       this.grid.journal = null
+      this.grid.takeBackFilled()
       for (const undo of journal.splice(0).reverse()) undo()
     }
     this.grid.journal = journal
@@ -242,6 +238,8 @@ export class SharedWorkbook {
   }
 
   step(step: Step): StepResult {
+    this.savedHead = null
+    this.grid.takeBackFilled()
     const { grid, layout, objects } = this.parts
     switch (step.op) {
       case 'set':
@@ -287,13 +285,14 @@ export class SharedWorkbook {
   }
 
   private load(rev: number): void {
-    const parts = open(this.oldCopy(rev))
+    const parts = openCopy(this.oldCopy(rev))
     this.free()
     this.parts = parts
   }
 
   showPivot(id: string, table: PivotTable): void {
     const { grid, objects } = this.parts
+    grid.takeBackFilled()
     grid.clearPivot(id)
     const pivot = objects.get(id)
     const box = pivot?.value.range && objects.range(pivot.sheet, pivot.value.range)

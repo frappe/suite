@@ -68,9 +68,13 @@ describe("the simulation's recorded runs", () => {
     const oldCopy = (rev = 0) => copies.get(rev) ?? start
     const first = new TestWorkbook(start, oldCopy)
     let late: TestWorkbook | undefined
+    let fast: TestWorkbook | undefined
     for (const [i, [rev, ops]] of changes.entries()) {
-      if (i === Math.floor(changes.length / 2)) late = new TestWorkbook(first.save(rev), oldCopy)
-      for (const workbook of [first, late]) {
+      if (i === Math.floor(changes.length / 2)) {
+        late = new TestWorkbook(first.save(rev), oldCopy)
+        fast = first.reopenedFast(oldCopy)
+      }
+      for (const workbook of [first, late, fast]) {
         workbook?.apply({ ops })
         if (rev % 3 === 0 && workbook === first) workbook.evaluate()
       }
@@ -78,7 +82,7 @@ describe("the simulation's recorded runs", () => {
     }
     const copy = first.save(changes.length)
     const reopened = new TestWorkbook(copy, oldCopy)
-    for (const workbook of [first, late, reopened]) workbook?.evaluate()
+    for (const workbook of [first, late, fast, reopened]) workbook?.evaluate()
 
     expect(textsOf(first)).toEqual(end.texts)
     expect(first.lists.toJSON()).toEqual(end.lists)
@@ -87,7 +91,7 @@ describe("the simulation's recorded runs", () => {
       formula: fromIds(formula, null, first.lists).replace(/^=/, ''),
     }))
     expect(names).toEqual(end.names)
-    for (const other of [late, reopened]) {
+    for (const other of [late, fast, reopened]) {
       expect(other?.everything()).toEqual(first.everything())
       expect(JSON.stringify(other?.save(changes.length))).toBe(JSON.stringify(copy))
     }

@@ -9,6 +9,7 @@ import { isFormula } from './refs'
 export const GENERAL = 'general'
 
 const LANGUAGE = 'en'
+const HISTORY_CELLS = 100_000
 const NUMBER_CELL = 1
 const TEXT_CELL = 2
 const PLAIN_WORDS = /^(?!true$|false$)[a-z]+(?: [a-z]+)*$/i
@@ -32,31 +33,49 @@ export interface Cell {
 interface Typed {
   numFmt: string
   kept: string
+  fillsCells: boolean
 }
 
 export type Span = [row: number, col: number]
 
 export class Engine {
+  isCalculated: boolean
+  isFillOrderStale = false
   private model: Model
+  private written = 0
 
-  constructor(name: string) {
-    this.model = new Model(name, LANGUAGE, 'UTC', LANGUAGE)
+  constructor(bytes: Uint8Array | null) {
+    this.model = bytes
+      ? Model.fromBytes(bytes, LANGUAGE)
+      : new Model('Workbook', LANGUAGE, 'UTC', LANGUAGE)
     this.model.pauseEvaluation()
+    this.isCalculated = bytes !== null
   }
 
   free(): void {
     this.model.free()
   }
 
+  toBytes(): Uint8Array {
+    return this.model.toBytes()
+  }
+
   forgetHistory(): void {
-    const bytes = this.model.toBytes()
+    const bytes = this.toBytes()
     this.model.free()
     this.model = Model.fromBytes(bytes, LANGUAGE)
     this.model.pauseEvaluation()
+    this.written = 0
+    this.isFillOrderStale = false
+  }
+
+  trimHistory(): void {
+    if (this.written >= HISTORY_CELLS) this.forgetHistory()
   }
 
   evaluate(): void {
     this.model.evaluate()
+    this.isCalculated = true
   }
 
   content({ sheet, row, col }: Cell): string {
@@ -83,6 +102,25 @@ export class Engine {
     return anchor && [anchor[0] - 1, anchor[1] - 1]
   }
 
+  private filledBy({ sheet, row, col }: Cell): Span | null {
+    const shape = this.model.getCellArrayStructure(sheet, row + 1, col + 1)
+    if (typeof shape !== 'object' || !('DynamicAnchor' in shape)) return null
+    const [width, height] = shape.DynamicAnchor
+    return [height, width]
+  }
+
+  takeBackFilled(cell: Cell, numFmt: string): void {
+    const size = this.filledBy(cell)
+    if (!size || size[0] * size[1] === 1) return
+    const text = this.content(cell)
+    const [row, col] = [cell.row + 1, cell.col + 1]
+    this.model.rangeClearContents(cell.sheet, row, col, row, col)
+    this.model.rangeClearAll(cell.sheet, row, col, row + size[0] - 1, col + size[1] - 1)
+    this.written += size[0] * size[1]
+    this.enter(cell, text)
+    if (this.numFmt(cell) !== numFmt) this.setNumFmt(cell, numFmt)
+  }
+
   columnsWithData(sheet: number, row: number): number[] {
     return Array.from(this.model.getColumnsWithData(sheet, row + 1), (col) => col - 1)
   }
@@ -106,18 +144,19 @@ export class Engine {
     this.enter(cell, currency ? currency.input : text)
     if (isPlain(text)) {
       if (asFormat !== null && asFormat !== GENERAL) this.setNumFmt(cell, asFormat)
-      return { numFmt: asFormat ?? GENERAL, kept: text }
+      return { numFmt: asFormat ?? GENERAL, kept: text, fillsCells: false }
     }
     const kept = this.content(cell)
     if (isFormula(kept) && kept !== text) this.enter(cell, kept)
     const typed = this.numFmt(cell)
     const numFmt = asFormat ?? this.formatTyped(cell, text, typed, currency?.symbol)
     if (numFmt !== typed) this.setNumFmt(cell, numFmt)
-    return { numFmt, kept }
+    return { numFmt, kept, fillsCells: isFormula(kept) && this.filledBy(cell) !== null }
   }
 
   private enter({ sheet, row, col }: Cell, text: string): void {
     this.model.setUserInput(sheet, row + 1, col + 1, text)
+    this.written++
   }
 
   private formatTyped(cell: Cell, text: string, typed: string, symbol?: string): string {
@@ -138,8 +177,8 @@ export class Engine {
   clear(cell: Cell): void {
     if (this.spilledFrom(cell)) return
     const [row, col] = [cell.row + 1, cell.col + 1]
-    this.model.rangeClearContents(cell.sheet, row, col, row, col)
-    if (this.content(cell) === "'") this.wipe(cell)
+    if (this.filledBy(cell)) this.model.rangeClearContents(cell.sheet, row, col, row, col)
+    this.wipe(cell)
   }
 
   edgeCells(sheet: number, axis: Axis, count: number): Cell[] {
@@ -183,19 +222,23 @@ export class Engine {
     for (const { name: defined, scope } of this.model.getDefinedNameList())
       if (scope != null) this.model.deleteDefinedName(defined, scope)
     if (made !== at) this.moveSheet(made, at)
+    this.isCalculated = true
   }
 
   deleteSheet(sheet: number): void {
     this.model.deleteSheet(sheet)
+    this.isCalculated = true
   }
 
   renameSheet(sheet: number, name: string): void {
     this.model.renameSheet(sheet, name)
+    this.isCalculated = true
   }
 
   moveSheet(from: number, to: number): void {
     this.model.setSelectedSheet(0)
     this.model.moveSheet(from, to)
+    this.isCalculated = true
   }
 
   names(): Map<string, { name: string; formula: string }> {
@@ -210,13 +253,16 @@ export class Engine {
     const first = this.sheets()[0]?.name ?? ''
     this.model.newDefinedName(name, null, `'${first.replace(/'/g, "''")}'!$A$1`)
     this.model.updateDefinedName(name, null, name, null, formula)
+    this.isCalculated = true
   }
 
   updateName(name: string, to: string, formula: string): void {
     this.model.updateDefinedName(name, null, to, null, formula)
+    this.isCalculated = true
   }
 
   deleteName(name: string): void {
     this.model.deleteDefinedName(name, null)
+    this.isCalculated = true
   }
 }

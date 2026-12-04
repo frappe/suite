@@ -1,7 +1,8 @@
-import type { Grid, Place, TabView } from './grid'
-import { heldLines, waitingCells, type Layout } from './layout'
+import { Engine } from './engine'
+import { Grid, type Place, type TabView } from './grid'
+import { heldLines, Layout, waitingCells } from './layout'
 import type { TabLines } from './lists'
-import { canonical, type Objects } from './objects'
+import { canonical, Objects } from './objects'
 import type { CellText } from './refs'
 import type { DateOrder, HeldCell, HeldLine, HeldObject, Style } from './steps'
 
@@ -9,7 +10,6 @@ const COPY_SCHEMA = 1
 const ENGINE = '0.9.0'
 const CHUNK_CELLS = 50_000
 const CHUNK_CHARS = 2_000_000
-const HISTORY_CELLS = 100_000
 
 type Gap = number
 type CopyRow = [row: string, texts: (CellText | Gap)[], styles?: number[]]
@@ -27,10 +27,11 @@ interface TabCopy extends TabLines {
   chunks?: [name: string, rows: number][]
 }
 
-interface CopyHead {
+export interface CopyHead {
   schema: number
   engine: string
   rev: number
+  cells: number
   locale: string
   dateOrder?: DateOrder
   names: { name: string; formula: CellText }[]
@@ -43,7 +44,7 @@ export interface SavedCopy {
   chunks: Record<string, Chunk>
 }
 
-class StyleNumbers {
+export class StyleNumbers {
   readonly styles: (Style | null)[] = [null]
   private known = new Map<Style, number>()
   private byText = new Map<string, number>()
@@ -58,6 +59,12 @@ class StyleNumbers {
     this.known.set(style, number)
     return number
   }
+}
+
+export interface OpenedCopy {
+  grid: Grid
+  objects: Objects
+  layout: Layout
 }
 
 interface RowCells {
@@ -126,6 +133,7 @@ function chunksOf(
 export function saveCopy(grid: Grid, objects: Objects, rev: number): SavedCopy {
   const numbers = new StyleNumbers()
   const chunks: Record<string, Chunk> = {}
+  let cells = 0
   const tabs = grid.lists.all().map((tab): TabCopy => {
     const base: TabLines = {
       id: tab.id,
@@ -136,7 +144,9 @@ export function saveCopy(grid: Grid, objects: Objects, rev: number): SavedCopy {
     }
     const view = grid.view(tab.id)
     if (!view) return base
-    const made = chunksOf(tab.id, rowsOf(grid, view), numbers)
+    const rows = rowsOf(grid, view)
+    for (const row of rows) cells += row.cells.filter(([, text]) => text !== '').length
+    const made = chunksOf(tab.id, rows, numbers)
     for (const [name, chunk] of made) chunks[name] = chunk
     return {
       ...base,
@@ -151,6 +161,7 @@ export function saveCopy(grid: Grid, objects: Objects, rev: number): SavedCopy {
     schema: COPY_SCHEMA,
     engine: ENGINE,
     rev,
+    cells,
     locale: 'en',
     names: objects.allNames(),
     styles: numbers.styles,
@@ -160,38 +171,42 @@ export function saveCopy(grid: Grid, objects: Objects, rev: number): SavedCopy {
   return { head: JSON.parse(canonical(head)), chunks }
 }
 
-export function openCopy(
-  { head, chunks }: SavedCopy,
-  grid: Grid,
-  objects: Objects,
-  layout: Layout,
-): void {
-  const { engine, lists } = grid
-  const live = lists.live()
+export function openHead(head: CopyHead, engine: Engine): OpenedCopy {
+  const grid = new Grid(head.tabs, engine)
+  const objects = new Objects(grid)
+  const layout = new Layout(grid, objects)
+  objects.openNames(head.names)
+  objects.dateOrder = head.dateOrder ?? null
+  for (const tab of head.tabs) {
+    const content = grid.view(tab.id)?.content
+    if (!content) continue
+    layout.setLines(content, 'row', tab.rowLines ?? [])
+    layout.setLines(content, 'col', tab.colLines ?? [])
+    for (const [r, c, text, style] of tab.waiting ?? []) content.waiting.set(r, c, { text, style })
+    objects.restore(tab.id, tab.objects ?? [])
+  }
+  return { grid, objects, layout }
+}
+
+export function openCopy({ head, chunks }: SavedCopy): OpenedCopy {
+  const engine = new Engine(null)
+  const live = head.tabs.filter((tab) => tab.alive)
   live.forEach((tab, i) => {
     if (i) engine.addSheet(tab.name, null, i)
     else engine.renameSheet(0, tab.name)
   })
-  objects.openNames(head.names)
-  objects.dateOrder = head.dateOrder ?? null
-  let typed = 0
-  for (const tab of head.tabs) {
-    const view = grid.view(tab.id)
+  const opened = openHead(head, engine)
+  for (const tab of live) {
+    const view = opened.grid.view(tab.id)
     if (!view) continue
-    layout.setLines(view.content, 'row', tab.rowLines ?? [])
-    layout.setLines(view.content, 'col', tab.colLines ?? [])
-    for (const [r, c, text, style] of tab.waiting ?? [])
-      view.content.waiting.set(r, c, { text, style })
-    objects.restore(tab.id, tab.objects ?? [])
     for (const [name] of tab.chunks ?? [])
       for (const row of chunks[name]?.rows ?? []) {
-        typed += openRow(row, head.styles, grid, view)
-        if (typed < HISTORY_CELLS) continue
-        engine.forgetHistory()
-        typed = 0
+        openRow(row, head.styles, opened.grid, view)
+        engine.trimHistory()
       }
   }
   engine.forgetHistory()
+  return opened
 }
 
 function openRow(
@@ -214,5 +229,4 @@ function openRow(
     cells++
     col++
   }
-  return cells
 }

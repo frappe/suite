@@ -5,12 +5,15 @@ import { fromRuns, toRuns, type Axis, type Line } from './ids'
 import type { Lists } from './lists'
 import type { NameResult, Objects } from './objects'
 import {
+  fromIds,
+  hasDead,
   mentions,
   moveRefs,
   pointTo,
   renameRefs,
   shiftOf,
   tabPrefix,
+  toIds,
   type CellText,
   type Shift,
 } from './refs'
@@ -52,17 +55,33 @@ export class Layout {
     const held = [...affected, ...grid.fragile()]
     act()
     grid.lists.apply(step)
+    grid.engine.isFillOrderStale = true
+    grid.takeBackFilled()
     const shift = step.op === 'move' ? shiftOf(step, before, grid.lists) : null
+    const tabsChanged = step.op === 'tab' || (step.op === 'restore' && !('axis' in step))
     const next = (text: CellText, tab: string | null): CellText => {
       if (shift) return moveRefs(text, tab, shift)
-      return step.op === 'name' && step.to != null ? renameRefs(text, step.name, step.to) : text
+      if (step.op === 'name' && step.to != null) return renameRefs(text, step.name, step.to)
+      if (!tabsChanged || hasDead(text, tab, grid.lists)) return text
+      return toIds(fromIds(text, tab, grid.lists), tab, grid.lists)
     }
     for (const { tab, r, c, ids } of held) {
       const place = grid.at(tab, r, c)
-      if (place) grid.refresh(place, next(ids, tab))
+      if (place) grid.refresh(place, next(ids, tab), tabsChanged)
     }
     if ('axis' in step) this.retypeShifted(step.sheet, step.axis, before, shift)
     objects.follow(next, shift)
+  }
+
+  private retypeUsersOf(names: readonly string[]): void {
+    const uses = (formula: string) => {
+      const text = formula.toLowerCase()
+      return names.some((name) => text.includes(name.toLowerCase()))
+    }
+    for (const { tab, r, c, ids } of [...this.grid.formulas(uses)]) {
+      const place = this.grid.at(tab, r, c)
+      if (place) this.grid.refresh(place, ids, true)
+    }
   }
 
   private retypeShifted(tabId: string, axis: Axis, before: Lists, shift: Shift | null): void {
@@ -256,11 +275,14 @@ export class Layout {
   }
 
   name(step: NameStep): NameResult {
-    if (step.to == null) return this.objects.name(step)
     const wanted = step.name.toLowerCase()
-    const affected = [...this.grid.formulas((text) => text.toLowerCase().includes(wanted))]
+    const uses = (text: string) => step.to != null && text.toLowerCase().includes(wanted)
+    const affected = [...this.grid.formulas(uses)]
     const result = this.objects.name(step)
-    if (result.status === 'write') this.run(step, () => {}, affected)
+    if (result.status !== 'write') return result
+    this.grid.takeBackFilled()
+    if (step.to != null) this.run(step, () => {}, affected)
+    this.retypeUsersOf([step.name, step.to ?? step.name])
     return result
   }
 
@@ -277,15 +299,18 @@ export class Layout {
     if (step.do === 'duplicate') {
       const from = grid.view(step.from)
       if (!from) return []
+      const fragile = [...grid.fragile()].filter(({ tab }) => tab === step.from)
       this.run(step, () => engine.addSheet(step.name, from.sheet, at))
       const content = from.content.clone()
-      for (const [r, c, ids] of [...content.lost.entries()]) {
-        const copy = pointTo(ids, step.from, step.sheet)
-        if (typeof copy !== 'string') content.lost.set(r, c, copy)
-      }
       for (const [r, c, { pivot, text }] of [...content.shownByPivot.entries()])
         content.shownByPivot.set(r, c, { pivot: `${step.sheet}/${pivot}`, text })
       grid.setContent(step.sheet, content)
+      engine.isCalculated = true
+      grid.takeBackFilled()
+      for (const { r, c, ids } of fragile) {
+        const place = grid.at(step.sheet, r, c)
+        if (place) grid.refresh(place, pointTo(ids, step.from, step.sheet), true)
+      }
       objects.duplicate(step.from, step.sheet)
       return []
     }

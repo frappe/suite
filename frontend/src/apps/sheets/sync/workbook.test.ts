@@ -219,6 +219,16 @@ describe('layout changes', () => {
       expect(copy.textAt('A9', DATA)).toBe('=1:1*2')
   })
 
+  it('a copied tab keeps its formulas to other tabs, also to a missing one', () => {
+    const workbook = new TestWorkbook().do(
+      set({ A1: '=Budget!A1:A3', A2: '=Data!A5', A3: '=B9', A4: '=Main!B9' }),
+      { op: 'tab', do: 'duplicate', from: MAIN, sheet: '7.2', name: 'Copy', before: null },
+    )
+    const texts = ['A1', 'A2', 'A3'].map((cell) => workbook.textAt(cell, '7.2'))
+    expect(texts).toEqual(['=Budget!A1:A3', '=Data!A5', '=B9'])
+    expect(workbook.textAt('A4', '7.2')).toBe('=Copy!B9')
+  })
+
   it('a deleted tab comes back with its contents, and formulas find it under a new name', () => {
     const workbook = new TestWorkbook().do(
       set({ A1: '5' }, DATA),
@@ -296,6 +306,110 @@ describe('the date order of a spreadsheet', () => {
     takeBack()
     expect(workbook.dateOrder).toBe('dmy')
     expect(workbook.do({ op: 'load', rev: 0 }).dateOrder).toBe('mdy')
+  })
+})
+
+describe('a value does not depend on what happened before', () => {
+  const addTab: Step = { op: 'tab', do: 'add', sheet: '7.1', name: 'Later', before: null }
+  const numbers = { A1: '1', A2: '2', A3: '3' }
+  const range = 'Main!$A$1:$A$3'
+  const joined = '=TEXTJOIN(",",FALSE,A:A)'
+
+  it.each<[string, Step[][]]>([
+    [
+      'a name defined after the formula that uses it',
+      [
+        [set({ ...numbers, C1: '=Rng' })],
+        [{ op: 'name', name: 'Rng', formula: range, before: null }],
+      ],
+    ],
+    [
+      'a tab added after the formula that uses it',
+      [[set({ C1: '=Later!A1:A3' })], [addTab, set(numbers, '7.1')]],
+    ],
+    [
+      'two formulas that fill the same cell',
+      [[set({ A3: '=SEQUENCE(1,3)' })], [set({ B1: '=SEQUENCE(3)' })]],
+    ],
+    [
+      'a formula that fills fewer cells',
+      [[set({ D1: '5', A1: '=SEQUENCE(D1)' })], [set({ D1: '2', C1: joined })]],
+    ],
+    ['a cleared cell', [[set({ A1: 'a', A100: 'x' })], [set({ A100: '' })], [set({ B1: joined })]]],
+    [
+      'a cleared number format',
+      [[set({ A1: 'a', A100: '5%' })], [set({ A100: '' })], [set({ B1: joined })]],
+    ],
+    [
+      'a cleared formula',
+      [[set({ A1: 'a', A100: '=INDEX(A:A,1)' })], [set({ A100: '' })], [set({ B1: joined })]],
+    ],
+    [
+      'a formula changed to fill fewer cells',
+      [[set({ A1: '=SEQUENCE(50)' })], [set({ A1: '=SEQUENCE(2)' })], [set({ B1: joined })]],
+    ],
+    [
+      'text typed in a filled cell',
+      [
+        [set({ A1: '=SEQUENCE(50,2)' })],
+        [set({ B3: 'x' })],
+        [set({ D1: '=TEXTJOIN(",",FALSE,B:B)' })],
+      ],
+    ],
+    [
+      'a row added inside filled cells',
+      [[set({ A1: '=SEQUENCE(5)' })], [insertRow('0.3', 1)], [set({ C1: joined })]],
+    ],
+    [
+      'a formula cleared right after a tab got another name',
+      [
+        [set({ A1: 'a', A2: '=SEQUENCE(5)+Ghost!A1' })],
+        [{ op: 'tab', do: 'rename', sheet: DATA, name: 'Costs', was: 'Data' }, set({ A2: '' })],
+        [set({ B1: joined })],
+      ],
+    ],
+    [
+      'a name that covers more cells than before',
+      [
+        [{ op: 'name', name: 'Rng', formula: 'Main!$D$1', before: null }, set({ A9: '=Rng*2' })],
+        [{ op: 'name', name: 'Rng', formula: 'Main!$D$1:$D$5', before: 'Main!$D$1' }],
+        [{ op: 'name', name: 'Rng', formula: 'Main!$D$1', before: 'Main!$D$1:$D$5' }],
+        [set({ B1: joined })],
+      ],
+    ],
+    [
+      'a copied tab with a formula to a missing tab',
+      [
+        [set({ ...numbers, C1: '=Budget!A1:A3' })],
+        [{ op: 'tab', do: 'duplicate', from: MAIN, sheet: '7.2', name: 'Copy', before: null }],
+      ],
+    ],
+    [
+      'a name defined while its tab is deleted',
+      [
+        [set({ A1: '5', A2: '6' }, DATA)],
+        [{ op: 'tab', do: 'delete', sheet: DATA }],
+        [{ op: 'name', name: 'Rate', formula: 'Data!$A$1', before: null }, set({ A1: '=Rate' })],
+        [{ op: 'restore', sheet: DATA, name: 'Data', cells: [['0.1', '0.1', '5', null]] }],
+        [insertRow('0.1', 1, DATA)],
+      ],
+    ],
+  ])('%s', (_, changes) => {
+    const calculatedOften = new TestWorkbook()
+    const calculatedOnce = new TestWorkbook()
+    let alwaysReopened = new TestWorkbook()
+    for (const ops of changes) {
+      calculatedOften.do(...ops)
+      calculatedOnce.apply({ ops })
+      alwaysReopened = alwaysReopened.reopened().do(...ops)
+    }
+    calculatedOnce.evaluate()
+    const reopened = calculatedOften.reopened().everything()
+    const fast = calculatedOften.reopenedFast()
+    expect(fast.do().everything()).toEqual(reopened)
+    expect(alwaysReopened.everything()).toEqual(reopened)
+    expect(calculatedOften.everything()).toEqual(reopened)
+    expect(calculatedOnce.everything()).toEqual(reopened)
   })
 })
 

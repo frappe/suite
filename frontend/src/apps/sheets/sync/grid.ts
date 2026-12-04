@@ -1,5 +1,5 @@
 import { TabContent, type PivotCell } from './contents'
-import { Engine, GENERAL, isPlain, type Cell } from './engine'
+import { GENERAL, isPlain, type Cell, type Engine } from './engine'
 import type { Axis, Line } from './ids'
 import { Lists, type TabLines } from './lists'
 import { fromIds, hasDead, isFormula, toIds, type CellText } from './refs'
@@ -41,13 +41,14 @@ export function withProp(style: Style | undefined, prop: string, value: Style[st
 }
 
 export class Grid {
-  readonly engine: Engine
   readonly lists: Lists
   journal: (() => void)[] | null = null
   private contents = new Map<string, TabContent>()
 
-  constructor(tabs: readonly TabLines[]) {
-    this.engine = new Engine('Workbook')
+  constructor(
+    tabs: readonly TabLines[],
+    readonly engine: Engine,
+  ) {
     this.lists = new Lists(tabs)
   }
 
@@ -157,11 +158,43 @@ export class Grid {
     this.enter(place, text, numFmtOf(style), was)
   }
 
-  refresh(place: Place, text: CellText): void {
+  refresh(place: Place, text: CellText, always = false): void {
     const want = this.say(place, text)
-    if (this.engine.content(place) === want) return
+    if (!always && this.engine.content(place) === want) return
     const numFmt = this.numFmt(place)
-    this.engine.type(place, want, numFmt, numFmt)
+    const { fillsCells } = this.engine.type(place, want, numFmt, numFmt)
+    this.markFilling(place, fillsCells)
+  }
+
+  private markFilling({ tab, r, c }: Place, fillsCells: boolean): void {
+    if (fillsCells || tab.content.filling.has(r, c)) this.engine.isFillOrderStale = true
+    if (fillsCells) tab.content.filling.set(r, c, true)
+    else tab.content.filling.delete(r, c)
+  }
+
+  private filling(): Place[] {
+    return this.views().flatMap((tab) =>
+      Array.from(tab.content.filling.entries()).flatMap(([r, c]) => this.place(tab, r, c) ?? []),
+    )
+  }
+
+  takeBackFilled(): void {
+    if (!this.engine.isCalculated) return
+    for (const place of this.filling()) this.engine.takeBackFilled(place, this.numFmt(place))
+    this.engine.isCalculated = false
+    this.engine.trimHistory()
+  }
+
+  evaluate(): void {
+    this.takeBackFilled()
+    this.engine.evaluate()
+    if (!this.engine.isFillOrderStale) return
+    const filling = this.filling()
+    const isBlocked = filling.some((place) => this.engine.shown(place) === '#SPILL!')
+    if (filling.length < 2 || !isBlocked) return
+    this.takeBackFilled()
+    this.engine.forgetHistory()
+    this.engine.evaluate()
   }
 
   setStyle(place: Place, style: Style | null): void {
@@ -191,12 +224,13 @@ export class Grid {
     if (said === '') {
       formulas.delete(r, c)
       watched.delete(r, c)
+      this.markFilling(place, false)
       this.engine.clear(place)
-      if (was !== GENERAL) this.engine.setNumFmt(place, GENERAL)
       return GENERAL
     }
     usedCols.add(c)
-    const { numFmt, kept } = this.engine.type(place, said, asFormat, was)
+    const { numFmt, kept, fillsCells } = this.engine.type(place, said, asFormat, was)
+    this.markFilling(place, fillsCells)
     if (isFormula(kept)) formulas.set(r, c, true)
     else formulas.delete(r, c)
     if (isFormula(kept) && this.needsWatching(kept, tab.id)) watched.set(r, c, true)
