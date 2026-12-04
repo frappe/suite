@@ -341,10 +341,27 @@ it('starts the next open with nothing searched for', async () => {
   expect(searchBox().value).toBe('')
   expect(sidebar()).toEqual(unfilteredTabs)
 })
-it('stays on the tab picked when a group shows or goes while it is open', async () => {
+it('keeps the selected tab when another group changes and falls back when its own group disappears', async () => {
+  const unfilteredTabs = ['tab Profile', 'tab Sending', 'tab Import and export', 'tab Advanced']
   await mount()
   await pick('Sending')
   hasCalendar.value = true
   await nextTick()
+  expect(sidebar()).toEqual([...unfilteredTabs, 'tab General'])
   expect(shownTab()).toBe('mail.sending')
+
+  hasCalendar.value = false
+  await nextTick()
+  expect(sidebar()).toEqual(unfilteredTabs)
+  expect(shownTab()).toBe('mail.sending')
+
+  hasCalendar.value = true
+  await nextTick()
+  await pick('General')
+  expect(shownTab()).toBe('calendar.general')
+
+  hasCalendar.value = false
+  await nextTick()
+  expect(sidebar()).toEqual(unfilteredTabs)
+  expect(shownTab()).toBe('account.profile')
 })

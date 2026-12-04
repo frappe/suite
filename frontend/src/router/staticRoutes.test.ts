@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RouteLocationNormalized } from 'vue-router'
+import { START_LOCATION, type RouteLocationNormalized } from 'vue-router'
+
+import type { SessionUser } from '@/platform/session'
 
 const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehorn'))
 
@@ -8,7 +10,7 @@ const state = vi.hoisted(() => {
   window.suite_can_onboard = false
   return {
     status: fromPartial<'guest' | 'authenticated'>('authenticated'),
-    user: fromPartial<{ setup_required: boolean } | null>(null),
+    user: fromPartial<SessionUser | null>(null),
     jmap: true,
     remembered: fromPartial<[token: string, node: string][]>([]),
   }
@@ -48,14 +50,14 @@ vi.mock('@/apps/drive', async (importOriginal) => ({
 const { default: router, preloadPage } = await import('./index')
 const { findArea } = await import('@/composition/appRegistry')
 
-async function settle(path: string): Promise<RouteLocationNormalized | undefined> {
+async function settle(path: string, target = router): Promise<RouteLocationNormalized | undefined> {
   let settled: RouteLocationNormalized | undefined
-  const remove = router.beforeEach((to) => {
+  const remove = target.beforeEach((to) => {
     settled = to
     return false
   })
   try {
-    await router.push(path)
+    await target.push(path)
   } finally {
     remove()
   }
@@ -88,7 +90,19 @@ describe('first page preload', () => {
 })
 
 describe('suite route table', () => {
+  let coldRouter: typeof router | undefined
+
+  async function startCold() {
+    vi.resetModules()
+    coldRouter = (await import('./index')).default
+    expect(coldRouter.currentRoute.value).toBe(START_LOCATION)
+    return coldRouter
+  }
+
   afterEach(() => {
+    coldRouter?.options.history.destroy()
+    coldRouter = undefined
+    vi.restoreAllMocks()
     state.status = 'authenticated'
     state.user = null
     state.jmap = true
@@ -118,7 +132,7 @@ describe('suite route table', () => {
     expect(router.resolve('/drive/favourites').name).toBe('not-found')
   })
 
-  it.each(['/meet/demo', '/mail/login'])(
+  it.each(['/meet/demo', '/mail/login', '/join/request-key'])(
     'lets a guest reach %s without a login redirect',
     async (path) => {
       state.status = 'guest'
@@ -132,24 +146,45 @@ describe('suite route table', () => {
     expect(redirectOf(router, name)).toBe('/home')
   })
 
-  it('lets a user without a Mail account into every area', async () => {
-    state.user = { setup_required: true }
+  it('keeps Calendar on its entry route without a Mail account and opens the other areas', async () => {
+    state.user = fromPartial<SessionUser>({ setup_required: true })
     state.jmap = false
+    const target = await startCold()
 
-    expect((await settle('/drive'))?.meta.area).toBe('files')
-    expect((await settle('/d/doc-1'))?.path).toBe('/d/doc-1')
-    expect((await settle('/home'))?.path).toBe('/home')
-    expect((await settle('/calendar'))?.meta.area).toBe('calendar')
+    expect((await settle('/calendar', target))?.name).toBe('area-placeholder-calendar')
+    expect((await settle('/drive', target))?.name).toBe('files')
+    expect((await settle('/d/doc-1', target))?.path).toBe('/d/doc-1')
+    expect((await settle('/suite/welcome', target))?.path).toBe('/home')
   })
 
-  it('lets a guest open a shared folder, and nothing else in the Drive area', async () => {
+  it('loads a shared folder for a guest on first navigation and asks for login on My files', async () => {
     state.status = 'guest'
-    const folder = await settle('/drive/f/node-1/plans')
-    const home = await settle('/drive')
-
+    const target = await startCold()
+    const path = '/drive/f/node-1/plans'
+    expect(target.resolve(path).name).toBe('area-placeholder-files-folder')
+    const folder = await settle(path, target)
     expect([folder?.name, folder?.meta.allowGuest]).toEqual(['files-folder', true])
-    expect(home).toBeUndefined()
+
+    const location = { ...window.location }
+    vi.spyOn(window, 'location', 'get').mockReturnValue(location)
+    expect(await settle('/drive', target)).toBeUndefined()
+    expect(location.href).toBe('/login?redirect-to=%2Fdrive')
   })
+
+  it.each([
+    ['needs_welcome', '/d/doc-1'],
+    ['must_change_password', '/suite/welcome'],
+  ])(
+    'applies the Welcome, invitation, and document rules for %s',
+    async (requiredStep, documentDestination) => {
+      state.user = fromPartial<SessionUser>({ [requiredStep]: true })
+
+      expect((await settle('/home'))?.path).toBe('/suite/welcome')
+      expect((await settle('/suite/welcome'))?.path).toBe('/suite/welcome')
+      expect((await settle('/join/request-key'))?.path).toBe('/join/request-key')
+      expect((await settle('/d/doc-1'))?.path).toBe(documentDestination)
+    },
+  )
 })
 
 describe('share links and shared items', () => {

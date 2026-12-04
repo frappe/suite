@@ -462,7 +462,7 @@ describe('DocumentHost', () => {
       ),
     )
     root.querySelector<HTMLButtonElement>("button[label='Try again']")!.click()
-    await vi.waitFor(() => expect(root.textContent).not.toContain('Could not open this document'))
+    await vi.waitFor(() => expect(root.querySelector('[data-surface]')).not.toBeNull())
     expect(testState.open).toHaveBeenCalledTimes(2)
     expect(root.querySelector("[aria-label='Opening document']")).toBeNull()
     app.unmount()

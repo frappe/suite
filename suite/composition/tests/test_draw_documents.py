@@ -74,6 +74,19 @@ class TestDrawingDocuments(IntegrationTestCase):
         self.assertEqual(json.loads(current["content"]), json.loads(EDITED_SCENE))
         self.assertEqual(current["modified"], saved["modified"])
 
+    def test_invalid_scene_returns_bad_request_and_keeps_the_saved_scene(self) -> None:
+        frappe.clear_messages()
+        with self.assertRaises(frappe.ValidationError) as raised:
+            save_document(self.node, "invalid JSON", self.body["modified"])
+
+        self.assertEqual(raised.exception.http_status_code, 400)
+        error_id = getattr(raised.exception, "__frappe_exc_id", None)
+        messages = [
+            entry["message"] for entry in frappe.get_message_log() if entry["__frappe_exc_id"] == error_id
+        ]
+        self.assertEqual(messages, ["Drawing content must be valid JSON."])
+        self.assertEqual(draw.get_drawing(self.node), self.body)
+
     def test_generic_document_save_cannot_replace_a_linked_scene(self):
         frappe.set_user(OWNER)
         document = frappe.get_doc("Drawing", self.body["name"])
