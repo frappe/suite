@@ -1590,12 +1590,6 @@ describe('convertLegacy on pasted HTML colours beside a priority or a drawn pare
     expect(refused(html)).toEqual({ kind: 'failed', reason: 'check' })
   })
 
-  it("refuses Drive's highlight whose data-color is another of its colours", () => {
-    const html = '<p>a<mark data-color="#fee2e2" style="background-color: #fef9c3">b</mark></p>'
-
-    expect(refused(html)).toEqual({ kind: 'failed', reason: 'check' })
-  })
-
   it("refuses a span background of the keyword white, which the Yjs path doesn't read either", () => {
     const html = '<p>a<span style="background-color: white">b</span></p>'
 

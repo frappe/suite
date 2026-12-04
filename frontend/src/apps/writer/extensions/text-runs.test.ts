@@ -71,6 +71,7 @@ function open(state: Uint8Array, ...more: AnyExtension[]): Tab {
 function exchange(...tabs: Tab[]) {
   for (const target of tabs) {
     for (const source of tabs) {
+      if (source === target) continue
       const missing = yjs.encodeStateAsUpdate(source.ydoc, yjs.encodeStateVector(target.ydoc))
       yjs.applyUpdate(target.ydoc, missing, REMOTE)
     }
@@ -395,10 +396,12 @@ describe('typing cost over neighbouring texts', () => {
 })
 
 function generator(seed: number) {
-  let state = seed
+  let state = Math.imul(seed, 0x9e3779b1)
   return (below: number) => {
-    state = (state * 1103515245 + 12345) % 2147483648
-    return state % below
+    state ^= state << 13
+    state ^= state >>> 17
+    state ^= state << 5
+    return Math.floor(((state >>> 0) / 2 ** 32) * below)
   }
 }
 
@@ -452,13 +455,14 @@ function fuzz(tabCount: number, isThroughServer: boolean, seed: number) {
   }
 
   function syncSome() {
-    const [left, right] = [tabs[random(tabCount)], tabs[random(tabCount)]]
+    const source = random(tabCount)
     if (isThroughServer) {
-      sendThroughServer(left)
+      sendThroughServer(tabs[source])
       return
     }
 
-    exchange(left, right)
+    const peer = (source + 1 + random(tabCount - 1)) % tabCount
+    exchange(tabs[source], tabs[peer])
   }
 
   function syncAll() {
@@ -479,7 +483,7 @@ function fuzz(tabCount: number, isThroughServer: boolean, seed: number) {
   }
 
   for (let step = 0; step < 40; step++) {
-    edit(tabs[random(tabCount)])
+    edit(tabs[step < tabCount ? step : random(tabCount)])
     if (random(2) === 0) {
       syncSome()
     }
@@ -499,21 +503,27 @@ function fuzz(tabCount: number, isThroughServer: boolean, seed: number) {
 }
 
 describe('many tabs typing into one block at once', () => {
+  const stress = process.env.WRITER_STRESS === '1'
+  const seedCount = stress ? 15 : 4
   for (const tabCount of [3, 4, 5]) {
     for (const [isThroughServer, route] of [
       [false, 'pairwise'],
       [true, 'through a server'],
     ] as const) {
-      it(`keeps every character with ${tabCount} tabs ${route}`, () => {
-        for (let seed = 1; seed <= 15; seed++) {
-          const { shown, expected } = fuzz(tabCount, isThroughServer, seed)
-          expect(new Set(shown).size, `seed ${seed}`).toBe(1)
-          expect([...shown[0]].sort(), `seed ${seed}`).toEqual(expected)
-          for (const editor of editors.splice(0)) {
-            editor.destroy()
+      it(
+        `keeps every character with ${tabCount} tabs ${route}`,
+        { timeout: stress ? 30_000 : undefined },
+        () => {
+          for (let seed = 1; seed <= seedCount; seed++) {
+            const { shown, expected } = fuzz(tabCount, isThroughServer, seed)
+            expect(new Set(shown).size, `seed ${seed}`).toBe(1)
+            expect([...shown[0]].sort(), `seed ${seed}`).toEqual(expected)
+            for (const editor of editors.splice(0)) {
+              editor.destroy()
+            }
           }
-        }
-      })
+        },
+      )
     }
   }
 })

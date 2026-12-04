@@ -32,7 +32,11 @@ test.describe("Writer collaboration", () => {
 		await discardNode(owner.context.request, node);
 	});
 
-	test("two people typing at once end with the same document", async ({ owner, collaborator, testApi }) => {
+	test("two people typing at once end with the same document even after reloading", async ({
+		owner,
+		collaborator,
+		testApi,
+	}) => {
 		await openWriterDocument(owner.page, node);
 		await openWriterDocument(collaborator.page, node);
 
@@ -43,12 +47,16 @@ test.describe("Writer collaboration", () => {
 		await expectSaved(owner.page);
 		await expectSaved(collaborator.page);
 
-		await expectConverged(
+		const convergedBlocks = await expectConverged(
 			testApi,
 			node,
 			[owner.page, collaborator.page],
 			["Owner wrote this line", "Collaborator wrote this line"],
 		);
+
+		await owner.page.reload();
+		await expect(writerEditor(owner.page)).toBeVisible();
+		await expect.poll(() => editorBlocks(owner.page)).toEqual(convergedBlocks);
 	});
 
 	test("text that is both code and bold keeps both through an edit", async ({ owner, testApi }) => {
@@ -65,26 +73,6 @@ test.describe("Writer collaboration", () => {
 			["Typed plain ", {}],
 			["both", { code: {}, bold: {} }],
 		]);
-	});
-
-	test("reloading a tab keeps every edit", async ({ owner, collaborator, testApi }) => {
-		await openWriterDocument(owner.page, node);
-		await openWriterDocument(collaborator.page, node);
-		await typeParagraph(owner.page, "Kept across a reload");
-		await typeParagraph(collaborator.page, "Also kept across a reload");
-		await expectSaved(owner.page);
-		await expectSaved(collaborator.page);
-		const convergedBlocks = await expectConverged(
-			testApi,
-			node,
-			[owner.page, collaborator.page],
-			["Kept across a reload", "Also kept across a reload"],
-		);
-
-		await owner.page.reload();
-		await openWriterDocument(owner.page, node);
-
-		await expect.poll(() => editorBlocks(owner.page)).toEqual(convergedBlocks);
 	});
 
 	test("bold over a mention shows in the other tab and after a reload", async ({ owner, collaborator }) => {

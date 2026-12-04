@@ -223,6 +223,7 @@ describe('Writer surface', () => {
 
     await vi.waitFor(() => expect(editorText(root)).toEqual(['Old text']))
     expect(isEditorEditable(root)).toBe('false')
+    expect(menuOffers(root)).toEqual({ saveVersion: false, importDocx: false })
   })
 
   it('shows only the live room, not the stored body, when the open gives one', async () => {
@@ -232,14 +233,6 @@ describe('Writer surface', () => {
     const root = await openedSurface()
 
     await vi.waitFor(() => expect(editorText(root)).toEqual(['Live text']))
-  })
-
-  it('offers no Save version or import when the open gives no live room', async () => {
-    storeOldBody('Old text')
-    const root = await openedSurface()
-    await vi.waitFor(() => expect(editorText(root)).toEqual(['Old text']))
-
-    expect(menuOffers(root)).toEqual({ saveVersion: false, importDocx: false })
   })
 })
 
