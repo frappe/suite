@@ -1,0 +1,264 @@
+import { TabContent, type PivotCell } from './contents'
+import { Engine, GENERAL, isPlain, type Cell } from './engine'
+import type { Axis, Line } from './ids'
+import { Lists, type TabLines } from './lists'
+import { fromIds, hasDead, isFormula, toIds, type CellText } from './refs'
+import type { HeldCell, Style } from './steps'
+
+export interface TabView {
+  id: string
+  sheet: number
+  rows: Line
+  cols: Line
+  content: TabContent
+}
+
+export interface Place extends Cell {
+  tab: TabView
+  r: string
+  c: string
+}
+
+export type PivotTable = readonly (readonly (string | number)[])[]
+
+export interface HeldFormula {
+  tab: string
+  r: string
+  c: string
+  ids: CellText
+}
+
+const REACHES_EDGE = /1048576|XFD/i
+
+const numFmtOf = (style: Style | null | undefined): string => {
+  const numFmt = style?.num_fmt
+  return typeof numFmt === 'string' ? numFmt : GENERAL
+}
+
+export function withProp(style: Style | undefined, prop: string, value: Style[string] | undefined) {
+  const { [prop]: _, ...rest } = style ?? {}
+  return value === undefined ? rest : { ...rest, [prop]: value }
+}
+
+export class Grid {
+  readonly engine: Engine
+  readonly lists: Lists
+  journal: (() => void)[] | null = null
+  private contents = new Map<string, TabContent>()
+
+  constructor(tabs: readonly TabLines[]) {
+    this.engine = new Engine('Workbook')
+    this.lists = new Lists(tabs)
+  }
+
+  view(id: string): TabView | null {
+    const tab = this.lists.tab(id)
+    if (!tab) return null
+    const sheet = this.lists.index(id)
+    return { id, sheet, rows: tab.rows, cols: tab.cols, content: this.contentOf(id) }
+  }
+
+  views(): TabView[] {
+    return this.lists.live().flatMap((tab) => this.view(tab.id) ?? [])
+  }
+
+  contentOf(id: string): TabContent {
+    const held = this.contents.get(id)
+    if (held) return held
+    const made = new TabContent()
+    this.contents.set(id, made)
+    return made
+  }
+
+  setContent(id: string, content: TabContent | null): void {
+    if (content) this.contents.set(id, content)
+    else this.contents.delete(id)
+  }
+
+  place(tab: TabView, r: string, c: string): Place | null {
+    const row = tab.rows.pos(r)
+    const col = tab.cols.pos(c)
+    return row < 0 || col < 0 ? null : { tab, sheet: tab.sheet, r, c, row, col }
+  }
+
+  at(tabId: string, r: string, c: string): Place | null {
+    const tab = this.view(tabId)
+    return tab && this.place(tab, r, c)
+  }
+
+  text(place: Place): string {
+    const { content } = place.tab
+    const typed = content.typed.get(place.r, place.c)
+    if (typed !== undefined) return typed
+    if (content.shownByPivot.has(place.r, place.c)) return ''
+    const text = this.engine.content(place)
+    return text === '' || !this.engine.spilledFrom(place) ? text : ''
+  }
+
+  meaning(place: Place): CellText {
+    const lost = place.tab.content.lost.get(place.r, place.c)
+    return lost ?? toIds(this.text(place), place.tab.id, this.lists)
+  }
+
+  numFmt(place: Place): string {
+    return numFmtOf(place.tab.content.styles.get(place.r, place.c))
+  }
+
+  hold(place: Place): HeldCell {
+    const style = place.tab.content.styles.get(place.r, place.c) ?? null
+    return [place.r, place.c, this.meaning(place), style]
+  }
+
+  *filled(tab: TabView, columns: Iterable<string> = tab.content.usedCols): Generator<Place> {
+    for (const c of columns) {
+      const col = tab.cols.pos(c)
+      if (col < 0) continue
+      for (const row of this.engine.rowsWithData(tab.sheet, col)) {
+        const r = tab.rows.at(row)
+        if (r) yield { tab, sheet: tab.sheet, r, c, row, col }
+      }
+    }
+  }
+
+  *filledIn(tab: TabView, axis: Axis, id: string): Generator<Place> {
+    if (axis === 'col') {
+      yield* this.filled(tab, [id])
+      return
+    }
+    const row = tab.rows.pos(id)
+    if (row < 0) return
+    for (const col of this.engine.columnsWithData(tab.sheet, row)) {
+      const c = tab.cols.at(col)
+      if (c) yield { tab, sheet: tab.sheet, r: id, c, row, col }
+    }
+  }
+
+  write(place: Place, text: CellText, asFormat: string | null): void {
+    this.remember(place)
+    const style = place.tab.content.styles.get(place.r, place.c)
+    const was = numFmtOf(style)
+    const numFmt = this.enter(place, text, asFormat, was)
+    if (numFmt === was) return
+    this.setStyle(place, withProp(style, 'num_fmt', numFmt === GENERAL ? undefined : numFmt))
+  }
+
+  put(place: Place, text: CellText, style: Style | null): void {
+    this.remember(place)
+    const was = this.numFmt(place)
+    this.setStyle(place, style)
+    this.enter(place, text, numFmtOf(style), was)
+  }
+
+  refresh(place: Place, text: CellText): void {
+    const want = this.say(place, text)
+    if (this.engine.content(place) === want) return
+    const numFmt = this.numFmt(place)
+    this.engine.type(place, want, numFmt, numFmt)
+  }
+
+  setStyle(place: Place, style: Style | null): void {
+    const { styles } = place.tab.content
+    if (style && Object.keys(style).length) styles.set(place.r, place.c, style)
+    else styles.delete(place.r, place.c)
+  }
+
+  remember(place: Place): void {
+    if (!this.journal) return
+    const { lost, styles, shownByPivot } = place.tab.content
+    const text = lost.get(place.r, place.c) ?? this.text(place)
+    const style = styles.get(place.r, place.c) ?? null
+    const shown = shownByPivot.get(place.r, place.c)
+    this.journal.push(() => {
+      this.put(place, text, style)
+      if (shown) this.showInPivot(place, shown)
+    })
+  }
+
+  private enter(place: Place, text: CellText, asFormat: string | null, was: string): string {
+    const { tab, r, c } = place
+    const { typed, formulas, watched, shownByPivot, usedCols } = tab.content
+    const said = this.say(place, text)
+    typed.delete(r, c)
+    shownByPivot.delete(r, c)
+    if (said === '') {
+      formulas.delete(r, c)
+      watched.delete(r, c)
+      this.engine.clear(place)
+      if (was !== GENERAL) this.engine.setNumFmt(place, GENERAL)
+      return GENERAL
+    }
+    usedCols.add(c)
+    const { numFmt, kept } = this.engine.type(place, said, asFormat, was)
+    if (isFormula(kept)) formulas.set(r, c, true)
+    else formulas.delete(r, c)
+    if (isFormula(kept) && this.needsWatching(kept, tab.id)) watched.set(r, c, true)
+    else watched.delete(r, c)
+    if (!isFormula(kept) && !(isPlain(said) && numFmt === GENERAL)) typed.set(r, c, said)
+    return numFmt
+  }
+
+  private say(place: Place, text: CellText): string {
+    const { tab, r, c } = place
+    if (typeof text !== 'string' && hasDead(text, tab.id, this.lists))
+      tab.content.lost.set(r, c, text)
+    else tab.content.lost.delete(r, c)
+    return fromIds(text, tab.id, this.lists)
+  }
+
+  private needsWatching(formula: string, tabId: string): boolean {
+    if (REACHES_EDGE.test(formula)) return true
+    if (!formula.includes('!')) return false
+    const ids = toIds(formula, tabId, this.lists)
+    return (
+      typeof ids !== 'string' && ids.some((part) => typeof part !== 'string' && 'ghost' in part)
+    )
+  }
+
+  showPivot(tab: TabView, id: string, top: number, left: number, table: PivotTable): void {
+    table.forEach((values, i) =>
+      values.forEach((value, j) => {
+        const [r, c] = [tab.rows.at(top + i), tab.cols.at(left + j)]
+        const place = r && c ? this.place(tab, r, c) : null
+        if (place && value !== '' && this.text(place) === '')
+          this.showInPivot(place, { pivot: id, text: String(value) })
+      }),
+    )
+  }
+
+  showInPivot(place: Place, cell: PivotCell): void {
+    const asTyped = isPlain(cell.text) || Number.isFinite(Number(cell.text))
+    this.engine.type(place, asTyped ? cell.text : `'${cell.text}`, GENERAL, GENERAL)
+    place.tab.content.shownByPivot.set(place.r, place.c, cell)
+  }
+
+  clearPivot(id: string): void {
+    for (const tab of this.views())
+      for (const [r, c, { pivot }] of [...tab.content.shownByPivot.entries()]) {
+        const place = pivot === id ? this.place(tab, r, c) : null
+        if (!place) continue
+        this.remember(place)
+        tab.content.shownByPivot.delete(r, c)
+        this.engine.clear(place)
+      }
+  }
+
+  *formulas(mentions: (formula: string, tab: TabView) => boolean): Generator<HeldFormula> {
+    for (const tab of this.views())
+      for (const [r, c] of tab.content.formulas.entries()) {
+        const place = this.place(tab, r, c)
+        if (!place) continue
+        const text = this.engine.content(place)
+        if (mentions(text, tab)) yield { tab: tab.id, r, c, ids: this.meaning(place) }
+      }
+  }
+
+  *fragile(): Generator<HeldFormula> {
+    for (const tab of this.views()) {
+      for (const [r, c, ids] of tab.content.lost.entries()) yield { tab: tab.id, r, c, ids }
+      for (const [r, c] of tab.content.watched.entries()) {
+        const place = this.place(tab, r, c)
+        if (place) yield { tab: tab.id, r, c, ids: this.meaning(place) }
+      }
+    }
+  }
+}

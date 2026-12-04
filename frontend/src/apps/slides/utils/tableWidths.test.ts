@@ -64,19 +64,14 @@ describe('the frame resize preview', () => {
   const colWidths = (rendered: HTMLTableElement) =>
     Array.from(rendered.querySelectorAll('col')).map((col) => col.style.width)
 
-  it('hands every column its share of the frame', () => {
+  it('previews each column’s share of the frame and then restores its saved width', () => {
     const rendered = render(table([100, 300]))
 
     stretchColumnsToFrame(rendered)
 
     expect(rendered.style.width).toBe('100%')
     expect(colWidths(rendered)).toEqual(['25%', '75%'])
-  })
 
-  it('puts the pixels the document states back', () => {
-    const rendered = render(table([100, 300]))
-
-    stretchColumnsToFrame(rendered)
     restoreColumnWidths(rendered)
 
     expect(rendered.style.width).toBe('400px')

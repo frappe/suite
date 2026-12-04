@@ -53,6 +53,7 @@ from suite.drive.framework import (
     satellite_query_conditions,
 )
 from suite.slides import drive as slides
+from suite.slides.api import composite as grouped
 from suite.slides.doctype.presentation import presentation as api
 from suite.slides.doctype.presentation.presentation import Presentation
 from suite.slides.tests.utils import drop_log, make_presentation
@@ -853,6 +854,7 @@ class TestSlidesInDrive(IntegrationTestCase):
         node = self._deck(title="Purged")
         docname = self._docname(node)
         picture = self._media(node, "one.png", png())
+        self._write_slide(node, elements=elements_naming(picture))
         slide = self._slide_rows(node)[0]["name"]
 
         update(self.admin, node, state="Trashed")
@@ -862,14 +864,6 @@ class TestSlidesInDrive(IntegrationTestCase):
         self.assertFalse(frappe.db.exists("Drive Node", picture))
         self.assertFalse(frappe.db.exists(DOCTYPE, docname))
         self.assertFalse(frappe.db.exists(SATELLITE, slide))
-
-    def test_a_purge_keeps_no_recoverable_copy_of_the_deck(self):
-        node = self._deck(title="Confidential")
-        docname = self._docname(node)
-        self._write_slide(node, elements=elements_naming("a-secret"))
-
-        update(self.admin, node, state="Trashed")
-        purge(self.admin, node)
 
         self.assertFalse(
             frappe.db.exists("Deleted Document", {"deleted_doctype": DOCTYPE, "deleted_name": docname}),
@@ -976,34 +970,23 @@ class TestSlidesInDrive(IntegrationTestCase):
             "a node id is the handle every Drive route takes; §5.4 never discloses one",
         )
 
-    def test_a_stranger_reads_no_composite_at_all(self):
-        """One answer for "not a composite", "no such deck", and "a composite
-        you cannot read". `get_composite_presentation` is guest-reachable, so
-        `deck_is_readable` swallows Drive's own `DriveNotFound` and the route
-        raises the single `frappe.PermissionError` it raises for the other two
-        (`presentation.py:759-767`). A `DriveNotFound` expectation here would
-        assert the disclosure the route exists to prevent."""
-        composite = self._composite([self._deck(title="Inner")], title="Private composite")
-        frappe.db.commit()
-        self._as(OTHER)
-        with self.assertRaises(frappe.PermissionError):
-            api.get_composite_presentation(self._docname(composite))
-
-    def test_the_composite_route_answers_a_stranger_the_same_way_three_times(self):
-        """The three refusals have to be indistinguishable, or the route tells a
-        stranger which names are linked composites (§5.4)."""
+    def test_whole_deck_and_grouped_composite_reads_give_the_same_refusal(self):
         composite = self._composite([self._deck(title="Inner three")], title="Private three")
         plain = self._deck(title="Not a composite")
         frappe.db.commit()
 
         self._as(OTHER)
-        answers = set()
-        for name in (self._docname(composite), self._docname(plain), "no-such-deck"):
-            with self.subTest(name=name):
-                with self.assertRaises(frappe.PermissionError) as refused:
-                    api.get_composite_presentation(name)
-                answers.add(str(refused.exception))
-        self.assertEqual(len(answers), 1, "three different messages would separate the three cases")
+        routes = {
+            "whole deck": api.get_composite_presentation,
+            "manifest": grouped.composite_manifest,
+            "group": lambda name: grouped.composite_group(name, ["reference"]),
+        }
+        for route, read in routes.items():
+            for name in (self._docname(composite), self._docname(plain), "no-such-deck"):
+                with self.subTest(route=route, name=name):
+                    with self.assertRaises(frappe.PermissionError) as refused:
+                        read(name)
+                    self.assertEqual(str(refused.exception), "Presentation is not public")
 
     def _composite(self, referenced: list[str], title: str) -> str:
         node = self._deck(title=title)

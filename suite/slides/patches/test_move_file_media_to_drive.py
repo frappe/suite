@@ -82,7 +82,7 @@ class TestMoveFileMediaToDrive(IntegrationTestCase):
 
         return patch.object(file_class, "_read_content", read_or_raise)
 
-    def test_every_legacy_url_in_the_body_becomes_one_media_node_below_the_deck(self):
+    def test_migration_reuses_one_media_node_and_a_second_run_changes_nothing(self):
         url = self.file.file_url
         self.write_body(
             url, [{"type": "image", "src": url}, {"type": "video", "src": "/files/gone.mp4", "poster": url}]
@@ -98,15 +98,8 @@ class TestMoveFileMediaToDrive(IntegrationTestCase):
         self.assertEqual(elements[1]["poster"], picture)
         self.assertEqual(elements[1]["src"], "/files/gone.mp4")
 
-    def test_a_second_run_finds_nothing_left_to_convert(self):
-        self.write_body("#ffffffff", [{"type": "image", "src": self.file.file_url}])
-
-        frappe.set_user("Administrator")
-        convert_deck(self.deck.name, node_of(self.deck.name), set())
-        _, converted = self.body()
-
         self.assertEqual(convert_deck(self.deck.name, node_of(self.deck.name), set()), {})
-        self.assertEqual(self.body()[1], converted)
+        self.assertEqual(self.body(), (background, elements))
 
     def test_a_url_of_another_decks_file_stays_on_the_legacy_read_path(self):
         other = make_presentation(f"Other deck {frappe.generate_hash(6)}")

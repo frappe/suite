@@ -3,9 +3,8 @@
 from typing import Literal
 
 import frappe
-from frappe.query_builder import Table
 
-from suite.sheets.sync.tables import DOC_TABLE
+from suite.sheets.sync import rows
 
 
 def new_sync_setting() -> Literal["off", "test", "new"]:
@@ -16,12 +15,4 @@ def new_sync_setting() -> Literal["off", "test", "new"]:
 
 def system_of(node: str) -> Literal["old", "new"]:
     """Read which system `node` is on, whatever the setting says now; "old" where the tables are missing."""
-    doc = Table(DOC_TABLE)
-    live = frappe.qb.from_(doc).select(1).where(doc.node == node).where(doc.state == "live")
-    try:
-        return "new" if live.run() else "old"
-    except Exception as error:
-        if frappe.db.is_table_missing(error):
-            return "old"
-
-        raise
+    return "new" if rows.find_doc(node) else "old"
