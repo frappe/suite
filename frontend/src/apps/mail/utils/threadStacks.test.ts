@@ -114,12 +114,6 @@ describe('stackKeyOf', () => {
       stackKeyOf(thread({ account: 'acc2' })),
     )
   })
-
-  it('separates the same sender across calendar days', () => {
-    expect(stackKeyOf(thread({ received_at: '2026-07-16 23:59:00' }))).not.toBe(
-      stackKeyOf(thread({ received_at: '2026-07-17 00:01:00' })),
-    )
-  })
 })
 
 describe('buildListRows', () => {
@@ -187,11 +181,17 @@ describe('buildListRows', () => {
   })
 
   it('splits a run that crosses midnight into per-day stacks', () => {
-    const day1 = run(3).map((t) => ({ ...t, received_at: '2026-07-16 10:00:00' }))
-    const day2 = run(3).map((t, i) => ({ ...t, name: `n${i}`, received_at: '2026-07-17 10:00:00' }))
-    expect(buildListRows([...day2, ...day1], rowOptions).map((r) => r.type)).toEqual([
-      'stack',
-      'stack',
+    const day1 = run(3, { received_at: '2026-07-16 23:59:00' })
+    const day2 = run(3, { received_at: '2026-07-17 00:01:00' }).map((t, i) => ({
+      ...t,
+      name: `n${i}`,
+      thread_id: `u${i}`,
+    }))
+    const rows = buildListRows([...day2, ...day1], rowOptions)
+
+    expect(rows.map((row) => row.type === 'stack' && row.threads.map((t) => t.name))).toEqual([
+      ['n0', 'n1', 'n2'],
+      ['m0', 'm1', 'm2'],
     ])
   })
 

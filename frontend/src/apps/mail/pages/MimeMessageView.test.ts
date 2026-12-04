@@ -109,18 +109,17 @@ describe('MIME message page', () => {
 
     await vi.waitFor(() => expect(element.querySelector('pre')?.textContent).toBe(SOURCE))
     expect(element.textContent).toContain('Quarterly numbers')
+    const labels = Array.from(element.querySelectorAll('div')).filter(
+      (label) => label.childElementCount === 0,
+    )
+    expect(
+      labels.find((label) => label.textContent === 'To')?.nextElementSibling?.textContent,
+    ).toBe('sam@example.test')
+    expect(labels.map((label) => label.textContent)).not.toContain('CC')
+    expect(labels.map((label) => label.textContent)).not.toContain('BCC')
     button(element, 'Copy to clipboard')!.click()
     expect(writeText).toHaveBeenCalledWith(SOURCE)
     expect(errors).toEqual([])
-  })
-
-  it('leaves out what the message does not have, such as an empty CC', async () => {
-    const { element } = await open('acc|m1')
-
-    await vi.waitFor(() => expect(element.textContent).toContain('sam@example.test'))
-    expect(element.textContent).toContain('To')
-    expect(element.textContent).not.toContain('CC')
-    expect(element.textContent).not.toContain('BCC')
   })
 
   it('says plainly that a missing message is gone, and offers no Retry', async () => {

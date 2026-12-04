@@ -61,7 +61,7 @@ class TestMailClassification(StalwartIntegrationTestCase):
         def subjects(category: str) -> list[str]:
             with self.set_user(self.receiver.email):
                 inbox = get_mailbox_id_by_role(account, "inbox", raise_exception=True)
-                threads, _mailbox = get_threads(account, inbox, limit=20, filter_by=category)
+                threads = get_threads(account, inbox, limit=20, filter_by=category)["rows"]
             return [thread["subject"] for thread in threads]
 
         self.wait_until(

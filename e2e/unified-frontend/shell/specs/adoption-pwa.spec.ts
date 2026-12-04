@@ -81,13 +81,14 @@ test.describe("one Suite PWA", () => {
 	});
 });
 
-test("a signed-out visitor registers no push worker", async ({ browser, baseURL }) => {
+test("Mail sign-in stays outside the shell and registers no push worker", async ({ browser, baseURL }) => {
 	const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
 	try {
 		const page = await context.newPage();
 		await recordWorkerRegistrations(page);
 		await page.goto("/mail/login");
 		await expect(page.getByRole("button", { name: "Log In", exact: true })).toBeVisible();
+		await expect(page.getByRole("navigation", { name: "Areas" })).toHaveCount(0);
 		await expect(manifestLinks(page)).toHaveCount(1);
 		expect(await workerRegistrations(page)).toEqual([]);
 	} finally {

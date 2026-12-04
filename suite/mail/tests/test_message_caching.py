@@ -45,10 +45,11 @@ class CacheMessages(unittest.TestCase):
 
     def test_a_new_message_has_its_addresses_indexed(self):
         message = self.message("m1", "jane@example.com")
-        _store, index, _log, _rebuild = self.cache({"m1": message})
+        store, index, _log, _rebuild = self.cache({"m1": message})
 
         addresses = index.index_addresses.call_args.args[0]
         self.assertEqual(addresses, [{"name": "Jane Doe", "email": "jane@example.com"}])
+        store.delete_many.assert_not_called()
 
     def test_a_message_the_cache_already_held_is_not_indexed_again(self):
         _store, index, _log, _rebuild = self.cache(
@@ -67,18 +68,14 @@ class CacheMessages(unittest.TestCase):
         addresses = index.index_addresses.call_args.args[0]
         self.assertEqual([address["email"] for address in addresses], ["john@example.com"])
 
-    def test_a_message_that_indexed_stays_cached(self):
-        _store, _index, _log, _rebuild = self.cache({"m1": self.message("m1", "jane@example.com")})
-
-        _store.delete_many.assert_not_called()
-
     def test_a_message_that_failed_to_index_is_uncached(self):
-        store, _index, log_error, _rebuild = self.cache(
+        store, _index, log_error, rebuild = self.cache(
             {"m1": self.message("m1", "jane@example.com")}, index_error=RuntimeError("index is down")
         )
 
         store.delete_many.assert_called_once_with(Entity.EMAIL, keys=["m1"])
         log_error.assert_called_once()
+        rebuild.assert_not_called()
 
     def test_only_the_messages_that_went_unindexed_are_uncached(self):
         messages = {
@@ -89,37 +86,15 @@ class CacheMessages(unittest.TestCase):
 
         store.delete_many.assert_called_once_with(Entity.EMAIL, keys=["m2"])
 
-    def test_indexing_failure_never_reaches_the_caller(self):
-        _store, _index, log_error, _rebuild = self.cache(
-            {"m1": self.message("m1", "jane@example.com")}, index_error=RuntimeError("boom")
-        )
-
-        log_error.assert_called_once()
-
-    def test_a_rollback_that_fails_is_swallowed_too(self):
-        _store, _index, log_error, _rebuild = self.cache(
+    def test_a_rollback_that_fails_hands_the_account_to_a_rebuild(self):
+        _store, _index, log_error, rebuild = self.cache(
             {"m1": self.message("m1", "jane@example.com")},
             index_error=RuntimeError("boom"),
             rollback_error=RuntimeError("store is down"),
         )
 
         self.assertEqual(log_error.call_count, 2)
-
-    def test_a_rollback_that_fails_hands_the_account_to_a_rebuild(self):
-        _store, _index, _log, rebuild = self.cache(
-            {"m1": self.message("m1", "jane@example.com")},
-            index_error=RuntimeError("boom"),
-            rollback_error=RuntimeError("store is down"),
-        )
-
         rebuild.assert_called_once_with("account")
-
-    def test_a_rollback_that_works_needs_no_rebuild(self):
-        _store, _index, _log, rebuild = self.cache(
-            {"m1": self.message("m1", "jane@example.com")}, index_error=RuntimeError("boom")
-        )
-
-        rebuild.assert_not_called()
 
     def test_a_rebuild_that_cannot_be_queued_still_does_not_reach_the_caller(self):
         store = mock.Mock()
@@ -217,16 +192,11 @@ class RollbackAgainstAConcurrentUpdate(unittest.TestCase):
         ):
             mail_message._cache_messages("account", {"m1": message})
 
-    def test_the_newer_copy_is_dropped_along_with_the_rest(self):
+    def test_the_newer_copy_is_dropped_and_its_next_fetch_is_new(self):
         message = {"id": "m1", "from_name": "Jane Doe", "from_email": "jane@example.com"}
         self.cache_with_a_competing_write_during_indexing(message, {**message, "seen": 1})
 
         self.assertFalse(self.store.exists(Entity.EMAIL, "m1"))
-
-    def test_the_next_fetch_of_it_is_new_again(self):
-        message = {"id": "m1", "from_name": "Jane Doe", "from_email": "jane@example.com"}
-        self.cache_with_a_competing_write_during_indexing(message, {**message, "seen": 1})
-
         self.assertEqual(self.store.set_many(Entity.EMAIL, items={"m1": message}), {"m1"})
 
 

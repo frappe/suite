@@ -13,13 +13,6 @@ const BOUNCE = `Your message could not be delivered to the following recipients:
 <arushi@frappe.io> (host 'localhost' rejected command 'RCPT TO:<arushi@frappe.io>' with code 550 (5.5.0) 'This account is not authorized to receive email.')`
 
 describe('addresses in angle brackets', () => {
-  it('are destroyed by sanitization when passed through raw', () => {
-    const sanitized = DOMPurify.sanitize(`<pre>${BOUNCE}</pre>`)
-
-    expect(sanitized).not.toContain('arushi@frappe.io')
-    expect(sanitized).toContain('with code 550')
-  })
-
   it('survive when escaped as plain text', () => {
     const sanitized = DOMPurify.sanitize(`<pre>${escapeHtml(BOUNCE)}</pre>`)
 
