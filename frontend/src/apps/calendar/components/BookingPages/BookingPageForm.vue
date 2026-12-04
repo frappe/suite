@@ -110,6 +110,12 @@
                     >
                       <template v-if="row.key === 'calendar'" #item-prefix="{ item }">
                         <span
+                          v-if="item.value === NEW_CALENDAR"
+                          class="lucide-plus text-ink-gray-6 -mx-0.5 size-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span
+                          v-else
                           class="size-2.5 shrink-0 rounded-full"
                           :style="{ background: eventColor(item.color) }"
                         />
@@ -208,7 +214,12 @@ import {
   slugify,
   type HostedBookingPage,
 } from '@/apps/calendar/utils/bookingPage'
-import { calendarColor, calendarLabel, defaultCalendar } from '@/apps/calendar/utils/calendars'
+import {
+  CALENDAR_COLORS,
+  calendarColor,
+  calendarLabel,
+  defaultCalendar,
+} from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import { confirm, failureLine, toast } from '@/platform/feedback'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -289,15 +300,19 @@ const rows = computed((): SelectRow[] => [
     value: draft.days_ahead,
     set: (value: Choice) => (draft.days_ahead = Number(value)),
   },
-  ...(calendarChoices.value.length > 1
+  ...(calendarChoices.value.length
     ? [
         {
           key: 'calendar',
           label: __('Calendar'),
           icon: 'lucide-calendar',
-          options: calendarChoices.value,
+          options: [
+            ...calendarChoices.value,
+            { label: __('New calendar'), value: NEW_CALENDAR, color: '' },
+          ],
           value: draft.calendar,
-          set: (value: Choice) => (draft.calendar = String(value)),
+          set: (value: Choice) =>
+            value === NEW_CALENDAR ? void makeCalendar() : (draft.calendar = String(value)),
         },
       ]
     : []),
@@ -332,6 +347,24 @@ const calendarChoices = computed(() =>
       color: calendarColor(ownCalendars.data, calendar.name),
     })),
 )
+const NEW_CALENDAR = 'new'
+const createCalendar = useMutation(api.calendar.calendars.create)
+async function makeCalendar() {
+  if (!personalAccount.value || createCalendar.isPending) return
+  const name = draft.title.trim() || __('Bookings')
+  const used = new Set(
+    (ownCalendars.data ?? [])
+      .filter((calendar) => calendar.account === personalAccount.value)
+      .map((calendar) => calendarColor(ownCalendars.data, calendar.name).toLowerCase()),
+  )
+  const color = (
+    CALENDAR_COLORS.find(({ name, hex }) => !used.has(hex) && !used.has(name)) ??
+    CALENDAR_COLORS[0]!
+  ).hex
+  draft.calendar = await createCalendar.run({ account: personalAccount.value, name, color })
+  toast.success(__('Calendar “{0}” created', [name]))
+}
+
 watch(
   () => ownCalendars.data,
   (calendars) => {

@@ -39,6 +39,8 @@ team pages, which come later. Booking pages follow the busy rules of
 - A changed slug breaks the old link. The settings say so below the link while it is changed.
 - The page works without signing in. A page that is switched off answers as one that does not
   exist.
+- The page and the booker's reschedule page carry a small Frappe Calendar mark at the bottom.
+  The host leads the page; the product does not.
 
 ## Settings
 
@@ -56,7 +58,10 @@ team pages, which come later. Booking pages follow the busy rules of
 - **Time zone** of the weekly hours. It starts as the host's. Minimum notice and how far ahead
   count days in this zone too.
 - **Calendar** the bookings go to: one of the host's own calendars that they can add events to.
-  It starts as their default calendar.
+  It starts as their default calendar. The host can make a new calendar for the page from the same list;
+  it is named after the page. Its bookings can then be shown, hidden and coloured in the
+  sidebar like any calendar. A hidden calendar still blocks times. Deleting the page keeps the
+  calendar.
 - **Verify the booker's email**, off by default. See [Abuse](#abuse).
 - Hours for one date, or a day off, come later. Until then a host takes a day off with a Busy
   all-day event.
