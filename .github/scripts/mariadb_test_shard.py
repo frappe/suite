@@ -4,8 +4,9 @@ import argparse
 from pathlib import Path
 
 import frappe
+from coverage import Coverage
 from frappe.commands.testing import main
-from frappe.coverage import CodeCoverage
+from frappe.coverage import STANDARD_EXCLUSIONS
 
 
 def shard_for(module):
@@ -44,13 +45,23 @@ if __name__ == "__main__":
     parser.add_argument("site")
     parser.add_argument("results", type=Path)
     args = parser.parse_args()
-    coverage = CodeCoverage(True, "suite").__enter__().coverage
+    coverage = Coverage(
+        source=[str(Path(frappe.get_app_path("suite")).parent)],
+        omit=STANDARD_EXCLUSIONS,
+        data_file=args.results / f"coverage-{args.shard}",
+    )
+    coverage.start()
     try:
         frappe.init(args.site)
         modules = modules_for(args.shard)
         if not modules:
             raise RuntimeError(f"No modules assigned to shard {args.shard}")
-        main(site=args.site, app="suite", module=modules, junit_xml_output=str(args.results))
+        main(
+            site=args.site,
+            app="suite",
+            module=modules,
+            junit_xml_output=str(args.results / f"junit-{args.shard}.xml"),
+        )
     finally:
         coverage.stop()
         coverage.save()
