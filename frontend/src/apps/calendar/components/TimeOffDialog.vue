@@ -64,6 +64,7 @@ import {
   timeOffFormOf,
   timeOffInput,
   timeOffProblem,
+  type TimeOffEvent,
   type TimeOffForm,
   type TimeOffProblem,
 } from '@/apps/calendar/utils/timeOff'
@@ -71,7 +72,19 @@ import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { translate as __ } from '@/platform/translation'
 
 const open = defineModel<boolean>('open', { required: true })
-const { day, event = null } = defineProps<{ day: Date; event?: any }>()
+interface TimeOffRow extends TimeOffEvent {
+  id: string
+  uid: string
+  account: string
+  title?: string
+  organizer?: string | null
+  description?: string | null
+  event_id?: string
+  master_id?: string
+  calendars?: { calendar_id: string }[]
+}
+
+const { day, event = null } = defineProps<{ day: Date; event?: TimeOffRow | null }>()
 const emit = defineEmits<{ saved: [] }>()
 
 const SIDES = [

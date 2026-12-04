@@ -23,8 +23,6 @@ export interface TimeOffReturn {
   workingDays: number
 }
 
-/** When the person is back from whole days off: the first weekday after them. Working days are
- * Monday to Friday. Part of a day has no return, as its end time says it. */
 export function timeOffReturn(event: TimeOffEvent): TimeOffReturn | null {
   if (!isAllDayEvent(event)) return null
   const start = eventStartLocal(event)
