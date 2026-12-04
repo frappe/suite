@@ -20,98 +20,70 @@ describe('alone call reminder', () => {
     const presence = ref<'inactive' | 'reconnecting' | 'shared' | 'alone'>('inactive')
     const reminder = scope.run(() => useAloneCallReminder(() => presence.value))
     if (!reminder) throw new Error('Could not start reminder')
-    return { presence, ...reminder }
+    async function setPresence(...states: (typeof presence.value)[]) {
+      for (const state of states) {
+        presence.value = state
+        await nextTick()
+      }
+    }
+
+    const { open } = reminder
+    function openAfter(ms: number) {
+      vi.advanceTimersByTime(ms)
+      return open.value
+    }
+
+    return { setPresence, openAfter, ...reminder }
   }
 
   it('only prompts after the last other person has been gone for two continuous minutes', async () => {
-    const { presence, open } = setup()
-    presence.value = 'alone'
-    await nextTick()
-    vi.advanceTimersByTime(600_000)
-    expect(open.value).toBe(false)
+    const { setPresence, openAfter, open } = setup()
+    await setPresence('alone')
+    expect(openAfter(600_000)).toBe(false)
 
-    presence.value = 'shared'
-    await nextTick()
-    presence.value = 'alone'
-    await nextTick()
-    vi.advanceTimersByTime(119_999)
-    expect(open.value).toBe(false)
+    await setPresence('shared', 'alone')
+    expect(openAfter(119_999)).toBe(false)
 
-    presence.value = 'shared'
-    await nextTick()
-    vi.advanceTimersByTime(1)
-    expect(open.value).toBe(false)
-    presence.value = 'alone'
-    await nextTick()
-    vi.advanceTimersByTime(119_999)
-    expect(open.value).toBe(false)
-    vi.advanceTimersByTime(1)
-    expect(open.value).toBe(true)
+    await setPresence('shared')
+    expect(openAfter(1)).toBe(false)
+    await setPresence('alone')
+    expect(openAfter(119_999)).toBe(false)
+    expect(openAfter(1)).toBe(true)
 
-    presence.value = 'shared'
-    await nextTick()
+    await setPresence('shared')
     expect(open.value).toBe(false)
   })
 
   it('keeps Stay dismissed for the current solo period and clears pending work on leave', async () => {
-    const { presence, open, stay } = setup()
-    presence.value = 'shared'
-    await nextTick()
-    presence.value = 'alone'
-    await nextTick()
-    vi.advanceTimersByTime(120_000)
-    expect(open.value).toBe(true)
+    const { setPresence, openAfter, open, stay } = setup()
+    await setPresence('shared', 'alone')
+    expect(openAfter(120_000)).toBe(true)
     stay()
     expect(open.value).toBe(false)
-    presence.value = 'reconnecting'
-    await nextTick()
-    presence.value = 'alone'
-    await nextTick()
-    vi.advanceTimersByTime(600_000)
-    expect(open.value).toBe(false)
+    await setPresence('reconnecting', 'alone')
+    expect(openAfter(600_000)).toBe(false)
 
-    presence.value = 'shared'
-    await nextTick()
-    presence.value = 'alone'
-    await nextTick()
-    presence.value = 'inactive'
-    await nextTick()
-    vi.advanceTimersByTime(120_000)
-    expect(open.value).toBe(false)
-    presence.value = 'alone'
-    await nextTick()
-    vi.advanceTimersByTime(120_000)
-    expect(open.value).toBe(false)
+    await setPresence('shared', 'alone', 'inactive')
+    expect(openAfter(120_000)).toBe(false)
+    await setPresence('alone')
+    expect(openAfter(120_000)).toBe(false)
   })
 
   it('discards elapsed time on reconnect and cancels the new timer on disposal', async () => {
-    const { presence, open } = setup()
-    presence.value = 'shared'
-    await nextTick()
-    presence.value = 'alone'
-    await nextTick()
+    const { setPresence, openAfter, open } = setup()
+    await setPresence('shared', 'alone')
     vi.advanceTimersByTime(119_999)
 
-    presence.value = 'reconnecting'
-    await nextTick()
-    vi.advanceTimersByTime(120_000)
-    expect(open.value).toBe(false)
-    presence.value = 'alone'
-    await nextTick()
-    vi.advanceTimersByTime(119_999)
-    expect(open.value).toBe(false)
-    vi.advanceTimersByTime(1)
-    expect(open.value).toBe(true)
+    await setPresence('reconnecting')
+    expect(openAfter(120_000)).toBe(false)
+    await setPresence('alone')
+    expect(openAfter(119_999)).toBe(false)
+    expect(openAfter(1)).toBe(true)
 
-    presence.value = 'reconnecting'
-    await nextTick()
+    await setPresence('reconnecting')
     expect(open.value).toBe(false)
-    presence.value = 'shared'
-    await nextTick()
-    presence.value = 'alone'
-    await nextTick()
+    await setPresence('shared', 'alone')
     scope.stop()
-    vi.advanceTimersByTime(120_000)
-    expect(open.value).toBe(false)
+    expect(openAfter(120_000)).toBe(false)
   })
 })
