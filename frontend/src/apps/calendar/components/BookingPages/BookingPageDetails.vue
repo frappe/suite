@@ -1,9 +1,13 @@
 <template>
-  <AdaptiveDialog v-model:open="open" :title="page?.title">
+  <AdaptiveDialog v-model:open="open" :title="page?.enabled ? page.title : undefined">
     <div v-if="page" class="text-ink-gray-8 flex flex-col gap-4">
-      <p v-if="!page.enabled" class="text-p-sm text-ink-gray-5">
-        {{ __('This page is off. Its link does not work.') }}
-      </p>
+      <h2
+        v-if="!page.enabled"
+        class="text-3xl-semibold text-ink-gray-9 flex items-center justify-center gap-2 pb-1 text-center"
+      >
+        <span class="min-w-0 truncate">{{ page.title }}</span>
+        <Badge :label="__('Off')" class="shrink-0" />
+      </h2>
       <p v-if="page.description" class="text-p-base text-ink-gray-7">{{ page.description }}</p>
 
       <BookingCard icon="lucide-calendar-check" :title="__('Booking rules')">
@@ -61,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import { Button } from 'frappe-ui'
+import { Badge, Button } from 'frappe-ui'
 import { computed } from 'vue'
 
 import BookingCard from '@/apps/calendar/components/BookingPages/BookingCard.vue'

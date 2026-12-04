@@ -63,6 +63,7 @@
           :key="page.name"
           :label="page.title"
           :on-click="() => openBookingList(page)"
+          class="relative"
         >
           <template #prefix>
             <span class="grid size-4 place-items-center">
@@ -77,17 +78,22 @@
             {{ page.title }}
           </span>
           <template #suffix>
-            <span v-if="!isOn(page)" class="text-ink-gray-4 me-1 text-sm">{{ __('Off') }}</span>
+            <span
+              v-if="!isOn(page)"
+              class="text-ink-gray-4 pointer-events-none absolute inset-y-0 right-2 flex items-center text-sm group-focus-within/sidebar-item:opacity-0 group-hover/sidebar-item:opacity-0 group-has-[button[data-state=open]]/sidebar-item:opacity-0 [@media(hover:none)]:static [@media(hover:none)]:me-1"
+            >
+              {{ __('Off') }}
+            </span>
             <AdaptiveDropdown :options="pageOptions(page)" :title="page.title">
               <Button
                 variant="ghost"
-                class="!bg-transparent"
+                class="[&:not([data-state=open])]:!bg-transparent data-[state=open]:!bg-surface-gray-3"
                 :aria-label="__('More for {0}', [page.title])"
                 @click.stop
               >
                 <template #icon>
                   <Ellipsis
-                    class="size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
+                    class="size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 group-has-[button[data-state=open]]/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
                   />
                 </template>
               </Button>

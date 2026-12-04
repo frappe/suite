@@ -265,13 +265,13 @@ const selectView = (view: MobileView) => {
               >
                 <Button
                   variant="ghost"
-                  class="!bg-transparent"
+                  class="[&:not([data-state=open])]:!bg-transparent data-[state=open]:!bg-surface-gray-3"
                   :aria-label="__('Calendar options')"
                   @click.stop
                 >
                   <template #icon>
                     <Ellipsis
-                      class="size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
+                      class="size-4 text-ink-gray-6 opacity-0 group-hover/sidebar-item:opacity-100 group-focus-within/sidebar-item:opacity-100 group-has-[button[data-state=open]]/sidebar-item:opacity-100 [@media(hover:none)]:opacity-100"
                     />
                   </template>
                 </Button>
