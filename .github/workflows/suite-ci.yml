@@ -77,7 +77,7 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
         ports:
           - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+        options: --tmpfs /var/lib/mysql:rw,size=2g --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
 
     steps:
       - name: Clone
@@ -441,7 +441,7 @@ jobs:
       - name: Combine MariaDB JUnit and coverage
         run: |
           results="$GITHUB_WORKSPACE/test-results/backend"
-          cat "$results"/junit-{0..4}.xml > "$RUNNER_TEMP/junit-fragments.xml"
+          cat "$results"/junit-{0..5}.xml > "$RUNNER_TEMP/junit-fragments.xml"
           python .github/scripts/merge_junit.py "$RUNNER_TEMP/junit-fragments.xml" "$results/junit.xml"
           pip install 'coverage~=7.0'
           # Coverage stores absolute source paths from the Pilot checkout.
@@ -449,9 +449,9 @@ jobs:
           mkdir -p "$app"
           git archive HEAD | tar -x -C "$app"
           cd "$app"
-          python -m coverage combine "$results"/coverage-{0..4}
+          python -m coverage combine "$results"/coverage-{0..5}
           python -m coverage xml -o "$results/coverage.xml"
-          rm "$results"/junit-{0..4}.xml
+          rm "$results"/junit-{0..5}.xml
       - uses: actions/upload-artifact@v7
         if: always()
         with:

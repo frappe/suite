@@ -19,7 +19,9 @@ def shard_for(module):
         return 2
     if module.startswith("suite.slides."):
         return 3
-    return 4
+    if module.startswith("suite.drive."):
+        return 4
+    return 5
 
 
 def modules_for(shard):
@@ -41,7 +43,7 @@ def modules_for(shard):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("shard", type=int, choices=range(5))
+    parser.add_argument("shard", type=int, choices=range(6))
     parser.add_argument("site")
     parser.add_argument("results", type=Path)
     args = parser.parse_args()
