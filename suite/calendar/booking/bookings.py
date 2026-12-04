@@ -292,10 +292,20 @@ def booker_of(page: LoadedPage, fields: Mapping[str, object]) -> Booker:
 
 
 def upcoming(page: str, email: str, now: datetime) -> int:
-    return frappe.db.count(
+    """The email's bookings on the page that are still on. One the booker cancelled, or whose
+    event the host deleted or cancelled, does not count."""
+
+    rows = frappe.get_all(
         "Booking",
-        {"booking_page": page, "booker_email": email, "status": "Booked", "start": (">", _stored(now))},
+        filters={
+            "booking_page": page,
+            "booker_email": email,
+            "status": "Booked",
+            "start": (">", _stored(now)),
+        },
+        fields=["name", "status", "host", "calendar", "event_id", "start", "end"],
     )
+    return sum(row.status == "Booked" for row in follow_events(rows, page))
 
 
 def notes(booker: Booker) -> str:

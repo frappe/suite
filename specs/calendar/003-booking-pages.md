@@ -135,7 +135,8 @@ The page is public and sends mail, so it is limited. Google, Calendly and Cal.co
 same: limits and bot checks for everyone, and an emailed code the host can ask for.
 
 - Slot lookups and bookings are rate limited per IP address.
-- One email holds at most 2 upcoming bookings on a page.
+- One email holds at most 2 upcoming bookings on a page. A cancelled booking does not count,
+  whether the booker cancelled it, the host did, or the host deleted its event.
 - The form has a hidden field that people do not fill in. A booking that fills it is dropped as
   if it were made.
 - **Verify the booker's email**: when it is on, the booker types a 6-digit code mailed to them,

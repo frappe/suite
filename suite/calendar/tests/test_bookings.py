@@ -76,6 +76,9 @@ class FakeCalendar:
     def read(self, host, event_id):
         return self.events.get(event_id)
 
+    def read_many(self, host, event_ids):
+        return {event_id: self.events[event_id] for event_id in event_ids if event_id in self.events}
+
     def patch(self, host, event_id, changes) -> bool:
         if event_id not in self.events:
             return False
@@ -134,6 +137,7 @@ class TestBookings(IntegrationTestCase):
             ("suite.calendar.booking.busy.read_host_events", self.held),
             ("suite.calendar.booking.host_calendar.make_event", self.calendar.make),
             ("suite.calendar.booking.host_calendar.read_event", self.calendar.read),
+            ("suite.calendar.booking.host_calendar.read_events", self.calendar.read_many),
             ("suite.calendar.booking.host_calendar.patch_event", self.calendar.patch),
             ("suite.calendar.booking.host_calendar.organizer", lambda host: HOST_EMAIL),
             (
@@ -274,6 +278,9 @@ class TestBookings(IntegrationTestCase):
         with self.assertRaises(booking.BookingRefused):
             self.book(utc(1, 11))
         self.book(utc(1, 11), address="someone@else.example")
+
+        del self.calendar.events[self.booking().event_id]
+        self.book(utc(1, 12))
 
     def test_a_booking_that_fills_the_hidden_field_is_dropped_as_if_it_were_made(self):
         self.make_page()
