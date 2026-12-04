@@ -1,13 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-test("the root path redirects to /home", async ({ page }) => {
+test("the root opens Home and the rail moves between Home and Drive", async ({ page }) => {
 	await page.goto("/");
 	await expect(page).toHaveURL(/\/home$/);
 	await expect(page.getByRole("heading", { name: "Recent" })).toBeVisible();
-});
 
-test("the rail moves between Home and Drive", async ({ page }) => {
-	await page.goto("/home");
 	const rail = page.getByRole("navigation", { name: "Areas" });
 	await expect(rail).toBeVisible();
 
