@@ -484,10 +484,10 @@ class MailAccountRequest(Document):
         self.validate_account()
         identity = self.suite_user or self.account
         if not self.suite_user and frappe.db.exists("User", identity):
-            identity = f"suite-{self.name}@identity.invalid"
+            identity = f"suite-{self.name}@identity.test"
         existing = read(identity)
         with setup_stage("drive"):
-            if not frappe.db.exists("User", identity):
+            if not self.suite_user or not frappe.db.exists("User", identity):
                 user = create_user(
                     identity,
                     first_name,

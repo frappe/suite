@@ -665,6 +665,11 @@ class TestAdminLifecycle(IntegrationTestCase):
         second = self.create()
         self.assertTrue(second["success"], second)
         self.assertNotEqual(second["user"], old_user)
+        request = read(second["user"])["operation"]
+        self.assertEqual(second["user"], f"suite-{request}@identity.test")
+        new_root = frappe.db.get_value("Drive Root", {"user": second["user"], "kind": "Personal"}, "name")
+        self.assertTrue(new_root)
+        self.assertNotEqual(new_root, root)
         self.assertEqual(self.provider.accounts[self.address]["content"], [])
         self.assertEqual(frappe.db.get_value("User", old_user, "enabled"), 0)
         self.assertTrue(frappe.db.exists("Drive Root", root))
