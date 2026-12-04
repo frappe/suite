@@ -67,17 +67,6 @@ vi.mock('frappe-ui', () => ({
   toast: { success: vi.fn() },
   usePageMeta: vi.fn(),
 }))
-vi.mock('frappe-ui/experimental', () => {
-  const empty = { render: () => null }
-  return {
-    Icon: empty,
-    ListView: empty,
-    ListHeader: empty,
-    ListRows: empty,
-    ListEmptyState: empty,
-    ListSelectBanner: empty,
-  }
-})
 vi.mock('@/platform/dashboard', () => ({
   DashboardLayout: {
     props: ['buttonLabel', 'buttonAction'],
