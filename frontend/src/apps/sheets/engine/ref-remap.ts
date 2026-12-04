@@ -85,6 +85,10 @@ export function moveMap(from: number, to: number, count = 1): (i: number) => num
   }
 }
 
+export function moveBy(at: number, count: number, delta: number): (i: number) => number {
+  return moveMap(at, delta > 0 ? at + count + delta : at + delta, count)
+}
+
 export function insertMap(at: number, count = 1): (i: number) => number {
   return (i) => (i >= at ? i + count : i)
 }

@@ -1,6 +1,6 @@
-import { moveMap } from '../engine/ref-remap.js'
+import { moveBy } from '../engine/ref-remap.js'
 
-interface LineSpan {
+export interface LineSpan {
   formulaSheet: string
   sheet: string
   axis: 'row' | 'col'
@@ -8,9 +8,7 @@ interface LineSpan {
   count: number
 }
 
-export type DeleteSpan = LineSpan
-
-export interface MoveSpan extends LineSpan {
+interface MoveSpan extends LineSpan {
   delta: number
 }
 
@@ -53,13 +51,13 @@ function shrink(a: number, b: number, first: number, last: number): [number, num
   return a <= b ? [newLo, newHi] : [newHi, newLo]
 }
 
-function stay(a: number, b: number, { at, count, delta }: MoveSpan): [number, number] {
+function keepEnds(a: number, b: number, { at, count, delta }: MoveSpan): [number, number] {
   const last = at + count - 1
   const isMoved = (n: number) => n >= at && n <= last
   const inside = at >= a && last <= b && at + delta >= a && last + delta <= b
   if (inside) {
-    const back = moveMap(at + delta, delta > 0 ? at : at + count, count)
-    return last - at < b - a ? [back(a), back(b)] : [a, b]
+    const back = moveBy(at + delta, count, -delta)
+    return [back(a), back(b)]
   }
   const lo = isMoved(a) ? last + 1 : a
   const hi = isMoved(b) ? at - 1 : b
@@ -82,13 +80,13 @@ function endsPair(p1: string, p2: string, letters: boolean, ends: Ends): [string
   return [abs1 + show(m1), abs2 + show(m2)]
 }
 
-export function shrinkRangesForDelete(formula: string, span: DeleteSpan): string {
+export function shrinkRangesForDelete(formula: string, span: LineSpan): string {
   const last = span.at + span.count - 1
   return mapRanges(formula, span, (a, b) => shrink(a, b, span.at, last))
 }
 
 export function keepRangesForMove(formula: string, span: MoveSpan): string {
-  return mapRanges(formula, span, (a, b) => stay(a, b, span))
+  return mapRanges(formula, span, (a, b) => keepEnds(a, b, span))
 }
 
 function mapRanges(formula: string, span: LineSpan, ends: Ends): string {

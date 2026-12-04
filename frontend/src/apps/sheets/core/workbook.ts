@@ -1,11 +1,11 @@
 import { Model, type ExtendedCellStyle } from '@ironcalc/wasm'
 
-import { deleteMap, insertMap, moveMap } from '../engine/ref-remap.js'
+import { deleteMap, insertMap, moveBy } from '../engine/ref-remap.js'
 import type { IndexMap } from '../engine/types.js'
 import { displayNumber } from '../utils/format-number.js'
 import { CommandTypes, validateCommand, type Command, type CommandType } from './commands.js'
 import { isDateDifference, isDateFormat } from './date-diff.js'
-import { keepRangesForMove, shrinkRangesForDelete } from './delete-ranges.js'
+import { keepRangesForMove, shrinkRangesForDelete, type LineSpan } from './delete-ranges.js'
 import { MAX_ROWS } from './limits.js'
 import { percentFormatFor } from './percent-format.js'
 import { typedCurrency, withSymbol } from './typed-currency.js'
@@ -81,6 +81,7 @@ export interface NumberSpan {
 }
 
 const NUMBER_CELL = 1
+const TEXT_CELL = 2
 
 export function numberFromShown(shown: string): number {
   const t = shown.replace(/[,\s$€£¥₹]/g, '')
@@ -279,12 +280,7 @@ export function createWorkbook({
     }
   }
 
-  interface Span {
-    sheet: string
-    axis: 'row' | 'col'
-    at: number
-    count: number
-  }
+  type Span = Omit<LineSpan, 'formulaSheet'>
 
   function insertSpan(span: Span): void {
     const si = sheetIndex(span.sheet)
@@ -318,8 +314,7 @@ export function createWorkbook({
     const fixes = rangeFixes((formula, formulaSheet) =>
       keepRangesForMove(formula, { ...span, formulaSheet }),
     )
-    const to = delta > 0 ? at + count + delta : at + delta
-    shiftLines(span, moveMap(at, to, count), fixes, () =>
+    shiftLines(span, moveBy(at, count, delta), fixes, () =>
       axis === 'row'
         ? model.moveRows(si, at, count, delta)
         : model.moveColumns(si, at, count, delta),
@@ -339,6 +334,7 @@ export function createWorkbook({
         done++
       }
       shift()
+      done = 0
       for (const t of texts) model.setUserInput(si, t.row, t.col, t.input)
     } catch (e) {
       for (const f of fixes.slice(0, done)) setFormula(f, f.before)
@@ -353,18 +349,21 @@ export function createWorkbook({
 
   function shiftedTexts(si: number, axis: Span['axis'], map: IndexMap): FoundCell[] {
     const texts: FoundCell[] = []
-    const last = inputRows()
-    for (let row = 1; row <= last; row++) {
-      const newRow = axis === 'row' ? map(row) : row
-      if (newRow == null || (axis === 'row' && newRow === row)) continue
-      for (const col of model.getColumnsWithData(si, row)) {
-        const newCol = axis === 'col' ? map(col) : col
-        if (newCol == null || (axis === 'col' && newCol === col)) continue
-        const input = model.getCellContent(si, row, col)
-        if (input.startsWith("'")) texts.push({ row: newRow, col: newCol, input })
-      }
-    }
+    scanCells(si, (row, col, input) => {
+      if (!input.startsWith("'") || !isTypedText(si, row, col)) return
+      const from = axis === 'row' ? row : col
+      const to = map(from)
+      if (to == null || to === from) return
+      texts.push(axis === 'row' ? { row: to, col, input } : { row, col: to, input })
+    })
     return texts
+  }
+
+  function isTypedText(si: number, row: number, col: number): boolean {
+    return (
+      model.getCellType(si, row, col) === TEXT_CELL &&
+      model.getCellArrayStructure(si, row, col) === 'SingleCell'
+    )
   }
 
   interface RangeFix {
