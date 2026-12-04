@@ -3,9 +3,8 @@ set -euo pipefail
 results="$GITHUB_WORKSPACE/test-results/backend"
 mkdir -p "$results"
 case $1 in
-  0) shards=(4 5) ;;
-  1) shards=(0 2) ;;
-  2) shards=(3 1) ;;
+  0) shards=(1 0) ;;
+  1) shards=(2 3) ;;
   *) exit 2 ;;
 esac
 

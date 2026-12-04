@@ -62,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: ${{ fromJSON((github.event_name == 'push' || inputs.mariadb_backend_only) && '[0,1,2]' || '[0]') }}
+        group: ${{ fromJSON((github.event_name == 'push' || inputs.mariadb_backend_only) && '[0,1]' || '[0]') }}
     name: ${{ matrix.group == 0 && 'Backend' || format('MariaDB group {0}', matrix.group) }}
     timeout-minutes: ${{ github.event_name == 'push' && 30 || 60 }}
     env:
@@ -441,7 +441,7 @@ jobs:
       - name: Combine MariaDB JUnit and coverage
         run: |
           results="$GITHUB_WORKSPACE/test-results/backend"
-          cat "$results"/junit-{0..5}.xml > "$RUNNER_TEMP/junit-fragments.xml"
+          cat "$results"/junit-{0..3}.xml > "$RUNNER_TEMP/junit-fragments.xml"
           python .github/scripts/merge_junit.py "$RUNNER_TEMP/junit-fragments.xml" "$results/junit.xml"
           pip install 'coverage~=7.0'
           # Coverage stores absolute source paths from the Pilot checkout.
@@ -449,9 +449,9 @@ jobs:
           mkdir -p "$app"
           git archive HEAD | tar -x -C "$app"
           cd "$app"
-          python -m coverage combine "$results"/coverage-{0..5}
+          python -m coverage combine "$results"/coverage-{0..3}
           python -m coverage xml -o "$results/coverage.xml"
-          rm "$results"/junit-{0..5}.xml
+          rm "$results"/junit-{0..3}.xml
       - uses: actions/upload-artifact@v7
         if: always()
         with:

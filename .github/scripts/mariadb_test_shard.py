@@ -11,17 +11,15 @@ from frappe.coverage import STANDARD_EXCLUSIONS
 
 def shard_for(module):
     """Balance whole modules by MariaDB JUnit duration, including new products in the fallback."""
-    if module.startswith(("suite.writer.http.", "suite.mail.")):
-        return 0
-    if module in ("suite.writer.content.tests.test_conversion", "suite.sheets.sync.tests.test_recorded_runs"):
-        return 1
-    if module.startswith(("suite.writer.", "suite.meet.")):
-        return 2
     if module.startswith("suite.slides."):
+        return 0
+    if module.startswith("suite.writer.http.") or module == "suite.writer.content.tests.test_conversion":
+        return 2
+    if module.startswith(("suite.writer.", "suite.mail.", "suite.meet.")) or module == (
+        "suite.sheets.sync.tests.test_recorded_runs"
+    ):
         return 3
-    if module.startswith("suite.drive."):
-        return 4
-    return 5
+    return 1
 
 
 def modules_for(shard):
@@ -43,7 +41,7 @@ def modules_for(shard):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("shard", type=int, choices=range(6))
+    parser.add_argument("shard", type=int, choices=range(4))
     parser.add_argument("site")
     parser.add_argument("results", type=Path)
     args = parser.parse_args()
