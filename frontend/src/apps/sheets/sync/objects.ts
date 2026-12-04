@@ -42,7 +42,7 @@ export interface NameResult {
   was?: CellText | null
 }
 
-interface DefinedName {
+export interface DefinedName {
   name: string
   refersTo: CellText
 }
@@ -149,12 +149,8 @@ export class Objects {
   sort(step: SortStep): void {
     const moves = sortedRows(step)
     for (const [id, item] of [...this.items]) {
-      const range = item.value.range
-      if (item.sheet !== step.sheet || !range || !ONE_PER_CELL.has(item.type)) continue
-      const to =
-        range[0] === range[2] && range[1] === range[3] ? moves.get(range[0])?.to : undefined
-      if (to === undefined || (step.cols && !runsHave(step.cols, range[1]))) continue
-      this.store(id, { ...item, value: { ...item.value, range: [to, range[1], to, range[3]] } })
+      const value = sortedObject(item.value, item.type, item.sheet, step, moves)
+      if (value !== item.value) this.store(id, { ...item, value })
     }
   }
 
@@ -163,8 +159,7 @@ export class Objects {
     for (const item of this.items.values()) {
       const { formula, range } = item.value
       if (formula !== undefined) item.value = { ...item.value, formula: next(formula, item.sheet) }
-      if (range && shift?.step.sheet === item.sheet)
-        item.value = { ...item.value, range: movedBox(range, shift) }
+      if (range && shift?.step.sheet === item.sheet) item.value = movedObject(item.value, shift)
     }
     this.nameCells()
   }
@@ -201,6 +196,10 @@ export class Objects {
       if (!held) engine.defineName(name, formula)
       else if (held.formula !== formula) engine.updateName(held.name, held.name, formula)
     }
+  }
+
+  definedNames(): DefinedName[] {
+    return [...this.names].sort(byName).map(([, defined]) => defined)
   }
 
   allNames(): { name: string; formula: CellText }[] {
@@ -286,12 +285,28 @@ const cellKey = (type: ObjectType, sheet: string, range: CellRange) =>
 
 const overlap = (a: Box, b: Box) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
 
-function movedBox(range: CellRange, shift: Shift): CellRange {
+export function sortedObject(
+  value: ObjectValue,
+  type: ObjectType,
+  sheet: string,
+  step: SortStep,
+  moves = sortedRows(step),
+): ObjectValue {
+  const { range } = value
+  if (sheet !== step.sheet || !range || !ONE_PER_CELL.has(type)) return value
   const [row, col, lastRow, lastCol] = range
+  const to = row === lastRow && col === lastCol ? moves.get(row)?.to : undefined
+  if (to === undefined || (step.cols && !runsHave(step.cols, col))) return value
+  return { ...value, range: [to, col, to, lastCol] }
+}
+
+export function movedObject(value: ObjectValue, shift: Shift): ObjectValue {
+  if (!value.range) return value
+  const [row, col, lastRow, lastCol] = value.range
   if (shift.step.axis === 'row') {
     const [a, b] = movedRange(shift, row, lastRow)
-    return [a, col, b, lastCol]
+    return { ...value, range: [a, col, b, lastCol] }
   }
   const [a, b] = movedRange(shift, col, lastCol)
-  return [row, a, lastRow, b]
+  return { ...value, range: [row, a, lastRow, b] }
 }

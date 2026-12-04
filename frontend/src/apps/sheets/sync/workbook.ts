@@ -1,11 +1,12 @@
+import { dateSerialFromShown } from '../utils/format-number'
 import { openCopy, saveCopy, type SavedCopy } from './copy'
 import { GENERAL } from './engine'
-import { Grid, type PivotTable, type Place } from './grid'
-import { fromRuns } from './ids'
-import { Layout } from './layout'
+import { Grid, type HeldFormula, type PivotTable, type Place } from './grid'
+import { fromRuns, type Axis, type Run } from './ids'
+import { heldLines, Layout } from './layout'
 import type { Lists } from './lists'
 import { applyFormat, applySize } from './looks'
-import { Objects, type Box, type Outcome } from './objects'
+import { Objects, type Box, type DefinedName, type Outcome } from './objects'
 import { carry, fromIds, type CellText } from './refs'
 import {
   editsOf,
@@ -14,6 +15,7 @@ import {
   type CellEdit,
   type Change,
   type DateOrder,
+  type HeldLine,
   type HeldObject,
   type ObjectValue,
   type PutStep,
@@ -51,6 +53,19 @@ export interface StepResult {
   rows?: string[]
   moved?: SortedFormula[]
   was?: ObjectValue | CellText | null
+}
+
+interface CellNow {
+  shown: string
+  content: string
+  isNumber: boolean
+  numFmt: string
+}
+
+interface TabLooks {
+  cells: Iterable<[row: string, col: string, style: Style]>
+  rows: HeldLine[]
+  cols: HeldLine[]
 }
 
 interface Trial {
@@ -113,6 +128,61 @@ export class SharedWorkbook {
     return place && this.grid.engine.shown(place)
   }
 
+  cellAt(tab: string, row: number, col: number): CellNow | null {
+    const { engine } = this.grid
+    const view = this.grid.view(tab)
+    if (!view) return null
+    const cell = { sheet: view.sheet, row, col }
+    return {
+      shown: engine.shown(cell),
+      content: engine.content(cell),
+      isNumber: engine.isNumber(cell),
+      numFmt: engine.numFmt(cell),
+    }
+  }
+
+  looks(tab: string): TabLooks | null {
+    const view = this.grid.view(tab)
+    if (!view) return null
+    const cells = view.content.styles.entries()
+    return { cells, rows: heldLines(view, 'row'), cols: heldLines(view, 'col') }
+  }
+
+  numFmt(tab: string, r: string, c: string): string {
+    const place = this.grid.at(tab, r, c)
+    return place ? this.grid.numFmt(place) : GENERAL
+  }
+
+  sortValue(tab: string, r: string, c: string): string | number {
+    const place = this.grid.at(tab, r, c)
+    if (!place) return ''
+    const shown = this.grid.engine.shown(place)
+    const date = dateSerialFromShown(shown, this.grid.numFmt(place))
+    return Number.isNaN(date) ? shown : date
+  }
+
+  *filled(tab: string, within?: { axis: Axis; ids: readonly Run[] }): Generator<[string, string]> {
+    const { grid } = this
+    const view = grid.view(tab)
+    if (!view) return
+    const lines = within ? fromRuns(within.ids) : [null]
+    for (const id of lines) {
+      const places = within && id ? grid.filledIn(view, within.axis, id) : grid.filled(view)
+      for (const place of places) if (grid.hasText(place)) yield [place.r, place.c]
+    }
+  }
+
+  formulas(): Iterable<HeldFormula> {
+    return this.grid.formulas(() => true)
+  }
+
+  names(): (DefinedName & { formula: string })[] {
+    return this.parts.objects.definedNames().map((defined) => ({
+      ...defined,
+      formula: fromIds(defined.refersTo, null, this.lists).slice(1),
+    }))
+  }
+
   style(tab: string, r: string, c: string): Style {
     const view = this.grid.view(tab)
     if (!view) return {}
@@ -124,8 +194,16 @@ export class SharedWorkbook {
     return this.parts.objects.dateOrder ?? 'mdy'
   }
 
+  get savedDateOrder(): DateOrder | null {
+    return this.parts.objects.dateOrder
+  }
+
   objects(tab: string): HeldObject[] {
     return this.parts.objects.plain(tab)
+  }
+
+  merges(tab: string): Box[] {
+    return this.parts.objects.merges(tab).map(({ box }) => box)
   }
 
   range(tab: string, range: NonNullable<ObjectValue['range']>): Box | null {

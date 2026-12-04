@@ -120,6 +120,14 @@ export class Grid {
     }
   }
 
+  hasText(place: Place): boolean {
+    const { typed, formulas, shownByPivot } = place.tab.content
+    const { r, c } = place
+    if (typed.has(r, c) || formulas.has(r, c)) return true
+    if (shownByPivot.has(r, c) || this.engine.spilledFrom(place)) return false
+    return this.engine.isText(place) || this.engine.content(place) !== ''
+  }
+
   *filledIn(tab: TabView, axis: Axis, id: string): Generator<Place> {
     if (axis === 'col') {
       yield* this.filled(tab, [id])

@@ -299,6 +299,37 @@ describe('the date order of a spreadsheet', () => {
   })
 })
 
+describe('reading a workbook', () => {
+  const read = new TestWorkbook().do(
+    set({ A1: '$7', A2: '12/25/2026', A3: 'b', B1: '=A1*2', C1: '=A1:A2*2' }),
+    { op: 'name', name: 'Rate', formula: 'Main!$A$1', before: null },
+  )
+
+  it('lists the cells with text of a tab or of some rows, without what a formula spilled', () => {
+    expect([...read.filled(MAIN)].map(([r, c]) => `${r}/${c}`).sort()).toEqual([
+      '0.1/0.1',
+      '0.1/0.2',
+      '0.1/0.3',
+      '0.2/0.1',
+      '0.3/0.1',
+    ])
+    expect([...read.filled(MAIN, { axis: 'row', ids: [[0, 2, 2]] })]).toEqual([
+      ['0.2', '0.1'],
+      ['0.3', '0.1'],
+    ])
+  })
+
+  it('gives values to sort by, formulas, names and what a cell shows', () => {
+    expect(read.sortValue(MAIN, '0.2', '0.1')).toBe(46381)
+    expect([...read.formulas()].map(({ r, c }) => [r, c])).toEqual([
+      ['0.1', '0.2'],
+      ['0.1', '0.3'],
+    ])
+    expect(read.names()).toMatchObject([{ name: 'Rate', formula: 'Main!$A$1' }])
+    expect(read.cellAt(MAIN, 0, 0)).toMatchObject({ shown: '$7', content: '7', isNumber: true })
+  })
+})
+
 describe('taking back unsent steps', () => {
   it('leaves exactly what was there', () => {
     const workbook = new TestWorkbook().do(set({ A1: '20%', A2: '=data!A1*2', A3: "'007" }))
