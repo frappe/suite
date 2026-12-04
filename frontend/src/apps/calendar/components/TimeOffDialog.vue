@@ -74,6 +74,7 @@
     </template>
   </component>
   <EventRepeatSettingsModal
+    v-if="open"
     v-model="showRepeat"
     :start-date="form.startDate"
     :r-rule="form.recurrence_rule"

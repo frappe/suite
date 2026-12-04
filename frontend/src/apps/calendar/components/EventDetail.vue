@@ -585,7 +585,10 @@ const openInDesk = () =>
               <span class="text-ink-gray-7 text-sm">{{ __(calendarEvent.free_busy_status) }}</span>
             </div>
 
-            <div v-if="calendarEvent.privacy" class="flex items-center gap-2.5 px-4.5 py-2">
+            <div
+              v-if="calendarEvent.privacy && !timeOff"
+              class="flex items-center gap-2.5 px-4.5 py-2"
+            >
               <Lock class="icon text-ink-gray-5 size-4 shrink-0" />
               <span class="text-ink-gray-7 text-sm">{{ __(calendarEvent.privacy) }}</span>
             </div>

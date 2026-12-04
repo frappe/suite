@@ -59,7 +59,7 @@ unbroken from the all-day row into the hours. Time off is not listed under Upcom
 Opened in Calendar, time off has the time-off icon beside its title. It shows its days or times,
 and for whole days when the person is back ("Back on Mon, 7 Dec", the first weekday after it)
 and how many weekdays it takes. Its calendar's dot and name are the last row, as on any event.
-It shows no busy status, organizer or people. Its ⋯ menu has **Edit**, which opens the same
+It shows no busy status, visibility, organizer or people. Its ⋯ menu has **Edit**, which opens the same
 small form, and **Delete**. A change from another client keeps the tag.
 
 It is reached from **Create**, a menu of **Event** and **Time off**: the button in the header on
