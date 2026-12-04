@@ -2,6 +2,7 @@ import io
 import json
 import struct
 import uuid
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import frappe
@@ -313,6 +314,41 @@ class TestConvertDocument(IntegrationTestCase):
         queued = enqueue.call_args
         frappe.get_attr(queued.args[0])(app=queued.kwargs["app"], node=queued.kwargs["node"])
         self.assertEqual(states_seen(), ["converted", "converted"])
+
+    def wait_on_page(self, node: str, minute: int, **converter) -> str:
+        """Read the sheet's state as a waiting page does `minute` minutes in, running the job it queues."""
+        docname = frappe.db.get_value("Drive Node", node, "content_docname")
+        now = datetime(2026, 9, 6, 12) + timedelta(minutes=minute)
+        frappe.cache.delete_value(f"suite-convert-opened-{sheets_content.APP}-{node}")
+        with (
+            patch.object(conversions, "now_datetime", return_value=now),
+            patch.object(scheduling, "enqueue") as enqueue,
+            patch.object(convert, "convert", **(converter or {"side_effect": convert.convert})),
+        ):
+            frappe.set_user(OWNER)
+            get_conversion(docname)
+            for queued in enqueue.call_args_list:
+                frappe.get_attr(queued.args[0])(app=queued.kwargs["app"], node=queued.kwargs["node"])
+
+            frappe.set_user(OWNER)
+            return get_conversion(docname)["state"]
+
+    def test_a_sheet_upgrades_after_a_fault_of_ten_minutes_with_a_page_waiting(self):
+        for fault in ({"side_effect": RuntimeError}, {"return_value": convert.Refused("child_crash")}):
+            node = self.old_sheet(CURRENT_BODY)
+
+            states = [self.wait_on_page(node, minute, **fault) for minute in range(11)]
+
+            self.assertEqual(states, ["pending"] * 11, msg=fault)
+            self.assertEqual(self.wait_on_page(node, 11), "converted", msg=fault)
+
+    def test_a_sheet_upgrades_after_its_worker_was_killed_once(self):
+        node = self.old_sheet(CURRENT_BODY)
+
+        self.assertRaises(SystemExit, self.wait_on_page, node, 0, side_effect=SystemExit)
+
+        self.assertEqual([self.wait_on_page(node, minute) for minute in (1, 26)], ["pending"] * 2)
+        self.assertEqual(self.wait_on_page(node, 27), "converted")
 
     def test_a_reader_learns_a_sheet_was_refused_as_too_large(self):
         node = self.old_sheet(CURRENT_BODY)

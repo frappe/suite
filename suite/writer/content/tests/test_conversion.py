@@ -156,6 +156,11 @@ class TestConversion(DriveCallbackCase):
             "SELECT `failures` FROM `__writer_content_conversion` WHERE `node` = %s", node
         )
 
+    def at_minute(self, minute: int):
+        """Make the conversion's clock read `minute` minutes from a fixed start."""
+        now = datetime(2026, 9, 6, 12) + timedelta(minutes=minute)
+        return patch.object(conversions, "now_datetime", return_value=now)
+
     def threads_of(self, node: str) -> list[frappe._dict]:
         return frappe.get_all("Drive Comment Thread", {"node": node}, ["name", "anchor"], order_by="name")
 
@@ -1446,12 +1451,16 @@ class TestConversion(DriveCallbackCase):
 
         with patch.object(convert, "convert", side_effect=RuntimeError("down")) as converting:
             for failures in (1, 2):
-                self.assertRaises(RuntimeError, conversions.convert_document, writer_content.APP, node)
+                with self.at_minute(20 * failures):
+                    self.assertRaises(RuntimeError, conversions.convert_document, writer_content.APP, node)
+
                 self.assertEqual(self.records(node), ((None, None, None),))
                 self.assertEqual(self.failures(node), [failures])
                 self.assertEqual(conversions.conversion_status(writer_content.APP, node)["state"], "pending")
 
-            self.assertRaises(RuntimeError, conversions.convert_document, writer_content.APP, node)
+            with self.at_minute(60):
+                self.assertRaises(RuntimeError, conversions.convert_document, writer_content.APP, node)
+
             self.assertIsNone(conversions.convert_document(writer_content.APP, node))
             self.assertEqual(converting.call_count, 3)
             self.assertEqual(conversions.conversion_status(writer_content.APP, node)["state"], "refused")
@@ -1489,7 +1498,10 @@ class TestConversion(DriveCallbackCase):
             [node] = self.old_documents(1)
             before = self.as_before(node)
             with patch.object(convert, "convert", return_value=convert.Refused(reason)):
-                outcomes = [conversions.convert_document(writer_content.APP, node) for _ in range(4)]
+                outcomes = []
+                for minute in (0, 20, 40, 60):
+                    with self.at_minute(minute):
+                        outcomes.append(conversions.convert_document(writer_content.APP, node))
 
             self.assertEqual(outcomes, [None, None, reason, None], msg=reason)
             self.assertEqual(self.as_before(node), before, msg=reason)
@@ -1706,17 +1718,14 @@ class TestConversion(DriveCallbackCase):
         return told
 
     def test_tells_the_tabs_waiting_on_a_document_its_outcome_once_committed(self):
-        converted, too_large, child_crash, stale = self.old_documents(4)
+        converted, too_large, child_crash, killing = self.old_documents(4)
         orphan = self.old_document("<p>Hello world</p>", old_comments(("c1", "world", [])))
         self.addCleanup(self.delete_document, orphan)
-        stale_start = frappe.utils.now_datetime() - conversions.STALE_ATTEMPT - timedelta(seconds=1)
-        conversions.start_attempt(
-            writer_content.APP, stale, conversion.read_old(stale).fingerprint, stale_start, retry=False
-        )
 
-        def thrice(node):
-            for _ in range(3):
-                conversions.convert_document(writer_content.APP, node)
+        def every_half_hour(node):
+            for minute in range(0, 180, 30):
+                with self.at_minute(minute), contextlib.suppress(SystemExit):
+                    conversions.convert_document(writer_content.APP, node)
 
         self.assertEqual(
             self.heard(converted, functools.partial(conversions.convert_document, writer_content.APP)),
@@ -1726,16 +1735,16 @@ class TestConversion(DriveCallbackCase):
             self.heard(orphan, functools.partial(conversions.convert_document, writer_content.APP)),
             [({"state": "refused"}, True, ["check"])],
         )
-        self.assertEqual(
-            self.heard(stale, functools.partial(conversions.convert_document, writer_content.APP)),
-            [({"state": "refused"}, True, ["crashed"])],
-        )
+        with patch.object(convert, "convert", side_effect=SystemExit):
+            told = self.heard(killing, every_half_hour)
+
+        self.assertEqual(told, [({"state": "refused"}, True, ["crashed"])])
         with patch.object(convert, "convert", return_value=convert.Refused("too_large")):
             told = self.heard(too_large, functools.partial(conversions.convert_document, writer_content.APP))
 
         self.assertEqual(told, [({"state": "refused"}, True, ["too_large"])])
         with patch.object(convert, "convert", return_value=convert.Refused("child_crash")):
-            told = self.heard(child_crash, thrice)
+            told = self.heard(child_crash, every_half_hour)
 
         self.assertEqual(told, [({"state": "refused"}, True, ["child_crash"])])
 
@@ -2074,25 +2083,22 @@ class TestConversion(DriveCallbackCase):
         self.assertEqual(conversions.convert_document(writer_content.APP, node), "converted")
         self.assertIsNotNone(log.find(writer_content.APP, node))
 
-    def test_records_a_body_crashed_once_its_attempt_outlives_the_job_and_skips_a_running_one(self):
-        running, crashed = self.old_documents(2)
-        now = frappe.utils.now_datetime()
-        for node, age in (
-            (running, timedelta(seconds=60)),
-            (crashed, conversions.STALE_ATTEMPT + timedelta(seconds=1)),
-        ):
-            conversions.start_attempt(
-                writer_content.APP, node, conversion.read_old(node).fingerprint, now - age, retry=False
-            )
+    def test_stops_trying_a_body_that_killed_its_worker_three_times_and_skips_a_running_one(self):
+        [node] = self.old_documents(1)
+        before = self.as_before(node)
+        killed = []
 
-        before = {node: self.as_before(node) for node in (running, crashed)}
+        with patch.object(convert, "convert", side_effect=SystemExit) as converting:
+            for minute in range(0, 180, 5):
+                with self.at_minute(minute), contextlib.suppress(SystemExit):
+                    conversions.convert_document(writer_content.APP, node)
 
-        self.assertIsNone(conversions.convert_document(writer_content.APP, running))
-        self.assertEqual(conversions.convert_document(writer_content.APP, crashed), "crashed")
+                if converting.call_count > len(killed):
+                    killed.append(minute)
 
-        self.assertEqual({node: self.as_before(node) for node in before}, before)
-        self.assertEqual(self.records(running), ((None, None, None),))
-        self.assertEqual(self.records(crashed), (("crashed", None, None),))
+        self.assertEqual(killed, [0, 35, 70])
+        self.assertEqual(self.as_before(node), before)
+        self.assertEqual(self.records(node), (("crashed", None, None),))
 
     def test_the_next_run_converts_a_document_made_during_a_run(self):
         [first] = self.old_documents(1)
