@@ -1,9 +1,15 @@
-export interface DeleteSpan {
+import { moveBy } from '../engine/ref-remap.js'
+
+export interface LineSpan {
   formulaSheet: string
   sheet: string
   axis: 'row' | 'col'
   at: number
   count: number
+}
+
+interface MoveSpan extends LineSpan {
+  delta: number
 }
 
 const TOKEN = new RegExp(
@@ -45,29 +51,45 @@ function shrink(a: number, b: number, first: number, last: number): [number, num
   return a <= b ? [newLo, newHi] : [newHi, newLo]
 }
 
+function keepEnds(a: number, b: number, { at, count, delta }: MoveSpan): [number, number] {
+  const last = at + count - 1
+  const isMoved = (n: number) => n >= at && n <= last
+  const inside = at >= a && last <= b && at + delta >= a && last + delta <= b
+  if (inside) {
+    const back = moveBy(at + delta, count, -delta)
+    return [back(a), back(b)]
+  }
+  const lo = isMoved(a) ? last + 1 : a
+  const hi = isMoved(b) ? at - 1 : b
+  return lo <= hi ? [lo, hi] : [a, b]
+}
+
 function split(part: string, letters: boolean): [string, number] {
   const abs = part.startsWith('$') ? '$' : ''
   const body = part.slice(abs.length)
   return [abs, letters ? colNumber(body) : Number(body)]
 }
 
-function shrinkPair(
-  p1: string,
-  p2: string,
-  letters: boolean,
-  first: number,
-  last: number,
-): [string, string] {
+type Ends = (lo: number, hi: number) => [number, number]
+
+function endsPair(p1: string, p2: string, letters: boolean, ends: Ends): [string, string] {
   const [abs1, n1] = split(p1, letters)
   const [abs2, n2] = split(p2, letters)
-  const [m1, m2] = shrink(n1, n2, first, last)
+  const [m1, m2] = ends(n1, n2)
   const show = (n: number) => (letters ? colLetters(n) : String(n))
   return [abs1 + show(m1), abs2 + show(m2)]
 }
 
-export function shrinkRangesForDelete(formula: string, span: DeleteSpan): string {
-  const first = span.at
+export function shrinkRangesForDelete(formula: string, span: LineSpan): string {
   const last = span.at + span.count - 1
+  return mapRanges(formula, span, (a, b) => shrink(a, b, span.at, last))
+}
+
+export function keepRangesForMove(formula: string, span: MoveSpan): string {
+  return mapRanges(formula, span, (a, b) => keepEnds(a, b, span))
+}
+
+function mapRanges(formula: string, span: LineSpan, ends: Ends): string {
   const target = span.sheet.toLowerCase()
   const rows = span.axis === 'row'
   return formula.replace(TOKEN, (match, str, prefix, c1, r1, c2, r2, cc1, cc2, rr1, rr2) => {
@@ -76,19 +98,19 @@ export function shrinkRangesForDelete(formula: string, span: DeleteSpan): string
     const sheet = prefix ?? ''
     if (c1 !== undefined) {
       if (rows) {
-        const [n1, n2] = shrinkPair(r1, r2, false, first, last)
+        const [n1, n2] = endsPair(r1, r2, false, ends)
         return `${sheet}${c1}${n1}:${c2}${n2}`
       }
-      const [n1, n2] = shrinkPair(c1, c2, true, first, last)
+      const [n1, n2] = endsPair(c1, c2, true, ends)
       return `${sheet}${n1}${r1}:${n2}${r2}`
     }
     if (cc1 !== undefined) {
       if (rows) return match
-      const [n1, n2] = shrinkPair(cc1, cc2, true, first, last)
+      const [n1, n2] = endsPair(cc1, cc2, true, ends)
       return `${sheet}${n1}:${n2}`
     }
     if (!rows) return match
-    const [n1, n2] = shrinkPair(rr1, rr2, false, first, last)
+    const [n1, n2] = endsPair(rr1, rr2, false, ends)
     return `${sheet}${n1}:${n2}`
   })
 }

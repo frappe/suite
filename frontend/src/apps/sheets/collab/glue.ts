@@ -103,6 +103,12 @@ const STRUCTURAL = new Set([
 
 const CLEAR_BY_POSITION = 4096
 
+const NUMBER_CHARS = /^[^='a-df-z]*$/i
+function isLongNumber(input: string): boolean {
+  if (input.length <= 15 || !NUMBER_CHARS.test(input)) return false
+  return input.replace(/\D/g, '').length > 15
+}
+
 type SheetRoot = ReturnType<typeof roots>[keyof ReturnType<typeof roots>]
 
 const touchedIn = (tr: Y.Transaction, type: SheetRoot) => {
@@ -273,10 +279,30 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
       doc.transact(() => writeLocal(commands, reads), localOrigin)
       mirror = readMirror()
       markSynced(STORE_NAMES)
+      if (reads.formulas) retypeLongNumbers()
     } finally {
       committing = false
       flushHeld()
     }
+  }
+
+  function retypeLongNumbers(): void {
+    const nameOf = new Map(mirror.sheets.map((s) => [s.id, s.name]))
+    const commands: NonBatchCommand[] = []
+    for (const [key, input] of r.inputs.entries()) {
+      const place = isLongNumber(input) ? placeOf(key, nameOf) : null
+      if (place) commands.push(glueCommand('setInput', { ...place, input }))
+    }
+    if (commands.length) client.dispatch(glueBatch(commands))
+  }
+
+  function placeOf(key: string, nameOf: ReadonlyMap<string, string>) {
+    const k = parseCellKey(key)
+    const sheet = k ? nameOf.get(k.sheetId) : undefined
+    if (!k || sheet === undefined) return null
+    const row = axis(doc, k.sheetId, 'rows').posOf(k.rowId) + 1
+    const col = axis(doc, k.sheetId, 'cols').posOf(k.colId) + 1
+    return row && col ? { sheet, row, col } : null
   }
 
   function createdNames(commands: NonBatchCommand[]): string[] {
@@ -492,21 +518,22 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
       for (const [key, input] of r.inputs.entries()) {
         const k = parseCellKey(key)
         if (!k) continue
-        if (added.has(k.sheetId) || (structural && input.startsWith('=')) || onAppeared(k))
+        if (
+          added.has(k.sheetId) ||
+          (structural && (input.startsWith('=') || isLongNumber(input))) ||
+          onAppeared(k)
+        )
           keys.add(key)
       }
     }
     const nameOf = new Map(after.sheets.map((s) => [s.id, s.name]))
     for (const key of keys) {
-      const k = parseCellKey(key)
-      const sheet = k ? nameOf.get(k.sheetId) : undefined
-      if (!k || sheet === undefined) continue
-      const row = axis(doc, k.sheetId, 'rows').posOf(k.rowId) + 1
-      const col = axis(doc, k.sheetId, 'cols').posOf(k.colId) + 1
-      if (!row || !col) continue
+      const place = placeOf(key, nameOf)
+      if (!place) continue
+      const { sheet, row, col } = place
       const input = r.inputs.get(key)
       const range = { r1: row, c1: col, r2: row, c2: col }
-      if (edited?.has(key) || (fresh && onAppeared(k)))
+      if (edited?.has(key) || (fresh && onAppeared(parseCellKey(key))))
         commands.push(glueCommand('setRangeStyle', { sheet, range, style: { num_fmt: 'general' } }))
       commands.push(
         input
@@ -603,10 +630,10 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
       rows
         ? glueCommand('insertRows', { sheet, row: at + 1, count })
         : glueCommand('insertColumns', { sheet, col: at + 1, count })
-    const move = (at: number, delta: number) =>
+    const move = (at: number, count: number, delta: number) =>
       rows
-        ? glueCommand('moveRows', { sheet, row: at + 1, count: 1, delta })
-        : glueCommand('moveColumns', { sheet, col: at + 1, count: 1, delta })
+        ? glueCommand('moveRows', { sheet, row: at + 1, count, delta })
+        : glueCommand('moveColumns', { sheet, col: at + 1, count, delta })
     const start = out.length
     const keep = new Set(now)
     const had = new Set(old)
@@ -623,8 +650,10 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     for (let i = 0; i < target.length; i++) {
       if (cur[i] === target[i]) continue
       const j = cur.indexOf(target[i]!, i)
-      out.push(move(j, i - j))
-      cur.splice(i, 0, ...cur.splice(j, 1))
+      let n = 1
+      while (i + n < target.length && cur[j + n] === target[i + n]) n++
+      out.push(move(j, n, i - j))
+      cur.splice(i, 0, ...cur.splice(j, n))
     }
     for (let i = 0; i < now.length && i < cur.length; i++) {
       if (cur[i] === now[i]) continue
