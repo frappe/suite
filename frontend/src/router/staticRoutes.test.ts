@@ -126,7 +126,6 @@ describe('first page preload', () => {
       idleQueue.push(cb)
       return idleQueue.length
     })
-    vi.stubGlobal('cancelIdleCallback', vi.fn())
 
     const spies = new Map(
       freshRegistry.areaDefinitions.map((area) => [
@@ -138,12 +137,11 @@ describe('first page preload', () => {
     freshRouter.preloadPage('/calendar')
     expect(spies.get('calendar')).not.toHaveBeenCalled()
 
-    const stop = freshRouter.preloadAvailableAreas()
+    freshRouter.preloadAvailableAreas()
     while (idleQueue.length > 0) {
       const next = idleQueue.shift()!
       next({ didTimeout: false, timeRemaining: () => 50 })
     }
-    stop()
 
     expect(spies.get('home')).toHaveBeenCalledTimes(1)
     expect(spies.get('files')).toHaveBeenCalledTimes(1)

@@ -220,10 +220,10 @@ export function preloadPage(path: string): void {
   }, forget)
 }
 
-export function preloadAvailableAreas(): () => void {
-  if (typeof window === 'undefined') return () => {}
-  if (session.status.value !== 'authenticated') return () => {}
-  if (saveDataEnabled()) return () => {}
+export function preloadAvailableAreas(): void {
+  if (typeof window === 'undefined') return
+  if (session.status.value !== 'authenticated') return
+  if (saveDataEnabled()) return
 
   const queue = areaDefinitions.filter(
     (area) =>
@@ -231,15 +231,10 @@ export function preloadAvailableAreas(): () => void {
       !registeredAreas.has(area.id) &&
       !preloadedAreas.has(area.id),
   )
-  if (queue.length === 0) return () => {}
-
-  let cancelled = false
-  let pendingCancel: (() => void) | undefined
 
   const scheduleNext = () => {
-    if (cancelled || queue.length === 0) return
-    pendingCancel = scheduleIdle(() => {
-      if (cancelled) return
+    if (queue.length === 0) return
+    scheduleIdle(() => {
       const next = queue.shift()
       if (next) preloadPage(next.to)
       scheduleNext()
@@ -247,10 +242,6 @@ export function preloadAvailableAreas(): () => void {
   }
 
   scheduleNext()
-  return () => {
-    cancelled = true
-    pendingCancel?.()
-  }
 }
 
 function saveDataEnabled(): boolean {
@@ -264,13 +255,12 @@ function saveDataEnabled(): boolean {
   )
 }
 
-function scheduleIdle(callback: () => void): () => void {
+function scheduleIdle(callback: () => void): void {
   if (typeof window.requestIdleCallback === 'function') {
-    const id = window.requestIdleCallback(() => callback())
-    return () => window.cancelIdleCallback(id)
+    window.requestIdleCallback(() => callback())
+    return
   }
-  const id = window.setTimeout(callback, 1000)
-  return () => window.clearTimeout(id)
+  window.setTimeout(callback, 1000)
 }
 
 function areaPlaceholderId(to: Pick<RouteLocationNormalizedLoaded, 'matched'>): string | null {
