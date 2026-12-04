@@ -46,6 +46,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     coverage = CodeCoverage(True, "suite").__enter__().coverage
     try:
+        frappe.init(args.site)
         modules = modules_for(args.shard)
         if not modules:
             raise RuntimeError(f"No modules assigned to shard {args.shard}")
