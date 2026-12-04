@@ -1,20 +1,19 @@
 """A Suite Admin with only Comment access cannot save through any product's editor (ADR 0001)."""
 
-import json
 from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from suite import content, drive
-from suite.content.http.routes import authorize_node
-from suite.drive._core.access import grant
-from suite.drive._core.nodes import _node
-from suite.drive.framework import principals_for
-from suite.sheets import api as sheets_api
+from suite import drive
+from suite.drive.http.routes import node_put_grant
+from suite.sheets.content.tests.test_pushes import opened
+from suite.sheets.http import routes as sheets_routes
+from suite.slides.http import routes as slides_routes
 from suite.tests.utils import ensure_user
-
-REFUSED = (frappe.PermissionError, drive.DriveError)
+from suite.writer import create_document
+from suite.writer.content.tests.drive_callback_case import exported
+from suite.writer.http import routes as writer_routes
 
 
 class TestAdminEditorRefusals(IntegrationTestCase):
@@ -29,32 +28,48 @@ class TestAdminEditorRefusals(IntegrationTestCase):
         for user in (self.owner, self.admin):
             ensure_user(user)
         frappe.get_doc("User", self.admin).add_roles("Suite Admin")
-        root = frappe.db.get_value("Drive Root", {"kind": "Personal", "user": self.owner}, "name")
+        root = drive.personal_root_for(self.owner)
         self.owner_root = frappe.db.get_value("Drive Root", root, "node")
-
-    def _commentable_document(self, doctype: str, title: str) -> str:
         frappe.set_user(self.owner)
-        node = drive.create_document(self.owner_root, title, content_doctype=doctype)
-        grant(node, self.admin, drive.COMMENT, principals_for(self.owner))
-        return _node(node).content_docname
+
+    def _open_as_commenter(self, node: str) -> None:
+        node_put_grant(node, self.admin, drive.COMMENT)
+        frappe.set_user(self.admin)
 
     def test_a_sheet_save_is_refused(self):
-        sheet = self._commentable_document("Sheet", "Budget")
-        frappe.set_user(self.admin)
-        self.assertFalse(sheets_api.get_sheet(sheet)["can_write"])
-        node = frappe.db.get_value("Sheet", sheet, "node")
-        with self.assertRaises(content.Refusal):
-            authorize_node(node, drive.EDIT, self.admin)
+        original = [{"name": "Budget", "rows": [["Travel"]]}]
+        node = sheets_routes.spreadsheet_create(self.owner_root, "Budget", original)["name"]
+        self._open_as_commenter(node)
+
+        with self.assertRaises(drive.DriveForbidden):
+            sheets_routes.spreadsheet_cells_write(node, "Budget", "A1", [["Equipment"]])
+
+        header, _ = opened(node)
+        self.assertFalse(header["can_write"])
+
+        frappe.set_user(self.owner)
+        self.assertEqual(sheets_routes.spreadsheet_read(node)["sheets"], original)
 
     def test_a_writer_save_is_refused(self):
-        writer = self._commentable_document("Writer Document", "Plan")
-        frappe.set_user(self.admin)
-        with self.assertRaises(REFUSED):
-            frappe.get_doc("Writer Document", writer).update_settings(json.dumps({"admin": True}))
+        node = create_document(self.owner_root, "Plan", "<p>Original plan</p>")
+        self._open_as_commenter(node)
+
+        with self.assertRaises(drive.DriveForbidden):
+            writer_routes.document_write(node, "Unapproved paragraph", "append")
+
+        frappe.set_user(self.owner)
+        self.assertEqual(exported(node, "markdown"), "Original plan")
 
     def test_a_slides_save_is_refused(self):
-        deck = self._commentable_document("Presentation", "Pitch")
-        frappe.set_user(self.admin)
-        node = frappe.db.get_value("Presentation", deck, "node")
-        with self.assertRaises(content.Refusal):
-            authorize_node(node, drive.EDIT, self.admin)
+        original = [{"elements": [{"type": "text", "content": "<p>Original pitch</p>"}]}]
+        node = slides_routes.presentation_create(self.owner_root, "Pitch", original)["name"]
+        self._open_as_commenter(node)
+
+        change = [{"elements": [{"type": "text", "content": "<p>Unapproved slide</p>"}]}]
+        with self.assertRaises(drive.DriveForbidden):
+            slides_routes.presentation_write(node, change, "append")
+
+        frappe.set_user(self.owner)
+        (slide,) = slides_routes.presentation_read(node)["slides"]
+        (element,) = slide["elements"]
+        self.assertIn("Original pitch", element["content"])

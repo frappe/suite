@@ -27,7 +27,7 @@ export type SaveDocumentInput = { content: string; base_modified: string; node: 
 export type SaveDocumentOutput = { name: string; node: string; content: string; modified: string }
 
 export type SaveDocumentError =
-  'DrawingNotFound' | 'DrawingConflict' | 'PermissionError' | 'ValidationError'
+  'DrawingNotFound' | 'DrawingConflict' | 'PermissionError' | 'BadRequest'
 
 const operationSaveDocument: MutationRef<SaveDocumentInput, SaveDocumentOutput, SaveDocumentError> =
   {
@@ -41,7 +41,7 @@ const operationSaveDocument: MutationRef<SaveDocumentInput, SaveDocumentOutput, 
     pathParams: ['node'],
     nodeParams: ['node'],
     entity: null,
-    errors: ['DrawingNotFound', 'DrawingConflict', 'PermissionError', 'ValidationError'],
+    errors: ['DrawingNotFound', 'DrawingConflict', 'PermissionError', 'BadRequest'],
     loadValidators: async () => (await import('./validators')).operationSaveDocument,
   }
 
