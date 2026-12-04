@@ -25,8 +25,8 @@ export function isPlain(text: string): boolean {
 
 function withKeptDigits(formula: string): string {
   return formula.replace(TEXT_OR_LONG_NUMBER, (part) => {
-    const number = Number(part)
-    return Number.isFinite(number) ? String(Number(number.toPrecision(KEPT_DIGITS))) : part
+    const number = Number(Number(part).toPrecision(KEPT_DIGITS))
+    return Number.isFinite(number) ? String(number) : part
   })
 }
 
@@ -166,7 +166,8 @@ export class Engine {
 
   private enter(cell: Cell, text: string): void {
     const { sheet, row, col } = cell
-    const input = /^[=+-]/.test(text) ? withKeptDigits(text) : text
+    const mayBeFormula = /^[=+-]/.test(text) && Number.isNaN(Number(text))
+    const input = mayBeFormula ? withKeptDigits(text) : text
     this.model.setUserInput(sheet, row + 1, col + 1, input)
     if (input !== text && !isFormula(this.content(cell)))
       this.model.setUserInput(sheet, row + 1, col + 1, text)

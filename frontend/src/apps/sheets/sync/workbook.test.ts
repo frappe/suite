@@ -96,6 +96,7 @@ describe('cell text', () => {
       A3: '+0.70000000000000004+Z1',
       A4: '=TEXTJOIN("",TRUE,A3)',
       A5: '-0.30000000000000004',
+      A6: '-0.00000001234567890123456',
     }
     const workbook = new TestWorkbook().do(set(cells))
     for (const copy of [workbook, workbook.reopened()]) {
@@ -105,6 +106,7 @@ describe('cell text', () => {
         '-0.30000000000000004',
       ])
       expect([copy.shownAt('A2'), copy.shownAt('A4')]).toEqual(['0.30.30000000000000004', '0.7'])
+      expect(copy.shownAt('A6')).toBe('-0.000000012')
     }
   })
 
