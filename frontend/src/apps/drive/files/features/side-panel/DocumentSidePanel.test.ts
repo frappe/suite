@@ -410,13 +410,14 @@ describe('renaming a version in the Versions panel', () => {
     person: { id: 'ana@example.com', full_name: 'Ana Silva', user_image: null },
   })
 
-  async function openViewingPanel(canSaveVersion: boolean, viewed = automatic) {
+  async function openViewingPanel(canSaveVersion: boolean, update = async () => {}) {
+    const viewed = ref(automatic)
     const shown: (string | null | undefined)[] = []
     const session = fromPartial<DocumentSession>({
       comments: {},
       versions: {
         list: async () => ({ rows: [automatic], next_cursor: null }),
-        update: async () => {},
+        update,
       },
     })
     const host = document.createElement('div')
@@ -424,7 +425,7 @@ describe('renaming a version in the Versions panel', () => {
     const app = createApp(() =>
       h(DocumentSidePanel, {
         panel: 'versions',
-        previewedVersion: viewed,
+        previewedVersion: viewed.value,
         'onUpdate:previewedVersion': (version: DocumentVersion | null) =>
           shown.push(version?.label),
         session,
@@ -443,7 +444,7 @@ describe('renaming a version in the Versions panel', () => {
     app.use(translationPlugin).mount(host)
     mounted = app
     await settled()
-    return { host, shown }
+    return { host, shown, viewed }
   }
 
   function renameItem(host: Element) {
@@ -470,12 +471,18 @@ describe('renaming a version in the Versions panel', () => {
     expect(shown).toEqual(['Before the review'])
   })
 
-  it('renames a version in the list without handing it back when another one is viewed', async () => {
-    const { host, shown } = await openViewingPanel(true, { ...automatic, seq: 9 })
+  it('keeps a newer selection when a pending rename finishes', async () => {
+    const rename = Promise.withResolvers<void>()
+    const update = vi.fn(() => rename.promise)
+    const { host, shown, viewed } = await openViewingPanel(true, update)
 
     await renameTo(host, 'Before the review')
+    expect(update).toHaveBeenCalledOnce()
+    viewed.value = { ...automatic, seq: 9 }
+    await nextTick()
+    rename.resolve()
 
-    expect(host.textContent).toContain('Before the review')
+    await vi.waitFor(() => expect(host.textContent).toContain('Before the review'))
     expect(shown).toEqual([])
   })
 

@@ -40,28 +40,18 @@ describe('Enter on the selected cell', () => {
     h = mount()
   })
 
-  it('opens the in-cell editor on the cell, seeded with its value', () => {
+  it('commits and moves down on the second Enter', () => {
+    const onCommit = vi.fn()
+    h = mount({ onCommit })
     h.grid.setCell('A1', 'hello')
     h.press('Enter')
     expect(h.grid.isEditing()).toBe(true)
     expect(h.grid.getActiveCell()).toBe('A1')
     expect(h.editor()!.value).toBe('hello')
     expect(h.editor()!.selectionStart).toBe(5)
-  })
-
-  it('keeps arrow keys as caret movement in the cell it opened', () => {
-    h.grid.setCell('A1', 'hello')
-    h.press('Enter')
     h.press('ArrowLeft')
     expect(h.grid.isEditing()).toBe(true)
     expect(h.grid.getActiveCell()).toBe('A1')
-  })
-
-  it('commits and moves down on the second Enter', () => {
-    const onCommit = vi.fn()
-    h = mount({ onCommit })
-    h.grid.setCell('A1', 'hello')
-    h.press('Enter')
     h.editor()!.value = 'hello there'
     h.press('Enter')
     expect(h.grid.isEditing()).toBe(false)

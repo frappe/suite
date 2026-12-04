@@ -342,7 +342,7 @@ describe('SheetsSurface version preview', () => {
     expect(seen.editors).toHaveLength(editors)
   })
 
-  it('still shows a newer pick when a rename of the version it left lands before it loads', async () => {
+  it('selects the newer version while its body is still loading', async () => {
     await openVersions()
     await show(version)
     let send = (_: Response) => {}
@@ -351,9 +351,9 @@ describe('SheetsSurface version preview', () => {
     await show(newer)
     expect(seen.panel!.props.previewedVersion).toMatchObject({ seq: 4 })
     send(new Response(stored))
-    await settle()
-
-    expect(seen.bar!.props.preview).toMatchObject({ version: { seq: 4, label: 'After import' } })
+    await vi.waitFor(() =>
+      expect(seen.bar!.props.preview).toMatchObject({ version: { seq: 4, label: 'After import' } }),
+    )
   })
 
   it('keeps the version shown when it is picked again before another one has loaded', async () => {
