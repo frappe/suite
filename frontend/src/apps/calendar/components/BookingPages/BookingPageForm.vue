@@ -262,7 +262,7 @@ import {
   type BookingPageDraft,
   type HostedBookingPage,
 } from '@/apps/calendar/utils/bookingPage'
-import { calendarColor, defaultCalendar } from '@/apps/calendar/utils/calendars'
+import { calendarColor, calendarLabel, defaultCalendar } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import { confirm, failureLine, toast } from '@/platform/feedback'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -304,18 +304,6 @@ interface SelectRow {
 }
 
 const rows = computed((): SelectRow[] => [
-  ...(calendarChoices.value.length > 1
-    ? [
-        {
-          key: 'calendar',
-          label: __('Calendar'),
-          icon: 'lucide-calendar',
-          options: calendarChoices.value,
-          value: draft.calendar,
-          set: (value: Choice) => (draft.calendar = String(value)),
-        },
-      ]
-    : []),
   {
     key: 'length',
     label: __('Length'),
@@ -359,6 +347,18 @@ const rows = computed((): SelectRow[] => [
     value: draft.days_ahead,
     set: (value: Choice) => (draft.days_ahead = Number(value)),
   },
+  ...(calendarChoices.value.length > 1
+    ? [
+        {
+          key: 'calendar',
+          label: __('Calendar'),
+          icon: 'lucide-calendar',
+          options: calendarChoices.value,
+          value: draft.calendar,
+          set: (value: Choice) => (draft.calendar = String(value)),
+        },
+      ]
+    : []),
 ])
 
 const zones = useQuery(api.suite.locales.timezones)
@@ -385,7 +385,7 @@ const calendarChoices = computed(() =>
         (calendar.may_write_all || calendar.name === draft.calendar),
     )
     .map((calendar) => ({
-      label: calendar._name,
+      label: calendarLabel(calendar).label,
       value: calendar.name,
       color: calendarColor(ownCalendars.data, calendar.name),
     })),

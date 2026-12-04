@@ -12,7 +12,7 @@ import DeleteCalendarModal from '@/apps/calendar/components/Modals/DeleteCalenda
 import UpcomingEvents from '@/apps/calendar/components/UpcomingEvents.vue'
 import { useCalendarActions } from '@/apps/calendar/composables/useCalendarActions'
 import { userStore } from '@/apps/calendar/stores/user'
-import { calendarsByOwner, type CalendarRow } from '@/apps/calendar/utils/calendars'
+import { calendarLabel, calendarsByOwner, type CalendarRow } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import dayjs from '@/apps/calendar/utils/dayjs'
 import {
@@ -62,11 +62,6 @@ const ownerName = (calendar: CalendarRow) =>
   calendar.account === store.accountId
     ? ''
     : (user.data.all_accounts.find((a) => a.id === calendar.account)?._name ?? '')
-
-const calendarLabel = (calendar: any) => {
-  const match = /^(.*?)\s*\(([^()]*@[^()]*)\)$/.exec(calendar._name || '')
-  return match ? { label: match[1], email: match[2] } : { label: calendar._name, email: '' }
-}
 
 const now = useNow({ interval: 30_000 })
 
