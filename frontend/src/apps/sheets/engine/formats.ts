@@ -127,13 +127,18 @@ export function createFormatsEngine() {
   }
 
   function applyToColumns(cols: readonly number[], format: Format, sheet = 'Sheet1') {
+    for (const [key, value] of Object.entries(format))
+      applyToRange(overridesInCols(cols, key, sheet), { [key]: value }, sheet)
     for (const c of cols) setCol(c, format, sheet)
   }
   function applyToRows(rows: readonly number[], format: Format, sheet = 'Sheet1') {
+    for (const [key, value] of Object.entries(format))
+      applyToRange(overridesInRows(rows, key, sheet), { [key]: value }, sheet)
     for (const r of rows) setRow(r, format, sheet)
   }
 
-  const _has = (fmt: Format, key: string | null) => (key === null ? !_empty(fmt) : fmt[key] != null)
+  const _has = (fmt: Format, key: string | null) =>
+    key === null ? !_empty(fmt) : fmt[key] !== undefined
 
   function overridesInCols(
     cols: readonly number[],
@@ -170,11 +175,15 @@ export function createFormatsEngine() {
   }
 
   function toggleColumns(cols: readonly number[], key: string, sheet = 'Sheet1') {
-    const allOn = cols.every((c) => !!_col(c, sheet)[key])
+    const allOn =
+      cols.every((c) => !!_col(c, sheet)[key]) &&
+      overridesInCols(cols, key, sheet).every((id) => !!get(id, sheet)[key])
     applyToColumns(cols, { [key]: !allOn }, sheet)
   }
   function toggleRows(rows: readonly number[], key: string, sheet = 'Sheet1') {
-    const allOn = rows.every((r) => !!_row(r, sheet)[key])
+    const allOn =
+      rows.every((r) => !!_row(r, sheet)[key]) &&
+      overridesInRows(rows, key, sheet).every((id) => !!get(id, sheet)[key])
     applyToRows(rows, { [key]: !allOn }, sheet)
   }
 

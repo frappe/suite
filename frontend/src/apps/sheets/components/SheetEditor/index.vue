@@ -1559,6 +1559,7 @@ const {
   setAlign,
   setValign,
   setColor,
+  setFontFamily: setFontStack,
   clearFormatting,
   setNumberFormat,
   paintFormat,
@@ -3621,25 +3622,7 @@ function resetZoom() {
 }
 
 function setFontFamily(keyOrStack) {
-  const stack = FONT_FAMILY_STACK[keyOrStack] || keyOrStack
-  _recordScopedFormatOp(
-    _patchFmtOps({
-      fontFamily: stack,
-    }),
-  )
-  refreshActiveFormat()
-  grid?.render()
-  syncFlags()
-  recordAction?.('setFontFamily', [stack])
-  isDirty.value = true
-}
-
-function _patchFmtOps(patch) {
-  return {
-    cols: (cols, sn) => formats.applyToColumns(cols, patch, sn),
-    rows: (rows, sn) => formats.applyToRows(rows, patch, sn),
-    cells: (ids, sn) => formats.applyToRange(ids, patch, sn),
-  }
+  setFontStack(FONT_FAMILY_STACK[keyOrStack] || keyOrStack)
 }
 const _clampFont = (v) => Math.max(8, Math.min(72, v))
 function adjustFontSize(delta) {

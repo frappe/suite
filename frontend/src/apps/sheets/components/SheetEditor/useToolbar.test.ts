@@ -25,6 +25,36 @@ function setup(engineFmts: Record<string, string>, scope?: unknown) {
   return { toolbar, formats, history, clearEngineFormats }
 }
 
+describe('formatting a whole column or row', () => {
+  const COLUMN_B = { rect: { r0: 0, c0: 1, r1: 99, c1: 1 }, totalRows: 100, totalCols: 26 }
+  const ROW_2 = { rect: { r0: 1, c0: 0, r1: 1, c1: 25 }, totalRows: 100, totalCols: 26 }
+
+  it.each([
+    ['column', COLUMN_B],
+    ['row', ROW_2],
+  ])('reaches the cells of the %s that had their own', (_, scope) => {
+    const t = setup({}, scope)
+    const own = { color: 'red', align: 'left', fontFamily: 'serif', bold: false }
+    t.formats.set('B2', { ...own, italic: true }, 'Sheet1')
+    t.formats.setRow(1, own, 'Sheet1')
+    t.toolbar.setColor('color', 'blue')
+    t.toolbar.setAlign('center')
+    t.toolbar.setFontFamily('mono')
+    t.toolbar.toggleFmt('bold')
+    const changed = { color: 'blue', align: 'center', fontFamily: 'mono', bold: true }
+    expect(t.formats.get('B2', 'Sheet1')).toEqual({ ...changed, italic: true })
+    expect(t.formats.get(scope === ROW_2 ? 'H2' : 'B50', 'Sheet1')).toEqual(changed)
+    expect(t.history.pushOp).toHaveBeenCalledTimes(4)
+  })
+
+  it('reaches a cell that was painted plain', () => {
+    const t = setup({}, COLUMN_B)
+    t.formats.set('B2', { color: null }, 'Sheet1')
+    t.toolbar.setColor('color', 'blue')
+    expect(t.formats.get('B2', 'Sheet1').color).toBe('blue')
+  })
+})
+
 describe('a typed format', () => {
   it('is cleared by the General number format, in the same step', async () => {
     const t = setup({ A1: '#,##0%' })

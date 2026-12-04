@@ -87,6 +87,10 @@ export function useToolbar({
     _formatOp('setValign', [valign], _patchOps({ valign }))
   }
 
+  function setFontFamily(fontFamily) {
+    _formatOp('setFontFamily', [fontFamily], _patchOps({ fontFamily }))
+  }
+
   function setColor(key, value) {
     _formatOp('setColor', [key, value], _patchOps({ [key]: value }))
   }
@@ -150,6 +154,7 @@ export function useToolbar({
     setAlign,
     setValign,
     setColor,
+    setFontFamily,
     clearFormatting,
     setNumberFormat,
     paintFormat,
