@@ -47,7 +47,8 @@ test.describe("Inbox category tabs", () => {
 
 			const header = await page.locator("header, [data-slot='page-header']").filter({ has: tabs }).first().boundingBox();
 			const line = await underline.boundingBox();
-			expect(header && line && Math.round(line.y + line.height)).toBe(header && Math.round(header.y + header.height));
+			if (!header || !line) throw new Error("The page header and tab underline must both have a bounding box.");
+			expect(Math.round(line.y + line.height)).toBe(Math.round(header.y + header.height));
 		});
 	}
 });

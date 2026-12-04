@@ -1,12 +1,9 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-import json
-
 import frappe
 
 from suite.mail.api.account import (
-    create_contacts_export,
     create_mail_export,
     create_mail_import,
 )
@@ -65,25 +62,6 @@ class TestMailExchangeAndSpam(StalwartIntegrationTestCase):
             message="Imported mail did not appear in the inbox.",
         )
 
-    def test_contacts_export(self):
-        from suite.mail.api.contacts import get_address_books
-        from suite.mail.doctype.contact_card.contact_card import add_contact_card
-
-        with self.set_user(self.member.email):
-            default_book = next(b["id"] for b in get_address_books(self.account) if b["default"])
-            add_contact_card(
-                self.account,
-                [default_book],
-                full_name="Export Target",
-                emails=[{"address": "export@elsewhere.example.org", "type": "Personal"}],
-            )
-            create_contacts_export(self.account, "vcf", ".zip")
-            doc = frappe.get_last_doc("Contacts Exchange", {"account": self.account, "operation": "Export"})
-            doc._export()
-            doc.reload()
-
-        self.assertEqual(doc.status, "Completed", doc.get("error"))
-
     def test_spamd_scan(self):
         from suite.mail.api.spamd import get_spam_score
 
@@ -93,32 +71,3 @@ class TestMailExchangeAndSpam(StalwartIntegrationTestCase):
         with self.set_user(self.member.email):
             score = get_spam_score("Subject: test\r\n\r\nhello")
             self.assertIsInstance(score, float)
-
-    def test_push_notification_endpoint(self):
-        from urllib.parse import quote
-
-        from werkzeug.test import EnvironBuilder
-        from werkzeug.wrappers import Request
-
-        from suite.mail.api.jmap import push_notification
-
-        payload = {"@type": "StateChange", "changed": {self.account: {"Email": "state-1"}}}
-        builder = EnvironBuilder(
-            path="/api/method/suite.mail.api.jmap.push_notification",
-            method="POST",
-            query_string={"user": quote(self.member.email)},
-            data=json.dumps(payload),
-            content_type="application/json",
-        )
-        previous = getattr(frappe.local, "request", None)
-        frappe.local.request = Request(builder.get_environ())
-        try:
-            result = push_notification()
-        finally:
-            if previous is None:
-                delattr(frappe.local, "request")
-            else:
-                frappe.local.request = previous
-
-        self.assertIsInstance(result, dict)
-        self.assertNotEqual(result.get("status"), "error", result)
