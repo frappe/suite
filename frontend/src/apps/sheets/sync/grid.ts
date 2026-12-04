@@ -1,4 +1,4 @@
-import { TabContent } from './contents'
+import { TabContent, type PivotCell } from './contents'
 import { Engine, GENERAL, isPlain, type Cell } from './engine'
 import type { Axis, Line } from './ids'
 import { Lists, type TabLines } from './lists'
@@ -92,7 +92,7 @@ export class Grid {
     if (typed !== undefined) return typed
     if (content.shownByPivot.has(place.r, place.c)) return ''
     const text = this.engine.content(place)
-    return text === '' || isFormula(text) || !this.engine.spilledFrom(place) ? text : ''
+    return text === '' || !this.engine.spilledFrom(place) ? text : ''
   }
 
   meaning(place: Place): CellText {
@@ -164,8 +164,14 @@ export class Grid {
 
   remember(place: Place): void {
     if (!this.journal) return
-    const [, , text, style] = this.hold(place)
-    this.journal.push(() => this.put(place, text, style))
+    const { lost, styles, shownByPivot } = place.tab.content
+    const text = lost.get(place.r, place.c) ?? this.text(place)
+    const style = styles.get(place.r, place.c) ?? null
+    const shown = shownByPivot.get(place.r, place.c)
+    this.journal.push(() => {
+      this.put(place, text, style)
+      if (shown) this.showInPivot(place, shown)
+    })
   }
 
   private enter(place: Place, text: CellText, asFormat: string | null, was: string): string {
@@ -187,7 +193,7 @@ export class Grid {
     else formulas.delete(r, c)
     if (isFormula(kept) && this.needsWatching(kept, tab.id)) watched.set(r, c, true)
     else watched.delete(r, c)
-    if (!isFormula(kept) && (kept !== said || said.startsWith("'"))) typed.set(r, c, said)
+    if (!isFormula(kept) && !(isPlain(said) && numFmt === GENERAL)) typed.set(r, c, said)
     return numFmt
   }
 
@@ -213,20 +219,24 @@ export class Grid {
       values.forEach((value, j) => {
         const [r, c] = [tab.rows.at(top + i), tab.cols.at(left + j)]
         const place = r && c ? this.place(tab, r, c) : null
-        if (!place || value === '' || this.text(place) !== '') return
-        const text = String(value)
-        const asTyped = isPlain(text) || Number.isFinite(Number(text))
-        this.engine.type(place, asTyped ? text : `'${text}`, GENERAL, GENERAL)
-        tab.content.shownByPivot.set(place.r, place.c, id)
+        if (place && value !== '' && this.text(place) === '')
+          this.showInPivot(place, { pivot: id, text: String(value) })
       }),
     )
   }
 
+  showInPivot(place: Place, cell: PivotCell): void {
+    const asTyped = isPlain(cell.text) || Number.isFinite(Number(cell.text))
+    this.engine.type(place, asTyped ? cell.text : `'${cell.text}`, GENERAL, GENERAL)
+    place.tab.content.shownByPivot.set(place.r, place.c, cell)
+  }
+
   clearPivot(id: string): void {
     for (const tab of this.views())
-      for (const [r, c, shownBy] of [...tab.content.shownByPivot.entries()]) {
-        const place = shownBy === id ? this.place(tab, r, c) : null
+      for (const [r, c, { pivot }] of [...tab.content.shownByPivot.entries()]) {
+        const place = pivot === id ? this.place(tab, r, c) : null
         if (!place) continue
+        this.remember(place)
         tab.content.shownByPivot.delete(r, c)
         this.engine.clear(place)
       }

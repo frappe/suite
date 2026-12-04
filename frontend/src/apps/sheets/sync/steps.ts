@@ -129,6 +129,21 @@ export interface PutStep {
   before: ObjectValue | null
 }
 
+export type DateOrder = 'dmy' | 'mdy'
+
+interface DateOrderValue {
+  order: DateOrder
+}
+
+export interface DateOrderStep {
+  op: 'put'
+  sheet: null
+  type: 'dateOrder'
+  id: string
+  value: DateOrderValue | null
+  before: DateOrderValue | null
+}
+
 export type Step =
   | WriteStep
   | FormatStep
@@ -139,6 +154,7 @@ export type Step =
   | TabStep
   | NameStep
   | PutStep
+  | DateOrderStep
   | { op: 'load'; rev: number }
   | { op: 'version'; version: number }
 

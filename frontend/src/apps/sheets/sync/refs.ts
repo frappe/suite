@@ -1,3 +1,5 @@
+import { quoteName } from '@ironcalc/wasm'
+
 import { fromRuns, GRID, type Axis, type Line } from './ids'
 import type { Lists } from './lists'
 import type { LineStep } from './steps'
@@ -30,12 +32,12 @@ interface GhostRef {
 export type Formula = (string | IdRef | GhostRef)[]
 export type CellText = string | Formula
 
-const NAME_START = String.raw`(?<![\p{L}\p{N}_.$'!])`
-const NAME_END = String.raw`(?![\p{L}\p{N}_.(!])`
+const NAME_START = String.raw`(?<![\p{Alphabetic}\p{N}_.$'!])`
+const NAME_END = String.raw`(?![\p{Alphabetic}\p{N}_.(!])`
 const CELL = String.raw`\$?[A-Za-z]{1,3}\$?[0-9]{1,7}`
 const COLS = String.raw`\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}`
 const ROWS = String.raw`\$?[0-9]{1,7}:\$?[0-9]{1,7}`
-const TAB = String.raw`(?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!`
+const TAB = String.raw`(?:'(?:[^']|'')+'|[\p{Alphabetic}_][\p{Alphabetic}\p{N}_.]*)!`
 const TEXT = String.raw`"(?:[^"]|"")*"`
 const TOKEN = new RegExp(
   `${TEXT}|${NAME_START}(${TAB})?(${CELL}:${CELL}|${COLS}|${ROWS}|${CELL})${NAME_END}`,
@@ -62,17 +64,7 @@ function colLetters(col: number): string {
 const tabOf = (prefix: string) =>
   prefix.startsWith("'") ? prefix.slice(1, -2).replace(/''/g, "'") : prefix.slice(0, -1)
 
-function looksLikeCell(name: string): boolean {
-  const [, letters, digits] = /^([A-Z]{1,3})([1-9][0-9]{0,6})$/.exec(name) ?? []
-  return letters
-    ? colNumber(letters) < GRID.col && Number(digits) <= GRID.row
-    : /^R[0-9]+C[0-9]+$/.test(name)
-}
-
-export function tabPrefix(name: string): string {
-  const plain = /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(name) && !looksLikeCell(name)
-  return plain ? `${name}!` : `'${name.replace(/'/g, "''")}'!`
-}
+export const tabPrefix = (name: string) => `${quoteName(name)}!`
 
 function parseEnd(text: string): End<number> {
   const [, first = '', letters = '', second = '', digits = ''] = END.exec(text) ?? []
@@ -272,7 +264,10 @@ export function moveRefs(text: CellText, tabId: string | null, shift: Shift): Ce
 }
 
 export function renameRefs(text: CellText, from: string, to: string): CellText {
-  const name = new RegExp(String.raw`(${TEXT})|(?<![\p{L}\p{N}_.!'])${from}${NAME_END}`, 'giu')
+  const name = new RegExp(
+    String.raw`(${TEXT})|(?<![\p{Alphabetic}\p{N}_.!'])${from}${NAME_END}`,
+    'giu',
+  )
   const swap = (part: string) => part.replace(name, (_, quoted?: string) => quoted ?? to)
   if (typeof text === 'string') return isFormula(text) ? swap(text) : text
   return text.map((part) => (typeof part === 'string' ? swap(part) : part))

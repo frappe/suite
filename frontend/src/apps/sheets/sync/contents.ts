@@ -57,6 +57,11 @@ export interface Waiting {
   style: Style | null
 }
 
+export interface PivotCell {
+  pivot: string
+  text: string
+}
+
 interface LineLook {
   style: Map<string, Style>
   size: Map<string, Size>
@@ -69,7 +74,7 @@ export class TabContent {
   waiting = new CellMap<Waiting>()
   formulas = new CellMap<true>()
   watched = new CellMap<true>()
-  shownByPivot = new CellMap<string>()
+  shownByPivot = new CellMap<PivotCell>()
   usedCols = new Set<string>()
   lines: Record<Axis, LineLook> = {
     row: { style: new Map(), size: new Map() },

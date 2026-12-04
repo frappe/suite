@@ -22,13 +22,72 @@ const undoOf = (workbook: TestWorkbook, step: Step): Step[] =>
   workbook.apply({ ops: [step] })[0]?.undo ?? []
 
 describe('cell text', () => {
-  const typed = ["'007", '0.30000000000000004', '12345678901234567890', '₹500', '$7', '20%']
+  const typed = [
+    "'007",
+    '0.30000000000000004',
+    '12345678901234567890',
+    '0.000001',
+    '₹500',
+    '$7',
+    '20%',
+  ]
 
   it('is what was typed, also after rows move and in a saved copy', () => {
     const cells = Object.fromEntries(typed.map((text, i) => [`A${i + 1}`, text]))
     const workbook = new TestWorkbook().do(set(cells), insertRow('0.1', 1))
     for (const copy of [workbook, workbook.reopened()])
       for (const [i, text] of typed.entries()) expect(copy.textAt(`A${i + 2}`)).toBe(text)
+  })
+
+  it('keeps a date the way it was typed, whatever it looks like', () => {
+    const dates = { A1: '03/04/2026', A2: '25/12/2026', A3: '2026-12-25' }
+    const months = { C1: '=MONTH(A1)', C3: '=MONTH(A3)' }
+    const dayFirst: Step = {
+      op: 'format',
+      sheet: MAIN,
+      ranges: [[null, [[0, 1, 1]]]],
+      set: { numberFormat: 'date:DD/MM/YYYY' },
+    }
+    const sort: Step = { op: 'sort', sheet: MAIN, rows: [[0, 1, 3]], cols: null, order: [2, 1, 0] }
+    const workbook = new TestWorkbook().do(set(dates), set(months), dayFirst)
+    const undo = undoOf(workbook, deleteRow(1))
+    workbook.do(...undo, sort, insertRow('0.1', 1))
+    for (const copy of [workbook, workbook.reopened()]) {
+      const texts = ['A2', 'A3', 'A4'].map((cell) => copy.textAt(cell))
+      expect(texts).toEqual(['2026-12-25', '25/12/2026', '03/04/2026'])
+      copy.do(set({ A1: texts[0] ?? '', A3: texts[2] ?? '' }))
+      expect(['C2', 'C4'].map((cell) => copy.shownAt(cell))).toEqual(['12', '3'])
+      expect(copy.shownAt('A4')).toBe('03/04/2026')
+      expect(copy.styleAt('A4')).toMatchObject({ numberFormat: 'date:DD/MM/YYYY' })
+    }
+  })
+
+  it('keeps a date that is given a day-first format in IronCalc', () => {
+    const step: Step = {
+      op: 'set',
+      sheet: MAIN,
+      cells: [['0.1', '0.1', '03/04/2026', 'dd/mm/yyyy', null]],
+    }
+    const workbook = new TestWorkbook().do(step, set({ B1: '=MONTH(A1)' }))
+    expect(workbook.shownAt('A1')).toBe('04/03/2026')
+    for (const copy of [workbook, workbook.reopened()]) {
+      const text = copy.textAt('A1') ?? ''
+      expect([text, copy.shownAt('B1')]).toEqual(['03/04/2026', '3'])
+      expect(copy.do(set({ A1: text })).shownAt('B1')).toBe('3')
+    }
+  })
+
+  it('gives a copied long number every digit', () => {
+    const workbook = new TestWorkbook().do(set({ A1: '1234567890123456' }), insertRow('0.1', 1))
+    for (const copy of [workbook, workbook.reopened()]) {
+      const text = copy.textAt('A2') ?? ''
+      copy.do(set({ B1: text, C1: '=(B2-A2)+1', D1: '=A2-1234567890123000' }))
+      expect([text, copy.shownAt('C2'), copy.shownAt('D2')]).toEqual([
+        '1234567890123456',
+        '1',
+        '456',
+      ])
+    }
   })
 
   it('shows what the editor shows today for the same typing', () => {
@@ -51,6 +110,27 @@ describe('cell text', () => {
     const workbook = new TestWorkbook().do(set({ A1: '1', A2: '2', C1: '=A1:A2*2' }))
     expect(workbook.shownAt('C2')).toBe('4')
     expect(workbook.textAt('C2')).toBe('')
+  })
+
+  it('is empty where a formula spilled a text that starts with =', () => {
+    const workbook = new TestWorkbook().do(set({ A1: 'x', A2: "'=1+1", C1: '=A1:A2' }))
+    expect([workbook.shownAt('C2'), workbook.textAt('C2')]).toEqual(['=1+1', ''])
+  })
+
+  it('keeps a number that is given a date format', () => {
+    const step: Step = {
+      op: 'set',
+      sheet: MAIN,
+      cells: [['0.1', '0.1', '45000', 'dd/mm/yyyy', null]],
+    }
+    const workbook = new TestWorkbook().do(step, set({ B1: '=A1+1' }))
+    expect(workbook.reopened().everything()).toEqual(workbook.everything())
+    expect(workbook.textAt('A1')).toBe('45000')
+  })
+
+  it('takes a formula that names a missing tab', () => {
+    const workbook = new TestWorkbook().do(set({ A1: '=Nope!A1*2', A2: 'next' }))
+    expect([workbook.textAt('A1'), workbook.textAt('A2')]).toEqual(['=Nope!A1*2', 'next'])
   })
 
   it('keeps the first of two edits, and stops the rest of the second change', () => {
@@ -138,6 +218,26 @@ describe('layout changes', () => {
     expect([workbook.textAt('A1'), workbook.shownAt('A1')]).toEqual(["='Data (2)'!A1*2", '10'])
   })
 
+  it.each(['जून', 'खाता', 'क्या', 'ไทย', 'été', 'Q 1', "it's", 'R1C1', '2026'])(
+    'a formula follows its cell in a tab named %s',
+    (name) => {
+      const rename: Step = { op: 'tab', do: 'rename', sheet: DATA, name, was: 'Data' }
+      const workbook = new TestWorkbook().do(
+        set({ A1: '=Data!A5', A2: '=SUM(Data!A4:A6)' }),
+        rename,
+      )
+      const [one, sum] = [workbook.textAt('A1') ?? '', workbook.textAt('A2') ?? '']
+      workbook.do(insertRow('0.1', 1, DATA))
+      expect(workbook.textAt('A1')).toBe(one.replace('A5', 'A6'))
+      const row: Step = { op: 'delete', sheet: DATA, axis: 'row', ids: [[0, 4, 1]] }
+      const undo = undoOf(workbook, row)
+      expect(workbook.textAt('A2')).toBe(sum.replace('A4:A6', 'A5:A6'))
+      workbook.do(...undo)
+      expect(workbook.textAt('A2')).toBe(sum.replace('A4:A6', 'A5:A7'))
+      expect(workbook.reopened().textAt('A1')).toBe(one.replace('A5', 'A6'))
+    },
+  )
+
   it('a defined name follows its cell', () => {
     const name: Step = { op: 'name', name: 'Rate', formula: 'Main!$A$2', before: null }
     const workbook = new TestWorkbook().do(set(formulas), name, set({ F1: '=Rate*2' }))
@@ -151,10 +251,42 @@ describe('layout changes', () => {
   })
 })
 
+describe('the date order of a spreadsheet', () => {
+  const dateOrder = (order: 'dmy' | 'mdy' | null, before: 'dmy' | 'mdy' | null): Step => ({
+    op: 'put',
+    sheet: null,
+    type: 'dateOrder',
+    id: 'dateOrder',
+    value: order && { order },
+    before: before && { order: before },
+  })
+
+  it('is month first until it is set, and setting it rewrites no cell', () => {
+    const workbook = new TestWorkbook().do(set({ A1: '03/04/2026', B1: '=MONTH(A1)' }))
+    const cells = workbook.everything()
+    expect([workbook.dateOrder, workbook.save(1).head.dateOrder]).toEqual(['mdy', undefined])
+    workbook.do(dateOrder('dmy', null))
+    expect(workbook.everything()).toEqual(cells)
+    expect(workbook.save(1).head).toMatchObject({ locale: 'en', dateOrder: 'dmy' })
+    expect(workbook.reopened().dateOrder).toBe('dmy')
+  })
+
+  it('keeps the first of two changes, can be taken back, and follows a restored version', () => {
+    const workbook = new TestWorkbook(emptyCopy, () => emptyCopy).do(dateOrder('dmy', null))
+    expect(workbook.apply({ ops: [dateOrder('mdy', null)] })).toEqual([{ status: 'skip' }])
+    const { takeBack } = workbook.try([dateOrder('mdy', 'dmy')])
+    expect(workbook.dateOrder).toBe('mdy')
+    takeBack()
+    expect(workbook.dateOrder).toBe('dmy')
+    expect(workbook.do({ op: 'load', rev: 0 }).dateOrder).toBe('mdy')
+  })
+})
+
 describe('taking back unsent steps', () => {
   it('leaves exactly what was there', () => {
-    const workbook = new TestWorkbook().do(set({ A1: '20%', A2: '=A1*2', A3: "'007" }))
+    const workbook = new TestWorkbook().do(set({ A1: '20%', A2: '=data!A1*2', A3: "'007" }))
     const before = JSON.stringify(workbook.save(1))
+    const formula = workbook.textAt('A2')
     const { takeBack } = workbook.try([
       set({ A1: 'x', A2: '', A3: '8', B1: 'new' }),
       { op: 'format', sheet: MAIN, ranges: [[null, [[0, 1, 2]]]], set: { bold: true } },
@@ -163,6 +295,7 @@ describe('taking back unsent steps', () => {
     ])
     expect(workbook.textAt('A1')).toBe('x')
     takeBack()
+    expect(workbook.textAt('A2')).toBe(formula)
     expect(JSON.stringify(workbook.save(1))).toBe(before)
   })
 })

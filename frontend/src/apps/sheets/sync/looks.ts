@@ -110,7 +110,7 @@ export function applyFormat(grid: Grid, step: FormatStep): Step[] {
   const tab = grid.view(step.sheet)
   if (!tab) return []
   const changes: [string, Value][] = [
-    ...Object.entries(step.set ?? {}).filter(([prop]) => prop !== 'num_fmt'),
+    ...Object.entries(step.set ?? {}),
     ...(step.unset ?? []).map((prop): [string, Value] => [prop, undefined]),
   ]
   let steps: Step[] = []
@@ -121,6 +121,7 @@ export function applyFormat(grid: Grid, step: FormatStep): Step[] {
       return fromRuns(runs).filter((id) => line.pos(id) >= 0)
     }
     for (const [prop, value] of changes) {
+      if (prop === 'num_fmt') continue
       if (rows && cols) {
         const at = { rows: alive('row', rows), cols: alive('col', cols) }
         formatCells(grid, tab, undo, at, prop, value)

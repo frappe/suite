@@ -3,7 +3,7 @@ import { heldLines, waitingCells, type Layout } from './layout'
 import type { TabLines } from './lists'
 import { canonical, type Objects } from './objects'
 import type { CellText } from './refs'
-import type { HeldCell, HeldLine, HeldObject, Style } from './steps'
+import type { DateOrder, HeldCell, HeldLine, HeldObject, Style } from './steps'
 
 const COPY_SCHEMA = 1
 const ENGINE = '0.9.0'
@@ -32,6 +32,7 @@ interface CopyHead {
   engine: string
   rev: number
   locale: string
+  dateOrder?: DateOrder
   names: { name: string; formula: CellText }[]
   styles: (Style | null)[]
   tabs: TabCopy[]
@@ -146,7 +147,7 @@ export function saveCopy(grid: Grid, objects: Objects, rev: number): SavedCopy {
       chunks: made.map(([name, chunk]) => [name, chunk.rows.length]),
     }
   })
-  const head = {
+  const head: CopyHead = {
     schema: COPY_SCHEMA,
     engine: ENGINE,
     rev,
@@ -155,6 +156,7 @@ export function saveCopy(grid: Grid, objects: Objects, rev: number): SavedCopy {
     styles: numbers.styles,
     tabs,
   }
+  if (objects.dateOrder) head.dateOrder = objects.dateOrder
   return { head: JSON.parse(canonical(head)), chunks }
 }
 
@@ -171,6 +173,7 @@ export function openCopy(
     else engine.renameSheet(0, tab.name)
   })
   objects.openNames(head.names)
+  objects.dateOrder = head.dateOrder ?? null
   let typed = 0
   for (const tab of head.tabs) {
     const view = grid.view(tab.id)

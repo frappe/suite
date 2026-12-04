@@ -13,6 +13,8 @@ import {
 import {
   sortedRows,
   type CellRange,
+  type DateOrder,
+  type DateOrderStep,
   type HeldObject,
   type NameStep,
   type ObjectType,
@@ -67,6 +69,7 @@ export function canonical(value: unknown): string {
 const byName = <Value>(a: [string, Value], b: [string, Value]) => (a[0] < b[0] ? -1 : 1)
 
 export class Objects {
+  dateOrder: DateOrder | null = null
   private items = new Map<string, SheetObject>()
   private names = new Map<string, DefinedName>()
   private inCell = new Map<string, string>()
@@ -112,6 +115,15 @@ export class Objects {
     if (value?.range && !this.hasRoom(id, sheet, type, value.range)) return { status: 'skip' }
     this.store(id, value && { type, sheet, value })
     return { status: 'write', was }
+  }
+
+  putDateOrder({ value, before }: DateOrderStep): PutResult {
+    const held = this.dateOrder
+    const order = value?.order ?? null
+    if (held !== (before?.order ?? null)) return { status: held === order ? 'same' : 'skip' }
+    this.grid.journal?.push(() => (this.dateOrder = held))
+    this.dateOrder = order
+    return { status: 'write', was: held && { order: held } }
   }
 
   restore(sheet: string, objects: readonly HeldObject[]): void {

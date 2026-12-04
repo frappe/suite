@@ -197,6 +197,8 @@ describe('every kind of thing in a sheet', () => {
   })
 })
 
+const heldPivot = (workbook: TestWorkbook) => workbook.objects(MAIN)[0]?.[2] ?? null
+
 describe('a pivot table', () => {
   const pivot = KINDS.pivot
   const table = [
@@ -214,6 +216,27 @@ describe('a pivot table', () => {
     expect(JSON.stringify(workbook.save(1))).toBe(before)
   })
 
+  it('keeps its labels when its rows move, and when typing over it is taken back', () => {
+    const workbook = new TestWorkbook().do(...pivot)
+    workbook.showPivot('1.pivot', [['2024-01-05', 'City']])
+    const { takeBack } = workbook.try([
+      { op: 'set', sheet: MAIN, cells: [['0.20', '0.1', 'typed', null, '']] },
+      {
+        op: 'put',
+        sheet: MAIN,
+        type: 'pivot',
+        id: '1.pivot',
+        value: null,
+        before: heldPivot(workbook),
+      },
+    ])
+    expect([workbook.shownAt('A20'), workbook.shownAt('B20')]).toEqual(['typed', ''])
+    takeBack()
+    expect([workbook.shownAt('A20'), workbook.shownAt('B20')]).toEqual(['2024-01-05', 'City'])
+    workbook.do(...aRowAndAColumn(MAIN))
+    expect([workbook.shownAt('B21'), workbook.textAt('B21')]).toEqual(['2024-01-05', ''])
+  })
+
   it('moves with its rows, keeps typed text, and goes with its pivot', () => {
     const workbook = new TestWorkbook().do(...pivot, set({ B21: 'mine' }))
     workbook.showPivot('1.pivot', table)
@@ -221,14 +244,13 @@ describe('a pivot table', () => {
     expect([workbook.shownAt('B21'), workbook.shownAt('C22')]).toEqual(['City', 'mine'])
     workbook.showPivot('1.pivot', [['Town']])
     expect([workbook.shownAt('B21'), workbook.shownAt('B22')]).toEqual(['Town', ''])
-    const [, , held] = workbook.objects(MAIN)[0] ?? []
     workbook.do({
       op: 'put',
       sheet: MAIN,
       type: 'pivot',
       id: '1.pivot',
       value: null,
-      before: held ?? null,
+      before: heldPivot(workbook),
     })
     expect([workbook.shownAt('B21'), workbook.textAt('C22')]).toEqual(['', 'mine'])
   })

@@ -17,8 +17,6 @@ export interface Tab {
   cols: Line
 }
 
-export type OldLists = (rev: number) => readonly TabLines[]
-
 export class Lists {
   private tabs: Tab[]
 
@@ -72,9 +70,8 @@ export class Lists {
     return axis === 'row' ? tab?.rows : tab?.cols
   }
 
-  apply(step: Step, oldLists: OldLists): void {
-    if (step.op === 'load') this.tabs = new Lists(oldLists(step.rev)).tabs
-    else if (step.op === 'tab') this.applyTab(step)
+  apply(step: Step): void {
+    if (step.op === 'tab') this.applyTab(step)
     else if (step.op === 'restore' && !('axis' in step)) {
       const tab = this.tabs.find((t) => t.id === step.sheet)
       if (!tab) return

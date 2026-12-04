@@ -14,7 +14,11 @@ const PLAIN_NUMBER = /^-?\d{1,15}(?:\.\d{1,9})?$/
 
 export function isPlain(text: string): boolean {
   if (text.length > 16 || !PLAIN_NUMBER.test(text)) return PLAIN_WORDS.test(text)
-  return String(Number(text)) === text
+  return text === '0' || (Math.abs(Number(text)) >= 0.001 && String(Number(text)) === text)
+}
+
+export function changesWhenShifted(text: string): boolean {
+  return /^'|%/.test(text) || text.replace(/\D/g, '').length > 15
 }
 
 export interface Cell {
@@ -98,9 +102,8 @@ export class Engine {
     if (isFormula(kept) && kept !== text) this.enter(cell, kept)
     const typed = this.numFmt(cell)
     const numFmt = asFormat ?? this.formatTyped(cell, text, typed, currency?.symbol)
-    if (numFmt === typed) return { numFmt, kept }
-    this.setNumFmt(cell, numFmt)
-    return { numFmt, kept: isFormula(kept) ? kept : this.content(cell) }
+    if (numFmt !== typed) this.setNumFmt(cell, numFmt)
+    return { numFmt, kept }
   }
 
   private enter({ sheet, row, col }: Cell, text: string): void {
@@ -110,9 +113,10 @@ export class Engine {
   private formatTyped(cell: Cell, text: string, typed: string, symbol?: string): string {
     if (symbol) return typed.includes('$') ? withSymbol(typed, symbol) : typed
     if (!isFormula(text)) return typed
-    const numFmtAt = (tab: string | null, row: number, column: number) =>
-      this.model.getCellStyle(tab === null ? cell.sheet : this.sheetNamed(tab), row, column).style
-        .num_fmt
+    const numFmtAt = (tab: string | null, row: number, column: number) => {
+      const sheet = tab === null ? cell.sheet : this.sheetNamed(tab)
+      return sheet < 0 ? GENERAL : this.model.getCellStyle(sheet, row, column).style.num_fmt
+    }
     if (typed === GENERAL) return percentFormatFor(text, numFmtAt) ?? typed
     return isDateFormat(typed) && isDateDifference(text, numFmtAt) ? GENERAL : typed
   }

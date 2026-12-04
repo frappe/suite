@@ -13,6 +13,7 @@ import {
   sortedRows,
   type CellEdit,
   type Change,
+  type DateOrder,
   type HeldObject,
   type ObjectValue,
   type SortStep,
@@ -29,7 +30,7 @@ interface WroteCell {
   status: Outcome | 'dead' | 'stopped'
   was?: CellText
   now?: CellText
-  f?: string | null
+  numFmtWas?: string
 }
 
 interface SortedFormula {
@@ -118,6 +119,10 @@ export class SharedWorkbook {
     return { ...lines.col.style.get(c), ...lines.row.style.get(r), ...styles.get(r, c) }
   }
 
+  get dateOrder(): DateOrder {
+    return this.parts.objects.dateOrder ?? 'mdy'
+  }
+
   objects(tab: string): HeldObject[] {
     return this.parts.objects.plain(tab)
   }
@@ -185,6 +190,7 @@ export class SharedWorkbook {
       case 'name':
         return layout.name(step)
       case 'put':
+        if (step.sheet === null) return objects.putDateOrder(step)
         if (step.type === 'pivot') grid.clearPivot(step.id)
         return objects.put(step)
       case 'load':
@@ -231,9 +237,9 @@ export class SharedWorkbook {
     if (before !== null && now !== before)
       return { r, c, status: now === fromIds(text, tab, grid.lists) ? 'same' : 'skip' }
     const was = grid.meaning(place)
-    const numFmtBefore = grid.numFmt(place)
+    const numFmtWas = grid.numFmt(place)
     grid.write(place, text, numFmt === '' ? GENERAL : numFmt)
-    return { r, c, status: 'write', was, f: numFmtBefore, now: grid.meaning(place) }
+    return { r, c, status: 'write', was, numFmtWas, now: grid.meaning(place) }
   }
 
   private sort(step: SortStep): StepResult {

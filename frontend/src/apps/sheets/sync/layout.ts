@@ -1,8 +1,8 @@
 import type { TabContent } from './contents'
-import type { Span } from './engine'
-import type { Grid, HeldFormula, TabView } from './grid'
+import { changesWhenShifted, type Span } from './engine'
+import type { Grid, HeldFormula, Place, TabView } from './grid'
 import { fromRuns, toRuns, type Axis, type Line } from './ids'
-import type { Lists, OldLists } from './lists'
+import type { Lists } from './lists'
 import type { NameResult, Objects } from './objects'
 import { mentions, moveRefs, pointTo, renameRefs, shiftOf, tabPrefix, type CellText } from './refs'
 import type {
@@ -15,8 +15,6 @@ import type {
   TabContents,
   TabStep,
 } from './steps'
-
-const noOldLists: OldLists = () => []
 
 interface Block {
   pos: number
@@ -44,7 +42,7 @@ export class Layout {
     const before = grid.lists.clone()
     const held = [...affected, ...grid.fragile()]
     act()
-    grid.lists.apply(step, noOldLists)
+    grid.lists.apply(step)
     const shift = step.op === 'move' ? shiftOf(step, before, grid.lists) : null
     const next = (text: CellText, tab: string | null): CellText => {
       if (shift) return moveRefs(text, tab, shift)
@@ -62,11 +60,16 @@ export class Layout {
     const tab = this.grid.view(tabId)
     const line = before.line(tabId, axis)
     if (!tab || !line) return
-    for (const [r, c, text] of [...tab.content.typed.entries()]) {
+    const moved = (place: Place) =>
+      line.pos(axis === 'row' ? place.r : place.c) !== (axis === 'row' ? place.row : place.col)
+    for (const [r, c, cell] of [...tab.content.shownByPivot.entries()]) {
       const place = this.grid.place(tab, r, c)
-      if (!place) continue
-      const [id, now] = axis === 'row' ? [r, place.row] : [c, place.col]
-      if (line.pos(id) !== now) this.grid.put(place, text, tab.content.styles.get(r, c) ?? null)
+      if (place && moved(place)) this.grid.showInPivot(place, cell)
+    }
+    for (const [r, c, text] of [...tab.content.typed.entries()]) {
+      if (!changesWhenShifted(text)) continue
+      const place = this.grid.place(tab, r, c)
+      if (place && moved(place)) this.grid.put(place, text, tab.content.styles.get(r, c) ?? null)
     }
   }
 
@@ -253,7 +256,7 @@ export class Layout {
     const { grid, objects } = this
     const { engine, lists } = grid
     const after = lists.clone()
-    after.apply(step, noOldLists)
+    after.apply(step)
     const at = after.index(step.sheet)
     if (step.do === 'add') {
       this.run(step, () => engine.addSheet(step.name, null, at))
@@ -268,8 +271,8 @@ export class Layout {
         const copy = pointTo(ids, step.from, step.sheet)
         if (typeof copy !== 'string') content.lost.set(r, c, copy)
       }
-      for (const [r, c, pivot] of [...content.shownByPivot.entries()])
-        content.shownByPivot.set(r, c, `${step.sheet}/${pivot}`)
+      for (const [r, c, { pivot, text }] of [...content.shownByPivot.entries()])
+        content.shownByPivot.set(r, c, { pivot: `${step.sheet}/${pivot}`, text })
       grid.setContent(step.sheet, content)
       objects.duplicate(step.from, step.sheet)
       return []
@@ -321,7 +324,7 @@ export class Layout {
   restoreTab(step: RestoreTabStep): void {
     const { grid, objects } = this
     const after = grid.lists.clone()
-    after.apply(step, noOldLists)
+    after.apply(step)
     if (grid.lists.tab(step.sheet) || !after.tab(step.sheet)) return
     this.run(step, () => grid.engine.addSheet(step.name, null, after.index(step.sheet)))
     const content = grid.contentOf(step.sheet)
