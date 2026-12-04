@@ -70,6 +70,7 @@ def create_events(
             "participants": participants_map(event.get("participants")),
             "alerts": alerts_map(event.get("alerts")),
             "useDefaultAlerts": bool(event.get("use_default_alerts") or False),
+            "keywords": keywords_map(event.get("keywords")),
             "created": timestamp,
             "updated": timestamp,
         }
@@ -125,6 +126,8 @@ def update_events(
 
         if (sequence := event.get("sequence")) is not None:
             payload[event["id"]]["sequence"] = int(sequence)
+        if (keywords := event.get("keywords")) is not None:
+            payload[event["id"]]["keywords"] = keywords_map(keywords)
 
     return chunked_set(
         client,
@@ -422,6 +425,7 @@ def update_instance(
         "links": ("links", links_map),
         "participants": ("participants", participants_map),
         "use_default_alerts": ("useDefaultAlerts", lambda v: bool(v)),
+        "keywords": ("keywords", keywords_map),
     }
 
     out = {}
@@ -622,6 +626,10 @@ def links_map(links: list[dict] | None = None) -> dict[str, dict] | None:
             }
 
         return result
+
+
+def keywords_map(keywords: list[str] | None = None) -> dict[str, bool] | None:
+    return {keyword: True for keyword in keywords} if keywords else None
 
 
 def alerts_map(alerts: list[dict] | None = None) -> dict[str, dict] | None:

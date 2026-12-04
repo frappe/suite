@@ -166,6 +166,7 @@ export const operationEventsGet: Validators<EventsGetInput, EventsGetOutput> = {
                 type: 'array',
               },
               conferencing: { anyOf: [{ $ref: '#/$defs/Conferencing' }, { type: 'null' }] },
+              keywords: { items: { type: 'string' }, title: 'Keywords', type: 'array' },
             },
             required: [
               'name',
@@ -202,6 +203,7 @@ export const operationEventsGet: Validators<EventsGetInput, EventsGetOutput> = {
               'sequence',
               'links',
               'participants',
+              'keywords',
             ],
             title: 'CalendarEvent',
             type: 'object',
@@ -1549,6 +1551,7 @@ export const operationCalendarGetCalendarEvents: Validators<
                 type: 'array',
               },
               conferencing: { anyOf: [{ $ref: '#/$defs/Conferencing' }, { type: 'null' }] },
+              keywords: { items: { type: 'string' }, title: 'Keywords', type: 'array' },
             },
             required: [
               'name',
@@ -1585,6 +1588,7 @@ export const operationCalendarGetCalendarEvents: Validators<
               'sequence',
               'links',
               'participants',
+              'keywords',
             ],
             title: 'CalendarEvent',
             type: 'object',
@@ -1835,6 +1839,7 @@ export const operationGetCalendarEventsWithShared: Validators<
                 type: 'array',
               },
               conferencing: { anyOf: [{ $ref: '#/$defs/Conferencing' }, { type: 'null' }] },
+              keywords: { items: { type: 'string' }, title: 'Keywords', type: 'array' },
             },
             required: [
               'name',
@@ -1871,6 +1876,7 @@ export const operationGetCalendarEventsWithShared: Validators<
               'sequence',
               'links',
               'participants',
+              'keywords',
             ],
             title: 'CalendarEvent',
             type: 'object',
@@ -2123,6 +2129,7 @@ export const operationSearchCalendarEventsWithShared: Validators<
                 type: 'array',
               },
               conferencing: { anyOf: [{ $ref: '#/$defs/Conferencing' }, { type: 'null' }] },
+              keywords: { items: { type: 'string' }, title: 'Keywords', type: 'array' },
             },
             required: [
               'name',
@@ -2159,6 +2166,7 @@ export const operationSearchCalendarEventsWithShared: Validators<
               'sequence',
               'links',
               'participants',
+              'keywords',
             ],
             title: 'CalendarEvent',
             type: 'object',
@@ -2414,6 +2422,11 @@ export const operationAddCalendarEvent: Validators<AddCalendarEventInput, AddCal
               title: 'Alerts',
             },
             use_default_alerts: { default: false, title: 'Use Default Alerts', type: 'boolean' },
+            keywords: {
+              anyOf: [{ items: { type: 'string' }, type: 'array' }, { type: 'null' }],
+              default: null,
+              title: 'Keywords',
+            },
             account: { title: 'Account', type: 'string' },
             send_scheduling_messages: {
               default: false,
@@ -2521,6 +2534,11 @@ export const operationUpdateCalendarEvent: Validators<
             title: 'Alerts',
           },
           use_default_alerts: { default: false, title: 'Use Default Alerts', type: 'boolean' },
+          keywords: {
+            anyOf: [{ items: { type: 'string' }, type: 'array' }, { type: 'null' }],
+            default: null,
+            title: 'Keywords',
+          },
           account: { title: 'Account', type: 'string' },
           send_scheduling_messages: {
             default: false,
@@ -2723,6 +2741,11 @@ export const operationSplitCalendarEventSeries: Validators<
             title: 'Alerts',
           },
           use_default_alerts: { default: false, title: 'Use Default Alerts', type: 'boolean' },
+          keywords: {
+            anyOf: [{ items: { type: 'string' }, type: 'array' }, { type: 'null' }],
+            default: null,
+            title: 'Keywords',
+          },
           account: { title: 'Account', type: 'string' },
           send_scheduling_messages: {
             default: false,
@@ -2891,6 +2914,7 @@ export const operationGetInviteDetails: Validators<GetInviteDetailsInput, GetInv
                   type: 'array',
                 },
                 conferencing: { anyOf: [{ $ref: '#/$defs/Conferencing' }, { type: 'null' }] },
+                keywords: { items: { type: 'string' }, title: 'Keywords', type: 'array' },
               },
               required: [
                 'name',
@@ -2927,6 +2951,7 @@ export const operationGetInviteDetails: Validators<GetInviteDetailsInput, GetInv
                 'sequence',
                 'links',
                 'participants',
+                'keywords',
               ],
               title: 'CalendarEvent',
               type: 'object',
@@ -3221,6 +3246,7 @@ export const operationAddInviteToCalendar: Validators<
             type: 'array',
           },
           conferencing: { anyOf: [{ $ref: '#/$defs/Conferencing' }, { type: 'null' }] },
+          keywords: { items: { type: 'string' }, title: 'Keywords', type: 'array' },
         },
         required: [
           'name',
@@ -3257,6 +3283,7 @@ export const operationAddInviteToCalendar: Validators<
           'sequence',
           'links',
           'participants',
+          'keywords',
         ],
         title: 'CalendarEvent',
         type: 'object',
@@ -3437,6 +3464,7 @@ export const operationRsvpToInvite: Validators<RsvpToInviteInput, RsvpToInviteOu
             type: 'array',
           },
           conferencing: { anyOf: [{ $ref: '#/$defs/Conferencing' }, { type: 'null' }] },
+          keywords: { items: { type: 'string' }, title: 'Keywords', type: 'array' },
         },
         required: [
           'name',
@@ -3473,6 +3501,7 @@ export const operationRsvpToInvite: Validators<RsvpToInviteInput, RsvpToInviteOu
           'sequence',
           'links',
           'participants',
+          'keywords',
         ],
         title: 'CalendarEvent',
         type: 'object',

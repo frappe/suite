@@ -38,7 +38,7 @@ from suite.calendar.doctype.calendar_event.calendar_event import (
     update_calendar_event,
     update_calendar_event_instance,
 )
-from suite.calendar.doctype.calendar_event.fields import EventFields
+from suite.calendar.doctype.calendar_event.fields import TIME_OFF, EventFields
 from suite.composition.http import BadRequest, Route, refusals_as_bad_request
 from suite.mail.doctype.user_account.user_account import (
     get_user_jmap_accounts,
@@ -123,6 +123,7 @@ class CalendarEvent(TypedDict):
     links: list[EventLink]
     participants: list[Participant]
     conferencing: NotRequired[Conferencing | None]
+    keywords: list[str]
 
 
 EventsQuery = TypedDict(
@@ -877,8 +878,8 @@ def events_get(to: Given = None, account: Given = None, **kwargs: Given) -> list
 def upcoming_summary(to: Given = None, **kwargs: Given) -> UpcomingSummary:
     """How many events are still to come in the window, across the user's accounts — for the
     rail's dot on Calendar. The window is the caller's (now to the end of their day); an event
-    counts while any of it is left. A cancelled event is not to come, and nor is one the viewer
-    declined: the same events the Upcoming events lists show."""
+    counts while any of it is left. A cancelled event is not to come, nor is one the viewer
+    declined, nor is time off: the same events the Upcoming events lists show."""
 
     from_value = _required_text(kwargs.get("from"), "from")
     to_value = _required_text(to, "to")
@@ -889,6 +890,8 @@ def upcoming_summary(to: Given = None, **kwargs: Given) -> UpcomingSummary:
             if (event.get("status") or "").lower() == "cancelled":
                 continue
             if _declined_by_viewer(event, own_emails):
+                continue
+            if TIME_OFF in event.get("keywords", ()):
                 continue
             upcoming += 1
     return {"upcoming": upcoming}

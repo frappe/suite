@@ -4,7 +4,7 @@ import { Avatar, Button, TabButtons, toast, Tooltip } from 'frappe-ui'
 import {
   Bell,
   Briefcase,
-  CalendarDays,
+  CalendarOff,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -43,6 +43,7 @@ import { eventLastDay, isAllDayEvent } from '@/apps/calendar/utils/eventTime'
 import { getRepeatMessage } from '@/apps/calendar/utils/format'
 import { notifyActions } from '@/apps/calendar/utils/notifyActions'
 import { scopeOptions, type RecurringScope } from '@/apps/calendar/utils/recurringScope'
+import { isTimeOff, timeOffReturn } from '@/apps/calendar/utils/timeOff'
 import type { MailRecipient } from '@/apps/mail'
 import { MeetIcon } from '@/apps/meet'
 import LinkifiedText from '@/components/LinkifiedText.vue'
@@ -154,7 +155,23 @@ const eventCalendar = computed(
 
 const dotColor = computed(() => eventColor(calendarEvent.color || eventCalendar.value?.color))
 
-const organizerEmail = computed(() => calendarEvent.organizer?.replace('mailto:', ''))
+const timeOff = computed(() => isTimeOff(calendarEvent))
+const returnsOn = computed(() => (timeOff.value ? timeOffReturn(calendarEvent) : null))
+
+const backLabel = computed(() => {
+  const returning = returnsOn.value
+  return returning ? __('Back on {0}', [returning.back.format('ddd, D MMM')]) : ''
+})
+
+const workingDaysLabel = computed(() => {
+  const count = returnsOn.value?.workingDays ?? 0
+  if (!count) return ''
+  return count === 1 ? __('1 working day off') : __('{0} working days off', [count])
+})
+
+const organizerEmail = computed(() =>
+  timeOff.value ? '' : calendarEvent.organizer?.replace('mailto:', ''),
+)
 
 const dateLabel = computed(() => {
   const isFullDay = isAllDayEvent(calendarEvent)
@@ -198,6 +215,7 @@ const responseSummary = computed(() => {
 })
 
 const orderedParticipants = computed(() => {
+  if (timeOff.value) return []
   const ordered = getReorderedParticipants(calendarEvent.participants, calendarEvent.organizer)
 
   if (!ordered.some((p) => p.isOrganizer) && calendarEvent.organizer)
@@ -393,7 +411,12 @@ const dropdownOptions = computed(() => [
     onClick: () => emit('edit'),
     condition: () => canEdit.value,
   },
-  { label: __('Copy invite'), icon: Copy, onClick: copyInvite, condition: () => canEdit.value },
+  {
+    label: __('Copy invite'),
+    icon: Copy,
+    onClick: copyInvite,
+    condition: () => canEdit.value && participantsToEmail.value.length > 0,
+  },
   {
     label: __('View in Desk'),
     icon: ExternalLink,
@@ -433,13 +456,11 @@ const openInDesk = () =>
         <div class="flex h-12 shrink-0 items-center gap-3 px-4.5">
           <div class="flex min-w-0 items-center gap-2">
             <span
-              class="size-2.5 shrink-0 rounded-full"
-              :style="
-                calendarEvent.isDraft
-                  ? { border: `2px solid ${dotColor}` }
-                  : { backgroundColor: dotColor }
-              "
-            />
+              v-if="timeOff"
+              class="bg-surface-gray-2 grid size-7 shrink-0 place-items-center rounded-full"
+            >
+              <CalendarOff class="icon text-ink-gray-6 size-4" />
+            </span>
             <Tooltip :text="calendarEvent.title || __('Untitled event')" class="min-w-0">
               <h3 class="text-ink-gray-8 truncate text-md font-semibold leading-tighter">
                 {{ calendarEvent.title || __('Untitled event') }}
@@ -477,6 +498,10 @@ const openInDesk = () =>
               class="min-w-0 truncate text-sm leading-tighter text-ink-gray-6"
             >
               {{ repeatMessage }}
+            </div>
+            <div v-if="backLabel" class="text-sm leading-tighter">
+              <span class="text-ink-gray-8 font-medium">{{ backLabel }}</span>
+              <span v-if="workingDaysLabel" class="text-ink-gray-5"> · {{ workingDaysLabel }}</span>
             </div>
           </div>
         </div>
@@ -552,7 +577,7 @@ const openInDesk = () =>
             </div>
 
             <div
-              v-if="canEdit && calendarEvent.free_busy_status"
+              v-if="canEdit && calendarEvent.free_busy_status && !timeOff"
               class="flex items-center gap-2.5 px-4.5 py-2"
             >
               <Briefcase class="icon text-ink-gray-5 size-4 shrink-0" />
@@ -564,13 +589,24 @@ const openInDesk = () =>
               <span class="text-ink-gray-7 text-sm">{{ __(calendarEvent.privacy) }}</span>
             </div>
 
-            <div class="flex items-center gap-2.5 px-4.5 py-2">
-              <component
-                :is="organizerEmail ? User : CalendarDays"
-                class="icon text-ink-gray-5 size-4 shrink-0"
-              />
+            <div v-if="organizerEmail" class="flex items-center gap-2.5 px-4.5 py-2">
+              <User class="icon text-ink-gray-5 size-4 shrink-0" />
+              <span class="text-ink-gray-7 min-w-0 truncate text-sm">{{ organizerEmail }}</span>
+            </div>
+
+            <div v-if="eventCalendar?.calendar_name" class="flex items-center gap-2.5 px-4.5 py-2">
+              <span class="grid size-4 shrink-0 place-items-center">
+                <span
+                  class="size-2.5 rounded-full"
+                  :style="
+                    calendarEvent.isDraft
+                      ? { border: `2px solid ${dotColor}` }
+                      : { backgroundColor: dotColor }
+                  "
+                />
+              </span>
               <span class="text-ink-gray-7 min-w-0 truncate text-sm">
-                {{ organizerEmail || eventCalendar?.calendar_name }}
+                {{ eventCalendar.calendar_name }}
               </span>
             </div>
           </div>

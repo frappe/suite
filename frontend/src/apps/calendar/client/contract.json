@@ -261,6 +261,13 @@
                     "type": "null"
                   }
                 ]
+              },
+              "keywords": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Keywords",
+                "type": "array"
               }
             },
             "required": [
@@ -297,7 +304,8 @@
               "modified",
               "sequence",
               "links",
-              "participants"
+              "participants",
+              "keywords"
             ],
             "title": "CalendarEvent",
             "type": "object"
@@ -3163,6 +3171,13 @@
                     "type": "null"
                   }
                 ]
+              },
+              "keywords": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Keywords",
+                "type": "array"
               }
             },
             "required": [
@@ -3199,7 +3214,8 @@
               "modified",
               "sequence",
               "links",
-              "participants"
+              "participants",
+              "keywords"
             ],
             "title": "CalendarEvent",
             "type": "object"
@@ -3836,6 +3852,13 @@
                     "type": "null"
                   }
                 ]
+              },
+              "keywords": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Keywords",
+                "type": "array"
               }
             },
             "required": [
@@ -3872,7 +3895,8 @@
               "modified",
               "sequence",
               "links",
-              "participants"
+              "participants",
+              "keywords"
             ],
             "title": "CalendarEvent",
             "type": "object"
@@ -4513,6 +4537,13 @@
                     "type": "null"
                   }
                 ]
+              },
+              "keywords": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Keywords",
+                "type": "array"
               }
             },
             "required": [
@@ -4549,7 +4580,8 @@
               "modified",
               "sequence",
               "links",
-              "participants"
+              "participants",
+              "keywords"
             ],
             "title": "CalendarEvent",
             "type": "object"
@@ -5191,6 +5223,21 @@
             "title": "Use Default Alerts",
             "type": "boolean"
           },
+          "keywords": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Keywords"
+          },
           "account": {
             "title": "Account",
             "type": "string"
@@ -5438,6 +5485,21 @@
             "default": false,
             "title": "Use Default Alerts",
             "type": "boolean"
+          },
+          "keywords": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Keywords"
           },
           "account": {
             "title": "Account",
@@ -5858,6 +5920,21 @@
             "title": "Use Default Alerts",
             "type": "boolean"
           },
+          "keywords": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Keywords"
+          },
           "account": {
             "title": "Account",
             "type": "string"
@@ -6257,6 +6334,13 @@
                     "type": "null"
                   }
                 ]
+              },
+              "keywords": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Keywords",
+                "type": "array"
               }
             },
             "required": [
@@ -6293,7 +6377,8 @@
               "modified",
               "sequence",
               "links",
-              "participants"
+              "participants",
+              "keywords"
             ],
             "title": "CalendarEvent",
             "type": "object"
@@ -7088,6 +7173,13 @@
                 "type": "null"
               }
             ]
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keywords",
+            "type": "array"
           }
         },
         "required": [
@@ -7124,7 +7216,8 @@
           "modified",
           "sequence",
           "links",
-          "participants"
+          "participants",
+          "keywords"
         ],
         "title": "CalendarEvent",
         "type": "object"
@@ -7629,6 +7722,13 @@
                 "type": "null"
               }
             ]
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keywords",
+            "type": "array"
           }
         },
         "required": [
@@ -7665,7 +7765,8 @@
           "modified",
           "sequence",
           "links",
-          "participants"
+          "participants",
+          "keywords"
         ],
         "title": "CalendarEvent",
         "type": "object"

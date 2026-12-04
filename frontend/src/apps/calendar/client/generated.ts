@@ -40,6 +40,7 @@ export type EventsGetOutputCalendarEvent = {
   links: Array<EventsGetOutputEventLink>
   participants: Array<EventsGetOutputParticipant>
   conferencing?: EventsGetOutputConferencing | null
+  keywords: Array<string>
 }
 
 export type EventsGetOutputConferencing = { meeting_id: string; url: string }
@@ -826,6 +827,7 @@ export type CalendarGetCalendarEventsOutputCalendarEvent = {
   links: Array<CalendarGetCalendarEventsOutputEventLink>
   participants: Array<CalendarGetCalendarEventsOutputParticipant>
   conferencing?: CalendarGetCalendarEventsOutputConferencing | null
+  keywords: Array<string>
 }
 
 export type CalendarGetCalendarEventsOutputConferencing = { meeting_id: string; url: string }
@@ -969,6 +971,7 @@ export type GetCalendarEventsWithSharedOutputCalendarEvent = {
   links: Array<GetCalendarEventsWithSharedOutputEventLink>
   participants: Array<GetCalendarEventsWithSharedOutputParticipant>
   conferencing?: GetCalendarEventsWithSharedOutputConferencing | null
+  keywords: Array<string>
 }
 
 export type GetCalendarEventsWithSharedOutputConferencing = { meeting_id: string; url: string }
@@ -1116,6 +1119,7 @@ export type SearchCalendarEventsWithSharedOutputCalendarEvent = {
   links: Array<SearchCalendarEventsWithSharedOutputEventLink>
   participants: Array<SearchCalendarEventsWithSharedOutputParticipant>
   conferencing?: SearchCalendarEventsWithSharedOutputConferencing | null
+  keywords: Array<string>
 }
 
 export type SearchCalendarEventsWithSharedOutputConferencing = { meeting_id: string; url: string }
@@ -1287,6 +1291,7 @@ export type AddCalendarEventInput = {
   participants?: Array<{ [key: string]: unknown }> | null
   alerts?: Array<{ [key: string]: unknown }> | null
   use_default_alerts?: boolean
+  keywords?: Array<string> | null
   account: string
   send_scheduling_messages?: boolean
 }
@@ -1334,6 +1339,7 @@ export type UpdateCalendarEventInput = {
   participants?: Array<{ [key: string]: unknown }> | null
   alerts?: Array<{ [key: string]: unknown }> | null
   use_default_alerts?: boolean
+  keywords?: Array<string> | null
   account: string
   send_scheduling_messages?: boolean
   id: string
@@ -1480,6 +1486,7 @@ export type SplitCalendarEventSeriesInput = {
   participants?: Array<{ [key: string]: unknown }> | null
   alerts?: Array<{ [key: string]: unknown }> | null
   use_default_alerts?: boolean
+  keywords?: Array<string> | null
   account: string
   send_scheduling_messages?: boolean
   master_id: string
@@ -1613,6 +1620,7 @@ export type GetInviteDetailsOutputCalendarEvent = {
   links: Array<GetInviteDetailsOutputEventLink>
   participants: Array<GetInviteDetailsOutputParticipant>
   conferencing?: GetInviteDetailsOutputConferencing | null
+  keywords: Array<string>
 }
 
 export type GetInviteDetailsOutputConferencing = { meeting_id: string; url: string }
@@ -1756,6 +1764,7 @@ export type AddInviteToCalendarOutput = {
   links: Array<AddInviteToCalendarOutputEventLink>
   participants: Array<AddInviteToCalendarOutputParticipant>
   conferencing?: AddInviteToCalendarOutputConferencing | null
+  keywords: Array<string>
 }
 
 export type AddInviteToCalendarError = never
@@ -1857,6 +1866,7 @@ export type RsvpToInviteOutput = {
   links: Array<RsvpToInviteOutputEventLink>
   participants: Array<RsvpToInviteOutputParticipant>
   conferencing?: RsvpToInviteOutputConferencing | null
+  keywords: Array<string>
 }
 
 export type RsvpToInviteError = never

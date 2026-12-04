@@ -2,8 +2,10 @@
 import { useNow } from '@vueuse/core'
 import { Button, TabButtons, toast, useKeyboardShortcut } from 'frappe-ui'
 import { Calendar, CalendarActiveEvent, calendarDaySpan } from 'frappe-ui/experimental'
+import { CalendarOff } from 'lucide-vue-next'
 import {
   computed,
+  h,
   inject,
   nextTick,
   onMounted,
@@ -26,6 +28,8 @@ import MobileCalendar from '@/apps/calendar/components/mobile/MobileCalendar.vue
 import MobileSearch from '@/apps/calendar/components/mobile/MobileSearch.vue'
 import EventModal from '@/apps/calendar/components/Modals/EventModal.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
+import TimeOffDialog from '@/apps/calendar/components/TimeOffDialog.vue'
+import TimeOffGround from '@/apps/calendar/components/TimeOffGround.vue'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import { useCalendarSearchFilters } from '@/apps/calendar/composables/useCalendarSearchFilters'
 import { useEmailParticipants } from '@/apps/calendar/composables/useEmailParticipants'
@@ -59,8 +63,10 @@ import {
   scopeOptions,
   type RecurringScope,
 } from '@/apps/calendar/utils/recurringScope'
+import { isTimeOff, TIME_OFF } from '@/apps/calendar/utils/timeOff'
 import { useScreenSize } from '@/composables/useScreenSize'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
+import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { LoadFailed } from '@/platform/load-failed'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
 import { userTimeZone } from '@/platform/time-zone'
@@ -327,10 +333,12 @@ const reloadEvents = () => {
   todayEvents.refetch().catch(() => {})
 }
 
-const withCalendarColor = (event) => ({
-  ...event,
-  color: calendarColor(event.calendars[0]?.calendar),
-})
+const withCalendarColor = (event) => {
+  const row = { ...event, color: calendarColor(event.calendars[0]?.calendar) }
+  return isTimeOff(event) ? { ...row, type: TIME_OFF } : row
+}
+
+const timeOffMark = () => h(CalendarOff, { class: 'time-off-mark' })
 
 const eventsPending = computed(() => events.isFetching || (!eventRows.value && !events.error))
 
@@ -416,6 +424,11 @@ const withActualTitle = (event) => ({ ...event, title: event.actualTitle })
 
 const handleOpenEvent = async (e) => {
   if (e.calendarEvent && !canEditEvent(e.calendarEvent, calendars.data)) return
+  if (isTimeOff(e.calendarEvent)) {
+    timeOffEvent.value = e.calendarEvent
+    showTimeOff.value = true
+    return closeEventDetail()
+  }
   Object.keys(event).forEach((key) => delete event[key])
   Object.assign(event, e, e.calendarEvent && { calendarEvent: withActualTitle(e.calendarEvent) })
   showEditEvent.value = true
@@ -507,14 +520,31 @@ const newEventDate = () => {
   return range.view === 'Month' ? start.add(1, 'week').startOf('month').toDate() : start.toDate()
 }
 
+const showTimeOff = ref(false)
+const timeOffDay = ref(new Date())
+const timeOffEvent = ref(null)
+const openTimeOff = (date: Date) => {
+  timeOffDay.value = date
+  timeOffEvent.value = null
+  showTimeOff.value = true
+}
+
 const openNewEventFromRoute = (flag) => {
   if (!flag) return
   const { new: _new, ...query } = route.query
   router.replace({ query })
-  handleOpenEvent({
-    date: isMobile.value ? dayjs(mobileDate.value).toDate() : newEventDate(),
-  })
+  const date = isMobile.value ? dayjs(mobileDate.value).toDate() : newEventDate()
+  if (flag === 'time-off') openTimeOff(date)
+  else handleOpenEvent({ date })
 }
+
+const addOptions = [
+  {
+    label: __('Time off'),
+    icon: 'lucide-calendar-off',
+    onClick: () => openTimeOff(newEventDate()),
+  },
+]
 
 watch(() => route.query.new, openNewEventFromRoute)
 
@@ -528,6 +558,14 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('calendar-v
         icon: 'lucide-calendar-plus',
         keywords: ['create', 'add'],
         run: () => handleOpenEvent({ date: newEventDate() }),
+      },
+      {
+        id: 'calendar-time-off',
+        label: 'Time off',
+        enterHint: 'add time off',
+        icon: 'lucide-calendar-off',
+        keywords: ['out of office', 'ooo', 'leave', 'holiday', 'vacation', 'away', 'busy'],
+        run: () => openTimeOff(newEventDate()),
       },
       {
         id: 'calendar-new-booking-page',
@@ -961,7 +999,11 @@ const NOTIFY_MODAL_OPTIONS = {
           ref="calendar"
           :events="visibleEvents"
           :loading="eventsPending"
-          :config="{ isEditMode: true, enableShortcuts: false }"
+          :config="{
+            isEditMode: true,
+            enableShortcuts: false,
+            eventIcons: { [TIME_OFF]: timeOffMark },
+          }"
           :on-click="({ e, calendarEvent }) => toggleEventDetail(calendarEvent, pillOf(e))"
           :on-dbl-click="(event) => handleOpenEvent(event)"
           :on-cell-click="(event) => handleOpenEvent(event)"
@@ -1015,13 +1057,24 @@ const NOTIFY_MODAL_OPTIONS = {
                   :model-value="activeView"
                   @update:model-value="(view) => updateActiveView(view)"
                 />
-                <Button
-                  variant="subtle"
-                  icon-left="lucide-calendar-plus"
-                  :label="__('Event')"
-                  :tooltip="__('New event (E)')"
-                  @click="handleOpenEvent({ date: newEventDate() })"
-                />
+                <div class="flex items-center gap-px">
+                  <Button
+                    variant="subtle"
+                    class="rounded-e-none"
+                    icon-left="lucide-calendar-plus"
+                    :label="__('Event')"
+                    :tooltip="__('New event (E)')"
+                    @click="handleOpenEvent({ date: newEventDate() })"
+                  />
+                  <AdaptiveDropdown :options="addOptions" placement="right">
+                    <Button
+                      variant="subtle"
+                      class="rounded-s-none"
+                      icon="lucide-chevron-down"
+                      :aria-label="__('More to add')"
+                    />
+                  </AdaptiveDropdown>
+                </div>
               </div>
             </div>
           </template>
@@ -1088,6 +1141,16 @@ const NOTIFY_MODAL_OPTIONS = {
     @email-participants="emailParticipants"
   />
   <EventModal v-model="showEditEvent" :selected-event="event" @reload-events="reloadEvents" />
+  <TimeOffGround
+    :rows="visibleEvents.filter(isTimeOff)"
+    :day-in-view="visibleRange?.view === 'Day' ? visibleRange.startDate : null"
+  />
+  <TimeOffDialog
+    v-model:open="showTimeOff"
+    :day="timeOffDay"
+    :event="timeOffEvent"
+    @saved="reloadEvents"
+  />
   <RecurringScopeModal
     v-model="showRecurringEventModal"
     v-bind="recurringScopeModalProps"

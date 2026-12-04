@@ -64,8 +64,9 @@ team pages, which come later. Booking pages follow the busy rules of
   sidebar like any calendar. A hidden calendar still blocks times. Deleting the page keeps the
   calendar.
 - **Verify the booker's email**, off by default. See [Abuse](#abuse).
-- Hours for one date, or a day off, come later. Until then a host takes a day off with a Busy
-  all-day event.
+- A host takes days off with **Time off** in Calendar
+  ([Availability](002-availability.md#time-off)): a Busy all-day event, which the page skips
+  like any busy time. Hours for one date come later.
 
 ## Free time
 

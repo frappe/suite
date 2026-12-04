@@ -48,9 +48,12 @@ import dayjs from '@/apps/calendar/utils/dayjs'
 import { serverEventId } from '@/apps/calendar/utils/eventIdentity'
 import { VISIBILITY_OPTIONS } from '@/apps/calendar/utils/eventOptions'
 import {
+  DEFAULT_DURATION_MINUTES,
+  endFollowingStart,
   formEventFields,
   formStart,
   occurrenceStart,
+  startBeforeEnd,
   type EventForm,
 } from '@/apps/calendar/utils/eventWrite'
 import { getRepeatMessage, type EventAlert } from '@/apps/calendar/utils/format'
@@ -140,8 +143,6 @@ const getEventData = () => {
     addMeetLink: hasMeetLink(ev),
   }
 }
-
-const DEFAULT_DURATION_MINUTES = 60
 
 const defaultAlert = (isAllDay: boolean, startDate: string) =>
   isAllDay
@@ -410,31 +411,15 @@ watch(
       JSON.stringify(event.alerts[0]) === JSON.stringify(defaultAlert(true, previous.date))
     )
       event.alerts = [defaultAlert(true, startDate)]
-    if (event.isAllDay) {
-      const days = dayjs(event.endDate).diff(dayjs(previous.date), 'day')
-      event.endDate = dayjs(startDate).add(Math.max(days, 0), 'day').format('YYYY-MM-DD')
-      return
-    }
-    const start = dayjs(`${startDate}T${startTime}`)
-    if (!start.isValid()) return
-    const gap = dayjs(`${event.endDate}T${event.endTime}`).diff(
-      dayjs(`${previous.date}T${previous.time}`),
-      'minute',
-    )
-    const end = start.add(gap > 0 ? gap : DEFAULT_DURATION_MINUTES, 'minute')
-    event.endDate = end.format('YYYY-MM-DD')
-    event.endTime = end.format('HH:mm')
+    const end = endFollowingStart(event, { date: previous.date, time: previous.time })
+    if (end) Object.assign(event, end)
   },
 )
 watch(
   () => [event.endDate, event.endTime],
-  ([endDate, endTime]) => {
-    if (event.isAllDay || !endDate || !endTime) return
-    const end = dayjs(`${endDate}T${endTime}`)
-    if (!end.isValid() || end.isAfter(startsAt.value)) return
-    const start = end.subtract(DEFAULT_DURATION_MINUTES, 'minute')
-    event.startDate = start.format('YYYY-MM-DD')
-    event.startTime = start.format('HH:mm')
+  () => {
+    const start = startBeforeEnd(event)
+    if (start) Object.assign(event, start)
   },
 )
 const showRepeatSettings = ref(false)
