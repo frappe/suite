@@ -472,6 +472,7 @@ describe('Booking pages in the Calendar sidebar', () => {
     server.bookings = [
       booking('Ada', 1, { answers: [{ question: 'Topic', answer: 'Pricing' }] }),
       booking('Grace', -2, { cancelled: true, cancel_reason: 'Ill' }),
+      booking('Linus', 3, { cancelled: true }),
     ]
     await mount(
       () => h(Fragment, [h(BookingPagesSection, { isMobile: false }), h(BookingListDialog)]),
@@ -483,13 +484,20 @@ describe('Booking pages in the Calendar sidebar', () => {
 
     expect(sheet?.textContent).toContain('Ada')
     expect(sheet?.textContent).not.toContain('Grace')
+    expect(sheet?.textContent).not.toContain('Linus')
     expect(sheet?.textContent).not.toContain('Pricing')
 
     button('Past').click()
     await nextTick()
-    expect(sheet?.textContent).toContain('Grace')
-    expect(sheet?.textContent).toContain('Cancelled')
-    expect(sheet?.textContent).not.toContain('Ada')
+    expect(sheet?.textContent).toContain('No past bookings.')
+    expect(sheet?.textContent).not.toContain('Grace')
+
+    button('Cancelled').click()
+    await nextTick()
+    const listed = sheet?.textContent ?? ''
+    expect(listed).not.toContain('Ada')
+    expect(listed).toContain('Linus')
+    expect(listed.indexOf('Linus')).toBeLessThan(listed.indexOf('Grace'))
 
     button('Upcoming').click()
     await nextTick()

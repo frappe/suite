@@ -6,7 +6,13 @@
         <span class="text-ink-gray-5 ms-auto text-sm">{{ countLabel }}</span>
       </div>
       <div v-if="days.length" class="flex flex-col gap-3">
-        <BookingCard v-for="day in days" :key="day.key" icon="lucide-calendar" :title="day.heading">
+        <BookingCard
+          v-for="day in days"
+          :key="day.key"
+          icon="lucide-calendar"
+          :title="day.heading"
+          :muted="day.past"
+        >
           <ul class="flex flex-col p-1.5">
             <li v-for="booking in day.bookings" :key="booking.name">
               <button
@@ -15,17 +21,10 @@
                 @click="emit('open', booking)"
               >
                 <Avatar size="md" :label="booking.booker_name" />
-                <span
-                  class="min-w-0 flex-1 truncate"
-                  :class="booking.cancelled ? 'text-ink-gray-5' : 'text-ink-gray-8'"
-                >
+                <span class="text-ink-gray-8 min-w-0 flex-1 truncate">
                   {{ booking.booker_name }}
                 </span>
-                <span v-if="booking.cancelled" class="sr-only">{{ __('Cancelled') }}</span>
-                <span
-                  class="shrink-0 tabular-nums"
-                  :class="booking.cancelled ? 'text-ink-gray-4 line-through' : 'text-ink-gray-6'"
-                >
+                <span class="text-ink-gray-6 shrink-0 tabular-nums">
                   {{ timeRange(booking) }}
                 </span>
               </button>
@@ -36,7 +35,7 @@
 
       <div v-else class="flex flex-col items-center gap-3 py-12">
         <p class="text-ink-gray-5 text-base">
-          {{ tab === 'upcoming' ? __('No upcoming bookings.') : __('No past bookings.') }}
+          {{ emptyLabel }}
         </p>
         <Button
           v-if="!bookings.data.length"
@@ -77,19 +76,40 @@ const emit = defineEmits<{ open: [booking: HostedBooking]; edit: [] }>()
 const bookings = useQuery(api.calendar.bookingPages.bookings, () => ({ page }))
 const zone = userTimeZone()
 
-type Tab = 'upcoming' | 'past'
+type Tab = 'upcoming' | 'past' | 'cancelled'
 const tab = defineModel<Tab>('tab', { default: 'upcoming' })
 const tabs = [
   { label: __('Upcoming'), value: 'upcoming' },
   { label: __('Past'), value: 'past' },
+  { label: __('Cancelled'), value: 'cancelled' },
 ]
 
+const isOver = (booking: HostedBooking) => new Date(booking.end).getTime() < Date.now()
+
+const soonestFirst = (a: HostedBooking, b: HostedBooking) =>
+  Date.parse(a.start) - Date.parse(b.start)
+
 const shown = computed(() => {
-  const now = Date.now()
-  return (bookings.data ?? []).filter(
-    (booking) => new Date(booking.end).getTime() >= now === (tab.value === 'upcoming'),
-  )
+  const rows = bookings.data ?? []
+  if (tab.value !== 'cancelled')
+    return rows.filter(
+      (booking) => !booking.cancelled && isOver(booking) === (tab.value === 'past'),
+    )
+  const cancelled = rows.filter((booking) => booking.cancelled)
+  return [
+    ...cancelled.filter((booking) => !isOver(booking)).sort(soonestFirst),
+    ...cancelled.filter(isOver).sort((a, b) => soonestFirst(b, a)),
+  ]
 })
+
+const emptyLabel = computed(
+  () =>
+    ({
+      upcoming: __('No upcoming bookings.'),
+      past: __('No past bookings.'),
+      cancelled: __('No cancelled bookings.'),
+    })[tab.value],
+)
 
 const countLabel = computed(() => {
   const count = shown.value.length
@@ -113,6 +133,7 @@ const days = computed(() => {
     return {
       key,
       today: key === today,
+      past: tab.value === 'cancelled' && dayBookings.every(isOver),
       heading: (key === today ? __('Today') + ' · ' : '') + heading.format(start),
       bookings: dayBookings,
     }

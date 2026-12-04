@@ -17,9 +17,10 @@ team pages, which come later. Booking pages follow the busy rules of
   switched off, and its link can be copied from there. On the phone, the sidebar lists the
   pages. Tapping one shows its settings, and the host can copy or open its link. Pages are not
   made or changed there.
-- A host sees a page's bookings on the desktop, by clicking the page in the sidebar: upcoming and past ones
-  in two tabs, grouped by day. Upcoming means not yet over, soonest first; past shows the
-  latest 50. Cancelled bookings stay in the list and say so. Opening one shows the booker's
+- A host sees a page's bookings on the desktop, by clicking the page in the sidebar, in three
+  tabs grouped by day. Upcoming means not yet over and not cancelled, soonest first; past
+  shows the ones that are over and were not cancelled, from the latest 50. Cancelled shows the cancelled ones: those not
+  yet due first, soonest first, then the rest, latest first. Opening one shows the booker's
   email, the time, their answers and any reason for cancelling. The phone does not list
   bookings.
 - The list follows the events: a booking whose event the host deleted reads as cancelled, and

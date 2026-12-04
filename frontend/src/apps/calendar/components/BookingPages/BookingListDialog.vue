@@ -38,7 +38,7 @@ import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { userTimeZone } from '@/platform/time-zone'
 
 const { open, page, booking } = useBookingList()
-const tab = ref<'upcoming' | 'past'>('upcoming')
+const tab = ref<'upcoming' | 'past' | 'cancelled'>('upcoming')
 
 const emailPeople = useEmailParticipants({
   closeCard: async () => {
