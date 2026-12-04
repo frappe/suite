@@ -29,6 +29,7 @@ class Net {
   readonly node = `sheet-${++lastNode}`
   isOnline = true
   answer: Answering = () => undefined
+  private device?: MemoryDevice
   private readonly sessions = new Set<SheetSession>()
 
   host(user = ADA): SessionHost {
@@ -57,6 +58,7 @@ class Net {
 
   async open(user?: string, events: SessionEvents = {}, device?: MemoryDevice): Promise<Tab> {
     const host = this.host(user)
+    this.device = device
     const opened = await (device ? openSession(host, device) : openSheet(host))
     if (opened.state !== 'open') throw new Error('The sheet is on the old system')
     this.sessions.add(opened.session)
@@ -68,17 +70,17 @@ class Net {
   }
 
   private async stored(): Promise<void> {
-    const device = await openDevice(ADA, this.node)
+    const device = this.device ?? (await openDevice(ADA, this.node))
     for (let i = 0; i < 200; i++) {
       const held = await device?.copy()
       const rev = held && (held.changes.at(-1)?.rev ?? held.copy.head.rev)
       if (rev === this.server.head) return
       await settle()
     }
+    throw new Error('The sheet was never stored')
   }
 
-  async crash({ session }: Tab): Promise<void> {
-    if (this.isOnline) await this.stored()
+  crash({ session }: Tab): void {
     this.sessions.delete(session)
     if (session instanceof Session) session.stop()
   }
@@ -281,14 +283,14 @@ describe('unsent changes', () => {
     first.type('A1', 'from the first tab')
     first.type('A2', 'old')
     await settle()
-    await net.crash(first)
+    net.crash(first)
 
     const second = await net.open()
     expect(second.session.status.isOpenedOffline).toBe(true)
     expect(second.text('A1')).toBe('from the first tab')
     second.type('A2', 'newer')
     await settle()
-    await net.crash(second)
+    net.crash(second)
 
     net.isOnline = true
     const third = await net.open()
@@ -300,17 +302,17 @@ describe('unsent changes', () => {
     ])
     expect(net.server.head).toBe(3)
     await net.go(false)
-    await net.crash(third)
+    net.crash(third)
     const offline = await net.open()
     offline.type('B1', 'typed offline')
     await settle()
-    await net.crash(offline)
+    net.crash(offline)
     const taker = await net.open()
     expect(taker.text('B1')).toBe('typed offline')
     await net.go(true)
     await settle(1000)
     expect([net.server.head, taker.session.status.unsent]).toEqual([4, 0])
-    await net.crash(taker)
+    net.crash(taker)
 
     const later = await net.open()
     await settle(1000)
@@ -319,13 +321,14 @@ describe('unsent changes', () => {
 
   it('of several tabs opened offline are sent in the order the tabs were opened', async () => {
     const net = new Net()
-    await net.crash(await net.open())
-    net.isOnline = false
+    const opened = await net.open()
+    await net.go(false)
+    net.crash(opened)
     for (const text of ['1', '2', '3', '4', '5', '6']) {
       const tab = await net.open()
       tab.type('A1', text)
       await settle(10)
-      await net.crash(tab)
+      net.crash(tab)
     }
     net.isOnline = true
     const last = await net.open()
@@ -343,7 +346,7 @@ describe('unsent changes', () => {
     }
     tab.type('A1', 'once')
     await settle()
-    await net.crash(tab)
+    net.crash(tab)
     net.answer = () => undefined
 
     const next = await net.open()
@@ -486,13 +489,13 @@ describe('without internet', () => {
     const tab = await net.open()
     tab.type('A1', 'seen')
     await settle(100)
-    await net.crash(tab)
-    net.isOnline = false
+    await net.go(false)
+    net.crash(tab)
 
     await expect(openSheet(net.host('eve@example.com'))).rejects.toThrow('Failed to fetch')
     const offline = await net.open()
     expect([offline.text('A1'), offline.session.status.canChangeLayout]).toEqual(['seen', false])
-    await net.crash(offline)
+    net.crash(offline)
 
     net.isOnline = true
     net.answer = () => jsonAnswer(404, { collab: 'not_found' })
