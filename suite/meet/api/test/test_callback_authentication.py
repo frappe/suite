@@ -19,57 +19,29 @@ class UnitTestCallbackAuthentication(UnitTestCase):
         identity = ("recording", "recorder-job")
         chunk = b"chunk"
         digest = hashlib.sha256(chunk).hexdigest()
+        deadline = "2026-01-01T00:01:00.000Z"
+        interruption = (1, "capture_interrupted", interruption_id, timestamp, deadline, timestamp, 1)
+        startup = (1, "configured", timestamp, 1)
+        replacement = (1, interruption_id, 1, {}, timestamp, 1)
+        recovery = (1, interruption_id, timestamp, timestamp, 1)
+        stopped = (1, 5, 5, digest, 1000, timestamp, "host_stop", 1, [])
         cases = (
-            (
-                recording.recorder_startup_progress,
-                (1, "configured", timestamp, 1),
-                recording,
-                "_apply_startup_milestone",
-            ),
-            (
-                recording.recorder_interrupted,
-                (
-                    1,
-                    "capture_interrupted",
-                    interruption_id,
-                    timestamp,
-                    "2026-01-01T00:01:00.000Z",
-                    timestamp,
-                    1,
-                ),
-                recording,
-                "_apply_interruption",
-            ),
+            (recording.recorder_startup_progress, startup, recording, "_apply_startup_milestone"),
+            (recording.recorder_interrupted, interruption, recording, "_apply_interruption"),
             (recording.recorder_segment_progress, (5, 1), recording, "_apply_segment_progress"),
-            (
-                recording.recorder_replacement_ready,
-                (1, interruption_id, 1, {}, timestamp, 1),
-                recording,
-                "_client",
-            ),
-            (
-                recording.recorder_recovered,
-                (1, interruption_id, timestamp, timestamp, 1),
-                recording,
-                "_apply_recovery",
-            ),
-            (
-                recording.recorder_stopped,
-                (1, 5, 5, digest, 1000, timestamp, "host_stop", 1, []),
-                frappe,
-                "get_doc",
-            ),
+            (recording.recorder_replacement_ready, replacement, recording, "_client"),
+            (recording.recorder_recovered, recovery, recording, "_apply_recovery"),
+            (recording.recorder_stopped, stopped, frappe, "get_doc"),
             (recording.recorder_upload_chunk, ("0", digest, "1"), recording, "append_chunk"),
             (recording.recorder_complete_upload, (1, 1), recording, "complete_upload"),
             (recording.recorder_failed, (1, 1), recording, "_locked_recording"),
         )
         for handler, args, module, downstream in cases:
+            upload = handler is recording.recorder_upload_chunk
             request = Request.from_values(
                 method="POST",
-                data=chunk if handler is recording.recorder_upload_chunk else b"{}",
-                content_type="application/octet-stream"
-                if handler is recording.recorder_upload_chunk
-                else "application/json",
+                data=chunk if upload else b"{}",
+                content_type="application/octet-stream" if upload else "application/json",
             )
             with (
                 self.subTest(handler=handler.__name__),
