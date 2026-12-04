@@ -372,7 +372,9 @@ const CASES = {
         ],
         { offline: [[900, 4000]] },
       ),
-      person([type(1500, 3, 6, 'mine')], { reloads: [2500] }),
+      person([did(1200, 'sort', { ...all, right: 6 }), type(1500, 3, 6, 'mine')], {
+        reloads: [2500],
+      }),
     ],
     check: (result) => isTold(result, 1, 'covered'),
   },
