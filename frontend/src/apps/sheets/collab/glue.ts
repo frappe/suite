@@ -103,6 +103,9 @@ const STRUCTURAL = new Set([
 
 const CLEAR_BY_POSITION = 4096
 
+const isLongNumber = (input: string) =>
+  input.length > 15 && /^[^='a-df-z]*$/i.test(input) && input.replace(/\D/g, '').length > 15
+
 type SheetRoot = ReturnType<typeof roots>[keyof ReturnType<typeof roots>]
 
 const touchedIn = (tr: Y.Transaction, type: SheetRoot) => {
@@ -273,10 +276,26 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
       doc.transact(() => writeLocal(commands, reads), localOrigin)
       mirror = readMirror()
       markSynced(STORE_NAMES)
+      if (reads.formulas) retypeLongNumbers()
     } finally {
       committing = false
       flushHeld()
     }
+  }
+
+  function retypeLongNumbers(): void {
+    const nameOf = new Map(mirror.sheets.map((s) => [s.id, s.name]))
+    const commands: NonBatchCommand[] = []
+    for (const [key, input] of r.inputs.entries()) {
+      if (!isLongNumber(input)) continue
+      const k = parseCellKey(key)
+      const sheet = k ? nameOf.get(k.sheetId) : undefined
+      if (!k || sheet === undefined) continue
+      const row = axis(doc, k.sheetId, 'rows').posOf(k.rowId) + 1
+      const col = axis(doc, k.sheetId, 'cols').posOf(k.colId) + 1
+      if (row && col) commands.push(glueCommand('setInput', { sheet, row, col, input }))
+    }
+    if (commands.length) client.dispatch(glueBatch(commands))
   }
 
   function createdNames(commands: NonBatchCommand[]): string[] {
@@ -492,7 +511,11 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
       for (const [key, input] of r.inputs.entries()) {
         const k = parseCellKey(key)
         if (!k) continue
-        if (added.has(k.sheetId) || (structural && input.startsWith('=')) || onAppeared(k))
+        if (
+          added.has(k.sheetId) ||
+          (structural && (input.startsWith('=') || isLongNumber(input))) ||
+          onAppeared(k)
+        )
           keys.add(key)
       }
     }
@@ -622,9 +645,11 @@ export function createGlue({ doc, client, stores }: GlueOptions): Glue {
     const target = now.filter((id) => had.has(id))
     for (let i = 0; i < target.length; i++) {
       if (cur[i] === target[i]) continue
-      const j = cur.indexOf(target[i]!, i)
-      out.push(move(j, i - j))
-      cur.splice(i, 0, ...cur.splice(j, 1))
+      const movedRight = cur[i + 1] === target[i]
+      const from = movedRight ? i : cur.indexOf(target[i]!, i)
+      const to = movedRight ? target.indexOf(cur[i]!, i) : i
+      out.push(move(from, to - from))
+      cur.splice(to, 0, ...cur.splice(from, 1))
     }
     for (let i = 0; i < now.length && i < cur.length; i++) {
       if (cur[i] === now[i]) continue
