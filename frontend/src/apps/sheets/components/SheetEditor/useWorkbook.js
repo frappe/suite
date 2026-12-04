@@ -4,7 +4,7 @@ import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
 import { definedNameChanges } from '../../engine/named-ranges.js'
 import { parseSparkline } from '../../engine/sparkline.js'
-import { withTypedFormat } from '../../engine/typed-formats.js'
+import { exactInput, withTypedFormat } from '../../engine/typed-formats.js'
 import { cellId, parseCellId } from '../../utils/cells.js'
 
 const MAX_FORMAT_CELLS = 10000
@@ -66,8 +66,10 @@ export function useWorkbook({
   }
 
   let route = null
-  function setRoute(next) {
+  let typedInputs = null
+  function setRoute(next, readTypedInputs) {
     route = next
+    typedInputs = readTypedInputs
   }
   function dispatch(cmd) {
     if (route) route(cmd)
@@ -192,9 +194,11 @@ export function useWorkbook({
       for (let i = 0; i < found.length; i += 2)
         numbers.add(cellId(r + found[i], rect.c0 + found[i + 1]))
     }
+    const typedAt = typedInputs?.(sn)
     inputs.forEach((row, i) =>
       row.forEach((input, j) => {
         if (parseSparkline(input)) displays[i][j] = ''
+        if (typedAt && input) row[j] = exactInput(input, typedAt(rect.r0 + i, rect.c0 + j))
       }),
     )
     return result()

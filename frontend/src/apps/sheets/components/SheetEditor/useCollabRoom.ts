@@ -28,6 +28,7 @@ import {
   type Selection,
 } from '../../collab/selection'
 import type { GlueStores } from '../../collab/stores'
+import { typedInputs, type TypedInputs } from '../../collab/typed-inputs'
 import { createUndo, type Undo } from '../../collab/undo'
 import type { WorkbookClient } from '../../core/client'
 
@@ -234,6 +235,11 @@ export function useCollabRoom({
     return restoreVersion(s.room, seq, bytes)
   }
 
+  function typedInputsOf(name: string): TypedInputs | null {
+    const s = sheet.value
+    return s && typedInputs(s.doc, name)
+  }
+
   function docState(): Uint8Array | null {
     const s = sheet.value
     return s ? Y.encodeStateAsUpdate(s.doc) : null
@@ -291,6 +297,7 @@ export function useCollabRoom({
     shareSelection,
     followSelection,
     restore,
+    typedInputs: typedInputsOf,
     docState,
     flush,
     loseAccess,

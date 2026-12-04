@@ -5,7 +5,9 @@ import * as Y from 'yjs'
 
 import { createGlue } from '../../collab/glue'
 import { displays, makeStores, openTab, sync, type Tab } from '../../collab/test-tabs'
+import { typedInputs } from '../../collab/typed-inputs'
 import type { ClientOptions } from '../../core/client'
+import { createClipboard } from '../../engine/clipboard'
 import { createSortFilter } from '../../engine/sortFilter'
 import type { Rect } from '../../engine/types'
 import { cellId } from '../../utils/cells'
@@ -51,7 +53,10 @@ async function editor() {
   const client = book.engineClient()!
   const glue = createGlue({ doc, client, stores })
   await glue.load()
-  book.setRoute((c: unknown) => glue.dispatch(c))
+  book.setRoute(
+    (c: unknown) => glue.dispatch(c),
+    (sheet: string) => typedInputs(doc, sheet),
+  )
   const tab: Tab = { name: 'editor', doc, client, stores, glue, outbox: [] }
   doc.on('update', (update: Uint8Array, origin: unknown) => {
     if (origin !== glue.remoteOrigin) tab.outbox.push(update)
@@ -177,6 +182,48 @@ describe('a typed $5, 50% or date', () => {
       B2: '7',
       A3: '3',
       B3: '15%',
+    })
+  })
+})
+
+describe('a date shown as 25/12/2026 and a number with more than 15 digits', () => {
+  it('keep their value when left as they were, copied and reloaded', async () => {
+    const { book, tab, type } = await editor()
+    const other = await openTab('other', tab.doc)
+    const { formats } = tab.stores
+    formats.set('A1', { numberFormat: 'date:dmy' })
+    const typed = { A1: '12/25/2026', A2: '1234567890123456', A3: '0.30000000000000004' }
+    for (const [id, text] of Object.entries(typed)) await type(id, text)
+    await tab.client.idle()
+    await vi.waitFor(() => expect(book.inputAt('A3')).toBeTruthy())
+    for (const id of Object.keys(typed)) await type(id, book.inputAt(id))
+
+    const clipboard = createClipboard({
+      cells: {
+        read: book.readRect,
+        write: book.writeInputs,
+        overwrite: book.overwriteInputs,
+        formulas: book.readFormulas,
+      },
+      getCurrentSheet: () => 'Sheet1',
+      formats,
+    })
+    await clipboard.copy({ r0: 0, c0: 0, r1: 2, c1: 0 })
+    await clipboard.paste('B1')
+    await type('C1', '=ISNUMBER(B1)')
+    await type('C2', '=B2&""')
+    await type('C3', '=B3&""')
+    await tab.glue.commit()
+    await expectEverywhere(tab, other, {
+      A1: '25/12/2026',
+      B1: '25/12/2026',
+      C1: 'TRUE',
+      A2: '1.23457E+15',
+      B2: '1.23457E+15',
+      C2: '1234567890123456',
+      A3: '0.3',
+      B3: '0.3',
+      C3: '0.30000000000000004',
     })
   })
 })

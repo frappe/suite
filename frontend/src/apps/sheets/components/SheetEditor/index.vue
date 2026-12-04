@@ -2567,7 +2567,7 @@ async function _openCollab() {
   collabState.value = state
   if (state !== 'live') return false
   _resyncDefinedNames()
-  _setRoute((cmd) => collab.dispatch(cmd))
+  _setRoute((cmd) => collab.dispatch(cmd), collab.typedInputs)
   if (props.title != null) currentTitle.value = props.title
   _afterWorkbookLoaded()
   void _recomputeAllPivots()
