@@ -1,0 +1,46 @@
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from suite.sheets.sync.systems import new_sync_setting, system_of
+from suite.sheets.sync.tables import ensure_tables
+
+
+class TestSystems(IntegrationTestCase):
+    def setUp(self):
+        super().setUp()
+        ensure_tables()
+
+    def setting(self, value: str | None) -> str:
+        with patch.dict(frappe.local.conf, {} if value is None else {"sheets_new_sync": value}):
+            return new_sync_setting()
+
+    def add_sheet(self, node: str, state: str) -> None:
+        frappe.db.sql(
+            """INSERT INTO `__sheets_sync_doc`
+            (`id`, `node`, `lineage`, `head_chain`, `apply_version`, `state`, `created`)
+            VALUES (%s, %s, 'x', 'x', 1, %s, '2026-12-04')""",
+            (node, node, state),
+        )
+
+    def test_no_sheet_may_use_the_new_sync_until_the_site_says_so(self):
+        self.assertEqual(
+            [self.setting(value) for value in (None, "off", "test", "new", "yes")],
+            ["off", "off", "test", "new", "off"],
+        )
+
+    def test_a_sheet_is_on_the_new_sync_only_while_its_row_there_is_live(self):
+        self.add_sheet("live-sheet", "live")
+        self.add_sheet("half-moved-sheet", "moving")
+
+        self.assertEqual(
+            [system_of(node) for node in ("live-sheet", "half-moved-sheet", "other-sheet")],
+            ["new", "old", "old"],
+        )
+
+    def test_every_sheet_is_on_todays_system_where_the_tables_are_missing(self):
+        self.addCleanup(ensure_tables)
+        frappe.db.sql_ddl("DROP TABLE `__sheets_sync_doc`")
+
+        self.assertEqual(system_of("any-sheet"), "old")

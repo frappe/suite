@@ -21,6 +21,7 @@ from suite.sheets.content.conversion import (
     read_old,
 )
 from suite.sheets.content.readable_copy import is_html_complete, render
+from suite.sheets.sync.tables import ensure_tables
 
 APP = "sheets"
 PART_MAP = {
@@ -102,5 +103,6 @@ EDITOR = content.EditorSpec(
 
 
 def turn_on() -> None:
-    """Turn Sheets' collaboration on, which it then stays."""
+    """Turn Sheets' collaboration on, which it then stays, and make the tables of its new sync."""
+    ensure_tables()
     set_mode(APP, "on")
