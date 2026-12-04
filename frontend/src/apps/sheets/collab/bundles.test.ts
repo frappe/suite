@@ -5,6 +5,7 @@ import { fromPartial } from '@total-typescript/shoehorn'
 import { describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
 
+import { emptyCopy, set } from '../sync/test-workbook'
 import { addSheet, axis, cellKey, initDoc, roots } from './schema'
 import { docSheets } from './stores'
 
@@ -54,6 +55,16 @@ describe.skipIf(!fs.existsSync(CONVERTER))('converter bundle under --permission'
     expect(docSheets(doc).map((s) => s.name)).toEqual(['Budget'])
     expect([...roots(doc).inputs.values()].sort()).toEqual(['1200', 'Rent'])
     expect(answer.html).toContain('<td>Rent</td>')
+  })
+
+  it('makes the next saved copy of a sheet on the new sync', { timeout: 60_000 }, () => {
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value))
+    const changes = [{ rev: 1, ops: [set({ A1: '5', B1: '=A1*2' })] }]
+    const answer = run(CONVERTER, { copy: true }, encode(emptyCopy), encode(changes))
+    expect(answer).toMatchObject({
+      version: VERSION,
+      copy: { head: { rev: 1 }, chunks: { 'c0.1-0': { rows: [['0.1', ['5', '=A1*2']]] } } },
+    })
   })
 
   it('refuses a doc over maxState', { timeout: 60_000 }, () => {

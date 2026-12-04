@@ -1,0 +1,212 @@
+import { Model } from '@ironcalc/wasm'
+
+import { isDateDifference, isDateFormat } from '../core/date-diff'
+import { percentFormatFor } from '../core/percent-format'
+import { typedCurrency, withSymbol } from '../core/typed-currency'
+import { GRID, type Axis } from './ids'
+import { isFormula } from './refs'
+
+export const GENERAL = 'general'
+
+const LANGUAGE = 'en'
+const PLAIN_WORDS = /^(?!true$|false$)[a-z]+(?: [a-z]+)*$/i
+const PLAIN_NUMBER = /^-?\d{1,15}(?:\.\d{1,9})?$/
+
+export function isPlain(text: string): boolean {
+  if (text.length > 16 || !PLAIN_NUMBER.test(text)) return PLAIN_WORDS.test(text)
+  return text === '0' || (Math.abs(Number(text)) >= 0.001 && String(Number(text)) === text)
+}
+
+export function changesWhenShifted(text: string): boolean {
+  return /^'|%/.test(text) || text.replace(/\D/g, '').length > 15
+}
+
+export interface Cell {
+  sheet: number
+  row: number
+  col: number
+}
+
+interface Typed {
+  numFmt: string
+  kept: string
+}
+
+export type Span = [row: number, col: number]
+
+export class Engine {
+  private model: Model
+
+  constructor(name: string) {
+    this.model = new Model(name, LANGUAGE, 'UTC', LANGUAGE)
+    this.model.pauseEvaluation()
+  }
+
+  free(): void {
+    this.model.free()
+  }
+
+  forgetHistory(): void {
+    const bytes = this.model.toBytes()
+    this.model.free()
+    this.model = Model.fromBytes(bytes, LANGUAGE)
+    this.model.pauseEvaluation()
+  }
+
+  evaluate(): void {
+    this.model.evaluate()
+  }
+
+  content({ sheet, row, col }: Cell): string {
+    return this.model.getCellContent(sheet, row + 1, col + 1)
+  }
+
+  shown({ sheet, row, col }: Cell): string {
+    return this.model.getFormattedCellValue(sheet, row + 1, col + 1)
+  }
+
+  spilledFrom({ sheet, row, col }: Cell): Span | null {
+    const shape = this.model.getCellArrayStructure(sheet, row + 1, col + 1)
+    if (typeof shape !== 'object') return null
+    const anchor =
+      'DynamicChild' in shape ? shape.DynamicChild : 'ArrayChild' in shape ? shape.ArrayChild : null
+    return anchor && [anchor[0] - 1, anchor[1] - 1]
+  }
+
+  columnsWithData(sheet: number, row: number): number[] {
+    return Array.from(this.model.getColumnsWithData(sheet, row + 1), (col) => col - 1)
+  }
+
+  rowsWithData(sheet: number, col: number): number[] {
+    return Array.from(this.model.getRowsWithData(sheet, col + 1), (row) => row - 1)
+  }
+
+  numFmt({ sheet, row, col }: Cell): string {
+    return this.model.getCellStyle(sheet, row + 1, col + 1).style.num_fmt
+  }
+
+  setNumFmt({ sheet, row, col }: Cell, numFmt: string): void {
+    const area = { sheet, row: row + 1, column: col + 1, width: 1, height: 1 }
+    this.model.updateRangeStyle(area, 'num_fmt', numFmt)
+  }
+
+  type(cell: Cell, text: string, asFormat: string | null, was: string): Typed {
+    if (was !== GENERAL) this.setNumFmt(cell, GENERAL)
+    const currency = typedCurrency(text)
+    this.enter(cell, currency ? currency.input : text)
+    if (isPlain(text)) {
+      if (asFormat !== null && asFormat !== GENERAL) this.setNumFmt(cell, asFormat)
+      return { numFmt: asFormat ?? GENERAL, kept: text }
+    }
+    const kept = this.content(cell)
+    if (isFormula(kept) && kept !== text) this.enter(cell, kept)
+    const typed = this.numFmt(cell)
+    const numFmt = asFormat ?? this.formatTyped(cell, text, typed, currency?.symbol)
+    if (numFmt !== typed) this.setNumFmt(cell, numFmt)
+    return { numFmt, kept }
+  }
+
+  private enter({ sheet, row, col }: Cell, text: string): void {
+    this.model.setUserInput(sheet, row + 1, col + 1, text)
+  }
+
+  private formatTyped(cell: Cell, text: string, typed: string, symbol?: string): string {
+    if (symbol) return typed.includes('$') ? withSymbol(typed, symbol) : typed
+    if (!isFormula(text)) return typed
+    const numFmtAt = (tab: string | null, row: number, column: number) => {
+      const sheet = tab === null ? cell.sheet : this.sheetNamed(tab)
+      return sheet < 0 ? GENERAL : this.model.getCellStyle(sheet, row, column).style.num_fmt
+    }
+    if (typed === GENERAL) return percentFormatFor(text, numFmtAt) ?? typed
+    return isDateFormat(typed) && isDateDifference(text, numFmtAt) ? GENERAL : typed
+  }
+
+  private sheetNamed(name: string): number {
+    return this.sheets().findIndex((sheet) => sheet.name.toLowerCase() === name.toLowerCase())
+  }
+
+  clear(cell: Cell): void {
+    if (this.spilledFrom(cell)) return
+    const [row, col] = [cell.row + 1, cell.col + 1]
+    this.model.rangeClearContents(cell.sheet, row, col, row, col)
+    if (this.content(cell) === "'") this.wipe(cell)
+  }
+
+  edgeCells(sheet: number, axis: Axis, count: number): Cell[] {
+    const cells: Cell[] = []
+    for (let line = GRID[axis] - count; line < GRID[axis]; line++)
+      if (axis === 'row')
+        for (const col of this.columnsWithData(sheet, line)) cells.push({ sheet, row: line, col })
+      else for (const row of this.rowsWithData(sheet, line)) cells.push({ sheet, row, col: line })
+    return cells
+  }
+
+  wipe({ sheet, row, col }: Cell): void {
+    this.model.rangeClearAll(sheet, row + 1, col + 1, row + 1, col + 1)
+  }
+
+  insertLines(sheet: number, axis: Axis, pos: number, count: number): void {
+    if (axis === 'row') this.model.insertRows(sheet, pos + 1, count)
+    else this.model.insertColumns(sheet, pos + 1, count)
+  }
+
+  deleteLines(sheet: number, axis: Axis, pos: number, count: number): void {
+    if (axis === 'row') this.model.deleteRows(sheet, pos + 1, count)
+    else this.model.deleteColumns(sheet, pos + 1, count)
+  }
+
+  moveLines(sheet: number, axis: Axis, pos: number, count: number, by: number): void {
+    if (axis === 'row') this.model.moveRows(sheet, pos + 1, count, by)
+    else this.model.moveColumns(sheet, pos + 1, count, by)
+  }
+
+  sheets(): { name: string; sheet_id: number }[] {
+    return this.model.getWorksheetsProperties()
+  }
+
+  addSheet(name: string, copyOf: number | null, at: number): void {
+    const had = new Set(this.sheets().map((sheet) => sheet.sheet_id))
+    if (copyOf === null) this.model.newSheet()
+    else this.model.duplicateSheet(copyOf)
+    const made = this.sheets().findIndex((sheet) => !had.has(sheet.sheet_id))
+    this.model.renameSheet(made, name)
+    for (const { name: defined, scope } of this.model.getDefinedNameList())
+      if (scope != null) this.model.deleteDefinedName(defined, scope)
+    if (made !== at) this.moveSheet(made, at)
+  }
+
+  deleteSheet(sheet: number): void {
+    this.model.deleteSheet(sheet)
+  }
+
+  renameSheet(sheet: number, name: string): void {
+    this.model.renameSheet(sheet, name)
+  }
+
+  moveSheet(from: number, to: number): void {
+    this.model.setSelectedSheet(0)
+    this.model.moveSheet(from, to)
+  }
+
+  names(): Map<string, { name: string; formula: string }> {
+    return new Map(
+      this.model
+        .getDefinedNameList()
+        .map(({ name, formula }) => [name.toLowerCase(), { name, formula }]),
+    )
+  }
+
+  defineName(name: string, formula: string): void {
+    const first = this.sheets()[0]?.name ?? ''
+    this.model.newDefinedName(name, null, `'${first.replace(/'/g, "''")}'!$A$1`)
+    this.model.updateDefinedName(name, null, name, null, formula)
+  }
+
+  updateName(name: string, to: string, formula: string): void {
+    this.model.updateDefinedName(name, null, to, null, formula)
+  }
+
+  deleteName(name: string): void {
+    this.model.deleteDefinedName(name, null)
+  }
+}
