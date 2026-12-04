@@ -66,7 +66,8 @@
       </template>
     </Button>
     <div class="flex min-w-0 flex-1 items-center gap-4 max-sm:justify-end max-sm:gap-2">
-      <template v-if="thread?.length">
+      <!-- While a job changes the conversation its actions show, but can't be used. -->
+      <LockedActions v-if="thread?.length" :locked>
         <div class="flex min-w-0 items-center gap-2 max-sm:gap-1.5">
           <div v-if="visibleActions.length" class="flex items-center space-x-2">
             <ReuseAction v-for="action in visibleActions" :key="action.label" :action />
@@ -148,7 +149,7 @@
             </template>
           </Button>
         </AdaptiveDropdown>
-      </template>
+      </LockedActions>
       <ThreadActionsOutline v-else-if="!failed" class="animate-pulse" :drafts="inDrafts" />
       <div v-if="threads.includes(threadID) && !isMobile" class="!ml-auto flex space-x-2">
         <Button
@@ -216,6 +217,7 @@ import {
 import { computed, h, ref, type Component } from 'vue'
 import { useRoute } from 'vue-router'
 
+import LockedActions from '@/apps/mail/components/LockedActions.vue'
 import ReminderMenu from '@/apps/mail/components/ReminderMenu.vue'
 import SnoozeMenu from '@/apps/mail/components/SnoozeMenu.vue'
 import ThreadActionsOutline from '@/apps/mail/components/ThreadActionsOutline.vue'
@@ -239,8 +241,9 @@ import {
 } from '@/apps/mail/utils/unifiedFolders'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 
-const { thread, threads, threadsLoading, canGoNext, remindable } = defineProps<{
+const { thread, threads, threadsLoading, canGoNext, remindable, locked } = defineProps<{
   thread: Mail[]
+  locked?: boolean
   threads: string[]
   threadsLoading?: boolean
   canGoNext?: boolean

@@ -322,7 +322,17 @@
 <script setup lang="ts">
 import { Breadcrumbs, Button, Checkbox, PageHeader } from 'frappe-ui'
 import { LoaderCircle, RefreshCw } from 'lucide-vue-next'
-import { computed, h, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  h,
+  inject,
+  onMounted,
+  onScopeDispose,
+  onUnmounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, client, useInfiniteQuery } from '@/api'
@@ -389,7 +399,9 @@ import {
 } from '@/apps/mail/utils/composables'
 import {
   actingOn,
+  actLong,
   actOnConversations,
+  isLong,
   undoActed,
   type Acted,
   type ConversationAction,
@@ -404,6 +416,7 @@ import {
   useGPrefix,
 } from '@/apps/mail/utils/listNavigation'
 import { mailCopies, mailCopyIds } from '@/apps/mail/utils/mailCopies'
+import { isLeavingList, isLocked, onRunSettled } from '@/apps/mail/utils/runningActs'
 import { selectActions as buildSelectActions } from '@/apps/mail/utils/selectActions'
 import { snoozeChoices, snoozedMessage } from '@/apps/mail/utils/snoozeTimes'
 import { closeThreadNotifications } from '@/apps/mail/utils/threadNotifications'
@@ -553,10 +566,15 @@ const threadRows = computed(() =>
     keptRead.withKept(
       threads.rows
         .map(builtRow)
+        .filter((row) => !isLeavingList(row.account, folder, row.thread_id))
         .filter((row) => !isDiscardingDraft(row, { inDrafts: folder === 'drafts' }))
         .map(withoutHeldDrafts),
     ),
   ),
+)
+// The rows a long action has locked: no selection or shortcut reaches them.
+const lockedKeys = computed(
+  () => new Set((threadRows.value ?? []).filter(isLocked).map((t: Thread) => threadKey(t))),
 )
 watch(threadRows, keptRead.keep)
 const retryList = () => void refetchThreads()
@@ -580,6 +598,7 @@ const refreshThreads = (reloadCounts = true) =>
 watch(useScreener().version, () => refreshThreads(false))
 
 watch(listReloadRequest, () => refreshThreads())
+onScopeDispose(onRunSettled(() => refreshThreads()))
 watch(rowReloadRequest, (request) => {
   if (threadRows.value.some((row) => row.thread_id === request?.threadId)) refreshThreads()
 })
@@ -641,6 +660,7 @@ const {
 } = useListSelection({
   keys: () => threadIDs.value,
   groupKeys: (dateKey) => getGroupThreads(dateKey),
+  selectable: (key) => !lockedKeys.value.has(key),
 })
 
 const pull = reactive(
@@ -693,6 +713,8 @@ const handleThreadActions = (e: KeyboardEvent, key: string) => {
   if (selections.value.length) return handleSelectionShortcut(e, key)
   const thread = actionTarget.value
   if (!thread) return false
+  // A locked conversation takes no action keys; arrows still move past it.
+  if (isLocked(thread)) return ['e', 'u', '!', isMac ? 'backspace' : 'delete'].includes(key)
 
   if (key === (isMac ? 'backspace' : 'delete')) {
     e.preventDefault()
@@ -844,9 +866,44 @@ const actIn = (
   } = {},
 ) => {
   const view = folder === STARRED_FOLDER ? 'starred' : (rows[0]?.view_mailbox ?? '')
-  return actOnConversations({ account, view, ...actingOn(view, rows), action, ...options })
+  return actOnConversations(
+    { account, view, ...actingOn(view, rows), action, ...options },
+    rows.reduce((sum, row) => sum + row.message_count, 0),
+  )
 }
 const draftIdsOf = (threads: Thread[]) => threads.flatMap((t) => t.draft_ids)
+// Long conversations change nothing on the page until their job ends (see actLong): true when
+// it acts so, for the caller to do nothing more.
+const actedLongly = (
+  threads: Thread[],
+  action: ConversationAction,
+  options: { mailbox?: string | null; until?: string; screen_action?: 'Spam' | 'Accepted' | null },
+  told: { done: string; undone?: string } | null,
+) => {
+  const [first] = threads
+  if (!first || threads.some((t) => t.account !== first.account)) return false
+  const view = folder === STARRED_FOLDER ? 'starred' : (first.view_mailbox ?? '')
+  const messages = threads.reduce((sum, row) => sum + row.message_count, 0)
+  if (!isLong(action, view, messages)) return false
+  void actLong(
+    { account: first.account, view, ...actingOn(view, threads), action, ...options },
+    messages,
+    told,
+    (end, reread) => {
+      refreshCounts()
+      // Done, the open conversation moves on, as a short action's does, once it has left the list.
+      const open = openKey.value
+      const moved = threads.map(threadKey)
+      if (end !== 'done' || !open || !moved.includes(open)) return
+      const listed = threadIDs.value
+      void reread.then(() => {
+        if (openKey.value !== open || threadIDs.value.includes(open)) return
+        goToNextThreadOrClose(moved, listed)
+      })
+    },
+  )
+  return true
+}
 
 const handleSyncUnseen = () => {
   const thread = openRow.value
@@ -882,6 +939,12 @@ const changeFolder = (mailboxId: string, add: boolean) => {
   const thread = openRow.value
   if (!thread) return
   const folderOf = folderName(mailboxId)
+  const named = folderOf ?? ''
+  const told = add
+    ? { done: __('Added to {0}', [named]), undone: __('Removed from {0}', [named]) }
+    : { done: __('Removed from {0}', [named]), undone: __('Added back to {0}', [named]) }
+  const action = add ? 'add_to_folder' : 'remove_from_folder'
+  if (actedLongly([thread], action, { mailbox: mailboxId }, told)) return
   syncFolderTag(mailboxId, add)
   const forward = actIn(thread.account, [thread], add ? 'add_to_folder' : 'remove_from_folder', {
     mailbox: mailboxId,
@@ -981,6 +1044,21 @@ const closeThread = () =>
 const handleSetSeen = (thread: Thread, seen: boolean, silent = false) => {
   if (seen) closeThreadNotifications(router, thread.account, [thread.thread_id])
   if (thread.seen === (seen ? 1 : 0)) return
+  const markedAs = __('Marked as {0}', [seen ? __('read') : __('unread')])
+  if (
+    actedLongly(
+      [thread],
+      seen ? 'read' : 'unread',
+      {},
+      silent
+        ? null
+        : {
+            done: markedAs,
+            undone: __('Changes undone'),
+          },
+    )
+  )
+    return
 
   if (!seen && openKey.value === threadKey(thread)) closeThread()
   const applySeen = (value: 0 | 1) => (thread.seen = value)
@@ -1021,10 +1099,11 @@ const handleSetFlagged = (thread: Thread, flagged: boolean, ids?: string[]) => {
   })
 }
 
-const goToNextThreadOrClose = (moved: string | string[]) => {
+// `listed`, the list as it stood before the threads left it, when it has since been read again.
+const goToNextThreadOrClose = (moved: string | string[], listed = threadIDs.value) => {
   const movedKeys = new Set(Array.isArray(moved) ? moved : [moved])
   if (!openKey.value || !movedKeys.has(openKey.value)) return
-  const keys = threadIDs.value
+  const keys = listed
   const next = neighbourAfterRemoval(
     keys,
     keys.indexOf(openKey.value),
@@ -1059,7 +1138,6 @@ const fileThreads = (
 ) => {
   if (!threads.length) return
   const leaves = leavesFolder(action, threads[0], target)
-  const putBack = leaves ? leaveList(threads) : undefined
   if (action === 'trash' || action === 'junk') closeComposeWindowFor(draftIdsOf(threads))
   const one = threads.length === 1
   const folderOfTarget = target ? folderName(target) : undefined
@@ -1101,6 +1179,19 @@ const fileThreads = (
         : one
           ? __('Conversation moved back')
           : __('Conversations moved back')
+  if (
+    actedLongly(
+      threads,
+      action,
+      { mailbox: target ?? null, screen_action: screenAction ?? null },
+      {
+        done: said(),
+        undone,
+      },
+    )
+  )
+    return
+  const putBack = leaves ? leaveList(threads) : undefined
   actPerAccount(
     threads,
     (account, rows) =>
@@ -1140,6 +1231,8 @@ const leaveList = (threads: Thread[]) => {
   }
 }
 const snoozeTo = (threads: Thread[], until: string) => {
+  const told = { done: snoozedMessage(threads.length, until), undone: __('Moved back') }
+  if (actedLongly(threads, 'snooze', { until }, told)) return
   const leaves = folder !== SNOOZED_FOLDER
   const putBack = leaves ? leaveList(threads) : undefined
   actPerAccount(
@@ -1160,6 +1253,9 @@ const snoozeTo = (threads: Thread[], until: string) => {
 }
 const unsnoozeThreads = (threads: Thread[]) => {
   if (!threads.length) return
+  const unsnoozed =
+    threads.length === 1 ? __('Conversation unsnoozed') : __('Conversations unsnoozed')
+  if (actedLongly(threads, 'unsnooze', {}, { done: unsnoozed, undone: __('Moved back') })) return
   const putBack = leaveList(threads)
   actPerAccount(
     threads,
@@ -1243,6 +1339,11 @@ const setThreadsSeen = (threads: Thread[], seen: boolean) => {
     )
   const changed = threads.filter((t) => t.seen !== (seen ? 1 : 0))
   if (!changed.length) return
+  const told = {
+    done: __('Marked as {0}', [seen ? __('read') : __('unread')]),
+    undone: __('Changes undone'),
+  }
+  if (actedLongly(changed, seen ? 'read' : 'unread', {}, told)) return
   const applySeen = (value: 0 | 1) => changed.forEach((t) => (t.seen = value))
   applySeen(seen ? 1 : 0)
   raiseOptimisticToast(
@@ -1371,6 +1472,8 @@ const discardDrafts = (rows: Thread[]) => {
 }
 
 const handleDelete = (rows: Thread[]) => {
+  const deleted = rows.length === 1 ? __('Conversation deleted') : __('Conversations deleted')
+  if (actedLongly(rows, 'delete', {}, { done: deleted })) return
   goToNextThreadOrClose(rows.map(threadKey))
   keptRead.release(rows.map(threadKey))
   closeComposeWindowFor(draftIdsOf(rows))

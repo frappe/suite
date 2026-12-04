@@ -3,6 +3,7 @@
     :to="opensAsDraft ? undefined : to"
     :is-selected
     :selectable
+    :locked="!!acting"
     :selection-mode
     :hide-avatar
     :unread="!mail.seen"
@@ -83,24 +84,30 @@
       <HighlightedText :text="mail.subject || __('[No subject]')" :term="searchTerm" />
     </template>
     <template #preview>
-      <HighlightedText :text="preview || __('— No message body —')" :term="searchTerm" />
+      <span v-if="acting" class="flex min-w-0 items-center gap-1.5" role="status">
+        <Loader class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+        <span class="truncate">{{ actingText(acting) }}</span>
+      </span>
+      <HighlightedText v-else :text="preview || __('— No message body —')" :term="searchTerm" />
     </template>
 
     <template #trailing="{ isHovered }">
-      <MailRowActions
-        :is-hovered
-        :threads="[mail]"
-        :drafts
-        :unarchive
-        :pinnable
-        @set-pinned="(pinned: boolean) => emit('setPinned', pinned)"
-        @set-seen="(seen: boolean) => emit('setSeen', seen)"
-        @archive="emit('archiveThread')"
-        @unarchive="emit('unarchiveThread')"
-        @trash="emit('trashThread')"
-        @delete="emit('deleteThread')"
-        @set-flagged="(flagged: boolean) => emit('setFlagged', flagged)"
-      />
+      <LockedActions :locked="!!acting">
+        <MailRowActions
+          :is-hovered
+          :threads="[mail]"
+          :drafts
+          :unarchive
+          :pinnable
+          @set-pinned="(pinned: boolean) => emit('setPinned', pinned)"
+          @set-seen="(seen: boolean) => emit('setSeen', seen)"
+          @archive="emit('archiveThread')"
+          @unarchive="emit('unarchiveThread')"
+          @trash="emit('trashThread')"
+          @delete="emit('deleteThread')"
+          @set-flagged="(flagged: boolean) => emit('setFlagged', flagged)"
+        />
+      </LockedActions>
     </template>
 
     <template #extra="{ isFullWidth }">
@@ -230,6 +237,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AttachmentCapsule from '@/apps/mail/components/AttachmentCapsule.vue'
 import AttachmentViewer from '@/apps/mail/components/AttachmentViewer.vue'
 import DraftBadge from '@/apps/mail/components/DraftBadge.vue'
+import LockedActions from '@/apps/mail/components/LockedActions.vue'
 import MailRow from '@/apps/mail/components/MailRow.vue'
 import MailRowActions from '@/apps/mail/components/MailRowActions.vue'
 import { openComposePage } from '@/apps/mail/composables/composeHandoff'
@@ -248,6 +256,7 @@ import {
   getFormattedRecipients,
 } from '@/apps/mail/utils'
 import { useOwnEmails, useScreenSize } from '@/apps/mail/utils/composables'
+import { actingText, useActingProgress } from '@/apps/mail/utils/conversationActs'
 import { formatDateTime } from '@/apps/mail/utils/datetime'
 import { draftInList } from '@/apps/mail/utils/draftsInList'
 import {
@@ -256,6 +265,7 @@ import {
   threadParticipants,
 } from '@/apps/mail/utils/participants'
 import { isReceived, receivedFolders, searchFolders } from '@/apps/mail/utils/receivedMail'
+import { lockedHereFor } from '@/apps/mail/utils/runningActs'
 import { returnedReason } from '@/apps/mail/utils/snoozeTimes'
 import { threadLink } from '@/apps/mail/utils/unifiedFolders'
 import HighlightedText from '@/components/HighlightedText.vue'
@@ -358,7 +368,11 @@ const binLabel = () => {
   if (drafts) return __('Discard')
   return deletesForever.value ? __('Delete') : __('Trash')
 }
-const swipes = computed<Partial<Record<SwipeSide, RowSwipeAction | undefined>>>(() => ({
+const acting = useActingProgress(() => mail.acting ?? lockedHereFor(mail.account, mail.thread_id))
+const swipes = computed<Partial<Record<SwipeSide, RowSwipeAction | undefined>>>(() =>
+  acting.value ? {} : swipeActions(),
+)
+const swipeActions = (): Partial<Record<SwipeSide, RowSwipeAction | undefined>> => ({
   left: binning.value && {
     icon: binning.value.icon,
     label: binLabel(),
@@ -370,7 +384,7 @@ const swipes = computed<Partial<Record<SwipeSide, RowSwipeAction | undefined>>>(
     label: filing.value.key === 'unarchive' ? __('Unarchive') : __('Archive'),
     tone: 'gray',
   },
-}))
+})
 const onSwipe = (side: SwipeSide) => {
   if (side === 'left') return emit(binning.value?.key === 'delete' ? 'deleteThread' : 'trashThread')
   emit(filing.value?.key === 'unarchive' ? 'unarchiveThread' : 'archiveThread')

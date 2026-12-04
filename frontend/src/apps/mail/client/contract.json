@@ -15440,6 +15440,58 @@
       },
       "output": {
         "$defs": {
+          "Acting": {
+            "properties": {
+              "token": {
+                "title": "Token",
+                "type": "string"
+              },
+              "action": {
+                "title": "Action",
+                "type": "string"
+              },
+              "mailbox": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Mailbox"
+              },
+              "state": {
+                "enum": [
+                  "running",
+                  "done",
+                  "failed",
+                  "undoing",
+                  "undone"
+                ],
+                "title": "State",
+                "type": "string"
+              },
+              "done": {
+                "title": "Done",
+                "type": "integer"
+              },
+              "total": {
+                "title": "Total",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "token",
+              "action",
+              "mailbox",
+              "state",
+              "done",
+              "total"
+            ],
+            "title": "Acting",
+            "type": "object"
+          },
           "Attachment": {
             "properties": {
               "filename": {
@@ -16452,6 +16504,16 @@
                 },
                 "title": "Draft Ids",
                 "type": "array"
+              },
+              "acting": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Acting"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "before_draft": {
                 "anyOf": [
@@ -16629,6 +16691,58 @@
       },
       "output": {
         "$defs": {
+          "Acting": {
+            "properties": {
+              "token": {
+                "title": "Token",
+                "type": "string"
+              },
+              "action": {
+                "title": "Action",
+                "type": "string"
+              },
+              "mailbox": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Mailbox"
+              },
+              "state": {
+                "enum": [
+                  "running",
+                  "done",
+                  "failed",
+                  "undoing",
+                  "undone"
+                ],
+                "title": "State",
+                "type": "string"
+              },
+              "done": {
+                "title": "Done",
+                "type": "integer"
+              },
+              "total": {
+                "title": "Total",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "token",
+              "action",
+              "mailbox",
+              "state",
+              "done",
+              "total"
+            ],
+            "title": "Acting",
+            "type": "object"
+          },
           "Attachment": {
             "properties": {
               "filename": {
@@ -17641,6 +17755,16 @@
                 },
                 "title": "Draft Ids",
                 "type": "array"
+              },
+              "acting": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Acting"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "before_draft": {
                 "anyOf": [
@@ -18183,6 +18307,58 @@
       },
       "output": {
         "$defs": {
+          "Acting": {
+            "properties": {
+              "token": {
+                "title": "Token",
+                "type": "string"
+              },
+              "action": {
+                "title": "Action",
+                "type": "string"
+              },
+              "mailbox": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Mailbox"
+              },
+              "state": {
+                "enum": [
+                  "running",
+                  "done",
+                  "failed",
+                  "undoing",
+                  "undone"
+                ],
+                "title": "State",
+                "type": "string"
+              },
+              "done": {
+                "title": "Done",
+                "type": "integer"
+              },
+              "total": {
+                "title": "Total",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "token",
+              "action",
+              "mailbox",
+              "state",
+              "done",
+              "total"
+            ],
+            "title": "Acting",
+            "type": "object"
+          },
           "Attachment": {
             "properties": {
               "filename": {
@@ -18772,6 +18948,16 @@
               }
             ],
             "title": "Subject"
+          },
+          "acting": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Acting"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "index": {
             "items": {
@@ -19411,6 +19597,58 @@
       },
       "output": {
         "$defs": {
+          "Acting": {
+            "properties": {
+              "token": {
+                "title": "Token",
+                "type": "string"
+              },
+              "action": {
+                "title": "Action",
+                "type": "string"
+              },
+              "mailbox": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Mailbox"
+              },
+              "state": {
+                "enum": [
+                  "running",
+                  "done",
+                  "failed",
+                  "undoing",
+                  "undone"
+                ],
+                "title": "State",
+                "type": "string"
+              },
+              "done": {
+                "title": "Done",
+                "type": "integer"
+              },
+              "total": {
+                "title": "Total",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "token",
+              "action",
+              "mailbox",
+              "state",
+              "done",
+              "total"
+            ],
+            "title": "Acting",
+            "type": "object"
+          },
           "Attachment": {
             "properties": {
               "filename": {
@@ -20423,6 +20661,16 @@
                 },
                 "title": "Draft Ids",
                 "type": "array"
+              },
+              "acting": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Acting"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "before_draft": {
                 "anyOf": [
@@ -21807,12 +22055,17 @@
           "left_inbox": {
             "title": "Left Inbox",
             "type": "boolean"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
           }
         },
         "required": [
           "ids",
           "undo",
-          "left_inbox"
+          "left_inbox",
+          "running"
         ],
         "title": "Acted",
         "type": "object"
@@ -21854,6 +22107,73 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "errors": [
+        "PermissionError",
+        "ValidationError"
+      ],
+      "entity": null,
+      "nodeParams": [],
+      "stream": false,
+      "bytes": false
+    },
+    {
+      "id": "get_conversation_action_progress",
+      "kind": "query",
+      "publicName": "conversations.progress",
+      "page": null,
+      "envelope": "message",
+      "method": "POST",
+      "path": "/api/method/suite.mail.api.mail.get_conversation_action_progress",
+      "pathParams": [],
+      "query": null,
+      "body": {
+        "properties": {
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "UndoInput",
+        "type": "object"
+      },
+      "output": {
+        "properties": {
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed",
+              "undoing",
+              "undone"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "left_inbox": {
+            "title": "Left Inbox",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "done",
+          "total",
+          "left_inbox"
+        ],
+        "title": "ActionProgress",
+        "type": "object"
       },
       "errors": [
         "PermissionError",

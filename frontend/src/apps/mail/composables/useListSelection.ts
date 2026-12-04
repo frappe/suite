@@ -3,12 +3,16 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useMobileSelection, useScreenSize } from '@/apps/mail/utils/composables'
 
 export const useListSelection = ({
-  keys,
+  keys: allKeys,
   groupKeys,
+  selectable = () => true,
 }: {
   keys: () => string[]
   groupKeys: (dateKey: string) => string[] | undefined
+  // A conversation a long action has locked can't be picked, one by one, in a range or all at once.
+  selectable?: (key: string) => boolean
 }) => {
+  const keys = () => allKeys().filter(selectable)
   const selections = ref<string[]>([])
   const lastSelected = ref<string[]>()
 
@@ -45,7 +49,9 @@ export const useListSelection = ({
   }
 
   const toggleSelect = (keys: string[], selected: boolean, isKeyboardSelect = false) => {
-    const touched = new Set([...keys, ...(isKeyboardSelect ? [] : rangeTo(keys[0]))])
+    const touched = new Set(
+      [...keys, ...(isKeyboardSelect ? [] : rangeTo(keys[0]))].filter(selectable),
+    )
     if (selected) selections.value = [...new Set([...selections.value, ...touched])]
     else selections.value = selections.value.filter((key) => !touched.has(key))
     lastSelected.value = keys
@@ -76,9 +82,12 @@ export const useListSelection = ({
 
   const resetSelections = () => toggleSelectAll(false)
 
-  const isGroupSelected = (dateKey: string) =>
-    !!groupKeys(dateKey)?.every((key) => selections.value.includes(key))
-  const isStackSelected = (keys: string[]) => keys.every((key) => selections.value.includes(key))
+  const allPicked = (keys: string[] = []) => {
+    const pickable = keys.filter(selectable)
+    return !!pickable.length && pickable.every((key) => selections.value.includes(key))
+  }
+  const isGroupSelected = (dateKey: string) => allPicked(groupKeys(dateKey))
+  const isStackSelected = (keys: string[]) => allPicked(keys)
 
   return {
     selections,

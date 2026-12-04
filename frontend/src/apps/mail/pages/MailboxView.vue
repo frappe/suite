@@ -407,7 +407,17 @@
 <script setup lang="ts">
 import { Breadcrumbs, Button, Checkbox, PageHeader } from 'frappe-ui'
 import { FolderInput, Folders, LoaderCircle } from 'lucide-vue-next'
-import { computed, h, onMounted, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue'
+import {
+  computed,
+  h,
+  onMounted,
+  onScopeDispose,
+  onUnmounted,
+  reactive,
+  ref,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, client, useInfiniteQuery, useMutation, type InputOf } from '@/api'
@@ -480,6 +490,7 @@ import {
   useGPrefix,
 } from '@/apps/mail/utils/listNavigation'
 import { commonMailboxIds } from '@/apps/mail/utils/mailboxTargets'
+import { isLeavingList, isLocked, lockedHereFor, onRunSettled } from '@/apps/mail/utils/runningActs'
 import { selectActions as buildSelectActions } from '@/apps/mail/utils/selectActions'
 import { snoozeChoices } from '@/apps/mail/utils/snoozeTimes'
 import { threadRow } from '@/apps/mail/utils/threadRows'
@@ -608,6 +619,7 @@ const {
 } = useListSelection({
   keys: () => threadIDs.value,
   groupKeys: (dateKey) => getGroupThreads(dateKey),
+  selectable: (key) => !lockedKeys.value.has(key),
 })
 
 const pull = reactive(
@@ -680,7 +692,10 @@ const handleEscape = (e: KeyboardEvent) => {
   } else focusedRowKey.value = undefined
 }
 const handleThreadActions = (e: KeyboardEvent, key: string) => {
-  const thread_ids = selections.value.length ? selections.value : [threadID!]
+  const thread_ids = (selections.value.length ? selections.value : [threadID!]).filter(
+    (id) => !lockedKeys.value.has(id) && !lockedHereFor(store.accountId, id),
+  )
+  if (!thread_ids.length) return
 
   if (key === (isMac ? 'backspace' : 'delete')) {
     e.preventDefault()
@@ -966,10 +981,15 @@ const threadRows = computed(() =>
       activeThreads.value.rows
         .filter((row) => !('reaction_only' in row && row.reaction_only))
         .map(builtRow)
+        .filter((row) => !isLeavingList(store.accountId, mailbox, row.thread_id))
         .filter((row) => !isDiscarding(row, { inDrafts: mailbox === store.mailboxIds.drafts }))
         .map(withoutHeldDrafts),
     ),
   ),
+)
+// The rows a long action has locked: no selection or shortcut reaches them.
+const lockedKeys = computed(
+  () => new Set((threadRows.value ?? []).filter(isLocked).map((t: Thread) => t.thread_id)),
 )
 useConversationPrefetch({
   rows: () => threadRows.value,
@@ -1032,6 +1052,7 @@ const refreshThreads = (reloadMailboxes = true) =>
   Promise.all([refreshList(), reloadMailboxes && store.refreshCounts()])
 
 const retryList = () => void refetchThreads()
+onScopeDispose(onRunSettled(() => refreshThreads()))
 
 const syncAfterAction = () => {
   resetSelections()
@@ -1149,10 +1170,11 @@ const {
   step: goToThreadByOffset,
 })
 
-const goToNextThreadOrMailbox = (excludedThreads: string[] = []) => {
+// `listed`, the list as it stood before the threads left it, when it has since been read again.
+const goToNextThreadOrMailbox = (excludedThreads: string[] = [], listed = threadIDs.value) => {
   const next = neighbourAfterRemoval(
-    threadIDs.value,
-    threadIDs.value.indexOf(threadID),
+    listed,
+    listed.indexOf(threadID),
     (id) => !excludedThreads.includes(id),
   )
   if (next) goToThread(next)

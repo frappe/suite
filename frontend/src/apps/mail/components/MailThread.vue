@@ -8,6 +8,7 @@
   >
     <div v-if="!readonly" class="contents" :class="{ invisible: beside }">
       <ThreadHeader
+        :locked="!!acting"
         :threads
         :threads-loading="threadsLoading"
         :thread
@@ -393,10 +394,46 @@
                                     : 'isolate flex gap-1 sm:-mr-1.5'
                               "
                             >
+                              <LockedActions :locked="!!acting">
+                                <MailActions
+                                  :mailbox
+                                  :mail
+                                  :is-collapsed="false"
+                                  :show-reply-all="showReplyAll(mail)"
+                                  :pop-out-draft
+                                  :reply
+                                  :reply-all
+                                  :forward
+                                  :reload-mails="handleReload"
+                                  :drop-mail
+                                  :thread="thread"
+                                  :hide-star="isCollapsed(mail)"
+                                  :body-view="bodyViews[mail.name]"
+                                  @set-flagged="onSetFlagged"
+                                  @toggle-as-sent="toggleAsSent(mail)"
+                                  @sync-unseen="handleSyncUnseen"
+                                  @move-mail="
+                                    (m: Mail, target: string) => emit('moveMail', m, target)
+                                  "
+                                  @mark-mail-spam="
+                                    (m: Mail, spam: boolean) => emit('markMailSpam', m, spam)
+                                  "
+                                  @delete-mail="(m: Mail) => emit('deleteMail', m)"
+                                  @print="printMail"
+                                />
+                              </LockedActions>
+                            </div>
+                          </div>
+                          <div
+                            v-if="isMobile && !isCollapsed(mail) && !readonly"
+                            class="isolate -mr-2 flex items-center gap-1"
+                          >
+                            <LockedActions :locked="!!acting">
                               <MailActions
                                 :mailbox
                                 :mail
-                                :is-collapsed="false"
+                                :draft-mail="draftMails[mail.name]"
+                                :is-collapsed="isCollapsed(mail)"
                                 :show-reply-all="showReplyAll(mail)"
                                 :pop-out-draft
                                 :reply
@@ -405,7 +442,6 @@
                                 :reload-mails="handleReload"
                                 :drop-mail
                                 :thread="thread"
-                                :hide-star="isCollapsed(mail)"
                                 :body-view="bodyViews[mail.name]"
                                 @set-flagged="onSetFlagged"
                                 @toggle-as-sent="toggleAsSent(mail)"
@@ -419,54 +455,27 @@
                                 @delete-mail="(m: Mail) => emit('deleteMail', m)"
                                 @print="printMail"
                               />
-                            </div>
-                          </div>
-                          <div
-                            v-if="isMobile && !isCollapsed(mail) && !readonly"
-                            class="isolate -mr-2 flex items-center gap-1"
-                          >
-                            <MailActions
-                              :mailbox
-                              :mail
-                              :draft-mail="draftMails[mail.name]"
-                              :is-collapsed="isCollapsed(mail)"
-                              :show-reply-all="showReplyAll(mail)"
-                              :pop-out-draft
-                              :reply
-                              :reply-all
-                              :forward
-                              :reload-mails="handleReload"
-                              :drop-mail
-                              :thread="thread"
-                              :body-view="bodyViews[mail.name]"
-                              @set-flagged="onSetFlagged"
-                              @toggle-as-sent="toggleAsSent(mail)"
-                              @sync-unseen="handleSyncUnseen"
-                              @move-mail="(m: Mail, target: string) => emit('moveMail', m, target)"
-                              @mark-mail-spam="
-                                (m: Mail, spam: boolean) => emit('markMailSpam', m, spam)
-                              "
-                              @delete-mail="(m: Mail) => emit('deleteMail', m)"
-                              @print="printMail"
-                            />
+                            </LockedActions>
                           </div>
                           <div
                             v-if="isCollapsed(mail) && !readonly && !mail.draft && !isMobile"
                             class="flex h-5 items-center"
                           >
-                            <Button
-                              variant="ghost"
-                              :tooltip="mail.flagged ? __('Unstar') : __('Star')"
-                              :aria-label="mail.flagged ? __('Unstar') : __('Star')"
-                              @click.stop="onSetFlagged(mailCopyIds(mail), !mail.flagged)"
-                            >
-                              <template #icon>
-                                <Star
-                                  :style="mail.flagged ? FLAGGED_STAR_STYLE : undefined"
-                                  class="icon"
-                                />
-                              </template>
-                            </Button>
+                            <LockedActions :locked="!!acting">
+                              <Button
+                                variant="ghost"
+                                :tooltip="mail.flagged ? __('Unstar') : __('Star')"
+                                :aria-label="mail.flagged ? __('Unstar') : __('Star')"
+                                @click.stop="onSetFlagged(mailCopyIds(mail), !mail.flagged)"
+                              >
+                                <template #icon>
+                                  <Star
+                                    :style="mail.flagged ? FLAGGED_STAR_STYLE : undefined"
+                                    class="icon"
+                                  />
+                                </template>
+                              </Button>
+                            </LockedActions>
                           </div>
                         </div>
                       </div>
@@ -629,16 +638,17 @@
                         </div>
                       </div>
 
-                      <MessageReactions
-                        v-if="!mail.draft"
-                        :reactions="reactionsOn(mail)"
-                        :own-emails="ownEmails"
-                        :readonly="readonly"
-                        :refusal="mail.cannot_react"
-                        class="mt-4"
-                        :class="{ 'sm:mb-5': thread.length === 1 }"
-                        @react="(emoji: string) => react(mail, emoji)"
-                      />
+                      <LockedActions v-if="!mail.draft" :locked="!!acting">
+                        <MessageReactions
+                          :reactions="reactionsOn(mail)"
+                          :own-emails="ownEmails"
+                          :readonly="readonly"
+                          :refusal="mail.cannot_react"
+                          class="mt-4"
+                          :class="{ 'sm:mb-5': thread.length === 1 }"
+                          @react="(emoji: string) => react(mail, emoji)"
+                        />
+                      </LockedActions>
                     </div>
                   </template>
                 </div>
@@ -667,45 +677,49 @@
               <div
                 class="bg-surface-elevation-2 pointer-events-auto flex h-12 items-center gap-1 rounded-full border p-1 shadow-xl"
               >
-                <Button
-                  variant="ghost"
-                  size="lg"
-                  class="text-ink-gray-5 !text-md-medium min-w-0 flex-1 !justify-start !rounded-full"
-                  :label="replyLabel"
-                  @click="replyToNewest"
-                >
-                  <template #prefix>
-                    <Reply class="size-5 shrink-0" />
-                  </template>
-                </Button>
-                <Button
-                  v-for="action in replyForwardActions.filter((action) => action.icon !== Reply)"
-                  :key="action.label"
-                  variant="ghost"
-                  size="lg"
-                  class="shrink-0 !rounded-full"
-                  :aria-label="action.label"
-                  @click="action.onClick"
-                >
-                  <template #icon>
-                    <component :is="action.icon" class="size-5" />
-                  </template>
-                </Button>
+                <LockedActions :locked="!!acting">
+                  <Button
+                    variant="ghost"
+                    size="lg"
+                    class="text-ink-gray-5 !text-md-medium min-w-0 flex-1 !justify-start !rounded-full"
+                    :label="replyLabel"
+                    @click="replyToNewest"
+                  >
+                    <template #prefix>
+                      <Reply class="size-5 shrink-0" />
+                    </template>
+                  </Button>
+                  <Button
+                    v-for="action in replyForwardActions.filter((action) => action.icon !== Reply)"
+                    :key="action.label"
+                    variant="ghost"
+                    size="lg"
+                    class="shrink-0 !rounded-full"
+                    :aria-label="action.label"
+                    @click="action.onClick"
+                  >
+                    <template #icon>
+                      <component :is="action.icon" class="size-5" />
+                    </template>
+                  </Button>
+                </LockedActions>
               </div>
             </div>
             <div
               v-else-if="!readonly && thread.length && !thread?.at(-1)?.draft"
-              class="flex items-center space-x-2"
+              class="flex items-center gap-2"
             >
-              <Button
-                v-for="action in replyForwardActions"
-                :key="action.label"
-                :icon-left="action.icon"
-                :label="action.label"
-                :tooltip="action.tooltip"
-                variant="outline"
-                @click="action.onClick"
-              />
+              <LockedActions :locked="!!acting">
+                <Button
+                  v-for="action in replyForwardActions"
+                  :key="action.label"
+                  :icon-left="action.icon"
+                  :label="action.label"
+                  :tooltip="action.tooltip"
+                  variant="outline"
+                  @click="action.onClick"
+                />
+              </LockedActions>
             </div>
           </div>
         </div>
@@ -800,6 +814,7 @@ import EmailContent from '@/apps/mail/components/EmailContent.vue'
 import HiddenImagesBanner from '@/apps/mail/components/HiddenImagesBanner.vue'
 import NoMails from '@/apps/mail/components/Icons/NoMails.vue'
 import LoadError from '@/apps/mail/components/LoadError.vue'
+import LockedActions from '@/apps/mail/components/LockedActions.vue'
 import MailActions from '@/apps/mail/components/MailActions.vue'
 import MailDate from '@/apps/mail/components/MailDate.vue'
 import MailDetails from '@/apps/mail/components/MailDetails.vue'
@@ -875,6 +890,7 @@ import {
   useUndo,
 } from '@/apps/mail/utils/composables'
 import { containEmailHtml } from '@/apps/mail/utils/containEmailHtml'
+import { useActingProgress } from '@/apps/mail/utils/conversationActs'
 import {
   fillContent,
   holdsContent,
@@ -897,6 +913,7 @@ import { getSenderInitial } from '@/apps/mail/utils/participants'
 import { printMessages, type PrintedMessage } from '@/apps/mail/utils/printMail'
 import { isReceived } from '@/apps/mail/utils/receivedMail'
 import { useRemoteImageRule } from '@/apps/mail/utils/remoteImages'
+import { lockedHereFor } from '@/apps/mail/utils/runningActs'
 import { returnedStrip } from '@/apps/mail/utils/snoozeTimes'
 import { submissionRow } from '@/apps/mail/utils/submission'
 import {
@@ -1120,6 +1137,14 @@ const openInput = (): OpenInput | false => {
 const conversation = useQuery(api.mail.threads.open, openInput)
 type Opened = OutputOf<typeof api.mail.threads.open>
 const latest = shallowRef<Opened>()
+// While a job changes this conversation (suite/mail/conversation_actions.py), it can only be read.
+const acting = useActingProgress(
+  () =>
+    (listed ? listed.acting : latest.value?.acting) ??
+    lockedHereFor(scopeAccountId.value, threadID),
+  () => readAgain(),
+)
+const locked = computed(() => readonly || !!acting.value)
 watch(
   () => conversation.data,
   (opened) => (latest.value = opened),
@@ -1360,7 +1385,7 @@ const loadThread = () => {
   markSeen(source)
 }
 const markSeen = (source: Mail[]) => {
-  if (!marksSeen || beside) return
+  if (!marksSeen || beside || locked.value) return
   if (threadID) closeThreadNotifications(router, scopeAccountId.value, [threadID])
   if (source.flatMap(mailCopies).some((copy) => !copy.seen)) setThreadSeen(true)
 }
@@ -1928,7 +1953,7 @@ const discardLocalDraft = (mail: string) => {
 }
 
 const handleKeydown = (e: KeyboardEvent) => {
-  if (readonly || beside || !isMailRoute(route)) return
+  if (locked.value || beside || !isMailRoute(route)) return
   if (!e.key) return
   const key = e.key.toLowerCase()
   if (key === 'p' && (isMac ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey) {

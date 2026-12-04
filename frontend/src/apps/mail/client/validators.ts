@@ -169,6 +169,8 @@ import type {
   GetContactCardsOutput,
   GetContactsInput,
   GetContactsOutput,
+  GetConversationActionProgressInput,
+  GetConversationActionProgressOutput,
   GetDeliveryStatusInput,
   GetDeliveryStatusOutput,
   GetDmarcReportInput,
@@ -7319,6 +7321,23 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
       value,
       {
         $defs: {
+          Acting: {
+            properties: {
+              token: { title: 'Token', type: 'string' },
+              action: { title: 'Action', type: 'string' },
+              mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
+              state: {
+                enum: ['running', 'done', 'failed', 'undoing', 'undone'],
+                title: 'State',
+                type: 'string',
+              },
+              done: { title: 'Done', type: 'integer' },
+              total: { title: 'Total', type: 'integer' },
+            },
+            required: ['token', 'action', 'mailbox', 'state', 'done', 'total'],
+            title: 'Acting',
+            type: 'object',
+          },
           Attachment: {
             properties: {
               filename: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filename' },
@@ -7595,6 +7614,7 @@ export const operationGetThreads: Validators<GetThreadsInput, GetThreadsOutput> 
               can_archive: { enum: [0, 1], title: 'Can Archive', type: 'integer' },
               can_unarchive: { enum: [0, 1], title: 'Can Unarchive', type: 'integer' },
               draft_ids: { items: { type: 'string' }, title: 'Draft Ids', type: 'array' },
+              acting: { anyOf: [{ $ref: '#/$defs/Acting' }, { type: 'null' }] },
               before_draft: { anyOf: [{ $ref: '#/$defs/BeforeDraft' }, { type: 'null' }] },
               draft_message: { anyOf: [{ $ref: '#/$defs/Message' }, { type: 'null' }] },
             },
@@ -7676,6 +7696,23 @@ export const operationGetUnifiedThreads: Validators<
       value,
       {
         $defs: {
+          Acting: {
+            properties: {
+              token: { title: 'Token', type: 'string' },
+              action: { title: 'Action', type: 'string' },
+              mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
+              state: {
+                enum: ['running', 'done', 'failed', 'undoing', 'undone'],
+                title: 'State',
+                type: 'string',
+              },
+              done: { title: 'Done', type: 'integer' },
+              total: { title: 'Total', type: 'integer' },
+            },
+            required: ['token', 'action', 'mailbox', 'state', 'done', 'total'],
+            title: 'Acting',
+            type: 'object',
+          },
           Attachment: {
             properties: {
               filename: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filename' },
@@ -7952,6 +7989,7 @@ export const operationGetUnifiedThreads: Validators<
               can_archive: { enum: [0, 1], title: 'Can Archive', type: 'integer' },
               can_unarchive: { enum: [0, 1], title: 'Can Unarchive', type: 'integer' },
               draft_ids: { items: { type: 'string' }, title: 'Draft Ids', type: 'array' },
+              acting: { anyOf: [{ $ref: '#/$defs/Acting' }, { type: 'null' }] },
               before_draft: { anyOf: [{ $ref: '#/$defs/BeforeDraft' }, { type: 'null' }] },
               draft_message: { anyOf: [{ $ref: '#/$defs/Message' }, { type: 'null' }] },
             },
@@ -8203,6 +8241,23 @@ export const operationOpenConversation: Validators<OpenConversationInput, OpenCo
         value,
         {
           $defs: {
+            Acting: {
+              properties: {
+                token: { title: 'Token', type: 'string' },
+                action: { title: 'Action', type: 'string' },
+                mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
+                state: {
+                  enum: ['running', 'done', 'failed', 'undoing', 'undone'],
+                  title: 'State',
+                  type: 'string',
+                },
+                done: { title: 'Done', type: 'integer' },
+                total: { title: 'Total', type: 'integer' },
+              },
+              required: ['token', 'action', 'mailbox', 'state', 'done', 'total'],
+              title: 'Acting',
+              type: 'object',
+            },
             Attachment: {
               properties: {
                 filename: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filename' },
@@ -8391,6 +8446,7 @@ export const operationOpenConversation: Validators<OpenConversationInput, OpenCo
           properties: {
             thread_id: { title: 'Thread Id', type: 'string' },
             subject: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Subject' },
+            acting: { anyOf: [{ $ref: '#/$defs/Acting' }, { type: 'null' }] },
             index: { items: { $ref: '#/$defs/IndexEntry' }, title: 'Index', type: 'array' },
             messages: {
               items: { $ref: '#/$defs/MessageContent' },
@@ -8617,6 +8673,23 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
       value,
       {
         $defs: {
+          Acting: {
+            properties: {
+              token: { title: 'Token', type: 'string' },
+              action: { title: 'Action', type: 'string' },
+              mailbox: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Mailbox' },
+              state: {
+                enum: ['running', 'done', 'failed', 'undoing', 'undone'],
+                title: 'State',
+                type: 'string',
+              },
+              done: { title: 'Done', type: 'integer' },
+              total: { title: 'Total', type: 'integer' },
+            },
+            required: ['token', 'action', 'mailbox', 'state', 'done', 'total'],
+            title: 'Acting',
+            type: 'object',
+          },
           Attachment: {
             properties: {
               filename: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Filename' },
@@ -8893,6 +8966,7 @@ export const operationSearchMails: Validators<SearchMailsInput, SearchMailsOutpu
               can_archive: { enum: [0, 1], title: 'Can Archive', type: 'integer' },
               can_unarchive: { enum: [0, 1], title: 'Can Unarchive', type: 'integer' },
               draft_ids: { items: { type: 'string' }, title: 'Draft Ids', type: 'array' },
+              acting: { anyOf: [{ $ref: '#/$defs/Acting' }, { type: 'null' }] },
               before_draft: { anyOf: [{ $ref: '#/$defs/BeforeDraft' }, { type: 'null' }] },
               draft_message: { anyOf: [{ $ref: '#/$defs/Message' }, { type: 'null' }] },
               match_copies: {
@@ -9469,8 +9543,9 @@ export const operationActOnConversations: Validators<
           ids: { items: { type: 'string' }, title: 'Ids', type: 'array' },
           undo: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Undo' },
           left_inbox: { title: 'Left Inbox', type: 'boolean' },
+          running: { title: 'Running', type: 'boolean' },
         },
-        required: ['ids', 'undo', 'left_inbox'],
+        required: ['ids', 'undo', 'left_inbox', 'running'],
         title: 'Acted',
         type: 'object',
       },
@@ -9501,6 +9576,46 @@ export const operationUndoConversationAction: Validators<
       value,
       { items: { type: 'string' }, type: 'array' },
       'undo_conversation_action output',
+    )
+  },
+}
+
+export const operationGetConversationActionProgress: Validators<
+  GetConversationActionProgressInput,
+  GetConversationActionProgressOutput
+> = {
+  validateInput(value: unknown): asserts value is GetConversationActionProgressInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { token: { title: 'Token', type: 'string' } },
+        required: ['token'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_conversation_action_progress input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetConversationActionProgressOutput {
+    assertSchema(
+      value,
+      {
+        properties: {
+          state: {
+            enum: ['running', 'done', 'failed', 'undoing', 'undone'],
+            title: 'State',
+            type: 'string',
+          },
+          done: { title: 'Done', type: 'integer' },
+          total: { title: 'Total', type: 'integer' },
+          left_inbox: { title: 'Left Inbox', type: 'boolean' },
+        },
+        required: ['state', 'done', 'total', 'left_inbox'],
+        title: 'ActionProgress',
+        type: 'object',
+      },
+      'get_conversation_action_progress output',
     )
   },
 }

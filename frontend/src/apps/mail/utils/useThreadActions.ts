@@ -23,7 +23,9 @@ import {
 import { useDiscardingDrafts, useUndo } from '@/apps/mail/utils/composables'
 import {
   actingOn,
+  actLong,
   actOnConversations,
+  isLong,
   undoActed,
   type Acted,
   type ConversationAction,
@@ -92,7 +94,7 @@ export function useThreadActions(deps: {
   restoreThreadsToList: (threads: Thread[], inverted?: Promise<unknown>) => void
   refillIfEmpty: () => void
   goToMailbox: () => void
-  goToNextThreadOrMailbox: (excludedThreads?: string[]) => void
+  goToNextThreadOrMailbox: (excludedThreads?: string[], listed?: string[]) => void
 }) {
   const {
     rows,
@@ -122,16 +124,23 @@ export function useThreadActions(deps: {
   const rowsOf = (threadIds: string[]) =>
     (rows.value ?? []).filter((t: Thread) => threadIds.includes(t.thread_id))
 
+  const messagesIn = new WeakMap<object, number>()
   const named = (threadIds: string[]) => {
     const listed = rowsOf(threadIds)
     const unlisted = threadIds.flatMap((thread_id) =>
       listed.some((t) => t.thread_id === thread_id) ? [] : [{ thread_id }],
     )
-    return {
+    const conversations = {
       account: store.accountId,
       view: mailbox.value,
       ...actingOn(mailbox.value, [...listed, ...unlisted]),
     }
+    // Counted now: an action may leave the conversation, and so the list, before it is sent.
+    messagesIn.set(
+      conversations,
+      listed.reduce((sum, row) => sum + row.message_count, 0),
+    )
+    return conversations
   }
   const act = (
     conversations: ReturnType<typeof named>,
@@ -142,7 +151,32 @@ export function useThreadActions(deps: {
       leaves?: string | null
       screen_action?: 'Spam' | 'Accepted' | null
     } = {},
-  ) => actOnConversations({ ...conversations, action, ...options })
+  ) => actOnConversations({ ...conversations, action, ...options }, messagesIn.get(conversations))
+
+  // Acts on long conversations without changing the page first (see actLong); undefined when
+  // they aren't long, for the caller to act as it does.
+  const actLongly = (
+    threadIds: string[],
+    action: ConversationAction,
+    options: Omit<Parameters<typeof act>[2], 'leaves'>,
+    told: { done: string; undone?: string } | null,
+  ) => {
+    const conversations = named(threadIds)
+    const messages = messagesIn.get(conversations) ?? 0
+    if (!isLong(action, mailbox.value, messages)) return undefined
+    setUndoAction(undefined)
+    return actLong({ ...conversations, action, ...options }, messages, told, (end, reread) => {
+      mailboxes.refetch().catch(() => {})
+      // Done, the open conversation moves on, as a short action's does, once it has left the list.
+      const open = threadID.value
+      if (end !== 'done' || !open || !threadIds.includes(open)) return
+      const listed = (rows.value ?? []).map((t: Thread) => t.thread_id)
+      void reread.then(() => {
+        if (threadID.value !== open || rows.value?.some((t: Thread) => t.thread_id === open)) return
+        goToNextThreadOrMailbox(threadIds, listed)
+      })
+    })
+  }
 
   const closeComposeWindowHolding = (threadIds: string[]) =>
     closeComposeWindowFor([
@@ -308,6 +342,16 @@ export function useThreadActions(deps: {
 
   const addThreadsToMailbox = (mailboxId: string, threadIds: string[]) => {
     const mailboxName = mailboxes.data?.find((m) => m.id === mailboxId)?._name ?? ''
+    const long = actLongly(
+      threadIds,
+      'add_to_folder',
+      { mailbox: mailboxId },
+      {
+        done: __('Added to {0}', [mailboxName]),
+        undone: __('Removed from {0}', [mailboxName]),
+      },
+    )
+    if (long) return long
 
     const sync = (add: boolean) => {
       syncListMailboxMembership(mailboxId, threadIds, add)
@@ -351,6 +395,19 @@ export function useThreadActions(deps: {
       .filter((t) => t.folder_ids.includes(mailboxId))
       .map((t) => t.thread_id)
     if (!touched.length) return
+    const folderName = mailboxes.data?.find((m) => m.id === mailboxId)?._name ?? ''
+    if (
+      actLongly(
+        touched,
+        'remove_from_folder',
+        { mailbox: mailboxId },
+        {
+          done: __('Removed from {0}', [folderName]),
+          undone: __('Added back to {0}', [folderName]),
+        },
+      )
+    )
+      return
 
     const isCurrentMailbox = mailboxId === mailbox.value
     let removedThreads: Thread[] = []
@@ -454,6 +511,16 @@ export function useThreadActions(deps: {
     )
       return
 
+    if (!mailIds) {
+      const markedAs = seen ? __('read') : __('unread')
+      const long = actLongly(
+        selectedThreads,
+        seen ? 'read' : 'unread',
+        {},
+        silent ? null : { done: __('Marked as {0}', [markedAs]), undone: __('Changes undone') },
+      )
+      if (long) return void long
+    }
     const conversations = named(selectedThreads)
     const seenSnapshot = rowsOf(selectedThreads).map((t: Thread) => ({ thread: t, prev: t.seen }))
     seenSnapshot.forEach(({ thread }) => (thread.seen = seen ? 1 : 0))
@@ -511,6 +578,20 @@ export function useThreadActions(deps: {
       if (key) (originalState[key] ??= []).push(tid)
     }
     if (JSON.stringify(originalState) === JSON.stringify(threadIDs)) return
+    const [onlyTarget, ...otherTargets] = Object.keys(threadIDs)
+    if (!otherTargets.length) {
+      const name = mailboxes.data?.find((m) => m.id === onlyTarget)?._name ?? ''
+      const long = actLongly(
+        selectedThreads,
+        'move',
+        { mailbox: onlyTarget },
+        {
+          done: __('Moved to {0}', [name]),
+          undone: __('Moved back'),
+        },
+      )
+      if (long) return long
+    }
     closeComposeWindowHolding(selectedThreads)
     const movesAll = (t: string) => [store.mailboxIds.junk, store.mailboxIds.trash].includes(t)
 
@@ -640,6 +721,22 @@ export function useThreadActions(deps: {
     until?: string,
   ) => {
     if (!threadIds.length) return
+    const long = actLongly(
+      threadIds,
+      action,
+      { until },
+      {
+        // Only an archive outside the Inbox says what it did from the answer.
+        done:
+          'onClick' in told
+            ? told.onClick
+            : typeof told.onAnswer === 'string'
+              ? told.onAnswer
+              : __('Conversation archived'),
+        undone: __('Moved back'),
+      },
+    )
+    if (long) return long
     setUndoAction(undefined)
     const conversations = named(threadIds)
     const removed = leaves ? handleSuccessAndRemoveFromList(threadIds, false) : []
@@ -730,6 +827,16 @@ export function useThreadActions(deps: {
     const spam = Object.keys(threadIDs)[0] === '1'
 
     const screenForward = spam ? null : 'Accepted'
+    const long = actLongly(
+      selectedThreads,
+      spam ? 'junk' : 'not_junk',
+      { screen_action: screenForward },
+      {
+        done: __('Marked as {0}', [spam ? __('Junk') : __('Not Junk')]),
+        undone: __('Marked as {0}', [spam ? __('Not Junk') : __('Junk')]),
+      },
+    )
+    if (long) return long
 
     const reconcileView =
       mailbox.value === 'search' ||
@@ -819,6 +926,9 @@ export function useThreadActions(deps: {
   const handleDeleteThreads = (thread_ids: string[]) => {
     if (!thread_ids?.length) return
     closeComposeWindowHolding(thread_ids)
+    const deleted =
+      thread_ids.length === 1 ? __('Conversation deleted') : __('Conversations deleted')
+    if (actLongly(thread_ids, 'delete', {}, { done: deleted })) return
 
     const forward = act(named(thread_ids), 'delete', { leaves: mailbox.value })
     const removed = handleSuccessAndRemoveFromList(thread_ids, false)

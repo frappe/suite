@@ -60,12 +60,13 @@
       >
         <div
           v-if="showCheckbox"
-          class="checkbox-hitbox -m-3 cursor-pointer p-3"
-          :class="{ flex: isFullWidth }"
-          @click.stop.prevent="emit('setSelected', !isSelected)"
+          class="checkbox-hitbox -m-3 p-3"
+          :class="{ flex: isFullWidth, 'cursor-pointer': !locked }"
+          @click.stop.prevent="pick(!isSelected)"
         >
           <Checkbox
             :model-value="isSelected"
+            :disabled="locked"
             size="md"
             class="pointer-events-none"
             :aria-label="selectLabel"
@@ -84,7 +85,7 @@
             :image="avatarImage"
             size="xl"
             class="hitbox max-sm:!h-10 max-sm:!w-10"
-            @click.stop.prevent="emit('setSelected', !isSelected)"
+            @click.stop.prevent="pick(!isSelected)"
           />
           <span
             v-if="isSelected"
@@ -215,6 +216,7 @@ const {
   to,
   isSelected,
   selectable = true,
+  locked = false,
   unread = false,
   hideSender = false,
   avatarLabel,
@@ -232,6 +234,8 @@ const {
   to?: RouteLocationRaw
   isSelected: boolean
   selectable?: boolean
+  // While a job changes the conversation: it shows as it is, but can't be chosen.
+  locked?: boolean
   unread?: boolean
   hideSender?: boolean
   avatarLabel: string
@@ -342,7 +346,12 @@ const onRowClick = (e: MouseEvent) => {
   if (checkedEventTarget.closest('button')) return
   e.preventDefault()
   e.stopPropagation()
-  emit('setSelected', !isSelected)
+  pick(!isSelected)
+}
+
+// A locked row can be let go of, not chosen.
+const pick = (selected: boolean) => {
+  if (!locked || !selected) emit('setSelected', selected)
 }
 
 const showSender = computed(() => !hideSender || isFullWidth.value)
@@ -371,7 +380,7 @@ const onTouchStart = (e: TouchEvent) => {
   touchTimer = setTimeout(() => {
     if (touchMoved) return
     longPressed = true
-    emit('setSelected', !isSelected)
+    pick(!isSelected)
   }, 450)
 }
 

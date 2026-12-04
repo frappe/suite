@@ -1,3 +1,4 @@
+import { heldHere, undoingHere } from '@/apps/mail/utils/runningActs'
 import type { OwnerRegistration, Policy } from '@/platform/server-state'
 
 function screeningPolicy(remove: boolean) {
@@ -360,6 +361,9 @@ function messageInvalidates(id: string, publicName: string | undefined, input: u
     ((id === 'create_mail' && !input.save_as_draft) ||
       (id === 'update_draft_mail' && !!input.submit))
   const acting = id === 'act_on_conversations' && isRecord(input) ? input.action : undefined
+  // A long action's lists are read again once its job ends (utils/conversationActs actLong).
+  if (acting && isRecord(input) && heldHere(input.account, input.thread_ids)) return []
+  if (id === 'undo_conversation_action' && isRecord(input) && undoingHere(input.token)) return []
   if (id === 'set_mails_seen' || acting === 'read' || acting === 'unread') return countReaders
   if (acting === 'star' || acting === 'unstar') return []
   if (id === 'set_flagged')
@@ -388,6 +392,7 @@ const stateAfter = (action: string) => {
 
 function actedRows(input: Record<string, unknown>, queryInput: unknown, data: unknown) {
   if (!isRecord(queryInput) || !isRecord(data) || !Array.isArray(data.rows)) return undefined
+  if (heldHere(input.account, input.thread_ids)) return undefined
   const threads = new Set(Array.isArray(input.thread_ids) ? input.thread_ids : [])
   const touched = (row: unknown): row is Record<string, unknown> =>
     isRecord(row) &&

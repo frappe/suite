@@ -5414,6 +5414,15 @@ const operationDeleteAddressBooks: MutationRef<
   loadValidators: async () => (await import('./validators')).operationDeleteAddressBooks,
 }
 
+export type GetThreadsOutputActing = {
+  token: string
+  action: string
+  mailbox: string | null
+  state: 'running' | 'done' | 'failed' | 'undoing' | 'undone'
+  done: number
+  total: number
+}
+
 export type GetThreadsOutputAttachment = {
   filename: string | null
   type: string
@@ -5552,6 +5561,7 @@ export type GetThreadsOutputThread = {
   can_archive: 0 | 1
   can_unarchive: 0 | 1
   draft_ids: Array<string>
+  acting?: GetThreadsOutputActing | null
   before_draft?: GetThreadsOutputBeforeDraft | null
   draft_message?: GetThreadsOutputMessage | null
 }
@@ -5596,6 +5606,15 @@ const operationGetThreads: PageRef<
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
   loadValidators: async () => (await import('./validators')).operationGetThreads,
+}
+
+export type GetUnifiedThreadsOutputActing = {
+  token: string
+  action: string
+  mailbox: string | null
+  state: 'running' | 'done' | 'failed' | 'undoing' | 'undone'
+  done: number
+  total: number
 }
 
 export type GetUnifiedThreadsOutputAttachment = {
@@ -5736,6 +5755,7 @@ export type GetUnifiedThreadsOutputThread = {
   can_archive: 0 | 1
   can_unarchive: 0 | 1
   draft_ids: Array<string>
+  acting?: GetUnifiedThreadsOutputActing | null
   before_draft?: GetUnifiedThreadsOutputBeforeDraft | null
   draft_message?: GetUnifiedThreadsOutputMessage | null
 }
@@ -5889,6 +5909,15 @@ const operationClearList: MutationRef<ClearListInput, ClearListOutput, ClearList
   loadValidators: async () => (await import('./validators')).operationClearList,
 }
 
+export type OpenConversationOutputActing = {
+  token: string
+  action: string
+  mailbox: string | null
+  state: 'running' | 'done' | 'failed' | 'undoing' | 'undone'
+  done: number
+  total: number
+}
+
 export type OpenConversationOutputAttachment = {
   filename: string | null
   type: string
@@ -5977,6 +6006,7 @@ export type OpenConversationInput = {
 export type OpenConversationOutput = {
   thread_id: string
   subject: string | null
+  acting?: OpenConversationOutputActing | null
   index: Array<OpenConversationOutputIndexEntry>
   messages: Array<OpenConversationOutputMessageContent>
 }
@@ -6095,6 +6125,15 @@ export type SearchMailsInputSearchFilter = {
   operator?: string
   conditions?: Array<SearchMailsInputSearchFilter>
   all_accounts?: string | boolean
+}
+
+export type SearchMailsOutputActing = {
+  token: string
+  action: string
+  mailbox: string | null
+  state: 'running' | 'done' | 'failed' | 'undoing' | 'undone'
+  done: number
+  total: number
 }
 
 export type SearchMailsOutputAttachment = {
@@ -6235,6 +6274,7 @@ export type SearchMailsOutputSearchRow = {
   can_archive: 0 | 1
   can_unarchive: 0 | 1
   draft_ids: Array<string>
+  acting?: SearchMailsOutputActing | null
   before_draft?: SearchMailsOutputBeforeDraft | null
   draft_message?: SearchMailsOutputMessage | null
   match_copies: Array<SearchMailsOutputCopy>
@@ -6623,6 +6663,7 @@ export type ActOnConversationsOutput = {
   ids: Array<string>
   undo: string | null
   left_inbox: boolean
+  running: boolean
 }
 
 export type ActOnConversationsError = 'PermissionError' | 'ValidationError'
@@ -6671,6 +6712,37 @@ const operationUndoConversationAction: MutationRef<
   entity: null,
   errors: ['PermissionError', 'ValidationError'],
   loadValidators: async () => (await import('./validators')).operationUndoConversationAction,
+}
+
+export type GetConversationActionProgressInput = { token: string }
+
+export type GetConversationActionProgressOutput = {
+  state: 'running' | 'done' | 'failed' | 'undoing' | 'undone'
+  done: number
+  total: number
+  left_inbox: boolean
+}
+
+export type GetConversationActionProgressError = 'PermissionError' | 'ValidationError'
+
+const operationGetConversationActionProgress: QueryRef<
+  GetConversationActionProgressInput,
+  GetConversationActionProgressOutput,
+  GetConversationActionProgressError
+> = {
+  id: 'get_conversation_action_progress',
+  owner: 'mail',
+  kind: 'query',
+  publicName: 'conversations.progress',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.mail.api.mail.get_conversation_action_progress',
+  prefix: '/api/suite/mail/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationGetConversationActionProgress,
 }
 
 export type SetFlaggedInput = { account: string; ids: Array<string>; flagged: boolean }
@@ -8070,6 +8142,7 @@ export const api = {
   conversations: {
     act: operationActOnConversations,
     undo: operationUndoConversationAction,
+    progress: operationGetConversationActionProgress,
   },
   screener: {
     allow: operationAllowScreeningSenders,

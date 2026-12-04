@@ -1,7 +1,7 @@
 import { api, client } from '@/api'
 import type { Thread } from '@/apps/mail/types'
 import { raiseOptimisticToast } from '@/apps/mail/utils'
-import { actingOn, actOnConversations } from '@/apps/mail/utils/conversationActs'
+import { actingOn, actLong, actOnConversations, isLong } from '@/apps/mail/utils/conversationActs'
 import { translate as __ } from '@/platform/translation'
 
 export const useThreadPin = () => {
@@ -30,16 +30,34 @@ export const useThreadPin = () => {
       entry.rows.push(thread)
       byFolder.set(key, entry)
     }
+    const groups = [...byFolder.values()]
+    const messagesOf = (rows: Thread[]) => rows.reduce((sum, row) => sum + row.message_count, 0)
+    const [only, ...others] = groups
+    if (only && !others.length && isLong('pin', only.mailbox, messagesOf(only.rows)))
+      return void actLong(
+        {
+          account: only.account,
+          view: only.mailbox,
+          ...actingOn(only.mailbox, only.rows),
+          action: pinned ? 'pin' : 'unpin',
+          mailbox: only.mailbox,
+        },
+        messagesOf(only.rows),
+        { done: said(pinned, threads.length > 1), undone: said(!pinned, threads.length > 1) },
+      )
     raiseOptimisticToast(
       Promise.all(
-        [...byFolder.values()].map(({ account, mailbox, rows }) =>
-          actOnConversations({
-            account,
-            view: mailbox,
-            ...actingOn(mailbox, rows),
-            action: pinned ? 'pin' : 'unpin',
-            mailbox,
-          }),
+        groups.map(({ account, mailbox, rows }) =>
+          actOnConversations(
+            {
+              account,
+              view: mailbox,
+              ...actingOn(mailbox, rows),
+              action: pinned ? 'pin' : 'unpin',
+              mailbox,
+            },
+            messagesOf(rows),
+          ),
         ),
       ),
       { onClick: said(pinned, threads.length > 1) },
