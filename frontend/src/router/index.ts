@@ -200,26 +200,24 @@ export function preloadPage(path: string): void {
     return
   }
   preloadedAreas.add(areaId)
-  import('@/shell/AppContainer.vue').catch(() => {})
-  void area.loadRoutes().then(
-    ({ routes: children }) => {
-      const matcher = createRouter({
-        history: createMemoryHistory(),
-        routes: [{ path: area.to, children }],
-      })
-      for (const record of matcher.resolve(path).matched) {
-        const component = record.components?.default
-        if (typeof component === 'function') {
-          // SAFETY: area route tables give a page as an object or a `() => import()` loader, never a functional component or class, so a function here is a loader.
-          const load = component as () => Promise<unknown>
-          load().catch(() => {})
-        }
+  const forget = () => {
+    preloadedAreas.delete(areaId)
+  }
+  import('@/shell/AppContainer.vue').catch(forget)
+  void area.loadRoutes().then(({ routes: children }) => {
+    const matcher = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: area.to, children }],
+    })
+    for (const record of matcher.resolve(path).matched) {
+      const component = record.components?.default
+      if (typeof component === 'function') {
+        // SAFETY: area route tables give a page as an object or a `() => import()` loader, never a functional component or class, so a function here is a loader.
+        const load = component as () => Promise<unknown>
+        load().catch(forget)
       }
-    },
-    () => {
-      preloadedAreas.delete(areaId)
-    },
-  )
+    }
+  }, forget)
 }
 
 export function preloadAvailableAreas(): () => void {

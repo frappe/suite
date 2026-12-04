@@ -95,6 +95,26 @@ describe('first page preload', () => {
     expect(loadRoutes).not.toHaveBeenCalled()
   })
 
+  it('fetches the page again on the next hover after its code failed to load', async () => {
+    const home = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ default: {} })
+    const meet = findArea('meet')!
+    vi.spyOn(meet, 'loadRoutes').mockResolvedValue(
+      fromPartial<Awaited<ReturnType<typeof meet.loadRoutes>>>({
+        routes: [{ path: '', component: home }],
+      }),
+    )
+
+    preloadPage('/meet')
+    await vi.waitFor(() => expect(home).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve))
+
+    preloadPage('/meet')
+    await vi.waitFor(() => expect(home).toHaveBeenCalledTimes(2))
+  })
+
   it('skips areas the signed-in user cannot access and warms only available areas on idle', async () => {
     vi.resetModules()
     state.jmap = false
