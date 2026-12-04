@@ -129,6 +129,7 @@ def _to_booker(doc, sender: _Sender, kind: Kind, previous_start: str | None) -> 
         organizer_email=sender.address,
         meet=meet,
         cancelled=cancelled,
+        by_host=kind == "host_cancelled",
         reason=escape_html(doc.cancel_reason or "") if kind == "host_cancelled" else "",
         reschedule_url=f"{manage}?do=reschedule" if manage else None,
         cancel_url=f"{manage}?do=cancel" if manage else None,

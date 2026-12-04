@@ -436,6 +436,15 @@ class TestBookings(IntegrationTestCase):
             self.assertIn("Grace Host cancelled this booking", told)
             self.assertIn("Out &lt;i&gt;sick&lt;/i&gt;", told)
 
+            sent.clear()
+            frappe.db.set_value("Booking", record.name, "cancel_reason", None)
+            with (
+                patch.object(mail, "queue_raw_message", side_effect=lambda **kw: sent.append(kw)),
+                patch.object(mails, "log_error", side_effect=_reraise),
+            ):
+                mails.send(record.name, "host_cancelled")
+            self.assertIn("Grace Host cancelled this booking", _text_of(sent[0]["raw_message"]))
+
 
 def _reraise(*args, **kwargs):
     raise

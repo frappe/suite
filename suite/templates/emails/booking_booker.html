@@ -26,7 +26,7 @@
 						</table>
 {% else %}
 						{% call m.panel(bg='#fff7f7', margin='20px 0 0', padding='13px 16px') %}
-							<div style="font-size: 14px; line-height: 1.5; color: #383838;">{% if reason %}{{ organizer_name }} cancelled this booking.{% else %}This booking is cancelled. No further action is needed.{% endif %}</div>
+							<div style="font-size: 14px; line-height: 1.5; color: #383838;">{% if by_host %}{{ organizer_name }} cancelled this booking.{% else %}This booking is cancelled. No further action is needed.{% endif %}</div>
 {% if reason %}
 							<div style="margin-top: 8px; font-size: 14px; line-height: 1.5; color: #383838; white-space: pre-line;">{{ reason }}</div>
 {% endif %}
