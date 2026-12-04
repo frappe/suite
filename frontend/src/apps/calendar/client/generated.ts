@@ -699,7 +699,7 @@ export type BookedEventGetInput = { event: string }
 
 export type BookedEventGetOutput = Array<BookedEventGetOutputEventBooking>
 
-export type BookedEventGetError = never
+export type BookedEventGetError = 'BadRequest'
 
 const operationBookedEventGet: QueryRef<
   BookedEventGetInput,
@@ -716,7 +716,7 @@ const operationBookedEventGet: QueryRef<
   pathParams: ['event'],
   nodeParams: [],
   entity: null,
-  errors: [],
+  errors: ['BadRequest'],
   loadValidators: async () => (await import('./validators')).operationBookedEventGet,
 }
 

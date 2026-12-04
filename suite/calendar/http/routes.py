@@ -817,6 +817,7 @@ ROUTES = (
         "GET",
         "booked-events/{event}",
         "booked_event_get",
+        errors=(BadRequest,),
         output=list[EventBooking],
         kind="query",
         public_name="bookingPages.forEvent",

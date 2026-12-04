@@ -2713,7 +2713,9 @@
         },
         "type": "array"
       },
-      "errors": [],
+      "errors": [
+        "BadRequest"
+      ],
       "entity": null,
       "nodeParams": [],
       "stream": false,
