@@ -8,7 +8,7 @@ from unittest.mock import patch
 import frappe
 import pycrdt
 from frappe.tests import IntegrationTestCase
-from frappe.utils import now_datetime
+from frappe.utils import background_jobs, now_datetime
 from frappe.utils.background_jobs import get_job
 
 from suite import content, drive
@@ -81,6 +81,7 @@ class TestMovedSheet(IntegrationTestCase):
 
     def setUp(self):
         super().setUp()
+        self.hold_jobs()
         sheets_content.turn_on()
         frappe.set_user(OWNER)
         self.addCleanup(frappe.set_user, "Administrator")
@@ -90,6 +91,14 @@ class TestMovedSheet(IntegrationTestCase):
         frappe.db.commit()
         self.addCleanup(self.delete_log)
         self.doc_id = log.find(APP, self.node).id
+
+    def hold_jobs(self):
+        """Queue the test's jobs where no worker takes them, so each runs only when the test runs it."""
+        unread = background_jobs.generate_qname(f"held-{uuid.uuid4().hex}")
+        held = patch.object(background_jobs, "generate_qname", return_value=unread)
+        held.start()
+        self.addCleanup(held.stop)
+        self.addCleanup(lambda: background_jobs.get_queue("default").delete(delete_jobs=True))
 
     def delete_log(self):
         for kind in tables.LOG_KINDS:
