@@ -144,6 +144,7 @@ export class SharedWorkbook {
     const journal: (() => void)[] = []
     const takeBack = () => {
       this.grid.journal = null
+      this.grid.takeBackFilled()
       for (const undo of journal.splice(0).reverse()) undo()
     }
     this.grid.journal = journal
@@ -159,6 +160,7 @@ export class SharedWorkbook {
 
   step(step: Step): StepResult {
     this.savedHead = null
+    this.grid.takeBackFilled()
     const { grid, layout, objects } = this.parts
     switch (step.op) {
       case 'set':
@@ -211,6 +213,7 @@ export class SharedWorkbook {
 
   showPivot(id: string, table: PivotTable): void {
     const { grid, objects } = this.parts
+    grid.takeBackFilled()
     grid.clearPivot(id)
     const pivot = objects.get(id)
     const box = pivot?.value.range && objects.range(pivot.sheet, pivot.value.range)

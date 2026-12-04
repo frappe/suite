@@ -331,17 +331,58 @@ describe('a value does not depend on what happened before', () => {
       'a cleared number format',
       [[set({ A1: 'a', A100: '5%' })], [set({ A100: '' })], [set({ B1: joined })]],
     ],
+    [
+      'a cleared formula',
+      [[set({ A1: 'a', A100: '=INDEX(A:A,1)' })], [set({ A100: '' })], [set({ B1: joined })]],
+    ],
+    [
+      'a formula changed to fill fewer cells',
+      [[set({ A1: '=SEQUENCE(50)' })], [set({ A1: '=SEQUENCE(2)' })], [set({ B1: joined })]],
+    ],
+    [
+      'text typed in a filled cell',
+      [
+        [set({ A1: '=SEQUENCE(50,2)' })],
+        [set({ B3: 'x' })],
+        [set({ D1: '=TEXTJOIN(",",FALSE,B:B)' })],
+      ],
+    ],
+    [
+      'a row added inside filled cells',
+      [[set({ A1: '=SEQUENCE(5)' })], [insertRow('0.3', 1)], [set({ C1: joined })]],
+    ],
+    [
+      'a formula cleared right after a tab got another name',
+      [
+        [set({ A1: 'a', A2: '=SEQUENCE(5)+Ghost!A1' })],
+        [{ op: 'tab', do: 'rename', sheet: DATA, name: 'Costs', was: 'Data' }, set({ A2: '' })],
+        [set({ B1: joined })],
+      ],
+    ],
+    [
+      'a name defined while its tab is deleted',
+      [
+        [set({ A1: '5', A2: '6' }, DATA)],
+        [{ op: 'tab', do: 'delete', sheet: DATA }],
+        [{ op: 'name', name: 'Rate', formula: 'Data!$A$1', before: null }, set({ A1: '=Rate' })],
+        [{ op: 'restore', sheet: DATA, name: 'Data', cells: [['0.1', '0.1', '5', null]] }],
+        [insertRow('0.1', 1, DATA)],
+      ],
+    ],
   ])('%s', (_, changes) => {
     const calculatedOften = new TestWorkbook()
     const calculatedOnce = new TestWorkbook()
+    let alwaysReopened = new TestWorkbook()
     for (const ops of changes) {
       calculatedOften.do(...ops)
       calculatedOnce.apply({ ops })
+      alwaysReopened = alwaysReopened.reopened().do(...ops)
     }
     calculatedOnce.evaluate()
     const reopened = calculatedOften.reopened().everything()
     const fast = calculatedOften.reopenedFast()
     expect(fast.do().everything()).toEqual(reopened)
+    expect(alwaysReopened.everything()).toEqual(reopened)
     expect(calculatedOften.everything()).toEqual(reopened)
     expect(calculatedOnce.everything()).toEqual(reopened)
   })

@@ -10,7 +10,6 @@ const COPY_SCHEMA = 1
 const ENGINE = '0.9.0'
 const CHUNK_CELLS = 50_000
 const CHUNK_CHARS = 2_000_000
-const HISTORY_CELLS = 100_000
 
 type Gap = number
 type CopyRow = [row: string, texts: (CellText | Gap)[], styles?: number[]]
@@ -197,16 +196,13 @@ export function openCopy({ head, chunks }: SavedCopy): OpenedCopy {
     else engine.renameSheet(0, tab.name)
   })
   const opened = openHead(head, engine)
-  let typed = 0
   for (const tab of live) {
     const view = opened.grid.view(tab.id)
     if (!view) continue
     for (const [name] of tab.chunks ?? [])
       for (const row of chunks[name]?.rows ?? []) {
-        typed += openRow(row, head.styles, opened.grid, view)
-        if (typed < HISTORY_CELLS) continue
-        engine.forgetHistory()
-        typed = 0
+        openRow(row, head.styles, opened.grid, view)
+        engine.trimHistory()
       }
   }
   engine.forgetHistory()
@@ -233,5 +229,4 @@ function openRow(
     cells++
     col++
   }
-  return cells
 }

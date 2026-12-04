@@ -5,12 +5,15 @@ import { fromRuns, toRuns, type Axis, type Line } from './ids'
 import type { Lists } from './lists'
 import type { NameResult, Objects } from './objects'
 import {
+  fromIds,
+  hasDead,
   mentions,
   moveRefs,
   pointTo,
   renameRefs,
   shiftOf,
   tabPrefix,
+  toIds,
   type CellText,
   type Shift,
 } from './refs'
@@ -52,22 +55,25 @@ export class Layout {
     const held = [...affected, ...grid.fragile()]
     act()
     grid.lists.apply(step)
+    grid.engine.isFillOrderStale = true
+    grid.takeBackFilled()
     const shift = step.op === 'move' ? shiftOf(step, before, grid.lists) : null
+    const tabsChanged = step.op === 'tab' || (step.op === 'restore' && !('axis' in step))
     const next = (text: CellText, tab: string | null): CellText => {
       if (shift) return moveRefs(text, tab, shift)
-      return step.op === 'name' && step.to != null ? renameRefs(text, step.name, step.to) : text
+      if (step.op === 'name' && step.to != null) return renameRefs(text, step.name, step.to)
+      if (!tabsChanged || hasDead(text, tab, grid.lists)) return text
+      return toIds(fromIds(text, tab, grid.lists), tab, grid.lists)
     }
-    const tabsChanged = step.op === 'tab' || (step.op === 'restore' && !('axis' in step))
     for (const { tab, r, c, ids } of held) {
       const place = grid.at(tab, r, c)
       if (place) grid.refresh(place, next(ids, tab), tabsChanged)
     }
     if ('axis' in step) this.retypeShifted(step.sheet, step.axis, before, shift)
-    this.retypeUsersOf(objects.follow(next, shift))
+    objects.follow(next, shift)
   }
 
   private retypeUsersOf(names: readonly string[]): void {
-    if (!names.length) return
     const uses = (formula: string) => {
       const text = formula.toLowerCase()
       return names.some((name) => text.includes(name.toLowerCase()))
@@ -301,6 +307,7 @@ export class Layout {
       for (const [r, c, { pivot, text }] of [...content.shownByPivot.entries()])
         content.shownByPivot.set(r, c, { pivot: `${step.sheet}/${pivot}`, text })
       grid.setContent(step.sheet, content)
+      grid.engine.isCalculated = true
       objects.duplicate(step.from, step.sheet)
       return []
     }

@@ -19,7 +19,7 @@ interface TabLists {
   styles: Column<number>[]
   formulas: Marked[]
   watched: Marked[]
-  spilling: Marked[]
+  filling: Marked[]
   shownByPivot: Marked[]
   usedCols: string[]
 }
@@ -63,7 +63,7 @@ function listsOf({ content }: TabView, numbers: StyleNumbers): TabLists {
     styles: columnsOf(content.styles, (style) => numbers.of(style)),
     formulas: markedIn(content.formulas),
     watched: markedIn(content.watched),
-    spilling: markedIn(content.spilling),
+    filling: markedIn(content.filling),
     shownByPivot: markedIn(content.shownByPivot),
     usedCols: [...content.usedCols],
   }
@@ -93,7 +93,7 @@ function addLists(content: TabContent, lists: TabLists, styles: FastLists['style
     content.lost.addColumn(col, fromRuns(rows), (i) => ids[i])
   for (const [col, rows, numbers] of lists.styles)
     content.styles.addColumn(col, fromRuns(rows), (i) => styles[numbers[i] ?? 0] ?? undefined)
-  for (const name of ['formulas', 'watched', 'spilling'] as const)
+  for (const name of ['formulas', 'watched', 'filling'] as const)
     for (const [col, rows] of lists[name]) content[name].addColumn(col, fromRuns(rows), () => true)
   for (const col of lists.usedCols) content.usedCols.add(col)
 }

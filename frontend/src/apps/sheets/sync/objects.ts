@@ -66,9 +66,6 @@ export function canonical(value: unknown): string {
   )
 }
 
-const shapeOf = (formula: string) =>
-  formula.includes('#REF!') ? 'none' : formula.includes(':') ? 'range' : 'cell'
-
 const byName = <Value>(a: [string, Value], b: [string, Value]) => (a[0] < b[0] ? -1 : 1)
 
 export class Objects {
@@ -161,7 +158,7 @@ export class Objects {
     }
   }
 
-  follow(next: (text: CellText, tab: string | null) => CellText, shift: Shift | null): string[] {
+  follow(next: (text: CellText, tab: string | null) => CellText, shift: Shift | null): void {
     for (const defined of this.names.values()) defined.refersTo = next(defined.refersTo, null)
     for (const item of this.items.values()) {
       const { formula, range } = item.value
@@ -169,7 +166,7 @@ export class Objects {
       if (range && shift?.step.sheet === item.sheet)
         item.value = { ...item.value, range: movedBox(range, shift) }
     }
-    return this.nameCells()
+    this.nameCells()
   }
 
   name(step: NameStep): NameResult {
@@ -195,20 +192,15 @@ export class Objects {
     return { status: 'write', was }
   }
 
-  nameCells(): string[] {
+  nameCells(): void {
     const { engine } = this.grid
     const known = engine.names()
-    const changedShape: string[] = []
     for (const [key, { name, refersTo }] of this.names) {
       const formula = this.text(refersTo, null).slice(1)
       const held = known.get(key)
       if (!held) engine.defineName(name, formula)
-      else if (held.formula !== formula) {
-        engine.updateName(held.name, held.name, formula)
-        if (shapeOf(held.formula) !== shapeOf(formula)) changedShape.push(name)
-      }
+      else if (held.formula !== formula) engine.updateName(held.name, held.name, formula)
     }
-    return changedShape
   }
 
   allNames(): { name: string; formula: CellText }[] {

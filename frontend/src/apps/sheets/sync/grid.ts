@@ -155,27 +155,38 @@ export class Grid {
     if (!always && this.engine.content(place) === want) return
     const numFmt = this.numFmt(place)
     const { fillsCells } = this.engine.type(place, want, numFmt, numFmt)
-    this.markSpilling(place, fillsCells)
+    this.markFilling(place, fillsCells)
   }
 
-  private markSpilling({ tab, r, c }: Place, fillsCells: boolean): void {
-    if (fillsCells) tab.content.spilling.set(r, c, true)
-    else tab.content.spilling.delete(r, c)
+  private markFilling({ tab, r, c }: Place, fillsCells: boolean): void {
+    if (fillsCells || tab.content.filling.has(r, c)) this.engine.isFillOrderStale = true
+    if (fillsCells) tab.content.filling.set(r, c, true)
+    else tab.content.filling.delete(r, c)
+  }
+
+  private filling(): Place[] {
+    return this.views().flatMap((tab) =>
+      Array.from(tab.content.filling.entries()).flatMap(([r, c]) => this.place(tab, r, c) ?? []),
+    )
+  }
+
+  takeBackFilled(): void {
+    if (!this.engine.isCalculated) return
+    for (const place of this.filling()) this.engine.takeBackFilled(place, this.numFmt(place))
+    this.engine.isCalculated = false
+    this.engine.trimHistory()
   }
 
   evaluate(): void {
-    const spilling = this.views().flatMap((tab) =>
-      Array.from(tab.content.spilling.entries()).flatMap(([r, c]) => this.place(tab, r, c) ?? []),
-    )
-    const calculate = () => {
-      for (const place of spilling) this.engine.takeBackSpill(place, this.numFmt(place))
-      this.engine.evaluate()
-    }
-    calculate()
-    const mayCollide = spilling.length > 1
-    if (!mayCollide || !spilling.some((place) => this.engine.shown(place) === '#SPILL!')) return
+    this.takeBackFilled()
+    this.engine.evaluate()
+    if (!this.engine.isFillOrderStale) return
+    const filling = this.filling()
+    const isBlocked = filling.some((place) => this.engine.shown(place) === '#SPILL!')
+    if (filling.length < 2 || !isBlocked) return
+    this.takeBackFilled()
     this.engine.forgetHistory()
-    calculate()
+    this.engine.evaluate()
   }
 
   setStyle(place: Place, style: Style | null): void {
@@ -205,13 +216,13 @@ export class Grid {
     if (said === '') {
       formulas.delete(r, c)
       watched.delete(r, c)
-      this.markSpilling(place, false)
+      this.markFilling(place, false)
       this.engine.clear(place)
       return GENERAL
     }
     usedCols.add(c)
     const { numFmt, kept, fillsCells } = this.engine.type(place, said, asFormat, was)
-    this.markSpilling(place, fillsCells)
+    this.markFilling(place, fillsCells)
     if (isFormula(kept)) formulas.set(r, c, true)
     else formulas.delete(r, c)
     if (isFormula(kept) && this.needsWatching(kept, tab.id)) watched.set(r, c, true)

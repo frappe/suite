@@ -87,7 +87,7 @@ export class TabContent {
   waiting = new CellMap<Waiting>()
   formulas = new CellMap<true>()
   watched = new CellMap<true>()
-  spilling = new CellMap<true>()
+  filling = new CellMap<true>()
   shownByPivot = new CellMap<PivotCell>()
   usedCols = new Set<string>()
   lines: Record<Axis, LineLook> = {
@@ -103,7 +103,7 @@ export class TabContent {
     copy.waiting = this.waiting.clone()
     copy.formulas = this.formulas.clone()
     copy.watched = this.watched.clone()
-    copy.spilling = this.spilling.clone()
+    copy.filling = this.filling.clone()
     copy.shownByPivot = this.shownByPivot.clone()
     copy.usedCols = new Set(this.usedCols)
     for (const axis of ['row', 'col'] as const) {
@@ -114,8 +114,8 @@ export class TabContent {
   }
 
   dropLine(axis: Axis, id: string): void {
-    const { typed, lost, styles, formulas, watched, spilling, shownByPivot } = this
-    for (const map of [typed, lost, styles, formulas, watched, spilling, shownByPivot])
+    const { typed, lost, styles, formulas, watched, filling, shownByPivot } = this
+    for (const map of [typed, lost, styles, formulas, watched, filling, shownByPivot])
       map.dropLine(axis, id)
     this.lines[axis].style.delete(id)
     this.lines[axis].size.delete(id)
