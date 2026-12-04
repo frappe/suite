@@ -272,6 +272,7 @@ scheduler_events = {
             "suite.meet.recording.ingest.reconcile_due_finalizations",
             "suite.meet.api.transcription.maintenance",
             "suite.sheets.sync.copy_jobs.request_due_copies",
+            "suite.sheets.sync.followups.take_owed_versions",
         ],
         "*/5 * * * *": [
             "suite.mail.doctype.mail_queue.mail_queue.enqueue_process_pending_emails",
