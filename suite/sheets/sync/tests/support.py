@@ -1,4 +1,4 @@
-"""Sheets on the new sync, made straight in its tables: nothing creates or moves one yet."""
+"""Sheets on the new sync, made straight in its tables, for a node that needs no document."""
 
 import secrets
 
@@ -8,7 +8,7 @@ from frappe.utils import now_datetime
 
 from suite.content.db import Unhex, insert_into
 from suite.content.log import chain_seed
-from suite.sheets.sync import rows
+from suite.sheets.sync import copies, rows
 from suite.sheets.sync.ids import Line
 from suite.sheets.sync.lists import Tab, Tabs
 from suite.sheets.sync.tables import COLUMNS, DOC_TABLE
@@ -34,10 +34,12 @@ def add_sheet(node: str, tabs: list[dict] | None = None, lineage: str = "") -> s
         "head_chain": Unhex(chain_seed(lineage).hex()),
         "epoch": 1,
         "apply_version": 1,
+        "copy_rev": 0,
         "state": "live",
         "created": now_datetime(),
     }
     insert_into(DOC_TABLE, row).run()
+    copies.store_copy(doc_id, 0, copies.empty_copy())
     rows.save_tabs(doc_id, {}, tabs_from(tabs or [MAIN]))
     frappe.db.commit()
     return doc_id

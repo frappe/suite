@@ -50,6 +50,14 @@ LOCK_WITH_SESSION = f"""SELECT {LOCKED_FIELDS}, s.`sid`, s.`browser`, s.`user`, 
     WHERE d.`id` = %s FOR UPDATE"""
 
 
+def load_doc(doc_id: str) -> frappe._dict | None:
+    """Load a sheet's control row by its id; None once the sheet is gone or has moved back."""
+    doc = Table(DOC_TABLE)
+    query = frappe.qb.from_(doc).select(*DOC_FIELDS).where(doc.id == doc_id).where(doc.state == "live")
+    rows = query.run(as_dict=True)
+    return rows[0] if rows else None
+
+
 def find_doc(node: str) -> frappe._dict | None:
     """Load the control row of a sheet on the new sync; None for any other, and where the tables are missing."""
     doc = Table(DOC_TABLE)

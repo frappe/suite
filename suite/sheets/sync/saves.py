@@ -9,6 +9,7 @@ import gzip
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 import frappe
@@ -19,7 +20,7 @@ from frappe.utils import now_datetime
 from suite.content import Refusal, capacity, live
 from suite.content.db import Unhex, insert_into
 from suite.sheets.content import APP
-from suite.sheets.sync import changes, rows
+from suite.sheets.sync import changes, copies, rows
 from suite.sheets.sync.changes import Change, Malformed, is_count
 from suite.sheets.sync.labels import Labels
 from suite.sheets.sync.lists import Tabs
@@ -59,11 +60,6 @@ class Push:
     apply: int
     session: int
     changes: list[Incoming]
-
-
-def no_copy(_rev: int) -> Tabs | None:
-    """Answer the tabs of a saved copy: there are none yet, so nothing can load one."""
-    return None
 
 
 def read_push(body: bytes) -> Push:
@@ -156,11 +152,14 @@ def start_session(doc_id: str, sid: str, user: str) -> int:
     return browser
 
 
-def push_changes(doc_id: str, push: Push, user: str, copied_tabs: CopiedTabs = no_copy) -> dict:
-    """Save what can land of a push and answer each change's rev, or why it was refused."""
+def push_changes(doc_id: str, push: Push, user: str, copied_tabs: CopiedTabs | None = None) -> dict:
+    """Save what can land of a push and answer each change's rev, or why it was refused.
+
+    `copied_tabs` answers the tabs of the saved copy at a rev, instead of the sheet's stored ones.
+    """
     doc = rows.lock_doc(doc_id, push.session)
     try:
-        save = Save(doc, push, copied_tabs)
+        save = Save(doc, push, copied_tabs or partial(copies.copied_tabs, doc_id))
         refused = refused_whole(doc, push, user)
         if refused:
             answers: list[dict] = [{"seq": sent.seq, "refused": refused} for sent in push.changes]

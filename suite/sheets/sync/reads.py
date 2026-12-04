@@ -5,12 +5,24 @@ import orjson
 
 from suite.content import live
 from suite.sheets.content import APP
-from suite.sheets.sync import rows
+from suite.sheets.sync import places, rows
+from suite.sheets.sync.copy_jobs import MAKE_COPY
+from suite.sheets.sync.upgrades import upgraded
 
 
 def opened(doc: frappe._dict, *, can_write: bool) -> bytes:
-    """Answer what a tab starts from: the newest saved copy's rev, the changes after it and the live rooms."""
-    return answer(doc, int(doc.copy_rev or 0), copy=doc.copy_rev and int(doc.copy_rev), can_write=can_write)
+    """Answer what a tab starts from: the newest saved copy's rev, the changes after it and the live rooms.
+
+    The first one to open the sheet after a deploy with another apply version may get `preparing`, as everyone does
+    until the new code has made a saved copy.
+    """
+    doc = upgraded(doc)
+    if doc.copy_rev is None:
+        places.request_calculation(MAKE_COPY, doc.id)
+        return orjson.dumps({"state": "preparing", "apply": int(doc.apply_version)})
+
+    copy_rev = int(doc.copy_rev)
+    return answer(doc, copy_rev, copy=copy_rev, can_write=can_write)
 
 
 def changes_after(doc: frappe._dict, after_rev: int) -> bytes:

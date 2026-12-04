@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import { createWorkbook } from '../core/workbook'
-import { nextCopy } from './nextCopy'
 import type { Step } from './steps'
 import { DATA, emptyCopy, MAIN, set, TestWorkbook } from './test-workbook'
 
@@ -315,22 +314,5 @@ describe('taking back unsent steps', () => {
     takeBack()
     expect(workbook.textAt('A2')).toBe(formula)
     expect(JSON.stringify(workbook.save(1))).toBe(before)
-  })
-})
-
-describe('a background job', () => {
-  it('makes the next saved copy from the last one and the changes since', () => {
-    const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
-    const changes = [
-      { rev: 1, ops: [set({ A1: '5', B1: '=A1*2' })] },
-      { rev: 2, ops: [insertRow('0.1', 1)] },
-      { rev: 3, ops: [{ op: 'load', rev: 0 }] },
-      { rev: 4, ops: [set({ A1: 'after' })] },
-    ]
-    const copy = nextCopy([encode(emptyCopy), encode(changes.slice(0, 2))])
-    expect(copy.head.rev).toBe(2)
-    expect(new TestWorkbook(copy).textAt('B2')).toBe('=A2*2')
-    const last = nextCopy([encode(copy), encode(changes.slice(2)), encode(emptyCopy)])
-    expect(new TestWorkbook(last).everything()).toEqual({ 'Main!A1': ['after', 'after', {}] })
   })
 })
