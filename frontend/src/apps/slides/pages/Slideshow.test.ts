@@ -118,31 +118,31 @@ describe('a slide a co-editor deletes while it is shown (Q175)', () => {
     return document.querySelector<HTMLElement>('div[style*="width: 960px"]')?.style.backgroundColor
   }
 
-  it('stays drawn until Next, which draws the slide that took its place', async () => {
-    slides.value = [{ elements: [] }, { elements: [], background: '#00ff00' }]
+  it('draws only the held slide until Next, then draws only its replacement', async () => {
+    slides.value = [
+      { elements: [] },
+      {
+        background: '#00ff00',
+        elements: [{ id: 'kept', type: 'text', content: '<p>kept</p>' }],
+      },
+    ]
     await present()
 
-    holdShownSlide({ elements: [], background: '#ff0000' })
+    holdShownSlide({
+      background: '#ff0000',
+      elements: [{ id: 'gone', type: 'text', content: '<p>gone</p>' }],
+    })
     await nextTick()
+
     expect(drawnBackground()).toBe('rgb(255, 0, 0)')
+    expect(document.body.textContent).toContain('gone')
+    expect(document.body.textContent).not.toContain('kept')
 
     await press('ArrowRight')
 
     expect(drawnBackground()).toBe('rgb(0, 255, 0)')
-  })
-
-  it('draws its own elements, not those of the slide that took its place', async () => {
-    slides.value = [
-      { elements: [] },
-      { elements: [{ id: 'kept', type: 'text', content: '<p>kept</p>' }] },
-    ]
-    await present()
-
-    holdShownSlide({ elements: [{ id: 'gone', type: 'text', content: '<p>gone</p>' }] })
-    await nextTick()
-
-    expect(document.body.textContent).toContain('gone')
-    expect(document.body.textContent).not.toContain('kept')
+    expect(document.body.textContent).toContain('kept')
+    expect(document.body.textContent).not.toContain('gone')
   })
 
   it('stays up on Previous when it was the first slide', async () => {

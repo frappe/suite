@@ -47,16 +47,10 @@ describe('committing a table frame resize', () => {
     setCommandHistory({ execute: (command: any) => command.execute(slides.value) })
   })
 
-  it('lands on the columns rather than on the cursor', () => {
+  it('snaps the table and selection box to the columns', async () => {
     interactionOffset.width = table.dragged
     commitInteraction()
-
     expect(element().width).toBe(363)
-  })
-
-  it('takes the selection box with it', async () => {
-    interactionOffset.width = table.dragged
-    commitInteraction()
     await nextTick()
 
     expect(selectionBounds.width).toBe(element().width)
