@@ -21,7 +21,7 @@ from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
 from suite import content, drive
-from suite.content import checker, compaction, convert, jobs
+from suite.content import checker, compaction, convert, jobs, scheduling
 from suite.slides import content as slides_content
 from suite.slides.content import agent
 from suite.slides.content.agent import SlidesRefused, WriteBusy, WriteRefused
@@ -416,13 +416,14 @@ class TestPresentationWrites(LoggedDeckCase):
         self.assertEqual(self.kept_versions(node), [])
 
     def test_append_lands_after_a_slide_a_tab_added_last(self):
-        node = self.create([title_slide("First")])
+        with patch.object(scheduling, "request_compaction"):
+            node = self.create([title_slide("First")])
 
         def add_slide(doc: pycrdt.Doc) -> None:
             doc.get("slides", type=pycrdt.Map)["by-hand"] = pycrdt.Map({"order": "z"})
 
-        status, _body = self.push(node, add_slide)
-        self.assertEqual(status, 200)
+        status, body = self.push(node, add_slide)
+        self.assertEqual(status, 200, body)
 
         slides_routes.presentation_write(node, [title_slide("Appended")], "append")
 
