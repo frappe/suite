@@ -56,6 +56,7 @@ export interface ViewportArgs {
   includeStyles?: boolean
   includeInputs?: boolean
   includeNumbers?: boolean
+  dayFirst?: boolean
 }
 
 export interface ViewportResult {
@@ -69,6 +70,7 @@ export interface ReadCellsArgs {
   sheet: string
   cells: { row: number; col: number }[]
   what: ReadWhat[]
+  dayFirst?: boolean
 }
 
 export interface CommandFailure {
@@ -99,7 +101,11 @@ export interface WorkbookClient {
   getVersion(): number
   readViewport(args: ViewportArgs): Promise<ViewportResult>
   readCells(args: ReadCellsArgs): Promise<{ cells: CellRead[] }>
-  findCells(args: { sheet: string; query: string }): Promise<{ cells: FoundCell[] }>
+  findCells(args: {
+    sheet: string
+    query: string
+    dayFirst?: boolean
+  }): Promise<{ cells: FoundCell[] }>
   formulaCells(args: { sheet: string }): Promise<{ cells: FoundCell[] }>
   usedCells(args: { sheet: string }): Promise<{ cells: number[] }>
   rangeStats(args: {

@@ -22,6 +22,7 @@ from suite import content, drive
 from suite.content import ChainBroken, checker, convert, jobs
 from suite.sheets.content import APP, CONVERTER_BUILD, EDITOR
 from suite.sheets.content.readable_copy import NEEDS_BUILD
+from suite.sheets.time_zone import user_time_zone
 
 TITLE_MAX = 140
 PASSING = ("busy", "compacting", "restoring", "restored")
@@ -98,7 +99,7 @@ def create(parent: str, title: str, sheets: object) -> tuple[str, int]:
         raise frappe.ValidationError(_("title must be {0} characters or fewer").format(TITLE_MAX))
 
     drive.check(parent, drive.UPLOAD)
-    write = {"kind": "sheets", "sheets": sheets}
+    write = {"kind": "sheets", "sheets": sheets, "timeZone": user_time_zone()}
     answered({"write": write})
     node = drive.create_document(parent, title, content_doctype=EDITOR.doctype)
     return node, push(node, write)

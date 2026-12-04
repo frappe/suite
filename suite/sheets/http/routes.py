@@ -19,6 +19,7 @@ from suite.sheets.http.sync_routes import (
     SYNC_ROUTES,
     sync_changes_get,
     sync_changes_post,
+    sync_copy_get,
     sync_get,
     sync_session_post,
 )

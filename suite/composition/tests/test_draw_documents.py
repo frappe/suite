@@ -48,7 +48,7 @@ class TestDrawingDocuments(IntegrationTestCase):
                 with self.assertRaises(error):
                     draw.get_drawing(self.node)
                 with self.assertRaises(error):
-                    draw.save_drawing(self.node, SCENE, self.body["modified"])
+                    draw.save_drawing(self.node, EDITED_SCENE, self.body["modified"])
         frappe.set_user(OWNER)
         self.assertEqual(draw.get_drawing(self.node), self.body)
 
@@ -56,28 +56,23 @@ class TestDrawingDocuments(IntegrationTestCase):
         frappe.set_user(READER)
         self.assertEqual(draw.get_drawing(self.node)["content"], self.body["content"])
         with self.assertRaises(drive.DriveForbidden):
-            draw.save_drawing(self.node, SCENE, self.body["modified"])
+            draw.save_drawing(self.node, EDITED_SCENE, self.body["modified"])
         frappe.set_user(OWNER)
         self.assertEqual(draw.get_drawing(self.node), self.body)
 
     def test_stale_save_keeps_the_last_acknowledged_scene(self):
         with storage_v2():
-            saved = draw.save_drawing(self.node, EDITED_SCENE, self.body["modified"])
-        with self.assertRaises(draw.DrawingConflict):
-            draw.save_drawing(self.node, SCENE, self.body["modified"])
-        current = draw.get_drawing(self.node)
-        self.assertEqual(json.loads(current["content"]), json.loads(EDITED_SCENE))
-        self.assertEqual(current["modified"], saved["modified"])
-
-    def test_a_refused_stale_save_tells_the_editor_why(self):
+            saved = save_document(self.node, EDITED_SCENE, self.body["modified"])
         frappe.clear_messages()
         with self.assertRaises(draw.DrawingConflict):
-            save_document(self.node, SCENE, "2001-01-01 00:00:00.000000")
-
+            save_document(self.node, SCENE, self.body["modified"])
         self.assertEqual(
             [answer["message"] for answer in frappe.get_message_log()],
             ["This drawing changed elsewhere. Your draft has been kept."],
         )
+        current = draw.get_drawing(self.node)
+        self.assertEqual(json.loads(current["content"]), json.loads(EDITED_SCENE))
+        self.assertEqual(current["modified"], saved["modified"])
 
     def test_generic_document_save_cannot_replace_a_linked_scene(self):
         frappe.set_user(OWNER)

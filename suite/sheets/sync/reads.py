@@ -6,11 +6,14 @@ import orjson
 from suite.content import live
 from suite.sheets.content import APP
 from suite.sheets.sync import rows
+from suite.sheets.sync.upgrades import upgraded
 
 
 def opened(doc: frappe._dict, *, can_write: bool) -> bytes:
     """Answer what a tab starts from: the newest saved copy's rev, the changes after it and the live rooms."""
-    return answer(doc, int(doc.copy_rev or 0), copy=doc.copy_rev and int(doc.copy_rev), can_write=can_write)
+    doc = upgraded(doc)
+    copy_rev = int(doc.copy_rev)
+    return answer(doc, copy_rev, copy=copy_rev, can_write=can_write)
 
 
 def changes_after(doc: frappe._dict, after_rev: int) -> bytes:

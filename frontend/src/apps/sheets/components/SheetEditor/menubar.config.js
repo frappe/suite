@@ -45,7 +45,26 @@ export function buildMenuBar(a) {
     {
       group: 'Settings',
       hideLabel: true,
-      options: a.openAiSettings ? [item(__('AI settings'), 'lucide-cpu', a.openAiSettings)] : [],
+      options: [
+        ...(a.setDayFirst
+          ? [
+              submenu(
+                __('Date order'),
+                'lucide-calendar',
+                [
+                  item(__('Day first (31/12/2026)'), undefined, () => a.setDayFirst(true), {
+                    selected: a.isDayFirst,
+                  }),
+                  item(__('Month first (12/31/2026)'), undefined, () => a.setDayFirst(false), {
+                    selected: !a.isDayFirst,
+                  }),
+                ],
+                { write: true },
+              ),
+            ]
+          : []),
+        ...(a.openAiSettings ? [item(__('AI settings'), 'lucide-cpu', a.openAiSettings)] : []),
+      ],
     },
     { group: 'Remove', hideLabel: true, options: a.file.remove },
   ]

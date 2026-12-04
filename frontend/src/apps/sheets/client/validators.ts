@@ -35,6 +35,8 @@ import type {
   SyncChangesGetOutput,
   SyncChangesPostInput,
   SyncChangesPostOutput,
+  SyncCopyGetInput,
+  SyncCopyGetOutput,
   SyncGetInput,
   SyncGetOutput,
   SyncSessionPostInput,
@@ -1070,6 +1072,25 @@ export const operationSyncSessionPost: Validators<SyncSessionPostInput, SyncSess
       { additionalProperties: { type: 'integer' }, type: 'object' },
       'sync_session_post output',
     )
+  },
+}
+
+export const operationSyncCopyGet: Validators<SyncCopyGetInput, SyncCopyGetOutput> = {
+  validateInput(value: unknown): asserts value is SyncCopyGetInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: { node: { type: 'string' }, rev: { type: 'string' }, file: { type: 'string' } },
+        required: ['node', 'rev', 'file'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'sync_copy_get input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is SyncCopyGetOutput {
+    if (!(value instanceof Blob)) throw new TypeError('Expected Blob')
   },
 }
 

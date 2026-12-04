@@ -1,11 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { gunzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import type { SavedCopy } from './copy'
 import { NEW_TAB, type Axis } from './ids'
 import type { TabLines } from './lists'
+import { fromFiles, nextCopy, toFiles } from './nextCopy'
 import { fromIds, type CellText } from './refs'
 import type { Step } from './steps'
 import { TestWorkbook } from './test-workbook'
@@ -34,7 +35,33 @@ function textsOf(workbook: TestWorkbook) {
   return Object.fromEntries(cells.filter(([, text]) => text))
 }
 
+const pack = (value: unknown) => gzipSync(JSON.stringify(value))
+const unpack = (file: string) => JSON.parse(gunzipSync(Buffer.from(file, 'base64')).toString())
+
+function madeInBackground(copy: SavedCopy, changes: RecordedRun['changes'], old: SavedCopy[]) {
+  const rev = changes.at(-1)?.[0] ?? copy.head.rev
+  const parts = [...toFiles(copy), ...changes.map(([, ops]) => ({ ops })), ...old.flatMap(toFiles)]
+  const request = { rev, revs: changes.map(([at]) => at), onlyTry: false }
+  const answer = nextCopy(request, parts.map(pack), () => false)
+  if (!('files' in answer)) throw new Error(`It failed at ${answer.failed}`)
+  return fromFiles(answer.files.map(unpack))
+}
+
 describe("the simulation's recorded runs", () => {
+  it.each(runs)('in background jobs: $name', ({ start, new_tab, changes, old_copies, end }) => {
+    Object.assign(NEW_TAB, new_tab)
+    const copies = [start]
+    let from = 0
+    for (const to of [...old_copies, Infinity]) {
+      const since = changes.filter(([rev]) => rev > from && rev <= to)
+      copies.push(madeInBackground(copies.at(-1)!, since, copies))
+      from = to
+    }
+    const workbook = new TestWorkbook(copies.at(-1))
+    workbook.evaluate()
+    expect(textsOf(workbook)).toEqual(end.texts)
+  })
+
   it.each(runs)('$name', ({ start, new_tab, changes, old_copies, end }) => {
     Object.assign(NEW_TAB, new_tab)
     const copies = new Map([[0, start]])

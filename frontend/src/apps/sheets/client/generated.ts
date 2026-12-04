@@ -734,6 +734,28 @@ const operationSyncSessionPost: MutationRef<
   loadValidators: async () => (await import('./validators')).operationSyncSessionPost,
 }
 
+export type SyncCopyGetInput = { node: string; rev: string; file: string }
+
+export type SyncCopyGetOutput = Blob
+
+export type SyncCopyGetError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
+
+const operationSyncCopyGet: QueryRef<SyncCopyGetInput, SyncCopyGetOutput, SyncCopyGetError> = {
+  id: 'sync_copy_get',
+  owner: 'sheets',
+  kind: 'query',
+  publicName: 'sync.copyFile',
+  bytes: true,
+  method: 'GET',
+  path: '{node}/sync/copy/{rev}/{file}',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node', 'rev', 'file'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
+  loadValidators: async () => (await import('./validators')).operationSyncCopyGet,
+}
+
 export type GetSheetInput = { name: string; compressed?: 0 | 1 }
 
 export type GetSheetOutput = {
@@ -924,6 +946,7 @@ export const api = {
     pull: operationSyncChangesGet,
     push: operationSyncChangesPost,
     startSession: operationSyncSessionPost,
+    copyFile: operationSyncCopyGet,
   },
   documents: {
     get: operationGetSheet,

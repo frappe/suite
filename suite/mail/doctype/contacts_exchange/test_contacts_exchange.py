@@ -66,22 +66,6 @@ class MoveToTargetAddressBooks(_Import):
     def move(self, server: FakeJMAPServer, targets: dict[str, dict[str, bool]]) -> None:
         self.doc._move_to_target_address_books(_client(server), targets, self.logger)
 
-    def test_a_card_the_server_refuses_to_move_says_why(self):
-        server = _server()
-        server.respond(
-            "ContactCard/set",
-            {
-                "updated": {"c1": None},
-                "notUpdated": {"c2": {"type": "forbidden", "description": "Address book is read-only."}},
-            },
-        )
-
-        with self.assertRaises(frappe.ValidationError) as refused:
-            self.move(server, {"c1": {"ab-personal": True}, "c2": {"ab-shared": True}})
-
-        self.assertIn("Failed to move 1 contact(s)", str(refused.exception))
-        self.assertIn("Address book is read-only.", str(refused.exception))
-
     def test_a_refusal_without_a_description_is_named_by_its_type(self):
         server = _server()
         server.respond("ContactCard/set", {"notUpdated": {"c1": {"type": "notFound"}}})
@@ -91,7 +75,7 @@ class MoveToTargetAddressBooks(_Import):
 
         self.assertNotIn("moved", self.doc.output)
 
-    def test_cards_moved_beside_a_refused_one_are_said_to_stay(self):
+    def test_a_partial_move_reports_what_stays_and_why_a_card_was_refused(self):
         server = _server()
         server.respond(
             "ContactCard/set",
@@ -105,7 +89,10 @@ class MoveToTargetAddressBooks(_Import):
             self.move(server, {id: {"ab-personal": True} for id in ("c1", "c2", "c3")})
 
         stays = "2 of 3 contact(s) were already moved into the destination address book(s) and remain there"
-        self.assertIn(stays, str(refused.exception))
+        message = str(refused.exception)
+        self.assertIn("Failed to move 1 contact(s)", message)
+        self.assertIn("Address book is read-only.", message)
+        self.assertIn(stays, message)
         self.assertIn(stays, self.doc.output)
 
     def test_a_move_that_fails_part_way_says_what_was_already_moved(self):

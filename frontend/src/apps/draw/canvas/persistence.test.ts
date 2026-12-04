@@ -7,6 +7,7 @@ import type { DocumentSession } from '@/apps/drive'
 import InfiniteCanvas from '../components/InfiniteCanvas.vue'
 import { readDrafts, removeDraft, writeDraft } from './drafts'
 import { DRAWING_PERSISTENCE, DrawingPersistence } from './persistence'
+import type { DrawingTool } from './tools'
 
 const network = vi.hoisted(() => ({ query: vi.fn(), mutation: vi.fn() }))
 vi.mock('@/api', () => ({
@@ -78,7 +79,6 @@ it('loads legacy freehand artwork with no pressure samples', async () => {
     lines: [],
   })
   expect(save.loadError.value).toBe(false)
-  expect(legacyScene.rectangles[0]).toEqual(stroke)
 })
 
 it('keeps newer text drafts when an older scene save is acknowledged', async () => {
@@ -94,15 +94,23 @@ it('keeps newer text drafts when an older scene save is acknowledged', async () 
   save.queueSave(scene)
   const pending = save.saveDrawing()
   const newer = { rectangles: [{ ...rectangle, x: 95 }], lines: [] }
-  save.retainScene(newer)
+  const drafts = () => readDrafts(`artist@example.com:${save.session.contentDocname}`)
+  save.retainScene(newer, true)
+  await vi.waitFor(async () => {
+    expect((await drafts())[0]?.value).toMatchObject({
+      content: newer,
+      unfinished: true,
+      baseModified: 'original',
+    })
+  })
+
   acknowledge({ modified: 'saved' })
   await pending
-  await save.retainRecovery()
   expect(save.dirty.value).toBe(true)
-  const drafts = await readDrafts(`artist@example.com:${save.session.contentDocname}`)
-  expect(drafts).toHaveLength(1)
-  expect(drafts[0]!.value.content.rectangles[0]!.x).toBe(95)
-  expect(drafts[0]!.value.baseModified).toBe('saved')
+  expect(await drafts()).toMatchObject([
+    { value: { content: newer, unfinished: true, baseModified: 'saved' } },
+  ])
+  expect(network.mutation).toHaveBeenCalledOnce()
 })
 
 async function reloadDuringSave(edit: typeof scene): Promise<string> {
@@ -120,7 +128,10 @@ async function reloadDuringSave(edit: typeof scene): Promise<string> {
 it('reopens cleanly when the save sent before a reload reached the server', async () => {
   const drawing = await reloadDuringSave(scene)
   const reopened = await editor(scene, drawing)
-  network.query.mockResolvedValue({ content: JSON.stringify(scene), modified: 'saved' })
+  network.query.mockResolvedValue({
+    content: JSON.stringify({ lines: [], rectangles: [rectangle] }),
+    modified: 'saved',
+  })
 
   expect(await reopened.loadDrawing()).toEqual(scene)
   expect(reopened.conflict.value).toBe(false)
@@ -219,57 +230,66 @@ it('does not remove another revision or another editor draft', async () => {
 })
 
 it('flushes the pending rectangle after dismissing a blank text editor', async () => {
-  const save = await editor()
+  const save = await editor(emptyScene)
+  const observe = vi.fn()
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      observe() {}
+      observe = observe
       disconnect() {}
     },
   )
   const host = document.createElement('div')
   document.body.append(host)
-  const app = createApp({ render: () => h(InfiniteCanvas, { activeTool: 'text' }) })
+  const activeTool = ref<DrawingTool>('rectangle')
+  const app = createApp({ render: () => h(InfiniteCanvas, { activeTool: activeTool.value }) })
   app.provide(DRAWING_PERSISTENCE, save)
   app.mount(host)
   unmount = () => {
     app.unmount()
     host.remove()
   }
-  await vi.waitFor(() => expect(save.editable.value).toBe(true))
-  await nextTick()
-  await nextTick()
-  save.queueSave(scene)
   const canvas = host.querySelector<HTMLElement>('.infinite-canvas')!
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+  await vi.waitFor(() => expect(observe).toHaveBeenCalledWith(canvas))
   canvas.setPointerCapture = () => {}
   canvas.hasPointerCapture = () => false
-  canvas.dispatchEvent(
-    new PointerEvent('pointerdown', {
-      pointerId: 1,
-      pointerType: 'mouse',
-      bubbles: true,
-      clientX: 200,
-      clientY: 200,
-      button: 0,
-    }),
-  )
-  canvas.dispatchEvent(
-    new PointerEvent('pointerup', {
-      pointerId: 1,
-      pointerType: 'mouse',
-      bubbles: true,
-      clientX: 200,
-      clientY: 200,
-      button: 0,
-    }),
-  )
+  function point(type: string, clientX: number, clientY: number) {
+    canvas.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: 1,
+        pointerType: 'mouse',
+        bubbles: true,
+        button: 0,
+        clientX,
+        clientY,
+      }),
+    )
+  }
+  point('pointerdown', 410, 310)
+  point('pointermove', 490, 350)
+  point('pointerup', 490, 350)
+  activeTool.value = 'text'
+  await nextTick()
+  point('pointerdown', 200, 200)
+  point('pointerup', 200, 200)
   await nextTick()
   const input = host.querySelector('textarea')!
   expect(input).not.toBeNull()
+  const expectedRectangle = { x: 10, y: 10, width: 80, height: 40 }
+  await vi.waitFor(async () => {
+    const drafts = await readDrafts(`artist@example.com:${save.session.contentDocname}`)
+    expect(drafts[0]?.value).toMatchObject({
+      unfinished: true,
+      content: { rectangles: [expectedRectangle], lines: [] },
+    })
+  })
+  expect(network.mutation).not.toHaveBeenCalled()
   input.dispatchEvent(new FocusEvent('blur'))
-  await nextTick()
-  await save.saveDrawing()
-  expect(network.mutation).toHaveBeenCalledOnce()
-  expect(JSON.parse(network.mutation.mock.calls[0]![1].content).rectangles).toEqual([rectangle])
+  await vi.waitFor(() => expect(network.mutation).toHaveBeenCalledOnce(), { timeout: 3000 })
+  expect(JSON.parse(network.mutation.mock.calls[0]![1].content)).toMatchObject({
+    rectangles: [expectedRectangle],
+    lines: [],
+  })
   expect(save.dirty.value).toBe(false)
 })

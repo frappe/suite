@@ -50,6 +50,14 @@ LOCK_WITH_SESSION = f"""SELECT {LOCKED_FIELDS}, s.`sid`, s.`browser`, s.`user`, 
     WHERE d.`id` = %s FOR UPDATE"""
 
 
+def load_doc(doc_id: str) -> frappe._dict | None:
+    """Load a sheet's control row by its id; None once the sheet is gone or has moved back."""
+    doc = Table(DOC_TABLE)
+    query = frappe.qb.from_(doc).select(*DOC_FIELDS).where(doc.id == doc_id).where(doc.state == "live")
+    rows = query.run(as_dict=True)
+    return rows[0] if rows else None
+
+
 def find_doc(node: str) -> frappe._dict | None:
     """Load the control row of a sheet on the new sync; None for any other, and where the tables are missing."""
     doc = Table(DOC_TABLE)
@@ -272,3 +280,17 @@ def entry_json(rev: int, browser: int | None, seq: int | None, change: bytes) ->
 def as_json(value: object) -> str:
     """Answer a value as a JSON column holds it."""
     return orjson.dumps(value).decode()
+
+
+def marked_changes(doc_id: str, after_rev: int) -> Iterator[tuple[int, dict]]:
+    """Answer each change after `after_rev` that loads a saved copy or takes another change back.
+
+    Those are labelled as touching every tab, as some other large ones are, so only these are read.
+    """
+    change = Table(CHANGE_TABLE)
+    marked = (change.doc_id == doc_id) & (change.rev > after_rev) & change.labels.like("%null%")
+    for (rev,) in frappe.qb.from_(change).select(change.rev).where(marked).orderby(change.rev).run():
+        stored = frappe.qb.from_(change).select(change.gz).where(change.doc_id == doc_id)
+        text = gzip.decompress(stored.where(change.rev == rev).run()[0][0])
+        if b'"load"' in text or b'"voids"' in text:
+            yield int(rev), orjson.loads(text)
