@@ -1,172 +1,228 @@
 ---
-status: draft
+status: accepted
 ---
 
 # Design for ADR 0002: server sync
 
 Decision and context: [`0002-server-sync-ironcalc-on-server.md`](0002-server-sync-ironcalc-on-server.md). The calculation engine was chosen in [ADR 0001](0001-sheets-ironcalc-calculation-core.md).
 
-Results marked A1 to A9 come from the [appendix](#appendix-measurements). Limits, targets and settings are choices, not results. Paths are relative to the suite repo.
+Results marked A1 to A12 come from the [appendix](#appendix-measurements). Limits, targets and settings are choices, not results. Paths are relative to the suite repo.
 
-## Ops
+## Where the code lives
 
-One user action is one op, or a few ops that share an `action_id`. Cells, rows, columns and sheets are named by id. Sorts and other rectangles name their columns by id too.
-
-| Field | What it holds |
+| Part | Folder |
 |---|---|
-| `op_v` | The version of the op format. The server accepts the current and the previous one. |
-| `frame_rev` | The rev at which the op's positions and formula text were taken. For a fresh edit this is the newest rev the author had. For undo, redo and agent writes it is older. A paste carries two revs (see [Cut, copy and paste](#cut-copy-and-paste)). |
-| `engine` | The IronCalc version of the sender (in the push header). |
-| `author`, `batch` | The user, and for agents the agent and its batch. |
-| `action_id` | Groups the ops of one user action. |
-| Before value | For each cell written: what the author saw there. Also used for undo. |
-| Number format | For each cell written: the format that results. IronCalc sets it from what is typed (`$5`, `12%`), and the cell text alone does not hold it. |
-| Row order | For a sort: the row ids of its range, in their new order. |
+| Server: save, check, open, jobs | `suite/sheets/sync/` |
+| Web addresses | `suite/sheets/http/` |
+| Browser | `frontend/src/apps/sheets/sync/` |
+| Node code for the jobs | `frontend/src/apps/sheets/sync/`, inside Sheets' existing converter bundle |
 
-Formulas are stored as the text people type, with a version on the formula payload.
+It uses the content layer's live rooms, hash chain and access checks as they are.
+
+## Ids
+
+- An id is `<browser number>.<counter>`, for example `7.12`. It names a row, a column or a tab. A row or column id is never used again within its tab, and a cell is named by tab, row and column together.
+- The server gives a browser its number when it opens a session: the next whole number for that sheet. Number 0 is the server's own, for new and moved sheets.
+- After a reload, unsent changes are sent again under their old session and number, so a save whose answer was lost is recognised. There is one queue, oldest session first, and new edits wait for it.
+- A copied sheet keeps the next browser number of the original, so its ids cannot repeat.
+- The server checks a new id in one step: the number is the sender's, and the counter is higher than the last one it used.
+- A list of rows or columns is stored as runs, `[browser, first, count, alive]`. A new tab has one row run `[0, 1, 500000, 1]` and one column run `[0, 1, 8192, 1]`, longer if an imported file needs it. Typing past the end first adds rows there.
+- The server refuses an insert that takes a tab over 1,048,576 live rows or 16,384 live columns.
+- A formula that fills to the edge of the grid (`=A:A*2`) makes IronCalc refuse every insert in that tab. The code that applies a change takes such formulas out, clears what they filled, inserts, and puts them back.
+- Deleted ids stay in the list, marked dead, until the change that deleted them is trimmed.
+- A sort moves contents between rows and never reorders the rows, so runs stay short.
+
+## A change
+
+One user action is one change. It gets one rev and lands whole or not at all.
+
+| Field | Meaning |
+|---|---|
+| `v` | Format version. The server accepts the current one and the one before. |
+| `frame` | The rev its positions, formula text and old values were taken at |
+| `ops` | One or more steps, applied in order. Text in a step is written for the sheet as it is after the steps before it. |
+| `undo` | Set when the change undoes or redoes another one |
+| `batch` | Set for an agent's write |
+
+If a step with before text was not fully written, the later steps that are not layout changes are skipped too.
+
+The push around it carries the sheet's lineage, the session, the sequence number, the apply version and the user. The server adds the rev and the time.
+
+| `op` | Does | Carries |
+|---|---|---|
+| `set` | Cell text, clear, fill, replace-all | per cell: row, column, text, number format, before text |
+| `paste` | Paste and cut | as `set`, plus `clip` (the rev at copy time) and, for a cut, the source cells with their text |
+| `format` | Cell, row and column formats | ranges, the changed properties, and their old values for undo |
+| `size` | Widths, heights, hidden | runs, values, old values |
+| `insert`, `delete`, `move` | Rows or columns | new ids and the id they go before, or the end; or runs. `delete` can carry `if_empty`. |
+| `restore` | Undo of a delete, redo of an insert | runs or a tab, with their contents. Formulas the delete broke are put back by a `set` step after it. |
+| `sort` | Sort a rectangle | row run, column run, new order of its rows |
+| `tab` | Add, delete, rename, duplicate, move a tab | tab id, name, position. A delete can carry `if_empty`. A duplicate carries the new ids of everything in it. |
+| `name` | Defined names | name, formula, before |
+| `put` | One chart, pivot, conditional format, validation, comment, slicer, merge, protected range, filter or view setting | type, id, new value, before value |
+| `load` | Replace everything from a saved copy, to restore a version | the copy's rev |
+| `version` | Switch the apply version | version |
+
+- A sort moves text, formats, links, comments and validation that belongs to single cells. Ranges stay where they are. A sort that would split a merged cell is refused in the browser.
+- A big rectangle is sent as a row run times a column run, with its values row by row.
+- Merges, protected ranges and filters are one object each. Tab colour, gridlines, freeze, and default row and column size are one `put` each. Ranges in `put` use row and column ids for their corners.
+- A change may be 4 MiB compressed and 64 MiB unpacked. A bigger paste is refused. Importing a file does not go this way.
+
+### Before text
+
+- The before text is what the author saw when they typed. It is never worked out again from `frame`: a rebase moves `frame` past the newer edit, so the check would pass when it should not. If it is a formula, the rebase shifts its references.
+- IronCalc gives some text back changed: numbers over 15 digits, and some dates. Every browser and job keeps a short list of those cells with the text that was typed. One function, `cellText`, reads that list first and IronCalc second. Saved copies, before text and undo all use only that function.
+- Before a number format changes, cells whose text would read back differently afterwards go on the list. Otherwise a date formatted later turns into text.
+- `cellText` is empty for cells filled by a spilling formula or a pivot, so a browser that has not recalculated yet gives the same answer.
+
+### Apply version
+
+One number covers IronCalc and our own code that changes a sheet (sorting, shifting formulas, `cellText`). Any change to either raises it, and a tab on another version reloads. Otherwise an old and a new tab could apply the same change differently.
+
+After a deploy, the first open starts a job. It replays the changes since the last saved copy with the new code, writes a saved copy at the newest rev, and adds a `version` change. Saves wait for it, and every tab loads that copy.
 
 ## What the server checks
 
-The server gives each op the next rev and stores it as one row, under a lock on the sheet's control row. It never runs the engine and never reads a formula. It looks at labels stored with each op: its kind and the ids it touches.
+It never calculates. It works with ids, and with labels it takes from the steps itself. It checks in this order and stops at the first refusal:
 
-It refuses an op when one of these happened after the op's `frame_rev`:
+1. Access, lineage, session and sequence (a repeated push gets its first answer), apply version, `v` and size. A `frame` below the last trimmed rev is refused for good, and the edits are offered as a copy. A repeated push whose change was trimmed is answered "already saved".
+2. New ids are new. A tab name is not taken, ignoring case. The last tab is not deleted.
+3. **Rule a:** the change carries formula text or a range, and a layout change landed after `frame`. For pasted text, after `clip`.
+4. **Rule b:** a sort after `frame` covered a cell it names.
+5. **Rule c:** a step names a row, column or tab that is dead at that step. A `restore` is the opposite: its ids must be dead, its name free, and the tab must have room. This is checked whatever `frame` says.
+6. **Rule d:** it is a sort, and something wrote into its range after `frame`, or its rows are no longer exactly the rows between its first and last. After 2 refusals, plain cell writes do not count.
+7. **Undo of an insert or a new tab (`if_empty`):** something after `frame` named it. Before sending, the author's browser checks that it is empty after the undo's own steps ([A10](#a10-a-server-without-an-engine)).
 
-| Rule | The op | What happened |
-|---|---|---|
-| a | carries formula text, a formula as before value, or a range (conditional format, validation, chart, filter, protected range) | an insert, delete, move or sort, or a rename or delete of a sheet or a defined name, anywhere in the workbook |
-| b | names a cell or row | a sort of any width covered that cell or row |
-| c | writes to a row, column or sheet | that id is dead when the op is applied |
-| d | is a sort | something wrote into its range, or inserted or deleted a row inside it |
+- A layout change counts anywhere in the workbook. An insert at the end counts too: two people can append at once.
+- Text that starts with `=`, `+` or `-` and is not a plain number counts as a formula. The server reads no further.
+- A label can cover more than the change touched. That can cause an extra refusal, never a missed one.
+- The common case is one comparison: `frame` is at or after `last_layout_rev`, so rules a and b cannot apply.
+- After a refusal, the later changes in that push are refused too. A sort, or the undo of an insert, goes first in its push, after the author's own earlier edits have landed.
+- A push waits up to 1 s for the sheet's row, with at most 4 waiting ([A11](#a11-the-database-lock)).
 
-- For rule d the server counts every cell an op names as written. It cannot know which writes were skipped.
-- After the first refused op in a push, the server also refuses the later ops from that browser. One action lands whole or not at all.
-- The control row keeps `last_structural_rev`, the rev of the last change of any kind listed under rules a and b, renames included. If it is not newer than `frame_rev`, those two rules need only that one comparison.
-- The server also refuses ops over its size limits (cells per op, rows per insert, formula length and depth), ids that are not new, ops from another engine version, and senders over their rate limit.
-- An op that breaks the engine is marked void, and every browser skips it. It is never taken out of the order.
+### After a refusal
 
-## What the browser does with a refused op
+The browser gets the changes it missed, adjusts its own and sends them again in the same order.
 
-- **Formula text (rule a):** shift the references through the changes it missed. This is a plain text shift in TypeScript, so it stays fast on big sheets. IronCalc is its test oracle.
-- **A sorted cell or row (rule b):** follow the content to its new row.
-- **A dead id (rule c):** drop the op and tell the author.
+- **Formula text (rule a):** shift the references through the changes it missed. This is a text shift in TypeScript, tested against IronCalc.
+- **A sorted cell (rule b):** follow the content to its new row.
+- **A dead id (rule c):** drop the edit and tell the author.
 - **A sort (rule d):** work out the order again.
 
-Then it sends the ops again, in their original order.
+## What every browser does with a change
 
-## Cell edits
+- **Cell text:** write it if the cell still holds the before text. Otherwise skip it and tell the author. A cut clears its source only if its whole paste was written.
+- **Formats and sizes:** always apply. The last one stays, per property.
+- **`put`:** like cell text. The first one stays.
+- **Layout changes and sorts:** always apply. Otherwise the server's list of rows could differ from the sheet.
+- **A change that makes IronCalc fail** is marked void by a job, as a change with its own rev, and everyone skips it. The server rebuilds its lists without it and raises the sheet's epoch, which makes every tab reopen. A job that ran out of memory or time never voids a change.
 
-1. Every cell write carries the before value: what the author saw when they typed.
-2. When the op is applied, each browser compares that value with the cell. All browsers hold the same sheet, so they all decide the same.
-3. If the cell is different, the write is skipped and the author gets a notice.
+**Unsent changes.** There is one workbook. Cell, format and object changes show at once. Layout changes and sorts show when the server confirms them, and typing on that tab waits until then. When someone else's change arrives, the browser takes its unsent ones back, applies the new one, puts its own back and recalculates once. A browser that is behind recalculates at most once a second. Unsent changes are kept in IndexedDB in the same format.
 
-Example: D8 shows 100. One person types 120 on a slow connection. A colleague types 135, which lands first. The 120 is then skipped.
-
-The before value is never worked out again from `frame_rev`. A rebase moves `frame_rev` past the newer edit, so the check would pass when it should not. If the before value is a formula, the rebase shifts its text.
-
-## Cut, copy and paste
-
-- A paste has two revs: the copy time for its text, and the paste time for its target.
-- A cut clears its source only if the whole paste was written. Otherwise the content would be gone.
-- Undoing a cut puts the content back first, then removes the copy.
-
-## Sort
-
-- The author's browser recalculates, works out the row order with the workbook's language rules, and sends it. No other browser or job works it out.
-- The sort moves everything attached to the cells in its range: comments, notes, validation and links.
-- A sort whose range has shrunk below 2 rows lands and does nothing. Otherwise the server would refuse it forever.
-
-## Undo
-
-Undo and redo are ops too, with the `frame_rev` of what they reverse. They work per person and per tab.
-
-The undo of a row delete brings dead ids back. So rule c and the check for new ids do not apply to it.
+**Undo** is a change too, per person and per tab.
 
 | Undo of | What happens |
 |---|---|
-| a cell edit | The old value comes back if the cell still holds what the edit wrote. Otherwise: "could not undo: edited by someone else". |
-| a row insert | The rows are deleted if they are still empty. The server decides this from its labels, because it must know which rows exist. **Not tested:** see below. |
-| a row delete | The rows come back with their ids and contents. If they hold formulas and the layout has changed since: "could not undo". |
+| a cell edit | The old text comes back if the cell still holds what the edit wrote. Otherwise: "could not undo". |
+| an insert or a new tab | It is deleted if it is still empty. Otherwise: "could not undo". |
+| a delete | The rows, columns or tab come back with their ids and contents. The browser kept their formulas with each reference as ids, and turns them into today's positions. **Not tested yet.** If the deleted part was huge, the answer is to restore it from version history. |
 
-## The browser's copy of the sheet
+## Tables
 
-- The tab keeps the confirmed sheet and a list of its own pending ops. After each op from the server, it updates the confirmed sheet and applies its pending ops on top.
-- While the user's own layout change is on its way, typing on that sheet waits ("inserting…"). Otherwise the text could land in the wrong row.
-- Pending ops are kept in IndexedDB, with `op_v`, so they survive a reload, a deploy or time offline.
-- A tab that falls behind applies other people's ops with recalculation paused, and recalculates at most once a second.
-- Carets and selections stay on the existing presence channel. They are not stored or ordered, and do not need the Sheets Yjs document.
+`suite/sheets/sync/tables.py` creates them. The names do not match the content layer's, so its jobs never see these rows.
 
-## Agents
+| Table | Holds |
+|---|---|
+| `__sheets_sync_doc` | One row per sheet: node, lineage, newest rev and chain, `last_layout_rev`, last trimmed rev, epoch, apply version, newest saved copy, next browser number, state |
+| `__sheets_sync_change` | Rev, session, sequence, user, time, chain, labels, the change (gzipped) |
+| `__sheets_sync_session` | Browser number, user, last sequence, last id counter |
+| `__sheets_sync_lines` | Per tab: its name, whether it is alive, the row runs and the column runs |
+| `__sheets_sync_copy` | Saved copies: rev, chunk number, checksum, the gzipped chunk |
+| DocType `Sheet Fast Copy` | Links to the fast cache files. Frappe deletes a stored file after 24 hours if no DocType links to it. |
 
-An agent's write carries the rev at which the agent read the sheet, so the same rules apply. An agent has no browser to rebase with. If its write is refused, it reads the sheet again. A batch lands whole or not at all.
+### Which system a sheet uses
 
-## Engine version
+- A sheet is on server sync if it has a live row in `__sheets_sync_doc`. The server decides, never the browser (`suite/sheets/sync/systems.py`).
+- Its row in the old table then has the mode `moved`. Both are written in one transaction.
+- The site setting `sheets_new_sync` says which sheets may start using it: `off` (the default), `test` (chosen sheets) or `new` (new sheets too). Turning it off does not change a sheet that already moved.
+- Creating, copying and importing a sheet on server sync also writes its old row as `moved`. Otherwise the background converter would turn it into a Yjs sheet.
 
-- Each sheet's log is tied to one IronCalc version. The server refuses ops from a tab on another version. That tab reloads and rebases its pending ops.
-- An upgrade is an entry in the log. A snapshot with the old engine comes first.
+### Drive
 
-## Storage
+Creating, importing, copying, versions, purging, the readable copy and access changes go through `suite/sheets/drive.py`. Each gets a server sync version there. A version or a copy made during a request holds the newest saved copy plus the changes after it, because the server cannot calculate in a request.
 
-- **The truth** is a plain snapshot plus the ops after it. It holds row ids, cell text, a number format per cell, styles, sizes and a format version.
-- **The cache** is IronCalc's bytes, for fast opening. It is built only from the plain snapshot, at the same rev, and checked with a hash of inputs, styles and shown values.
-- Snapshot chunks and the cache are files in File Blob storage, named by sheet, rev and IronCalc version. A pointer moves to the new set in one short transaction, after every chunk is written.
-- The browser downloads the cache from a file route, compressed.
-- Ops below the newest installed snapshot can be trimmed.
-- A version restore is a server job. The Yjs-to-snapshot converter stays as long as old Yjs versions exist.
+## Web addresses
 
-## Jobs on the server
+Under `/api/suite/sheets/`:
 
-- A job loads a snapshot, applies the ops after it, recalculates, saves and exits. No engine keeps running for an open sheet.
-- Jobs run on the `long` queue, with a fixed number of slots per bench, counted in Redis and sized from measured memory (A7). They do not use the lock that other Node work shares. With no free slot, the job is queued again with a delay.
-- Row inserts make a job long, so on big sheets a snapshot follows each layout change and not a timer. A job that is stopped keeps the snapshots it already installed.
-- A late snapshot makes opening slower. It never blocks editing.
+| Address | Does |
+|---|---|
+| `GET {node}/sync` | Open: rev, rooms, where to download the copy, the changes after it. Or `old` for a sheet on today's system. |
+| `GET {node}/sync/changes?after=` | Catch up |
+| `POST {node}/sync/changes` | Save |
+| `POST {node}/sync/session` | Get a browser number |
+| `GET {node}/sync/copy/{rev}/{file}` | Download a copy's file, with the same access check |
 
-## Busy sheets
+Live updates use the same rooms and socket code as today, with their own event name.
 
-- The push answer tells tabs how long to wait before the next push (`pace_ms`). Busy sheets get a longer wait.
-- The number of people who can edit one sheet at once is capped. Later tabs open read-only.
+## The saved copy
 
-## Shared code with Writer
+Gzipped JSON, row by row, in chunks of about 50,000 filled cells, or fewer so that no chunk is over 4 MB gzipped. MariaDB's default packet is 16 MB.
 
-Writer stays on Yjs.
+```
+head:  {"schema": 1, "engine": "0.9.0", "rev": 812, "locale": "en", "names": [...], "styles": [...],
+        "tabs": [{"id": "0.1", "name": "Sheet1", "rows": [[0,1,500000,1]], "cols": [[0,1,8192,1]],
+                  "rowStyles": [...], "colStyles": [...], "hidden": {...},
+                  "widths": {...}, "heights": {...}, "objects": [...], "chunks": [["c1", 2500], ...]}]}
+chunk: {"v": 1, "rows": [["0.1", [cell texts], [style numbers]], ...]}
+```
 
-- **Reused:** the table shapes of the content layer, the push endpoint, retries, the socket.io wake-up, catch-up, access checks, the IndexedDB store, presence, and the server-side converter.
-- **New:** the op format and its checks, the browser's rebase, undo, the snapshot format and job, and the version format.
-- The op code lives in its own modules (`suite/content/ops/`, `frontend/packages/collab-client/src/ops/`) that import the shared helpers. The existing push and room code gets no branches for it.
-- Op sheets have their own tables and their own jobs. Today's Yjs jobs would treat ops as damaged Yjs data and quarantine them.
-- The server reads a sheet's mode from its row, under the lock, never from what the browser says. A push of the other kind gets `mode_changed`.
-- Writer's full test suite runs on every PR that touches the op path.
+- `objects` holds everything `put` writes. Cells hold the typed text, and cells filled by a spilling formula are left out.
+- It is kept in the database. The pointer in the doc row moves only after every chunk is written, and only to a newer copy.
+- The fast cache is a file that can be lost without harm: IronCalc's bytes plus the `cellText` list, built from the saved copy at the same rev and checked against it. It is thrown away when the apply version changes.
+- A version in Drive is the same format in one file, with its own first line so it cannot be mistaken for a Yjs version.
 
-## Moving a sheet over
+## Background jobs
 
-A sheet moves only when nobody has pushed for a while and no tab has it open. Row ids, column ids and revs carry over.
+| Job | Runs |
+|---|---|
+| Make a saved copy | After 500 changes, 2 minutes after the last edit, or after a layout change on a sheet over 200,000 cells |
+| Values for agents and exports | When asked. Newest copy plus the changes after it, recalculated, answered with its rev |
+| Text for search and previews | With the saved copy, 2 minutes after the last edit |
+| Trim | Daily. Deletes changes older than 30 days that are in a checked copy. Two copies are always kept, plus any copy that a kept `load` names |
+| Move a sheet | See below |
+
+All run in Node with the browser's IronCalc build, on the `long` queue, in a fixed number of places counted in Redis. With no free place, a job is queued again with a delay. A late copy never stops a save.
+
+An agent's write becomes a change through the same Node code and the same save as a browser's.
+
+## Moving a sheet
+
+1. Only if nobody pushed for 10 minutes, the old row is in mode `active`, and no restore is running. A restore whose time ran out does not count.
+2. A job reads the old document at rev R and writes a saved copy. Rows and columns get new ids. Revs continue from R.
+3. It builds a workbook from each side and compares the text, shown value and format of every cell, and every object. Any difference: the sheet stays on today's system.
+4. In one transaction, with the old row locked: the old rev must still be R, the old row becomes `moved` and the new row becomes live. Live rooms move too, so open tabs ask the server again.
+5. An open tab is told in words it already knows. A pull gets the `rebuild` frame, which makes it reopen. A save gets 409 `moved`, which keeps its unsent edits as a recovery copy.
+
+**Back:** with no new changes, delete the new row and make the old one active. With new changes, today's converter builds a Yjs document from the new contents. That works up to the old 4 MiB limit, about 100,000 filled cells.
 
 ## Known limits
 
 - **Every edit recalculates every formula:** 96 ms at 100k cells, 0.44 s at 1M, 0.87 s at 2M (A1). Every open tab does this for other people's edits too, so the limit is size times editors.
-- **Row inserts are slow on big sheets:** 1.5 s at 100k cells, 4.3 s at 1M, 8.6 s at 2M in the browser (A1). Sheets on server sync are capped at 500k cells until this gets cheaper.
+- **Row inserts are slow on big sheets:** 1.5 s at 100k cells and 4.3 s at 1M in the browser (A1).
 - **A sort can land out of order** when its key reads cells outside the sorted range and one of them changes at the same moment (A6). Sorting again fixes it.
-- **Undoing a row delete** can answer "could not undo" (see [Undo](#undo)).
+- **No way back for a sheet that outgrew the old limit** after it moved.
 - **`NOW` and `RAND`** show different values in different browsers until IronCalc can take a shared clock and seed.
 
 ## Not tested
 
-- **The server's rule for undoing an insert,** and its rule of counting every named cell as written. In the model the server ran IronCalc, so it knew which rows were empty and which writes were skipped.
-- **Parts of the sheet the model leaves out:** ranges outside cells, renames, references between sheets, formats, and the undo of sorts and of column and sheet changes.
-- **Formulas that a row delete turned into `#REF!`.** In the model they stay that way after the delete is undone.
-- **The wait while a layout change is pending.** The model relies on it, and no run turned it off.
-- **Agents, and several IronCalc versions at once.**
-- **Big sheets with many editors,** for example 100k cells with 20 people.
-- **Database locks under load.** The bench used SQLite, which has no row locks.
-- **The plain snapshot's size,** and the time to write it.
+- **Parts of the sheet the model leaves out:** formats, objects, renames, references between tabs, and the undo of sorts and of column and tab changes.
+- **The ids, and one change for each action.** They replace tested parts of the model with simpler ones.
+- **Undo of a delete after the layout changed,** with references kept as ids.
+- **Inserting rows in a tab with a formula that fills to the edge of the grid.**
+- **The way back to the old system.**
+- **1M cells with several people,** on real hosting.
 - **Jobs on Frappe Cloud,** and several jobs at once.
-- **Whether wasm can read IronCalc bytes written by the Python build.**
-
-## Open questions
-
-- Does IronCalc keep its plain row-and-column addressing (`Ordinal` in [#1477](https://github.com/ironcalc/IronCalc/pull/1477)) long term?
-- Frappe Cloud: can jobs on the `long` queue use a Redis slot counter, what are their memory limits, and do sheets over 500k cells need a dedicated bench?
-- What writes the readable HTML copy of a sheet on server sync, and when?
-- Function names in other languages, and decimal commas.
 
 ## Appendix: measurements
 
@@ -287,3 +343,42 @@ The Python package 0.9.1 could not read IronCalc bytes written by 0.9.0.
 | Formualizer 0.13, wasm, undo log off | 1.4 ms | not in its wasm build |
 
 #1622 makes row inserts much cheaper. It is merged upstream and not in a release yet. Its wasm speed is not measured.
+
+### A10. A server without an engine
+
+**Method:** the model of A6, with a server that stores only ids and labels and never runs IronCalc. 5,000 runs each with 2, 3 and 20 clients.
+
+**Result:** 1 of 15,000 runs failed, with a sort out of order as in A6. No undo of an insert deleted anyone's text, and the server's list of live rows matched the sheet after every change.
+
+- Undos of an insert that were safe but refused for good: 0 of 2,805 with 2 clients, 31 of 5,712 with 20.
+- Letting each browser decide whether the rows are still empty broke 20 of 300 runs with 2 clients and 16 of 60 with 20.
+
+### A11. The database lock
+
+**Method:** MariaDB 10.11 on the machine above, with the durability settings Frappe Cloud uses and Frappe's own database layer. Each person makes an edit every 1 to 3 seconds, 3 minutes per run. "Cloud-like" adds 0.5 ms per statement and one busy Python thread per web process. HTTP and permission checks are left out.
+
+Pushes answered "busy", with 100 people:
+
+| How a push takes the lock | This machine | Cloud-like |
+|---|---|---|
+| Answers "busy" at once | 25% | 55% |
+| Waits up to 1 s | 0% | 0.04% |
+| Waits up to 1 s, at most 4 waiting, fewer statements under the lock | 0.01% | 1.7% |
+
+One sort was refused 139 times. When plain cell edits stop counting after 2 refusals, every sort landed after at most 4. In the model, with a sort sent first in its push, that rule failed in 0 of 20,000 runs.
+
+### A12. The saved copy
+
+**Method:** the sheet of A1, Node 24, 3 runs, median shown.
+
+| | 100k cells | 2M cells |
+|---|---|---|
+| Saved copy, gzipped | 0.39 MB | 7.9 MB |
+| Write it | 0.03 s | 0.8 s |
+| Read it | 0.02 s | 0.4 s |
+| Rebuild the IronCalc workbook from it | 0.7 s | 8.9 s |
+| Open IronCalc's own bytes and recalculate | 0.08 s | 0.9 s |
+
+After the rebuild, 0 of 2,000,000 cells differed in stored value, text, shown text or style.
+
+The wasm and the Python build of one IronCalc version can read each other's bytes. Versions 0.9.0 and 0.9.1 cannot.
