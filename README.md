@@ -103,6 +103,8 @@ Frappe Suite ships the same modules and DocTypes as the standalone apps, so it c
 3. **Install Frappe Suite.**
 4. **Restore the backup.** Suite uses the same tables, so the restored data is picked up as-is.
 
+**Drive is the exception.** Suite does not migrate data from standalone Drive. Drive starts empty in Suite, and the files, folders, and shares from standalone Drive are not carried over. Download the files you need from standalone Drive before uninstalling it, then upload them to Suite.
+
 The same steps apply to sites hosted on [Frappe Cloud](https://frappecloud.com): download a backup from the site dashboard (**Backups**), remove the standalone apps from the **Apps** tab, install Frappe Suite, and then restore the backup from **Backups → Restore**.
 
 ### Migrating with bench
