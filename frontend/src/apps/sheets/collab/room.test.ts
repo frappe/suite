@@ -11,7 +11,7 @@ import {
 
 import { sheetsAdapter } from './adapter'
 import { openSheetRoom, type SheetRoom } from './room'
-import { roots } from './schema'
+import { isDocDayFirst, roots } from './schema'
 import { docSheets } from './stores'
 import { fakeServer } from './test-room'
 import { cmd, makeStores, newClient, openTab, type Tab } from './test-tabs'
@@ -113,22 +113,12 @@ describe('openSheetRoom', { timeout: ROOM_TIMEOUT }, () => {
     expect(opened).toEqual({ state: 'unconverted' })
   })
 
-  it('opens with the Sheets adapter', async () => {
+  it("opens with the Sheets adapter and builds the workbook from the room's doc", async () => {
     const server = fakeServer((await existingSheet()).doc)
     const open = vi.fn(server.open)
-    await openSheet(open)
+    const sheet = await openWithClient(open)
     expect(open).toHaveBeenCalledWith({ session, adapter: sheetsAdapter })
-  })
-
-  it("builds the workbook from the room's doc", async () => {
-    const server = fakeServer((await existingSheet()).doc)
-    const sheet = await openWithClient(server.open)
     expect(await cells(sheet)).toEqual({ A2: '42' })
-  })
-
-  it("writes with the room's clientID", async () => {
-    const server = fakeServer((await existingSheet()).doc)
-    const sheet = await openSheet(server.open)
     expect(sheet.doc.clientID).toBe(sheet.room.doc.clientID)
   })
 
@@ -138,6 +128,22 @@ describe('openSheetRoom', { timeout: ROOM_TIMEOUT }, () => {
     const sent = server.rooms[0]!.doc
     expect(docSheets(sent).map((s) => s.name)).toEqual(['Sheet1'])
     expect(server.rooms[0]!.outbox.length).toBeGreaterThan(0)
+  })
+
+  it("gives a new sheet its creator's date order, and leaves an existing sheet's alone", async () => {
+    const orderOf = async (doc: Y.Doc) => {
+      const opened = await openSheetRoom({
+        session,
+        client: await newClient(),
+        stores: makeStores(),
+        open: fakeServer(doc).open,
+        newSheetOrder: 'dmy',
+      })
+      if (opened.state !== 'live') throw new Error(opened.state)
+      return isDocDayFirst(opened.sheet.room.doc)
+    }
+    expect(await orderOf(new Y.Doc())).toBe(true)
+    expect(await orderOf((await existingSheet()).doc)).toBe(false)
   })
 
   it("a tab's edit reaches the other tab's workbook", async () => {

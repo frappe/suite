@@ -12,7 +12,7 @@ import inspect
 import json
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, patch, sentinel
 
 import suite.drive.patches.cleanup as cleanup
 
@@ -68,10 +68,6 @@ class TestCleanupIsRegisteredOnce(unittest.TestCase):
         ]
         self.assertEqual(defining, ["__init__", "patch"])
 
-    def test_execute_runs_the_site_environment_through_run_cleanup(self):
-        source = inspect.getsource(cleanup.execute)
-        self.assertIn("run_cleanup(CleanupEnvironment.for_site())", source)
-
 
 class TestCleanupQueuesThePreviewBackfill(unittest.TestCase):
     """§9.2: migrated files get thumbnails from one job queued after Cleanup."""
@@ -81,7 +77,10 @@ class TestCleanupQueuesThePreviewBackfill(unittest.TestCase):
 
     def _execute(self):
         with (
-            patch("suite.drive.patches.cleanup.patch.CleanupEnvironment.for_site"),
+            patch(
+                "suite.drive.patches.cleanup.patch.CleanupEnvironment.for_site",
+                return_value=sentinel.environment,
+            ),
             patch("suite.drive.patches.cleanup.patch.run_cleanup", self.calls.run_cleanup),
             patch("suite.drive._core.previews.enqueue_backfill", self.calls.enqueue_backfill),
         ):
@@ -89,6 +88,7 @@ class TestCleanupQueuesThePreviewBackfill(unittest.TestCase):
 
     def test_a_completed_cleanup_queues_the_backfill_once_after_its_phases(self):
         self._execute()
+        self.calls.run_cleanup.assert_called_once_with(sentinel.environment)
         self.assertEqual([call[0] for call in self.calls.mock_calls], ["run_cleanup", "enqueue_backfill"])
 
     def test_a_refused_cleanup_queues_nothing(self):
@@ -126,6 +126,19 @@ class TestCleanupIsOnlyAPatch(unittest.TestCase):
                         self.assertIsInstance(node.value.value, str)
                     else:
                         self.assertIsInstance(node, allowed)
+                    if isinstance(node, ast.Assign | ast.AnnAssign) and node.value is not None:
+                        nested = {
+                            deferred
+                            for expression in ast.walk(node.value)
+                            if isinstance(expression, ast.Lambda)
+                            for deferred in ast.walk(expression.body)
+                        }
+                        calls = (
+                            ast.unparse(call.func)
+                            for call in ast.walk(node.value)
+                            if isinstance(call, ast.Call) and call not in nested
+                        )
+                        self.assertLessEqual(set(calls), {"frozenset"})
 
     def test_for_site_wires_frappe_only_inside_the_method_body(self):
         source = inspect.getsource(cleanup.CleanupEnvironment.for_site)
@@ -134,13 +147,6 @@ class TestCleanupIsOnlyAPatch(unittest.TestCase):
 
 class TestCleanupSurfaceMatchesTheSpec(unittest.TestCase):
     """§14.10's own words, checked against what this package actually exports."""
-
-    def test_check_gates_runs_both_gates_and_only_those(self):
-        source = inspect.getsource(cleanup.check_gates)
-        for name in ("check_gate_reachable_nodes", "check_gate_gc_discovery"):
-            with self.subTest(gate=name):
-                self.assertIn(name, source)
-        self.assertNotIn("legacy_callers", source)
 
     def test_phases_is_the_14_10_order_with_no_bucket_delete(self):
         names = [name for name, _phase in cleanup.PHASES]

@@ -49,7 +49,7 @@ describe('pasting copied bullet content', () => {
     '<ul><li><p><span style="font-size: 28px; color: rgb(255, 0, 0)">first</span></p></li>' +
     '<li><p><span style="font-size: 28px; color: rgb(255, 0, 0)">second</span></p></li></ul>'
 
-  it('keeps the bullet list structure', () => {
+  it('keeps the bullet list structure and text formatting', () => {
     const dest = mountEditor('<p>dest</p>')
     dest.commands.setTextSelection(dest.state.doc.content.size - 1)
 
@@ -57,17 +57,11 @@ describe('pasting copied bullet content', () => {
 
     expect(nodeNames(dest)).toContain('bulletList')
     expect(nodeNames(dest)).toContain('listItem')
-  })
-
-  it('keeps the bullet text formatting', () => {
-    const dest = mountEditor('<p>dest</p>')
-    dest.commands.setTextSelection(dest.state.doc.content.size - 1)
-
-    pasteAs(dest, 'first\nsecond', bullets)
-
-    const html = dest.getHTML()
-    expect(html).toContain('first')
-    expect(html).toContain('font-size: 28px')
+    const marked = Array.from(dest.view.dom.querySelectorAll('span'))
+    expect(marked.map((span) => [span.textContent, span.style.fontSize])).toEqual([
+      ['first', '28px'],
+      ['second', '28px'],
+    ])
   })
 
   it('keeps ordered lists too', () => {

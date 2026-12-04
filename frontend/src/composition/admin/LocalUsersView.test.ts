@@ -131,7 +131,7 @@ const server = vi.hoisted(() => {
         destination_title: shared ? 'Finance' : 'Omar Haddad',
         folder_title: "Leah's files",
         destination: 'destination-root',
-        fingerprint: 'preview-token',
+        fingerprint: `preview-${state.previews.length}`,
         item_count: 1,
         bytes: 2e9,
         destination_capacity: {
@@ -427,6 +427,22 @@ it('requires access confirmation and preserves per-item transfer failures for re
   )
   expect(document.body.textContent).toContain('1 item is left')
   expect(document.body.textContent).not.toContain('Transfer complete')
+
+  server.transferMovesAll = true
+  await click('Preview again')
+  await vi.waitFor(() => expect(document.body.textContent).toContain('What moves'))
+  const confirmation = document.querySelector<HTMLInputElement>(
+    '[role="dialog"] input[type="checkbox"]',
+  )
+  expect(confirmation?.checked).toBe(false)
+  confirmation?.click()
+  await click('Transfer')
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Handover notes.md: Moved'))
+  expect(document.body.textContent).not.toContain('Destination is unavailable')
+  expect(server.writes).toEqual([
+    expect.objectContaining({ body: expect.objectContaining({ fingerprint: 'preview-1' }) }),
+    expect.objectContaining({ body: expect.objectContaining({ fingerprint: 'preview-2' }) }),
+  ])
 })
 
 it('moves a departed user’s Drive into a folder in the picked person’s Drive and ends on where it went', async () => {

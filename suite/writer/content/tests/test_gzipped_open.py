@@ -43,14 +43,6 @@ class TestGzippedOpen(CompactionCase):
         self.assertIn("Accept-Encoding", encoded.headers.get("Vary", ""))
         self.assertEqual(gzip.decompress(encoded.get_data()), raw.get_data())
         self.assertLess(len(encoded.get_data()), len(raw.get_data()))
-
-    def test_an_open_that_does_not_accept_gzip_answers_the_frame_raw(self):
-        node = self.new_document()
-        self.type_into(node, ["one ", "two"])
-        self.compact(node)
-
-        raw = call_route(routes.document_get, node)
-
         self.assertIsNone(raw.headers.get("Content-Encoding"))
         self.assertIn("Accept-Encoding", raw.headers.get("Vary", ""))
 

@@ -1,7 +1,8 @@
 import type * as Y from 'yjs'
 
+import { copiedDayFirst } from '../core/date-order'
 import { colLabel } from '../utils/cells'
-import { axis, parseCellKey, roots } from './schema'
+import { axis, isDocDayFirst, parseCellKey, roots } from './schema'
 import { docSheets } from './stores'
 
 const ESCAPES = new Map<string, string>([
@@ -46,6 +47,7 @@ function rowCells(cells: Map<number, string>, cols: number[]): string {
 
 export function docToHtml(doc: Y.Doc): string {
   const sheets = docSheets(doc)
+  const isDayFirst = isDocDayFirst(doc)
   const grids = new Map(sheets.map((s) => [s.id, new Map<number, Map<number, string>>()]))
   const place = new Map(
     sheets.map((s) => [s.id, { rows: axis(doc, s.id, 'rows'), cols: axis(doc, s.id, 'cols') }]),
@@ -60,7 +62,7 @@ export function docToHtml(doc: Y.Doc): string {
     const grid = grids.get(cell.sheetId)!
     let cols = grid.get(row)
     if (!cols) grid.set(row, (cols = new Map()))
-    cols.set(col, String(input))
+    cols.set(col, isDayFirst ? copiedDayFirst(String(input)) : String(input))
   })
 
   return sheets

@@ -37,6 +37,10 @@ function isFormatMap(value: unknown): value is Record<string, Format> {
 
 const MAX_COPIED_CELLS = 50000
 
+function _plain(keys: readonly string[]): Format {
+  return Object.fromEntries(keys.map((key) => [key, null]))
+}
+
 function _look({ hyperlink: _link, ...look }: Format): Format {
   return look
 }
@@ -127,13 +131,18 @@ export function createFormatsEngine() {
   }
 
   function applyToColumns(cols: readonly number[], format: Format, sheet = 'Sheet1') {
+    for (const [key, value] of Object.entries(format))
+      applyToRange(overridesInCols(cols, key, sheet), { [key]: value }, sheet)
     for (const c of cols) setCol(c, format, sheet)
   }
   function applyToRows(rows: readonly number[], format: Format, sheet = 'Sheet1') {
+    for (const [key, value] of Object.entries(format))
+      applyToRange(overridesInRows(rows, key, sheet), { [key]: value }, sheet)
     for (const r of rows) setRow(r, format, sheet)
   }
 
-  const _has = (fmt: Format, key: string | null) => (key === null ? !_empty(fmt) : fmt[key] != null)
+  const _has = (fmt: Format, key: string | null) =>
+    key === null ? !_empty(fmt) : fmt[key] !== undefined
 
   function overridesInCols(
     cols: readonly number[],
@@ -170,11 +179,15 @@ export function createFormatsEngine() {
   }
 
   function toggleColumns(cols: readonly number[], key: string, sheet = 'Sheet1') {
-    const allOn = cols.every((c) => !!_col(c, sheet)[key])
+    const allOn =
+      cols.every((c) => !!_col(c, sheet)[key]) &&
+      overridesInCols(cols, key, sheet).every((id) => !!get(id, sheet)[key])
     applyToColumns(cols, { [key]: !allOn }, sheet)
   }
   function toggleRows(rows: readonly number[], key: string, sheet = 'Sheet1') {
-    const allOn = rows.every((r) => !!_row(r, sheet)[key])
+    const allOn =
+      rows.every((r) => !!_row(r, sheet)[key]) &&
+      overridesInRows(rows, key, sheet).every((id) => !!get(id, sheet)[key])
     applyToRows(rows, { [key]: !allOn }, sheet)
   }
 
@@ -182,11 +195,20 @@ export function createFormatsEngine() {
     const s = store[sheet]
     if (!s) return
     for (const c of cols) delete s.cols[c]
+    const inCols = new Set(cols)
+    for (const { id } of _entries(s.cells, (p) => inCols.has(p.col))) delete s.cells[id]
+    for (const [r, fmt] of Object.entries(s.rows)) {
+      const plain = _plain(Object.keys(fmt))
+      if (!_empty(plain)) for (const c of cols) s.cells[cellId(Number(r), c)] = { ...plain }
+    }
   }
   function clearRows(rows: readonly number[], sheet = 'Sheet1') {
     const s = store[sheet]
     if (!s) return
-    for (const r of rows) delete s.rows[r]
+    const inRows = new Set(rows)
+    for (const { id } of _entries(s.cells, (p) => inRows.has(p.row))) delete s.cells[id]
+    const plain = _plain(colKeys(sheet))
+    for (const r of rows) replaceRow(r, plain, sheet)
   }
 
   function _shiftCells(
@@ -305,6 +327,19 @@ export function createFormatsEngine() {
     }
   }
 
+  function setNumberFormats(
+    axis: 'row' | 'col',
+    at: number,
+    count: number,
+    numberFormats: ReadonlyMap<number, string>,
+    sheet = 'Sheet1',
+  ) {
+    if (numberFormats.size * count > MAX_COPIED_CELLS) return
+    for (let line = at; line < at + count; line++)
+      for (const [across, numberFormat] of numberFormats)
+        set(axis === 'row' ? cellId(line, across) : cellId(across, line), { numberFormat }, sheet)
+  }
+
   function _setLook(s: FormatSheet, id: string, fmt: Format) {
     const look = _look(fmt)
     if (!_empty(look)) s.cells[id] = look
@@ -389,6 +424,7 @@ export function createFormatsEngine() {
     remapRows,
     copyRow,
     copyCol,
+    setNumberFormats,
     renameSheet,
     duplicateSheet,
     deleteSheet,

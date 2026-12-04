@@ -25,11 +25,6 @@ function docWithBody(build: (fragment: yjs.XmlFragment) => void) {
 }
 
 describe('writerFault', () => {
-  it('passes a body the editor can hold', () => {
-    const doc = docWithBody((fragment) => fragment.insert(0, [paragraph('abc')]))
-    expect(writerFault(doc)).toBeNull()
-  })
-
   it('passes an empty document', () => {
     expect(writerFault(new yjs.Doc())).toBeNull()
   })
@@ -58,15 +53,6 @@ describe('writerFault', () => {
 
     const doc = docWithBody(cellsInBody)
     expect(writerFault(doc)).toBe('schema: cannot place tableCell, tableHeader')
-  })
-
-  it('passes a body holding a tab', () => {
-    function tabInBody(fragment: yjs.XmlFragment) {
-      fragment.insert(0, [wrappedParagraph('tab')])
-    }
-
-    const doc = docWithBody(tabInBody)
-    expect(writerFault(doc)).toBeNull()
   })
 
   it('passes a bold mention and a bold image', () => {

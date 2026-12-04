@@ -85,7 +85,6 @@ test.describe("Meet in the shell", () => {
 });
 
 const calendarHeader = (page: Page) => page.locator("[data-slot='sidebar-header'] button", { hasText: "Calendar" });
-const calendarTabBar = (page: Page) => page.locator("nav").filter({ has: page.getByRole("button", { name: "Profile" }) });
 
 test.describe("Calendar in the shell", () => {
 	test.skip(!process.env.E2E_MAIL, "needs a mail server");
@@ -106,20 +105,5 @@ test.describe("Calendar in the shell", () => {
 		for (const entry of ["Apps", "Settings", "Log out"]) {
 			await expect(menu.getByRole("menuitem", { name: entry })).toHaveCount(0);
 		}
-	});
-
-	test.describe("phone", () => {
-		test.use({ viewport: MOBILE_VIEWPORT, hasTouch: true, isMobile: true });
-
-		test("Calendar keeps its own tab bar inside the shell", async ({ page }) => {
-			await page.goto("/calendar");
-			await expect(page).toHaveURL(/\/calendar\/account\/[^/]+\//);
-			await expect(calendarTabBar(page)).toBeVisible();
-			await expect(rail(page)).toHaveCount(0);
-			await expect(calendarHeader(page)).toHaveCount(0);
-
-			await calendarTabBar(page).getByRole("button", { name: "Profile" }).click();
-			await expect(page).toHaveURL(/\/calendar\/account\/[^/]+\/profile$/);
-		});
 	});
 });

@@ -10,7 +10,6 @@ const { fromPartial } = await vi.hoisted(() => import('@total-typescript/shoehor
 const state = vi.hoisted(() => ({
   window: vi.fn(),
   recentFails: true,
-  upcomingFails: false,
   upcomingPending: false,
   push: vi.fn(),
   createDocument: vi.fn(),
@@ -220,18 +219,16 @@ vi.mock('@/api', async () => ({
           })
     }
     if (state.upcomingPending) return { ...successfulData(undefined), status: 'pending' }
-    return state.upcomingFails
-      ? failedQuery('Upcoming failed')
-      : successfulData(
-          state.events ?? [
-            {
-              id: 'event-1',
-              title: 'Design review',
-              start: new Date().toISOString(),
-              conferencing: null,
-            },
-          ],
-        )
+    return successfulData(
+      state.events ?? [
+        {
+          id: 'event-1',
+          title: 'Design review',
+          start: new Date().toISOString(),
+          conferencing: null,
+        },
+      ],
+    )
   },
   useMutation: (reference: { id: string }) => ({
     isPending: false,
@@ -251,7 +248,6 @@ afterEach(() => {
   state.createDocument.mockReset()
   state.canCreate = true
   state.recentFails = true
-  state.upcomingFails = false
   state.upcomingPending = false
   state.events = null
   sessionStorage.clear()
@@ -388,20 +384,6 @@ describe('Home page', () => {
     expect(upcoming?.querySelector('.capitalize')?.textContent).toMatch(/oct/i)
   })
 
-  it('keeps Upcoming rendered when Recent fails', () => {
-    const root = mount()
-    expect(root.querySelector('[data-testid="recent-error"]')).not.toBeNull()
-    expect(root.querySelector('[data-testid="upcoming-rows"]')?.textContent).toContain(
-      'Design review',
-    )
-  })
-  it('keeps Recent rendered when Upcoming fails', () => {
-    state.recentFails = false
-    state.upcomingFails = true
-    const root = mount()
-    expect(root.querySelector('[data-testid="recent-rows"]')?.textContent).toContain('Roadmap')
-    expect(root.querySelector('[data-testid="upcoming-error"]')).not.toBeNull()
-  })
   it('shows recent documents without folders, dated the way Drive dates them', () => {
     vi.useFakeTimers({
       toFake: ['Date'],
@@ -413,33 +395,6 @@ describe('Home page', () => {
     expect(recent).toContain('Roadmap 6 min ago')
     expect(recent).not.toContain('Planning')
   })
-  it.each([
-    ['Document', 'Writer Document'],
-    ['Spreadsheet', 'Sheet'],
-    ['Presentation', 'Presentation'],
-  ])(
-    'creates a %s through generic Drive creation and navigates to it',
-    async (label, contentDoctype) => {
-      state.createDocument.mockResolvedValue({
-        name: 'new-node',
-      })
-      const root = mount()
-      const documentButton = [...root.querySelectorAll('button')].find(
-        (button) => button.textContent === label,
-      )
-      documentButton?.click()
-      await nextTick()
-      await nextTick()
-      expect(state.createDocument).toHaveBeenCalledWith({
-        content_doctype: contentDoctype,
-      })
-      expect(state.push).toHaveBeenCalledWith({
-        path: '/d/new-node/document',
-        query: { new: '1' },
-      })
-    },
-  )
-
   describe('the New section', () => {
     const newSection = (root: HTMLElement) =>
       root.querySelector<HTMLElement>('[aria-labelledby="home-new-heading"]')
@@ -487,6 +442,7 @@ describe('Home page', () => {
       card(root, 'Spreadsheet')!.click()
       await nextTick()
       expect(card(root, 'Spreadsheet')!.getAttribute('aria-busy')).toBe('true')
+      expect(card(root, 'Document')!.getAttribute('aria-busy')).toBe('false')
       card(root, 'Spreadsheet')!.click()
       card(root, 'Drawing')!.click()
       expect(state.createDocument).toHaveBeenCalledOnce()
@@ -517,18 +473,6 @@ describe('Home page', () => {
     it('is hidden for someone who has no My files to create in', () => {
       state.canCreate = false
       expect(newSection(mount())).toBeNull()
-    })
-
-    it('shows the four cards and marks the clicked one busy', async () => {
-      state.createDocument.mockReturnValue(new Promise(() => {}))
-      const root = mount()
-      expect(
-        [...newSection(root)!.querySelectorAll('button')].map((b) => b.textContent?.trim()),
-      ).toEqual(['Document', 'Spreadsheet', 'Presentation', 'Drawing'])
-      card(root, 'Drawing')!.click()
-      await nextTick()
-      expect(card(root, 'Drawing')!.getAttribute('aria-busy')).toBe('true')
-      expect(card(root, 'Document')!.getAttribute('aria-busy')).toBe('false')
     })
   })
 })

@@ -1,7 +1,8 @@
-import { fromPartial } from '@total-typescript/shoehorn';
-import type { Producer, Router } from 'mediasoup/types';
+import { fromAny, fromPartial } from '@total-typescript/shoehorn';
+import type { PlainTransport, Producer, Router } from 'mediasoup/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AudioIngester } from './AudioIngester';
+import * as detectorModule from './SpeechDetector';
 import {
 	type ISttClient,
 	type ISttStream,
@@ -212,40 +213,90 @@ describe('SttManager', () => {
 		expect(AudioIngester.prototype.start).toHaveBeenCalledTimes(3);
 	});
 
-	it('keeps retrying after a replacement stream fails to start', async () => {
+	it('resumes the producer after the first replacement stream fails to start', async () => {
 		vi.useFakeTimers();
-		const start = vi
-			.spyOn(AudioIngester.prototype, 'start')
-			.mockResolvedValueOnce()
+		vi.spyOn(detectorModule, 'createSpeechDetector').mockResolvedValue({
+			mode: 'test',
+			reset: vi.fn(),
+			detect: async () => ({ speech: false }),
+		});
+		const decoder = fromAny<
+			{ startFfmpeg: AudioIngester['startFfmpeg'] },
+			AudioIngester
+		>(AudioIngester.prototype);
+		vi.spyOn(decoder, 'startFfmpeg').mockResolvedValue();
+		const consume = vi.fn().mockResolvedValue({ close: vi.fn() });
+		const router = fromPartial<Router>({
+			createPlainTransport: async () =>
+				fromPartial<PlainTransport>({
+					consume,
+					connect: vi.fn().mockResolvedValue(undefined),
+					close: vi.fn(),
+				}),
+		});
+
+		const failedStream = {
+			sendAudio: vi.fn(() => true),
+			markFinal: vi.fn(),
+			onUnexpectedClose: vi.fn<ISttStream['onUnexpectedClose']>(),
+			close: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+		} satisfies ISttStream;
+		const recoveredStream = { ...failedStream, onUnexpectedClose: vi.fn() };
+		const sttClient = createSttClient();
+		const createStream = vi
+			.spyOn(sttClient.client, 'createStream')
+			.mockResolvedValueOnce(failedStream)
 			.mockRejectedValueOnce(new Error('replacement failed'))
-			.mockResolvedValueOnce();
-		vi.spyOn(AudioIngester.prototype, 'stop').mockResolvedValue();
-		const sttClient = createSttClient(true);
+			.mockResolvedValueOnce(recoveredStream);
+		const emit = vi.fn();
 		const manager = new SttManager({ sttClient: sttClient.client });
-		manager.setGetRouter(() => fromPartial<Router>({}));
+		manager.setGetRouter(() => router);
+		manager.setEmitToSockets(emit);
 		manager.beginSession('room-1', 'socket-1');
 		const producer = fromPartial<Producer>({ id: 'producer-a', closed: false });
-		await manager.startTranscription(
-			'room-1',
-			'participant-a',
-			'Alice',
-			producer,
-		);
-		const internals = manager;
-		const sessionKey = 'room-1:participant-a:producer-a';
-		const failed = internals['activeSessions'].get(sessionKey)!;
 
-		failed['onUnexpectedStreamClose']();
-		await vi.advanceTimersByTimeAsync(0);
+		try {
+			await manager.startTranscription(
+				'room-1',
+				'participant-a',
+				'Alice',
+				producer,
+			);
+			const [disconnect] = failedStream.onUnexpectedClose.mock.calls[0]!;
+			disconnect();
+			await vi.advanceTimersByTimeAsync(0);
 
-		expect(start).toHaveBeenCalledTimes(2);
-		expect(internals['activeSessions'].get(sessionKey)).toBeUndefined();
+			expect(failedStream.close).toHaveBeenCalledOnce();
+			expect(createStream).toHaveBeenCalledTimes(2);
+			await vi.advanceTimersByTimeAsync(999);
+			expect(createStream).toHaveBeenCalledTimes(2);
+			await vi.advanceTimersByTimeAsync(1);
 
-		await vi.advanceTimersByTimeAsync(1000);
-
-		expect(start).toHaveBeenCalledTimes(3);
-		expect(internals['activeSessions'].get(sessionKey)).toBeDefined();
-		expect(internals['activeSessions'].get(sessionKey)).not.toBe(failed);
+			expect(createStream).toHaveBeenCalledTimes(3);
+			expect(consume).toHaveBeenLastCalledWith(
+				expect.objectContaining({ producerId: 'producer-a' }),
+			);
+			const [, transcript] = createStream.mock.calls[2]!;
+			transcript({
+				text: 'Recovered caption',
+				isFinal: true,
+				durationMs: 400,
+				sequence: 1,
+			});
+			expect(emit).toHaveBeenCalledWith(
+				'room-1',
+				new Set(['socket-1']),
+				'stt:segment',
+				expect.objectContaining({
+					segment: expect.objectContaining({
+						participantId: 'participant-a',
+						text: 'Recovered caption',
+					}),
+				}),
+			);
+		} finally {
+			await manager.stopRoom('room-1');
+		}
 	});
 
 	it('blocks new sessions until overlapping room stops finish', async () => {

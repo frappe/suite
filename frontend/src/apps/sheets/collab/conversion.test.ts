@@ -17,9 +17,8 @@ import { createSlicerEngine } from '../engine/slicers'
 import { parseCellId } from '../utils/cells'
 import { applyNumberFmt } from '../utils/format-number'
 import { convertSheetsData, inProcessClient, OPEN_KEY } from './conversion'
-import { docToHtml } from './html'
 import { buildWorkbookFromDoc, glueBatch, glueCommand, readSheetInputs } from './load'
-import { ROOT, roots } from './schema'
+import { isDocDayFirst, ROOT, roots, stateKey } from './schema'
 import { docSheets } from './stores'
 import { makeStores } from './test-tabs'
 
@@ -120,7 +119,7 @@ async function converted(body: string | null) {
 }
 
 describe('convertSheetsData: an old sheet becomes a collab doc', { timeout: TIMEOUT }, () => {
-  it('a body today’s editor saved keeps its sheets, inputs and side stores', async () => {
+  it('a current body keeps its sheets, typed inputs and side stores and produces readable HTML', async () => {
     const answer = await converted(await currentBody())
     const tab = await opened(answer.state)
     expect(tab.sheets).toEqual(['Budget', 'Notes'])
@@ -137,17 +136,45 @@ describe('convertSheetsData: an old sheet becomes a collab doc', { timeout: TIME
     expect(tab.stores.merge.getMasterInfo('A1', 'Budget')).toMatchObject({ rowSpan: 1, colSpan: 2 })
     expect(Object.keys(tab.stores.charts.snapshot().charts)).toEqual(['c1'])
     expect(answer.dropped).toEqual([])
-  })
-
-  it('stores what was typed, never results, and keeps zoom out of the shared view', async () => {
-    const answer = await converted(await currentBody())
-    const tab = await opened(answer.state)
     expect([...roots(tab.doc).inputs.values()]).not.toContain('1550.5')
     const views = [...roots(tab.doc).sheetState.entries()].filter(([k]) => k.endsWith(':view'))
     expect(views.map(([, v]) => v)).toEqual([{ colW: { 0: 140 } }])
+    const copy = new DOMParser().parseFromString(answer.html, 'text/html')
+    const tables = [...copy.querySelectorAll('table')]
+    expect(tables.map((table) => table.caption?.textContent)).toEqual(['Budget', 'Notes'])
+    expect(
+      tables.map((table) =>
+        [...table.rows].map((row) => [...row.cells].map((cell) => cell.textContent)),
+      ),
+    ).toEqual([
+      [
+        ['', 'A', 'B'],
+        ['1', 'Rent', '1200'],
+        ['2', 'Food', '350.5'],
+        ['4', '', '=SUM(B1:B2)'],
+      ],
+      [
+        ['', 'C'],
+        ['3', 'see Budget'],
+      ],
+    ])
+    for (const name of Object.values(ROOT)) {
+      if (name === ROOT.meta || name === ROOT.sheets) continue
+      for (const key of tab.doc.getMap(name).keys()) expect(key).toMatch(OPEN_KEY)
+    }
+    for (const name of [
+      ROOT.formats,
+      ROOT.rowFormats,
+      ROOT.condFormats,
+      ROOT.slicers,
+      ROOT.names,
+      ROOT.charts,
+      ROOT.sheetState,
+    ])
+      expect(tab.doc.getMap(name).size, name).toBeGreaterThan(0)
   })
 
-  it('a develop body is typed in as the browser upgrade does, with renamed sheets reported', async () => {
+  it('a develop body keeps its inputs and first tab’s view, and reports renamed sheets', async () => {
     const answer = await converted(DEVELOP_BODY)
     const tab = await opened(answer.state)
     expect(tab.sheets).toEqual(['Budget', 'Q1_Q2'])
@@ -161,13 +188,28 @@ describe('convertSheetsData: an old sheet becomes a collab doc', { timeout: TIME
     })
     expect(tab.stores.formats.snapshot().Budget?.cells?.A1).toEqual({ bold: true })
     expect(answer.dropped).toEqual([{ kind: 'renamed-sheet', from: 'Q1/Q2', to: 'Q1_Q2' }])
+    const [first] = docSheets(tab.doc)
+    expect([...roots(tab.doc).sheetState.entries()]).toEqual([
+      [stateKey(first!.id, 'view'), { colW: { 0: 90 } }],
+    ])
+    expect(roots(tab.doc).comments.size).toBe(0)
   })
 
-  it("a develop body's flat view belongs to its first sheet, and its comments stay in Drive", async () => {
-    const tab = await opened((await converted(DEVELOP_BODY)).state)
-    const views = [...roots(tab.doc).sheetState.values()]
-    expect(views).toEqual([{ colW: { 0: 90 } }])
-    expect(roots(tab.doc).comments.size).toBe(0)
+  it('reads the dates of a file opened in a day-first region day first', async () => {
+    const rows = { 0: ['25/12/2026', '3/4/2026', '2026-04-03'] }
+    const sheet = { v: 2, current: 'Sheet1', sheets: { Sheet1: { rows } } }
+    const typedIn = async (time_zone?: string) => {
+      const answer = await convertSheetsData(JSON.stringify({ sheet, time_zone }), MAX_STATE)
+      if (answer.kind !== 'converted') throw new Error(answer.reason)
+      const doc = new Y.Doc()
+      Y.applyUpdate(doc, answer.state)
+      return { inputs: [...roots(doc).inputs.values()], isDayFirst: isDocDayFirst(doc) }
+    }
+    expect(await typedIn('Asia/Kolkata')).toEqual({
+      inputs: ['12/25/2026', '4/3/2026', '2026-04-03'],
+      isDayFirst: true,
+    })
+    expect(await typedIn()).toEqual({ inputs: rows[0], isDayFirst: false })
   })
 
   it('a sheet never saved becomes one empty sheet', async () => {
@@ -176,12 +218,6 @@ describe('convertSheetsData: an old sheet becomes a collab doc', { timeout: TIME
       expect(tab.sheets).toEqual(['Sheet1'])
       expect(tab.cells).toEqual({})
     }
-  })
-
-  it('answers the readable copy of the doc it made', async () => {
-    const answer = await converted(await currentBody())
-    expect(answer.html).toBe(docToHtml((await opened(answer.state)).doc))
-    expect(answer.html).toContain('=SUM(B1:B2)')
   })
 
   it('a view that is not an object is left out, since it holds no data', async () => {
@@ -208,24 +244,6 @@ describe('convertSheetsData: an old sheet becomes a collab doc', { timeout: TIME
       { kind: 'name-not-a-key', name: 'Größe' },
       { kind: 'name-not-a-key', name: long },
     ])
-  })
-
-  it('writes only keys the server takes in the roots keyed at runtime', async () => {
-    const { doc } = await opened((await converted(await currentBody())).state)
-    for (const name of Object.values(ROOT)) {
-      if (name === ROOT.meta || name === ROOT.sheets) continue
-      for (const key of doc.getMap(name).keys()) expect(key).toMatch(OPEN_KEY)
-    }
-    for (const name of [
-      'formats',
-      'rowFormats',
-      'condFormats',
-      'slicers',
-      'names',
-      'charts',
-      'sheetState',
-    ])
-      expect(doc.getMap(name).size, name).toBeGreaterThan(0)
   })
 
   it("leaves a pivot's output out of the doc: each tab rebuilds it", async () => {

@@ -135,7 +135,8 @@ export function useNoiseCancellation(): UseNoiseCancellationReturn {
       sessionDenoiseGain.gain.value = 1
 
       sessionDenoiseNode = worklet.handle.node
-      sessionDestination = sessionContext.createMediaStreamDestination()
+      const destination = sessionContext.createMediaStreamDestination()
+      sessionDestination = destination
 
       sessionDenoiseSource.connect(sessionDenoiseNode)
       sessionDenoiseNode.connect(sessionDenoiseGain)
@@ -146,12 +147,14 @@ export function useNoiseCancellation(): UseNoiseCancellationReturn {
 
       crossfadeTo(sessionRawGain, sessionDenoiseGain, true)
 
-      const outputStream = sessionDestination.stream
+      const outputStream = destination.stream
       processedStream.value = outputStream
 
       return {
         stream: outputStream,
-        cleanup: stopProcessing,
+        cleanup: () => {
+          if (sessionDestination === destination) stopProcessing()
+        },
       }
     } catch (err) {
       console.error('[DTLN] Failed to apply noise cancellation:', err)

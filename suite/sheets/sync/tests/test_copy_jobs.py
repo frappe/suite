@@ -1,0 +1,311 @@
+import gzip
+from datetime import timedelta
+from threading import Thread
+from unittest.mock import patch
+
+import frappe
+import orjson
+from frappe.tests import IntegrationTestCase
+from frappe.utils import now_datetime
+
+from suite.content import checker, convert
+from suite.sheets import content as sheets_content
+from suite.sheets.sync import copies, copy_jobs, node, places, reads, rows, saves, upgrades
+from suite.sheets.sync.tables import ensure_tables
+from suite.sheets.sync.tests.support import add_sheet, delete_sheet
+
+HAS_NODE = checker.usable_node(convert.NODE_MIN) and sheets_content.CONVERTER_BUILD.is_file()
+USER = "Administrator"
+
+
+def typed(**cells: str) -> dict:
+    """A step that types in cells of the first tab, named like `A1`."""
+    edits = [[f"0.{name[1:]}", f"0.{ord(name[0]) - 64}", text, None, None] for name, text in cells.items()]
+    return {"op": "set", "sheet": "0.1", "cells": edits}
+
+
+class SheetCase(IntegrationTestCase):
+    """A sheet on the new sync that one browser changes, with its jobs run by hand."""
+
+    def setUp(self):
+        super().setUp()
+        ensure_tables()
+        self.node = frappe.generate_hash(length=20)
+        self.doc_id = add_sheet(self.node)
+        self.addCleanup(delete_sheet, self.doc_id)
+        self.session = saves.start_session(self.doc_id, frappe.generate_hash(length=32), USER)
+        self.seq = 0
+        asked = patch.object(places, "request_calculation")
+        self.asked = asked.start()
+        self.addCleanup(asked.stop)
+        self.addCleanup(frappe.cache.delete_value, copy_jobs.TRIED_KEY.format(self.doc_id))
+
+    @property
+    def doc(self) -> frappe._dict:
+        frappe.db.rollback()
+        return rows.load_doc(self.doc_id)
+
+    def save(self, *ops: dict, apply: int | None = None) -> dict:
+        """Push one change and answer what the server said to it."""
+        self.seq += 1
+        doc = self.doc
+        change = {"v": 1, "frame": int(doc.head_rev), "ops": list(ops)}
+        push = {
+            "lineage": doc.lineage,
+            "epoch": int(doc.epoch),
+            "apply": apply or int(doc.apply_version),
+            "session": self.session,
+            "changes": [{"seq": self.seq, "change": change}],
+        }
+        [answer] = saves.push_changes(self.doc_id, saves.read_push(orjson.dumps(push)), USER)["answers"]
+        return answer
+
+    def open(self) -> dict:
+        """Open the sheet as a tab does, with the files of its saved copy put together."""
+        opened = orjson.loads(reads.opened(self.doc, can_write=True))
+        if "copy" in opened:
+            files = [orjson.loads(gzip.decompress(f)) for f in copies.load_files(self.doc_id, opened["copy"])]
+            chunks = {name: chunk for file in files for name, chunk in file["chunks"].items()}
+            opened["sheet"] = {"head": files[0]["head"], "chunks": chunks}
+
+        return opened
+
+    def texts(self) -> dict[str, list]:
+        """Answer the rows of the saved copy that a tab opens."""
+        return {row[0]: row[1] for chunk in self.open()["sheet"]["chunks"].values() for row in chunk["rows"]}
+
+
+class TestCopyJobs(SheetCase):
+    def setUp(self):
+        super().setUp()
+        if not HAS_NODE:
+            self.skipTest("needs Node and the built Sheets converter")
+
+    def test_a_tab_opens_the_newest_copy_and_the_changes_after_it(self):
+        self.save(
+            typed(A1="7", B1="=A1*2"),
+            {"op": "insert", "sheet": "0.1", "axis": "row", "ids": [self.session, 1, 1], "before": "0.1"},
+        )
+
+        copy_jobs.make_copy(self.doc_id)
+        self.save(typed(A2="later"))
+
+        opened = self.open()
+        self.assertEqual((opened["copy"], opened["head"]), (1, 2))
+        self.assertEqual([entry["rev"] for entry in opened["changes"]], [2])
+        self.assertEqual(self.texts(), {"0.1": ["7", "=A2*2"]})
+        [tab] = opened["sheet"]["head"]["tabs"]
+        self.assertEqual(tab["rows"], [[self.session, 1, 1, 1], [0, 1, 500_000, 1]])
+
+    def test_a_copy_job_that_fails_leaves_the_last_copy_in_use_and_saving_goes_on(self):
+        self.save(typed(A1="one"))
+        copy_jobs.make_copy(self.doc_id)
+        self.save(typed(A1="two"))
+        before = copies.copy_revs(self.doc_id)
+
+        with (
+            self.subTest("the code can't run"),
+            patch.object(node, "ask", side_effect=node.NodeFailed("gone")),
+        ):
+            copy_jobs.make_copy(self.doc_id)
+
+        with (
+            self.subTest("it dies after writing the copy's files"),
+            patch.object(copy_jobs, "changed_rows", side_effect=frappe.db.OperationalError("killed")),
+            self.assertRaises(frappe.db.OperationalError),
+        ):
+            copy_jobs.make_copy(self.doc_id)
+
+        frappe.db.rollback()
+        self.assertEqual((copies.copy_revs(self.doc_id), self.doc.copy_rev), (before, 1))
+        self.assertEqual(self.save(typed(A2="three")), {"seq": 3, "rev": 3})
+
+    def test_a_copy_whose_rows_are_not_the_servers_is_refused(self):
+        self.save(typed(A1="one"))
+        answer = node.ask
+
+        def with_other_rows(header: dict, parts: list[bytes]) -> dict:
+            found = answer(header, parts)
+            file = orjson.loads(gzip.decompress(copy_jobs.base64.b64decode(found["copy"]["files"][0])))
+            file["head"]["tabs"][0]["rows"] = [[0, 2, 499_999, 1]]
+            found["copy"]["files"][0] = copy_jobs.base64.b64encode(gzip.compress(orjson.dumps(file))).decode()
+            return found
+
+        with patch.object(node, "ask", with_other_rows):
+            copy_jobs.make_copy(self.doc_id)
+
+        self.assertEqual(self.doc.copy_rev, 0)
+
+    def test_a_change_that_the_formula_engine_refuses_is_taken_back(self):
+        self.save(typed(A1="kept"))
+        bad = {"op": "name", "name": "not a name", "formula": "=Sheet1!$A$1", "before": None}
+        self.assertEqual(self.save(bad, typed(A1="lost"))["rev"], 2)
+        self.save(typed(A2="also kept"))
+        epoch = self.doc.epoch
+
+        copy_jobs.make_copy(self.doc_id)
+
+        doc = self.doc
+        self.assertEqual((doc.head_rev, doc.epoch), (4, epoch + 1))
+        self.assertEqual(self.open()["changes"][-1]["change"]["voids"], 2)
+        copy_jobs.make_copy(self.doc_id)
+        self.assertEqual((self.open()["copy"], self.texts()), (4, {"0.1": ["kept"], "0.2": ["also kept"]}))
+
+    def test_a_save_while_the_copy_is_made_does_not_stop_it(self):
+        self.save(typed(A1="one"))
+        answer = node.ask
+
+        def ask_while_someone_saves(header: dict, parts: list[bytes]) -> dict:
+            site = frappe.local.site
+
+            def save() -> None:
+                frappe.init(site)
+                frappe.connect()
+                self.save(typed(A2="two"))
+                frappe.destroy()
+
+            saving = Thread(target=save)
+            saving.start()
+            saving.join()
+            return answer(header, parts)
+
+        with patch.object(node, "ask", ask_while_someone_saves):
+            copy_jobs.make_copy(self.doc_id)
+
+        self.assertEqual((self.doc.copy_rev, self.doc.head_rev), (1, 2))
+
+    def test_restoring_an_older_copy_survives_the_next_copies(self):
+        self.save(typed(A1="old"))
+        copy_jobs.make_copy(self.doc_id)
+        self.save(typed(A1="new"))
+        copy_jobs.make_copy(self.doc_id)
+        self.assertEqual(self.save({"op": "load", "rev": 9})["refused"], "copy")
+
+        self.assertEqual(self.save({"op": "load", "rev": 1})["rev"], 3)
+        self.save(typed(A2="after"))
+        copy_jobs.make_copy(self.doc_id)
+
+        self.assertEqual(self.texts(), {"0.1": ["old"], "0.2": ["after"]})
+
+    def test_after_a_deploy_with_another_apply_version_old_tabs_cannot_save_and_the_sheet_opens(self):
+        self.save(typed(A1="one"))
+        before = self.open()
+        newer = upgrades.APPLY_VERSION + 1
+        with patch.object(upgrades, "APPLY_VERSION", newer), patch.object(copy_jobs, "APPLY_VERSION", newer):
+            opened = self.open()
+            self.assertEqual((opened["apply"], opened["epoch"]), (newer, before["epoch"] + 1))
+            self.assertEqual((opened["copy"], opened["changes"]), (before["copy"], before["changes"]))
+            refused = self.save(typed(A1="old tab"), apply=before["apply"])
+            self.assertEqual(refused["refused"], "version")
+            self.assertEqual(self.save(typed(A1="new tab"))["rev"], 2)
+
+            copy_jobs.make_copy(self.doc_id)
+            self.assertEqual(self.open()["copy"], 0, "the built code is of the old version")
+
+
+class TestCopySchedule(SheetCase):
+    def test_the_change_that_stops_the_calculation_is_found_by_halves(self):
+        for rev in range(1, 8):
+            self.save(typed(A1=str(rev)))
+
+        def ask(header: dict, _parts: list[bytes]) -> dict:
+            return {
+                "copy": {
+                    "apply": upgrades.APPLY_VERSION,
+                    **({"failed": None} if 5 in header["copy"]["revs"] else {"files": []}),
+                }
+            }
+
+        with patch.object(node, "ask", ask), patch.object(copy_jobs.upkeep, "void") as void:
+            copy_jobs.make_copy(self.doc_id)
+
+        void.assert_called_once_with(self.doc_id, 5, 0)
+
+    def test_a_calculation_that_fails_only_once_takes_nothing_back(self):
+        self.save(typed(A1="one"))
+        works = {"copy": {"apply": upgrades.APPLY_VERSION, "files": []}}
+        fails = {"copy": {"apply": upgrades.APPLY_VERSION, "failed": None}}
+        with (
+            patch.object(node, "ask", side_effect=[fails, works]),
+            patch.object(copy_jobs.upkeep, "void") as void,
+        ):
+            copy_jobs.make_copy(self.doc_id)
+
+        void.assert_not_called()
+
+    def test_a_job_that_was_killed_is_not_asked_for_again_at_once(self):
+        self.save(typed(A1="one"))
+        self.set_change(1, minutes=3)
+        with patch.object(node, "ask", side_effect=SystemExit), self.assertRaises(SystemExit):
+            copy_jobs.make_copy(self.doc_id)
+
+        self.assertFalse(self.is_asked())
+
+    def set_change(self, rev: int, **age: int) -> None:
+        created = now_datetime() - timedelta(**age)
+        values = (created, self.doc_id, rev)
+        frappe.db.sql(
+            "UPDATE `__sheets_sync_change` SET `created` = %s WHERE `doc_id` = %s AND `rev` = %s", values
+        )
+        frappe.db.commit()
+
+    def is_asked(self) -> bool:
+        self.asked.reset_mock()
+        copy_jobs.request_due_copies()
+        return self.doc_id in [call.args[1] for call in self.asked.call_args_list]
+
+    def use_copy(self, rev: int) -> None:
+        copies.store_copy(self.doc_id, rev, copies.empty_copy())
+        frappe.db.sql("UPDATE `__sheets_sync_doc` SET `copy_rev` = %s WHERE `id` = %s", (rev, self.doc_id))
+        frappe.db.commit()
+
+    def test_a_copy_is_due_after_two_quiet_minutes_or_many_changes(self):
+        self.assertFalse(self.is_asked(), "no changes")
+        self.save(typed(A1="one"))
+        self.assertFalse(self.is_asked(), "someone is typing")
+        self.set_change(1, minutes=3)
+        self.assertTrue(self.is_asked(), "left alone")
+
+        self.set_change(1, minutes=0)
+        with patch.object(copy_jobs, "DUE_CHANGES", 1):
+            self.assertTrue(self.is_asked(), "many changes")
+
+        self.save({"op": "delete", "sheet": "0.1", "axis": "row", "ids": [[0, 9, 1]]})
+        with patch.object(copy_jobs, "LARGE_COPY_BYTES", 1):
+            self.assertTrue(self.is_asked(), "a deleted row on a large sheet")
+
+        self.use_copy(2)
+        self.assertFalse(self.is_asked(), "all in the copy")
+
+    def test_a_copy_that_a_kept_change_loads_is_kept(self):
+        for rev in (1, 2, 3):
+            self.save(typed(A1=str(rev)))
+            self.use_copy(rev)
+
+        self.save({"op": "load", "rev": 2})
+        for rev in (4, 5, 6):
+            self.save(typed(A1=str(rev)))
+            self.use_copy(rev)
+
+        copy_jobs.delete_old_copies(self.doc_id)
+
+        self.assertEqual(copies.copy_revs(self.doc_id), [6, 5, 2, 1])
+
+    def test_old_changes_are_deleted_only_once_a_kept_copy_holds_them(self):
+        for rev, days in ((1, 80), (2, 50), (3, 40), (4, 35), (5, 1), (6, 0)):
+            self.save(typed(A1=str(rev)))
+            self.set_change(rev, days=days)
+
+        copy_jobs.trim_old_changes()
+        self.assertEqual(self.doc.trimmed_rev, 0)
+
+        for rev in (1, 2, 3, 5, 6):
+            self.use_copy(rev)
+
+        copy_jobs.delete_old_copies(self.doc_id)
+        copy_jobs.trim_old_changes()
+
+        self.assertEqual(self.doc.trimmed_rev, 3)
+        left = frappe.db.sql("SELECT `rev` FROM `__sheets_sync_change` WHERE `doc_id` = %s", self.doc_id)
+        self.assertEqual([rev for (rev,) in left], [4, 5, 6])
+        self.assertEqual(self.save(typed(A1="7"))["rev"], 7)

@@ -67,38 +67,26 @@ const row = (messages: string[]) =>
 afterEach(() => forgetDraftInList('acc', 't1'))
 
 describe('usePaginatedThreads reads the list again', () => {
-  it('reads it once more after the read under way, when asked to refresh meanwhile', async () => {
+  it('coalesces refreshes requested during a read and settles them after the follow-up read', async () => {
     const server = listOnServer()
     const { list, unmount } = mountList(server)
-    list.refresh()
+    void list.refresh()
     expect(server.query.reads).toBe(1)
 
-    list.refresh()
-    list.refresh()
+    let settled = 0
+    void list.refresh().then(() => (settled += 1))
+    void list.refresh().then(() => (settled += 1))
     expect(server.query.reads).toBe(1)
-
-    await server.answer()
-    expect(server.query.reads).toBe(2)
-
-    await server.answer()
-    expect(server.query.reads).toBe(2)
-    unmount()
-  })
-
-  it('settles a refresh asked meanwhile only once the read owed to it is in', async () => {
-    const server = listOnServer()
-    const { list, unmount } = mountList(server)
-    list.refresh()
-    let settled = false
-    void list.refresh().then(() => (settled = true))
 
     await server.answer()
     await settle()
-    expect(settled).toBe(false)
+    expect(server.query.reads).toBe(2)
+    expect(settled).toBe(0)
 
     await server.answer()
     await settle()
-    expect(settled).toBe(true)
+    expect(server.query.reads).toBe(2)
+    expect(settled).toBe(2)
     unmount()
   })
 

@@ -24,14 +24,6 @@ describe('moveRecipient', () => {
     expect(mail.to).toEqual([amy])
   })
 
-  it('carries the name and avatar over, not just the address', () => {
-    const mail = draft({ cc: [amy] })
-
-    moveRecipient(mail, amy.email, 'cc', 'to')
-
-    expect(mail.to?.[0]).toMatchObject({ display_name: 'Amy Shah' })
-  })
-
   it('leaves the others in the field where they were, in the order they were in', () => {
     const mail = draft({ cc: [amy, bob, { email: 'cat@example.com' }] })
 

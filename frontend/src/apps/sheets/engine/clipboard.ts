@@ -1,3 +1,4 @@
+import { fromDayFirst, toDayFirst } from '../core/date-order.js'
 import type { SelMode } from '../core/view-model.js'
 import { cellId, colLabel, parseCellId } from '../utils/cells.js'
 import type { CondFormatEngine } from './cond-format.js'
@@ -17,7 +18,10 @@ type Selected = Rect & { mode?: SelMode }
 type HistoryPush = (() => void) | null | undefined
 
 export interface ClipboardDeps {
-  cells: CellPort & { formulas(): Promise<SheetFormulas[]> }
+  cells: CellPort & {
+    formulas(): Promise<SheetFormulas[]>
+    overwrite(sheet: string, map: Record<string, string>): Promise<void>
+  }
   getCurrentSheet: () => string
   formats?: Pick<FormatsEngine, 'get' | 'set' | 'clear'> | null
   condFormat?: Pick<CondFormatEngine, 'addRulesForRange'> | null
@@ -25,6 +29,7 @@ export interface ClipboardDeps {
   getPivotAt?: ((sel: Rect, sheet: string) => unknown) | null
   createPivotFromPaste?: ((pivot: unknown, anchorId: string, sheet: string) => unknown) | null
   protection?: Pick<ProtectionEngine, 'isProtected'> | null
+  isDayFirst?: () => boolean
 }
 
 interface Target {
@@ -36,6 +41,9 @@ interface Target {
 
 export type Clipboard = ReturnType<typeof createClipboard>
 
+const COPIED_ORDER = 'sheets:copied-date-order'
+const DATE_CODE = /^[md]{1,2}[-/.]/i
+
 export function createClipboard({
   cells,
   getCurrentSheet,
@@ -45,9 +53,11 @@ export function createClipboard({
   getPivotAt = null,
   createPivotFromPaste = null,
   protection = null,
+  isDayFirst = () => false,
 }: ClipboardDeps) {
   let _data: Record<string, string> | null = null
   let _shown: Record<string, string> | null = null
+  let _dateTexts = new Set<string>()
   let _fmts: Record<string, Format> | null = null
   let _vals: Record<string, ValidationRule | null> | null = null
   let _mode: 'copy' | 'cut' | null = null
@@ -84,12 +94,16 @@ export function createClipboard({
         const shown: Record<string, string> = {}
         _data = data
         _shown = shown
+        _dateTexts = new Set()
         for (let r = r0; r <= r1; r++) {
           for (let c = c0; c <= c1; c++) {
             const key = `${r - r0},${c - c0}`
             data[key] = inputs[r - r0]?.[c - c0] ?? ''
             shown[key] = displays[r - r0]?.[c - c0] ?? ''
-            const engineFmt = numFmtFromEngine(numFmts?.[r - r0]?.[c - c0])
+            const code = numFmts?.[r - r0]?.[c - c0]
+            if (!DATE_CODE.test(code ?? '') && _looksLikeDate(String(shown[key])))
+              _dateTexts.add(key)
+            const engineFmt = numFmtFromEngine(code)
             const fmt = fmts[key]
             if (engineFmt && fmt && !fmt.numberFormat) fmt.numberFormat = engineFmt
           }
@@ -116,6 +130,7 @@ export function createClipboard({
     }
     if (typeof navigator !== 'undefined') {
       const text = rows.join('\n')
+      _keepDateOrder(text)
       const ready = _ready
       navigator.clipboard
         ?.writeText(text)
@@ -124,6 +139,43 @@ export function createClipboard({
         })
         .catch(() => {})
     }
+  }
+
+  function reorderDates(reorder: (text: string) => string) {
+    for (const [key, text] of Object.entries(_data ?? {})) _data![key] = reorder(text)
+    for (const [key, text] of Object.entries(_shown ?? {}))
+      if (!_dateTexts.has(key)) _shown![key] = reorder(text)
+  }
+
+  function _looksLikeDate(text: string) {
+    return toDayFirst(text) !== text || fromDayFirst(text) !== text
+  }
+
+  function _mark(text: string) {
+    let hash = 0
+    const norm = _normText(text)
+    for (let i = 0; i < norm.length; i++) hash = (hash * 31 + norm.charCodeAt(i)) | 0
+    return `${norm.length}:${hash}`
+  }
+
+  function _keepDateOrder(text: string) {
+    try {
+      const copied = `${isDayFirst() ? 'dmy' : 'mdy'}:${_mark(text)}`
+      localStorage.setItem(COPIED_ORDER, [copied, ..._dateTexts].join('|'))
+    } catch {}
+  }
+
+  function _inDateOrder(text: string, grid: string[][]) {
+    let kept: string[] = []
+    try {
+      kept = (localStorage.getItem(COPIED_ORDER) ?? '').split('|')
+    } catch {}
+    if (kept[0] !== `${isDayFirst() ? 'mdy' : 'dmy'}:${_mark(text)}`) return grid
+    const dateTexts = new Set(kept)
+    const reorder = isDayFirst() ? toDayFirst : fromDayFirst
+    return grid.map((row, r) =>
+      row.map((cell, c) => (dateTexts.has(`${r},${c}`) ? cell : reorder(cell))),
+    )
   }
 
   function _normText(s: string) {
@@ -267,7 +319,8 @@ export function createClipboard({
           }
         }
       }
-      cells.write(sh, writes)
+      if (kind === 'all') cells.write(sh, writes)
+      else await cells.overwrite(sh, writes)
       if (_mode === 'cut') _followMove(formulas, targets, sh)
     }
 
@@ -349,7 +402,7 @@ export function createClipboard({
     return grid.length ? { grid, links } : null
   }
 
-  function pasteFromHTML(
+  async function pasteFromHTML(
     html: string | null | undefined,
     anchorId: string,
     historyPush?: HistoryPush,
@@ -360,14 +413,15 @@ export function createClipboard({
     return _pasteGrid(parsed.grid, anchorId, historyPush, destSel, parsed.links)
   }
 
-  function pasteFromText(
+  async function pasteFromText(
     text: string | null | undefined,
     anchorId: string,
     historyPush?: HistoryPush,
     destSel: Rect | null = null,
   ) {
     if (!text?.trim()) return
-    return _pasteGrid(_textToGrid(text), anchorId, historyPush, destSel)
+    const grid = _inDateOrder(text, _textToGrid(text))
+    return _pasteGrid(grid, anchorId, historyPush, destSel)
   }
 
   function _textToGrid(text: string) {
@@ -416,7 +470,7 @@ export function createClipboard({
     return _gridRect(grid, anchorId, destSel)
   }
 
-  function _pasteGrid(
+  async function _pasteGrid(
     grid: readonly string[][],
     anchorId: string,
     historyPush: HistoryPush,
@@ -463,7 +517,7 @@ export function createClipboard({
     ) {
       return { blocked: true }
     }
-    cells.write(sn, writes)
+    await cells.overwrite(sn, writes)
     if (formats)
       for (const [id, url] of Object.entries(linkAt)) formats.set(id, { hyperlink: url }, sn)
     historyPush?.()
@@ -494,6 +548,7 @@ export function createClipboard({
     copy,
     cut,
     isStale,
+    reorderDates,
     paste,
     pasteFromText,
     pasteFromHTML,

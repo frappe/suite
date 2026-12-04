@@ -202,9 +202,12 @@ def schema_through(steps: list[list[int]], rev: int) -> int:
 
 
 def check_doc_open(doc: frappe._dict, header: PushHeader) -> None:
-    """Refuse a push the document can't take now: purged, another lineage or schema, held or restoring."""
+    """Refuse a push the document can't take now: purged, moved, another lineage or schema, held or restoring."""
     if doc.mode == "purged":
         raise Refusal(404, "not_found")
+
+    if doc.mode == "moved":
+        raise Refusal(409, "moved")
 
     if header.lineage != doc.lineage:
         raise Refusal(409, "lineage")

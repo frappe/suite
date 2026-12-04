@@ -146,18 +146,27 @@ class HttpConformanceMixin:
         self.assertEqual(getattr(type(raised.exception), "http_status_code", None), 404)
 
     def test_conformance_page_cursors_are_opaque_strings(self):
-        pages = [route for route in self.HTTP.routes if _is_page(route.output)]
+        pages = [
+            route
+            for route in self.HTTP.routes
+            if (route.page and "cursor" in route.page) or _is_cursor_page(route.output)
+        ]
         if not pages:
             self.skipTest("table declares no cursor page")
         for route in pages:
             with self.subTest(route=route.path):
-                query = TypeAdapter(route.query).json_schema()
-                self.assertIn("cursor", query.get("properties", {}))
-                output = TypeAdapter(route.output).json_schema()
-                self.assertIn("next_cursor", _schema_properties(output))
+                query = _schema_properties(TypeAdapter(route.query).json_schema())
+                output = _schema_properties(TypeAdapter(route.output).json_schema())
+                page = route.page or {}
+                self.assertEqual(query[page.get("cursor", "cursor")].get("type"), "string")
+                next_cursor = output[page.get("next", "next_cursor")]
+                self.assertCountEqual(
+                    [option.get("type") for option in next_cursor.get("anyOf", ())],
+                    ["string", "null"],
+                )
 
 
-def _is_page(annotation) -> bool:
+def _is_cursor_page(annotation) -> bool:
     if annotation is None:
         return False
     try:

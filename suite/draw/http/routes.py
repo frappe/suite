@@ -5,7 +5,7 @@ from typing import TypedDict
 import frappe
 
 from suite import draw
-from suite.composition.http import Route, refuse
+from suite.composition.http import BadRequest, Route, refusals_as_bad_request, refuse
 
 
 class SaveDrawing(TypedDict):
@@ -19,6 +19,7 @@ def document(node: str) -> draw.DrawingBody:
 
 
 @frappe.whitelist(methods=["PUT"])
+@refusals_as_bad_request
 def save_document(node: str, content: str, base_modified: str) -> draw.DrawingBody:
     try:
         return draw.save_drawing(node, content, base_modified)
@@ -49,6 +50,6 @@ ROUTES = (
         output=draw.DrawingBody,
         kind="mutation",
         public_name="documents.save",
-        errors=(draw.DrawingNotFound, draw.DrawingConflict, frappe.PermissionError, frappe.ValidationError),
+        errors=(draw.DrawingNotFound, draw.DrawingConflict, frappe.PermissionError, BadRequest),
     ),
 )

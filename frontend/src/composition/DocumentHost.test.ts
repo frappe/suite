@@ -394,12 +394,14 @@ describe('DocumentHost', () => {
     const { root, app } = await mountHost()
     await vi.waitFor(() => expect(root.querySelector('[data-surface]')).not.toBeNull())
 
+    expect(testState.forget).not.toHaveBeenCalled()
     open.state.value = 'Refused'
     await vi.waitFor(() =>
       expect(root.textContent).toContain('You don’t have access to this document.'),
     )
     await new Promise((resolve) => setTimeout(resolve, 20))
 
+    expect(testState.forget).toHaveBeenCalledExactlyOnceWith('node-1')
     expect(testState.nodeLocked).toHaveBeenCalledOnce()
     expect(testState.open).toHaveBeenCalledOnce()
     expect(root.querySelector('[data-unlock]')).toBeNull()
@@ -460,7 +462,7 @@ describe('DocumentHost', () => {
       ),
     )
     root.querySelector<HTMLButtonElement>("button[label='Try again']")!.click()
-    await vi.waitFor(() => expect(root.textContent).not.toContain('Could not open this document'))
+    await vi.waitFor(() => expect(root.querySelector('[data-surface]')).not.toBeNull())
     expect(testState.open).toHaveBeenCalledTimes(2)
     expect(root.querySelector("[aria-label='Opening document']")).toBeNull()
     app.unmount()
@@ -526,20 +528,6 @@ describe('DocumentHost', () => {
     router.back()
     await vi.waitFor(() => expect(root.textContent).not.toContain('to share it.'))
     expect(root.textContent).toContain('You don’t have access')
-    app.unmount()
-  })
-
-  it('forgets the node when an open document is refused', async () => {
-    const open = session()
-    testState.open.mockResolvedValue(open)
-    testState.nodeLocked.mockResolvedValue(false)
-    const { root, app } = await mountHost()
-    await vi.waitFor(() => expect(root.querySelector('[data-surface]')).not.toBeNull())
-    expect(testState.forget).not.toHaveBeenCalled()
-
-    open.state.value = 'Refused'
-
-    await vi.waitFor(() => expect(testState.forget).toHaveBeenCalledExactlyOnceWith('node-1'))
     app.unmount()
   })
 

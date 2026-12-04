@@ -51,14 +51,13 @@ class TestSheetTitlesOnSite(IntegrationTestCase):
         purge(admin, node)
         frappe.db.commit()
 
-    def test_the_new_sheet_is_named_on_its_node(self):
+    def test_the_editor_opens_the_sheet_with_its_node_and_title(self) -> None:
         self.assertEqual(frappe.db.get_value("Drive Node", self.node, "title"), self.title)
 
-    def test_the_editor_opens_it_under_the_name_it_was_given(self):
-        self.assertEqual(api.get_sheet(self.name)["title"], self.title)
+        opened = api.get_sheet(self.name)
 
-    def test_the_editor_gets_the_node_it_records_a_visit_on(self):
-        self.assertEqual(api.get_sheet(self.name)["node"], self.node)
+        self.assertEqual(opened["title"], self.title)
+        self.assertEqual(opened["node"], self.node)
 
     def test_a_stranger_cannot_open_it_by_id(self):
         frappe.set_user(OTHER)

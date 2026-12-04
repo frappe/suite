@@ -1,3 +1,4 @@
+import { copiedDayFirst } from '@/apps/sheets/core/date-order.js'
 import { toXlsxCell } from '@/apps/sheets/engine/xlsx-io.js'
 import { cellId, colLabel, parseCellId } from '@/apps/sheets/utils/cells.js'
 import { unpackSheet } from '@/apps/sheets/utils/sheet-codec.js'
@@ -70,7 +71,8 @@ export async function downloadRecovery(node: string, title: string): Promise<boo
 async function sheetsOf(workbook: string): Promise<Record<string, Cells>> {
   const saved: unknown = JSON.parse(workbook)
   if (!isRecoveryRecord(saved)) throw new Error('Recovery workbook must be an object')
-  if (typeof saved.engine === 'string') return engineSheets(saved.engine, saved.draft)
+  if (typeof saved.engine === 'string')
+    return engineSheets(saved.engine, saved.draft, saved.day_first === true)
   const unpacked = unpackSheet(saved.sheet)
   if (unpacked == null) return {}
   if (!isRecoveryRecord(unpacked)) throw new Error('Recovery sheets must be an object')
@@ -115,7 +117,11 @@ function sheetName(name: string, used: Set<string>): string {
   return candidate
 }
 
-async function engineSheets(engine: string, draft: unknown): Promise<Record<string, Cells>> {
+async function engineSheets(
+  engine: string,
+  draft: unknown,
+  isDayFirst: boolean,
+): Promise<Record<string, Cells>> {
   const [{ default: init }, { createWorkbook }, { base64ToBytes }] = await Promise.all([
     import('@ironcalc/wasm'),
     import('@/apps/sheets/core/workbook'),
@@ -130,7 +136,8 @@ async function engineSheets(engine: string, draft: unknown): Promise<Record<stri
     for (let i = 0; i < used.length; i += 2) {
       const row = used[i]!
       const col = used[i + 1]!
-      cells[cellId(row - 1, col - 1)] = book.getInput(name, row, col)
+      const input = book.getInput(name, row, col)
+      cells[cellId(row - 1, col - 1)] = isDayFirst ? copiedDayFirst(input) : input
     }
     sheets[name] = cells
   }

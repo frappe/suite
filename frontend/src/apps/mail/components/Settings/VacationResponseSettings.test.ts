@@ -152,19 +152,12 @@ it('starts from no dates once an absence is off and over, keeping its words', as
   expect(field('Subject')!.value).toBe('Away on a trip')
 })
 
-it('keeps the dates of an absence still to come, though the responder is off', async () => {
-  const { field, turnOn } = await mount(0, AHEAD)
-  await turnOn()
-  expect(field('Starts')!.value).toContain('2099-06')
-  expect(field('Ends')!.value).toContain('2099-06')
-})
-
 it('keeps the dates while the responder is on, over or not', async () => {
   const { field } = await mount(1, LONG_AGO)
   expect(field('Ends')!.value).toContain('2020-06')
 })
 
-it('keeps the dates, subject and message in place, disabled, while the responder is off', async () => {
+it('disables the reply fields while off and saves the same dates when turned back on', async () => {
   const { root, field, turnOn } = await mount(0, AHEAD)
   function message() {
     return requireTestElement(root.querySelector('[data-message]'), HTMLElement)
@@ -177,8 +170,14 @@ it('keeps the dates, subject and message in place, disabled, while the responder
 
   await turnOn()
   expect(field('Starts')!.disabled).toBe(false)
+  expect(field('Ends')!.disabled).toBe(false)
   expect(field('Subject')!.disabled).toBe(false)
   expect(message().dataset.disabled).toBe('false')
+
+  root.querySelector<HTMLElement>('[label="Save"]')!.click()
+  expect(run).toHaveBeenCalledWith(
+    expect.objectContaining({ enabled: true, from_date: AHEAD.from, to_date: AHEAD.to }),
+  )
 })
 it('hands a refused save to the app, where failed saves are reported', async () => {
   const refusal = new Error('The dates are the wrong way round')

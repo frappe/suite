@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { CollabSession } from '@/platform/collab'
 
-import { openSheetRoom, type OpenSheetOptions } from '../../collab/room'
 import { roots } from '../../collab/schema'
 import { fakeServer } from '../../collab/test-room'
 import { cmd, makeStores, newClient, openTab } from '../../collab/test-tabs'
+import { openYjsSync, type OpenSyncOptions } from '../../collab/yjs-sync'
 import { useCollabRoom, type SheetConversion } from './useCollabRoom'
 
 const toast = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
@@ -42,7 +42,7 @@ function editor(server: ReturnType<typeof fakeServer>, extra = {}) {
     onRemote,
     onReopen,
     readConversion: async () => ({ state: 'converted' as const }),
-    open: (o: OpenSheetOptions) => openSheetRoom({ ...o, open: server.open }),
+    open: (o: OpenSyncOptions) => openYjsSync({ ...o, open: server.open }),
     ...extra,
   })
   return { collab, onRemote, onReopen }

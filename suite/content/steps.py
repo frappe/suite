@@ -58,6 +58,9 @@ def open_document(app: str, node: str, *, can_write: bool, accepts_gzip: bool = 
         jobs.request_conversion(app, node)
         return state_frame("unconverted")
 
+    if doc.mode == "moved":
+        raise log.Refusal(409, "moved")
+
     try:
         snapshot = read(app, doc.id)
     except log.ChainBroken:
@@ -132,7 +135,7 @@ def pull_rows(app: str, node: str, since_rev: str | None, q_epoch: str | None) -
     doc = logged_doc(app, node)
     after_rev, seen_epoch = parsed_cursor(since_rev, q_epoch)
     epoch = int(doc.q_epoch)
-    if seen_epoch is not None and seen_epoch < epoch:
+    if doc.mode == "moved" or (seen_epoch is not None and seen_epoch < epoch):
         return state_frame("rebuild", q_epoch=epoch)
 
     if after_rev < int(doc.trimmed_rev):

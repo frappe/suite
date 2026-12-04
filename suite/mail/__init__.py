@@ -99,14 +99,21 @@ def require_account_ready(user: str, *, onboarding: bool = False) -> None:
     from suite.mail.directory import get_account_email
     from suite.mail.mailroom import get_client
     from suite.mail.utils.user import is_jmap_configured
+    from suite.suite_core.account_state import read
 
     email = get_account_email(user)
     if not email or not is_jmap_configured(user):
         frappe.throw(_("Set up this user's Mail account before reactivation"))
+    if onboarding:
+        lifecycle = read(user, for_update=True)
+        if lifecycle and (lifecycle.get("status") != "Active" or lifecycle.get("must_change_password")):
+            frappe.throw(_("Finish setting up your business Mail account before completing onboarding"))
     account = get_client().call("mail.accounts.get_account", email=email)
     if account.get("email") != email:
         frappe.throw(_("The provider has not confirmed this user's Mail account"))
     if onboarding:
+        if not account.get("enabled"):
+            frappe.throw(_("An enabled business Mail account is required to complete onboarding"))
         domain = get_client().call("mail.domains.get_domain", domain=email.rsplit("@", 1)[1])
         if not domain.get("enabled") or not domain.get("is_verified"):
             frappe.throw(_("A ready, verified business Mail domain is required to complete onboarding"))

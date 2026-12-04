@@ -33,12 +33,14 @@ function convertedState() {
 function open(state: Uint8Array) {
   const doc = new Y.Doc()
   Y.applyUpdate(doc, state, 'remote')
+  const writes = vi.fn()
+  doc.on('update', writes)
   const collaboration = Collaboration.configure({ fragment: elementText(doc, 'element') })
   const mount = document.createElement('div')
   document.body.append(mount)
   const editor = new Editor({ element: mount, extensions: [...extensions, collaboration] })
   editors.push(editor)
-  return { doc, editor }
+  return { doc, editor, writes }
 }
 
 function breakMarks(editor: Editor) {
@@ -59,19 +61,11 @@ const FONT_AND_COLOUR = [
 ]
 
 describe('a marked hard break in a converted deck', () => {
-  it('shows its marks in a tab that opens the deck, and writes nothing', () => {
-    const state = convertedState()
-    const { doc, editor } = open(state)
-    const writes = vi.fn()
-    doc.on('update', (_update, origin) => writes(origin))
-
-    expect(breakMarks(editor)).toEqual([FONT_AND_COLOUR])
-    expect(writes).not.toHaveBeenCalled()
-  })
-
-  it('keeps its marks on the other tab through an edit next to it', () => {
+  it('opens without writing and keeps its marks through an edit in another tab', () => {
     const state = convertedState()
     const one = open(state)
+    expect(breakMarks(one.editor)).toEqual([FONT_AND_COLOUR])
+    expect(one.writes).not.toHaveBeenCalled()
     const other = open(state)
     one.doc.on('update', (update, origin) => {
       if (origin !== 'remote') {

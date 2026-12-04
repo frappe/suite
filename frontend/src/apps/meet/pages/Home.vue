@@ -15,7 +15,7 @@
             :disabled="action.startsMeeting && isStartingMeeting"
             @click="action.run"
           >
-            <span class="flex h-full w-full min-w-0 flex-col items-start justify-between gap-3">
+            <span class="flex min-w-0 flex-1 flex-col items-start justify-between gap-3">
               <span
                 :class="[action.icon, 'size-4.5 shrink-0 text-ink-gray-8']"
                 aria-hidden="true"
@@ -179,13 +179,13 @@ onScopeDispose(unregisterPaletteGroups)
 
 <style scoped>
 .meeting-action {
-  @apply aspect-[1.7] w-full min-w-0 overflow-hidden rounded-5 border-outline-gray-1 bg-surface-elevation-1 p-3 text-start transition-colors;
+  @apply aspect-[1.7] w-full min-w-0 items-stretch overflow-hidden rounded-5 border-outline-gray-1 bg-surface-elevation-1 p-3 text-start transition-colors;
   height: auto;
 }
 .meeting-action:hover {
   @apply border-outline-gray-2 bg-surface-gray-1 dark:bg-surface-elevation-2;
 }
 .meeting-action :deep(> span) {
-  @apply h-full w-full;
+  @apply flex min-w-0 flex-1;
 }
 </style>

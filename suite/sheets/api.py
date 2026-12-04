@@ -8,6 +8,7 @@ from suite.sheets import content as sheets_content
 from suite.sheets import drive as sheets_drive
 from suite.sheets.doctype.sheet.storage import decode_sheets_data
 from suite.sheets.drive import DOCTYPE, NODE_FIELD, docname_for_node
+from suite.sheets.sync.systems import system_of
 
 MAX_TITLE_LEN = 280
 
@@ -16,6 +17,9 @@ MAX_TITLE_LEN = 280
 def get_sheet(name: str, compressed: int = 0) -> dict:
     sheets_drive.require_sheet(name)
     doc = frappe.get_doc("Sheet", name)
+    if system_of(doc.get(NODE_FIELD)) == "new":
+        raise drive.DriveConflict(_("This sheet has moved. Reload the page to open it."))
+
     raw = doc.sheets_data
     return {
         "name": doc.name,

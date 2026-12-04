@@ -152,7 +152,8 @@ test("a room set that is too big or names something other than a collab room joi
 	tab.close();
 });
 
-test("with collaboration off every join is refused, and the site is asked once per half minute", async () => {
+test("with collaboration off joins are refused until the site setting is checked again after 30 seconds", async (context) => {
+	context.mock.timers.enable({ apis: ["Date"] });
 	const nsp = fakeSite(false);
 	const tabs = Array.from({ length: 20 }, () => connect(nsp));
 
@@ -161,6 +162,17 @@ test("with collaboration off every join is refused, and the site is asked once p
 	assert.deepEqual(answers, Array(20).fill({ error: "disabled" }));
 	assert.equal(nsp.adapter.rooms.size, 0);
 	assert.equal(nsp.joinableAsks, 1);
+
+	nsp.collabEnabled = true;
+	context.mock.timers.tick(29_999);
+	assert.deepEqual(await tabs[0].joinRooms([roomA]), { error: "disabled" });
+	assert.equal(nsp.joinableAsks, 1);
+
+	context.mock.timers.tick(1);
+	const reply = await tabs[0].joinRooms([roomA]);
+	assert.deepEqual(reply.rooms, [roomA]);
+	assert.equal(nsp.joinableAsks, 2);
+
 	for (const tab of tabs) {
 		tab.close();
 	}
@@ -312,7 +324,7 @@ test("a room hears a tab's latest presence once per tick", async () => {
 	watcher.close();
 });
 
-test("a tab's count keeps rising as it moves from one room to the next, so no room hears it go back", async () => {
+test("a tab's presence count keeps rising as it moves between rooms, leaves, and rejoins", async () => {
 	const nsp = fakeSite();
 	const writer = connect(nsp);
 	const watcher = connect(nsp, "watcher@example.com");
@@ -325,46 +337,23 @@ test("a tab's count keeps rising as it moves from one room to the next, so no ro
 		await waitForFlush();
 	}
 
-	const heard = watcher
-		.heard("suite_collab_presence")
-		.flatMap((batch) => batch.states.map((state) => [batch.room, state.n]));
-	assert.deepEqual(heard, [
-		[roomA, 1],
-		[roomA, 2],
-		[roomA, 3],
-		[roomB, 3],
-		[roomB, 4],
-	]);
-	writer.close();
-	watcher.close();
-});
-
-test("a tab that leaves its rooms and joins them again counts on from where it was", async () => {
-	const nsp = fakeSite();
-	const writer = connect(nsp);
-	const watcher = connect(nsp, "watcher@example.com");
-	await watcher.joinRooms([roomA]);
-	await writer.joinRooms([roomA]);
-
-	for (const at of [1, 2]) {
-		writer.sendPresence([roomA], { cursor: { at } });
-		await waitForFlush();
-	}
-
-	await writer.joinRooms([]);
-	await writer.joinRooms([roomA]);
-	writer.sendPresence([roomA], { cursor: { at: 3 } });
+	const left = await writer.joinRooms([]);
+	assert.deepEqual(left.rooms, []);
+	await writer.joinRooms([roomB]);
+	writer.sendPresence([roomB], { cursor: { at: 4 } });
 	await waitForFlush();
 
-	const heard = watcher.heard("suite_collab_presence").flatMap((batch) => batch.states);
-	assert.deepEqual(
-		heard.map((state) => [state.n, state.state.cursor.at]),
-		[
-			[1, 1],
-			[2, 2],
-			[3, 3],
-		],
-	);
+	const heard = watcher
+		.heard("suite_collab_presence")
+		.flatMap((batch) => batch.states.map((state) => [batch.room, state.n, state.state.cursor.at]));
+	assert.deepEqual(heard, [
+		[roomA, 1, 0],
+		[roomA, 2, 1],
+		[roomA, 3, 2],
+		[roomB, 3, 2],
+		[roomB, 4, 3],
+		[roomB, 5, 4],
+	]);
 	writer.close();
 	watcher.close();
 });

@@ -69,12 +69,16 @@ import frappe
 from frappe import _
 
 from suite import drive
-from suite.content import with_content
+from suite.content import logged, with_content
+from suite.sheets.content import APP
 from suite.sheets.doctype.sheet.storage import (
     MAX_SHEETS_DATA_BYTES,
     decode_sheets_data,
     encode_sheets_data,
 )
+from suite.sheets.sync import reads, starts
+from suite.sheets.sync.systems import new_sync_setting
+from suite.sheets.time_zone import user_time_zone
 
 DOCTYPE = "Sheet"
 MIME = "frappe/sheet"
@@ -293,7 +297,32 @@ _ROW_SPEC = drive.ContentTypeSpec(
     legacy_fields=(),
 )
 
-SPEC = dataclasses.replace(with_content(_ROW_SPEC), export=None, remap_media=None)
+
+def access_changed(node: str) -> None:
+    """Move the sheet's open tabs to new rooms, on both syncs, so one that lost access hears no more changes."""
+    logged.access_changed(APP, node)
+    reads.close_rooms(node)
+
+
+_LOGGED_SPEC = with_content(_ROW_SPEC)
+
+
+def create_started(node: str) -> str:
+    """Insert one empty sheet bound to `node`, on the new sync when the site puts new sheets there."""
+    docname = _LOGGED_SPEC.create_empty(node)
+    if new_sync_setting() == "new":
+        starts.start_empty(node)
+
+    return docname
+
+
+SPEC = dataclasses.replace(
+    _LOGGED_SPEC,
+    export=None,
+    remap_media=None,
+    create_empty=create_started,
+    access_changed=access_changed,
+)
 
 
 def node_of(docname: str) -> str | None:
@@ -561,6 +590,7 @@ def _workbook_json(
         "merge": merged or None,
         "view": views or {},
         "imported_from": source_title,
+        "time_zone": user_time_zone(),
     }
     plain = json.dumps(workbook)
     if len(plain.encode("utf-8")) > MAX_SHEETS_DATA_BYTES:

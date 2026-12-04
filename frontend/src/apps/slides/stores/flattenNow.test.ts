@@ -7,17 +7,10 @@ const { flattenNow } = await import('./presentation')
 const measure = () => ({ width: 200, height: 100 })
 
 describe('flattenNow', () => {
-  it('moves a centred text element to the top-left corner of the same spot', () => {
+  it('moves centred text to the top-left corner of the same spot without changing the input', () => {
     const element = { type: 'text', left: 500, top: 300, transform: 'translate(-50%, -50%)' }
 
     expect(flattenNow(element, measure)).toMatchObject({ left: 400, top: 250, transform: 'none' })
-  })
-
-  it('leaves the element it was given as it was', () => {
-    const element = { type: 'text', left: 500, top: 300, transform: 'translate(-50%, -50%)' }
-
-    flattenNow(element, measure)
-
     expect(element).toEqual({
       type: 'text',
       left: 500,

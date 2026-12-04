@@ -1,7 +1,6 @@
 import { computed, nextTick, reactive, watch } from 'vue'
 
 import { formatsAfterSort } from '../../engine/sortFilter.js'
-import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { parseCellId } from '../../utils/cells.js'
 
 const FILTER_PANEL_W = 286
@@ -27,8 +26,6 @@ export function useSortFilter({
   markDirty,
   formats,
   captureFormatsRange,
-  readEngineFormats,
-  resetEngineFormats,
   sheetExtent,
   sortDialog,
 }) {
@@ -262,17 +259,7 @@ export function useSortFilter({
   async function _sortWithFormats(sn, rect, sort) {
     const moveFormats = rect && formats && captureFormatsRange && _rectCells(rect) <= 50000
     let beforeFmt = null
-    let engineIds = []
-    if (moveFormats) {
-      const engineFmts = (await readEngineFormats?.(rect, sn)) ?? {}
-      engineIds = Object.keys(engineFmts)
-      for (const id of engineIds) {
-        const ours = numFmtFromEngine(engineFmts[id], { dates: true })
-        if (ours && !formats.get(id, sn).numberFormat)
-          formats.applyToRange([id], { numberFormat: ours }, sn)
-      }
-      beforeFmt = captureFormatsRange(rect, sn)
-    }
+    if (moveFormats) beforeFmt = captureFormatsRange(rect, sn)
     const sorted = await sort()
     if (!sorted) return
     let extra = {}
@@ -282,7 +269,6 @@ export function useSortFilter({
         formats.clear(id, sn)
         if (fmt) formats.set(id, fmt, sn)
       }
-      if (engineIds.length) resetEngineFormats?.(engineIds, sn)
       extra = { beforeFormats: beforeFmt, afterFormats: captureFormatsRange(sorted.rect, sn) }
     }
     pushEditOp(sn, sorted.before, sorted.after, 'Sort', extra)

@@ -157,23 +157,22 @@ beforeEach(() => {
 })
 afterEach(() => app.unmount())
 
-it('reads a part only once its row is opened', async () => {
-  const root = mount()
-  expect(root.querySelector('dialog')).toBeNull()
-  expect(state.asked.has('credentials')).toBe(false)
-  const dialog = await openLoginDetails(root)
-  expect(dialog.getAttribute('aria-label')).toBe('Login details')
-  expect(state.asked.has('credentials')).toBe(true)
-})
 it('leaves out Mail client setup on a site that gives no servers', () => {
   state.servers = []
   const root = mount()
   expect(root.textContent).not.toContain('Mail client setup')
   expect(root.textContent).toContain('API access')
 })
-it('closes Login details once the save goes through', async () => {
+it('reads credentials when Login details opens and closes it after saving', async () => {
   const root = mount()
-  await saveNewUsername(await openLoginDetails(root))
+  expect(root.querySelector('dialog')).toBeNull()
+  expect(state.asked.has('credentials')).toBe(false)
+
+  const dialog = await openLoginDetails(root)
+  expect(dialog.getAttribute('aria-label')).toBe('Login details')
+  expect(state.asked.has('credentials')).toBe(true)
+
+  await saveNewUsername(dialog)
   expect(state.save).toHaveBeenCalledWith({ username: 'maya.k', backup_email: null })
   expect(root.querySelector('dialog')).toBeNull()
 })

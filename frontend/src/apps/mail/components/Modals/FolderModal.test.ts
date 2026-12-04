@@ -159,10 +159,7 @@ it('says in the form why a folder was refused, in place of a toast', async () =>
   expect(said()).toBe('A folder named Bills already exists')
   expect(state.failureToast).not.toHaveBeenCalled()
   expect(show.value).toBe(true)
-})
-it('opens again without what the last visit was refused', async () => {
-  state.save.mockRejectedValue(new Error('A folder named Bills already exists'))
-  await saveAs('Bills')
+
   show.value = false
   await nextTick()
   await open()

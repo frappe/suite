@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 
 import { createViewModel, type ViewSnapshot } from '../core/view-model'
@@ -411,7 +411,7 @@ describe('agent writes refused', () => {
     ['an object value', cells('A1', [[{}]]), { reason: 'value', sheet: 'Sheet1' }],
     [
       'an input past 32,767 characters',
-      cells('B2', [['x'.repeat(32_768)]]),
+      cells('A2', [['valid', 'x'.repeat(32_768)]]),
       { reason: 'too_long', sheet: 'Sheet1', cell: 'B2' },
     ],
     [
@@ -436,7 +436,21 @@ describe('agent writes refused', () => {
     'for %s, with no update',
     async (_, op, refused) => {
       const tab = await openTab('A')
-      expect(write(tab.doc, op)).toEqual({ refused })
+      const before = Y.encodeStateAsUpdate(tab.doc)
+      const events = vi.spyOn(Y.Doc.prototype, 'emit')
+      try {
+        expect(write(tab.doc, op)).toEqual({ refused })
+        const agentDoc = events.mock.contexts.find((doc) => doc.clientID === CLIENT)
+        expect(agentDoc).toBeDefined()
+        const localUpdates = events.mock.calls.filter(
+          ([event, args]) =>
+            event === 'update' && args[3] instanceof Y.Transaction && args[3].local,
+        )
+        expect(localUpdates).toHaveLength(0)
+        expect(Y.encodeStateAsUpdate(agentDoc!)).toEqual(before)
+      } finally {
+        events.mockRestore()
+      }
     },
     TIMEOUT,
   )

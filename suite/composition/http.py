@@ -38,7 +38,11 @@ def refusals_as_bad_request[F: Callable[..., Any]](handler: F) -> F:
         except frappe.ValidationError as error:
             if getattr(error, "http_status_code", None) != frappe.ValidationError.http_status_code:
                 raise
-            raise BadRequest(*error.args) from error
+            refusal = BadRequest(*error.args)
+            stamp_field = "__frappe_exc_id"
+            if stamp := getattr(error, stamp_field, None):
+                setattr(refusal, stamp_field, stamp)
+            raise refusal from error
 
     return wrapper  # type: ignore[return-value]
 

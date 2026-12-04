@@ -93,6 +93,7 @@ LOG_FIELDS = (
     "state_bytes",
     "tail_bound",
     "trimmed_rev",
+    "mode",
 )
 
 

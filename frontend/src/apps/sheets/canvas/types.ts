@@ -95,7 +95,7 @@ export interface CellProvider {
 export interface GridHost {
   onSelect?(label: string): void
   onInput?(id: string, value: string): void
-  onCommit?(id: string, value: string): void
+  onCommit?(id: string, value: string, isTypedOver?: boolean): void
   onCancel?(id: string): void
   onBatchCommit?(cells: { id: string; value: string }[]): void
   onFill?(src: CellBlock, total: SelRange, opts: { withModifier: boolean }): void

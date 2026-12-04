@@ -3,7 +3,7 @@
 #
 #   ./litmus_verdict.sh <ledger> <transcript>
 #
-# Exit 0 when every group ran and every non-pass is ledgered, 1 otherwise.
+# Exit 0 when every group completed and every failure is ledgered, 1 otherwise.
 #
 # Its own file, called by run_litmus.sh, because this is the only part of the
 # run that a repository-local test can exercise: it needs a recorded
@@ -52,6 +52,10 @@ fi
 # --- the transcript: every verdict, pass included --------------------------
 declare -A seen
 declare -A ran
+declare -A passed
+declare -A failed
+declare -A completed
+summary_pattern="^<- summary for \`([a-z]+)': of ([0-9]+) tests run: ([0-9]+) passed, ([0-9]+) failed\."
 group=""
 while IFS= read -r line; do
     if [[ "$line" == "-> running "* ]]; then
@@ -60,10 +64,26 @@ while IFS= read -r line; do
         ran["$group"]=1
         continue
     fi
+    if [[ "$line" =~ $summary_pattern && -n "$group" && "${BASH_REMATCH[1]}" == "$group" ]]; then
+        if [[ -n "${seen[$group:finish]:-}" ]] &&
+            [[ "${BASH_REMATCH[2]}" == "$(( ${passed[$group]:-0} + ${failed[$group]:-0} ))" &&
+               "${BASH_REMATCH[3]}" == "${passed[$group]:-0}" &&
+               "${BASH_REMATCH[4]}" == "${failed[$group]:-0}" ]]; then
+            completed["$group"]=1
+        fi
+        group=""
+        continue
+    fi
+    [[ -n "$group" ]] || continue
     [[ "$line" =~ ^[[:space:]]*[0-9]+[.][[:space:]]+([a-z0-9_]+)[.]*[[:space:]]+(pass|FAIL|WARNING) ]] || continue
     test_name="${BASH_REMATCH[1]}"
     kind="${BASH_REMATCH[2]}"
     seen["$group:$test_name"]="$kind"
+    if [[ "$kind" == "FAIL" ]]; then
+        failed["$group"]=$(( ${failed[$group]:-0} + 1 ))
+    else
+        passed["$group"]=$(( ${passed[$group]:-0} + 1 ))
+    fi
     [[ "$kind" == "pass" ]] && continue
     if [[ "${ledger["$group:$test_name"]:-}" != "$kind" ]]; then
         echo "UNLEDGERED $kind: $group:$test_name"
@@ -83,6 +103,9 @@ for g in "${LITMUS_GROUPS[@]}"; do
         status=1
     elif [[ "${seen["$g:begin"]:-missing}" != "pass" ]]; then
         echo "GROUP DID NOT START: $g (begin: ${seen["$g:begin"]:-no verdict})"
+        status=1
+    elif [[ -z "${completed[$g]:-}" ]]; then
+        echo "GROUP DID NOT COMPLETE: $g (missing finish or inconsistent summary)"
         status=1
     fi
 done

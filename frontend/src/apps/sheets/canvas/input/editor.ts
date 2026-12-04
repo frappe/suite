@@ -49,7 +49,7 @@ export interface EditorOptions {
   collapseSelection(): void
   ensureVisible(r: number, c: number): void
   onInput(value: string): void
-  onCommit(value: string): void
+  onCommit(value: string, isTypedOver: boolean): void
   onCancel(): void
   leave(move: LeaveMove): void
   focusGrid(): void
@@ -78,6 +78,7 @@ export function createEditor(o: EditorOptions): Editor {
   let open = false
   let mode: EditMode = 'enter'
   let keepsDrawnAlign = false
+  let isTypedOver = false
 
   function reposition(): void {
     if (!open) return
@@ -99,6 +100,7 @@ export function createEditor(o: EditorOptions): Editor {
       return
     }
     mode = m
+    isTypedOver = m === 'enter'
     keepsDrawnAlign = m === 'edit' && !value.startsWith('=')
     o.collapseSelection()
     o.ensureVisible(r, c)
@@ -116,7 +118,7 @@ export function createEditor(o: EditorOptions): Editor {
     const value = o.overlay.getValue()
     o.overlay.hide()
     o.picker.clear()
-    o.onCommit(value)
+    o.onCommit(value, isTypedOver)
   }
 
   function commitAndLeave(move: LeaveMove): void {
@@ -219,7 +221,7 @@ export function createEditor(o: EditorOptions): Editor {
     open = false
     const value = o.overlay.getValue()
     o.overlay.hide()
-    o.onCommit(value)
+    o.onCommit(value, isTypedOver)
     o.render()
   })
 
