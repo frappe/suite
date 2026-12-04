@@ -605,27 +605,20 @@ class TestPresentationWrites(LoggedDeckCase):
         before = self.deck_of(node)
         read = slides_routes.presentation_read(node)
 
-        slides_routes.presentation_write(node, read["slides"], "replace")
+        _header, state = opened(node)
+        doc = compaction.load_doc([state])
+        slides = read["slides"]
+        slide_ids = [slide_id for slide_id, _slide in in_order(doc.get("slides", type=pycrdt.Map).items())]
+        self.assertEqual([slide["id"] for slide in slides], slide_ids)
+        element_ids = {element["id"] for slide in slides for element in slide["elements"]}
+        self.assertEqual(element_ids, set(doc.get("elements", type=pycrdt.Map).keys()))
+        _box, line = slides[1]["elements"]
+        self.assertEqual(line["connector"]["start"], {"elementId": "box", "anchor": "right"})
+
+        slides_routes.presentation_write(node, slides, "replace")
 
         self.assertEqual(self.deck_of(node), before)
         self.assertEqual(slides_routes.presentation_read(node), read)
-
-    def test_a_read_names_every_slide_and_element_by_its_id(self):
-        node = self.create([title_slide("First"), shape_slide()])
-        _header, state = opened(node)
-        doc = compaction.load_doc([state])
-
-        read = slides_routes.presentation_read(node)["slides"]
-
-        slide_ids = [slide_id for slide_id, _slide in in_order(doc.get("slides", type=pycrdt.Map).items())]
-        self.assertEqual([slide["id"] for slide in read], slide_ids)
-        element_ids: set[str] = set()
-        for slide in read:
-            element_ids |= {element["id"] for element in slide["elements"]}
-
-        self.assertEqual(element_ids, set(doc.get("elements", type=pycrdt.Map).keys()))
-        _box, line = read[1]["elements"]
-        self.assertEqual(line["connector"]["start"], {"elementId": "box", "anchor": "right"})
 
     def test_a_read_holds_what_a_tab_typed(self):
         node = self.create([title_slide("First")])

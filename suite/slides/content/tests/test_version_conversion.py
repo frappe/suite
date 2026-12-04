@@ -7,6 +7,8 @@ from unittest.mock import call, patch
 
 import frappe
 import pycrdt
+from frappe.utils.background_jobs import create_job_id, get_redis_conn
+from rq.job import Job, JobStatus
 
 from suite import drive
 from suite.content import scheduling
@@ -105,14 +107,29 @@ class TestVersionConversion(ConversionCase):
         self.assertEqual(len(texts), 1)
         self.assertIn("then", texts[0])
 
-    def test_a_second_ask_before_the_job_runs_is_still_pending_and_queues_no_second_read(self):
+    def test_a_second_ask_before_the_job_runs_stays_pending_without_another_read_or_job(self):
         node, seq = self.converted_with_version([text_element("one")])
-        self.ask(node, seq)
+        method = "suite.slides.api.versions.run_version_conversion"
+        job_id = f"suite-slides-convert-version-{node}-{seq}"
+        answer, queued = self.ask(node, seq)
+        self.assertEqual(answer, {"pending": True})
+        self.assertEqual(queued, [call(method, job_id, timeout=300, node=node, seq=seq)])
 
-        with patch.object(drive, "read_version", side_effect=AssertionError("read again")):
-            answer, _queued = self.ask(node, seq)
+        job = Job.create(
+            method, id=create_job_id(job_id), status=JobStatus.QUEUED, connection=get_redis_conn()
+        )
+        job.save()
+        self.addCleanup(job.delete)
+
+        with (
+            patch.object(frappe.local, "job", None),
+            patch.object(drive, "read_version", side_effect=AssertionError("read again")),
+            patch.object(frappe, "enqueue") as enqueue,
+        ):
+            answer = versions.convert_version(node, seq)
 
         self.assertEqual(answer, {"pending": True})
+        enqueue.assert_not_called()
 
     def test_a_presentation_still_on_its_rows_is_refused_and_nothing_is_queued(self):
         node = self.old_deck([text_element("one")])

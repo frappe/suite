@@ -620,8 +620,10 @@ class TestDeckList(IntegrationTestCase):
         frappe.set_user(OWNER)
         return {row["name"]: row for row in get_presentations()}
 
-    def test_a_deck_is_listed_under_the_title_it_was_created_with(self):
-        self.assertEqual(self._rows()[self.deck.name]["title"], self.title)
+    def test_a_deck_is_listed_with_its_title_and_slide_count(self):
+        row = self._rows()[self.deck.name]
+        self.assertEqual(row["title"], self.title)
+        self.assertEqual(row["slide_count"], 1)
 
     def test_a_linked_deck_publishes_no_thumbnail_here(self):
         """Its preview is a `Drive Node Preview` on §6.8's signed byte path,
@@ -636,9 +638,6 @@ class TestDeckList(IntegrationTestCase):
     def test_a_template_is_not_listed_as_an_ordinary_deck(self):
         template = make_presentation(f"Template {frappe.generate_hash(6)}", is_template=True)
         self.assertNotIn(template.name, self._rows())
-
-    def test_the_slide_count_is_still_reported(self):
-        self.assertEqual(self._rows()[self.deck.name]["slide_count"], 1)
 
 
 class TestTemplatePicker(IntegrationTestCase):
@@ -668,11 +667,12 @@ class TestTemplatePicker(IntegrationTestCase):
         self.assertEqual(row["title"], title_of(self.template.name))
         self.assertTrue(row["slug"])
 
-    def test_a_stranger_is_not_offered_a_template_they_cannot_read(self):
+    def test_a_grant_makes_the_template_visible_in_the_picker(self):
         self.assertNotIn(self.template.name, self._offered_to(OTHER_USER))
 
-    def test_a_grant_is_what_offers_it(self):
+        frappe.set_user(OWNER)
         share(self.template.name, OTHER_USER)
+
         self.assertIn(self.template.name, self._offered_to(OTHER_USER))
 
     def test_a_trashed_template_is_offered_to_nobody(self):

@@ -361,18 +361,31 @@ describe("the live room's and the page's copies", () => {
   it('discards each kind, and only the one asked', async () => {
     await putDraft(draft('deck-plan'))
     await keepInRoomStore('node-room', 'Room Deck')
-    keepRecovery('node-plan', SLIDES, { sticky: true, now: new Date('2026-01-01T00:00:00Z') })
-    keepRecovery('node-plan', [{ name: 'other' }], {
+    const removedId = keepRecovery('node-plan', SLIDES, {
+      sticky: true,
+      now: new Date('2026-01-01T00:00:00Z'),
+    })
+    const retainedId = keepRecovery('node-plan', [{ name: 'other' }], {
       sticky: true,
       now: new Date('2026-01-02T00:00:00Z'),
     })
     const copies = await listCopies()
     expect(copies).toHaveLength(4)
 
-    for (const copy of copies.slice(0, 3)) await discardCopy(copy)
-
-    const left = await listCopies()
-    expect(left.map((copy) => copy.key)).toEqual([copies[3]!.key])
+    const oldDraft = copies.find((copy) => copy.key === 'draft:deck-plan')!
+    const room = copies.find((copy) => copy.node === 'node-room')!
+    const page = copies.find((copy) => copy.key === `page:node-plan:${removedId}`)!
+    const retainedKey = `page:node-plan:${retainedId}`
+    await discardCopy(oldDraft)
+    expect((await listCopies()).map((copy) => copy.key).sort()).toEqual(
+      [room.key, page.key, retainedKey].sort(),
+    )
+    await discardCopy(room)
+    expect((await listCopies()).map((copy) => copy.key).sort()).toEqual(
+      [page.key, retainedKey].sort(),
+    )
+    await discardCopy(page)
+    expect(await listCopies()).toMatchObject([{ key: retainedKey, slides: [{ name: 'other' }] }])
   })
 })
 

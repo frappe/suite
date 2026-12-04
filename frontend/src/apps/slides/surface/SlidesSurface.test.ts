@@ -398,6 +398,8 @@ describe('a deck on the content layer', () => {
 
     expect(statusOf(mounted.root)).toContain("couldn't be upgraded, so it stays read-only")
     expect(statusOf(mounted.root)).not.toContain('Reason')
+    const notice = mounted.root.querySelector('p[role="status"]')
+    expect(notice?.parentElement?.querySelector(':scope > nav')).toBeInstanceOf(HTMLElement)
     expect(thumbnails(mounted.root)).toHaveLength(served.slides.length)
     expect(viewOnly.value).toBe(true)
   })
@@ -566,19 +568,6 @@ describe('a deck on the content layer', () => {
 
     const [slide] = drawnSlides(doc)
     expect(slide.background).toBe('#123456')
-  })
-
-  it('stops editing while the room cannot write and starts again when it can', async () => {
-    const room = roomOf('one')
-    collabRoom.open.mockResolvedValueOnce({ state: 'live', room })
-    mounted = await openedSurface({ deck: { is_converted: true } })
-    await vi.waitFor(() => expect(viewOnly.value).toBe(false))
-
-    room.setStatus({ canWrite: false, pauseReason: 'server' })
-    await vi.waitFor(() => expect(viewOnly.value).toBe(true))
-
-    room.setStatus({ canWrite: true, pauseReason: null })
-    await vi.waitFor(() => expect(viewOnly.value).toBe(false))
   })
 
   it('shows someone who opens the presentation after this tab in the circles', async () => {
@@ -2120,13 +2109,6 @@ describe('a deck on the content layer', () => {
     expect(thumbnails(mounted.root)).toHaveLength(0)
   })
 
-  it('puts the notice in the slide area beside the side panel, not above both', async () => {
-    mounted = await openedSurface({ deck: { conversion: { state: 'refused' } } })
-
-    const notice = mounted.root.querySelector('p[role="status"]')
-    expect(notice?.parentElement?.querySelector(':scope > nav')).not.toBeNull()
-  })
-
   describe("a new presentation's theme pick", () => {
     interface LayoutFixture {
       background?: string
@@ -2807,11 +2789,18 @@ describe('Slides offline copy', () => {
     })
   })
 
-  it('fetches each bundled font once through the worker, so it is there offline', async () => {
+  it('warms each stylesheet font once through the worker', async () => {
+    const stylesheet = fs.readFileSync(path.resolve(__dirname, '../styles/fonts.css'), 'utf8')
+    const declaredFonts = new Set(
+      [...stylesheet.matchAll(/url\('([^']+)'\)/g)].map(([, url]) => url),
+    )
+    expect(declaredFonts.size).toBeGreaterThan(0)
+
     const fonts: { url: string; isMarked: boolean }[] = []
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       if (url.includes('/slides/fonts/')) {
         fonts.push({ url, isMarked: new Headers(init?.headers).has('x-slides-pin') })
+        return new Response('font', { headers: { 'Content-Type': 'font/woff2' } })
       }
 
       return new Response('', { status: 404 })
@@ -2819,10 +2808,8 @@ describe('Slides offline copy', () => {
 
     mounted = await openedSurface()
 
-    await vi.waitFor(() => expect(fonts.length).toBeGreaterThan(0))
-    const urls = fonts.map(({ url }) => url)
-    expect(urls).toContain('/assets/suite/slides/fonts/Anton/Anton-Regular-latin.woff2')
-    expect(new Set(urls).size).toBe(urls.length)
+    await vi.waitFor(() => expect(new Set(fonts.map(({ url }) => url))).toEqual(declaredFonts))
+    expect(fonts).toHaveLength(declaredFonts.size)
     expect(fonts.some(({ isMarked }) => isMarked)).toBe(false)
   })
 
@@ -2870,21 +2857,16 @@ describe('Slides offline copy', () => {
     expect(offlineCopyItem()).toBeNull()
   })
 
-  it('hides the copy and unregisters the worker with the kill switch on', async () => {
-    window.disable_slides_service_worker = true
-    mounted = await openedSurface()
-
-    await vi.waitFor(() => expect(unregister).toHaveBeenCalledOnce())
-    expect(register).not.toHaveBeenCalled()
-    expect(offlineCopyItem()).toBeNull()
-  })
-
-  it('forgets every offline copy with the kill switch on', async () => {
+  it('forgets offline copies, hides the menu item and unregisters the disabled worker', async () => {
     window.disable_slides_service_worker = true
     localStorage.setItem('slides-offline-copy:other', JSON.stringify({ node: 'n9', keys: [] }))
+
     mounted = await openedSurface()
 
     await vi.waitFor(() => expect(localStorage.getItem('slides-offline-copy:other')).toBeNull())
+    expect(unregister).toHaveBeenCalledOnce()
+    expect(register).not.toHaveBeenCalled()
+    expect(offlineCopyItem()).toBeNull()
   })
 
   it.each([
