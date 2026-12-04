@@ -127,7 +127,6 @@ vi.mock('@/api', async () => ({
         creation: null,
         message: { subject: 'Recording ready', detail: null, url: '/d/video' },
       },
-      expiredSinceLoaded(),
     ],
     status: 'success',
     error: null,
@@ -273,18 +272,24 @@ describe('Notifications bell', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
-  it('a ready zip that expired after the list loaded opens nothing', async () => {
+  it('does not download a ready zip that expires after the list loads', async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onTestFinished(() => vi.useRealTimers())
+    vi.setSystemTime(new Date('2026-01-01T12:00:00Z'))
     state.markRead.mockResolvedValue({ read: 1 })
     const assign = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, assign })
-    const row = notificationRows(mount()).at(-1)
-    expect(row?.textContent).toContain('Expired')
-
-    row?.click()
-    await vi.waitFor(() =>
-      expect(state.markRead).toHaveBeenCalledWith({ notifications: ['notice-7'] }),
+    const row = notificationRows(mount()).find((button) =>
+      button.textContent?.includes('Talks.zip is ready to download'),
     )
+    expect(row?.textContent).toContain('Available until')
 
+    vi.setSystemTime(new Date('2026-01-02T12:00:01Z'))
+    row?.click()
+    await nextTick()
+    expect(state.markRead).toHaveBeenCalledWith({ notifications: ['notice-4'] })
     expect(assign).not.toHaveBeenCalled()
   })
 
@@ -434,10 +439,6 @@ function notification(
       detail,
     },
   }
-}
-function expiredSinceLoaded() {
-  const row = downloadNotification('notice-7', 'Ready')
-  return { ...row, download: { ...row.download, expires_at: '2020-01-01T00:00:00Z' } }
 }
 function downloadNotification(name: string, status: 'Ready' | 'Failed' | 'Expired') {
   const ready = status === 'Ready'
