@@ -347,8 +347,8 @@ class TestConvertDocument(IntegrationTestCase):
 
         self.assertRaises(SystemExit, self.wait_on_page, node, 0, side_effect=SystemExit)
 
-        self.assertEqual(self.wait_on_page(node, 1), "pending")
-        self.assertEqual(self.wait_on_page(node, 26), "converted")
+        self.assertEqual([self.wait_on_page(node, minute) for minute in (1, 26)], ["pending"] * 2)
+        self.assertEqual(self.wait_on_page(node, 27), "converted")
 
     def test_a_reader_learns_a_sheet_was_refused_as_too_large(self):
         node = self.old_sheet(CURRENT_BODY)

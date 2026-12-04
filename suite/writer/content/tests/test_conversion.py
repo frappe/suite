@@ -1723,7 +1723,7 @@ class TestConversion(DriveCallbackCase):
         self.addCleanup(self.delete_document, orphan)
 
         def every_half_hour(node):
-            for minute in (0, 30, 60, 90):
+            for minute in range(0, 180, 30):
                 with self.at_minute(minute), contextlib.suppress(SystemExit):
                     conversions.convert_document(writer_content.APP, node)
 
@@ -2096,7 +2096,7 @@ class TestConversion(DriveCallbackCase):
                 if converting.call_count > len(killed):
                     killed.append(minute)
 
-        self.assertEqual(killed, [0, 30, 60])
+        self.assertEqual(killed, [0, 35, 70])
         self.assertEqual(self.as_before(node), before)
         self.assertEqual(self.records(node), (("crashed", None, None),))
 

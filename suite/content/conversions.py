@@ -14,10 +14,10 @@ copy is written last. A refusal rolls back and writes only its record.
 
 A record with no outcome is an attempt, committed before the converter runs. It is in progress until
 `finished` reaches `started`, so a worker that dies on a body leaves it in progress, and a later run counts
-that as a failure and tries the body again. A run that fails on a body counts the failure and ends the
-attempt. Failures within COUNT_EVERY of the last counted one aren't counted, so a short fault counts once
-however often the body is tried. At FAILURES under one converter version a body is recorded with an outcome.
-Only `retry_over_quota` clears a refusal, an over_quota one, once space is freed. The record keeps `dropped`,
+it as failed. The run after a failure tries the body again. `finished` keeps when the last counted failure
+began, and one that began within COUNT_EVERY of it isn't counted, so a short fault counts once however often
+the body is tried. At FAILURES under one converter version a body is recorded with an outcome. Only
+`retry_over_quota` clears a refusal, an over_quota one, once space is freed. The record keeps `dropped`,
 which holds document text, so it goes nowhere else.
 """
 
@@ -179,11 +179,7 @@ def convert_document(app: str, node: str, *, opened: bool = False) -> str | None
             if started - held.started <= STALE_ATTEMPT:
                 return None
 
-            if held.failures + 1 >= FAILURES:
-                return crashed_outcome(app, node, old.fingerprint, held)
-
-            if not count_killed(app, node, old.fingerprint, held):
-                return None
+            return count_failure(app, node, old.fingerprint, "crashed")
 
         converted = run_converter(app, node, old, started, retry=held is not None)
         if converted is None:
@@ -213,14 +209,6 @@ def refused_outcome(
     frappe.db.commit()
     live.publish_conversion(app, node, "refused")
     return reason
-
-
-def crashed_outcome(app: str, node: str, fingerprint: str, held: frappe._dict) -> str:
-    """Record a body whose workers keep dying on it as `crashed` and tell the rooms."""
-    record(app, node, fingerprint, held.started, "crashed")
-    frappe.db.commit()
-    live.publish_conversion(app, node, "refused")
-    return "crashed"
 
 
 def has_failed(held: frappe._dict) -> bool:
@@ -417,28 +405,16 @@ def start_attempt(app: str, node: str, fingerprint: str, started: datetime, retr
     frappe.db.commit()
 
 
-def count_killed(app: str, node: str, fingerprint: str, held: frappe._dict) -> bool:
-    """Count the failure of an attempt whose worker died, in the caller's transaction; False if another run did."""
-    conversion = Table(table(app, "conversion"))
-    return bool(
-        changed_rows(
-            frappe.qb.update(conversion)
-            .set(conversion.failures, conversion.failures + 1)
-            .set(conversion.finished, conversion.started)
-            .where(open_attempt(conversion, node, fingerprint, conversion_of(app).version))
-            .where(conversion.started == held.started)
-            .where(conversion.failures == held.failures)
-        )
-    )
-
-
 def count_failure(app: str, node: str, fingerprint: str, outcome: str) -> str | None:
-    """Count a run's failure on this body's attempt, unless one counted within COUNT_EVERY before it began.
+    """End this body's failed attempt, counting it unless it began within COUNT_EVERY of the last counted one.
 
     At FAILURES under this converter, record and answer `outcome`.
     """
     held = held_attempt(app, node, fingerprint)
-    if held and held.finished and held.started - held.finished < COUNT_EVERY:
+    if held is None:
+        return None
+
+    if held.finished and held.started - held.finished < COUNT_EVERY:
         drop_attempt(app, node, fingerprint)
         return None
 
@@ -447,8 +423,10 @@ def count_failure(app: str, node: str, fingerprint: str, outcome: str) -> str | 
     (
         frappe.qb.update(conversion)
         .set(conversion.failures, conversion.failures + 1)
-        .set(conversion.finished, now_datetime())
+        .set(conversion.finished, conversion.started)
         .where(open_attempt(conversion, *key))
+        .where(conversion.started == held.started)
+        .where(conversion.failures == held.failures)
         .run()
     )
     (
