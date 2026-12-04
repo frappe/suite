@@ -10,7 +10,8 @@ import json
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import cast
+from functools import partial
+from typing import NoReturn, cast
 
 import frappe
 import pycrdt
@@ -22,6 +23,10 @@ from suite import content, drive
 from suite.content import ChainBroken, checker, convert, jobs
 from suite.sheets.content import APP, CONVERTER_BUILD, EDITOR
 from suite.sheets.content.readable_copy import NEEDS_BUILD
+from suite.sheets.sync import agent as sync_agent
+from suite.sheets.sync import node as node_child
+from suite.sheets.sync import rows as sync_rows
+from suite.sheets.sync.contents import CopyFailed
 from suite.sheets.time_zone import user_time_zone
 
 TITLE_MAX = 140
@@ -102,7 +107,7 @@ def create(parent: str, title: str, sheets: object) -> tuple[str, int]:
     write = {"kind": "sheets", "sheets": sheets, "timeZone": user_time_zone()}
     answered({"write": write})
     node = drive.create_document(parent, title, content_doctype=EDITOR.doctype)
-    return node, push(node, write)
+    return node, push(node, write, is_new=True)
 
 
 def write_cells(node: str, sheet: object, start: object, rows: object) -> int:
@@ -152,37 +157,70 @@ def in_turn(node: str, write: dict) -> int:
 
 def read(node: str) -> dict:
     """Answer each sheet's cells as typed, from A1 to its last used row, in the form a write takes."""
-    logged = readable(node)
+    check_readable(node)
+    doc = sync_rows.find_doc(node)
+    if doc:
+        try:
+            return {"sheets": synced(doc, "read")["sheets"]}
+        except node_child.NodeFailed:
+            raise no_answer() from None
+
+    logged = logged_parts(node)
     return {"sheets": answered({"read": True}, logged.checkpoint, logged.rows)["sheets"]}
 
 
 def values(node: str) -> dict:
     """Answer each sheet's cells as a tab shows them, in the typed read's shape: a formula as its result."""
-    logged = readable(node)
+    check_readable(node)
+    doc = sync_rows.find_doc(node)
+    if doc:
+        head = int(doc.head_rev)
+        work_out = partial(synced, doc, "values", VALUES_TIMEOUT_S)
+    else:
+        logged = logged_parts(node)
+        head = logged.head
+        work_out = partial(asked, {"values": True}, logged.checkpoint, logged.rows, VALUES_TIMEOUT_S)
+
     too_heavy = TOO_HEAVY_KEY.format(node=node)
-    if frappe.cache.get_value(too_heavy) == logged.head:
+    if frappe.cache.get_value(too_heavy) == head:
         raise SheetsRefused(_(REASONS["too_heavy"]))
 
     try:
-        answer = asked({"values": True}, logged.checkpoint, logged.rows, VALUES_TIMEOUT_S)
+        answer = work_out()
     except checker.CheckerBusy:
         raise no_answer() from None
-    except checker.CheckerFailed as failed:
+    except (checker.CheckerFailed, node_child.NodeFailed) as failed:
         if not isinstance(failed.__cause__, subprocess.TimeoutExpired | subprocess.CalledProcessError):
             raise no_answer() from None
 
-        frappe.cache.set_value(too_heavy, logged.head, expires_in_sec=TOO_HEAVY_S)
+        frappe.cache.set_value(too_heavy, head, expires_in_sec=TOO_HEAVY_S)
         raise SheetsRefused(_(REASONS["too_heavy"])) from None
 
     return {"sheets": answer["sheets"]}
 
 
-def readable(node: str) -> Logged:
-    """Answer the log of the spreadsheet the user can read, as it stands."""
+def check_readable(node: str) -> None:
+    """Refuse a read of what isn't a spreadsheet the user can read."""
     if drive.check(node, drive.READ) != EDITOR.doctype:
         raise drive.DriveNotFound(_("That spreadsheet was not found"))
 
-    return logged_parts(node)
+
+def synced(doc: frappe._dict, kind: str, timeout_s: float = node_child.TIMEOUT_S) -> dict:
+    """Answer a read of a spreadsheet on the new sync; the child's failure stays NodeFailed when it ran."""
+    try:
+        _rev, answer = sync_agent.ask(doc.id, kind, timeout_s)
+    except sync_agent.CellsRefused as refused:
+        refuse(refused.refused)
+    except (LockTimeoutError, CopyFailed):
+        raise no_answer() from None
+
+    return answer
+
+
+def refuse(refused: dict) -> NoReturn:
+    """Raise what the child refused, in words."""
+    words = {"sheet": refused.get("sheet"), "cell": refused.get("cell")}
+    raise SheetsRefused(_(REASONS[refused["reason"]]).format(**words))
 
 
 def writable(node: str) -> None:
@@ -194,6 +232,9 @@ def writable(node: str) -> None:
 def logged_parts(node: str) -> Logged:
     """Answer the spreadsheet's log as it stands."""
     log = content.find(APP, node)
+    if log and log.mode == "moved":
+        raise WriteBusy(_("This spreadsheet is not converted yet. Try again in a minute."))
+
     try:
         snapshot = log and content.read(APP, log.id)
     except ChainBroken:
@@ -223,27 +264,33 @@ def asked(
     header: dict, checkpoint: bytes | None, rows: Sequence[bytes], timeout_s: float | None = None
 ) -> dict:
     """Answer the converter child's reply to `header` on a doc's parts; its failure stays CheckerFailed."""
-    try:
-        json.dumps(header, allow_nan=False)
-    except ValueError:
-        raise SheetsRefused(_(REASONS["value"])) from None
-
+    check_carried(header)
     answer = checker.ask(
         CONVERTER_BUILD, header, checkpoint, rows, minimum=convert.NODE_MIN, timeout_s=timeout_s
     )
     if answer is None:
         raise RuntimeError(NEEDS_BUILD)
 
-    refused = answer.get("refused")
-    if refused:
-        words = {"sheet": refused.get("sheet"), "cell": refused.get("cell")}
-        raise SheetsRefused(_(REASONS[refused["reason"]]).format(**words))
+    if answer.get("refused"):
+        refuse(answer["refused"])
 
     return answer
 
 
-def push(node: str, write: dict) -> int:
+def check_carried(header: dict) -> None:
+    """Refuse a value that JSON can't carry to the child."""
+    try:
+        json.dumps(header, allow_nan=False)
+    except ValueError:
+        raise SheetsRefused(_(REASONS["value"])) from None
+
+
+def push(node: str, write: dict, *, is_new: bool = False) -> int:
     """Push `write` to the spreadsheet as the request's user, and answer the rev it makes."""
+    doc = sync_rows.find_doc(node)
+    if doc:
+        return push_synced(doc, write, is_new=is_new)
+
     try:
         return content.write(APP, node, writing(write))
     except Unchanged:
@@ -260,6 +307,9 @@ def push(node: str, write: dict) -> int:
         if reason == "paused" and refusal.body.get("reason") == "restoring":
             reason = "restoring"
 
+        if reason == "moved":
+            raise WriteBusy(_("This spreadsheet is not converted yet. Try again in a minute.")) from None
+
         if reason in PASSING:
             raise WriteBusy(reason, retry_ms=cast("int | None", refusal.body.get("retry_ms"))) from None
 
@@ -267,6 +317,21 @@ def push(node: str, write: dict) -> int:
             jobs.request_conversion(APP, node)
 
         raise WriteRefused(reason) from None
+
+
+def push_synced(doc: frappe._dict, write: dict, *, is_new: bool) -> int:
+    """Push `write` to a spreadsheet on the new sync."""
+    check_carried(write)
+    try:
+        return sync_agent.write(doc, write, is_new=is_new)
+    except sync_agent.CellsRefused as refused:
+        refuse(refused.refused)
+    except sync_agent.SaveRefused as refused:
+        raise WriteRefused(str(refused)) from None
+    except (sync_agent.Busy, content.Refusal):
+        raise WriteBusy("busy") from None
+    except (LockTimeoutError, CopyFailed, node_child.NodeFailed):
+        raise no_answer() from None
 
 
 def writing(write: dict) -> Callable[[pycrdt.Doc], None]:

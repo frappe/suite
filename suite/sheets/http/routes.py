@@ -19,9 +19,11 @@ from suite.sheets.http.sync_routes import (
     SYNC_ROUTES,
     sync_changes_get,
     sync_changes_post,
+    sync_copied_version_post,
     sync_copy_get,
     sync_get,
     sync_session_post,
+    sync_version_post,
 )
 from suite.sheets.link_preview import get_link_preview
 

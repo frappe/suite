@@ -26,6 +26,7 @@ EMPTY_HEAD = {
     "locale": "en",
     "names": [],
     "styles": [None],
+    "cells": 0,
     "tabs": [
         {
             "id": FIRST_TAB,
@@ -103,11 +104,12 @@ def load_file(doc_id: str, rev: int, number: int) -> bytes | None:
 def copied_tabs(doc_id: str, rev: int) -> Tabs | None:
     """Answer the tabs of the copy at `rev`, or None without one."""
     packed = load_file(doc_id, rev, 0)
-    return None if packed is None else tabs_in(orjson.loads(gzip.decompress(packed))["head"])
+    return None if packed is None else tabs_in(packed)
 
 
-def tabs_in(head: dict) -> Tabs:
-    """Read the tabs from a copy's head."""
+def tabs_in(first_file: bytes) -> Tabs:
+    """Read the tabs from a copy's first file, which has its head."""
+    head = orjson.loads(gzip.decompress(first_file))["head"]
     return {
         tab["id"]: Tab(tab["name"], int(tab["alive"]), Line(tab["rows"]), Line(tab["cols"]))
         for tab in head["tabs"]

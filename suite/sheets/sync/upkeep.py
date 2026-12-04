@@ -11,7 +11,7 @@ from suite.content.db import Unhex
 from suite.sheets.sync import copies, rows, saves
 from suite.sheets.sync.changes import VERSION
 from suite.sheets.sync.labels import EVERYTHING
-from suite.sheets.sync.lists import Tabs, stepped
+from suite.sheets.sync.lists import Tabs, replayed
 from suite.sheets.sync.tables import CHANGE_TABLE, DOC_TABLE
 
 
@@ -27,11 +27,8 @@ def void(doc_id: str, bad_rev: int, copy_rev: int) -> int:
         rev = int(doc.head_rev) + 1
         kept = [orjson.loads(gzip.decompress(packed)) for packed in stored_changes(doc_id, copy_rev)]
         voided = {bad_rev, *(change.get("voids") for change in kept)}
-        tabs = copied_tabs(copy_rev) or {}
-        for at, change in enumerate(kept, start=copy_rev + 1):
-            for op in () if at in voided else change["ops"]:
-                tabs = stepped(tabs, op, copied_tabs)
-
+        applied = (change for at, change in enumerate(kept, start=copy_rev + 1) if at not in voided)
+        tabs = replayed(copied_tabs(copy_rev) or {}, applied, copied_tabs)
         marker = {"v": VERSION, "frame": rev - 1, "ops": [], "voids": bad_rev}
         packed = gzip.compress(orjson.dumps(marker), mtime=0)
         chain = rows.insert_changes(doc, [rows.StoredChange(rev, packed, EVERYTHING)], frappe.session.user)

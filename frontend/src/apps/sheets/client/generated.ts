@@ -756,6 +756,63 @@ const operationSyncCopyGet: QueryRef<SyncCopyGetInput, SyncCopyGetOutput, SyncCo
   loadValidators: async () => (await import('./validators')).operationSyncCopyGet,
 }
 
+export type SyncVersionPostInput = { node: string; seq: string; chunk: unknown } & { chunk: Blob }
+
+export type SyncVersionPostOutput = { [key: string]: number | null }
+
+export type SyncVersionPostError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
+
+const operationSyncVersionPost: MutationRef<
+  SyncVersionPostInput,
+  SyncVersionPostOutput,
+  SyncVersionPostError
+> = {
+  id: 'sync_version_post',
+  owner: 'sheets',
+  kind: 'mutation',
+  publicName: 'sync.prepareVersion',
+  method: 'POST',
+  path: '{node}/sync/versions/{seq}',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node', 'seq'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
+  body: 'chunk',
+  loadValidators: async () => (await import('./validators')).operationSyncVersionPost,
+}
+
+export type SyncCopiedVersionPostInput = {
+  node: string
+  source: string
+  seq: string
+  chunk: unknown
+} & { chunk: Blob }
+
+export type SyncCopiedVersionPostOutput = { [key: string]: boolean }
+
+export type SyncCopiedVersionPostError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
+
+const operationSyncCopiedVersionPost: MutationRef<
+  SyncCopiedVersionPostInput,
+  SyncCopiedVersionPostOutput,
+  SyncCopiedVersionPostError
+> = {
+  id: 'sync_copied_version_post',
+  owner: 'sheets',
+  kind: 'mutation',
+  publicName: 'sync.startFromVersion',
+  method: 'POST',
+  path: '{node}/sync/versions/{source}/{seq}',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node', 'source', 'seq'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
+  body: 'chunk',
+  loadValidators: async () => (await import('./validators')).operationSyncCopiedVersionPost,
+}
+
 export type GetSheetInput = { name: string; compressed?: 0 | 1 }
 
 export type GetSheetOutput = {
@@ -947,6 +1004,8 @@ export const api = {
     push: operationSyncChangesPost,
     startSession: operationSyncSessionPost,
     copyFile: operationSyncCopyGet,
+    prepareVersion: operationSyncVersionPost,
+    startFromVersion: operationSyncCopiedVersionPost,
   },
   documents: {
     get: operationGetSheet,

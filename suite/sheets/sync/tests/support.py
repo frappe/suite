@@ -1,17 +1,18 @@
 """Sheets on the new sync, made straight in its tables, for a node that needs no document."""
 
+import gzip
 import secrets
 
 import frappe
-from frappe.query_builder import Table
+import orjson
 from frappe.utils import now_datetime
 
 from suite.content.db import Unhex, insert_into
 from suite.content.log import chain_seed
-from suite.sheets.sync import copies, rows
+from suite.sheets.sync import copies, reads, rows, saves, starts
 from suite.sheets.sync.ids import Line
 from suite.sheets.sync.lists import Tab, Tabs
-from suite.sheets.sync.tables import COLUMNS, DOC_TABLE
+from suite.sheets.sync.tables import DOC_TABLE
 from suite.sheets.sync.upgrades import APPLY_VERSION
 
 MAIN = {"id": "0.1", "name": "Sheet1", "alive": 1, "rows": [[0, 1, 500_000, 1]], "cols": [[0, 1, 8192, 1]]}
@@ -48,9 +49,58 @@ def add_sheet(node: str, tabs: list[dict] | None = None, lineage: str = "") -> s
 
 def delete_sheet(doc_id: str) -> None:
     """Delete what `add_sheet` made and everything saved to it."""
-    for name in COLUMNS:
-        table = Table(name)
-        key = table.id if name == DOC_TABLE else table.doc_id
-        frappe.qb.from_(table).delete().where(key == doc_id).run()
-
+    starts.delete_rows(doc_id)
     frappe.db.commit()
+
+
+def typed(**cells: str) -> dict:
+    """A step that types in cells of the first tab, named like `A1`."""
+    edits = [[f"0.{name[1:]}", f"0.{ord(name[0]) - 64}", text, None, None] for name, text in cells.items()]
+    return {"op": "set", "sheet": "0.1", "cells": edits}
+
+
+class OpenSheet:
+    """The sheet `doc_id` as one browser has it open, for a test case to inherit."""
+
+    doc_id: str
+
+    def start_session(self) -> None:
+        """Get a browser number, for this one and what it saves from now on."""
+        self.session = saves.start_session(self.doc_id, frappe.generate_hash(length=32), frappe.session.user)
+        self.seq = 0
+
+    @property
+    def doc(self) -> frappe._dict:
+        frappe.db.rollback()
+        return rows.load_doc(self.doc_id)
+
+    def save(self, *ops: dict, apply: int | None = None) -> dict:
+        """Push one change and answer what the server said to it."""
+        self.seq += 1
+        doc = self.doc
+        change = {"v": 1, "frame": int(doc.head_rev), "ops": list(ops)}
+        push = {
+            "lineage": doc.lineage,
+            "epoch": int(doc.epoch),
+            "apply": apply or int(doc.apply_version),
+            "session": self.session,
+            "changes": [{"seq": self.seq, "change": change}],
+        }
+        [answer] = saves.push_changes(self.doc_id, saves.read_push(orjson.dumps(push)), frappe.session.user)[
+            "answers"
+        ]
+        return answer
+
+    def open(self) -> dict:
+        """Open the sheet as a tab does, with the files of its saved copy put together."""
+        opened = orjson.loads(reads.opened(self.doc, can_write=True))
+        if "copy" in opened:
+            files = [orjson.loads(gzip.decompress(f)) for f in copies.load_files(self.doc_id, opened["copy"])]
+            chunks = {name: chunk for file in files for name, chunk in file["chunks"].items()}
+            opened["sheet"] = {"head": files[0]["head"], "chunks": chunks}
+
+        return opened
+
+    def texts(self) -> dict[str, list]:
+        """Answer the rows of the saved copy that a tab opens."""
+        return {row[0]: row[1] for chunk in self.open()["sheet"]["chunks"].values() for row in chunk["rows"]}

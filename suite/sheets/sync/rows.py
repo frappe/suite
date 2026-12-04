@@ -33,6 +33,7 @@ READ_BYTES = 4 * 2**20
 READ_TEXT_BYTES = 16 * 2**20
 DOC_FIELDS = (
     "id",
+    "node",
     "lineage",
     "head_rev",
     "last_layout_rev",
