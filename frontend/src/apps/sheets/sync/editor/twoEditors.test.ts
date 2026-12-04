@@ -1,0 +1,228 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { command, openEditor, settle, Sheet, shownIn, type } from './test-editors'
+
+const toast = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
+vi.mock('frappe-ui', () => ({ toast }))
+
+async function two() {
+  const sheet = new Sheet()
+  const [ann, ben] = [await openEditor(sheet, 'ann'), await openEditor(sheet, 'ben')]
+  return { sheet, ann, ben }
+}
+
+describe('two editors on one new-sync sheet', { timeout: 20_000 }, () => {
+  it('both see what either of them types, also after opening again', async () => {
+    const { sheet, ann, ben } = await two()
+    await type(ann, { A1: '5', A2: '=A1*2' })
+    await settle()
+    await type(ben, { A1: '7' })
+    await settle()
+    const expected = { A1: '7', A2: '14' }
+    expect(await shownIn(ann)).toEqual(expected)
+    expect(await shownIn(ben)).toEqual(expected)
+    expect(await shownIn(await openEditor(sheet, 'cas'))).toEqual(expected)
+  })
+
+  it('a formula keeps its value once the server has confirmed it', async () => {
+    const { ann } = await two()
+    await type(ann, { A1: '5' })
+    await settle()
+    await type(ann, { A2: '=A1*2' })
+    await settle()
+    expect(await shownIn(ann)).toEqual({ A1: '5', A2: '10' })
+  })
+
+  it('shares formats, notes and charts, and takes them back with undo', async () => {
+    const { ann, ben } = await two()
+    ann.stores.formats.applyToRange(['A1', 'B1'], { bold: true }, 'Main')
+    ann.stores.comments.addReply('B2', { author: 'a', name: 'A', text: 'Check', ts: 1 }, 'Main')
+    const chart = ann.stores.charts.add({
+      sourceSheet: 'Main',
+      sourceRange: 'A1:B3',
+      position: { sheet: 'Main', x: 1, y: 2, width: 3, height: 4 },
+    })
+    await ann.sync.commit()
+    await settle()
+    expect(ben.stores.formats.get('B1', 'Main')).toEqual({ bold: true })
+    expect(ben.stores.comments.getThread('B2', 'Main')?.thread[0]?.text).toBe('Check')
+    expect(ben.stores.charts.get(chart)?.sourceRange).toBe('A1:B3')
+    await ann.sync.undo()
+    await settle()
+    for (const { stores } of [ann, ben]) {
+      expect(stores.formats.get('B1', 'Main')).toEqual({})
+      expect(stores.comments.getThread('B2', 'Main')).toBeNull()
+      expect(stores.charts.list()).toEqual([])
+    }
+  })
+
+  it('a new tab and what is typed in it arrive together', async () => {
+    const { ann, ben } = await two()
+    ann.sync.dispatch(command('addSheet', { name: 'Plan' }))
+    await type(ann, { A1: 'hello' }, 'Plan')
+    await settle()
+    expect(ben.client.sheets).toEqual(['Main', 'Data', 'Plan'])
+    expect(await shownIn(ben, 'Plan')).toEqual({ A1: 'hello' })
+    expect(await shownIn(ann, 'Plan')).toEqual({ A1: 'hello' })
+  })
+
+  it('adds a row that looks like the one above it, and others follow it', async () => {
+    const { ann, ben } = await two()
+    await type(ann, { A1: '1', A2: '2', A3: '=SUM(A1:A2)' })
+    ann.stores.formats.applyToRange(['A2'], { bold: true }, 'Main')
+    await ann.sync.commit()
+    await settle()
+    const row = { type: 'insertRows' as const, sheet: 'Main', at: 2, count: 1, like: 1 }
+    expect(await ann.sync.server?.arrange(row)).toBe(true)
+    await settle()
+    for (const editor of [ann, ben]) {
+      expect(await shownIn(editor)).toEqual({ A1: '1', A2: '2', A4: '3' })
+      expect(editor.stores.formats.get('A3', 'Main')).toEqual({ bold: true })
+    }
+    await ann.sync.undo()
+    await settle()
+    expect(await shownIn(ben)).toEqual({ A1: '1', A2: '2', A3: '3' })
+  })
+
+  it('sorts, and moves cut cells with the formulas that use them', async () => {
+    const { ann, ben } = await two()
+    await type(ann, { A1: '3', A2: '1', A3: '2', C1: '=A3*10' })
+    const rect = { r0: 0, c0: 0, r1: 2, c1: 0 }
+    ann.sync.server?.sort({ sheet: 'Main', rect, col: 0, dir: 'asc' })
+    await settle()
+    expect(await shownIn(ben)).toEqual({ A1: '1', A2: '2', A3: '3', C1: '30' })
+    const from = { sheet: 'Main', r0: 2, c0: 0, r1: 2, c1: 0 }
+    ann.sync.server?.moveCells(from, { sheet: 'Data', row: 4, col: 1 })
+    await ann.sync.commit()
+    await settle()
+    expect(await shownIn(ben)).toEqual({ A1: '1', A2: '2', C1: '30' })
+    expect(await shownIn(ben, 'Data')).toEqual({ B5: '3' })
+  })
+
+  it("gives a new sheet the date order of its first editor's time zone, with their first edit", async () => {
+    const { sheet, ann, ben } = await two()
+    expect(ann.sync.isDayFirst).toBe(true)
+    expect(sheet.server.head).toBe(0)
+    await type(ann, { A1: '5' })
+    await settle()
+    const orders = sheet.server
+      .changes(0)
+      .flatMap(({ change }) =>
+        change.ops.flatMap((step) =>
+          step.op === 'put' && step.type === 'dateOrder' ? [step.value] : [],
+        ),
+      )
+    expect(orders).toEqual([{ order: 'dmy' }])
+    const later = await openEditor(sheet, 'cas', 'mdy')
+    expect([ben.sync.isDayFirst, later.sync.isDayFirst]).toEqual([true, true])
+  })
+
+  it('says there is no room for text typed below the last row', async () => {
+    const { ann } = await two()
+    await type(ann, { A600000: '5' })
+    expect(toast.info).toHaveBeenCalledWith('There is no room for more rows or columns')
+  })
+  it("keeps someone else's text typed while you were still typing, and tells you", async () => {
+    const { ann, ben } = await two()
+    ann.sync.server?.startTyping({ sheet: 'Main', row: 4, col: 2 })
+    await settle()
+    await type(ben, { C5: 'from Ben' })
+    await settle()
+    await type(ann, { C5: 'from Ann' })
+    await settle()
+    expect(await shownIn(ann)).toEqual({ C5: 'from Ben' })
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Someone else just changed'))
+    await type(ann, { C5: 'again' })
+    await settle()
+    expect(await shownIn(ben)).toEqual({ C5: 'again' })
+  })
+
+  it("keeps someone else's text when you empty the cell you were typing in", async () => {
+    const { ann, ben } = await two()
+    await type(ann, { C5: 'draft' })
+    await settle()
+    ann.sync.server?.startTyping({ sheet: 'Main', row: 4, col: 2 })
+    await settle()
+    await type(ben, { C5: 'final' })
+    await settle()
+    const range = { r1: 5, c1: 3, r2: 5, c2: 3 }
+    ann.sync.dispatch(command('clearContents', { sheet: 'Main', range }))
+    await ann.sync.commit()
+    await settle()
+    for (const editor of [ann, ben]) expect(await shownIn(editor)).toEqual({ C5: 'final' })
+  })
+
+  it('a formula that someone else moved while you typed is not a change to your cell', async () => {
+    const { ann, ben } = await two()
+    await type(ann, { A1: '5', A3: '=A1*2' })
+    await settle()
+    ann.sync.server?.startTyping({ sheet: 'Main', row: 2, col: 0 })
+    await settle()
+    void ben.sync.server?.arrange({ type: 'insertRows', sheet: 'Main', at: 0, count: 1 })
+    await settle()
+    await type(ann, { A4: 'mine' })
+    await settle()
+    expect(await shownIn(ben)).toEqual({ A2: '5', A4: 'mine' })
+  })
+
+  it('keeps your own format when someone else inserts a row meanwhile', async () => {
+    const { ann, ben } = await two()
+    ann.delay(settle(150))
+    ann.stores.formats.set('B3', { bold: true }, 'Main')
+    void ann.sync.commit()
+    void ben.sync.server?.arrange({ type: 'insertRows', sheet: 'Main', at: 9, count: 1 })
+    await vi.waitFor(() => expect(ann.remote).toHaveLength(1))
+    await settle(250)
+    for (const { stores } of [ann, ben])
+      expect(stores.formats.get('B3', 'Main')).toEqual({ bold: true })
+  })
+
+  it('keeps your own new tab when someone else inserts a row meanwhile', async () => {
+    const { ann, ben } = await two()
+    ann.delay(settle(150))
+    ann.sync.dispatch(command('addSheet', { name: 'Mine' }))
+    const typing = type(ann, { A1: 'typed' }, 'Mine')
+    void ben.sync.server?.arrange({ type: 'insertRows', sheet: 'Main', at: 9, count: 1 })
+    await vi.waitFor(() => expect(ann.remote).toHaveLength(1))
+    await type(ann, { A2: 'more' }, 'Mine')
+    await typing
+    await settle(100)
+    for (const editor of [ann, ben])
+      expect(await shownIn(editor, 'Mine')).toEqual({ A1: 'typed', A2: 'more' })
+  })
+
+  it('a new note where a sort left one behind is a new note', async () => {
+    const { ann, ben } = await two()
+    const note = (text: string, id: string) =>
+      ann.stores.comments.addReply(id, { author: 'a', name: 'A', text, ts: 1 }, 'Main')
+    await type(ann, { A1: '9', A2: '1' })
+    note('nine', 'A1')
+    await ann.sync.commit()
+    await settle()
+    const rect = { r0: 0, c0: 0, r1: 1, c1: 0 }
+    ann.sync.server?.sort({ sheet: 'Main', rect, col: 0, dir: 'asc' })
+    await settle()
+    note('one', 'A1')
+    await ann.sync.commit()
+    await settle()
+    const texts = ['A1', 'A2'].map((id) => ben.stores.comments.getThread(id, 'Main')?.thread[0])
+    expect(texts.map((reply) => reply?.text)).toEqual(['one', 'nine'])
+  })
+
+  it('a number format typed with its text does not bring the old text back', async () => {
+    const { ann, ben } = await two()
+    await type(ann, { A1: '1' })
+    const typed = [
+      command('setInput', { sheet: 'Main', row: 1, col: 1, input: '0.5' }),
+      command('setRangeStyle', {
+        sheet: 'Main',
+        range: { r1: 1, c1: 1, r2: 1, c2: 1 },
+        style: { num_fmt: '0%' },
+      }),
+    ]
+    ann.sync.dispatch(command('batch', { commands: typed }))
+    await ann.sync.commit()
+    await settle()
+    expect(await shownIn(ben)).toEqual({ A1: '50%' })
+  })
+})

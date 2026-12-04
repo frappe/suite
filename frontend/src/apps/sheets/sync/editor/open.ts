@@ -1,0 +1,102 @@
+import type { Selection } from '../../collab/selection'
+import type { OpenedSync } from '../../collab/sheet-sync'
+import type { WorkbookClient, WorkerPort } from '../../core/client'
+import type { DateOrder } from '../../core/date-order'
+import type { PageHost } from '../session/page'
+import { EditorSync } from './editorSync'
+import type { FromWorker, ToWorker } from './messages'
+import type { EditorStores } from './storeEdits'
+
+export interface WorkerLink {
+  post(message: ToWorker, transfer?: Transferable[]): void
+  listen(heard: (message: FromWorker) => void): void
+  close(): void
+}
+
+export interface OpenEditorOptions {
+  host: PageHost
+  link: WorkerLink
+  stores: EditorStores
+  getSelection: () => Selection | null
+  newSheetOrder: DateOrder
+  startEngine: (port: WorkerPort) => Promise<WorkbookClient>
+  keepWaiting: () => Promise<boolean>
+}
+
+export class OpenRefused extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null,
+    readonly reason: string | null,
+  ) {
+    super(message)
+    this.name = 'OpenRefused'
+  }
+}
+
+type Opened = Extract<FromWorker, { kind: 'opened' | 'notOpened' }>
+
+export async function openEditorSync(options: OpenEditorOptions): Promise<OpenedSync> {
+  const { host, link, stores, getSelection, newSheetOrder, startEngine, keepWaiting } = options
+  const early: FromWorker[] = []
+  let sync: EditorSync | null = null
+  let asked = { resolve(_opened: Opened) {}, reject(_error: Error) {} }
+  const port: WorkerPort = {
+    onmessage: null,
+    postMessage: (message) => link.post({ kind: 'client', message }),
+  }
+
+  const answer = async ({ n, request }: Extract<FromWorker, { kind: 'request' }>) => {
+    const answered = await host.request(request).catch(() => null)
+    link.post({ kind: 'answer', n, answer: answered })
+  }
+
+  link.listen((message) => {
+    if (message.kind === 'request') void answer(message)
+    else if (message.kind === 'rooms') host.joinRooms(message.rooms)
+    else if (message.kind === 'client')
+      port.onmessage?.(new MessageEvent('message', { data: message.message }))
+    else if (message.kind === 'opened' || message.kind === 'notOpened') asked.resolve(message)
+    else if (message.kind === 'failed')
+      asked.reject(new OpenRefused(message.message, message.status, message.reason))
+    else if (message.kind === 'closed') link.close()
+    else if (sync) sync.heard(message)
+    else if (message.kind === 'crashed') asked.reject(new Error(message.message))
+    else early.push(message)
+  })
+
+  const ask = (): Promise<Opened> => {
+    const { node, user } = host
+    link.post({ kind: 'open', host: { node, user }, newSheetOrder })
+    return new Promise((resolve, reject) => (asked = { resolve, reject }))
+  }
+  const leave = () => {
+    host.close()
+    link.close()
+  }
+
+  let opened: Opened
+  try {
+    opened = await ask()
+    while (opened.kind === 'notOpened' && opened.state === 'preparing' && (await keepWaiting()))
+      opened = await ask()
+  } catch (error) {
+    leave()
+    throw error
+  }
+  if (opened.kind === 'notOpened') {
+    leave()
+    return { state: opened.state === 'failed' ? 'failed' : 'disabled' }
+  }
+
+  const client = await startEngine(port)
+  host.listen((event) => link.post({ kind: 'heard', event }))
+  const { shown, status } = opened
+  const { post } = link
+  const { presence, close } = host
+  const crashed = (reason: string) => port.onerror?.(new ErrorEvent('error', { message: reason }))
+  const page = { crashed, client, stores, getSelection, post, presence, close }
+  sync = new EditorSync({ ...page, shown, status })
+  for (const message of early) sync.heard(message)
+  return { state: 'live', sync }
+}

@@ -126,12 +126,13 @@ export interface WorkbookClient {
   snapshot(): Promise<Uint8Array>
   restore(bytes: Uint8Array | Promise<Uint8Array>, options?: RestoreOptions): Promise<void>
   idle(): Promise<void>
+  refresh(): Promise<void>
   onCrash(cb: (reason: string) => void): () => void
   terminate(): void
 }
 
 function spawnWorker(): WorkerPort {
-  return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+  return new Worker(new URL('./worker-entry.ts', import.meta.url), { type: 'module' })
 }
 
 export async function createWorkbookClient(options: ClientOptions = {}): Promise<WorkbookClient> {
@@ -414,6 +415,12 @@ export async function createWorkbookClient(options: ClientOptions = {}): Promise
       return (await request<{ bytes: Uint8Array }>('toBytes')).bytes
     },
     idle,
+    async refresh() {
+      const res = await request<{ version: number; sheets?: string[] }>('apply', { commands: [] })
+      sheets = res.sheets ?? sheets
+      for (const cb of sheetListeners) cb(sheets)
+      setVersion(res.version)
+    },
     onCrash(cb) {
       crashListeners.add(cb)
       return () => crashListeners.delete(cb)

@@ -15,12 +15,16 @@
           }
     "
   >
+    <p v-if="!canArrange" class="px-2 py-1.5 text-xs text-ink-gray-5">
+      {{ __('Adding, deleting, moving and sorting need internet') }}
+    </p>
     <template v-if="menu.mode === 'colHeader'">
       <Button
         variant="ghost"
         size="sm"
         icon-left="lucide-arrow-left"
         :label="insertLabels.left"
+        :disabled="!canArrange"
         @click="emit('insert-col', false)"
       />
       <Button
@@ -28,6 +32,7 @@
         size="sm"
         icon-left="lucide-arrow-right"
         :label="insertLabels.right"
+        :disabled="!canArrange"
         @click="emit('insert-col', true)"
       />
       <Button
@@ -35,6 +40,7 @@
         size="sm"
         icon-left="lucide-plus"
         :label="__('Insert N columns…')"
+        :disabled="!canArrange"
         @click="emit('insert-many', 'col')"
       />
       <Button
@@ -42,6 +48,7 @@
         size="sm"
         icon-left="lucide-trash-2"
         :label="removeLabels.deleteCols"
+        :disabled="!canArrange"
         @click="emit('delete-col')"
       />
       <hr class="sn-ctx-sep" />
@@ -51,6 +58,7 @@
         size="sm"
         icon-left="lucide-chevron-left"
         :label="__('Move column left')"
+        :disabled="!canArrange"
         @click="emit('move-col-left')"
       />
       <Button
@@ -58,6 +66,7 @@
         size="sm"
         icon-left="lucide-chevron-right"
         :label="__('Move column right')"
+        :disabled="!canArrange"
         @click="emit('move-col-right')"
       />
       <hr class="sn-ctx-sep" />
@@ -66,6 +75,7 @@
         size="sm"
         icon-left="lucide-arrow-down-a-z"
         :label="__('Sort A → Z')"
+        :disabled="!canArrange"
         @click="emit('sort', 'asc')"
       />
       <Button
@@ -73,6 +83,7 @@
         size="sm"
         icon-left="lucide-arrow-down-z-a"
         :label="__('Sort Z → A')"
+        :disabled="!canArrange"
         @click="emit('sort', 'desc')"
       />
       <Button
@@ -80,6 +91,7 @@
         size="sm"
         icon-left="lucide-arrow-down-wide-narrow"
         :label="__('Sort range…')"
+        :disabled="!canArrange"
         @click="emit('sort-range')"
       />
       <hr class="sn-ctx-sep" />
@@ -129,6 +141,7 @@
         size="sm"
         icon-left="lucide-arrow-up"
         :label="insertLabels.above"
+        :disabled="!canArrange"
         @click="emit('insert-row', false)"
       />
       <Button
@@ -136,6 +149,7 @@
         size="sm"
         icon-left="lucide-arrow-down"
         :label="insertLabels.below"
+        :disabled="!canArrange"
         @click="emit('insert-row', true)"
       />
       <Button
@@ -143,6 +157,7 @@
         size="sm"
         icon-left="lucide-plus"
         :label="__('Insert N rows…')"
+        :disabled="!canArrange"
         @click="emit('insert-many', 'row')"
       />
       <Button
@@ -150,6 +165,7 @@
         size="sm"
         icon-left="lucide-trash-2"
         :label="removeLabels.deleteRows"
+        :disabled="!canArrange"
         @click="emit('delete-row')"
       />
       <hr class="sn-ctx-sep" />
@@ -224,6 +240,7 @@
         size="sm"
         icon-left="lucide-arrow-up"
         :label="insertLabels.above"
+        :disabled="!canArrange"
         @click="emit('insert-row', false)"
       />
       <Button
@@ -231,6 +248,7 @@
         size="sm"
         icon-left="lucide-arrow-down"
         :label="insertLabels.below"
+        :disabled="!canArrange"
         @click="emit('insert-row', true)"
       />
       <Button
@@ -238,6 +256,7 @@
         size="sm"
         icon-left="lucide-trash-2"
         :label="removeLabels.deleteRows"
+        :disabled="!canArrange"
         @click="emit('delete-row')"
       />
       <hr class="sn-ctx-sep" />
@@ -246,6 +265,7 @@
         size="sm"
         icon-left="lucide-arrow-left"
         :label="insertLabels.left"
+        :disabled="!canArrange"
         @click="emit('insert-col', false)"
       />
       <Button
@@ -253,6 +273,7 @@
         size="sm"
         icon-left="lucide-arrow-right"
         :label="insertLabels.right"
+        :disabled="!canArrange"
         @click="emit('insert-col', true)"
       />
       <Button
@@ -260,6 +281,7 @@
         size="sm"
         icon-left="lucide-trash-2"
         :label="removeLabels.deleteCols"
+        :disabled="!canArrange"
         @click="emit('delete-col')"
       />
       <hr class="sn-ctx-sep" />
@@ -314,6 +336,7 @@
         size="sm"
         icon-left="lucide-arrow-down-a-z"
         :label="__('Sort A → Z')"
+        :disabled="!canArrange"
         @click="emit('sort', 'asc')"
       />
       <Button
@@ -321,6 +344,7 @@
         size="sm"
         icon-left="lucide-arrow-down-z-a"
         :label="__('Sort Z → A')"
+        :disabled="!canArrange"
         @click="emit('sort', 'desc')"
       />
       <Button
@@ -328,6 +352,7 @@
         size="sm"
         icon-left="lucide-arrow-down-wide-narrow"
         :label="__('Sort range…')"
+        :disabled="!canArrange"
         @click="emit('sort-range')"
       />
       <hr class="sn-ctx-sep" />
@@ -419,6 +444,7 @@ const props = defineProps<{
   hasHiddenCols: boolean
   canPaste: boolean
   rangeProtected: boolean
+  canArrange: boolean
   rowCount: number
   colCount: number
 }>()

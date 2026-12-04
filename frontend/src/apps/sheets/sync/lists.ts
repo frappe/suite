@@ -1,5 +1,6 @@
 import { Line, NEW_TAB, type Axis, type LineRun } from './ids'
-import type { Step } from './steps'
+import type { Box } from './objects'
+import type { CellRange, Step } from './steps'
 
 export interface TabLines {
   id: string
@@ -113,4 +114,18 @@ export class Lists {
     const at = before === null ? -1 : this.tabs.findIndex((t) => t.id === before)
     this.tabs.splice(at < 0 ? this.tabs.length : at, 0, tab)
   }
+}
+
+export function boxIn({ rows, cols }: Pick<Tab, 'rows' | 'cols'>, range: CellRange): Box | null {
+  const span = (line: Line, a: string, b: string): [number, number] | null => {
+    const x = line.find(a)
+    const y = line.find(b)
+    if (!x || !y) return null
+    if (x.alive && y.alive && x.slot > y.slot) return [y.slot, x.slot]
+    const last = y.alive ? y.slot : y.slot - 1
+    return x.slot <= last ? [x.slot, last] : null
+  }
+  const down = span(rows, range[0], range[2])
+  const across = span(cols, range[1], range[3])
+  return down && across && [down[0], across[0], down[1], across[1]]
 }
