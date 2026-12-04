@@ -24,7 +24,7 @@ Memory is not a reason. An earlier version of this ADR estimated it far too high
 - **IronCalc:** the open-source spreadsheet engine Sheets uses (Rust compiled to WebAssembly).
 - **Yjs:** a library in which every browser merges edits itself, with no central order (a CRDT).
 - **Change:** one user action, such as "set cell X to `=A5*2`" or "insert a row above row Y". It lands whole or not at all.
-- **Layout change:** an insert, delete, move, restore or sort, or a rename or delete of a tab or name.
+- **Layout change:** an insert, delete, move, restore or sort, a rename or delete of a tab or name, or going back to an older version (`load`).
 - **Rev:** the number the server gives each change, in order.
 - **Rebase:** adjusting a change to those its author had not seen yet.
 - **Saved copy:** the whole sheet saved at one rev.

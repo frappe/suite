@@ -226,6 +226,8 @@ An agent's write becomes a change through the same Node code and the same save a
 
 ## Appendix: measurements
 
+A1 to A9 were written before the design was final. There, an "op" is one user action (now a change), `frame_rev` is now `frame`, and a "snapshot" is now a saved copy.
+
 **Machine, for all of them:** a laptop with an Intel Core i5-13420H (12 threads) and 16 GB of memory, running Ubuntu 24.04 in WSL2 with 8 GB. Times vary with load, so read them as ranges. IronCalc is 0.9.0 and Yjs 13.6.31 unless stated.
 
 ### A1. Memory, size and speed
