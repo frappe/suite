@@ -220,6 +220,16 @@ describe('layout changes', () => {
       expect(copy.textAt('A9', DATA)).toBe('=1:1*2')
   })
 
+  it('a copied tab keeps its formulas to other tabs, also to a missing one', () => {
+    const workbook = new TestWorkbook().do(
+      set({ A1: '=Budget!A1:A3', A2: '=Data!A5', A3: '=B9', A4: '=Main!B9' }),
+      { op: 'tab', do: 'duplicate', from: MAIN, sheet: '7.2', name: 'Copy', before: null },
+    )
+    const texts = ['A1', 'A2', 'A3'].map((cell) => workbook.textAt(cell, '7.2'))
+    expect(texts).toEqual(['=Budget!A1:A3', '=Data!A5', '=B9'])
+    expect(workbook.textAt('A4', '7.2')).toBe('=Copy!B9')
+  })
+
   it('a deleted tab comes back with its contents, and formulas find it under a new name', () => {
     const workbook = new TestWorkbook().do(
       set({ A1: '5' }, DATA),
@@ -357,6 +367,22 @@ describe('a value does not depend on what happened before', () => {
         [set({ A1: 'a', A2: '=SEQUENCE(5)+Ghost!A1' })],
         [{ op: 'tab', do: 'rename', sheet: DATA, name: 'Costs', was: 'Data' }, set({ A2: '' })],
         [set({ B1: joined })],
+      ],
+    ],
+    [
+      'a name that covers more cells than before',
+      [
+        [{ op: 'name', name: 'Rng', formula: 'Main!$D$1', before: null }, set({ A9: '=Rng*2' })],
+        [{ op: 'name', name: 'Rng', formula: 'Main!$D$1:$D$5', before: 'Main!$D$1' }],
+        [{ op: 'name', name: 'Rng', formula: 'Main!$D$1', before: 'Main!$D$1:$D$5' }],
+        [set({ B1: joined })],
+      ],
+    ],
+    [
+      'a copied tab with a formula to a missing tab',
+      [
+        [set({ ...numbers, C1: '=Budget!A1:A3' })],
+        [{ op: 'tab', do: 'duplicate', from: MAIN, sheet: '7.2', name: 'Copy', before: null }],
       ],
     ],
     [

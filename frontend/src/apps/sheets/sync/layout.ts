@@ -280,6 +280,7 @@ export class Layout {
     const affected = [...this.grid.formulas(uses)]
     const result = this.objects.name(step)
     if (result.status !== 'write') return result
+    this.grid.takeBackFilled()
     if (step.to != null) this.run(step, () => {}, affected)
     this.retypeUsersOf([step.name, step.to ?? step.name])
     return result
@@ -298,16 +299,18 @@ export class Layout {
     if (step.do === 'duplicate') {
       const from = grid.view(step.from)
       if (!from) return []
+      const fragile = [...grid.fragile()].filter(({ tab }) => tab === step.from)
       this.run(step, () => engine.addSheet(step.name, from.sheet, at))
       const content = from.content.clone()
-      for (const [r, c, ids] of [...content.lost.entries()]) {
-        const copy = pointTo(ids, step.from, step.sheet)
-        if (typeof copy !== 'string') content.lost.set(r, c, copy)
-      }
       for (const [r, c, { pivot, text }] of [...content.shownByPivot.entries()])
         content.shownByPivot.set(r, c, { pivot: `${step.sheet}/${pivot}`, text })
       grid.setContent(step.sheet, content)
-      grid.engine.isCalculated = true
+      engine.isCalculated = true
+      grid.takeBackFilled()
+      for (const { r, c, ids } of fragile) {
+        const place = grid.at(step.sheet, r, c)
+        if (place) grid.refresh(place, pointTo(ids, step.from, step.sheet), true)
+      }
       objects.duplicate(step.from, step.sheet)
       return []
     }
