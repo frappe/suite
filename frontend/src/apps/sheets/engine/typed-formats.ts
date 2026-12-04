@@ -21,7 +21,6 @@ const SHOWN = /^-?([$€£₹]?)[\d,]+(?:\.(\d+))?([%€]?)$/
 export function withTypedFormat(input: string, shown: string): string {
   const [, sign = '', digits] = NUMBER.exec(input) ?? []
   if (digits === undefined) return input
-  if (/E[+-]\d+$/.test(shown)) return Number(input).toExponential()
   const [, symbol, decimals = '', unit = ''] = SHOWN.exec(shown) ?? []
   if (symbol === undefined || !(symbol || unit || shown.includes(','))) return input
   const amount = unit === '%' ? String(Number((Number(digits) * 100).toPrecision(15))) : digits

@@ -113,6 +113,31 @@ describe('a typed $5, 50% or date', () => {
     await expectEverywhere(tab, other, { A1: '60%', A2: '$1,234.50', A3: '-₹7.00' })
   })
 
+  it('is not read into a large plain number', async () => {
+    const { tab, type } = await editor()
+    await type('A1', '919876543210')
+    await type('A1', '42')
+    expect(await shown(tab)).toEqual({ A1: '42' })
+  })
+
+  it('stays when a number is replaced or pasted over it, and text stays text', async () => {
+    const { book, tab, type } = await editor()
+    const other = await openTab('other', tab.doc)
+    await type('A1', '$5')
+    await type('A2', "'$5")
+    await book.overwriteInputs('Sheet1', { A1: '7', A2: '7', A3: '7' })
+    await tab.glue.commit()
+    await expectEverywhere(tab, other, { A1: '$7', A2: '7', A3: '7' })
+  })
+
+  it('is found in a selection that reaches past the data, or misses it', async () => {
+    const { book, type } = await editor()
+    await type('A1', '$5')
+    const column = { r0: 0, c0: 0, r1: 99999, c1: 0 }
+    expect(await book.readUsedFormats(column, 'Sheet1')).toEqual({ A1: '$#,##0' })
+    expect(await book.readUsedFormats({ ...column, c0: 3, c1: 3 }, 'Sheet1')).toEqual({})
+  })
+
   it('moves with its row in a sort, and leaves nothing behind', async () => {
     const { book, tab, type } = await editor()
     const other = await openTab('other', tab.doc)

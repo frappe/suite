@@ -14,7 +14,6 @@ export function useToolbar({
   markDirty,
   readEngineFormats,
   clearEngineFormats,
-  usedExtent,
 }) {
   const activeFormat = ref({})
 
@@ -97,14 +96,8 @@ export function useToolbar({
 
   async function _clearTypedFormats() {
     const sn = currentSheet.value
-    const all = getGrid()?.getSelection()
-    const used = usedExtent?.()
-    const sel =
-      all && used
-        ? { ...all, r1: Math.min(all.r1, used.maxRow), c1: Math.min(all.c1, used.maxCol) }
-        : all
-    const small = sel && (sel.r1 - sel.r0 + 1) * (sel.c1 - sel.c0 + 1) <= 10000
-    const engineFmts = small && readEngineFormats ? await readEngineFormats(sel, sn) : {}
+    const sel = getGrid()?.getSelection()
+    const engineFmts = sel && readEngineFormats ? await readEngineFormats(sel, sn) : {}
     const engineIds = Object.keys(engineFmts)
     if (engineIds.length) await clearEngineFormats?.(engineIds, sn)
   }
@@ -148,6 +141,7 @@ export function useToolbar({
   }
 
   return {
+    formatOp: _formatOp,
     activeFormat,
     refreshActiveFormat,
     toggleFmt,

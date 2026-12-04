@@ -7,6 +7,8 @@ import { parseSparkline } from '../../engine/sparkline.js'
 import { withTypedFormat } from '../../engine/typed-formats.js'
 import { cellId, parseCellId } from '../../utils/cells.js'
 
+const MAX_FORMAT_CELLS = 10000
+
 export function useWorkbook({
   currentSheet,
   namedRanges,
@@ -103,9 +105,29 @@ export function useWorkbook({
     for (const [id, value] of Object.entries(map)) {
       const before = inputAt(id, sn) ?? paintedInput(id, sn) ?? ''
       if (value === before && !value.startsWith('=')) continue
-      writes[id] = before.startsWith("'") ? value : withTypedFormat(value, displayValue(id, sn))
+      writes[id] = retype(value, before, displayValue(id, sn))
     }
     writeInputs(sn, writes)
+  }
+
+  async function overwriteInputs(sn, map) {
+    if (!engine) return
+    const cells = []
+    for (const id of Object.keys(map)) {
+      const p = parseCellId(id)
+      if (p) cells.push({ row: p.row + 1, col: p.col + 1 })
+    }
+    const res = await engine.client.readCells({ sheet: sn, cells, what: ['input', 'display'] })
+    const writes = {}
+    for (const { row, col, input, display } of res.cells) {
+      const id = cellId(row - 1, col - 1)
+      writes[id] = retype(map[id], input, display)
+    }
+    writeInputs(sn, writes)
+  }
+
+  function retype(value, before, shown) {
+    return before.startsWith("'") ? value : withTypedFormat(value, shown)
   }
 
   let namesInEngine = new Map()
@@ -179,23 +201,37 @@ export function useWorkbook({
   }
 
   async function readInputs(rect, sn = currentSheet.value) {
-    return byId(rect, rect ? (await readRect(sn, rect)).inputs : [])
-  }
-
-  async function readShown(rect, sn = currentSheet.value) {
-    return byId(rect, rect ? (await readRect(sn, rect)).displays : [])
-  }
-
-  function byId(rect, rows) {
     const out = {}
     if (!rect) return out
+    const { inputs } = await readRect(sn, rect)
     for (let r = rect.r0; r <= rect.r1; r++)
       for (let c = rect.c0; c <= rect.c1; c++)
-        out[cellId(r, c)] = rows[r - rect.r0]?.[c - rect.c0] ?? ''
+        out[cellId(r, c)] = inputs[r - rect.r0]?.[c - rect.c0] ?? ''
     return out
   }
 
-  async function readIds(ids, sn = currentSheet.value, what = 'input') {
+  async function readEngineFormats(rect, sn) {
+    const { inputs, numFmts } = await readRect(sn, rect, { numFmts: true })
+    const out = {}
+    numFmts.forEach((row, i) =>
+      row.forEach((fmt, j) => {
+        if (!/^general$/i.test(fmt) && inputs[i][j]) out[cellId(rect.r0 + i, rect.c0 + j)] = fmt
+      }),
+    )
+    return out
+  }
+
+  async function readUsedFormats(rect, sn) {
+    const used = await sheetExtent(sn)
+    if (!used) return {}
+    const r1 = Math.min(rect.r1, used.maxRow)
+    const c1 = Math.min(rect.c1, used.maxCol)
+    const isEmpty = r1 < rect.r0 || c1 < rect.c0
+    if (isEmpty || (r1 - rect.r0 + 1) * (c1 - rect.c0 + 1) > MAX_FORMAT_CELLS) return {}
+    return readEngineFormats({ ...rect, r1, c1 }, sn)
+  }
+
+  async function readIds(ids, sn = currentSheet.value) {
     const out = {}
     const cells = []
     for (const id of ids) {
@@ -203,8 +239,8 @@ export function useWorkbook({
       if (p) cells.push({ row: p.row + 1, col: p.col + 1 })
     }
     if (!engine || !cells.length) return out
-    const res = await engine.client.readCells({ sheet: sn, cells, what: [what] })
-    for (const c of res.cells) out[cellId(c.row - 1, c.col - 1)] = c[what] ?? ''
+    const res = await engine.client.readCells({ sheet: sn, cells, what: ['input'] })
+    for (const c of res.cells) out[cellId(c.row - 1, c.col - 1)] = c.input ?? ''
     return out
   }
 
@@ -356,13 +392,15 @@ export function useWorkbook({
     setRoute,
     writeInputs,
     typeInputs,
+    overwriteInputs,
     syncDefinedNames,
     resyncDefinedNames,
     inputAt,
     paintedInput,
     readRect,
     readInputs,
-    readShown,
+    readEngineFormats,
+    readUsedFormats,
     readIds,
     readInput,
     displayValue,

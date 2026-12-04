@@ -19,7 +19,6 @@ export function useClipboard({
   flashProtected: _flashProtected,
   showInput: _showInputInFormulaBar,
   readInputs: _readInputs,
-  readShown: _readShown,
   pasteAffectedRects: _pasteAffectedRects,
   cutSourceElsewhere: _cutSourceElsewhere,
   captureFormatsRange: _captureFormatsRange,
@@ -98,7 +97,6 @@ export function useClipboard({
     const rects = _pasteAffectedRects(destSel)
     if (externalRect) rects.push(externalRect)
     const before = Object.assign({}, ...(await Promise.all(rects.map((r) => _readInputs(r, sn)))))
-    const shown = externalRect ? await _readShown(externalRect, sn) : {}
     const cutSrc = _cutSourceElsewhere(sn)
     const srcBefore = cutSrc && (await _readInputs(cutSrc.rect, cutSrc.sheet))
     const beforeFmt = Object.assign({}, ...rects.map((r) => _captureFormatsRange(r, sn)))
@@ -113,7 +111,7 @@ export function useClipboard({
       pasted = true
     } else {
       const htmlRes = html
-        ? clipboard.pasteFromHTML(html, activeCell.value, () => {}, destSel, shown)
+        ? await clipboard.pasteFromHTML(html, activeCell.value, () => {}, destSel)
         : false
       if (htmlRes?.blocked) {
         _flashProtected(sn)
@@ -122,7 +120,7 @@ export function useClipboard({
       if (htmlRes) {
         pasted = true
       } else if (text) {
-        if (clipboard.pasteFromText(text, activeCell.value, () => {}, destSel, shown)?.blocked) {
+        if ((await clipboard.pasteFromText(text, activeCell.value, () => {}, destSel))?.blocked) {
           _flashProtected(sn)
           return
         }
@@ -173,13 +171,12 @@ export function useClipboard({
     const sn = currentSheet.value
     const rects = _pasteAffectedRects(destSel)
     const before = Object.assign({}, ...(await Promise.all(rects.map((r) => _readInputs(r, sn)))))
-    const shown = Object.assign({}, ...(await Promise.all(rects.map((r) => _readShown(r, sn)))))
     const cutSrc = _cutSourceElsewhere(sn)
     const srcBefore = cutSrc && (await _readInputs(cutSrc.rect, cutSrc.sheet))
     const beforeFmt = Object.assign({}, ...rects.map((r) => _captureFormatsRange(r, sn)))
     const beforeVal = Object.assign({}, ...rects.map((r) => _captureValidationRange(r, sn)))
     const cfBefore = condFormat?.getRules?.(sn)?.length ?? 0
-    if ((await clipboard.paste(activeCell.value, () => {}, kind, destSel, shown))?.blocked) {
+    if ((await clipboard.paste(activeCell.value, () => {}, kind, destSel))?.blocked) {
       _flashProtected(sn)
       return
     }
