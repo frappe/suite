@@ -32,6 +32,7 @@
             :badge-noun="area.badgeNoun?.()"
             :progress="areaProgress?.progress(area.id) ?? null"
             @click="openProgress(area.id)"
+            @preload="props.preloadArea?.(area)"
           />
         </nav>
       </ScrollArea>
@@ -83,6 +84,7 @@ import { useRootStore } from '@/stores/root'
 const props = defineProps<{
   areas: readonly AreaDefinition[]
   badges: Readonly<Record<string, AreaBadge | undefined>>
+  preloadArea?: (area: AreaDefinition) => void
 }>()
 
 const railAreas = computed(() =>

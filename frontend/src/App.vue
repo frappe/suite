@@ -1,6 +1,11 @@
 <template>
   <FeedbackProvider>
-    <ShellLayout :areas="registry.areas" :active-area="activeArea" :badges="registry.badges.value">
+    <ShellLayout
+      :areas="registry.areas"
+      :active-area="activeArea"
+      :badges="registry.badges.value"
+      :preload-area="preloadArea"
+    >
       <router-view />
       <template #bell>
         <NotificationsBell />
@@ -20,8 +25,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { drivePaletteSearch, DriveUploadTracker } from '@/apps/drive'
 import { findArea, useAppRegistry, useAreaWork } from '@/composition/appRegistry'
 import { settingsGroups } from '@/composition/settings'
-import { PALETTE_SEARCH_KEY } from '@/platform/contracts'
+import { PALETTE_SEARCH_KEY, type AreaDefinition } from '@/platform/contracts'
 import { defineAsyncWrapper, openLoadError } from '@/platform/load-failure'
+import { preloadPage } from '@/router'
 import { AREA_PROGRESS_KEY } from '@/shell/areaProgress'
 import { SETTINGS_GROUPS_KEY } from '@/shell/settings/settings'
 
@@ -41,6 +47,7 @@ const NotificationsTab = defineAsyncWrapper(
 )
 const registry = useAppRegistry()
 const activeArea = computed(() => findArea(String(route.meta.area ?? '')))
+const preloadArea = (area: AreaDefinition) => preloadPage(area.to)
 provide(SETTINGS_GROUPS_KEY, settingsGroups)
 provide(PALETTE_SEARCH_KEY, drivePaletteSearch)
 const areaWork = useAreaWork()
