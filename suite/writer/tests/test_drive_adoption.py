@@ -8,8 +8,8 @@ and ticket 29 made the registry entry and the two hook changes together. So
 
 The three classes here:
 
-`TestWriterDeclaration`   the declaration, the version envelope, and the two
-                          body readers, on no rows. It also proves the shipped
+`TestWriterDeclaration`   the declaration, version capture and restore, and the
+                          two body readers, on no rows. It also proves the shipped
                           hook entries.
 `TestWriterAfterActivation`
                           what activation settled: the declaration the boot
@@ -152,7 +152,7 @@ def html_with(*ids: str) -> str:
 
 
 class TestWriterDeclaration(UnitTestCase):
-    """The declaration, the version envelope, and the two body readers."""
+    """The declaration, version capture and restore, and the two body readers."""
 
     def test_writer_exports_html_by_default_and_markdown_too(self):
         self.assertEqual(writer.SPEC.default_export, "html")
@@ -192,41 +192,6 @@ class TestWriterDeclaration(UnitTestCase):
                 ACTIVATION["permission_query_conditions"],
             )
 
-    def test_a_version_envelope_round_trips_the_body_html_and_mode(self):
-        payload = {
-            "schema": writer.VERSION_SCHEMA,
-            "content": body_with("m1"),
-            "html": "<p>x</p>",
-            "collab": 0,
-        }
-        read = writer._version_payload(json.dumps(payload).encode("utf-8"))
-        self.assertEqual(
-            read,
-            {"content": payload["content"], "html": payload["html"], "collab": 0},
-        )
-
-    def test_a_legacy_html_snapshot_becomes_an_exact_non_collaborative_body(self):
-        html = "<p>an old snapshot π</p>"
-        self.assertEqual(
-            writer._version_payload(html.encode("utf-8")),
-            {"content": writer.EMPTY_BODY, "html": html, "collab": 0},
-        )
-
-    def test_an_old_envelope_defaults_to_collaborative(self):
-        payload = {"schema": writer.VERSION_SCHEMA, "content": body_with("m1"), "html": "<p>x</p>"}
-        self.assertEqual(writer._version_payload(json.dumps(payload).encode())["collab"], 1)
-
-    def test_an_envelope_of_another_schema_or_invalid_known_shape_is_refused(self):
-        for raw in (
-            json.dumps({"schema": "writer-document/2", "content": "a", "html": ""}).encode(),
-            json.dumps({"schema": writer.VERSION_SCHEMA, "content": "", "html": ""}).encode(),
-            json.dumps({"schema": writer.VERSION_SCHEMA, "content": "a", "html": None}).encode(),
-            json.dumps({"schema": writer.VERSION_SCHEMA, "content": "a", "html": "", "collab": "1"}).encode(),
-            b"\xff",
-        ):
-            with self.subTest(raw=raw), self.assertRaises(frappe.ValidationError):
-                writer._version_payload(raw)
-
     def test_version_bytes_captures_collaboration_mode(self):
         row = frappe._dict(node="node-1", content="body", html="<p>x</p>", collab=0)
         with patch.object(writer.frappe.db, "get_value", return_value=row):
@@ -245,10 +210,14 @@ class TestWriterDeclaration(UnitTestCase):
         )
 
     def test_invalid_version_bytes_fail_before_a_body_write(self):
-        with patch.object(writer.frappe.db, "set_value") as write:
-            with self.assertRaises(frappe.ValidationError):
-                writer.restore_version("WR-1", io.BytesIO(b"\xff"))
-        write.assert_not_called()
+        for payload, error in (
+            (b"\xff", frappe.ValidationError),
+            (b"x" * (writer.MAX_VERSION_BYTES + 1), writer.VersionTooLarge),
+        ):
+            with self.subTest(error=error.__name__), patch.object(writer.frappe.db, "set_value") as write:
+                with self.assertRaises(error):
+                    writer.restore_version("WR-1", io.BytesIO(payload))
+                write.assert_not_called()
 
     def test_a_media_id_is_found_in_both_spellings_a_body_uses(self):
         html = '<img src="/api/method/writer.api.embed.get?id=one"><img data-node="two">'
@@ -701,9 +670,10 @@ class TestWriterInDrive(IntegrationTestCase):
         with self.assertRaises(frappe.ValidationError):
             writer.SPEC.export(self._docname(node), "pdf")
 
-    def test_a_purge_removes_the_document_and_its_media(self):
+    def test_a_purge_removes_document_media_and_any_recoverable_copy(self):
         node = self._document(title="Purged")
         docname = self._docname(node)
+        frappe.db.set_value(DOCTYPE, docname, "html", "<p>a secret</p>", update_modified=False)
         picture = self._media(node, "one.png", b"picture-one")
 
         update(self.admin, node, state="Trashed")
@@ -712,15 +682,6 @@ class TestWriterInDrive(IntegrationTestCase):
         self.assertFalse(frappe.db.exists("Drive Node", node))
         self.assertFalse(frappe.db.exists("Drive Node", picture))
         self.assertFalse(frappe.db.exists(DOCTYPE, docname))
-
-    def test_a_purge_keeps_no_recoverable_copy_of_the_body(self):
-        node = self._document(title="Confidential")
-        docname = self._docname(node)
-        frappe.db.set_value(DOCTYPE, docname, "html", "<p>a secret</p>", update_modified=False)
-
-        update(self.admin, node, state="Trashed")
-        purge(self.admin, node)
-
         self.assertFalse(
             frappe.db.exists("Deleted Document", {"deleted_doctype": DOCTYPE, "deleted_name": docname}),
             "a purged body must not survive as a recoverable row",

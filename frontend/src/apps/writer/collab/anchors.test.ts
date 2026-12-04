@@ -73,10 +73,6 @@ describe('anchors', () => {
     expect(anchor.kind === 'text' && anchor.quote).toBe('😀'.repeat(150))
   })
 
-  it('reads the whole-document anchor', () => {
-    expect(readAnchor(DOCUMENT_ANCHOR)).toEqual({ kind: 'document' })
-  })
-
   it('leaves an old comment id or a broken anchor unplaced', () => {
     const broken = [
       '9f3c1e2a7b',
@@ -93,12 +89,12 @@ describe('anchors', () => {
     ])
   })
 
-  it('reads a deleted anchor with its quote', () => {
-    expect(readAnchor('{"v":1,"q":""}')).toEqual({ kind: 'deleted', quote: '' })
-    expect(readAnchor('{"v":1,"q":"gone words"}')).toEqual({ kind: 'deleted', quote: 'gone words' })
-  })
-
-  it.each(anchorForms)('reads $anchor as $kind', ({ anchor, kind }) => {
-    expect(readAnchor(anchor).kind).toBe(kind)
+  it.each(anchorForms)('reads $anchor as $decoded.kind', ({ anchor, decoded }) => {
+    if (decoded.kind === 'document') {
+      expect(DOCUMENT_ANCHOR).toBe(anchor)
+    }
+    expect(readAnchor(anchor)).toEqual(
+      decoded.kind === 'text' ? expect.objectContaining(decoded) : decoded,
+    )
   })
 })
