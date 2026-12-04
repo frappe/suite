@@ -20,7 +20,7 @@ import {
 
 export type { Selection }
 
-interface UndoResult {
+export interface UndoResult {
   done: boolean
   refused?: 'edited' | 'partial'
   selection?: Selection | null
