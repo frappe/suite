@@ -216,11 +216,13 @@ jobs:
           echo "127.0.0.1 mail.example.test" | sudo tee -a /etc/hosts
           bash "$GITHUB_WORKSPACE/suite/mail/tests/docker/start-stalwart.sh" &
           mail_pid=$!
-          # Build the editor bundles before the comparison while Pilot installs the site.
+          # Only the Yjs judge needs the Node install; Python can compact the histories during the build.
           if [[ "$CHECK_COMPACTION" == true ]]; then
             (
-              (cd apps/suite && bash "$GITHUB_WORKSPACE/.github/scripts/build-backend-content.sh")
+              (cd apps/suite && bash "$GITHUB_WORKSPACE/.github/scripts/build-backend-content.sh") &
+              build_pid=$!
               ./env/bin/python apps/suite/suite/content/tests/differential/compact.py "$RUNNER_TEMP/compacted.json"
+              wait "$build_pid"
               node apps/suite/suite/content/tests/differential/judge.cjs "$RUNNER_TEMP/compacted.json"
             ) > "$RUNNER_TEMP/yjs-comparison.log" 2>&1 &
             comparison_pid=$!
