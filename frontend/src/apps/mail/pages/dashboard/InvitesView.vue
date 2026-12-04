@@ -148,6 +148,7 @@ type InviteRow = {
   is_verified: number | boolean
   status: InviteStatusLabel
 }
+const { enabled = true } = defineProps<{ enabled?: boolean }>()
 defineSlots<{ lead?: () => unknown }>()
 const search = ref('')
 const route = useRoute()
@@ -164,6 +165,7 @@ const showEditInvite = ref(false)
 const showDeleteInvites = ref(false)
 const debouncedSearch = refDebounced(search, 300)
 const list = useInfiniteQuery(api.mail.admin.invites.list, () => {
+  if (!enabled) return false
   const input: InputOf<typeof api.mail.admin.invites.list> = {
     search: debouncedSearch.value,
     start: 0,

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { loadMailAdminUsers } from '@/apps/mail'
 import { translationPlugin } from '@/platform/translation'
 
 import UsersView from './UsersView.vue'
@@ -65,7 +66,8 @@ it('keeps the Users header on screen while the local directory loads', async () 
   await router.push('/admin/users')
   const root = document.createElement('div')
   document.body.append(root)
-  const app = createApp(UsersView).use(router).use(translationPlugin)
+  const { default: MailAdminUsers } = await loadMailAdminUsers()
+  const app = createApp(UsersView, { MailAdminUsers }).use(router).use(translationPlugin)
   app.mount(root)
   const framesWithoutHeader: string[] = []
   const observer = new MutationObserver(() => {
@@ -79,10 +81,21 @@ it('keeps the Users header on screen while the local directory loads', async () 
     root.remove()
   }
 
+  const search = root.querySelector<HTMLInputElement>('[aria-label="Search users"]')!
+  expect(search).not.toBeNull()
+  search.focus()
+  search.value = 'Maya'
+  search.dispatchEvent(new Event('input'))
+  expect(root.querySelector('[aria-busy="true"]')?.textContent ?? '').toContain('Email')
+
   await vi.waitFor(() => expect(root.textContent).toContain('Invite users'), {
     timeout: 3000,
   })
 
+  expect(root.querySelector('[aria-label="Search users"]')).toBe(search)
+  expect(document.activeElement).toBe(search)
+  expect(search.value).toBe('Maya')
   expect(framesWithoutHeader).toEqual([])
   expect(root.querySelector('header')?.textContent).toContain('Users')
+  expect(root.querySelector('[aria-busy="true"]')?.textContent ?? '').toContain('Email')
 })

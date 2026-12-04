@@ -82,14 +82,15 @@
     </div>
 
     <LoadFailed
-      v-if="users.status === 'error'"
+      v-if="!loading && users.status === 'error'"
       :title="__('Could not load users')"
       :retry="() => users.refetch()"
     />
 
     <List
-      v-if="users.status !== 'error'"
+      v-if="loading || users.status !== 'error'"
       v-model:selection="selectedUsers"
+      :aria-busy="loading"
       selectable
       class="-mx-3 list-row-px-3 [--_list-row-height:3.5rem] sm:[--_list-row-height:2.75rem]"
       :columns="
@@ -120,20 +121,20 @@
           <ListCell>
             <Skeleton class="size-6 shrink-0 rounded-full" />
             <div class="ml-3 min-w-0 flex-1">
-              <DashboardSkeletonText class="text-base" width="40%" />
-              <DashboardSkeletonText class="text-p-sm sm:hidden" width="55%" />
+              <DashboardSkeletonText class="text-base" :width="item.nameWidth" />
+              <DashboardSkeletonText class="text-p-sm sm:hidden" :width="item.emailWidth" />
             </div>
           </ListCell>
           <ListCell class="max-sm:hidden">
-            <DashboardSkeletonText class="flex-1 text-base" width="60%" />
+            <DashboardSkeletonText class="text-base" :width="item.emailWidth" />
           </ListCell>
-          <ListCell><Skeleton class="h-5 w-14 rounded-4" /></ListCell>
+          <ListCell><Skeleton class="h-5 w-12 rounded-full" /></ListCell>
           <ListCell v-if="storage.data?.cloud" class="max-sm:hidden">
-            <div class="flex-1">
-              <DashboardSkeletonText class="text-p-sm" width="70%" />
-            </div>
+            <DashboardSkeletonText class="text-p-sm" width="4rem" />
           </ListCell>
-          <ListCell />
+          <ListCell class="justify-end">
+            <Skeleton class="size-7 rounded-4" />
+          </ListCell>
         </ListRow>
       </ListRows>
       <ListRows v-else v-slot="{ item: user }" :items="filtered" row-key="name">
@@ -617,7 +618,11 @@ import StorageUsage from './StorageUsage.vue'
 type User = OutputOf<typeof api.suite.users.list>[number]
 
 const props = withDefaults(
-  defineProps<{ embedded?: boolean; status?: unknown; initialTransferUser?: string }>(),
+  defineProps<{
+    embedded?: boolean
+    status?: unknown
+    initialTransferUser?: string
+  }>(),
   {
     embedded: false,
   },
@@ -627,12 +632,16 @@ const StorageLimitDialog = defineAsyncComponent(loadStorageLimitDialog)
 const storageEditing = ref(false)
 const storageUsers = ref<string[]>([])
 const users = useQuery(api.suite.users.list)
+const storage = useQuery(api.suite.storage.get)
 const loading = computed(
   () =>
     (!users.data && users.status === 'pending') || (!storage.data && storage.status === 'pending'),
 )
-const SKELETON_ROWS = Array.from({ length: 8 }, (_, index) => ({ name: `skeleton-${index}` }))
-const storage = useQuery(api.suite.storage.get)
+const SKELETON_ROWS = Array.from({ length: 8 }, (_, index) => ({
+  name: `skeleton-${index}`,
+  nameWidth: `${32 + ((index * 13) % 24)}%`,
+  emailWidth: `${48 + ((index * 17) % 28)}%`,
+}))
 const change = useMutation(api.suite.users.update, { silent: true })
 defineSlots<{ lead?: () => unknown }>()
 const search = ref('')
@@ -747,6 +756,7 @@ function setupNote(user: User): { label: string; icon: string } | undefined {
 }
 
 const inviting = ref(false)
+defineExpose({ invite: () => (inviting.value = true) })
 const inviteStep = useTemplateRef<InstanceType<typeof InviteStep>>('inviteStep')
 function onInvitesSent(summary: string) {
   inviting.value = false
