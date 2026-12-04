@@ -2443,6 +2443,78 @@
       "bytes": true
     },
     {
+      "id": "sync_version_post",
+      "kind": "mutation",
+      "publicName": "sync.prepareVersion",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "{node}/sync/versions/{seq}",
+      "pathParams": [
+        "node",
+        "seq"
+      ],
+      "query": null,
+      "body": null,
+      "output": {
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": "object"
+      },
+      "errors": [
+        "DriveNotFound",
+        "DriveForbidden",
+        "DriveLocked"
+      ],
+      "entity": null,
+      "nodeParams": [
+        "node"
+      ],
+      "stream": true,
+      "bytes": false
+    },
+    {
+      "id": "sync_copied_version_post",
+      "kind": "mutation",
+      "publicName": "sync.startFromVersion",
+      "page": null,
+      "envelope": "data",
+      "method": "POST",
+      "path": "{node}/sync/versions/{source}/{seq}",
+      "pathParams": [
+        "node",
+        "source",
+        "seq"
+      ],
+      "query": null,
+      "body": null,
+      "output": {
+        "additionalProperties": {
+          "type": "boolean"
+        },
+        "type": "object"
+      },
+      "errors": [
+        "DriveNotFound",
+        "DriveForbidden",
+        "DriveLocked"
+      ],
+      "entity": null,
+      "nodeParams": [
+        "node"
+      ],
+      "stream": true,
+      "bytes": false
+    },
+    {
       "id": "get_sheet",
       "kind": "query",
       "publicName": "documents.get",

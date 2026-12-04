@@ -38,6 +38,13 @@ def answer(doc: frappe._dict, after_rev: int, **fields: object) -> bytes:
     return orjson.dumps(header)[:-1] + b',"changes":' + rows.load_changes(doc, after_rev) + b"}"
 
 
+def announce_threads(node: str) -> None:
+    """Tell the open tabs of a sheet on the new sync to read its comment threads again."""
+    doc = rows.find_doc(node)
+    if doc:
+        live.publish_control(APP, doc.id, doc.lineage, kind="threads")
+
+
 def close_rooms(node: str) -> None:
     """Move a sheet on the new sync to new rooms, and tell the tabs in the old ones to ask again."""
     doc = rows.find_doc(node)

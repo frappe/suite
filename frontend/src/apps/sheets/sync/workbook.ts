@@ -20,6 +20,7 @@ import {
   type HeldObject,
   type ObjectValue,
   type PutStep,
+  type Size,
   type SortStep,
   type Step,
   type Style,
@@ -99,6 +100,22 @@ export class SharedWorkbook {
 
   evaluate(): void {
     this.grid.evaluate()
+  }
+
+  engineBytes(): Uint8Array {
+    return this.grid.engine.toBytes()
+  }
+
+  rowsUsed(tab: string): number {
+    const view = this.grid.view(tab)
+    let used = 0
+    for (const place of view ? this.grid.filled(view) : [])
+      if (place.row >= used && this.grid.text(place) !== '') used = place.row + 1
+    return used
+  }
+
+  rowSize(tab: string, row: string): Size {
+    return this.grid.view(tab)?.content.lines.row.size.get(row) ?? {}
   }
 
   cellText(tab: string, r: string, c: string): string | null {

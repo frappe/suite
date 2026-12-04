@@ -9,6 +9,7 @@ import subprocess
 
 from suite.content import checker, convert
 from suite.sheets.content import CONVERTER_BUILD
+from suite.sheets.sync import upgrades
 
 HEAP_MB = 1024
 TIMEOUT_S = 240
@@ -18,7 +19,7 @@ class NodeFailed(Exception):
     """The child is missing, crashed, ran out of time or memory, or found its own answer wrong."""
 
 
-def ask(header: dict, parts: list[bytes]) -> dict:
+def ask(header: dict, parts: list[bytes], timeout_s: float = TIMEOUT_S) -> dict:
     """Answer the child's reply to `header` on `parts`, or raise `NodeFailed`."""
     node_path = checker.usable_node(convert.NODE_MIN)
     if not node_path or not CONVERTER_BUILD.is_file():
@@ -29,13 +30,18 @@ def ask(header: dict, parts: list[bytes]) -> dict:
     frames = checker.framed([json.dumps(header).encode(), *parts])
     try:
         done = subprocess.run(
-            [*command, str(bundle)], input=frames, capture_output=True, timeout=TIMEOUT_S, env={}, check=True
+            [*command, str(bundle)], input=frames, capture_output=True, timeout=timeout_s, env={}, check=True
         )
-        return json.loads(done.stdout)
+        answer = json.loads(done.stdout)
     except subprocess.CalledProcessError as error:
         raise NodeFailed(f"exit {error.returncode}: {reason_in(error.stderr)}") from error
     except (OSError, subprocess.SubprocessError, ValueError) as error:
         raise NodeFailed(type(error).__name__) from error
+
+    if answer.get("apply") != upgrades.APPLY_VERSION:
+        raise NodeFailed("the built converter is of another version")
+
+    return answer
 
 
 def reason_in(stderr: bytes) -> str:

@@ -1,12 +1,16 @@
 import { createHash } from 'node:crypto'
 import { gunzipSync, gzipSync } from 'node:zlib'
 
+import { tablesToHtml, type TypedGrid } from '../collab/html'
+import { copiedDayFirst } from '../core/date-order'
 import type { SavedCopy } from './copy'
+import { fromFiles, type CopyFile } from './copyFiles'
+import { Line } from './ids'
 import type { Change } from './steps'
-import { APPLY_VERSION } from './version'
 import { SharedWorkbook } from './workbook'
 
 const FILE_CHARS = 2_000_000
+const TEXT_CHARS = 1_000_000
 
 export interface CopyRequest {
   rev: number
@@ -14,21 +18,9 @@ export interface CopyRequest {
   onlyTry: boolean
 }
 
-interface CopyFile {
-  files?: number
-  head?: SavedCopy['head']
-  chunks: SavedCopy['chunks']
-}
+type CopyAnswer = { files: string[]; html: string } | { failed: number | null }
 
-type CopyAnswer = { apply: number } & ({ files: string[] } | { failed: number | null })
-
-const unpacked = (part: Uint8Array) => JSON.parse(gunzipSync(part).toString())
-
-export function fromFiles(files: readonly CopyFile[]): SavedCopy {
-  const head = files[0]?.head
-  if (!head) throw new Error('A saved copy needs its first file')
-  return { head, chunks: Object.assign({}, ...files.map((file) => file.chunks)) }
-}
+export const unpacked = (part: Uint8Array) => JSON.parse(gunzipSync(part).toString())
 
 export function toFiles({ head, chunks }: SavedCopy): CopyFile[] {
   const groups: SavedCopy['chunks'][] = []
@@ -47,30 +39,53 @@ export function toFiles({ head, chunks }: SavedCopy): CopyFile[] {
   return [{ files: rest.length + 1, head, chunks: {} }, ...rest]
 }
 
+export function packedFiles(copy: SavedCopy): string[] {
+  return toFiles(copy).map((file) => gzipSync(JSON.stringify(file)).toString('base64'))
+}
+
 function takeCopy(parts: Uint8Array[]): SavedCopy {
   const first: CopyFile = unpacked(parts.shift()!)
   return fromFiles([first, ...parts.splice(0, (first.files ?? 1) - 1).map(unpacked)])
 }
 
-function shownIn(workbook: SharedWorkbook, { head, chunks }: SavedCopy): string {
-  const hash = createHash('sha256')
-  for (const tab of head.tabs) {
-    const cols = workbook.lists.line(tab.id, 'col')
-    for (const [name] of tab.chunks ?? [])
-      for (const [row, texts] of chunks[name]?.rows ?? []) {
-        let at = 0
-        for (const text of texts) {
-          if (typeof text === 'number') {
-            at += text
-            continue
-          }
-          const shown = workbook.shown(tab.id, row, cols?.at(at) ?? '')
-          hash.update(JSON.stringify([row, at, shown]))
-          at++
-        }
+export function* cellsIn({ chunks }: SavedCopy, tab: SavedCopy['head']['tabs'][number]) {
+  const cols = new Line(tab.cols)
+  for (const [name] of tab.chunks ?? [])
+    for (const [row, texts] of chunks[name]?.rows ?? []) {
+      let at = 0
+      for (const text of texts) {
+        if (typeof text === 'number') at += text
+        else yield { row, at, col: cols.at(at++) ?? '' }
       }
-  }
+    }
+}
+
+function shownIn(workbook: SharedWorkbook, copy: SavedCopy): string {
+  const hash = createHash('sha256')
+  for (const tab of copy.head.tabs)
+    for (const { row, at, col } of cellsIn(copy, tab))
+      hash.update(JSON.stringify([row, at, workbook.shown(tab.id, row, col)]))
   return hash.digest('hex')
+}
+
+export function textIn(workbook: SharedWorkbook, copy: SavedCopy): string {
+  let chars = 0
+  const asShown = workbook.dateOrder === 'dmy' ? copiedDayFirst : (text: string) => text
+  const sheets = copy.head.tabs.flatMap((tab) => {
+    const rows = workbook.lists.line(tab.id, 'row')
+    if (!rows) return []
+    const grid: TypedGrid = new Map()
+    for (const { row, at, col } of cellsIn(copy, tab)) {
+      const text = chars < TEXT_CHARS && workbook.cellText(tab.id, row, col)
+      if (!text) continue
+      chars += text.length
+      const pos = rows.pos(row)
+      const cells = grid.get(pos) ?? new Map<number, string>()
+      grid.set(pos, cells.set(at, asShown(text)))
+    }
+    return [{ name: tab.name, grid }]
+  })
+  return tablesToHtml(sheets)
 }
 
 const isTooLarge = (error: unknown) =>
@@ -82,25 +97,36 @@ function holdStill() {
   Math.random = () => 0.5
 }
 
+interface OpenParts {
+  copy: SavedCopy
+  changes: Uint8Array[]
+  oldCopy: (rev: number) => SavedCopy
+}
+
+export function openParts(parts: readonly Uint8Array[], changeCount: number): OpenParts {
+  const left = [...parts]
+  const copy = takeCopy(left)
+  const changes = left.splice(0, changeCount)
+  const old = new Map<number, SavedCopy>()
+  while (left.length) {
+    const loaded = takeCopy(left)
+    old.set(loaded.head.rev, loaded)
+  }
+  const oldCopy = (rev: number) => {
+    const found = old.get(rev)
+    if (!found) throw new Error(`No saved copy at ${rev}`)
+    return found
+  }
+  return { copy, changes, oldCopy }
+}
+
 export function nextCopy(
   { rev, revs, onlyTry }: CopyRequest,
   parts: readonly Uint8Array[],
   isMemoryLow: () => boolean,
 ): CopyAnswer {
   holdStill()
-  const left = [...parts]
-  const copy = takeCopy(left)
-  const changes = left.splice(0, revs.length)
-  const old = new Map<number, SavedCopy>()
-  while (left.length) {
-    const oldCopy = takeCopy(left)
-    old.set(oldCopy.head.rev, oldCopy)
-  }
-  const oldCopy = (at: number) => {
-    const found = old.get(at)
-    if (!found) throw new Error(`No saved copy at ${at}`)
-    return found
-  }
+  const { copy, changes, oldCopy } = openParts(parts, revs.length)
   const isBlamed = (work: () => void) => {
     try {
       work()
@@ -114,13 +140,14 @@ export function nextCopy(
   workbook.evaluate()
   for (const [i, packed] of changes.entries()) {
     const change: Change = unpacked(packed)
-    if (isBlamed(() => workbook.apply(change))) return { apply: APPLY_VERSION, failed: revs[i]! }
+    if (isBlamed(() => workbook.apply(change))) return { failed: revs[i]! }
   }
-  if (isBlamed(() => workbook.evaluate())) return { apply: APPLY_VERSION, failed: null }
-  if (onlyTry) return { apply: APPLY_VERSION, files: [] }
+  if (isBlamed(() => workbook.evaluate())) return { failed: null }
+  if (onlyTry) return { files: [], html: '' }
 
   const next = workbook.save(rev)
   const shown = shownIn(workbook, next)
+  const html = textIn(workbook, next)
   workbook.free()
 
   const again = new SharedWorkbook(next, oldCopy)
@@ -129,6 +156,5 @@ export function nextCopy(
     JSON.stringify(again.save(rev)) === JSON.stringify(next) && shownIn(again, next) === shown
   if (!isSame) throw new Error('the saved copy does not open as the same sheet')
   again.free()
-  const files = toFiles(next).map((file) => gzipSync(JSON.stringify(file)).toString('base64'))
-  return { apply: APPLY_VERSION, files }
+  return { files: packedFiles(next), html }
 }

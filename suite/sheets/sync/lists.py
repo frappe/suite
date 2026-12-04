@@ -1,6 +1,6 @@
 """The tabs of a sheet with their lists of rows and columns, and what one step of a change does to them."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 
 from suite.sheets.sync import ids
@@ -47,6 +47,15 @@ def stepped(tabs: Tabs, op: dict, copied_tabs: Callable[[int], Tabs | None]) -> 
 
     tab = changed_tab(tabs, op)
     return tabs if tab is None else {**tabs, op["sheet"]: tab}
+
+
+def replayed(tabs: Tabs, changes: Iterable[dict], copied_tabs: Callable[[int], Tabs | None]) -> Tabs:
+    """Answer the tabs after these changes."""
+    for change in changes:
+        for op in change["ops"]:
+            tabs = stepped(tabs, op, copied_tabs)
+
+    return tabs
 
 
 def changed_tab(tabs: Tabs, op: dict) -> Tab | None:
