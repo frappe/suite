@@ -216,6 +216,13 @@ describe('a pivot table', () => {
     expect(JSON.stringify(workbook.save(1))).toBe(before)
   })
 
+  it('stays shown when a change to it is skipped', () => {
+    const workbook = new TestWorkbook().do(...pivot)
+    workbook.showPivot('1.pivot', table)
+    workbook.do(put('pivot', { rows: ['Other'] }))
+    expect(workbook.shownAt('A20')).toBe('City')
+  })
+
   it('keeps its labels when its rows move, and when typing over it is taken back', () => {
     const workbook = new TestWorkbook().do(...pivot)
     workbook.showPivot('1.pivot', [['2024-01-05', 'City']])

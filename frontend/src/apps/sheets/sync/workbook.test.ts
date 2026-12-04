@@ -194,6 +194,23 @@ describe('layout changes', () => {
     expect([workbook.textAt('C9'), workbook.shownAt('C9')]).toEqual(['=SUM(A1:A3)', '6'])
   })
 
+  it('typed text survives a move that shifts its row away and back', () => {
+    const move: Step = {
+      op: 'move',
+      sheet: MAIN,
+      axis: 'row',
+      ids: [
+        [0, 1, 1],
+        [0, 4, 1],
+      ],
+      before: '0.5',
+    }
+    const workbook = new TestWorkbook().do(set({ A4: "'007", B4: '1234567890123456' }), move)
+    workbook.do(set({ D4: '=B4-1234567890123000' }))
+    expect([workbook.shownAt('A4'), workbook.shownAt('D4')]).toEqual(['007', '456'])
+    expect(workbook.reopened().everything()).toEqual(workbook.everything())
+  })
+
   it('a column goes in beside a formula that fills its row, calculated or not', () => {
     const workbook = new TestWorkbook().do(set({ A9: '=1:1*2', A1: '4' }, DATA))
     const insert: Step = { op: 'insert', sheet: DATA, axis: 'col', ids: [7, 1, 1], before: '0.2' }
@@ -206,7 +223,7 @@ describe('layout changes', () => {
   it('a deleted tab comes back with its contents, and formulas find it under a new name', () => {
     const workbook = new TestWorkbook().do(
       set({ A1: '5' }, DATA),
-      set({ A1: '=Data!A1*2', A2: '=Sheet1!A1+Sheet3!A1' }),
+      set({ A1: '=Data!A1*2', A2: '=Sheet1!A1+Sheet3!A1', A3: '=data!A1*3' }),
     )
     const [restore] = undoOf(workbook, { op: 'tab', do: 'delete', sheet: DATA })
     workbook.do({ op: 'tab', do: 'add', sheet: '7.1', name: 'Other', before: null })
@@ -216,6 +233,7 @@ describe('layout changes', () => {
     ])
     if (restore?.op === 'restore') workbook.do({ ...restore, name: 'Data (2)' })
     expect([workbook.textAt('A1'), workbook.shownAt('A1')]).toEqual(["='Data (2)'!A1*2", '10'])
+    expect([workbook.textAt('A3'), workbook.shownAt('A3')]).toEqual(["='Data (2)'!A1*3", '15'])
   })
 
   it.each(['जून', 'खाता', 'क्या', 'ไทย', 'été', 'Q 1', "it's", 'R1C1', '2026'])(

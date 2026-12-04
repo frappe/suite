@@ -4,7 +4,16 @@ import type { Grid, HeldFormula, Place, TabView } from './grid'
 import { fromRuns, toRuns, type Axis, type Line } from './ids'
 import type { Lists } from './lists'
 import type { NameResult, Objects } from './objects'
-import { mentions, moveRefs, pointTo, renameRefs, shiftOf, tabPrefix, type CellText } from './refs'
+import {
+  mentions,
+  moveRefs,
+  pointTo,
+  renameRefs,
+  shiftOf,
+  tabPrefix,
+  type CellText,
+  type Shift,
+} from './refs'
 import type {
   HeldCell,
   HeldLine,
@@ -52,24 +61,27 @@ export class Layout {
       const place = grid.at(tab, r, c)
       if (place) grid.refresh(place, next(ids, tab))
     }
-    if ('axis' in step) this.retypeMoved(step.sheet, step.axis, before)
+    if ('axis' in step) this.retypeShifted(step.sheet, step.axis, before, shift)
     objects.follow(next, shift)
   }
 
-  private retypeMoved(tabId: string, axis: Axis, before: Lists): void {
+  private retypeShifted(tabId: string, axis: Axis, before: Lists, shift: Shift | null): void {
     const tab = this.grid.view(tabId)
     const line = before.line(tabId, axis)
     if (!tab || !line) return
-    const moved = (place: Place) =>
-      line.pos(axis === 'row' ? place.r : place.c) !== (axis === 'row' ? place.row : place.col)
+    const shifted = (place: Place) => {
+      const [id, now] = axis === 'row' ? [place.r, place.row] : [place.c, place.col]
+      if (!shift) return line.pos(id) !== now
+      return now >= Math.min(shift.first, shift.to) && now <= Math.max(shift.last, shift.to)
+    }
     for (const [r, c, cell] of [...tab.content.shownByPivot.entries()]) {
       const place = this.grid.place(tab, r, c)
-      if (place && moved(place)) this.grid.showInPivot(place, cell)
+      if (place && shifted(place)) this.grid.showInPivot(place, cell)
     }
     for (const [r, c, text] of [...tab.content.typed.entries()]) {
       if (!changesWhenShifted(text)) continue
       const place = this.grid.place(tab, r, c)
-      if (place && moved(place)) this.grid.put(place, text, tab.content.styles.get(r, c) ?? null)
+      if (place && shifted(place)) this.grid.put(place, text, tab.content.styles.get(r, c) ?? null)
     }
   }
 
@@ -291,10 +303,10 @@ export class Layout {
       return [{ op: 'tab', do: 'move', sheet: step.sheet, before: next }]
     }
     const contents = this.contentsOf(view)
-    const prefix = tabPrefix(name)
+    const prefix = tabPrefix(name).toLowerCase()
     grid.setContent(step.sheet, null)
     this.run(step, () => engine.deleteSheet(view.sheet), [
-      ...grid.formulas((formula) => formula.includes(prefix)),
+      ...grid.formulas((formula) => formula.toLowerCase().includes(prefix)),
     ])
     objects.dropTab(step.sheet)
     return [{ op: 'restore', sheet: step.sheet, name, ...contents }]

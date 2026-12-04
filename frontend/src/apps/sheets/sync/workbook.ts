@@ -16,6 +16,7 @@ import {
   type DateOrder,
   type HeldObject,
   type ObjectValue,
+  type PutStep,
   type SortStep,
   type Step,
   type Style,
@@ -191,14 +192,20 @@ export class SharedWorkbook {
         return layout.name(step)
       case 'put':
         if (step.sheet === null) return objects.putDateOrder(step)
-        if (step.type === 'pivot') grid.clearPivot(step.id)
-        return objects.put(step)
+        return this.put(step)
       case 'load':
         this.load(step.rev)
         return {}
       case 'version':
         return {}
     }
+  }
+
+  private put(step: PutStep): StepResult {
+    const { grid, objects } = this.parts
+    const result = objects.put(step)
+    if (step.type === 'pivot' && result.status === 'write') grid.clearPivot(step.id)
+    return result
   }
 
   private load(rev: number): void {
