@@ -982,7 +982,7 @@ class TestAdminLifecycle(IntegrationTestCase):
         frappe.get_doc("User", admin).add_roles("Suite Admin")
         payload = {"address": self.address, "password": "Chosen-business-passphrase-77!"}
 
-        with self.set_user(admin):
+        with self.set_user(admin), patch("frappe.is_setup_complete", return_value=True):
             self.assertEqual(
                 mail.administer_account("onboarding_options")["domains"], ["company.frappe.cloud"]
             )
