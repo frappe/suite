@@ -42,6 +42,7 @@ interface Target {
 export type Clipboard = ReturnType<typeof createClipboard>
 
 const COPIED_ORDER = 'sheets:copied-date-order'
+const DATE_CODE = /^[md]{1,2}[-/.]/i
 
 export function createClipboard({
   cells,
@@ -56,6 +57,7 @@ export function createClipboard({
 }: ClipboardDeps) {
   let _data: Record<string, string> | null = null
   let _shown: Record<string, string> | null = null
+  let _dateTexts = new Set<string>()
   let _fmts: Record<string, Format> | null = null
   let _vals: Record<string, ValidationRule | null> | null = null
   let _mode: 'copy' | 'cut' | null = null
@@ -92,12 +94,16 @@ export function createClipboard({
         const shown: Record<string, string> = {}
         _data = data
         _shown = shown
+        _dateTexts = new Set()
         for (let r = r0; r <= r1; r++) {
           for (let c = c0; c <= c1; c++) {
             const key = `${r - r0},${c - c0}`
             data[key] = inputs[r - r0]?.[c - c0] ?? ''
             shown[key] = displays[r - r0]?.[c - c0] ?? ''
-            const engineFmt = numFmtFromEngine(numFmts?.[r - r0]?.[c - c0])
+            const code = numFmts?.[r - r0]?.[c - c0]
+            if (!DATE_CODE.test(code ?? '') && _looksLikeDate(String(shown[key])))
+              _dateTexts.add(key)
+            const engineFmt = numFmtFromEngine(code)
             const fmt = fmts[key]
             if (engineFmt && fmt && !fmt.numberFormat) fmt.numberFormat = engineFmt
           }
@@ -136,8 +142,13 @@ export function createClipboard({
   }
 
   function reorderDates(reorder: (text: string) => string) {
-    for (const texts of [_data, _shown])
-      for (const [key, text] of Object.entries(texts ?? {})) texts![key] = reorder(text)
+    for (const [key, text] of Object.entries(_data ?? {})) _data![key] = reorder(text)
+    for (const [key, text] of Object.entries(_shown ?? {}))
+      if (!_dateTexts.has(key)) _shown![key] = reorder(text)
+  }
+
+  function _looksLikeDate(text: string) {
+    return toDayFirst(text) !== text || fromDayFirst(text) !== text
   }
 
   function _mark(text: string) {
@@ -149,18 +160,22 @@ export function createClipboard({
 
   function _keepDateOrder(text: string) {
     try {
-      localStorage.setItem(COPIED_ORDER, `${isDayFirst() ? 'dmy' : 'mdy'}:${_mark(text)}`)
+      const copied = `${isDayFirst() ? 'dmy' : 'mdy'}:${_mark(text)}`
+      localStorage.setItem(COPIED_ORDER, [copied, ..._dateTexts].join('|'))
     } catch {}
   }
 
   function _inDateOrder(text: string, grid: string[][]) {
-    const source = isDayFirst() ? 'mdy' : 'dmy'
+    let kept: string[] = []
     try {
-      if (localStorage.getItem(COPIED_ORDER) !== `${source}:${_mark(text)}`) return grid
-    } catch {
-      return grid
-    }
-    return grid.map((row) => row.map(isDayFirst() ? toDayFirst : fromDayFirst))
+      kept = (localStorage.getItem(COPIED_ORDER) ?? '').split('|')
+    } catch {}
+    if (kept[0] !== `${isDayFirst() ? 'mdy' : 'dmy'}:${_mark(text)}`) return grid
+    const dateTexts = new Set(kept)
+    const reorder = isDayFirst() ? toDayFirst : fromDayFirst
+    return grid.map((row, r) =>
+      row.map((cell, c) => (dateTexts.has(`${r},${c}`) ? cell : reorder(cell))),
+    )
   }
 
   function _normText(s: string) {

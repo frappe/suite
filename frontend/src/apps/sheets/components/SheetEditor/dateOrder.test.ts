@@ -212,14 +212,19 @@ describe('changing the date order', () => {
           isDayFirst,
         })
       const source = await editor(from)
-      await source.type({ A1: '3/4/2026' })
-      await clipboardOf(source).copy(A1)
+      await source.type({ A1: '3/4/2026', B1: '=TEXT(A1,"dd/mm/yyyy")' })
+      const read = await source.book.readRect(SHEET, { ...A1, c1: 1 })
+      const text = read.displays[0]![1]!
+      await clipboardOf(source).copy({ ...A1, c1: 1 })
       const target = await editor(to)
       await clipboardOf(target).pasteFromText(texts[0], 'A1')
       await target.tab.glue.commit()
       vi.unstubAllGlobals()
-      expect(docInputs(source.tab)).toEqual({ [`${SHEET}!A1`]: saved })
-      expect(docInputs(target.tab)).toEqual({ [`${SHEET}!A1`]: saved })
+      expect(docInputs(source.tab)[`${SHEET}!A1`]).toBe(saved)
+      expect(docInputs(target.tab)).toEqual({
+        [`${SHEET}!A1`]: saved,
+        [`${SHEET}!B1`]: to === 'dmy' ? fromDayFirst(text) : text,
+      })
     },
   )
 
@@ -233,6 +238,17 @@ describe('changing the date order', () => {
     await undo.undo()
     expect(docInputs(tab)).toEqual({ [`${SHEET}!A1`]: '3/4/2026' })
     expect(isDocDayFirst(tab.doc)).toBe(true)
+  })
+
+  it('keeps a filter on text that only starts like a date', async () => {
+    const { book, tab, type, isDayFirst } = await editor('mdy')
+    await type({ A1: 'Address', A2: '10.0.0.1', A3: '10.0.0.2' })
+    const filter = createSortFilter({ read: book.readRect, write: book.writeInputs }, isDayFirst)
+    filter.setRange({ ...A1, r1: 2 }, SHEET)
+    filter.setFilter(0, { operator: 'inSet', values: ['10.0.0.1'] }, SHEET)
+    setDateOrder(tab.doc, 'dmy', tab.glue.localOrigin)
+    await filter.refresh(SHEET)
+    expect([...filter.computeHiddenRows(SHEET)]).toEqual([2])
   })
 
   it('keeps a filter on the dates it was set to', async () => {

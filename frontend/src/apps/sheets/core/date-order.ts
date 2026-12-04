@@ -3,7 +3,7 @@ export type DateOrder = 'dmy' | 'mdy'
 const NUMERIC_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})$/
 const NAMED_DATE = /^(\d{1,2})([ -])([a-z]+)\2(\d{4}|\d{2})$/i
 const MONTH_FIRST_CODE = /^(m{1,2})([-/.])(d{1,2})\2(?=y)/i
-const SHOWN_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(?=\d)/
+const SHOWN_DATE = /^(\d{1,2})([-/.])(\d{1,2})\2(?=(?:\d{4}|\d{2})(?:$|[ ,T]))/
 const MONTHS = [
   'january',
   'february',
