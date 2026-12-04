@@ -2375,7 +2375,7 @@ function _setupGridInstance() {
             preserveEdit: true,
           })
         }
-        if (before !== value) {
+        if (before !== value || isTypedOver) {
           const op = {
             opType: 'edit',
             subSheet: writeSheet,

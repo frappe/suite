@@ -112,10 +112,10 @@ export function useWorkbook({
     const writes = {}
     for (const [id, value] of Object.entries(map)) {
       const before = inputAt(id, sn) ?? paintedInput(id, sn) ?? ''
-      if (value === before && !value.startsWith('=')) continue
+      if (value === before && !isTypedOver && !value.startsWith('=')) continue
       const shown = displayValue(id, sn)
       const isPercent =
-        (isTypedOver || Math.abs(Number(before)) < 1) &&
+        (isTypedOver || !(Math.abs(Number(before)) >= 1)) &&
         !before.startsWith("'") &&
         showsPercent(shown, numberFormatOf?.(id, sn))
       writes[id] = retype(isPercent ? typedAsPercent(value) : value, before, shown)

@@ -242,14 +242,21 @@ describe('a number typed in a cell that shows percent', () => {
     await type('A2', '0.2', true)
     await type('A3', '15%')
     await type('A3', '20')
+    await type('A4', '=1/2')
+    await type('B3', '20')
+    for (const id of ['A4', 'B3']) tab.stores.formats.set(id, { numberFormat: 'percentage:0' })
+    await type('A4', '20')
+    await type('B3', '20', true)
     await type('B1', '20', true)
     await type('B2', '-7')
     await expectEverywhere(tab, other, {
       A1: '20%',
       A2: '20%',
       A3: '20%',
+      A4: '20%',
       B1: '20%',
       B2: '-7%',
+      B3: '20%',
     })
   })
 
@@ -265,13 +272,13 @@ describe('split text to columns', () => {
   it('leaves typed formats as they were when it is cancelled', async () => {
     const { book, tab, type } = await editor()
     const other = await openTab('other', tab.doc)
-    const typed = { A1: 'a,b', B1: '50%', A2: '$5', A3: '1,234' }
+    const typed = { A1: 'a,b', B1: '50%', A2: '$5', A3: '1,234', B3: 'x,y', C3: '$7' }
     for (const [id, text] of Object.entries(typed)) await type(id, text)
     const split = useSplitText(
       fromPartial({
         readTyped: book.readTyped,
         writeInputs: book.writeInputs,
-        getGrid: () => ({ getSelection: () => ({ r0: 0, c0: 0, r1: 2, c1: 0 }) }),
+        getGrid: () => ({ getSelection: () => ({ r0: 0, c0: 0, r1: 2, c1: 1 }) }),
         contextMenu: { open: true },
         currentSheet: ref('Sheet1'),
         pushEditOp: () => {},
@@ -280,7 +287,14 @@ describe('split text to columns', () => {
     split.doSplitTextToColumns()
     await vi.waitFor(() => expect(split.splitText.current).toBeTruthy())
     await tab.glue.commit()
-    expect(await shown(tab)).toEqual({ A1: 'a', B1: 'b', A2: '$5', A3: '1,234' })
+    expect(await shown(tab)).toEqual({
+      A1: 'a',
+      B1: '50%',
+      A2: '$5',
+      A3: '1,234',
+      B3: 'x',
+      C3: 'y',
+    })
     split.onSplitCancel()
     await tab.glue.commit()
     await expectEverywhere(tab, other, typed)

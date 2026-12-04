@@ -190,7 +190,11 @@ export function useSplitText({
     const next = { ...splitText.original }
     for (const split of splits) {
       if (split.tokens == null) continue
-      if (split.tokens.length === 1 && split.tokens[0] === split.value) continue
+      if (split.tokens.length === 1 && split.tokens[0] === split.value) {
+        const id = cellId(split.row, split.col)
+        next[id] = splitText.original[id]
+        continue
+      }
       split.tokens.forEach((token, i) => {
         next[cellId(split.row, split.col + i)] = token != null ? String(token) : ''
       })
