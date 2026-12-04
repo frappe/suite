@@ -11,14 +11,14 @@ from frappe.coverage import STANDARD_EXCLUSIONS
 
 def shard_for(module):
     """Balance whole modules by MariaDB JUnit duration, including new products in the fallback."""
-    if module.startswith("suite.slides.http."):
+    if module.startswith(("suite.slides.http.", "suite.composition.")):
         return 0
-    if module.startswith("suite.drive."):
+    if module.startswith("suite.drive.http.") or module == "suite.writer.content.tests.test_conversion":
+        return 3
+    if module.startswith("suite.drive.") or module == "suite.sheets.sync.tests.test_recorded_runs":
         return 1
     if module.startswith(("suite.writer.http.", "suite.mail.")):
         return 2
-    if module in {"suite.writer.content.tests.test_conversion", "suite.sheets.sync.tests.test_recorded_runs"}:
-        return 3
     if module.startswith(("suite.writer.", "suite.meet.")):
         return 4
     return 5
@@ -49,9 +49,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     coverage = Coverage(
         source=[str(Path(frappe.get_app_path("suite")).parent)],
-        omit=STANDARD_EXCLUSIONS,
         data_file=args.results / f"coverage-{args.shard}",
     )
+    coverage.set_option("run:omit", [*STANDARD_EXCLUSIONS, *coverage.get_option("report:omit")])
     coverage.start()
     try:
         frappe.init(args.site)
