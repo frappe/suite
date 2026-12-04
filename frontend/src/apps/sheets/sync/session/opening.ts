@@ -1,6 +1,6 @@
 import type { SavedCopy } from '../copy'
 import type { SavedChange } from './forms'
-import type { RoomKeys, SessionHost, SyncAnswer, SyncRequest } from './types'
+import type { NotOpened, RoomKeys, SessionHost, SyncAnswer, SyncRequest } from './types'
 
 const HTTP_OK = 200
 const HTTP_FORBIDDEN = 403
@@ -135,11 +135,15 @@ export async function changesAfter(
   return changes
 }
 
-export async function readOpening(host: SessionHost): Promise<Opening | 'old'> {
+const isNotOpened = (state: unknown): state is NotOpened =>
+  state === 'old' || state === 'preparing' || state === 'failed'
+
+export async function readOpening(host: SessionHost): Promise<Opening | NotOpened> {
   for (let tries = 1; ; tries++) {
     const reply = await ask(host, { address: 'open' })
     if (reply.status !== HTTP_OK) throw refusalOf(reply)
-    if (reply.body.state === 'old') return 'old'
+    const { state } = reply.body
+    if (isNotOpened(state)) return state
     const pulled = readPulled(reply)
     const { copy: copyRev, can_write: canWrite } = reply.body
     if (!pulled || typeof copyRev !== 'number') throw new SyncRefusal(HTTP_OK, 'malformed')

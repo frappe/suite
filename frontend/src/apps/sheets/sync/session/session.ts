@@ -49,6 +49,7 @@ import type {
   LiveEvent,
   Notice,
   NoticeKind,
+  NotOpened,
   OpenSheet,
   RoomKeys,
   SessionEvents,
@@ -119,10 +120,10 @@ export const openSheet: OpenSheet = async (host) =>
 export async function openSession(
   host: SessionHost,
   device: Device | null,
-): Promise<{ state: 'open'; session: Session } | { state: 'old' }> {
+): Promise<{ state: 'open'; session: Session } | { state: NotOpened }> {
   const own: Sender = { sid: randomHex(), browser: null, openedAt: Date.now() }
   const copies = new Map<number, SavedCopy>()
-  let opening: Opening | 'old'
+  let opening: Opening | NotOpened
   let isOffline = false
   try {
     opening = await readOpening(host)
@@ -131,7 +132,7 @@ export async function openSession(
     opening = await openedOffline(device, error)
     isOffline = true
   }
-  if (opening === 'old') return { state: 'old' }
+  if (typeof opening === 'string') return { state: opening }
   if (opening.canWrite && !isOffline) {
     try {
       own.browser = await browserNumber(host, own)
@@ -674,6 +675,7 @@ export class Session implements SheetSession {
       this.heardChanges(event.message)
       return
     }
+    if (event.kind === 'access' && !this.isAbout(event.message)) return
     if (event.kind === 'joined' || event.kind === 'left') this.isJoined = event.kind === 'joined'
     if (event.kind === 'offline') {
       this.isReachable = false
@@ -683,6 +685,11 @@ export class Session implements SheetSession {
       this.pull()
     }
     this.tellStatus()
+  }
+
+  private isAbout(message: unknown): boolean {
+    if (!message || typeof message !== 'object' || !('lineage' in message)) return false
+    return message.lineage === this.place.lineage
   }
 
   private heardChanges(message: unknown): void {
@@ -700,6 +707,7 @@ export class Session implements SheetSession {
     }
     this.heardHead = Math.max(this.heardHead, head)
     this.missed = 0
+    this.isJoined = true
     this.head = Math.max(this.head, head)
     const heard: unknown[] =
       'changes' in message && Array.isArray(message.changes) ? message.changes : []
@@ -755,7 +763,7 @@ export class Session implements SheetSession {
 
   private async openAgain(isNewSender: boolean): Promise<void> {
     const opening = await readOpening(this.host)
-    if (opening === 'old') {
+    if (typeof opening === 'string') {
       this.setTrouble('moved')
       return
     }
