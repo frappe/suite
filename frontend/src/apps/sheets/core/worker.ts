@@ -1,8 +1,9 @@
 import init, { type ExtendedCellStyle } from '@ironcalc/wasm'
 
 import type { ViewportResult } from './client.js'
+import { dayFirstCode, dayFirstShown, toDayFirst } from './date-order.js'
 import { MAX_FIND_RESULTS, MAX_VIEWPORT_CELLS } from './limits.js'
-import { createWorkbook, WorkbookError, type Workbook } from './workbook.js'
+import { createWorkbook, WorkbookError, type FoundCell, type Workbook } from './workbook.js'
 
 export type ReadWhat = 'display' | 'input' | 'style'
 
@@ -92,6 +93,21 @@ function errorBody(e: unknown): ErrorBody {
   return isWasmTrap(e) || e instanceof EngineBrokenError ? { message, fatal: true } : { message }
 }
 
+function dayFirstReads(w: Workbook): Pick<Workbook, 'getDisplayValue' | 'getInput' | 'getStyle'> {
+  return {
+    getDisplayValue(sheet, row, col) {
+      const shown = w.getDisplayValue(sheet, row, col)
+      if (!/^\d{1,2}[-/.]\d/.test(shown) || !w.isNumber(sheet, row, col)) return shown
+      return dayFirstShown(shown, w.getStyle(sheet, row, col).style.num_fmt)
+    },
+    getInput: (sheet, row, col) => toDayFirst(w.getInput(sheet, row, col)),
+    getStyle(sheet, row, col) {
+      const read = w.getStyle(sheet, row, col)
+      return { ...read, style: { ...read.style, num_fmt: dayFirstCode(read.style.num_fmt) } }
+    },
+  }
+}
+
 export function createWorkerHost(): WorkerHost {
   let wb: Workbook | null = null
   let broken: string | null = null
@@ -160,6 +176,7 @@ export function createWorkerHost(): WorkerHost {
     const includeStyles = field(p, 'includeStyles') === true
     const includeInputs = field(p, 'includeInputs') === true
     const includeNumbers = field(p, 'includeNumbers') === true
+    const read = field(p, 'dayFirst') === true ? dayFirstReads(w) : w
 
     const values: string[][] = []
     const styles: ExtendedCellStyle[][] = []
@@ -170,9 +187,9 @@ export function createWorkerHost(): WorkerHost {
       const styleRow: ExtendedCellStyle[] = []
       const inputRow: string[] = []
       for (let c = c1; c <= c2; c++) {
-        valueRow.push(w.getDisplayValue(sheet, r, c))
-        if (includeStyles) styleRow.push(w.getStyle(sheet, r, c))
-        if (includeInputs) inputRow.push(w.getInput(sheet, r, c))
+        valueRow.push(read.getDisplayValue(sheet, r, c))
+        if (includeStyles) styleRow.push(read.getStyle(sheet, r, c))
+        if (includeInputs) inputRow.push(read.getInput(sheet, r, c))
         if (includeNumbers && w.isNumber(sheet, r, c)) numbers.push(r - r1, c - c1)
       }
       values.push(valueRow)
@@ -196,22 +213,36 @@ export function createWorkerHost(): WorkerHost {
     const wantDisplay = what.includes('display')
     const wantInput = what.includes('input')
     const wantStyle = what.includes('style')
+    const read = field(p, 'dayFirst') === true ? dayFirstReads(w) : w
 
     return {
       cells: cells.map((cell: unknown): CellRead => {
         const row = int(cell, 'row'),
           col = int(cell, 'col')
         const out: CellRead = { row, col }
-        if (wantDisplay) out.display = w.getDisplayValue(sheet, row, col)
-        if (wantInput) out.input = w.getInput(sheet, row, col)
-        if (wantStyle) out.style = w.getStyle(sheet, row, col)
+        if (wantDisplay) out.display = read.getDisplayValue(sheet, row, col)
+        if (wantInput) out.input = read.getInput(sheet, row, col)
+        if (wantStyle) out.style = read.getStyle(sheet, row, col)
         return out
       }),
     }
   }
 
   function onFindCells(p: unknown) {
-    return { cells: workbook().findInputs(str(p, 'sheet'), str(p, 'query'), MAX_FIND_RESULTS) }
+    const w = workbook()
+    const sheet = str(p, 'sheet')
+    const query = str(p, 'query')
+    if (field(p, 'dayFirst') !== true)
+      return { cells: w.findInputs(sheet, query, MAX_FIND_RESULTS) }
+    const cells: FoundCell[] = []
+    const q = query.toLowerCase()
+    const used = q ? w.usedCells(sheet) : []
+    for (let i = 0; i < used.length && cells.length < MAX_FIND_RESULTS; i += 2) {
+      const [row, col] = [used[i]!, used[i + 1]!]
+      const input = toDayFirst(w.getInput(sheet, row, col))
+      if (input.toLowerCase().includes(q)) cells.push({ row, col, input })
+    }
+    return { cells }
   }
 
   function onFormulaCells(p: unknown) {

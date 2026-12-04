@@ -7,6 +7,7 @@ import { type CollabSession, type LostAccess, type RoomStatus } from '@/platform
 import { GUEST_USER } from '@/platform/collab/colours'
 import { fullName } from '@/platform/collab/names'
 import { useSession } from '@/platform/session'
+import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 
 import {
@@ -21,6 +22,7 @@ import {
 import { readPresence, sendSelection } from '../../collab/presence'
 import { restoreVersion, type RestoreNotice } from '../../collab/restore'
 import { openSheetRoom, type SheetRoom } from '../../collab/room'
+import { isDocDayFirst, roots, setDateOrder } from '../../collab/schema'
 import {
   selectionFromIds,
   selectionToIds,
@@ -31,6 +33,7 @@ import type { GlueStores } from '../../collab/stores'
 import { typedInputs, type TypedInputs } from '../../collab/typed-inputs'
 import { createUndo, type Undo } from '../../collab/undo'
 import type { WorkbookClient } from '../../core/client'
+import { dateOrderIn } from '../../core/date-order'
 
 type RemoteChange = Parameters<Parameters<SheetRoom['glue']['onRemote']>[0]>[0]
 export type SheetConversion = OutputOf<typeof api.sheets.documents.conversion>
@@ -67,7 +70,9 @@ export function useCollabRoom({
   const canUndo = shallowRef(false)
   const canRedo = shallowRef(false)
   const presenceTick = shallowRef(0)
-  const me = useSession().user.value?.id ?? GUEST_USER
+  const isDayFirst = shallowRef(false)
+  const suiteSession = useSession()
+  const me = suiteSession.user.value?.id ?? GUEST_USER
   let undo: Undo | null = null
   let offs: (() => void)[] = []
   let closed = false
@@ -84,7 +89,8 @@ export function useCollabRoom({
   }
 
   async function openNow(client: WorkbookClient): Promise<'live' | 'disabled' | 'unconverted'> {
-    const opened = await open({ session, client, stores: getStores() })
+    const newSheetOrder = dateOrderIn(userTimeZone(suiteSession))
+    const opened = await open({ session, client, stores: getStores(), newSheetOrder })
     if (opened.state !== 'live') {
       if (opened.state === 'unconverted') {
         conversion.value = { state: 'pending' }
@@ -112,6 +118,11 @@ export function useCollabRoom({
     sheet.value = s
     const { room, glue, doc } = s
     status.value = room.status
+    const { meta } = roots(doc)
+    const readDateOrder = () => (isDayFirst.value = isDocDayFirst(doc))
+    readDateOrder()
+    meta.observe(readDateOrder)
+    offs.push(() => meta.unobserve(readDateOrder))
     let isNoticeShown = false
     offs.push(
       room.onChange(() => {
@@ -235,6 +246,11 @@ export function useCollabRoom({
     return restoreVersion(s.room, seq, bytes)
   }
 
+  function setDayFirst(next: boolean) {
+    const s = sheet.value
+    if (s) setDateOrder(s.doc, next ? 'dmy' : 'mdy', s.glue.localOrigin)
+  }
+
   function typedInputsOf(name: string): TypedInputs | null {
     const s = sheet.value
     return s && typedInputs(s.doc, name)
@@ -279,6 +295,8 @@ export function useCollabRoom({
   return {
     open: openRoom,
     isLive,
+    isDayFirst,
+    setDayFirst,
     conversion,
     dispatch,
     commit,

@@ -87,7 +87,10 @@ export function ironcalcSheetNames(names: string[]) {
   return out
 }
 
-export function planLegacySheet(data: unknown): LegacyPlan | null {
+export function planLegacySheet(
+  data: unknown,
+  readDate = (typed: string) => typed,
+): LegacyPlan | null {
   const snap = unpackSheet(data)
   if (!snap || typeof snap !== 'object') return null
   const sheets = 'sheets' in snap ? snap.sheets : undefined
@@ -129,6 +132,7 @@ export function planLegacySheet(data: unknown): LegacyPlan | null {
         for (const [from, to] of Object.entries(renamed))
           input = renameSheetInFormula(input, from, to)
       }
+      input = readDate(input)
       const row = pos.row + 1
       const col = pos.col + 1
       subs.push(command('setInput', { sheet, row, col, input }))

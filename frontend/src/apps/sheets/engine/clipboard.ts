@@ -129,6 +129,11 @@ export function createClipboard({
     }
   }
 
+  function reorderDates(reorder: (text: string) => string) {
+    for (const texts of [_data, _shown])
+      for (const [key, text] of Object.entries(texts ?? {})) texts![key] = reorder(text)
+  }
+
   function _normText(s: string) {
     return s.replace(/\r\n?/g, '\n').replace(/\n+$/, '')
   }
@@ -498,6 +503,7 @@ export function createClipboard({
     copy,
     cut,
     isStale,
+    reorderDates,
     paste,
     pasteFromText,
     pasteFromHTML,

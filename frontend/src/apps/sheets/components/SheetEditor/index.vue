@@ -751,6 +751,8 @@ import { createGrid } from '../../canvas/index'
 import { changedCellMap } from '../../collab/changes'
 import { buildWorkbookFromDoc } from '../../collab/load'
 import { readStoredVersion } from '../../collab/restore'
+import { isDocDayFirst } from '../../collab/schema'
+import { fromDayFirst, toDayFirst } from '../../core/date-order'
 import { drawBorders } from '../../engine/borders.js'
 import { createChartEngine } from '../../engine/charts.js'
 import { createClipboard } from '../../engine/clipboard.js'
@@ -866,6 +868,7 @@ const [DefineTopbarStatus, ReuseTopbarStatus] = createReusableTemplate()
 const [DefineTopbarActions, ReuseTopbarActions] = createReusableTemplate()
 
 const currentSheet = ref('Sheet1')
+const isDayFirst = ref(false)
 const {
   startEngine: _startEngine,
   stopEngine: _stopEngine,
@@ -881,6 +884,9 @@ const {
   resyncDefinedNames: _resyncDefinedNames,
   inputAt: _inputAt,
   paintedInput: _paintedInput,
+  readCells: _readCells,
+  findCells: _findInputs,
+  refreshShown: _refreshShown,
   readRect: _readRect,
   readInputs: _readInputs,
   readTyped: _readTyped,
@@ -912,13 +918,17 @@ const {
   },
   onCrash: (reason) => _onEngineCrash(reason),
   numberFormatOf: (id, sn) => formats.get(id, sn).numberFormat,
+  isDayFirst: () => isDayFirst.value,
 })
 const formats = createFormatsEngine()
 const merge = createMergeEngine()
-const sortFilter = createSortFilter({
-  read: (sn, rect, opts) => _readRect(sn, rect, opts),
-  write: (sn, map) => _writeInputs(sn, map),
-})
+const sortFilter = createSortFilter(
+  {
+    read: (sn, rect, opts) => _readRect(sn, rect, opts),
+    write: (sn, map) => _writeInputs(sn, map),
+  },
+  () => isDayFirst.value,
+)
 const slicers = createSlicerEngine()
 const comments = createCommentsEngine()
 const validation = createValidationEngine()
@@ -1107,6 +1117,17 @@ async function _collabStep(which) {
   _afterHistoryNavigate(grid?.getActiveCell?.() || 'A1')
 }
 watch([collab.canUndo, collab.canRedo], () => syncFlags())
+
+function _followDateOrder() {
+  const next = collab.isDayFirst.value
+  if (!collab.isLive.value || next === isDayFirst.value) return
+  if (grid?.isEditing?.() || _typedCell || splitText.open) return
+  clipboard.reorderDates(isDayFirst.value ? fromDayFirst : toDayFirst)
+  isDayFirst.value = next
+  _refreshShown()
+  _onEngineVersion()
+}
+watch(collab.isDayFirst, _followDateOrder)
 
 const canvasRef = ref(null)
 const gridWrapRef = ref(null)
@@ -1450,6 +1471,7 @@ const { exportCSV, exportXLSX, print, importCSV, importXLSX } = useExportImport(
   syncFlags,
   recordUndoStep: () => history.push(),
   isDirty,
+  isDayFirst: () => isDayFirst.value,
 })
 
 let grid = null
@@ -1783,6 +1805,8 @@ const menuBar = computed(() =>
     downloadCSV: () => exportCSV(),
     downloadXLSX: () => exportXLSX(),
     print: (kind) => print(kind),
+    isDayFirst: collab.isDayFirst.value,
+    setDayFirst: collab.isLive.value ? collab.setDayFirst : null,
     openAiSettings: window.frappe?.boot?.ai_assist_can_configure
       ? () => {
           aiSettingsOpen.value = true
@@ -1896,6 +1920,7 @@ const { loadError, legacyCurrent, loadSheet, loadBody, workbookJson } = usePersi
   },
   currentTitle,
   requestContext: props.requestContext,
+  isDayFirst: () => isDayFirst.value,
 })
 
 const readOnly = computed(
@@ -2507,6 +2532,7 @@ function _setupGridInstance() {
     lazyValues: true,
   })
   grid.onRender(() => {
+    _followDateOrder()
     renderVersion.value++
   })
 }
@@ -2568,6 +2594,8 @@ async function _openCollab() {
   }
   collabState.value = state
   if (state !== 'live') return false
+  isDayFirst.value = collab.isDayFirst.value
+  _refreshShown()
   _resyncDefinedNames()
   _setRoute((cmd) => collab.dispatch(cmd), collab.typedInputs)
   if (props.title != null) currentTitle.value = props.title
@@ -2618,6 +2646,7 @@ async function _buildFromState(state) {
   const doc = new Y.Doc()
   try {
     Y.applyUpdate(doc, state)
+    isDayFirst.value = isDocDayFirst(doc)
     await buildWorkbookFromDoc(doc, _client(), _glueStores())
   } finally {
     doc.destroy()
@@ -3385,8 +3414,7 @@ function _onCfChanged() {
 }
 
 async function _findCells(query, sheet) {
-  if (!_client()) return []
-  const { cells } = await _client().findCells({ sheet, query })
+  const cells = await _findInputs(sheet, query)
   return cells.map(({ row, col, input }) => ({ id: cellId(row - 1, col - 1), input }))
 }
 async function _replaceCells(before, after, sn) {
@@ -3953,14 +3981,14 @@ function _cellDisplay(id) {
 
 function _withNumberFormat(id, text) {
   const { numberFormat } = formats.get(id, currentSheet.value)
-  return numberFormat ? applyNumberFmt(text, numberFormat) : text
+  return numberFormat ? applyNumberFmt(text, numberFormat, isDayFirst.value) : text
 }
 
 async function _readDisplays(ids) {
   const sheet = currentSheet.value
   const cells = ids.map(parseCellId).map(({ row, col }) => ({ row: row + 1, col: col + 1 }))
-  const read = await _client()?.readCells({ sheet, cells, what: ['display', 'input'] })
-  if (!read || currentSheet.value !== sheet) return null
+  const read = await _readCells({ sheet, cells, what: ['display', 'input'] })
+  if (currentSheet.value !== sheet) return null
   return new Map(
     read.cells.map(({ row, col, display, input }) => {
       const id = cellId(row - 1, col - 1)
@@ -3993,8 +4021,7 @@ function _showInputInFormulaBar(id, sn = currentSheet.value) {
   formulaValue.value = ''
   const p = parseCellId(id)
   if (!p || !_client()) return
-  _client()
-    .readCells({ sheet: sn, cells: [{ row: p.row + 1, col: p.col + 1 }], what: ['input'] })
+  _readCells({ sheet: sn, cells: [{ row: p.row + 1, col: p.col + 1 }], what: ['input'] })
     .then(({ cells }) => {
       if (activeCell.value === id && currentSheet.value === sn && !_typedCell) {
         formulaValue.value = cells[0]?.input ?? ''
@@ -4010,8 +4037,7 @@ function _refreshFormulaBar() {
   const sn = currentSheet.value
   const p = parseCellId(id)
   if (!p || !_client() || _typedCell) return
-  _client()
-    .readCells({ sheet: sn, cells: [{ row: p.row + 1, col: p.col + 1 }], what: ['input'] })
+  _readCells({ sheet: sn, cells: [{ row: p.row + 1, col: p.col + 1 }], what: ['input'] })
     .then(({ cells }) => {
       if (activeCell.value === id && currentSheet.value === sn && !_typedCell) {
         formulaValue.value = cells[0]?.input ?? ''

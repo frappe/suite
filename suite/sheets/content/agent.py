@@ -22,6 +22,7 @@ from suite import content, drive
 from suite.content import ChainBroken, checker, convert, jobs
 from suite.sheets.content import APP, CONVERTER_BUILD, EDITOR
 from suite.sheets.content.readable_copy import NEEDS_BUILD
+from suite.sheets.time_zone import user_time_zone
 
 TITLE_MAX = 140
 PASSING = ("busy", "compacting", "restoring", "restored")
@@ -101,7 +102,7 @@ def create(parent: str, title: str, sheets: object) -> tuple[str, int]:
     write = {"kind": "sheets", "sheets": sheets}
     answered({"write": write})
     node = drive.create_document(parent, title, content_doctype=EDITOR.doctype)
-    return node, push(node, write)
+    return node, push(node, write, user_time_zone())
 
 
 def write_cells(node: str, sheet: object, start: object, rows: object) -> int:
@@ -241,10 +242,13 @@ def asked(
     return answer
 
 
-def push(node: str, write: dict) -> int:
-    """Push `write` to the spreadsheet as the request's user, and answer the rev it makes."""
+def push(node: str, write: dict, time_zone: str | None = None) -> int:
+    """Push `write` to the spreadsheet as the request's user, and answer the rev it makes.
+
+    `time_zone` is its creator's, for a new spreadsheet: it decides the date order.
+    """
     try:
-        return content.write(APP, node, writing(write))
+        return content.write(APP, node, writing(write, time_zone))
     except Unchanged:
         log = content.find(APP, node)
         if not log:
@@ -268,11 +272,15 @@ def push(node: str, write: dict) -> int:
         raise WriteRefused(reason) from None
 
 
-def writing(write: dict) -> Callable[[pycrdt.Doc], None]:
+def writing(write: dict, time_zone: str | None = None) -> Callable[[pycrdt.Doc], None]:
     """Answer the change that applies the child's update for `write` to the doc as it stands."""
 
     def change(state: pycrdt.Doc) -> None:
-        update = answered({"write": write, "client": state.client_id}, state.get_update())["update"]
+        header = {"write": write, "client": state.client_id}
+        if time_zone:
+            header["timeZone"] = time_zone
+
+        update = answered(header, state.get_update())["update"]
         if update is None:
             raise Unchanged
 

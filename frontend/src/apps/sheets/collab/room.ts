@@ -4,10 +4,12 @@ import { openCollabRoom, type CollabRoom, type CollabSession, type Opened } from
 import { getCookieSessionUser } from '@/platform/session'
 
 import type { WorkbookClient } from '../core/client'
+import type { DateOrder } from '../core/date-order'
 import { sheetsAdapter } from './adapter'
 import { deviceEngineCache, readSavedEngine, startEngine, type EngineCache } from './engine-cache'
 import { createGlue, type Glue } from './glue'
-import type { GlueStores } from './stores'
+import { setDateOrder } from './schema'
+import { docSheets, type GlueStores } from './stores'
 
 export interface SheetRoom {
   readonly room: CollabRoom
@@ -25,6 +27,7 @@ export interface OpenSheetOptions {
   stores: GlueStores
   open?: typeof openCollabRoom
   cache?: EngineCache | null
+  newSheetOrder?: DateOrder
 }
 
 const FORWARDED = Symbol('sheets-forwarded')
@@ -39,6 +42,7 @@ export async function openSheetRoom({
   stores,
   open = openCollabRoom,
   cache: given,
+  newSheetOrder = 'mdy',
 }: OpenSheetOptions): Promise<OpenedSheet> {
   let opened: Opened
   try {
@@ -58,7 +62,8 @@ export async function openSheetRoom({
   const { room } = opened
   try {
     const cache = given === undefined ? deviceEngineCache() : given
-    return { state: 'live', sheet: await glueRoom(room, client, stores, cache, session.nodeId) }
+    const sheet = await glueRoom(room, client, stores, cache, session.nodeId, newSheetOrder)
+    return { state: 'live', sheet }
   } catch (error) {
     await room.close()
     throw error
@@ -77,12 +82,14 @@ async function glueRoom(
   stores: GlueStores,
   cache: EngineCache | null,
   name: string,
+  newSheetOrder: DateOrder,
 ): Promise<SheetRoom> {
   const saved = await readSavedEngine(cache, name)
   const clientID = room.doc.clientID
   pinClientID(room.doc, clientID)
   const start = startEngine(cache, name, saved, room, () => newDoc(clientID))
   const { doc } = start
+  const isNew = !docSheets(doc).length
   const glue = createGlue({ doc, client, stores })
 
   const fromRoom = (update: Uint8Array, origin: unknown) => {
@@ -101,6 +108,7 @@ async function glueRoom(
 
   try {
     const loaded = await glue.load({ from: start.from, snapshot: start.snapshot })
+    if (isNew) setDateOrder(doc, newSheetOrder, glue.localOrigin)
     void start.save(loaded.engine)
   } catch (error) {
     unhook()

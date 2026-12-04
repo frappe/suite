@@ -140,13 +140,14 @@ function _serialToDate(serial: number): Date | null {
   return new Date(1899, 11, 30 + days, 0, 0, secs)
 }
 
-function _toDate(value: unknown): Date | null {
+function _toDate(value: unknown, isDayFirst = false): Date | null {
   if (value instanceof Date) return isNaN(value.getTime()) ? null : value
   if (typeof value === 'number') return _serialToDate(value)
   const s = String(value).trim()
   if (s === '') return null
   const n = displayNumber(s)
   if (!isNaN(n)) return _serialToDate(n)
+  if (isDayFirst) return _toDate(s.replace(DAY_FIRST, '$3$2$1$2'))
   let norm = s.replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1')
   if (/^\d{4}-\d{2}-\d{2}$/.test(norm)) norm += 'T00:00:00'
   let d = new Date(norm)
@@ -212,9 +213,10 @@ export function dateShownFromSerial(serial: number, code: string | null | undefi
   return datePart.replace(/yyyy|yy|m{1,4}|d{1,4}/gi, (t) => tokens.get(t.toLowerCase())?.() ?? t)
 }
 
+const DAY_FIRST = /^([0-9]{1,2})([-/.])([0-9]{1,2})[-/.](?=[0-9])/
 const DATE_LIKE = new Set(['date', 'time', 'datetime'])
 
-export function applyNumberFmt<T>(value: T, format: unknown): T | string {
+export function applyNumberFmt<T>(value: T, format: unknown, isDayFirst = false): T | string {
   if (!format) return value
   if (String(format).startsWith('custom:')) return applyCustomFmt(value, String(format).slice(7))
   const { type, variant, decimals } = parseNumberFmt(format)
@@ -234,17 +236,17 @@ export function applyNumberFmt<T>(value: T, format: unknown): T | string {
   }
   if (type === 'percentage') return (n * 100).toFixed(decimals ?? 2) + '%'
   if (type === 'date') {
-    const d = _toDate(value)
+    const d = _toDate(value, isDayFirst)
     if (!d) return value
     return _formatWith(DATE_FORMATTERS, variant, d) ?? d.toLocaleDateString()
   }
   if (type === 'time') {
-    const d = _toDate(value)
+    const d = _toDate(value, isDayFirst)
     if (!d) return value
     return _formatWith(TIME_FORMATTERS, variant, d) ?? d.toLocaleTimeString()
   }
   if (type === 'datetime') {
-    const d = _toDate(value)
+    const d = _toDate(value, isDayFirst)
     if (!d) return value
     const [dv, tv] = String(variant || '').split('_')
     const datePart = _formatWith(DATE_FORMATTERS, dv, d) ?? d.toLocaleDateString()

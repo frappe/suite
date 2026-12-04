@@ -142,6 +142,7 @@ function _cellIn(cell) {
  * @param {() => void}    opts.syncFlags       – sync undo/redo button state
  * @param {() => void}    opts.recordUndoStep  – record the workbook as one undo step
  * @param {import('vue').Ref<boolean>} opts.isDirty – dirty flag ref
+ * @param {() => boolean} [opts.isDayFirst] – whether the sheet writes the day first
  */
 export function useExportImport({
   cells,
@@ -164,6 +165,7 @@ export function useExportImport({
   syncFlags,
   recordUndoStep,
   isDirty,
+  isDayFirst,
 }) {
   function _download(blob, ext) {
     const a = Object.assign(document.createElement('a'), {
@@ -215,7 +217,11 @@ export function useExportImport({
               v: serial,
               z: oursZ || engineCode,
             }
-          : toXlsxCell(raw, computed, ours || numFmtFromEngine(engineCode) || '')
+          : toXlsxCell(
+              /^'\d+[-/. ]/.test(raw) ? displays[r][c] : raw,
+              computed,
+              ours || numFmtFromEngine(engineCode) || '',
+            )
         if (!cell) return
         const x = ws.getCell(r + 1, c + 1)
         x.value = cell.f ? { formula: cell.f, result: cell.v } : cell.v
@@ -357,6 +363,7 @@ export function useExportImport({
       rows,
       cols,
       shown: valueOf,
+      isDayFirst: !!isDayFirst?.(),
       numbers,
       format: (id, value) => ({
         ...formats?.get(id, name),

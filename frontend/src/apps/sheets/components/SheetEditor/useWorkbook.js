@@ -1,5 +1,6 @@
 import { createCellProvider } from '../../core/cell-provider'
 import { createWorkbookClient } from '../../core/client'
+import { fromDayFirst, toDayFirst } from '../../core/date-order'
 import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
 import { definedNameChanges } from '../../engine/named-ranges.js'
@@ -24,13 +25,19 @@ export function useWorkbook({
   onUsedExtent,
   onCrash,
   numberFormatOf,
+  isDayFirst = () => false,
 }) {
   let engine = null
 
   async function startEngine(snapshotBytes = null) {
     stopEngine()
     const cache = createDisplayCache()
-    const client = await createWorkbookClient({ echo: cache, snapshotBytes })
+    const echo = {
+      setProvisional: (sheet, row, col, input) =>
+        cache.setProvisional(sheet, row, col, isDayFirst() ? toDayFirst(input) : input),
+      settleProvisional: cache.settleProvisional,
+    }
+    const client = await createWorkbookClient({ echo, snapshotBytes })
     client.onCommandError((f) =>
       console.error('[sheets] IronCalc rejected', f.command.type, f.error),
     )
@@ -38,6 +45,7 @@ export function useWorkbook({
       client,
       cache,
       requestRender: () => getGrid()?.render?.(),
+      isDayFirst,
     })
     const offSheets = client.onSheets(() => {
       syncNames()
@@ -77,9 +85,18 @@ export function useWorkbook({
     route = next
     typedInputs = readTypedInputs
   }
-  function dispatch(cmd) {
+  function dispatch(typed) {
+    const cmd = isDayFirst() ? withEngineDates(typed) : typed
     if (route) route(cmd)
     else engine?.client.dispatch(cmd)
+  }
+
+  function withEngineDates(cmd) {
+    const { type, payload } = cmd
+    if (type === 'batch')
+      return { ...cmd, payload: { ...payload, commands: payload.commands.map(withEngineDates) } }
+    if (type !== 'setInput') return cmd
+    return { ...cmd, payload: { ...payload, input: fromDayFirst(payload.input) } }
   }
 
   let commandSeq = 0
@@ -130,7 +147,7 @@ export function useWorkbook({
       const p = parseCellId(id)
       if (p) cells.push({ row: p.row + 1, col: p.col + 1 })
     }
-    const res = await engine.client.readCells({ sheet: sn, cells, what: ['input', 'display'] })
+    const res = await readCells({ sheet: sn, cells, what: ['input', 'display'] })
     const writes = {}
     for (const { row, col, input, display } of res.cells) {
       const id = cellId(row - 1, col - 1)
@@ -168,6 +185,20 @@ export function useWorkbook({
     return p && engine ? engine.provider.peekInput(sn, p.row + 1, p.col + 1) : undefined
   }
 
+  async function readCells(args) {
+    return engine ? engine.client.readCells({ ...args, dayFirst: isDayFirst() }) : { cells: [] }
+  }
+
+  async function findCells(sheet, query) {
+    if (!engine) return []
+    const { cells } = await engine.client.findCells({ sheet, query, dayFirst: isDayFirst() })
+    return cells
+  }
+
+  function refreshShown() {
+    engine?.provider.refresh()
+  }
+
   async function readRect(
     sn,
     rect,
@@ -196,6 +227,7 @@ export function useWorkbook({
         includeInputs: true,
         includeStyles: wantFmts,
         includeNumbers: wantNumbers,
+        dayFirst: isDayFirst(),
       })
       inputs.push(...(res.inputs ?? []))
       displays.push(...res.values)
@@ -267,7 +299,7 @@ export function useWorkbook({
       if (p) cells.push({ row: p.row + 1, col: p.col + 1 })
     }
     if (!engine || !cells.length) return out
-    const res = await engine.client.readCells({ sheet: sn, cells, what: ['input'] })
+    const res = await readCells({ sheet: sn, cells, what: ['input'] })
     for (const c of res.cells) out[cellId(c.row - 1, c.col - 1)] = c.input ?? ''
     return out
   }
@@ -425,6 +457,9 @@ export function useWorkbook({
     resyncDefinedNames,
     inputAt,
     paintedInput,
+    readCells,
+    findCells,
+    refreshShown,
     readRect,
     readInputs,
     readTyped,
