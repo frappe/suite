@@ -58,6 +58,7 @@ class DomainRow(TypedDict):
 
 class MemberRow(TypedDict):
     name: str
+    email: str
     full_name: str
     user_image: str | None
     last_active: str | None

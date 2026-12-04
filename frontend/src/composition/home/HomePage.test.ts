@@ -134,7 +134,10 @@ vi.mock('@/platform/session', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/platform/session')>()
   return {
     ...original,
-    useSession: () => ({ ...original.useSession(), user: { value: { id: 'me@example.com' } } }),
+    useSession: () => ({
+      ...original.useSession(),
+      user: { value: { id: 'u7k2m9p4qx', email: 'me@example.com' } },
+    }),
   }
 })
 

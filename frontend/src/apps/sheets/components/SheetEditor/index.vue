@@ -636,7 +636,7 @@
             class="sn-comment-reply"
           >
             <div class="sn-comment-reply-head">
-              <span class="sn-comment-author">{{ r.name || r.author || __('Someone') }}</span>
+              <span class="sn-comment-author">{{ r.name || __('Someone') }}</span>
               <span class="sn-comment-time">{{ commentTime(r.ts) }}</span>
               <Button
                 v-if="r.author && r.author === userEmail"
@@ -3230,7 +3230,7 @@ function addCommentReply() {
     commentPanel.id,
     {
       author: userEmail.value,
-      name: userFullName.value || userEmail.value,
+      name: userFullName.value,
       text,
     },
     currentSheet.value,

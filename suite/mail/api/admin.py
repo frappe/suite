@@ -15,7 +15,7 @@ from typing import Any, Literal
 import frappe
 from frappe import _
 from frappe.query_builder.functions import Count, IfNull, Max
-from frappe.utils import cint, flt, validate_email_address
+from frappe.utils import cint, flt, get_user_display_id, validate_email_address
 from pypika import Case, Order
 
 from suite.mail import suite_cloud
@@ -59,7 +59,9 @@ def check_admin_permission(action: str, target: Any = None) -> str:
     user = frappe.session.user
     if (user != "Administrator" and not is_suite_admin(user)) or not is_user_enabled(user):
         frappe.throw(
-            _("User {0} does not have permission to {1}.").format(frappe.bold(user), action),
+            _("User {0} does not have permission to {1}.").format(
+                frappe.bold(get_user_display_id(user)), action
+            ),
             frappe.PermissionError,
         )
     is_suite_cloud_configured(raise_exception=True)
@@ -83,10 +85,15 @@ def check_member_target(member_id: str) -> str:
     if not member_id or member_id in frappe.STANDARD_USERS:
         frappe.throw(_("{0} is not a mail account.").format(frappe.bold(member_id)), frappe.PermissionError)
     if not frappe.db.exists("User Settings", {"user": member_id, "username": ["is", "set"]}):
-        frappe.throw(_("{0} is not a mail account.").format(frappe.bold(member_id)), frappe.PermissionError)
+        frappe.throw(
+            _("{0} is not a mail account.").format(frappe.bold(get_user_display_id(member_id))),
+            frappe.PermissionError,
+        )
     if is_system_manager(member_id) and not is_system_manager(frappe.session.user):
         frappe.throw(
-            _("You do not have permission to act on {0}.").format(frappe.bold(member_id)),
+            _("You do not have permission to act on {0}.").format(
+                frappe.bold(get_user_display_id(member_id))
+            ),
             frappe.PermissionError,
         )
     return member_id
@@ -805,6 +812,7 @@ def get_members(
         .on(USER.name == USER_SETTINGS.user)
         .select(
             USER.name,
+            USER.email,
             USER.full_name,
             USER.user_image,
             USER.last_active,
@@ -818,7 +826,11 @@ def get_members(
     if is_enabled is not None:
         query = query.where(USER.enabled == (1 if is_enabled else 0))
     if search:
-        query = query.where(USER.name.like(f"%{search}%") | USER.full_name.like(f"%{search}%"))
+        query = query.where(
+            USER.name.like(f"%{search}%")
+            | USER.email.like(f"%{search}%")
+            | USER.full_name.like(f"%{search}%")
+        )
     if is_admin is not None:
         query = query.having(is_admin_expr == (1 if is_admin else 0))
 
@@ -833,7 +845,7 @@ def get_members(
     for user in users:
         user["full_name"] = user.get("full_name") or user["name"]
         if not user.get("user_image"):
-            user["user_image"] = get_avatar_url(user["name"])
+            user["user_image"] = get_avatar_url(user["email"])
         user["is_admin"] = bool(user.get("is_admin"))
         user["enabled"] = bool(user.get("enabled"))
         user["last_active"] = to_utc_z(user.get("last_active"))
@@ -935,7 +947,7 @@ def get_member(member_id: str) -> dict:
     user = frappe.db.get_value(
         "User",
         member_id,
-        ["name", "full_name", "user_image", "last_active", "enabled", "creation"],
+        ["name", "email", "full_name", "user_image", "last_active", "enabled", "creation"],
         as_dict=True,
     )
     if not user:
@@ -945,8 +957,9 @@ def get_member(member_id: str) -> dict:
     full_name = user.full_name or user.name
     result = {
         "name": user.name,
+        "email": user.email,
         "full_name": full_name,
-        "user_image": user.user_image or get_avatar_url(user.name),
+        "user_image": user.user_image or get_avatar_url(user.email),
         "description": full_name,
         "last_active": to_utc_z(user.last_active),
         "joined_on": to_utc_z(user.creation),
@@ -1022,7 +1035,10 @@ def get_account_requests(
     elif status == "Expired":
         query = query.where(~failed & (ACC_REQ.is_verified == 0) & (ACC_REQ.expires_at <= frappe.utils.now()))
     total = frappe.qb.from_(query.as_("requests")).select(Count("*")).run()[0][0]
-    return {"items": query.limit(page_length).offset(start).run(as_dict=True), "total": total}
+    items = query.limit(page_length).offset(start).run(as_dict=True)
+    for item in items:
+        item.invited_by = item.invited_by and get_user_display_id(item.invited_by)
+    return {"items": items, "total": total}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1706,7 +1722,7 @@ def _disabled_accounts() -> list[dict]:
         frappe.qb.from_(USER)
         .join(USER_SETTINGS)
         .on(USER.name == USER_SETTINGS.user)
-        .select(USER.name, USER.full_name)
+        .select(USER.name, USER.email, USER.full_name)
         .where((IfNull(USER_SETTINGS.username, "") != "") & (USER.enabled == 0))
         .orderby(USER.name, order=Order.asc)
     ).run(as_dict=True)
@@ -1724,14 +1740,14 @@ def _recent_accounts(limit: int) -> list[dict]:
         frappe.qb.from_(USER)
         .join(USER_SETTINGS)
         .on(USER.name == USER_SETTINGS.user)
-        .select(USER.name, USER.full_name, USER.user_image, USER.enabled, USER.creation)
+        .select(USER.name, USER.email, USER.full_name, USER.user_image, USER.enabled, USER.creation)
         .where(IfNull(USER_SETTINGS.username, "") != "")
         .orderby(USER.creation, order=Order.desc)
         .limit(limit)
     ).run(as_dict=True)
     for row in rows:
         row["full_name"] = row.get("full_name") or row["name"]
-        row["user_image"] = row.get("user_image") or get_avatar_url(row["name"])
+        row["user_image"] = row.get("user_image") or get_avatar_url(row["email"])
         row["enabled"] = bool(row["enabled"])
         row["joined_on"] = to_utc_z(row.pop("creation"))
     return rows

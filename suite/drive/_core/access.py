@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import frappe
 from frappe import _
-from frappe.utils import get_datetime, now, now_datetime, validate_email_address
+from frappe.utils import get_datetime, get_email_address, now, now_datetime, validate_email_address
 from frappe.utils.password import passlibctx
 
 from suite.drive._core.errors import (
@@ -982,7 +982,11 @@ def grant(
         from suite.drive._core.activity import queue_share_email
         from suite.drive._core.nodes import node_url
 
-        recipient, path = (send_to, written["url"]) if send_to is not None else (principal, node_url(node_id))
+        recipient, path = (
+            (send_to, written["url"])
+            if send_to is not None
+            else (get_email_address(principal), node_url(node_id))
+        )
         queue_share_email(node_id, recipient, role, path, principals.user)
     return written
 
@@ -1355,7 +1359,7 @@ def _principal_kind(principal: str) -> str | None:
         return "group" if principal.removeprefix("$GROUP:") else None
     if principal.startswith("$"):
         return None
-    return "user" if validate_email_address(principal) == principal else None
+    return None if principal in frappe.STANDARD_USERS else "user"
 
 
 def _validate_principal_target(principal: str, principal_kind: str) -> None:

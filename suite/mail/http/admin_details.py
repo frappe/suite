@@ -73,6 +73,7 @@ class Quota(TypedDict):
 
 class Member(TypedDict):
     name: str
+    email: str
     full_name: str
     user_image: str | None
     description: str

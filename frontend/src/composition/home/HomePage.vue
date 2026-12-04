@@ -168,7 +168,7 @@
           <UpcomingEventList
             v-else
             :events="upcomingRows"
-            :current-user="session.user.value?.id"
+            :current-user="session.user.value?.email"
             data-testid="upcoming-rows"
           />
           <LoadFailed

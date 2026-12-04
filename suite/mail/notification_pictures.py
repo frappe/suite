@@ -139,7 +139,7 @@ def _font(size: int) -> ImageFont.FreeTypeFont | None:
 
 
 def _user_picture(address: str) -> File | None:
-    image = frappe.db.get_value("User", {"name": address, "enabled": 1}, "user_image")
+    image = frappe.db.get_value("User", {"email": address, "enabled": 1}, "user_image")
     if not image or not image.startswith("/files/") or _mimetype(image) not in _PICTURE_TYPES:
         return None
     name = frappe.db.get_value("File", {"file_url": image, "is_private": 0, "is_folder": 0}, "name")

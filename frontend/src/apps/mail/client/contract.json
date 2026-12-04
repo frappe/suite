@@ -4404,6 +4404,10 @@
                 "title": "Name",
                 "type": "string"
               },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
               "full_name": {
                 "title": "Full Name",
                 "type": "string"
@@ -4474,6 +4478,7 @@
             },
             "required": [
               "name",
+              "email",
               "full_name",
               "user_image",
               "last_active",
@@ -10907,6 +10912,10 @@
             "title": "Name",
             "type": "string"
           },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
           "full_name": {
             "title": "Full Name",
             "type": "string"
@@ -11020,6 +11029,7 @@
         },
         "required": [
           "name",
+          "email",
           "full_name",
           "user_image",
           "description",
@@ -14001,6 +14011,10 @@
                 "title": "Name",
                 "type": "string"
               },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
               "full_name": {
                 "title": "Full Name",
                 "type": "string"
@@ -14008,6 +14022,7 @@
             },
             "required": [
               "name",
+              "email",
               "full_name"
             ],
             "title": "DisabledAccount",
@@ -14086,6 +14101,10 @@
                 "title": "Name",
                 "type": "string"
               },
+              "email": {
+                "title": "Email",
+                "type": "string"
+              },
               "full_name": {
                 "title": "Full Name",
                 "type": "string"
@@ -14119,6 +14138,7 @@
             },
             "required": [
               "name",
+              "email",
               "full_name",
               "user_image",
               "enabled",

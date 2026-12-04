@@ -19,7 +19,7 @@ import frappe
 from frappe import _
 from frappe.core.doctype.permission_type.permission_type import get_doctype_ptype_map
 from frappe.model.document import Document
-from frappe.utils import now, validate_email_address
+from frappe.utils import now
 
 from suite.composition.http import HttpOwner
 from suite.drive._core import content
@@ -189,9 +189,9 @@ def principals_for_principal(principal: str) -> Principals:
     locked, the same rule `require` applies on every other surface (§4.8);
     `has_password` on the listed grant row is what names the password itself.
 
-    The five spellings are §4.4's exactly, the same set `grant` accepts. A User
-    whose docname is not an address - `Administrator`, `Guest` - can hold no
-    grant, so explaining one would answer a question no grant row can pose.
+    The five spellings are §4.4's exactly, the same set `grant` accepts.
+    `Administrator` and `Guest` can hold no grant, so explaining one would
+    answer a question no grant row can pose.
     """
     if not isinstance(principal, str) or not principal.strip():
         frappe.throw(_("A Drive principal is required"), frappe.ValidationError)
@@ -202,7 +202,7 @@ def principals_for_principal(principal: str) -> Principals:
         return Principals(user=principal, own=(), open=("$PUBLIC", principal), is_admin=False)
     if principal == "$GENERAL" or principal.startswith("$GROUP:"):
         return Principals(user=principal, own=(principal,), open=("$PUBLIC",), is_admin=False)
-    if principal.startswith("$") or validate_email_address(principal) != principal:
+    if principal.startswith("$") or principal in frappe.STANDARD_USERS:
         frappe.throw(
             _("Drive principal {0} is not a known spelling").format(principal), frappe.ValidationError
         )
