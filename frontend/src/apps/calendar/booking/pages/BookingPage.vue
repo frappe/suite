@@ -16,10 +16,8 @@
       @retry="retry"
     />
 
-    <div v-else class="mx-auto w-full max-w-5xl sm:px-5 sm:py-10">
-      <div
-        class="flex flex-col sm:rounded-7 sm:border sm:border-outline-gray-2 lg:flex-row lg:items-stretch"
-      >
+    <div v-else class="mx-auto w-full max-w-2xl sm:px-5 sm:py-10">
+      <div class="flex flex-col sm:rounded-7 sm:border sm:border-outline-gray-2">
         <BookingHeader
           :title="page?.title"
           :host="host"
@@ -51,7 +49,6 @@
 
         <div v-else-if="step === 'details' && page && slot" class="flex-1 px-4 py-6 sm:px-6">
           <BookerForm
-            class="max-w-md"
             :page
             :start="slot"
             :zone
@@ -68,7 +65,6 @@
           v-model:slot="slot"
           :slots="slots?.slots"
           :bookable-until="slots?.bookable_until"
-          @pick="step = 'details'"
         >
           <template v-if="slotTaken" #above>
             <Alert
@@ -77,6 +73,14 @@
               :description="__('Pick another time.')"
             />
           </template>
+          <Button
+            class="mt-2"
+            size="md"
+            variant="solid"
+            :label="__('Continue')"
+            :disabled="!slot"
+            @click="step = 'details'"
+          />
         </SlotPicker>
       </div>
     </div>
@@ -84,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { Alert } from 'frappe-ui'
+import { Alert, Button } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
 import { api, useQuery } from '@/api'

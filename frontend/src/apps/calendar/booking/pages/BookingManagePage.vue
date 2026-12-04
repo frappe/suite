@@ -16,10 +16,8 @@
       @retry="bookingQuery.refetch()"
     />
 
-    <div v-else class="mx-auto w-full max-w-5xl sm:px-5 sm:py-10">
-      <div
-        class="flex flex-col sm:rounded-7 sm:border sm:border-outline-gray-2 lg:flex-row lg:items-stretch"
-      >
+    <div v-else class="mx-auto w-full max-w-2xl sm:px-5 sm:py-10">
+      <div class="flex flex-col sm:rounded-7 sm:border sm:border-outline-gray-2">
         <BookingHeader
           :title="shown?.title"
           :host="shown?.host"
@@ -79,7 +77,6 @@
             <h2 class="text-xl-semibold text-ink-gray-9">{{ __('Cancel this booking?') }}</h2>
             <FormControl
               v-model="reason"
-              class="max-w-md"
               type="textarea"
               :label="__('Reason (optional)')"
               :placeholder="__('Let {0} know why', [shown.host.full_name])"

@@ -137,6 +137,9 @@ const day = (root: HTMLElement, label: string) => {
   return button
 }
 
+const offered = (root: HTMLElement, label: string) =>
+  root.querySelector(`button[aria-label="${label}"]`) !== null
+
 const button = (root: HTMLElement, label: string) => {
   const found = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
     (candidate) => candidate.textContent?.replace(/\s/g, ' ').trim() === label,
@@ -157,6 +160,8 @@ function type(root: HTMLElement, label: string, value: string) {
 
 async function bookAt(root: HTMLElement, time: string) {
   button(root, time).click()
+  await vi.waitFor(() => expect(button(root, 'Continue').disabled).toBe(false))
+  button(root, 'Continue').click()
   await vi.waitFor(() => expect(root.textContent).toContain('Your details'))
   type(root, 'Name', 'Ada Lovelace')
   type(root, 'Email', 'ada@example.com')
@@ -177,9 +182,9 @@ describe('booking page', () => {
     })
     const root = open('zones', 'Asia/Kolkata')
 
-    await vi.waitFor(() => expect(day(root, 'Tuesday, November 24').disabled).toBe(false))
-    expect(day(root, 'Wednesday, November 25').disabled).toBe(false)
-    expect(day(root, 'Monday, November 23').disabled).toBe(true)
+    await vi.waitFor(() => expect(offered(root, 'Tuesday, November 24')).toBe(true))
+    expect(offered(root, 'Wednesday, November 25')).toBe(true)
+    expect(offered(root, 'Monday, November 23')).toBe(false)
     expect(freeTimes(root)).toEqual(['9:00 AM'])
     day(root, 'Wednesday, November 25').click()
     await vi.waitFor(() => expect(freeTimes(root)).toEqual(['1:30 AM']))
@@ -188,26 +193,26 @@ describe('booking page', () => {
     zone.value = 'America/Los_Angeles'
     zone.dispatchEvent(new Event('change'))
 
-    await vi.waitFor(() => expect(day(root, 'Monday, November 23').disabled).toBe(false))
-    expect(day(root, 'Wednesday, November 25').disabled).toBe(true)
+    await vi.waitFor(() => expect(offered(root, 'Monday, November 23')).toBe(true))
+    expect(offered(root, 'Wednesday, November 25')).toBe(false)
     day(root, 'Monday, November 23').click()
     await vi.waitFor(() => expect(freeTimes(root)).toEqual(['7:30 PM']))
     day(root, 'Tuesday, November 24').click()
     await vi.waitFor(() => expect(freeTimes(root)).toEqual(['12:00 PM']))
   })
 
-  it('lets no day without a free slot be picked, nor a month past the last bookable day', async () => {
+  it('offers no day without a free slot, nor a month past the last bookable day', async () => {
     server.pages.set('short', {
       slots: ['2026-11-23T04:30:00Z', '2026-11-27T04:30:00Z', '2026-11-28T04:30:00Z'],
       bookable_until: '2026-11-28T18:30:00Z',
     })
     const root = open('short', 'Asia/Kolkata')
 
-    await vi.waitFor(() => expect(day(root, 'Monday, November 23').disabled).toBe(false))
-    expect(day(root, 'Friday, November 27').disabled).toBe(false)
-    expect(day(root, 'Saturday, November 28').disabled).toBe(false)
+    await vi.waitFor(() => expect(offered(root, 'Monday, November 23')).toBe(true))
+    expect(offered(root, 'Friday, November 27')).toBe(true)
+    expect(offered(root, 'Saturday, November 28')).toBe(true)
     for (const label of ['Tuesday, November 24', 'Sunday, November 29', 'Monday, November 30'])
-      expect(day(root, label).disabled).toBe(true)
+      expect(offered(root, label)).toBe(false)
     expect(root.querySelector<HTMLButtonElement>('[aria-label="Next month"]')!.disabled).toBe(true)
     expect(root.querySelector<HTMLButtonElement>('[aria-label="Previous month"]')!.disabled).toBe(
       true,
