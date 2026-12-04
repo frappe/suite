@@ -35,7 +35,7 @@ from suite.calendar.doctype.calendar_exchange.calendar_exchange import _build_re
 from suite.calendar.external import EXTERNAL_ACCOUNT
 from suite.calendar.external import calendar_rows as external_calendar_rows
 from suite.calendar.external import events_in_window as external_events
-from suite.mail.doctype.user_account.user_account import get_enabled_account_user
+from suite.mail import account_owner
 from suite.mail.jmap import (
     format_method_error,
     get_account_client,
@@ -779,7 +779,7 @@ def get_participant_availability(
 
     answer = []
     for email, principal in principals.items():
-        user = _person_on_site(principal)
+        user = account_owner(principal)
         if principal == account or not user:
             continue
         told = len(frappe.local.message_log)
@@ -812,18 +812,6 @@ def _availability_window(utc_start: str, utc_end: str) -> tuple[datetime, dateti
 
     epoch = datetime(2000, 1, 1, tzinfo=UTC)
     return start - (start - epoch) % AVAILABILITY_SLOT, end + -(end - epoch) % AVAILABILITY_SLOT
-
-
-def _person_on_site(account: str) -> str | None:
-    """The enabled owner of a personal account, to read its events as, if it has one.
-
-    A team account, or anyone linked to an account only through something shared with them,
-    would answer with what that member can see rather than the person asked about.
-    """
-
-    if not frappe.db.get_value("JMAP Account", account, "is_personal"):
-        return None
-    return get_enabled_account_user(account)
 
 
 def _declined_by_viewer(event: dict, own_emails: set[str]) -> bool:

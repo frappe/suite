@@ -40,6 +40,20 @@ def personal_account(user: str) -> str | None:
     return get_user_personal_jmap_account(user)
 
 
+def account_owner(account: str) -> str | None:
+    """The enabled user who owns a personal mail account, or None when there is none to act as.
+
+    A team account has no owner, and someone the account is only shared with is not it.
+    """
+    import frappe
+
+    from suite.mail.doctype.user_account.user_account import get_enabled_account_user
+
+    if not frappe.db.get_value("JMAP Account", account, "is_personal"):
+        return None
+    return get_enabled_account_user(account)
+
+
 def send_email(email_type: str, recipient: str, params: Mapping[str, Any], request_key: str) -> None:
     """Ask Suite Cloud to send one first-party email from its named template."""
     import frappe
