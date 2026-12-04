@@ -1,18 +1,6 @@
 <template>
-  <AdaptiveDialog
-    v-model:open="open"
-    :title="isPhone ? title : undefined"
-    :bare="!isPhone"
-    size="5xl"
-  >
-    <BookingPageForm
-      v-if="open"
-      :key="`${page?.name ?? 'new'}-${opened}`"
-      :page
-      :title
-      :is-phone
-      @done="open = false"
-    />
+  <AdaptiveDialog v-model:open="open" bare size="5xl">
+    <BookingPageForm :key="`${page?.name ?? 'new'}-${opened}`" :page :title @done="open = false" />
   </AdaptiveDialog>
 </template>
 
@@ -23,8 +11,6 @@ import BookingPageForm from '@/apps/calendar/components/BookingPages/BookingPage
 import { useBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { translate as __ } from '@/platform/translation'
-
-defineProps<{ isPhone: boolean }>()
 
 const { open, page, opened } = useBookingPageForm()
 const title = computed(() => (page.value ? __('Edit booking page') : __('New booking page')))

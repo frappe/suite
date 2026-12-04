@@ -13,8 +13,10 @@ team pages, which come later. Booking pages follow the busy rules of
 - A page has a list of **hosts**. Each host is a user and the calendar their bookings go to.
   v1 allows exactly one host per page.
 - Only a page's hosts can change it. A team admin comes later.
-- A host makes and changes their pages in Calendar's settings, on the desktop and on the
-  phone. Each page can be switched off, and its link can be copied from there.
+- A host makes and changes their pages in Calendar's sidebar on the desktop. Each page can be
+  switched off, and its link can be copied from there. On the phone, the sidebar lists the
+  pages. Tapping one shows its settings, and the host can copy or open its link. Pages are not
+  made or changed there.
 
 ## The link
 

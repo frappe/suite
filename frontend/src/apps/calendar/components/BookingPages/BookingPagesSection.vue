@@ -1,39 +1,15 @@
 <template>
   <template v-if="pages.data">
     <template v-if="isMobile">
-      <div class="text-ink-gray-5 relative px-3 pb-1 pt-3 text-sm">
-        {{ __('Booking pages') }}
-        <button
-          v-if="pages.data.length"
-          type="button"
-          class="text-ink-gray-5 absolute right-2 top-3 flex size-4 items-center justify-center after:absolute after:-inset-3"
-          :aria-label="__('New booking page')"
-          @click="openForm()"
-        >
-          <span class="lucide-plus size-3.5" aria-hidden="true" />
-        </button>
-      </div>
-      <div class="flex flex-col gap-0.5">
-        <button
-          v-if="!pages.data.length"
-          type="button"
-          class="flex w-full items-center gap-3 rounded-6 px-3 py-2.5 text-base text-ink-gray-8 active:bg-surface-gray-1"
-          @click="openForm()"
-        >
-          <span class="grid size-[18px] shrink-0 place-items-center">
-            <span class="lucide-plus text-ink-gray-6 size-4" aria-hidden="true" />
-          </span>
-          <span class="flex-1 truncate text-left">{{ __('New booking page') }}</span>
-        </button>
-        <AdaptiveDropdown
-          v-for="page in pages.data"
-          :key="page.name"
-          :options="pageOptions(page)"
-          :title="page.title"
-        >
+      <template v-if="pages.data.length">
+        <div class="text-ink-gray-5 px-3 pb-1 pt-3 text-sm">{{ __('Booking pages') }}</div>
+        <div class="flex flex-col gap-0.5">
           <button
+            v-for="page in pages.data"
+            :key="page.name"
             type="button"
             class="flex w-full items-center gap-3 rounded-6 px-3 py-2.5 text-base text-ink-gray-8 active:bg-surface-gray-1"
+            @click="showPage(page)"
           >
             <span class="grid size-[18px] shrink-0 place-items-center">
               <span
@@ -47,8 +23,9 @@
             </span>
             <span v-if="!isOn(page)" class="text-ink-gray-4 shrink-0 text-sm">{{ __('Off') }}</span>
           </button>
-        </AdaptiveDropdown>
-      </div>
+        </div>
+        <BookingPageDetails v-model:open="showingPage" :page="shownPage" />
+      </template>
     </template>
 
     <div v-else class="relative mt-4">
@@ -125,9 +102,12 @@
 <script setup lang="ts">
 import { Button, SidebarItem, SidebarSection, Tooltip } from 'frappe-ui'
 import { Ellipsis } from 'lucide-vue-next'
+import { ref } from 'vue'
 
+import BookingPageDetails from '@/apps/calendar/components/BookingPages/BookingPageDetails.vue'
 import { openBookingPageForm as openForm } from '@/apps/calendar/composables/bookingPageForm'
 import { useBookingPages } from '@/apps/calendar/composables/bookingPages'
+import type { HostedBookingPage } from '@/apps/calendar/utils/bookingPage'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { translate as __ } from '@/platform/translation'
 
@@ -135,4 +115,10 @@ const { isMobile } = defineProps<{ isMobile: boolean }>()
 const collapsed = defineModel<boolean>('collapsed', { default: false })
 
 const { pages, isOn, pageOptions } = useBookingPages()
+const shownPage = ref<HostedBookingPage>()
+const showingPage = ref(false)
+function showPage(page: HostedBookingPage) {
+  shownPage.value = page
+  showingPage.value = true
+}
 </script>

@@ -172,7 +172,7 @@ async function mount(view: () => VNode, pages: Record<string, unknown>[]) {
   await client.query(api.calendar.bookingPages.list, {})
   const root = document.body.appendChild(document.createElement('div'))
   const app = createApp({
-    render: () => h(Fragment, [view(), h(BookingPageDialog, { isPhone: false })]),
+    render: () => h(Fragment, [view(), h(BookingPageDialog)]),
   })
   app.use(translationPlugin)
   app.config.errorHandler = () => undefined
@@ -290,6 +290,7 @@ describe('Booking pages in the Calendar sidebar', () => {
     await render(page())
     await openPage('Intro call')
     await type(field('Link'), 'hello')
+    await submit()
 
     feedback.confirm.mockResolvedValueOnce(false)
     await submit()
@@ -303,12 +304,14 @@ describe('Booking pages in the Calendar sidebar', () => {
     ])
   })
 
-  it('saves an unchanged slug without asking, from either step', async () => {
+  it('continues to the booking form before saving, and saves an unchanged slug without asking', async () => {
     await render(page())
     await openPage('Intro call')
     await type(field('Title'), 'Intro chat')
-    button('Booking form').click()
-    await nextTick()
+    await submit()
+    expect(server.writes).toEqual([])
+    expect(button('Back')).toBeTruthy()
+
     await submit()
 
     expect(feedback.confirm).not.toHaveBeenCalled()
@@ -325,6 +328,7 @@ describe('Booking pages in the Calendar sidebar', () => {
     server.refusal = { type: 'BookingSlugRefused', message: 'Another booking page is at intro.' }
     await type(field('Link'), 'intro')
     await submit()
+    await submit()
     const refusal = shown('Another booking page is at intro.')
     expect(field('Link').compareDocumentPosition(refusal)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(refusal.compareDocumentPosition(field('Description'))).toBe(
@@ -333,6 +337,7 @@ describe('Booking pages in the Calendar sidebar', () => {
     expect(hours()).not.toContain('Another booking page')
 
     server.refusal = { type: 'BookingHoursRefused', message: 'The hours on Monday overlap.' }
+    await submit()
     await submit()
     expect(hours()).toContain('The hours on Monday overlap.')
     expect(document.body.textContent).not.toContain('Another booking page is at intro.')
@@ -380,5 +385,24 @@ describe('Booking pages in the Calendar sidebar', () => {
     expect(writeText).toHaveBeenCalledWith(link)
     expect(open).toHaveBeenCalledWith(link, '_blank', 'noopener')
     open.mockRestore()
+  })
+
+  it('shows a page’s settings on the phone, with no way to change them', async () => {
+    const root = await mount(() => h(BookingPagesSection, { isMobile: true }), [page()])
+    const row = [...root.querySelectorAll('button')].find((candidate) =>
+      candidate.textContent?.includes('Intro call'),
+    )
+    row?.click()
+    await settled()
+
+    expect(shown('Monday').nextElementSibling?.textContent).toBe('9:00 AM – 5:00 PM')
+    const sheet = shown('Monday').closest('[role="dialog"]')
+    const labels = [
+      ...root.querySelectorAll('button'),
+      ...(sheet?.querySelectorAll('button') ?? []),
+    ].map((candidate) => (candidate.getAttribute('aria-label') ?? candidate.textContent)?.trim())
+    expect(labels).toContain('Copy link')
+    for (const change of ['New booking page', 'Edit', 'Turn off', 'Delete', 'Save'])
+      expect(labels).not.toContain(change)
   })
 })

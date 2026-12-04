@@ -56,13 +56,12 @@ export function useBookingPages() {
     return true
   }
 
+  const openPage = (page: Pick<HostedBookingPage, 'slug'>) =>
+    window.open(linkOf(page), '_blank', 'noopener')
+
   const pageOptions = (page: HostedBookingPage, editing?: { onDeleted: () => void }) => [
     { label: __('Copy link'), icon: Link, onClick: () => copyLink(page) },
-    {
-      label: __('Open page'),
-      icon: ExternalLink,
-      onClick: () => window.open(linkOf(page), '_blank', 'noopener'),
-    },
+    { label: __('Open page'), icon: ExternalLink, onClick: () => openPage(page) },
     ...(editing
       ? []
       : [{ label: __('Edit'), icon: Pencil, onClick: () => openBookingPageForm(page) }]),
@@ -79,5 +78,5 @@ export function useBookingPages() {
     },
   ]
 
-  return { pages, isOn, pageOptions, copyLink }
+  return { pages, isOn, pageOptions, copyLink, openPage }
 }

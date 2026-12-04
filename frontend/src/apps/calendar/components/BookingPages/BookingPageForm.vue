@@ -1,10 +1,6 @@
 <template>
-  <form
-    class="text-ink-gray-8 flex flex-col"
-    :class="!isPhone && 'h-[min(90vh,56rem)]'"
-    @submit.prevent="save"
-  >
-    <div v-if="!isPhone" class="flex items-center border-b px-6 py-4">
+  <form class="text-ink-gray-8 flex h-[min(90vh,56rem)] flex-col" @submit.prevent="save">
+    <div class="flex items-center border-b px-6 py-4">
       <DialogTitle class="text-md font-semibold">{{ title }}</DialogTitle>
       <div class="ml-auto flex items-center gap-1">
         <AdaptiveDropdown
@@ -22,13 +18,9 @@
       </div>
     </div>
 
-    <div class="flex min-h-0 flex-1" :class="isPhone ? 'flex-col' : ''">
+    <div class="flex min-h-0 flex-1">
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div
-          ref="column"
-          class="flex min-w-0 flex-1 flex-col gap-4"
-          :class="!isPhone && 'overflow-y-auto px-6 py-5'"
-        >
+        <div ref="column" class="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
           <template v-if="view === 'form'">
             <SettingsRow
               class="!py-0"
@@ -50,7 +42,7 @@
                   :label="__('Title')"
                   :placeholder="__('Intro call')"
                   :required="true"
-                  :autofocus="!page && !isPhone"
+                  :autofocus="!page"
                 />
               </div>
               <div class="text-ink-gray-5 flex h-6 items-center text-sm">
@@ -95,16 +87,7 @@
               :rows="2"
             />
 
-            <div class="rounded-7 border-outline-gray-2 border">
-              <div class="flex h-10 items-center gap-3 border-b px-3.5">
-                <span
-                  class="lucide-calendar-check text-ink-gray-5 size-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <span class="leading-tighter flex-1 text-base font-medium">{{
-                  __('Booking rules')
-                }}</span>
-              </div>
+            <BookingCard icon="lucide-calendar-check" :title="__('Booking rules')">
               <dl class="flex flex-col px-3.5 py-1.5">
                 <div v-for="row in rows" :key="row.key" class="flex h-9 items-center gap-3">
                   <span :class="[row.icon, 'text-ink-gray-5 size-4 shrink-0']" aria-hidden="true" />
@@ -130,17 +113,10 @@
                   </dd>
                 </div>
               </dl>
-            </div>
+            </BookingCard>
 
-            <div class="rounded-7 border-outline-gray-2 border">
-              <div class="flex h-10 items-center gap-3 border-b px-3.5">
-                <span
-                  class="lucide-calendar-clock text-ink-gray-5 size-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <span class="leading-tighter flex-1 text-base font-medium">{{
-                  __('Weekly hours')
-                }}</span>
+            <BookingCard icon="lucide-calendar-clock" :title="__('Weekly hours')">
+              <template #actions>
                 <Combobox
                   v-model="draft.time_zone"
                   trigger="button"
@@ -150,11 +126,11 @@
                   :options="timeZones"
                   :aria-label="__('Time zone')"
                 />
-              </div>
+              </template>
               <div class="p-3.5">
                 <WeeklyHoursField v-model:hours="draft.hours" :error="hoursError" />
               </div>
-            </div>
+            </BookingCard>
 
             <MeetCallCard
               :on="draft.meet !== 'No room'"
@@ -172,57 +148,19 @@
       </div>
 
       <div
-        :class="
-          isPhone
-            ? 'border-outline-gray-1 mt-5 border-t pt-5'
-            : 'border-outline-gray-1 bg-surface-gray-1 min-w-0 flex-1 overflow-y-auto border-l p-5'
-        "
+        class="border-outline-gray-1 bg-surface-gray-1 min-w-0 flex-1 overflow-y-auto border-l p-5"
       >
         <BookingPagePreview :draft :showing="view" />
       </div>
     </div>
 
-    <div v-if="isPhone" class="mt-6 flex flex-col gap-2 *:w-full">
-      <Button
-        type="submit"
-        :label="submitLabel"
-        variant="solid"
-        size="md"
-        :icon-right="continuing ? 'lucide-chevron-right' : undefined"
-        :disabled="!draft.title.trim()"
-        :loading="create.isPending || update.isPending"
-      />
-      <Button
-        v-if="view === 'form'"
-        :label="__('Back')"
-        variant="subtle"
-        size="md"
-        icon-left="lucide-chevron-left"
-        @click="view = 'page'"
-      />
-      <Button
-        v-else-if="page"
-        :label="__('Booking form')"
-        variant="subtle"
-        size="md"
-        icon-right="lucide-chevron-right"
-        @click="view = 'form'"
-      />
-    </div>
-    <div v-else class="flex items-center gap-2 border-t px-6 py-3.5">
+    <div class="flex items-center gap-2 border-t px-6 py-3.5">
       <Button
         v-if="view === 'form'"
         :label="__('Back')"
         variant="subtle"
         icon-left="lucide-chevron-left"
         @click="view = 'page'"
-      />
-      <Button
-        v-else-if="page"
-        :label="__('Booking form')"
-        variant="subtle"
-        icon-right="lucide-chevron-right"
-        @click="view = 'form'"
       />
       <div class="ms-auto flex gap-2">
         <Button :label="__('Cancel')" variant="outline" @click="emit('done')" />
@@ -247,6 +185,7 @@ import { DialogTitle } from 'reka-ui'
 import { computed, nextTick, reactive, ref, useId, useTemplateRef, watch } from 'vue'
 
 import { api, useMutation, useQuery } from '@/api'
+import BookingCard from '@/apps/calendar/components/BookingPages/BookingCard.vue'
 import BookingPagePreview from '@/apps/calendar/components/BookingPages/BookingPagePreview.vue'
 import QuestionsField from '@/apps/calendar/components/BookingPages/QuestionsField.vue'
 import WeeklyHoursField from '@/apps/calendar/components/BookingPages/WeeklyHoursField.vue'
@@ -256,10 +195,12 @@ import { getMeetUrl } from '@/apps/calendar/utils'
 import {
   choicesWith,
   draftOf,
+  horizonLabel,
+  intervalLabel,
   newDraft,
   settingsOf,
+  SLOT_INTERVALS,
   slugify,
-  type BookingPageDraft,
   type HostedBookingPage,
 } from '@/apps/calendar/utils/bookingPage'
 import { calendarColor, calendarLabel, defaultCalendar } from '@/apps/calendar/utils/calendars'
@@ -270,7 +211,7 @@ import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 import { TransportError } from '@/platform/transport'
 
-const { page } = defineProps<{ page?: HostedBookingPage; title: string; isPhone?: boolean }>()
+const { page } = defineProps<{ page?: HostedBookingPage; title: string }>()
 const emit = defineEmits<{ done: [] }>()
 
 const id = useId()
@@ -287,11 +228,7 @@ const BUFFERS = [0, 5, 10, 15, 30, 60]
 const NOTICES = [0, 30, 60, 120, 240, 480, 720, 1440, 2880, 10080]
 const HORIZONS = [7, 14, 30, 60, 90]
 
-const intervalChoices: { label: string; value: BookingPageDraft['slot_interval'] }[] = [
-  { label: __('Back to back'), value: 'Length' },
-  { label: __('Every 15 min'), value: '15' },
-  { label: __('Every 30 min'), value: '30' },
-]
+const intervalChoices = SLOT_INTERVALS.map((value) => ({ label: intervalLabel(value), value }))
 
 type Choice = string | number
 interface SelectRow {
@@ -343,7 +280,7 @@ const rows = computed((): SelectRow[] => [
     key: 'days',
     label: __('Bookable within'),
     icon: 'lucide-calendar-range',
-    options: choicesWith(HORIZONS, draft.days_ahead, (days) => __('Next {0} days', [days])),
+    options: choicesWith(HORIZONS, draft.days_ahead, horizonLabel),
     value: draft.days_ahead,
     set: (value: Choice) => (draft.days_ahead = Number(value)),
   },
@@ -472,10 +409,10 @@ watch(
   { deep: true },
 )
 
-const continuing = computed(() => !page && view.value === 'page')
+const continuing = computed(() => view.value === 'page')
 const submitLabel = computed(() => {
-  if (page) return __('Save')
-  return continuing.value ? __('Continue') : __('Create')
+  if (continuing.value) return __('Continue')
+  return page ? __('Save') : __('Create')
 })
 
 async function save() {

@@ -41,5 +41,5 @@ useKeyboardShortcut({
   </div>
   <router-view v-else />
   <ShortcutsModal v-model:open="showShortcuts" />
-  <BookingPageDialog :is-phone="isMobile" />
+  <BookingPageDialog v-if="!isMobile" />
 </template>

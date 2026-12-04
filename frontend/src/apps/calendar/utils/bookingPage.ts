@@ -1,9 +1,10 @@
 import type { api, InputOf, OutputOf } from '@/api'
+import dayjs from '@/apps/calendar/utils/dayjs'
 import { translate as __ } from '@/platform/translation'
 
 export type HostedBookingPage = OutputOf<typeof api.calendar.bookingPages.list>[number]
 type BookingPageSettings = InputOf<typeof api.calendar.bookingPages.create>
-type SlotInterval = HostedBookingPage['slot_interval']
+export type SlotInterval = HostedBookingPage['slot_interval']
 type MeetChoice = HostedBookingPage['meet']
 export type QuestionKind = HostedBookingPage['questions'][number]['kind']
 
@@ -169,6 +170,43 @@ export function weekdayShortLabel(day: Weekday): string {
     Saturday: __('Sat'),
     Sunday: __('Sun'),
   }[day]
+}
+
+export const SLOT_INTERVALS: readonly SlotInterval[] = ['Length', '15', '30']
+
+export function intervalLabel(interval: SlotInterval): string {
+  return { Length: __('Back to back'), '15': __('Every 15 min'), '30': __('Every 30 min') }[
+    interval
+  ]
+}
+
+export function horizonLabel(days: number): string {
+  return __('Next {0} days', [days])
+}
+
+export function timeLabel(time: string): string {
+  return dayjs(`2000-01-01T${time}`).format('h:mm A')
+}
+
+export function weeklyHoursSummary(hours: Record<Weekday, HoursRange[]>) {
+  const ranges = (day: Weekday) =>
+    hours[day].map((range) => `${timeLabel(range.start)} – ${timeLabel(range.end)}`).join(', ')
+  const runs: { days: Weekday[]; hours: string }[] = []
+  for (const day of WEEKDAYS) {
+    const shown = ranges(day)
+    if (!shown) continue
+    const last = runs.at(-1)
+    const follows = last && WEEKDAYS.indexOf(last.days.at(-1)!) === WEEKDAYS.indexOf(day) - 1
+    if (last && follows && last.hours === shown) last.days.push(day)
+    else runs.push({ days: [day], hours: shown })
+  }
+  return runs.map((run) => ({
+    days:
+      run.days.length > 1
+        ? `${weekdayShortLabel(run.days[0]!)} – ${weekdayShortLabel(run.days.at(-1)!)}`
+        : weekdayLabel(run.days[0]!),
+    hours: run.hours,
+  }))
 }
 
 const MINUTES_IN_DAY = 24 * 60
