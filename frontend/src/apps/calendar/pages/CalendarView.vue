@@ -60,7 +60,6 @@ import {
   type RecurringScope,
 } from '@/apps/calendar/utils/recurringScope'
 import { useScreenSize } from '@/composables/useScreenSize'
-import { Dropdown } from '@/platform/feedback'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import { LoadFailed } from '@/platform/load-failed'
 import { appDocumentTitle, usePageTitle } from '@/platform/page-meta'
@@ -543,14 +542,6 @@ const unregisterPaletteGroups = useRootStore().registerPaletteGroups('calendar-v
 ])
 onScopeDispose(unregisterPaletteGroups)
 
-const createOptions = [
-  {
-    label: __('Booking page'),
-    icon: 'lucide-calendar-clock',
-    onClick: () => openBookingPageForm(),
-  },
-]
-
 const calendarShortcut = (combo: string, description: string, handler: () => void) => ({
   combo,
   description: __(description),
@@ -1024,24 +1015,13 @@ const NOTIFY_MODAL_OPTIONS = {
                   :model-value="activeView"
                   @update:model-value="(view) => updateActiveView(view)"
                 />
-                <div class="flex">
-                  <Button
-                    variant="subtle"
-                    icon-left="lucide-calendar-plus"
-                    :label="__('Event')"
-                    :tooltip="__('New event (E)')"
-                    class="!rounded-r-none"
-                    @click="handleOpenEvent({ date: newEventDate() })"
-                  />
-                  <Dropdown :options="createOptions">
-                    <Button
-                      variant="subtle"
-                      icon="lucide-chevron-down"
-                      :aria-label="__('More to create')"
-                      class="!rounded-l-none border-l border-outline-gray-2"
-                    />
-                  </Dropdown>
-                </div>
+                <Button
+                  variant="subtle"
+                  icon-left="lucide-calendar-plus"
+                  :label="__('Event')"
+                  :tooltip="__('New event (E)')"
+                  @click="handleOpenEvent({ date: newEventDate() })"
+                />
               </div>
             </div>
           </template>

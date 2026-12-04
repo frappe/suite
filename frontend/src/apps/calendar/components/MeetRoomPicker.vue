@@ -52,7 +52,7 @@ const options = computed(() => [
         type: 'custom' as const,
         key: 'new',
         label: props.newLabel ?? __('New for this event'),
-        icon: 'lucide-link',
+        icon: 'lucide-sparkle',
         condition: () => true,
         onClick: () => emit('pick', null),
       },
