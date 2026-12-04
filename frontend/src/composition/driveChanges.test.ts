@@ -27,7 +27,7 @@ it('refreshes every Drive read once for a burst of changes within 400 ms', () =>
   send('drive:changed')
   vi.advanceTimersByTime(150)
   send('drive:changed')
-  send('drive:changed')
+  send('drive:recent')
   expect(invalidate).not.toHaveBeenCalled()
 
   vi.advanceTimersByTime(250)

@@ -228,6 +228,7 @@ describe('Notifications bell', () => {
       button.textContent?.includes('Talks.zip is ready to download'),
     )
 
+    expect(row?.textContent).toMatch(/2 KB · Available until \S/)
     row?.click()
     await vi.waitFor(() => expect(assign).toHaveBeenCalled())
 
@@ -250,12 +251,6 @@ describe('Notifications bell', () => {
     await vi.waitFor(() => expect(state.push).toHaveBeenCalledWith('/d/video'))
   })
 
-  it("shows a ready zip's size and until when it can be downloaded", () => {
-    const row = notificationRows(mount()).find((button) =>
-      button.textContent?.includes('Talks.zip is ready to download'),
-    )
-    expect(row?.textContent).toMatch(/2 KB · Available until \S/)
-  })
   it('says why a download could not be prepared', () => {
     const row = notificationRows(mount()).find((button) =>
       button.textContent?.includes('Could not prepare Talks.zip'),
