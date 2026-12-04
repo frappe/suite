@@ -46,7 +46,7 @@ function _rectIntersects(ext, sel) {
  *   history: { push: () => void },
  *   isDirty: import('vue').Ref<boolean>,
  *   repopulateGrid: () => void,
- *   localOnly?: <T>(fn: () => T) => T,
+ *   showPivot?: (id: string, table: readonly unknown[][], write: () => void) => void,
  * }} opts
  */
 export function usePivotIntegration({
@@ -64,7 +64,7 @@ export function usePivotIntegration({
   history,
   isDirty,
   repopulateGrid,
-  localOnly = (fn) => fn(),
+  showPivot = (_id, _table, write) => write(),
 }) {
   const pivotDialogOpen = ref(false)
   const pivotInitialRange = ref('')
@@ -230,7 +230,7 @@ export function usePivotIntegration({
       const ac = config.anchorCol || 0
       const prevExtent = pivot.get(config.id)?._extent ?? null
       const out = {}
-      localOnly(() => {
+      showPivot(config.id, table, () => {
         writePivotToSheet(
           table,
           config.outputSheet,

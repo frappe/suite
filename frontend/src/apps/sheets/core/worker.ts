@@ -1,4 +1,4 @@
-import init, { type ExtendedCellStyle } from '@ironcalc/wasm'
+import type { ExtendedCellStyle } from '@ironcalc/wasm'
 
 import type { ViewportResult } from './client.js'
 import { dayFirstCode, dayFirstShown, toDayFirst } from './date-order.js'
@@ -70,6 +70,11 @@ function optStr(obj: unknown, key: string): string | undefined {
   return v
 }
 
+export function bytesIn(response: WorkerResponse): ArrayBuffer[] {
+  const bytes = 'result' in response ? field(response.result, 'bytes') : undefined
+  return isBytes(bytes) && bytes.buffer instanceof ArrayBuffer ? [bytes.buffer] : []
+}
+
 function isBytes(v: unknown): v is Uint8Array {
   return Object.prototype.toString.call(v) === '[object Uint8Array]'
 }
@@ -108,7 +113,7 @@ function dayFirstReads(w: Workbook): Pick<Workbook, 'getDisplayValue' | 'getInpu
   }
 }
 
-export function createWorkerHost(): WorkerHost {
+export function createWorkerHost(open: typeof createWorkbook = createWorkbook): WorkerHost {
   let wb: Workbook | null = null
   let broken: string | null = null
 
@@ -130,7 +135,7 @@ export function createWorkerHost(): WorkerHost {
     if (name !== undefined) opts.name = name
     if (locale !== undefined) opts.locale = locale
     if (timezone !== undefined) opts.timezone = timezone
-    wb = createWorkbook(opts)
+    wb = open(opts)
     return { version: wb.getVersion(), sheets: wb.getSheets() }
   }
 
@@ -139,7 +144,7 @@ export function createWorkerHost(): WorkerHost {
     if (!isBytes(bytes)) throw new ProtocolError('"bytes" must be a Uint8Array')
     const startVersion = workbook().getVersion() + 1
     const dropDefinedNames = field(p, 'dropDefinedNames') === true
-    wb = createWorkbook({ loadBytes: bytes, startVersion, dropDefinedNames })
+    wb = open({ loadBytes: bytes, startVersion, dropDefinedNames })
     return { version: wb.getVersion(), sheets: wb.getSheets() }
   }
 
@@ -306,33 +311,4 @@ export function createWorkerHost(): WorkerHost {
   }
 
   return { handle }
-}
-
-if (
-  typeof DedicatedWorkerGlobalScope !== 'undefined' &&
-  self instanceof DedicatedWorkerGlobalScope
-) {
-  const scope = self
-  const host = createWorkerHost()
-  const ready = init()
-
-  scope.onmessage = (event: MessageEvent<unknown>) => {
-    void ready.then(
-      () => {
-        const response = host.handle(event.data)
-        const bytes = 'result' in response ? field(response.result, 'bytes') : undefined
-        scope.postMessage(
-          response,
-          isBytes(bytes) && bytes.buffer instanceof ArrayBuffer ? [bytes.buffer] : [],
-        )
-      },
-      (e: unknown) => {
-        const reqId = field(event.data, 'reqId')
-        scope.postMessage({
-          reqId: typeof reqId === 'number' ? reqId : -1,
-          error: { message: `wasm failed to load: ${e instanceof Error ? e.message : String(e)}` },
-        })
-      },
-    )
-  }
 }

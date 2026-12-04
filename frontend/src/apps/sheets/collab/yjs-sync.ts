@@ -38,6 +38,7 @@ function statusOf(status: RoomStatus): SyncStatus {
     saveState: saveStateOf(status),
     editingState: editingStateOf(status),
     banner: bannerFor(status),
+    canArrange: true,
     hasUnsent: hasUnsentWork(status),
     isKeptOnDevice,
     undoneChange,
@@ -76,7 +77,8 @@ function yjsSync(sheet: SheetRoom, getSelection: () => Selection | null): SheetS
       return () => offs.forEach((off) => off?.())
     },
     dispatch: glue.dispatch,
-    localOnly: glue.localOnly,
+    server: null,
+    showPivot: (_id, _table, write) => glue.localOnly(write),
     commit: glue.commit,
     undo: undo.undo,
     redo: undo.redo,

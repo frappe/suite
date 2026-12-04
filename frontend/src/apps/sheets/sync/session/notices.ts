@@ -38,7 +38,12 @@ const TROUBLES: Record<Trouble, () => string> = {
   moved: () => __('Sheets was updated for this spreadsheet. Reload to keep editing.'),
 }
 
-const NEEDS_RELOAD = new Set<Trouble>(['stale-session', 'other-user', 'new-version', 'moved'])
+export const NEEDS_RELOAD: ReadonlySet<Trouble> = new Set<Trouble>([
+  'stale-session',
+  'other-user',
+  'new-version',
+  'moved',
+])
 
 export function troubleText(
   trouble: Trouble,

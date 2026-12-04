@@ -1,5 +1,6 @@
 import type { Grid } from './grid'
-import { runsHave, type Line } from './ids'
+import { runsHave } from './ids'
+import { boxIn } from './lists'
 import {
   fromIds,
   hasDead,
@@ -89,18 +90,7 @@ export class Objects {
 
   range(sheet: string, range: CellRange): Box | null {
     const tab = this.grid.lists.tab(sheet)
-    if (!tab) return null
-    const span = (line: Line, a: string, b: string): [number, number] | null => {
-      const x = line.find(a)
-      const y = line.find(b)
-      if (!x || !y) return null
-      if (x.alive && y.alive && x.slot > y.slot) return [y.slot, x.slot]
-      const last = y.alive ? y.slot : y.slot - 1
-      return x.slot <= last ? [x.slot, last] : null
-    }
-    const rows = span(tab.rows, range[0], range[2])
-    const cols = span(tab.cols, range[1], range[3])
-    return rows && cols && [rows[0], cols[0], rows[1], cols[1]]
+    return tab ? boxIn(tab, range) : null
   }
 
   put(step: PutStep): PutResult {
