@@ -314,10 +314,12 @@ def provision_first_admin(address: str, password: str) -> dict:
     user = require_admin()
     if user == "Administrator":
         frappe.throw(_("Create a business Admin first. Administrator is reserved for recovery."))
-    if not is_suite_cloud_configured() or frappe.db.get_single_value("Suite Settings", "is_onboarded"):
+    if not is_suite_cloud_configured():
         frappe.throw(_("Business Mail onboarding is not available on this site"))
     test_password_strength(password, user_data=[user])
     state(lock=True)
+    if frappe.db.get_single_value("Suite Settings", "is_onboarded", for_update=True):
+        frappe.throw(_("Business Mail onboarding is not available on this site"))
     current = read(user)
     options = onboarding_options()
     address = address.strip().lower()

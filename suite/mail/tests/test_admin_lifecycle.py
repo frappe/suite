@@ -14,6 +14,7 @@ from frappe.utils import add_to_date, now_datetime
 from frappe.utils.password import check_password
 
 from suite import mail
+from suite.api.routes import site_patch
 from suite.composition.access import (
     AccountSetupRequired,
     PasswordChangeRequired,
@@ -979,19 +980,44 @@ class TestAdminLifecycle(IntegrationTestCase):
         self.assertEqual(options["supplied_domain"], "acme.frappe.space")
         self.assertEqual(options["domains"], ["acme.frappe.space", "acme.com"])
 
-    def test_supplied_domain_onboarding_requires_no_customer_dns_and_preserves_business_identity(self):
+    def test_first_admin_can_finish_site_setup_after_retrying_mail_provisioning(self):
         frappe.db.set_single_value("Suite Settings", "is_onboarded", 0)
         admin = f"first-admin-{frappe.generate_hash(length=8)}@contact.example.test"
         ensure_user(admin)
         frappe.get_doc("User", admin).add_roles("Suite Admin")
-        with self.set_user(admin):
-            options = mail.administer_account("onboarding_options")
-            self.assertEqual(options["domains"], ["company.frappe.cloud"])
-            result = mail.administer_account(
-                "onboard", address=self.address, password="Chosen-business-passphrase-77!"
+        payload = {"address": self.address, "password": "Chosen-business-passphrase-77!"}
+
+        with self.set_user(admin), patch("frappe.is_setup_complete", return_value=True):
+            self.assertEqual(
+                mail.administer_account("onboarding_options")["domains"], ["company.frappe.cloud"]
             )
-            self.assertTrue(result["success"], result)
-            self.assertEqual(frappe.session.user, admin)
+            self.provider.fail = "mail.accounts.set_password"
+            self.assertFalse(mail.administer_account("onboard", **payload)["success"])
             self.assertEqual(mail.administer_account("onboarding_options")["account"], self.address)
+            for enabled in (False, True):
+                with self.subTest(provider_mailbox_enabled=enabled):
+                    self.provider.accounts[self.address]["enabled"] = enabled
+                    with self.assertRaises(frappe.ValidationError):
+                        site_patch(is_onboarded=True)
+                    self.assertFalse(frappe.db.get_single_value("Suite Settings", "is_onboarded"))
+                    self.assertFalse(mail.administer_account("onboarding_options")["ready"])
+
+            self.provider.fail = None
+            self.assertTrue(mail.administer_account("onboard", **payload)["success"])
+            self.assertTrue(mail.administer_account("onboarding_options")["ready"])
+            self.provider.accounts[self.address]["enabled"] = False
+            with self.assertRaises(frappe.ValidationError):
+                site_patch(is_onboarded=True)
+            self.assertFalse(frappe.db.get_single_value("Suite Settings", "is_onboarded"))
+
+            self.provider.accounts[self.address]["enabled"] = True
+            frappe.db.delete("Suite Account State", {"user": admin})
+            self.assertTrue(site_patch(is_onboarded=True)["is_onboarded"])
+            self.provider.fail = "mail.accounts.get_account"
+            self.assertTrue(site_patch(is_onboarded=True)["is_onboarded"])
+            self.assertEqual(frappe.session.user, admin)
+
+        self.assertTrue(frappe.db.get_single_value("Suite Settings", "is_onboarded"))
         self.assertTrue(frappe.db.exists("User", admin))
+        self.assertEqual(frappe.db.count("User Settings", {"username": self.address}), 1)
         self.assertEqual(self.provider.created, 1)
