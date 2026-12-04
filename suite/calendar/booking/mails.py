@@ -144,14 +144,20 @@ def _to_booker(doc, sender: _Sender, kind: Kind, previous_start: str | None) -> 
 
 def _to_host(doc, sender: _Sender, kind: Kind, previous_start: str | None) -> None:
     host_zone = frappe.db.get_value("User", doc.host, "time_zone") or doc.time_zone
-    rows = [(_("When"), f"{_when(doc.start, host_zone)}\n{host_zone}")]
-    if kind == "moved" and previous_start:
-        rows.append((_("Was"), _when(previous_start, host_zone)))
+    moved = kind == "moved" and bool(previous_start)
+    rows = [(_("New time") if moved else _("When"), f"{_when(doc.start, host_zone)}\n{host_zone}")]
+    if moved:
+        old = _when(previous_start, host_zone)
+        rows.append((_("Old time"), f'<s style="color: #7c7c7c;">{old}</s>'))
     rows += [(_("Name"), escape_html(doc.booker_name)), (_("Email"), escape_html(doc.booker_email))]
-    for row in frappe.parse_json(doc.answers or "[]"):
-        rows.append((escape_html(row["question"]), escape_html(row["answer"])))
+    answers = []
+    if kind == "booked":
+        answers = [
+            (escape_html(row["question"]), escape_html(row["answer"]))
+            for row in frappe.parse_json(doc.answers or "[]")
+        ]
     if kind == "cancelled" and doc.cancel_reason:
-        rows.append((_("Reason"), escape_html(doc.cancel_reason)))
+        answers.append((_("Reason"), escape_html(doc.cancel_reason)))
 
     page_title = frappe.db.get_value("Booking Page", doc.booking_page, "title") or _("Booking")
     title = _("{0} with {1}").format(page_title, doc.booker_name)
@@ -166,6 +172,7 @@ def _to_host(doc, sender: _Sender, kind: Kind, previous_start: str | None) -> No
         title=escape_html(title),
         cancelled=kind == "cancelled",
         rows=rows,
+        answers=answers,
     )
     subject = {
         "booked": _("New booking: {0}"),

@@ -370,7 +370,7 @@ class TestBookings(IntegrationTestCase):
         self.assertIsNone(self.booking().meet_room)
         self.assertFalse(frappe.db.exists("Meet Room", {"owner": HOST}))
 
-    def test_the_bookers_email_carries_only_the_page_host_and_time_and_the_host_gets_the_answers(self):
+    def test_the_bookers_email_carries_only_the_page_host_and_time_and_the_host_gets_the_answers_once(self):
         slug = self.make_page(
             questions=[
                 {"label": "Your site", "kind": "Short text"},
@@ -402,6 +402,19 @@ class TestBookings(IntegrationTestCase):
         host_text = _text_of(to_host["raw_message"])
         for shown in ("Ada Lovelace", BOOKER, "+91 98765 43210", "Your site", "&lt;b&gt;buy now&lt;/b&gt;"):
             self.assertIn(shown, host_text)
+
+        for kind in ("moved", "cancelled"):
+            with self.subTest(kind):
+                sent.clear()
+                with (
+                    patch.object(mail, "queue_raw_message", side_effect=lambda **kw: sent.append(kw)),
+                    patch.object(mails, "log_error", side_effect=_reraise),
+                ):
+                    mails.send(record.name, kind, previous_start=utc(1, 8).isoformat())
+                later = _text_of(next(m for m in sent if m["to"] == HOST_EMAIL)["raw_message"])
+                self.assertIn("Ada Lovelace", later)
+                for answer in ("98765", "buy now", "Your site"):
+                    self.assertNotIn(answer, later)
 
 
 def _reraise(*args, **kwargs):
