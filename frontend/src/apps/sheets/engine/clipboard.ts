@@ -17,7 +17,10 @@ type Selected = Rect & { mode?: SelMode }
 type HistoryPush = (() => void) | null | undefined
 
 export interface ClipboardDeps {
-  cells: CellPort & { formulas(): Promise<SheetFormulas[]> }
+  cells: CellPort & {
+    formulas(): Promise<SheetFormulas[]>
+    overwrite(sheet: string, map: Record<string, string>): Promise<void>
+  }
   getCurrentSheet: () => string
   formats?: Pick<FormatsEngine, 'get' | 'set' | 'clear'> | null
   condFormat?: Pick<CondFormatEngine, 'addRulesForRange'> | null
@@ -267,7 +270,8 @@ export function createClipboard({
           }
         }
       }
-      cells.write(sh, writes)
+      if (kind === 'all') cells.write(sh, writes)
+      else await cells.overwrite(sh, writes)
       if (_mode === 'cut') _followMove(formulas, targets, sh)
     }
 
@@ -349,7 +353,7 @@ export function createClipboard({
     return grid.length ? { grid, links } : null
   }
 
-  function pasteFromHTML(
+  async function pasteFromHTML(
     html: string | null | undefined,
     anchorId: string,
     historyPush?: HistoryPush,
@@ -360,7 +364,7 @@ export function createClipboard({
     return _pasteGrid(parsed.grid, anchorId, historyPush, destSel, parsed.links)
   }
 
-  function pasteFromText(
+  async function pasteFromText(
     text: string | null | undefined,
     anchorId: string,
     historyPush?: HistoryPush,
@@ -416,7 +420,7 @@ export function createClipboard({
     return _gridRect(grid, anchorId, destSel)
   }
 
-  function _pasteGrid(
+  async function _pasteGrid(
     grid: readonly string[][],
     anchorId: string,
     historyPush: HistoryPush,
@@ -463,7 +467,7 @@ export function createClipboard({
     ) {
       return { blocked: true }
     }
-    cells.write(sn, writes)
+    await cells.overwrite(sn, writes)
     if (formats)
       for (const [id, url] of Object.entries(linkAt)) formats.set(id, { hyperlink: url }, sn)
     historyPush?.()

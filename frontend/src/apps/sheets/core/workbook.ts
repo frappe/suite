@@ -80,8 +80,6 @@ export interface NumberSpan {
 
 const NUMBER_CELL = 1
 
-const PLAIN_NUMBER = /^-?(\d+\.?\d*|\.\d+)$/
-
 export function numberFromShown(shown: string): number {
   const t = shown.replace(/[,\s$€£¥₹]/g, '')
   return t.endsWith('%') ? parseFloat(t) / 100 : parseFloat(t)
@@ -261,32 +259,22 @@ export function createWorkbook({
     const numFmt = (sheet: string | null, r: number, c: number) =>
       model.getCellStyle(sheet == null ? si : sheetIndex(sheet), r, c).style.num_fmt
     const currency = typedCurrency(input)
-    dropTypedFormat(si, row, col, input)
+    if (!/^general$/i.test(numFmt(null, row, col)))
+      model.updateRangeStyle(area, 'num_fmt', 'general')
     model.setUserInput(si, row, col, currency ? currency.input : input)
+    if (!currency && !input.startsWith('=')) return
     const fmt = numFmt(null, row, col)
     if (currency) {
       if (fmt.includes('$'))
         model.updateRangeStyle(area, 'num_fmt', withSymbol(fmt, currency.symbol))
       return
     }
-    if (!input.startsWith('=')) return
     if (/^general$/i.test(fmt)) {
       const percent = percentFormatFor(input, numFmt)
       if (percent) model.updateRangeStyle(area, 'num_fmt', percent)
     } else if (isDateFormat(fmt) && isDateDifference(input, numFmt)) {
       model.updateRangeStyle(area, 'num_fmt', 'general')
     }
-  }
-
-  function dropTypedFormat(si: number, row: number, col: number, input: string): void {
-    if (!PLAIN_NUMBER.test(input) || model.getCellType(si, row, col) !== NUMBER_CELL) return
-    if (model.getCellContent(si, row, col).startsWith('=')) return
-    const fmt = model.getCellStyle(si, row, col).style.num_fmt
-    if (/^general$/i.test(fmt)) return
-    const area = { sheet: si, row, column: col, width: 1, height: 1 }
-    model.updateRangeStyle(area, 'num_fmt', 'general')
-    if (Number(model.getCellContent(si, row, col)) !== Number(input))
-      model.updateRangeStyle(area, 'num_fmt', fmt)
   }
 
   function deleteSpan(span: Omit<DeleteSpan, 'formulaSheet'>): void {

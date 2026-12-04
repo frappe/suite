@@ -757,8 +757,6 @@ import { createClipboard } from '../../engine/clipboard.js'
 import { createCommentsEngine } from '../../engine/comments.js'
 import { createCondFormatEngine } from '../../engine/cond-format.js'
 import { fontSizeOps } from '../../engine/font-size.js'
-import { formatPainterOps } from '../../engine/format-painter.js'
-import { formatScope } from '../../engine/format-scope.js'
 import { createFormatsEngine } from '../../engine/formats.js'
 import { detectHyperlink, isAutoLinkText } from '../../engine/links.js'
 import { createMergeEngine } from '../../engine/merge.js'
@@ -771,7 +769,7 @@ import { createSheetValues } from '../../engine/sheet-values.js'
 import { createSlicerEngine } from '../../engine/slicers.js'
 import { createSortFilter } from '../../engine/sortFilter.js'
 import { parseSparkline, sparkSpec } from '../../engine/sparkline.js'
-import { clearTypedFormats, resetFormatCommands } from '../../engine/typed-formats.js'
+import { clearTypedFormats } from '../../engine/typed-formats.js'
 import { createValidationEngine } from '../../engine/validation.js'
 import { numFmtFromEngine } from '../../engine/xlsx-io.js'
 import { cellId, colLabel, parseCellId } from '../../utils/cells.js'
@@ -813,6 +811,7 @@ import { useExportImport } from './useExportImport.js'
 import { useFill } from './useFill.js'
 import { AC_FUNS, useFormulaAutocomplete } from './useFormulaAutocomplete.js'
 import { useLinkCard } from './useLinkCard.js'
+import { useMerge } from './useMerge.js'
 import { useNotesPanel } from './useNotesPanel.js'
 import { usePersistence } from './usePersistence.js'
 import { usePivotIntegration } from './usePivotIntegration.js'
@@ -876,12 +875,16 @@ const {
   dispatch: _dispatch,
   setRoute: _setRoute,
   writeInputs: _writeInputs,
+  typeInputs: _typeInputs,
+  overwriteInputs: _overwriteInputs,
   syncDefinedNames: _syncDefinedNames,
   resyncDefinedNames: _resyncDefinedNames,
   inputAt: _inputAt,
   paintedInput: _paintedInput,
   readRect: _readRect,
   readInputs: _readInputs,
+  readEngineFormats: _readEngineFormats,
+  readUsedFormats: _readUsedFormats,
   readIds: _readIds,
   readInput: _readInput,
   readFormulas: _readFormulas,
@@ -929,6 +932,7 @@ const clipboard = createClipboard({
   cells: {
     read: (sn, rect, opts) => _readRect(sn, rect, opts),
     write: (sn, map) => _writeInputs(sn, map),
+    overwrite: (sn, map) => _overwriteInputs(sn, map),
     formulas: () => _readFormulas(),
   },
   getCurrentSheet: () => currentSheet.value,
@@ -1385,20 +1389,18 @@ function _refitRowsFor(sn, writes) {
   return grid?.refitRowsFor?.(writes) ?? null
 }
 
-async function _readEngineFormats(rect, sn) {
-  const { numFmts } = await _readRect(sn, rect, { numFmts: true })
-  const out = {}
-  numFmts.forEach((row, i) =>
-    row.forEach((fmt, j) => {
-      if (fmt && !/^general$/i.test(fmt)) out[cellId(rect.r0 + i, rect.c0 + j)] = fmt
-    }),
-  )
+async function _typedFormats(axis, line, sn) {
+  const rect =
+    axis === 'row'
+      ? { r0: line, c0: 0, r1: line, c1: Infinity }
+      : { r0: 0, c0: line, r1: Infinity, c1: line }
+  const out = new Map()
+  for (const [id, code] of Object.entries(await _readUsedFormats(rect, sn))) {
+    const numberFormat = numFmtFromEngine(code, { dates: true })
+    if (numberFormat && !formats.get(id, sn).numberFormat)
+      out.set(parseCellId(id)[axis === 'row' ? 'col' : 'row'], numberFormat)
+  }
   return out
-}
-
-function _resetEngineFormats(ids, sn) {
-  const commands = resetFormatCommands(ids, sn, _command)
-  if (commands.length) _dispatch(_command('batch', { commands }))
 }
 
 function _clearEngineFormats(ids, sn) {
@@ -1540,13 +1542,17 @@ async function adjustDecimals(delta) {
 }
 
 const {
+  formatOp,
   activeFormat,
   refreshActiveFormat,
   toggleFmt,
   setAlign,
   setValign,
   setColor,
+  setFontFamily: setFontStack,
   clearFormatting,
+  setNumberFormat,
+  paintFormat,
   getLastAction,
   recordAction,
 } = useToolbar({
@@ -1560,7 +1566,7 @@ const {
   markDirty: () => {
     isDirty.value = true
   },
-  readEngineFormats: _readEngineFormats,
+  readEngineFormats: _readUsedFormats,
   clearEngineFormats: _clearEngineFormats,
 })
 
@@ -1693,6 +1699,8 @@ function repeatLast() {
     adjustFontSize,
     setFontSize,
     setFontFamily,
+    setNumberFormat: onNumberFormatChange,
+    paintFormat,
     toggleWrap,
   }
   handlers[last.kind]?.(...last.args)
@@ -2208,8 +2216,6 @@ const {
   },
   formats,
   captureFormatsRange: _captureFormatsRange,
-  readEngineFormats: _readEngineFormats,
-  resetEngineFormats: _resetEngineFormats,
 })
 
 const peersBySubSheet = computed(() => {
@@ -2360,7 +2366,7 @@ function _setupGridInstance() {
           }
         }
         const before = _inputAt(id, writeSheet) ?? ''
-        _writeInputs(writeSheet, { [id]: value })
+        _typeInputs(writeSheet, { [id]: value })
         if (writeSheet === currentSheet.value && id === activeCell.value) formulaValue.value = value
         if (writeSheet !== currentSheet.value) {
           switchSheet(writeSheet, {
@@ -2722,42 +2728,6 @@ function _recordFormatOp(ids, sn, mutate) {
   })
 }
 
-function _recordScopedFormatOp(ops) {
-  const sn = currentSheet.value
-  const info = _selectionScope()
-  const scope = info
-    ? formatScope(info.rect, info.totalRows, info.totalCols)
-    : {
-        kind: 'cells',
-      }
-  const op = {
-    opType: 'format',
-    subSheet: sn,
-  }
-  if (scope.kind === 'cols') {
-    op.beforeCols = _captureAxis('col', scope.cols, sn)
-    ops.cols(scope.cols, sn)
-    op.afterCols = _captureAxis('col', scope.cols, sn)
-  } else if (scope.kind === 'rows') {
-    op.beforeRows = _captureAxis('row', scope.rows, sn)
-    ops.rows(scope.rows, sn)
-    op.afterRows = _captureAxis('row', scope.rows, sn)
-  } else {
-    const ids = selectionIds()
-    op.beforeFormats = {}
-    for (const id of ids) op.beforeFormats[id] = formats.getCellFormat(id, sn) || null
-    ops.cells(ids, sn)
-    op.afterFormats = {}
-    for (const id of ids) op.afterFormats[id] = formats.getCellFormat(id, sn) || null
-  }
-  history.pushOp(op)
-}
-function _captureAxis(axis, keys, sn) {
-  const get = axis === 'col' ? formats.getCol : formats.getRow
-  const out = {}
-  for (const k of keys) out[k] = get(k, sn) || null
-  return out
-}
 function _captureValidationRange(rect, sheetName) {
   const out = {}
   if (!rect) return out
@@ -2883,7 +2853,8 @@ function _commitFormulaBar() {
   const homeSheet = editingHomeSheet.value
   const homeCell = editingHomeCell.value
   const targetSheet = homeSheet || currentSheet.value
-  const targetId = homeCell || activeCell.value
+  const typedId = homeCell || activeCell.value
+  const targetId = _typedCell ? merge.resolveId(typedId, targetSheet) : typedId
   if (_cellBlocked(targetId, targetSheet)) {
     editingHomeSheet.value = null
     editingHomeCell.value = null
@@ -2898,7 +2869,7 @@ function _commitFormulaBar() {
       preserveEdit: true,
     })
   }
-  _writeInputs(targetSheet, { [targetId]: value })
+  _typeInputs(targetSheet, { [targetId]: value })
   editingHomeSheet.value = null
   editingHomeCell.value = null
   _typedCell = null
@@ -3132,48 +3103,20 @@ function _startPainting(e) {
     once: true,
   })
 }
-function _applyPaintedFormat() {
-  if (!isPaintingFormat.value || !_copiedFormat) return
-  _recordScopedFormatOp(formatPainterOps(formats, _copiedFormat))
-  const { r0, r1 } = grid.getSelection()
-  if (_copiedFormat.textWrap) grid.refitRows(r0, r1)
-  grid.render()
-  syncFlags()
-  isDirty.value = true
+async function _applyPaintedFormat() {
+  const source = _copiedFormat
+  if (!isPaintingFormat.value || !source) return
   isPaintingFormat.value = false
   _copiedFormat = null
-  refreshActiveFormat()
+  const { r0, r1 } = grid.getSelection()
+  await paintFormat(source)
+  if (source.textWrap) grid.refitRows(r0, r1)
+  grid.render()
   _syncNumberFormat(grid.getActiveCell())
 }
 async function onNumberFormatChange(value) {
-  const sn = currentSheet.value
-  const ids = selectionIds()
-  let engineIds = []
-  if (!value) {
-    const sel = grid?.getSelection()
-    const small = sel && (sel.r1 - sel.r0 + 1) * (sel.c1 - sel.c0 + 1) <= 10000
-    const engineFmts = small ? await _readEngineFormats(sel, sn) : {}
-    engineIds = Object.keys(engineFmts)
-    for (const id of engineIds) {
-      const ours = numFmtFromEngine(engineFmts[id], { dates: true })
-      if (ours && !formats.get(id, sn).numberFormat)
-        formats.applyToRange([id], { numberFormat: ours }, sn)
-    }
-  }
-  _recordFormatOp(ids, sn, () =>
-    formats.applyToRange(
-      ids,
-      {
-        numberFormat: value,
-      },
-      sn,
-    ),
-  )
-  if (engineIds.length) _resetEngineFormats(engineIds, sn)
-  grid?.render?.()
+  await setNumberFormat(value)
   _syncNumberFormat(activeCell.value)
-  syncFlags()
-  isDirty.value = true
 }
 
 function openCommentPanel() {
@@ -3283,10 +3226,7 @@ function goToCell(sheetName, id) {
   const p = parseCellId(id)
   if (!p) return false
   if (sheetName !== currentSheet.value) switchSheet(sheetName)
-  nextTick(() => {
-    grid.moveTo(p.row, p.col)
-    activeCell.value = id
-  })
+  nextTick(() => grid.moveTo(p.row, p.col))
   return true
 }
 
@@ -3417,7 +3357,7 @@ async function pickDropdownOption(opt) {
   if (_cellBlocked(id, sn)) return
   const before = { [id]: await _readInput(id, sn) }
   const after = { [id]: String(opt) }
-  _writeInputs(sn, after)
+  _typeInputs(sn, after)
   _pushEditOp(sn, before, after, 'Edit cell')
   recomputePivotsForSheet(sn)
 }
@@ -3447,9 +3387,9 @@ async function _findCells(query, sheet) {
   const { cells } = await _client().findCells({ sheet, query })
   return cells.map(({ row, col, input }) => ({ id: cellId(row - 1, col - 1), input }))
 }
-function _replaceCells(before, after, sn) {
+async function _replaceCells(before, after, sn) {
   if (sn !== currentSheet.value) return
-  _writeInputs(sn, after)
+  await _overwriteInputs(sn, after)
   _pushEditOp(sn, before, after, 'Replace')
 }
 function closeFindReplace() {
@@ -3605,16 +3545,25 @@ function _targetCols() {
   return selectedLines('col', grid?.getSelection(), contextMenu.targetCol)
 }
 
+async function _insertLines(axis, at, source, count) {
+  const sheet = currentSheet.value
+  const typed = await _typedFormats(axis, source, sheet)
+  if (sheet !== currentSheet.value) return
+  const from = source < at ? source : source + count
+  const payload = axis === 'row' ? { row: at + 1, count } : { col: at + 1, count }
+  const type = axis === 'row' ? 'insertRows' : 'insertColumns'
+  _structural(axis, insertMap(at, count), { type, payload }, (sn) => {
+    if (axis === 'row') formats.copyRow(from, at, count, sn)
+    else formats.copyCol(from, at, count, sn)
+    formats.setNumberFormats(axis, at, count, typed, sn)
+  })
+}
+
 function doInsertRow(below = false, count = _targetRows().count) {
   contextMenu.open = false
   const rows = _targetRows()
   const at = below ? rows.start + rows.count : rows.start
-  _structural(
-    'row',
-    insertMap(at, count),
-    { type: 'insertRows', payload: { row: at + 1, count } },
-    (sn) => formats.copyRow(below ? at - 1 : at + count, at, count, sn),
-  )
+  return _insertLines('row', at, below ? at - 1 : at, count)
 }
 
 const zoomLevel = ref(1)
@@ -3629,44 +3578,21 @@ function resetZoom() {
 }
 
 function setFontFamily(keyOrStack) {
-  const stack = FONT_FAMILY_STACK[keyOrStack] || keyOrStack
-  _recordScopedFormatOp(
-    _patchFmtOps({
-      fontFamily: stack,
-    }),
-  )
-  refreshActiveFormat()
-  grid?.render()
-  syncFlags()
-  recordAction?.('setFontFamily', [stack])
-  isDirty.value = true
-}
-
-function _patchFmtOps(patch) {
-  return {
-    cols: (cols, sn) => formats.applyToColumns(cols, patch, sn),
-    rows: (rows, sn) => formats.applyToRows(rows, patch, sn),
-    cells: (ids, sn) => formats.applyToRange(ids, patch, sn),
-  }
+  setFontStack(FONT_FAMILY_STACK[keyOrStack] || keyOrStack)
 }
 const _clampFont = (v) => Math.max(8, Math.min(72, v))
 function adjustFontSize(delta) {
-  _recordScopedFormatOp(fontSizeOps(formats, (size) => _clampFont(size + delta)))
-  refreshActiveFormat()
-  grid?.render()
-  syncFlags()
-  recordAction?.('adjustFontSize', [delta])
-  isDirty.value = true
+  const next = (size) => _clampFont(size + delta)
+  formatOp('adjustFontSize', [delta], fontSizeOps(formats, next))
 }
 
 function setFontSize(px) {
   const n = _clampFont(parseInt(px, 10) || 13)
-  _recordScopedFormatOp(fontSizeOps(formats, () => n))
-  refreshActiveFormat()
-  grid?.render()
-  syncFlags()
-  recordAction?.('setFontSize', [n])
-  isDirty.value = true
+  formatOp(
+    'setFontSize',
+    [n],
+    fontSizeOps(formats, () => n),
+  )
 }
 
 function _autoLinkChange(id, value, before, sn) {
@@ -3827,12 +3753,7 @@ function doInsertCol(right = false, count = _targetCols().count) {
   contextMenu.open = false
   const cols = _targetCols()
   const at = right ? cols.start + cols.count : cols.start
-  _structural(
-    'col',
-    insertMap(at, count),
-    { type: 'insertColumns', payload: { col: at + 1, count } },
-    (sn) => formats.copyCol(right ? at - 1 : at + count, at, count, sn),
-  )
+  return _insertLines('col', at, right ? at - 1 : at, count)
 }
 function doDeleteCol() {
   contextMenu.open = false
@@ -3891,41 +3812,16 @@ function applyBorder(preset) {
   markEdited()
   grid.render()
 }
-function toggleMerge() {
-  if (!grid) return
-  const sn = currentSheet.value
-  const { r0, c0, r1, c1 } = grid.getSelection()
-  const anchor = colLabel(c0) + (r0 + 1)
-  const masterId = merge.resolveId(anchor, sn)
-  const wasMaster = merge.isMaster(masterId, sn)
-  const beforeMerge = merge.snapshot()
-  if (wasMaster) {
-    const info = merge.getMasterInfo(masterId, sn)
-    merge.unmerge(info.r, info.c, info.r + info.rowSpan - 1, info.c + info.colSpan - 1, sn)
-  } else {
-    if (r0 === r1 && c0 === c1) return
-    merge.merge(r0, c0, r1, c1, sn)
-  }
-  const afterMerge = merge.snapshot()
-  if (JSON.stringify(beforeMerge) === JSON.stringify(afterMerge)) {
-    grid.render()
-    return
-  }
-  const op = {
-    opType: wasMaster ? 'unmerge' : 'merge',
-    subSheet: sn,
-    cellRefs: [],
-    before: {},
-    after: {},
-    beforeMerge,
-    afterMerge,
-    summary: wasMaster ? 'Unmerged cells' : 'Merged cells',
-  }
-  history.pushOp(op)
-  syncFlags()
-  isDirty.value = true
-  grid.render()
-}
+const { toggleMerge } = useMerge({
+  getGrid: () => grid,
+  currentSheet,
+  merge,
+  history,
+  syncFlags,
+  markDirty: () => {
+    isDirty.value = true
+  },
+})
 
 function doFreezeRow() {
   contextMenu.open = false

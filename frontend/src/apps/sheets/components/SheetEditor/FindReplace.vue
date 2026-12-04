@@ -147,7 +147,7 @@ async function replaceCurrent() {
     status.value = 'Cell is protected'
     return
   }
-  props.write({ [m.id]: input }, { [m.id]: _replaced(input) }, sheet)
+  await props.write({ [m.id]: input }, { [m.id]: _replaced(input) }, sheet)
   await _buildMatches()
 }
 
@@ -176,7 +176,7 @@ async function replaceAll() {
     after[m.id] = _replaced(input)
   }
   const count = Object.keys(after).length
-  if (count) props.write(before, after, sheet)
+  if (count) await props.write(before, after, sheet)
   if (!(await _buildMatches())) return
   status.value = skipped
     ? `Replaced ${count} cell(s), skipped ${skipped} protected`

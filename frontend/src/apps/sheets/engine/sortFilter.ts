@@ -3,6 +3,7 @@ import { deepClone } from '../utils/deep-clone.js'
 import { dateSerialFromShown, displayNumber } from '../utils/format-number.js'
 import { adjustFormula } from './formula-adjust.js'
 import { remapIndexKeys, remapRect } from './ref-remap.js'
+import { withTypedFormat } from './typed-formats.js'
 import type { CellPort, IndexMap, Rect } from './types.js'
 
 export type FilterOperator = 'contains' | 'equals' | 'gt' | 'lt' | 'empty' | 'notempty' | 'inSet'
@@ -109,8 +110,10 @@ export function createSortFilter(cells: CellPort) {
     const read = await cells.read(sheetName, rect, { numFmts: true })
     const skip = header ? 1 : 0
     const end = read.inputs.length - (totals ? 1 : 0)
-    const inputs = read.inputs.slice(skip, end)
     const displays = read.displays.slice(skip, end)
+    const inputs = read.inputs
+      .slice(skip, end)
+      .map((row, i) => row.map((input, c) => withTypedFormat(input, displays[i]?.[c] ?? '')))
     const numFmts = read.numFmts?.slice(skip, end)
     const r0 = rect.r0 + skip
     if (inputs.length < 2) return null

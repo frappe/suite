@@ -4,7 +4,10 @@ import { createDisplayCache } from '../../core/display-cache'
 import { MAX_VIEWPORT_CELLS } from '../../core/limits'
 import { definedNameChanges } from '../../engine/named-ranges.js'
 import { parseSparkline } from '../../engine/sparkline.js'
+import { withTypedFormat } from '../../engine/typed-formats.js'
 import { cellId, parseCellId } from '../../utils/cells.js'
+
+const MAX_FORMAT_CELLS = 10000
 
 export function useWorkbook({
   currentSheet,
@@ -97,6 +100,36 @@ export function useWorkbook({
     else if (commands.length > 1) dispatch(command('batch', { commands }))
   }
 
+  function typeInputs(sn, map) {
+    const writes = {}
+    for (const [id, value] of Object.entries(map)) {
+      const before = inputAt(id, sn) ?? paintedInput(id, sn) ?? ''
+      if (value === before && !value.startsWith('=')) continue
+      writes[id] = retype(value, before, displayValue(id, sn))
+    }
+    writeInputs(sn, writes)
+  }
+
+  async function overwriteInputs(sn, map) {
+    if (!engine) return
+    const cells = []
+    for (const id of Object.keys(map)) {
+      const p = parseCellId(id)
+      if (p) cells.push({ row: p.row + 1, col: p.col + 1 })
+    }
+    const res = await engine.client.readCells({ sheet: sn, cells, what: ['input', 'display'] })
+    const writes = {}
+    for (const { row, col, input, display } of res.cells) {
+      const id = cellId(row - 1, col - 1)
+      writes[id] = retype(map[id], input, display)
+    }
+    writeInputs(sn, writes)
+  }
+
+  function retype(value, before, shown) {
+    return before.startsWith("'") ? value : withTypedFormat(value, shown)
+  }
+
   let namesInEngine = new Map()
   function syncDefinedNames() {
     if (!engine) return
@@ -175,6 +208,27 @@ export function useWorkbook({
       for (let c = rect.c0; c <= rect.c1; c++)
         out[cellId(r, c)] = inputs[r - rect.r0]?.[c - rect.c0] ?? ''
     return out
+  }
+
+  async function readEngineFormats(rect, sn) {
+    const { inputs, numFmts } = await readRect(sn, rect, { numFmts: true })
+    const out = {}
+    numFmts.forEach((row, i) =>
+      row.forEach((fmt, j) => {
+        if (!/^general$/i.test(fmt) && inputs[i][j]) out[cellId(rect.r0 + i, rect.c0 + j)] = fmt
+      }),
+    )
+    return out
+  }
+
+  async function readUsedFormats(rect, sn) {
+    const used = await sheetExtent(sn)
+    if (!used) return {}
+    const r1 = Math.min(rect.r1, used.maxRow)
+    const c1 = Math.min(rect.c1, used.maxCol)
+    const isEmpty = r1 < rect.r0 || c1 < rect.c0
+    if (isEmpty || (r1 - rect.r0 + 1) * (c1 - rect.c0 + 1) > MAX_FORMAT_CELLS) return {}
+    return readEngineFormats({ ...rect, r1, c1 }, sn)
   }
 
   async function readIds(ids, sn = currentSheet.value) {
@@ -337,12 +391,16 @@ export function useWorkbook({
     dispatch,
     setRoute,
     writeInputs,
+    typeInputs,
+    overwriteInputs,
     syncDefinedNames,
     resyncDefinedNames,
     inputAt,
     paintedInput,
     readRect,
     readInputs,
+    readEngineFormats,
+    readUsedFormats,
     readIds,
     readInput,
     displayValue,
