@@ -79,9 +79,9 @@ def changed_tab(tabs: Tabs, op: dict) -> Tab | None:
 
     line = tab.line(axis)
     if kind == "insert":
-        line = line.insert([op["ids"]], op["before"])
+        line = line.insert([op["ids"]], op.get("before"))
     elif kind == "move":
-        line = line.move(op["ids"], op["before"])
+        line = line.move(op["ids"], op.get("before"))
     else:
         line = line.mark(op["ids"], int(kind == "restore"))
 

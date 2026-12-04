@@ -1,40 +1,23 @@
 """What the server checks before a change lands (the sync plan, §4), from ids, lists and labels only.
 
 `land` goes through a change step by step and answers the sheet's new lists with the change's labels, or raises
-`Refused` at the first step that can't land. A browser answers `RETRIED` refusals by getting the changes it missed,
-adjusting its own and sending them again; it tells its user about the others.
-
-The labels of a change say what it did, for the changes that were written before they had seen it. They name ranges of
-ids. Too many ranges become None, which means all of them: that can refuse a change needlessly, never let one through.
+`Refused` at the first step that can't land. After `a`, `b`, `c`, `d`, `e` or `restore` a browser gets the changes it
+missed, adjusts its own and sends them again. The other reasons need another name, or go to its user.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
-from typing import TypedDict
+from dataclasses import dataclass, replace
 
 from suite.sheets.sync import ids
 from suite.sheets.sync.changes import Change, Step
-from suite.sheets.sync.ids import GRID, Runs, parse_id
+from suite.sheets.sync.ids import GRID, parse_id
+from suite.sheets.sync.labels import Label, Labels, add_labels, label, meet, ranges_of, shortened
 from suite.sheets.sync.lists import Tab, Tabs, is_layout, live, stepped, taken_by
 
-LABEL_RUNS = 32
+TABS_MAX = 1000
 LIST_RUNS_MAX = 300_000
+REWRITTEN_RUNS_MAX = 3_000_000
 RELAXED_AFTER = 2
-
-type Label = Runs | None
-
-
-class Labels(TypedDict):
-    """`layout` is 2 when the change also alters what a formula kept as ids means. `writes` are `[tab, rows, cols,
-    is only cell text]`, `sorts` are `[tab, rows, cols]` and `tabs` the tabs it names, where None is all of them."""
-
-    layout: int
-    writes: list[tuple[str | None, Label, Label, int]]
-    sorts: list[tuple[str, Label, Label]]
-    tabs: list[str | None]
-
-
-EVERYTHING: Labels = {"layout": 2, "writes": [(None, None, None, 0)], "sorts": [], "tabs": [None]}
 
 
 class Refused(Exception):
@@ -86,39 +69,61 @@ def land(change: Change, sheet: Sheet, sender: Sender) -> Landed:
         raise Refused("frame")
 
     tabs = sheet.tabs
-    last_id = sender.last_id
+    rewritten = 0
     labels: Labels = {"layout": 0, "writes": [], "sorts": [], "tabs": []}
     for at, step in enumerate(change.steps):
-        check = Check(step, change.frame, tabs, sheet, sender, last_id)
+        check = Check(step, change.frame, tabs, sheet, sender)
         reason = next((reason for rule in RULES if (reason := rule(check))), None)
         if reason:
             raise Refused(reason, at)
 
-        last_id = check.new_ids[1] + check.new_ids[2] - 1 if check.new_ids else last_id
+        if check.new_ids:
+            _, first, count = check.new_ids
+            sender = replace(sender, last_id=first + count - 1)
+
         add_labels(labels, step, tabs)
         tabs = stepped(tabs, step.op, sheet.copied_tabs)
-        changed = tabs.get(step.op.get("sheet", ""))
-        if changed and max(len(changed.rows.runs), len(changed.cols.runs)) > LIST_RUNS_MAX:
+        rewritten += size_of_lists(tabs, step, at) if is_layout(step.op) or step.op["op"] == "tab" else 0
+        if rewritten > REWRITTEN_RUNS_MAX:
             raise Refused("size", at)
 
-    return Landed(tabs, labels, last_id)
+    return Landed(tabs, shortened(labels), sender.last_id)
 
 
+def size_of_lists(tabs: Tabs, step: Step, at: int) -> int:
+    """Count what a step that changed the lists made the server go through, refused when a list has too many pieces."""
+    tab = tabs.get(step.op.get("sheet", ""))
+    runs = [len(tab.rows.runs), len(tab.cols.runs)] if tab else [0]
+    if max(runs) > LIST_RUNS_MAX:
+        raise Refused("size", at)
+
+    return len(tabs) + sum(runs)
+
+
+@dataclass(frozen=True)
 class Check:
     """One step against the sheet as the steps before it leave it."""
 
-    def __init__(
-        self, step: Step, frame: int, tabs: Tabs, sheet: Sheet, sender: Sender, last_id: int
-    ) -> None:
-        self.step = step
-        self.op = step.op
-        self.kind = step.op["op"]
-        self.frame = frame
-        self.tabs = tabs
-        self.sheet = sheet
-        self.sender = sender
-        self.last_id = last_id
-        self.tab = live(tabs, step.op.get("sheet"))
+    step: Step
+    frame: int
+    tabs: Tabs
+    sheet: Sheet
+    sender: Sender
+
+    @property
+    def op(self) -> dict:
+        """The step as it was sent."""
+        return self.step.op
+
+    @property
+    def kind(self) -> str:
+        """What the step does."""
+        return self.step.op["op"]
+
+    @property
+    def tab(self) -> Tab | None:
+        """The live tab it is for."""
+        return live(self.tabs, self.op.get("sheet"))
 
     @property
     def new_ids(self) -> list[int] | None:
@@ -139,7 +144,7 @@ class Check:
 def new_ids_are_new(check: Check) -> str | None:
     """Ids it makes up are the sender's own, and past every one it has used."""
     new_ids = check.new_ids
-    if new_ids and (new_ids[0] != check.sender.browser or new_ids[1] <= check.last_id):
+    if new_ids and (new_ids[0] != check.sender.browser or new_ids[1] <= check.sender.last_id):
         return "id"
 
     return None
@@ -199,7 +204,7 @@ def cells_were_not_sorted(check: Check) -> str | None:
         for tab, rows, cols in missed["sorts"]:
             for named_tab, named_rows, named_cols, is_whole in named:
                 same_cols = cols is None if is_whole else meet(named_cols, cols)
-                if tab == named_tab and same_cols and meet(named_rows, rows):
+                if tab in {None, named_tab} and same_cols and meet(named_rows, rows):
                     return "b"
 
     return None
@@ -227,7 +232,10 @@ def copy_exists(check: Check) -> str | None:
 
 
 def grid_has_room(check: Check) -> str | None:
-    """The tab stays within the grid."""
+    """The tab stays within the grid, and the sheet within `TABS_MAX` tabs."""
+    if check.kind == "tab" and check.new_ids and len(check.tabs) >= TABS_MAX:
+        return "grid"
+
     if not check.tab or check.kind not in {"insert", "restore"} or not check.op.get("axis"):
         return None
 
@@ -265,21 +273,18 @@ def sorted_rows_are_current(check: Check) -> str | None:
 
 def undone_lines_are_untouched(check: Check) -> str | None:
     """The undo of an insert or a new tab missed nothing that names what it deletes."""
-    if not check.op.get("if_empty"):
+    if not check.op.get("if_empty") or check.kind not in {"tab", "delete"}:
         return None
 
-    tab_id, axis = check.op["sheet"], check.op.get("axis")
+    tab_id = check.op["sheet"]
     if check.kind == "tab":
         touched = any(tab in {None, tab_id} for missed in check.missed() for tab in missed["tabs"])
         return "e" if touched else None
 
-    if check.kind != "delete":
-        return None
-
     deleted = label(check.op["ids"])
     for missed in check.missed():
         for tab, rows, cols, _ in missed["writes"]:
-            if tab in {None, tab_id} and meet(rows if axis == "row" else cols, deleted):
+            if tab in {None, tab_id} and meet(rows if check.op["axis"] == "row" else cols, deleted):
                 return "e"
 
     return None
@@ -374,67 +379,3 @@ def named_by(check: Check) -> list[tuple[str, Label, Label, bool]]:
         return [(op["sheet"], label(rows), None, True)]
 
     return []
-
-
-def ranges_of(op: dict, tabs: Tabs) -> list[tuple[str, Label, Label]]:
-    """Answer the cells in an object's range, before and after the step."""
-    tab = live(tabs, op["sheet"])
-    out: list[tuple[str, Label, Label]] = []
-    for value in (op.get("value"), op.get("before")):
-        corners = (value or {}).get("range")
-        if corners:
-            rows = label_between(tab, "row", corners[0], corners[2])
-            out.append((op["sheet"], rows, label_between(tab, "col", corners[1], corners[3])))
-
-    return out
-
-
-def label_between(tab: Tab | None, axis: str, one: str, other: str) -> Label:
-    """Label the rows or columns from one id to another; None when either isn't alive."""
-    if tab is None:
-        return None
-
-    ends = [tab.line(axis).position(one), tab.line(axis).position(other)]
-    if ends[0] is None or ends[1] is None:
-        return None
-
-    start, end = sorted((ends[0], ends[1]))
-    return label(tab.line(axis).between(start, end + 1))
-
-
-def add_labels(labels: Labels, step: Step, tabs: Tabs) -> None:
-    """Add what one step does to its change's labels, with the lists as they are before it."""
-    op, kind = step.op, step.op["op"]
-    if is_layout(op):
-        labels["layout"] = max(labels["layout"], 2 if kind in {"move", "name"} else 1)
-
-    labels["tabs"].append(None if kind == "load" else (op.get("sheet") or op.get("from") or ""))
-    if kind in {"set", "paste"}:
-        is_text = int(kind == "set")
-        labels["writes"] += [
-            (cells.tab, label(cells.rows), label(cells.cols), is_text) for cells in step.cells
-        ]
-    elif kind == "put":
-        labels["writes"] += [(tab, rows, cols, 0) for tab, rows, cols in ranges_of(op, tabs)]
-    elif kind == "restore":
-        runs = label(op.get("ids"))
-        axis = op.get("axis")
-        labels["writes"].append(
-            (op["sheet"], runs if axis == "row" else None, runs if axis == "col" else None, 0)
-        )
-    elif kind == "load":
-        labels["writes"].append((None, None, None, 0))
-    elif kind == "sort":
-        rows, cols = label(op["rows"]), label(op.get("cols"))
-        labels["sorts"].append((op["sheet"], rows, cols))
-        labels["writes"].append((op["sheet"], rows, cols, 0))
-
-
-def label(runs: Label) -> Label:
-    """Answer the runs as a label: None, which means all, when there are too many."""
-    return runs if runs is None or len(runs) <= LABEL_RUNS else None
-
-
-def meet(one: Label, other: Label) -> bool:
-    """Whether two labels have an id in common."""
-    return one is None or other is None or ids.meet(one, other)

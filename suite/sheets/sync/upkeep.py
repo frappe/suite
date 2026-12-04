@@ -1,18 +1,16 @@
 """What background jobs do to a sheet's changes: void one that can't be applied, and trim old ones."""
 
 import gzip
-import hashlib
 
 import frappe
 import orjson
 from frappe.query_builder import Table
-from frappe.utils import now_datetime
 
 from suite.content.db import Unhex
-from suite.content.log import chain_next
 from suite.sheets.sync import rows, saves
+from suite.sheets.sync.changes import VERSION
+from suite.sheets.sync.labels import EVERYTHING
 from suite.sheets.sync.lists import Tabs, stepped
-from suite.sheets.sync.rules import EVERYTHING
 from suite.sheets.sync.tables import CHANGE_TABLE, DOC_TABLE
 
 
@@ -32,16 +30,9 @@ def void(doc_id: str, bad_rev: int, copy_rev: int, copied_tabs: saves.CopiedTabs
             for op in () if at in voided else change["ops"]:
                 tabs = stepped(tabs, op, copied_tabs)
 
-        packed = gzip.compress(orjson.dumps({"v": 1, "frame": rev - 1, "ops": [], "voids": bad_rev}), mtime=0)
-        chain = chain_next(bytes(doc.head_chain), rev, hashlib.sha256(packed).digest())
-        row = {
-            "doc_id": doc_id,
-            "rev": rev,
-            "user": frappe.session.user,
-            "created": now_datetime(),
-            "chain": chain,
-        }
-        rows.insert_changes([{**row, "labels": EVERYTHING, "gz": packed}])
+        marker = {"v": VERSION, "frame": rev - 1, "ops": [], "voids": bad_rev}
+        packed = gzip.compress(orjson.dumps(marker), mtime=0)
+        chain = rows.insert_changes(doc, [rows.StoredChange(rev, packed, EVERYTHING)], frappe.session.user)
         rows.save_tabs(doc_id, rows.load_tabs(doc_id), tabs)
         control = Table(DOC_TABLE)
         (

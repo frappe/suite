@@ -8,7 +8,7 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from functools import cached_property
-from itertools import pairwise
+from itertools import accumulate, pairwise
 from operator import itemgetter
 
 GRID = {"row": 1_048_576, "col": 16_384}
@@ -92,9 +92,14 @@ class Line:
         return Spans(self.runs)
 
     @cached_property
+    def starts(self) -> list[int]:
+        """The count of live ids before each run, and before the end."""
+        return list(accumulate((count if alive else 0 for _, _, count, alive in self.runs), initial=0))
+
+    @property
     def length(self) -> int:
         """How many live ids there are."""
-        return sum(count for _, _, count, alive in self.runs if alive)
+        return self.starts[-1]
 
     def all_are(self, alive: int, runs: Runs) -> bool:
         """Whether every id in `runs` is in the line, alive (1) or deleted (0)."""
@@ -112,30 +117,24 @@ class Line:
     def position(self, text: str) -> int | None:
         """Count the live ids before a live id; None when it isn't alive."""
         browser, counter = parse_id(text)
-        before = 0
-        for run_browser, first, count, alive in self.runs:
-            if run_browser == browser and first <= counter < first + count:
-                return before + counter - first if alive else None
-
-            before += count if alive else 0
+        for _, _, at in self.spans.within(browser, counter, counter + 1):
+            _, first, _, alive = self.runs[at]
+            return self.starts[at] + counter - first if alive else None
 
         return None
 
     def between(self, start: int, end: int) -> Runs:
         """Answer the live ids from position `start` up to `end`, as runs."""
         out: Runs = []
-        at = 0
-        for browser, first, count, alive in self.runs:
-            if not alive:
-                continue
-
-            low, high = max(start, at), min(end, at + count)
-            if low < high:
-                out.append([browser, first + low - at, high - low])
-
-            at += count
-            if at >= end:
+        for at in range(bisect_right(self.starts, start) - 1, len(self.runs)):
+            before = self.starts[at]
+            if before >= end:
                 break
+
+            browser, first, count, alive = self.runs[at]
+            low, high = max(start, before), min(end, before + count)
+            if alive and low < high:
+                out.append([browser, first + low - before, high - low])
 
         return joined(out)
 

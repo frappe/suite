@@ -20,9 +20,11 @@ from suite.content.http.routes import (
     json_body,
     json_response,
 )
+from suite.sheets.content import APP
 from suite.sheets.sync import reads, rows, saves
 
 SID = re.compile(r"[0-9a-f]{32}")
+REV = re.compile(r"[0-9]{1,15}")
 DRIVE_ERRORS = (drive.DriveNotFound, drive.DriveForbidden, drive.DriveLocked)
 
 SYNC_ROUTES = (
@@ -75,13 +77,14 @@ SYNC_ROUTES = (
 def sync_get(node: str) -> Response:
     """Answer what a tab needs to open the sheet, and whether this user can edit it."""
     try:
-        doc = authorized_doc(node, drive.READ)
+        check_access(node, drive.READ)
+        doc = rows.find_doc(node)
+        if doc is None:
+            return json_response(200, {"state": "old"})
+
         can_write = frappe.session.user != "Guest" and can_access(node, drive.EDIT)
         return Response(reads.opened(doc, can_write=can_write), mimetype="application/json")
     except Refusal as refusal:
-        if refusal.body["collab"] == "old":
-            return json_response(200, {"state": "old"})
-
         return json_response(refusal.status, refusal.body)
 
 
@@ -90,7 +93,7 @@ def sync_changes_get(node: str, after: str | None = None) -> Response:
     """Answer the changes after the rev `after`."""
     try:
         doc = authorized_doc(node, drive.READ)
-        if after is None or not after.isdecimal():
+        if after is None or not REV.fullmatch(after):
             raise Refusal(400, "malformed")
 
         return Response(reads.changes_after(doc, int(after)), mimetype="application/json")
@@ -124,8 +127,16 @@ def sync_session_post(node: str) -> Response:
 
 
 def authorized_doc(node: str, role: int) -> frappe._dict:
-    """Answer the sheet's control row once the tab's user may take `role` on it."""
-    if authorize_node(node, role, frappe.get_request_header(EXPECTED_USER_HEADER)) != saves.APP:
-        raise Refusal(404, "not_found")
+    """Answer the sheet's control row once the tab's user may take `role` on it, or refuse one on today's system."""
+    check_access(node, role)
+    doc = rows.find_doc(node)
+    if doc is None:
+        raise Refusal(409, "old")
 
-    return rows.load_doc(node)
+    return doc
+
+
+def check_access(node: str, role: int) -> None:
+    """Refuse unless the node is a sheet on which the tab's user may take `role`."""
+    if authorize_node(node, role, frappe.get_request_header(EXPECTED_USER_HEADER)) != APP:
+        raise Refusal(404, "not_found")

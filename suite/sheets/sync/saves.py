@@ -6,7 +6,6 @@ changes got the first time.
 """
 
 import gzip
-import hashlib
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -19,21 +18,24 @@ from frappe.utils import now_datetime
 
 from suite.content import Refusal, capacity, live
 from suite.content.db import Unhex, insert_into
-from suite.content.log import chain_next
+from suite.sheets.content import APP
 from suite.sheets.sync import changes, rows
 from suite.sheets.sync.changes import Change, Malformed, is_count
+from suite.sheets.sync.labels import Labels
 from suite.sheets.sync.lists import Tabs
-from suite.sheets.sync.rules import Labels, Refused, Sender, Sheet, land
+from suite.sheets.sync.rows import StoredChange
+from suite.sheets.sync.rules import Refused, Sender, Sheet, land
 from suite.sheets.sync.tables import CHANGE_TABLE, DOC_TABLE, SESSION_TABLE
 
-APP = "sheets"
 EVENT = "suite_sheets_changes"
 GZIP_START = b"\x1f\x8b"
 CHANGES_MAX = 100
+PARTS_MAX = 5000
 CHANGE_TEXT_MAX = 64 * 2**20
 PUSH_TEXT_MAX = CHANGE_TEXT_MAX + 2**20
 VALUES_MAX = 4_000_000
-MISSED_MAX = 5000
+MISSED_MAX = 1000
+COMPARED_MAX = 50_000
 
 
 type CopiedTabs = Callable[[int], Tabs | None]
@@ -81,6 +83,9 @@ def read_push(body: bytes) -> Push:
         raise Refusal(400, "malformed")
 
     incoming = [read_incoming(sent) for sent in push["changes"]]
+    if sum(sent.change.parts for sent in incoming if sent.change) > PARTS_MAX:
+        raise Refusal(413, "size")
+
     return Push(push["lineage"], push["epoch"], push["apply"], push["session"], incoming)
 
 
@@ -114,7 +119,11 @@ def read_incoming(sent: object) -> Incoming:
     if change.get("v") != changes.VERSION:
         return Incoming(seq, tries, None, b"", "v")
 
-    text = orjson.dumps(change)
+    try:
+        text = orjson.dumps(change)
+    except orjson.JSONEncodeError:
+        return Incoming(seq, tries, None, b"", "malformed")
+
     packed = gzip.compress(text, compresslevel=6, mtime=0)
     if len(text) > CHANGE_TEXT_MAX or len(packed) > capacity.edit_max():
         return Incoming(seq, tries, None, b"", "size")
@@ -193,29 +202,20 @@ def refused_whole(doc: frappe._dict, push: Push, user: str) -> str | None:
 
 
 @dataclass
-class LandedChange:
-    """A change that got a rev, and what is stored of it."""
-
-    rev: int
-    seq: int
-    packed: bytes
-    labels: Labels
-
-
-@dataclass
 class Save:
     """One push on a locked sheet."""
 
     doc: frappe._dict
     push: Push
     copied_tabs: CopiedTabs
-    landed: list[LandedChange] = field(default_factory=list)
+    landed: list[StoredChange] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.head_rev = int(self.doc.head_rev)
         self.last_layout_rev = int(self.doc.last_layout_rev)
         self.last_seq = int(self.doc.last_seq or 0)
         self.last_id = int(self.doc.last_id or 0)
+        self.compared = 0
         self.missed: list[Labels] = []
         self.missed_from = self.head_rev
         self.tabs: Tabs = {}
@@ -271,7 +271,7 @@ class Save:
         if left.labels["layout"]:
             self.last_layout_rev = self.head_rev
 
-        self.landed.append(LandedChange(self.head_rev, sent.seq, sent.packed, left.labels))
+        self.landed.append(StoredChange(self.head_rev, sent.packed, left.labels, self.doc.sid, sent.seq))
         return {"seq": sent.seq, "rev": self.head_rev}
 
     def revs_of_repeats(self) -> dict[int, int]:
@@ -296,16 +296,17 @@ class Save:
             for step in sent.change.steps
             for cells in step.cells
         ]
-        return {tab for tab in named | {one.tab for one in cells} if isinstance(tab, str)}
+        return {tab for tab in named | {one.tab for one in cells} if tab}
 
     def labels_since(self, rev: int) -> list[Labels]:
         """Answer the labels of the changes after `rev`, reading each stored one once.
 
-        A change from more than `MISSED_MAX` revs ago is refused as if a layout change was in the way: its browser gets
-        what it missed and sends it again, and the sheet isn't locked while they are all read.
+        One that missed more than `MISSED_MAX` changes, or has too much to compare with them, is refused as if a layout
+        change was in the way: its browser gets what it missed and sends it again, and the sheet isn't locked for long.
         """
-        stored_head = int(self.doc.head_rev)
-        if stored_head - rev > MISSED_MAX:
+        missed = self.head_rev - rev
+        self.compared += missed
+        if missed > MISSED_MAX or self.compared > COMPARED_MAX:
             raise Refused("a")
 
         if rev < self.missed_from:
@@ -317,26 +318,7 @@ class Save:
 
     def write(self) -> None:
         """Write what landed, the lists it changed, the sheet's head and the session in the open transaction."""
-        chain = bytes(self.doc.head_chain)
-        created = now_datetime()
-        stored = []
-        for landed in self.landed:
-            chain = chain_next(chain, landed.rev, hashlib.sha256(landed.packed).digest())
-            stored.append(
-                {
-                    "doc_id": self.doc.id,
-                    "rev": landed.rev,
-                    "sid": self.doc.sid,
-                    "seq": landed.seq,
-                    "user": self.doc.user,
-                    "created": created,
-                    "chain": chain,
-                    "labels": landed.labels,
-                    "gz": landed.packed,
-                }
-            )
-
-        rows.insert_changes(stored)
+        chain = rows.insert_changes(self.doc, self.landed, self.doc.user)
         rows.save_tabs(self.doc.id, self.stored_tabs, self.tabs)
         self.move_head(chain)
 

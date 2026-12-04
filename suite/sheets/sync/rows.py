@@ -2,13 +2,16 @@
 
 import contextlib
 import gzip
+import hashlib
 import secrets
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
+from dataclasses import dataclass
 
 import frappe
 import orjson
 from frappe.query_builder import Table
 from frappe.query_builder.functions import Length
+from frappe.utils import now_datetime
 from frappe.utils.background_jobs import get_redis_conn
 from pypika.terms import Case
 from redis.exceptions import RedisError
@@ -16,10 +19,11 @@ from redis.exceptions import RedisError
 from suite.content import Refusal, capacity
 from suite.content.admission import RELEASE_SCRIPT
 from suite.content.db import Unhex
+from suite.content.log import chain_next
 from suite.content.wire import busy_refusal
 from suite.sheets.sync.ids import Line
+from suite.sheets.sync.labels import Labels
 from suite.sheets.sync.lists import Tab, Tabs
-from suite.sheets.sync.rules import Labels
 from suite.sheets.sync.tables import CHANGE_TABLE, DOC_TABLE, LINES_TABLE, SESSION_TABLE
 
 LOCK_SECONDS = 1
@@ -27,53 +31,53 @@ WAITERS = 4
 READ_ROWS = 1000
 READ_BYTES = 4 * 2**20
 READ_TEXT_BYTES = 16 * 2**20
+DOC_FIELDS = (
+    "id",
+    "lineage",
+    "head_rev",
+    "last_layout_rev",
+    "trimmed_rev",
+    "epoch",
+    "apply_version",
+    "copy_rev",
+)
 
-LOCK = f"""SELECT d.`id`, d.`lineage`, d.`head_rev`, d.`head_chain`, d.`last_layout_rev`, d.`trimmed_rev`, d.`epoch`,
-    d.`apply_version`, d.`next_browser`, d.`state`, s.`sid`, s.`browser`, s.`user`, s.`last_seq`, s.`last_id`
+LOCKED_FIELDS = """d.`id`, d.`lineage`, d.`head_rev`, d.`head_chain`, d.`last_layout_rev`, d.`trimmed_rev`, d.`epoch`,
+    d.`apply_version`, d.`next_browser`, d.`state`"""
+LOCK = f"SELECT {LOCKED_FIELDS} FROM `{DOC_TABLE}` d WHERE d.`id` = %s FOR UPDATE"
+LOCK_WITH_SESSION = f"""SELECT {LOCKED_FIELDS}, s.`sid`, s.`browser`, s.`user`, s.`last_seq`, s.`last_id`
     FROM `{DOC_TABLE}` d LEFT JOIN `{SESSION_TABLE}` s ON s.`doc_id` = d.`id` AND s.`browser` = %s
     WHERE d.`id` = %s FOR UPDATE"""
 
 
-def load_doc(node: str) -> frappe._dict:
-    """Load the control row of a sheet on the new sync, or refuse as `old` for any other."""
+def find_doc(node: str) -> frappe._dict | None:
+    """Load the control row of a sheet on the new sync; None for any other, and where the tables are missing."""
     doc = Table(DOC_TABLE)
-    names = (
-        "id",
-        "lineage",
-        "head_rev",
-        "last_layout_rev",
-        "trimmed_rev",
-        "epoch",
-        "apply_version",
-        "copy_rev",
-    )
-    query = frappe.qb.from_(doc).select(*names).where(doc.node == node).where(doc.state == "live")
+    query = frappe.qb.from_(doc).select(*DOC_FIELDS).where(doc.node == node).where(doc.state == "live")
     try:
         rows = query.run(as_dict=True)
     except Exception as error:
-        if not frappe.db.is_table_missing(error):
-            raise
+        if frappe.db.is_table_missing(error):
+            return None
 
-        rows = ()
+        raise
 
-    if not rows:
-        raise Refusal(409, "old")
-
-    return rows[0]
+    return rows[0] if rows else None
 
 
-def lock_doc(doc_id: str, browser: int = 0) -> frappe._dict:
-    """Start a transaction that holds the sheet, and load its control row with the session of `browser`.
+def lock_doc(doc_id: str, browser: int | None = None) -> frappe._dict:
+    """Start a transaction that holds the sheet, and load its control row, with the session of `browser` if given.
 
     It waits up to `LOCK_SECONDS` behind at most `WAITERS` others, and is refused as busy after that.
     """
+    lock, values = (LOCK, (doc_id,)) if browser is None else (LOCK_WITH_SESSION, (browser, doc_id))
     if frappe.db.db_type == "sqlite":
-        rows = locked_on_sqlite(doc_id, browser)
+        rows = locked_on_sqlite(lock, values)
     else:
         frappe.db.commit()
-        rows = frappe.db.sql(f"{LOCK} SKIP LOCKED", (browser, doc_id), as_dict=True)
+        rows = frappe.db.sql(f"{lock} SKIP LOCKED", values, as_dict=True)
         if not rows:
-            rows = locked_after_wait(doc_id, browser)
+            rows = locked_after_wait(doc_id, lock, values)
 
     if not rows:
         frappe.db.rollback()
@@ -86,27 +90,27 @@ def lock_doc(doc_id: str, browser: int = 0) -> frappe._dict:
     return rows[0]
 
 
-def locked_on_sqlite(doc_id: str, browser: int) -> list[frappe._dict]:
+def locked_on_sqlite(lock: str, values: tuple) -> list[frappe._dict]:
     """Take the database's one writer lock, which a transaction in a write request begins with."""
     previous_timeout = frappe.db.get_execution_timeout()
     frappe.db.set_execution_timeout(LOCK_SECONDS)
     try:
         frappe.db.commit()
-        return frappe.db.sql(LOCK, (browser, doc_id), as_dict=True)
+        return frappe.db.sql(lock, values, as_dict=True)
     except frappe.QueryTimeoutError:
         return []
     finally:
         frappe.db.set_execution_timeout(previous_timeout)
 
 
-def locked_after_wait(doc_id: str, browser: int) -> list[frappe._dict]:
+def locked_after_wait(doc_id: str, lock: str, values: tuple) -> list[frappe._dict]:
     """Wait for the sheet's row, unless `WAITERS` others do: a waiting push keeps a web thread."""
     with waiting_place(doc_id) as has_place:
         if not has_place:
             return []
 
         try:
-            return frappe.db.sql(f"{LOCK} WAIT {LOCK_SECONDS}", (browser, doc_id), as_dict=True)
+            return frappe.db.sql(f"{lock} WAIT {LOCK_SECONDS}", values, as_dict=True)
         except frappe.QueryTimeoutError:
             return []
 
@@ -146,23 +150,32 @@ def load_tabs(doc_id: str, with_lists: set[str] | None = None) -> Tabs:
 
 
 def save_tabs(doc_id: str, before: Tabs, after: Tabs) -> None:
-    """Write the tabs that changed, in one statement, and delete those that are gone."""
-    if after is before:
-        return
+    """Write the tabs that changed and delete those that are gone.
 
+    A row that exists is updated: replacing it would also lock the gap to the next sheet's rows.
+    """
     lines = Table(LINES_TABLE)
     gone = [tab_id for tab_id in before if tab_id not in after]
     if gone:
         frappe.qb.from_(lines).delete().where(lines.doc_id == doc_id).where(lines.tab.isin(gone)).run()
 
-    changed = [
-        (doc_id, tab_id, tab.name, tab.alive, as_json(tab.rows.runs), as_json(tab.cols.runs))
-        for tab_id, tab in after.items()
-        if before.get(tab_id) is not tab
-    ]
-    if changed:
+    added = []
+    for tab_id, tab in after.items():
+        if before.get(tab_id) is tab:
+            continue
+
+        row_runs, col_runs = as_json(tab.rows.runs), as_json(tab.cols.runs)
+        if tab_id not in before:
+            added.append((doc_id, tab_id, tab.name, tab.alive, row_runs, col_runs))
+            continue
+
+        update = frappe.qb.update(lines).set(lines.name, tab.name).set(lines.alive, tab.alive)
+        update = update.set(lines.row_runs, row_runs).set(lines.col_runs, col_runs)
+        update.where(lines.doc_id == doc_id).where(lines.tab == tab_id).run()
+
+    if added:
         columns = ("doc_id", "tab", "name", "alive", "row_runs", "col_runs")
-        frappe.qb.into(lines).columns(*columns).replace(*changed).run()
+        frappe.qb.into(lines).columns(*columns).insert(*added).run()
 
 
 def load_labels(doc_id: str, after_rev: int, through_rev: int) -> list[Labels]:
@@ -179,32 +192,44 @@ def load_labels(doc_id: str, after_rev: int, through_rev: int) -> list[Labels]:
     return [orjson.loads(labels) for (labels,) in query.run()]
 
 
-def insert_changes(rows: Iterable[dict]) -> None:
-    """Write changes, named by column, in one statement while they fit in the database's packet."""
-    batch: list[dict] = []
-    for row in rows:
-        if batch and sum(len(one["gz"]) for one in [*batch, row]) > capacity.edit_max():
-            insert_batch(batch)
-            batch = []
+@dataclass(frozen=True)
+class StoredChange:
+    """A change that got a rev. `sid` and `seq` are its session's, and None for one the server made."""
 
-        batch.append(row)
+    rev: int
+    packed: bytes
+    labels: Labels
+    sid: str | None = None
+    seq: int | None = None
+
+
+def insert_changes(doc: frappe._dict, changes: list[StoredChange], user: str) -> bytes:
+    """Write changes after the locked sheet's head and answer its new head chain.
+
+    It takes one statement while they fit in the database's packet.
+    """
+    chain = bytes(doc.head_chain)
+    created = now_datetime()
+    batch: list[tuple] = []
+    size = 0
+    for change in changes:
+        chain = chain_next(chain, change.rev, hashlib.sha256(change.packed).digest())
+        size += len(change.packed)
+        if batch and size > capacity.edit_max():
+            insert_batch(batch)
+            batch, size = [], len(change.packed)
+
+        origin = (doc.id, change.rev, change.sid, change.seq, user, created)
+        batch.append((*origin, Unhex(chain.hex()), as_json(change.labels), Unhex(change.packed.hex())))
 
     insert_batch(batch)
+    return chain
 
 
-def insert_batch(rows: list[dict]) -> None:
+def insert_batch(values: list[tuple]) -> None:
     """Write changes in one statement."""
-    values = [
-        {
-            **row,
-            "chain": Unhex(row["chain"].hex()),
-            "gz": Unhex(row["gz"].hex()),
-            "labels": as_json(row["labels"]),
-        }
-        for row in rows
-    ]
-    into = frappe.qb.into(Table(CHANGE_TABLE)).columns(*values[0])
-    into.insert(*(tuple(row.values()) for row in values)).run()
+    columns = ("doc_id", "rev", "sid", "seq", "user", "created", "chain", "labels", "gz")
+    frappe.qb.into(Table(CHANGE_TABLE)).columns(*columns).insert(*values).run()
 
 
 def load_changes(doc: frappe._dict, after_rev: int) -> bytes:

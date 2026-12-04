@@ -47,7 +47,7 @@ class Replay:
     def state(self) -> dict:
         """Read the sheet's numbers and lists, as the model writes them."""
         frappe.db.rollback()
-        doc = rows.load_doc(self.node)
+        doc = rows.find_doc(self.node)
         tabs = rows.load_tabs(self.doc_id)
         return {
             "head": doc.head_rev,

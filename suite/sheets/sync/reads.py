@@ -1,13 +1,11 @@
 """Opening a sheet on the new sync, and catching up with what was saved since."""
 
-import contextlib
-
 import frappe
 import orjson
 
-from suite.content import Refusal, live
+from suite.content import live
+from suite.sheets.content import APP
 from suite.sheets.sync import rows
-from suite.sheets.sync.saves import APP
 
 
 def opened(doc: frappe._dict, *, can_write: bool) -> bytes:
@@ -39,6 +37,6 @@ def answer(doc: frappe._dict, after_rev: int, **fields: object) -> bytes:
 
 def close_rooms(node: str) -> None:
     """Move a sheet on the new sync to new rooms, and tell the tabs in the old ones to ask again."""
-    with contextlib.suppress(Refusal):
-        doc = rows.load_doc(node)
+    doc = rows.find_doc(node)
+    if doc:
         live.close_rooms(APP, doc.id, doc.lineage)

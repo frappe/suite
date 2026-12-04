@@ -10,15 +10,16 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from suite.sheets.sync import ids
-from suite.sheets.sync.ids import Runs, parse_id
+from suite.sheets.sync.ids import Line, Runs, parse_id
 
 VERSION = 1
 ID = re.compile(r"(0|[1-9]\d{0,9})\.([1-9]\d{0,14})", re.ASCII)
-NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?%?", re.ASCII)
+NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?%?", re.ASCII)
 BROWSER_MAX = 2**32 - 1
 COUNTER_MAX = 10**15
 REV_MAX = 2**53
 NAME_MAX = 140
+TEXT_FIELDS = ("op", "sheet", "from", "axis", "do")
 
 type Formula = Literal["text", "ids"]
 
@@ -52,6 +53,11 @@ class Change:
     frame: int
     steps: tuple[Step, ...]
 
+    @property
+    def parts(self) -> int:
+        """Count its steps, and each range of a format as one."""
+        return sum(max(1, len(step.op.get("ranges") or ())) for step in self.steps)
+
 
 def read_change(change: dict) -> Change:
     """Check a change's shape and read what its steps name, or raise `Malformed`."""
@@ -62,7 +68,9 @@ def read_change(change: dict) -> Change:
 
 def read_step(op: Any) -> Step:
     """Check one step's shape and read what it names."""
-    require(isinstance(op, dict) and op.get("op") in READERS)
+    require(isinstance(op, dict))
+    require(all(op.get(name) is None or isinstance(op[name], str) for name in TEXT_FIELDS))
+    require(op.get("op") in READERS)
     if op["op"] not in {"name", "load"}:
         require(is_id(op.get("sheet")))
 
@@ -117,9 +125,7 @@ def read_format(op: dict) -> Step:
 def read_lines(op: dict) -> Step:
     """`size`, `delete` and `move`: rows or columns."""
     require(op.get("axis") in ids.GRID and is_runs(op.get("ids")))
-    if op["op"] == "move":
-        require(is_id_or_none(op, "before"))
-
+    require(is_id_or_none(op, "before"))
     return Step(op)
 
 
@@ -138,6 +144,10 @@ def read_restore(op: dict) -> Step:
 
     cells = op.get("cells") or []
     check_cells(cells)
+    if op.get("axis"):
+        restored = ids.runs_of({cell[0 if op["axis"] == "row" else 1] for cell in cells})
+        require(Line([*run, 1] for run in op["ids"]).all_are(1, restored))
+
     return Step(op, formula=formula_in(cell[2] for cell in cells))
 
 

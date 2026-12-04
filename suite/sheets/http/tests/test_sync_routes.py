@@ -1,5 +1,6 @@
 import gzip
 import json
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
@@ -183,12 +184,12 @@ class TestSyncRoutes(IntegrationTestCase):
             [[head]] = frappe.db.sql("SELECT `head_rev` FROM `__sheets_sync_doc` WHERE `id` = %s", doc_id)
             sent.append((event, room, message, head))
 
-        doc = rows.load_doc(self.node)
+        doc = rows.find_doc(self.node)
         push = saves.read_push(tab.body(typed("one"), typed("=A1", frame=9)))
         with patch.object(live, "time", wraps=live.time) as clock, patch("frappe.publish_realtime", hear):
             clock.time.return_value = 150 * 1000
             saves.push_changes(doc_id, push, OWNER)
-            [room, _] = live.rooms(saves.APP, doc_id, doc.lineage)["keys"]
+            [room, _] = live.rooms(sheets_content.APP, doc_id, doc.lineage)["keys"]
 
         entry = {"rev": 1, "session": tab.browser, "seq": 1, "change": typed("one")}
         message = {"lineage": doc.lineage, "epoch": 1, "head": 1, "changes": [entry]}
@@ -252,7 +253,7 @@ class TestSyncRoutes(IntegrationTestCase):
             self.addCleanup(delete_sheet, doc_id)
             browser = saves.start_session(doc_id, uuid.uuid4().hex, OWNER)
             tab = self.tab()
-            tab.browser, tab.lineage = browser, rows.load_doc(f"size-{len(runs)}").lineage
+            tab.browser, tab.lineage = browser, rows.find_doc(f"size-{len(runs)}").lineage
             push = saves.read_push(tab.body(typed("one", row=3)))
             with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as statements:
                 saves.push_changes(doc_id, push, OWNER)
@@ -261,6 +262,48 @@ class TestSyncRoutes(IntegrationTestCase):
 
         one_update = frappe.db.db_type != "sqlite"
         self.assertEqual(counts, [4 if one_update else 5] * 2)
+
+    def test_one_editor_cannot_keep_the_sheet_or_the_server_busy(self):
+        self.move_to_new_sync()
+        tab = self.tab().start()
+        started = time.monotonic()
+
+        long_number = tab.push(tab.body(typed("+" + "1" * 50_000 + "x")))[1]
+        scattered = [[0, row * 2 + 1, 1] for row in range(60_000)]
+        delete = {"op": "delete", "sheet": "0.1", "axis": "row", "ids": scattered}
+        again = {"op": "delete", "sheet": "0.1", "axis": "row", "ids": [[0, 2, 1]]}
+        back = {"op": "restore", "sheet": "0.1", "axis": "row", "ids": [[0, 2, 1]]}
+        rewriting = tab.push(tab.body({"v": 1, "frame": 1, "ops": [delete, *[again, back] * 2000]}))[1]
+        many = {"op": "format", "sheet": "0.1", "ranges": [[None, None]] * 6000, "set": {}}
+        too_many = tab.ask("POST", "/changes", tab.body({"v": 1, "frame": 1, "ops": [many]}))
+
+        self.assertEqual(long_number["answers"], [{"seq": 1, "rev": 1}])
+        self.assertEqual(rewriting["answers"][0]["refused"], "size")
+        self.assertEqual(too_many, (413, {"collab": "size"}))
+        self.assertLess(time.monotonic() - started, 20)
+
+    def test_a_busy_sheet_does_not_hold_up_the_sessions_of_another(self):
+        if frappe.db.db_type == "sqlite":
+            self.skipTest("SQLite has one lock for every sheet")
+
+        busy, free = add_sheet("sync-gap-a"), add_sheet("sync-gap-b")
+        self.addCleanup(delete_sheet, busy)
+        self.addCleanup(delete_sheet, free)
+        site = frappe.local.site
+
+        def start_elsewhere() -> int:
+            frappe.init(site)
+            frappe.connect()
+            try:
+                frappe.db.sql("SET SESSION innodb_lock_wait_timeout = 2")
+                return saves.start_session(free, uuid.uuid4().hex, OWNER)
+            finally:
+                frappe.destroy()
+
+        rows.lock_doc(busy)
+        self.addCleanup(frappe.db.rollback)
+        with ThreadPoolExecutor(1) as thread:
+            self.assertEqual(thread.submit(start_elsewhere).result(), 1)
 
     def test_what_a_browser_must_not_send_is_refused(self):
         self.move_to_new_sync()
@@ -274,11 +317,30 @@ class TestSyncRoutes(IntegrationTestCase):
             {"op": "delete", "sheet": "0.1", "axis": "row", "ids": [[0, 1, 2], [0, 2, 1]]},
             {"op": "insert", "sheet": "0.1", "axis": "row", "ids": [tab.browser, 1, -5], "before": None},
             {"op": "set", "sheet": "0.1", "cells": [["0.01", "0.1", "", None, ""]]},
+            {"op": []},
+            {"op": "set", "sheet": "0.1", "cells": [cell], "from": []},
+            {"op": "delete", "sheet": "0.1", "axis": [], "ids": [[0, 1, 1]]},
+            {"op": "delete", "sheet": "0.1", "axis": "row", "ids": [[0, 1, 1]], "before": "x"},
+            {
+                "op": "restore",
+                "sheet": "0.1",
+                "axis": "row",
+                "ids": [[0, 1, 1]],
+                "cells": [["0.2", "0.1", "x"]],
+            },
+            {"op": "name", "sheet": ["0.1"], "name": "Rate", "formula": "=A1"},
         ]
         for step in steps:
             with self.subTest(step["op"], step=step):
                 answer = tab.push(tab.body({"v": 1, "frame": 0, "ops": [step]}))[1]
                 self.assertEqual(answer["answers"], [{"seq": tab.seq, "refused": "malformed"}])
+
+        nested: list = []
+        for _ in range(300):
+            nested = [nested]
+
+        answer = tab.push(tab.body({"v": 1, "frame": 0, "ops": [], "undo": nested}))[1]
+        self.assertEqual(answer["answers"], [{"seq": tab.seq, "refused": "malformed"}])
 
         for body in (b"{", b"[]", b"\x1f\x8bno", b'{"changes": [1]}', b"[" * 100_000):
             with self.subTest(body[:20]):
