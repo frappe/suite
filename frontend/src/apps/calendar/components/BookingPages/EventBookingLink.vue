@@ -23,10 +23,10 @@ import { translate as __ } from '@/platform/translation'
 
 const { eventId } = defineProps<{ eventId: string }>()
 
-// Only a host has bookings, so an event is looked up only once they have a page.
 const pages = useQuery(api.calendar.bookingPages.list, {})
+const isHost = computed(() => !!pages.data?.length)
 const lookup = useQuery(api.calendar.bookingPages.forEvent, () =>
-  pages.data?.length && eventId ? { event: eventId } : false,
+  isHost.value && eventId ? { event: eventId } : false,
 )
 const found = computed(() => lookup.data?.[0])
 const page = computed(() => pages.data?.find((row) => row.name === found.value?.page))
