@@ -42,36 +42,44 @@ one. An event already saved keeps what it has.
 
 ## Who is invited
 
-In the event form, each person invited who has an account on this site is marked **Busy** when
-their own events make them busy at the event's time, by the rules above, read on the server
-from their own calendars as a booking page reads its host's. On the phone the Participants row
-says how many are busy. Only busy or not leaves the server, never what the person is doing.
-The event being edited does not count, though each invitee holds a copy of it. Nobody is ever
-marked free: someone without an account here, or past 20 people or 14 days, is just not
-marked. The answer waits until the time and the people stop changing.
+In the event form, each person invited who has a personal account on this site is marked
+**Busy** when their own events make them busy at the event's time, by the rules above, read on
+the server from their own calendars, as the account's owner, as a booking page reads its
+host's. A team address, or someone the account is only shared with, is never what is read. The
+server answers for whole 15-minute slots: the time asked is widened out to the quarter hours
+around it. On the phone the Participants row says how many are busy. Only busy or not leaves
+the server, never what the person is doing. The event being edited does not count, though each
+invitee holds a copy of it. Nobody is ever marked free: someone without an account here,
+someone whose calendar cannot be read just then, or past 20 people or 14 days, is just not
+marked. The answer waits until the time and the people stop changing. Each person may look up
+30 times a minute.
 
-Everyone on the site can see this of everyone else, as in other company calendars. A calendar
-set to count nothing toward availability is left out here too.
+Everyone on the site can see this of everyone else, as in other company calendars. Asked again
+and again for different times, it shows a colleague's busy blocks to the quarter hour, not only
+a single yes or no. A calendar set to count nothing toward availability is left out here too.
 
 ## Time off
 
-**Time off** is a small form of its own, laid out like the event form but shorter: a title
-(it starts as "Time off", selected so typing replaces it, and blank means the same), the
-date and time card with **All day**, the first and last day and, when All day is off, a start
-and end time, **Repeat** (the same repeat settings as an event, for a regular afternoon off),
-and the calendar it goes on (the default calendar to start, and asked only when there is
-more than one). It starts on the day in view. Saving makes an ordinary event: Busy,
-with no reminder and no mail to anyone, tagged as time off (the event's `time-off` keyword,
-which other clients keep). Because it is a Busy event, everything that reads busy time follows
-it: the conflict note above, [booking pages](003-booking-pages.md), other mail clients and
-anyone the calendar is shared with. Editing repeating time off changes the whole series.
+**Time off** is a small form of its own, laid out like the event form but shorter: a title (it
+starts as "Time off", selected so typing replaces it, and blank means the same), the date and
+time card with **All day**, the first and last day and, when All day is off, a start and end
+time, **Repeat** (the same repeat settings as an event, for a regular afternoon off), and the
+calendar it goes on (the default calendar to start, and asked only when there is more than
+one). It starts on the day in view. Saving makes an ordinary event: Busy, with no reminder and
+no mail to anyone, tagged as time off (the event's `time-off` keyword, which other clients
+keep). Because it is a Busy event, everything that reads busy time follows it: the conflict
+note above, [booking pages](003-booking-pages.md), other mail clients and anyone the calendar
+is shared with. Editing repeating time off changes the whole series: the form opens with the
+series' days and times even from an occurrence moved on its own, and Save waits for a change.
+Moving one occurrence "and following" keeps the tag on the rest.
 
-Time off is drawn as a clear, dashed grey outline over the lines of its time, with the
-time-off icon, and its calendar's colour only in the bar every event has, in every view,
-Agenda included. The time it covers is lined: in the week and day views the whole column for a
-day off and its hours for part of a day, and in the month view the whole day for a day off and
-the event itself for part of one. The lines stay put as the view scrolls, so they run on
-unbroken from the all-day row into the hours. Time off is not listed under Upcoming events.
+Time off is drawn as a clear, dashed grey outline over the lines of its time, with the time-off
+icon, and its calendar's colour only in the bar every event has, in every view, Agenda
+included. The time your own time off covers is lined (not a colleague's on a shared calendar,
+nor cancelled time off): in the week and day views the whole column for a day off and its hours
+for part of a day, and in the month view the whole day for a day off and the event itself for
+part of one. The lines stay put as the view scrolls, so they run on unbroken from the all-day
+row into the hours. Time off is not listed under Upcoming events.
 
 Opened in Calendar, time off has the time-off icon beside its title. It shows its days or times,
 and for whole days when the person is back ("Back on Mon, 7 Dec", the first weekday after it)

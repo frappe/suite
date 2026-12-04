@@ -344,11 +344,7 @@ const sanitizedDescription = computed(() => {
 })
 
 const meetUrl = computed(() => {
-  const href =
-    calendarEvent.links?.find((item: any) => item?.href?.includes('/meet/'))?.href ||
-    calendarEvent.description?.match(
-      /https?:\/\/\S+\/meet\/[a-zA-Z0-9-]+|\/meet\/[a-zA-Z0-9-]+/,
-    )?.[0]
+  const href = calendarEvent.links?.find((item: any) => item?.href?.includes('/meet/'))?.href
   if (!href) return ''
   return getMeetUrl(href) || href.replace(/\W+$/, '')
 })

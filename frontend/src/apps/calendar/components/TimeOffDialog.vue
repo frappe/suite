@@ -55,7 +55,7 @@
             variant="solid"
             size="md"
             :label="__('Save')"
-            :disabled="!!problem"
+            :disabled="!!problem || unchanged"
             :loading="saving"
             @click="save"
           />
@@ -65,7 +65,7 @@
           <Button
             :label="__('Save')"
             variant="solid"
-            :disabled="!!problem"
+            :disabled="!!problem || unchanged"
             :loading="saving"
             @click="save"
           />
@@ -103,15 +103,16 @@ import {
   timeOffFormOf,
   timeOffInput,
   timeOffProblem,
-  type TimeOffEvent,
+  timeOffSeriesOf,
   type TimeOffForm,
+  type TimeOffOccurrence,
   type TimeOffProblem,
 } from '@/apps/calendar/utils/timeOff'
 import { useScreenSize } from '@/platform/phone-width'
 import { translate as __ } from '@/platform/translation'
 
 const open = defineModel<boolean>('open', { required: true })
-interface TimeOffRow extends TimeOffEvent {
+interface TimeOffRow extends TimeOffOccurrence {
   id: string
   uid: string
   account: string
@@ -123,13 +124,14 @@ interface TimeOffRow extends TimeOffEvent {
   calendars?: { calendar_id: string }[]
 }
 
-const { day, event = null } = defineProps<{ day: Date; event?: TimeOffRow | null }>()
+const { day, event: row = null } = defineProps<{ day: Date; event?: TimeOffRow | null }>()
+const event = computed(() => row && timeOffSeriesOf(row))
 const emit = defineEmits<{ saved: [] }>()
 
 const store = userStore()
 const { isMobile } = useScreenSize()
 const titleField = useTemplateRef<InstanceType<typeof EventTitleField>>('titleField')
-const heading = computed(() => (event ? __('Edit time off') : __('New time off')))
+const heading = computed(() => (event.value ? __('Edit time off') : __('New time off')))
 
 const BLANK = { title: __('Time off'), recurrence_rule: {}, privacy: 'Public' }
 
@@ -143,8 +145,11 @@ const form = reactive<TimeOffForm>({
 })
 const calendar = ref('')
 let previousStart = { date: '', time: '' }
+const asOpened = () => JSON.stringify([form, calendar.value])
+const openedAs = ref<string | null>(null)
+const unchanged = computed(() => openedAs.value !== null && asOpened() === openedAs.value)
 
-const account = computed<string>(() => event?.account ?? store.accountId)
+const account = computed<string>(() => event.value?.account ?? store.accountId)
 
 const calendarOptions = computed(() =>
   destinationOptions(store.calendarOptions, calendar.value).filter(
@@ -156,9 +161,10 @@ watch(
   open,
   (opened) => {
     if (!opened) return
-    if (event) {
-      Object.assign(form, timeOffFormOf(event))
-      calendar.value = `${event.account}|${event.calendars?.[0]?.calendar_id ?? ''}`
+    const editing = event.value
+    if (editing) {
+      Object.assign(form, timeOffFormOf(editing))
+      calendar.value = `${editing.account}|${editing.calendars?.[0]?.calendar_id ?? ''}`
     } else {
       const date = dayjs(day).format('YYYY-MM-DD')
       Object.assign(form, {
@@ -172,6 +178,7 @@ watch(
       calendar.value = ''
     }
     previousStart = { date: form.startDate, time: form.startTime }
+    openedAs.value = editing ? asOpened() : null
     void nextTick(() => titleField.value?.focusAndSelect())
   },
   { immediate: true },
@@ -234,21 +241,22 @@ const update = useMutation(api.calendar.events.update)
 const saving = computed(() => create.isPending || update.isPending)
 
 async function save() {
-  if (problem.value) return
+  if (problem.value || unchanged.value) return
+  const editing = event.value
   const fields = timeOffInput(
     account.value,
     form,
     calendarId.value,
     __('Time off'),
-    event ?? undefined,
+    editing ?? undefined,
   )
-  if (event) {
+  if (editing) {
     await update.run({
       ...fields,
-      id: serverEventId(event) ?? event.id,
-      uid: event.uid,
-      organizer: event.organizer || undefined,
-      description: event.description || undefined,
+      id: serverEventId(editing) ?? editing.id,
+      uid: editing.uid,
+      organizer: editing.organizer || undefined,
+      description: editing.description || undefined,
     })
     toast.success(__('Time off updated'))
   } else {

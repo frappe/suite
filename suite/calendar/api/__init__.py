@@ -35,6 +35,7 @@ from suite.calendar.doctype.calendar_exchange.calendar_exchange import _build_re
 from suite.calendar.external import EXTERNAL_ACCOUNT
 from suite.calendar.external import calendar_rows as external_calendar_rows
 from suite.calendar.external import events_in_window as external_events
+from suite.mail.doctype.user_account.user_account import get_enabled_account_user
 from suite.mail.jmap import (
     format_method_error,
     get_account_client,
@@ -42,6 +43,7 @@ from suite.mail.jmap import (
     get_participant_identities,
 )
 from suite.mail.utils.dt import normalize_utc_z
+from suite.utils import log_error
 from suite.utils.rate_limiter import dynamic_rate_limit
 from suite.utils.validation import parse, without_blanks
 
@@ -736,6 +738,7 @@ def get_calendar_event_density_with_shared(
 
 MAX_AVAILABILITY_PEOPLE = 20
 MAX_AVAILABILITY_SPAN = timedelta(days=14)
+AVAILABILITY_SLOT = timedelta(minutes=15)
 
 
 @frappe.whitelist()
@@ -745,21 +748,19 @@ def get_participant_availability(
 ) -> list[dict]:
     """Which of the people invited are busy between the two instants (002 §Who is invited).
 
-    Each one with an account on this site is read from their own events, by the rules that
-    make the writer busy, as a booking page reads its host. Only whether they are busy leaves
-    the server, never what they are doing. Anyone else is left out, so a missing person is not
-    a free one. `uid` is the event being planned, which every invitee already holds once asked.
+    Each one with a personal account on this site is read from their own events, as its owner,
+    by the rules that make the writer busy, as a booking page reads its host. Only whether they
+    are busy leaves the server, never what they are doing. The window is widened to whole
+    15-minute slots, so repeated asks cannot place a colleague's meetings any finer than that.
+    Anyone else is left out, so a missing person is not a free one; so is anyone whose calendar
+    could not be read, which is logged and not told to the writer. `uid` is the event being
+    planned, which every invitee already holds once asked.
     """
 
     from suite.calendar.booking.busy import busy_spans
     from suite.calendar.booking.slots import Host
 
-    start = datetime.fromisoformat(normalize_utc_z(utc_start))
-    end = datetime.fromisoformat(normalize_utc_z(utc_end))
-    if end <= start:
-        frappe.throw(_("The end must be after the start."), frappe.ValidationError)
-    if end - start > MAX_AVAILABILITY_SPAN:
-        frappe.throw(_("Availability is looked up for at most 14 days."), frappe.ValidationError)
+    start, end = _availability_window(utc_start, utc_end)
 
     client = get_account_client(account)
     own = _own_emails(account)
@@ -781,16 +782,48 @@ def get_participant_availability(
         user = _person_on_site(principal)
         if principal == account or not user:
             continue
-        busy = busy_spans(Host(user, f"{principal}|"), start, end, ignoring_uid=uid)
+        told = len(frappe.local.message_log)
+        try:
+            busy = busy_spans(Host(user, f"{principal}|"), start, end, ignoring_uid=uid)
+        except Exception:
+            del frappe.local.message_log[told:]
+            log_error("calendar", title=f"Availability of {principal} could not be read")
+            continue
         answer.append({"email": email, "busy": bool(busy)})
     return answer
 
 
-def _person_on_site(account: str) -> str | None:
-    """An enabled user on this site who signs in to the account, to read its events as, if any."""
+def _availability_window(utc_start: str, utc_end: str) -> tuple[datetime, datetime]:
+    """The asked window widened out to whole 15-minute slots, so never shorter than one.
 
-    users = frappe.get_all("User Account", {"account": account}, pluck="user")
-    return next((u for u in users if frappe.get_cached_value("User", u, "enabled")), None)
+    Refuses what is not a pair of times, an end that is not after the start and a window
+    longer than 14 days.
+    """
+
+    try:
+        start = datetime.fromisoformat(normalize_utc_z(utc_start))
+        end = datetime.fromisoformat(normalize_utc_z(utc_end))
+    except (TypeError, ValueError):
+        frappe.throw(_("The start and end must be times."), frappe.ValidationError)
+    if end <= start:
+        frappe.throw(_("The end must be after the start."), frappe.ValidationError)
+    if end - start > MAX_AVAILABILITY_SPAN:
+        frappe.throw(_("Availability is looked up for at most 14 days."), frappe.ValidationError)
+
+    epoch = datetime(2000, 1, 1, tzinfo=UTC)
+    return start - (start - epoch) % AVAILABILITY_SLOT, end + -(end - epoch) % AVAILABILITY_SLOT
+
+
+def _person_on_site(account: str) -> str | None:
+    """The enabled owner of a personal account, to read its events as, if it has one.
+
+    A team account, or anyone linked to an account only through something shared with them,
+    would answer with what that member can see rather than the person asked about.
+    """
+
+    if not frappe.db.get_value("JMAP Account", account, "is_personal"):
+        return None
+    return get_enabled_account_user(account)
 
 
 def _declined_by_viewer(event: dict, own_emails: set[str]) -> bool:
@@ -1085,6 +1118,9 @@ def split_calendar_event_series(
     new series still falls on their dates; move the series and they are drawn by the new rule
     like every other occurrence, since there is no date left to hang them on.
 
+    The new series keeps the original's keywords unless the edit names its own, so repeating time
+    off stays time off from the split on.
+
     Returns the id of the series that now owns this occurrence.
     """
 
@@ -1103,6 +1139,7 @@ def split_calendar_event_series(
     if not fields.get("calendar_ids"):
         fields["calendar_ids"] = [calendar["calendar_id"] for calendar in master.get("calendars") or []]
     fields.setdefault("organizer", master.get("organizer"))
+    fields.setdefault("keywords", master.get("keywords") or None)
 
     before = _occurrences_before(rule, master["start"], recurrence_id)
     if rule.get("count") is not None and before is None:

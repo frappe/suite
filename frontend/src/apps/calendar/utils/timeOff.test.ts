@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  isOwnTimeOff,
   timeOffFormOf,
   timeOffInput,
   timeOffProblem,
   timeOffReturn,
+  timeOffSeriesOf,
   type TimeOffForm,
 } from '@/apps/calendar/utils/timeOff'
 
@@ -102,6 +104,25 @@ describe('Time off', () => {
     })
   })
 
+  it('opened from a Friday moved on its own, saves untouched as the series it belongs to', () => {
+    const movedFriday = timeOffSeriesOf({
+      start: '2026-12-18T10:00:00',
+      duration: 'PT2H',
+      time_zone: 'Asia/Kolkata',
+      show_without_time: 0,
+      recurrence_rule: { frequency: 'weekly' as const, byDay: [{ day: 'fr' }] },
+      recurrence_id: '2026-12-18T13:00:00',
+      master_start: '2026-12-04T13:00:00',
+      master_duration: 'PT4H',
+    })
+    const form = timeOffFormOf(movedFriday)
+    expect(form).toMatchObject({ startTime: '13:00', endTime: '17:00' })
+    expect(timeOffInput('acc', form, 'work', 'Time off', movedFriday)).toMatchObject({
+      start: '2026-12-04T13:00:00',
+      duration: 'PT4H',
+    })
+  })
+
   it('says you are back on the next weekday, counting only weekdays off', () => {
     const friday = timeOffReturn({
       start: '2026-12-04T00:00:00',
@@ -117,6 +138,13 @@ describe('Time off', () => {
     })
     expect(overWeekend?.back.format('YYYY-MM-DD')).toBe('2026-12-08')
     expect(overWeekend?.workingDays).toBe(3)
+  })
+
+  it('lines only your own days, and not for time off that was cancelled', () => {
+    const off = { account: 'ih', status: 'Confirmed', keywords: ['time-off'] }
+    expect(isOwnTimeOff(off, 'ih')).toBe(true)
+    expect(isOwnTimeOff({ ...off, account: 'colleague' }, 'ih')).toBe(false)
+    expect(isOwnTimeOff({ ...off, status: 'Cancelled' }, 'ih')).toBe(false)
   })
 
   it('is refused when it ends before it starts or has no calendar', () => {

@@ -8,6 +8,16 @@ export const TIME_OFF = 'time-off'
 export const isTimeOff = (event: { keywords?: string[] | null } | null | undefined) =>
   !!event?.keywords?.includes(TIME_OFF)
 
+/**
+ * Whether a row is time off that lines the viewer's own days: the viewed account's own, not
+ * cancelled. A colleague's time off on a shared calendar is theirs, not the viewer's.
+ * @param account the account being viewed
+ */
+export const isOwnTimeOff = (
+  event: { account?: string; status?: string | null; keywords?: string[] | null },
+  account: string,
+) => isTimeOff(event) && event.account === account && event.status !== 'Cancelled'
+
 export interface TimeOffEvent {
   start: string
   duration: string
@@ -17,6 +27,22 @@ export interface TimeOffEvent {
   privacy?: string | null
   recurrence_rule?: RecurrenceRule | null
 }
+
+export interface TimeOffOccurrence extends TimeOffEvent {
+  recurrence_id?: string | null
+  master_start?: string
+  master_duration?: string
+}
+
+/**
+ * Time off is only ever edited as a whole series, so the form starts from what the series holds.
+ * @param row a row on the grid, which may be one occurrence moved on its own
+ * @returns the row timed as its series, or the row itself when it does not repeat
+ */
+export const timeOffSeriesOf = <T extends TimeOffOccurrence>(row: T): T =>
+  row.recurrence_id && row.master_start
+    ? { ...row, start: row.master_start, duration: row.master_duration ?? row.duration }
+    : row
 
 type Day = ReturnType<typeof dayjs>
 

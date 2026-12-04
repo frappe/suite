@@ -62,7 +62,7 @@ import {
   scopeOptions,
   type RecurringScope,
 } from '@/apps/calendar/utils/recurringScope'
-import { isTimeOff, TIME_OFF } from '@/apps/calendar/utils/timeOff'
+import { isOwnTimeOff, isTimeOff, TIME_OFF } from '@/apps/calendar/utils/timeOff'
 import { useScreenSize } from '@/composables/useScreenSize'
 import AdaptiveDialog from '@/platform/feedback/AdaptiveDialog.vue'
 import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
@@ -1142,7 +1142,7 @@ const NOTIFY_MODAL_OPTIONS = {
   />
   <EventModal v-model="showEditEvent" :selected-event="event" @reload-events="reloadEvents" />
   <TimeOffGround
-    :rows="visibleEvents.filter(isTimeOff)"
+    :rows="visibleEvents.filter((row) => isOwnTimeOff(row, store.accountId))"
     :day-in-view="visibleRange?.view === 'Day' ? visibleRange.startDate : null"
   />
   <TimeOffDialog

@@ -1,9 +1,12 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+import json
+from unittest.mock import patch
+
 from frappe.tests import IntegrationTestCase
 
-from suite.calendar.api import _is_before, _moment_before, _occurrences_before
+from suite.calendar.api import _is_before, _moment_before, _occurrences_before, split_calendar_event_series
 
 WEEKLY_FROM_MONDAY = "2026-09-07T08:00:00"
 
@@ -55,3 +58,28 @@ class TestSplitArithmetic(IntegrationTestCase):
         self.assertTrue(_is_before("2026-09-21T08:00:00", "2026-09-28T08:00:00"))
         self.assertFalse(_is_before("2026-09-28T08:00:00", "2026-09-28T08:00:00"))
         self.assertFalse(_is_before("2026-10-05T08:00:00", "2026-09-28T08:00:00"))
+
+
+class TestSplitSeries(IntegrationTestCase):
+    """The mail server is faked: the series read, the old half's cut and the new half's write."""
+
+    def split(self, **edit) -> dict:
+        master = {
+            "start": WEEKLY_FROM_MONDAY,
+            "recurrence_rule": json.dumps({"frequency": "weekly"}),
+            "calendars": [{"calendar_id": "personal"}],
+            "organizer": "",
+            "keywords": ["time-off"],
+        }
+        with (
+            patch("suite.calendar.api.get_calendar_events_by_ids", return_value=[master]),
+            patch("suite.calendar.api._end_series_before", return_value={}),
+            patch("suite.calendar.api.add_calendar_event", return_value="tail") as written,
+        ):
+            split_calendar_event_series("account", "series", "2026-09-21T08:00:00", **edit)
+        return written.call_args.kwargs
+
+    def test_the_following_half_keeps_the_series_keywords(self):
+        """Time off is time off by its keyword; the new half must not become an ordinary event."""
+
+        self.assertEqual(self.split(start="2026-09-21T09:00:00")["keywords"], ["time-off"])
