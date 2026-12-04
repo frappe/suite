@@ -32,6 +32,7 @@ const effects = new Map<string, Effects>(
     booking_page_create: { invalidates: bookingPageReaders },
     booking_page_patch: { invalidates: bookingPageReaders },
     booking_page_delete: { invalidates: bookingPageReaders },
+    booking_page_booking_cancel: { invalidates: ['booking_page_bookings'] },
     booking_page_code: { invalidates: [] },
     booking_page_book: { invalidates: ['booking_page_slots'] },
     booking_move: { invalidates: bookingReaders },

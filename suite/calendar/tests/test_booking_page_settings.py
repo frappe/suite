@@ -133,9 +133,26 @@ class TestBookingPageSettings(IntegrationTestCase):
         yesterday = booked(page["name"], -1)
         booked(other_page["name"], 2)
 
-        with self.set_user(HOST):
+        deleted = booked(page["name"], 2, event_id="deleted-event")
+        moved = booked(page["name"], 4, event_id="moved-event")
+        moved_to = now + timedelta(days=5)
+        still_there = {
+            "moved-event": {
+                "id": "moved-event",
+                "start": moved_to.strftime("%Y-%m-%dT%H:%M:%S"),
+                "timeZone": "UTC",
+                "duration": "PT30M",
+            }
+        }
+        with (
+            self.set_user(HOST),
+            patch("suite.calendar.booking.host_calendar.read_events", return_value=still_there),
+        ):
             listed = routes.booking_page_bookings(page=page["name"])
-        self.assertEqual([row["name"] for row in listed], [soon, later, yesterday, long_ago])
+        self.assertEqual([row["name"] for row in listed], [soon, deleted, later, moved, yesterday, long_ago])
+        by_name = {row["name"]: row for row in listed}
+        self.assertTrue(by_name[deleted]["cancelled"])
+        self.assertEqual(by_name[moved]["start"], moved_to.strftime("%Y-%m-%dT%H:%M:%SZ"))
         start = now + timedelta(days=1)
         self.assertEqual(
             listed[0],
@@ -150,6 +167,42 @@ class TestBookingPageSettings(IntegrationTestCase):
                 "answers": [{"question": "Topic", "answer": "Pricing"}],
             },
         )
+
+    def test_a_host_cancels_an_upcoming_booking_and_only_the_booker_is_mailed(self):
+        page = self.create(slug="cancelled-by-host")
+        start = datetime.now(UTC).replace(microsecond=0, tzinfo=None) + timedelta(days=2)
+        doc = frappe.get_doc(
+            {
+                "doctype": "Booking",
+                "booking_page": page["name"],
+                "host": HOST,
+                "status": "Booked",
+                "booker_name": "Ada",
+                "booker_email": "ada@example.com",
+                "start": start,
+                "end": start + timedelta(minutes=30),
+                "event_id": "the-event",
+            }
+        ).insert(ignore_permissions=True)
+        self.addCleanup(frappe.delete_doc, "Booking", doc.name, force=True, ignore_permissions=True)
+
+        with (
+            patch("suite.calendar.booking.host_calendar.patch_event", return_value=True) as patched,
+            patch("suite.calendar.booking.mails.enqueue") as mailed,
+        ):
+            with self.set_user(OTHER), self.assertRaises(frappe.DoesNotExistError):
+                routes.booking_page_booking_cancel(page=page["name"], booking=doc.name)
+            patched.assert_not_called()
+
+            with self.set_user(HOST):
+                cancelled = routes.booking_page_booking_cancel(
+                    page=page["name"], booking=doc.name, reason="  Out   sick "
+                )
+                self.assertEqual((cancelled["cancelled"], cancelled["cancel_reason"]), (True, "Out sick"))
+                self.assertEqual(patched.call_args.args[1:], ("the-event", {"status": "cancelled"}))
+                mailed.assert_called_once_with(doc.name, "host_cancelled")
+                with self.assertRaises(booking.BookingClosed):
+                    routes.booking_page_booking_cancel(page=page["name"], booking=doc.name)
 
     def test_a_change_writes_only_what_was_sent_and_replaces_the_weekly_hours(self):
         page = self.create(description="Say hello.")

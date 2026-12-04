@@ -46,6 +46,20 @@ def read_event(host: Host, event_id: str) -> dict | None:
     return events[0] if events else None
 
 
+def read_events(host: Host, event_ids: list[str]) -> dict[str, dict] | None:
+    """The events still there, by id. None when the host can no longer sign in, so nothing is
+    known about them."""
+
+    from suite import mail
+    from suite.calendar import jmap_events
+
+    if not frappe.db.get_value("User", host.user, "enabled"):
+        return None
+    with acting_as(host.user):
+        events = jmap_events.get_events(mail.account_client(_account(host)), event_ids)
+    return {event["id"]: event for event in events}
+
+
 def patch_event(host: Host, event_id: str, changes: dict) -> bool:
     """Change the event's properties in `changes`, raising its sequence so a booker's calendar
     takes the change over what it has. False when the event is gone."""
@@ -56,7 +70,7 @@ def patch_event(host: Host, event_id: str, changes: dict) -> bool:
 
     with acting_as(host.user):
         client = mail.account_client(_account(host))
-        events = jmap_events.get_events(client, [event_id])
+        events = jmap_events.get_events(client, [event_id]) if event_id else []
         if not events:
             return False
         sequence = int(events[0].get("sequence") or 0) + 1

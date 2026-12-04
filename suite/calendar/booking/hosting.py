@@ -42,6 +42,9 @@ BOOKING_FIELDS = (
     "end",
     "answers",
     "cancel_reason",
+    "host",
+    "calendar",
+    "event_id",
 )
 
 
@@ -92,12 +95,15 @@ def page_bookings(user: str, name: str, now: datetime) -> list[dict]:
     page = _hosted(user, name)
     filters = {"booking_page": page.name, "host": user}
     stored_now = now.astimezone(UTC).replace(tzinfo=None)
+    from suite.calendar.booking import bookings
+
     upcoming = frappe.get_all(
         "Booking",
         filters={**filters, "end": (">=", stored_now)},
         fields=BOOKING_FIELDS,
         order_by="start asc",
     )
+    upcoming = sorted(bookings.follow_events(upcoming, page.name), key=lambda row: row.start)
     past = frappe.get_all(
         "Booking",
         filters={**filters, "end": ("<", stored_now)},
@@ -106,6 +112,17 @@ def page_bookings(user: str, name: str, now: datetime) -> list[dict]:
         limit=PAST_SHOWN,
     )
     return upcoming + past
+
+
+def cancel_booking(user: str, page_name: str, name: str, reason: str | None, now: datetime):
+    """Cancel an upcoming booking on a page the caller hosts, and return it."""
+
+    from suite.calendar.booking import bookings
+
+    page = _hosted(user, page_name)
+    if frappe.db.get_value("Booking", name, "booking_page") != page.name:
+        raise frappe.DoesNotExistError(_("That booking does not exist."))
+    return bookings.cancel_as_host(user, name, reason, now)
 
 
 def _set_tables(page: Document, tables: Mapping[str, Sequence[Mapping]]) -> None:

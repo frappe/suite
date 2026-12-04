@@ -672,6 +672,46 @@ const operationBookingPageBookings: QueryRef<
   loadValidators: async () => (await import('./validators')).operationBookingPageBookings,
 }
 
+export type BookingPageBookingCancelOutputBookingAnswer = { question: string; answer: string }
+
+export type BookingPageBookingCancelInput = {
+  reason?: string | null
+  page: string
+  booking: string
+}
+
+export type BookingPageBookingCancelOutput = {
+  name: string
+  booker_name: string
+  booker_email: string
+  start: string
+  end: string
+  cancelled: boolean
+  cancel_reason: string | null
+  answers: Array<BookingPageBookingCancelOutputBookingAnswer>
+}
+
+export type BookingPageBookingCancelError = 'BadRequest' | 'DoesNotExistError' | 'BookingClosed'
+
+const operationBookingPageBookingCancel: MutationRef<
+  BookingPageBookingCancelInput,
+  BookingPageBookingCancelOutput,
+  BookingPageBookingCancelError
+> = {
+  id: 'booking_page_booking_cancel',
+  owner: 'calendar',
+  kind: 'mutation',
+  publicName: 'bookingPages.cancelBooking',
+  method: 'POST',
+  path: 'booking-pages/{page}/bookings/{booking}/cancel',
+  prefix: '/api/suite/calendar/',
+  pathParams: ['page', 'booking'],
+  nodeParams: [],
+  entity: null,
+  errors: ['BadRequest', 'DoesNotExistError', 'BookingClosed'],
+  loadValidators: async () => (await import('./validators')).operationBookingPageBookingCancel,
+}
+
 export type BookingPageDeleteInput = { page: string }
 
 export type BookingPageDeleteOutput = { count: number }
@@ -1814,6 +1854,7 @@ export const api = {
     create: operationBookingPageCreate,
     update: operationBookingPagePatch,
     bookings: operationBookingPageBookings,
+    cancelBooking: operationBookingPageBookingCancel,
     delete: operationBookingPageDelete,
   },
   bookings: {

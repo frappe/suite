@@ -416,6 +416,19 @@ class TestBookings(IntegrationTestCase):
                 for answer in ("98765", "buy now", "Your site"):
                     self.assertNotIn(answer, later)
 
+        with self.subTest("host_cancelled"):
+            sent.clear()
+            frappe.db.set_value("Booking", record.name, "cancel_reason", "Out <i>sick</i>")
+            with (
+                patch.object(mail, "queue_raw_message", side_effect=lambda **kw: sent.append(kw)),
+                patch.object(mails, "log_error", side_effect=_reraise),
+            ):
+                mails.send(record.name, "host_cancelled")
+            self.assertEqual([m["to"] for m in sent], [BOOKER])
+            told = _text_of(sent[0]["raw_message"])
+            self.assertIn("Grace Host cancelled this booking", told)
+            self.assertIn("Out &lt;i&gt;sick&lt;/i&gt;", told)
+
 
 def _reraise(*args, **kwargs):
     raise

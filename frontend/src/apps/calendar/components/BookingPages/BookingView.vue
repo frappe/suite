@@ -27,53 +27,120 @@
         </div>
       </div>
       <Badge v-if="booking.cancelled" :label="__('Cancelled')" class="shrink-0" />
+      <AdaptiveDropdown v-if="!cancelling" :options="menu" :title="booking.booker_name">
+        <Button variant="ghost" icon="lucide-ellipsis" :aria-label="__('More')" />
+      </AdaptiveDropdown>
     </div>
 
-    <BookingCard icon="lucide-calendar-check" :title="__('Booking')">
-      <dl class="flex flex-col px-3.5 py-1.5">
-        <div v-for="row in rows" :key="row.label" class="flex h-9 items-center gap-3">
-          <span :class="[row.icon, 'text-ink-gray-5 size-4 shrink-0']" aria-hidden="true" />
-          <dt class="text-ink-gray-7 leading-tighter flex-1 text-base">{{ row.label }}</dt>
-          <dd
-            class="leading-tighter min-w-0 truncate text-base"
-            :class="{ 'text-ink-gray-5 line-through': booking.cancelled }"
-          >
-            {{ row.value }}
-          </dd>
+    <template v-if="cancelling">
+      <h3 class="text-ink-gray-9 text-lg-semibold">{{ __('Cancel this booking?') }}</h3>
+      <FormControl
+        v-model="reason"
+        type="textarea"
+        :label="__('Reason (optional)')"
+        :placeholder="__('Let {0} know why', [booking.booker_name])"
+        variant="outline"
+        :rows="3"
+        :maxlength="1000"
+      />
+      <p class="text-p-sm text-ink-gray-5">
+        {{ __('{0} gets an email saying you cancelled, with this reason.', [booking.booker_name]) }}
+      </p>
+      <ErrorMessage :message="cancel.error ? failureLine(cancel.error) : undefined" />
+      <div class="flex justify-end gap-2">
+        <Button variant="outline" :label="__('Keep booking')" @click="cancelling = false" />
+        <Button
+          theme="red"
+          variant="solid"
+          :label="__('Cancel booking')"
+          :loading="cancel.isPending"
+          @click="cancelIt"
+        />
+      </div>
+    </template>
+    <template v-else>
+      <BookingCard icon="lucide-calendar-check" :title="__('Booking')">
+        <dl class="flex flex-col px-3.5 py-1.5">
+          <div v-for="row in rows" :key="row.label" class="flex h-9 items-center gap-3">
+            <span :class="[row.icon, 'text-ink-gray-5 size-4 shrink-0']" aria-hidden="true" />
+            <dt class="text-ink-gray-7 leading-tighter flex-1 text-base">{{ row.label }}</dt>
+            <dd
+              class="leading-tighter min-w-0 truncate text-base"
+              :class="{ 'text-ink-gray-5 line-through': booking.cancelled }"
+            >
+              {{ row.value }}
+            </dd>
+          </div>
+        </dl>
+      </BookingCard>
+
+      <div v-if="booking.cancel_reason" class="bg-surface-red-1 rounded-7 flex gap-3 px-3.5 py-3">
+        <span class="lucide-calendar-x text-ink-red-6 mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <div class="flex min-w-0 flex-col gap-1">
+          <span class="text-ink-red-6 text-sm">{{ __('Reason for cancelling') }}</span>
+          <p class="text-p-base whitespace-pre-line break-words">{{ booking.cancel_reason }}</p>
+        </div>
+      </div>
+
+      <dl v-if="booking.answers.length" class="flex flex-col gap-4 px-1 pt-1">
+        <div v-for="(item, index) in booking.answers" :key="index" class="flex flex-col gap-1">
+          <dt class="text-ink-gray-5 text-sm">{{ item.question }}</dt>
+          <dd class="text-p-base whitespace-pre-line break-words">{{ item.answer }}</dd>
         </div>
       </dl>
-    </BookingCard>
-
-    <div v-if="booking.cancel_reason" class="bg-surface-red-1 rounded-7 flex gap-3 px-3.5 py-3">
-      <span class="lucide-calendar-x text-ink-red-6 mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <div class="flex min-w-0 flex-col gap-1">
-        <span class="text-ink-red-6 text-sm">{{ __('Reason for cancelling') }}</span>
-        <p class="text-p-base whitespace-pre-line break-words">{{ booking.cancel_reason }}</p>
-      </div>
-    </div>
-
-    <dl v-if="booking.answers.length" class="flex flex-col gap-4 px-1 pt-1">
-      <div v-for="(item, index) in booking.answers" :key="index" class="flex flex-col gap-1">
-        <dt class="text-ink-gray-5 text-sm">{{ item.question }}</dt>
-        <dd class="text-p-base whitespace-pre-line break-words">{{ item.answer }}</dd>
-      </div>
-    </dl>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Avatar, Badge, Button } from 'frappe-ui'
-import { computed } from 'vue'
+import { Avatar, Badge, Button, ErrorMessage, FormControl } from 'frappe-ui'
+import { computed, ref } from 'vue'
 
+import { api, useMutation } from '@/api'
 import { lengthLabel, timeLabel } from '@/apps/calendar/booking/internal/labels'
 import BookingCard from '@/apps/calendar/components/BookingPages/BookingCard.vue'
 import type { HostedBooking } from '@/apps/calendar/utils/bookingPage'
-import { toast } from '@/platform/feedback'
+import { failureLine, toast } from '@/platform/feedback'
+import AdaptiveDropdown from '@/platform/feedback/AdaptiveDropdown.vue'
 import { userTimeZone } from '@/platform/time-zone'
 import { translate as __ } from '@/platform/translation'
 
-const { booking } = defineProps<{ booking: HostedBooking }>()
-const emit = defineEmits<{ back: [] }>()
+const { booking, page } = defineProps<{ booking: HostedBooking; page: string }>()
+const emit = defineEmits<{ back: []; cancelled: [booking: HostedBooking]; mail: [] }>()
+
+const canCancel = computed(() => !booking.cancelled && new Date(booking.end).getTime() > Date.now())
+const cancelling = ref(false)
+const menu = computed(() => [
+  {
+    group: 'booking',
+    hideLabel: true,
+    options: [
+      { label: __('Send mail'), icon: 'lucide-mail', onClick: () => emit('mail') },
+      ...(canCancel.value
+        ? [
+            {
+              label: __('Cancel booking'),
+              icon: 'lucide-calendar-x',
+              theme: 'red' as const,
+              onClick: () => (cancelling.value = true),
+            },
+          ]
+        : []),
+    ],
+  },
+])
+const reason = ref('')
+const cancel = useMutation(api.calendar.bookingPages.cancelBooking, { silent: true })
+async function cancelIt() {
+  const cancelled = await cancel.run({
+    page,
+    booking: booking.name,
+    reason: reason.value.trim() || null,
+  })
+  cancelling.value = false
+  toast.success(__('Booking cancelled'))
+  emit('cancelled', cancelled)
+}
 
 const zone = userTimeZone()
 const rows = computed(() => {

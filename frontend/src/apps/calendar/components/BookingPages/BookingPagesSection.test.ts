@@ -105,6 +105,13 @@ const server = vi.hoisted(() => {
       return json({ errors: [{ type: 'NotFound', message: path }] }, 404)
     if (method === 'GET' && part === 'bookings') return json({ data: state.bookings })
     if (method === 'GET') return json({ data: state.pages })
+    if (method === 'POST' && part === 'bookings') {
+      const body = JSON.parse(String(init.body))
+      state.writes.push({ method, page, body })
+      const found = state.bookings.find((row) => path.includes(`/bookings/${row.name}/`))
+      Object.assign(found ?? {}, { cancelled: true, cancel_reason: body.reason })
+      return json({ data: found })
+    }
 
     const body = init.body ? JSON.parse(String(init.body)) : undefined
     state.writes.push({ method, page, body })
@@ -481,6 +488,15 @@ describe('Booking pages in the Calendar sidebar', () => {
     await nextTick()
     expect(shown('Topic').nextElementSibling?.textContent?.trim()).toBe('Pricing')
     expect(shown('ada@example.com')).toBeTruthy()
+
+    button('Cancel booking').click()
+    await nextTick()
+    await type(field('Reason (optional)'), ' Out sick ')
+    button('Cancel booking').click()
+    await settled()
+    expect(server.writes).toEqual([{ method: 'POST', page: 'intro', body: { reason: 'Out sick' } }])
+    expect(shown('Reason for cancelling').nextElementSibling?.textContent?.trim()).toBe('Out sick')
+    expect(() => button('Cancel booking')).toThrow()
 
     button('Back to bookings').click()
     await nextTick()

@@ -804,6 +804,16 @@ ROUTES = (
         public_name="bookingPages.bookings",
     ),
     Route(
+        "POST",
+        "booking-pages/{page}/bookings/{booking}/cancel",
+        "booking_page_booking_cancel",
+        body=BookingCancel,
+        errors=(BadRequest, frappe.DoesNotExistError, booking.BookingClosed),
+        output=HostedBooking,
+        kind="mutation",
+        public_name="bookingPages.cancelBooking",
+    ),
+    Route(
         "DELETE",
         "booking-pages/{page}",
         "booking_page_delete",
@@ -1033,6 +1043,23 @@ def booking_page_bookings(page: Given = None) -> list[HostedBooking]:
     the latest past ones. Cancelled ones are included."""
 
     return [_hosted_booking(row) for row in booking.page_bookings(_required_text(page, "page"))]
+
+
+@frappe.whitelist(methods=["POST"])
+@refusals_as_bad_request
+def booking_page_booking_cancel(
+    page: Given = None, booking: Given = None, reason: Given = None
+) -> HostedBooking:
+    """Cancel an upcoming booking on a page the signed-in user hosts. The booker is mailed the
+    reason."""
+
+    from suite.calendar import booking as bookings
+
+    return _hosted_booking(
+        bookings.cancel_page_booking(
+            _required_text(page, "page"), _required_text(booking, "booking"), _optional_text(reason, "reason")
+        )
+    )
 
 
 def _hosted_booking(row) -> HostedBooking:

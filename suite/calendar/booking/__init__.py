@@ -12,8 +12,8 @@ that is switched off answers as one that does not exist: both raise `frappe.Does
 with the same message. Nothing about what a host is doing leaves this module, only when slots
 start.
 
-`own_pages`, `create_page`, `change_page`, `delete_page` and `page_bookings` are what a signed-in
-host asks for from Calendar's settings. They write through the Booking Page DocType, so its validation and its
+`own_pages`, `create_page`, `change_page`, `delete_page`, `page_bookings` and
+`cancel_page_booking` are what a signed-in host asks for from Calendar's settings. They write through the Booking Page DocType, so its validation and its
 rule that only a page's hosts change it decide; a page the caller does not host raises
 `frappe.DoesNotExistError`. A refused slug raises `BookingSlugRefused` and refused weekly hours
 `BookingHoursRefused`, both `frappe.ValidationError`s; any other refused setting raises a plain
@@ -72,6 +72,7 @@ __all__ = [
     "booking_slots",
     "booking_view",
     "cancel_booking",
+    "cancel_page_booking",
     "change_page",
     "create_page",
     "delete_page",
@@ -255,6 +256,16 @@ def page_bookings(name: str, *, now: datetime | None = None) -> list[dict]:
     from suite.calendar.booking import hosting
 
     return hosting.page_bookings(frappe.session.user, name, now or datetime.now(UTC))
+
+
+def cancel_page_booking(name: str, booking: str, reason: str | None = None, *, now: datetime | None = None):
+    """Cancel an upcoming booking on a page the session user hosts, cancel its event and mail
+    the booker with the reason. Returns the booking. One already cancelled or over raises
+    `BookingClosed`."""
+
+    from suite.calendar.booking import hosting
+
+    return hosting.cancel_booking(frappe.session.user, name, booking, reason, now or datetime.now(UTC))
 
 
 def book(

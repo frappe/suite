@@ -22,6 +22,12 @@ team pages, which come later. Booking pages follow the busy rules of
   latest 50. Cancelled bookings stay in the list and say so. Opening one shows the booker's
   email, the time, their answers and any reason for cancelling. The phone does not list
   bookings.
+- The list follows the events: a booking whose event the host deleted reads as cancelled, and
+  one the host moved shows the event's time.
+- The host can cancel an upcoming booking from there, with an optional reason. The event is
+  cancelled and the booker gets a cancellation email that says the host cancelled and gives
+  the reason, which is the host's own words. The host gets no email for it.
+- The host can start a mail to the booker from a booking. It opens Mail's compose window.
 
 ## The link
 

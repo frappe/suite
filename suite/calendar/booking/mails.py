@@ -22,7 +22,7 @@ from frappe.utils import escape_html, get_datetime
 
 from suite.utils import log_error
 
-Kind = Literal["booked", "moved", "cancelled"]
+Kind = Literal["booked", "moved", "cancelled", "host_cancelled"]
 
 TEMPLATES = "templates/emails"
 
@@ -57,7 +57,7 @@ def send(booking: str, kind: Kind, previous_start: str | None = None) -> None:
         sender = _sender(doc)
         if not sender:
             return
-        for mail in (_to_booker, _to_host):
+        for mail in (_to_booker,) if kind == "host_cancelled" else (_to_booker, _to_host):
             try:
                 mail(doc, sender, kind, previous_start)
             except Exception:
@@ -109,11 +109,11 @@ def _to_booker(doc, sender: _Sender, kind: Kind, previous_start: str | None) -> 
     from suite.calendar.doctype.calendar_event.invitations import _build_mime
 
     event = _event(doc)
-    if event is None and kind != "cancelled":
+    cancelled = kind in ("cancelled", "host_cancelled")
+    if event is None and not cancelled:
         return
 
     title = _title(doc, sender)
-    cancelled = kind == "cancelled"
     method = "CANCEL" if cancelled else "REQUEST"
     meet = _meet(event or {})
     slug = frappe.db.get_value("Booking Page", doc.booking_page, "slug")
@@ -129,6 +129,7 @@ def _to_booker(doc, sender: _Sender, kind: Kind, previous_start: str | None) -> 
         organizer_email=sender.address,
         meet=meet,
         cancelled=cancelled,
+        reason=escape_html(doc.cancel_reason or "") if kind == "host_cancelled" else "",
         reschedule_url=f"{manage}?do=reschedule" if manage else None,
         cancel_url=f"{manage}?do=cancel" if manage else None,
     )
@@ -136,6 +137,7 @@ def _to_booker(doc, sender: _Sender, kind: Kind, previous_start: str | None) -> 
         "booked": _("Booked: {0}"),
         "moved": _("Moved: {0}"),
         "cancelled": _("Cancelled: {0}"),
+        "host_cancelled": _("Cancelled: {0}"),
     }[kind].format(title)
     ics = build_event_ics(_invitation(doc, sender, title, event, cancelled), method=method)
     message = _build_mime(sender.name, sender.address, doc.booker_email, subject, html, ics, method)

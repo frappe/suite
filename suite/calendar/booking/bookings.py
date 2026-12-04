@@ -219,6 +219,48 @@ def cancel(token: str, reason: str | None = None, now: datetime | None = None) -
     return _shown(booking, page, now)
 
 
+def cancel_as_host(user: str, name: str, reason: str | None = None, now: datetime | None = None):
+    """Cancel an upcoming booking of the host's own, and its event, and mail the booker. The
+    reason is the host's own words, so it goes in that mail."""
+
+    now = now or datetime.now(UTC)
+    booking = frappe.get_doc("Booking", name) if frappe.db.exists("Booking", name) else None
+    if booking is None or booking.host != user:
+        raise frappe.DoesNotExistError(_("That booking does not exist."))
+    if booking.status == "Cancelled" or _instant(booking.end) <= now:
+        frappe.throw(_("This booking can no longer be cancelled."), BookingClosed)
+    host_calendar.patch_event(Host(booking.host, booking.calendar), booking.event_id, {"status": "cancelled"})
+    booking.status = "Cancelled"
+    booking.cancel_reason = " ".join((reason or "").split())[:MAX_REASON] or None
+    booking.save(ignore_permissions=True)
+    mails.enqueue(booking.name, "host_cancelled")
+    return booking
+
+
+def follow_events(rows: list, page_name: str) -> list:
+    """Bring bookings that are still booked in line with their events: one whose event the host
+    deleted or cancelled reads as cancelled, and one the host moved takes the event's time. A
+    booking without an event is left as stored."""
+
+    page = load_named(page_name)
+    by_calendar: dict[str | None, list] = {}
+    for row in rows:
+        if row.status == "Booked" and row.event_id:
+            by_calendar.setdefault(row.calendar, []).append(row)
+    for calendar, group in by_calendar.items():
+        events = host_calendar.read_events(Host(group[0].host, calendar), [row.event_id for row in group])
+        if events is None:
+            continue
+        for row in group:
+            event = events.get(row.event_id)
+            if event is None or (event.get("status") or "") == "cancelled":
+                row.status = "Cancelled"
+            else:
+                start, end = _event_times(event, page)
+                row.start, row.end = _stored(start), _stored(end)
+    return rows
+
+
 def booker_of(page: LoadedPage, fields: Mapping[str, object]) -> Booker:
     name = " ".join(_text(fields.get("name")).split())
     if not name:
