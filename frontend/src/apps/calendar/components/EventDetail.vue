@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import DOMPurify from 'dompurify'
-import { Avatar, Button, TabButtons, toast, Tooltip } from 'frappe-ui'
+import { Avatar, Badge, Button, TabButtons, toast, Tooltip } from 'frappe-ui'
 import {
   Bell,
   Briefcase,
@@ -466,6 +466,7 @@ const openInDesk = () =>
                 {{ calendarEvent.title || __('Untitled event') }}
               </h3>
             </Tooltip>
+            <Badge v-if="calendarEvent.isDraft" :label="__('Draft')" size="sm" class="shrink-0" />
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-1">
             <AdaptiveDropdown
@@ -596,14 +597,7 @@ const openInDesk = () =>
 
             <div v-if="eventCalendar?.calendar_name" class="flex items-center gap-2.5 px-4.5 py-2">
               <span class="grid size-4 shrink-0 place-items-center">
-                <span
-                  class="size-2.5 rounded-full"
-                  :style="
-                    calendarEvent.isDraft
-                      ? { border: `2px solid ${dotColor}` }
-                      : { backgroundColor: dotColor }
-                  "
-                />
+                <span class="size-2.5 rounded-full" :style="{ backgroundColor: dotColor }" />
               </span>
               <span class="text-ink-gray-7 min-w-0 truncate text-sm">
                 {{ eventCalendar.calendar_name }}
