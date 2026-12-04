@@ -13,6 +13,8 @@ const effects = {
     invalidates: ['spreadsheet_read', 'spreadsheet_values', 'drive.view_list'],
   },
   spreadsheet_row_heights_set: { invalidates: ['drive.view_list'] },
+  sync_changes_post: 'none',
+  sync_session_post: 'none',
 } as const
 
 export const registration: OwnerRegistration = {

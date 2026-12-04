@@ -634,6 +634,106 @@ const operationAgentGuide: QueryRef<AgentGuideInput, AgentGuideOutput, AgentGuid
   loadValidators: async () => (await import('./validators')).operationAgentGuide,
 }
 
+export type SyncGetInput = { node: string }
+
+export type SyncGetOutput = Blob
+
+export type SyncGetError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
+
+const operationSyncGet: QueryRef<SyncGetInput, SyncGetOutput, SyncGetError> = {
+  id: 'sync_get',
+  owner: 'sheets',
+  kind: 'query',
+  publicName: 'sync.open',
+  bytes: true,
+  method: 'GET',
+  path: '{node}/sync',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
+  loadValidators: async () => (await import('./validators')).operationSyncGet,
+}
+
+export type SyncChangesGetInput = { node: string }
+
+export type SyncChangesGetOutput = Blob
+
+export type SyncChangesGetError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
+
+const operationSyncChangesGet: QueryRef<
+  SyncChangesGetInput,
+  SyncChangesGetOutput,
+  SyncChangesGetError
+> = {
+  id: 'sync_changes_get',
+  owner: 'sheets',
+  kind: 'query',
+  publicName: 'sync.pull',
+  bytes: true,
+  method: 'GET',
+  path: '{node}/sync/changes',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
+  loadValidators: async () => (await import('./validators')).operationSyncChangesGet,
+}
+
+export type SyncChangesPostInput = { node: string; chunk: unknown } & { chunk: Blob }
+
+export type SyncChangesPostOutput = { [key: string]: unknown }
+
+export type SyncChangesPostError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
+
+const operationSyncChangesPost: MutationRef<
+  SyncChangesPostInput,
+  SyncChangesPostOutput,
+  SyncChangesPostError
+> = {
+  id: 'sync_changes_post',
+  owner: 'sheets',
+  kind: 'mutation',
+  publicName: 'sync.push',
+  method: 'POST',
+  path: '{node}/sync/changes',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
+  body: 'chunk',
+  loadValidators: async () => (await import('./validators')).operationSyncChangesPost,
+}
+
+export type SyncSessionPostInput = { node: string; chunk: unknown } & { chunk: Blob }
+
+export type SyncSessionPostOutput = { [key: string]: number }
+
+export type SyncSessionPostError = 'DriveNotFound' | 'DriveForbidden' | 'DriveLocked'
+
+const operationSyncSessionPost: MutationRef<
+  SyncSessionPostInput,
+  SyncSessionPostOutput,
+  SyncSessionPostError
+> = {
+  id: 'sync_session_post',
+  owner: 'sheets',
+  kind: 'mutation',
+  publicName: 'sync.startSession',
+  method: 'POST',
+  path: '{node}/sync/session',
+  prefix: '/api/suite/sheets/',
+  pathParams: ['node'],
+  nodeParams: ['node'],
+  entity: null,
+  errors: ['DriveNotFound', 'DriveForbidden', 'DriveLocked'],
+  body: 'chunk',
+  loadValidators: async () => (await import('./validators')).operationSyncSessionPost,
+}
+
 export type GetSheetInput = { name: string; compressed?: 0 | 1 }
 
 export type GetSheetOutput = {
@@ -818,6 +918,12 @@ export const api = {
   },
   agentGuide: {
     read: operationAgentGuide,
+  },
+  sync: {
+    open: operationSyncGet,
+    pull: operationSyncChangesGet,
+    push: operationSyncChangesPost,
+    startSession: operationSyncSessionPost,
   },
   documents: {
     get: operationGetSheet,
