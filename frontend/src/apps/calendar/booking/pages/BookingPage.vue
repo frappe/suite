@@ -49,6 +49,7 @@
 
         <div v-else-if="step === 'details' && page && slot" class="flex-1 px-4 py-6 sm:px-6">
           <BookerForm
+            v-model:draft="draft"
             :page
             :start="slot"
             :zone
@@ -92,7 +93,10 @@ import { Alert, Button } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 
 import { api, useQuery } from '@/api'
-import BookerForm, { type Booked } from '@/apps/calendar/booking/features/BookerForm.vue'
+import BookerForm, {
+  type Booked,
+  type BookerDraft,
+} from '@/apps/calendar/booking/features/BookerForm.vue'
 import BookingFooter from '@/apps/calendar/booking/features/BookingFooter.vue'
 import BookingHeader from '@/apps/calendar/booking/features/BookingHeader.vue'
 import BookingProblem from '@/apps/calendar/booking/features/BookingProblem.vue'
@@ -113,6 +117,7 @@ const step = ref<'pick' | 'details' | 'done'>('pick')
 const slotTaken = ref(false)
 const booked = ref<Booked>()
 const bookerEmail = ref('')
+const draft = ref<BookerDraft>({ step: 'details', name: '', email: '', answers: {}, code: '' })
 
 const pageQuery = useQuery(api.calendar.bookingPages.get, () => ({ slug: props.slug }))
 const page = computed(() => pageQuery.data)
@@ -132,7 +137,7 @@ const chosen = computed(() => {
 })
 
 const state = computed(() => {
-  const error = pageQuery.error ?? slotsQuery.error
+  const error = (!page.value && pageQuery.error) || (!slots.value && slotsQuery.error)
   if (!error) return 'ready'
   return error instanceof TransportError && error.type === 'DoesNotExistError'
     ? 'missing'
@@ -144,7 +149,7 @@ watch(slot, (value) => {
 })
 
 function retry() {
-  void (pageQuery.error ? pageQuery.refetch() : slotsQuery.refetch())
+  void (page.value ? slotsQuery.refetch() : pageQuery.refetch())
 }
 
 function done(made: Booked, email: string) {

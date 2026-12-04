@@ -158,13 +158,15 @@ function type(root: HTMLElement, label: string, value: string) {
   field.dispatchEvent(new Event('input'))
 }
 
-async function bookAt(root: HTMLElement, time: string) {
+async function bookAt(root: HTMLElement, time: string, { typed = false } = {}) {
   button(root, time).click()
   await vi.waitFor(() => expect(button(root, 'Continue').disabled).toBe(false))
   button(root, 'Continue').click()
   await vi.waitFor(() => expect(root.textContent).toContain('Your details'))
-  type(root, 'Name', 'Ada Lovelace')
-  type(root, 'Email', 'ada@example.com')
+  if (!typed) {
+    type(root, 'Name', 'Ada Lovelace')
+    type(root, 'Email', 'ada@example.com')
+  }
   await vi.waitFor(() => expect(button(root, 'Book').disabled).toBe(false))
   button(root, 'Book').click()
 }
@@ -219,7 +221,7 @@ describe('booking page', () => {
     )
   })
 
-  it('books the picked time in the booker’s zone, and sends them back to the times when it was just taken', async () => {
+  it('books the picked time in the booker’s zone, and sends them back to the times with their details kept when it was just taken', async () => {
     server.pages.set('book', {
       slots: ['2026-11-24T03:30:00Z', '2026-11-24T04:30:00Z'],
       bookable_until: '2026-12-20T00:00:00Z',
@@ -232,7 +234,7 @@ describe('booking page', () => {
     await vi.waitFor(() => expect(root.textContent).toContain('That time was just taken'))
     await vi.waitFor(() => expect(freeTimes(root)).toEqual(['10:00 AM']))
 
-    await bookAt(root, '10:00 AM')
+    await bookAt(root, '10:00 AM', { typed: true })
     await vi.waitFor(() => expect(root.textContent).toContain('You are booked'))
     expect(server.bookings.at(-1)).toEqual({
       start: '2026-11-24T04:30:00Z',
@@ -241,7 +243,7 @@ describe('booking page', () => {
       email: 'ada@example.com',
       answers: {},
       code: null,
-      website: null,
+      slot_hint: null,
     })
   })
 

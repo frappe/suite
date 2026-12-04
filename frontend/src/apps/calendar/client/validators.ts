@@ -479,7 +479,7 @@ export const operationBookingPageBook: Validators<BookingPageBookInput, BookingP
           email: { title: 'Email', type: 'string' },
           answers: { additionalProperties: { type: 'string' }, title: 'Answers', type: 'object' },
           code: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Code' },
-          website: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Website' },
+          slot_hint: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Slot Hint' },
           slug: { type: 'string' },
         },
         required: ['start', 'time_zone', 'name', 'email', 'slug'],
@@ -536,7 +536,8 @@ export const operationBookingGet: Validators<BookingGetInput, BookingGetOutput> 
             type: 'object',
           },
         },
-        description: "A booking as the link in the booker's email shows it.",
+        description:
+          "A booking as the link in the booker's email shows it. `closed` says why it cannot be\nmoved online, when it cannot: too close to its start, its page is off or gone (it can still\nbe cancelled), or its host can no longer sign in.",
         properties: {
           title: { title: 'Title', type: 'string' },
           slug: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Slug' },
@@ -547,7 +548,15 @@ export const operationBookingGet: Validators<BookingGetInput, BookingGetOutput> 
           time_zone: { title: 'Time Zone', type: 'string' },
           length_minutes: { title: 'Length Minutes', type: 'integer' },
           cancelled: { title: 'Cancelled', type: 'boolean' },
-          can_change: { title: 'Can Change', type: 'boolean' },
+          can_move: { title: 'Can Move', type: 'boolean' },
+          can_cancel: { title: 'Can Cancel', type: 'boolean' },
+          closed: {
+            anyOf: [
+              { enum: ['too_late', 'page_off', 'host_unavailable'], type: 'string' },
+              { type: 'null' },
+            ],
+            title: 'Closed',
+          },
           meet_url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Meet Url' },
         },
         required: [
@@ -560,7 +569,9 @@ export const operationBookingGet: Validators<BookingGetInput, BookingGetOutput> 
           'time_zone',
           'length_minutes',
           'cancelled',
-          'can_change',
+          'can_move',
+          'can_cancel',
+          'closed',
           'meet_url',
         ],
         title: 'BookingDetails',
@@ -635,7 +646,8 @@ export const operationBookingMove: Validators<BookingMoveInput, BookingMoveOutpu
             type: 'object',
           },
         },
-        description: "A booking as the link in the booker's email shows it.",
+        description:
+          "A booking as the link in the booker's email shows it. `closed` says why it cannot be\nmoved online, when it cannot: too close to its start, its page is off or gone (it can still\nbe cancelled), or its host can no longer sign in.",
         properties: {
           title: { title: 'Title', type: 'string' },
           slug: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Slug' },
@@ -646,7 +658,15 @@ export const operationBookingMove: Validators<BookingMoveInput, BookingMoveOutpu
           time_zone: { title: 'Time Zone', type: 'string' },
           length_minutes: { title: 'Length Minutes', type: 'integer' },
           cancelled: { title: 'Cancelled', type: 'boolean' },
-          can_change: { title: 'Can Change', type: 'boolean' },
+          can_move: { title: 'Can Move', type: 'boolean' },
+          can_cancel: { title: 'Can Cancel', type: 'boolean' },
+          closed: {
+            anyOf: [
+              { enum: ['too_late', 'page_off', 'host_unavailable'], type: 'string' },
+              { type: 'null' },
+            ],
+            title: 'Closed',
+          },
           meet_url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Meet Url' },
         },
         required: [
@@ -659,7 +679,9 @@ export const operationBookingMove: Validators<BookingMoveInput, BookingMoveOutpu
           'time_zone',
           'length_minutes',
           'cancelled',
-          'can_change',
+          'can_move',
+          'can_cancel',
+          'closed',
           'meet_url',
         ],
         title: 'BookingDetails',
@@ -702,7 +724,8 @@ export const operationBookingCancel: Validators<BookingCancelInput, BookingCance
             type: 'object',
           },
         },
-        description: "A booking as the link in the booker's email shows it.",
+        description:
+          "A booking as the link in the booker's email shows it. `closed` says why it cannot be\nmoved online, when it cannot: too close to its start, its page is off or gone (it can still\nbe cancelled), or its host can no longer sign in.",
         properties: {
           title: { title: 'Title', type: 'string' },
           slug: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Slug' },
@@ -713,7 +736,15 @@ export const operationBookingCancel: Validators<BookingCancelInput, BookingCance
           time_zone: { title: 'Time Zone', type: 'string' },
           length_minutes: { title: 'Length Minutes', type: 'integer' },
           cancelled: { title: 'Cancelled', type: 'boolean' },
-          can_change: { title: 'Can Change', type: 'boolean' },
+          can_move: { title: 'Can Move', type: 'boolean' },
+          can_cancel: { title: 'Can Cancel', type: 'boolean' },
+          closed: {
+            anyOf: [
+              { enum: ['too_late', 'page_off', 'host_unavailable'], type: 'string' },
+              { type: 'null' },
+            ],
+            title: 'Closed',
+          },
           meet_url: { anyOf: [{ type: 'string' }, { type: 'null' }], title: 'Meet Url' },
         },
         required: [
@@ -726,7 +757,9 @@ export const operationBookingCancel: Validators<BookingCancelInput, BookingCance
           'time_zone',
           'length_minutes',
           'cancelled',
-          'can_change',
+          'can_move',
+          'can_cancel',
+          'closed',
           'meet_url',
         ],
         title: 'BookingDetails',

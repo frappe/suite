@@ -90,32 +90,33 @@ def delete_page(user: str, name: str) -> None:
 
 def page_bookings(user: str, name: str, now: datetime) -> list[dict]:
     """The caller's bookings on a page they host: every one not yet over, soonest first, then the
-    latest past ones, newest first. Cancelled bookings stay in the list."""
+    latest past ones, newest first. Cancelled bookings stay in the list. Both follow their
+    events, so a booking the host moved sits by its event's time."""
 
     page = _hosted(user, name)
     filters = {"booking_page": page.name, "host": user}
     stored_now = now.astimezone(UTC).replace(tzinfo=None)
     from suite.calendar.booking import bookings
 
-    upcoming = frappe.get_all(
-        "Booking",
-        filters={**filters, "end": (">=", stored_now)},
-        fields=BOOKING_FIELDS,
-        order_by="start asc",
-    )
-    upcoming = sorted(bookings.follow_events(upcoming, page.name), key=lambda row: row.start)
-    past = frappe.get_all(
-        "Booking",
-        filters={**filters, "end": ("<", stored_now)},
-        fields=BOOKING_FIELDS,
-        order_by="start desc",
-        limit=PAST_SHOWN,
-    )
+    rows = [
+        *frappe.get_all("Booking", filters={**filters, "end": (">=", stored_now)}, fields=BOOKING_FIELDS),
+        *frappe.get_all(
+            "Booking",
+            filters={**filters, "end": ("<", stored_now)},
+            fields=BOOKING_FIELDS,
+            order_by="start desc",
+            limit=PAST_SHOWN,
+        ),
+    ]
+    rows = bookings.follow_events(rows, page.name)
+    upcoming = sorted((row for row in rows if row.end >= stored_now), key=lambda row: row.start)
+    past = sorted((row for row in rows if row.end < stored_now), key=lambda row: row.start, reverse=True)
     return upcoming + past
 
 
 def event_booking(user: str, event_id: str) -> tuple | None:
-    """The caller's booking that put `event_id` on their calendar, with its page."""
+    """The caller's booking that put `event_id` on their calendar, with its page, following its
+    event as the bookings list does."""
 
     rows = frappe.get_all(
         "Booking",
@@ -127,7 +128,11 @@ def event_booking(user: str, event_id: str) -> tuple | None:
     if not rows or not frappe.db.exists("Booking Page", rows[0].booking_page):
         return None
     page = frappe.get_doc("Booking Page", rows[0].booking_page)
-    return (rows[0], page) if user in host_users(page) else None
+    if user not in host_users(page):
+        return None
+    from suite.calendar.booking import bookings
+
+    return bookings.follow_events(rows, page.name)[0], page
 
 
 def cancel_booking(user: str, page_name: str, name: str, reason: str | None, now: datetime):

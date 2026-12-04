@@ -52,6 +52,7 @@ export interface BookingPageDraft {
 }
 
 const MAX_SLUG = 80
+const MIN_LENGTH = 5
 
 export function slugify(title: string): string {
   return title
@@ -101,7 +102,7 @@ export function draftOf(page: HostedBookingPage): BookingPageDraft {
     title: page.title,
     slug: page.slug,
     description: page.description ?? '',
-    length: page.length,
+    length: Math.max(page.length, MIN_LENGTH),
     slot_interval: page.slot_interval,
     buffer: page.buffer,
     minimum_notice: page.minimum_notice,

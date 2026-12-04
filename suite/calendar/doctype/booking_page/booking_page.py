@@ -25,6 +25,7 @@ WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 
 DEFAULT_HOURS = tuple((day, "09:00:00", "17:00:00") for day in WEEKDAYS[:5])
 
+MIN_LENGTH = 5
 MAX_LENGTH = 24 * 60
 MAX_DAYS_AHEAD = 365
 
@@ -138,8 +139,8 @@ class BookingPage(Document):
             frappe.throw(_("Another booking page is at {0}.").format(self.slug), BookingSlugRefused)
 
     def _validate_times(self) -> None:
-        if not 0 < self.length <= MAX_LENGTH:
-            frappe.throw(_("The length is between 1 minute and 24 hours."))
+        if not MIN_LENGTH <= self.length <= MAX_LENGTH:
+            frappe.throw(_("The length is between {0} minutes and 24 hours.").format(MIN_LENGTH))
         if self.buffer < 0 or self.minimum_notice < 0:
             frappe.throw(_("The buffer and the minimum notice cannot be negative."))
         if not 1 <= self.days_ahead <= MAX_DAYS_AHEAD:

@@ -84,5 +84,17 @@ def patch_event(host: Host, event_id: str, changes: dict) -> bool:
     return True
 
 
+def delete_event(host: Host, event_id: str) -> None:
+    """Take the event off the host's calendar, without the mail server mailing anyone."""
+
+    from suite import mail
+    from suite.calendar import jmap_events
+
+    with acting_as(host.user):
+        result = jmap_events.delete_events(mail.account_client(_account(host)), [event_id])
+    if result.not_destroyed:
+        frappe.throw(_(mail.set_error_message(next(iter(result.not_destroyed.values())))))
+
+
 def _account(host: Host) -> str:
     return host.calendar.partition("|")[0]

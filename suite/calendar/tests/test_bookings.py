@@ -86,6 +86,9 @@ class FakeCalendar:
         self.events[event_id]["sequence"] += 1
         return True
 
+    def delete(self, host, event_id) -> None:
+        self.events.pop(event_id, None)
+
     def busy_rows(self) -> list[dict]:
         return [
             {
@@ -139,6 +142,7 @@ class TestBookings(IntegrationTestCase):
             ("suite.calendar.booking.host_calendar.read_event", self.calendar.read),
             ("suite.calendar.booking.host_calendar.read_events", self.calendar.read_many),
             ("suite.calendar.booking.host_calendar.patch_event", self.calendar.patch),
+            ("suite.calendar.booking.host_calendar.delete_event", self.calendar.delete),
             ("suite.calendar.booking.host_calendar.organizer", lambda host: HOST_EMAIL),
             (
                 "suite.calendar.doctype.booking_page.booking_page._own_calendars",
@@ -263,7 +267,7 @@ class TestBookings(IntegrationTestCase):
         )
         self.assertEqual([args for args, kwargs in self.mailed], [(record.name, "booked")])
 
-    def test_two_bookers_cannot_take_one_slot(self):
+    def test_a_slot_already_booked_is_refused_to_the_next_booker(self):
         self.make_page()
         self.book(utc(1, 9))
         self.assertNotIn(utc(1, 9), self.free(1))
@@ -282,9 +286,34 @@ class TestBookings(IntegrationTestCase):
         del self.calendar.events[self.booking().event_id]
         self.book(utc(1, 12))
 
+    def test_a_booking_that_fails_after_its_event_is_made_leaves_no_event(self):
+        self.make_page()
+        with (
+            patch("suite.calendar.booking.mails.enqueue", side_effect=frappe.ValidationError),
+            self.assertRaises(frappe.ValidationError),
+        ):
+            self.book(utc(1, 9))
+        self.assertEqual(self.calendar.events, {})
+        self.assertIn(utc(1, 9), self.free(1))
+
+    def test_the_booker_gives_one_bare_email_address(self):
+        self.make_page()
+        for typed in (
+            "Ada <ada@booker.example>",
+            "ada@booker.example,victim@other.example",
+            "ada@booker.example victim@other.example",
+            "a" * 150 + "@booker.example",
+        ):
+            with self.subTest(typed), self.assertRaises(booking.BookingRefused):
+                self.book(utc(1, 9), address=typed)
+        self.assertEqual(self.calendar.events, {})
+
+        self.book(utc(1, 9), address="  Ada@Booker.Example ")
+        self.assertEqual(self.booking().booker_email, BOOKER)
+
     def test_a_booking_that_fills_the_hidden_field_is_dropped_as_if_it_were_made(self):
         self.make_page()
-        made = self.book(utc(1, 9), website="https://spam.example")
+        made = self.book(utc(1, 9), slot_hint="https://spam.example")
         self.assertEqual(made["start"], "2027-03-01T09:00:00Z")
         self.assertEqual(self.calendar.events, {})
         self.assertFalse(frappe.db.exists("Booking", {"booker_email": BOOKER}))
@@ -302,10 +331,38 @@ class TestBookings(IntegrationTestCase):
         with self.assertRaises(booking.BookingCodeRefused):
             self.book(utc(1, 9), slug=slug, code=wrong)
 
+        self.calendar.make(
+            None,
+            title="Busy",
+            start="2027-03-01T08:00:00",
+            time_zone="UTC",
+            duration="PT1H",
+            description="",
+            participants=[],
+            links=None,
+        )
+        with self.assertRaises(booking.BookingSlotTaken):
+            self.book(utc(1, 8), slug=slug, code=code)
+
         self.book(utc(1, 9), slug=slug, code=code)
         with self.assertRaises(booking.BookingCodeRefused):
             self.book(utc(1, 10), slug=slug, code=code)
-        self.assertEqual(len(self.calendar.events), 1)
+        self.assertEqual(len(self.calendar.events), 2)
+
+    def test_a_page_that_verifies_email_asks_for_the_code_before_saying_anything_of_the_cap(self):
+        slug = self.make_page(verify_email=1)
+        for hour in (9, 10):
+            with self.set_user("Guest"):
+                routes.booking_page_code(slug=slug, email=BOOKER)
+            self.book(utc(1, hour), slug=slug, code=self.codes[-1])
+
+        with self.assertRaises(booking.BookingCodeRefused):
+            self.book(utc(1, 11), slug=slug)
+        with self.set_user("Guest"):
+            routes.booking_page_code(slug=slug, email=BOOKER)
+        with self.assertRaises(booking.BookingRefused) as refused:
+            self.book(utc(1, 11), slug=slug, code=self.codes[-1])
+        self.assertNotIn("booking", str(refused.exception))
 
     def test_the_link_moves_the_booking_and_its_own_time_counts_as_free(self):
         self.make_page(slot_interval="30")
@@ -336,7 +393,10 @@ class TestBookings(IntegrationTestCase):
 
         Clock.at = utc(1, 8, 30)
         with self.set_user("Guest"):
-            self.assertFalse(routes.booking_get(token=token)["can_change"])
+            shown = routes.booking_get(token=token)
+            self.assertEqual(
+                (shown["can_move"], shown["can_cancel"], shown["closed"]), (False, False, "too_late")
+            )
             with self.assertRaises(booking.BookingClosed):
                 routes.booking_cancel(token=token)
 
@@ -352,6 +412,39 @@ class TestBookings(IntegrationTestCase):
         record = self.booking()
         self.assertEqual((record.status, record.cancel_reason), ("Cancelled", "Something came up"))
         self.assertIn(utc(1, 10), self.free(1))
+
+    def test_the_link_still_cancels_once_the_page_is_off_or_gone_but_not_once_the_host_is(self):
+        slug = self.make_page()
+        self.book(utc(1, 9))
+        token = self.token()
+        page = frappe.db.get_value("Booking Page", {"slug": slug})
+
+        frappe.db.set_value("Booking Page", page, "enabled", 0)
+        with self.set_user("Guest"):
+            shown = routes.booking_get(token=token)
+            self.assertEqual(
+                (shown["can_move"], shown["can_cancel"], shown["closed"]), (False, True, "page_off")
+            )
+            with self.assertRaises(booking.BookingClosed):
+                routes.booking_move(token=token, start="2027-03-01T11:00:00Z")
+
+        frappe.db.set_value("User", HOST, "enabled", 0)
+        self.addCleanup(frappe.db.set_value, "User", HOST, "enabled", 1)
+        with self.set_user("Guest"):
+            shown = routes.booking_get(token=token)
+            self.assertEqual(
+                (shown["cancelled"], shown["can_cancel"], shown["closed"]),
+                (False, False, "host_unavailable"),
+            )
+            with self.assertRaises(booking.BookingClosed):
+                routes.booking_cancel(token=token)
+        frappe.db.set_value("User", HOST, "enabled", 1)
+
+        frappe.delete_doc("Booking Page", page, force=True, ignore_permissions=True)
+        with self.set_user("Guest"):
+            self.assertTrue(routes.booking_cancel(token=token)["cancelled"])
+        [event] = self.calendar.events.values()
+        self.assertEqual(event["status"], "cancelled")
 
     def test_the_link_shows_the_time_the_host_moved_the_event_to_and_ends_when_they_delete_it(self):
         self.make_page()

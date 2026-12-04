@@ -4,15 +4,15 @@
       <Button
         variant="ghost"
         icon-left="lucide-arrow-left"
-        :label="step === 'code' ? __('Back to your details') : __('Back to times')"
+        :label="draft.step === 'code' ? __('Back to your details') : __('Back to times')"
         @click="back"
       />
     </div>
 
-    <template v-if="step === 'details'">
+    <template v-if="draft.step === 'details'">
       <h2 class="text-lg-semibold text-ink-gray-9">{{ __('Your details') }}</h2>
       <FormControl
-        v-model="name"
+        v-model="draft.name"
         :label="__('Name')"
         variant="outline"
         autocomplete="name"
@@ -20,7 +20,7 @@
         :maxlength="140"
       />
       <FormControl
-        v-model="email"
+        v-model="draft.email"
         type="email"
         :label="__('Email')"
         variant="outline"
@@ -30,7 +30,7 @@
       <FormControl
         v-for="question in page.questions"
         :key="question.id"
-        v-model="answers[question.id]"
+        v-model="draft.answers[question.id]"
         :type="ANSWER_TYPE[question.kind]"
         :label="question.label"
         variant="outline"
@@ -41,8 +41,17 @@
       />
       <div aria-hidden="true" class="absolute -left-full top-0 size-px overflow-hidden opacity-0">
         <label>
-          {{ __('Website') }}
-          <input v-model="website" name="website" type="text" tabindex="-1" autocomplete="off" />
+          {{ __('Leave this empty') }}
+          <input
+            v-model="slotHint"
+            name="slot_hint"
+            type="text"
+            tabindex="-1"
+            autocomplete="off"
+            data-1p-ignore
+            data-lpignore="true"
+            data-form-type="other"
+          />
         </label>
       </div>
     </template>
@@ -50,10 +59,10 @@
     <template v-else>
       <h2 class="text-lg-semibold text-ink-gray-9">{{ __('Check your email') }}</h2>
       <p class="text-p-base text-ink-gray-7">
-        {{ __('We sent a 6-digit code to {0}. Type it here to book.', [email.trim()]) }}
+        {{ __('We sent a 6-digit code to {0}. Type it here to book.', [draft.email.trim()]) }}
       </p>
       <FormControl
-        v-model="code"
+        v-model="draft.code"
         :label="__('Code')"
         variant="outline"
         inputmode="numeric"
@@ -74,7 +83,7 @@
       type="submit"
       size="md"
       variant="solid"
-      :label="step === 'details' && page.verify_email ? __('Continue') : __('Book')"
+      :label="draft.step === 'details' && page.verify_email ? __('Continue') : __('Book')"
       :disabled="!ready"
       :loading="book.isPending || sendCode.isPending"
     />
@@ -83,7 +92,7 @@
 
 <script setup lang="ts">
 import { Button, ErrorMessage, FormControl } from 'frappe-ui'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { api, useMutation, type OutputOf } from '@/api'
 import { failureLine } from '@/platform/feedback'
@@ -101,25 +110,31 @@ const ANSWER_TYPE = {
 } as const satisfies Record<Kind, string>
 const MAX_ANSWER: Record<Kind, number> = { 'Short text': 500, 'Long text': 5000, Phone: 40 }
 
+export interface BookerDraft {
+  step: 'details' | 'code'
+  name: string
+  email: string
+  answers: Record<string, string>
+  code: string
+}
+
 const props = defineProps<{ page: Page; start: string; zone: string }>()
+const draft = defineModel<BookerDraft>('draft', { required: true })
 const emit = defineEmits<{ back: []; booked: [Booked, string]; taken: [] }>()
 
-const step = ref<'details' | 'code'>('details')
-const name = ref('')
-const email = ref('')
-const answers = reactive<Record<string, string>>({})
-const website = ref('')
-const code = ref('')
+const slotHint = ref('')
 
 const sendCode = useMutation(api.calendar.bookingPages.sendCode, { silent: true })
 const book = useMutation(api.calendar.bookingPages.book, { silent: true })
 
 const ready = computed(() => {
-  if (step.value === 'code') return /^\d{6}$/.test(code.value.trim())
+  if (draft.value.step === 'code') return /^\d{6}$/.test(draft.value.code.trim())
   return (
-    !!name.value.trim() &&
-    /^\S+@\S+\.\S+$/.test(email.value.trim()) &&
-    props.page.questions.every((question) => !question.required || answers[question.id]?.trim())
+    !!draft.value.name.trim() &&
+    /^\S+@\S+\.\S+$/.test(draft.value.email.trim()) &&
+    props.page.questions.every(
+      (question) => !question.required || draft.value.answers[question.id]?.trim(),
+    )
   )
 })
 
@@ -131,20 +146,20 @@ const problem = computed(() => {
   return failureLine(error)
 })
 
-watch([name, email, code], () => {
+watch([() => draft.value.name, () => draft.value.email, () => draft.value.code], () => {
   book.reset()
   sendCode.reset()
 })
 
 function back() {
-  if (step.value === 'code') step.value = 'details'
+  if (draft.value.step === 'code') draft.value.step = 'details'
   else emit('back')
 }
 
 async function requestCode() {
   try {
-    await sendCode.run({ slug: props.page.slug, email: email.value.trim() })
-    step.value = 'code'
+    await sendCode.run({ slug: props.page.slug, email: draft.value.email.trim() })
+    draft.value.step = 'code'
   } catch {
     return
   }
@@ -152,7 +167,7 @@ async function requestCode() {
 
 async function submit() {
   if (!ready.value) return
-  if (step.value === 'details' && props.page.verify_email) {
+  if (draft.value.step === 'details' && props.page.verify_email) {
     await requestCode()
     return
   }
@@ -161,13 +176,15 @@ async function submit() {
       slug: props.page.slug,
       start: props.start,
       time_zone: props.zone,
-      name: name.value.trim(),
-      email: email.value.trim(),
-      answers: Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer?.trim())),
-      code: step.value === 'code' ? code.value.trim() : null,
-      website: website.value || null,
+      name: draft.value.name.trim(),
+      email: draft.value.email.trim(),
+      answers: Object.fromEntries(
+        Object.entries(draft.value.answers).filter(([, answer]) => answer?.trim()),
+      ),
+      code: draft.value.step === 'code' ? draft.value.code.trim() : null,
+      slot_hint: slotHint.value || null,
     })
-    emit('booked', made, email.value.trim())
+    emit('booked', made, draft.value.email.trim())
   } catch (error) {
     if (error instanceof TransportError && error.type === 'BookingSlotTaken') emit('taken')
   }

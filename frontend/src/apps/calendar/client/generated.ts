@@ -220,7 +220,7 @@ export type BookingPageBookInput = {
   email: string
   answers?: { [key: string]: string }
   code?: string | null
-  website?: string | null
+  slot_hint?: string | null
   slug: string
 }
 
@@ -274,7 +274,9 @@ export type BookingGetOutput = {
   time_zone: string
   length_minutes: number
   cancelled: boolean
-  can_change: boolean
+  can_move: boolean
+  can_cancel: boolean
+  closed: ('too_late' | 'page_off' | 'host_unavailable') | null
   meet_url: string | null
 }
 
@@ -331,7 +333,9 @@ export type BookingMoveOutput = {
   time_zone: string
   length_minutes: number
   cancelled: boolean
-  can_change: boolean
+  can_move: boolean
+  can_cancel: boolean
+  closed: ('too_late' | 'page_off' | 'host_unavailable') | null
   meet_url: string | null
 }
 
@@ -377,7 +381,9 @@ export type BookingCancelOutput = {
   time_zone: string
   length_minutes: number
   cancelled: boolean
-  can_change: boolean
+  can_move: boolean
+  can_cancel: boolean
+  closed: ('too_late' | 'page_off' | 'host_unavailable') | null
   meet_url: string | null
 }
 

@@ -113,6 +113,7 @@ class TestBookingPageSettings(IntegrationTestCase):
                     "status": "Booked",
                     "booker_name": "Ada",
                     "booker_email": "ada@example.com",
+                    "calendar": CALENDAR_OF[HOST],
                     "start": start.replace(tzinfo=None),
                     "end": (start + timedelta(minutes=30)).replace(tzinfo=None),
                     **fields,
@@ -135,33 +136,43 @@ class TestBookingPageSettings(IntegrationTestCase):
 
         deleted = booked(page["name"], 2, event_id="deleted-event")
         moved = booked(page["name"], 4, event_id="moved-event")
+        past_deleted = booked(page["name"], -2, event_id="past-deleted-event")
+        past_moved = booked(page["name"], -3, event_id="past-moved-event")
         moved_to = now + timedelta(days=5)
+        past_moved_to = now + timedelta(days=6)
         still_there = {
-            "moved-event": {
-                "id": "moved-event",
-                "start": moved_to.strftime("%Y-%m-%dT%H:%M:%S"),
+            event_id: {
+                "id": event_id,
+                "start": at.strftime("%Y-%m-%dT%H:%M:%S"),
                 "timeZone": "UTC",
                 "duration": "PT30M",
             }
+            for event_id, at in (("moved-event", moved_to), ("past-moved-event", past_moved_to))
         }
-        with (
-            self.set_user(HOST),
-            patch("suite.calendar.booking.host_calendar.read_events", return_value=still_there),
-        ):
-            listed = routes.booking_page_bookings(page=page["name"])
-        self.assertEqual([row["name"] for row in listed], [soon, deleted, later, moved, yesterday, long_ago])
+        with patch("suite.calendar.booking.host_calendar.read_events", return_value=still_there):
+            with self.set_user(HOST):
+                found = routes.booked_event_get(event="past-moved-event")
+                self.assertEqual(
+                    [(row["page"], row["booking"]["name"], row["booking"]["start"]) for row in found],
+                    [(page["name"], past_moved, past_moved_to.strftime("%Y-%m-%dT%H:%M:%SZ"))],
+                )
+                self.assertEqual(routes.booked_event_get(event="not-a-booking"), [])
+                listed = routes.booking_page_bookings(page=page["name"])
+            with self.set_user(OTHER):
+                self.assertEqual(routes.booked_event_get(event="moved-event"), [])
+        self.assertEqual(
+            [row["name"] for row in listed],
+            [soon, deleted, later, moved, past_moved, yesterday, past_deleted, long_ago],
+        )
         by_name = {row["name"]: row for row in listed}
-
-        with self.set_user(HOST):
-            found = routes.booked_event_get(event="moved-event")
-            self.assertEqual(
-                [(row["page"], row["booking"]["name"]) for row in found], [(page["name"], moved)]
-            )
-            self.assertEqual(routes.booked_event_get(event="not-a-booking"), [])
-        with self.set_user(OTHER):
-            self.assertEqual(routes.booked_event_get(event="moved-event"), [])
         self.assertTrue(by_name[deleted]["cancelled"])
+        self.assertTrue(by_name[past_deleted]["cancelled"])
         self.assertEqual(by_name[moved]["start"], moved_to.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        self.assertEqual(
+            frappe.db.get_value("Booking", moved, ["start", "status"]),
+            (moved_to.replace(tzinfo=None), "Booked"),
+        )
+        self.assertEqual(frappe.db.get_value("Booking", past_deleted, "status"), "Cancelled")
         start = now + timedelta(days=1)
         self.assertEqual(
             listed[0],
@@ -174,7 +185,7 @@ class TestBookingPageSettings(IntegrationTestCase):
                 "cancelled": True,
                 "cancel_reason": "Ill",
                 "answers": [{"question": "Topic", "answer": "Pricing"}],
-                "account": None,
+                "account": "settings-host-account",
                 "event_id": None,
             },
         )
@@ -214,6 +225,38 @@ class TestBookingPageSettings(IntegrationTestCase):
                 mailed.assert_called_once_with(doc.name, "host_cancelled")
                 with self.assertRaises(booking.BookingClosed):
                     routes.booking_page_booking_cancel(page=page["name"], booking=doc.name)
+
+    def test_a_host_cancels_a_booking_by_the_time_its_event_was_moved_to(self):
+        page = self.create(slug="moved-then-cancelled")
+        stored = datetime.now(UTC).replace(microsecond=0, tzinfo=None) - timedelta(days=1)
+        doc = frappe.get_doc(
+            {
+                "doctype": "Booking",
+                "booking_page": page["name"],
+                "host": HOST,
+                "status": "Booked",
+                "booker_name": "Ada",
+                "booker_email": "ada@example.com",
+                "start": stored,
+                "end": stored + timedelta(minutes=30),
+                "calendar": CALENDAR_OF[HOST],
+                "event_id": "the-event",
+            }
+        ).insert(ignore_permissions=True)
+        self.addCleanup(frappe.delete_doc, "Booking", doc.name, force=True, ignore_permissions=True)
+        moved_to = stored + timedelta(days=3)
+        event = {"id": "the-event", "start": moved_to.isoformat(), "timeZone": "UTC", "duration": "PT30M"}
+
+        with (
+            patch("suite.calendar.booking.host_calendar.read_events", return_value={"the-event": event}),
+            patch("suite.calendar.booking.host_calendar.patch_event", return_value=True),
+            patch("suite.calendar.booking.mails.enqueue"),
+            self.set_user(HOST),
+        ):
+            cancelled = routes.booking_page_booking_cancel(page=page["name"], booking=doc.name)
+        self.assertEqual(
+            (cancelled["cancelled"], cancelled["start"]), (True, moved_to.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        )
 
     def test_a_change_writes_only_what_was_sent_and_replaces_the_weekly_hours(self):
         page = self.create(description="Say hello.")

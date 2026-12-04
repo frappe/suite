@@ -864,7 +864,7 @@
       ],
       "query": null,
       "body": {
-        "description": "A booker's form. `website` is the field people do not see; a booking that fills it is\ndropped as if it were made.",
+        "description": "A booker's form. `slot_hint` is the field people do not see; a booking that fills it is\ndropped as if it were made.",
         "properties": {
           "start": {
             "title": "Start",
@@ -900,7 +900,7 @@
             ],
             "title": "Code"
           },
-          "website": {
+          "slot_hint": {
             "anyOf": [
               {
                 "type": "string"
@@ -909,7 +909,7 @@
                 "type": "null"
               }
             ],
-            "title": "Website"
+            "title": "Slot Hint"
           }
         },
         "required": [
@@ -998,7 +998,7 @@
             "type": "object"
           }
         },
-        "description": "A booking as the link in the booker's email shows it.",
+        "description": "A booking as the link in the booker's email shows it. `closed` says why it cannot be\nmoved online, when it cannot: too close to its start, its page is off or gone (it can still\nbe cancelled), or its host can no longer sign in.",
         "properties": {
           "title": {
             "title": "Title",
@@ -1049,9 +1049,29 @@
             "title": "Cancelled",
             "type": "boolean"
           },
-          "can_change": {
-            "title": "Can Change",
+          "can_move": {
+            "title": "Can Move",
             "type": "boolean"
+          },
+          "can_cancel": {
+            "title": "Can Cancel",
+            "type": "boolean"
+          },
+          "closed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_late",
+                  "page_off",
+                  "host_unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed"
           },
           "meet_url": {
             "anyOf": [
@@ -1075,7 +1095,9 @@
           "time_zone",
           "length_minutes",
           "cancelled",
-          "can_change",
+          "can_move",
+          "can_cancel",
+          "closed",
           "meet_url"
         ],
         "title": "BookingDetails",
@@ -1205,7 +1227,7 @@
             "type": "object"
           }
         },
-        "description": "A booking as the link in the booker's email shows it.",
+        "description": "A booking as the link in the booker's email shows it. `closed` says why it cannot be\nmoved online, when it cannot: too close to its start, its page is off or gone (it can still\nbe cancelled), or its host can no longer sign in.",
         "properties": {
           "title": {
             "title": "Title",
@@ -1256,9 +1278,29 @@
             "title": "Cancelled",
             "type": "boolean"
           },
-          "can_change": {
-            "title": "Can Change",
+          "can_move": {
+            "title": "Can Move",
             "type": "boolean"
+          },
+          "can_cancel": {
+            "title": "Can Cancel",
+            "type": "boolean"
+          },
+          "closed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_late",
+                  "page_off",
+                  "host_unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed"
           },
           "meet_url": {
             "anyOf": [
@@ -1282,7 +1324,9 @@
           "time_zone",
           "length_minutes",
           "cancelled",
-          "can_change",
+          "can_move",
+          "can_cancel",
+          "closed",
           "meet_url"
         ],
         "title": "BookingDetails",
@@ -1357,7 +1401,7 @@
             "type": "object"
           }
         },
-        "description": "A booking as the link in the booker's email shows it.",
+        "description": "A booking as the link in the booker's email shows it. `closed` says why it cannot be\nmoved online, when it cannot: too close to its start, its page is off or gone (it can still\nbe cancelled), or its host can no longer sign in.",
         "properties": {
           "title": {
             "title": "Title",
@@ -1408,9 +1452,29 @@
             "title": "Cancelled",
             "type": "boolean"
           },
-          "can_change": {
-            "title": "Can Change",
+          "can_move": {
+            "title": "Can Move",
             "type": "boolean"
+          },
+          "can_cancel": {
+            "title": "Can Cancel",
+            "type": "boolean"
+          },
+          "closed": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_late",
+                  "page_off",
+                  "host_unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed"
           },
           "meet_url": {
             "anyOf": [
@@ -1434,7 +1498,9 @@
           "time_zone",
           "length_minutes",
           "cancelled",
-          "can_change",
+          "can_move",
+          "can_cancel",
+          "closed",
           "meet_url"
         ],
         "title": "BookingDetails",

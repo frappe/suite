@@ -25,8 +25,9 @@ rule that only a page's hosts change it decide; a page the caller does not host 
 what a booker asks for, without signing in: making a booking, the emailed code a page may ask
 for first, and the signed link in their email that shows the booking and moves or cancels it.
 A refused booking raises `BookingRefused`, a slot taken meanwhile `BookingSlotTaken`, a wrong
-code `BookingCodeRefused`, and a booking too close to its start to change `BookingClosed`; a link
-that no longer works raises `frappe.DoesNotExistError`.
+code `BookingCodeRefused`, and a change the booking no longer allows online `BookingClosed`
+(too close to its start, its page off or gone, which still allows a cancel, or its host unable to
+sign in); a link that no longer works raises `frappe.DoesNotExistError`.
 """
 
 from collections.abc import Mapping, Sequence

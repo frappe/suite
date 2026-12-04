@@ -175,7 +175,7 @@ class Sent(TypedDict):
 
 
 class BookingRequest(TypedDict):
-    """A booker's form. `website` is the field people do not see; a booking that fills it is
+    """A booker's form. `slot_hint` is the field people do not see; a booking that fills it is
     dropped as if it were made."""
 
     start: str
@@ -184,7 +184,7 @@ class BookingRequest(TypedDict):
     email: str
     answers: NotRequired[dict[str, str]]
     code: NotRequired[str | None]
-    website: NotRequired[str | None]
+    slot_hint: NotRequired[str | None]
 
 
 class BookingMade(TypedDict):
@@ -194,7 +194,9 @@ class BookingMade(TypedDict):
 
 
 class BookingDetails(TypedDict):
-    """A booking as the link in the booker's email shows it."""
+    """A booking as the link in the booker's email shows it. `closed` says why it cannot be
+    moved online, when it cannot: too close to its start, its page is off or gone (it can still
+    be cancelled), or its host can no longer sign in."""
 
     title: str
     slug: str | None
@@ -205,7 +207,9 @@ class BookingDetails(TypedDict):
     time_zone: str
     length_minutes: int
     cancelled: bool
-    can_change: bool
+    can_move: bool
+    can_cancel: bool
+    closed: Literal["too_late", "page_off", "host_unavailable"] | None
     meet_url: str | None
 
 
@@ -983,7 +987,7 @@ def booking_page_book(slug: Given = None, start: Given = None, **fields: Given) 
             "answers": answers,
         },
         code=_optional_text(fields.get("code"), "code"),
-        trap=_optional_text(fields.get("website"), "website"),
+        trap=_optional_text(fields.get("slot_hint"), "slot_hint"),
     )
     return {"start": _utc(made.start), "end": _utc(made.end), "time_zone": made.time_zone}
 
@@ -1042,7 +1046,9 @@ def _booking_details(view: booking.BookingView) -> BookingDetails:
         "time_zone": view.time_zone,
         "length_minutes": view.length_minutes,
         "cancelled": view.cancelled,
-        "can_change": view.can_change,
+        "can_move": view.can_move,
+        "can_cancel": view.can_cancel,
+        "closed": view.closed,
         "meet_url": view.meet_url,
     }
 

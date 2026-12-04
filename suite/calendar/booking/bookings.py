@@ -12,6 +12,7 @@ its new time, and one they deleted or cancelled shows the booking as cancelled.
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import frappe
@@ -25,9 +26,12 @@ from suite.calendar.booking.slots import EVERY_HOST_FREE, Host
 
 MAX_UPCOMING = 2
 MAX_NAME = 140
+MAX_EMAIL = 140
 MAX_REASON = 1000
 MAX_ANSWER = {"Short text": 500, "Long text": 5000, "Phone": 40}
 ONE_SECOND = timedelta(seconds=1)
+
+Closed = Literal["too_late", "page_off", "host_unavailable"]
 
 
 class BookingRefused(frappe.ValidationError):
@@ -43,8 +47,8 @@ class BookingSlotTaken(BookingRefused):
 
 
 class BookingClosed(BookingRefused):
-    """The booking can no longer be changed online: it is too close to its start, or its page or
-    host is gone."""
+    """The booking cannot be changed this way online: it is too close to its start, its page is
+    off or gone (it can still be cancelled), or its host can no longer sign in."""
 
     http_status_code = 409
 
@@ -79,7 +83,9 @@ class BookingView:
     time_zone: str
     length_minutes: int
     cancelled: bool
-    can_change: bool
+    can_move: bool
+    can_cancel: bool
+    closed: Closed | None
     meet_url: str | None
 
 
@@ -108,13 +114,10 @@ def book(
         return made
 
     now = now or datetime.now(UTC)
-    if upcoming(page.name, booker.email, now) >= MAX_UPCOMING:
-        frappe.throw(
-            _("This email already has {0} upcoming bookings on this page.").format(MAX_UPCOMING),
-            BookingRefused,
-        )
     if page.verifies_email:
-        codes.redeem(page.name, booker.email, code)
+        codes.check(page.name, booker.email, code)
+    if upcoming(page.name, booker.email, now) >= MAX_UPCOMING:
+        frappe.throw(_("This time cannot be booked. Contact the host."), BookingRefused)
 
     _hold(page)
     if not _is_free(page, start, now):
@@ -122,24 +125,13 @@ def book(
 
     host = page.hosts[0]
     event_id, room = _make_event(page, host, booker, start)
-    booking = frappe.get_doc(
-        {
-            "doctype": "Booking",
-            "booking_page": page.name,
-            "host": host.user,
-            "calendar": host.calendar,
-            "status": "Booked",
-            "booker_name": booker.name,
-            "booker_email": booker.email,
-            "answers": frappe.as_json([{"question": q, "answer": a} for q, a in booker.answers]),
-            "start": _stored(start),
-            "end": _stored(made.end),
-            "time_zone": zone.key,
-            "event_id": event_id,
-            "meet_room": room,
-        }
-    ).insert(ignore_permissions=True)
-    mails.enqueue(booking.name, "booked")
+    try:
+        _keep(page, host, booker, made, event_id, room)
+    except Exception:
+        _unmake_event(host, event_id)
+        raise
+    if page.verifies_email:
+        codes.spend(page.name, booker.email)
     return made
 
 
@@ -173,7 +165,7 @@ def free_times(
     from suite.calendar.booking import free_slots, slots
 
     now = now or datetime.now(UTC)
-    booking, page = _changeable(token, now)
+    booking, page = _changeable(token, now, moving=True)
     return free_slots(
         list(page.hosts),
         EVERY_HOST_FREE,
@@ -189,7 +181,7 @@ def move(token: str, start: datetime, now: datetime | None = None) -> BookingVie
     """Move the booking to `start`, moving the same event, and mail both sides."""
 
     now = now or datetime.now(UTC)
-    booking, page = _changeable(token, now)
+    booking, page = _changeable(token, now, moving=True)
     start = start.astimezone(UTC)
     _hold(page)
     if not _is_free(page, start, now, ignoring=booking.event_id):
@@ -206,14 +198,16 @@ def move(token: str, start: datetime, now: datetime | None = None) -> BookingVie
 
 
 def cancel(token: str, reason: str | None = None, now: datetime | None = None) -> BookingView:
-    """Cancel the booking and its event, and mail both sides."""
+    """Cancel the booking and its event, and mail both sides. This works while its page is off
+    or gone too, as long as the event is there."""
 
     now = now or datetime.now(UTC)
-    booking, page = _changeable(token, now)
+    booking, page = _changeable(token, now, moving=False)
     reason = " ".join((reason or "").split())[:MAX_REASON] or None
     _patch_event(booking, {"status": "cancelled"})
     booking.status = "Cancelled"
     booking.cancel_reason = reason
+    booking.flags.ignore_links = True
     booking.save(ignore_permissions=True)
     mails.enqueue(booking.name, "cancelled")
     return _shown(booking, page, now)
@@ -227,6 +221,7 @@ def cancel_as_host(user: str, name: str, reason: str | None = None, now: datetim
     booking = frappe.get_doc("Booking", name) if frappe.db.exists("Booking", name) else None
     if booking is None or booking.host != user:
         raise frappe.DoesNotExistError(_("That booking does not exist."))
+    follow_events([booking], booking.booking_page)
     if booking.status == "Cancelled" or _instant(booking.end) <= now:
         frappe.throw(_("This booking can no longer be cancelled."), BookingClosed)
     host_calendar.patch_event(Host(booking.host, booking.calendar), booking.event_id, {"status": "cancelled"})
@@ -238,26 +233,30 @@ def cancel_as_host(user: str, name: str, reason: str | None = None, now: datetim
 
 
 def follow_events(rows: list, page_name: str) -> list:
-    """Bring bookings that are still booked in line with their events: one whose event the host
-    deleted or cancelled reads as cancelled, and one the host moved takes the event's time. A
-    booking without an event is left as stored."""
+    """Bring bookings that are still booked in line with their events, and save what changed:
+    one whose event the host deleted or cancelled becomes cancelled, and one the host moved
+    takes the event's time. A booking without an event, or whose host can no longer sign in, is
+    left as stored.
+
+    What is learned is saved even on a read, so the stored times that pick a booking's tab,
+    count it against the cap and decide whether the host can still cancel it stay true.
+    """
 
     page = load_named(page_name)
     by_calendar: dict[str | None, list] = {}
     for row in rows:
-        if row.status == "Booked" and row.event_id:
+        if row.status == "Booked" and row.event_id and row.calendar:
             by_calendar.setdefault(row.calendar, []).append(row)
     for calendar, group in by_calendar.items():
         events = host_calendar.read_events(Host(group[0].host, calendar), [row.event_id for row in group])
         if events is None:
             continue
         for row in group:
-            event = events.get(row.event_id)
-            if event is None or (event.get("status") or "") == "cancelled":
-                row.status = "Cancelled"
-            else:
-                start, end = _event_times(event, page)
-                row.start, row.end = _stored(start), _stored(end)
+            changes = _followed(row, events.get(row.event_id), page)
+            if changes:
+                frappe.db.set_value("Booking", row.name, changes, update_modified=False)
+                row.update(changes)
+                frappe.local.flags.commit = True
     return rows
 
 
@@ -325,15 +324,23 @@ def _open(token: str) -> tuple:
     return booking, load_named(booking.booking_page)
 
 
-def _changeable(token: str, now: datetime) -> tuple:
-    """The booking and its page, while the booker may still move or cancel it."""
+def _changeable(token: str, now: datetime, *, moving: bool) -> tuple:
+    """The booking and its page, while the booker may still move it, or cancel it when not
+    `moving`."""
 
     booking, page = _open(token)
     shown = _shown(booking, page, now)
     if shown.cancelled or shown.start <= now:
         raise frappe.DoesNotExistError(_("This booking link no longer works."))
-    if not shown.can_change:
-        frappe.throw(_("It is too late to change this booking online. Contact the host."), BookingClosed)
+    if not (shown.can_move if moving else shown.can_cancel):
+        frappe.throw(
+            {
+                "too_late": _("It is too late to change this booking online. Contact the host."),
+                "page_off": _("This booking can no longer be moved online. You can still cancel it."),
+                "host_unavailable": _("The host is not taking changes online. Contact them."),
+            }[shown.closed or "too_late"],
+            BookingClosed,
+        )
     if _instant(booking.start) != shown.start:
         booking.start, booking.end = _stored(shown.start), _stored(shown.end)
     return booking, page
@@ -341,11 +348,18 @@ def _changeable(token: str, now: datetime) -> tuple:
 
 def _shown(booking, page: LoadedPage | None, now: datetime) -> BookingView:
     host = Host(booking.host, booking.calendar)
-    event = host_calendar.read_event(host, booking.event_id)
-    cancelled = booking.status == "Cancelled" or event is None or (event.get("status") or "") == "cancelled"
+    host_on = all(
+        frappe.db.get_value("User", user, "enabled")
+        for user in {booking.host, *(page_host.user for page_host in (page.hosts if page else ()))}
+    )
+    event = host_calendar.read_event(host, booking.event_id) if host_on else None
+    cancelled = booking.status == "Cancelled" or (
+        host_on and (event is None or (event.get("status") or "") == "cancelled")
+    )
     start, end = _event_times(event, page) if event else (_instant(booking.start), _instant(booking.end))
     person = (page.public_hosts[0] if page else None) or {}
     notice = page.schedule.minimum_notice if page else timedelta(0)
+    closed = _closed(page, host_on, now >= start - notice)
     return BookingView(
         title=page.title if page else _("Booking"),
         slug=page.slug if page else None,
@@ -357,15 +371,23 @@ def _shown(booking, page: LoadedPage | None, now: datetime) -> BookingView:
         time_zone=booking.time_zone or "UTC",
         length_minutes=int((end - start).total_seconds() // 60),
         cancelled=cancelled,
-        can_change=bool(page and not cancelled and now < start - notice and _bookable(page)),
+        can_move=not cancelled and closed is None,
+        can_cancel=not cancelled and closed in (None, "page_off"),
+        closed=None if cancelled else closed,
         meet_url=_meet_url(event) if event else None,
     )
 
 
-def _bookable(page: LoadedPage) -> bool:
-    return bool(frappe.db.get_value("Booking Page", page.name, "enabled")) and all(
-        frappe.db.get_value("User", host.user, "enabled") for host in page.hosts
-    )
+def _closed(page: LoadedPage | None, host_on: bool, too_late: bool) -> Closed | None:
+    """Why the booker cannot move the booking online, if they cannot (§Reschedule and cancel)."""
+
+    if not host_on:
+        return "host_unavailable"
+    if too_late:
+        return "too_late"
+    if not page or not frappe.db.get_value("Booking Page", page.name, "enabled"):
+        return "page_off"
+    return None
 
 
 def _hold(page: LoadedPage) -> None:
@@ -430,11 +452,53 @@ def _make_event(page: LoadedPage, host: Host, booker: Booker, start: datetime) -
             },
         ],
     )
+    return event_id, room
+
+
+def _keep(page: LoadedPage, host: Host, booker: Booker, made: Made, event_id: str, room: str | None) -> None:
+    """Record the booking whose event was just made, and mail both sides."""
+
     if room:
         frappe.db.set_value(
             "Meet Room", room, "calendar_event", f"{host.calendar.partition('|')[0]}|{event_id}"
         )
-    return event_id, room
+    booking = frappe.get_doc(
+        {
+            "doctype": "Booking",
+            "booking_page": page.name,
+            "host": host.user,
+            "calendar": host.calendar,
+            "status": "Booked",
+            "booker_name": booker.name,
+            "booker_email": booker.email,
+            "answers": frappe.as_json([{"question": q, "answer": a} for q, a in booker.answers]),
+            "start": _stored(made.start),
+            "end": _stored(made.end),
+            "time_zone": made.time_zone,
+            "event_id": event_id,
+            "meet_room": room,
+        }
+    ).insert(ignore_permissions=True)
+    mails.enqueue(booking.name, "booked")
+
+
+def _unmake_event(host: Host, event_id: str) -> None:
+    """Take a booking's event off the host's calendar when the booking could not be kept, so
+    nothing holds the slot that the bookings list does not show."""
+
+    try:
+        host_calendar.delete_event(host, event_id)
+    except Exception:
+        frappe.log_error(title="Booking event left on the host's calendar")
+
+
+def _followed(row, event: dict | None, page: LoadedPage | None) -> dict:
+    if event is None or (event.get("status") or "") == "cancelled":
+        return {"status": "Cancelled"}
+    start, end = _event_times(event, page)
+    if (_instant(row.start), _instant(row.end)) == (start, end):
+        return {}
+    return {"start": _stored(start), "end": _stored(end)}
 
 
 def _patch_event(booking, changes: dict) -> None:
@@ -478,10 +542,22 @@ def _zone_or(name: str | None, fallback: ZoneInfo) -> ZoneInfo:
 
 
 def _email(value: object) -> str:
+    """One bare address, as the validator cleans it: never a list, a display name, or anything
+    longer than a booking keeps."""
+
     email = _text(value).strip().lower()
-    if not email or not validate_email_address(email):
+    if not email:
         frappe.throw(_("Your email address is needed."), BookingRefused)
-    return email
+    if (
+        len(email) > MAX_EMAIL
+        or any(c in email for c in ',;<>"')
+        or any(c.isspace() or not c.isprintable() for c in email)
+    ):
+        frappe.throw(_("Type one email address, like name@example.com."), BookingRefused)
+    cleaned = validate_email_address(email)
+    if not cleaned or cleaned != email:
+        frappe.throw(_("Type one email address, like name@example.com."), BookingRefused)
+    return cleaned
 
 
 def _text(value: object) -> str:

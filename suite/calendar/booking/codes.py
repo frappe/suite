@@ -1,8 +1,9 @@
 """The 6-digit code a page that verifies the booker's email mails before a booking is made
 (specs/calendar/003-booking-pages.md, "Abuse").
 
-A code is kept in the cache, hashed, for one page and one address, and is used up by the
-booking it lets through. Codes are limited per address here and per IP address on the route.
+A code is kept in the cache, hashed, for one page and one address. It is checked before the
+booking is tried and used up only once the booking is made, so a slot taken meanwhile leaves it
+good for another time. Codes are limited per address here and per IP address on the route.
 """
 
 import hashlib
@@ -42,8 +43,9 @@ def issue(page: str, email: str) -> str:
     return code
 
 
-def redeem(page: str, email: str, code: str | None) -> None:
-    """Use up the code for `email` on `page`, or raise `BookingCodeRefused`."""
+def check(page: str, email: str, code: str | None) -> None:
+    """Raise `BookingCodeRefused` unless `code` is the one mailed to `email` for `page`. A wrong
+    code counts as one of its `MAX_TRIES`; a right one stays good until `spend`."""
 
     key = _key("code", page, email)
     held = frappe.cache.get_value(key, use_local_cache=False)
@@ -53,7 +55,12 @@ def redeem(page: str, email: str, code: str | None) -> None:
         held["tries"] += 1
         frappe.cache.set_value(key, held, expires_in_sec=LIFETIME)
         frappe.throw(_("That code is not right."), BookingCodeRefused)
-    frappe.cache.delete_value(key)
+
+
+def spend(page: str, email: str) -> None:
+    """Use up the code for `email` on `page`, once the booking it let through is made."""
+
+    frappe.cache.delete_value(_key("code", page, email))
 
 
 def _key(kind: str, page: str, email: str) -> str:

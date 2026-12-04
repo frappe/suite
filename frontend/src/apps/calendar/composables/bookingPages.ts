@@ -1,7 +1,7 @@
 import { ExternalLink, Link, Pencil, Power, PowerOff, Trash2 } from 'lucide-vue-next'
 import { reactive, watch } from 'vue'
 
-import { api, useMutation, useQuery } from '@/api'
+import { api, client, useMutation, useQuery } from '@/api'
 import { openBookingPageForm } from '@/apps/calendar/composables/bookingPageForm'
 import type { HostedBookingPage } from '@/apps/calendar/utils/bookingPage'
 import { confirm, toast } from '@/platform/feedback'
@@ -43,10 +43,33 @@ export function useBookingPages() {
   )
 
   const deletePage = useMutation(api.calendar.bookingPages.delete)
+  async function upcomingCount(page: HostedBookingPage): Promise<number> {
+    try {
+      const bookings = await client.query(api.calendar.bookingPages.bookings, { page: page.name })
+      return bookings.filter(
+        (booking) => !booking.cancelled && Date.parse(booking.end) > Date.now(),
+      ).length
+    } catch {
+      return 0
+    }
+  }
+
+  function deleteMessage(upcoming: number) {
+    if (!upcoming) return __('Its link will stop working. This cannot be undone.')
+    return upcoming === 1
+      ? __(
+          'Its link will stop working. Its upcoming booking stays on your calendar, and the booker can still cancel it. This cannot be undone.',
+        )
+      : __(
+          'Its link will stop working. Its {0} upcoming bookings stay on your calendar, and their bookers can still cancel them. This cannot be undone.',
+          [upcoming],
+        )
+  }
+
   async function remove(page: HostedBookingPage): Promise<boolean> {
     const agreed = await confirm({
       title: __('Delete this booking page?'),
-      message: __('Its link will stop working. This cannot be undone.'),
+      message: deleteMessage(await upcomingCount(page)),
       confirmLabel: __('Delete page'),
       destructive: true,
     })

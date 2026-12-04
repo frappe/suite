@@ -23,8 +23,10 @@ team pages, which come later. Booking pages follow the busy rules of
   yet due first, soonest first, then the rest, latest first. Opening one shows the booker's
   email, the time, their answers and any reason for cancelling. The phone does not list
   bookings.
-- The list follows the events: a booking whose event the host deleted reads as cancelled, and
-  one the host moved shows the event's time.
+- The list follows the events, past bookings too: a booking whose event the host deleted reads
+  as cancelled, and one the host moved shows the event's time and sits in the tab for that
+  time. What the list learns is kept on the booking, so the cap and the host's cancel use it too.
+  The event's "Booked through" link follows the event the same way.
 - The host can cancel an upcoming booking from there, with an optional reason. The event is
   cancelled and the booker gets a cancellation email that says the host cancelled and gives
   the reason, which is the host's own words. The host gets no email for it.
@@ -46,8 +48,8 @@ team pages, which come later. Booking pages follow the busy rules of
 ## Settings
 
 - **Title** and a short **description**, shown to the booker with the host's name and photo.
-- **Length**: one per page, for example 60 minutes. Letting the booker pick from several comes
-  later.
+- **Length**: one per page, for example 60 minutes, and at least 5 minutes. Letting the booker
+  pick from several comes later.
 - **Slots start** every N minutes within the weekly hours. N starts equal to the length, so a
   60-minute page offers 9:00, 10:00 and 11:00. The other choices are 15 and 30.
 - **Buffer**: a slot is offered only when the host is also free for this many minutes before
@@ -132,8 +134,13 @@ team pages, which come later. Booking pages follow the busy rules of
 - Pick another time offers the page's free slots and moves the same event. The booking's own
   time does not count as busy while it is being moved.
 - Cancel takes an optional reason. It cancels the event.
-- Both work until the minimum notice before the start. After that the page says to contact the
-  host.
+- Both work until the minimum notice before the start. After that the page says it is too late
+  and to contact the host.
+- While the page is switched off or deleted, the booker can still cancel while the event is
+  there, but cannot pick another time; the page says so. While the host cannot sign in, neither
+  works, and the page says the host is not taking changes. Each case says to contact the host.
+- Deleting a page asks first and names how many upcoming bookings it has. They stay on the
+  host's calendar, and their bookers can still cancel them.
 - The host gets an email for either, with the reason when one is given. The booker gets the
   moved or cancelled invitation.
 - A link stops working once the booking has started or is cancelled.
@@ -145,12 +152,16 @@ same: limits and bot checks for everyone, and an emailed code the host can ask f
 
 - Slot lookups and bookings are rate limited per IP address.
 - One email holds at most 2 upcoming bookings on a page. A cancelled booking does not count,
-  whether the booker cancelled it, the host did, or the host deleted its event.
+  whether the booker cancelled it, the host did, or the host deleted its event. On a page that
+  verifies email the cap is checked only after the code, and the refusal does not say the email
+  has bookings.
+- The booker's email is one bare address: no list, no display name.
 - The form has a hidden field that people do not fill in. A booking that fills it is dropped as
   if it were made.
 - **Verify the booker's email**: when it is on, the booker types a 6-digit code mailed to them,
   and only then is the booking made. The code mail carries nothing the booker typed. Codes are
-  rate limited per address and per IP address.
+  rate limited per address and per IP address. A code is used up only when the booking is made,
+  so a slot taken meanwhile leaves it good for another time.
 - At worst, someone books a fake slot and the host cancels it.
 
 ## Later

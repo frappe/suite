@@ -26,8 +26,27 @@
           :struck="shown?.cancelled"
         />
 
+        <section
+          v-if="step === 'reschedule' && booking && slotsFailed"
+          class="flex flex-1 flex-col gap-4 px-4 py-6 sm:px-6"
+        >
+          <Button
+            class="-ms-2 self-start"
+            variant="ghost"
+            icon-left="lucide-arrow-left"
+            :label="__('Back to your booking')"
+            @click="step = 'view'"
+          />
+          <Alert
+            theme="red"
+            :title="__('Could not load the free times')"
+            :description="__('Check your connection and try again.')"
+            :primary-action="{ label: __('Try again'), onClick: retrySlots }"
+          />
+        </section>
+
         <SlotPicker
-          v-if="step === 'reschedule' && booking"
+          v-else-if="step === 'reschedule' && booking"
           v-model:zone="zone"
           v-model:month="viewed"
           v-model:slot="slot"
@@ -161,32 +180,23 @@
               </div>
               <Button variant="solid" :label="__('Join')" :href="shown.meet_url" />
             </div>
-            <div v-if="shown.can_change" class="-ms-2 flex flex-wrap gap-1">
+            <p v-if="closedLine" class="text-p-base text-ink-gray-6">{{ closedLine }}</p>
+            <div v-if="shown.can_move || shown.can_cancel" class="-ms-2 flex flex-wrap gap-1">
               <Button
+                v-if="shown.can_move"
                 variant="ghost"
                 icon-left="lucide-calendar-clock"
                 :label="__('Pick another time')"
                 @click="step = 'reschedule'"
               />
               <Button
+                v-if="shown.can_cancel"
                 variant="ghost"
                 icon-left="lucide-calendar-x"
                 :label="__('Cancel booking')"
                 @click="step = 'cancel'"
               />
             </div>
-            <p v-else class="text-p-base text-ink-gray-6">
-              {{
-                shown.host_email
-                  ? __('It is too late to change this booking here. Contact {0} at {1}.', [
-                      shown.host.full_name,
-                      shown.host_email,
-                    ])
-                  : __('It is too late to change this booking here. Contact {0}.', [
-                      shown.host.full_name,
-                    ])
-              }}
-            </p>
           </template>
         </section>
       </div>
@@ -252,8 +262,8 @@ watch(
     if (!loaded || before) return
     zone.value = loaded.time_zone
     viewed.value = monthOf(dayKey(loaded.start, loaded.time_zone))
-    if (loaded.can_change && props.action === 'reschedule') step.value = 'reschedule'
-    if (loaded.can_change && props.action === 'cancel') step.value = 'cancel'
+    if (loaded.can_move && props.action === 'reschedule') step.value = 'reschedule'
+    if (loaded.can_cancel && props.action === 'cancel') step.value = 'cancel'
   },
   { immediate: true },
 )
@@ -264,6 +274,15 @@ const slotsQuery = useQuery(api.calendar.bookings.slots, () =>
     : false,
 )
 const slots = computed(() => slotsQuery.data)
+const slotsFailed = computed(() => !slots.value && !!slotsQuery.error)
+
+async function retrySlots() {
+  try {
+    await slotsQuery.refetch()
+  } catch {
+    return
+  }
+}
 const bookableUntil = computed(() => slots.value?.bookable_until)
 
 const move = useMutation(api.calendar.bookings.move, { silent: true })
@@ -283,8 +302,22 @@ const when = computed(() => {
   return `${range} (${zoneName(zone.value)})`
 })
 
+const closedLine = computed(() => {
+  const details = shown.value
+  if (!details?.closed) return ''
+  const host = details.host.full_name
+  const contact = details.host_email
+    ? __('Contact {0} at {1}.', [host, details.host_email])
+    : __('Contact {0}.', [host])
+  return {
+    too_late: `${__('It is too late to change this booking here.')} ${contact}`,
+    page_off: `${__('This booking can no longer be moved here, but you can still cancel it.')} ${contact}`,
+    host_unavailable: `${__('{0} is not taking changes to bookings here right now.', [host])} ${contact}`,
+  }[details.closed]
+})
+
 const state = computed(() => {
-  const error = bookingQuery.error
+  const error = !booking.value && bookingQuery.error
   if (!error) return 'ready'
   return error instanceof TransportError && error.type === 'DoesNotExistError'
     ? 'missing'

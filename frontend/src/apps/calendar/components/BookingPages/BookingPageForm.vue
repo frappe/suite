@@ -143,15 +143,24 @@
               </div>
             </BookingCard>
 
-            <MeetCallCard
-              :on="draft.meet !== 'No room'"
-              :rooms="rooms.data?.rooms ?? []"
-              :label="roomLabel"
-              :url="roomUrl"
-              :new-label="__('New for each booking')"
-              @toggle="(on) => (draft.meet = on ? 'New room' : 'No room')"
-              @pick="pickRoom"
-            />
+            <div class="flex flex-col gap-2">
+              <MeetCallCard
+                :on="draft.meet !== 'No room'"
+                :rooms="rooms.data?.rooms ?? []"
+                :label="roomLabel"
+                :url="roomUrl"
+                :new-label="__('New for each booking')"
+                @toggle="(on) => (draft.meet = on ? 'New room' : 'No room')"
+                @pick="pickRoom"
+              />
+              <p v-if="draft.meet === 'One room'" class="px-1 text-p-sm text-ink-gray-6">
+                {{
+                  __(
+                    'Everyone who books gets this one room, and their link keeps working for later calls too.',
+                  )
+                }}
+              </p>
+            </div>
           </template>
 
           <ErrorMessage :message="otherError" />
