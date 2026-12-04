@@ -4,6 +4,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from functools import partial
 from threading import Barrier, Event, Thread
 from unittest.mock import patch
 
@@ -52,7 +53,7 @@ class TestPlaces(IntegrationTestCase):
 
     def ask(self, *sheets: str, method: str = "calculate") -> None:
         for sheet in sheets:
-            places.run_in_place(f"{HERE}.{method}", sheet)
+            places.request_calculation(f"{HERE}.{method}", sheet)
 
     def allow(self, count: int) -> None:
         allowed = patch.object(places, "PLACES", count)
@@ -74,10 +75,14 @@ class TestPlaces(IntegrationTestCase):
         self.addCleanup(worker.join)
         return worker
 
+    def hold_until(self, started: Event, done: Event) -> None:
+        started.set()
+        done.wait(10)
+
     def hold(self, sheet: str) -> tuple[Event, Thread]:
         """Calculate `sheet` in another worker until the event is set."""
         started, done = Event(), Event()
-        while_running[sheet] = lambda: (started.set(), done.wait(10))
+        while_running[sheet] = partial(self.hold_until, started, done)
         self.ask(sheet)
         worker = self.start_worker()
         self.addCleanup(done.set)
@@ -92,14 +97,16 @@ class TestPlaces(IntegrationTestCase):
         self.allow(1)
         for _ in range(20):
             clear()
-            done = Event()
-            while_running.update({"a": lambda done=done: done.wait(10), "b": lambda done=done: done.wait(10)})
+            started, done = Event(), Event()
+            hold = partial(self.hold_until, started, done)
+            while_running.update({"a": hold, "b": hold})
             self.ask("a", "b")
             at_once = Barrier(2)
             workers = [self.start_worker(at_once.wait) for _ in range(2)]
 
             while all(worker.is_alive() for worker in workers):
                 time.sleep(0.005)
+            self.assertTrue(started.wait(10))
             self.assertEqual(len(ran), 1)
 
             done.set()
@@ -128,6 +135,41 @@ class TestPlaces(IntegrationTestCase):
         with patch.dict(frappe.local.conf, {"sheets_calculation_places": 2}):
             places.run_oldest()
         self.assertEqual(ran, ["a", "b"])
+
+    def test_sites_on_one_server_share_the_places(self):
+        self.allow(1)
+        self.hold("a")
+        with patch.object(frappe.local, "site", "other.localhost"):
+            self.ask("b")
+            places.run_oldest()
+
+        self.assertEqual(ran, ["a"])
+
+    def test_a_calculation_sees_an_edit_saved_after_its_job_began(self):
+        key = frappe.generate_hash()
+        saved = {"parent": "__default", "defkey": key}
+        seen: list[str | None] = []
+        while_running["a"] = lambda: seen.append(frappe.db.get_value("DefaultValue", saved, "defvalue"))
+        self.addCleanup(frappe.db.commit)
+        self.addCleanup(frappe.db.delete, "DefaultValue", saved)
+        self.ask("a")
+        job_began, edited = Event(), Event()
+        self.addCleanup(edited.set)
+
+        def begin() -> None:
+            frappe.db.begin()
+            frappe.db.get_value("DefaultValue", saved, "defvalue")
+            job_began.set()
+            edited.wait(10)
+
+        worker = self.start_worker(begin)
+        self.assertTrue(job_began.wait(10))
+        frappe.db.set_default(key, "edited")
+        frappe.db.commit()
+        edited.set()
+        worker.join()
+
+        self.assertEqual(seen, ["edited"])
 
     def test_a_sheet_asked_for_twice_runs_once_at_a_time(self):
         self.allow(3)
@@ -173,8 +215,10 @@ places.run_oldest()
         self.allow(1)
         while_running["a"] = lambda: time.sleep(10)
         self.ask("a", "b")
+        queued = self.enqueue.call_args
+        self.assertLess(queued.kwargs["timeout"], places.LEASE_SECONDS)
         with self.assertRaises(JobTimeoutException), UnixSignalDeathPenalty(1, JobTimeoutException):
-            places.run_oldest()
+            queued.args[0]()
 
         places.run_oldest()
         self.assertEqual(ran, ["a", "b"])
@@ -197,7 +241,7 @@ places.run_oldest()
         sheet = frappe.generate_hash()
         self.hold("a")
         self.ask(sheet)
-        for _ in range(places.MAX_TRIES - 1):
+        for _ in range(places.MAX_WAITS - 1):
             places.queue_waiting()
         self.assertEqual(self.given_up(sheet), [])
 
@@ -212,13 +256,13 @@ places.run_oldest()
         sheet = frappe.generate_hash()
         while_running[sheet] = lambda: 1 / 0
         self.ask(sheet)
-        for _ in range(places.MAX_TRIES):
+        for _ in range(places.MAX_RUNS + 1):
             try:
                 places.run_oldest()
             except ZeroDivisionError:
                 frappe.db.rollback()
             places.queue_waiting()
 
-        self.assertEqual(ran, [sheet] * 3)
+        self.assertEqual(ran, [sheet] * places.MAX_RUNS)
         [reason] = self.given_up(sheet)
         self.assertIn("it failed", reason)

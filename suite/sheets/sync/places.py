@@ -19,13 +19,12 @@ from suite.content.admission import RELEASE_SCRIPT
 PLACES = 2
 TIMEOUT = 300
 LEASE_SECONDS = TIMEOUT + 90
-MAX_TRIES = 15
-TRIES_PER_RUN = 5
+MAX_WAITS = 15
+MAX_RUNS = 3
 KEY_PREFIX = "suite:sheets:calculation:"
-RUN_OLDEST = "suite.sheets.sync.places.run_oldest"
 
 
-def run_in_place(method: str, sheet: str) -> None:
+def request_calculation(method: str, sheet: str) -> None:
     """Run `method(sheet)` in the background once a place is free, as Administrator.
 
     `method` is a dotted path. Ask after committing what it has to read. Asking again before it starts changes
@@ -56,20 +55,27 @@ def run_oldest() -> None:
 
 
 def queue_waiting() -> None:
-    """Every few minutes: try again what still waits for a place and what started but didn't finish."""
+    """Every few minutes: try again what still waits for a place and what started but didn't finish.
+
+    After `MAX_WAITS` of these or `MAX_RUNS` unfinished runs it gives the calculation up and logs why. A calculation
+    leaves a list only once it is in the next one or its end is logged, so a worker killed here loses none.
+    """
     redis = get_redis_conn()
     for calculation in redis.zrange(site_key("waiting"), 0, -1):
-        if not has_tries_left(redis, calculation, 1) and redis.zrem(site_key("waiting"), calculation):
-            log_given_up(calculation, "no place became free in time")
+        if redis.hincrby(site_key("waits"), calculation, 1) >= MAX_WAITS:
+            give_up(redis, calculation, "no place became free in time")
+            redis.zrem(site_key("waiting"), calculation)
 
     for token, calculation in redis.hgetall(site_key("started")).items():
-        if redis.get(sheet_key(calculation)) == token or not redis.hdel(site_key("started"), token):
+        if redis.get(sheet_key(calculation)) == token or not redis.hexists(site_key("started"), token):
             continue
 
-        if has_tries_left(redis, calculation, TRIES_PER_RUN):
+        if redis.hincrby(site_key("runs"), calculation, 1) < MAX_RUNS:
             redis.zadd(site_key("waiting"), {calculation: time.time()}, nx=True)
         else:
-            log_given_up(calculation, "it failed, ran too long or lost its worker each time it ran")
+            give_up(redis, calculation, "it failed, ran too long or lost its worker each time it ran")
+
+        redis.hdel(site_key("started"), token)
 
     for _ in range(min(places(), redis.zcard(site_key("waiting")))):
         queue_worker()
@@ -107,36 +113,39 @@ def start_oldest(redis: Redis, token: str) -> bytes | None:
 
 
 def run(redis: Redis, token: str, calculation: bytes) -> None:
-    """Run and commit a started calculation; one that doesn't finish stays listed as started for `queue_waiting`."""
+    """Run and commit a started calculation; one that doesn't finish stays listed as started for `queue_waiting`.
+
+    It reads in a new transaction: the job's own may have begun before an edit whose request joined this one.
+    """
     method, sheet = json.loads(calculation)
     frappe.set_user("Administrator")
     try:
+        frappe.db.rollback()
         frappe.get_attr(method)(sheet)
         frappe.db.commit()
         redis.hdel(site_key("started"), token)
-        redis.hdel(site_key("tries"), calculation)
+        forget_tries(redis, calculation)
     finally:
         redis.eval(RELEASE_SCRIPT, 1, sheet_key(calculation), token)
 
 
-def has_tries_left(redis: Redis, calculation: bytes, tries: int) -> bool:
-    """Count `tries` more, and answer whether any are left; with none, the count starts again."""
-    if redis.hincrby(site_key("tries"), calculation, tries) < MAX_TRIES:
-        return True
-
-    redis.hdel(site_key("tries"), calculation)
-    return False
-
-
-def log_given_up(calculation: bytes, reason: str) -> None:
+def give_up(redis: Redis, calculation: bytes, reason: str) -> None:
     """Log why a calculation won't be tried again until someone asks for it."""
     method, sheet = json.loads(calculation)
     frappe.log_error(title="Sheets calculation: gave up", message=f"{method} for sheet {sheet}: {reason}")
+    frappe.db.commit()
+    forget_tries(redis, calculation)
+
+
+def forget_tries(redis: Redis, calculation: bytes) -> None:
+    """Start a calculation's counts again."""
+    redis.hdel(site_key("waits"), calculation)
+    redis.hdel(site_key("runs"), calculation)
 
 
 def queue_worker() -> None:
     """Queue a job that runs the oldest waiting calculation."""
-    frappe.enqueue(RUN_OLDEST, queue="long", timeout=TIMEOUT)
+    frappe.enqueue(run_oldest, queue="long", timeout=TIMEOUT)
 
 
 def site_key(name: str) -> str:
