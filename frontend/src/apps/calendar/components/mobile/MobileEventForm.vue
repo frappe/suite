@@ -93,6 +93,12 @@
                       class="-ml-2 ring-1 ring-outline-gray-2 first:ml-0"
                     />
                   </div>
+                  <Badge
+                    v-if="busyEmails.length"
+                    :label="__('{0} busy', [busyEmails.length])"
+                    theme="amber"
+                    size="sm"
+                  />
                   <span :class="VALUE">{{ participants.length }}</span>
                   <ChevronRight :class="CHEVRON" />
                 </button>
@@ -202,6 +208,7 @@
                 v-model="event.participants"
                 :account="event.account"
                 :display-participants="participants"
+                :busy-emails="busyEmails"
                 label=""
                 variant="inline"
               />
@@ -315,7 +322,7 @@
 </template>
 
 <script setup lang="ts">
-import { Avatar, BottomSheet, Button, Dropdown, Switch } from 'frappe-ui'
+import { Avatar, Badge, BottomSheet, Button, Dropdown, Switch } from 'frappe-ui'
 import {
   Bell,
   Briefcase,
@@ -358,6 +365,7 @@ const {
   participants,
   calendarChoices,
   conflicts = [],
+  busyEmails = [],
 } = defineProps<{
   event: any
   title: string
@@ -365,6 +373,7 @@ const {
   disableSave: boolean
   participants: any[]
   conflicts?: (BusyCandidate & { title?: string | null })[]
+  busyEmails?: string[]
   calendarChoices: { label: string; value: string; color: string }[]
   meetUrl?: string
   meetLinkDisplay?: string

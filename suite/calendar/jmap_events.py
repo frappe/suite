@@ -154,6 +154,20 @@ def get_events(client: SuiteJMAPClient, ids: list[str] | None = None) -> list[di
     return [e.to_wire() for e in events]
 
 
+def principal_ids_by_email(client: SuiteJMAPClient, emails: list[str]) -> dict[str, str]:
+    """The principal on this mail server that each address belongs to, by address.
+
+    An address the server does not know (another company's, a Gmail one) is left out. An alias
+    finds the principal it is an alias of.
+    """
+
+    if not emails:
+        return {}
+    with client.batch() as b:
+        handles = {email: b.add("Principal/query", {"filter": {"email": email}}) for email in emails}
+    return {email: h.result.ids[0] for email, h in handles.items() if h.result.ids}
+
+
 def get_calendars(client: SuiteJMAPClient, ids: list[str] | None = None) -> list[dict]:
     """Returns raw calendar objects for the client's account (all of them, or just `ids`)."""
 

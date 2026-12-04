@@ -734,6 +734,65 @@ def get_calendar_event_density_with_shared(
     return rows + [_density_row(event, own_emails) for event in external]
 
 
+MAX_AVAILABILITY_PEOPLE = 20
+MAX_AVAILABILITY_SPAN = timedelta(days=14)
+
+
+@frappe.whitelist()
+@dynamic_rate_limit()
+def get_participant_availability(
+    account: str, emails: list[str], utc_start: str, utc_end: str, uid: str | None = None
+) -> list[dict]:
+    """Which of the people invited are busy between the two instants (002 §Who is invited).
+
+    Each one with an account on this site is read from their own events, by the rules that
+    make the writer busy, as a booking page reads its host. Only whether they are busy leaves
+    the server, never what they are doing. Anyone else is left out, so a missing person is not
+    a free one. `uid` is the event being planned, which every invitee already holds once asked.
+    """
+
+    from suite.calendar.booking.busy import busy_spans
+    from suite.calendar.booking.slots import Host
+
+    start = datetime.fromisoformat(normalize_utc_z(utc_start))
+    end = datetime.fromisoformat(normalize_utc_z(utc_end))
+    if end <= start:
+        frappe.throw(_("The end must be after the start."), frappe.ValidationError)
+    if end - start > MAX_AVAILABILITY_SPAN:
+        frappe.throw(_("Availability is looked up for at most 14 days."), frappe.ValidationError)
+
+    client = get_account_client(account)
+    own = _own_emails(account)
+    wanted = list(dict.fromkeys(e.strip().lower().removeprefix("mailto:") for e in emails if e))
+    wanted = [e for e in wanted if e not in own]
+    if len(wanted) > MAX_AVAILABILITY_PEOPLE:
+        frappe.throw(
+            _("Availability is looked up for at most {0} people.").format(MAX_AVAILABILITY_PEOPLE),
+            frappe.ValidationError,
+        )
+
+    try:
+        principals = jmap_events.principal_ids_by_email(client, wanted)
+    except MethodError as e:
+        frappe.throw(_(format_method_error(e)), title=_("Availability Error"))
+
+    answer = []
+    for email, principal in principals.items():
+        user = _person_on_site(principal)
+        if principal == account or not user:
+            continue
+        busy = busy_spans(Host(user, f"{principal}|"), start, end, ignoring_uid=uid)
+        answer.append({"email": email, "busy": bool(busy)})
+    return answer
+
+
+def _person_on_site(account: str) -> str | None:
+    """An enabled user on this site who signs in to the account, to read its events as, if any."""
+
+    users = frappe.get_all("User Account", {"account": account}, pluck="user")
+    return next((u for u in users if frappe.get_cached_value("User", u, "enabled")), None)
+
+
 def _declined_by_viewer(event: dict, own_emails: set[str]) -> bool:
     """True when one of the account's own addresses said no to this event."""
 

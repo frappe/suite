@@ -61,6 +61,8 @@ import type {
   GetCalendarsWithSharedOutput,
   GetInviteDetailsInput,
   GetInviteDetailsOutput,
+  GetParticipantAvailabilityInput,
+  GetParticipantAvailabilityOutput,
   RsvpCalendarEventInput,
   RsvpCalendarEventOutput,
   RsvpToInviteInput,
@@ -1679,6 +1681,52 @@ export const operationCalendarGetCalendarEvents: Validators<
         type: 'array',
       },
       'calendar.get_calendar_events output',
+    )
+  },
+}
+
+export const operationGetParticipantAvailability: Validators<
+  GetParticipantAvailabilityInput,
+  GetParticipantAvailabilityOutput
+> = {
+  validateInput(value: unknown): asserts value is GetParticipantAvailabilityInput {
+    assertSchema(
+      value,
+      {
+        type: 'object',
+        properties: {
+          account: { title: 'Account', type: 'string' },
+          emails: { items: { type: 'string' }, title: 'Emails', type: 'array' },
+          utc_start: { title: 'Utc Start', type: 'string' },
+          utc_end: { title: 'Utc End', type: 'string' },
+          uid: { title: 'Uid', type: 'string' },
+        },
+        required: ['account', 'emails', 'utc_start', 'utc_end'],
+        additionalProperties: false,
+        $defs: {},
+      },
+      'get_participant_availability input',
+    )
+  },
+  validateOutput(value: unknown): asserts value is GetParticipantAvailabilityOutput {
+    assertSchema(
+      value,
+      {
+        $defs: {
+          PersonAvailability: {
+            properties: {
+              email: { title: 'Email', type: 'string' },
+              busy: { title: 'Busy', type: 'boolean' },
+            },
+            required: ['email', 'busy'],
+            title: 'PersonAvailability',
+            type: 'object',
+          },
+        },
+        items: { $ref: '#/$defs/PersonAvailability' },
+        type: 'array',
+      },
+      'get_participant_availability output',
     )
   },
 }

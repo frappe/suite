@@ -35,12 +35,12 @@ import EventRepeatSettingsModal from '@/apps/calendar/components/Modals/EventRep
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
 import ParticipantSelector from '@/apps/calendar/components/ParticipantSelector.vue'
 import { reportPhoneEventForm } from '@/apps/calendar/composables/phoneEventForm'
-import { useAvailability } from '@/apps/calendar/composables/useAvailability'
+import { useAvailability, useInviteeBusy } from '@/apps/calendar/composables/useAvailability'
 import { useEventDelete } from '@/apps/calendar/composables/useEventDelete'
 import { userStore } from '@/apps/calendar/stores/user'
 import type { ParticipantIdentity } from '@/apps/calendar/types/doctypes'
 import { getMeetUrl, getReorderedParticipants } from '@/apps/calendar/utils'
-import { defaultFreeBusy } from '@/apps/calendar/utils/availability'
+import { defaultFreeBusy, formSpan } from '@/apps/calendar/utils/availability'
 import { defaultCalendar, destinationOptions } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import { inUserTimeZone } from '@/apps/calendar/utils/datetime'
@@ -236,11 +236,18 @@ const isDateTimeValid = computed(() => {
   return endsAt.value.isAfter(startsAt.value)
 })
 const { conflicts } = useAvailability({
-  form: () => event,
+  span: () => formSpan(event),
   account: () => event.account,
   uid: () => selectedEvent?.calendarEvent?.uid,
   calendars: () => calendars.data,
   ownEmails: ownAddresses,
+})
+const busyEmails = useInviteeBusy({
+  span: () => formSpan(event),
+  account: () => event.account,
+  uid: () => selectedEvent?.calendarEvent?.uid,
+  emails: () => (event.participants ?? []).map((p: { email: string }) => p.email),
+  ownEmails: () => (store.participantIdentities.data ?? []).map((identity) => identity.email),
 })
 const participants = computed(() =>
   getReorderedParticipants(
@@ -1086,6 +1093,7 @@ const recurringScopeModalProps = computed(() => ({
               v-model="event.participants"
               :account="event.account"
               :display-participants="participants"
+              :busy-emails="busyEmails"
               label=""
             />
           </div>
@@ -1141,6 +1149,7 @@ const recurringScopeModalProps = computed(() => ({
     :disable-save="disableSave"
     :participants="participants"
     :conflicts="conflicts"
+    :busy-emails="busyEmails"
     :calendar-choices="eventCalendarOptions"
     :meet-url="meetUrl"
     :meet-link-display="meetLinkDisplay"

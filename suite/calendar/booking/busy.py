@@ -34,10 +34,19 @@ class HostEvents:
     own_emails: frozenset[str]
 
 
-def busy_spans(host: Host, start: datetime, end: datetime, *, ignoring: str | None = None) -> list[Span]:
+def busy_spans(
+    host: Host,
+    start: datetime,
+    end: datetime,
+    *,
+    ignoring: str | None = None,
+    ignoring_uid: str | None = None,
+) -> list[Span]:
     """The stretches of [start, end) the host's own events make busy, earliest first.
 
     `ignoring` names an event that does not count, as a booking's own while it is moved.
+    `ignoring_uid` does the same by the event's shared uid, which every copy of an invitation
+    carries, as the event an invitee is being asked to.
     """
 
     zone = host_zone(host.user)
@@ -45,7 +54,9 @@ def busy_spans(host: Host, start: datetime, end: datetime, *, ignoring: str | No
     spans = [
         event_span(event, zone)
         for event in held.events
-        if makes_busy(event, held) and not (ignoring and event.get("id") == ignoring)
+        if makes_busy(event, held)
+        and not (ignoring and event.get("id") == ignoring)
+        and not (ignoring_uid and event.get("uid") == ignoring_uid)
     ]
     return sorted((span for span in spans if span.end > start and span.start < end), key=lambda s: s.start)
 

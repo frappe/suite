@@ -25,8 +25,10 @@ import { useRouter } from 'vue-router'
 
 import { api, useMutation } from '@/api'
 import EventBookingLink from '@/apps/calendar/components/BookingPages/EventBookingLink.vue'
+import ConflictNote from '@/apps/calendar/components/ConflictNote.vue'
 import EventParticipantList from '@/apps/calendar/components/EventParticipantList.vue'
 import RecurringScopeModal from '@/apps/calendar/components/Modals/RecurringScopeModal.vue'
+import { useAvailability } from '@/apps/calendar/composables/useAvailability'
 import { useEventDelete } from '@/apps/calendar/composables/useEventDelete'
 import { userStore } from '@/apps/calendar/stores/user'
 import {
@@ -35,6 +37,7 @@ import {
   locationUrl,
   participationStatusDisplay,
 } from '@/apps/calendar/utils'
+import { eventSpan } from '@/apps/calendar/utils/availability'
 import { canEditEvent } from '@/apps/calendar/utils/calendars'
 import { eventColor } from '@/apps/calendar/utils/color'
 import { fromEventZone, inUserTimeZone } from '@/apps/calendar/utils/datetime'
@@ -67,7 +70,7 @@ const bookedEventId = computed(() => serverEventId(calendarEvent) || '')
 
 const dayjs = inject('$dayjs')
 
-const { participantIdentities, calendars } = userStore()
+const { identities, participantIdentities, calendars } = userStore()
 
 const userParticipant = computed(() =>
   calendarEvent.participants.find((p) =>
@@ -403,6 +406,17 @@ const {
 )
 
 const canEdit = computed(() => canEditEvent(calendarEvent, calendars.data))
+const askedToReply = computed(() => canEdit.value && !!userParticipant.value?.expect_reply)
+const { conflicts } = useAvailability({
+  span: () => (askedToReply.value ? eventSpan(calendarEvent) : null),
+  account: () => calendarEvent.account,
+  uid: () => calendarEvent.uid,
+  calendars: () => calendars.data,
+  ownEmails: () =>
+    [...(identities.data ?? []), ...(participantIdentities.data ?? [])].map(
+      (identity) => identity.email,
+    ),
+})
 
 const dropdownOptions = computed(() => [
   {
@@ -700,12 +714,13 @@ const openInDesk = () =>
           </template>
         </div>
 
-        <div v-if="canEdit && userParticipant?.expect_reply" class="shrink-0 border-t" />
+        <div v-if="askedToReply" class="shrink-0 border-t" />
         <div
-          v-if="canEdit && userParticipant?.expect_reply"
+          v-if="askedToReply"
           class="flex shrink-0 flex-col gap-2 px-4.5 pt-3"
           :class="variant === 'sheet' ? 'pb-1' : 'pb-3'"
         >
+          <ConflictNote v-if="conflicts.length" :conflicts="conflicts" />
           <span class="text-ink-gray-6 text-sm">{{ __('Going?') }}</span>
           <TabButtons
             class="w-full [&>div>[data-slot=tab-button]]:flex-1 [&>div]:w-full [&_[data-slot=tab-button]>span]:w-full"

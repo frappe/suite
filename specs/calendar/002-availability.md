@@ -2,7 +2,8 @@
 
 Status: accepted
 
-Scope: what the event form tells its writer about their own time that is already taken.
+Scope: what the event form, and an invitation waiting for an answer, tell their reader about time
+that is already taken: their own, and that of the people they invite.
 
 ## Your own conflicts
 
@@ -12,6 +13,9 @@ is said apart, first and with the time-off icon, as the writer being away rather
 "You're off on this day" for a day off, "You're off 1:00 PM – 3:00 PM" for part of one. The note
 changes as the time changes and never stops a save. Moving an event by dragging it says
 nothing.
+
+An invitation that waits for the reader's answer says the same, above **Going?**, for the time
+of the occurrence it shows, so they know before they say yes.
 
 An event makes the writer busy when all of these hold:
 
@@ -23,7 +27,7 @@ An event makes the writer busy when all of these hold:
 - Its calendar counts toward availability. A calendar set to count none of its events
   counts none; one set to count only what its owner attends counts the events the writer
   is on, organizer or participant, and those with nobody on them.
-- It is not the event being edited, nor another occurrence of it.
+- It is not the event being edited or answered, nor another occurrence of it.
 
 Times overlap when one starts before the other ends. Two events that touch, one ending at
 10:00 and the next starting then, do not. An all-day event runs from the start of its first
@@ -35,6 +39,19 @@ A repeating event is checked at the occurrence the form shows, not at every one.
 on the calendar without taking the day; a day off is set to Busy. A new timed event starts
 as Busy, and switching all-day on and off moves it between the two until the writer picks
 one. An event already saved keeps what it has.
+
+## Who is invited
+
+In the event form, each person invited who has an account on this site is marked **Busy** when
+their own events make them busy at the event's time, by the rules above, read on the server
+from their own calendars as a booking page reads its host's. On the phone the Participants row
+says how many are busy. Only busy or not leaves the server, never what the person is doing.
+The event being edited does not count, though each invitee holds a copy of it. Nobody is ever
+marked free: someone without an account here, or past 20 people or 14 days, is just not
+marked. The answer waits until the time and the people stop changing.
+
+Everyone on the site can see this of everyone else, as in other company calendars. A calendar
+set to count nothing toward availability is left out here too.
 
 ## Time off
 
@@ -70,9 +87,6 @@ Invitations that fall in time off are not declined on their own; that comes late
 
 ## Out of scope
 
-- Whether the people invited are free. The mail server tells one person about another's busy
-  time only from calendars shared with them, and there is no share with a whole company, so
-  for most people it would answer nothing. It waits on a company-wide share.
+- Whether people outside this site are free.
 - Suggesting a time that suits everyone.
 - Booking pages.
-- A warning when accepting an invitation that overlaps.

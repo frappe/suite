@@ -893,6 +893,41 @@ const operationCalendarGetCalendarEvents: QueryRef<
   loadValidators: async () => (await import('./validators')).operationCalendarGetCalendarEvents,
 }
 
+export type GetParticipantAvailabilityOutputPersonAvailability = { email: string; busy: boolean }
+
+export type GetParticipantAvailabilityInput = {
+  account: string
+  emails: Array<string>
+  utc_start: string
+  utc_end: string
+  uid?: string
+}
+
+export type GetParticipantAvailabilityOutput =
+  Array<GetParticipantAvailabilityOutputPersonAvailability>
+
+export type GetParticipantAvailabilityError = 'PermissionError' | 'ValidationError'
+
+const operationGetParticipantAvailability: QueryRef<
+  GetParticipantAvailabilityInput,
+  GetParticipantAvailabilityOutput,
+  GetParticipantAvailabilityError
+> = {
+  id: 'get_participant_availability',
+  owner: 'calendar',
+  kind: 'query',
+  publicName: 'availability.participants',
+  envelope: 'message',
+  method: 'POST',
+  path: '/api/method/suite.calendar.api.get_participant_availability',
+  prefix: '/api/suite/calendar/',
+  pathParams: [],
+  nodeParams: [],
+  entity: null,
+  errors: ['PermissionError', 'ValidationError'],
+  loadValidators: async () => (await import('./validators')).operationGetParticipantAvailability,
+}
+
 export type GetCalendarsWithSharedOutputCalendarRow = {
   name: string
   account: string
@@ -1923,6 +1958,9 @@ export const api = {
     slots: operationBookingSlots,
     move: operationBookingMove,
     cancel: operationBookingCancel,
+  },
+  availability: {
+    participants: operationGetParticipantAvailability,
   },
   calendars: {
     list: operationGetCalendarsWithShared,
