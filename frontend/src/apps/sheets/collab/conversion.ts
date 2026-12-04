@@ -1,6 +1,7 @@
 import * as Y from 'yjs'
 
 import { createWorkbookClient, type WorkbookClient } from '../core/client'
+import { dateOrderIn, fromDayFirst } from '../core/date-order'
 import { base64ToBytes } from '../core/snapshot-codec'
 import { createWorkerHost } from '../core/worker'
 import { createChartEngine } from '../engine/charts'
@@ -17,6 +18,7 @@ import { applyLegacyPlan, planLegacySheet } from '../utils/legacy-sheet'
 import { unpackSheet } from '../utils/sheet-codec'
 import { docToHtml } from './html'
 import { writeWorkbookToDoc } from './load'
+import { setDateOrder } from './schema'
 
 type Dropped =
   | { kind: 'renamed-sheet'; from: string; to: string }
@@ -126,7 +128,10 @@ export async function convertSheetsData(
   }
   try {
     const dropped: Dropped[] = []
-    const plan = engine ? null : planLegacySheet(saved.sheet)
+    const order = typeof saved.time_zone === 'string' ? dateOrderIn(saved.time_zone) : 'mdy'
+    const plan = engine
+      ? null
+      : planLegacySheet(saved.sheet, order === 'dmy' ? fromDayFirst : undefined)
     const renamed = plan?.renamed ?? {}
     if (plan) {
       if (!(await applyLegacyPlan(client, plan)).ok) return { kind: 'failed', reason: 'check' }
@@ -183,6 +188,7 @@ export async function convertSheetsData(
 
     const doc = new Y.Doc()
     await writeWorkbookToDoc(doc, client, stores)
+    if (order === 'dmy') setDateOrder(doc, order)
     const state = Y.encodeStateAsUpdate(doc)
     if (state.length > maxState) return { kind: 'failed', reason: 'too_large' }
     return {

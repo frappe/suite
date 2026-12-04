@@ -18,7 +18,7 @@ import { parseCellId } from '../utils/cells'
 import { applyNumberFmt } from '../utils/format-number'
 import { convertSheetsData, inProcessClient, OPEN_KEY } from './conversion'
 import { buildWorkbookFromDoc, glueBatch, glueCommand, readSheetInputs } from './load'
-import { ROOT, roots, stateKey } from './schema'
+import { isDocDayFirst, ROOT, roots, stateKey } from './schema'
 import { docSheets } from './stores'
 import { makeStores } from './test-tabs'
 
@@ -193,6 +193,23 @@ describe('convertSheetsData: an old sheet becomes a collab doc', { timeout: TIME
       [stateKey(first!.id, 'view'), { colW: { 0: 90 } }],
     ])
     expect(roots(tab.doc).comments.size).toBe(0)
+  })
+
+  it('reads the dates of a file opened in a day-first region day first', async () => {
+    const rows = { 0: ['25/12/2026', '3/4/2026', '2026-04-03'] }
+    const sheet = { v: 2, current: 'Sheet1', sheets: { Sheet1: { rows } } }
+    const typedIn = async (time_zone?: string) => {
+      const answer = await convertSheetsData(JSON.stringify({ sheet, time_zone }), MAX_STATE)
+      if (answer.kind !== 'converted') throw new Error(answer.reason)
+      const doc = new Y.Doc()
+      Y.applyUpdate(doc, answer.state)
+      return { inputs: [...roots(doc).inputs.values()], isDayFirst: isDocDayFirst(doc) }
+    }
+    expect(await typedIn('Asia/Kolkata')).toEqual({
+      inputs: ['12/25/2026', '4/3/2026', '2026-04-03'],
+      isDayFirst: true,
+    })
+    expect(await typedIn()).toEqual({ inputs: rows[0], isDayFirst: false })
   })
 
   it('a sheet never saved becomes one empty sheet', async () => {

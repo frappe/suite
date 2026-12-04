@@ -77,6 +77,7 @@ from suite.sheets.doctype.sheet.storage import (
     encode_sheets_data,
 )
 from suite.sheets.sync import reads
+from suite.sheets.time_zone import user_time_zone
 
 DOCTYPE = "Sheet"
 MIME = "frappe/sheet"
@@ -572,6 +573,7 @@ def _workbook_json(
         "merge": merged or None,
         "view": views or {},
         "imported_from": source_title,
+        "time_zone": user_time_zone(),
     }
     plain = json.dumps(workbook)
     if len(plain.encode("utf-8")) > MAX_SHEETS_DATA_BYTES:
