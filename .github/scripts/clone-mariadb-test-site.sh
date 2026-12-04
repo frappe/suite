@@ -9,13 +9,10 @@ export MYSQL_PWD=root
 client=(--host=127.0.0.1 --port=3306 --user=root)
 mariadb-dump "${client[@]}" --single-transaction --hex-blob "$(jq -er .db_name "$template/site_config.json")" > "$snapshot"
 
-for site in "$@"; do
-  case "$site" in
-    test_site_peer) database=suitepeer ;;
-    test_site_third) database=suitethird ;;
-    rehearsal_site) database=suiterehearsal ;;
-    *) exit 2 ;;
-  esac
+for index in {1..5} rehearsal; do
+  site="test_site_$index"
+  database="suitetest$index"
+  if [[ $index == rehearsal ]]; then site=rehearsal_site; fi
   mariadb "${client[@]}" <<SQL
 CREATE DATABASE \`$database\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER '$database'@'%' IDENTIFIED BY 'suite-ci';
