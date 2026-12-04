@@ -251,7 +251,7 @@ describe('SttManager', () => {
 		const emit = vi.fn();
 		const manager = new SttManager({ sttClient: sttClient.client });
 		manager.setGetRouter(() => router);
-		manager.setEmitToSubscribers(emit);
+		manager.setEmitToSockets(emit);
 		manager.beginSession('room-1', 'socket-1');
 		const producer = fromPartial<Producer>({ id: 'producer-a', closed: false });
 
