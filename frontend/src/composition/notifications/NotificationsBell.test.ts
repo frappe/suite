@@ -276,7 +276,9 @@ describe('Notifications bell', () => {
     onTestFinished,
   }) => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    onTestFinished(() => vi.useRealTimers())
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     vi.setSystemTime(new Date('2026-01-01T12:00:00Z'))
     state.markRead.mockResolvedValue({ read: 1 })
     const assign = vi.fn()
