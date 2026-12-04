@@ -329,6 +329,38 @@ describe('undo: moved and deleted columns', () => {
     },
   )
 
+  async function columns(t: Tab, command: string, payload: Record<string, number>) {
+    t.glue.dispatch(cmd(command, { sheet: 'Sheet1', ...payload }))
+    await t.glue.commit()
+  }
+
+  it('undoing a move keeps the column that was restored next to it', async () => {
+    const [a, b, ua] = await undoTabs()
+    const plain = { 'Sheet1!A1': '1', 'Sheet1!B1': '2', 'Sheet1!C1': '3', 'Sheet1!D1': '4' }
+    for (const [at, input] of Object.entries(plain)) await type(a, 'Sheet1', at.slice(7), input)
+    await columns(a, 'moveColumns', { col: 3, count: 1, delta: 1 })
+    await type(a, 'Sheet1', 'E1', '5')
+    await sync(a, b)
+    await type(b, 'Sheet1', 'E2', 'theirs')
+    await sync(a, b)
+    await columns(a, 'deleteColumns', { col: 4, count: 2 })
+    for (let i = 0; i < 3; i++) expect(await ua.undo()).toMatchObject({ done: true })
+    await expectAll(a, b, { ...plain, 'Sheet1!E2': 'theirs' })
+  })
+
+  it('undoes a move of two columns after one of them was restored on its own', async () => {
+    const [a, b, ua] = await undoTabs()
+    const plain = { 'Sheet1!A1': '1', 'Sheet1!B1': '2', 'Sheet1!C1': '3', 'Sheet1!D1': '4' }
+    for (const [at, input] of Object.entries(plain)) await type(a, 'Sheet1', at.slice(7), input)
+    await columns(a, 'moveColumns', { col: 3, count: 2, delta: -2 })
+    await columns(a, 'deleteColumns', { col: 1, count: 2 })
+    await ua.undo()
+    await columns(a, 'deleteColumns', { col: 2, count: 1 })
+    await ua.undo()
+    expect(await ua.undo()).toMatchObject({ done: true })
+    await expectAll(a, b, plain)
+  })
+
   it.each([
     ['refuses to redo', 'in it', 'B2', { done: false, refused: 'edited' }],
     ['redoes', 'beside it', 'C2', { done: true }],

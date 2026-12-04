@@ -75,6 +75,7 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
   const um = new Y.UndoManager(scope, {
     trackedOrigins: new Set([glue.localOrigin]),
     captureTimeout: 0,
+    deleteFilter: cutToOneLine,
   })
 
   const listeners = new Set<() => void>()
@@ -85,7 +86,7 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
   let carry: SavedSelection | null | undefined
 
   um.on('stack-item-added', ({ stackItem, type }) => {
-    if (!um.undoing && !um.redoing) leaveOutGrowth(stackItem)
+    splitInsertions(stackItem, !um.undoing && !um.redoing)
     stackItem.meta.set(SELECTION, carry !== undefined ? carry : saveSelection())
     if (type === 'undo' && um.undoStack.length > maxSteps) um.undoStack.shift()
     changed()
@@ -110,10 +111,14 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
     return struct.content.getContent().map((id) => axisLine(list.name, list.sheetId, String(id)))
   }
 
-  function leaveOutGrowth(stackItem: StackItem): void {
+  function splitInsertions(stackItem: StackItem, leaveOutGrowth: boolean): void {
     const existing = new Set<string>()
     const kept = Y.createDeleteSet()
-    let grew = false
+    const keep = ({ client, clock }: Y.ID, len: number) => {
+      const ranges = kept.clients.get(client)
+      if (ranges) ranges.push({ clock, len })
+      else kept.clients.set(client, [{ clock, len }])
+    }
     doc.transact((tr) => {
       Y.iterateDeletedStructs(tr, stackItem.deletions, (struct: Y.Item | Y.GC) => {
         if (Y.isDeleted(stackItem.insertions, struct.id)) return
@@ -121,17 +126,22 @@ export function createUndo({ doc, glue, getSelection, maxSteps = 100 }: UndoOpti
       })
       Y.iterateDeletedStructs(tr, stackItem.insertions, (struct: Y.Item | Y.GC) => {
         const lines = linesOf(struct)
-        if (lines.length && lines.every((line) => isTailLine(line) && !existing.has(line))) {
-          grew = true
-          for (const line of lines) existing.add(line)
-          return
-        }
-        const { client, clock } = struct.id
-        if (!kept.clients.has(client)) kept.clients.set(client, [])
-        kept.clients.get(client)!.push({ clock, len: struct.length })
+        if (!lines.length) return keep(struct.id, struct.length)
+        const grown = lines.every((line) => isTailLine(line) && !existing.has(line))
+        if (leaveOutGrowth && grown) for (const line of lines) existing.add(line)
+        else lines.forEach((_, i) => keep(Y.createID(struct.id.client, struct.id.clock + i), 1))
       })
     })
-    if (grew) stackItem.insertions = Y.mergeDeleteSets([kept])
+    stackItem.insertions = kept
+  }
+
+  function cutToOneLine(item: Y.Item): boolean {
+    if (item.length > 1 && listOf(item)) {
+      const first = Y.createDeleteSet()
+      first.clients.set(item.id.client, [{ clock: item.id.clock, len: 1 }])
+      doc.transact((tr) => Y.iterateDeletedStructs(tr, first, () => {}))
+    }
+    return true
   }
 
   function readStep(stackItem: StackItem): Step {
