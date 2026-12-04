@@ -18,7 +18,7 @@ from redis.exceptions import RedisError
 
 from suite.content import Refusal, capacity
 from suite.content.admission import RELEASE_SCRIPT
-from suite.content.db import Unhex
+from suite.content.db import Unhex, insert_into
 from suite.content.log import chain_next
 from suite.content.wire import busy_refusal
 from suite.sheets.sync.ids import Line
@@ -159,23 +159,19 @@ def save_tabs(doc_id: str, before: Tabs, after: Tabs) -> None:
     if gone:
         frappe.qb.from_(lines).delete().where(lines.doc_id == doc_id).where(lines.tab.isin(gone)).run()
 
-    added = []
     for tab_id, tab in after.items():
         if before.get(tab_id) is tab:
             continue
 
         row_runs, col_runs = as_json(tab.rows.runs), as_json(tab.cols.runs)
         if tab_id not in before:
-            added.append((doc_id, tab_id, tab.name, tab.alive, row_runs, col_runs))
+            row = {"doc_id": doc_id, "tab": tab_id, "name": tab.name, "alive": tab.alive}
+            insert_into(LINES_TABLE, {**row, "row_runs": row_runs, "col_runs": col_runs}).run()  # type: ignore[operator]  # frappe adds run() at runtime
             continue
 
         update = frappe.qb.update(lines).set(lines.name, tab.name).set(lines.alive, tab.alive)
         update = update.set(lines.row_runs, row_runs).set(lines.col_runs, col_runs)
         update.where(lines.doc_id == doc_id).where(lines.tab == tab_id).run()
-
-    if added:
-        columns = ("doc_id", "tab", "name", "alive", "row_runs", "col_runs")
-        frappe.qb.into(lines).columns(*columns).insert(*added).run()
 
 
 def load_labels(doc_id: str, after_rev: int, through_rev: int) -> list[Labels]:

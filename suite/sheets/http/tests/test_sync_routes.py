@@ -13,7 +13,7 @@ from frappe.utils import get_test_client
 from suite import drive
 from suite.content import live
 from suite.sheets import content as sheets_content
-from suite.sheets.sync import rows, saves
+from suite.sheets.sync import rows, rules, saves
 from suite.sheets.sync.tests.support import MAIN, add_sheet, delete_sheet
 from suite.tests.utils import ensure_user, session_for
 
@@ -263,24 +263,69 @@ class TestSyncRoutes(IntegrationTestCase):
         one_update = frappe.db.db_type != "sqlite"
         self.assertEqual(counts, [4 if one_update else 5] * 2)
 
-    def test_one_editor_cannot_keep_the_sheet_or_the_server_busy(self):
-        self.move_to_new_sync()
-        tab = self.tab().start()
+    def saved_within_seconds(self, doc_id: str, body: bytes) -> list[dict]:
+        push = saves.read_push(body)
         started = time.monotonic()
+        answers = saves.push_changes(doc_id, push, OWNER)["answers"]
+        self.assertLess(time.monotonic() - started, 10)
+        return answers
 
-        long_number = tab.push(tab.body(typed("+" + "1" * 50_000 + "x")))[1]
-        scattered = [[0, row * 2 + 1, 1] for row in range(60_000)]
-        delete = {"op": "delete", "sheet": "0.1", "axis": "row", "ids": scattered}
-        again = {"op": "delete", "sheet": "0.1", "axis": "row", "ids": [[0, 2, 1]]}
-        back = {"op": "restore", "sheet": "0.1", "axis": "row", "ids": [[0, 2, 1]]}
-        rewriting = tab.push(tab.body({"v": 1, "frame": 1, "ops": [delete, *[again, back] * 2000]}))[1]
-        many = {"op": "format", "sheet": "0.1", "ranges": [[None, None]] * 6000, "set": {}}
-        too_many = tab.ask("POST", "/changes", tab.body({"v": 1, "frame": 1, "ops": [many]}))
+    def test_a_push_stops_before_it_keeps_a_sheet_in_many_pieces_locked(self):
+        pieces = [[0, at + 1, 1, at % 2] for at in range(29_000)]
+        doc_id = add_sheet(self.node, [{**MAIN, "rows": pieces}])
+        self.addCleanup(delete_sheet, doc_id)
+        tab = self.tab().start()
+        deletes = [
+            {"op": "delete", "sheet": "0.1", "axis": "row", "ids": [[0, at * 2 + 4, 1]]} for at in range(50)
+        ]
 
-        self.assertEqual(long_number["answers"], [{"seq": 1, "rev": 1}])
-        self.assertEqual(rewriting["answers"][0]["refused"], "size")
-        self.assertEqual(too_many, (413, {"collab": "size"}))
-        self.assertLess(time.monotonic() - started, 20)
+        body = tab.body(*[{"v": 1, "frame": 0, "ops": [delete]} for delete in deletes])
+        with patch.object(rules, "WORK_MAX", 300_000):
+            answers = self.saved_within_seconds(doc_id, body)
+
+        landed = [answer for answer in answers if "rev" in answer]
+
+        self.assertTrue(0 < len(landed) < 50)
+        self.assertEqual({answer["refused"] for answer in answers[len(landed) :]}, {"behind"})
+        self.assertIn("rev", self.saved_within_seconds(doc_id, body)[len(landed)])
+
+    def test_a_push_with_too_much_to_compare_lands_once_it_has_caught_up(self):
+        doc_id = self.move_to_new_sync()
+        tab, other = self.tab().start(), self.tab().start()
+        for row in range(2, 502, 2):
+            sort = {"op": "sort", "sheet": "0.1", "rows": [[0, row, 1]], "cols": None, "order": [0]}
+            saves.push_changes(
+                doc_id, saves.read_push(other.body({"v": 1, "frame": row // 2 - 1, "ops": [sort]})), OWNER
+            )
+
+        ranges = [[[[0, 9, 1]], [[0, 1, 1]]]] * 5000
+        op = {"op": "format", "sheet": "0.1", "ranges": ranges, "set": {"bold": True}}
+        behind = self.saved_within_seconds(doc_id, tab.body({"v": 1, "frame": 0, "ops": [op]}))
+        caught_up = self.saved_within_seconds(doc_id, tab.body({"v": 1, "frame": 250, "ops": [op]}))
+
+        self.assertEqual(behind, [{"seq": 1, "refused": "a"}])
+        self.assertEqual(caught_up, [{"seq": 2, "rev": 251}])
+
+    def test_a_long_number_is_checked_at_once(self):
+        doc_id = self.move_to_new_sync()
+        tab = self.tab().start()
+        answers = self.saved_within_seconds(doc_id, tab.body(typed("+" + "1" * 50_000 + "x")))
+
+        self.assertEqual(answers, [{"seq": 1, "rev": 1}])
+
+    def test_the_undo_of_a_delete_lands_after_a_large_change_it_missed(self):
+        self.move_to_new_sync()
+        tab, other = self.tab().start(), self.tab().start()
+        rows_5 = {"sheet": "0.1", "axis": "row", "ids": [[0, 5, 1]]}
+        tab.push(tab.body({"v": 1, "frame": 0, "ops": [{"op": "delete", **rows_5}]}))
+        many = [typed("text", row=row)["ops"][0] for row in range(10, 60)]
+        other.push(other.body({"v": 1, "frame": 1, "ops": many}))
+
+        undone = tab.push(tab.body({"v": 1, "frame": 1, "ops": [{"op": "restore", **rows_5, "cells": []}]}))[
+            1
+        ]
+
+        self.assertEqual(undone["answers"], [{"seq": 2, "rev": 3}])
 
     def test_a_busy_sheet_does_not_hold_up_the_sessions_of_another(self):
         if frappe.db.db_type == "sqlite":
@@ -305,6 +350,25 @@ class TestSyncRoutes(IntegrationTestCase):
         with ThreadPoolExecutor(1) as thread:
             self.assertEqual(thread.submit(start_elsewhere).result(), 1)
 
+    def test_a_setting_of_the_whole_sheet_lands_whatever_it_missed(self):
+        self.move_to_new_sync()
+        tab, other = self.tab().start(), self.tab().start()
+        row = {"sheet": "0.1", "axis": "row", "ids": [[0, 5, 1]]}
+        tab.push(tab.body({"v": 1, "frame": 0, "ops": [{"op": "delete", **row}]}))
+        setting = {
+            "op": "put",
+            "sheet": None,
+            "type": "dateOrder",
+            "id": "dateOrder",
+            "value": {"order": "dmy"},
+        }
+
+        missed_it = other.push(other.body({"v": 1, "frame": 0, "ops": [{**setting, "before": None}]}))[1]
+        undone = tab.push(tab.body({"v": 1, "frame": 1, "ops": [{"op": "restore", **row, "cells": []}]}))[1]
+
+        self.assertEqual(missed_it["answers"], [{"seq": 1, "rev": 2}])
+        self.assertEqual(undone["answers"], [{"seq": 2, "rev": 3}])
+
     def test_what_a_browser_must_not_send_is_refused(self):
         self.move_to_new_sync()
         tab = self.tab().start()
@@ -328,6 +392,15 @@ class TestSyncRoutes(IntegrationTestCase):
                 "ids": [[0, 1, 1]],
                 "cells": [["0.2", "0.1", "x"]],
             },
+            {
+                "op": "put",
+                "sheet": None,
+                "type": "chart",
+                "id": "c",
+                "value": {"range": ["0.1", "0.1", "0.2", "0.1"]},
+            },
+            {"op": "put", "sheet": None, "type": "gridlines", "id": "gridlines", "value": {}},
+            {"op": "put", "sheet": None, "type": ["dateOrder"], "id": "dateOrder", "value": {}},
             {"op": "name", "sheet": ["0.1"], "name": "Rate", "formula": "=A1"},
         ]
         for step in steps:

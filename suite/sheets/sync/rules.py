@@ -1,8 +1,8 @@
 """What the server checks before a change lands (the sync plan, §4), from ids, lists and labels only.
 
 `land` goes through a change step by step and answers the sheet's new lists with the change's labels, or raises
-`Refused` at the first step that can't land. After `a`, `b`, `c`, `d`, `e` or `restore` a browser gets the changes it
-missed, adjusts its own and sends them again. The other reasons need another name, or go to its user.
+`Refused` at the first step that can't land. After `a`, `b`, `c`, `d` or `e` a browser gets the changes it missed,
+adjusts its own and sends them again. The other reasons need another name, or go to its user.
 """
 
 from collections.abc import Callable
@@ -11,12 +11,13 @@ from dataclasses import dataclass, replace
 from suite.sheets.sync import ids
 from suite.sheets.sync.changes import Change, Step
 from suite.sheets.sync.ids import GRID, parse_id
-from suite.sheets.sync.labels import Label, Labels, add_labels, label, meet, ranges_of, shortened
+from suite.sheets.sync.labels import Label, Labels, add_labels, label, meet, ranges_of, shortened, weight
 from suite.sheets.sync.lists import Tab, Tabs, is_layout, live, stepped, taken_by
 
 TABS_MAX = 1000
 LIST_RUNS_MAX = 300_000
-REWRITTEN_RUNS_MAX = 3_000_000
+WORK_MAX = 3_000_000
+STEP_WORK = 100
 RELAXED_AFTER = 2
 
 
@@ -27,6 +28,33 @@ class Refused(Exception):
         super().__init__(reason)
         self.reason = reason
         self.step = step
+
+
+class TooMuch(Refused):
+    """One push would keep the sheet locked for too long."""
+
+
+class Work:
+    """What one push may still make the server do while the sheet is locked.
+
+    Going through lists and comparing with what a change missed are counted apart: a change that has too much to
+    compare can land once its browser has caught up, and one that needs too much of the lists never can.
+    """
+
+    def __init__(self) -> None:
+        self.lists = self.labels = WORK_MAX
+
+    def on_lists(self, pieces: int) -> None:
+        """Count pieces of lists and runs of ids."""
+        self.lists -= pieces
+        if self.lists < 0:
+            raise TooMuch("size")
+
+    def on_labels(self, parts: int) -> None:
+        """Count parts of labels."""
+        self.labels -= parts
+        if self.labels < 0:
+            raise TooMuch("a")
 
 
 @dataclass(frozen=True)
@@ -40,6 +68,7 @@ class Sheet:
     last_layout_rev: int
     labels_since: Callable[[int], list[Labels]]
     copied_tabs: Callable[[int], Tabs | None]
+    work: Work
 
 
 @dataclass(frozen=True)
@@ -69,9 +98,9 @@ def land(change: Change, sheet: Sheet, sender: Sender) -> Landed:
         raise Refused("frame")
 
     tabs = sheet.tabs
-    rewritten = 0
     labels: Labels = {"layout": 0, "writes": [], "sorts": [], "tabs": []}
     for at, step in enumerate(change.steps):
+        sheet.work.on_lists(STEP_WORK + step.runs + size_of_lists(tabs, step))
         check = Check(step, change.frame, tabs, sheet, sender)
         reason = next((reason for rule in RULES if (reason := rule(check))), None)
         if reason:
@@ -83,21 +112,20 @@ def land(change: Change, sheet: Sheet, sender: Sender) -> Landed:
 
         add_labels(labels, step, tabs)
         tabs = stepped(tabs, step.op, sheet.copied_tabs)
-        rewritten += size_of_lists(tabs, step, at) if is_layout(step.op) or step.op["op"] == "tab" else 0
-        if rewritten > REWRITTEN_RUNS_MAX:
+        changed = tabs.get(step.op.get("sheet", ""))
+        if changed and max(len(changed.rows.runs), len(changed.cols.runs)) > LIST_RUNS_MAX:
             raise Refused("size", at)
 
     return Landed(tabs, shortened(labels), sender.last_id)
 
 
-def size_of_lists(tabs: Tabs, step: Step, at: int) -> int:
-    """Count what a step that changed the lists made the server go through, refused when a list has too many pieces."""
-    tab = tabs.get(step.op.get("sheet", ""))
-    runs = [len(tab.rows.runs), len(tab.cols.runs)] if tab else [0]
-    if max(runs) > LIST_RUNS_MAX:
-        raise Refused("size", at)
+def size_of_lists(tabs: Tabs, step: Step) -> int:
+    """Count the pieces of the lists that the step changes or copies."""
+    if not is_layout(step.op) and step.op["op"] != "tab":
+        return 0
 
-    return len(tabs) + sum(runs)
+    named = (tabs.get(step.op.get(name) or "") for name in ("sheet", "from"))
+    return len(tabs) + sum(len(tab.rows.runs) + len(tab.cols.runs) for tab in named if tab)
 
 
 @dataclass(frozen=True)
@@ -136,9 +164,12 @@ class Check:
 
         return None
 
-    def missed(self) -> list[Labels]:
-        """The labels of the changes that the step was written without."""
-        return self.sheet.labels_since(self.frame)
+    def missed(self, named: int = 1) -> list[Labels]:
+        """The labels of the changes that the step was written without, to compare with `named` runs of ids."""
+        labels = self.sheet.labels_since(self.frame)
+        self.sheet.work.on_labels(len(labels))
+        self.sheet.work.on_labels(named * sum(map(weight, labels)))
+        return labels
 
 
 def new_ids_are_new(check: Check) -> str | None:
@@ -188,7 +219,9 @@ def formulas_are_current(check: Check) -> str | None:
     if check.step.formula == "text" or frame < check.sheet.trimmed_rev:
         return "a"
 
-    return "a" if any(missed["layout"] > 1 for missed in check.sheet.labels_since(frame)) else None
+    missed = check.sheet.labels_since(frame)
+    check.sheet.work.on_labels(len(missed))
+    return "a" if any(labels["layout"] > 1 for labels in missed) else None
 
 
 def cells_were_not_sorted(check: Check) -> str | None:
@@ -200,11 +233,12 @@ def cells_were_not_sorted(check: Check) -> str | None:
     if not named:
         return None
 
-    for missed in check.missed():
+    named_runs = sum(1 + len(rows or ()) + len(cols or ()) for _, rows, cols, _ in named)
+    for missed in check.missed(named_runs):
         for tab, rows, cols in missed["sorts"]:
             for named_tab, named_rows, named_cols, is_whole in named:
                 same_cols = cols is None if is_whole else meet(named_cols, cols)
-                if tab in {None, named_tab} and same_cols and meet(named_rows, rows):
+                if tab == named_tab and same_cols and meet(named_rows, rows):
                     return "b"
 
     return None
@@ -259,7 +293,7 @@ def sorted_rows_are_current(check: Check) -> str | None:
 
     is_relaxed = check.sender.tries >= RELAXED_AFTER
     sorted_rows, sorted_cols = label(rows), label(cols)
-    for missed in check.missed():
+    for missed in check.missed(1 + len(sorted_rows or ()) + len(sorted_cols or ())):
         for tab, written_rows, written_cols, is_text in missed["writes"]:
             if is_relaxed and is_text:
                 continue
@@ -282,7 +316,7 @@ def undone_lines_are_untouched(check: Check) -> str | None:
         return "e" if touched else None
 
     deleted = label(check.op["ids"])
-    for missed in check.missed():
+    for missed in check.missed(1 + len(deleted or ())):
         for tab, rows, cols, _ in missed["writes"]:
             if tab in {None, tab_id} and meet(rows if check.op["axis"] == "row" else cols, deleted):
                 return "e"
@@ -307,7 +341,7 @@ RULES: tuple[Callable[[Check], str | None], ...] = (
 def is_alive(check: Check) -> bool:
     """Whether every row, column and tab that the step names is alive."""
     op, tab = check.op, check.tab
-    if check.kind in {"name", "load"}:
+    if check.kind in {"name", "load"} or (check.kind == "put" and op.get("sheet") is None):
         return True
 
     if check.kind == "tab":

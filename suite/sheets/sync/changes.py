@@ -19,7 +19,8 @@ BROWSER_MAX = 2**32 - 1
 COUNTER_MAX = 10**15
 REV_MAX = 2**53
 NAME_MAX = 140
-TEXT_FIELDS = ("op", "sheet", "from", "axis", "do")
+TEXT_FIELDS = ("op", "sheet", "from", "axis", "do", "type")
+WHOLE_SHEET_TYPES = {"dateOrder"}
 
 type Formula = Literal["text", "ids"]
 
@@ -45,6 +46,13 @@ class Step:
     cells: tuple[Cells, ...] = ()
     formula: Formula | None = None
 
+    @property
+    def runs(self) -> int:
+        """Count the runs of ids that it names."""
+        named = [self.op.get(name) or () for name in ("ids", "rows", "cols")]
+        named += [runs or () for one in self.op.get("ranges") or () for runs in one]
+        return sum(1 + len(runs) for runs in named) + sum(len(one.rows) + len(one.cols) for one in self.cells)
+
 
 @dataclass(frozen=True)
 class Change:
@@ -52,11 +60,6 @@ class Change:
 
     frame: int
     steps: tuple[Step, ...]
-
-    @property
-    def parts(self) -> int:
-        """Count its steps, and each range of a format as one."""
-        return sum(max(1, len(step.op.get("ranges") or ())) for step in self.steps)
 
 
 def read_change(change: dict) -> Change:
@@ -71,8 +74,8 @@ def read_step(op: Any) -> Step:
     require(isinstance(op, dict))
     require(all(op.get(name) is None or isinstance(op[name], str) for name in TEXT_FIELDS))
     require(op.get("op") in READERS)
-    if op["op"] not in {"name", "load"}:
-        require(is_id(op.get("sheet")))
+    is_setting = op["op"] == "put" and op.get("sheet") is None and op.get("type") in WHOLE_SHEET_TYPES
+    require(is_setting or op["op"] in {"name", "load"} or is_id(op.get("sheet")))
 
     return READERS[op["op"]](op)
 
@@ -180,7 +183,7 @@ def read_name(op: dict) -> Step:
 
 
 def read_put(op: dict) -> Step:
-    """`put`: one object, which can have a formula and a range from corner to corner."""
+    """`put`: one object, which can have a formula and, unless it is for the whole sheet, a range between corners."""
     texts = []
     for name in ("value", "before"):
         value = op.get(name)
@@ -190,6 +193,7 @@ def read_put(op: dict) -> Step:
         require(isinstance(value, dict))
         texts.append(value.get("formula"))
         corners = value.get("range")
+        require(corners is None or op.get("sheet") is not None)
         require(
             corners is None or (isinstance(corners, list) and len(corners) == 4 and all(map(is_id, corners)))
         )

@@ -4,7 +4,7 @@ Ids travel as runs `[browser, first, count]`. A `Line` keeps every row or column
 part, 1 while those ids are alive and 0 once deleted, so a deleted id keeps its place.
 """
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from functools import cached_property
@@ -101,11 +101,17 @@ class Line:
         """How many live ids there are."""
         return self.starts[-1]
 
+    @cached_property
+    def states(self) -> Runs:
+        """The runs in order of id, so that ids in a row with one state are one run."""
+        return joined(sorted(self.runs))
+
     def all_are(self, alive: int, runs: Runs) -> bool:
         """Whether every id in `runs` is in the line, alive (1) or deleted (0)."""
         for browser, first, count in runs:
-            found = self.spans.within(browser, first, first + count)
-            if sum(end - low for low, end, at in found if self.runs[at][3] == alive) != count:
+            at = bisect_right(self.states, [browser, first], key=itemgetter(slice(2))) - 1
+            found = self.states[at] if at >= 0 else [browser, first, 0, alive]
+            if found[0] != browser or found[3] != alive or first + count > found[1] + found[2]:
                 return False
 
         return True
@@ -122,6 +128,10 @@ class Line:
             return self.starts[at] + counter - first if alive else None
 
         return None
+
+    def pieces(self, start: int, end: int) -> int:
+        """Count the runs from position `start` up to `end`."""
+        return bisect_left(self.starts, end) - bisect_right(self.starts, start) + 1
 
     def between(self, start: int, end: int) -> Runs:
         """Answer the live ids from position `start` up to `end`, as runs."""

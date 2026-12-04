@@ -23,7 +23,7 @@ class Labels(TypedDict):
 
     layout: int
     writes: list[tuple[str | None, Label, Label, int]]
-    sorts: list[tuple[str | None, Label, Label]]
+    sorts: list[tuple[str, Label, Label]]
     tabs: list[str | None]
 
 
@@ -53,6 +53,9 @@ def label_between(tab: Tab | None, axis: str, one: str, other: str) -> Label:
         return None
 
     start, end = sorted((ends[0], ends[1]))
+    if tab.line(axis).pieces(start, end + 1) > LABEL_PARTS:
+        return None
+
     return label(tab.line(axis).between(start, end + 1))
 
 
@@ -62,7 +65,7 @@ def add_labels(labels: Labels, step: Step, tabs: Tabs) -> None:
     if is_layout(op):
         labels["layout"] = max(labels["layout"], 2 if kind in {"move", "name"} else 1)
 
-    named = {"load": None, "name": ""}.get(kind, op.get("sheet"))
+    named = {"load": None, "name": ""}.get(kind, op.get("sheet") or "")
     if named not in labels["tabs"]:
         labels["tabs"].append(named)
 
@@ -88,19 +91,31 @@ def add_labels(labels: Labels, step: Step, tabs: Tabs) -> None:
 
 
 def shortened(labels: Labels) -> Labels:
-    """Answer labels that others can be checked against quickly: too many parts become one that covers everything."""
-    cells = [(rows, cols) for _, rows, cols, _ in labels["writes"]]
-    cells += [(rows, cols) for _, rows, cols in labels["sorts"]]
-    parts = len(labels["tabs"]) + sum(1 + len(rows or ()) + len(cols or ()) for rows, cols in cells)
-    if parts <= LABEL_PARTS:
+    """Answer labels that others are checked against quickly: too many parts become the whole of each tab they are in.
+
+    The tabs keep their names: None among them means that a saved copy replaced everything, which nothing else may say.
+    """
+    if weight(labels) <= LABEL_PARTS:
         return labels
 
-    return {
-        "layout": labels["layout"],
-        "writes": EVERYTHING["writes"],
-        "sorts": [(None, None, None)] if labels["sorts"] else [],
-        "tabs": EVERYTHING["tabs"],
-    }
+    texts: dict[str | None, int] = {}
+    for tab, _, _, is_text in labels["writes"]:
+        texts[tab] = min(is_text, texts.get(tab, 1))
+
+    writes: list[tuple[str | None, Label, Label, int]] = [
+        (tab, None, None, text) for tab, text in texts.items()
+    ]
+    sorts: list[tuple[str, Label, Label]] = [
+        (tab, None, None) for tab in {tab for tab, _, _ in labels["sorts"]}
+    ]
+    return {**labels, "writes": writes, "sorts": sorts}
+
+
+def weight(labels: Labels) -> int:
+    """Count the parts that a check against these labels can have to look at."""
+    cells = [(rows, cols) for _, rows, cols, _ in labels["writes"]]
+    cells += [(rows, cols) for _, rows, cols in labels["sorts"]]
+    return len(labels["tabs"]) + sum(1 + len(rows or ()) + len(cols or ()) for rows, cols in cells)
 
 
 def label(runs: Label) -> Label:

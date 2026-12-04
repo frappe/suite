@@ -24,18 +24,16 @@ from suite.sheets.sync.changes import Change, Malformed, is_count
 from suite.sheets.sync.labels import Labels
 from suite.sheets.sync.lists import Tabs
 from suite.sheets.sync.rows import StoredChange
-from suite.sheets.sync.rules import Refused, Sender, Sheet, land
+from suite.sheets.sync.rules import Refused, Sender, Sheet, TooMuch, Work, land
 from suite.sheets.sync.tables import CHANGE_TABLE, DOC_TABLE, SESSION_TABLE
 
 EVENT = "suite_sheets_changes"
 GZIP_START = b"\x1f\x8b"
 CHANGES_MAX = 100
-PARTS_MAX = 5000
 CHANGE_TEXT_MAX = 64 * 2**20
 PUSH_TEXT_MAX = CHANGE_TEXT_MAX + 2**20
 VALUES_MAX = 4_000_000
 MISSED_MAX = 1000
-COMPARED_MAX = 50_000
 
 
 type CopiedTabs = Callable[[int], Tabs | None]
@@ -83,9 +81,6 @@ def read_push(body: bytes) -> Push:
         raise Refusal(400, "malformed")
 
     incoming = [read_incoming(sent) for sent in push["changes"]]
-    if sum(sent.change.parts for sent in incoming if sent.change) > PARTS_MAX:
-        raise Refusal(413, "size")
-
     return Push(push["lineage"], push["epoch"], push["apply"], push["session"], incoming)
 
 
@@ -215,7 +210,7 @@ class Save:
         self.last_layout_rev = int(self.doc.last_layout_rev)
         self.last_seq = int(self.doc.last_seq or 0)
         self.last_id = int(self.doc.last_id or 0)
-        self.compared = 0
+        self.work = Work()
         self.missed: list[Labels] = []
         self.missed_from = self.head_rev
         self.tabs: Tabs = {}
@@ -257,9 +252,12 @@ class Save:
             last_layout_rev=self.last_layout_rev,
             labels_since=self.labels_since,
             copied_tabs=self.copied_tabs,
+            work=self.work,
         )
         try:
             left = land(sent.change, sheet, Sender(self.push.session, self.last_id, sent.tries))
+        except TooMuch as refused:
+            return {"seq": sent.seq, "refused": "behind" if self.landed else refused.reason}
         except Refused as refused:
             answer = {"seq": sent.seq, "refused": refused.reason}
             return answer if refused.step is None else {**answer, "step": refused.step}
@@ -301,12 +299,10 @@ class Save:
     def labels_since(self, rev: int) -> list[Labels]:
         """Answer the labels of the changes after `rev`, reading each stored one once.
 
-        One that missed more than `MISSED_MAX` changes, or has too much to compare with them, is refused as if a layout
-        change was in the way: its browser gets what it missed and sends it again, and the sheet isn't locked for long.
+        One that missed more than `MISSED_MAX` changes is refused as if a layout change was in the way: its browser gets
+        what it missed and sends it again, and the sheet isn't locked while they are all read.
         """
-        missed = self.head_rev - rev
-        self.compared += missed
-        if missed > MISSED_MAX or self.compared > COMPARED_MAX:
+        if self.head_rev - rev > MISSED_MAX:
             raise Refused("a")
 
         if rev < self.missed_from:
