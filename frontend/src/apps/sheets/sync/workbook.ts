@@ -82,7 +82,7 @@ export class SharedWorkbook {
   }
 
   evaluate(): void {
-    this.grid.engine.evaluate()
+    this.grid.evaluate()
   }
 
   cellText(tab: string, r: string, c: string): string | null {

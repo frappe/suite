@@ -1,28 +1,33 @@
 import type { CellMap, TabContent } from './contents'
 import { openHead, StyleNumbers, type CopyHead, type OpenedCopy } from './copy'
 import { Engine } from './engine'
-import type { Grid } from './grid'
+import type { Grid, TabView } from './grid'
 import { fromRuns, toRuns, type Run } from './ids'
 import { canonical } from './objects'
 import type { Formula } from './refs'
 
 const FORMAT = 0x53465331
 const HEADER_WORDS = 5
+const HEADER_BYTES = HEADER_WORDS * 4
 
-type Column<Value> = [col: string, rows: Run[], values: Value[]]
 type Marked = [col: string, rows: Run[]]
-type Styled = [col: string, style: number, rows: Run[]]
+type Column<Value> = [...Marked, values: Value[]]
 
-interface TabFile {
+interface TabLists {
   typed: Column<string>[]
   lost: Column<Formula>[]
+  styles: Column<number>[]
   formulas: Marked[]
   watched: Marked[]
-  styles: Styled[]
+  spilling: Marked[]
+  shownByPivot: Marked[]
   usedCols: string[]
 }
 
-type FastLists = Record<string, TabFile>
+interface FastLists {
+  styles: StyleNumbers['styles']
+  tabs: Record<string, TabLists>
+}
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -38,64 +43,67 @@ function checksum(bytes: Uint8Array): number {
 
 const headSum = (head: CopyHead) => checksum(encoder.encode(canonical(head)))
 
-const columnsOf = <Value>(cells: CellMap<Value>): Column<Value>[] =>
+const markedIn = (cells: CellMap<unknown>): Marked[] =>
+  Array.from(cells.byColumn(), ([col, column]) => [col, toRuns(column.keys())])
+
+const columnsOf = <Value, Saved>(
+  cells: CellMap<Value>,
+  save: (value: Value) => Saved,
+): Column<Saved>[] =>
   Array.from(cells.byColumn(), ([col, column]) => [
     col,
     toRuns(column.keys()),
-    [...column.values()],
+    Array.from(column.values(), save),
   ])
 
-const markedIn = (cells: CellMap<true>): Marked[] =>
-  Array.from(cells.byColumn(), ([col, column]) => [col, toRuns(column.keys())])
-
-function stylesOf(content: TabContent, numbers: StyleNumbers): Styled[] {
-  return Array.from(content.styles.byColumn()).flatMap(([col, column]) => {
-    const rows = new Map<number, string[]>()
-    for (const [row, style] of column) {
-      const number = numbers.of(style)
-      const same = rows.get(number)
-      if (same) same.push(row)
-      else rows.set(number, [row])
-    }
-    return Array.from(rows, ([number, ids]): Styled => [col, number, toRuns(ids)])
-  })
+function listsOf({ content }: TabView, numbers: StyleNumbers): TabLists {
+  return {
+    typed: columnsOf(content.typed, (text) => text),
+    lost: columnsOf(content.lost, (ids) => ids),
+    styles: columnsOf(content.styles, (style) => numbers.of(style)),
+    formulas: markedIn(content.formulas),
+    watched: markedIn(content.watched),
+    spilling: markedIn(content.spilling),
+    shownByPivot: markedIn(content.shownByPivot),
+    usedCols: [...content.usedCols],
+  }
 }
 
 export function writeFast(grid: Grid, head: CopyHead, applyVersion: number): Uint8Array {
-  const numbers = new StyleNumbers(head.styles)
-  const lists: FastLists = {}
-  for (const { id, content } of grid.views())
-    lists[id] = {
-      typed: columnsOf(content.typed),
-      lost: columnsOf(content.lost),
-      formulas: markedIn(content.formulas),
-      watched: markedIn(content.watched),
-      styles: stylesOf(content, numbers),
-      usedCols: [...content.usedCols],
-    }
+  const numbers = new StyleNumbers()
+  const tabs: FastLists['tabs'] = {}
+  for (const view of grid.views()) tabs[view.id] = listsOf(view, numbers)
+  const lists: FastLists = { styles: numbers.styles, tabs }
   const text = encoder.encode(JSON.stringify(lists))
-  const engine = grid.withoutPivots(() => grid.engine.toBytes())
-  const start = HEADER_WORDS * 4
-  const file = new Uint8Array(start + text.length + engine.length)
-  file.set(text, start)
-  file.set(engine, start + text.length)
+  const engine = grid.engine.toBytes()
+  const file = new Uint8Array(HEADER_BYTES + text.length + engine.length)
+  file.set(text, HEADER_BYTES)
+  file.set(engine, HEADER_BYTES + text.length)
   const header = new DataView(file.buffer)
-  const words = [FORMAT, applyVersion, headSum(head), text.length, checksum(file.subarray(start))]
-  words.forEach((word, i) => header.setUint32(i * 4, word, true))
+  const words = [FORMAT, applyVersion, headSum(head), text.length]
+  words.forEach((word, i) => header.setUint32((i + 1) * 4, word, true))
+  header.setUint32(0, checksum(file.subarray(4)), true)
   return file
 }
 
-function addLists(content: TabContent, file: TabFile, head: CopyHead): void {
-  const { typed, lost, formulas, watched, styles, usedCols } = content
-  for (const [col, rows, texts] of file.typed) typed.addColumn(col, fromRuns(rows), (i) => texts[i])
-  for (const [col, rows, ids] of file.lost) lost.addColumn(col, fromRuns(rows), (i) => ids[i])
-  for (const [col, rows] of file.formulas) formulas.addColumn(col, fromRuns(rows), () => true)
-  for (const [col, rows] of file.watched) watched.addColumn(col, fromRuns(rows), () => true)
-  for (const [col, number, rows] of file.styles) {
-    const style = head.styles[number] ?? undefined
-    styles.addColumn(col, fromRuns(rows), () => style)
-  }
-  for (const col of file.usedCols) usedCols.add(col)
+function addLists(content: TabContent, lists: TabLists, styles: FastLists['styles']): void {
+  for (const [col, rows, texts] of lists.typed)
+    content.typed.addColumn(col, fromRuns(rows), (i) => texts[i])
+  for (const [col, rows, ids] of lists.lost)
+    content.lost.addColumn(col, fromRuns(rows), (i) => ids[i])
+  for (const [col, rows, numbers] of lists.styles)
+    content.styles.addColumn(col, fromRuns(rows), (i) => styles[numbers[i] ?? 0] ?? undefined)
+  for (const name of ['formulas', 'watched', 'spilling'] as const)
+    for (const [col, rows] of lists[name]) content[name].addColumn(col, fromRuns(rows), () => true)
+  for (const col of lists.usedCols) content.usedCols.add(col)
+}
+
+function clearPivots(grid: Grid, tab: TabView, shown: readonly Marked[]): void {
+  for (const [col, rows] of shown)
+    for (const row of fromRuns(rows)) {
+      const place = grid.place(tab, row, col)
+      if (place) grid.engine.clear(place)
+    }
 }
 
 export function openFast(
@@ -103,20 +111,19 @@ export function openFast(
   file: Uint8Array | null,
   applyVersion: number,
 ): OpenedCopy | null {
-  const start = HEADER_WORDS * 4
-  if (!file || file.length < start) return null
-  const header = new DataView(file.buffer, file.byteOffset, start)
-  const [format, version, forHead, length = 0, sum] = Array.from({ length: HEADER_WORDS }, (_, i) =>
-    header.getUint32(i * 4, true),
-  )
-  const content = file.subarray(start)
-  if (format !== FORMAT || version !== applyVersion || sum !== checksum(content)) return null
-  if (forHead !== headSum(head)) return null
-  const lists: FastLists = JSON.parse(decoder.decode(content.subarray(0, length)))
-  const opened = openHead(head, new Engine(content.subarray(length)))
-  for (const { id, content: tab } of opened.grid.views()) {
-    const own = lists[id]
-    if (own) addLists(tab, own, head)
+  if (!file || file.length < HEADER_BYTES) return null
+  const header = new DataView(file.buffer, file.byteOffset, HEADER_BYTES)
+  const word = (i: number) => header.getUint32(i * 4, true)
+  if (word(0) !== checksum(file.subarray(4)) || word(1) !== FORMAT) return null
+  if (word(2) !== applyVersion || word(3) !== headSum(head)) return null
+  const engineAt = HEADER_BYTES + word(4)
+  const lists: FastLists = JSON.parse(decoder.decode(file.subarray(HEADER_BYTES, engineAt)))
+  const opened = openHead(head, new Engine(file.subarray(engineAt)))
+  for (const view of opened.grid.views()) {
+    const own = lists.tabs[view.id]
+    if (!own) continue
+    addLists(view.content, own, lists.styles)
+    clearPivots(opened.grid, view, own.shownByPivot)
   }
   return opened
 }

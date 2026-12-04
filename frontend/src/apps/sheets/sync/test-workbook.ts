@@ -34,6 +34,7 @@ export const emptyCopy: SavedCopy = {
     schema: 1,
     engine: '0.9.0',
     rev: 0,
+    cells: 0,
     locale: 'en',
     names: [],
     styles: [null],

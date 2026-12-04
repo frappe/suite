@@ -57,12 +57,25 @@ export class Layout {
       if (shift) return moveRefs(text, tab, shift)
       return step.op === 'name' && step.to != null ? renameRefs(text, step.name, step.to) : text
     }
+    const tabsChanged = step.op === 'tab' || (step.op === 'restore' && !('axis' in step))
     for (const { tab, r, c, ids } of held) {
       const place = grid.at(tab, r, c)
-      if (place) grid.refresh(place, next(ids, tab))
+      if (place) grid.refresh(place, next(ids, tab), tabsChanged)
     }
     if ('axis' in step) this.retypeShifted(step.sheet, step.axis, before, shift)
-    objects.follow(next, shift)
+    this.retypeUsersOf(objects.follow(next, shift))
+  }
+
+  private retypeUsersOf(names: readonly string[]): void {
+    if (!names.length) return
+    const uses = (formula: string) => {
+      const text = formula.toLowerCase()
+      return names.some((name) => text.includes(name.toLowerCase()))
+    }
+    for (const { tab, r, c, ids } of [...this.grid.formulas(uses)]) {
+      const place = this.grid.at(tab, r, c)
+      if (place) this.grid.refresh(place, ids, true)
+    }
   }
 
   private retypeShifted(tabId: string, axis: Axis, before: Lists, shift: Shift | null): void {
@@ -256,11 +269,13 @@ export class Layout {
   }
 
   name(step: NameStep): NameResult {
-    if (step.to == null) return this.objects.name(step)
     const wanted = step.name.toLowerCase()
-    const affected = [...this.grid.formulas((text) => text.toLowerCase().includes(wanted))]
+    const uses = (text: string) => step.to != null && text.toLowerCase().includes(wanted)
+    const affected = [...this.grid.formulas(uses)]
     const result = this.objects.name(step)
-    if (result.status === 'write') this.run(step, () => {}, affected)
+    if (result.status !== 'write') return result
+    if (step.to != null) this.run(step, () => {}, affected)
+    this.retypeUsersOf([step.name, step.to ?? step.name])
     return result
   }
 

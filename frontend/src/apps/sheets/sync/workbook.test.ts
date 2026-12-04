@@ -300,6 +300,53 @@ describe('the date order of a spreadsheet', () => {
   })
 })
 
+describe('a value does not depend on what happened before', () => {
+  const addTab: Step = { op: 'tab', do: 'add', sheet: '7.1', name: 'Later', before: null }
+  const numbers = { A1: '1', A2: '2', A3: '3' }
+  const range = 'Main!$A$1:$A$3'
+  const joined = '=TEXTJOIN(",",FALSE,A:A)'
+
+  it.each<[string, Step[][]]>([
+    [
+      'a name defined after the formula that uses it',
+      [
+        [set({ ...numbers, C1: '=Rng' })],
+        [{ op: 'name', name: 'Rng', formula: range, before: null }],
+      ],
+    ],
+    [
+      'a tab added after the formula that uses it',
+      [[set({ C1: '=Later!A1:A3' })], [addTab, set(numbers, '7.1')]],
+    ],
+    [
+      'two formulas that fill the same cell',
+      [[set({ A3: '=SEQUENCE(1,3)' })], [set({ B1: '=SEQUENCE(3)' })]],
+    ],
+    [
+      'a formula that fills fewer cells',
+      [[set({ D1: '5', A1: '=SEQUENCE(D1)' })], [set({ D1: '2', C1: joined })]],
+    ],
+    ['a cleared cell', [[set({ A1: 'a', A100: 'x' })], [set({ A100: '' })], [set({ B1: joined })]]],
+    [
+      'a cleared number format',
+      [[set({ A1: 'a', A100: '5%' })], [set({ A100: '' })], [set({ B1: joined })]],
+    ],
+  ])('%s', (_, changes) => {
+    const calculatedOften = new TestWorkbook()
+    const calculatedOnce = new TestWorkbook()
+    for (const ops of changes) {
+      calculatedOften.do(...ops)
+      calculatedOnce.apply({ ops })
+    }
+    calculatedOnce.evaluate()
+    const reopened = calculatedOften.reopened().everything()
+    const fast = calculatedOften.reopenedFast()
+    expect(fast.do().everything()).toEqual(reopened)
+    expect(calculatedOften.everything()).toEqual(reopened)
+    expect(calculatedOnce.everything()).toEqual(reopened)
+  })
+})
+
 describe('taking back unsent steps', () => {
   it('leaves exactly what was there', () => {
     const workbook = new TestWorkbook().do(set({ A1: '20%', A2: '=data!A1*2', A3: "'007" }))

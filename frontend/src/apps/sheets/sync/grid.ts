@@ -150,11 +150,32 @@ export class Grid {
     this.enter(place, text, numFmtOf(style), was)
   }
 
-  refresh(place: Place, text: CellText): void {
+  refresh(place: Place, text: CellText, always = false): void {
     const want = this.say(place, text)
-    if (this.engine.content(place) === want) return
+    if (!always && this.engine.content(place) === want) return
     const numFmt = this.numFmt(place)
-    this.engine.type(place, want, numFmt, numFmt)
+    const { fillsCells } = this.engine.type(place, want, numFmt, numFmt)
+    this.markSpilling(place, fillsCells)
+  }
+
+  private markSpilling({ tab, r, c }: Place, fillsCells: boolean): void {
+    if (fillsCells) tab.content.spilling.set(r, c, true)
+    else tab.content.spilling.delete(r, c)
+  }
+
+  evaluate(): void {
+    const spilling = this.views().flatMap((tab) =>
+      Array.from(tab.content.spilling.entries()).flatMap(([r, c]) => this.place(tab, r, c) ?? []),
+    )
+    const calculate = () => {
+      for (const place of spilling) this.engine.takeBackSpill(place, this.numFmt(place))
+      this.engine.evaluate()
+    }
+    calculate()
+    const mayCollide = spilling.length > 1
+    if (!mayCollide || !spilling.some((place) => this.engine.shown(place) === '#SPILL!')) return
+    this.engine.forgetHistory()
+    calculate()
   }
 
   setStyle(place: Place, style: Style | null): void {
@@ -184,12 +205,13 @@ export class Grid {
     if (said === '') {
       formulas.delete(r, c)
       watched.delete(r, c)
+      this.markSpilling(place, false)
       this.engine.clear(place)
-      if (was !== GENERAL) this.engine.setNumFmt(place, GENERAL)
       return GENERAL
     }
     usedCols.add(c)
-    const { numFmt, kept } = this.engine.type(place, said, asFormat, was)
+    const { numFmt, kept, fillsCells } = this.engine.type(place, said, asFormat, was)
+    this.markSpilling(place, fillsCells)
     if (isFormula(kept)) formulas.set(r, c, true)
     else formulas.delete(r, c)
     if (isFormula(kept) && this.needsWatching(kept, tab.id)) watched.set(r, c, true)
@@ -230,19 +252,6 @@ export class Grid {
     const asTyped = isPlain(cell.text) || Number.isFinite(Number(cell.text))
     this.engine.type(place, asTyped ? cell.text : `'${cell.text}`, GENERAL, GENERAL)
     place.tab.content.shownByPivot.set(place.r, place.c, cell)
-  }
-
-  withoutPivots<Result>(act: () => Result): Result {
-    const shown: [Place, PivotCell][] = []
-    for (const tab of this.views())
-      for (const [r, c, cell] of tab.content.shownByPivot.entries()) {
-        const place = this.place(tab, r, c)
-        if (place) shown.push([place, cell])
-      }
-    for (const [place] of shown) this.engine.clear(place)
-    const result = act()
-    for (const [place, cell] of shown) this.showInPivot(place, cell)
-    return result
   }
 
   clearPivot(id: string): void {

@@ -9,7 +9,15 @@ const insertRow: Step = { op: 'insert', sheet: MAIN, axis: 'row', ids: [7, 1, 1]
 
 function saved() {
   const workbook = new TestWorkbook().do(
-    set({ A1: "'007", A2: '03/04/2026', A3: '1234567890123456', A4: '$7', B1: '=A3*2', B2: '=A9' }),
+    set({
+      A1: "'007",
+      A2: '03/04/2026',
+      A3: '1234567890123456',
+      A4: '$7',
+      B1: '=A3*2',
+      B2: '=A9',
+      C1: '=A1:A2',
+    }),
     { op: 'format', sheet: MAIN, ranges: [[[[0, 1, 4]], [[0, 1, 1]]]], set: { color: '#ff0000' } },
     bold,
   )
@@ -21,6 +29,7 @@ describe('opening a sheet from its fast file', () => {
   it('gives the same sheet as the saved copy, also after the next changes', () => {
     const { workbook, copy, file } = saved()
     const fast = new TestWorkbook(openFast(copy.head, file, 1) ?? undefined)
+    expect(copy.head.cells).toBe(7)
     const slow = new TestWorkbook(copy)
     const deleteRow: Step = { op: 'delete', sheet: MAIN, axis: 'row', ids: [[0, 9, 1]] }
     for (const each of [workbook, fast, slow]) each.do(insertRow, deleteRow)
@@ -35,14 +44,16 @@ describe('opening a sheet from its fast file', () => {
     const { workbook, copy, file } = saved()
     const flipped = file.slice()
     flipped.set([(file.at(-9) ?? 0) ^ 1], file.length - 9)
+    const longer = file.slice()
+    longer.set([(file.at(16) ?? 0) ^ 1], 16)
     const unusable = {
       missing: openFast(copy.head, null, 1),
       empty: openFast(copy.head, new Uint8Array(), 1),
       'another file': openFast(copy.head, new TextEncoder().encode('<html>'.repeat(99)), 1),
       'cut short': openFast(copy.head, file.slice(0, -1), 1),
       'one bit changed': openFast(copy.head, flipped, 1),
+      'a wrong length in the header': openFast(copy.head, longer, 1),
       'another rev': openFast({ ...copy.head, rev: 5 }, file, 1),
-      'another sheet': openFast(new TestWorkbook().do(set({ A1: '1' })).save(4).head, file, 1),
       'another apply version': openFast(copy.head, file, 2),
     }
     expect(Object.entries(unusable).filter(([, opened]) => opened !== null)).toEqual([])

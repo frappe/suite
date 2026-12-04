@@ -30,6 +30,7 @@ export interface Cell {
 interface Typed {
   numFmt: string
   kept: string
+  fillsCells: boolean
 }
 
 export type Span = [row: number, col: number]
@@ -79,6 +80,24 @@ export class Engine {
     return anchor && [anchor[0] - 1, anchor[1] - 1]
   }
 
+  private filledBy({ sheet, row, col }: Cell): Span | null {
+    const shape = this.model.getCellArrayStructure(sheet, row + 1, col + 1)
+    if (typeof shape !== 'object' || !('DynamicAnchor' in shape)) return null
+    const [width, height] = shape.DynamicAnchor
+    return [height, width]
+  }
+
+  takeBackSpill(cell: Cell, numFmt: string): void {
+    const size = this.filledBy(cell)
+    if (!size) return
+    const text = this.content(cell)
+    const [row, col] = [cell.row + 1, cell.col + 1]
+    this.model.rangeClearContents(cell.sheet, row, col, row, col)
+    this.model.rangeClearAll(cell.sheet, row, col, row + size[0] - 1, col + size[1] - 1)
+    this.enter(cell, text)
+    if (this.numFmt(cell) !== numFmt) this.setNumFmt(cell, numFmt)
+  }
+
   columnsWithData(sheet: number, row: number): number[] {
     return Array.from(this.model.getColumnsWithData(sheet, row + 1), (col) => col - 1)
   }
@@ -102,14 +121,14 @@ export class Engine {
     this.enter(cell, currency ? currency.input : text)
     if (isPlain(text)) {
       if (asFormat !== null && asFormat !== GENERAL) this.setNumFmt(cell, asFormat)
-      return { numFmt: asFormat ?? GENERAL, kept: text }
+      return { numFmt: asFormat ?? GENERAL, kept: text, fillsCells: false }
     }
     const kept = this.content(cell)
     if (isFormula(kept) && kept !== text) this.enter(cell, kept)
     const typed = this.numFmt(cell)
     const numFmt = asFormat ?? this.formatTyped(cell, text, typed, currency?.symbol)
     if (numFmt !== typed) this.setNumFmt(cell, numFmt)
-    return { numFmt, kept }
+    return { numFmt, kept, fillsCells: isFormula(kept) && this.filledBy(cell) !== null }
   }
 
   private enter({ sheet, row, col }: Cell, text: string): void {
@@ -132,10 +151,7 @@ export class Engine {
   }
 
   clear(cell: Cell): void {
-    if (this.spilledFrom(cell)) return
-    const [row, col] = [cell.row + 1, cell.col + 1]
-    this.model.rangeClearContents(cell.sheet, row, col, row, col)
-    if (this.content(cell) === "'") this.wipe(cell)
+    if (!this.spilledFrom(cell)) this.wipe(cell)
   }
 
   edgeCells(sheet: number, axis: Axis, count: number): Cell[] {

@@ -32,6 +32,7 @@ export interface CopyHead {
   schema: number
   engine: string
   rev: number
+  cells: number
   locale: string
   dateOrder?: DateOrder
   names: { name: string; formula: CellText }[]
@@ -45,12 +46,9 @@ export interface SavedCopy {
 }
 
 export class StyleNumbers {
+  readonly styles: (Style | null)[] = [null]
   private known = new Map<Style, number>()
   private byText = new Map<string, number>()
-
-  constructor(readonly styles: (Style | null)[] = [null]) {
-    styles.forEach((style, i) => style && this.byText.set(canonical(style), i))
-  }
 
   of(style: Style | undefined): number {
     if (!style) return 0
@@ -136,6 +134,7 @@ function chunksOf(
 export function saveCopy(grid: Grid, objects: Objects, rev: number): SavedCopy {
   const numbers = new StyleNumbers()
   const chunks: Record<string, Chunk> = {}
+  let cells = 0
   const tabs = grid.lists.all().map((tab): TabCopy => {
     const base: TabLines = {
       id: tab.id,
@@ -146,7 +145,9 @@ export function saveCopy(grid: Grid, objects: Objects, rev: number): SavedCopy {
     }
     const view = grid.view(tab.id)
     if (!view) return base
-    const made = chunksOf(tab.id, rowsOf(grid, view), numbers)
+    const rows = rowsOf(grid, view)
+    for (const row of rows) cells += row.cells.filter(([, text]) => text !== '').length
+    const made = chunksOf(tab.id, rows, numbers)
     for (const [name, chunk] of made) chunks[name] = chunk
     return {
       ...base,
@@ -161,6 +162,7 @@ export function saveCopy(grid: Grid, objects: Objects, rev: number): SavedCopy {
     schema: COPY_SCHEMA,
     engine: ENGINE,
     rev,
+    cells,
     locale: 'en',
     names: objects.allNames(),
     styles: numbers.styles,
