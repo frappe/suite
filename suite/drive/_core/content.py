@@ -853,24 +853,39 @@ def media_rows(node: str, *, for_update: bool = False) -> list[frappe._dict]:
 
 
 def sweep_unused_media() -> dict:
-    """Trash media a content document has not named for seven days (§10.6).
+    """Remove media no content document has named for seven days (§10.6).
 
     Drive owns the whole mechanism and the app answers one question. A content
     type that declares no `used_nodes` is skipped and its media is never
-    swept. What is found is trashed, never purged: it lands in the owner's bin
-    and follows the ordinary 30-day clock, so nothing removes a person's
-    content without showing it to them first.
+    swept.
 
-    One document per transaction. A failing `used_nodes` answer is logged and
-    skipped, never the whole pass. One pass reads batches until it reaches the
-    newest changed document, so a busy site never falls behind the cursor.
+    A media node is kept while any of these still names it:
+
+    - the live body, through the app's `used_nodes`;
+    - any stored `Drive Node Version` of the document, read by Drive itself
+      (`_named_by_versions`), so restoring an old version never brings back a
+      picture that is gone;
+    - a node created in the last seven days, which an editor may not have
+      saved into the body yet.
+
+    What is left is purged quietly, never trashed. Document media is internal
+    to the document: its owner never put it in Drive as a file, so finding it
+    in their Trash reads as data loss, and a picture restored on its own
+    cannot go back into the body. The purge is the ordinary §8.8 cascade, so
+    the root's charge is released with it.
+
+    One document per transaction. A failing `used_nodes` answer or an
+    unreadable version is logged and the document is skipped with every
+    picture kept, never the whole pass. One pass reads batches until it
+    reaches the newest changed document, so a busy site never falls behind the
+    cursor.
     """
     declared = tuple(sorted(doctype for doctype, spec in registry().items() if spec.used_nodes))
     if not declared:
-        return {"documents": 0, "trashed": 0, "skipped": 0, "failed": 0, "cursor": None}
+        return {"documents": 0, "removed": 0, "skipped": 0, "failed": 0, "cursor": None}
 
     after_modified, after_name = _sweep_cursor()
-    documents = trashed = skipped = failed = 0
+    documents = removed = skipped = failed = 0
     cursor = None
     for _batch in range(MEDIA_SWEEP_BATCHES):
         rows = _swept_documents(declared, after_modified, after_name)
@@ -890,7 +905,7 @@ def sweep_unused_media() -> dict:
                 frappe.log_error("Drive: could not sweep one document's media", frappe.get_traceback())
                 continue
             documents += 1
-            trashed += count
+            removed += count
 
         last = rows[-1]
         after_modified, after_name = str(last.content_modified), last.name
@@ -903,7 +918,7 @@ def sweep_unused_media() -> dict:
             break
     return {
         "documents": documents,
-        "trashed": trashed,
+        "removed": removed,
         "skipped": skipped,
         "failed": failed,
         "cursor": cursor,
@@ -1089,19 +1104,55 @@ def copyable_media_bytes(document_nodes: Iterable[str]) -> int:
 
 
 def _sweep_document(spec: ContentTypeSpec, row: frappe._dict) -> int:
-    from suite.drive._core.nodes import _trash
+    from suite.drive._core.nodes import discard_unused_media
 
     answer = call_app(spec.used_nodes, row.content_docname)
     used = _validated_used_nodes(answer)
     cutoff = now_datetime() - timedelta(days=UNUSED_MEDIA_GRACE_DAYS)
-    system = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
-    trashed = 0
-    for media in media_rows(row.name):
-        if media.name in used or media.creation >= cutoff:
-            continue
-        _trash(system, media.name)
-        trashed += 1
-    return trashed
+    unused = [
+        media.name for media in media_rows(row.name) if media.name not in used and media.creation < cutoff
+    ]
+    kept = _named_by_versions(row.name, unused)
+    return sum(discard_unused_media(row.name, media) for media in unused if media not in kept)
+
+
+def _named_by_versions(document: str, candidates: list[str]) -> set[str]:
+    """Answer which candidate media nodes any stored version of `document` names.
+
+    Drive reads the bytes itself rather than asking each app to parse its own
+    history, because every version format Suite has stored names a picture by
+    its node id in plain text: the `writer-document/1` envelope in its `html`
+    mirror, the legacy Writer HTML Build copied with its ids rewritten, the
+    `presentation/1` and `sheet/1` JSON bodies, and the content layer's
+    `{app}-document/2` record in its `media` list. A node name is an opaque
+    hash, so finding it anywhere in the bytes is a reference, and a false match
+    only keeps a picture.
+
+    A version whose blob cannot be read raises, so the caller skips the whole
+    document and removes nothing from it.
+    """
+    from frappe.storage.driver import get_driver
+
+    from suite.drive._core.versions import _validated_version_blob
+
+    if not candidates:
+        return set()
+    wanted = {candidate: candidate.encode("utf-8") for candidate in candidates}
+    named: set[str] = set()
+    versions = frappe.get_all(
+        "Drive Node Version",
+        filters={"node": document},
+        fields=["name", "blob", "size"],
+        order_by="seq desc",
+    )
+    for version in versions:
+        blob = _validated_version_blob(version)
+        with get_driver(blob.driver).read(blob.key, is_private=bool(blob.is_private)) as stream:
+            raw = stream.read()
+        named |= {candidate for candidate, token in wanted.items() if token in raw}
+        if len(named) == len(wanted):
+            break
+    return named
 
 
 def _validated_used_nodes(answer) -> set[str]:

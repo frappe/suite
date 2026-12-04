@@ -802,13 +802,14 @@ after the 1-year ladder below is in the site config (#1267). Keep
   not touched. The rows are deleted and the bytes follow, so this cannot
   be undone on the site. The decision on #1267 is to keep one year of
   `auto` versions instead, one per week from 30 days to 365 days.
-- `suite.drive.jobs.sweep_unused_document_media` moves every picture of a
-  deck or Writer document that the document no longer names into its
-  owner's Trash (spec §10.6). Right after a migration this is many
-  pictures that the old app kept. Slide thumbnails that still work
-  through their old file address are among them. People find items in
-  their Trash that they never deleted. Each can be restored, one at a
-  time, for 30 days. Then the purge deletes the bytes.
+- `suite.drive.jobs.sweep_unused_document_media` deletes every picture of
+  a deck or Writer document that is older than 7 days and that neither the
+  document nor any of its stored versions names (spec §10.6). It does not
+  go through Trash: nobody sees it, and the bytes are released from the
+  owner's quota at once. Slide thumbnails that still work through their
+  old file address are kept. Right after a migration the first runs delete
+  many pictures that the old app kept but no body or version shows. This
+  cannot be undone on the site.
 
 The two jobs run on a queue with a 300 second limit, so a first run can
 take several nights. Work that is done stays done.

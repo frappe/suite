@@ -336,7 +336,7 @@ class TestContentContract(UnitTestCase):
         with registered(spec(used_nodes=None)), stub_db(MagicMock()) as db:
             self.assertEqual(
                 sweep_unused_media(),
-                {"documents": 0, "trashed": 0, "skipped": 0, "failed": 0, "cursor": None},
+                {"documents": 0, "removed": 0, "skipped": 0, "failed": 0, "cursor": None},
             )
             db.sql.assert_not_called()
 
@@ -1513,29 +1513,70 @@ class TestContentWorkflows(IntegrationTestCase):
             with self.assertRaises(DriveConflict):
                 list_media(self.admin, self.root.name)
 
-    def test_the_sweep_trashes_only_unnamed_media_older_than_seven_days(self):
+    def _age(self, *nodes: str) -> None:
+        old = now_datetime() - timedelta(days=UNUSED_MEDIA_GRACE_DAYS + 1)
+        for node in nodes:
+            frappe.db.set_value("Drive Node", node, "creation", old, update_modified=False)
+
+    def test_the_sweep_quietly_removes_only_unnamed_media_older_than_seven_days(self):
         with registered(spec()):
             document = self._document("Deck")
             named = self._media(document, "named.png", b"named")
             stale = self._media(document, "stale.png", b"stale")
             fresh = self._media(document, "fresh.png", b"fresh")
             self._name_media(document, [named])
-            old = now_datetime() - timedelta(days=UNUSED_MEDIA_GRACE_DAYS + 1)
-            for node in (named, stale):
-                frappe.db.set_value("Drive Node", node, "creation", old, update_modified=False)
+            self._age(named, stale)
+            before = self._used_bytes()
             result = sweep_unused_media()
 
-        self.assertEqual(result["documents"], 1)
-        self.assertEqual(result["trashed"], 1)
+        self.assertEqual((result["documents"], result["removed"]), (1, 1))
         self.assertEqual(frappe.db.get_value("Drive Node", named, "state"), "Active")
         self.assertEqual(frappe.db.get_value("Drive Node", fresh, "state"), "Active")
-        trashed = frappe.db.get_value(
-            "Drive Node", stale, ["state", "trash_root", "trashed_at"], as_dict=True
-        )
-        self.assertEqual(trashed.state, "Trashed")
-        self.assertEqual(trashed.trash_root, stale, "it lands in the bin on its own 30-day clock")
-        self.assertIsNotNone(trashed.trashed_at)
-        self.assertTrue(frappe.db.exists("Drive Node", stale), "trashed, never purged")
+        self.assertFalse(frappe.db.exists("Drive Node", stale), "purged, never left in the owner's Trash")
+        self.assertFalse(frappe.db.exists("Drive Node", {"root": self.root.name, "state": "Trashed"}))
+        self.assertEqual(self._used_bytes(), before - len(b"stale"))
+
+    def test_the_sweep_keeps_media_that_only_an_older_version_names(self):
+        with registered(spec()):
+            document = self._document("Deck")
+            in_native = self._media(document, "native.png", b"native")
+            in_legacy = self._media(document, "legacy.png", b"legacy")
+            stale = self._media(document, "stale.png", b"stale")
+            self._name_media(document, [in_native])
+            take_version(self.admin, document, kind="named", label="Native")
+            legacy_html = f'<p><img src="/api/method/suite.writer.api.embed.get?id={in_legacy}"></p>'.encode()
+            blob = put_blob(io.BytesIO(legacy_html), is_private=True, filename="legacy.html")
+            versions._insert_version(
+                frappe._dict(name=document),
+                self.admin,
+                blob=blob.name,
+                size=blob.file_size,
+                kind="auto",
+                label=None,
+            )
+            self._name_media(document, [])
+            self._age(in_native, in_legacy, stale)
+            result = sweep_unused_media()
+
+        self.assertEqual(result["removed"], 1)
+        self.assertEqual(frappe.db.get_value("Drive Node", in_native, "state"), "Active")
+        self.assertEqual(frappe.db.get_value("Drive Node", in_legacy, "state"), "Active")
+        self.assertFalse(frappe.db.exists("Drive Node", stale))
+
+    def test_a_version_the_sweep_cannot_read_keeps_every_picture_of_its_document(self):
+        with registered(spec()):
+            document = self._document("Deck")
+            stale = self._media(document, "stale.png", b"stale")
+            take_version(self.admin, document, kind="named", label="Kept")
+            blob = frappe.db.get_value("Drive Node Version", {"node": document}, "blob")
+            frappe.db.set_value("File Blob", blob, "status", "Pending", update_modified=False)
+            self._age(stale)
+            frappe.db.commit()
+            with patch("frappe.log_error"):
+                result = sweep_unused_media()
+
+        self.assertEqual((result["removed"], result["failed"]), (0, 1))
+        self.assertEqual(frappe.db.get_value("Drive Node", stale, "state"), "Active")
 
     def test_the_sweep_skips_a_content_type_that_declares_no_used_nodes(self):
         with registered(spec()):
@@ -1571,29 +1612,6 @@ class TestContentWorkflows(IntegrationTestCase):
             result = sweep_unused_media()
         self.assertEqual((result["documents"], result["failed"]), (0, 1))
         self.assertEqual(frappe.db.get_value("Drive Node", stale, "state"), "Active")
-
-    def test_media_the_sweep_trashed_can_be_restored_to_its_document(self):
-        from suite.drive._core.nodes import update
-
-        with registered(spec()):
-            document = self._document("Deck")
-            stale = self._media(document, "stale.png", b"stale")
-            self._name_media(document, [])
-            frappe.db.set_value(
-                "Drive Node",
-                stale,
-                "creation",
-                now_datetime() - timedelta(days=UNUSED_MEDIA_GRACE_DAYS + 1),
-                update_modified=False,
-            )
-            self.assertEqual(sweep_unused_media()["trashed"], 1)
-            self.assertEqual(frappe.db.get_value("Drive Node", stale, "state"), "Trashed")
-            restored = update(self.admin, stale, state="Active")
-        self.assertEqual(
-            (restored.state, restored.parent_node),
-            ("Active", document),
-            "a bin the owner cannot restore from is not a bin",
-        )
 
     def test_the_sweep_cursor_only_revisits_documents_that_changed(self):
         with registered(spec()):

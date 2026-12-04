@@ -1899,6 +1899,43 @@ def purge_expired_trash_root(node: str, cutoff: datetime) -> int:
     return count
 
 
+def discard_unused_media(document: str, node: str) -> int:
+    """Purge one unused media node of `document` for the daily sweep (§10.6).
+
+    Document media skips the trash: its owner never put it in Drive as a file,
+    and a picture restored on its own has no place in the body to go back to.
+    Everything else is the ordinary purge, so comments, previews, versions,
+    grants and activity go with the node and its bytes are released from the
+    root. A node that is no longer Active blob-backed media of `document` by
+    the time its lock is held is left alone.
+    """
+    savepoint = f"drive_discard_media_{uuid4().hex[:12]}"
+    frappe.db.savepoint(savepoint)
+    try:
+        current = _lock_node(node)
+        if (
+            current.parent_node != document
+            or current.state != "Active"
+            or current.kind != "file"
+            or not current.blob
+        ):
+            frappe.db.release_savepoint(savepoint)
+            return 0
+        system = Principals("Administrator", ("Administrator",), (), is_admin=True, is_system=True)
+        subtree = _subtree(current)
+        _validate_purge_root(current)
+        count = _purge_locked(current, system, via_link=None, subtree=subtree)
+    except DriveNotFound as exc:
+        _rollback_savepoint(savepoint, exc)
+        return 0
+    except Exception as exc:
+        _rollback_savepoint(savepoint, exc)
+        raise
+    else:
+        frappe.db.release_savepoint(savepoint)
+    return count
+
+
 def empty_trash(principals: Principals, root: str) -> int:
     """Purge every trashed tree in one root, and return how many nodes went.
 
