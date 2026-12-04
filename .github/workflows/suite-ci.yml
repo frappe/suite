@@ -124,7 +124,6 @@ jobs:
             ${{ runner.os }}-
 
       - name: Setup Pilot
-        id: setup-pilot
         if: steps.changes.outputs.backend == '1'
         run: |
           curl -fsSL https://raw.githubusercontent.com/frappe/pilot/develop/install.sh | sh -s -- --ci
@@ -142,21 +141,12 @@ jobs:
           fi
           pilot -b frappe-bench init --skip-frontend
           if [ "$DB_ENGINE" = mariadb ]; then
-            echo "frappe_sha=$(git -C "$HOME/pilot/benches/frappe-bench/apps/frappe" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-            echo "mariadb_image=$(docker image inspect mariadb:11.8 --format '{{.Id}}' | cut -d: -f2)" >> "$GITHUB_OUTPUT"
             # The external MariaDB service has no utf8mb4 defaults; Frappe needs them.
             printf '[client]\nskip-ssl\n' > ~/.my.cnf
             mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
             mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
             mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL innodb_snapshot_isolation = OFF; SET GLOBAL innodb_flush_log_at_trx_commit = 2"
           fi
-
-      - name: Cache the stock Frappe database
-        if: env.DB_ENGINE == 'mariadb' && steps.changes.outputs.backend == '1'
-        uses: actions/cache@v6
-        with:
-          path: ${{ runner.temp }}/frappe-base.sql
-          key: frappe-test-db-${{ steps.setup-pilot.outputs.frappe_sha }}-${{ steps.setup-pilot.outputs.mariadb_image }}-${{ hashFiles('.github/scripts/create-mariadb-test-site.sh') }}
 
       - name: Install Suite
         id: install-suite
@@ -165,6 +155,10 @@ jobs:
         run: |
           uv pip install --python env/bin/python -e "apps/frappe[test]"
           pilot get-app "$GITHUB_WORKSPACE" --branch "$GITHUB_SHA" --skip-assets
+          # FastAPI 0.165.1 calls the pre-1.46 logging API on every Flow health check.
+          if [[ "$DB_ENGINE" == mariadb ]] && env/bin/python -c 'from importlib.metadata import version; raise SystemExit(version("fastapi") != "0.165.1" or version("opentelemetry-api") != "1.46.0")'; then
+            uv pip install --python env/bin/python 'opentelemetry-api~=1.45.0'
+          fi
         env:
           CI: "Yes"
 
@@ -234,7 +228,9 @@ jobs:
 
           site_status=0
           if [[ "$CREATE_TEST_SITE" == true ]]; then
-            bash "$GITHUB_WORKSPACE/.github/scripts/create-mariadb-test-site.sh" || site_status=$?
+            pilot new-site test_site --admin-password admin --apps frappe suite --skip-assets &&
+              pilot frappe --site test_site set-config allow_tests true &&
+              pilot frappe --site test_site set-config throttle_user_limit 1000 --parse || site_status=$?
           fi
 
           if [[ "$CHECK_COMPACTION" == true ]]; then
