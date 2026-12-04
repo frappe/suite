@@ -30,7 +30,7 @@
           v-if="step === 'done' && booked"
           class="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center sm:px-6"
         >
-          <div class="rounded-full bg-surface-green-2 p-3 text-ink-green-3">
+          <div class="rounded-full bg-surface-green-2 p-3 text-ink-green-6">
             <span class="lucide-check size-6" aria-hidden="true" />
           </div>
           <h2 class="text-xl-semibold text-ink-gray-9">{{ __('You are booked') }}</h2>

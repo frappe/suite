@@ -62,15 +62,33 @@
 
         <section v-else class="flex flex-1 flex-col gap-4 px-4 py-6 sm:px-6">
           <template v-if="!shown">
-            <Skeleton class="h-6 w-56" />
-            <Skeleton class="h-4 w-72" />
+            <div class="flex items-center gap-3">
+              <Skeleton class="size-9 rounded-full" />
+              <div class="flex flex-col gap-2">
+                <Skeleton class="h-4 w-40 rounded-3" />
+                <Skeleton class="h-3.5 w-64 rounded-3" />
+              </div>
+            </div>
           </template>
 
           <template v-else-if="shown.cancelled">
-            <h2 class="text-xl-semibold text-ink-gray-9">{{ __('Your booking is cancelled') }}</h2>
-            <p class="max-w-md text-p-base text-ink-gray-6">
-              {{ __('We let {0} know and emailed you a cancellation.', [shown.host.full_name]) }}
-            </p>
+            <div class="flex items-center gap-3">
+              <span
+                class="grid size-9 shrink-0 place-items-center rounded-full bg-surface-gray-2 text-ink-gray-7"
+              >
+                <span class="lucide-x size-4" aria-hidden="true" />
+              </span>
+              <div class="min-w-0">
+                <h2 class="text-lg-semibold text-ink-gray-9">
+                  {{ __('Your booking is cancelled') }}
+                </h2>
+                <p class="text-p-sm text-ink-gray-6">
+                  {{
+                    __('We let {0} know and emailed you a cancellation.', [shown.host.full_name])
+                  }}
+                </p>
+              </div>
+            </div>
           </template>
 
           <template v-else-if="step === 'cancel'">
@@ -85,7 +103,13 @@
               :maxlength="1000"
             />
             <ErrorMessage :message="cancel.error ? failureLine(cancel.error) : undefined" />
-            <div class="flex flex-col gap-2 sm:flex-row">
+            <div class="grid gap-2 sm:grid-cols-2">
+              <Button
+                size="md"
+                variant="outline"
+                :label="__('Keep booking')"
+                @click="step = 'view'"
+              />
               <Button
                 size="md"
                 theme="red"
@@ -94,35 +118,59 @@
                 :loading="cancel.isPending"
                 @click="cancelIt"
               />
-              <Button size="md" :label="__('Keep booking')" @click="step = 'view'" />
             </div>
           </template>
 
           <template v-else>
-            <h2 class="text-xl-semibold text-ink-gray-9">
-              {{ moved ? __('Your booking moved') : __('Your booking') }}
-            </h2>
-            <p v-if="moved" class="max-w-md text-p-base text-ink-gray-6">
-              {{ __('We let {0} know and emailed you the new time.', [shown.host.full_name]) }}
-            </p>
-            <a
+            <div class="flex items-center gap-3">
+              <span
+                class="grid size-9 shrink-0 place-items-center rounded-full bg-surface-green-2 text-ink-green-6"
+              >
+                <span class="lucide-check size-4" aria-hidden="true" />
+              </span>
+              <div class="min-w-0">
+                <h2 class="text-lg-semibold text-ink-gray-9">
+                  {{ moved ? __('Your booking moved') : __('You are booked') }}
+                </h2>
+                <p class="text-p-sm text-ink-gray-6">
+                  {{
+                    moved
+                      ? __('We let {0} know and emailed you the new time.', [shown.host.full_name])
+                      : __('We emailed you the details and a calendar invitation.')
+                  }}
+                </p>
+              </div>
+            </div>
+            <MeetCallCard
               v-if="shown.meet_url"
-              class="flex items-center gap-2 text-base text-ink-gray-8 underline underline-offset-2"
-              :href="shown.meet_url"
+              :on="true"
+              :rooms="[]"
+              label=""
+              :url="shown.meet_url"
+              :toggleable="false"
+              :pickable="false"
             >
-              <span class="lucide-video size-4" aria-hidden="true" />
-              {{ __('Join with Frappe Meet') }}
-            </a>
-            <div v-if="shown.can_change" class="flex flex-col gap-2 sm:flex-row">
+              <template #actions>
+                <Button variant="solid" :label="__('Join')" :href="shown.meet_url" />
+              </template>
+            </MeetCallCard>
+            <div v-if="shown.can_change" class="grid gap-2 sm:grid-cols-2">
               <Button
                 size="md"
-                variant="solid"
+                variant="outline"
+                icon-left="lucide-calendar-clock"
                 :label="__('Pick another time')"
                 @click="step = 'reschedule'"
               />
-              <Button size="md" :label="__('Cancel booking')" @click="step = 'cancel'" />
+              <Button
+                size="md"
+                variant="outline"
+                icon-left="lucide-calendar-x"
+                :label="__('Cancel booking')"
+                @click="step = 'cancel'"
+              />
             </div>
-            <p v-else class="max-w-md text-p-base text-ink-gray-6">
+            <p v-else class="text-p-base text-ink-gray-6">
               {{
                 shown.host_email
                   ? __('It is too late to change this booking here. Contact {0} at {1}.', [
@@ -151,6 +199,7 @@ import BookingProblem from '@/apps/calendar/booking/features/BookingProblem.vue'
 import SlotPicker from '@/apps/calendar/booking/features/SlotPicker.vue'
 import { rangeLabel, zoneName } from '@/apps/calendar/booking/internal/labels'
 import { dayKey, monthOf, monthWindow, type Month } from '@/apps/calendar/booking/internal/slotDays'
+import MeetCallCard from '@/apps/calendar/components/MeetCallCard.vue'
 import { failureLine } from '@/platform/feedback'
 import { usePageTitle } from '@/platform/page-meta'
 import { translate as __ } from '@/platform/translation'

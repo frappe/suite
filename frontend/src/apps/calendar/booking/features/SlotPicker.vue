@@ -1,5 +1,6 @@
 <template>
   <section class="flex flex-1 flex-col gap-6 px-4 py-6 sm:px-6" :aria-busy="loading">
+    <div v-if="$slots.above" class="flex flex-col gap-4"><slot name="above" /></div>
     <div class="flex flex-col gap-3">
       <BookingDays
         :month
@@ -29,8 +30,6 @@
 
     <div class="flex min-w-0 flex-col">
       <div class="flex flex-col gap-4">
-        <slot name="above" />
-
         <template v-if="loading">
           <div class="flex h-7 items-center"><Skeleton class="h-4 w-40 rounded-3" /></div>
           <div class="grid grid-cols-3 gap-2 sm:grid-cols-4">
